@@ -152,6 +152,8 @@ pub fn poisson_diffusion(
     let mut data = input.data.to_vec();
     let (mut change, mut last) = (f32::MAX, 0.0f32);
     let mut fell = false;
+    // What ANTs' comparison stops with, where the corrected one goes on.
+    let mut stopped: Option<Vec<f32>> = None;
     let mut notices = Vec::new();
     for _ in 0..options.iterations {
         let goes_on = if mode.fix() {
@@ -162,7 +164,10 @@ pub fn poisson_diffusion(
         if !goes_on {
             break;
         }
-        fell |= change.abs() >= options.threshold && change < options.threshold;
+        if !fell && change < options.threshold {
+            fell = true;
+            stopped = Some(data.clone());
+        }
         let (smoothed, more) = smooth_discrete(
             VolumeRef::new(&data, input.size, input.spacing),
             Some(&[options.sigma]),
@@ -195,6 +200,12 @@ pub fn poisson_diffusion(
     }
     // Where ANTs stops, with the change still above the threshold in size.
     fell |= mode.reproduce() && change < options.threshold && change.abs() >= options.threshold;
+    if let Some(stopped) = stopped {
+        let inside = |(_, r): &((&f32, &f32), &bool)| **r;
+        fell = (data.iter().zip(&stopped).zip(region))
+            .filter(inside)
+            .any(|((a, b), _)| a != b);
+    }
     for (o, &r) in data.iter_mut().zip(region) {
         if !r {
             *o = 0.0;

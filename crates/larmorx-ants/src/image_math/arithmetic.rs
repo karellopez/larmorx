@@ -353,7 +353,7 @@ pub fn arithmetic(
                     continue;
                 }
                 let corrected = if d == 0.0 { 0.0 } else { a[i] / d };
-                if corrected.to_bits() != result.to_bits() {
+                if corrected != result && !(corrected.is_nan() && result.is_nan()) {
                     changed += 1;
                 }
                 *v = if mode.fix() { corrected } else { result };
@@ -431,7 +431,32 @@ pub fn negative(
             Some((hi, lo)) => Some((hi.max(v), lo.min(v))),
         })
         .unwrap_or((mx, mn));
+    // Each value from the range's top, computed as ANTs does (a constant image: from 1).
+    let negated = |mx: f64, mn: f64| -> Result<Vec<f32>, FilterError> {
+        let (mx, mn) = if almost_equal_f64(mx, mn) {
+            (1.0, 0.0)
+        } else {
+            (mx, mn)
+        };
+        Ok(parallel::with_threads(n_threads, || {
+            data.par_iter()
+                .with_min_len(CHUNK)
+                .map(|&v| {
+                    let mut pix = f64::from(v);
+                    pix = (pix - mn) / (mx - mn);
+                    pix = (1.0 - pix) * (mx - mn);
+                    pix as f32
+                })
+                .collect()
+        })?)
+    };
+    let mut out = negated(mx, mn)?;
     if (tmx, tmn) != (mx, mn) {
+        let corrected = negated(tmx, tmn)?;
+        let same = |(a, b): (&f32, &f32)| a == b || (a.is_nan() && b.is_nan());
+        if out.iter().zip(&corrected).all(same) {
+            return Ok((out, notices.into_vec()));
+        }
         let detail = format!(
             "the range is [{tmn}, {tmx}]; ANTs finds [{}, {mx}]",
             if mn == 1.0e12 {
@@ -442,24 +467,9 @@ pub fn negative(
         );
         notices.add(&defects::ANTS_11, detail);
         if mode.fix() {
-            (mx, mn) = (tmx, tmn);
+            out = corrected;
         }
     }
-    if almost_equal_f64(mx, mn) {
-        mx = 1.0;
-        mn = 0.0;
-    }
-    let out = parallel::with_threads(n_threads, || {
-        data.par_iter()
-            .with_min_len(CHUNK)
-            .map(|&v| {
-                let mut pix = f64::from(v);
-                pix = (pix - mn) / (mx - mn);
-                pix = (1.0 - pix) * (mx - mn);
-                pix as f32
-            })
-            .collect()
-    })?;
     Ok((out, notices.into_vec()))
 }
 

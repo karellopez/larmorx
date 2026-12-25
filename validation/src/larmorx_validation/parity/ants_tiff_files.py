@@ -213,6 +213,34 @@ def files() -> dict[str, bytes]:
             buffer = io.BytesIO()
             bilevel.save(buffer, "TIFF", compression=codec, tiffinfo={262: white})
             done[f"{codec}-{white}.tif"] = buffer.getvalue()
+    jpeg = {"compression": "jpeg"}
+    for name, a, kw in (
+        ("jpeg-gray", g8[..., 0], {}),
+        ("jpeg-colours", rgb, {}),
+        ("jpeg-colours-poor", rgb, {"quality": 20}),
+    ):
+        buffer = io.BytesIO()
+        Image.fromarray(a).save(buffer, "TIFF", **(jpeg | kw))
+        done[f"{name}.tif"] = buffer.getvalue()
+
+    def whole(a: np.ndarray, kind: str, **kw) -> bytes:
+        buffer = io.BytesIO()
+        Image.fromarray(a, kind).save(buffer, "JPEG", **kw)
+        return buffer.getvalue()
+
+    wide = np.pad(rgb, ((0, 27), (0, 13), (0, 0)), mode="edge")
+    tiles = [wide[t : t + 16, c : c + 16] for t in (0, 16) for c in (0, 16, 32)]
+    kw = {"codec": 7}
+    ycc = {530: ("H", [2, 2])}
+    for name, page in {
+        "jpeg-tiles": tile | {"data": rgb, "photometric": 6, "raw": [whole(t, "RGB") for t in tiles], "tags": ycc},
+        "jpeg-tiles-444": tile | {"data": rgb, "photometric": 6, "raw": [whole(t, "RGB", subsampling=0) for t in tiles], "tags": {530: ("H", [1, 1])}},
+        "jpeg-rgb": {"data": rgb, "photometric": 2, "raw": [whole(rgb, "RGB", subsampling=0)]},
+        "jpeg-gray-tiles": tile | {"data": g8, "photometric": 1, "raw": [whole(t[..., 0], "L") for t in tiles]},
+        "jpeg-planes": {"data": rgb, "photometric": 2, "planar": 2, "raw": [whole(rgb[..., k], "L") for k in range(3)]},
+        "jpeg-planes-ycc": {"data": rgb, "photometric": 6, "planar": 2, "raw": [whole(rgb[..., k], "L") for k in range(3)], "tags": {530: ("H", [1, 1])}},
+    }.items():  # fmt: skip
+        done[f"{name}.tif"] = tiff([{"bits": 8} | kw | page])
     return done
 
 

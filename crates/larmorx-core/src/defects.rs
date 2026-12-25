@@ -5602,6 +5602,13 @@ impl Notices {
         push_once(&mut self.list, Notice::new(defect, self.mode, detail));
     }
 
+    /// [`Notices::add`], in place of the defect's notice where there is one: a later detail that
+    /// says more than the first.
+    pub fn replace(&mut self, defect: &'static Defect, detail: impl Into<String>) {
+        self.list.retain(|n| n.defect.id != defect.id);
+        self.add(defect, detail);
+    }
+
     /// Adds notices collected elsewhere (one per defect).
     pub fn extend(&mut self, notices: impl IntoIterator<Item = Notice>) {
         for n in notices {

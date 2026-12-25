@@ -86,12 +86,15 @@ pub(super) fn other_size(
     }
     let n: usize = size.iter().product();
     let beyond = offsets_at(size, first).filter(|&at| at >= n).count();
-    ctx.notices.add(
-        &defects::ANTS_07,
-        format!(
-            "'{name}' is {size:?} and is read at the indices of an image of {first:?}, as in ANTs; {beyond} of these reads lie beyond its memory: there 0, in ANTs whatever it finds"
-        ),
+    let detail = format!(
+        "'{name}' is {size:?} and is read at the indices of an image of {first:?}, as in ANTs; {beyond} of these reads lie beyond its memory: there 0, in ANTs whatever it finds"
     );
+    // Of several images, one read beyond its memory is the one to tell of.
+    if beyond > 0 {
+        ctx.notices.replace(&defects::ANTS_07, detail);
+    } else {
+        ctx.notices.add(&defects::ANTS_07, detail);
+    }
     Ok(true)
 }
 
@@ -167,7 +170,7 @@ fn run_label_stats(ctx: &mut Context<'_>) -> Result<(), OpError> {
     ctx.write_text(&output, &text)
 }
 
-fn other(mode: UpstreamDefects) -> UpstreamDefects {
+pub(super) fn other(mode: UpstreamDefects) -> UpstreamDefects {
     if mode.fix() {
         UpstreamDefects::Reproduce
     } else {

@@ -25,6 +25,10 @@
 //!   grey, YCbCr and RGB, any sampling factors IJG 6b accepts, restart markers, damaged and
 //!   truncated data with IJG's recovery; the slow-but-accurate integer inverse DCT, fancy
 //!   upsampling, block smoothing of incomplete progressive files.
+//! - [`decode_own`]: the same with the output colours the header asks for (gray, RGB or CMYK).
+//! - [`Release::R9f`]: both as release 9f of 14-Jan-2024 (Guido Vollbeding; ITK 5.4.5 carries it)
+//!   reads a file: `jdmaster.c`, `jdsample.c`, `jdcolor.c`, `jdapimin.c` and `jidctint.c` of that
+//!   release where they give other values ([`scaled`]).
 //! - [`encode_gray`]: the compressor for one 8-bit grey component after `jpeg_set_defaults`
 //!   (quality 75, the standard Huffman tables, the slow-but-accurate integer forward DCT, a JFIF
 //!   header), written through `jpeg_stdio_dest`'s 4,096-byte buffer.
@@ -42,10 +46,11 @@
 mod decode;
 mod encode;
 mod msg;
+mod scaled;
 #[cfg(test)]
 mod tests;
 
-pub use decode::{ColorSpace, Header, Options, decode_rgb, read_header};
+pub use decode::{ColorSpace, Header, Options, Release, decode_own, decode_rgb, read_header};
 pub use encode::encode_gray;
 pub(crate) use encode::{NATURAL_ORDER, STD_LUMINANCE_QUANT, fdct_islow};
 pub use msg::Fatal;

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 AND IJG
 //! JPEG images (`.jpg`, `.jpeg`): ITK 5.4.5's `JPEGImageIO` over IJG's libjpeg 9f (this software
 //! is based in part on the work of the Independent JPEG Group; `LICENSES/IJG.txt`). Gray images of
-//! 8 bits: written progressive, at quality 95, with optimal Huffman tables; read through the
-//! decoder of [`crate::jpeg`]. Colour images are not supported yet: libjpeg 9 scales the colour
-//! planes in its discrete cosine transform, unlike the decoder there.
+//! 8 bits are written progressive, at quality 95, with optimal Huffman tables. Gray, colour and
+//! four-ink images are read through the decoder of [`crate::jpeg`] as release 9f reads them; four inks
+//! become red, green and blue, taken as inverted, as Photoshop writes them.
 //!
 //! **ITK-138.** The spacing is written as dots an inch or a centimetre, whichever is closer; in
 //! the second case ITK marks the numbers as having no unit, so that they are never read back.
@@ -14,7 +14,7 @@ use larmorx_core::defects::{self, Notices};
 
 use super::{
     Component, Dictionary, Format, Header, Image, Pixel, Result, Samples, failed, file_bytes,
-    has_extension, unsupported, write_file,
+    has_extension, write_file,
 };
 use crate::jpeg as ijg;
 
@@ -23,22 +23,33 @@ pub(super) const EXTENSIONS: [&str; 4] = [".jpg", ".JPG", ".jpeg", ".JPEG"];
 pub(super) fn can_read(path: &Path, name: &str, head: &[u8]) -> bool {
     has_extension(name, &EXTENSIONS, false)
         && head.starts_with(&[0xff, 0xd8])
-        && std::fs::read(path).is_ok_and(|b| {
-            ijg::read_header(&b, &mut larmorx_core::cfmt::Silent, ijg::Options::default()).is_ok()
-        })
+        && std::fs::read(path)
+            .is_ok_and(|b| ijg::read_header(&b, &mut larmorx_core::cfmt::Silent, options()).is_ok())
+}
+
+fn options() -> ijg::Options {
+    ijg::Options {
+        release: ijg::Release::R9f,
+        ..Default::default()
+    }
 }
 
 fn header_of(path: &Path, h: &ijg::Header) -> Result<Header> {
-    if h.num_components != 1 {
-        return unsupported(format!(
-            "{}: JPEG images of colours are not supported yet",
-            path.display()
-        ));
-    }
+    let components = match h.num_components {
+        1 => 1,
+        3 | 4 => 3,
+        n => n as usize,
+    };
     let size = vec![h.image_width as usize, h.image_height as usize];
     let mut out = Header::new(Format::Jpeg, Component::U8, size);
     out.dictionary = Dictionary::new();
-    out.pixel = Pixel::Scalar;
+    out.components = components;
+    out.pixel = match h.num_components {
+        1 => Pixel::Scalar,
+        3 | 4 => Pixel::Rgb,
+        // "JPEG image may be opened incorrectly", ITK says.
+        _ => Pixel::Vector,
+    };
     let (x, y) = (f64::from(h.x_density), f64::from(h.y_density));
     let unit = match h.density_unit {
         1 => 25.4,
@@ -60,7 +71,7 @@ fn fatal<T>(path: &Path) -> Result<T> {
 
 pub(super) fn read_header(path: &Path) -> Result<Header> {
     let b = file_bytes(path, Format::Jpeg)?;
-    match ijg::read_header(&b, &mut larmorx_core::cfmt::Silent, ijg::Options::default()) {
+    match ijg::read_header(&b, &mut larmorx_core::cfmt::Silent, options()) {
         Ok(h) => header_of(path, &h),
         Err(_) => fatal(path),
     }
@@ -70,12 +81,26 @@ pub(super) fn read(path: &Path, notices: &mut Notices) -> Result<(Header, Sample
     let h = read_header(path)?;
     let b = file_bytes(path, Format::Jpeg)?;
     let mut out = Vec::with_capacity(h.values());
-    let decoded = ijg::decode_rgb(
+    let width = h.size[0];
+    let decoded = ijg::decode_own(
         &b,
         &mut larmorx_core::cfmt::Silent,
-        ijg::Options::default(),
+        options(),
         notices,
-        &mut |row| out.extend(row.iter().step_by(3)),
+        &mut |row| {
+            if h.pixel != Pixel::Rgb || row.len() != 4 * width {
+                out.extend_from_slice(row);
+                return;
+            }
+            for ink in row.as_chunks::<4>().0 {
+                let black = f32::from(ink[3]);
+                out.extend(
+                    ink[..3]
+                        .iter()
+                        .map(|v| (f32::from(*v) * black / 255.0) as u8),
+                );
+            }
+        },
     );
     if decoded.is_err() || out.len() != h.values() {
         return fatal(path);

@@ -154,8 +154,8 @@ fn propagate(
         };
         let other = propagate(speed, labels, operation, check, stop, mode, false)?;
         let changed = other.labels != out.labels;
-        out.border &= changed;
-        out.components &= changed;
+        out.border = changed && (out.border || other.border);
+        out.components = changed && (out.components || other.components);
     }
     Ok(out)
 }

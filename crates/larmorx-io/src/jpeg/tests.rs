@@ -14,7 +14,7 @@ fn decode(data: &[u8], mode: UpstreamDefects) -> (Result<Header, Fatal>, Vec<u8>
     let mut notices = Notices::new(mode);
     let opts = Options {
         upstream_defects: mode,
-        max_alloc: None,
+        ..Default::default()
     };
     let r = decode_rgb(data, &mut cap, opts, &mut notices, &mut |row| {
         rgb.extend_from_slice(row)

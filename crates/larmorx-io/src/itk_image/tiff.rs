@@ -7,8 +7,8 @@
 //! across the slices has no place), the directories laid out as libtiff's. Read: samples of 8,
 //! 16 and 32 bits, gray, RGB and palettes, plain, PackBits, LZW, Deflate or one of libtiff's rarer
 //! codecs, with a predictor; TIFF of either byte order and BigTIFF; and through libtiff's RGBA
-//! interface ([`rgba`]) samples of 1 to 4 bits and the other colour spaces. JPEG inside TIFF is not
-//! supported yet.
+//! interface ([`rgba`]) samples of 1 to 4 bits and the other colour spaces. JPEG inside TIFF
+//! (`tif_jpeg.c`) goes through [`crate::jpeg`] as release 9f reads it.
 //!
 //! - **ITK-171.** ITK reads strips of pixels itself; pictures in tiles or separate planes, or turned
 //!   round, it hands to the RGBA interface, whatever their samples: 16-bit values lose their low byte
@@ -276,21 +276,12 @@ fn layout(path: &Path, f: &File, format: Format, notices: &mut Notices) -> Resul
     let photometric = page.number(262);
     let orientation = or(274, 1);
     let compression = or(259, 1);
-    let not_yet = |what: &str| {
-        unsupported(format!(
-            "{}: TIFF images with {what} are not supported yet",
-            path.display()
-        ))
-    };
     if bits == 64 {
         // `TIFFRGBAImageOK`.
         return failed(
             format,
             "Unable to read tiff file: Sorry, can not handle images with 64-bit samples",
         );
-    }
-    if matches!(compression, 7) {
-        return not_yet("JPEG inside");
     }
     if !CODECS.contains(&compression) {
         return failed(
@@ -676,7 +667,8 @@ impl<'a> Reader<'a> {
             return Err("no size of a tile".into());
         }
         let stride = if separate { 1 } else { samples };
-        let ycbcr = page.number(262) == Some(6) && !separate && samples == 3;
+        // JPEG gives red, green and blue.
+        let ycbcr = page.number(262) == Some(6) && !separate && samples == 3 && compression != 7;
         let subsampling = page.get(530).map(Field::numbers).unwrap_or_default();
         let subsampling = match subsampling[..] {
             [h, v, ..] => (h as usize, v as usize),
@@ -749,7 +741,7 @@ impl<'a> Reader<'a> {
             wanted = size.min(rows.next_multiple_of(v) * (row_bytes / v));
         }
         let compression = self.page.number(259).unwrap_or(1);
-        if !matches!(compression, 1 | 5 | 8 | 32773 | 32946) {
+        if !matches!(compression, 1 | 5 | 7 | 8 | 32773 | 32946) {
             return self.by_codec(left, top, plane, rows, out);
         }
         let from = *self.offsets.get(i).ok_or("a strip is missing")? as usize;
@@ -775,9 +767,10 @@ impl<'a> Reader<'a> {
             }
             32773 => unpack_bits(data, out)?,
             5 => lzw(data, out)?,
+            7 => self.jpeg(data, out)?,
             _ => super::meta::inflate(data, out).map_err(|e| e.to_string())?,
         }
-        let predictor = if compression == 32773 || compression == 1 {
+        let predictor = if matches!(compression, 1 | 7 | 32773) {
             1
         } else {
             self.page.number(317).unwrap_or(1)
@@ -803,6 +796,44 @@ impl<'a> Reader<'a> {
             _ => return Err(format!("\"Predictor\" value {predictor} not supported")),
         }
         Ok(())
+    }
+
+    /// A JPEG stream, its tables perhaps kept once for all (`JPEGTables`): the components as they are,
+    /// but luma and chroma side by side as red, green and blue.
+    fn jpeg(&self, data: &[u8], out: &mut [u8]) -> std::result::Result<(), String> {
+        use crate::jpeg::{ColorSpace, Options, Release, decode_own};
+        let mut whole = Vec::new();
+        if let Some(tables) = self.page.get(347).map(|t| t.bytes.as_slice()) {
+            // The tables without their end, the picture without its beginning.
+            whole.extend_from_slice(tables.strip_suffix(&[0xff, 0xd9]).unwrap_or(tables));
+            whole.extend_from_slice(data.strip_prefix(&[0xff, 0xd8]).unwrap_or(data));
+        }
+        let colours = self.page.number(262) == Some(6) && !self.plan.separate;
+        let options = Options {
+            release: Release::R9f,
+            color_space: Some(if colours {
+                ColorSpace::YCbCr
+            } else {
+                ColorSpace::Unknown
+            }),
+            ..Default::default()
+        };
+        let mut notices = Notices::new(defects::UpstreamDefects::Fix);
+        let (mut lines, mut fits) = (out.chunks_exact_mut(self.plan.row_bytes.max(1)), true);
+        let data = if whole.is_empty() { data } else { &whole };
+        decode_own(data, &mut Silent, options, &mut notices, &mut |row| {
+            if let Some(line) = lines.next() {
+                fits &= row.len() == line.len();
+                let n = row.len().min(line.len());
+                line[..n].copy_from_slice(&row[..n]);
+            }
+        })
+        .map_err(|_| "libjpeg cannot read a strip".to_owned())?;
+        if fits && lines.next().is_none() {
+            Ok(())
+        } else {
+            Err("Improper JPEG strip/tile size".into())
+        }
     }
 
     /// A chunk through [`crate::tiff`]'s codecs.

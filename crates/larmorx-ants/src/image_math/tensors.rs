@@ -186,18 +186,27 @@ fn skipped(t: &Tensor, mode: UpstreamDefects, taken: &mut usize) -> bool {
 }
 
 /// `TensorToVector`, `TensorToVectorComponent`: the unit eigenvector of the eigenvalue of rank
-/// `which` (2 the largest), three components one after the other.
+/// `which` (2 the largest), three components one after the other. With `used`, only that component
+/// says where ANTS-220 changes something.
 pub fn eigenvectors(
     field: &Field,
     which: usize,
+    used: Option<usize>,
     mode: UpstreamDefects,
     n_threads: usize,
 ) -> Result<Computed<f32>, FilterError> {
     each(field, 3, n_threads, |t, out: &mut [f32], count| {
-        if skipped(t, mode, &mut count.0) {
+        let ground = ground(t);
+        if ground == Ground::Nothing {
             return;
         }
         let (_, v) = eigen(t);
+        if ground == Ground::TakenForNothing {
+            count.0 += usize::from(used.is_none_or(|c| v[c][which] as f32 != 0.0));
+            if mode.reproduce() {
+                return;
+            }
+        }
         for (o, row) in out.iter_mut().zip(&v) {
             *o = row[which] as f32;
         }
@@ -534,7 +543,7 @@ mod tests {
         };
         assert_eq!(axial(FIX), (vec![3.0, 0.0], 1));
         assert_eq!(axial(REPRODUCE), (vec![0.0, 0.0], 1)); // ANTS-220
-        let v = eigenvectors(&f, 2, FIX, 1).unwrap().data;
+        let v = eigenvectors(&f, 2, None, FIX, 1).unwrap().data;
         assert_eq!([v[0].abs(), v[2], v[4]], [1.0, 0.0, 0.0]);
         let fa = measure(&f, Measure::Anisotropy, REPRODUCE, 1).unwrap().data;
         assert!((fa[0] - (4.0f32 / 11.0).sqrt()).abs() < 1e-6 && fa[1] == 0.0);

@@ -186,7 +186,10 @@ fn run_laplacian(ctx: &mut Context<'_>) -> Result<(), OpError> {
     };
     let image: AntsImage<f32> = ctx.read(&fn1)?;
     let data = laplacian(image.view(), sigma, normalize, ctx.n_threads)?;
-    ctx.notices.extend(pending.into_vec());
+    // Zeros are zeros, normalized or not.
+    if data.iter().any(|v| *v != 0.0) || ants_flag == Some(None) {
+        ctx.notices.extend(pending.into_vec());
+    }
     ctx.write(&output, image.derived(data))?;
     Ok(())
 }

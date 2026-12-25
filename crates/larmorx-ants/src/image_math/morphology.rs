@@ -346,8 +346,12 @@ pub fn fill_holes(
             .filter(|&l| ants_fill[l] != fixed_fill[l])
             .count();
         // Named where the correction changes a decision, or where ANTs' own decision depends
-        // on memory outside the image.
-        if changed > 0 || ants.outside_memory > 0 {
+        // on memory outside the image: with nothing but object there it would be another.
+        let by_memory = (2..=objects).any(|l| {
+            let most = ants.object[l] + ants.beyond[l];
+            (most as f32 / ants.total[l] as f32 > hole_param) != ants_fill[l]
+        });
+        if changed > 0 || by_memory {
             let decisions = if changed > 0 {
                 format!("; the correction changes the decision for {changed} hole(s)")
             } else {
@@ -401,6 +405,8 @@ pub fn float_labels(n: usize) -> Vec<f32> {
 struct EdgeCounts {
     object: Vec<u64>,
     total: Vec<u64>,
+    /// The reads outside the image's memory, by component.
+    beyond: Vec<u64>,
     outside_image: u64,
     outside_memory: u64,
 }
@@ -422,6 +428,7 @@ fn edge_counts(
     let n = object.len() as isize;
     let mut object_edge = vec![0u64; objects + 1];
     let mut total_edge = vec![0u64; objects + 1];
+    let mut beyond = vec![0u64; objects + 1];
     let (mut outside_image, mut outside_memory) = (0u64, 0u64);
     let relabelled = |i: usize| map[labels[i] as usize] as usize;
     let count = 3usize.pow(d as u32);
@@ -461,6 +468,7 @@ fn edge_counts(
             if linear < 0 || linear >= n {
                 // Outside the image's memory: undefined in ANTs, background here.
                 outside_memory += 1;
+                beyond[lab] += 1;
                 continue;
             }
             if object[linear as usize] {
@@ -471,6 +479,7 @@ fn edge_counts(
     EdgeCounts {
         object: object_edge,
         total: total_edge,
+        beyond,
         outside_image,
         outside_memory,
     }

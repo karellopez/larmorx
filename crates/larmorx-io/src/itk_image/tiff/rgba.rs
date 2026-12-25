@@ -188,6 +188,13 @@ impl Picture {
                 }
                 picture.ink = Ink::Cmyk;
             }
+            6 if compression == 7 && !separate => {
+                // libjpeg makes the colours.
+                if bits != 8 || channels < 3 {
+                    return cannot();
+                }
+                picture.ink = Ink::Rgb;
+            }
             6 => {
                 let of = page.get(530).map(super::Field::numbers).unwrap_or_default();
                 let sub = match of[..] {

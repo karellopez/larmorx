@@ -7,8 +7,8 @@
 - `heads.py`: `bbregister`'s two calls of `mri_segreg` on five real heads (four functional reference images of fMRIPrep's runs, one
   T2-weighted image): `make` copies the heads and runs FreeSurfer's `bbregister` once on each, `compare` runs both calls again by a candidate
   (every file and every printed line), `speed` runs the second call by both programs in turns.
-- `made.py`: a small made subject (two bumpy balls of 2,562 vertices) with functional volumes, a shift map, masks, contrasts and labels, on
-  which FreeSurfer's program answers in a second: for the questions asked while the program was written.
+- `made.py`: the suite's made subject (`larmorx_validation.parity.freesurfer_segreg.fill`) with 2,562 vertices a hemisphere: for questions asked
+  by hand, which FreeSurfer's program answers in a second.
 - The open probe of the specification, [`../freesurfer-mri-segreg-probe/`](../freesurfer-mri-segreg-probe/README.md), holds the options, messages
   and failures, and calls drawn at random.
 
@@ -31,7 +31,8 @@ FS_CORTEX_GOLDEN_DUMP=<folder> cargo test --release -p larmorx-fs-cortex --test 
 | what | cases | the same |
 |---|---|---|
 | bbregister's two calls on the five real heads, at 1 and at 4 threads: every file, every printed line | 20 | 20 |
-| the open probe: every option, message and failure on its made subject, and calls drawn at random | @PROBE@ |
+| the open probe: every option, message and failure on its made subject, `bbregister`'s calls on a recorded head, 300 calls drawn at random | 582 | 582 with `reproduce`; by default 348 the same, 234 with the defect named |
+| the suite `freesurfer-segreg` ([record](../../../docs/validation/freesurfer-segreg.md)): chosen and drawn lines, the real heads | the record's | the record's |
 | the golden cases | 7 | 7 |
 
 **First timings** (2026-12-25, a busy machine: load about 45 on 32 threads; the whole second call of `bbregister`, start-up included; both

@@ -241,10 +241,7 @@ fn readers_are_asked_in_itks_order() {
     std::fs::write(at("c.dat"), b"neither").expect("written");
     assert_eq!(reader_of(&at("c.dat")), None);
     assert_eq!(writer_of("c.dat"), None);
-    // Written by ITK and not by larmorx: the name is known, and refused by name.
     assert_eq!(writer_of("a.dcm"), Some(Format::Gdcm));
-    let e = save(&at("a.dcm"), &g, Component::U8, 1, true).expect_err("not yet");
-    assert!(e.to_string().contains("not supported yet"), "{e}");
     // The signature alone makes no DICOM file: ITK has GDCM read all of it before it says so.
     std::fs::write(at("b"), [&[0u8; 128][..], b"DICM"].concat()).expect("written");
     assert_eq!(reader_of(&at("b")), None);
@@ -426,4 +423,92 @@ fn bruker_frames_are_put_in_order() {
     assert_eq!(fixed.as_slice().len(), 1);
     let mut itk = Notices::new(UpstreamDefects::Reproduce);
     assert_eq!(format_of(&other, &mut itk), Some(Format::Bruker));
+}
+
+/// The numbers of [`values`].
+fn expected(n: usize) -> Vec<f64> {
+    (0..n).map(|i| ((i * 37 + i / 7) % 120) as f64).collect()
+}
+
+fn numbers(samples: &Samples) -> Vec<f64> {
+    match samples {
+        Samples::U8(v) => v.iter().map(|x| f64::from(*x)).collect(),
+        Samples::I8(v) => v.iter().map(|x| f64::from(*x)).collect(),
+        Samples::U16(v) => v.iter().map(|x| f64::from(*x)).collect(),
+        Samples::I16(v) => v.iter().map(|x| f64::from(*x)).collect(),
+        Samples::U32(v) => v.iter().map(|x| f64::from(*x)).collect(),
+        Samples::I32(v) => v.iter().map(|x| f64::from(*x)).collect(),
+        Samples::U64(v) => v.iter().map(|x| *x as f64).collect(),
+        Samples::I64(v) => v.iter().map(|x| *x as f64).collect(),
+        Samples::F32(v) => v.iter().map(|x| f64::from(*x)).collect(),
+        Samples::F64(v) => v.clone(),
+    }
+}
+
+/// DICOM written and read again: slices of every integer type, volumes of two, the same file every time.
+#[test]
+fn dicom_is_written() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let at = |name: &str| dir.path().join(name);
+    for (size, types) in [
+        (vec![9, 7], &TYPES[..6]),
+        (vec![9, 7, 4], &[Component::U8, Component::U16][..]),
+    ] {
+        let g = geometry(&size);
+        for &t in types {
+            let p = at("a.dcm");
+            save(&p, &g, t, 1, true).expect("written");
+            let first = std::fs::read(&p).expect("the file");
+            save(&at("b.dcm"), &g, t, 1, true).expect("written");
+            assert_eq!(
+                first,
+                std::fs::read(at("b.dcm")).expect("the file"),
+                "{t:?}"
+            );
+            let mut notices = Notices::new(UpstreamDefects::Fix);
+            let (header, samples) = read(&p, Format::Gdcm, &mut notices).expect("read");
+            assert_eq!(header.geometry().size[..size.len()], size[..]);
+            assert_eq!(header.component.size(), t.size(), "{t:?}");
+            assert_eq!(numbers(&samples), expected(size.iter().product()), "{t:?}");
+            if size.len() == 3 {
+                assert_eq!(header.geometry().spacing, g.spacing);
+                assert_eq!(header.geometry().origin, g.origin);
+            }
+        }
+        let refused = if size.len() == 3 {
+            Component::I16
+        } else {
+            Component::F32
+        };
+        save(&at("c.dcm"), &g, refused, 1, true).expect_err("no such file");
+    }
+    save(
+        &at("d.dcm"),
+        &geometry(&[9, 7, 4, 2]),
+        Component::U8,
+        1,
+        true,
+    )
+    .expect_err("a series");
+}
+
+/// ITK-165: the slices of a left-handed volume lie where they were.
+#[test]
+fn left_handed_dicom_volumes_keep_their_slices_in_place() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let p = dir.path().join("a.dcm");
+    let mut g = geometry(&[9, 7, 4]);
+    g.direction[0][0] = -1.0;
+    save(&p, &g, Component::U8, 1, true).expect("written");
+    let mut notices = Notices::new(UpstreamDefects::Fix);
+    let (header, samples) = read(&p, Format::Gdcm, &mut notices).expect("read");
+    let (data, truth) = (numbers(&samples), expected(252));
+    assert_eq!(
+        header.geometry().origin[2],
+        g.origin[2] + 3.0 * g.spacing[2]
+    );
+    assert_eq!(header.geometry().direction[2][2], -1.0);
+    for k in 0..4 {
+        assert_eq!(data[k * 63..][..63], truth[(3 - k) * 63..][..63]);
+    }
 }

@@ -84,6 +84,10 @@ pub enum ItkWriteError {
     TooLarge { axis: usize, size: usize },
     #[error("ITK images have 1 to 7 dimensions, not {0}")]
     BadNdim(usize),
+    #[error(
+        "Can not store a vector image of more than 4 dimensions in a Nifti file. Dimension={0}"
+    )]
+    VectorDimensions(usize),
     #[error("{0}: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img)")]
     BadFileName(String),
     /// `ImageFileWriter` throws for an image with an axis of no voxel: its largest possible
@@ -616,7 +620,7 @@ pub fn itk_vector_header(
 ) -> Result<NiftiHeader, ItkWriteError> {
     let n = geometry.ndim;
     if n > 4 {
-        return Err(ItkWriteError::BadNdim(n));
+        return Err(ItkWriteError::VectorDimensions(n));
     }
     let mut h = itk_header(geometry, data_type, meta)?;
     h.dim[0] = 5;
@@ -631,6 +635,8 @@ pub fn itk_vector_header(
 const INTENT_VECTOR: i32 = 1007;
 
 const INTENT_SYMMATRIX: i32 = 1005;
+const INTENT_DISPVECT: i32 = 1006;
+const RGB24: i16 = 128;
 
 /// What the components of a multi-component image are, for ITK's NIfTI writer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -643,6 +649,22 @@ pub enum ItkComponents {
     /// `SymmetricSecondRankTensor`): intent `NIFTI_INTENT_SYMMATRIX`, stored as the lower
     /// triangle row by row, as NIfTI defines it (ITK's `UpperToLowerOrder`).
     SymmetricMatrix,
+    /// The same for `SymmetricSecondRankTensor`, which other formats tell apart.
+    SecondRankTensor,
+    /// A vector image read with the intent `NIFTI_INTENT_DISPVECT` and written again with the
+    /// dictionary it was read with: the intent is kept, and the vectors, which the reader turned
+    /// from RAS+ to LPS+, are turned back: x and y, or as ITK turns them (ITK-168), which in two and
+    /// four dimensions is the first two thirds of all values.
+    Displacement { as_itk: bool },
+    /// Red, green and blue in unsigned bytes (`RGBPixel<unsigned char>`): `NIFTI_TYPE_RGB24`.
+    Rgb,
+}
+
+impl ItkComponents {
+    /// Whether the components are a symmetric matrix's upper triangle.
+    pub fn is_symmetric(self) -> bool {
+        matches!(self, Self::SymmetricMatrix | Self::SecondRankTensor)
+    }
 }
 
 /// ITK's `UpperToLowerOrder(dim)` for `components = dim·(dim + 1)/2`: the position in the
@@ -705,7 +727,59 @@ pub fn write_itk_components<T: Element>(
     let invalid = |e: larmorx_core::ndarray::ShapeError| {
         Error::InvalidArgument(format!("{}: {e}", path.display()))
     };
-    if kind == ItkComponents::SymmetricMatrix {
+    if kind == ItkComponents::Rgb {
+        if T::DATA_TYPE != DataType::U8 || components != 3 {
+            return Err(Error::InvalidArgument(format!(
+                "{}: colours are three unsigned bytes per voxel",
+                path.display()
+            )));
+        }
+        let (mut header, m, offset) = header_and_matrix(geometry, T::DATA_TYPE, meta)
+            .map_err(|e| super::super::format_err(path, e.to_string()))?;
+        (header.datatype, header.bitpix) = (RGB24, 24);
+        let interleaved: Vec<T> = (0..data.len())
+            .map(|k| data[k / 3 + (k % 3) * voxels])
+            .collect();
+        if text.is_some() {
+            return write_text(path, &(header, m, offset), &interleaved);
+        }
+        return super::super::write_raw(path, &header, bytemuck::cast_slice(&interleaved), options);
+    }
+    let mut turned = Vec::new();
+    let data = if let ItkComponents::Displacement { as_itk } = kind {
+        header.intent_code = INTENT_DISPVECT;
+        turned.extend_from_slice(data);
+        // `ConvertRASToFromLPS_XYZTC`: the first two thirds of the values, whatever the number of
+        // components.
+        let end = if as_itk {
+            data.len() / 3 * 2
+        } else {
+            data.len() / components * 2
+        };
+        let values = &mut turned[..end];
+        match T::DATA_TYPE {
+            DataType::F32 => {
+                for v in bytemuck::cast_slice_mut::<T, f32>(values) {
+                    *v *= -1.0;
+                }
+            }
+            DataType::F64 => {
+                for v in bytemuck::cast_slice_mut::<T, f64>(values) {
+                    *v *= -1.0;
+                }
+            }
+            _ => {
+                return Err(Error::InvalidArgument(format!(
+                    "{}: a displacement field holds floats or doubles",
+                    path.display()
+                )));
+            }
+        }
+        &turned
+    } else {
+        data
+    };
+    if kind.is_symmetric() {
         header.intent_code = INTENT_SYMMATRIX;
         let order = upper_to_lower_order(components).ok_or_else(|| {
             Error::InvalidArgument(format!(

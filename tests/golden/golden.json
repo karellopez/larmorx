@@ -291,6 +291,10 @@
    "out:data": {"dtype": "<f4", "sample": "ccac9941000080405ac1e6400000c0bf000020c0b6c3074100008040ccac9941", "sha256": "2d6ced0093f196e7e8d80e99cb029122315d896d054f3214f7e54860045c010d", "shape": [32, 24], "sum": "4036.9858360290527"},
    "out:header": {"bytes": 352, "sha256": "1a0a59840e5880e5f707ca8dd792df380753759fe3baf0d6b85869347ac09630"}
   },
+  "cli.ants.ImageMath.4DTensorTo3DTensor": {
+   "out.nii:data": {"dtype": "<f4", "sample": "00000000aaf10a40d57869bd6891254023db793d7f6abc3c8d97fe3f0456fe3f", "sha256": "6ff7ddf0228b26771c7bd0812fade86bbd4748df94e7490ce777b7f950064d36", "shape": [6, 5, 4, 1, 6], "sum": "636.8529985258356"},
+   "out.nii:header": {"bytes": 352, "sha256": "aa2cb0ab52bdfe9722332057d1fe5d88a1ae6ccfc3bf31b5d2d5c54f0ee01def"}
+  },
   "cli.ants.ImageMath.4d": {
    "out:data": {"dtype": "<f4", "sample": "52d99a405ddda441502f6a41976e44414d0c3741806728412b38a741695f9141", "sha256": "60549e7a1c9d5d7998beea13dcb268d03e568a95cc9e5f93167a2e44e71a347f", "shape": [16, 14, 12, 4], "sum": "1832492.886842966"},
    "out:header": {"bytes": 352, "sha256": "2096e22bbcab2a102881b043d1f49fcf3c3c58d2e30af457a106b583618d0dc2"}
@@ -305,9 +309,19 @@
    "out.nii:data": {"dtype": "<f4", "sample": "00007c410010334300007a4100e0e34300d8cd43000078418024c14200ac7341", "sha256": "d4172aea27d8cccbfc012f9529d7d81b7aa97ff44baae29c210ddfb5c0a3ec2d", "shape": [14, 12, 4], "sum": "114529.857421875"},
    "out.nii:header": {"bytes": 352, "sha256": "d614269202179a28279a2d54e2d23d295bcbe549a958266279cfea32b830b638"}
   },
+  "cli.ants.ImageMath.BlobDetector": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "064e98a87c9d9a86f0ac3be4c4a6babb7174739af1ff0044deae36c6149a7392", "shape": [24, 20, 16], "sum": "2.0"},
+   "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"},
+   "out_second.nii:data": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "7293d69936951ba8f8abefabc6940a1cddea3eaa412705156ad370932c7d7f60", "shape": [24, 20, 16], "sum": "2.0"},
+   "out_second.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
+  },
   "cli.ants.ImageMath.Byte": {
    "out.nii:data": {"dtype": "|u1", "sample": "0008f00303ef0900", "sha256": "368514a684bcba84d40dc978e990419949dddc754ba081d0e08c2b23041d90b5", "shape": [24, 20, 16], "sum": "454980.0"},
    "out.nii:header": {"bytes": 352, "sha256": "8a48e291015a1f484381ecf618696530a32f8cab6b552523d8cb3060edcd389a"}
+  },
+  "cli.ants.ImageMath.Canny": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "6675ff12490a8b5d60e107f7e3f3429a4df2b6f7baf426970fb651ac9a80e8ab", "shape": [24, 20, 16], "sum": "1018.0"},
+   "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
   },
   "cli.ants.ImageMath.CenterImage2inImage1": {
    "out.nii:data": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "63e6a3d8b9e1dbfe08636a90d9f5824aa31f526a703db5fbdf8b679e2442a270", "shape": [20, 18, 14], "sum": "604566.5712178797"},
@@ -338,15 +352,41 @@
    "out_variance.nii:data": {"dtype": "<f4", "sample": "d2e5784195522540f7584142033f2d40bed93340037a8741584409404876f441", "sha256": "e8a22e901b1284b1910ba2e6fe61aa24be0756e0a20a2cbaba159248c86d4057", "shape": [9, 8, 7], "sum": "13022.512752652168"},
    "out_variance.nii:header": {"bytes": 352, "sha256": "29b266df9f4c6136359df07e4ea7857516809c8e39a7341f434165dffc72b8b0"}
   },
+  "cli.ants.ImageMath.CompareHeadersAndImages": {
+   "out.nii:data": {"dtype": "<f4", "sample": "b76d1bc22449cac1dbb6c0436edb06c2922409c2b7edbf430000b8c16edb1ac2", "sha256": "5a781cccc18f7d21eff9052e56d8ac1fd6b5f57f4259bcd36a363b9380d3fda1", "shape": [24, 20, 16], "sum": "503530.4287033081"},
+   "out.nii:header": {"bytes": 352, "sha256": "ede93927b6eec7e5e25850eb5de8338d66766686860de0f26cf5c1d38afb28a9"}
+  },
+  "cli.ants.ImageMath.ComponentTo3DTensor": {
+   "out:data": {"dtype": "<f4", "sample": "0000000000000000000040bb00000c3c0000e03a000040bb00000c3c0000403a", "sha256": "f6b4a0134919568aaa9488a09ea334a8e31a7aa80ab1d92ae49fe2e08cc948c8", "shape": [12, 10, 9, 1, 6], "sum": "13.810546875"},
+   "out:header": {"bytes": 352, "sha256": "71840e71edde99dd3a977315031bdb697fcfed89be06c7d4dc5a438c66e18fa6"}
+  },
+  "cli.ants.ImageMath.ComponentToVector": {
+   "out.nii:data": {"dtype": "<f4", "sample": "2549923fdbb6d4436edbb64000008841bae892402fbaa83f00804b43a38bfe40", "sha256": "72b9addd836a098618cb6602f5377e1b8083bf9555e7f0c8babc0fd2668c30de", "shape": [24, 20, 16, 1, 2], "sum": "1205838.896641463"},
+   "out.nii:header": {"bytes": 352, "sha256": "7a6ed21891c86ec7b8287a08ed721e01feb900607be6eaa5295157af43d8f65e"}
+  },
   "cli.ants.ImageMath.ComputeTimeSeriesLeverage": {
    "out.csv": {"bytes": 233, "sha256": "95c7f73acd758034c063c3cf18d59530ad55176515cb10962d41845fbedb8c45"}
+  },
+  "cli.ants.ImageMath.ConvertImageSetToEigenvectors": {
+   "outavg_for_labels.csv": {"bytes": 255, "sha256": "ddfed3cf657097808fcf3b4ad35758f73b729e24f292d6659cfb214114bd43f6"},
+   "outevecs_for_label1.csv": {"bytes": 163, "sha256": "7352170a8be5252ee51cd8097582b8d1753674bb1e1b2eddb4d4829405d8a2a1"}
+  },
+  "cli.ants.ImageMath.ConvertImageSetToMatrix": {
+   "out.csv": {"bytes": 36716, "sha256": "88db19a50c1db82efb71bec88c270cec48bbb7d95653b768cd8a47bcf947a789"}
   },
   "cli.ants.ImageMath.ConvertImageToFile": {
    "out.txt": {"bytes": 1333, "sha256": "49bf9edeb58bceb782a865c151de21156863ce4afbf1c400a618d74cc01dce5a"}
   },
+  "cli.ants.ImageMath.ConvertLandmarkFile": {
+   "out.vtk": {"bytes": 32841, "sha256": "92474d12c686c7afbbfefe6f45fc32878202e4912dfdf0fd635efa77db28a57c"}
+  },
   "cli.ants.ImageMath.ConvertVectorToImage": {
    "out.nii:data": {"dtype": "<f4", "sample": "0000000000000000000000000000004055556843000000000000000000000000", "sha256": "72e208fd7f83d14b0ca081fbc554729b632cb277ba6274b787fe9397d65ec5ec", "shape": [32, 24], "sum": "26497.66661813855"},
    "out.nii:header": {"bytes": 352, "sha256": "1a0a59840e5880e5f707ca8dd792df380753759fe3baf0d6b85869347ac09630"}
+  },
+  "cli.ants.ImageMath.Convolve": {
+   "out.nii:data": {"dtype": "<f4", "sample": "d8d6df406d74eb429cbb9f439078ae412d707b4224cda2435f5b4942cf59fd40", "sha256": "424c1af49636503ce603bd18f6aef8eaa341770a2582cf8183ffa7e91dbfc6e3", "shape": [24, 20, 16], "sum": "793181.3679208755"},
+   "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
   },
   "cli.ants.ImageMath.CoordinateComponentImages": {
    "out0.nii.gz:data": {"dtype": "<f4", "sample": "7aa1d73fd54a35c19999c9403772bf413772d7c1cdcc14c1d54a05415fe895c0", "sha256": "5916525e71fc2f778da38bf914900d3e4800434f1453e11f9f922d59538ef4e0", "shape": [24, 20, 16], "sum": "-11520.000937158242"},
@@ -379,6 +419,9 @@
    "out:data": {"dtype": "<f4", "sample": "abc3043f27350b3f2c0e003fcacdff3e1553033fd514003f6cc4ff3eabbe043f", "sha256": "7124cbd1e657ae36812a3d8e02c7db5853071ce618d83a6a4697971161514564", "shape": [24, 20, 16], "sum": "3929.7469875216484"},
    "out:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
   },
+  "cli.ants.ImageMath.Demons": {
+   "stdout": {"bytes": 8, "sha256": "f445e63aeaf1f2ce30adcc75c6357ff4ab85476463179c825340b22dd87a3c5a"}
+  },
   "cli.ants.ImageMath.DiceAndMinDistSum": {
    "out.txt": {"bytes": 62, "sha256": "41eaf591c01e27f5019f1fd1b1d61b629c6834c44383f670db002ea3816b881f"},
    "out.txt.csv": {"bytes": 162, "sha256": "1cc9d2f78cec46743cdead77214ea6dd1d9d0a8d283478438ef8fb8bf7b5f65f"},
@@ -397,6 +440,10 @@
    "out_colors.nii:data": {"dtype": "<f4", "sample": "000000400000803f0000803f0000803f0000803f000040400000404000004040", "sha256": "39f483ac4655b8409b9396a7a00776a4d039d2c597150b4b28caab2130f087b9", "shape": [9, 8, 7], "sum": "882.0"},
    "out_colors.nii:header": {"bytes": 352, "sha256": "29b266df9f4c6136359df07e4ea7857516809c8e39a7341f434165dffc72b8b0"}
   },
+  "cli.ants.ImageMath.ExtractComponentFrom3DTensor": {
+   "out.nii:data": {"dtype": "<f4", "sample": "000000000000c03a0000603b0000003a00000000000080b9000000000000403b", "sha256": "a1e00fc3375ccc88d4ccaf326a2ceb32c7ad0e2a9d36c5f5e869637aa7b5ba0c", "shape": [12, 10, 9], "sum": "-0.09228515625"},
+   "out.nii:header": {"bytes": 352, "sha256": "02ebe9592371b14f6b0386feebadf91e29894f3eff46e4f093866ce7118b46e4"}
+  },
   "cli.ants.ImageMath.ExtractContours": {
    "out:data": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "bdef9de21910a6af8e38a24e2b9404d5d53f47829837e0e674a08ae6bff22979", "shape": [24, 20, 16], "sum": "2480.0"},
    "out:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
@@ -404,6 +451,21 @@
   "cli.ants.ImageMath.ExtractSlice": {
    "out.nii:data": {"dtype": "<f4", "sample": "25495241499214419224da436e5bdb434992d04325c9ce436edb8e41b76dbb40", "sha256": "478827925140d28e6e4b227c8fcc6865e022b7a1e27e8e20f3c25377290c13a1", "shape": [24, 20], "sum": "92555.00007718801"},
    "out.nii:header": {"bytes": 352, "sha256": "44c53b4ce08ed0f841c5fa60397dd222f17703c9e2ddb3745a9a663c8d6e1373"}
+  },
+  "cli.ants.ImageMath.ExtractVectorComponent": {
+   "out.nii:data": {"dtype": "<f4", "sample": "000006410000fc400000bc40000044c000001c40000000410000a440000090c0", "sha256": "0675e398259ab960af0ad5e50a39372b89cf6dffa821ddf5e1a98af4055b814c", "shape": [12, 10, 9], "sum": "272.0"},
+   "out.nii:header": {"bytes": 352, "sha256": "02ebe9592371b14f6b0386feebadf91e29894f3eff46e4f093866ce7118b46e4"}
+  },
+  "cli.ants.ImageMath.FSLTensorToITK": {
+   "out.nii:data": {"dtype": "<f4", "sample": "00000000aaf10a40d578693d6891254023db79bd7f6abc3c8d97fe3f0456fe3f", "sha256": "d3c5dea0954884f08884bfa082c4d0c612bb32f67cd85abd80ae163563abb1ea", "shape": [6, 5, 4, 1, 6], "sum": "628.764998392202"},
+   "out.nii:header": {"bytes": 352, "sha256": "aa2cb0ab52bdfe9722332057d1fe5d88a1ae6ccfc3bf31b5d2d5c54f0ee01def"}
+  },
+  "cli.ants.ImageMath.FastMarchingExtension": {
+   "out.nii:data": {"dtype": "<f4", "sample": "d3102241f0ebda43dbb6d443f197d0433378da43b7edd3433b36d243c744d843", "sha256": "6d542dfdfb03be99af6f4aa6141a30486180fb31d8e28ac25657dc0bca7e58d1", "shape": [24, 20, 16], "sum": "3172284.277274132"},
+   "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
+  },
+  "cli.ants.ImageMath.FastMarchingSegmentation.reproduce": {
+   "stdout": {"bytes": 78, "sha256": "b97f867bcebf7c8b372e2199dc5ed1941a3ec0300357b6a592c038659201980c"}
   },
   "cli.ants.ImageMath.FillHoles": {
    "out:data": {"dtype": "<f4", "sample": "00000000000000000000803f00000000000000000000803f0000000000000000", "sha256": "fe49094ae54cdb6a3c595ce8415632bce8b100ebedf824bcc6258f20100eb602", "shape": [24, 20, 16], "sum": "1047.0"},
@@ -416,6 +478,10 @@
   "cli.ants.ImageMath.FlattenImage": {
    "out.nii:data": {"dtype": "<f4", "sample": "2549923fb76d6b41254934439224c9406edbb64025493443000088414992a43f", "sha256": "aba7627766dc7b31e4c356b60f27b989c21375ba07d4d005734255733ad4db9b", "shape": [24, 20, 16], "sum": "497699.44455853105"},
    "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
+  },
+  "cli.ants.ImageMath.FuseNImagesIntoNDVectorField": {
+   "out.nii:data": {"dtype": "<f4", "sample": "2549923f9224c940000088418cae4e43ba685043b76dbbc14992fcc16edb1ac2", "sha256": "7381e2b91598bbcf62f3b8002c15bb1d015c5bd01b5ebaa5e260b373b14dc5b6", "shape": [24, 20, 16, 1, 3], "sum": "1709562.611063689"},
+   "out.nii:header": {"bytes": 352, "sha256": "2c30413d982496f46dc391e2152163eebf5cea0a41c0069aa17ad4bb2e1f0346"}
   },
   "cli.ants.ImageMath.G": {
    "out:data": {"dtype": "<f4", "sample": "7b1b7b406ab19241bb86d34347f8e6404c49f7406d80d543bd0a8d41a208b340", "sha256": "853c2207bd5da8128b8e3a6688ba764f481c0aa73d0cf12717373367cb452dc6", "shape": [24, 20, 16], "sum": "810865.5622558594"},
@@ -449,6 +515,22 @@
    "out.nii:data": {"dtype": "<f4", "sample": "2f8c863f3713f3409b8e4c4380016240755e5040afdc4b43a72c0b41b55d8f3f", "sha256": "bab267702fff34adfe2ea973e5da93f44f9633519bfe248875b31b46f4285ec4", "shape": [24, 20, 16], "sum": "393632.720643878"},
    "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
   },
+  "cli.ants.ImageMath.ITKTensorToFSL": {
+   "out.nii:data": {"dtype": "<f4", "sample": "00000000000000000000403b0000a03a0000143c000040bb00000c3c0000403a", "sha256": "fd13db23b02844dd5955637f4712ee94ae06cca311c328dff4f4925400c22e15", "shape": [12, 10, 9, 6], "sum": "13.9462890625"},
+   "out.nii:header": {"bytes": 352, "sha256": "1626477361521a4ee75e911564f568364317d5665f30fce0890abb0b99b0ee72"}
+  },
+  "cli.ants.ImageMath.InPaint": {
+   "out.nii:data": {"dtype": "<f4", "sample": "c9761e3f2731283fe3a5db3efca9713efed4b83e0ad7033f8fc2753e3d0a573f", "sha256": "c103249138a8b634f3c3bdd63158b5d2be3860d44be57a025d9ecd776f58404f", "shape": [24, 20, 16], "sum": "3804.067000179435"},
+   "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
+  },
+  "cli.ants.ImageMath.InvId": {
+   "out.nii:data": {"dtype": "<f4", "sample": "fe1f644146704d4103d9f5402c4510418d93284159330941ea277a419a4d1141", "sha256": "0d61c887e3e32043f158b11b98eab2c5a9b817a63a2aa41e67fda7e8e3d22869", "shape": [12, 10, 9], "sum": "11098.081342935562"},
+   "out.nii:header": {"bytes": 352, "sha256": "02ebe9592371b14f6b0386feebadf91e29894f3eff46e4f093866ce7118b46e4"}
+  },
+  "cli.ants.ImageMath.KinematicTensor": {
+   "out.nii:data": {"dtype": "<f4", "sample": "d8a60341b0e34d3f8dbd2b3fd4db674057a3d23f72d3c93f7b74fa3f6ca98640", "sha256": "2e8b1b21059a549d639129f8890facec203ad3af17bc7dc2c3f47d8ec8249e96", "shape": [12, 10, 9, 1, 6], "sum": "13922.110438261647"},
+   "out.nii:header": {"bytes": 352, "sha256": "171c6220e2ea68fcfd8ddc9bdc11841a09d4b49107e9c235649fb8cd938e9c83"}
+  },
   "cli.ants.ImageMath.LabelStats": {
    "out.txt": {"bytes": 253, "sha256": "aff865e9afa1fdc69c93051f2b41a6daef84fc82b9a686a051d79768da6ea5e7"}
   },
@@ -463,6 +545,10 @@
   "cli.ants.ImageMath.Laplacian": {
    "out:data": {"dtype": "<f4", "sample": "1294ea3e08bc023fdd96de3e8246ec3ea415e83ec5c3e63e466eff3e7540eb3e", "sha256": "ef4bc6b8380cc51eff4eb34d3295ab1980ab6f46dc7155bfb4920c198fd02785", "shape": [24, 20, 16], "sum": "3372.4224106851034"},
    "out:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
+  },
+  "cli.ants.ImageMath.Lipschitz": {
+   "out.nii:data": {"dtype": "<f4", "sample": "53ba7a409b7ece40ea82f54025dbd5407880b940615aaa40b373a240b08fbe40", "sha256": "ed53393db916e2e3685bb42fd64a816cfe6a67084d28073acfa91d6ae3e99022", "shape": [32, 24], "sum": "5459.806867361069"},
+   "out.nii:header": {"bytes": 352, "sha256": "34fdbaaa3b16310fe6377c6a12419f463d68b19d63dadeda11a5c8532dcd0a0d"}
   },
   "cli.ants.ImageMath.MC": {
    "out:data": {"dtype": "<f4", "sample": "00000000000000000000803f00000000000000000000803f0000000000000000", "sha256": "595fd327e96f9ea10a9cdb901dfb477df76708700844a265a058fb9b1ca87781", "shape": [24, 20, 16], "sum": "1119.0"},
@@ -490,9 +576,25 @@
    "out_Mask.nii:data": {"dtype": "<i4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "4862510100e124fb4f6cd21176c8e1d86c6d1afe77ebfda3034e5daa40f5c706", "shape": [24, 20, 16], "sum": "105.0"},
    "out_Mask.nii:header": {"bytes": 352, "sha256": "c75f7eb9295087329c74f06a22c5423b2f9c5d0f2181bb2f0232a1bcb76cb9a4"}
   },
+  "cli.ants.ImageMath.MakeAffineTransform": {
+   "out.txt": {"bytes": 157, "sha256": "62dfc01fce36a8b78f09a9c9f63669136cdde07542e8591e32dbc1028d32cac6"}
+  },
   "cli.ants.ImageMath.MakeImage": {
    "out.nii:data": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "2dfba633817046c7f559ed4b93076048435f7e1a90f14eb8035c04b9ebae2537", "shape": [5, 4, 3], "sum": "0.0"},
    "out.nii:header": {"bytes": 352, "sha256": "36ed73640a30508c562b4b651a72272c7972e36e7fe355b1c4ece93a7ca62dd7"}
+  },
+  "cli.ants.ImageMath.MatchBlobs": {
+   "outconf2.nii.gz:data": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "3bbafd5dfb9c5a29b65881de57ae6711e56e1bd7817173a03a1f57810d88325e", "shape": [24, 20, 16], "sum": "2.570946514606476"},
+   "outconf2.nii.gz:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"},
+   "outlm1.nii.gz:data": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "e41aa8961d5f9f40b4971ccc8ddb62ef955f3ef086f4accd544c00bf94f12d16", "shape": [24, 20, 16], "sum": "9.0"},
+   "outlm1.nii.gz:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"},
+   "outlm2.nii.gz:data": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "3ac37cbc7f42125453557da02d8e314f9abfbb98c973901ba1a917c7ce655c88", "shape": [24, 20, 16], "sum": "9.0"},
+   "outlm2.nii.gz:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"},
+   "outtemp_corrmat.csv": {"bytes": 15741, "sha256": "0a4e3c8017f8af1169b555b58a0a5a9df8de0dc1ec6c678aba9075bde306f5a8"},
+   "outtemp_distmat2.csv": {"bytes": 836, "sha256": "7b206f9bc0638f7b402fe4bf194112e42a33a8f49aa82bc24c13d571456c11c5"}
+  },
+  "cli.ants.ImageMath.Mattes": {
+   "stdout": {"bytes": 10, "sha256": "4d350dc8e4e643cf3f5b9a4c2be07c461401951a63d210d8fd4d9e1201b5efb3"}
   },
   "cli.ants.ImageMath.MaurerDistance": {
    "out:data": {"dtype": "<f4", "sample": "41668c4002ff0041000000c034ff204126742f4100000080ba3af44018fac241", "sha256": "7afeb72cda5fbbf0c43bfb088f11a3b46c92ce8c39ea80355dad5863e4cef2a9", "shape": [24, 20, 16], "sum": "63838.61079978943"},
@@ -509,6 +611,9 @@
    "out:data": {"dtype": "<f4", "sample": "25c9e0430000da433049ca41dc36de430080de4370dbd6416edbd843dcb6e043", "sha256": "f4a5dccd79404e0db16b54631e2d7d59001811d6a817e535dab09e5376db3def", "shape": [24, 20, 16], "sum": "2650562.0673065186"},
    "out:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
   },
+  "cli.ants.ImageMath.NeighborhoodCorrelation": {
+   "stdout": {"bytes": 10, "sha256": "0e0b2159b51958d021dcd4f0037e3a58593049c3b45440769ab1cddb983703d4"}
+  },
   "cli.ants.ImageMath.NeighborhoodStats": {
    "out.nii:data": {"dtype": "<f4", "sample": "921505408b5c4c4052134940521349408b5c4c40feee524018ca454092150540", "sha256": "14084194ebb294a6c185858580cac443bbdd5bb8a6530801318be1a2fc46ee9b", "shape": [24, 20, 16], "sum": "23580.560665369034"},
    "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
@@ -516,6 +621,9 @@
   "cli.ants.ImageMath.Normalize": {
    "out:data": {"dtype": "<f4", "sample": "472d263b6fb8053d55a3713f417e643c99b84f3cd8be703f187e1a3deff23a3b", "sha256": "8e9620bc064fb6e82f17701ddfe92d96873bf9ad85b0fb9c150a3a2b96a402bd", "shape": [24, 20, 16], "sum": "1799.196794839052"},
    "out:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
+  },
+  "cli.ants.ImageMath.NormalizedCorrelation": {
+   "stdout": {"bytes": 10, "sha256": "40935fb0ec2818d26aded440061b09f9b89af7a124d826e0bcb62ad4f367159e"}
   },
   "cli.ants.ImageMath.PASL": {
    "out.nii:data": {"dtype": "<f4", "sample": "ec6cc1b5c38d3c3874a08fb6744336b662fd853500000000000000000221dcb6", "sha256": "2b90fc70fd84a9ff0ad7074667dbd113aaa45626d3dcca819c314c55fb795c96", "shape": [9, 8, 7], "sum": "-0.002134957608197041"},
@@ -528,6 +636,9 @@
   "cli.ants.ImageMath.PCASLQuantifyCBF.reproduce": {
    "stdout": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
   },
+  "cli.ants.ImageMath.PH": {
+   "stdout": {"bytes": 159, "sha256": "7d9222c77ecbd12779f11b1748f7ad434328caf449259fb8045d9f30109e57bc"}
+  },
   "cli.ants.ImageMath.PValueImage": {
    "out.nii:data": {"dtype": "<f4", "sample": "35fef428ef649c2c000000000cd7252a97cf072a00000000469a6e2d29fbff28", "sha256": "4ef80046de938106f3b0d3a416707ec75319998fbef8028bb8dfa817c44a4a3e", "shape": [24, 20, 16], "sum": "1.6270694639253174e-08"},
    "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
@@ -539,9 +650,21 @@
   "cli.ants.ImageMath.PearsonCorrelation": {
    "stdout": {"bytes": 9, "sha256": "b8ff18d44accf9eb4a818f964f7eace68a24ed52b4061eebed30c03c39337073"}
   },
+  "cli.ants.ImageMath.PeronaMalik": {
+   "out.nii:data": {"dtype": "<f4", "sample": "fa49db3fad936341c082d4432498c4402948bf40a08cd44379017d4193b51540", "sha256": "acc2d60d707289691680040f80cd991dc100920ce5bb57719b7b8890cd1c0edf", "shape": [24, 20, 16], "sum": "810923.7141120881"},
+   "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
+  },
+  "cli.ants.ImageMath.PoissonDiffusion": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000000000000000e3a5db3e00000000000000000ad7033f0000000000000000", "sha256": "a689bbef36510b6c1351029363b9841935b7fc14b43a8e22d283fb5466fcbc8a", "shape": [24, 20, 16], "sum": "610.4145347177982"},
+   "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
+  },
   "cli.ants.ImageMath.Project": {
    "out.nii:data": {"dtype": "<f4", "sample": "9224384392645f449234a1456e5be54400c09b44495a9f459284ac44b76d1343", "sha256": "2eef6a79bf0126bb0fc68303dc0f92b575d92db7a71c81d2b010afde0ecb9bc5", "shape": [24, 1, 16], "sum": "810923.7116851807"},
    "out.nii:header": {"bytes": 352, "sha256": "c417732f9de9a67f88d711f20ce3f38b0e2b3cd1caf18bf2679a3c1ffa2cbf7a"}
+  },
+  "cli.ants.ImageMath.PropagateLabelsThroughMask": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000000000000040000040400000404000000040000000400000404000000000", "sha256": "a934520b81553a4091bec9c7732abe590345acb20aec76f15adb0ec8b0c6ed24", "shape": [24, 20, 16], "sum": "18540.0"},
+   "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
   },
   "cli.ants.ImageMath.PureTissueN4WeightMask": {
    "out.nii:data": {"dtype": "<f4", "sample": "c9761e3f2731283f0e2d123ffca9713efed4b83eec51f83e8fc2753e3d0a573f", "sha256": "71814edf228fd4c067732a36f5403114313f1039e1c5fecb029b721508f4cd8e", "shape": [24, 20, 16], "sum": "3802.936998080928"},
@@ -550,6 +673,12 @@
   "cli.ants.ImageMath.ROIStatistics": {
    "out.txt": {"bytes": 224, "sha256": "872871d93b713567eb2cc561ae9a9c00bab5569872a96c13513dd0fe3a1fd394"}
   },
+  "cli.ants.ImageMath.RandomlySampleImageSetToCSV": {
+   "out.csv": {"bytes": 670, "sha256": "4b4a784f7467b05c22cd87d4d65d6b5e45a76d71e8fb579030c2f5504578a339"}
+  },
+  "cli.ants.ImageMath.ReflectionMatrix": {
+   "out.mat": {"bytes": 193, "sha256": "9846f6f6b3e65f90e0b583df2d5b68419379f6fa44a5ca61f50df8cf2fc1b933"}
+  },
   "cli.ants.ImageMath.RemoveLabelInterfaces": {
    "out.nii:data": {"dtype": "<f4", "sample": "0000004000004040000040400000404000000000000000000000803f0000803f", "sha256": "9798f1089ee89da9bc38088502ef7aff329b0621f0421ec59b704d9dc989f390", "shape": [9, 8, 7], "sum": "95.0"},
    "out.nii:header": {"bytes": 352, "sha256": "29b266df9f4c6136359df07e4ea7857516809c8e39a7341f434165dffc72b8b0"}
@@ -557,6 +686,10 @@
   "cli.ants.ImageMath.ReplaceVoxelValue": {
    "out:data": {"dtype": "<f4", "sample": "00000000000000000000e04000000000000000000000e0400000000000000000", "sha256": "65e4e1bb37404a0b426945c4815b72bf7d2753ef957cea1a3ec2a7617a2cb525", "shape": [24, 20, 16], "sum": "5592.0"},
    "out:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
+  },
+  "cli.ants.ImageMath.ReplicateDisplacement": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000a2400000d040000024400000303f000060c0000000000000000000000000", "sha256": "557ea31b910e87526d4c4d8189109d3b0ea3ea3c27b121a49d51d6364c6aa5f5", "shape": [32, 24, 3, 1, 3], "sum": "-515.25"},
+   "out.nii:header": {"bytes": 352, "sha256": "7f615cc0ea857b55447953fa9a8570561f9bc49e5a6e35e0c4a789c1e5d5350f"}
   },
   "cli.ants.ImageMath.ReplicateImage": {
    "out.nii:data": {"dtype": "<f4", "sample": "00008041abaaf443abaa7243ab2a8343abaa614355556343ab6a044455555540", "sha256": "0a93fcbd3f6f910fb090faf2bef42204465aaceabb80e8863b16c3f1339a14a2", "shape": [32, 24, 3], "sum": "546710.9993520677"},
@@ -580,6 +713,14 @@
    "out.nii:data": {"dtype": "<f4", "sample": "000080400000c04100005c41000070400000d040000028410020bb4100e09741", "sha256": "f98f5e4b8f21dc14d14dd3694455457d1a69c20cf89cdebda4e6b365084403be", "shape": [16, 14, 12, 4], "sum": "1832477.71875"},
    "out.nii:header": {"bytes": 352, "sha256": "6730ced68e4a8866241839fbb78bad8a1230864f8606e79eebc1ab72a6c497d4"}
   },
+  "cli.ants.ImageMath.SetTimeSpacingWarp": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000e2c00000bcc00000e040000014410000d0bf000080bf00001c40000090c0", "sha256": "d906379d03b010da905bdc3b8bc19f52bb22c29add35a782033f87730c78816e", "shape": [12, 10, 9, 1, 3], "sum": "304.3125"},
+   "out.nii:header": {"bytes": 352, "sha256": "8304d828573477061e8fd8592e79c3a52c7cc627c8cb35789cabed57696355c6"}
+  },
+  "cli.ants.ImageMath.Sharpen": {
+   "out.nii:data": {"dtype": "<f4", "sample": "00000000cfb3a9411072d643f8720c4159612740bb6ecd43e350fd4100000000", "sha256": "b8ebd3557b1ae50a47bda3722b416c583b420aa872dcfde10d08dad8dd6c2888", "shape": [24, 20, 16], "sum": "840500.8000080427"},
+   "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
+  },
   "cli.ants.ImageMath.ShiftImageSlicesInTime": {
    "out.nii:data": {"dtype": "<f4", "sample": "000014410000984100008c4100006041002088410000f4400000d04100009041", "sha256": "296dc611666bf6e518d663a13204a16904707cfeebd8a517847df1256695ab5b", "shape": [16, 14, 12, 4], "sum": "1832477.71875"},
    "out.nii:header": {"bytes": 352, "sha256": "2096e22bbcab2a102881b043d1f49fcf3c3c58d2e30af457a106b583618d0dc2"}
@@ -592,11 +733,71 @@
    "out.nii:data": {"dtype": "<f4", "sample": "00a87544685c2e4472a6714400e8774409545e4470b70144aa743c443e493244", "sha256": "dc515483cc93b07fc950e63ab8415eec7e16adec889eca7b13784dba77f1807a", "shape": [9, 8, 7, 12], "sum": "4558851.750091553"},
    "out.nii:header": {"bytes": 352, "sha256": "b2d62bfaeda09de0a7ed293ed0f919b5e8fee4a45a55bc82da647590ba1188fd"}
   },
+  "cli.ants.ImageMath.SmoothTensorImage": {
+   "out.nii:data": {"dtype": "<f4", "sample": "5e11353f06b3273eb06982b9a506213bd064e6b9e80286b9b7eb4f3b7956b83a", "sha256": "9622d51958694598a6cbe783397cbf240aad28d0e0faa0aa55b8d2d1b6e1fd9c", "shape": [12, 10, 9, 1, 6], "sum": "250.89281118769657"},
+   "out.nii:header": {"bytes": 352, "sha256": "171c6220e2ea68fcfd8ddc9bdc11841a09d4b49107e9c235649fb8cd938e9c83"}
+  },
   "cli.ants.ImageMath.SplitAlternatingTimeSeries": {
    "out0.nii:data": {"dtype": "<f4", "sample": "00008040000050410000c0410000803f00008c410000d841000060410000a041", "sha256": "407207cac0fb63e3a4dbddbba9ccb7f878576d2928e462723e6163a07af5d03a", "shape": [16, 14, 12, 2], "sum": "915576.0"},
    "out0.nii:header": {"bytes": 352, "sha256": "ac472126e8ded225dd063f092efc5bf51dea3d6ae4efe1b367ac37960d39d4ff"},
    "out1.nii:data": {"dtype": "<f4", "sample": "0000144100004c41000098410000204000c049410020bb410040264100e09741", "sha256": "e4644480f9863d7fb800c85f22730b82e89bab50b367c31afabd4167f832b91d", "shape": [16, 14, 12, 2], "sum": "916901.71875"},
    "out1.nii:header": {"bytes": 352, "sha256": "08ca3d72033817e6f723ec45c9623f80a7b901e9bdf86b1816196ac79b644cad"}
+  },
+  "cli.ants.ImageMath.TensorAxialDiffusion": {
+   "out.nii:data": {"dtype": "<f4", "sample": "00000000dab52c3ce661303cec08153c0c032a3cf4ca9a3b000000009370063c", "sha256": "839bff1c422b45a5b8d72ee88870506f8b51ac93378d5af5e0b87e80ca8d855c", "shape": [12, 10, 9], "sum": "9.49593812203966"},
+   "out.nii:header": {"bytes": 352, "sha256": "02ebe9592371b14f6b0386feebadf91e29894f3eff46e4f093866ce7118b46e4"}
+  },
+  "cli.ants.ImageMath.TensorColor": {
+   "out.hdr": {"bytes": 352, "sha256": "f956e74dc9d112d175399686bb4b98547a615fe558017f64d4db1bdf7d07eb21"},
+   "out.img": {"bytes": 3240, "sha256": "1baf979271e87ecb26f3931ed48d1c9da5e7600dbba812d321a6d51d4a2b4bc3"}
+  },
+  "cli.ants.ImageMath.TensorEigenvalue": {
+   "out.nii:data": {"dtype": "<f4", "sample": "00000000e15dfe3ab43c6c3b0ef8ba3b1ab9d43bbcedea3a000000000bb5ee3a", "sha256": "af6add1c1b47d05073a4e9b2c6a5f0e7de14dfdbeb423927f9cbcd4b426340ca", "shape": [12, 10, 9], "sum": "3.689971900457749"},
+   "out.nii:header": {"bytes": 352, "sha256": "02ebe9592371b14f6b0386feebadf91e29894f3eff46e4f093866ce7118b46e4"}
+  },
+  "cli.ants.ImageMath.TensorFA": {
+   "out.nii:data": {"dtype": "<f4", "sample": "00000000ba06613fbd074d3fb15a1a3f5cec2f3fa95d443f00000000e697593f", "sha256": "01511bfc3bd12e0599f8b6e3f76bfebc40696b86db9a1b4899bc4711c8dac01b", "shape": [12, 10, 9], "sum": "680.4281110614538"},
+   "out.nii:header": {"bytes": 352, "sha256": "02ebe9592371b14f6b0386feebadf91e29894f3eff46e4f093866ce7118b46e4"}
+  },
+  "cli.ants.ImageMath.TensorFADenominator": {
+   "out.nii:data": {"dtype": "<f4", "sample": "00000000c8c52f3c46343a3c8ec3313cc9e0483c3be4a53b0000000072ed093c", "sha256": "9c793bf5cd050f426afccf71a0e5f4ececa10ba4b2cf42f492d64666d9ec7684", "shape": [12, 10, 9], "sum": "10.405109501676634"},
+   "out.nii:header": {"bytes": 352, "sha256": "02ebe9592371b14f6b0386feebadf91e29894f3eff46e4f093866ce7118b46e4"}
+  },
+  "cli.ants.ImageMath.TensorFANumerator": {
+   "out.nii:data": {"dtype": "<f4", "sample": "00000000834efc3b9487f33b1207af3b8e6ce13b76cb4f3b000000009271bf3b", "sha256": "65952b4d328d70ae91bf37e662a26bf0dc6b9c42e81cf95208f425c9e98c2f6e", "shape": [12, 10, 9], "sum": "6.495317209046334"},
+   "out.nii:header": {"bytes": 352, "sha256": "02ebe9592371b14f6b0386feebadf91e29894f3eff46e4f093866ce7118b46e4"}
+  },
+  "cli.ants.ImageMath.TensorIOTest": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000000000000000000040bb00000c3c0000e03a000040bb00000c3c0000403a", "sha256": "f6b4a0134919568aaa9488a09ea334a8e31a7aa80ab1d92ae49fe2e08cc948c8", "shape": [12, 10, 9, 1, 6], "sum": "13.810546875"},
+   "out.nii:header": {"bytes": 352, "sha256": "171c6220e2ea68fcfd8ddc9bdc11841a09d4b49107e9c235649fb8cd938e9c83"}
+  },
+  "cli.ants.ImageMath.TensorMask": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000803f0000803f000040bb00000c3c0000e03a000040bb0000803f0000403a", "sha256": "5cfa30bce84fb8dbe376713c0387ab389a4bcbfd83553d245b92c2df1a718137", "shape": [12, 10, 9, 1, 6], "sum": "1089.21923828125"},
+   "out.nii:header": {"bytes": 352, "sha256": "171c6220e2ea68fcfd8ddc9bdc11841a09d4b49107e9c235649fb8cd938e9c83"}
+  },
+  "cli.ants.ImageMath.TensorMeanDiffusion": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000000055558d3babaaa23babaab23b0000c03b5555153b000000005555653b", "sha256": "3024c0feaf909d7910460cdcf1a1efc5f23090078de902a78d79d14fa081c37d", "shape": [12, 10, 9], "sum": "4.633219402981922"},
+   "out.nii:header": {"bytes": 352, "sha256": "02ebe9592371b14f6b0386feebadf91e29894f3eff46e4f093866ce7118b46e4"}
+  },
+  "cli.ants.ImageMath.TensorRadialDiffusion": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000000098289d3a343c073b28ee6d3be7f96b3b186a8a3a00000000b63d963a", "sha256": "293e63cb8443a0b7b21a0ddc2959c81bdcbf7b144348e562517f955d16352edd", "shape": [12, 10, 9], "sum": "2.201860048866365"},
+   "out.nii:header": {"bytes": 352, "sha256": "02ebe9592371b14f6b0386feebadf91e29894f3eff46e4f093866ce7118b46e4"}
+  },
+  "cli.ants.ImageMath.TensorToLocalSpace": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000000000000000b36cfe3af17c8a3b9a99d9ba43432a3b9039163c722d123a", "sha256": "df681a4f9d3b7741ffcdaf32692f9d13db8937918a66ffb814a4bc51d42e3585", "shape": [12, 10, 9, 1, 6], "sum": "13.8976903769505"},
+   "out.nii:header": {"bytes": 352, "sha256": "171c6220e2ea68fcfd8ddc9bdc11841a09d4b49107e9c235649fb8cd938e9c83"}
+  },
+  "cli.ants.ImageMath.TensorToPhysicalSpace": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000000000000000187edfba32cacf3b9f21553ae08290ba78c90f3cfe98e33a", "sha256": "f9cf358fdca1a1fe6f2de57fff9045686fe022baed403cd7374d4e62300a1a36", "shape": [12, 10, 9, 1, 6], "sum": "14.00636150522746"},
+   "out.nii:header": {"bytes": 352, "sha256": "171c6220e2ea68fcfd8ddc9bdc11841a09d4b49107e9c235649fb8cd938e9c83"}
+  },
+  "cli.ants.ImageMath.TensorToVector": {
+   "out.nii:data": {"dtype": "<f4", "sample": "00000000a74b03be0000000068ba52bf55c42dbf88244d3e83f8e23eb9baa23d", "sha256": "6ebe92d9cf5b73144a732395dcd2e5fafa052e6a1a2b28f58e60cfb77854c74e", "shape": [12, 10, 9, 1, 3], "sum": "509.725318402212"},
+   "out.nii:header": {"bytes": 352, "sha256": "50a761572110f658a7569b54ba6ad3447b57c07c885a324d767c0b3b97907aca"}
+  },
+  "cli.ants.ImageMath.TensorToVectorComponent": {
+   "out.nii:data": {"dtype": "<f4", "sample": "000000009d68613f68ba52bf3cbf7dbf76e1623f55c42dbf00000000c045583f", "sha256": "d3c60328acbb7d83557090fc13c31df4633de58a4a14d142263df6c46ca253e2", "shape": [12, 10, 9], "sum": "54.355130115451175"},
+   "out.nii:header": {"bytes": 352, "sha256": "02ebe9592371b14f6b0386feebadf91e29894f3eff46e4f093866ce7118b46e4"}
   },
   "cli.ants.ImageMath.ThreeTissueConfounds": {
    "out_compcorr.csv": {"bytes": 615, "sha256": "c27f05582e1fb2dbe38487762c5c6ebda890e42151d8ac245a457525711581b4"}
@@ -631,6 +832,14 @@
    "out.nii:data": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "a68761d3226ee70b12153120efecf90758d16c4ce913ddd4d502ecc92733789f", "shape": [16, 14, 12, 4], "sum": "690211.734375"},
    "out.nii:header": {"bytes": 352, "sha256": "2096e22bbcab2a102881b043d1f49fcf3c3c58d2e30af457a106b583618d0dc2"}
   },
+  "cli.ants.ImageMath.TimeSeriesRegionCorr": {
+   "out.nii:data": {"dtype": "<f4", "sample": "000080bf", "sha256": "c68830a25204a09f8e77aada6bc5807f607cccaaa0ebb2a7122d317584478a8b", "shape": [1, 1], "sum": "-1.0"},
+   "out.nii:header": {"bytes": 352, "sha256": "341ed83c10350f42ac9eeb2e0821f0beea62f034be0522eb4a8ed9aaad77c727"}
+  },
+  "cli.ants.ImageMath.TimeSeriesRegionSCCA": {
+   "out.nii:data": {"dtype": "<f4", "sample": "00000000", "sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119", "shape": [1, 1], "sum": "0.0"},
+   "out.nii:header": {"bytes": 352, "sha256": "341ed83c10350f42ac9eeb2e0821f0beea62f034be0522eb4a8ed9aaad77c727"}
+  },
   "cli.ants.ImageMath.TimeSeriesSimpleSubtraction": {
    "out.nii:data": {"dtype": "<f4", "sample": "000050be008004400040a4c0008033400000c0be0000f73f0000303f00803040", "sha256": "720fc9773bbcd62305170b75668581a0bfbb91fdf2357c0e938264b0455ae4e8", "shape": [16, 14, 12], "sum": "-662.859375"},
    "out.nii:header": {"bytes": 352, "sha256": "493c9d937ea5424c8dd79092db162fcf547543c8ee4ca2a614f556e4d2e952f5"}
@@ -660,6 +869,10 @@
    "out:data": {"dtype": "<f4", "sample": "0162c2bf943387c1ab14e74310342fc07c198cc0e2fae343b67f2bc1382300c0", "sha256": "3f998339020cc7ab26ae8d73e5cc01029d954eabde5fcedb999f6f1275d895f6", "shape": [24, 20, 16], "sum": "816088.1814236641"},
    "out:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
   },
+  "cli.ants.ImageMath.ValidTensor": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000000000000000000040bb00000c3c0000e03a000040bb00000c3c0000403a", "sha256": "3add382a5b7f98b0b95ec2e830c0b069f91ab0678c12ee16d7235607a5a57c5c", "shape": [12, 10, 9, 1, 6], "sum": "13.810546875"},
+   "out.nii:header": {"bytes": 352, "sha256": "171c6220e2ea68fcfd8ddc9bdc11841a09d4b49107e9c235649fb8cd938e9c83"}
+  },
   "cli.ants.ImageMath.Where": {
    "stdout": {"bytes": 1774, "sha256": "090aeb8296697511f1eb17106805afa5f77f121fd10451d136fced4713475d70"}
   },
@@ -683,6 +896,20 @@
    "out:data": {"dtype": "<f4", "sample": "a478813f5e4a943f1ed08c42d04d883ffd86873f159e8a4212b8973f06a8813f", "sha256": "1a8d7fb26cc5e60c112976014f095935a589727f907446e7bd932a0a2ef5f6a0", "shape": [24, 20, 16], "sum": "99764.7324911356"},
    "out:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
   },
+  "cli.ants.ImageMath.fields_reproduce": {
+   "blobs.nii:data": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "4c7eea521d2218c5965fd3666c694a967a939e29a6928d528b6ed1101176b8ac", "shape": [24, 20, 16], "sum": "0.0"},
+   "blobs.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"},
+   "edges.nii:data": {"dtype": "<f4", "sample": "0000803f0000000000000000000000000000000000000000000000000000803f", "sha256": "a4fb361fe763d14b9f298cd81414d312c7e239aba52057838c4370c5edf84e26", "shape": [24, 20, 16], "sum": "2830.0"},
+   "edges.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"},
+   "fronts.nii:data": {"dtype": "<f4", "sample": "0000000000000040000040400000404000000040000000400000404000000000", "sha256": "6937e8decab96af95c10724ed28857b4389c1b46413e177da08ac0093c7abf14", "shape": [24, 20, 16], "sum": "18493.0"},
+   "fronts.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"},
+   "physical.nii:data": {"dtype": "<f4", "sample": "000000000000000096b7f8baf8011c3c0982b7ba4f89a0bbc8bcb03bd579ea3a", "sha256": "839390482b889d225cab3591504d2a6e0e6d735914d9fc947fa6fd477571f032", "shape": [12, 10, 9, 1, 6], "sum": "13.876591938467755"},
+   "physical.nii:header": {"bytes": 352, "sha256": "171c6220e2ea68fcfd8ddc9bdc11841a09d4b49107e9c235649fb8cd938e9c83"},
+   "smooth.nii:data": {"dtype": "<f4", "sample": "8a1e3b3fa87d223e606305b879c9543bec42c5b99cfec3b868bd9d3b3cba943a", "sha256": "5d1f87a3fa745d19945d9f9780718d736c656b285935ff6324737ff2d7fd3133", "shape": [12, 10, 9, 1, 6], "sum": "255.28237215016907"},
+   "smooth.nii:header": {"bytes": 352, "sha256": "171c6220e2ea68fcfd8ddc9bdc11841a09d4b49107e9c235649fb8cd938e9c83"},
+   "strain.nii:data": {"dtype": "<f4", "sample": "7e247140f71d4d40a47ab7bf2bf68440c875933db4109bbf091f194012a52d40", "sha256": "6b02abee745a0de6ada5093406133bc1939e8242a8d0996596b7c089b16bed30", "shape": [12, 10, 9, 1, 6], "sum": "10621.66418154072"},
+   "strain.nii:header": {"bytes": 352, "sha256": "171c6220e2ea68fcfd8ddc9bdc11841a09d4b49107e9c235649fb8cd938e9c83"}
+  },
   "cli.ants.ImageMath.m": {
    "out:data": {"dtype": "<f4", "sample": "df31b5400a71084230f6ab47dcb665421f534341d787ac470000bb42e9a22341", "sha256": "71a692efec03ccade9a30f23001dd622871ef6ea134598454a4d24ee5ef9c49d", "shape": [24, 20, 16], "sum": "122144762.23664793"},
    "out:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
@@ -702,6 +929,14 @@
   },
   "cli.ants.ImageMath.nvols": {
    "stdout": {"bytes": 2, "sha256": "7de1555df0c2700329e815b93b32c571c3ea54dc967b89e81ab73b9972b72d1d"}
+  },
+  "cli.ants.ImageMath.oldPropagateLabelsThroughMask": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000803f00000040000000000000000000000000000000400000000000008040", "sha256": "6aa9bb21125baf3798772edf1483a2c17cd01ff344fd579bec63c57ec80899f2", "shape": [24, 20, 16], "sum": "9746.0"},
+   "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"},
+   "out_label.nii:data": {"dtype": "|u1", "sample": "0101040101010101", "sha256": "8ba91b8b0de2b4e886a5668a01071f3ac4d5c413072447668c23aed297ee7fb8", "shape": [24, 20, 16], "sum": "11921.0"},
+   "out_label.nii:header": {"bytes": 352, "sha256": "8a48e291015a1f484381ecf618696530a32f8cab6b552523d8cb3060edcd389a"},
+   "out_speed.nii:data": {"dtype": "<f4", "sample": "736b49429fac4f41286b6e4e286b6e4e286b6e4e286b6e4e286b6e4eb7195942", "sha256": "6105e45c327470a3d6a2c8c7e4d107d0d2a77f14a926b04b5ad085535aac40f0", "shape": [24, 20, 16], "sum": "4492000068627.915"},
+   "out_speed.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
   },
   "cli.ants.ImageMath.overadd": {
    "out:data": {"dtype": "<f4", "sample": "2549923fb76d6b410000803f9224c9406edbb6400000803f000088414992a43f", "sha256": "43cfa52a7c81c412d0c398ffe36aab8a00f48aa22d5a097f4d42f49797a890d0", "shape": [24, 20, 16], "sum": "378123.00026503205"},
@@ -733,6 +968,22 @@
    "out:data": {"dtype": "<f4", "sample": "d366c448d366c448d366c448d366c448d366c448d366c448d366c448d366c448", "sha256": "9528625f1533ab28b9af6b6eb9854d0a421d5d70a22db0b6adfe641320b9f020", "shape": [24, 20, 16], "sum": "3089130960.0"},
    "out:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"},
    "stdout": {"bytes": 40, "sha256": "190ea342a50048b4f9449cb0fa051be14f5edde59cd36dd366354f59d927a4b9"}
+  },
+  "cli.ants.ImageMath.v+": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000d2400000004100008240000088bf000000c0000058c0000010bf000024c0", "sha256": "90aba72986d0ec54bb6f9efb6cd3ed8d47323b8125f2619106df08cb7d8d69ec", "shape": [32, 24, 1, 1, 2], "sum": "2132.25"},
+   "out.nii:header": {"bytes": 352, "sha256": "7c6992809e7c87cadba6bbceb66ff6f594f8d15d63c019ece3c3e4f989f7a6b5"}
+  },
+  "cli.ants.ImageMath.v-": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000eac00000c4c00000d840000010410000f0bf0000a0bf00000c40000098c0", "sha256": "5aa370e0ba9823d4f9d2af9aa50b36f172421c1ab5b41fbd43f60e9e40204e81", "shape": [12, 10, 9, 1, 3], "sum": "-505.6875"},
+   "out.nii:header": {"bytes": 352, "sha256": "50a761572110f658a7569b54ba6ad3447b57c07c885a324d767c0b3b97907aca"}
+  },
+  "cli.ants.ImageMath.vm": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0084474200100a42000044420020ab42000029400000803f0020be400000a241", "sha256": "be264021523f17e0b8169c4f90cea299a3eef6682571b998303f34359222d4a4", "shape": [12, 10, 9, 1, 3], "sum": "108764.38671875"},
+   "out.nii:header": {"bytes": 352, "sha256": "50a761572110f658a7569b54ba6ad3447b57c07c885a324d767c0b3b97907aca"}
+  },
+  "cli.ants.ImageMath.vmresample": {
+   "out.nii:data": {"dtype": "<f4", "sample": "0000e2c00000bcc00000e040000014410000d0bf000080bf00001c40000090c0", "sha256": "924ca2c553d9fe40d31872930423bdbb3c8031718d5d85cd7df0882359ab17c5", "shape": [12, 10, 9, 1, 3], "sum": "304.3125"},
+   "out.nii:header": {"bytes": 352, "sha256": "50a761572110f658a7569b54ba6ad3447b57c07c885a324d767c0b3b97907aca"}
   },
   "cli.ants.ImageMath.vtotal.reproduce": {
    "out:data": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "4c7eea521d2218c5965fd3666c694a967a939e29a6928d528b6ed1101176b8ac", "shape": [24, 20, 16], "sum": "0.0"},
@@ -1097,6 +1348,11 @@
    "DICOM plain:header": {"bytes": 352, "sha256": "a8d97a77cc80cb97d927a8dab6864299a39050053809d8c771b187918d7a0344"},
    "DICOM wavelets:data": {"dtype": "<f4", "sample": "0000e0c000009b42000085420000764200004a4200003042000002420000f142", "sha256": "69e05eb730ab2796fe011d61c7af60b0a6634556e428ec18805bca6b2ddbc26e", "shape": [24, 20, 1], "sum": "27284.5"},
    "DICOM wavelets:header": {"bytes": 352, "sha256": "a8d97a77cc80cb97d927a8dab6864299a39050053809d8c771b187918d7a0344"},
+   "DICOM written, a slice of type 3": {"bytes": 1302, "sha256": "c28951dfc659ae53370f445c106d1c868e4604aa715ba711c367987c20bcbba1"},
+   "DICOM written, a slice of type 5": {"bytes": 2808, "sha256": "5ccdff3bffc0eb15a34bace91c32036ac3b083caf2a7e8d72abfbaa2625dd9a5"},
+   "DICOM written, a volume": {"bytes": 11824, "sha256": "d57345190d713a8923cf5b4be19c00214ed02483f6925daec34a5b1b6cbd1f46"},
+   "DICOM written, read back:data": {"dtype": "<f4", "sample": "000000000000004100007043000040400000404000006f430000104100000000", "sha256": "a563237acec0b122e60e16410259e4beacb8c3e49bffe36f34a5ce41d5fb7bc6", "shape": [24, 20, 16], "sum": "454980.0"},
+   "DICOM written, read back:header": {"bytes": 352, "sha256": "42c1fde89772717fe195083d495fe5f0ed8ee9df1cbfd0fd0bb1300caeb55ee0"},
    "DICOM's elements, keep": {"bytes": 671, "sha256": "001e001647bdb7ec074bc90680d5ddbd40ea13ab3e473575421ea60995852763"},
    "DICOM's elements, remove": {"bytes": 627, "sha256": "54089fef60d10c41e0bc29f01f87de9e81f02cee5333c4614ea87b3e23187c8c"},
    "JPEG 2000": {"bytes": 843, "sha256": "eacfae57ca87aa37a7fb6e38c4366c465d0f38a7c7d1c440313ce3bbe3a17080"},
@@ -4813,7 +5069,7 @@
    "normalize": {"dtype": "<f4", "sample": "7c55313ccab20e3e46ee80408ad5733ddbaa5d3d5c74804079dd243e2b80473c", "sha256": "94f1b4adf2435d7a23ed9a490f73bad7852be9eaddf4c40e80d46222dcebcf94", "shape": [24, 20, 16], "sum": "7679.977101014461"}
   },
   "py.ants.image_math_operations": {
-   "operations": {"bytes": 11503, "sha256": "70a46a722466d3b8bdd10763b676178c53eae4389d116be477eff2be79844665"}
+   "operations": {"bytes": 18653, "sha256": "11bf600a4f559589e0a64e82680420bec593b81e4f87511512a6c175c4b83f50"}
   },
   "py.ants.intensity": {
    "normalize": {"dtype": "<f4", "sample": "d919303bcdb40d3dcb08803f8a23723c4f205c3c721f7f3f08b8233d141d463b", "sha256": "2632e1fede346092c87f2143ebeb213f340081c7098bd009a096361c3b8a61b8", "shape": [24, 20, 16], "sum": "1906.6450928487466"},

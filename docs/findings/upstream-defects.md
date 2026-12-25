@@ -118,8 +118,8 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ANTS-59 | antsAI | `--convergence`'s window defaults to 5; the help says 10 | f | none | follows the code; documented | – |
 | ANTS-60 | antsAI `-b` (ANTs' blob detector) | with more than one thread, per-thread heaps sized by the thread count are indexed by work units, four times as many: `antsAI -b` crashes (signal 11) at 2, 4 and 6 threads, every run | a | none | the one-work-unit result at any thread count (2026-10-23) | – |
 | ANTS-61 | antsRegistration IGDM | a stage that combines IGDM with ICP, PSE or JHCT, or lists it after an image metric, hands only one kind of point set to ITK: "Mismatch between number of image pairs and the number of metrics" (the stage dropped, ANTS-49) or a crash | c | none (fMRIPrep uses no point-set metric) | corrected by default: every metric gets its inputs, a notice; `reproduce` throws ITK's exception, or stops where ANTs crashes (A4 part 4) | – |
-| ANTS-62 | antsRegistration point-set text reader | a file that ends with a newline gets one more record, from variables the failed read leaves (in the oracle's build a copy of the last point) | a | none | corrected by default: no extra record, a notice; `reproduce` adds the copy of the last record, as the oracle's build, with a notice (A4 part 4) | – |
-| ANTS-63 | antsRegistration VTK reader | a binary file's labels are read only as far as one point's components: the other labels are uninitialised memory | a | none | corrected by default: every label read; `reproduce` reads ANTs' bytes and takes the unread labels as 0, with a notice (A4 part 4) | – |
+| ANTS-62 | antsRegistration point-set text reader; ImageMath `ConvertLandmarkFile` | a file that ends with a newline gets one more record, from variables the failed read leaves (in the oracle's build a copy of the last point) | a | none | corrected by default: no extra record, a notice; `reproduce` adds the copy of the last record, as the oracle's build, with a notice (A4 part 4) | – |
+| ANTS-63 | antsRegistration VTK reader; ImageMath `ConvertLandmarkFile` | a binary file's labels are read only as far as one point's components: the other labels are uninitialised memory | a | none | corrected by default: every label read; `reproduce` reads ANTs' bytes and takes the unread labels as 0, with a notice (A4 part 4) | – |
 | ANTS-64 | antsRegistration point sets | a sampling percentage below 1 keeps a random fraction drawn with a generator seeded from the clock: no two runs agree | b | none | seeded from the registration's seed (121212 without one): repeatable | – |
 | ANTS-65 | antsRegistration IGDM | the estimated intensity sigma ignores both point sets' minima (never updated: `else if`) and subtracts the moving maximum (`std::min(minMoving, maxMoving)`): the difference of the maxima, or the larger maximum | c | none | corrected by default: the range of both sets' intensities, a notice with both values; `reproduce` as ANTs (A4 part 4) | – |
 | ANTS-66 | antsRegistration IGDM | the value (the line search's) computes the neighbourhood's centre from `-0.5` times its voxel count: for a radius of 1 or more, a negative index and a read before the intensity arrays | a | none | corrected by default: the centre as the derivative reads it; `reproduce` takes the two intensities as equal, with a notice (A4 part 4) | – |
@@ -158,11 +158,11 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ANTS-106 | Atropos | partial-volume classes with their likelihoods and an MRF hardly win a voxel (a partial-volume label is +1 against every neighbour): Atropos stops when one wins none | c (c? until 2026-10-22) | none | corrected by default: a partial-volume label is a member of its own set (2026-10-23) | – |
 | ANTS-107 | Atropos | with Grubbs-Rosner (ANTS-94) the grown sample is weighed with uninitialized memory: the result depends on the heap | a | none | not met by default (ANTS-94 corrected); `reproduce` weighs those samples 0, with a notice (A6) | – |
 | ANTS-110 | antsAI `-b` | the blob alignment keeps the pairs whose displacements have about the same length as three others', not those whose distances to three others are preserved (as its comment and ImageMath's `MatchBlobs` say): any rotation leaves no landmark | c | none (fMRIPrep does not align blobs) | corrected by default (2026-10-23) | – |
-| ANTS-111 | antsAI `-b` | once no positive patch correlation is left, the pairing takes the first fixed and moving blob again at every step | c | none | corrected by default: the pairing stops (2026-10-23) | – |
-| ANTS-112 | antsAI `-b` (the blob detector) | not the N strongest maxima: the threshold of later scales is set while fewer than N are kept, and a heap that has just filled lets a weaker maximum push out its weakest | c | none | corrected by default (2026-10-23) | – |
+| ANTS-111 | antsAI `-b`; ImageMath `BlobDetector`, `MatchBlobs` | once no positive patch correlation is left, the pairing takes the first fixed and moving blob again at every step | c | none | corrected by default: the pairing stops (2026-10-23) | – |
+| ANTS-112 | antsAI `-b` (the blob detector); ImageMath `BlobDetector` | not the N strongest maxima: the threshold of later scales is set while fewer than N are kept, and a heap that has just filled lets a weaker maximum push out its weakest | c | none | corrected by default (2026-10-23) | – |
 | ANTS-114 | antsAI `-b` | a rigid or similarity alignment with no landmark writes a transform of NaNs (exit 0) | c | none | corrected by default: an error (2026-10-23) | – |
 | ANTS-115 | antsAI `-b` | an empty blob list (a constant image) prints its message, then dereferences a null transform (crash) | a | none | refuses with ANTs' message (exit 1) | – |
-| ANTS-116 | antsAI `-b` | the patch rotation `V·Uᵀ` is not checked for a reflection, and the gradients' axes have arbitrary signs: identical patches can be compared reflected or turned (4 of the 13 identical blob pairs whose patches fit, on a T1w and its shifted copy, correlate at 1) | c (c? until 2026-10-23) | none | corrected by default: proper rotations, every sign combination of the axes, the best correlation (2026-10-23) | – |
+| ANTS-116 | antsAI `-b`; ImageMath `BlobDetector`, `MatchBlobs` | the patch rotation `V·Uᵀ` is not checked for a reflection, and the gradients' axes have arbitrary signs: identical patches can be compared reflected or turned (4 of the 13 identical blob pairs whose patches fit, on a T1w and its shifted copy, correlate at 1) | c (c? until 2026-10-23) | none | corrected by default: proper rotations, every sign combination of the axes, the best correlation (2026-10-23) | – |
 | ANTS-160 | ResampleImage | Gaussian interpolation given fewer sigmas than dimensions reads the missing ones past the end of its list: exit 0, a result that depends on the heap (usually NaN: zeros in an integer type, with vnl's convergence messages) | a | none | refused in both modes, the message naming ANTS-160 (2026-10-25) | – |
 | ANTS-161 | ResampleImage | Gaussian interpolation with a sigma or alpha of 0 or less (`2 0x0x0`): NaN weights, vnl's "Failed to converge" messages, an image of zeros or NaN, exit 0 | c (rule B, 2026-10-25) | none | refused in both modes (the interpolator rejects them) | switch (`reproduce`: ANTs' NaN image) |
 | ANTS-162 | N4BiasFieldCorrection, ResampleImage, ResampleImageBySpacing | memory and time are sized from the image's physical extent with no check: N4's lattice has `ceil(extent / distance) + order` control points per axis, doubled at each fitting level, and its image is padded to a whole span; the resamplers' output grid is `extent / spacing` voxels per axis. A header in metres or micrometres, or a 4D image's time axis in seconds, makes a tiny input need gigabytes to terabytes, and the program fills the machine until it is stopped | c (rule C for the method, 2026-10-25) | none (fMRIPrep's calls: millimetres, 3D, lattices of a few thousand points) | the method kept (the same lattice, padding and grid; larmorx's N4 needs 12 bytes per control point against ANTs' 17); by default a guard computes the bytes before allocating and stops at once, with the GiB needed and the likely cause, when they exceed the machine's physical memory (or `LARMORX_MEMORY_LIMIT`); `reproduce` attempts it as ANTs does (2026-10-25) | – (a D11 option: a sparse lattice with virtual padding, the same result in memory proportional to the data) |
@@ -218,6 +218,27 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ANTS-212 | ImageMath `Check3TissueLabeling` | when all three labels change, one posterior is written in the place of another; when the first label stays, the labels are not renamed though the posteriors are | c | none | all renamed (2026-12-24) | – |
 | ANTS-213 | ImageMath `ROIStatistics` | the values are read at positions in single precision: each voxel takes about a millionth of its neighbours' values, so voxels of value 0 count as voxels with a value | c | none | at the voxels (2026-12-24) | – |
 | ANTS-214 | MultiplyImages (a vector or tensor image and a scalar one) | of four components the last is multiplied by ITK's default alpha (the largest value of an integer type), of six or seven all are multiplied by 0: the second image cannot be read into that type and its name is taken for a number | c | none | every component is multiplied by the scalar image; another number of components than the first image's is an error (2026-12-24) | – |
+| ANTS-215 | ImageMath `oldPropagateLabelsThroughMask` | oldPropagateLabelsThroughMask labels the voxels its topology check refuses all the same (their negative arrival time comes before every other) | c | none | they stay 0 (2026-12-25) | – |
+| ANTS-216 | ImageMath's operations on vectors | ImageMath's operations on vectors take the values of any image for a colour's: a scalar image gives its value to 2 or 3 components but a default alpha to the last of 4, two values are multiplied, further ones cut, without a word | c | none | a scalar image gives its value to every component; any other number of values than the dimension's is an error (2026-12-25) | – |
+| ANTS-217 | ImageMath `vmresample` | vmresample writes vectors of zeros: its branch looks for another operation's name (mresample) | c | none | the resampled field; an error for a number (2026-12-25) | – |
+| ANTS-218 | ImageMath `ReplicateDisplacement` | ReplicateDisplacement never sets the vectors' component along the new axis: memory | a | none | 0: the copies do not move along the new axis (2026-12-25) | 0 in both modes, no notice |
+| ANTS-219 | ImageMath `ReflectionMatrix` | ReflectionMatrix with an axis the image does not have writes the identity, without a word | e | none | an error (2026-12-25) | – |
+| ANTS-220 | ImageMath's operations on eigenvalues | TensorRadialDiffusion, TensorAxialDiffusion, TensorEigenvalue, TensorColor, TensorToVector and TensorToVectorComponent take a tensor whose elements off the diagonal are 0 (one along the image's axes), or whose norm is below 1e-9, for background and give 0; TensorFA one whose trace is below 1.2e-8 | c | none | computed (2026-12-25) | – |
+| ANTS-221 | ImageMath `TensorToPhysicalSpace`, `TensorToLocalSpace` | TensorToPhysicalSpace and TensorToLocalSpace turn the columns of the matrix whose rows are the eigenvectors: the tensors come out in the wrong directions (unchanged in an image in RAS+) | c | none | `R D Rᵀ` (2026-12-25) | – |
+| ANTS-222 | ImageMath `ValidTensor` | ValidTensor writes zeros: the matrix of the eigenvalues is never filled | c | none | the tensors with their eigenvalues' absolute values (2026-12-25) | – |
+| ANTS-223 | ImageMath `SmoothTensorImage` | SmoothTensorImage smooths along the first axis only | c | none | smoothed along all three axes (2026-12-25) | – |
+| ANTS-224 | ImageMath `TensorEigenvalue`, `TensorToVector`, `TensorToVectorComponent` | TensorEigenvalue with a rank above 2 gives the mean of the eigenvalues, and with -1 the radial diffusivity; TensorToVector and TensorToVectorComponent read memory | a, c | none | an error (2026-12-25) | `reproduce`: an error where ANTs reads memory |
+| ANTS-225 | ImageMath `KinematicTensor` | KinematicTensor differentiates along the image's axes instead of the physical ones, halves the gradient at the image's border, takes the gradient's transpose for the gradient (Lagrangian and Eulerian strain, left Cauchy-Green), and computes the right stretch for the left | c | none | the tensors its help names, from physical derivatives (2026-12-25) | – |
+| ANTS-226 | ImageMath `ITKTensorToFSL` | ITKTensorToFSL never sets the fourth coordinate of the output's origin (the header's time offset): memory | a | none | 0 (2026-12-25) | 0 in both modes, no notice |
+| ANTS-227 | ImageMath `Canny` | Canny takes its sigma for a variance: a sigma of 2 smooths with one of 1.4 | c | none | the variance is the sigma squared (2026-12-25) | – |
+| ANTS-228 | ImageMath `PoissonDiffusion` | PoissonDiffusion compares the change of the mean with its threshold without its absolute value: it stops at the first iteration that lowers the mean | c | none | the size of the change is compared (2026-12-25) | – |
+| ANTS-229 | ImageMath `Demons` | Demons returns before it computes anything: nothing is printed, exit 0 | e | none | it prints the mean squared difference (2026-12-25) | – |
+| ANTS-230 | ImageMath `PH` | PH (print header) prints nothing: its output lines are commented out | e | none | it prints the size, spacing, origin and direction (2026-12-25) | – |
+| ANTS-231 | ImageMath `ConvertImageSetToEigenvectors` | ConvertImageSetToEigenvectors crashes for every input: the lines that size its matrix are commented out | a | none | the tables its help describes (2026-12-25) | the crash is an error with `reproduce` |
+| ANTS-232 | ImageMath `NeighborhoodCorrelation` | NeighborhoodCorrelation with a radius of 0 prints a number made of rounding errors (-3.5, 379): a window of one voxel has no correlation | e | none | an error (2026-12-25) | – |
+| ANTS-233 | ImageMath `ConvertLandmarkFile` | ConvertLandmarkFile's VTK files begin with '#vtk DataFile' for '# vtk DataFile', so no VTK program reads them; points of four coordinates are written with two of them, all on one line | c | none | `# vtk DataFile`; all four coordinates, a point a line (2026-12-25) | – |
+| ANTS-234 | ImageMath `MatchBlobs` | MatchBlobs writes its two tables into the working folder under fixed names (temp_corrmat.csv, temp_distmat2.csv): two runs at once overwrite each other's | b | none | the tables are named after the other outputs (2026-12-25) | – |
+| ANTS-235 | ImageMath's metrics | NeighborhoodCorrelation, NormalizedCorrelation and Mattes end the program when the second image has fewer than 4 voxels along an axis, for a gradient their value does not use | e | none | the value (2026-12-25) | – |
 | ITK-01 | ITK `Math::Floor` | 0 instead of −1 for tiny negative values | c | none seen | corrected by default (`upstream_defects`, 2026-10-12); the notice is missing in antsRegistration's displacement-field lookups (random testing, 2026-10-25) | notice (registration) |
 | ITK-02 | ITK reader | a file with more dimensions than `D` loses its direction | c | none seen | corrected by default (`upstream_defects`, 2026-10-12) | – |
 | ITK-03 | ITK relabelling | float labels stop at 2^24 | c | latent | corrected by default (`upstream_defects`, 2026-10-12) | – |
@@ -326,6 +347,15 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ITK-157 | ITK `MINCImageIO` (libminc 2.4.06) | a MINC file in the format of HDF5 1.10 or later is refused: `Could not open file` | e | none | read (2026-12-24) | – |
 | ITK-158 | ITK `Bruker2dseqImageIO`, `MetaImageIO` | any file beside one named `visu_pars`, a NIfTI image too, is read as the raw voxels of Bruker's `2dseq`; a Bruker image of one dimension is read without its slope and offset; and a Bruker image written as MetaImage ends the program, at an empty list among its parameters | a, c, e | none | the file's own format; scaled; written (2026-12-24) | the crash is an error with `reproduce` |
 | ITK-159 | ITK `JPEG2000ImageIO` | signed samples of a JPEG 2000 file are read as unsigned ones, and the bytes of colours of 16 bits are mixed; an image of any other type than unsigned 8-bit or 16-bit integers, and a picture of a few pixels whose code is longer than the room it gets (1.3 times its bytes and nine), are written as files without a picture | a, c | none | their values; an error; written (2026-12-24) | – |
+| ITK-160 | ITK `FastMarchingBase` (ImageMath `PropagateLabelsThroughMask`, `FastMarchingExtension`) | ITK's fast marching never moves from a voxel at either end of an axis along that axis: a front does not leave the image's border (PropagateLabelsThroughMask, FastMarchingExtension) | c | none | the fronts leave the border (2026-12-25) | – |
+| ITK-161 | ITK `FastMarchingImageFilterBase` (ImageMath `PropagateLabelsThroughMask`, topology 2) | ITK's fast marching without handles (topology 2) gives no component to the voxels its fronts reach, nor to the ones they start from: separate parts of a region are taken for one and never merge | c | none | separate parts of a region merge (2026-12-25) | – |
+| ITK-162 | ITK `FastMarchingExtensionImageFilterBase` (ImageMath `FastMarchingExtension`) | ITK's fast marching extension never writes the values of the voxels behind the front, nor of those it does not reach: the inside of the label holds memory (FastMarchingExtension) | a | none | the inside of the label keeps its own values (2026-12-25) | `reproduce`: zeros for the memory |
+| ITK-163 | ITK `LaplacianSharpeningImageFilter` (ImageMath `Sharpen`) | ITK's Laplacian sharpening divides 0 by 0 where the Laplacian is the same in every voxel: a constant image becomes NaN (ImageMath Sharpen) | c | none | the image, unchanged (2026-12-25) | – |
+| ITK-164 | ITK `GDCMImageIO::Write` | a series written as DICOM becomes one volume whose frames are every n-th slice of the series, n the number of volumes, and its position along the third axis is 0 | c | none | an error (2026-12-25) | – |
+| ITK-165 | ITK `GDCMImageIO::Write` (GDCM's `ImageHelper::SetOriginValue`) | a volume whose axes are left-handed (every NIfTI file in LAS) is written as DICOM with the slices' positions running the other way: read back, the slices are mirrored in space | c | none | the slices from the last to the first, each at its place (2026-12-25) | – |
+| ITK-166 | ITK `GDCMImageIO::Write` (GDCM's `JPEG2000Codec`) | a DICOM file of a few pixels, whose compressed code is longer than four bytes a pixel, or of one row or column, is refused ('Could not change the Transfer Syntax for Compression') or ends the program | a, e | none | written (2026-12-25) | the crash is an error with `reproduce` |
+| ITK-167 | ITK `GDCMImageIO::Write` (OpenJPEG 2.3.0) | a slice of 32-bit integers written as DICOM cannot be read again ('Failed to change to Implicit Transfer Syntax'), and its unsigned values are half their range off, its signed ones beyond 2^25 without their highest bits | c, e | none | written without compression (2026-12-25) | – |
+| ITK-168 | ITK `NiftiImageIO` | a displacement field with the NIfTI intent for one (1006) in two or four dimensions is read, and written again, with the signs of two of every three values changed, as if each vector had three components: wrong displacements | c | none | x and y of every vector (2026-12-25) | – |
 | FS-01 | FreeSurfer 8.2.0, the library's error messages (most programs) | the error messages most of FreeSurfer's library prints end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools | f (message) | a log that captures them (`recon-all.log`) reads as a binary file to text tools | no such byte (rule A), noted; `reproduce` the byte | – |
 | FS-02 | FreeSurfer 8.2.0, the `PROFILE` environment variable | a PROFILE environment variable beyond the 32-bit integer range, or NaN, sets the profiling level -2147483648 | a (an undefined conversion) | none (neither recon-all nor fMRIPrep sets it) | kept within the range, NaN 0 (rule A), noted; `reproduce` -2147483648 | – |
 | FS-03 | FreeSurfer 8.2.0 internal assertions | a failed internal assertion ends the program with a segmentation fault (exit status 139) after its message; with FREESURFER_HANG_ON_ASSERT set it first waits for ever | a (crash) | none known | exit status 1 after the message (rule A), noted; `reproduce` status 139 | the endless wait not reproduced |
@@ -5669,6 +5699,216 @@ ANTs v2.6.5 and ITK v5.4.5 unless stated. Details in [ants-cli.md](ants-cli.md),
 - **Evidence:** validated (`ants-image-formats`: `jpeg2000/signed`, `jpeg2000/rgb16-j2k`, `jpeg2000/write-jp2-float`, `jpeg2000/write-j2k-3d`). [itk-image-formats.md](itk-image-formats.md).
 - **fMRIPrep:** none (it reads and writes NIfTI).
 - **larmorx:** their values; an error; written (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-215 ImageMath `oldPropagateLabelsThroughMask`: oldPropagateLabelsThroughMask labels the voxels its topology check refuses all the same (t — (c)
+- **What:** oldPropagateLabelsThroughMask labels the voxels its topology check refuses all the same (their negative arrival time comes before every other).
+- **Evidence:** validated (`ants-image-math`: `propagate-labels/ring-old`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** they stay 0 (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-216 ImageMath's operations on vectors: ImageMath's operations on vectors take the values of any image for a colour's — (c)
+- **What:** ImageMath's operations on vectors take the values of any image for a colour's: a scalar image gives its value to 2 or 3 components but a default alpha to the last of 4, two values are multiplied, further ones cut, without a word.
+- **Evidence:** validated (`ants-image-math`: `vector-arithmetic/scalar-4d`, `vector-arithmetic/two-values`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** a scalar image gives its value to every component; any other number of values than the dimension's is an error (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-217 ImageMath `vmresample`: vmresample writes vectors of zeros — (c)
+- **What:** vmresample writes vectors of zeros: its branch looks for another operation's name (mresample).
+- **Evidence:** validated (`ants-image-math`: `vector-arithmetic/resample-other`, against SciPy). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** the resampled field; an error for a number (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-218 ImageMath `ReplicateDisplacement`: ReplicateDisplacement never sets the vectors' component along the new axis — (a)
+- **What:** ReplicateDisplacement never sets the vectors' component along the new axis: memory.
+- **Evidence:** validated (`ants-image-math`: `vector-components/replicate-2d`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** 0: the copies do not move along the new axis (2026-12-25).
+- **D13 / gap:** 0 in both modes, no notice.
+
+### ANTS-219 ImageMath `ReflectionMatrix`: ReflectionMatrix with an axis the image does not have writes the identity, without a word — (e)
+- **What:** ReflectionMatrix with an axis the image does not have writes the identity, without a word.
+- **Evidence:** validated (`ants-image-math`: `image-transforms/reflection-axis`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** an error (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-220 ImageMath's operations on eigenvalues: TensorRadialDiffusion, TensorAxialDiffusion, TensorEigenvalue, TensorColor, TensorToVector — (c)
+- **What:** TensorRadialDiffusion, TensorAxialDiffusion, TensorEigenvalue, TensorColor, TensorToVector and TensorToVectorComponent take a tensor whose elements off the diagonal are 0 (one along the image's axes), or whose norm is below 1e-9, for background and give 0; TensorFA one whose trace is below 1.2e-8.
+- **Evidence:** validated (`ants-image-math`: `tensor-measures/TensorRadialDiffusion-odd`, against NumPy). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** computed (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-221 ImageMath `TensorToPhysicalSpace`, `TensorToLocalSpace`: TensorToPhysicalSpace and TensorToLocalSpace turn the columns of the matrix whose rows are — (c)
+- **What:** TensorToPhysicalSpace and TensorToLocalSpace turn the columns of the matrix whose rows are the eigenvectors: the tensors come out in the wrong directions (unchanged in an image in RAS+).
+- **Evidence:** validated (`ants-image-math`: `tensor-images/TensorToPhysicalSpace`, against NumPy). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** `R D Rᵀ` (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-222 ImageMath `ValidTensor`: ValidTensor writes zeros — (c)
+- **What:** ValidTensor writes zeros: the matrix of the eigenvalues is never filled.
+- **Evidence:** validated (`ants-image-math`: `tensor-images/ValidTensor`, against NumPy). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** the tensors with their eigenvalues' absolute values (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-223 ImageMath `SmoothTensorImage`: SmoothTensorImage smooths along the first axis only — (c)
+- **What:** SmoothTensorImage smooths along the first axis only.
+- **Evidence:** validated (`ants-image-math`: `tensor-images/smooth-1.5`, against SciPy). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** smoothed along all three axes (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-224 ImageMath `TensorEigenvalue`, `TensorToVector`, `TensorToVectorComponent`: TensorEigenvalue with a rank above 2 gives the mean of the eigenvalues, and with -1 the ra — (a, c)
+- **What:** TensorEigenvalue with a rank above 2 gives the mean of the eigenvalues, and with -1 the radial diffusivity; TensorToVector and TensorToVectorComponent read memory.
+- **Evidence:** validated (`ants-image-math`: `tensor-measures/eigenvalue-3`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** an error (2026-12-25).
+- **D13 / gap:** `reproduce`: an error where ANTs reads memory.
+
+### ANTS-225 ImageMath `KinematicTensor`: KinematicTensor differentiates along the image's axes instead of the physical ones, halves — (c)
+- **What:** KinematicTensor differentiates along the image's axes instead of the physical ones, halves the gradient at the image's border, takes the gradient's transpose for the gradient (Lagrangian and Eulerian strain, left Cauchy-Green), and computes the right stretch for the left.
+- **Evidence:** validated (`ants-image-math`: `displacement-measures/strain-d-known`, a deformation whose tensors are known). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** the tensors its help names, from physical derivatives (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-226 ImageMath `ITKTensorToFSL`: ITKTensorToFSL never sets the fourth coordinate of the output's origin (the header's time  — (a)
+- **What:** ITKTensorToFSL never sets the fourth coordinate of the output's origin (the header's time offset): memory.
+- **Evidence:** validated (`ants-image-math`: `tensor-formats/to-fsl-ras`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** 0 (2026-12-25).
+- **D13 / gap:** 0 in both modes, no notice.
+
+### ANTS-227 ImageMath `Canny`: Canny takes its sigma for a variance — (c)
+- **What:** Canny takes its sigma for a variance: a sigma of 2 smooths with one of 1.4.
+- **Evidence:** validated (`ants-image-math`: `edge-filters/canny-3d`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** the variance is the sigma squared (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-228 ImageMath `PoissonDiffusion`: PoissonDiffusion compares the change of the mean with its threshold without its absolute v — (c)
+- **What:** PoissonDiffusion compares the change of the mean with its threshold without its absolute value: it stops at the first iteration that lowers the mean.
+- **Evidence:** validated (`ants-image-math`: `convolution/poisson-falling`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** the size of the change is compared (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-229 ImageMath `Demons`: Demons returns before it computes anything — (e)
+- **What:** Demons returns before it computes anything: nothing is printed, exit 0.
+- **Evidence:** validated (`ants-image-math`: `image-metrics/demons-3d`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** it prints the mean squared difference (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-230 ImageMath `PH`: PH (print header) prints nothing — (e)
+- **What:** PH (print header) prints nothing: its output lines are commented out.
+- **Evidence:** validated (`ants-image-math`: `headers/print-3d`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** it prints the size, spacing, origin and direction (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-231 ImageMath `ConvertImageSetToEigenvectors`: ConvertImageSetToEigenvectors crashes for every input — (a)
+- **What:** ConvertImageSetToEigenvectors crashes for every input: the lines that size its matrix are commented out.
+- **Evidence:** validated (`ants-image-math`: `image-tables/eigenvectors-3d`, against NumPy). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** the tables its help describes (2026-12-25).
+- **D13 / gap:** the crash is an error with `reproduce`.
+
+### ANTS-232 ImageMath `NeighborhoodCorrelation`: NeighborhoodCorrelation with a radius of 0 prints a number made of rounding errors (-3.5,  — (e)
+- **What:** NeighborhoodCorrelation with a radius of 0 prints a number made of rounding errors (-3.5, 379): a window of one voxel has no correlation.
+- **Evidence:** validated (`ants-image-math`: `image-metrics/cc-0`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** an error (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-233 ImageMath `ConvertLandmarkFile`: ConvertLandmarkFile's VTK files begin with '#vtk DataFile' for '# vtk DataFile', so no VTK — (c)
+- **What:** ConvertLandmarkFile's VTK files begin with '#vtk DataFile' for '# vtk DataFile', so no VTK program reads them; points of four coordinates are written with two of them, all on one line.
+- **Evidence:** validated (`ants-image-math`: `landmark-files/4d-vtk`, `landmark-files/text-vtk`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** `# vtk DataFile`; all four coordinates, a point a line (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-234 ImageMath `MatchBlobs`: MatchBlobs writes its two tables into the working folder under fixed names (temp_corrmat.c — (b)
+- **What:** MatchBlobs writes its two tables into the working folder under fixed names (temp_corrmat.csv, temp_distmat2.csv): two runs at once overwrite each other's.
+- **Evidence:** validated (`ants-image-math`: `blob-detector/match-2d`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** the tables are named after the other outputs (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-235 ImageMath's metrics: NeighborhoodCorrelation, NormalizedCorrelation and Mattes end the program when the second  — (e)
+- **What:** NeighborhoodCorrelation, NormalizedCorrelation and Mattes end the program when the second image has fewer than 4 voxels along an axis, for a gradient their value does not use.
+- **Evidence:** validated (`ants-image-math`: `image-metrics/cc-thin`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** the value (2026-12-25).
+- **D13 / gap:** none.
+
+### ITK-160 ITK `FastMarchingBase` (ImageMath `PropagateLabelsThroughMask`, `FastMarchingExtension`): ITK's fast marching never moves from a voxel at either end of an axis along that axis — (c)
+- **What:** ITK's fast marching never moves from a voxel at either end of an axis along that axis: a front does not leave the image's border (PropagateLabelsThroughMask, FastMarchingExtension).
+- **Evidence:** validated (`ants-image-math`: `propagate-labels/border`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** the fronts leave the border (2026-12-25).
+- **D13 / gap:** none.
+
+### ITK-161 ITK `FastMarchingImageFilterBase` (ImageMath `PropagateLabelsThroughMask`, topology 2): ITK's fast marching without handles (topology 2) gives no component to the voxels its fron — (c)
+- **What:** ITK's fast marching without handles (topology 2) gives no component to the voxels its fronts reach, nor to the ones they start from: separate parts of a region are taken for one and never merge.
+- **Evidence:** validated (`ants-image-math`: `propagate-labels/ring`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** separate parts of a region merge (2026-12-25).
+- **D13 / gap:** none.
+
+### ITK-162 ITK `FastMarchingExtensionImageFilterBase` (ImageMath `FastMarchingExtension`): ITK's fast marching extension never writes the values of the voxels behind the front, nor  — (a)
+- **What:** ITK's fast marching extension never writes the values of the voxels behind the front, nor of those it does not reach: the inside of the label holds memory (FastMarchingExtension).
+- **Evidence:** validated (`ants-image-math`: `propagate-labels/extension-inside`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** the inside of the label keeps its own values (2026-12-25).
+- **D13 / gap:** `reproduce`: zeros for the memory.
+
+### ITK-163 ITK `LaplacianSharpeningImageFilter` (ImageMath `Sharpen`): ITK's Laplacian sharpening divides 0 by 0 where the Laplacian is the same in every voxel — (c)
+- **What:** ITK's Laplacian sharpening divides 0 by 0 where the Laplacian is the same in every voxel: a constant image becomes NaN (ImageMath Sharpen).
+- **Evidence:** validated (`ants-image-math`: `edge-filters/sharpen-flat`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** the image, unchanged (2026-12-25).
+- **D13 / gap:** none.
+
+### ITK-164 ITK `GDCMImageIO::Write`: a series written as DICOM becomes one volume whose frames are every n-th slice of the seri — (c)
+- **What:** a series written as DICOM becomes one volume whose frames are every n-th slice of the series, n the number of volumes, and its position along the third axis is 0.
+- **Evidence:** validated (`ants-image-formats`: `dicom-written/series`). [itk-dicom-study.md](itk-dicom-study.md).
+- **fMRIPrep:** none (it writes no DICOM).
+- **larmorx:** an error (2026-12-25).
+- **D13 / gap:** none.
+
+### ITK-165 ITK `GDCMImageIO::Write` (GDCM's `ImageHelper::SetOriginValue`): a volume whose axes are left-handed (every NIfTI file in LAS) is written as DICOM with the — (c)
+- **What:** a volume whose axes are left-handed (every NIfTI file in LAS) is written as DICOM with the slices' positions running the other way: read back, the slices are mirrored in space.
+- **Evidence:** validated (`ants-image-formats`: `dicom-written/las`, `dicom-written/oblique-las`, read back by ANTs). [itk-dicom-study.md](itk-dicom-study.md).
+- **fMRIPrep:** none (it writes no DICOM).
+- **larmorx:** the slices from the last to the first, each at its place (2026-12-25).
+- **D13 / gap:** none.
+
+### ITK-166 ITK `GDCMImageIO::Write` (GDCM's `JPEG2000Codec`): a DICOM file of a few pixels, whose compressed code is longer than four bytes a pixel, or  — (a, e)
+- **What:** a DICOM file of a few pixels, whose compressed code is longer than four bytes a pixel, or of one row or column, is refused ('Could not change the Transfer Syntax for Compression') or ends the program.
+- **Evidence:** validated (`ants-image-formats`: `dicom-written/tiny`, `dicom-written/column`, read back by ANTs). [itk-dicom-study.md](itk-dicom-study.md).
+- **fMRIPrep:** none (it writes no DICOM).
+- **larmorx:** written (2026-12-25).
+- **D13 / gap:** the crash is an error with `reproduce`.
+
+### ITK-167 ITK `GDCMImageIO::Write` (OpenJPEG 2.3.0): a slice of 32-bit integers written as DICOM cannot be read again ('Failed to change to Imp — (c, e)
+- **What:** a slice of 32-bit integers written as DICOM cannot be read again ('Failed to change to Implicit Transfer Syntax'), and its unsigned values are half their range off, its signed ones beyond 2^25 without their highest bits.
+- **Evidence:** validated (`ants-image-formats`: `dicom-written/slice-huge-type-5`, read back by ANTs). [itk-dicom-study.md](itk-dicom-study.md).
+- **fMRIPrep:** none (it writes no DICOM).
+- **larmorx:** written without compression (2026-12-25).
+- **D13 / gap:** none.
+
+### ITK-168 ITK `NiftiImageIO`: a displacement field with the NIfTI intent for one (1006) in two or four dimensions is rea — (c)
+- **What:** a displacement field with the NIfTI intent for one (1006) in two or four dimensions is read, and written again, with the signs of two of every three values changed, as if each vector had three components: wrong displacements.
+- **Evidence:** validated (`ants-image-math`: `vector-components/displacement-2d-0`, `vector-components/spacing-displacement-4d`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (3D fields, with the intent of plain vectors).
+- **larmorx:** x and y of every vector (2026-12-25).
 - **D13 / gap:** none.
 
 ### ITK-18 The joint-histogram MI swaps its marginals — (c)

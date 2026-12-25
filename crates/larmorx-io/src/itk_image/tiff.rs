@@ -251,6 +251,13 @@ fn layout(path: &Path, f: &File, format: Format, notices: &mut Notices) -> Resul
             path.display()
         ))
     };
+    if bits == 64 {
+        // `TIFFRGBAImageOK`.
+        return failed(
+            format,
+            "Unable to read tiff file: Sorry, can not handle images with 64-bit samples",
+        );
+    }
     if page.get(322).is_some() || page.get(323).is_some() {
         return not_yet("tiles");
     }

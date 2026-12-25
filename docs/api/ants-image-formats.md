@@ -37,8 +37,8 @@ smooth = lx.ants.smooth_image("t1.nrrd", 2.0)   # any of the formats, by its pat
 | BMP | `.bmp` | 2 | 8 bits | spacing, in whole dots a metre |
 | BioRad | `.pic` | 2, 3 | 8 and 16 bits unsigned | the first axis' spacing |
 | MINC 2 | `.mnc`, `.mnc2` | 2, 3 | all, vectors, tensors | everything; its variables, `history`, the order of the dimensions, the stored type |
-| JPEG 2000 | `.jp2`, `.j2k` | 2 | 8 and 16 bits unsigned, gray, without loss | nothing |
-| DICOM | by its content | read only | – | read: geometry, every element of its public dictionary |
+| JPEG 2000 | `.jp2`, `.j2k` | 2 | 8 and 16 bits unsigned, 8-bit colours, without loss | nothing |
+| DICOM | read by its content; written as `.dcm`, `.dicom` (or in capitals) | 2, 3 | one slice: integers of 8 to 32 bits; a volume: 8 and 16 bits unsigned, 8-bit colours; without loss | read: geometry, every element of its public dictionary; written: a volume's geometry |
 | GE Signa 4.x, 5.x | by its content | read only | – | read: geometry, the patient's number, the date |
 | Bruker | `2dseq` beside its `visu_pars` | read only | – | read: geometry, the parameters |
 
@@ -49,7 +49,7 @@ pixel type a format cannot hold stops and says so, as in ANTs.
 **The direction is lost** in every format from VTK down: read back, the image lies elsewhere. larmorx
 says so when the image is turned (ITK-135). For brain images use NIfTI, MetaImage, NRRD, HDF5 or MGH.
 
-**Not yet**: writing DICOM ([what ANTs writes](../findings/itk-dicom-study.md)); DICOM files compressed as JPEG-LS or 12-bit progressive JPEG; colour JPEG; TIFF in tiles, in separate
+**Not yet**: DICOM files compressed as JPEG-LS or 12-bit progressive JPEG; colour JPEG; TIFF in tiles, in separate
 planes, of 1 to 4 bits or in rarer codecs. larmorx names the format and stops.
 
 **What ANTs itself cannot do**: read its own `.nia` (it crashes), read or write `.jpt`, read MINC 1 files (netCDF)
@@ -61,6 +61,10 @@ and `.mnc.gz`, read or write MINC transforms (`.xfm`: its build has no such read
   one with a converter first (`larmorx dcm2niix`). Uncompressed, deflated, run-length, JPEG (lossless, lossy, 8 to 16
   bits) and JPEG 2000 pixels are read; the geometry comes from the elements the storage class puts it in, functional groups
   included. The values have the rescale slope and intercept applied.
+- **Written DICOM** is a secondary capture, for looking at a result in a DICOM viewer: a slice, or one multi-frame file of a
+  volume, without a patient, a date or the acquisition ([every element](../findings/itk-dicom-study.md)). ANTs makes new
+  identifiers from random numbers in every run; larmorx makes them from the image, so the same image gives the same file.
+  One slice has no place for its position (ITK-135).
 - **GE Signa**: any slice names the volume. The others are the files beside it of the same series, echo and size.
 - **Bruker**: the whole `2dseq`, each frame with its slope and offset, as the `visu_pars` beside it says.
 - **MINC**: time points are a series (ITK-156). Files are written with a fixed text where libminc writes the user's name, the
@@ -135,6 +139,11 @@ is the computer's memory, larmorx writes zeros.
 | ITK-157 | MINC files in the format of HDF5 1.10 or later refused | read |
 | ITK-158 | any file beside a `visu_pars` read as Bruker's voxels; a Bruker spectrum without its slope and offset; a Bruker image as MetaImage: a crash | the file's own format; scaled; written |
 | ITK-159 | JPEG 2000: signed samples read as unsigned, 16-bit colours mixed; other types than unsigned integers, and pictures of a few pixels, written as a file without a picture | their values; an error; written |
+| ITK-164 | a series written as DICOM: one volume of slices from several of its volumes | an error |
+| ITK-165 | the slices of a left-handed image (LAS, FSL's order) written as DICOM on the wrong side of the first | each at its place |
+| ITK-166 | a DICOM file of a few pixels, or of one row or column: refused, or a crash | written |
+| ITK-167 | a slice of 32-bit integers as DICOM: a file ITK itself cannot read, with other values | written without compression |
+| ITK-168 | a NIfTI displacement field (intent 1006) in 2D or 4D: the signs of two of every three values changed, read and written | x and y of every vector |
 
 ## How it was checked
 

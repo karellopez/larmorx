@@ -346,8 +346,7 @@ def _apply_program(
     from pathlib import Path
 
     from larmorx._defects import parse_line
-    from larmorx.ants._filters import memory_image
-    from larmorx.io.nifti import NiftiHeader
+    from larmorx.ants._filters import described_image, memory_image
     from larmorx.transforms import write
 
     if isinstance(transforms, (str, os.PathLike, ItkTransform)):
@@ -404,17 +403,7 @@ def _apply_program(
     data, affine, _descrip, intent, spacing, origin = produced[output]
     if cast is not None:
         data = _cast(data, cast, upstream_defects)
-    header = None
-    if intent or data.ndim > 3:
-        fields = _core.nifti_header_for_image(list(data.shape), data.dtype.name, affine)
-        pixdim = list(fields["pixdim"])
-        for axis, value in enumerate(spacing[3:], 4):
-            pixdim[axis] = float(value)
-        fields["pixdim"] = pixdim
-        fields["toffset"] = float(origin[3]) if len(origin) > 3 else 0.0
-        fields["intent_code"] = int(intent)
-        header = NiftiHeader.from_dict(fields)
-    return Image(data, affine, header)
+    return described_image(data, affine, intent, spacing, origin)
 
 
 def apply_transforms_to_points(

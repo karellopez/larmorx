@@ -47,18 +47,26 @@
 //! 4. Add parity cases in `validation/src/larmorx_validation/parity/ants_image_math/` and a
 //!    Python wrapper (see `python/larmorx/ants/`).
 //!
-//! An operation listed in [`KNOWN`] but in no group answers "not supported yet".
+//! Every operation of [`KNOWN`] is in a group (a test says so); one that is not would answer "not
+//! supported yet".
 
 mod arithmetic;
 mod components;
 mod confounds;
+mod features;
+mod fields;
+mod filters;
+mod fronts;
 mod gaussian;
 mod grids;
 mod intensity;
 mod labels;
+mod matrices;
+mod metrics;
 mod morphology;
 mod perfusion;
 mod series;
+mod tensors;
 mod values;
 
 use std::borrow::Cow;
@@ -96,6 +104,13 @@ pub const GROUPS: &[&[Operation]] = &[
     confounds::OPERATIONS,
     perfusion::OPERATIONS,
     labels::OPERATIONS,
+    fronts::OPERATIONS,
+    fields::OPERATIONS,
+    tensors::OPERATIONS,
+    filters::OPERATIONS,
+    metrics::OPERATIONS,
+    matrices::OPERATIONS,
+    features::OPERATIONS,
 ];
 
 /// Every operation name in ANTs v2.6.5's dispatch tables, with the dimensions each table
@@ -361,6 +376,9 @@ pub struct Context<'a> {
     pub err: &'a mut dyn Write,
     /// The D13 mode and the notices of this run.
     pub notices: Notices,
+    /// `ANTS_RANDOM_SEED` on the command line, for the operations that draw random voxels (ANTs
+    /// seeds them from the clock); `None`: larmorx's own.
+    pub seed: Option<i32>,
 }
 
 impl Context<'_> {
@@ -592,7 +610,7 @@ impl Context<'_> {
     }
 }
 
-/// The usage text: ANTs' synopsis and the operations larmorx implements.
+/// The usage text: ANTs' synopsis and the operations.
 pub fn usage() -> String {
     let mut s = String::from(
         "\nUsage: ImageMath ImageDimension <OutputImage.ext> [operations and inputs] <Image1.ext> <Image2.ext>\n\n\
@@ -602,7 +620,7 @@ Usage Information \n\
  Operator: See list of valid operators below.\n\
  The last two arguments can be an image or float value \n\
  NB: Some options output text files\n\n\
-Operations ported to larmorx (ANTs v2.6.5); the other ANTs operations are not supported yet:\n",
+Operations (all of ANTs v2.6.5's):\n",
     );
     for group in GROUPS {
         for op in *group {
@@ -630,11 +648,14 @@ pub fn main_given(
     err: &mut dyn Write,
 ) -> u8 {
     match super::settings(given) {
-        Ok((mode, mut files)) => run(
+        Ok((mode, mut files)) => run_seeded(
             args,
             &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
+            std::env::var("ANTS_RANDOM_SEED")
+                .ok()
+                .and_then(|s| stoi(&s)),
             out,
             err,
         ),
@@ -652,6 +673,19 @@ pub fn run(
     store: &mut dyn ImageStore,
     n_threads: usize,
     mode: UpstreamDefects,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    run_seeded(args, store, n_threads, mode, None, out, err)
+}
+
+/// [`run`] with the seed of the operations that draw random voxels.
+fn run_seeded(
+    args: &[String],
+    store: &mut dyn ImageStore,
+    n_threads: usize,
+    mode: UpstreamDefects,
+    seed: Option<i32>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
@@ -712,6 +746,7 @@ pub fn run(
         out,
         err,
         notices: Notices::new(mode),
+        seed,
     };
     let code = match (operation.run)(&mut ctx) {
         Ok(()) => 0,
@@ -780,13 +815,6 @@ mod tests {
             out,
             " Operation Bogus not found or not supported for dimension 3\n"
         );
-        // Known to ANTs, not to larmorx yet.
-        let (code, _, err) = run_capture(&["3", "o.nii", "Canny", "a.nii"]);
-        assert_eq!(code, 1);
-        assert!(err.contains("not supported yet"), "{err}");
-        let (code, _, err) = run_capture(&["3", "o.nii", "PeronaMalik", "a.nii"]);
-        assert_eq!(code, 1);
-        assert!(err.contains("not supported yet"), "{err}");
         // A 2D-only operation in 3D is unknown to ANTs.
         let (code, out, _) = run_capture(&["3", "o.nii", "TileImages", "a.nii"]);
         assert_eq!(code, 1);
@@ -852,6 +880,18 @@ mod tests {
         let text = String::from_utf8(err).unwrap();
         assert_eq!(code, 1, "{text}");
         assert!(text.contains("ANTS-03"), "{text}");
+    }
+
+    #[test]
+    fn every_operation_of_ants_is_implemented() {
+        for (dims, names) in KNOWN {
+            for name in *names {
+                let op = find(name).unwrap_or_else(|| panic!("{name}"));
+                for d in *dims {
+                    assert!(op.dims.contains(d), "{name} in {d}D");
+                }
+            }
+        }
     }
 
     #[test]

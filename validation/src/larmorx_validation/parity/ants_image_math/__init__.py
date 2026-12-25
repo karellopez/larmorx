@@ -26,6 +26,9 @@ GROUPS = (
     "tables",
     "perfusion",
     "labels",
+    "fields",
+    "filters",
+    "features",
     "dimensions",
 )
 

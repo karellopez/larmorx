@@ -249,9 +249,9 @@ defects! {
         "a dimension other than 2, 3 or 4 runs as 2D";
     ANTS_61 = "ANTS-61", "antsRegistration", true,
         "a stage that combines IGDM with ICP, PSE or JHCT, or lists it after an image metric, registers only one kind of point set: ITK finds fewer inputs than metrics and throws (the stage is dropped), or crashes";
-    ANTS_62 = "ANTS-62", "antsRegistration", true,
+    ANTS_62 = "ANTS-62", "ANTs", true,
         "a text point set that ends with a newline gets one more point from uninitialised variables (in the oracle's build, a copy of the last point)";
-    ANTS_63 = "ANTS-63", "antsRegistration", true,
+    ANTS_63 = "ANTS-63", "ANTs", true,
         "a binary VTK point set's labels are read only as far as one point's components: the other labels are uninitialised memory";
     ANTS_65 = "ANTS-65", "antsRegistration", true,
         "IGDM's estimated intensity sigma ignores both point sets' minima (they are never updated) and subtracts the moving maximum: it is the difference of the two maxima, or the larger maximum";
@@ -1143,13 +1143,13 @@ defects! {
         "vnl_real_eigensystem takes an eigenvalue whose imaginary part is not 0 for the first of a complex pair; when the last eigenvalue's imaginary part is NaN it reads the eigenvector's imaginary part from one row past its eigenvector matrix and writes the conjugate one element past its eigenvalues: memory contents, and the program can crash";
     ANTS_110 = "ANTS-110", "antsAI", true,
         "the blob alignment keeps the blob pairs whose displacements have about the same length as the others' (the squared distance between a pair's fixed and moving blob over another pair's), not those whose distances to the other blobs are preserved between the images, as its comment and ImageMath's MatchBlobs say";
-    ANTS_111 = "ANTS-111", "antsAI", true,
+    ANTS_111 = "ANTS-111", "ANTs", true,
         "once no blob pair with a positive patch correlation is left, the pairing takes the first fixed and the first moving blob again at every step (an uncorrelated and repeated pair) until it has as many pairs as asked or has tried every fixed blob";
-    ANTS_112 = "ANTS-112", "antsAI", true,
+    ANTS_112 = "ANTS-112", "ANTs", true,
         "the blob detector does not keep the N strongest maxima: after each scale it drops every later maximum below the weakest one kept even while fewer than N are kept, and when a heap has just filled it lets a weaker maximum push out the heap's weakest one";
     ANTS_114 = "ANTS-114", "antsAI", true,
         "a rigid or similarity blob alignment that keeps no landmark writes a transform of NaNs (ITK's rigid landmark fits divide the landmark sums by their count, 0)";
-    ANTS_116 = "ANTS-116", "antsAI", true,
+    ANTS_116 = "ANTS-116", "ANTs", true,
         "the blob alignment compares two blobs' patches after turning the moving one with a rotation built from the patches' principal axes, whose signs are arbitrary, without checking its determinant: identical patches can be compared reflected or turned by 180 degrees";
     ANTS_160 = "ANTS-160", "ResampleImage", true,
         "Gaussian interpolation given fewer sigmas than dimensions reads the missing sigmas past the end of their list: the result depends on memory the program never wrote";
@@ -1257,6 +1257,48 @@ defects! {
         "ROIStatistics reads the values at positions in single precision: each takes about a millionth of its neighbours', so voxels of value 0 are counted among the region's voxels with a value";
     ANTS_214 = "ANTS-214", "MultiplyImages", true,
         "MultiplyImages with a vector or tensor image and a scalar one: of four components the last is multiplied by ITK's default alpha, and of six or seven all are multiplied by 0 (the image's name taken for a number)";
+    ANTS_215 = "ANTS-215", "ImageMath", true,
+        "oldPropagateLabelsThroughMask labels the voxels its topology check refuses all the same (their negative arrival time comes before every other)";
+    ANTS_216 = "ANTS-216", "ImageMath", true,
+        "ImageMath's operations on vectors take the values of any image for a colour's: a scalar image gives its value to 2 or 3 components but a default alpha to the last of 4, two values are multiplied, further ones cut, without a word";
+    ANTS_217 = "ANTS-217", "ImageMath", true,
+        "vmresample writes vectors of zeros: its branch looks for another operation's name (mresample)";
+    ANTS_218 = "ANTS-218", "ImageMath", true,
+        "ReplicateDisplacement never sets the vectors' component along the new axis: memory";
+    ANTS_219 = "ANTS-219", "ImageMath", true,
+        "ReflectionMatrix with an axis the image does not have writes the identity, without a word";
+    ANTS_220 = "ANTS-220", "ImageMath", true,
+        "TensorRadialDiffusion, TensorAxialDiffusion, TensorEigenvalue, TensorColor, TensorToVector and TensorToVectorComponent take a tensor whose elements off the diagonal are 0 (one along the image's axes), or whose norm is below 1e-9, for background and give 0; TensorFA one whose trace is below 1.2e-8";
+    ANTS_221 = "ANTS-221", "ImageMath", true,
+        "TensorToPhysicalSpace and TensorToLocalSpace turn the columns of the matrix whose rows are the eigenvectors: the tensors come out in the wrong directions (unchanged in an image in RAS+)";
+    ANTS_222 = "ANTS-222", "ImageMath", true,
+        "ValidTensor writes zeros: the matrix of the eigenvalues is never filled";
+    ANTS_223 = "ANTS-223", "ImageMath", true,
+        "SmoothTensorImage smooths along the first axis only";
+    ANTS_224 = "ANTS-224", "ImageMath", true,
+        "TensorEigenvalue with a rank above 2 gives the mean of the eigenvalues, and with -1 the radial diffusivity; TensorToVector and TensorToVectorComponent read memory";
+    ANTS_225 = "ANTS-225", "ImageMath", true,
+        "KinematicTensor differentiates along the image's axes instead of the physical ones, halves the gradient at the image's border, takes the gradient's transpose for the gradient (Lagrangian and Eulerian strain, left Cauchy-Green), and computes the right stretch for the left";
+    ANTS_226 = "ANTS-226", "ImageMath", true,
+        "ITKTensorToFSL never sets the fourth coordinate of the output's origin (the header's time offset): memory";
+    ANTS_227 = "ANTS-227", "ImageMath", true,
+        "Canny takes its sigma for a variance: a sigma of 2 smooths with one of 1.4";
+    ANTS_228 = "ANTS-228", "ImageMath", true,
+        "PoissonDiffusion compares the change of the mean with its threshold without its absolute value: it stops at the first iteration that lowers the mean";
+    ANTS_229 = "ANTS-229", "ImageMath", true,
+        "Demons returns before it computes anything: nothing is printed, exit 0";
+    ANTS_230 = "ANTS-230", "ImageMath", true,
+        "PH (print header) prints nothing: its output lines are commented out";
+    ANTS_231 = "ANTS-231", "ImageMath", true,
+        "ConvertImageSetToEigenvectors crashes for every input: the lines that size its matrix are commented out";
+    ANTS_232 = "ANTS-232", "ImageMath", true,
+        "NeighborhoodCorrelation with a radius of 0 prints a number made of rounding errors (-3.5, 379): a window of one voxel has no correlation";
+    ANTS_233 = "ANTS-233", "ImageMath", true,
+        "ConvertLandmarkFile's VTK files begin with '#vtk DataFile' for '# vtk DataFile', so no VTK program reads them; points of four coordinates are written with two of them, all on one line";
+    ANTS_234 = "ANTS-234", "ImageMath", true,
+        "MatchBlobs writes its two tables into the working folder under fixed names (temp_corrmat.csv, temp_distmat2.csv): two runs at once overwrite each other's";
+    ANTS_235 = "ANTS-235", "ImageMath", true,
+        "NeighborhoodCorrelation, NormalizedCorrelation and Mattes end the program when the second image has fewer than 4 voxels along an axis, for a gradient their value does not use";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,
@@ -1341,6 +1383,24 @@ defects! {
         "any file beside one named visu_pars, a NIfTI image too, is read as the raw voxels of Bruker's 2dseq; a Bruker image of one dimension is read without its slope and offset; and an image of Bruker's crashes the writer of MetaImage files, at an empty list among its parameters";
     ITK_159 = "ITK-159", "ITK", true,
         "signed samples of a JPEG 2000 file are read as unsigned ones, and the bytes of colours of 16 bits are mixed; an image of any other type than unsigned 8-bit or 16-bit integers, or a picture of a few pixels whose code is longer than its samples, is written as a file without a picture";
+    ITK_160 = "ITK-160", "ITK", true,
+        "ITK's fast marching never moves from a voxel at either end of an axis along that axis: a front does not leave the image's border (PropagateLabelsThroughMask, FastMarchingExtension)";
+    ITK_161 = "ITK-161", "ITK", true,
+        "ITK's fast marching without handles (topology 2) gives no component to the voxels its fronts reach, nor to the ones they start from: separate parts of a region are taken for one and never merge";
+    ITK_162 = "ITK-162", "ITK", true,
+        "ITK's fast marching extension never writes the values of the voxels behind the front, nor of those it does not reach: the inside of the label holds memory (FastMarchingExtension)";
+    ITK_163 = "ITK-163", "ITK", true,
+        "ITK's Laplacian sharpening divides 0 by 0 where the Laplacian is the same in every voxel: a constant image becomes NaN (ImageMath Sharpen)";
+    ITK_164 = "ITK-164", "ITK", true,
+        "a series written as DICOM becomes one volume whose frames are every n-th slice of the series, n the number of volumes, and its position along the third axis is 0";
+    ITK_165 = "ITK-165", "ITK", true,
+        "a volume whose axes are left-handed (every NIfTI file in LAS) is written as DICOM with the slices' positions running the other way: read back, the slices are mirrored in space";
+    ITK_166 = "ITK-166", "ITK", true,
+        "a DICOM file of a few pixels, whose compressed code is longer than four bytes a pixel, or of one row or column, is refused ('Could not change the Transfer Syntax for Compression') or ends the program";
+    ITK_168 = "ITK-168", "ITK", true,
+        "a displacement field with the NIfTI intent for one (1006) in two or four dimensions is read, and written again, with the signs of two of every three values changed, as if each vector had three components: wrong displacements";
+    ITK_167 = "ITK-167", "ITK", true,
+        "a slice of 32-bit integers written as DICOM cannot be read again ('Failed to change to Implicit Transfer Syntax'), and its unsigned values are half their range off, its signed ones beyond 2^25 without their highest bits";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,

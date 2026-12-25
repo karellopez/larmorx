@@ -448,6 +448,7 @@ ITK does wrong is in `docs/findings/itk-image-formats.md` and `itk-dicom-study.m
 | `ge.rs` | `Modules/IO/GE/src/itkGE4ImageIO.cxx`, `itkGE5ImageIO.cxx`, `Ge4xHdr.h`, `Ge5xHdr.h`, `Modules/IO/IPL/src/itkIPLCommonImageIO.cxx`, `itkIPLFileNameList.cxx` | Apache-2.0 |
 | `bruker.rs` | `Modules/IO/Bruker/src/itkBruker2dseqImageIO.cxx` | Apache-2.0 |
 | `gdcm/` | `Modules/IO/GDCM/src/itkGDCMImageIO.cxx`; GDCM 3.0 as ITK bundles it (the files are listed in `docs/findings/itk-dicom-study.md`); `gdcm/dictionary.rs` and `storage.rs` generated from `gdcmDefaultDicts.cxx` and `gdcmMediaStorage.cxx` | Apache-2.0; BSD-3-Clause |
+| `gdcm/write.rs` | `Modules/IO/GDCM/src/itkGDCMImageIO.cxx` (`Write`); GDCM's `gdcmImageWriter.cxx`, `gdcmPixmapWriter.cxx`, `gdcmImageHelper.cxx` (the dimensions, spacing, orientation and positions), `gdcmElement.h` (`x16printf`), `gdcmDirectionCosines.cxx`, `gdcmJPEG2000Codec.cxx` (`Code`); the identifiers are larmorx's own | Apache-2.0; BSD-3-Clause |
 | `gdcm/jpeg.rs` | the lossless and the 12-bit sequential mode, written from ITU-T T.81 with IJG 6b's rounding of its inverse transform (`jidctint.c`) as GDCM's `gdcmjpeg` has it; the 8-bit modes are `src/jpeg/` | Apache-2.0; IJG (altered) |
 | `gdcm/person.rs` | the elements of `gdcmAnonymizer.cxx`'s list and of DICOM PS 3.15's basic profile | larmorx's own |
 | `nifti/itk/text.rs` | nifti_clib in ITK (`nifti1_io.c`: `nifti_image_to_ascii`, `escapize_string`, `nifti_mat44_inverse`, `nifti_mat44_to_orientation`) | public domain |

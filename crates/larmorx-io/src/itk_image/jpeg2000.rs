@@ -9,7 +9,7 @@ use larmorx_core::defects::{self, Notices};
 
 use super::{
     Component, Dictionary, Format, Header, Image, Pixel, Result, Samples, failed, file_bytes,
-    last_extension, one_slice_only, unsupported, write_file,
+    last_extension, one_slice_only, write_file,
 };
 use crate::jpeg2000::{self, Boxes, Size};
 
@@ -190,14 +190,8 @@ pub(super) fn write(name: &str, image: &Image<'_>, notices: &mut Notices) -> Res
             0
         }
     };
-    match image.components {
-        1 => {}
-        3 => {
-            return unsupported(format!(
-                "{name}: colours as JPEG 2000 are not supported yet"
-            ));
-        }
-        _ => return bad("JPEG 2000 writer only supports supports 1 or 3 components"),
+    if !matches!(image.components, 1 | 3) {
+        return bad("JPEG 2000 writer only supports supports 1 or 3 components");
     }
     let ending = last_extension(name);
     if !matches!(ending, ".j2k" | ".jp2") {
@@ -206,7 +200,7 @@ pub(super) fn write(name: &str, image: &Image<'_>, notices: &mut Notices) -> Res
     let sizes = &image.geometry.size;
     let size = (sizes[0], sizes.get(1).copied().unwrap_or(1));
     one_slice_only(name, Format::Jpeg2000, sizes[2..].iter().product(), notices)?;
-    let data = &image.data[..size.0 * size.1 * image.component.size()];
+    let data = &image.data[..size.0 * size.1 * image.components * image.component.size()];
     if size.0.min(size.1) < 2 {
         // ITK asks for no resolution at all, and its OpenJPEG crashes.
         let what = format!("'{name}': a picture of one row or column");
@@ -225,11 +219,15 @@ pub(super) fn write(name: &str, image: &Image<'_>, notices: &mut Notices) -> Res
             .map(|b| i32::from(u16::from_le_bytes([b[0], b[1]])))
             .collect()
     };
+    let shape = jpeg2000::Shape {
+        components: image.components,
+        ..jpeg2000::Shape::gray(size, bits)
+    };
     let stream = if bits == 0 {
-        jpeg2000::without_picture(size, bits, writer)
+        jpeg2000::without_picture(shape, writer)
     } else {
-        match jpeg2000::encode(&samples, size, bits, false, writer) {
-            Ok(s) if jpeg2000::has_room(&s, size, bits, writer) => s,
+        match jpeg2000::encode(&samples, shape, writer) {
+            Ok(s) if jpeg2000::has_room(&s, shape, writer) => s,
             Ok(s) => {
                 let what = format!("'{name}': the code of so small a picture has no room in ITK");
                 notices.add(
@@ -237,7 +235,7 @@ pub(super) fn write(name: &str, image: &Image<'_>, notices: &mut Notices) -> Res
                     format!("{what}, which writes a file without it"),
                 );
                 if notices.reproduce() {
-                    jpeg2000::without_picture(size, bits, writer)
+                    jpeg2000::without_picture(shape, writer)
                 } else {
                     s
                 }
@@ -246,7 +244,7 @@ pub(super) fn write(name: &str, image: &Image<'_>, notices: &mut Notices) -> Res
         }
     };
     let file = if ending == ".jp2" {
-        jpeg2000::boxed(&stream, size, bits)
+        jpeg2000::boxed(&stream, shape)
     } else {
         stream
     };

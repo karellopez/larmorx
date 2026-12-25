@@ -27,6 +27,14 @@ The changes on `main` since 0.1.0rc1, for the next release.
   registration and MSM: [docs/validation/surface-register.md](docs/validation/surface-register.md).
 
 - **ANTs' programs on ITK's image formats**: every program reads and writes MetaImage, NRRD, HDF5, MINC, MGH, VTK, GIPL, MRC,
+  Stimulate, TIFF, LSM, PNG, JPEG, BMP, BioRad and JPEG 2000 files as ANTs does, beside NIfTI, reads and writes DICOM (a slice or a volume as a
+  secondary capture, for a DICOM viewer), and reads GE Signa and Bruker files ([docs/api/ants-image-formats.md](docs/api/ants-image-formats.md)). What a DICOM file says of a person goes
+  into the headers of the files made of it, as with ANTs; `larmorx --personal-details remove ants ...` leaves it out.
+- **ImageMath is complete**: every operation of ANTs 2.6.5's program, in every dimension: labels grown by fast marching, edges, diffusion,
+  vectors and displacement fields, diffusion tensors, metrics between two images, tables, blobs and landmarks
+  ([docs/api/ants-image-math.md](docs/api/ants-image-math.md)).
+
+- **ANTs' programs on ITK's image formats**: every program reads and writes MetaImage, NRRD, HDF5, MINC, MGH, VTK, GIPL, MRC,
   Stimulate, TIFF, LSM, PNG, JPEG, BMP, BioRad and JPEG 2000 files as ANTs does, beside NIfTI, and reads DICOM, GE Signa
   and Bruker files ([docs/api/ants-image-formats.md](docs/api/ants-image-formats.md)). What a DICOM file says of a person goes
   into the headers of the files made of it, as with ANTs; `larmorx --personal-details remove ants ...` leaves it out.

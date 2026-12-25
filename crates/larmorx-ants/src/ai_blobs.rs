@@ -179,8 +179,8 @@ fn gradient_f32<const D: usize>(
 
 /// The spherical patch: the offsets of the `(2r + 1)^D` neighbourhood within distance `r`, in
 /// ITK's order, with their weights `expf(−d/r²)` normalised by their float sum.
-pub fn patch<const D: usize>() -> (Vec<[i64; D]>, Vec<f32>) {
-    let side = 2 * RADIUS + 1;
+pub fn patch<const D: usize>(radius: i64) -> (Vec<[i64; D]>, Vec<f32>) {
+    let side = 2 * radius + 1;
     let count = (side as usize).pow(D as u32);
     let mut offsets = Vec::new();
     let mut weights = Vec::new();
@@ -189,7 +189,7 @@ pub fn patch<const D: usize>() -> (Vec<[i64; D]>, Vec<f32>) {
         let mut off = [0i64; D];
         let mut r = i;
         for k in 0..D {
-            off[k] = (r % side as usize) as i64 - RADIUS;
+            off[k] = (r % side as usize) as i64 - radius;
             r /= side as usize;
         }
         // `distance += sqr(index[j] − zeroIndex[j])` in float, then sqrtf.
@@ -198,9 +198,9 @@ pub fn patch<const D: usize>() -> (Vec<[i64; D]>, Vec<f32>) {
             distance += (off[k] * off[k]) as f32;
         }
         let distance = distance.sqrt();
-        if distance <= RADIUS as f32 {
+        if distance <= radius as f32 {
             offsets.push(off);
-            let w = math::expf(-distance / (RADIUS * RADIUS) as f32);
+            let w = math::expf(-distance / (radius * radius) as f32);
             weights.push(w);
             sum += w;
         }
@@ -237,15 +237,34 @@ struct Patches<'a, const D: usize> {
     moving_gradient: &'a [[f32; D]],
     offsets: &'a [[i64; D]],
     weights: &'a [f32],
+    options: PatchOptions,
+}
+
+/// How two patches are compared: `antsAI` and `ImageMath` have the same function, but for these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PatchOptions {
+    /// The patches' radius in voxels.
+    pub radius: i64,
+    /// Whether the centroid is added to a turned point in `float` (`ImageMath`) rather than in
+    /// double.
+    pub single: bool,
+}
+
+impl PatchOptions {
+    /// `antsAI`'s.
+    pub const ANTS_AI: PatchOptions = PatchOptions {
+        radius: RADIUS,
+        single: false,
+    };
 }
 
 impl<const D: usize> Patches<'_, D> {
-    /// Whether the cube of radius 20 about `c` lies in the image (the sphere's extreme
+    /// Whether the cube of the patches' radius about `c` lies in the image (the sphere's extreme
     /// points along the axes are in it, so this is `IsInside` for every patch index).
-    fn inside(space: &larmorx_registration::Space<D>, c: &[i64; D]) -> bool {
-        (0..D).all(|k| {
-            c[k] - RADIUS >= space.start[k] && c[k] + RADIUS < space.start[k] + space.size[k] as i64
-        })
+    fn inside(&self, space: &larmorx_registration::Space<D>, c: &[i64; D]) -> bool {
+        let r = self.options.radius;
+        (0..D)
+            .all(|k| c[k] - r >= space.start[k] && c[k] + r < space.start[k] + space.size[k] as i64)
     }
 
     /// `PatchCorrelation` of the patches about `fc` (fixed) and `mc` (moving): ANTs' value
@@ -262,7 +281,7 @@ impl<const D: usize> Patches<'_, D> {
             ants: 0.0,
             oriented: 0.0,
         };
-        if !Self::inside(&self.fixed.space, fc) || !Self::inside(&self.moving.space, mc) {
+        if !self.inside(&self.fixed.space, fc) || !self.inside(&self.moving.space, mc) {
             return zero;
         }
         let n = self.offsets.len();
@@ -328,10 +347,11 @@ impl<const D: usize> Patches<'_, D> {
         let (Some(fe), Some(me)) = (eig(&fcov), eig(&mcov)) else {
             return zero;
         };
-        // B = Σ outer(sign · moving axis, fixed axis): 2D the eigenvector 1, 3D 2 and 1.
+        // B = Σ outer(sign · moving axis, fixed axis): the eigenvector 1 (2D; 4D in ImageMath, too),
+        // 3D 2 and 1.
         let outer = |signs: [f32; 2]| -> Vec<f32> {
             let mut b = vec![0.0f32; D * D];
-            if D == 2 {
+            if D != 3 {
                 for i in 0..D {
                     for j in 0..D {
                         b[i * D + j] = (signs[0] * me[1][i]) * fe[1][j];
@@ -392,7 +412,11 @@ impl<const D: usize> Patches<'_, D> {
                     for c in 0..D {
                         s += a[r * D + c] * vecf[c];
                     }
-                    point[r] = f64::from(s) + centroid[r];
+                    point[r] = if self.options.single {
+                        f64::from(s + centroid[r] as f32)
+                    } else {
+                        f64::from(s) + centroid[r]
+                    };
                 }
                 // The interpolator's PointType is Point<float>.
                 let pf: [f64; D] = std::array::from_fn(|k| f64::from(point[k] as f32));
@@ -422,7 +446,7 @@ impl<const D: usize> Patches<'_, D> {
         // ANTs: the axes as the eigensystem gives them, no determinant check.
         let ants = rotation(&outer([1.0, 1.0]), false);
         let ants_value = ants.as_ref().map_or(0.0, |(a, _)| correlate(a));
-        let signs: &[[f32; 2]] = if D == 2 {
+        let signs: &[[f32; 2]] = if D != 3 {
             &[[1.0, 1.0], [-1.0, 1.0]]
         } else {
             &[[1.0, 1.0], [-1.0, 1.0], [1.0, -1.0], [-1.0, -1.0]]
@@ -460,16 +484,9 @@ struct PatchCorrelations {
 /// The determinant of a `D × D` float matrix (row-major), in double: its sign tells a rotation
 /// from a reflection.
 fn determinant<const D: usize>(a: &[f32]) -> f64 {
-    let m = |r: usize, c: usize| f64::from(a[r * D + c]);
-    match D {
-        1 => m(0, 0),
-        2 => m(0, 0) * m(1, 1) - m(0, 1) * m(1, 0),
-        _ => {
-            m(0, 0) * (m(1, 1) * m(2, 2) - m(1, 2) * m(2, 1))
-                - m(0, 1) * (m(1, 0) * m(2, 2) - m(1, 2) * m(2, 0))
-                + m(0, 2) * (m(1, 0) * m(2, 1) - m(1, 1) * m(2, 0))
-        }
-    }
+    let m: Matrix<f64, D> =
+        std::array::from_fn(|r| std::array::from_fn(|c| f64::from(a[r * D + c])));
+    larmorx_registration::space::determinant(&m)
 }
 
 /// The correspondence matrices of [`correspondence`]: ANTs' and the corrected one.
@@ -489,11 +506,12 @@ pub fn correspondence<const D: usize>(
     moving: &Image<f32, D>,
     fixed_blobs: &[Blob],
     moving_blobs: &[Blob],
+    options: PatchOptions,
     n_threads: usize,
 ) -> Result<Correspondence, ItkException> {
     let fg = gradient_f32(fixed, n_threads)?;
     let mg = gradient_f32(moving, n_threads)?;
-    let (offsets, weights) = patch::<D>();
+    let (offsets, weights) = patch::<D>(options.radius);
     let p = Patches {
         fixed,
         moving,
@@ -501,6 +519,7 @@ pub fn correspondence<const D: usize>(
         moving_gradient: &mg,
         offsets: &offsets,
         weights: &weights,
+        options,
     };
     let (nf, nm) = (fixed_blobs.len(), moving_blobs.len());
     let center = |b: &Blob| -> [i64; D] { std::array::from_fn(|k| b.center[k]) };
@@ -645,8 +664,15 @@ pub fn align<const D: usize>(
     if fixed_blobs.is_empty() || moving_blobs.is_empty() {
         return Err(BlobFailure::EmptyBlobList);
     }
-    let both = correspondence(fixed, moving, &fixed_blobs, &moving_blobs, n_threads)
-        .map_err(BlobFailure::Uncaught)?;
+    let both = correspondence(
+        fixed,
+        moving,
+        &fixed_blobs,
+        &moving_blobs,
+        PatchOptions::ANTS_AI,
+        n_threads,
+    )
+    .map_err(BlobFailure::Uncaught)?;
     let (m, other) = if notices.fix() {
         (both.oriented, both.ants)
     } else {
@@ -900,11 +926,11 @@ mod tests {
     /// the float sum of the weights `0x1.f6b81ep+14`, the first weight `0x1.f00548p-16`).
     #[test]
     fn patch_as_ants_builds_it() {
-        let (offsets, weights) = patch::<3>();
+        let (offsets, weights) = patch::<3>(RADIUS);
         assert_eq!(offsets.len(), 33_401);
         assert_eq!(offsets[0], [0, 0, -20]);
         assert_eq!(weights[0].to_bits(), 0x37f8_02a4);
-        let (o2, w2) = patch::<2>();
+        let (o2, w2) = patch::<2>(RADIUS);
         assert_eq!(o2.len(), w2.len());
         assert_eq!(o2.len(), 1_257);
     }
@@ -1040,7 +1066,7 @@ mod tests {
         let mut notices = Notices::new(UpstreamDefects::Fix);
         let fb = detect(&fixed, 12, "fixed", &mut notices, 1).unwrap();
         let mb = detect(&moving, 12, "moving", &mut notices, 1).unwrap();
-        let c = correspondence(&fixed, &moving, &fb, &mb, 2).unwrap();
+        let c = correspondence(&fixed, &moving, &fb, &mb, PatchOptions::ANTS_AI, 2).unwrap();
         let mut identical = 0;
         for (i, f) in fb.iter().enumerate() {
             for (j, m) in mb.iter().enumerate() {

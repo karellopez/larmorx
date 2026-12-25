@@ -111,7 +111,8 @@ const SIGNS: [u8; 256] = {
     t
 };
 
-/// The state of a block being coded or decoded, with a border of one coefficient around it.
+/// The state of a block being coded or decoded, with a border around it, column by column: the passes go down the columns of
+/// a stripe, whose four states are one 64-bit word.
 pub(super) struct State {
     pub w: usize,
     pub h: usize,
@@ -126,8 +127,8 @@ impl State {
         State {
             w,
             h,
-            stride: w + 2,
-            flags: vec![0; (w + 2) * (h + 2)],
+            stride: h + 6,
+            flags: vec![0; (w + 2) * (h + 6)],
             zero: &ZERO[usize::from(band & 3)],
             causal: style & CAUSAL != 0,
         }
@@ -135,7 +136,14 @@ impl State {
 
     #[inline]
     fn at(&self, x: usize, y: usize) -> usize {
-        (y + 1) * self.stride + x + 1
+        (x + 1) * self.stride + y + 1
+    }
+
+    /// The bits any of the four states from `p` down has.
+    #[inline]
+    fn any(&self, p: usize, bits: u16) -> bool {
+        let four: [u16; 4] = self.flags[p..p + 4].try_into().expect("four");
+        bytemuck::cast::<[u16; 4], u64>(four) & bytemuck::cast::<[u16; 4], u64>([bits; 4]) != 0
     }
 
     #[inline]
@@ -163,8 +171,7 @@ impl State {
     /// The column of four at `p` holds nothing and has no significant neighbour: one bit may stand for all of it.
     #[inline]
     fn untouched(&self, p: usize) -> bool {
-        let s = self.stride;
-        self.flags[p] | self.flags[p + s] | self.flags[p + 2 * s] | self.flags[p + 3 * s] == 0
+        !self.any(p, u16::MAX)
     }
 
     /// Tells the neighbours; in the causal mode not those of the stripe above.
@@ -172,15 +179,15 @@ impl State {
         let (s, f) = (self.stride, &mut self.flags);
         let beside = |bit: u16| bit | if negative { bit << SIGN } else { 0 };
         f[p] |= SIGNIFICANT;
-        f[p - 1] |= beside(RIGHT);
-        f[p + 1] |= beside(LEFT);
-        f[p + s] |= beside(ABOVE);
-        f[p + s - 1] |= ABOVE_RIGHT;
+        f[p - s] |= beside(RIGHT);
+        f[p + s] |= beside(LEFT);
+        f[p + 1] |= beside(ABOVE);
+        f[p - s + 1] |= ABOVE_RIGHT;
         f[p + s + 1] |= ABOVE_LEFT;
         if !(self.causal && y.is_multiple_of(4)) {
-            f[p - s] |= beside(BELOW);
+            f[p - 1] |= beside(BELOW);
             f[p - s - 1] |= BELOW_RIGHT;
-            f[p - s + 1] |= BELOW_LEFT;
+            f[p + s - 1] |= BELOW_LEFT;
         }
     }
 }
@@ -202,6 +209,37 @@ enum Source<'a> {
     Raw(Raw<'a>),
 }
 
+/// Bits read one by one: coded in their contexts, or raw.
+trait Symbols {
+    fn symbol(&mut self, contexts: &mut Contexts, context: usize) -> bool;
+    /// Whether a coefficient is negative; a coded sign is `turned` over in some contexts.
+    fn sign(&mut self, contexts: &mut Contexts, context: usize, turned: bool) -> bool;
+}
+
+impl Symbols for Decoder<'_> {
+    #[inline]
+    fn symbol(&mut self, contexts: &mut Contexts, context: usize) -> bool {
+        self.bit(contexts, context)
+    }
+
+    #[inline]
+    fn sign(&mut self, contexts: &mut Contexts, context: usize, turned: bool) -> bool {
+        self.bit(contexts, context) ^ turned
+    }
+}
+
+impl Symbols for Raw<'_> {
+    #[inline]
+    fn symbol(&mut self, _: &mut Contexts, _: usize) -> bool {
+        self.bit()
+    }
+
+    #[inline]
+    fn sign(&mut self, _: &mut Contexts, _: usize, _: bool) -> bool {
+        self.bit()
+    }
+}
+
 /// The coefficients of a block, twice their value (the lowest bit stands for one half).
 pub(super) struct Decoding {
     state: State,
@@ -220,46 +258,41 @@ impl Decoding {
         d.bit(&mut self.contexts, k) ^ turned
     }
 
-    fn significance(&mut self, source: &mut Source<'_>, value: i32) {
+    fn significance(&mut self, source: &mut impl Symbols, value: i32) {
         stripes!(self.state, x, top, {
-            let mut p = self.state.at(x, top);
-            for y in top..(top + 4).min(self.state.h) {
+            let start = self.state.at(x, top);
+            if !self.state.any(start, AROUND) {
+                continue;
+            }
+            for (p, y) in (start..).zip(top..(top + 4).min(self.state.h)) {
                 let f = self.state.flags[p];
                 if f & SIGNIFICANT == 0 && f & AROUND != 0 {
-                    let negative = match source {
-                        Source::Coded(d) => {
-                            let k = self.state.zero_context(p);
-                            d.bit(&mut self.contexts, k).then(|| self.sign(d, p))
-                        }
-                        Source::Raw(r) => r.bit().then(|| r.bit()),
-                    };
-                    if let Some(negative) = negative {
+                    let k = self.state.zero_context(p);
+                    if source.symbol(&mut self.contexts, k) {
+                        let (k, turned) = self.state.sign_context(p);
+                        let negative = source.sign(&mut self.contexts, k, turned);
                         self.become_significant(p, (x, y), negative, value);
                     }
                     self.state.flags[p] |= VISITED;
                 }
-                p += self.state.stride;
             }
         });
     }
 
-    fn refinement(&mut self, source: &mut Source<'_>, half: i32) {
+    fn refinement(&mut self, source: &mut impl Symbols, half: i32) {
         stripes!(self.state, x, top, {
-            let mut p = self.state.at(x, top);
-            for y in top..(top + 4).min(self.state.h) {
+            let start = self.state.at(x, top);
+            if !self.state.any(start, SIGNIFICANT) {
+                continue;
+            }
+            for (p, y) in (start..).zip(top..(top + 4).min(self.state.h)) {
                 if self.state.flags[p] & (SIGNIFICANT | VISITED) == SIGNIFICANT {
-                    let bit = match source {
-                        Source::Coded(d) => {
-                            let k = self.state.refinement_context(p);
-                            d.bit(&mut self.contexts, k)
-                        }
-                        Source::Raw(r) => r.bit(),
-                    };
+                    let k = self.state.refinement_context(p);
+                    let bit = source.symbol(&mut self.contexts, k);
                     let v = &mut self.values[y * self.state.w + x];
                     *v += if bit ^ (*v < 0) { half } else { -half };
                     self.state.flags[p] |= REFINED;
                 }
-                p += self.state.stride;
             }
         });
     }
@@ -328,8 +361,10 @@ pub(super) fn decode(
             }
             let (one, half) = (1i32 << plane, 1i32 << plane >> 1);
             match (pass, &mut source) {
-                (0, s) => t.significance(s, one | half),
-                (1, s) => t.refinement(s, half),
+                (0, Source::Coded(d)) => t.significance(d, one | half),
+                (0, Source::Raw(r)) => t.significance(r, one | half),
+                (1, Source::Coded(d)) => t.refinement(d, half),
+                (1, Source::Raw(r)) => t.refinement(r, half),
                 (_, Source::Coded(d)) => t.cleanup(d, one | half, style & SEGMENTATION != 0),
                 // A segment of raw bits holds no cleanup pass.
                 (_, Source::Raw(_)) => {
@@ -374,6 +409,120 @@ fn refines(value: u32, plane: u32) -> bool {
     ((left - after) * 64.0 + 0.5).floor() > 0.0
 }
 
+/// [`refines`] of the seven bits from the plane down (of the lowest plane: of the last bit).
+fn refining() -> &'static [[bool; 128]; 2] {
+    static TABLE: std::sync::OnceLock<[[bool; 128]; 2]> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        [
+            std::array::from_fn(|v| refines(v as u32 & 1, 0)),
+            std::array::from_fn(|v| refines(v as u32, 6)),
+        ]
+    })
+}
+
+/// A block being coded.
+struct Coding {
+    state: State,
+    contexts: Contexts,
+    out: Encoder,
+    /// Column by column, as the states.
+    size: Vec<u32>,
+    negative: Vec<bool>,
+}
+
+impl Coding {
+    /// The sign of a coefficient that becomes significant.
+    fn sign(&mut self, p: usize, y: usize) {
+        let negative = self.negative[p];
+        let (k, turned) = self.state.sign_context(p);
+        self.out.bit(&mut self.contexts, k, negative ^ turned);
+        self.state.become_significant(p, y, negative);
+    }
+
+    /// Each pass says whether it brought precision.
+    fn significance(&mut self, plane: u32) -> bool {
+        let mut brought = false;
+        stripes!(self.state, x, top, {
+            let start = self.state.at(x, top);
+            if !self.state.any(start, AROUND) {
+                continue;
+            }
+            for (p, y) in (start..).zip(top..(top + 4).min(self.state.h)) {
+                let f = self.state.flags[p];
+                if f & SIGNIFICANT == 0 && f & AROUND != 0 {
+                    let k = self.state.zero_context(p);
+                    let one = self.size[p] >> plane & 1 == 1;
+                    self.out.bit(&mut self.contexts, k, one);
+                    if one {
+                        self.sign(p, y);
+                        brought = true;
+                    }
+                    self.state.flags[p] |= VISITED;
+                }
+            }
+        });
+        brought
+    }
+
+    fn refinement(&mut self, plane: u32) -> bool {
+        let mut brought = false;
+        let refining = &refining()[usize::from(plane > 0)];
+        stripes!(self.state, x, top, {
+            let start = self.state.at(x, top);
+            if !self.state.any(start, SIGNIFICANT) {
+                continue;
+            }
+            for p in start..start + (self.state.h - top).min(4) {
+                if self.state.flags[p] & (SIGNIFICANT | VISITED) == SIGNIFICANT {
+                    let k = self.state.refinement_context(p);
+                    let size = self.size[p];
+                    self.out.bit(&mut self.contexts, k, size >> plane & 1 == 1);
+                    self.state.flags[p] |= REFINED;
+                    brought |= refining[((u64::from(size) << 6) >> plane & 127) as usize
+                        >> if plane > 0 { 0 } else { 6 }];
+                }
+            }
+        });
+        brought
+    }
+
+    fn cleanup(&mut self, plane: u32) -> bool {
+        let mut brought = false;
+        stripes!(self.state, x, top, {
+            let start = self.state.at(x, top);
+            let rows = (self.state.h - top).min(4);
+            let mut from = 0;
+            let mut first = false;
+            if rows == 4 && self.state.untouched(start) {
+                let one = (0..4).position(|k| self.size[start + k] >> plane & 1 == 1);
+                self.out.bit(&mut self.contexts, RUN, one.is_some());
+                let Some(k) = one else {
+                    continue;
+                };
+                self.out.bit(&mut self.contexts, UNIFORM, k & 2 != 0);
+                self.out.bit(&mut self.contexts, UNIFORM, k & 1 != 0);
+                from = k;
+                first = true;
+            }
+            for (y, p) in (top..top + rows).zip(start..).skip(from) {
+                if self.state.flags[p] & (SIGNIFICANT | VISITED) == 0 {
+                    let one = self.size[p] >> plane & 1 == 1;
+                    if !std::mem::take(&mut first) {
+                        let k = self.state.zero_context(p);
+                        self.out.bit(&mut self.contexts, k, one);
+                    }
+                    if one {
+                        self.sign(p, y);
+                        brought = true;
+                    }
+                }
+                self.state.flags[p] &= !VISITED;
+            }
+        });
+        brought
+    }
+}
+
 /// Codes a block of `w` × `h` coefficients in all its passes, one segment. With `whole` every pass is kept; else the last
 /// ones that bring neither a byte nor precision are left out, as ITK's older OpenJPEG does (`tcd_makelayer`).
 pub(super) fn encode(values: &[i32], (w, h): (usize, usize), band: u8, whole: bool) -> Coded {
@@ -386,74 +535,35 @@ pub(super) fn encode(values: &[i32], (w, h): (usize, usize), band: u8, whole: bo
             data: Vec::new(),
         };
     }
-    let mut s = State::new(w, h, band, 0);
-    let mut contexts = Contexts::new();
-    let mut out = Encoder::new();
+    let state = State::new(w, h, band, 0);
+    let mut size = vec![0; state.flags.len()];
+    let mut negative = vec![false; state.flags.len()];
+    for (y, row) in values.chunks_exact(w).enumerate() {
+        for (x, v) in row.iter().enumerate() {
+            let p = state.at(x, y);
+            (size[p], negative[p]) = (v.unsigned_abs(), *v < 0);
+        }
+    }
+    let mut c = Coding {
+        state,
+        contexts: Contexts::new(),
+        out: Encoder::new(),
+        size,
+        negative,
+    };
     // After each pass: the bytes a decoder needs for it, and whether it brought precision.
     let mut passes: Vec<(i64, bool)> = Vec::new();
     for plane in (0..planes).rev() {
-        for pass in 0..3 {
-            if plane == planes - 1 && pass < 2 {
-                continue;
-            }
-            let mut brought = false;
-            stripes!(s, x, top, {
-                let bit = |y: usize| values[y * w + x].unsigned_abs() >> plane & 1 == 1;
-                let mut from = top;
-                let mut first = false;
-                if pass == 2 && top + 4 <= h && s.untouched(s.at(x, top)) {
-                    let one = (top..top + 4).position(bit);
-                    out.bit(&mut contexts, RUN, one.is_some());
-                    let Some(k) = one else {
-                        continue;
-                    };
-                    out.bit(&mut contexts, UNIFORM, k & 2 != 0);
-                    out.bit(&mut contexts, UNIFORM, k & 1 != 0);
-                    from += k;
-                    first = true;
-                }
-                for y in from..(top + 4).min(h) {
-                    let p = s.at(x, y);
-                    let known = s.flags[p] & (SIGNIFICANT | VISITED);
-                    if pass == 1 {
-                        if known == SIGNIFICANT {
-                            let k = s.refinement_context(p);
-                            out.bit(&mut contexts, k, bit(y));
-                            s.flags[p] |= REFINED;
-                            brought |= refines(values[y * w + x].unsigned_abs(), plane);
-                        }
-                        continue;
-                    }
-                    let k = s.zero_context(p);
-                    let coded = if pass == 0 {
-                        known & SIGNIFICANT == 0 && k > 0
-                    } else {
-                        known == 0
-                    };
-                    if coded {
-                        if !std::mem::take(&mut first) {
-                            out.bit(&mut contexts, k, bit(y));
-                        }
-                        if bit(y) {
-                            let negative = values[y * w + x] < 0;
-                            let (k, turned) = s.sign_context(p);
-                            out.bit(&mut contexts, k, negative ^ turned);
-                            s.become_significant(p, y, negative);
-                            brought = true;
-                        }
-                        if pass == 0 {
-                            s.flags[p] |= VISITED;
-                        }
-                    }
-                    if pass == 2 {
-                        s.flags[p] &= !VISITED;
-                    }
-                }
-            });
-            passes.push((out.count() + 3, brought));
+        if plane < planes - 1 {
+            let brought = c.significance(plane);
+            passes.push((c.out.count() + 3, brought));
+            let brought = c.refinement(plane);
+            passes.push((c.out.count() + 3, brought));
         }
+        let brought = c.cleanup(plane);
+        passes.push((c.out.count() + 3, brought));
     }
-    let mut data = out.end();
+    let mut data = c.out.end();
     if whole {
         return Coded {
             planes,

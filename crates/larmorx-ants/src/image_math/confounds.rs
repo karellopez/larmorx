@@ -26,7 +26,7 @@ impl Series<'_> {
         self.data.len() / self.volume.max(1)
     }
 
-    fn at(&self, voxel: usize, t: usize) -> f64 {
+    pub fn at(&self, voxel: usize, t: usize) -> f64 {
         f64::from(self.data[t * self.volume + voxel])
     }
 }

@@ -2,7 +2,7 @@
 //! The programs that write volumes and transforms on small files made here. The whole comparison with FreeSurfer's programs is the parity suites'
 //! (`freesurfer-lta-convert`, `freesurfer-add-xform`, `freesurfer-make-uchar`, `freesurfer-mask`,
 //! `freesurfer-pretess`, `freesurfer-edit-wm`, `freesurfer-calc`, `freesurfer-binarize`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`,
-//! `freesurfer-vol2vol`, `freesurfer-coreg`, `freesurfer-rare-formats`); these are their rules in short, for every
+//! `freesurfer-vol2vol`, `freesurfer-coreg`, `freesurfer-robust-register`, `freesurfer-robust-template`, `freesurfer-rare-formats`); these are their rules in short, for every
 //! platform.
 
 use std::io::Write;
@@ -1417,6 +1417,117 @@ fn two_volumes_of_a_head_registered() {
     );
     let (status, _, err) = run(&format!("{ends} --sep 0"));
     assert!(status == 1 && err.contains("FS-1323"), "{err}");
+}
+
+/// The numbers of a transform's file, a row of four after the other.
+fn matrix(f: &Folder, name: &str) -> Vec<f64> {
+    let text = String::from_utf8(f.read(name)).unwrap();
+    let rows = text.lines().skip_while(|l| *l != "1 4 4").skip(1).take(4);
+    rows.flat_map(|l| l.split_whitespace().map(|v| v.parse::<f64>().unwrap()))
+        .collect()
+}
+
+/// A head of ellipsoids moved by `by` voxels along the columns, one of its scans with something bright in it.
+fn scan(by: usize, bright: bool) -> impl Fn([usize; 3]) -> u8 {
+    move |[x, y, z]| {
+        let [x, y, z] = [x + by, y, z].map(|v| v as i64 - 20);
+        let blob = bright && (x + 8).pow(2) + (y - 5).pow(2) + z * z < 9;
+        let inside = |a: i64, b: i64, c: i64, r: i64| x * x * a + y * y * b + z * z * c < r;
+        let level = 70 * i64::from(inside(9, 7, 11, 1900)) + 60 * i64::from(inside(6, 9, 8, 900));
+        let spot = 50 * i64::from((x - 6).pow(2) + (y + 6).pow(2) + (z - 4).pow(2) < 14);
+        (level - spot * i64::from(level > 0) + 120 * i64::from(blob)).clamp(0, 255) as u8
+    }
+}
+
+#[test]
+fn two_scans_of_a_head_registered_robustly() {
+    let f = Folder::new();
+    f.volume("ref.mgh", [40; 3], scan(0, false));
+    f.volume("mov.mgh", [40; 3], scan(2, true));
+    let ends = "--mov @mov.mgh --dst @ref.mgh --lta @o.lta --vox2vox";
+    let register = |line: &str, threads: usize, mode| {
+        let line = format!("{ends} {line}");
+        let (status, out, err) = f.run_on(threads, "mri_robust_register", &line, mode);
+        assert_eq!(status, 0, "{line}: {out}{err}");
+        let told = |l: &&str| !l.starts_with("Registration took") && !l.contains("o.lta");
+        let out: Vec<String> = out.lines().filter(told).map(str::to_owned).collect();
+        (out, matrix(&f, "o.lta"))
+    };
+    let near = |m: &[f64], x: f64, by: f64| {
+        let to = [1.0, 0.0, 0.0, x, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        let off = m.iter().zip(to).map(|(a, b)| (a - b).abs());
+        assert!(off.fold(0.0, f64::max) < by, "{m:?}");
+    };
+    // what is in one scan alone does not pull the other along
+    let robust = register("--satit --iscale", 1, Fix);
+    near(&robust.1, 2.0, 0.05);
+    // one answer for any number of threads, in every width of vectors and in both modes
+    assert_eq!(register("--satit --iscale", 3, Fix), robust);
+    assert_eq!(register("--satit --iscale", 1, Reproduce), robust);
+    for width in larmorx_core::wide::widths() {
+        larmorx_core::wide::limit(width);
+        assert_eq!(register("--satit --iscale", 1, Fix), robust);
+    }
+    // by another measure; without the space half-way; no movement at all
+    let other = register("--cost NMI --transonly --powelltol 0.01", 1, Fix);
+    near(&other.1, 2.0, 0.3);
+    assert_eq!(
+        register("--cost NMI --transonly --powelltol 0.01", 3, Fix),
+        other
+    );
+    near(&register("--sat 6 --nosym", 1, Fix).1, 2.0, 0.1);
+    near(&register("--sat 6 --iscaleonly", 1, Fix).1, 0.0, 1e-9);
+    // what cannot be done
+    let run = |line: &str, mode| f.run("mri_robust_register", line, mode);
+    assert_eq!(run(ends, Fix).0, 1);
+    let endless = format!("{ends} --satit --wlimit -1");
+    let (status, _, err) = run(&endless, Fix);
+    assert!(status == 1 && err.contains("FS-1842"), "{err}");
+}
+
+#[test]
+fn one_volume_out_of_several_scans() {
+    let f = Folder::new();
+    for (k, by) in [1, 0, 2].into_iter().enumerate() {
+        f.volume(&format!("{k}.mgh"), [40; 3], scan(by, k == 0));
+    }
+    let ends = "--mov @0.mgh @1.mgh @2.mgh --template @t.mgh --lta @0.lta @1.lta @2.lta --vox2vox";
+    let made = |line: &str, threads: usize| {
+        let line = format!("{ends} {line}");
+        let (status, out, err) = f.run_on(threads, "mri_robust_template", &line, Fix);
+        assert_eq!(status, 0, "{line}: {out}{err}");
+        let maps = [0, 1, 2].map(|k| matrix(&f, &format!("{k}.lta")));
+        (maps, f.voxels("t.mgh", 64_000))
+    };
+    // in the first scan's place: the others lie a voxel before it and a voxel past it
+    let line = "--sat 6 --inittp 1 --fixtp --noit";
+    let (maps, voxels) = made(line, 1);
+    let shifts = maps.each_ref().map(|m| m[3]);
+    let off = shifts.iter().zip([0.0, -1.0, 1.0]).map(|(a, b)| a - b);
+    assert!(off.map(f64::abs).fold(0.0, f64::max) < 0.1, "{shifts:?}");
+    // the median leaves out what is bright in one scan alone
+    let at = 11 + 40 * (25 + 40 * 20);
+    let first = f.voxels("0.mgh", 64_000);
+    assert!(
+        first[at] > 180 && voxels[at] < 150,
+        "{} {}",
+        first[at],
+        voxels[at]
+    );
+    // the rounds over all scans, on any number of threads
+    let line = "--satit --inittp 1 --iscale --maxit 2";
+    let round = made(line, 1);
+    assert_eq!(made(line, 3), round);
+    // between the scans' places: they lie as far from one another as before
+    let shifts = round.0.each_ref().map(|m| m[3]);
+    assert!((shifts[2] - shifts[1] - 2.0).abs() < 0.1, "{shifts:?}");
+    // no transforms from FreeSurfer's first place among the coordinates (FS-1840)
+    let (status, _, err) = f.run(
+        "mri_robust_template",
+        "--mov @0.mgh @1.mgh @2.mgh --template @t.mgh --sat 6 --inittp 0 --maxit 0",
+        Fix,
+    );
+    assert!(status == 0 && err.contains("FS-1840"), "{err}");
 }
 
 #[test]

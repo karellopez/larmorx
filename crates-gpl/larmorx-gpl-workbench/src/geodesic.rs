@@ -5,9 +5,11 @@
 //! the vertex on its other side. Of equally long ways the one the original's heap gives counts, so
 //! its heap and its order of neighbours are kept.
 
+use larmorx_core::defects::UpstreamDefects;
+
 use crate::files::surface::SurfaceFile;
 use crate::heap::TicketHeap;
-use crate::maths::{Vec3, add, distance_to_segment, dot, length, normalize, scale, sub};
+use crate::maths::{Vec3, add, distance_to_segment, dot, is_thin, length, normalize, scale, sub};
 use crate::resampling::vertex_areas;
 use crate::topology::{Edge, Neighbours, edges, listed};
 
@@ -24,12 +26,14 @@ pub(crate) struct Ways {
     spacing: f32,
     /// The smallest factor by which corrected areas change a length.
     smallest: f32,
+    /// Whether the other mode has other ways (WB-26).
+    doubtful: bool,
 }
 
 impl Ways {
     /// The ways of a surface; `areas` are its vertices' areas on the surfaces it is the mean of,
     /// when lengths are to follow them.
-    pub fn new(surface: &SurfaceFile, areas: Option<&[f32]>) -> Ways {
+    pub fn new(surface: &SurfaceFile, areas: Option<&[f32]>, mode: UpstreamDefects) -> Ways {
         let points = surface.coordinates().as_chunks::<3>().0.to_vec();
         let edges = edges(points.len(), surface.triangles());
         let neighbours = Neighbours::new(points.len(), &edges);
@@ -63,10 +67,17 @@ impl Ways {
             }
         }
         let mut smallest = smallest.unwrap_or(1.0);
-        let mut found = Vec::with_capacity(2 * edges.len());
+        let (mut found, mut doubtful) = (Vec::with_capacity(2 * edges.len()), false);
         for edge in edges.iter().filter(|e| e.triangles >= 2) {
             let [base, far] = edge.across;
-            let Some(mut d) = unfolded(&points, edge) else {
+            let mut way = unfolded(&points, edge);
+            if let Some(whole) = over_a_line(&points, edge) {
+                doubtful |= whole.map(f32::to_bits) != way.map(f32::to_bits);
+                if mode == UpstreamDefects::Fix {
+                    way = whole;
+                }
+            }
+            let Some(mut d) = way else {
                 continue;
             };
             if let Some(factor) = factor(base as usize, far as usize) {
@@ -93,7 +104,13 @@ impl Ways {
             across,
             spacing: (spacing / edges.len() as f64) as f32,
             smallest,
+            doubtful,
         }
+    }
+
+    /// Whether the other mode has other ways (WB-26).
+    pub fn is_doubtful(&self) -> bool {
+        self.doubtful
     }
 
     /// The neighbours of a vertex.
@@ -137,6 +154,26 @@ fn unfolded(points: &[Vec3], edge: &Edge) -> Option<f32> {
         return None;
     }
     Some(length(way))
+}
+
+/// [`unfolded`] where the first of the two vertices lies on the edge's own line: that triangle has no
+/// height to lay the other one on the far side of, and the original counts only the part of the way
+/// along the edge (WB-26). The outer `None`: the vertex lies beside the line.
+fn over_a_line(points: &[Vec3], edge: &Edge) -> Option<Option<f32>> {
+    let [a, b] = edge.ends.map(|v| points[v as usize]);
+    let [base, far] = edge.across.map(|v| points[v as usize]);
+    if !is_thin([a, b, base]) {
+        return None;
+    }
+    let (along, whole) = normalize(sub(b, a));
+    let at = dot(along, sub(base, a));
+    if at <= 0.0 || at >= whole {
+        return Some(None);
+    }
+    let foot = dot(along, sub(far, a));
+    let height = length(sub(far, add(a, scale(along, foot))));
+    let [x, y] = [foot - at, height].map(f64::from);
+    Some(Some((x * x + y * y).sqrt() as f32))
 }
 
 /// What is known of a vertex during a search.
@@ -375,7 +412,8 @@ mod tests {
     #[test]
     fn ways_over_and_across_edges() {
         let surface = square();
-        let ways = Ways::new(&surface, None);
+        let ways = Ways::new(&surface, None, UpstreamDefects::Reproduce);
+        assert!(!ways.is_doubtful());
         let mut walker = Walker::new(&ways);
         // the diagonal that no edge follows is a way across one
         let mut near = Vec::new();
@@ -394,5 +432,21 @@ mod tests {
         let mut path = Vec::new();
         walker.along_line(10, 14, &mut path);
         assert_eq!(path, [10, 11, 12, 13, 14]);
+    }
+
+    /// Three vertices in a row are a triangle without a height: the way across its long edge from the
+    /// middle one goes to where the other triangle's vertex is.
+    #[test]
+    fn a_way_from_a_vertex_on_the_edge() {
+        let points = [[0.0; 3], [2.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 3.0, 0.0]];
+        let edge = |across| Edge {
+            ends: [0, 1],
+            across,
+            triangles: 2,
+        };
+        assert_eq!(unfolded(&points, &edge([2, 3])), Some(0.0));
+        assert_eq!(over_a_line(&points, &edge([2, 3])), Some(Some(3.0)));
+        assert_eq!(unfolded(&points, &edge([3, 2])), Some(3.0));
+        assert_eq!(over_a_line(&points, &edge([3, 2])), None);
     }
 }

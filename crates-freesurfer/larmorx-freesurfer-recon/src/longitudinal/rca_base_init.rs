@@ -46,7 +46,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
 
 fn main(sh: &mut Sh, args: &[String]) -> Flow {
     sh.env.set("FS_LOAD_DWI", "0");
-    let _ = sh.var_or_stop("FREESURFER_HOME")?;
+    sh.home(false)?;
     if args.is_empty() {
         raw(sh, USAGE);
         return Err(1);

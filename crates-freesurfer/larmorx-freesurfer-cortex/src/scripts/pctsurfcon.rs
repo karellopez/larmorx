@@ -20,7 +20,7 @@ use larmorx_freesurfer_volumes::csh::basename;
 use larmorx_freesurfer_volumes::script::{Flow, Log, Sh};
 use larmorx_freesurfer_volumes::seg2cc::main::{asks, debug_line, dollar0};
 
-use super::{is_lta, run as program, sources, value, words};
+use super::{is_lta, run as program, value, words};
 
 /// The script's name.
 pub const NAME: &str = "pctsurfcon";
@@ -168,7 +168,7 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
         let _ = sh.out.write_all(HELP.as_bytes());
         return Err(1);
     }
-    let home = sources(sh)?;
+    let home = sh.home(true)?;
     let o = parse_args(sh, args)?;
     if o.subject.is_empty() {
         sh.say("ERROR: must spec a subject id");

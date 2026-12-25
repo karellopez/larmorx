@@ -18,11 +18,11 @@ A row here says that both scripts read the option alike: after it, every variabl
 |---|---|---|---|
 | `-v8` | recon-all:424 | same | `recon-all -no-v8 -s s1 -curvHK -v8` |
 | `--v8` | recon-all:424 | same | `recon-all -no-v8 -s s1 -curvHK --v8` |
-| `-no-v8` | recon-all:429 | same | `recon-all -s tp1 -all -no-v8` |
+| `-no-v8` | recon-all:429 | same | `recon-all -s hand -show-edits -no-v8` |
 | `--no-v8` | recon-all:429 | same | `recon-all -no-v8 -s s1 -curvHK --no-v8` |
 | `-v8` | recon-all:6045 | same | `recon-all -no-v8 -s s1 -curvHK -v8` |
 | `--v8` | recon-all:6045 | same | `recon-all -no-v8 -s s1 -curvHK --v8` |
-| `-no-v8` | recon-all:6050 | same | `recon-all -s tp1 -all -no-v8` |
+| `-no-v8` | recon-all:6050 | same | `recon-all -s hand -show-edits -no-v8` |
 | `--no-v8` | recon-all:6050 | same | `recon-all -no-v8 -s s1 -curvHK --no-v8` |
 | `-license` (word) | recon-all:6056 | same | `recon-all -no-v8 -s s1 -curvHK -license in/license.txt` |
 | `-restart` (word) | recon-all:6065 | same | `recon-all -no-v8 -s s1 -curvHK -restart restart.tar` |
@@ -369,11 +369,11 @@ A row here says that both scripts read the option alike: after it, every variabl
 | `-noappendstatus` | recon-all:7764 | same | `recon-all -no-v8 -s s1 -curvHK -noappendstatus` |
 | `-noappend` | recon-all:7768 | same | `recon-all -no-v8 -s s1 -curvHK -noappend` |
 | `-done` (word) | recon-all:7773 | same | `recon-all -no-v8 -s s1 -curvHK -done <D>/record.txt` |
-| `-log` (word) | recon-all:7779 | same | `recon-all -no-v8 -s s1 -curvHK -log <D>/record.txt` |
-| `-nolog` | recon-all:7784 | same | `recon-all -no-v8 -s s1 -curvHK -nolog` |
+| `-log` (word) | recon-all:7779 | same | `recon-all -s hand -show-edits -no-v8 -log <D>/my.log` |
+| `-nolog` | recon-all:7784 | same | `recon-all -s hand -show-edits -no-v8 -nolog` |
 | `-csurfdir` (word) | recon-all:7788 | same | `recon-all -no-v8 -s s1 -curvHK -csurfdir fsh` |
 | `-patch` (word) | recon-all:7799 | same | `recon-all -no-v8 -s s1 -curvHK -patch atlas` |
-| `-dontrun` | recon-all:7809 | same | `recon-all -no-v8 -s s1 -curvHK -dontrun` |
+| `-dontrun` | recon-all:7809 | same | `recon-all -s hand -show-edits -no-v8 -dontrun` |
 | `-onlyversions` | recon-all:7813 | same | `recon-all -no-v8 -s s1 -curvHK -onlyversions` |
 | `-allowcoredump` | recon-all:7817 | same | `recon-all -no-v8 -s s1 -curvHK -allowcoredump` |
 | `-noisrunning` | recon-all:7821 | same | `recon-all -no-v8 -s s1 -curvHK -noisrunning` |
@@ -424,10 +424,10 @@ A row here says that both scripts read the option alike: after it, every variabl
 | `-lGI` | recon-all:8041 | same | `recon-all -no-v8 -s s1 -curvHK -lGI` |
 | `-localGI` | recon-all:8041 | same | `recon-all -no-v8 -s s1 -curvHK -localGI` |
 | `-use-concat-lta-tal` | recon-all:8047 | same | `recon-all -no-v8 -s s1 -curvHK -use-concat-lta-tal` |
-| `-show-edits` | recon-all:8051 | same | `recon-all -no-v8 -s s1 -curvHK -show-edits` |
+| `-show-edits` | recon-all:8051 | same | `recon-all -s hand -show-edits -no-v8` |
 | `-show_edits` | recon-all:8051 | same | `recon-all -no-v8 -s s1 -curvHK -show_edits` |
 | `-showedits` | recon-all:8051 | same | `recon-all -no-v8 -s s1 -curvHK -showedits` |
-| `-parallel` | recon-all:8057 | same | `recon-all -cortribbon -parallel -T2pial -subjid tp1` |
+| `-parallel` | recon-all:8057 | same | `recon-all -s tp1 -parallel -no-v8` |
 | `-openmp` (word) | recon-all:8068 | same | `recon-all -autorecon2-volonly -openmp 8 -subjid tp1` |
 | `-itkthreads` (word) | recon-all:8078 | same | `recon-all -s tp1 -parallel -itkthreads 3` |
 | `-subfields` | recon-all:8084 | same | `recon-all -no-v8 -s s1 -curvHK -subfields` |

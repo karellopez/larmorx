@@ -16,7 +16,7 @@ edited by hand.
 |---|---|---|---|---|---|
 | `--help` | mri_mask.cpp:442 | same | `mri_mask --help` (prints and stops) | same |  |
 | `--usage` | mri_mask.cpp:442 | same | `mri_mask --usage` (prints and stops) | same |  |
-| `-version` | mri_mask.cpp:446 | same | `mri_mask -version` | same |  |
+| `-version` | mri_mask.cpp:446 | same | `mri_mask -version vodd.mgz modd.mgz o.mgz` | same |  |
 | `-samseg` | mri_mask.cpp:450 | same | `mri_mask -samseg vf.mgz seg.mgz out.mgz` | same |  |
 | `-abs` | mri_mask.cpp:455 | same | `mri_mask -abs vf.mgz mneg.mgz o.mgz` | same |  |
 | `-invert` | mri_mask.cpp:459 | same | `mri_mask -invert vf.mgz mk.mgz out.mgz` | same |  |

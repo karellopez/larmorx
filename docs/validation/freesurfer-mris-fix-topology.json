@@ -2,8 +2,8 @@
  "name": "freesurfer-mris-fix-topology",
  "tool": "mris_fix_topology (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "058c717c3422",
- "generated": "2026-12-23",
+ "larmorx_commit": "752be1fe56cb",
+ "generated": "2026-12-24",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mris_fix_topology/: the program) on larmorx-freesurfer-defect (utils/mrisurf_defect.cpp: the defects, the corrected surface, the statistics, the genetic, random and greedy searches, -save's files, the end of MRIScorrectTopology), larmorx-freesurfer-surf and larmorx-freesurfer-deform (MRISsmoothOnSphere, mrisAddFace, MRISremoveRippedSurfaceElements, MRISremoveIntersections), the larmorx-freesurfer program; the whole program: every option (-mappings, which always crashes in FreeSurfer 8.2.0, is an error by default: FS-1579)",
  "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_fix_topology) and its recon-all runs' recorded mris_fix_topology steps (oracles/freesurfer-8.2.0/runs/)",
@@ -11,31 +11,26 @@
   "reproduce": {
    "runs": [
     "ds000005-sub-01-classic",
-    "ds000005-sub-01-classic-1thread",
     "ds000005-sub-01-v8",
     "ds000228-sub-pixar008-classic",
-    "ds000228-sub-pixar008-classic-1thread",
     "ds000228-sub-pixar008-v8",
+    "ds000256-sub-CTS203-classic-t2pial",
     "ds002422-sub-02-classic",
-    "ds002422-sub-02-classic-1thread",
     "ds002422-sub-02-v8",
     "ds004173-sub-603309-classic",
-    "ds004173-sub-603309-classic-1thread",
     "ds004173-sub-603309-v8",
     "ds005003-sub-RS001-classic",
-    "ds005003-sub-RS001-classic-1thread",
     "ds005003-sub-RS001-v8",
     "ds005454-sub-16-classic",
-    "ds005454-sub-16-classic-1thread",
     "ds005454-sub-16-v8"
    ],
-   "steps": 36,
+   "steps": 26,
    "verdicts": {
-    "REPRODUCED": 36
+    "REPRODUCED": 26
    },
    "seconds": {
-    "recorded": 12836.7,
-    "replayed": 12896.6
+    "recorded": 18260.4,
+    "replayed": 22591.8
    }
   },
   "fix": {
@@ -46,6 +41,7 @@
     "ds000228-sub-pixar008-classic",
     "ds000228-sub-pixar008-classic-1thread",
     "ds000228-sub-pixar008-v8",
+    "ds000256-sub-CTS203-classic-t2pial",
     "ds002422-sub-02-classic",
     "ds002422-sub-02-classic-1thread",
     "ds002422-sub-02-v8",
@@ -59,13 +55,13 @@
     "ds005454-sub-16-classic-1thread",
     "ds005454-sub-16-v8"
    ],
-   "steps": 36,
+   "steps": 38,
    "verdicts": {
-    "REPRODUCED": 36
+    "DIFFERS": 38
    },
    "seconds": {
-    "recorded": 12836.7,
-    "replayed": 10710.5
+    "recorded": 22918.8,
+    "replayed": 21708.4
    }
   }
  },
@@ -75,9 +71,505 @@
   "same_faces_moved": 0,
   "other_topology": 12
  },
+ "crossings": [
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": 37,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 16,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 7.62939453125e-06,
+   "vertices": 117431,
+   "moved": 28,
+   "median_mm": 0.604,
+   "largest_mm": 2.298
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": 38,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 26,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 3.814697265625e-06,
+   "vertices": 116012,
+   "moved": 35,
+   "median_mm": 0.485,
+   "largest_mm": 14.84
+  },
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": 37,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 16,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 7.62939453125e-06,
+   "vertices": 117431,
+   "moved": 28,
+   "median_mm": 0.604,
+   "largest_mm": 2.298
+  },
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": 38,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 26,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 3.814697265625e-06,
+   "vertices": 116012,
+   "moved": 35,
+   "median_mm": 0.485,
+   "largest_mm": 14.84
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": 40,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 116,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.52587890625e-05,
+   "vertices": 121418,
+   "moved": 159,
+   "median_mm": 0.803,
+   "largest_mm": 3.426
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": 41,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 43,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 7.62939453125e-06,
+   "vertices": 119249,
+   "moved": 69,
+   "median_mm": 0.639,
+   "largest_mm": 2.31
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": 37,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 18,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.52587890625e-05,
+   "vertices": 114227,
+   "moved": 32,
+   "median_mm": 0.767,
+   "largest_mm": 1.746
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": 38,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 100,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.52587890625e-05,
+   "vertices": 116743,
+   "moved": 195,
+   "median_mm": 0.671,
+   "largest_mm": 4.571
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": 37,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 18,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.52587890625e-05,
+   "vertices": 114227,
+   "moved": 32,
+   "median_mm": 0.767,
+   "largest_mm": 1.746
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": 38,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 100,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.52587890625e-05,
+   "vertices": 116743,
+   "moved": 195,
+   "median_mm": 0.671,
+   "largest_mm": 4.571
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": 40,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 11,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 3.0517578125e-05,
+   "vertices": 113656,
+   "moved": 26,
+   "median_mm": 0.731,
+   "largest_mm": 1.733
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": 41,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 78,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 2.288818359375e-05,
+   "vertices": 114972,
+   "moved": 112,
+   "median_mm": 0.758,
+   "largest_mm": 4.101
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": 38,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 811,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 3.0517578125e-05,
+   "vertices": 109541,
+   "moved": 1412,
+   "median_mm": 0.698,
+   "largest_mm": 11.523
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": 39,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 1418,
+   "left": 19,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 3.0517578125e-05,
+   "vertices": 102550,
+   "moved": 2020,
+   "median_mm": 0.829,
+   "largest_mm": 11.675
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": 37,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 352,
+   "left": 103,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 2.288818359375e-05,
+   "vertices": 142913,
+   "moved": 443,
+   "median_mm": 0.92,
+   "largest_mm": 26.839
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": 38,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 505,
+   "left": 44,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 2.288818359375e-05,
+   "vertices": 137624,
+   "moved": 587,
+   "median_mm": 1.167,
+   "largest_mm": 7.169
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": 37,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 352,
+   "left": 103,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 2.288818359375e-05,
+   "vertices": 142913,
+   "moved": 443,
+   "median_mm": 0.92,
+   "largest_mm": 26.839
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": 38,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 505,
+   "left": 44,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 2.288818359375e-05,
+   "vertices": 137624,
+   "moved": 587,
+   "median_mm": 1.167,
+   "largest_mm": 7.169
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": 40,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 27,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 2.288818359375e-05,
+   "vertices": 141649,
+   "moved": 54,
+   "median_mm": 0.719,
+   "largest_mm": 2.576
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": 41,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 75,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.52587890625e-05,
+   "vertices": 137230,
+   "moved": 105,
+   "median_mm": 0.728,
+   "largest_mm": 3.537
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": 37,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 690,
+   "left": 142,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.9073486328125e-05,
+   "vertices": 115290,
+   "moved": 940,
+   "median_mm": 0.633,
+   "largest_mm": 8.039
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": 38,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 445,
+   "left": 29,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.9073486328125e-05,
+   "vertices": 117470,
+   "moved": 741,
+   "median_mm": 0.686,
+   "largest_mm": 8.335
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": 37,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 690,
+   "left": 142,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.9073486328125e-05,
+   "vertices": 115290,
+   "moved": 940,
+   "median_mm": 0.633,
+   "largest_mm": 8.039
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": 38,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 445,
+   "left": 29,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.9073486328125e-05,
+   "vertices": 117470,
+   "moved": 741,
+   "median_mm": 0.686,
+   "largest_mm": 8.335
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": 40,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 369,
+   "left": 10,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 2.6702880859375e-05,
+   "vertices": 127010,
+   "moved": 688,
+   "median_mm": 0.73,
+   "largest_mm": 6.434
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": 41,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 291,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.9073486328125e-05,
+   "vertices": 124247,
+   "moved": 455,
+   "median_mm": 0.751,
+   "largest_mm": 8.128
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": 37,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 413,
+   "left": 16,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 2.288818359375e-05,
+   "vertices": 165563,
+   "moved": 552,
+   "median_mm": 0.687,
+   "largest_mm": 8.188
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": 38,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 20,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.1444091796875e-05,
+   "vertices": 159593,
+   "moved": 40,
+   "median_mm": 0.904,
+   "largest_mm": 2.324
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": 37,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 413,
+   "left": 16,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 2.288818359375e-05,
+   "vertices": 165563,
+   "moved": 552,
+   "median_mm": 0.687,
+   "largest_mm": 8.188
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": 38,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 20,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.1444091796875e-05,
+   "vertices": 159593,
+   "moved": 40,
+   "median_mm": 0.904,
+   "largest_mm": 2.324
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": 40,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 107,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 2.288818359375e-05,
+   "vertices": 166307,
+   "moved": 188,
+   "median_mm": 0.601,
+   "largest_mm": 6.085
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": 41,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 17,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 5.7220458984375e-06,
+   "vertices": 160861,
+   "moved": 39,
+   "median_mm": 0.688,
+   "largest_mm": 2.869
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": 37,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 61,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.52587890625e-05,
+   "vertices": 91174,
+   "moved": 106,
+   "median_mm": 0.71,
+   "largest_mm": 3.576
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": 38,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 30,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 7.62939453125e-06,
+   "vertices": 76338,
+   "moved": 58,
+   "median_mm": 0.439,
+   "largest_mm": 2.393
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": 37,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 61,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.52587890625e-05,
+   "vertices": 91174,
+   "moved": 106,
+   "median_mm": 0.71,
+   "largest_mm": 3.576
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": 38,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 30,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 7.62939453125e-06,
+   "vertices": 76338,
+   "moved": 58,
+   "median_mm": 0.439,
+   "largest_mm": 2.393
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": 40,
+   "file": "lh.orig.premesh",
+   "crossing_faces": 203,
+   "left": 15,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 3.0517578125e-05,
+   "vertices": 112641,
+   "moved": 285,
+   "median_mm": 0.841,
+   "largest_mm": 4.568
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": 41,
+   "file": "rh.orig.premesh",
+   "crossing_faces": 42,
+   "left": 0,
+   "same_as_mris_remove_intersection": true,
+   "apart_mm": 1.52587890625e-05,
+   "vertices": 112835,
+   "moved": 94,
+   "median_mm": 0.693,
+   "largest_mm": 3.798
+  }
+ ],
  "messages": {
-  "steps": 36,
-  "same": 36
+  "steps": 26,
+  "same": 26
  },
  "extra_cases": [
   {
@@ -307,12 +799,28 @@
     }
    ],
    "compare_pass": true
+  },
+  "crossing": {
+   "official": "d724d6186a65cf33ad837d6863c23ffb045786a92378148e3c391ab0a1fb4902",
+   "cases": [
+    {
+     "case": 0,
+     "official_exit": 0,
+     "verdict": "SAME"
+    },
+    {
+     "case": 1,
+     "official_exit": 0,
+     "verdict": "SAME"
+    }
+   ],
+   "compare_pass": true
   }
  },
  "default_search": {
-  "steps": 36,
-  "reproduce_same": 36,
-  "fix_outputs_same": 36,
+  "steps": 24,
+  "reproduce_same": 24,
+  "fix_outputs_same": 4,
   "seconds": {
    "steps": 0,
    "official": 0,
@@ -546,14 +1054,14 @@
   {
    "case": "mris_fix_topology ds000005-rh",
    "mode": "reproduce",
-   "larmorx_mib": 431.2,
-   "freesurfer_mib": 697.1
+   "larmorx_mib": 431.8,
+   "freesurfer_mib": 698.4
   },
   {
    "case": "mris_fix_topology ds000005-rh",
    "mode": "fix",
-   "larmorx_mib": 431.2,
-   "freesurfer_mib": 697.1
+   "larmorx_mib": 432.2,
+   "freesurfer_mib": 698.4
   }
  ],
  "speed": {
@@ -565,17 +1073,17 @@
     "runs": [
      "ds000005-sub-01-classic"
     ],
-    "freesurfer_s": 121.41,
-    "port_s": 68.58,
+    "freesurfer_s": 153.43,
+    "port_s": 87.21,
     "port_faster_in_every_step": true,
     "step_medians_s": {
      "freesurfer": [
-      121.41,
-      121.41
+      153.43,
+      153.43
      ],
      "port": [
-      68.58,
-      68.58
+      87.21,
+      87.21
      ]
     },
     "exit_ok": true
@@ -587,44 +1095,22 @@
     "runs": [
      "ds000005-sub-01-classic"
     ],
-    "freesurfer_s": 69.04,
-    "port_s": 57.45,
+    "freesurfer_s": 93.58,
+    "port_s": 59.64,
     "port_faster_in_every_step": true,
     "step_medians_s": {
      "freesurfer": [
-      69.04,
-      69.04
+      93.58,
+      93.58
      ],
      "port": [
-      57.45,
-      57.45
-     ]
-    },
-    "exit_ok": true
-   },
-   {
-    "threads": 8,
-    "steps": 1,
-    "rounds": 3,
-    "runs": [
-     "ds000005-sub-01-classic"
-    ],
-    "freesurfer_s": 68.76,
-    "port_s": 60.81,
-    "port_faster_in_every_step": true,
-    "step_medians_s": {
-     "freesurfer": [
-      68.76,
-      68.76
-     ],
-     "port": [
-      60.81,
-      60.81
+      59.64,
+      59.64
      ]
     },
     "exit_ok": true
    }
   ],
-  "beside": "2026-12-22 14:28-14:50, nothing else of track C's: the other agents' relays (track A's and an orchestrator's check's mri_ca_register runs among them) and builds; load 20 to 27"
+  "beside": "2026-12-24 14:59-15:19, nothing else of track C's; the other agents' relays and builds; load 38 to 42: a first estimate"
  }
 }

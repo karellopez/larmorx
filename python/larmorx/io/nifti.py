@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""NIfTI-1/2 reading and writing (``.nii``, ``.nii.gz``, ``.hdr``/``.img`` pairs).
+"""NIfTI-1/2 reading and writing (``.nii``, ``.nii.gz``, ``.hdr``/``.img`` pairs); :func:`load` and
+:func:`save` also take FreeSurfer's ``.mgz`` and ``.mgh`` (:mod:`larmorx.io.mgh`).
 
 The format is implemented in Rust (crate ``larmorx-io``) with nibabel's semantics: the same
 header fixes, affine and scaling rules when reading, and the header nibabel would write when
@@ -18,6 +19,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 
 from larmorx import _core
+from larmorx.io import mgh
 
 if TYPE_CHECKING:
     from larmorx.image import Image
@@ -285,12 +287,14 @@ def load(
     mmap: bool = False,
     n_threads: int = 1,
 ) -> Image:
-    """Read a NIfTI image.
+    """Read a NIfTI image, or a FreeSurfer volume.
 
     Parameters
     ----------
     path
-        ``.nii``, ``.nii.gz``, ``.hdr``/``.img`` (either name of a pair), ``.hdr.gz``/``.img.gz``.
+        ``.nii``, ``.nii.gz``, ``.hdr``/``.img`` (either name of a pair), ``.hdr.gz``/``.img.gz``;
+        ``.mgz``, ``.mgh`` (:func:`larmorx.io.mgh.read_mgh`: the voxels and the affine; the format has
+        no scaling, and the other options change nothing).
     dtype
         ``None`` (default) gives what nibabel's ``img.dataobj`` gives: the stored type, or
         float64 if the header scales the data. ``np.float32``/``np.float64`` give what
@@ -309,6 +313,10 @@ def load(
     """
     from larmorx.image import Image
 
+    if mgh.is_mgh(path):
+        _scaling(dtype, scaled)
+        image = mgh.read_mgh(path)
+        return image if dtype is None else image.with_data(image.data.astype(dtype, copy=False))
     if mmap and dtype is None and (mapped := _memory_map(path, scaled)) is not None:
         return mapped
     data, affine, fields, fixes, _ = _core.nifti_read(
@@ -341,7 +349,11 @@ def save(
     compression_level: int = 2,
     n_threads: int = 1,
 ) -> None:
-    """Write an image as NIfTI; ``.gz`` names are compressed.
+    """Write an image as NIfTI, or as a FreeSurfer volume; ``.gz`` and ``.mgz`` names are compressed.
+
+    A name in ``.mgz`` or ``.mgh`` gives FreeSurfer's format (:func:`larmorx.io.mgh.write_mgh`): the
+    voxels and the affine, in one of its types (8, 16 or 32-bit whole numbers, float32: float64 data
+    are stored as float32). ``version`` and ``n_threads`` are NIfTI's.
 
     Parameters
     ----------
@@ -365,6 +377,9 @@ def save(
     """
     from larmorx.image import as_image
 
+    if mgh.is_mgh(path):
+        mgh.write_mgh(image, path, dtype=dtype, compression_level=compression_level)
+        return
     img = as_image(image)
     data = img.data if dtype is None else np.asarray(img.data).astype(dtype)
     data = _storable(np.asarray(data))

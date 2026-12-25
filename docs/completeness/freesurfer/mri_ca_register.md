@@ -10,12 +10,12 @@ edited by hand.
 |---|---|---|---|---|---|
 | the call without the options below | mri_ca_register.cpp | same | `mri_ca_register small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.927 voxels on average, at most 2.31; 28432 vs 26816 bytes (decompressed) |
 
-## Options (103 of 112, 5 never compared)
+## Options (112 of 112, 5 never compared)
 
 | Item | In the source | Replica | The call, or what is open | Clean room | How near, or what it says |
 |---|---|---|---|---|---|
-| `-DIST` (float) | mri_ca_register.cpp:1654 | refused | the l_distance term is not ported yet (larmorx) (`mri_ca_register -dist 0.5 -levels 2 -n 2 -T small.lta small.mgh small.gca out.m3z`) | not asked |  |
-| `-DISTANCE` (float) | mri_ca_register.cpp:1654 | refused | the l_distance term is not ported yet (larmorx) (`mri_ca_register -DISTANCE 0.5 -levels 2 -n 2 -T small.lta small.mgh small.gca out.m3z`) | not asked |  |
+| `-DIST` (float) | mri_ca_register.cpp:1654 | same | `mri_ca_register -DIST 0.5 -invert-and-save init.m3z inv.m3z` | same |  |
+| `-DISTANCE` (float) | mri_ca_register.cpp:1654 | same | `mri_ca_register -DISTANCE 0.5 -invert-and-save init.m3z inv.m3z` | same |  |
 | `-GSMOOTH` (float) | mri_ca_register.cpp:1660 | same | `mri_ca_register -gsmooth 0.1 -levels 1 -n 1 -T small.lta small.mgh small.gca out.m3z` | refused | mri_ca_register: -gsmooth is not supported yet |
 | `-REGULARIZE` (float) | mri_ca_register.cpp:1667 | same | `mri_ca_register -regularize 0.5 -regularize_mean 0.5 -T small.lta small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 1.43 voxels on average, at most 3.46; 28432 vs 28432 bytes (decompressed) |
 | `-TWM` (word) | mri_ca_register.cpp:1673 | same | `mri_ca_register -twm twm_real.dat -levels 1 -n 1 -T small.lta small.mgh small.gca out.m3z` | refused | mri_ca_register: -twm is not supported yet |
@@ -84,15 +84,15 @@ edited by hand.
 | `-CENTER` | mri_ca_register.cpp:2054 | same | `mri_ca_register -CENTER small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.927 voxels on average, at most 2.31; 28432 vs 26816 bytes (decompressed) |
 | `-NOSCALE` | mri_ca_register.cpp:2059 | same | `mri_ca_register -NOSCALE small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.927 voxels on average, at most 2.31; 28432 vs 26816 bytes (decompressed) |
 | `-LEVELS` (int) | mri_ca_register.cpp:2064 | same | `mri_ca_register -levels 1 -n 1 -T small.lta small16.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 2.14 voxels on average, at most 3.42; 28432 vs 28432 bytes (decompressed) |
-| `-LIKELIHOOD` (float) | mri_ca_register.cpp:2070 | refused | the likelihood term is not ported yet (larmorx) (`mri_ca_register -likelihood 0.1 -levels 2 -n 2 -T small.lta small.mgh small.gca out.m3z`) | not asked |  |
-| `-LOGLIKELIHOOD` (float) | mri_ca_register.cpp:2076 | refused | the likelihood term is not ported yet (larmorx) (`mri_ca_register -likelihood 0.1 -LOGLIKELIHOOD 0 -levels 2 -n 2 -T small.lta small.mgh small.gca out.m3z`) | not asked |  |
-| `-LL` (float) | mri_ca_register.cpp:2076 | refused | the likelihood term is not ported yet (larmorx) (`mri_ca_register -likelihood 0.1 -ll 0 -levels 2 -n 2 -T small.lta small.mgh small.gca out.m3z`) | not asked |  |
+| `-LIKELIHOOD` (float) | mri_ca_register.cpp:2070 | same | `mri_ca_register -LIKELIHOOD 0.5 -invert-and-save init.m3z inv.m3z` | same |  |
+| `-LOGLIKELIHOOD` (float) | mri_ca_register.cpp:2076 | same | `mri_ca_register -smooth 4 -LOGLIKELIHOOD 0.5 -dt 0.1 -tol 0.1 -momentum 0.5 -A 64 -min_avgs 2 -nsmall 2 -rthresh 0.2 -J 2 -K 10 -S 1.5 -max_grad 0.5 -...` | near | cwd/out.m3z: 640 of 640 nodes moved, by 1.16 voxels on average, at most 3.31; 28432 vs 28432 bytes (decompressed) |
+| `-LL` (float) | mri_ca_register.cpp:2076 | same | `mri_ca_register -smooth 4 -ll 0.5 -dt 0.1 -tol 0.1 -momentum 0.5 -A 64 -min_avgs 2 -nsmall 2 -rthresh 0.2 -J 2 -K 10 -S 1.5 -max_grad 0.5 -T small.lta...` | near | cwd/out.m3z: 640 of 640 nodes moved, by 1.16 voxels on average, at most 3.31; 28432 vs 28432 bytes (decompressed) |
 | `-LABEL` (float) | mri_ca_register.cpp:2082 | same | `mri_ca_register -label 0 -T small.lta small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 1.01 voxels on average, at most 2.65; 28432 vs 28432 bytes (decompressed) |
-| `-MAP` (float) | mri_ca_register.cpp:2088 | refused | the l_map term is not ported yet (larmorx) (`mri_ca_register -map 0.2 -levels 2 -n 2 -T small.lta small.mgh small.gca out.m3z`) | not asked |  |
+| `-MAP` (float) | mri_ca_register.cpp:2088 | same | `mri_ca_register -MAP 0.5 -invert-and-save init.m3z inv.m3z` | same |  |
 | `-LDIST` (float) | mri_ca_register.cpp:2094 | same | `mri_ca_register -LDIST 0.5 small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.927 voxels on average, at most 2.31; 28432 vs 26816 bytes (decompressed) |
 | `-LABEL_DIST` (float) | mri_ca_register.cpp:2094 | same | `mri_ca_register -LABEL_DIST 0.5 small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.927 voxels on average, at most 2.31; 28432 vs 26816 bytes (decompressed) |
 | `-REDUCE` (int) | mri_ca_register.cpp:2100 | same | `mri_ca_register -REDUCE 1 small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.927 voxels on average, at most 2.31; 28432 vs 26816 bytes (decompressed) |
-| `-DEBUG_NODE` (int, int, int) | mri_ca_register.cpp:2107 | refused | the l_map term is not ported yet (larmorx) (`mri_ca_register -dist 0.3 -area 0.2 -map 0.1 -likelihood 0.05 -debug_node 5 5 5 -levels 1 -n 1 -T small.lta small.mgh small.gca out.m3z`) | not asked |  |
+| `-DEBUG_NODE` (int, int, int) | mri_ca_register.cpp:2107 | same | `mri_ca_register -DEBUG_NODE 1 1 1 small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.927 voxels on average, at most 2.31; 28432 vs 26816 bytes (decompressed) |
 | `-SNAPSHOTS` (int, int, int) | mri_ca_register.cpp:2115 | same | `mri_ca_register -SNAPSHOTS 1 1 1 small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.927 voxels on average, at most 2.31; 28432 vs 26816 bytes (decompressed) |
 | `-read_intensities` (word) | mri_ca_register.cpp:2123 | same | `mri_ca_register -read_intensities ri_bad.txt -levels 1 -n 1 -T small.lta small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.857 voxels on average, at most 1.44; 28432 vs 28432 bytes (decompressed) |
 | `-ri` (word) | mri_ca_register.cpp:2123 | same | `mri_ca_register -ri ri_bad.txt -levels 1 -n 1 -T small.lta small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.857 voxels on average, at most 1.44; 28432 vs 28432 bytes (decompressed) |
@@ -109,7 +109,7 @@ edited by hand.
 | `-no_re_init` | mri_ca_register.cpp:2187 | same | `mri_ca_register -no_re_init small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.927 voxels on average, at most 2.31; 28432 vs 26816 bytes (decompressed) |
 | `-cross-sequence-new` | mri_ca_register.cpp:2193 | same | `mri_ca_register -cross-sequence-new -invert-and-save init.m3z inv.m3z` | same |  |
 | `-cross_sequence_new` | mri_ca_register.cpp:2193 | same | `mri_ca_register -cross_sequence_new -invert-and-save init.m3z inv.m3z` | same |  |
-| `-area` (float) | mri_ca_register.cpp:2203 | refused | the l_area term is not ported yet (larmorx) (`mri_ca_register -area 0.5 -levels 2 -n 2 -T small.lta small.mgh small.gca out.m3z`) | not asked |  |
+| `-area` (float) | mri_ca_register.cpp:2203 | same | `mri_ca_register -area 0.5 -invert-and-save init.m3z inv.m3z` | same |  |
 | `-rthresh` (float) | mri_ca_register.cpp:2209 | same | `mri_ca_register -smooth 4 -ll 0.5 -dt 0.1 -tol 0.1 -momentum 0.5 -A 64 -min_avgs 2 -nsmall 2 -rthresh 0.2 -J 2 -K 10 -S 1.5 -max_grad 0.5 -T small.lta...` | near | cwd/out.m3z: 640 of 640 nodes moved, by 1.16 voxels on average, at most 3.31; 28432 vs 28432 bytes (decompressed) |
 | `-invert-and-save` | mri_ca_register.cpp:2216 | same | `mri_ca_register -invert-and-save init.m3z inv.m3z` | same |  |
 | `-histo-norm` | mri_ca_register.cpp:2232 | same | `mri_ca_register -histo-norm -invert-and-save init.m3z inv.m3z` | same |  |
@@ -123,7 +123,7 @@ edited by hand.
 | `-t` (word) | mri_ca_register.cpp:2281 | same | `mri_ca_register -label 0 -T small.lta small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 1.01 voxels on average, at most 2.65; 28432 vs 28432 bytes (decompressed) |
 | `-b` (float) | mri_ca_register.cpp:2294 | diagnostic |  | - |  |
 | `-v` (int) | mri_ca_register.cpp:2299 | diagnostic |  | - |  |
-| `-s` (float) | mri_ca_register.cpp:2303 | refused | the l_distance term is not ported yet (larmorx) (`mri_ca_register -dist 2 -area 3 -S 1.5 -likelihood 1 -levels 1 -n 2 -T small.lta small.mgh small.gca out.m3z`) | not asked |  |
+| `-s` (float) | mri_ca_register.cpp:2303 | same | `mri_ca_register -smooth 4 -ll 0.5 -dt 0.1 -tol 0.1 -momentum 0.5 -A 64 -min_avgs 2 -nsmall 2 -rthresh 0.2 -J 2 -K 10 -S 1.5 -max_grad 0.5 -T small.lta...` | near | cwd/out.m3z: 640 of 640 nodes moved, by 1.16 voxels on average, at most 3.31; 28432 vs 28432 bytes (decompressed) |
 | `-?` | mri_ca_register.cpp:2309 | same | `mri_ca_register -?` (prints and stops) | same |  |
 | `-h` | mri_ca_register.cpp:2309 | same | `mri_ca_register -h` (prints and stops) | same |  |
 | `-u` | mri_ca_register.cpp:2309 | same | `mri_ca_register -u` (prints and stops) | same |  |

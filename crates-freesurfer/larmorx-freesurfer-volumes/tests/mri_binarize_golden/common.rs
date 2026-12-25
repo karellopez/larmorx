@@ -298,12 +298,24 @@ pub fn run_args_threads(
     mode: UpstreamDefects,
     threads: usize,
 ) -> (u8, String, String) {
+    run_args_env(dir, args, mode, threads, &[])
+}
+
+/// [`run_args_threads`] with more variables in the environment.
+pub fn run_args_env(
+    dir: &Path,
+    args: &[String],
+    mode: UpstreamDefects,
+    threads: usize,
+    more: &[(&str, &str)],
+) -> (u8, String, String) {
     larmorx_freesurfer_volume::image::register_io();
     larmorx_freesurfer_gca::register_io();
+    let variables = [("OMP_NUM_THREADS", "1")];
     let settings = Settings {
         threads,
         mode,
-        env: Environment::from_pairs([("OMP_NUM_THREADS", "1")]),
+        env: Environment::from_pairs(variables.iter().chain(more).copied()),
         dir: Some(dir.to_path_buf()),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());

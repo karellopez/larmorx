@@ -5,8 +5,8 @@
 //! `fsr-getxopts` (queue item 3.5-35), `mri_mergelabels` (3.5-30), `vertexvol` (3.5-32), `label-cortex`
 //! (3.5-28), `pctsurfcon` (3.5-33), `rca-surfreg` (3.5-31).
 //!
-//! What they share: the programs they run, in this process ([`run`], [`run_piped`]), and the first
-//! lines of each (`sources.csh`).
+//! What they share: the programs they run, in this process ([`run`], [`run_piped`]); the first lines of
+//! each (`sources.csh`) are the shell model's (`Sh::home`).
 //!
 //! FreeSurfer's defects the scripts share with `seg2cc`, `mergeseg` and `fscalc`: FS-1274 (`-help` and
 //! `-version` inside an argument), FS-1277 (names read again as shell words; not reproduced: a notice),
@@ -135,18 +135,6 @@ fn with(sh: &Sh, prog: &str, args: &[String], out: &mut dyn Write, err: &mut dyn
     }
 }
 
-/// `source $FREESURFER_HOME/sources.csh` (nothing of it matters on Linux): the installation's folder,
-/// or tcsh's message and the end of the script.
-pub fn sources(sh: &mut Sh) -> Flow<String> {
-    let home = sh.var_or_stop("FREESURFER_HOME")?;
-    sh.check_name("FREESURFER_HOME", &home);
-    let file = format!("{home}/sources.csh");
-    if !sh.exists(&file) {
-        return sh.stop(&format!("{file}: No such file or directory."));
-    }
-    Ok(home)
-}
-
 /// `set <name> = $argv[1]; shift`: the option's value, or `ERROR: flag <flag> requires one argument`
 /// and status 1.
 pub fn value(sh: &mut Sh, args: &[String], at: &mut usize, flag: &str) -> Flow<String> {
@@ -189,6 +177,10 @@ pub fn now_seconds() -> i64 {
 /// directory` on standard error and nothing for a file that is not there (or elsewhere than on Unix,
 /// where it has no owner to name).
 pub fn listing(sh: &mut Sh, name: &str) -> String {
+    if !name.contains('/') && !sh.reproduce() {
+        // no installation, so no script of FreeSurfer's to show (FS-2023)
+        return String::new();
+    }
     #[cfg(unix)]
     if let Ok(m) = std::fs::metadata(sh.path(name)) {
         return long_line(sh, name, &m);

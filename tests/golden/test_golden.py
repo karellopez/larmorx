@@ -64,16 +64,8 @@ def _size(root: Path) -> int:
     return sum(p.stat().st_size for p in root.rglob("*") if p.is_file()) if root.exists() else 0
 
 
-#: Cases whose volume is larger than the rule's 32^3 (CLAUDE.md, rule 10): 140 x 136 x 138 voxels, below
-#: which FreeSurfer's ``mri_cc`` finds no midline. Not on GitHub's machines until the user has decided
-#: about the exception; everywhere else they run (Linux, the Windows laptop, the emulated ARM).
-WAITING = {"cli.freesurfer.mri_cc", "py.freesurfer.mri_cc"}
-
-
 @pytest.mark.parametrize("case_id", sorted(registry.CASES))
 def test_golden(case_id: str, golden: dict, inputs, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
-    if case_id in WAITING and os.environ.get("GITHUB_ACTIONS") == "true":
-        pytest.skip("its volume is larger than 32^3 (WAITING)")
     recorded = golden["cases"].get(case_id)
     if recorded is None:
         pytest.fail(f"{case_id} has no recorded checksums. {HOW_TO}")

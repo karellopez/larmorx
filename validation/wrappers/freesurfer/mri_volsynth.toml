@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_volsynth and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_volsynth"
+title = "a volume of noise or of a known shape"
+does = "Makes a volume of random numbers of a chosen distribution, or of a known shape: a sphere, a cube, a grid, a single voxel."
+about = """
+The grid is that of a `template`, or is said by `dim` and `res`. `pdf` names what fills it. The random numbers come from `seed`; without one
+every run gives others. recon-all's `mri_volsynth` calls make volumes of ones, for masks."""
+spec = "specs/mri_volsynth.md"
+records = ["freesurfer-mri-volsynth"]
+returns = "The volume (`output`)."
+subjects = true
+example = """
+r = lx.freesurfer.mri_volsynth(template="boldref.nii.gz", pdf="gaussian", seed=1234, fwhm=5)
+r = lx.freesurfer.mri_volsynth(dim=(64, 64, 32, 1), res=(3, 3, 3, 2), pdf="sphere", vox_radius=10)
+"""
+
+[options]
+"--template, --temp" = { is = "volume: The volume whose grid it gets.", place = true }
+"--o, --vol" = { is = "volume: The volume.", name = "output", out = true, main = true }
+"--dim" = "int int int int: The voxels along the three axes, and the frames."
+"--dim-surf" = "surface: As many voxels as this surface has vertices, in one row."
+"--nframes" = "int: The frames."
+"--res" = "float float float float: The voxels' sides in mm, and the repetition time (1, 1, 1, 2)."
+"--vox-size" = "float float float: The voxels' sides, with the template's extent in mm kept."
+"--tr, --TR" = "float: The repetition time, in ms."
+"--cdircos" = "float float float: The direction of the first axis (1, 0, 0)."
+"--rdircos" = "float float float: Of the second (0, 1, 0)."
+"--sdircos" = "float float float: Of the third (0, 0, 1)."
+"--c_ras" = "float float float: The centre (0, 0, 0)."
+"--p0" = "float float float: The first voxel's place instead."
+"--pdf" = "str: What fills it (`gaussian`): random numbers `uniform`, `chi2`, `z`, `t` or `F`; `const` (the value `val_a`), `sphere`, `delta` (one voxel), `voxcrs` (each voxel's own indices), ...; the specification lists all."
+"--seed" = "int: The seed of the random numbers; the clock's without it."
+"--seedfile" = "file: The seed is written to this file."
+"--gmean" = "float: The normal numbers' mean (0)."
+"--gstd" = "float: Their standard deviation (1)."
+"--dof, --dof-den" = "int: The degrees of freedom of `t`, and of `F`'s denominator (20)."
+"--dof-num" = "int: Of `F`'s numerator (2)."
+"--val-a" = "float: The value of a shape (1)."
+"--val-b" = "float: The value around it (0)."
+"--vox-radius, --radius" = "float: The sphere's radius, in voxels."
+"--mm-radius" = "float: The same in mm."
+"--sphere-center" = "int int int: The sphere's centre, as a voxel."
+"--delta-crsf" = "int int int int: The single voxel, and its frame."
+"--delta-val" = "float: Its value (1)."
+"--delta-val-off" = "float: The other voxels' (0)."
+"--bb" = "int int int int int int: A box: its first voxel, and its sides."
+"--checker" = "flag: A checkerboard."
+"--grid" = "int int int: Lines every so many voxels along each axis (8, 8, 2)."
+"--cube" = "float: The middle and the eight corners of a cube of so many mm."
+"--fwhm" = "float: Smooths it, by so many mm."
+"--fft" = "flag: Smooths by Fourier transforms."
+"--rescale" = { is = "flag: Brings the values back to their mean and standard deviation after that (it does).", off = "--norescale" }
+"--nogmnnorm" = "flag: The smoothing's weights as they are, not with a sum of 1."
+"--hsc" = "float float: Multiplies each frame by a number drawn between these two."
+"--offset" = "flag: Adds the template's first frame to every frame."
+"--offset-mid" = "flag: Adds its middle frame."
+"--spike" = "int: Sets this frame to 1e9."
+"--abs" = "flag: The absolute values."
+"--precision" = { is = "str: The type (`float`).", choices = ["uchar", "short", "int", "float"] }
+"--ctab" = "file: The output gets this table of names and colours."
+
+[left_out]
+"--curv" = "writes one value a vertex into a subject's folder: use the command line"
+"--cp, --sum2, --hsynth" = "programs of their own: use the command line"
+"--no-output" = "writes nothing"
+"--debug" = "what the program says while it runs"

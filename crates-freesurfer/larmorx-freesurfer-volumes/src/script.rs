@@ -43,6 +43,7 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{errno_of, strerror};
 use larmorx_freesurfer_core::run::{Environment, Program, Settings};
 use larmorx_freesurfer_core::system;
+use larmorx_freesurfer_core::version::get_build_stamp;
 
 use crate::csh;
 
@@ -203,6 +204,50 @@ impl<'a> Sh<'a> {
             Some(v) => Ok(v),
             None => self.stop(&format!("{name}: Undefined variable.")),
         }
+    }
+
+    /// `$FREESURFER_HOME`, and with `sources` the script's `source $FREESURFER_HOME/sources.csh`, whose
+    /// lines do nothing on Linux. With `reproduce` the script ends where the variable is not set, or the
+    /// folder has no such file. By default (FS-2023) neither is asked for: the folder as given, empty where
+    /// there is none, and what needs one of FreeSurfer's files says so where it reads it
+    /// ([`Self::installed`]).
+    pub fn home(&mut self, sources: bool) -> Flow<String> {
+        let home = if self.reproduce() {
+            self.var_or_stop("FREESURFER_HOME")?
+        } else {
+            self.var("FREESURFER_HOME").unwrap_or_default()
+        };
+        if !home.is_empty() || self.reproduce() {
+            self.check_name("FREESURFER_HOME", &home);
+        }
+        let file = format!("{home}/sources.csh");
+        if sources && self.reproduce() && !self.exists(&file) {
+            return self.stop(&format!("{file}: No such file or directory."));
+        }
+        Ok(home)
+    }
+
+    /// A file of FreeSurfer's installation, needed here: its name, or by default an end that says so
+    /// where there is no installation (FS-2023).
+    pub fn installed(&mut self, home: &str, file: &str) -> Flow<String> {
+        if home.is_empty() && !self.reproduce() {
+            let line = format!(
+                "{}: {file} of FreeSurfer's installation is needed, and FREESURFER_HOME is not set",
+                self.name
+            );
+            return self.stop(&line);
+        }
+        Ok(format!("{home}/{file}"))
+    }
+
+    /// `cat $FREESURFER_HOME/build-stamp.txt` into a log; by default, where there is no such file, the
+    /// version larmorx's programs are ported from (FS-2023).
+    pub fn build_stamp(&mut self, home: &str) -> Vec<u8> {
+        let file = format!("{home}/build-stamp.txt");
+        if self.reproduce() || self.exists(&file) {
+            return self.cat(&file).1;
+        }
+        format!("{}\n", get_build_stamp()).into_bytes()
     }
 
     /// tcsh's message on standard error, status 1.

@@ -21,7 +21,7 @@ pub mod fastmarch;
 pub mod fft;
 pub mod flood;
 pub mod fmri;
-pub mod gauss;
+mod gauss;
 pub(crate) mod mem;
 pub mod mode;
 pub mod nonpar;

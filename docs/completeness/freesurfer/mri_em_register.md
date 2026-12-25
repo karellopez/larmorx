@@ -28,7 +28,7 @@ edited by hand.
 | `-max_angle` (float) | mri_em_register.cpp:1721 | same | `mri_em_register -s 1 -b 0.75 -max_angle 10 inf.mgz atlas.gca out.lta` | same |  |
 | `-max_scale` (float) | mri_em_register.cpp:1728 | same | `mri_em_register -s 1 -max_scale 0.05 in.mgz atlas.gca out.lta` | same |  |
 | `-lh` | mri_em_register.cpp:1735 | same | `mri_em_register -s 1 -lh in.mgz atlas.gca out.lta` | near | the same files, other messages |
-| `-rh` | mri_em_register.cpp:1740 | same | `mri_em_register -s 1 -rh in.mgz atlas.gca out.lta` [FreeSurfer's result now; its stored one was another] | near | cwd/out.lta: 3 of 30 lines differ, numbers by at most 1.19209e-07; the first, line 9: '1.140396237373352e+00 9.107857197523117e-02 1.1548522 |
+| `-rh` | mri_em_register.cpp:1740 | same | `mri_em_register -s 1 -rh in.mgz atlas.gca out.lta` [FreeSurfer's result now; its stored one was another] | near | cwd/out.lta: 3 of 30 lines differ, numbers by at most 0.000757694; the first, line 9: '1.093911170959473e+00 7.957646995782852e-02 7.8976601 |
 | `-exvivo` | mri_em_register.cpp:1745 | same | `mri_em_register -exvivo -scales 0 -t i.lta h.mgh n.gca o.lta` | refused | mri_em_register: -exvivo is not supported yet |
 | `-baby` | mri_em_register.cpp:1750 | same | `mri_em_register -s 1 -baby in.mgz atlas.gca out.lta` | refused | mri_em_register: -baby is not supported yet |
 | `-insert` (int, int, int, int, int, int) | mri_em_register.cpp:1755 | same | `mri_em_register -s 1 -insert 17 90 16 16 16 1 in.mgz atlas_mrf.gca out.lta` | refused | mri_em_register: -insert is not supported yet |

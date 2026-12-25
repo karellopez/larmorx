@@ -40,6 +40,9 @@ KINDS = {
     "volume": ("VolumeLike", "Image"),
     "surface": ("SurfaceLike", "Surface"),
     "values": ("ValuesLike", "np.ndarray"),
+    "overlay": ("OverlayLike", "np.ndarray"),
+    "label": ("LabelLike", "Label"),
+    "annotation": ("AnnotationLike", "Annotation"),
     "transform": ("TransformLike", "LinearTransform"),
     "stats": (None, "StatsTable"),
     "text": (None, "str"),
@@ -47,6 +50,8 @@ KINDS = {
 #: Where the generated module takes each type from.
 _IMPORTS = {
     "Image": "from larmorx.image import Image",
+    "Annotation": "from larmorx.freesurfer.formats import Annotation",
+    "Label": "from larmorx.freesurfer.formats import Label",
     "Surface": "from larmorx.freesurfer.formats import Surface",
     "StatsTable": "from larmorx.freesurfer.formats import StatsTable",
     "LinearTransform": "from larmorx.freesurfer.transforms import LinearTransform",
@@ -387,7 +392,7 @@ def module_source(d: Description) -> str:
     own = ["from larmorx._defects import UpstreamDefectsName",
            "from larmorx._replica import ImplementationName, RoundingName",
            "from larmorx.freesurfer import _engine"]  # fmt: skip
-    likes = [n for n in ("PathLike", "SurfaceLike", "TransformLike", "ValuesLike", "VolumeLike") if re.search(rf"\b{n}\b", text)]  # fmt: skip
+    likes = [n for n in ("AnnotationLike", "LabelLike", "OverlayLike", "PathLike", "SurfaceLike", "TransformLike", "ValuesLike", "VolumeLike") if re.search(rf"\b{n}\b", text)]  # fmt: skip
     names = [*(["Also"] if d.also else []), "Argument", *likes, "Program", "ProgramResult"]
     own.append(f"from larmorx.freesurfer._engine import {', '.join(sorted(names))}")
     own += [line for n, line in _IMPORTS.items() if re.search(rf"\b{n}\b", text)]
@@ -585,8 +590,9 @@ def page_source(d: Description, repo: Path = REPO) -> str:
         "```",
         "",
         "Volumes are files (`.mgz`, `.mgh` and NIfTI are read as they are) or images in memory, surfaces files or `lx.freesurfer.Surface`, values",
-        "of vertices files or arrays, transforms files or 4 × 4 matrices between scanner coordinates. To follow FreeSurfer's own chain of files to",
-        "the last bit, give files: an image in memory does not hold everything that a file's header does.",
+        "of vertices files or arrays, transforms files or 4 × 4 matrices between scanner coordinates. `lx.load` and `lx.save` read and write",
+        "`.mgz` and `.mgh` too. To follow FreeSurfer's own chain of files to the last bit, give files: an image in memory does not hold everything",
+        "that a file's header does.",
         "",
         f"It returns a `{d.result}`: an output that was given a name is its file's `Path`, one that was not is read into memory.",
         "",

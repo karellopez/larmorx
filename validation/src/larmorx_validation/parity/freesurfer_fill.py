@@ -37,6 +37,7 @@ MEMORY = (
     "FS-52",
     "FS-53",
     "FS-58",
+    "FS-60",
     "FS-167",
     "FS-309",
     "FS-504",
@@ -115,6 +116,9 @@ def fill(where: Path) -> None:
         "wm16.mgz": mgh.mgh(small, **BYTE, voxel=(1.6, 1.6, 1.6)), "aseg16.mgz": mgh.mgh(small_labels, **WHOLE, voxel=(1.6, 1.6, 1.6)), "centre.mgz": mgh.mgh(v, **BYTE, **two, centre=(2, -7, 5)), "axial.mgz": mgh.mgh(v, **BYTE, **turned), "asegaxial.mgz": mgh.mgh(labels, **WHOLE, **turned),
         "frames.mgz": mgh.mgh(np.stack([v, again], -1), **BYTE, **two), "zero.mgz": mgh.mgh(v * 0, **BYTE, **two), "manual.mgz": mgh.mgh(np.where(rng.random(shape) < 0.002, 9, v), **BYTE, **two), "cut.mgz": mgh.mgh(v)[:900], "text.mgz": b"hello\n",
     }  # fmt: skip
+    # (a segmentation that names a transform, as recon-all's; t.xfm is written below)
+    files["named.mgz"] = mgh.mgh(labels, **WHOLE, **two, tags=[mgh.tag(31, b"t.xfm\0")])
+    files["wmnamed.mgz"] = mgh.mgh(v, **BYTE, **two, tags=[mgh.tag(31, b"t.xfm\0")])
     for name, content in files.items():
         mgh.write(where / name, content)
     here = (shape, (2.0, 2.0, 2.0), mgh.CORONAL, (0, 0, 0))
@@ -142,6 +146,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"{A} {o} {V}" for o in ("", "-ctab lut.txt", "-a a.log -L l.log", "-D", "-rval 100 -lval 200", "-rval 300", "-lval 0", "-rval 255 -lval 127", "-lhonly", "-rhonly", "-lhonly -rhonly", "-xform t.lta", "-xform t.xfm", "-xform vox.lta", "-xform bare.lta", "-xform two.lta", "-xform t.lta -a a.log", "-F 3", "-T 5",
           "-C 0 0 8", "-CV 17 11 18", "-C 0 0 800", "-CV 17 11 90", "-lh -20 0 8 -rh 20 0 8", "-lhv 26 14 18 -rhv 8 14 18", "-lhv 90 0 0", "-rhv -1 3 3", "-ccmask", "-debug_voxel 3 4 5", "-fillven 1", "-P 0 20 -20")),
         *(f"-segmentation {s}.mgz {V}" for s in ("aseg8", "asegf", "nocc", "left", "none", "part", "missing", "text")), *(f"{A} {v}.mgz out.mgz" for v in ("wmf", "wms", "frames", "zero", "manual", "centre")), "-segmentation aseg16.mgz wm16.mgz out.mgz", "-segmentation asegaxial.mgz axial.mgz out.mgz",
+        *(f"-segmentation named.mgz {o} out.mgz" for o in ("wm.mgz", "wmnamed.mgz", "-xform t.lta wm.mgz", "-C 0 0 8 wm.mgz", "-CV 17 11 18 wm.mgz")), "-segmentation aseg.mgz wmnamed.mgz out.mgz", "NO_AVERAGE305=1 -segmentation aseg.mgz wmnamed.mgz out.mgz", "wmnamed.mgz out.mgz", "-C 0 0 8 -P 0 0 -14 wmnamed.mgz out.mgz", "NO_AVERAGE305=1 wmnamed.mgz out.mgz", "-xform t.lta wmnamed.mgz out.mgz",
         f"FS_LEAVE_NANS=1 {A} wmf.mgz out.mgz", f"NO_AVERAGE305=1 {A} -xform bare.lta {V}", f"NO_AVERAGE305=1 {A} -xform t.xfm {V}", f"OMP_NUM_THREADS=4 {A} {V}"]),
     "planes": ("the fill between the cutting planes of the volume itself", [
         *(f"{o} {V}" for o in ("", "-xform t.lta", "-xform t.xfm", "-ccmask", "-C 0 0 8 -P 0 0 -14", "-C 0 0 8", "-P 0 0 -14", "-CV 17 11 18 -PV 17 23 18", "-PV 17 23 18", "-PV 17 90 18", "-P 0 0 -900", "-lhonly", "-rhonly", "-T 0", "-T 5", "-a a.log -L l.log -D", "-F 5", "-F 5 -xform t.lta", "-rval 90 -lval 91", "-rval 91 -lval 90 -T 3",
@@ -207,18 +212,20 @@ def run_head(head: Path, checks: CheckList) -> None:
 
 
 def run_planes(count: int, seed: int, checks: CheckList) -> None:
-    """Seeded volumes filled without a segmentation: how many give FreeSurfer's fill. Some do not yet: the
-    voxels that join surfaces touching each other are not always the ones FreeSurfer chooses."""
+    """Seeded volumes filled without a segmentation."""
     rng = np.random.default_rng(seed)
     how: Counter[str] = Counter()
+    wrong: list[str] = []
     with folder(lambda where: None) as at:
         for _ in range(count):
             line = draw(rng, at.where).replace("-segmentation rseg.mgz ", "")
             at.freeze()
-            compare_lines(PROGRAM, [line], at, how, mask=mask, memory=MEMORY)
-    detail = ", ".join(f"{k or 'another fill'} {v}" for k, v in sorted(how.items()))
-    checks(f"{count} seeded volumes without a segmentation", True, metric="lines", value=count - how[""],
-           threshold="reported", detail=detail)  # fmt: skip
+            wrong += compare_lines(PROGRAM, [line], at, how, mask=mask, memory=MEMORY)
+    checks(f"{count} seeded volumes without a segmentation", not wrong, metric="count", value=len(wrong),
+           threshold=0, detail="; ".join(wrong[:5])[:2000])  # fmt: skip
+    detail = ", ".join(f"{k} {v}" for k, v in sorted(how.items()) if k)
+    checks("how they compare", True, metric="lines", value=how["the same"], threshold="reported",
+           detail=detail)  # fmt: skip
 
 
 LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY})
@@ -271,7 +278,7 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's program. Not there yet: `-topofix`, and `-atlas`'s filling of the ventricles (FreeSurfer's own needs a morph of a format it no longer writes). Without a segmentation (no call of recon-all or fMRIPrep) the fill of about two seeded volumes in a hundred differs by some voxels: `random-planes` counts them.",
+        notes="The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's program. Not there yet: `-topofix`, and `-atlas`'s filling of the ventricles (FreeSurfer's own needs a morph of a format it no longer writes). Without a segmentation (no call of recon-all or fMRIPrep) one volume in about two thousand is cut elsewhere through the pons.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of volume, segmentation, transform and seed, and the failures), seeded volumes with seeded options: exit status, both streams and every file written.",
             "Recon-all's call on 12 recordings, against what the recordings kept: every byte of the volumes, in both modes, on one thread and on four, and the log.",

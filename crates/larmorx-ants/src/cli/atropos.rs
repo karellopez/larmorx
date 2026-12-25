@@ -30,7 +30,7 @@ use larmorx_io::nifti::itk::ItkMeta;
 use larmorx_registration::ItkException;
 
 use super::cstd::format_g;
-use super::menu::{MenuOption, print_menu};
+use super::menu::{self, MenuOption, print_menu};
 use super::parser::{self, OptionValue, ParseFailure, Parsed};
 use super::registration::Conv;
 use crate::atropos::{
@@ -38,7 +38,7 @@ use crate::atropos::{
     Initialization, Likelihood, LikelihoodModel, OutlierHandling,
 };
 use crate::image::{
-    AntsImage, FileStore, ImageStore, OutputImage, ReadError, read_with, write_with,
+    AntsImage, FileStore, ImageStore, OutputImage, ReadError, Writing, read_with, write_with,
 };
 
 /// What ends a run early: the exit status (the messages are already printed).
@@ -168,20 +168,7 @@ pub fn run(
     code
 }
 
-const SPECS: &[parser::OptionSpec] = &specs();
-
-const fn specs() -> [parser::OptionSpec; OPTIONS.len()] {
-    let mut out = [parser::OptionSpec {
-        long: "",
-        short: None,
-    }; OPTIONS.len()];
-    let mut i = 0;
-    while i < OPTIONS.len() {
-        out[i] = OPTIONS[i].spec();
-        i += 1;
-    }
-    out
-}
+const SPECS: &[parser::OptionSpec] = &menu::specs::<{ OPTIONS.len() }>(OPTIONS);
 
 /// `Atropos(args)` (`Atropos.cxx:1592-1731`).
 fn atropos(
@@ -1431,15 +1418,17 @@ fn segmentation(
                        name: &str,
                        image: OutputImage|
      -> Result<(), Exit> {
-        ctx.store.save(name, &image, ctx.n_threads).map_err(|m| {
-            let e = ItkException::new(
-                "Modules/IO/ImageBase/include/itkImageFileWriter.hxx",
-                0,
-                "ImageFileWriter",
-                m,
-            );
-            uncaught(log, &e)
-        })
+        ctx.store
+            .save(name, &image, Writing::plain(ctx.n_threads), ctx.notices)
+            .map_err(|m| {
+                let e = ItkException::new(
+                    "Modules/IO/ImageBase/include/itkImageFileWriter.hxx",
+                    0,
+                    "ImageFileWriter",
+                    m,
+                );
+                uncaught(log, &e)
+            })
     };
     if let Some(name) = &icm_code_name
         && o.asynchronous

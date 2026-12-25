@@ -45,11 +45,12 @@
 //! Defects (`larmorx_core::defects`; the mechanisms in `docs/findings/freesurfer-mris-fix-topology.md`):
 //! FS-1523 (`-sphere_smooth` negative: an endless loop), FS-1524 (more than 25,000 defects),
 //! FS-1525 (an option's value missing), FS-1526 (`-sdir`, `-suffix` or `SUBJECTS_DIR` of 1,024
-//! bytes or more), FS-1527 (a volume's name of 1,020 bytes or more with `.mgz` added).
+//! bytes or more), FS-1527 (a volume's name of 1,020 bytes or more with `.mgz` added), FS-1756 (the
+//! crossing faces taken out of positions that are not written).
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_1523, FS_1525, FS_1526, FS_1527};
+use larmorx_core::defects::{FS_1523, FS_1525, FS_1526, FS_1527, FS_1756};
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, format_double, strtol10};
 use larmorx_freesurfer_core::diag::{DIAG_SAVE_DIAGS, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
@@ -77,6 +78,7 @@ use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::props8::mark_orientation_changes;
+use larmorx_freesurfer_surf::props10::mris_mark_intersections;
 use larmorx_freesurfer_surf::toprest::compute_euler_number;
 use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, ORIGINAL_VERTICES, TMP_VERTICES};
 use larmorx_freesurfer_surf::{mp, mrisurf, positions, project, readwrite, vpos};
@@ -945,7 +947,8 @@ impl Prepared {
 /// `mris_fix_topology`'s `main(argc, argv)` with `args` = `argv[1..]`: [`prepare`]; the correction
 /// (`MRIScorrectTopology`: [`correct_topology`] to the three defect files, `-diagonly` ending there
 /// with status 0; [`retessellate_defects`]; [`finish_correction`]); then with `noint` (the default)
-/// the intersections removed (`MRISremoveIntersections`); `after topology correction, eno=<x>
+/// the intersections removed (`MRISremoveIntersections`), by default from the positions that are
+/// written (FS-1756; `reproduce`: from the inflated ones, so that the file keeps them); `after topology correction, eno=<x>
 /// (nv=<n>, nf=<n>, ne=<n>, g=<n>)` on standard error; the original positions; with `-add` (the
 /// default without `-ga`) the edges longer than 12, 6, 3 and 1.5 mm divided in turn, each length
 /// until none is left (`MRISdivideLongEdges`); the volume geometry of `wm`; with `-wi` the temporary
@@ -1005,8 +1008,23 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         g, &mut sg, &mut io, r.dir, &mut mris, *st, &o.parms, o.nsmooth, &gst,
     )?;
     drop(mris);
-    if o.noint != 0 {
+    // FS-1756: by default the crossing faces are taken out of the positions the file gets
+    // (`ORIGINAL_VERTICES`), not out of those the surface holds here (the inflated ones)
+    if o.noint != 0 && g.notices.reproduce() {
         remove_intersections(g, &mut io, &mut mc, 0)?;
+    } else if o.noint != 0 {
+        positions::restore_vertex_positions(g, &mut io, &mut mc, ORIGINAL_VERTICES)?;
+        let crossing = mris_mark_intersections(g, &mut io, &mut mc, 0)?;
+        if crossing > 0 {
+            g.notices.add(
+                &FS_1756,
+                format!(
+                    "{NAME}: {crossing} faces of the corrected surface cut others: the removal works on the surface that is written (FreeSurfer's works on other positions and its file keeps them)"
+                ),
+            );
+        }
+        remove_intersections(g, &mut io, &mut mc, 0)?;
+        positions::save_vertex_positions(g, &mut io, &mut mc, ORIGINAL_VERTICES)?;
     }
     let c = compute_euler_number(&mc);
     let _ = writeln!(
@@ -1072,6 +1090,17 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         g.threads
     );
     let _ = writeln!(io.out, "#VMPC# {NAME} VmPeak  {}", get_vm_peak(g));
+    if o.noint != 0 && g.notices.reproduce() {
+        let crossing = mris_mark_intersections(g, &mut io, &mut mc, 0)?;
+        if crossing > 0 {
+            g.notices.add(
+                &FS_1756,
+                format!(
+                    "{NAME}: {crossing} faces of the surface written cut others, though the removal reported none left: it worked on other positions, as FreeSurfer's"
+                ),
+            );
+        }
+    }
     Ok(())
 }
 

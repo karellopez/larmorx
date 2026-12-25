@@ -3,7 +3,7 @@
 // GPL-2.0-or-later). Translated to Rust for larmorx-gpl, 2026: Copyright 2026 Karel Lopez Vilaret.
 //! `-create-signed-distance-volume` (`AlgorithmCreateSignedDistanceVolume`).
 
-use larmorx_core::defects::{UpstreamDefects, WB_11, WB_14, WB_15, WB_19};
+use larmorx_core::defects::{Defect, UpstreamDefects, WB_14, WB_15, WB_19};
 use larmorx_core::parallel::{resolve_threads, with_threads};
 use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
@@ -17,7 +17,7 @@ use crate::files::volume::VolumeFile;
 use crate::heap::TicketHeap;
 use crate::maths::{Vec3, add, cross, dot, least, length, most, normalize, scale, sub};
 use crate::params::{Kind, Level};
-use crate::quick::{Needs, Quick, QuickScratch, other_mode};
+use crate::quick::{Needs, Quick, QuickScratch};
 use crate::space::VolumeSpace;
 use crate::winding::{Sides, Winding};
 
@@ -172,11 +172,10 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
     if done.endless {
         call.log.defect(&WB_19, "");
     }
-    for (defect, count) in [
-        (&WB_11, done.counts.changed),
-        (&WB_14, done.counts.sideless),
-        (&WB_15, done.counts.alone),
-    ] {
+    let changed = done.defects.iter().map(|&d| (d, done.counts.changed));
+    for (defect, count) in
+        changed.chain([(&WB_14, done.counts.sideless), (&WB_15, done.counts.alone)])
+    {
         if count > 0 {
             let s = if count == 1 { "" } else { "s" };
             call.log.defect(defect, format!("{count} voxel{s}"));
@@ -236,13 +235,15 @@ struct Done {
     frame: Vec<f32>,
     marks: Vec<u8>,
     counts: Counts,
+    /// What can have changed a distance (WB-11, WB-25).
+    defects: Vec<&'static Defect>,
     endless: bool,
 }
 
 /// How many voxels met each defect.
 #[derive(Clone, Copy, Default)]
 struct Counts {
-    /// WB-11 changes the distance.
+    /// WB-11 or WB-25 changes the distance.
     changed: usize,
     /// WB-14: the normals say nothing.
     sideless: usize,
@@ -273,7 +274,7 @@ struct Measure<'a> {
     quick: &'a Quick<'a>,
     sides: Sides<'a>,
     needs: Needs,
-    /// The other answer to WB-11, where a triangle can have it.
+    /// The other answer to WB-11 and WB-25, where a triangle can have it.
     other: Option<&'a Quick<'a>>,
     fix: bool,
 }
@@ -311,7 +312,7 @@ impl Measure<'_> {
         Some((d * side as f32, nearest))
     }
 
-    /// Counts a voxel whose value WB-11 changes.
+    /// Counts a voxel whose value WB-11 or WB-25 changes.
     #[cold]
     fn compare(
         &self,
@@ -396,10 +397,7 @@ fn distances(
     let by_balls = 2.9 * ni * nj * nk > f64::from(balls);
 
     let quick = Quick::new(points, triangles, mode);
-    let other = quick
-        .closest()
-        .has_first_edge_without_length()
-        .then(|| Quick::new(points, triangles, other_mode(mode)));
+    let other = quick.other(points, triangles);
     let mut sides = Sides::new(quick.closest(), vertices, settings.winding);
     sides.look_along(space);
     let measure = Measure {
@@ -468,6 +466,7 @@ fn distances(
         frame,
         marks,
         counts,
+        defects: quick.defects(),
         endless: quick.closest().is_endless(),
     }
 }

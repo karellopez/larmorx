@@ -31,5 +31,12 @@ on the shell model of `larmorx-freesurfer-volumes` (`script.rs`, `csh.rs`). Meas
   options file for v8 names no option for `mris_register`, so recon-all never meets it.
 - `rca-surfreg`'s log: `mris_register`'s standard output and errors in one pipe; the port's program writes its output at its end, so the lines are the same in
   another order (told to its track); the spheres are the same.
+- **FS-2023** (relay 84 of track C; every script of FreeSurfer's, these and `seg2cc`, `mergeseg`, `fscalc`, `mri_nu_correct.mni`, `defect2seg`, `bbregister`
+  and recon-all's helpers): `source $FREESURFER_HOME/sources.csh` ends a script without the variable or the file, though on Linux the file holds one
+  `if` for macOS. What the scripts then read there is `build-stamp.txt` (for their logs) and, a few, an atlas or the colour table. `Sh::home` is the one place:
+  with `reproduce` the two ends, by default none; `Sh::installed` ends where a file is needed, `Sh::build_stamp` gives the version in the log.
+  `mri_vol2vol`, `mri_surf2surf`, `mri_label2label` ask for the variable without reading it on most calls; `mris_convert --volume`, `mri_coreg --s`
+  and `mri_label2vol --fill-ribbon` make FreeSurfer's whole environment record (which needs the colour table) for `SUBJECTS_DIR` alone. No notice: without an
+  installation there is no result of FreeSurfer's to compare with. Tests: each script's own cases with and without the variable, the same status, lines and files.
 
 Validation: `docs/validation/freesurfer-{label-cortex,pctsurfcon,vertexvol,mri-mergelabels,fsr-getxopts,rca-surfreg}.md`.

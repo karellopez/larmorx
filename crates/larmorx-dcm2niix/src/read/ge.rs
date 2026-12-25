@@ -140,8 +140,12 @@ impl Reader<'_> {
                 self.d.epi_version_ge = code::GE_EPI_EPIRT;
             }
             t::ASSET_R_FACTORS_GE => {
-                let mut factors = [0f32; 3];
+                let mut factors = [0.0, 0.0, f32::NAN];
                 v.text_numbers(&mut factors);
+                if factors[2].is_nan() {
+                    self.notices
+                        .add(&defects::DCM_73, "one acceleration factor only");
+                }
                 if factors[1] > 0.0 {
                     self.d.accel_factor_pe = 1.0 / factors[1];
                 }
@@ -206,7 +210,18 @@ impl Reader<'_> {
     /// The third of five numbers, less the table's shift.
     fn table_position(&mut self, v: &mut Value) {
         let mut numbers = [0f32; 6];
+        numbers[3] = f32::NAN;
         v.text_numbers(&mut numbers);
+        if numbers[3].is_nan() {
+            // Fewer than three: the original takes the third from memory it never set, too.
+            numbers[3] = 0.0;
+            if !self.table_delta_alone {
+                self.notices.add(
+                    &defects::DCM_11,
+                    "a GE table position of fewer than three numbers",
+                );
+            }
+        }
         self.d.csa.table_pos[3] = numbers[3] - self.table_delta;
         self.d.csa.table_pos[0] = 1.0;
     }

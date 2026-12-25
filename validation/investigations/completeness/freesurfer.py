@@ -722,30 +722,18 @@ def probed(folder: Path) -> dict[str, list[tuple[list[str], int, bool]]]:
 
 
 def clean_programs(main: Path) -> set[str]:
-    """The FreeSurfer programs the main package has a clean room of (asked for one it has not, it says so)."""
+    """The FreeSurfer programs the main package has a clean room of: larmorx's own table of the replicas
+    says which (the command's list also names programs that have a page and a replica only)."""
+    from larmorx import _core
 
-    def has(program: str) -> bool:
-        r = subprocess.run(
-            [
-                str(main),
-                "--implementation",
-                "clean-room",
-                "freesurfer",
-                program,
-                "--no-such-option",
-            ],
-            capture_output=True,
-            text=True,
-            errors="replace",
-            timeout=60,
-            env={},
-            stdin=subprocess.DEVNULL,
-            check=False,
-        )
-        said = r.stderr + r.stdout
-        return "has no clean-room" not in said and "available: " not in said
-
-    return {p for p in calls.ORDER if has(p)}
+    listed = {
+        r["tool"] for r in _core.replica_registry() if r["family"] == "freesurfer" and r["original"]
+    }
+    r = subprocess.run(
+        [str(main), "freesurfer"], capture_output=True, text=True, timeout=60, env={}, check=False
+    )
+    assert "mri_info" in r.stderr + r.stdout, f"{main} is not larmorx's command"
+    return listed
 
 
 def items_of(program: str, source: Path) -> list[Item]:

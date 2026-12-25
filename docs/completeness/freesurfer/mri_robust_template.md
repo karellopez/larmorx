@@ -49,7 +49,7 @@ edited by hand.
 | `--warp` | mri_robust_template.cpp:705 | same | `mri_robust_template --mov t1.mgz t2.mgz --template tp.mgz --satit --fixtp --inittp 1 --warp w1.mgz w2.mgz --mapmovhdr h1.mgz h2.mgz` |
 | `--mapmov` | mri_robust_template.cpp:705 | same | `mri_robust_template --mov t1.mgz t2.mgz --template tp.mgz --satit --fixtp --inittp 1 --mapmov w1.mgz w2.mgz` |
 | `--mapmovhdr` | mri_robust_template.cpp:721 | same | `mri_robust_template --mov t1.mgz t2.mgz --template tp.mgz --satit --fixtp --inittp 1 --mapmovhdr h1.mgz nodir/h2.mgz` |
-| `--test` (int, word) | mri_robust_template.cpp:736 | same | `mri_robust_template --test 30 @vol@ --mov t1.mgz t2.mgz --template tp.mgz --satit --seed 7` |
+| `--test` (int, word) | mri_robust_template.cpp:736 | same | `mri_robust_template --test 30 t1.mgz --mov t1.mgz t2.mgz --template tp.mgz --satit --seed 7` |
 | `--conform` (word) | mri_robust_template.cpp:744 | same | `mri_robust_template --mov t1.mgz t2.mgz --template tp.mgz --satit --fixtp --inittp 1 --conform c.mgz` |
 | `--floattype` | mri_robust_template.cpp:757 | same | `mri_robust_template --mov t1.mgz t2.mgz --template tp.mgz --satit --fixtp --inittp 1 --floattype` |
 | `--finalnearest` | mri_robust_template.cpp:764 | same | `mri_robust_template --mov t1.mgz t2.mgz t3.mgz --template tp.nii --sat 8 --seed 7 --noit --finalnearest` |

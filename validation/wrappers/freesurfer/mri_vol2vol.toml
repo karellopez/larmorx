@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_vol2vol and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_vol2vol"
+title = "a volume on the grid of another"
+does = "Resamples a volume onto the grid of another one through a registration, an affine transform or a warp of recon-all's."
+about = """
+It takes a registration in FreeSurfer's, FSL's or MNI's formats, or the two volumes' scanner coordinates (`regheader`). With `inv` the
+target is resampled onto the moving volume's grid instead. It can also leave the voxels as they are and rewrite the header alone
+(`no_resample`), fill larger voxels with the average of smaller ones (`fill_average`), or carry a volume through recon-all's warp to its atlas
+(`morph`) and back (`inv_morph`).
+
+`bbregister` and FreeSurfer 8's scripts run it."""
+spec = "specs/mri_vol2vol.md"
+records = ["freesurfer-mri-vol2vol"]
+returns = "The volume on its new grid (`output`)."
+subjects = true
+example = """
+r = lx.freesurfer.mri_vol2vol("boldref.nii.gz", "T1w.nii.gz", lta="boldref2T1w.lta")   # on the T1w's grid
+r = lx.freesurfer.mri_vol2vol("aseg.mgz", "orig/001.mgz", regheader=True, interp="nearest")
+"""
+
+[options]
+"--mov" = { is = "volume: The volume that is resampled.", name = "moving", main = true }
+"--targ" = { is = "volume: The volume whose grid it gets.", name = "target", place = true }
+"--o, --out" = { is = "volume: The resampled volume.", name = "output", out = true, main = true }
+"--reg" = "transform: The registration from the moving volume to the target: a `register.dat` or an LTA."
+"--lta" = "file: The same, an LTA file (`.lta`)."
+"--lta-inv" = "file: An LTA file of the other direction."
+"--fsl, --fslreg" = "file*: FSL's matrix; with a second one, the first without the second's part."
+"--xfm" = "file: MNI's `.xfm`, between scanner coordinates."
+"--regheader" = "flag: The two volumes' scanner coordinates are the same."
+"--mni152reg" = "flag: The registration of MNI152's 2 mm template to `fsaverage`; the template of `FSLDIR` is the target."
+"--s" = { is = "str: The subject; the moving volume is on its grid.", name = "subject" }
+"--subject" = { is = "str: The subject's name alone.", name = "subject_name" }
+"--inv" = "flag: The target is resampled onto the moving volume's grid."
+"--tal" = "flag: Resamples to Talairach space, through the subject's transform."
+"--talres" = "int: Its voxels: 1 or 2 mm."
+"--talxfm" = "str: That transform's name (`talairach.xfm`)."
+"--fstarg" = "str*: The target is the subject's volume: its name, or an empty list for `orig.mgz`."
+"--rot" = "float float float: Rotations applied after the registration, in degrees."
+"--trans" = "float float float: Translations applied after it, in mm."
+"--shear" = "float float float: Shears applied after it."
+"--reg-final" = "file: The registration with those, written to this file."
+"--save-reg" = { is = "flag: Writes the output's registration beside it.", off = "--no-save-reg" }
+"--interp" = { is = "str: How a value between voxels is made (`trilinear`).", choices = ["trilinear", "nearest", "sinc", "cubic"] }
+"--precision" = { is = "str: The output's type (`float`).", choices = ["uchar", "short", "int", "long", "float"] }
+"--keep-precision" = "flag: The moving volume's type."
+"--no-resample" = "flag: The voxels stay as they are and the header alone is changed."
+"--no-resample-scale" = "int: The same, and whether the voxels' sizes may change in the header (1) or not (0)."
+"--fill-average" = "flag: Each output voxel is the average of the moving voxels in it."
+"--fill-conserve" = "flag: Each output voxel is their sum."
+"--fill-upsample" = "int: Each moving voxel is cut into so many along each side for that (2)."
+"--downsample" = "int int int: Joins so many voxels along each axis into one, by their average."
+"--crop" = "float: Without a target: the box around the moving volume's voxels above 0, with voxels smaller by this factor."
+"--slice-crop" = "int int: The slices from the first to the second alone."
+"--slice-reverse" = "flag: The slices in the reverse order."
+"--slice-bias" = "float: A brightness that changes along the slices (1)."
+"--mul" = "float: Every value times this number."
+"--vsm" = { is = "volume: A voxel-shift map: the volume's distortion is corrected while it is read.", name = "voxel_shift_map" }
+"--vsm-pedir" = "int: The axis of that map: 1, 2 (it is) or 3, negative for the other direction."
+"--vsm-reg" = "file: The registration of that map to the volume."
+"--new" = "flag: The second way to resample, which knows voxel-shift maps."
+"--morph" = "flag: Through the subject's warp onto its atlas."
+"--m3z" = "str: That warp's name (`talairach.m3z`)."
+"--inv-morph" = "flag: Through the warp the other way: from the atlas to the subject."
+"--noDefM3zPath" = { is = "flag: The warp's name is a file's, not one of the subject's folder.", name = "m3z_is_a_file" }
+"--filter" = "flag: Each voxel of a warped segmentation gets the commonest label around it."
+"--disp" = { is = "volume: How far the transform moves each voxel, in mm.", name = "displacement", out = true }
+"--cost" = "file: A number for how well gray and white matter differ in the result is added to this text file."
+"--soap" = "volume int: Fills the volume from the voxels where this one is not 0, by averaging neighbours so many times."
+"--synth" = "flag: Noise instead of the moving volume's values."
+"--seed" = "int: The seed of that noise."
+"--delta" = "flag: Writes how far each voxel moves instead of the volume."
+"--kernel" = "flag: Writes each voxel's eight trilinear weights instead of the volume."
+"--mr" = { is = "flag: The output keeps the target's echo and repetition times.", off = "--nomr" }
+"--ctab" = "file: The output gets this table of names and colours."
+"--copy-ctab" = "flag: The output gets the moving volume's table."
+"--vg-thresh" = "float: How far two volumes' geometries may differ and count as the same (0.001)."
+
+[left_out]
+"--sd" = "`subjects_dir`"
+"--trilin, --nearest, --cubic" = "`interp`"
+"--cost-only" = "ends without a volume: use the command line"
+"--spm-warp, --gcam, --gcam0, --map-point, --map-point-inv-lta" = "programs of their own: use the command line"
+"--debug, --gdiagno" = "what the program says while it runs"
+"--help, --version" = "FreeSurfer's texts"

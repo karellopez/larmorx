@@ -475,12 +475,7 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
         sh.say(VERSION);
         return Ok(());
     }
-    let home = sh.var_or_stop("FREESURFER_HOME")?;
-    sh.check_name("FREESURFER_HOME", &home);
-    let file = format!("{home}/sources.csh");
-    if !sh.exists(&file) {
-        return sh.stop(&format!("{file}: No such file or directory."));
-    }
+    let home = sh.home(true)?;
     let mut o = options::parse(sh, args)?;
     options::check(sh, &mut o)?;
     let started = words(&sh.date()).join(" ");

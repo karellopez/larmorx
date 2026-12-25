@@ -30,7 +30,7 @@ edited by hand.
 | `-errors` | mris_fix_topology.cpp:419 | same | `mris_fix_topology -threads 1 -mgz -sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh -ga -seed 1234 -niters 3 -...` |
 | `-movie` | mris_fix_topology.cpp:426 | same | `mris_fix_topology -threads 1 -mgz -sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh -seed 1234 -ga -niters 3 -...` |
 | `-intersect` (int) | mris_fix_topology.cpp:432 | same | `mris_fix_topology -threads 1 -mgz -sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh -ga -seed 1234 -niters 3 -...` |
-| `-mappings` (int) | mris_fix_topology.cpp:441 | same | `mris_fix_topology -mappings 1 -threads 1 -mgz -sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh -noadd golden ...` |
+| `-mappings` (int) | mris_fix_topology.cpp:441 | same | `mris_fix_topology -threads 1 -mgz -sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh -seed 1234 -noadd -mapping...` |
 | `-correct_defect` (int) | mris_fix_topology.cpp:450 | same | `mris_fix_topology -correct_defect 1 -threads 1 -mgz -sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh -noadd g...` |
 | `-mri` (float) | mris_fix_topology.cpp:456 | same | `mris_fix_topology -mri 0.5 -threads 1 -mgz -sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh -noadd golden lh` |
 | `-curv` (float) | mris_fix_topology.cpp:462 | same | `mris_fix_topology -curv 0.5 -threads 1 -mgz -sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh -noadd golden lh` |

@@ -229,6 +229,20 @@ pub fn snapshot_case() -> Case {
     c(&args.split_whitespace().collect::<Vec<_>>(), &outs)
 }
 
+/// recon-all's call with the short search on a white surface that crosses itself far from the defect
+/// (`lh.orig.cross`: [`write_inputs`]), then the same with `-int`
+/// (`tests/mris_fix_topology_crossing_golden.rs`): FreeSurfer's two files are the same (FS-1756).
+pub fn crossing_cases() -> Vec<Case> {
+    let call = |extra: &str| -> Case {
+        let args = format!(
+            "-threads 1 -mgz -sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig \
+             orig.cross -out orig.premesh -ga -seed 1234 -niters 3 -patches 4 {extra} golden lh"
+        );
+        c(&args.split_whitespace().collect::<Vec<_>>(), &OUTS)
+    };
+    vec![call(""), call("-int")]
+}
+
 /// The snapshot's file: the sphere's name with the defect and the snapshot's number.
 pub const SNAPSHOT: &str = "golden/surf/lh.qsphere.nofix_defect0_000";
 
@@ -483,7 +497,9 @@ fn volume(g: &mut Globals, f: impl Fn(i32, i32, i32) -> u32) -> Mri {
     m
 }
 
-/// Writes the inputs into `dir` (the same bytes every time).
+/// Writes the inputs into `dir` (the same bytes every time). `lh.orig.cross` is `lh.orig.nofix` with
+/// the lowest vertex pulled far up through the sphere: once the program has smoothed the positions
+/// twice, the triangles around it still cut the sphere's top.
 pub fn write_inputs(dir: &Path) {
     let (v, f) = handle_sphere();
     let surf = dir.join("golden").join("surf");
@@ -497,6 +513,14 @@ pub fn write_inputs(dir: &Path) {
     ] {
         std::fs::write(surf.join(name), triangle_file(&v, &f, radius)).expect("written");
     }
+    let mut crossing = v;
+    let lowest = crossing.iter().position(|p| *p == [0.0, 0.0, -1.0]);
+    crossing[lowest.expect("the lowest vertex")] = [0.0, 0.0, 16.0];
+    std::fs::write(
+        surf.join("lh.orig.cross"),
+        triangle_file(&crossing, &f, 9.0),
+    )
+    .expect("written");
     let mut g = Globals::new(UpstreamDefects::Reproduce);
     let env = Environment::default();
     let (mut o, mut e) = (std::io::sink(), std::io::sink());

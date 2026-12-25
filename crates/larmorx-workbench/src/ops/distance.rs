@@ -131,9 +131,12 @@ pub fn signed_distances(
                 *v = fill;
             }
         });
-        // (triangles taken for half-lines leave holes in the band of exact distances)
+        // (triangles taken for half-lines leave holes in the band of exact distances; and the passes add the
+        // same steps in another order, which the last bit can tell: `reproduce` goes Workbench's way)
         if limits.approximate > limits.exact
-            && (flat != Flat::Edges || !passes(&shape, limits, &mut values, &mut state))
+            && (flat != Flat::Edges
+                || !report.fix()
+                || !passes(&shape, limits, &mut values, &mut state))
         {
             let left = ways(&shape, limits, &list, &mut values, &mut state);
             leftovers(left, &mut values, &state, fill, apart, report);

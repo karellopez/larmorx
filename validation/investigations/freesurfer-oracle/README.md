@@ -46,7 +46,7 @@ endings are as they were; `mris_place_surface`'s take every run.
 Four runs are one person's longitudinal stream (`run_longitudinal.sh`, 2026-12-24; OpenNeuro's ds000114, sub-01, an adult's test and retest scans; the
 classic stream, 4 threads, beside other work): `ds000114-sub-01-classic-tp1` and `-tp2` (the two scans, 193 steps each), `-base` (`recon-all -base`, 193 steps) and
 `-long` (`recon-all -long` of the first scan, 182 steps). `subjects/` of the last two holds links to the subjects they read, relative ones; their files' SHA-256 before the
-run are in `linked.sha256`, and the run left them unchanged. They were recorded in `<workspace>/oracles/freesurfer-8.2.0/recording/` and moved here on 2026-12-25: their logs and
+run are in `linked.sha256`, and the run left them unchanged. They were recorded in `<workspace>/oracles/freesurfer-8.2.0/recording/` and then moved beside the others: their logs and
 `RUN_INFO.txt`'s `reads:` name the old folder. Their names end in neither `-classic` nor `-v8`, as the T2 head's.
 
 ## What a recording holds

@@ -4,13 +4,14 @@
 
 import hashlib
 import json
+import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-R = (
-    Path(__file__).resolve().parents[4] / "oracles" / "freesurfer-8.2.0" / "runs"
-)  # the workspace beside this repository
+# the workspace beside this repository (from a worktree: LARMORX_WORKSPACE)
+WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE") or Path(__file__).resolve().parents[4])
+R = WORKSPACE / "oracles" / "freesurfer-8.2.0" / "runs"
 
 
 def sha(p):

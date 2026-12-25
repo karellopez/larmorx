@@ -176,7 +176,21 @@ The programs whose lines differ print a number FreeSurfer reads from memory, the
   thickness 0.007 mm. FreeSurfer's own results for this person's two scans differ by 4.4 % and 0.081 mm (medians of the same measures).
 - In the call of `mri_fuse_segmentations` no voxel of 16,777,216 has a weight of 0 for every time point (`docs/findings/freesurfer-longitudinal.md`, "Kept").
 
-@STEPS@
+**Every step alone** (`corrections.py run --short`: each recorded step made again from the recording's own inputs by default, and once more with the corrections alone where the default moves
+it; `talairach_avi` and `-long`'s twelve plain copies aside):
+
+| | Steps | The default gives FreeSurfer's files | The corrections alone give them |
+|---|---|---|---|
+| the base | 191 | 180 | 186 |
+| `-long` | 169 | 162 | 168 |
+
+[The eighteen steps that move](results/ds000114-corrections.md). With the corrections alone: `mri_ca_normalize`'s control points (FS-1461; in the base), the two surfaces of `mris_fix_topology` without faces that cut
+each other (FS-1756; in the base) and small islands of `mris_ca_label` (FS-1685; 1 to 10 vertices). The exact rounding adds N4's `exp` (21 to 35 voxels), and the last digits of `mrisp_paint` and
+`mris_curvature_stats`. The programs of the longitudinal stream itself (`mri_robust_template`, `longmc`, `mri_fuse_segmentations`, `mri_ca_register` from the base's morph, the placements from the base's surfaces) give
+FreeSurfer's files by default.
+
+- The base's whole run is of relay 86's build, before FS-1756 was corrected (batch 175); its steps, and both runs of `-long`, are of today's.
+
 ### `fix`: what a user gets
 
 How far the finished subject is from FreeSurfer's, and beside it FreeSurfer's own spread: its programs (larmorx's with `reproduce`, which

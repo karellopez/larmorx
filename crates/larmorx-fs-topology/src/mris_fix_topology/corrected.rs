@@ -105,6 +105,8 @@ impl Corrected {
             let g = b.global[v] as usize;
             self.ripped[g] = !p.reached[v];
             self.original[g] = at[v];
+            // (a patch's vertices lie where they were moved to in both: observed with -wi)
+            self.current[g] = at[v];
         }
         for v in p.vertices(b) {
             self.near[here(v) as usize] = p.near[v as usize].iter().map(|&w| here(w)).collect();

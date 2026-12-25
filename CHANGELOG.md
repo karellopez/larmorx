@@ -28,6 +28,13 @@ The changes on `main` since 0.1.0rc1, for the next release.
   in words. *Experimental*; what was measured beside FreeSurfer's
   registration and MSM: [docs/validation/surface-register.md](docs/validation/surface-register.md).
 
+- **DICOM to NIfTI: `larmorx dcm2niix`**, a port of the whole program dcm2niix (v1.0.20241211), every option, message and sidecar key, and
+  `lx.dicom.dcm2niix` ([docs/api/dcm2niix.md](docs/api/dcm2niix.md)): DICOM of every maker it knows, compressed as JPEG, JPEG-LS and JPEG 2000 too, Philips
+  PAR/REC and ECAT 7 files, also those larger than 2 GiB; NIfTI, NRRD, MGH and JNIfTI out. FreeSurfer's programs read DICOM through it, as FreeSurfer does.
+- **`--personal-details remove`**: what a DICOM file says of its person, its study and the place stays out of the files' names, sidecars, headers and
+  messages of `dcm2niix`, the ANTs programs and FreeSurfer's exact replicas, by one list for all. `keep`, as in the originals, is the default. It is no full
+  anonymisation: a face stays in the image.
+
 - **ANTs' programs on ITK's image formats**: every program reads and writes MetaImage, NRRD, HDF5, MINC, MGH, VTK, GIPL, MRC,
   Stimulate, TIFF, LSM, PNG, JPEG, BMP, BioRad and JPEG 2000 files as ANTs does, beside NIfTI, reads and writes DICOM (a slice or a volume as a
   secondary capture, for a DICOM viewer), and reads GE Signa and Bruker files ([docs/api/ants-image-formats.md](docs/api/ants-image-formats.md)). What a DICOM file says of a person goes

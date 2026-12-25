@@ -1041,7 +1041,10 @@ pub(crate) fn tell_expansion(p: &mut Process, s: &Shape, targets: &[Target]) {
     }
     // (none at all: numbers that are none, with x86-64's sign)
     let mean = sse::div32(sum, n as f32);
-    let spread = sse::sqrt32(sse::sub32(sse::div32(squares, n as f32), sse::mul32(mean, mean)));
+    let spread = sse::sqrt32(sse::sub32(
+        sse::div32(squares, n as f32),
+        sse::mul32(mean, mean),
+    ));
     p.put_out(
         format!(
             "mean absolute distance = {} +- {}\n",

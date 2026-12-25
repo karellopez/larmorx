@@ -48,6 +48,7 @@ pub mod mriio_minc;
 pub mod mriio_nifti;
 pub mod mriio_nrrd;
 pub mod mriio_old;
+pub mod mriio_series;
 pub mod mriio_siemens;
 pub mod mriio_write;
 pub mod path;

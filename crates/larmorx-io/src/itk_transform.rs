@@ -20,7 +20,7 @@ use larmorx_transform::{
     BSplineTransform, DisplacementField, FieldData, LinearTransform, Transform, TransformError,
 };
 
-use crate::nifti;
+use crate::{itk_image, nifti};
 
 /// A transform file cannot be read or written.
 #[derive(Debug, thiserror::Error)]
@@ -762,9 +762,9 @@ pub fn write_itk_transform_parts(
 }
 
 // ------------------------------------------------------------------------------------------------
-// Displacement fields as NIfTI vector images
+// Displacement fields as vector images
 
-/// Reads a displacement field stored as a NIfTI vector image (`x × y × z × 1 × 3`), as ITK's
+/// Reads a displacement field stored as a vector image (NIfTI: `x × y × z × 1 × 3`), as ITK's
 /// reader does: grid from the header (see [`nifti::itk::itk_geometry`]), vectors in LPS
 /// (ANTs writes them so, with intent `NIFTI_INTENT_VECTOR`; fields with intent
 /// `NIFTI_INTENT_DISPVECT` are converted from RAS).
@@ -779,7 +779,28 @@ pub fn read_displacement_field_notices(
     path: &Path,
     notices: &mut Notices,
 ) -> Result<DisplacementField, TransformFileError> {
-    let image = nifti::itk::read_itk_image_notices(path, None, 1, notices)?;
+    field_of_image(path, &field_image(path, notices)?)
+}
+
+/// The image a displacement field is stored in, by whichever of ITK's readers takes it.
+fn field_image(
+    path: &Path,
+    notices: &mut Notices,
+) -> Result<nifti::itk::ItkImage, TransformFileError> {
+    match itk_image::reader_of(path) {
+        None | Some(itk_image::Format::Nifti) => {
+            Ok(nifti::itk::read_itk_image_notices(path, None, 1, notices)?)
+        }
+        Some(format) => itk_image::read(path, format, notices)
+            .map(|(header, samples)| header.with_voxels(samples))
+            .map_err(|e| format_err(path, e.to_string())),
+    }
+}
+
+fn field_of_image(
+    path: &Path,
+    image: &nifti::itk::ItkImage,
+) -> Result<DisplacementField, TransformFileError> {
     let g = &image.geometry;
     if g.ndim != 3 || image.voxels.len() != 3 * g.size.iter().product::<usize>() {
         return Err(format_err(
@@ -792,7 +813,7 @@ pub fn read_displacement_field_notices(
         ));
     }
     let n = g.size.iter().product::<usize>();
-    // NIfTI stores the components as the slowest axis; ITK interleaves them per voxel.
+    // The components are held as the slowest axis; ITK interleaves them per voxel.
     fn interleave<T: Copy + Default>(planar: &[T], n: usize) -> Vec<T> {
         let mut out = vec![T::default(); 3 * n];
         for (c, plane) in planar.chunks_exact(n).enumerate() {
@@ -821,7 +842,7 @@ pub fn read_displacement_field_notices(
     )?)
 }
 
-/// A displacement field stored as a NIfTI vector image of 2, 3 or 4 dimensions (as many
+/// A displacement field stored as a vector image of 2, 3 or 4 dimensions (as many
 /// components), as the parts of a `DisplacementFieldTransform_double_D_D`: the vectors
 /// interleaved per voxel, and the fixed parameters (size, origin, spacing, direction row by
 /// row). 3D fields are read by [`read_displacement_field`].
@@ -836,17 +857,14 @@ pub fn read_displacement_field_parts_notices(
     path: &Path,
     notices: &mut Notices,
 ) -> Result<Vec<ItkTransformParts>, TransformFileError> {
-    let header = nifti::read_header(path)?;
-    let d = nifti::itk::itk_geometry(&header)
-        .map_err(|e| format_err(path, e.to_string()))?
-        .ndim;
+    let image = field_image(path, notices)?;
+    let g = &image.geometry;
+    let d = g.ndim;
     if d == 3 {
         return Ok(transform_to_parts(&Transform::DisplacementField(
-            read_displacement_field_notices(path, notices)?,
+            field_of_image(path, &image)?,
         )));
     }
-    let image = nifti::itk::read_itk_image_notices(path, None, 1, notices)?;
-    let g = &image.geometry;
     let n: usize = g.size.iter().product();
     if !(2..=4).contains(&d) || image.voxels.len() != d * n {
         return Err(format_err(
@@ -913,8 +931,8 @@ pub fn read_itk_transform_with(
 /// for the computation type `precision`, with D13's mode and notices in `notices` (HDF5 files:
 /// [`crate::itk_hdf5`]). Which reader applies:
 /// - a missing file: [`TransformFileError::Missing`];
-/// - `.nii`, `.nii.gz`: a displacement field (ANTs tries files without a transform extension
-///   as images first);
+/// - an image of any of ITK's formats ([`crate::itk_image`]): a displacement field (ANTs tries
+///   files without a transform extension as images first);
 /// - an HDF5 file with a `/TransformGroup`, whatever its name ends with;
 /// - `.mat`: MATLAB v4; `.txt`, `.tfm`: ITK text;
 /// - `.h5`, `.hdf5`, `.hdf4` files that are not HDF5 transform files: ITK's "Could not create
@@ -932,7 +950,12 @@ pub fn read_itk_transform_parts(
         .and_then(|n| n.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if name.ends_with(".nii") || name.ends_with(".nii.gz") {
+    // A name whose last extension is not a transform file's is read as an image first.
+    let transform_name = matches!(
+        last_extension(path).as_str(),
+        ".h5" | ".hdf5" | ".hdf4" | ".mat" | ".txt" | ".xfm"
+    );
+    if !transform_name && itk_image::reader_of(path).is_some() {
         return read_displacement_field_parts_notices(path, notices);
     }
     let io = |source| TransformFileError::Io {
@@ -966,7 +989,7 @@ pub fn read_itk_transform_parts(
     } else {
         Err(format_err(
             path,
-            "unknown transform file type (expected .txt, .tfm, .mat, .h5, .nii or .nii.gz)",
+            "unknown transform file type (expected .txt, .tfm, .mat, .h5 or an image)",
         ))
     }
 }

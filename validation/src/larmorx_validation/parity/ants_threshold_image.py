@@ -38,7 +38,39 @@ def threshold(cid, category, description, image, *args, dim="3", **kw) -> AntsCa
 
 def all_cases() -> list[AntsCase]:
     R, OT, E = "range", "otsu", "errors"
+    KM = "kmeans"
+    small = "{gen:small-mask}"
     cases = [
+        *(
+            threshold(cid, KM, what, image, "Kmeans", *rest, stdout=True, **kw)
+            for cid, what, image, rest, kw in (
+                ("kmeans-1", "two classes of the phantom", HEAD, ("1",), {}),
+                ("kmeans-3", "four classes of the phantom", HEAD, ("3",), {}),
+                ("kmeans-mask", "three classes within a mask", HEAD, ("2", MASK), {}),
+                ("kmeans-tissues", "integers: many equal voxels", TISSUES, ("2",), {}),
+                ("kmeans-0", "no threshold: one class", HEAD, ("0",), {}),
+                ("kmeans-2d", "a 2D image", SLICE, ("2",), {"dim": "2"}),
+                ("kmeans-4d", "a series", SERIES, ("2",), {"dim": "4"}),
+                ("kmeans-constant", "one value", "{gen:constant}", ("2",), {}),
+                ("kmeans-tiny", "64 voxels", "{gen:tiny-4}", ("2",), {}),
+                ("kmeans-outliers", "NaN and infinite voxels", "{gen:head-outliers}", ("2",), {}),
+                (
+                    "kmeans-no-mask-file",
+                    "a mask that does not exist: all voxels",
+                    HEAD,
+                    ("2", "{missing:none.nii.gz}"),
+                    {},
+                ),
+                (
+                    "kmeans-empty-mask",
+                    "a mask without 1",
+                    HEAD,
+                    ("2", "{gen:zeros-uint8}"),
+                    {"expect": "error"},
+                ),
+                ("kmeans-integer-mask", "a small mask", HEAD, ("2", small), {}),
+            )
+        ),
         threshold(
             "probseg-0.5-1",
             R,
@@ -223,16 +255,6 @@ def all_cases() -> list[AntsCase]:
             ("3",),
             outputs=(),
             expect="error",
-        ),
-        threshold(
-            "kmeans",
-            "divergence",
-            "Kmeans: ITK's k-d tree k-means (not supported by larmorx yet)",
-            HEAD,
-            "Kmeans",
-            "2",
-            expect="divergence",
-            reason="ThresholdImage Kmeans is not ported yet (fMRIPrep does not use it).",
         ),
     ]
     return cases

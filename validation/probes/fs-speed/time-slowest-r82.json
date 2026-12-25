@@ -1,0 +1,286 @@
+[
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0035-mris_sphere",
+  "threads": 4,
+  "freesurfer": [
+   147.64650483313017
+  ],
+  "port": [
+   32.101443083025515
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0060-mris_sphere",
+  "threads": 4,
+  "freesurfer": [
+   945.1808893040288
+  ],
+  "port": [
+   75.51921091484837
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0057-mris_curvature",
+  "threads": 4,
+  "freesurfer": [
+   44.49955455493182
+  ],
+  "port": [
+   9.54343404294923
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0033-mris_inflate",
+  "threads": 4,
+  "freesurfer": [
+   21.09079024498351
+  ],
+  "port": [
+   15.413412399124354
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0010-mri_normalize",
+  "threads": 4,
+  "freesurfer": [
+   96.34088366804644
+  ],
+  "port": [
+   32.707123226020485
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0018-mri_normalize",
+  "threads": 4,
+  "freesurfer": [
+   148.91793421818875
+  ],
+  "port": [
+   68.86728738294914
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0113-mri_label2label",
+  "threads": 4,
+  "freesurfer": [
+   6.6207475499249995
+  ],
+  "port": [
+   1.4386508939787745
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0085-mris_curvature_stats",
+  "threads": 4,
+  "freesurfer": [
+   0.9978087560739368
+  ],
+  "port": [
+   1.2906818999908864
+  ],
+  "exit_ok": false
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0102-mris_anatomical_stats",
+  "threads": 4,
+  "freesurfer": [
+   1.6236147051677108
+  ],
+  "port": [
+   1.5618150988593698
+  ],
+  "exit_ok": false
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0033-mris_inflate",
+  "threads": 1,
+  "freesurfer": [
+   34.4187338440679
+  ],
+  "port": [
+   20.075613067951053
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0057-mris_curvature",
+  "threads": 1,
+  "freesurfer": [
+   47.745338848093525
+  ],
+  "port": [
+   14.608228213852271
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0010-mri_normalize",
+  "threads": 1,
+  "freesurfer": [
+   116.85126026696526
+  ],
+  "port": [
+   38.57464178302325
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0113-mri_label2label",
+  "threads": 1,
+  "freesurfer": [
+   13.6619716740679
+  ],
+  "port": [
+   2.8151714268606156
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0035-mris_sphere",
+  "threads": 1,
+  "freesurfer": [
+   217.42709669983014
+  ],
+  "port": [
+   72.63005005987361
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0033-mris_inflate",
+  "threads": 8,
+  "freesurfer": [
+   26.839118547039106
+  ],
+  "port": [
+   20.109288488980383
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0057-mris_curvature",
+  "threads": 8,
+  "freesurfer": [
+   49.80798801709898
+  ],
+  "port": [
+   11.829856794094667
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0010-mri_normalize",
+  "threads": 8,
+  "freesurfer": [
+   98.26914077089168
+  ],
+  "port": [
+   30.09699734696187
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0113-mri_label2label",
+  "threads": 8,
+  "freesurfer": [
+   8.683091396000236
+  ],
+  "port": [
+   2.073621060932055
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0035-mris_sphere",
+  "threads": 8,
+  "freesurfer": [
+   208.31966314604506
+  ],
+  "port": [
+   72.85434590512887
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0085-mris_curvature_stats",
+  "threads": 1,
+  "freesurfer": [
+   3.3551187720149755,
+   3.580203566001728
+  ],
+  "port": [
+   2.18647836195305,
+   1.7745000580325723
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0102-mris_anatomical_stats",
+  "threads": 1,
+  "freesurfer": [
+   5.714182388968766,
+   5.310021087061614
+  ],
+  "port": [
+   2.144730803091079,
+   2.3999233071226627
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0085-mris_curvature_stats",
+  "threads": 4,
+  "freesurfer": [
+   3.05475089000538,
+   3.4670271719805896
+  ],
+  "port": [
+   1.4510487038642168,
+   1.624469923088327
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0102-mris_anatomical_stats",
+  "threads": 4,
+  "freesurfer": [
+   4.578311655903235,
+   3.6375580048188567
+  ],
+  "port": [
+   1.4339544379618019,
+   1.4088489429559559
+  ],
+  "exit_ok": true
+ }
+]

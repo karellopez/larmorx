@@ -26,12 +26,12 @@ const OFFICIAL_SHA256_QUICK: &str =
 const N_QUICK: usize = 64;
 const UNMODELLED_QUICK: usize = 0;
 /// The default's texts on Linux x64 (`check.py`'s `fix_sha256`, `fix_sha256_quick`).
-const FIX_SHA256: &str = "b17cd90aa894ca03dbb3705470be5cc9e5eb941fa73586bcd1f76bef653e13c7";
-const FIX_SHA256_QUICK: &str = "82c2bc82ac859c7780a969592e7200413a7da0963d81b13fd9ef49a22b1501c4";
+const FIX_SHA256: &str = "8027e7a355f4884af521067bc0e57f36251307e03dff1fb7f8679f04fdd797fb";
+const FIX_SHA256_QUICK: &str = "997d601a436309d127517f200da6128db09b066297d0585654b10848ea8c875f";
 /// The default's texts of the cases without a backslash (the same on every system; Windows checks
 /// these).
 const FIX_SHA256_PORTABLE: &str =
-    "05dad5f19aed7e7223660f0a098911063b71e4f57ce185044df12348c5a84712";
+    "7ccbf1e7efd097ab79e6c98b03925e2c8837d726f1512e94ff5506bb99be178f";
 
 fn hex(h: Sha256) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
@@ -122,6 +122,20 @@ fn every_case_gives_the_official_outputs() {
     } else {
         assert_eq!(fix_digest_of(false, true), FIX_SHA256_PORTABLE);
     }
+}
+
+/// Without `FREESURFER_HOME` (FS-2023) each quick case that succeeds gives the same text by default.
+#[test]
+fn without_an_installation_the_scripts_give_the_same() {
+    let mut n = 0;
+    for k in set(true) {
+        if let Some((with, without)) = cases::without_installation(k) {
+            assert_eq!(with, without, "case {k}");
+            n += 1;
+        }
+    }
+    println!("{n} cases");
+    assert!(n > 0);
 }
 
 /// Prints both values (on Linux x64: `cargo test --release --test fs_scripts_official --

@@ -14,7 +14,14 @@ from larmorx._defects import UpstreamDefectsName, check, warn
 from larmorx.ants._filters import float_input, mask_input, result
 from larmorx.image import Image
 
-__all__ = ["OtsuResult", "multiply_images", "otsu_threshold", "threshold_image"]
+__all__ = [
+    "KmeansResult",
+    "OtsuResult",
+    "kmeans_threshold",
+    "multiply_images",
+    "otsu_threshold",
+    "threshold_image",
+]
 
 
 def threshold_image(
@@ -87,6 +94,43 @@ def otsu_threshold(
     )
     warn(notices)
     return OtsuResult(result(labels, like), tuple(float(t) for t in thresholds))
+
+
+@dataclass(frozen=True)
+class KmeansResult:
+    """K-means labels and the classes' means."""
+
+    #: Labels: ``1..n+1`` by the classes' means, 0 outside the mask.
+    image: Image
+    #: The means of the classes, ascending.
+    means: tuple[float, ...]
+
+
+def kmeans_threshold(
+    image: Any,
+    n_thresholds: int = 1,
+    *,
+    mask: Any = None,
+    n_threads: int = 1,
+    upstream_defects: UpstreamDefectsName = "fix",
+) -> KmeansResult:
+    """``ThresholdImage d in out Kmeans n [mask]``: ``n + 1`` classes of voxels by k-means, from
+    means spread evenly over the range.
+
+    The classes are numbered by their means; with a mask (its voxels equal to 1 after conversion
+    to ``int``) the voxels outside are 0. ITK's estimator leaves the voxels at which its tree is
+    split out of the new means (ITK-50), which ``upstream_defects="reproduce"`` gives.
+    """
+    check(upstream_defects)
+    a = float_input(image, n_threads)
+    m = None
+    if mask is not None:
+        m = np.asfortranarray(mask_input(mask, a.data.shape, n_threads))
+    labels, means, notices = _core.ants_kmeans_threshold(
+        np.asfortranarray(a.data), int(n_thresholds), m, n_threads, upstream_defects
+    )
+    warn(notices)
+    return KmeansResult(result(labels, a), tuple(float(v) for v in means))
 
 
 def multiply_images(

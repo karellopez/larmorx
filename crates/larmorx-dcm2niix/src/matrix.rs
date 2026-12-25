@@ -99,7 +99,7 @@ pub(crate) fn determinant(m: &Mat33) -> f32 {
     determinant64(m) as f32
 }
 
-fn inverse(m: &Mat33) -> Mat33 {
+pub(crate) fn inverse(m: &Mat33) -> Mat33 {
     let r = m.map(|row| row.map(f64::from));
     let mut d = determinant64(m);
     if d != 0.0 {

@@ -1149,20 +1149,13 @@ def image_math_operations() -> list[str]:
 #: until its clean-room original was wired in on 2026-11-12 (its cases below). Since 2026-12-24:
 #: FreeSurfer's programs that have no clean room yet, whose functions are written from their
 #: descriptions (``validation/wrappers/``); their golden cases are in ``crates-freesurfer``. Since
-#: 2026-12-23 ``lx.workbench``'s functions run Connectome Workbench's commands with only their replicas.
+#: 2026-12-23 ``lx.workbench``'s functions whose commands of Connectome Workbench have no clean room yet.
 REPLICA_ONLY_FUNCTIONS: dict[str, str] = {
     "lx.workbench.create_signed_distance_volume": "workbench wb_command -create-signed-distance-volume",
     "lx.workbench.metric_dilate": "workbench wb_command -metric-dilate",
     "lx.workbench.metric_fill_holes": "workbench wb_command -metric-fill-holes",
-    "lx.workbench.metric_mask": "workbench wb_command -metric-mask",
     "lx.workbench.metric_remove_islands": "workbench wb_command -metric-remove-islands",
-    "lx.workbench.metric_resample": "workbench wb_command -metric-resample",
-    "lx.workbench.surface_affine_regression": "workbench wb_command -surface-affine-regression",
-    "lx.workbench.surface_apply_affine": "workbench wb_command -surface-apply-affine",
     "lx.workbench.surface_apply_warpfield": "workbench wb_command -surface-apply-warpfield",
-    "lx.workbench.surface_modify_sphere": "workbench wb_command -surface-modify-sphere",
-    "lx.workbench.surface_resample": "workbench wb_command -surface-resample",
-    "lx.workbench.surface_sphere_project_unproject": "workbench wb_command -surface-sphere-project-unproject",
     "lx.workbench.volume_to_surface_mapping": "workbench wb_command -volume-to-surface-mapping",
 } | {
     f"lx.freesurfer.{name}": f"freesurfer {tool}"
@@ -1762,6 +1755,44 @@ def _(ctx: Context) -> dict[str, Any]:
     out = ctx.out("out.nii")
     cli("ants", "MultiplyImages", "3", ctx.file("anat.nii"), ctx.file("anat2.nii"), out)
     return {"out": Nifti(out)}
+
+
+def _without_folder(path: str) -> bytes:
+    """A file's bytes, with the folder left out of the names it holds (its own, its data file's)."""
+    folder = os.path.join(os.path.dirname(path), "")
+    return Path(path).read_bytes().replace(os.fsencode(folder), b"")
+
+
+@case("cli.ants.image_formats", covers=("cli:ants MultiplyImages", "cli:ants ImageMath"))
+def _(ctx: Context) -> dict[str, Any]:
+    """ITK's image formats beside NIfTI, written plain (every byte but in HDF5 files, whose voxels
+    are always compressed) and compressed (read back: deflate's output is the library's)."""
+    out: dict[str, Any] = {}
+    plain = [".mha", ".mhd", ".nrrd", ".nhdr", ".vtk", ".gipl", ".mgh", ".mrc", ".spr", ".tif"]
+    for ending in [*plain, ".nia", ".h5"]:
+        name = ctx.out(f"plain{ending.replace('.', '-')}{ending}")
+        cli("ants", "MultiplyImages", "3", ctx.file("anat.nii"), "2", name)
+        if ending == ".h5":
+            continue
+        out[f"plain {ending}"] = _without_folder(name)
+        beside = {".mhd": ".raw", ".nhdr": ".raw", ".spr": ".sdt"}.get(ending)
+        if beside:
+            out[f"plain {ending} voxels"] = File(name[: -len(ending)] + beside)
+    for ending in (".bmp", ".jpg", ".pic", ".lsm"):
+        name = ctx.out(f"byte{ending.replace('.', '-')}{ending}")
+        cli("ants", "ImageMath", "2", name, "Byte", ctx.file("plane.nii"))
+        out[f"8 bits {ending}"] = File(name)
+    for ending in (".mha", ".nrrd", ".mgz", ".gipl.gz", ".h5"):
+        name = ctx.out(f"packed{ending.replace('.', '-')}{ending}")
+        back = ctx.out(f"back{ending.replace('.', '-')}.nii")
+        cli("ants", "ImageMath", "3", name, "Byte", ctx.file("anat.nii"))
+        cli("ants", "ImageMath", "3", back, "Normalize", name)
+        out[f"packed {ending}"] = Nifti(back)
+    png, back = ctx.out("byte.png"), ctx.out("back.nii")
+    cli("ants", "ImageMath", "2", png, "Byte", ctx.file("plane.nii"))
+    cli("ants", "ImageMath", "2", back, "Normalize", png)
+    out["packed .png"] = Nifti(back)
+    return out
 
 
 @case("cli.ants.SmoothImage", covers=("cli:ants SmoothImage",))
@@ -3391,14 +3422,22 @@ def _(ctx: Context) -> dict[str, Any]:
 
 @case(
     "py.ants.threshold",
-    covers=("lx.ants.threshold_image", "lx.ants.otsu_threshold", "lx.ants.multiply_images"),
+    covers=(
+        "lx.ants.threshold_image",
+        "lx.ants.otsu_threshold",
+        "lx.ants.kmeans_threshold",
+        "lx.ants.multiply_images",
+    ),
 )
 def _(ctx: Context) -> dict[str, Any]:
     otsu = lx.ants.otsu_threshold(anat(), 2, mask=mask())
+    kmeans = lx.ants.kmeans_threshold(anat(), 3, mask=mask())
     return {
         "threshold": lx.ants.threshold_image(anat(), 300.0, 460.0, 2.0, -1.0).data,
         "otsu": otsu.image.data,
         "otsu.thresholds": np.array(otsu.thresholds),
+        "kmeans": kmeans.image.data,
+        "kmeans.means": np.array(kmeans.means),
         "multiply": lx.ants.multiply_images(anat(), 0.37).data,
     }
 
@@ -4183,7 +4222,13 @@ def _(ctx: Context) -> dict[str, Any]:
     out = {
         "sphere": done.sphere.points,
         "numbers": np.array(
-            [done.agreement_rotated, *done.agreement, done.area_95, done.shape_mean]
+            [
+                done.agreement_rotated,
+                *done.agreement,
+                done.ambiguity,
+                done.area_95,
+                done.shape_mean,
+            ]
         ),
         "turned": np.array([done.turned_over_found, done.laid_out_anew, done.turned_over_left]),
     }
@@ -12049,6 +12094,53 @@ def _(ctx: Context) -> dict[str, Any]:
     }
 
 
+@case(
+    "py.freesurfer.labels",
+    covers=(
+        "lx.freesurfer.read_annotation",
+        "lx.freesurfer.read_label",
+        "lx.freesurfer.write_annotation",
+        "lx.freesurfer.write_label",
+    ),
+)
+def _(ctx: Context) -> dict[str, Any]:
+    """A label and an annotation written and read again."""
+    fs = lx.freesurfer
+    rng = np.random.default_rng(84)
+    label = fs.Label(rng.permutation(200)[:30], rng.integers(-720, 720, (30, 3)) / 8, rng.integers(0, 9, 30) / 8)  # fmt: skip
+    fs.write_label(label, ctx.dir / "rh.l.label")
+    colors = {k: (int(k) * 7, 200 - k, 25 * (k % 3), 0) for k in (0, 1, 2, 5)}
+    regions = rng.choice([-1, *colors], 200)
+    fs.write_annotation(
+        fs.Annotation(regions, {k: f"region {k}" for k in colors}, colors), ctx.dir / "rh.a.annot"
+    )
+    a, b = fs.read_label(ctx.dir / "rh.l.label"), fs.read_annotation(ctx.dir / "rh.a.annot")
+    return {
+        "label": np.frombuffer((ctx.dir / "rh.l.label").read_bytes(), np.uint8),
+        "annotation": np.frombuffer((ctx.dir / "rh.a.annot").read_bytes(), np.uint8),
+        "vertices": a.vertices,
+        "positions": a.positions,
+        "values": a.values,
+        "regions": b.regions,
+        "text": f"{a.head} {b.names} {b.colors}",
+    }
+
+
+@case("py.io.mgh")
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.save`` and ``lx.load`` of FreeSurfer's volumes, each type and several frames."""
+    rng = np.random.default_rng(85)
+    out: dict[str, Any] = {}
+    affine = [[-1.5, 0, 0.25, 10], [0, 0.5, 2, -7], [0.25, -1, 0.5, 3], [0, 0, 0, 1]]
+    for kind in ("uint8", "int16", "uint16", "int32", "float32", "float64"):
+        data = rng.integers(0, 250, (7, 6, 5, 2)).astype(kind)
+        lx.save((data, np.array(affine, dtype=float)), ctx.dir / f"{kind}.mgh")
+        img = lx.load(ctx.dir / f"{kind}.mgh")
+        out[kind] = np.frombuffer((ctx.dir / f"{kind}.mgh").read_bytes(), np.uint8)
+        out[f"{kind} read"], out[f"{kind} affine"] = img.data, img.affine
+    return out
+
+
 # ---- ``mri_info``'s clean room (``specs/mri_info.md``)
 
 
@@ -12172,6 +12264,19 @@ def _fs_inputs(folder: Path) -> None:
         (subject / f"surf/{hemi}.orig.nofix").write_bytes(content)
 
 
+def _unpadded(content: bytes) -> bytes:
+    """A NIfTI file whose extension keeps a command line, without what follows from that text's length (the
+    names of the user and the machine are in it): the place of the voxels, the extension's size and the zeros
+    that fill it up to 16 bytes. Any other content as it is."""
+    if len(content) < 352 or content[:4] != struct.pack("<i", 348) or not content[348]:
+        return content
+    start = int(struct.unpack("<f", content[108:112])[0])
+    if b"ProgramName: " not in content[352:start]:
+        return content
+    extension = content[356:start].rstrip(b"\0")
+    return content[:108] + bytes(4) + content[112:352] + extension + content[start:]
+
+
 def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> dict[str, Any]:
     """The answers of ``larmorx freesurfer <tool>`` to the lines in the folder of
     :func:`_fs_inputs`, with every file ``out*`` a line writes; ``!`` before a line: the defects
@@ -12209,6 +12314,7 @@ def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> 
                     content = gzip.decompress(content)
                 # a command line kept in a volume's tags names the user, the machine and the time
                 line = rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*"
+                content = _unpadded(content)
                 content = re.sub(line, b"<command line>", content, flags=re.DOTALL)
                 out[f"{k}:{path.name}"] = np.frombuffer(masked(content), np.uint8)
                 path.unlink()
@@ -12655,6 +12761,62 @@ def _halves(folder: Path) -> None:
     (folder / "points.dat").write_text("1 2 1\n-2 10 3\n0 -3 -2\ninfo\nnumpoints 3\nuseRealRAS 0\n", newline="\n")  # fmt: skip
 
 
+def _convert_inputs(folder: Path) -> None:
+    """Of the volume ``float.mgh``: a turned and sheared transform between scanner coordinates, a morph that
+    moves its corners, and a list of frames."""
+    grid = "valid = 1\nfilename = x.mgz\nvolume = 14 12 10\nvoxelsize = 1 1.5 2\nxras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = 1 -2 3\n"
+    rows = "1 0.125 0 1.5\n-0.125 1 0.0625 -2\n0 -0.0625 1 1\n0 0 0 1\n"
+    head = "type      = 1\nnxforms   = 1\nmean      = 0 0 0\nsigma     = 1\n1 4 4\n"
+    ends = "".join(f"{end} volume info\n{grid}" for end in ("src", "dst"))
+    (folder / "t.lta").write_text(head + rows + ends, newline="\n")
+    nodes = np.zeros((7, 6, 5), [("p", ">f4", 6), ("node", ">i4", 3)])
+    i, j, k = np.indices((7, 6, 5))
+    place = np.stack([i, j, k], axis=-1)
+    pulled = np.stack([(i * 3 + j) % 7, (j * 5 + k) % 7, (k * 3 + i) % 7], axis=-1) - 3
+    nodes["p"][..., :3] = place * 2
+    nodes["p"][..., 3:] = place * 2 + pulled / 8
+    nodes["node"] = place
+    geometry = struct.pack(">4i3f", 1, 14, 12, 10, 1, 1.5, 2)
+    geometry += struct.pack(">12f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 1, -2, 3)
+    tags = struct.pack(">i", 10) + 2 * (geometry + b"float.mgh".ljust(512, b"\0"))
+    morph = struct.pack(">f4if", 1, 7, 6, 5, 2, 0) + nodes.tobytes() + tags
+    (folder / "t.m3z").write_bytes(gzip.compress(morph, 6, mtime=0))
+
+
+@case("cli.freesurfer.mri_convert", covers=("cli:freesurfer mri_convert",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_convert``: the grids (recon-all's conform, another volume's, sizes and
+    orientations given), transforms of each kind and a morph by every interpolation, types with and without
+    scaling, frames chosen, averaged and split, the filters, what is written, the reports, the defects
+    FS-1743 to FS-1745, messages."""
+    _convert_inputs(ctx.dir)
+    return _fs_lines(ctx, "mri_convert", [
+        "float.mgh --conform_size 6 out.mgh", "frames.mgz -cm out.mgz", "float.mgh out.nii.gz", "frames.mgz out.img", "seg.mgh out.mgh -odt uchar", "float.mgh out.mgh -odt short --no_scale 1", "float.mgh out.mgh -odt uchar --out_data_type int",
+        "float.mgh out.mgh --like other.mgh -rt cubic", "frames.mgz out.mgh --like other.mgh", "!frames.mgz out.mgh --like other.mgh", "seg.mgh out.mgh --like other.mgh -rt nearest -odt int", "seg.mgh out.mgh -rl other.mgh -rt vote", "float.mgh out.mgh -rl other.mgh -rt weighted", "float.mgh out.mgh --like other.mgh -ic 4 0 0", "!float.mgh out.mgh --like other.mgh -ic 4 0 0",
+        "float.mgh out.mgh -at t.lta", "float.mgh out.mgh -ait t.lta -rt nearest", "float.mgh out.mgh -at t.xfm -rt cubic", "float.mgh out.mgh -at t.m3z", "seg.mgh out.mgh -at t.m3z -rt nearest", "float.mgh out.mgh -at t.lta --like other.mgh -odt float",
+        "float.mgh out.mgh --out_orientation RAS", "float.mgh out.mgh -oni 9 -onj 8 -onk 7 -oc 1 2 3 -vs 2 2 2", "float.mgh out.mgh -ds 2 2 2", "!float.mgh out.mgh -ds 3 5 3", "float.mgh out.mgh --upsample 2", "float.mgh out.mgh --crop 6 5 4 --cropsize 7 6 5", "float.mgh out.mgh --slice-crop 2 7", "float.mgh out.mgh --slice-reverse", "float.mgh out.mgh --left-right-mirror lh",
+        "frames.mgz out.mgh -f 1", "frames.mgz out.mgh --mid-frame", "frames.mgz out.mgh -zgez", "frames.mgz out.mgh --fsubsample 0 1 -1", "frames.mgz --split out.mgh", "float.mgh out.mgh --fwhm 3", "mask.mgz out.mgh --fwhm 2", "seg.mgh out.mgh --dil-seg 1", "seg.mgh out.mgh --erode-seg 1", "float.mgh out.mgh --reduce 1", "float.mgh out.mgh -sc 2 -osc 0.5", "float.mgh out.mgh -ut 40",
+        "float.mgh out.txt --ascii", "float.mgh out.txt --ascii+crsf", "frames.mgz out.txt --ascii-fcol", "float.mgh -ro", "float.mgh -oi", "float.mgh -it mgh -is -oi out.mgh", "float.mgh -it mgh -ot nii out.nii", "", "--foo", "float.mgh", "none.mgh out.mgh", "float.mgh out.mgh -rt foo", "float.mgh out.mgh --like none.mgh", "float.mgh no/out.mgh", "float.mgh out.mgh -odt",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.mri_convert", covers=("lx.freesurfer.mri_convert",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_convert`` of files (through a transform, on another volume's grid) and of an image in
+    memory (larger voxels, another type)."""
+    _fs_inputs(ctx.dir)
+    _convert_inputs(ctx.dir)
+    grid = np.arange(8 * 9 * 10, dtype=np.float32).reshape(8, 9, 10) % 89
+    affine = np.array([[-2.0, 0, 0, 9], [0, 0, 1.5, -8], [0, -1, 0, 7], [0, 0, 0, 1]])
+    moved = lx.freesurfer.mri_convert(ctx.dir / "float.mgh", apply_transform=ctx.dir / "t.lta", n_threads=2)  # fmt: skip
+    labels = lx.freesurfer.mri_convert(ctx.dir / "seg.mgh", reslice_like=ctx.dir / "other.mgh", resample_type="nearest")  # fmt: skip
+    memory = lx.freesurfer.mri_convert((grid, affine), voxsize=(3, 2, 2.5), out_data_type="short", no_scale=1)  # fmt: skip
+    images = {"moved": moved.output, "labels": labels.output, "memory": memory.output}
+    return {
+        f"{k} {what}": getattr(v, what) for k, v in images.items() for what in ("data", "affine")
+    }
+
+
 @case("cli.freesurfer.mri_fill", covers=("cli:freesurfer mri_fill",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_fill``: recon-all's call, one side alone, the edits made again; without a
@@ -12937,6 +13099,125 @@ def _(ctx: Context) -> dict[str, Any]:
     moved = lx.freesurfer.mri_binarize(ctx.dir / "seg.mgh", replace={2: 3, 3: 41})
     memory = lx.freesurfer.mri_binarize((grid, affine), minimum=40, erode=1, erode_neighbours="face", bounding_box=1, n_threads=2)  # fmt: skip
     return {"labels": labels.data, "moved": moved.data, "memory": memory.data, "affine": memory.affine}  # fmt: skip
+
+
+def _workbench_ball(n: int, rng: np.random.Generator, shaken: float = 0.0) -> lx.workbench.Surface:
+    """An octahedron whose triangles are divided ``n`` times, its vertices moved a little, on a sphere of
+    radius 100 (whole numbers and square roots alone)."""
+    seen: dict[tuple[int, int, int], int] = {}
+    triangles = []
+    for x, y, z in ((x, y, z) for x in (1, -1) for y in (1, -1) for z in (1, -1)):
+
+        def at(i: int, j: int, x: int = x, y: int = y, z: int = z) -> int:
+            return seen.setdefault((x * (n - i - j), y * i, z * j), len(seen))
+
+        for i in range(n):
+            for j in range(n - i):
+                some = [(at(i, j), at(i + 1, j), at(i, j + 1))]
+                if i + j < n - 1:
+                    some.append((at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)))
+                triangles += some if x * y * z > 0 else [(a, c, b) for a, b, c in some]
+    points = np.array(list(seen), float) + rng.integers(-64, 65, (len(seen), 3)) / 64 * shaken
+    points *= 100 / np.sqrt((points * points).sum(1, keepdims=True))
+    return lx.workbench.Surface(points.astype(np.float32), np.array(triangles), "CortexLeft")
+
+
+_WORKBENCH_CLEAN = {"implementation": "clean-room", "n_threads": 2, "provenance": False}
+
+
+@case("py.workbench.surfaces", covers=("lx.workbench.metric_mask", "lx.workbench.surface_affine_regression", "lx.workbench.surface_apply_affine", "lx.workbench.surface_modify_sphere"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """The clean room of Workbench's simple commands: a mask with NaN and -0 on both sides, an affine from
+    millimetres and one of FLIRT's between two volumes, the affine between two surfaces, a sphere moved to
+    the origin and given another radius."""
+    rng, wb = np.random.default_rng(31), lx.workbench
+    ball = _workbench_ball(6, rng, 0.25)
+    n = len(ball.coordinates)
+    values = rng.integers(-500, 500, (n, 3)).astype(np.float32) / 16
+    values[::7, 1], values[1::7, 2] = np.nan, -0.0
+    masked = wb.metric_mask(values, rng.integers(-1, 2, n) * 0.5, **_WORKBENCH_CLEAN)
+    affine = np.array([[0.9, 0.1, -0.02, 3], [-0.1, 1.05, 0.03, -7.5], [0.01, 0.02, 0.97, 10]])
+    moved = wb.surface_apply_affine(ball, affine, **_WORKBENCH_CLEAN)
+    volumes = (ctx.dir / "one.nii", ctx.dir / "two.nii.gz")
+    for name, shape, m in (
+        (volumes[0], (9, 11, 7), [[-2, 0, 0, 9], [0, 2, 0, -8], [0, 0, 3, 7], [0, 0, 0, 1]]),
+        (volumes[1], (8, 8, 8), [[1, 0.25, 0, -4], [-0.25, 1, 0, 5], [0, 0, 1, 6], [0, 0, 0, 1]]),
+    ):
+        lx.Image(np.zeros(shape, np.uint8), np.array(m, float)).save(name)
+    flirt = wb.surface_apply_affine(ball, affine, flirt=volumes, **_WORKBENCH_CLEAN)
+    found = wb.surface_affine_regression(ball, flirt, implementation="clean-room", n_threads=2)
+    sphere = wb.surface_modify_sphere(moved, 42.5, recenter=True, **_WORKBENCH_CLEAN)
+    return {
+        "masked": np.nan_to_num(masked.data, nan=1e9),
+        "moved": moved.coordinates,
+        "flirt": flirt.coordinates,
+        "affine": np.array(found.matrix),
+        "sphere": sphere.coordinates,
+    }
+
+
+def _workbench_meshes(mode: str) -> dict[str, Any]:
+    """Values, a surface and a sphere taken to another mesh; some triangles have two corners at one
+    place."""
+    rng, wb = np.random.default_rng(32), lx.workbench
+    fine, coarse = _workbench_ball(11, rng, 0.2), _workbench_ball(7, rng, 0.3)
+    joined = coarse.coordinates.copy()
+    for t in coarse.triangles[[3, 17, 44, 71, 88, 99]]:
+        joined[t[0]] = joined[t[1]]
+    coarse = wb.Surface(joined, coarse.triangles, "CortexLeft")
+    n = len(fine.coordinates)
+    shapes = [
+        wb.Surface(s.coordinates * np.float32([0.5, 0.75, 0.25]), s.triangles, "CortexLeft")
+        for s in (fine, coarse)
+    ]
+    how = {**_WORKBENCH_CLEAN, "upstream_defects": mode}
+    values = rng.integers(-4000, 4000, (n, 2)).astype(np.float32) / 32
+    region = rng.integers(0, 4, n) > 0
+    down = wb.metric_resample(values, fine, coarse, "ADAP_BARY_AREA", area_surfs=(shapes[0], shapes[1]), current_roi=region, valid_roi=True, **how)  # fmt: skip
+    up = wb.metric_resample(down.data, coarse, fine, "BARYCENTRIC", largest=True, **how)
+    surface = wb.surface_resample(shapes[1], coarse, fine, **how)
+    after = _workbench_ball(7, np.random.default_rng(33), 0.6)
+    after = wb.Surface(after.coordinates, coarse.triangles, "CortexRight")
+    moved = wb.surface_sphere_project_unproject(fine, coarse, after, **how)
+    assert down.valid is not None
+    return {"down": down.data, "valid": down.valid.data, "up": up.data, "surface": surface.coordinates, "moved": moved.coordinates}  # fmt: skip
+
+
+@case("py.workbench.meshes", covers=("lx.workbench.metric_resample", "lx.workbench.surface_resample", "lx.workbench.surface_sphere_project_unproject"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """The clean room of Workbench's commands from one mesh to another, triangles without an inside taken
+    for their edges (WB-11 corrected)."""
+    return _workbench_meshes("fix")
+
+
+@case("py.workbench.meshes.reproduce")
+def _(ctx: Context) -> dict[str, Any]:
+    """The same with Workbench's half-line in such a triangle's place (WB-11)."""
+    return _workbench_meshes(REPRODUCE)
+
+
+@case("cli.workbench.wb_command", covers=("cli:workbench wb_command",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx workbench wb_command``'s clean room: a file it writes, byte for byte (its own compressor), and
+    a line that is refused."""
+    rng = np.random.default_rng(34)
+    ball = _workbench_ball(5, rng, 0.25)
+    n = len(ball.coordinates)
+    ball.save(ctx.dir / "in.surf.gii")
+    values = rng.integers(-500, 500, (n, 2)).astype(np.float32) / 16
+    lx.workbench.Metric(values, ("one", "a <b>"), "CortexLeft").save(ctx.dir / "in.func.gii")
+    line = ("--n-threads", "2", "workbench", "wb_command")
+    files = [str(ctx.dir / f) for f in ("in.func.gii", "in.func.gii", "out.func.gii")]
+    cli(*line, "-metric-mask", *files, "-disable-provenance")
+    spheres = [str(ctx.dir / f) for f in ("in.surf.gii", "out.surf.gii")]
+    cli(*line, "-surface-modify-sphere", spheres[0], "50", spheres[1], "-disable-provenance")
+    refused, _ = cli_status(*line, "-metric-mask", *files, "-column", "3")
+    return {
+        "metric": (ctx.dir / "out.func.gii").read_bytes(),
+        "surface": (ctx.dir / "out.surf.gii").read_bytes(),
+        "hints": cli(*line, "-completion", "-metric-mask", "a").encode(),
+        "refused": str(refused).encode(),
+    }
 
 
 @case("py.workbench.files", covers=("lx.workbench.Metric.load", "lx.workbench.Metric.save", "lx.workbench.Surface.load", "lx.workbench.Surface.save"))  # fmt: skip

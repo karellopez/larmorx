@@ -25,7 +25,7 @@ use larmorx_freesurfer_volumes::csh;
 use larmorx_freesurfer_volumes::script::{Flow, Sh, canonical};
 use larmorx_freesurfer_volumes::seg2cc::main::{asks, debug_line};
 
-use super::{run as program, sources, value};
+use super::{run as program, value};
 
 /// The script's name.
 pub const NAME: &str = "vertexvol";
@@ -105,7 +105,7 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
         sh.say(VERSION);
         return Ok(());
     }
-    sources(sh)?;
+    sh.home(true)?;
     let o = parse_args(sh, args)?;
     let Some(subject) = o.subject else {
         sh.say("ERROR: must spec subject");

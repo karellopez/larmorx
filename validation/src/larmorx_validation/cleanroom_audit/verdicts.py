@@ -71,6 +71,7 @@ CLEANROOM_PATHS = (
     "crates/larmorx-fs-surfaces",
     "crates/larmorx-fs-volumes",
     "crates/larmorx-surface-registration",
+    "crates/larmorx-workbench",
     *CORE_FILES,
     *(d.rstrip("/") for d in CORE_DIRS),
 )
@@ -135,6 +136,7 @@ TOOL_NAMES = {
     ("FreeSurfer", "fs-volumes"): "FreeSurfer's volume programs (larmorx-fs-volumes)",
     ("FreeSurfer", "fs-surf"): "FreeSurfer's surfaces and their files (larmorx-fs-surf)",
     ("FreeSurfer", "fs-surfaces"): "FreeSurfer's surface programs (larmorx-fs-surfaces)",
+    ("Workbench", "commands"): "Connectome Workbench's wb_command (larmorx-workbench)",
     ("GNU", "cbrtf_glibc"): "cbrtf with glibc 2.35's bits (larmorx-core)",
     ("GNU", "sincos_glibc"): "sin, cos, sincos with glibc 2.35's bits (larmorx-core)",
     ("GNU", "tanh_glibc"): "tanh with glibc 2.35's bits (larmorx-core, from fdlibm)",
@@ -189,6 +191,8 @@ def tool_of(rel: str) -> tuple[str, str] | None:
     own = "crates/larmorx-surface-registration"
     if rel == own or rel.startswith(own + "/"):
         return ("MSM", "surface-registration")
+    if rel == "crates/larmorx-workbench" or rel.startswith("crates/larmorx-workbench/"):
+        return ("Workbench", "commands")
     m = re.match(r"^crates/larmorx-(afni|mri|fsl|tedana)(?:/(.*))?$", rel)
     if not m:
         return None
@@ -361,15 +365,27 @@ def merge_edits(repo: Path, paths=CLEANROOM_PATHS) -> list[dict]:
 GIT_MAKE = re.compile(r"\bgit\b[^|;&\n]*\b(commit|merge|cherry-pick|am|rebase)\b")
 #: A shell script called with a commit's title: it may make the commit (``wip.sh "mris_sphere: ..."``,
 #: batch 174), which its own output has to show.
-SCRIPT_CALL = re.compile(r"""[^\s"']+\.sh\s+(["'])(.{20,300}?)\1""")
+#: a script's call with its arguments: words and quoted texts, to the end of that command
+SCRIPT_CALL = re.compile(r"""[^\s"']+\.sh((?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|[^\s"';|&<>()]+))+)""")
+
+
+def script_titles(command: str) -> list[str]:
+    """What may be a commit's title in the calls of scripts: every quoted argument of 20 to 300 characters,
+    wherever it stands among the others."""
+    found = []
+    for call in SCRIPT_CALL.finditer(command):
+        found += [
+            a[1] or a[2] for a in re.finditer(r""""([^"\n]{20,300})"|'([^'\n]{20,300})'""", call[1])
+        ]
+    return found
 
 
 def script_commit(command: str, output: str) -> str | None:
     """The line ``<hash> <title>`` in the output of a script that was called with that whole title:
     the script made the commit and listed it. ``None``: no such call, or its output shows no commit
     of that title (a title alone proves nothing, nor does a hash alone)."""
-    for m in SCRIPT_CALL.finditer(command):
-        made = re.search(rf"(?m)^[0-9a-f]{{7,12}} {re.escape(m[2])}$", output)
+    for title in script_titles(command):
+        made = re.search(rf"(?m)^[0-9a-f]{{7,12}} {re.escape(title)}$", output)
         if made:
             return made[0]
     return None
@@ -425,7 +441,7 @@ def git_commands(manifest: list[dict]) -> list[dict]:
                         rec["result"] = ""
                         out.append(rec)
                         pending[b.get("id", "")] = rec
-                    elif SCRIPT_CALL.search(cmd) and r.get("timestamp"):
+                    elif script_titles(cmd) and r.get("timestamp"):
                         # counted only when its output shows the commit
                         pending[b.get("id", "")] = {
                             "key": key, "line": n, "ts": r["timestamp"], "command": cmd,

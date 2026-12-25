@@ -250,6 +250,7 @@ dependencies = [
  "larmorx-afni-replica",
  "larmorx-ants",
  "larmorx-core",
+ "larmorx-dcm2niix",
  "larmorx-fs-atlas",
  "larmorx-fs-classic",
  "larmorx-fs-core",
@@ -260,6 +261,7 @@ dependencies = [
  "larmorx-mri",
  "larmorx-surface-registration",
  "larmorx-tedana",
+ "larmorx-workbench",
  "sha2",
  "tempfile",
 ]
@@ -335,8 +337,10 @@ dependencies = [
 name = "larmorx-fs-surf"
 version = "0.1.0-rc.1"
 dependencies = [
+ "flate2",
  "larmorx-core",
  "larmorx-fs-core",
+ "larmorx-io",
  "rayon",
  "sha2",
  "tempfile",
@@ -484,6 +488,7 @@ dependencies = [
  "larmorx-surface-registration",
  "larmorx-tedana",
  "larmorx-transform",
+ "larmorx-workbench",
  "numpy",
  "pyo3",
 ]
@@ -517,8 +522,11 @@ name = "larmorx-surface-registration"
 version = "0.1.0-rc.1"
 dependencies = [
  "larmorx-core",
+ "larmorx-fs-core",
+ "larmorx-fs-surf",
  "larmorx-io",
  "rayon",
+ "sha2",
  "tempfile",
  "thiserror",
 ]
@@ -547,6 +555,17 @@ dependencies = [
  "libm",
  "rayon",
  "thiserror",
+]
+
+[[package]]
+name = "larmorx-workbench"
+version = "0.1.0-rc.1"
+dependencies = [
+ "bytemuck",
+ "flate2",
+ "larmorx-core",
+ "rayon",
+ "tempfile",
 ]
 
 [[package]]

@@ -50,6 +50,7 @@ WT = f"{WS}/larmorx/.claude/worktrees/agent-a1"
         ("crates/larmorx-fs-surf/src/mesh.rs", ("FreeSurfer", "fs-surf")),
         ("crates/larmorx-surface-registration/src/energy.rs", ("MSM", "surface-registration")),
         ("crates/larmorx-fs-surfaces/src/lib.rs", ("FreeSurfer", "fs-surfaces")),
+        ("crates/larmorx-workbench/src/gifti.rs", ("Workbench", "commands")),
         ("crates-gpl/larmorx-gpl-tedana/src/decay.rs", None),
         ("crates/larmorx-core/src/math/sincos_glibc_tables.rs", ("GNU", "sincos_glibc")),
         ("crates/larmorx-core/src/math/sincosf_glibc.rs", None),  # Arm's MIT code, a replica
@@ -127,6 +128,33 @@ def _commit(h, when, subject, files=()):
         "subject": subject,
         "files": [{"status": "M", "path": f, "from": f} for f in files],
     }
+
+
+TITLE = "Merge the surface placement's clean room, relay 1: recon-all's three placements"
+
+
+@pytest.mark.parametrize(
+    ("command", "output", "made"),
+    [
+        # the title is the script's first argument, its third (after an empty one), or its last of several
+        (f'bash commit.sh "{TITLE}"', f"0276c9223 {TITLE}\n", True),
+        (f'cd x; bash $M/res.sh ac9ef8f6d "" "{TITLE}" 2>&1 | tail -5', f"ok\n0276c9223 {TITLE}\nend", True),
+        (f"merge.sh --quiet abc notes/handoff.toml '{TITLE.replace(chr(39), '')}'", f"0276c9223 {TITLE.replace(chr(39), '')}", True),
+        # not made: no commit in the output; a commit of another title; the hash alone; only a part of the title
+        (f'bash $M/res.sh ac9ef8f6d "" "{TITLE}"', "CONFLICT\n", False),
+        (f'bash $M/res.sh ac9ef8f6d "" "{TITLE}"', "0276c9223 Something else that was committed\n", False),
+        (f'bash $M/res.sh ac9ef8f6d "" "{TITLE}"', "0276c9223\n", False),
+        (f'bash $M/res.sh ac9ef8f6d "" "{TITLE}"', f"0276c9223 {TITLE} and more\n", False),
+        # a list of commits printed beside a script, or by another command than the script's
+        ("bash look.sh; git log --oneline -3", f"0276c9223 {TITLE}\n", False),
+        (f'bash look.sh x; echo "{TITLE}"', f"0276c9223 {TITLE}\n", False),
+        (f'grep "{TITLE}" notes.txt', f"0276c9223 {TITLE}\n", False),
+    ],
+)  # fmt: skip
+def test_a_commit_made_by_a_script(command, output, made):
+    """A script's commit counts where the call holds its whole title, wherever among the arguments, and
+    the output holds the hash with that title."""
+    assert (vd.script_commit(command, output) is not None) is made
 
 
 def test_attribute_by_printed_hash_subject_and_time():

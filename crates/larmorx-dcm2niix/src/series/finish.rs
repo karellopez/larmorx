@@ -8,18 +8,24 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use larmorx_core::defects;
+use larmorx_core::defects::{self, Notices};
 use larmorx_core::math;
 
-use super::image::{DONE, FAILED, INCOMPLETE, Made, Part, Work, g, shown};
+use super::files;
+use super::image::{DONE, FAILED, INCOMPLETE, Made, Part, VolumeTimes, Work, g, shown};
 use super::name::file_name;
 use super::output::{Series, with};
-use super::times::Timing;
-use super::{Conflict, Gradients, Which, gradients, guess, ortho, protocol, reshape};
+use super::place::same_place;
+use super::sidecar::{Sidecar, dataset};
+use super::times::{Steps, Timing};
+use super::{
+    Conflict, Format, Gradients, Picture, Which, gradients, guess, ortho, protocol, reshape,
+};
 use crate::code::{
     GE_EPI_PEPOLAR_FWD_REV_FLIP, GE_EPI_PEPOLAR_REV, GE_EPI_PEPOLAR_REV_FWD_FLIP, Manufacturer,
+    Modality,
 };
-use crate::matrix::{Mat44, cross, dot, nearly, unit};
+use crate::matrix::{Mat44, cross, dot, nearly, same, unit};
 use crate::message::{Messages, text};
 use crate::orient::set_matrix;
 use crate::voxels::{flip_image_rows, flip_rows, flip_slices, to_triplets};
@@ -42,25 +48,31 @@ impl Work<'_> {
         let options = self.options;
         let freesurfer = options.prefs.freesurfer;
         let Made {
+            begins,
             order,
             image,
             varies,
             precise,
-            stack,
+            mut stack,
         } = made;
         let Image {
             header: mut h,
             mut voxels,
         } = image;
         let i = order[0];
-        let direction = match self.describe(&order, &mut h, stack.uneven.is_some()) {
+        let direction = match self.describe(&order, begins, &mut h, stack.uneven.is_some()) {
             Ok(direction) => direction,
             Err(status) => return status,
         };
+        self.step_of_3d(&order, &mut h, &mut stack.times);
         let (at, endings) = match self.name(i, part) {
             Ok(name) => name,
             Err(status) => return status,
         };
+        let beside = self.sidecar(i, &h, &stack.times, &at);
+        if !options.sidecar.images() {
+            return if beside.is_err() { FAILED } else { DONE };
+        }
         if let Some(part) = part.filter(|_| h.dim[4] > 1)
             && let Err(status) = self.only_part(part, &mut h, &mut voxels)
         {
@@ -81,20 +93,42 @@ impl Work<'_> {
             h,
             voxels,
             turned: Turned::default(),
-            failed: false,
+            failed: beside.is_err(),
         };
         let direction = self.turn_slices(&mut image, direction);
+        if options.text {
+            let sidecar = self.beside(i, &image.h, &stack.times);
+            let line = sidecar.line(&at, &self.files[order[order.len() - 1]]);
+            let done = self.output.text(&at, &line);
+            image.failed |= self.written(&at, done).is_err();
+        }
         let volumes = i32::from(image.h.dim[4]);
         let (headers, log) = (&mut self.headers, &mut self.log);
         let found = gradients::find(&order, headers, frames, volumes, direction, options, log);
-        if let Some(gradients) = &found.gradients {
-            let separator = if options.sidecar { ' ' } else { '\t' };
+        let mut tables = found.gradients.as_ref();
+        if let Some(gradients) = tables
+            && !self.beside_image(&image.h, gradients)
+        {
+            // (Beside NIfTI those found take the empty ones' place.)
+            tables = found.empty.as_ref().filter(|_| self.notices.reproduce());
+        }
+        if let Some(gradients) = tables {
+            let separator = if options.sidecar.written() { ' ' } else { '\t' };
             let done = self.output.gradients(&at, gradients, separator);
             image.failed |= self.written(&at, done).is_err();
+        }
+        let directions = self.directions(i, &image.h, &found.gradients, frames);
+        if options.format != Format::Nifti
+            && self.notices.reproduce()
+            && part.is_none()
+            && let Some(gradients) = found.gradients.as_ref().filter(|g| !g.assumed)
+        {
+            self.kept.clone_from(&gradients.volumes);
         }
         self.scale(i, &mut image, precise);
         self.tell(&order, &image.h, &at);
         self.turn(i, &mut image, stack.uneven.as_deref());
+        self.without_scale(&mut image);
         let Shaped { h, voxels, .. } = &mut image;
         to_triplets(h, voxels);
         if let Some(order) = &found.order {
@@ -108,7 +142,8 @@ impl Work<'_> {
                 ]);
             } else {
                 let voxels = Cow::Borrowed(voxels.as_slice());
-                image.failed |= self.save(&with(&at, "_ADC"), h, voxels).is_err();
+                let path = with(&at, "_ADC");
+                image.failed |= self.save(i, &path, h, voxels).is_err();
             }
         }
         let regions = self.overlays(&order, &as_read, &image.turned, &at);
@@ -125,7 +160,8 @@ impl Work<'_> {
             ]);
         }
         image.voxels.truncate(image.h.image_bytes());
-        let mut status = self.write(i, &mut image, &at, stack.uneven.as_deref());
+        let places = stack.uneven.as_deref();
+        let mut status = self.write(i, &mut image, &at, (places, &directions));
         let header = self.headers[i].clone();
         if header.xyz_dim[0] > 1 {
             status = INCOMPLETE;
@@ -154,15 +190,73 @@ impl Work<'_> {
         status
     }
 
+    fn beside<'b>(
+        &'b self,
+        i: usize,
+        image: &'b NiftiHeader,
+        times: &'b VolumeTimes,
+    ) -> Sidecar<'b> {
+        Sidecar {
+            header: &self.headers[i],
+            image,
+            times,
+            path: &self.files[i],
+            options: self.options,
+        }
+    }
+
+    /// The sidecar, where one is wanted. (A list of the series writes none.)
+    fn sidecar(
+        &mut self,
+        i: usize,
+        h: &NiftiHeader,
+        times: &VolumeTimes,
+        at: &Path,
+    ) -> Result<(), ()> {
+        let options = self.options;
+        if options.which == Which::List {
+            return Ok(());
+        }
+        if options.sidecar == super::Sidecar::Nothing {
+            self.log.out(text![
+                "Input-only mode: no BIDS/NIfTI output generated for '",
+                shown(at),
+                "'\n"
+            ]);
+        }
+        if !options.sidecar.written() {
+            return Ok(());
+        }
+        let mut log = Messages::default();
+        let mut notices = std::mem::replace(&mut self.notices, Notices::new(options.prefs.defects));
+        let text = self.beside(i, h, times).text(&mut log, &mut notices);
+        self.notices = notices;
+        self.log.extend(log);
+        let done = self.output.sidecar(at, &text);
+        self.written(at, done)
+    }
+
     /// What the image shows, its slices' direction and times, its protocol's name. `Err`: it is left
     /// out.
-    fn describe(&mut self, order: &[usize], h: &mut NiftiHeader, uneven: bool) -> Result<i32, i32> {
+    fn describe(
+        &mut self,
+        order: &[usize],
+        begins: usize,
+        h: &mut NiftiHeader,
+        uneven: bool,
+    ) -> Result<i32, i32> {
         let (i, last) = (order[0], order[order.len() - 1]);
         let options = self.options;
         let path = self.files[i].clone();
         let (d, log) = (&mut self.headers[i], &mut self.log);
         let wanted = guess::guess(d, &path, order.len(), options.prefs.verbose, log);
         if options.ignore_derived && !wanted {
+            // (The last file whose voxels were loaded.)
+            let last = if options.sidecar.images() {
+                last
+            } else {
+                begins
+            };
             let line = text![
                 "Ignoring derived image(s) of series ",
                 self.headers[last].series_num,
@@ -179,6 +273,7 @@ impl Work<'_> {
             path: &path,
             options,
             log: &mut self.log,
+            notices: &mut self.notices,
         }
         .find(h);
         if self.headers[i].gantry_tilt != 0.0 {
@@ -193,6 +288,36 @@ impl Work<'_> {
             d.protocol_name = name;
         }
         Ok(direction)
+    }
+
+    /// The time between the volumes of a 3D series, from their times of measurement: its files tell the
+    /// time between two excitations (0018,0080). The original measures it only where every file
+    /// is a slice.
+    fn step_of_3d(&mut self, order: &[usize], h: &mut NiftiHeader, times: &mut VolumeTimes) {
+        let i = order[0];
+        let d = &self.headers[i];
+        let own = d.is_3d_acq && d.xyz_dim[3] > 1 && d.modality == Modality::Mr && d.tr > 0.0;
+        // (The delays of a perfusion series differ by design.)
+        if !own || h.dim[4] < 2 || d.csa.bids_data_type.contains("perf") {
+            return;
+        }
+        let volumes = order.iter().map(|&k| &self.headers[k]);
+        let steps = Steps::of(volumes.filter(|v| same_place(d, v)));
+        let step = steps.whole / (steps.volumes as f32 - 1.0);
+        let told = d.tr / 1000.0;
+        let even = steps.most - steps.least <= (0.05 * step).max(0.05);
+        if steps.volumes < 2 || steps.whole <= 0.0 || !even || step - told <= 0.05 {
+            return;
+        }
+        self.notices.add(
+            &defects::DCM_75,
+            "the repetition time of a series of 3D volumes",
+        );
+        if self.notices.fix() {
+            times.excitation = told;
+            h.pixdim[4] = step;
+            self.headers[i].tr = (f64::from(step) * 1000.0) as f32;
+        }
     }
 
     /// The path of the image and its name's endings. `Err`: it is not to be converted, or its name is
@@ -210,13 +335,46 @@ impl Work<'_> {
                 conflict = Conflict::AddLetter;
             }
         }
-        let name = file_name(&self.headers[i], options, self.parent, &mut self.log);
-        let at = self.output.place(&name.name, conflict, &mut self.log);
-        let at = at.ok_or(FAILED)?;
+        let (log, notices) = (&mut self.log, &mut self.notices);
+        let d = &self.headers[i];
+        let name = file_name(d, options, self.parent, self.alone, log, notices);
+        if let Some((folder, functional)) = &name.dataset {
+            let files = dataset(*functional, notices.fix());
+            let done = self.output.dataset(Path::new(folder), &files);
+            let _ = self.written(Path::new(folder), done);
+        }
+        let (log, notices) = (&mut self.log, &mut self.notices);
+        let at = self
+            .output
+            .reserve(&name.name, conflict, options, log, notices);
+        let mut at = at.ok_or(FAILED)?;
+        if chosen && options.sidecar == super::Sidecar::Only {
+            at = self.own_place(at);
+        }
         if chosen {
             Ok((at, name.endings))
         } else {
             Err(DONE)
+        }
+    }
+
+    /// Without images beside them, sidecars of one name follow one another in one file: the original
+    /// looks for images only.
+    fn own_place(&mut self, at: PathBuf) -> PathBuf {
+        if self.placed.insert(at.clone()) {
+            return at;
+        }
+        self.notices.add(
+            &defects::DCM_79,
+            "-b o and a name that two images of the run have",
+        );
+        let mut letters = ('a'..='z').map(|letter| with(&at, &letter.to_string()));
+        match letters.find(|p| !self.placed.contains(p)) {
+            Some(free) if self.notices.fix() => {
+                self.placed.insert(free.clone());
+                free
+            }
+            _ => at,
         }
     }
 
@@ -296,8 +454,84 @@ impl Work<'_> {
         if d.bits_stored == 12 && d.bits_allocated == 16 {
             reshape::twelve_bits(h, voxels, d.is_signed);
         }
+        if options.format == Format::Mgh && h.datatype == nifti::UINT16 {
+            // FreeSurfer's older programs know no unsigned numbers of 16 bits.
+            reshape::to_floats(h, voxels);
+            if verbose {
+                log.out(text!["Converted uint16 to float32\n"]);
+            }
+        }
         let range = (options.range16, d.is_signed);
         reshape::range(h, voxels, range, verbose, log, &mut self.notices);
+    }
+
+    /// Slope and intercept go into the voxels where a format has no place for them: NRRD keeps
+    /// what is no whole number as the values' range, MGH cannot (the original leaves it out).
+    fn without_scale(&mut self, image: &mut Shaped) {
+        let format = self.options.format;
+        if format == Format::Nifti {
+            return;
+        }
+        let Shaped { h, voxels, .. } = image;
+        reshape::whole_scale(h, voxels);
+        let scaled = !same(h.scl_slope, 1.0) || !same(h.scl_inter, 0.0);
+        if format == Format::Mgh && scaled && format.refuses(h.datatype).is_none() {
+            self.notices
+                .add(&defects::DCM_83, "values with a scale in an MGH file");
+            if self.notices.fix() {
+                reshape::to_floats(h, voxels);
+            }
+        }
+    }
+
+    /// Whether an image's gradients go into files of their own.
+    fn beside_image(&mut self, h: &NiftiHeader, gradients: &Gradients) -> bool {
+        match self.options.format {
+            Format::Nifti => true,
+            // (The original writes the empty ones before it looks at the format.)
+            _ if gradients.assumed => true,
+            Format::Nrrd if h.dim[0] > 3 => false,
+            _ => {
+                self.notices.add(
+                    &defects::DCM_84,
+                    "a diffusion series whose image file holds no gradients",
+                );
+                self.notices.fix()
+            }
+        }
+    }
+
+    /// The gradients an NRRD file tells. Where an image has none, the original tells those of the file
+    /// read last.
+    fn directions(
+        &mut self,
+        i: usize,
+        h: &NiftiHeader,
+        gradients: &Option<Gradients>,
+        frames: &Volumes,
+    ) -> Vec<[f32; 4]> {
+        if self.options.format != Format::Nrrd || h.dim[0] < 4 {
+            return Vec::new();
+        }
+        if let Some(gradients) = gradients
+            && !gradients.assumed
+        {
+            return gradients.volumes.clone();
+        }
+        let n = usize::try_from(self.headers[i].csa.num_dti).unwrap_or(0);
+        if n == 0 {
+            return Vec::new();
+        }
+        self.notices.add(
+            &defects::DCM_88,
+            "an NRRD file of a series without gradients",
+        );
+        let of_frame = |v: usize| frames.directions.get(v).copied();
+        let of_frame = |v: usize| of_frame(v).unwrap_or([-1.0, 0.0, 0.0, 0.0]);
+        if self.notices.fix() {
+            return Vec::new();
+        }
+        (0..n).map(of_frame).collect()
     }
 
     fn tell(&mut self, order: &[usize], h: &NiftiHeader, at: &Path) {
@@ -362,7 +596,13 @@ impl Work<'_> {
 
     /// Writes the image and those made of it: set straight after a tilt, with even slices, without
     /// the neck. `image` is the last but one or two of them then.
-    fn write(&mut self, i: usize, image: &mut Shaped, at: &Path, places: Option<&[f32]>) -> i32 {
+    fn write(
+        &mut self,
+        i: usize,
+        image: &mut Shaped,
+        at: &Path,
+        (places, directions): (Option<&[f32]>, &[[f32; 4]]),
+    ) -> i32 {
         let options = self.options;
         let prefs = &options.prefs;
         let d = &self.headers[i];
@@ -375,7 +615,12 @@ impl Work<'_> {
         } else {
             Cow::Owned(std::mem::take(&mut image.voxels))
         };
-        let saved = self.save(at, &image.h, voxels);
+        // (Only a NIfTI image is written volume by volume here.)
+        let saved = if options.format == Format::Nifti {
+            self.save(i, at, &image.h, voxels)
+        } else {
+            self.save_whole(i, at, &image.h, voxels, directions)
+        };
         let mut status = if saved.is_err() { FAILED } else { DONE };
         let mut beside = at.to_path_buf();
         let Shaped {
@@ -383,6 +628,7 @@ impl Work<'_> {
         } = image;
         if tilt != 0.0 {
             let fix = self.notices.fix();
+            let places = if fix { uneven } else { places };
             if !fix {
                 set_matrix(h, &image.upright, true, prefs, &mut self.log);
             }
@@ -394,7 +640,7 @@ impl Work<'_> {
             if let Some(straight) = straight {
                 *voxels = straight;
                 if places.is_none() {
-                    *failed |= self.save_apart(&beside, h, voxels).is_err();
+                    *failed |= self.save_apart(i, &beside, h, voxels).is_err();
                 }
             }
         }
@@ -410,7 +656,7 @@ impl Work<'_> {
                 if let Some(even) = even {
                     let path = with(&beside, "_Eq");
                     status = DONE;
-                    let done = self.save_apart(&path, &even.header, &even.voxels);
+                    let done = self.save_apart(i, &path, &even.header, &even.voxels);
                     *failed |= done.is_err();
                 }
             }
@@ -419,7 +665,8 @@ impl Work<'_> {
             status = FAILED;
             if let Some(head) = reshape::crop(h, voxels, prefs, &mut self.log) {
                 let path = with(&beside, "_Crop");
-                if self.save_apart(&path, &head.header, &head.voxels).is_ok() {
+                let done = self.save_apart(i, &path, &head.header, &head.voxels);
+                if done.is_ok() {
                     status = DONE;
                 }
             }
@@ -540,52 +787,153 @@ impl Work<'_> {
         })
     }
 
-    fn save(&mut self, path: &Path, h: &NiftiHeader, voxels: Cow<'_, [u8]>) -> Result<(), ()> {
-        if self.options.volumes_apart {
-            return self.save_apart(path, h, &voxels);
-        }
-        self.save_whole(path, h, voxels)
-    }
-
-    fn save_whole(
+    fn save(
         &mut self,
+        i: usize,
         path: &Path,
         h: &NiftiHeader,
         voxels: Cow<'_, [u8]>,
     ) -> Result<(), ()> {
+        if self.options.volumes_apart {
+            return self.save_apart(i, path, h, &voxels);
+        }
+        self.save_whole(i, path, h, voxels, &[])
+    }
+
+    /// Hands an image to the output. `i`: the file its header is of.
+    fn save_whole(
+        &mut self,
+        i: usize,
+        path: &Path,
+        h: &NiftiHeader,
+        voxels: Cow<'_, [u8]>,
+        directions: &[[f32; 4]],
+    ) -> Result<(), ()> {
+        let options = self.options;
         let mut h = h.clone();
-        h.vox_offset = 352.0;
-        if h.image_bytes() < 1 {
-            self.log
-                .out(text!["Error: Image size is zero bytes ", shown(path), "\n"]);
+        if options.format == Format::Nifti {
+            h.vox_offset = 352.0;
+            if h.image_bytes() < 1 {
+                self.log
+                    .out(text!["Error: Image size is zero bytes ", shown(path), "\n"]);
+                return Err(());
+            }
+        } else if let Some(refused) = options.format.refuses(h.datatype) {
+            self.log.error(refused.into());
             return Err(());
         }
-        let done = self.output.image(path, &h, voxels);
+        self.note_format(i, &h, directions);
+        let as_is = self.too_large(&h).then(|| {
+            let mut options = options.clone();
+            options.gzip = None;
+            options
+        });
+        let picture = Picture {
+            header: &h,
+            voxels,
+            dicom: &self.headers[i],
+            directions,
+            options: as_is.as_ref().unwrap_or(options),
+        };
+        let done = self.output.picture(path, picture);
         self.written(path, done)
     }
 
+    /// The defects of the original's other formats that this image meets.
+    fn note_format(&mut self, i: usize, h: &NiftiHeader, directions: &[[f32; 4]]) {
+        let d = &self.headers[i];
+        let colour = h.datatype == nifti::RGB24;
+        let meets = match self.options.format {
+            Format::Nifti => return,
+            Format::Mgh => vec![
+                (true, &defects::DCM_99, "an MGH file"),
+                (
+                    self.options.gzip.is_some(),
+                    &defects::DCM_81,
+                    "an .mgz file",
+                ),
+                (d.flip_angle != 0.0, &defects::DCM_82, "an MGH file"),
+            ],
+            Format::Nrrd => vec![
+                (
+                    colour && d.z_thick > 0.0,
+                    &defects::DCM_86,
+                    "an NRRD file in colour",
+                ),
+                (
+                    !directions.is_empty() && !files::frame_holds(h),
+                    &defects::DCM_87,
+                    "an NRRD file of a diffusion series",
+                ),
+            ],
+            Format::Jnifti | Format::Bjnifti => vec![
+                (colour, &defects::DCM_89, "a JNIfTI file in colour"),
+                (
+                    self.options.format == Format::Bjnifti && self.options.gzip.is_none(),
+                    &defects::DCM_95,
+                    "a .bnii file that is not compressed",
+                ),
+                (true, &defects::DCM_90, "a JNIfTI file"),
+            ],
+        };
+        for (_, defect, what) in meets.into_iter().filter(|m| m.0) {
+            self.notices.add(defect, what);
+        }
+    }
+
+    /// Whether an image is too large to be compressed, which is said then.
+    fn too_large(&mut self, h: &NiftiHeader) -> bool {
+        let bytes = h.image_bytes() as u64;
+        if self.options.gzip.is_none() {
+            return false;
+        }
+        match self.options.format {
+            Format::Nrrd | Format::Mgh => {
+                let large = bytes >= 2_147_483_647;
+                if large {
+                    self.log.warning(text![
+                        "Saving huge image uncompressed (many GZip tools have 2 Gb limit).\n"
+                    ]);
+                }
+                large
+            }
+            Format::Nifti if bytes + 352 >= 4_294_967_264 => {
+                self.notices
+                    .add(&defects::DCM_91, "an image of 4 GB and more");
+                if self.notices.reproduce() {
+                    self.log.warning(text![
+                        "Saving uncompressed data: internal compressor unable to process such large files.\n"
+                    ]);
+                }
+                self.notices.reproduce()
+            }
+            Format::Jnifti | Format::Bjnifti if bytes >= 1 << 32 => {
+                self.notices
+                    .add(&defects::DCM_91, "an image of 4 GB and more");
+                false
+            }
+            _ => false,
+        }
+    }
+
     /// A file for each volume, numbered from 1 on (`nii_saveNII3D`).
-    fn save_apart(&mut self, path: &Path, h: &NiftiHeader, voxels: &[u8]) -> Result<(), ()> {
+    fn save_apart(
+        &mut self,
+        i: usize,
+        path: &Path,
+        h: &NiftiHeader,
+        voxels: &[u8],
+    ) -> Result<(), ()> {
         let volumes = h.volumes().max(1);
         let mut one = h.clone();
         one.dim[0] = 3;
         one.dim[4..].fill(0);
-        one.vox_offset = 352.0;
         let bytes = one.image_bytes();
         let width = volumes.to_string().len();
         for v in 0..volumes {
             let path = with(path, &format!("_{:0width$}", v + 1));
-            let volume = &voxels[v * bytes..(v + 1) * bytes];
-            if bytes < 1 {
-                self.log.out(text![
-                    "Error: Image size is zero bytes ",
-                    shown(&path),
-                    "\n"
-                ]);
-                return Err(());
-            }
-            let done = self.output.image(&path, &one, Cow::Borrowed(volume));
-            self.written(&path, done)?;
+            let volume = Cow::Borrowed(&voxels[v * bytes..(v + 1) * bytes]);
+            self.save_whole(i, &path, &one, volume, &[])?;
         }
         Ok(())
     }
@@ -647,7 +995,8 @@ impl Work<'_> {
                 flip_rows(&mut h, &mut voxels, prefs, &mut self.log);
             }
             let path = with(at, &format!("_ROI{}", plane + 1));
-            if self.save_whole(&path, &h, Cow::Owned(voxels)).is_err() {
+            let voxels = Cow::Owned(voxels);
+            if self.save_whole(order[0], &path, &h, voxels, &[]).is_err() {
                 done = Err(());
             }
         }

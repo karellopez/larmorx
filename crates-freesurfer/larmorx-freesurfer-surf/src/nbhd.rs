@@ -29,6 +29,7 @@ use crate::coords::{Io, metric_properties_cpp};
 use crate::dist;
 use crate::metric;
 use crate::mris::Mris;
+use crate::rings;
 use crate::surfread::verbose_show;
 use crate::topology::{
     clear_vnum, mod_vnum, vertex_vnum, vertex_vsize, vertices_are_neighbors, vnum_add,
@@ -575,6 +576,16 @@ pub fn find_neighbors_at_vertex(
     Ok(if use_old { result_old } else { result_new })
 }
 
+/// Whether the searches of [`find_neighbors_at_vertex`] are not the one FreeSurfer takes by itself:
+/// its choice at the first call was another, or a variable names one.
+fn searches_named(sg: &SurfGlobals, io: &Io) -> bool {
+    if sg.find_nbrs_calls != 0 {
+        return sg.find_nbrs_use != (true, false);
+    }
+    io.env.get("MRISfindNeighborsAtVertex_new").is_some()
+        || io.env.get("MRISfindNeighborsAtVertex_old").is_some()
+}
+
 /// A vertex's rip flag: from the caller's column ([`NbrLists::rip`], one entry per vertex record)
 /// where it holds the vertex, else from the vertex's record.
 #[inline(always)]
@@ -1059,6 +1070,8 @@ fn set_wkr(
         reset_neighborhood_size(g, io, mris, nsize)?;
     } else {
         always_do_dist |= mris.dist_alloced_flags & 1 != 0;
+        let all_at_once =
+            !searches_named(sg, io) && rings::find_all(g.threads, mris, nsize as usize);
         let mut lists = NbrLists {
             rip: mris
                 .vertices
@@ -1069,7 +1082,12 @@ fn set_wkr(
                 .collect(),
             ..NbrLists::default()
         };
-        for vno in 0..nverts(mris) {
+        let n = nverts(mris);
+        if all_at_once {
+            sg.find_nbrs_use = (true, false);
+            sg.find_nbrs_calls = sg.find_nbrs_calls.wrapping_add(n as i32);
+        }
+        for vno in 0..if all_at_once { 0 } else { n } {
             find_neighbors_at_vertex(g, sg, io, mris, vno, nsize, MAX_NEIGHBORS, &mut lists)?;
         }
         reset_neighborhood_size(g, io, mris, nsize)?;

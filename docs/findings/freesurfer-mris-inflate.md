@@ -155,6 +155,10 @@ stay ahead at one thread are the metric properties (3.3 against 3.7-3.9 s), the 
 the normalized spring term (0.9 against 1.2-1.3 s) and the RMS height (1.3 against 1.4 s); the port's tear (0.3
 against 1.1 s) and distance term (1.8-2.2 against 2.5-2.9 s) make up for them.
 
+Relay 82 of track D (2026-12-24): the metric properties without the copy and the distance term 8 neighbours at a time
+(`freesurfer-surfio.md` §46, `far.rs`): ds000005's first call 19.9 s before and 13.2 after at one thread, 12.5 and 10.6 at four (two rounds
+in turns, load about 50).
+
 ## 9. Not ported
 
 Nothing an option reaches. The integration types `INTEGRATE_LM_SEARCH` (`mrisLineMinimizeSearch`) and

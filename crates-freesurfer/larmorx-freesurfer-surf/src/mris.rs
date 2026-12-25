@@ -79,6 +79,18 @@ pub struct VertexTopology {
     pub num: u8,
 }
 
+impl VertexTopology {
+    /// The neighbours within `hops` hops (`vnum`, `v2num`, `v3num` for 1, 2, 3; else none).
+    pub(crate) fn vtotal_at(&self, hops: u8) -> i16 {
+        match hops {
+            1 => self.vnum,
+            2 => self.v2num,
+            3 => self.v3num,
+            _ => 0,
+        }
+    }
+}
+
 /// `VERTEX` (`vertex_type_`).
 #[allow(non_snake_case)]
 #[derive(Clone, Debug, Default, PartialEq)]

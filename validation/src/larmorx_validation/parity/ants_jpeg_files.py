@@ -441,6 +441,21 @@ def files() -> dict[str, bytes]:
     out["ycck"] = encode(p, [(2, 2), (1, 1), (1, 1), (2, 2)], [1, 2, 3, 4])
     out["inks"] = encode(p, [(1, 1)] * 4, [0x43, 0x4D, 0x59, 0x4B])
     out["two"] = encode(p[:2], [(1, 1)] * 2, [1, 2])
+    from larmorx_validation.parity.ants_jpeg_arithmetic import encode as arithmetic
+
+    ones, halves = [(1, 1)] * 3, [(2, 2), (1, 1), (1, 1)]
+    out["arithmetic-gray"] = arithmetic(p[:1], [(1, 1)])
+    out["arithmetic-colours"] = arithmetic(p[:3], ones, markers=JFIF)
+    out["arithmetic-420"] = arithmetic(p[:3], halves, markers=JFIF, step=2)
+    out["arithmetic-restarts"] = arithmetic(p[:3], halves, markers=JFIF, restart=3)
+    out["arithmetic-tables"] = arithmetic(p[:3], ones, limits=(2, 5), ac_limit=11, step=1)
+    out["arithmetic-inks"] = arithmetic(p, [(1, 1)] * 4)
+    out["arithmetic-progressive"] = arithmetic(
+        p[:3], halves, markers=JFIF, progressive=True, step=3
+    )
+    out["arithmetic-progressive-gray"] = arithmetic(p[:1], [(1, 1)], progressive=True, restart=5)
+    out["arithmetic-cut"] = out["arithmetic-420"][: len(out["arithmetic-420"]) // 2]
+    out["arithmetic-cut-progressive"] = out["arithmetic-progressive"][: len(out["arithmetic-progressive"]) // 2]  # fmt: skip
     out["cut"] = out["rgb420"][: len(out["rgb420"]) * 2 // 3]
     out["cut-progressive"] = out["rgb-progressive"][: len(out["rgb-progressive"]) // 2]
     return {f"{k}.jpg": v for k, v in out.items()}

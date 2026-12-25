@@ -82,7 +82,8 @@ pub(super) fn read(path: &Path, notices: &mut Notices) -> Result<(Header, Sample
     let b = file_bytes(path, Format::Jpeg)?;
     let mut out = Vec::with_capacity(h.values());
     let width = h.size[0];
-    let decoded = ijg::decode_own(
+    // What is wrong after the last row is no matter, as in ITK; rows that are missing are.
+    let _ = ijg::decode_own(
         &b,
         &mut larmorx_core::cfmt::Silent,
         options(),
@@ -102,7 +103,7 @@ pub(super) fn read(path: &Path, notices: &mut Notices) -> Result<(Header, Sample
             }
         },
     );
-    if decoded.is_err() || out.len() != h.values() {
+    if out.len() != h.values() {
         return fatal(path);
     }
     Ok((h, Samples::U8(out)))

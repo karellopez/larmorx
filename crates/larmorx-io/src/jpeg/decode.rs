@@ -18,6 +18,10 @@ use larmorx_core::defects::{FS_813, Notices, UpstreamDefects};
 use super::msg::*;
 use super::scaled;
 
+#[path = "arithmetic.rs"]
+mod arithmetic;
+use arithmetic::Arithmetic;
+
 const DCTSIZE: usize = 8;
 const DCTSIZE2: usize = 64;
 const NUM_QUANT_TBLS: usize = 4;
@@ -254,6 +258,7 @@ struct D<'a, 's> {
     comps: Vec<Comp>,
     progressive: bool,
     arith: bool,
+    baseline: bool,
     restart_interval: u32,
     jpeg_color_space: ColorSpace,
     saw_jfif: bool,
@@ -300,6 +305,7 @@ struct D<'a, 's> {
     cur_dc: [usize; D_MAX_BLOCKS_IN_MCU],
     cur_ac: [usize; D_MAX_BLOCKS_IN_MCU],
     phuff_ac: usize,
+    arithmetic: Box<Arithmetic>,
     // coefficient controller
     input_imcu_row: u32,
     mcu_rows_per_imcu_row: i32,
@@ -339,6 +345,7 @@ impl<'a, 's> D<'a, 's> {
             comps: Vec::new(),
             progressive: false,
             arith: false,
+            baseline: false,
             restart_interval: 0,
             jpeg_color_space: ColorSpace::Unknown,
             saw_jfif: false,
@@ -382,6 +389,7 @@ impl<'a, 's> D<'a, 's> {
             cur_dc: [0; D_MAX_BLOCKS_IN_MCU],
             cur_ac: [0; D_MAX_BLOCKS_IN_MCU],
             phuff_ac: 0,
+            arithmetic: Box::default(),
             input_imcu_row: 0,
             mcu_rows_per_imcu_row: 0,
             coefs: Vec::new(),
@@ -466,6 +474,7 @@ impl<'a, 's> D<'a, 's> {
         self.saw_adobe = false;
         self.adobe_transform = 0;
         self.saw_soi = true;
+        self.arithmetic = Box::default();
         Ok(())
     }
 
@@ -736,7 +745,10 @@ impl<'a, 's> D<'a, 's> {
             }
             match self.unread_marker {
                 0xD8 => self.get_soi()?,
-                0xC0 | 0xC1 => self.get_sof(false, false)?,
+                m @ (0xC0 | 0xC1) => {
+                    self.baseline = m == 0xC0;
+                    self.get_sof(false, false)?;
+                }
                 0xC2 => self.get_sof(true, false)?,
                 0xC9 => self.get_sof(false, true)?,
                 0xCA => self.get_sof(true, true)?,
@@ -753,6 +765,7 @@ impl<'a, 's> D<'a, 's> {
                     self.unread_marker = 0;
                     return Ok(Ret::ReachedEoi);
                 }
+                0xCC if self.opts.release == Release::R9f => self.get_dac()?,
                 // DAC: arithmetic coding is not compiled (get_dac is skip_variable)
                 0xCC => self.skip_variable()?,
                 0xC4 => self.get_dht()?,
@@ -933,7 +946,9 @@ impl<'a, 's> D<'a, 's> {
     fn start_input_pass(&mut self) -> Result<(), Fatal> {
         self.per_scan_setup()?;
         self.latch_quant_tables()?;
-        if self.progressive {
+        if self.arith {
+            self.start_pass_arithmetic()?;
+        } else if self.progressive {
             self.start_pass_phuff()?;
         } else {
             self.start_pass_huff()?;
@@ -1295,6 +1310,9 @@ impl<'a, 's> D<'a, 's> {
 
     /// `decode_mcu` (sequential): `idx[blkn]` is the slot of each block of the MCU in `blocks`.
     fn decode_mcu(&mut self, blocks: &mut Blocks, idx: &[usize]) -> Result<(), Fatal> {
+        if self.arith {
+            return self.decode_mcu_arithmetic(blocks, idx);
+        }
         if self.restart_interval != 0 && self.restarts_to_go == 0 {
             self.process_restart()?;
         }
@@ -1354,8 +1372,8 @@ impl<'a, 's> D<'a, 's> {
 
     // ---- jdphuff.c ----
 
-    /// `start_pass_phuff_decoder`.
-    fn start_pass_phuff(&mut self) -> Result<(), Fatal> {
+    /// The checks of a progressive scan's parameters, and what the scans have given so far.
+    fn check_progression(&mut self) -> Result<(), Fatal> {
         let is_dc_band = self.ss == 0;
         let mut bad = false;
         if is_dc_band {
@@ -1400,6 +1418,13 @@ impl<'a, 's> D<'a, 's> {
                 self.warn(JWRN_BOGUS_PROGRESSION, &[a, b]);
             }
         }
+        Ok(())
+    }
+
+    /// `start_pass_phuff_decoder`.
+    fn start_pass_phuff(&mut self) -> Result<(), Fatal> {
+        self.check_progression()?;
+        let is_dc_band = self.ss == 0;
         for ci in 0..self.comps_in_scan {
             let k = self.cur_comp[ci];
             if is_dc_band {
@@ -1426,6 +1451,9 @@ impl<'a, 's> D<'a, 's> {
 
     /// The progressive decoders' `decode_mcu` (the one `start_pass_phuff` chose).
     fn decode_mcu_prog(&mut self, blocks: &mut Blocks, idx: &[usize]) -> Result<(), Fatal> {
+        if self.arith {
+            return self.decode_mcu_arithmetic(blocks, idx);
+        }
         if self.restart_interval != 0 && self.restarts_to_go == 0 {
             self.process_restart()?;
         }
@@ -2167,7 +2195,11 @@ fn decompress(d: &mut D, rgb: bool, row: &mut dyn FnMut(&[u8])) -> Result<(), Fa
         };
         ups.push(u);
     }
-    if d.arith {
+    if release == Release::R9f && !d.baseline && !d.progressive && d.se != 63 {
+        // Release 8 and later take the last coefficient's number for the blocks' size.
+        return Err(d.fatal(JERR_NOT_COMPILED, &[]));
+    }
+    if d.arith && release == Release::R6b {
         return Err(d.fatal(JERR_ARITH_NOTIMPL, &[]));
     }
     if d.progressive {

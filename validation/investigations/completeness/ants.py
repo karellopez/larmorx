@@ -802,17 +802,6 @@ DEAD: list[tuple[str, str, str, str, str, str]] = [
 ]
 
 
-#: What larmorx refuses by name and no file is at hand for: the source line of its refusal, and what ITK does.
-NO_FILE = (
-    (
-        "GDCM, 12-bit progressive JPEG",
-        "crates/larmorx-io/src/itk_image/gdcm/jpeg.rs",
-        "progressive",
-        "ITK reads it (gdcmjpeg's 12-bit library)",
-    ),
-)
-
-
 def rarer_rows(r: Runner, folder: Path, pool: ThreadPoolExecutor) -> list[Row]:
     """Files in forms the formats' own writers here never use (``rarer_forms.py``), read by both programs."""
     import rarer_forms
@@ -825,10 +814,6 @@ def rarer_rows(r: Runner, folder: Path, pool: ThreadPoolExecutor) -> list[Row]:
         Row("ImageMath", section, f"{fmt}: {what}", _did(a), s, detail)
         for (fmt, what, _), (a, s, detail) in zip(files, results, strict=True)
     ]
-    for item, file, word, does in NO_FILE:
-        if word not in (Path(__file__).parents[3] / file).read_text(encoding="utf-8").lower():
-            raise ValueError(f"{file}: no {word!r}")
-        rows.append(Row("ImageMath", section, item, does, "refused", "by name; no file of it is at hand"))  # fmt: skip
     return rows
 
 

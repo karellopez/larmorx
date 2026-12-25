@@ -151,7 +151,7 @@ the run itself said them: of 630 defects in 21 runs 582 in all five terms to the
 **The making of a patch** (relay 48): the same writer's program, from the options spec's §4.7, §4b.9, §4b.10 and §4c.2 to §4c.7, makes the first patch of each defect from the edges in the table's own order: on eleven hemispheres **301 patches, all with FreeSurfer's vertices, edges and faces, 289 with its five terms to the fourth decimal**, the others within 0.001 **(observed)**. Beside a copy of the program that prints them, every edge, its order,
 every face and every coordinate after smoothing and matching are bit for bit the same. Six more places of the options spec are corrected.
 
-## 6. The judging rule: FINAL (2026-12-23, before any candidate existed)
+## 6. The judging rule: FINAL (2026-12-23; one measure of (d) put right on 2026-12-25; both before any candidate existed)
 
 By the orchestrator's decision (§3.3): FreeSurfer's file is one draw among many, so a candidate is judged by a yardstick that knows it, and **better passes only while the surface is one sphere without a crossing, its patches are not coarser, and what grows from it suffers nothing**. The numbers are FreeSurfer's own runs' alone. **No part of it changes after a candidate's result.**
 
@@ -166,7 +166,7 @@ no more than FreeSurfer's own share plus its margin. The last sees what a mean h
 **(c) Not coarser.** The vertices kept of each defect, and the area of the patch's largest face, each over FreeSurfer's (geometric means over runs and defects): at least 0.90 and at most 1.10. These two bounds are chosen (and confirmed by the orchestrator, 2026-12-24, before any candidate existed): FreeSurfer's own method given three times the patches climbs higher, keeps 5 % fewer vertices, and its white surfaces lie as near as before (below); `mris_remesh` makes the mesh even right afterwards, and (d) sees what is left.
 
 **(d) What grows from it.** The white surface near each defect (the vertices that start within 2 mm of the patch), as far from FreeSurfer's as FreeSurfer's runs are from each other and no farther than the margin: its mean distance and the distance 95 % of it stay within, pooled over defects and pairs of runs; and the share of defects where 95 % of it lies **more than 1 mm from every one of
-FreeSurfer's seven**, no more than FreeSurfer's own share (each run against the six others) plus its margin: another anatomy, a gyrus cut off or a hole filled where no run of FreeSurfer does it.
+six of FreeSurfer's runs** (each choice of six of the seven in turn, averaged), no more than FreeSurfer's own share (each run against the six others) plus its margin: another anatomy, a gyrus cut off or a hole filled where no run of FreeSurfer does it.
 
 **(e) A guard**: the patches themselves lie no farther from FreeSurfer's than 1.25 times its own patches from each other, in the mean and at 95 %.
 
@@ -181,11 +181,21 @@ FreeSurfer's seven**, no more than FreeSurfer's own share (each run against the 
 | 95 % of a patch within (mm) | 0.4161 | <= 0.5201 |
 | the white surfaces' distance near the defects (mm) | 0.1145 | <= 0.1169 |
 | 95 % of it within (mm) | 0.4931 | <= 0.5094 |
-| share of defects where the white surface lies away from all of FreeSurfer's | 0.02154 | <= 0.03186 |
+| share of defects where the white surface lies away from every six of FreeSurfer's seven | 0.01812 | <= 0.02802 |
 
 **The margins**: FreeSurfer's seven runs of each defect are dealt at random, three in the candidate's place and four as FreeSurfer's; the scatter of a defect's figure over 200 deals, brought to five runs against seven, gives the pooled figure's standard error (the defects are independent draws); 2.3263 of them.
 
-**The rule's chances** (`rule.py chance`: three of FreeSurfer's own runs in the candidate's place against the other four, 2,000 deals, the margins made for that): a program exactly as good passes everything at once in **95.5 %** of trials; each measure alone in 98.3 % or more.
+**The rule's chances** (`rule.py chance`: three of FreeSurfer's own runs in the candidate's place against the other four, 2,000 deals, the margins made for that): a program exactly as good passes everything at once in **94.5 %** of trials; each measure alone in 98.3 % or more.
+
+**Two measures hold one run against the extreme of several others** (looked at on 2026-12-25, after the same form had made a condition of `specs/freesurfer-mris-register.md` §6.3 fail FreeSurfer itself in a third of the trials). The share so far off falls with the number of the others, so both sides must have the same number:
+
+| each of FreeSurfer's runs against `n` of its others (410 defects) | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| less fit than all `n` (by counting alone `1 / (n + 1)`, less the ties) | 0.478 | 0.317 | 0.237 | 0.189 | 0.157 | 0.134 |
+| its white surface more than 1 mm from all `n` | 0.100 | 0.051 | 0.034 | 0.026 | 0.021 | 0.018 |
+
+- *Less fit than every one of FreeSurfer's seven*: right as it was: FreeSurfer's own share is the 0.134 above, brought from six others to seven (times 7/8: 0.117).
+- *Away from all of FreeSurfer's*: **was wrong until 2026-12-25**: the candidate was held against seven runs, FreeSurfer's figure (0.0215) came from five others: the limit, 0.0319, let a program lose nearly twice as many patches as FreeSurfer does. Now six on both sides: 0.0181, limit 0.0280.
 
 **What it catches** (`rule.py trial`, FreeSurfer's own method made worse or given more, by the program's options, the crossings of (a) left aside): 
 
@@ -199,7 +209,7 @@ FreeSurfer's seven**, no more than FreeSurfer's own share (each run against the 
 | the patches' distance, mm | 0.133, <= 0.166 | 0.152 | 0.115 (own 0.119) |
 | **the white surfaces' distance, mm** | 0.1145, <= 0.1171 | **0.1227: fails** | 0.1043 (own 0.1033, <= 0.1083) |
 | 95 % of it within, mm | 0.493, <= 0.511 | **0.550: fails** | 0.461 (own 0.450, <= 0.480) |
-| away from all of FreeSurfer's | 0.022, <= 0.031 | **0.036: fails** | 0.013 (own 0.013) |
+| away from every six of FreeSurfer's seven | 0.018, <= 0.028 | **0.039: fails** | 0.014 (own 0.010, <= 0.029) |
 
 A tenth of the search is caught by the fitness at once, and by the white surfaces too, though these are only 7 % farther: **a tight limit is needed there, and these data give one.** More search passes: fitter, and no farther from FreeSurfer's. (On two heads alone, 85 defects, the poorer search's white surfaces had passed: the twelve hemispheres are needed.)
 

@@ -1025,7 +1025,7 @@ fn a_mask_whose_surface_is_one_sphere() {
             let four = b.as_chunks::<4>().0.iter();
             four.map(|v| f64::from(f32::from_le_bytes(*v))).collect()
         };
-        let faces = stl[84..].chunks_exact(50).map(|face| {
+        let faces = stl[84..].as_chunks::<50>().0.iter().map(|face| {
             let v = numbers(&face[..48]);
             let side = |to: usize| [0, 1, 2].map(|k| v[to + k] - v[3 + k]);
             let (a, b) = (side(6), side(9));

@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Refuses a commit that adds this computer's name or its account's name to a file, a binary one included:
+# FreeSurfer writes both into the tags of its volumes and surfaces, and a test's output committed by
+# mistake would publish them (2026-12-25). The names are asked for when it runs, never written here.
+# Installed into each repository's .git/hooks by install.sh; it covers the worktrees too. A merge
+# is not looked at (its commits were, one by one). Never bypass it with --no-verify.
+machine=$(uname -n)
+account=$(id -un)
+[ -f "$(git rev-parse --git-path MERGE_HEAD)" ] && exit 0
+found=$(git diff --cached --no-renames --text --unified=0 --diff-filter=ACMT 2>/dev/null | LC_ALL=C awk \
+  -v machine="$machine" -v account="$account" '
+  function letter(c) { return c ~ /[A-Za-z0-9_-]/ }
+  /^\+\+\+ / { file = substr($0, 7); next }
+  /^\+/ {
+    bad = length(machine) > 4 && index($0, machine) > 0
+    if (!bad && length(account) > 3) {
+      n = split("/home/" account "|/Users/" account "|User: " account "|user " account, way, "|")
+      for (i = 1; i <= n && !bad; i++) {
+        at = index($0, way[i])
+        if (at > 0 && !letter(substr($0, at + length(way[i]), 1))) bad = 1
+      }
+    }
+    if (bad && !(file in told)) { told[file] = 1; print "  " file }
+  }')
+if [ -n "$found" ]; then
+  echo "commit refused: these files would publish the name of this computer or of its account:" >&2
+  echo "$found" >&2
+  echo "(a test's output? take it out of the commit; a path? write <workspace>/... instead)" >&2
+  exit 1
+fi
+exit 0

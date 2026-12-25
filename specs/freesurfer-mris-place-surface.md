@@ -389,6 +389,8 @@ Its calls are `white.preaparc` with `--restore-255 --rip-bg --rip-bg-no-annot --
 
 ### 13.2 A longitudinal time point
 
+recon-all `-long`'s three calls a hemisphere: `white.preaparc` from `?h.orig` **without `--nsmooth`** (no smoothing) and with the midline's search as ever; `white` from `?h.orig_white`, which is `--rip-surf`'s surface too; `pial.T1` from `?h.orig_pial` with `--blend-surf .25 ../surf/?h.white` (the white surface just made). All three with `--max-cbv-dist 3.5`; the rest as §1's.
+
 - **`--blend-surf <w> <surface>`** (0.25): right after the reading, each coordinate `(w ⊗ theirs) ⊕ (w' ⊗ own)`, `w'` = `1 - w` rounded to single precision; everything of §8.1 follows on these positions.
 - **`--max-cbv-dist <d>`** (3.5): every 10 of §8.3's bracket is `2d` (single precision): inwards while `t > -2d`, outwards while `t < 2d`, both ended where `|t| + g > 2d`.
 
@@ -419,6 +421,7 @@ For the label's vertices `border_low` is `f × gray_mean + (1 - f) × white_mean
 | Call | Vertices | Differ | Lines | Differ |
 |---|---|---|---|---|
 | version 8's stream, recorded (six heads, both hemispheres, the three placements) | 4,854,750 | 0 | 2,922 | 0 |
+| a longitudinal time point, recorded (ds000114, both hemispheres, the three placements: §13.2; this row: relay 52) | 624,885 | 0 | 452 | 0 |
 | recon-all `-T2pial`, recorded (ds000256-sub-CTS203, both hemispheres) | 213,164 | 0 | 67 | 0 |
 | the same with other limits (90 to 220, 100 to 180; right) | 102,366 | 0 | 31 | 0 |
 | a FLAIR made from the T1 (left) | 110,798 | 0 | 28 | 0 |

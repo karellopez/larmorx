@@ -482,9 +482,11 @@ fn made_with(i: usize, told: bool, change: impl Fn(usize, &mut File)) -> Vec<(St
 }
 
 /// An element that tells something of a person: group, element, representation, value.
+#[allow(dead_code)] // (one test's)
 pub type Detail = (u32, u32, [u8; 2], Vec<u8>);
 
 /// Folder `i`'s files with details in each of them: the sets take turns.
+#[allow(dead_code)] // (one test's)
 pub fn folder_of(i: usize, sets: &[&[Detail]]) -> Vec<(String, Vec<u8>)> {
     made_with(i, true, |k, file| {
         for (group, element, vr, value) in sets[k % sets.len()] {
@@ -494,6 +496,7 @@ pub fn folder_of(i: usize, sets: &[&[Detail]]) -> Vec<(String, Vec<u8>)> {
 }
 
 /// A sequence's value: one item with the elements given.
+#[allow(dead_code)] // (one test's)
 pub fn item(elements: &[Detail]) -> Vec<u8> {
     let mut inner = Vec::new();
     for (group, element, vr, value) in elements {

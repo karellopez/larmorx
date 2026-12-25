@@ -226,13 +226,11 @@ fn a_soap_bubble_needs_an_output_and_the_moving_volume() {
     ] {
         let words = format!("{soap} {more}");
         let (status, ids, text) = run(VOL2VOL, d, Fix, &words);
-        let end = (u8::from(id != ""), id != "");
+        let ends = !id.is_empty();
+        let end = (u8::from(ends), ends);
         assert_eq!((status, has(&ids, id)), end, "{text}");
         assert!(text.contains(said), "{text}");
         let (status, ids, _) = run(VOL2VOL, d, Reproduce, &words);
-        assert_eq!(
-            (status, has(&ids, id)),
-            (if id != "" { 139 } else { 0 }, id != "")
-        );
+        assert_eq!((status, has(&ids, id)), (if ends { 139 } else { 0 }, ends));
     }
 }

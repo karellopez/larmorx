@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "3a3c9f95c61a51ea78d6de0e445a346056f08b5f", "date": "2026-12-25", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "a54ca366ae7a87a5a5d115455f8007c272f32f01", "date": "2026-12-25", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -356,6 +356,10 @@
    "out.nii:data": {"dtype": "<f4", "sample": "b76d1bc22449cac1dbb6c0436edb06c2922409c2b7edbf430000b8c16edb1ac2", "sha256": "5a781cccc18f7d21eff9052e56d8ac1fd6b5f57f4259bcd36a363b9380d3fda1", "shape": [24, 20, 16], "sum": "503530.4287033081"},
    "out.nii:header": {"bytes": 352, "sha256": "ede93927b6eec7e5e25850eb5de8338d66766686860de0f26cf5c1d38afb28a9"}
   },
+  "cli.ants.ImageMath.ComponentTo3DTensor": {
+   "out:data": {"dtype": "<f4", "sample": "0000000000000000000040bb00000c3c0000e03a000040bb00000c3c0000403a", "sha256": "f6b4a0134919568aaa9488a09ea334a8e31a7aa80ab1d92ae49fe2e08cc948c8", "shape": [12, 10, 9, 1, 6], "sum": "13.810546875"},
+   "out:header": {"bytes": 352, "sha256": "71840e71edde99dd3a977315031bdb697fcfed89be06c7d4dc5a438c66e18fa6"}
+  },
   "cli.ants.ImageMath.ComponentToVector": {
    "out.nii:data": {"dtype": "<f4", "sample": "2549923fdbb6d4436edbb64000008841bae892402fbaa83f00804b43a38bfe40", "sha256": "72b9addd836a098618cb6602f5377e1b8083bf9555e7f0c8babc0fd2668c30de", "shape": [24, 20, 16, 1, 2], "sum": "1205838.896641463"},
    "out.nii:header": {"bytes": 352, "sha256": "7a6ed21891c86ec7b8287a08ed721e01feb900607be6eaa5295157af43d8f65e"}
@@ -459,6 +463,9 @@
   "cli.ants.ImageMath.FastMarchingExtension": {
    "out.nii:data": {"dtype": "<f4", "sample": "d3102241f0ebda43dbb6d443f197d0433378da43b7edd3433b36d243c744d843", "sha256": "6d542dfdfb03be99af6f4aa6141a30486180fb31d8e28ac25657dc0bca7e58d1", "shape": [24, 20, 16], "sum": "3172284.277274132"},
    "out.nii:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
+  },
+  "cli.ants.ImageMath.FastMarchingSegmentation.reproduce": {
+   "stdout": {"bytes": 78, "sha256": "b97f867bcebf7c8b372e2199dc5ed1941a3ec0300357b6a592c038659201980c"}
   },
   "cli.ants.ImageMath.FillHoles": {
    "out:data": {"dtype": "<f4", "sample": "00000000000000000000803f00000000000000000000803f0000000000000000", "sha256": "fe49094ae54cdb6a3c595ce8415632bce8b100ebedf824bcc6258f20100eb602", "shape": [24, 20, 16], "sum": "1047.0"},

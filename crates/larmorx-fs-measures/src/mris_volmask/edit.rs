@@ -10,10 +10,10 @@ use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Surface;
 
-use super::bits::Bits;
 use super::near::{dot, order};
 use super::sides::Far;
 use super::{Files, Head, save, to_voxels};
+use crate::bits::Bits;
 
 /// The structures whose neighbours stay as they are: hippocampus, amygdala, ventral diencephalon, brain stem, ventricles, thalamus,
 /// choroid plexus, corpus callosum.
@@ -135,7 +135,7 @@ fn outside(walls: &Bits) -> Bits {
     for (r, row) in out.data.chunks_exact_mut(words).enumerate() {
         for run in groups.of(r) {
             if wet[run.group as usize] {
-                super::bits::fill(row, run.from as usize, run.to as usize);
+                crate::bits::fill(row, run.from as usize, run.to as usize);
             }
         }
     }

@@ -35,6 +35,57 @@ impl Bits {
         }
     }
 
+    /// Every voxel at most `by` voxels from a marked one along every axis marked too.
+    pub fn spread(&mut self, by: usize) {
+        let [w, h, d] = self.dims;
+        if w == 0 {
+            return;
+        }
+        let words = self.words;
+        let last = !0 >> (words * 64 - w);
+        // along the columns, a voxel a time
+        for row in self.data.chunks_exact_mut(words) {
+            if row.iter().all(|&b| b == 0) {
+                continue;
+            }
+            for _ in 0..by {
+                let mut before = 0;
+                for k in 0..words {
+                    let after = row.get(k + 1).copied().unwrap_or(0);
+                    let own = row[k];
+                    row[k] = own | own << 1 | before >> 63 | own >> 1 | after << 63;
+                    before = own;
+                }
+                row[words - 1] &= last;
+            }
+        }
+        // along the rows, then the slices
+        for (step, count, each) in [(1, h, d), (h, d, h)] {
+            let given = self.data.clone();
+            for other in 0..each {
+                for k in 0..count {
+                    let place = |k: usize| {
+                        let row = if step == 1 {
+                            other * h + k
+                        } else {
+                            k * h + other
+                        };
+                        row * words..(row + 1) * words
+                    };
+                    for near in k.saturating_sub(by)..=(k + by).min(count - 1) {
+                        if near == k {
+                            continue;
+                        }
+                        let (to, from) = (place(k), place(near));
+                        for (t, f) in self.data[to].iter_mut().zip(&given[from]) {
+                            *t |= f;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// The words of the row `(y, z)`.
     pub fn row(&self, y: usize, z: usize) -> &[u64] {
         let at = (z * self.dims[1] + y) * self.words;

@@ -9,9 +9,9 @@
 
 use larmorx_fs_surf::threads::each;
 
-use super::bits::{Bits, clear_runs, fill};
 use super::near::{Placed, cross, dot, sub};
 use super::view::{self, View};
+use crate::bits::{Bits, clear_runs, fill};
 
 /// The answers for one surface.
 pub(crate) struct Sides {

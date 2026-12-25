@@ -7,7 +7,7 @@ use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::mri::VolGeom;
 use larmorx_fs_core::{Process, Stop};
 
-use super::{HELP, PROGRAM, USAGE, alone};
+use super::{HELP, PROGRAM, USAGE, alone, cortex};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Method {
@@ -331,7 +331,7 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Asked, Stop> {
                 p.put_out(t.as_bytes());
             }
             b"--surf-label2mask" => return alone::label_to_mask(p, rest).map(Asked::Done),
-            b"--label-cortex" => return alone::label_cortex(p, rest).map(Asked::Done),
+            b"--label-cortex" => return cortex::run(p, rest).map(Asked::Done),
             b"--baryfill" => {
                 let v = take(p, 4, 4)?;
                 return alone::fill_faces(p, &v).map(Asked::Done);

@@ -132,15 +132,6 @@ pub(super) fn fill_faces(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop>
     Ok(0)
 }
 
-/// `--label-cortex surf aseg keep label [entowm]`.
-pub(super) fn label_cortex(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop> {
-    if args.len() < 4 {
-        p.put_out(b"ERROR: when using --label-cortex, the usage is:\n  --label-cortex surf aseg KeepHipAmyg01 outlabel <entowm.mgz>\n");
-        return Ok(1);
-    }
-    later(p, "--label-cortex")
-}
-
 /// `--annot-fill-holes surf annot out`.
 pub(super) fn fill_holes(p: &mut Process, _args: &[Vec<u8>]) -> Result<i32, Stop> {
     later(p, "--annot-fill-holes")

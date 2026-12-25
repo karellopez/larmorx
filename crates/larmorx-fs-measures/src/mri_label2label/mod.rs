@@ -17,6 +17,7 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::{Surface, read};
 
 mod alone;
+mod cortex;
 mod mask;
 mod options;
 mod paths;

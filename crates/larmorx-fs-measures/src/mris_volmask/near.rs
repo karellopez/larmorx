@@ -8,8 +8,8 @@
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_surf::threads::{each, pieces};
 
-use super::bits::Bits;
 use super::tree::Tree;
+use crate::bits::Bits;
 
 /// A surface in a volume's voxels.
 pub(crate) struct Placed<'a> {

@@ -20,7 +20,6 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::threads::{each, team};
 use larmorx_fs_surf::{Surface, read};
 
-mod bits;
 mod edit;
 mod near;
 mod options;
@@ -28,11 +27,11 @@ mod sides;
 mod tree;
 mod view;
 
-use bits::Bits;
 use near::Placed;
 use options::{Labels, Options, parse};
 use sides::Sides;
 
+use crate::bits::Bits;
 use crate::held::{Apart, held};
 
 const PROGRAM: &[u8] = b"mris_volmask";

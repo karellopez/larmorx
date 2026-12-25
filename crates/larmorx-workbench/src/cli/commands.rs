@@ -700,8 +700,16 @@ fn create_signed_distance_volume(run: &mut Run) -> Result<(), Failure> {
             .map_or(2, |o| o.integer(0) as i32),
     };
     let fill = number("-fill-value", 0.0);
-    let out = run
-        .work(|report| ops::distance::signed_distances(&surface, &grid, &limits, fill, report))??;
+    let (stored, region) = (run.stored, given.has("-roi-out"));
+    let out = run.work(|report| {
+        let fix = report.fix();
+        let known = |k: bool| f32::from(u8::from(k));
+        let apart = |a: (f32, bool), b: (f32, bool)| {
+            let regions = region && a.1 != b.1 && stored.apart(known(a.1), known(b.1), fix);
+            stored.apart(a.0, b.0, fix) || regions
+        };
+        ops::distance::signed_distances(&surface, &grid, &limits, fill, &apart, report)
+    })??;
     let mut outputs = vec![(run.given.place(2), run.given.text(2).to_owned(), out.values)];
     if let Some(o) = run.given.option("-roi-out") {
         let region = out.known.iter().map(|&k| f32::from(u8::from(k))).collect();

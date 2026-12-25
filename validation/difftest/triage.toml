@@ -4793,3 +4793,102 @@ signature = ["exception", "nearer to the truth", "another gain and offset"]
 status = "harness"
 explanation = "The comparison's own mistakes: triangles taken away past the list's end; a price of 5 leaves little but a turn, and the best one for the map is not the best one for the places; without a price nothing holds a vertex along a line of one height; vertices that arrive pressed over others are laid out anew, not at their own places."
 link = "docs/validation/difftest.md"
+# ------------------------------------------------- the clean room of Workbench's wb_command (2026-12-25)
+
+[[difference]]
+tool = "workbench-create-signed-distance-volume-clean-room"
+implementation = "clean-room"
+signature = ["reproduce: file out.nii.gz:"]
+status = "fixed"
+explanation = "Two trials 2026-12-25 (7 of 12,330 cases), four causes: at a vertex whose triangles have no area the side comes from the way to 0, 0, 0 (`vertex-without-areas`); a grid whose three directions make less than nine tenths of a cube gets no qform (`leaning-box`); a half-line is asked when a vertex is nearer than the limit allows, not as near (`as-near-as-the-limit`); at the corner of a triangle that counts as a half-line the vertex tells the side (`corner-of-a-half-line`)."
+link = "validation/difftest/cases/workbench-create-signed-distance-volume-clean-room/vertex-without-areas.json"
+
+[[difference]]
+tool = "workbench-create-signed-distance-volume-clean-room"
+implementation = "clean-room"
+signature = ["notice: WB-40"]
+status = "fixed"
+explanation = "First trial 2026-12-25: a defect was named where the volume's type and range write the same number for both values. Values are compared as they are written now."
+
+[[difference]]
+tool = "workbench-create-signed-distance-volume-clean-room"
+implementation = "clean-room"
+signature = ["notice: WB-11"]
+status = "fixed"
+explanation = "Both trials 2026-12-25: the same; also for the region of `-roi-out`, which is written with the same type and range."
+
+[[difference]]
+tool = "workbench-metric-dilate-clean-room"
+implementation = "clean-room"
+signature = ["reproduce: file out.func.gii:"]
+status = "fixed"
+explanation = "First trial 2026-12-25 (16 of 2,785 cases): with `-corrected-areas` a single good neighbour counted by its edge's length instead of the way along the surface (`single-neighbour`), and the order in which the search behind `-linear` adds its costs. Left, one case in each of the two trials (20261225:1606, 20261225b:809): two ways of `-linear` whose costs are the same number."
+link = "validation/difftest/cases/workbench-metric-dilate-clean-room/single-neighbour.json"
+
+[[difference]]
+tool = "workbench-metric-mask-clean-room"
+implementation = "clean-room"
+signature = ["reproduce: status"]
+status = "fixed"
+explanation = "Two trials 2026-12-25 (3 of 6,597 cases), damaged files: base64 with a wrong character behind its last byte is refused (`wrong-last-character`), an ExternalFileOffset that is no number does no harm where no external file is meant (`offset-of-no-file`), and a text that begins with `]]>` right behind an end tag passes (`closes-nothing`)."
+link = "validation/difftest/cases/workbench-metric-mask-clean-room/wrong-last-character.json"
+
+[[difference]]
+tool = "workbench-metric-mask-clean-room"
+implementation = "clean-room"
+signature = ["default: status"]
+status = "fixed"
+explanation = "First trial 2026-12-25 (1 of 2,636 cases): a line break between two groups of four base64 letters was passed over (WB-05) without being named."
+link = "validation/difftest/cases/workbench-metric-mask-clean-room/blank-between-groups.json"
+
+[[difference]]
+tool = "workbench-volume-to-surface-mapping-clean-room"
+implementation = "clean-room"
+signature = ["reproduce: file out.func.gii:"]
+status = "fixed"
+explanation = "First trial 2026-12-25 (4 of 3,878 cases): the mean over a voxel's points (`-interpolate`) in the last places of a large value: Workbench adds single products in double precision."
+link = "validation/difftest/cases/workbench-volume-to-surface-mapping-clean-room/sums-at-points.json"
+
+[[difference]]
+tool = "workbench-volume-to-surface-mapping-clean-room"
+implementation = "clean-room"
+signature = ["reproduce: err"]
+status = "fixed"
+explanation = "Second trial 2026-12-25 (1 of 5,420 cases): `-cubic` in a volume of one slice takes the enclosing voxel, but warns about voxels that are no numbers all the same."
+link = "validation/difftest/cases/workbench-volume-to-surface-mapping-clean-room/one-slice.json"
+
+[[difference]]
+tool = "workbench-volume-to-surface-mapping-clean-room"
+implementation = "clean-room"
+signature = ["notice: WB-40"]
+status = "fixed"
+explanation = "First trial 2026-12-25 (149 of 3,878 cases): `-gaussian` named the distances' defect where no vertex's weights changed. It is named with the number of vertices whose weights do."
+
+[[difference]]
+tool = "workbench-surface-sphere-project-unproject-clean-room"
+implementation = "clean-room"
+signature = ["reproduce: file out.surf.gii:"]
+status = "fixed"
+explanation = "Second trial 2026-12-25 (1 of 1,917 cases): a triangle so thin that its two directions are not quite at right angles; the fast search estimated its distance by more than its window. Such triangles are measured as Workbench does."
+link = "validation/difftest/cases/workbench-surface-sphere-project-unproject-clean-room/thin-triangle.json"
+
+[[difference]]
+tool = "workbench-create-signed-distance-volume-clean-room"
+implementation = "clean-room"
+signature = ["notice: WB-40, WB-11"]
+status = "fixed"
+explanation = "First trial 2026-12-25 (3 cases): both of the above at once."
+
+[[difference]]
+tool = "workbench-volume-to-surface-mapping-clean-room"
+implementation = "clean-room"
+signature = ["notice: WB-11"]
+status = "fixed"
+explanation = "First trial 2026-12-25 (2 cases): the same for the half-lines of WB-11."
+
+[[difference]]
+tool = "workbench-volume-to-surface-mapping-clean-room"
+implementation = "clean-room"
+signature = ["notice: WB-40, WB-11"]
+status = "fixed"
+explanation = "First trial 2026-12-25 (1 case): both at once."

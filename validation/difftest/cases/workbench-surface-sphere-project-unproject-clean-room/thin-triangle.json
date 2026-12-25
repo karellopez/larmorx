@@ -1,0 +1,49 @@
+{
+ "defect": null,
+ "description": "a triangle so thin that its two directions are not at right angles: its own distance decides",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: file out.surf.gii:: reproduce: file out.surf.gii: 1 of 678 vertices beyond the threshold; vertex 183, column 0: np.float32(-78.79632) / np.float32(-78.79299), limit 0.001; no tie at vertex 183, column -1: [-78.79631805  13.23938179  60.13202667] / [-78.79299164  13.23933601  60.13638306]",
+  "n": 1661,
+  "seed": "20261225b",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: file out.surf.gii:"
+  ]
+ },
+ "id": "thin-triangle",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 505744295
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn-a.surf.gii",
+     "drawn-b.surf.gii",
+     "drawn-c.surf.gii",
+     "out.surf.gii"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 1661,
+  "options": [],
+  "seed": "20261225b",
+  "tool": "workbench-surface-sphere-project-unproject-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "workbench-surface-sphere-project-unproject-clean-room",
+ "tier": "smoke",
+ "tool": "workbench-surface-sphere-project-unproject-clean-room"
+}

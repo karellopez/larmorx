@@ -5,8 +5,8 @@
 //! What a vertex takes from which voxel is worked out once, for all maps; the maps then go through these
 //! weights several at a time.
 
-use larmorx_core::defects;
-use larmorx_core::math::exp;
+use larmorx_core::defects::{self, UpstreamDefects};
+use larmorx_core::math::Libm;
 use rayon::prelude::*;
 
 use crate::matrix::inverse;
@@ -135,7 +135,7 @@ pub fn map(
                 }
             }
             let weights = cylinders(surface, region, thickness, sigma, loose, report);
-            (means(volume, &frames, &weights, true), " myelin style")
+            (in_double(volume, &frames, &weights), " myelin style")
         }
     };
     let names = maps.iter().flat_map(|&m| {
@@ -209,9 +209,8 @@ fn same_grid(volume: &Volume, region: Option<&Volume>) -> Result<(), Failure> {
 /// Frames that go through the weights together.
 const TOGETHER: usize = 16;
 
-/// Each vertex's weighted mean in each frame; 0 where the weights add up to 0. `sums`: the weights add up to
-/// 1 already.
-fn means(volume: &Volume, frames: &[usize], weights: &Weights, sums: bool) -> Vec<Vec<f32>> {
+/// Each vertex's weighted mean in each frame; 0 where the weights add up to 0.
+fn means(volume: &Volume, frames: &[usize], weights: &Weights) -> Vec<Vec<f32>> {
     let n = weights.rows();
     let mut out: Vec<Vec<f32>> = Vec::with_capacity(frames.len());
     let voxels = volume.grid.voxels();
@@ -227,13 +226,7 @@ fn means(volume: &Volume, frames: &[usize], weights: &Weights, sums: bool) -> Ve
                         sum += frame[i as usize] * w;
                         all += w;
                     }
-                    if all == 0.0 {
-                        0.0
-                    } else if sums {
-                        sum
-                    } else {
-                        sum / all
-                    }
+                    if all == 0.0 { 0.0 } else { sum / all }
                 });
                 out.push(one.collect());
             }
@@ -264,7 +257,7 @@ fn means(volume: &Volume, frames: &[usize], weights: &Weights, sums: bool) -> Ve
                 }
                 if all == 0.0 {
                     *row = [0.0; TOGETHER];
-                } else if !sums {
+                } else {
                     row.iter_mut().for_each(|r| *r /= all);
                 }
             });
@@ -275,6 +268,21 @@ fn means(volume: &Volume, frames: &[usize], weights: &Weights, sums: bool) -> Ve
         out.extend(columns);
     }
     out
+}
+
+/// Each vertex's mean in each frame with weights that add up to 1, its products added in double precision; 0
+/// without a voxel.
+fn in_double(volume: &Volume, frames: &[usize], weights: &Weights) -> Vec<Vec<f32>> {
+    let one = |&f: &usize| {
+        let frame = volume.frame(f);
+        let vertices = (0..weights.rows()).into_par_iter().with_min_len(1 << 10);
+        let mean = vertices.map(|v| {
+            let products = weights.of(v).iter().map(|&(i, w)| frame[i as usize] * w);
+            products.map(f64::from).sum::<f64>() as f32
+        });
+        mean.collect()
+    };
+    frames.par_iter().map(one).collect()
 }
 
 /// What the ribbon gives.
@@ -329,7 +337,12 @@ fn ribbon(
     let region = how.region.map(|(r, weighted)| (r.frame(0), weighted));
     let bell = match how.gaussian {
         None => None,
-        Some(scale) => Some(Bell::new(surface, how, scale, grid, report)?),
+        Some(scale) => Some(Bell::new(how, scale, Libm::quiet(report.notices.mode()))?),
+    };
+    // (at points the distances are those of the points)
+    let distances = match &bell {
+        Some(bell) if how.at_points.is_none() => Some(bell.distances(surface, grid, report)?),
+        _ => None,
     };
     let back = inverse(&grid.matrix);
     if let Some(v) = (0..n)
@@ -350,7 +363,8 @@ fn ribbon(
     // as the point's number (`validation/investigations/workbench-cleanroom/points.py`: Workbench's bits).
     let side: [[f32; 3]; 3] =
         std::array::from_fn(|c| std::array::from_fn(|r| grid.matrix[r][c] / parts as f32));
-    let half: [f32; 3] = std::array::from_fn(|r| (side[0][r] + side[1][r] + side[2][r]) * 0.5);
+    let half: [f32; 3] =
+        std::array::from_fn(|r| side[0][r] / 2.0 + side[1][r] / 2.0 + side[2][r] / 2.0);
     let numbers: Vec<[f32; 3]> = (0..each)
         .map(|i| [i % parts, i / parts % parts, i / (parts * parts)].map(|k| k as f32))
         .collect();
@@ -421,20 +435,40 @@ fn ribbon(
                 if let Some((values, true)) = region {
                     w *= values[at];
                 }
-                if let Some(bell) = &bell {
-                    w *= bell.weight(v, bell.distances[at]);
+                if let (Some(bell), Some(d)) = (&bell, &distances) {
+                    w *= bell.weight(v, d.values[at]);
                 }
                 // (a voxel that counts 0 is one of them all the same: one that is no number spoils the mean)
                 row.push((at as u32, w));
             }
         },
     );
+    if let (Some(bell), Some(d)) = (&bell, &distances)
+        && let Some(others) = &d.others
+    {
+        // a weight counts as another one when the vertex's sum can tell
+        let changed = (0..n).into_par_iter().filter(|&v| {
+            let all: f32 = weights.of(v).iter().map(|e| e.1).sum();
+            weights.of(v).iter().any(|&(at, w)| {
+                let own = bell.weight(v, d.values[at as usize]);
+                let other = bell.weight(v, others[at as usize]);
+                own.to_bits() != other.to_bits()
+                    && !((other - own).abs() * if own > 0.0 { w / own } else { 1.0 } <= 1e-7 * all)
+            })
+        });
+        let changed = changed.count();
+        if changed > 0 {
+            for &defect in &d.causes {
+                report.defect(defect, format!("{changed} vertices"));
+            }
+        }
+    }
     let bad = (0..n)
         .into_par_iter()
         .map(|v| weights.of(v).iter().map(|e| e.1).sum::<f32>() == 0.0)
         .collect();
     Ok(Found {
-        values: means(volume, frames, &weights, false),
+        values: means(volume, frames, &weights),
         bad,
         weights,
     })
@@ -452,18 +486,21 @@ const MOST: f32 = 2_147_483_000.0;
 struct Bell {
     /// Each vertex's width.
     widths: Vec<f32>,
-    /// Of the voxels' middles from the surface.
-    distances: Vec<f32>,
+    /// Three times the largest one.
+    far: f32,
+    libm: Libm,
+}
+
+/// The distances of the voxels' middles from the surface.
+struct Middles {
+    values: Vec<f32>,
+    /// Those of the other mode, where a defect makes a difference between the two.
+    others: Option<Vec<f32>>,
+    causes: Vec<&'static defects::Defect>,
 }
 
 impl Bell {
-    fn new(
-        surface: &Surface,
-        how: &Between,
-        scale: f32,
-        grid: &Grid,
-        report: &mut Report,
-    ) -> Result<Bell, Failure> {
+    fn new(how: &Between, scale: f32, libm: Libm) -> Result<Bell, Failure> {
         let widths: Vec<f32> = how
             .inner
             .points
@@ -478,20 +515,67 @@ impl Bell {
             .iter()
             .fold(0.0f32, |a, &b| if b > a { b } else { a });
         let far = 3.0 * largest;
+        if far <= 0.0 {
+            return Err(Failure::new("exact limit must be positive"));
+        }
+        Ok(Bell { widths, far, libm })
+    }
+
+    fn distances(
+        &self,
+        surface: &Surface,
+        grid: &Grid,
+        report: &mut Report,
+    ) -> Result<Middles, Failure> {
         let limits = Limits {
-            exact: far,
+            exact: self.far,
             ..Limits::default()
         };
-        let distances = signed_distances(surface, grid, &limits, far, report)?;
-        Ok(Bell {
-            widths,
-            distances: distances.values,
+        let made = |mode: UpstreamDefects| {
+            let mut quiet = Report::new(mode);
+            let d = signed_distances(
+                surface,
+                grid,
+                &limits,
+                self.far,
+                &|a, b| a.0 != b.0,
+                &mut quiet,
+            );
+            d.map(|d| (d.values, quiet))
+        };
+        let mode = report.notices.mode();
+        let (values, notices) = made(mode)?;
+        let mut causes = Vec::new();
+        for notice in notices.notices.as_slice() {
+            // (that one is a crash, whatever the values)
+            if notice.defect.id == defects::WB_19.id {
+                report.defect(notice.defect, notice.detail.as_str());
+            } else {
+                causes.push(notice.defect);
+            }
+        }
+        let others = if causes.is_empty() {
+            None
+        } else {
+            Some(
+                made(if report.fix() {
+                    UpstreamDefects::Reproduce
+                } else {
+                    UpstreamDefects::Fix
+                })?
+                .0,
+            )
+        };
+        Ok(Middles {
+            values,
+            others,
+            causes,
         })
     }
 
     fn weight(&self, v: usize, distance: f32) -> f32 {
-        let x = f64::from(distance / self.widths[v]);
-        exp(-(x * x) / 2.0) as f32
+        let x = distance / self.widths[v];
+        self.libm.expf(-(x * x) / 2.0)
     }
 }
 
@@ -548,31 +632,60 @@ fn at_points(
         weights.iter_mut().zip(there).for_each(|(w, r)| *w *= r);
     }
     if let Some(bell) = bell {
-        let flat = if report.fix() {
-            Flat::Edges
-        } else {
-            Flat::AsFound
+        let bells = |tree: &Nearest| -> (Vec<f32>, [usize; 2]) {
+            let spots = tree.all(&points);
+            let one = |v: usize| {
+                let mine = start[v] as usize..start[v + 1] as usize;
+                spots[mine].iter().map(move |s| bell.weight(v, s.distance))
+            };
+            ((0..n).flat_map(one).collect(), tree.beyond(&spots))
         };
-        let tree = Nearest::new(&surface.points, &surface.triangles, flat);
-        let spots = tree.all(&points);
-        for v in 0..n {
-            for i in start[v] as usize..start[v + 1] as usize {
-                weights[i] *= bell.weight(v, spots[i].distance);
+        let tree = Nearest::new(&surface.points, &surface.triangles, Flat::Edges);
+        if tree.crowded() {
+            report.defect(
+                &defects::WB_19,
+                "a surface has 50 or more triangles at one place",
+            );
+        }
+        let mut own = bells(&tree).0;
+        if tree.odd() {
+            // triangles without an inside that Workbench takes for something else
+            let tree = Nearest::new(&surface.points, &surface.triangles, Flat::AsFound);
+            let (other, beyond) = bells(&tree);
+            let changed = (0..n).filter(|&v| {
+                let mine = start[v] as usize..start[v + 1] as usize;
+                let differ = |i: usize| weights[i] != 0.0 && (own[i] - other[i]).abs() > 1e-6;
+                mine.into_iter().any(differ)
+            });
+            let changed = changed.count();
+            for (defect, there) in [&defects::WB_11, &defects::WB_25].into_iter().zip(beyond) {
+                if changed > 0 && there > 0 {
+                    report.defect(defect, format!("{changed} vertices"));
+                }
+            }
+            if !report.fix() {
+                own = other;
             }
         }
+        weights.iter_mut().zip(own).for_each(|(w, b)| *w *= b);
     }
     let range = |v: usize| start[v] as usize..start[v + 1] as usize;
-    let sums: Vec<f32> = (0..n)
+    let sums: Vec<f64> = (0..n)
         .into_par_iter()
-        .map(|v| weights[range(v)].iter().sum())
+        .map(|v| weights[range(v)].iter().map(|&w| f64::from(w)).sum())
         .collect();
     // (some frames at a time: the values at the points are held for each)
     let mut values = Vec::with_capacity(frames.len());
     for some in frames.chunks(rayon::current_num_threads().max(1)) {
         for at in sampled(volume, some, &points, method, report) {
             let one = (0..n).into_par_iter().with_min_len(1 << 10).map(|v| {
-                let sum: f32 = range(v).map(|i| at[i] * weights[i]).sum();
-                if sums[v] > 0.0 { sum / sums[v] } else { 0.0 }
+                // (products in single precision, sums in double)
+                let sum: f64 = range(v).map(|i| f64::from(at[i] * weights[i])).sum();
+                if sums[v] > 0.0 {
+                    (sum / sums[v]) as f32
+                } else {
+                    0.0
+                }
             });
             values.push(one.collect());
         }
@@ -626,7 +739,8 @@ fn cylinders(
         );
     }
     let fix = report.fix();
-    let falls = 1.0 / (2.0 * f64::from(sigma) * f64::from(sigma));
+    let falls = -1.0 / (2.0 * sigma * sigma);
+    let libm = Libm::quiet(report.notices.mode());
     Weights::made(surface.points.len(), |v, row| {
         let (p, (thick, far)) = (surface.points[v], reach(v));
         if empty[v] && !fix {
@@ -654,42 +768,50 @@ fn cylinders(
                     let d: [f32; 3] = std::array::from_fn(|k| c[k] - p[k]);
                     let along = d[0] * normals[v][0] + d[1] * normals[v][1] + d[2] * normals[v][2];
                     let square = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-                    // (a vertex without a triangle has no normal: nothing is too far along it, or across)
-                    if along.abs() >= thick / 2.0 {
+                    // (no number is not less than the limit; without a triangle the normal is 0, and nothing
+                    // is too far along it or across)
+                    if !(along.abs() < thick / 2.0) {
                         continue;
                     }
                     if !loose {
-                        let off: [f32; 3] = std::array::from_fn(|k| d[k] - normals[v][k] * along);
+                        let off = cross(d, normals[v]);
                         let across = (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt();
-                        if across >= thick {
+                        if !(across < thick) {
                             continue;
                         }
                     }
-                    row.push((at as u32, exp(-f64::from(square) * falls) as f32));
+                    row.push((at as u32, libm.expf(square * falls)));
                 }
             }
         }
-        let all: f32 = row[begin..].iter().map(|e| e.1).sum();
-        row[begin..].iter_mut().for_each(|e| e.1 /= all);
+        let all: f64 = row[begin..].iter().map(|e| f64::from(e.1)).sum();
+        for e in &mut row[begin..] {
+            e.1 = (f64::from(e.1) / all) as f32;
+        }
     })
+}
+
+fn cross(u: [f32; 3], v: [f32; 3]) -> [f32; 3] {
+    [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ]
 }
 
 /// Each vertex's normal: the sum of its triangles' normals of length 1, brought to length 1.
 fn vertex_normals(surface: &Surface) -> Vec<[f32; 3]> {
     let mut out = vec![[0.0f32; 3]; surface.points.len()];
+    // (a vector of length 0 is its own direction: a triangle without an area says nothing)
     let unit = |n: [f32; 3]| {
         let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-        n.map(|v| v / l)
+        if l == 0.0 { n } else { n.map(|v| v / l) }
     };
     for t in &surface.triangles {
         let [a, b, c] = t.map(|v| surface.points[v as usize]);
         let u: [f32; 3] = std::array::from_fn(|k| b[k] - a[k]);
         let v: [f32; 3] = std::array::from_fn(|k| c[k] - a[k]);
-        let n = unit([
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ]);
+        let n = unit(cross(u, v));
         for &v in t {
             (0..3).for_each(|k| out[v as usize][k] += n[k]);
         }

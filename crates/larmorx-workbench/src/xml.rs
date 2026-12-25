@@ -224,8 +224,14 @@ impl<'a> Reader<'a> {
                     return Err(XmlError::Ended);
                 };
                 let raw = &rest[..end];
+                // (it may begin a text, but not right behind a start tag or a CDATA section: observed)
+                let from = if raw.starts_with("]]>") && self.after_an_end() {
+                    3
+                } else {
+                    0
+                };
                 self.at += end;
-                if raw.contains("]]>") {
+                if raw[from..].contains("]]>") {
                     return wrong("']]>' in the text");
                 }
                 return Ok(Event::Text(Characters { raw, cdata: false }));
@@ -285,6 +291,13 @@ impl<'a> Reader<'a> {
                 return self.start(rest);
             }
         }
+    }
+
+    /// Whether an end tag, an empty element, a comment or an instruction stands right before.
+    fn after_an_end(&self) -> bool {
+        let before = &self.text[..self.at];
+        let last = &before[before.rfind('<').unwrap_or(0)..];
+        last.starts_with("</") || ["/>", "-->", "?>"].iter().any(|e| before.ends_with(e))
     }
 
     /// What something outside the root element is.
@@ -919,6 +932,9 @@ mod tests {
             "<a b='<'/>",
             "<a>& b</a>",
             "<a>&#xZ;</a>",
+            "<a>]]></a>",
+            "<a><b/>]]>]]></a>",
+            "<a><![CDATA[x]]>]]></a>",
             "<a><!-- a -- b --></a>",
             "<a>< b/></a>",
             "<a><b / ></a>",

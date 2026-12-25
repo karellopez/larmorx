@@ -23,6 +23,7 @@ pub mod nifti_out;
 pub mod numbers;
 pub mod ops;
 pub mod palette;
+mod queue;
 pub mod report;
 pub mod ribbon;
 pub mod sample;

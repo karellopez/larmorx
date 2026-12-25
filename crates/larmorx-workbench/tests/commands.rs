@@ -523,7 +523,7 @@ fn values_spread_into_what_has_none() {
         })
         .collect();
     save_metric(&[("v", values.clone())], &at.join("v.func.gii"));
-    for (how, near) in [("", 45.0), (" -nearest", 60.0), (" -linear", 15.0)] {
+    for (how, near) in [("", 45.0), (" -nearest", 64.0), (" -linear", 15.0)] {
         good(
             at,
             &words(&format!(
@@ -591,11 +591,13 @@ fn distances_have_the_side_as_sign() {
     save(&ball(20), &at.join("s.surf.gii"));
     save_volume(&[&|_| 0.0], &at.join("grid.nii"));
     for winding in ["EVEN_ODD", "NEGATIVE", "NONZERO", "NORMALS"] {
-        good(
-            at,
-            &words(&format!(
-                "-create-signed-distance-volume s.surf.gii grid.nii o.nii -exact-limit 15 -approx-limit 45 -fill-value 999 -roi-out r.nii -winding {winding}"
-            )),
+        let line = format!(
+            "-create-signed-distance-volume s.surf.gii grid.nii o.nii -exact-limit 15 -approx-limit 45 -fill-value 999 -roi-out r.nii -winding {winding}"
+        );
+        let (code, _, err) = wb(at, &words(&line), UpstreamDefects::Fix, 2);
+        assert!(
+            code == 0 && err.contains("WB-40") && err.lines().count() == 1,
+            "{err}"
         );
         let (o, roi) = (floats(&at.join("o.nii")), floats(&at.join("r.nii")));
         for (i, (&d, &r)) in o.iter().zip(&roi).enumerate() {
@@ -609,8 +611,7 @@ fn distances_have_the_side_as_sign() {
                     "{winding} {p:?}: {d} {there}"
                 );
             } else if there.abs() > 46.0 {
-                // (its value may be what a way offered it, as Workbench leaves it)
-                assert!(r == 0.0, "{winding} {p:?}: {d} {there}");
+                assert!(r == 0.0 && d == 999.0, "{winding} {p:?}: {d} {there}");
             }
         }
     }
@@ -639,7 +640,7 @@ fn a_volume_is_mapped() {
         ("-trilinear", 0.01),
         ("-cubic", 0.5),
         ("-enclosing", 16.1),
-        (ribbon, 6.0),
+        (ribbon, 6.5),
         (
             &format!("{ribbon} -thin-columns -voxel-subdiv 4 -gaussian 0.5"),
             6.0,

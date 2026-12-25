@@ -490,9 +490,7 @@ impl Header {
                 })
             }),
         };
-        if self.sform.is_some() {
-            self.contradictions(&of_rows(rows), report);
-        }
+        self.contradictions(&of_rows(rows), report);
         let unit = self.unit();
         if self.units & 7 > 3 {
             report.warn(format!("unrecognized spatial unit in file '{}'", self.name));
@@ -500,7 +498,8 @@ impl Header {
         of_rows(rows.map(|r| r.map(|v| v * unit)))
     }
 
-    /// Says where the header's parts do not go together; `m`: the matrix before its unit counts.
+    /// Says where the header's parts do not go together; `m`: the matrix before its unit counts, whichever of
+    /// the three it comes from.
     fn contradictions(&self, m: &Matrix, report: &mut Report) {
         if self.qform.is_some() && (handedness(m) < 0.0) != (self.pixdim[0] < 0.0) {
             report.warn(format!(

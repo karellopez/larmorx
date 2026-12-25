@@ -77,8 +77,9 @@ fn values(weights: &Weights, from: &[f32], largest: bool) -> Vec<f32> {
                 });
                 from.get(best.0 as usize).copied().unwrap_or(0.0)
             } else {
+                // (products in single precision, their sum in double)
                 row.iter()
-                    .map(|&(i, w)| f64::from(from[i as usize]) * f64::from(w))
+                    .map(|&(i, w)| f64::from(from[i as usize] * w))
                     .sum::<f64>() as f32
             }
         })
@@ -314,10 +315,11 @@ impl Meshes<'_> {
             }
         });
         // each current vertex gives its whole area away
-        let mut sums = vec![0.0f64; back.len()];
+        // (in single precision, the weights and the sums, as Workbench has them)
+        let mut sums = vec![0.0f32; back.len()];
         for (v, &area) in new_area.iter().enumerate() {
             for &(i, w) in weights.of(v) {
-                sums[i as usize] += f64::from(w) * f64::from(area);
+                sums[i as usize] += w * area;
             }
         }
         let used: Vec<bool> = {
@@ -345,13 +347,8 @@ impl Meshes<'_> {
             .for_each(|(v, row)| {
                 for (i, w) in row.iter_mut() {
                     let i = *i as usize;
-                    let given = f64::from(*w) * f64::from(new_area[v]) / sums[i]
-                        * f64::from(current_area[i]);
-                    *w = if fix && sums[i] == 0.0 {
-                        0.0
-                    } else {
-                        given as f32
-                    };
+                    let given = *w * new_area[v] * (current_area[i] / sums[i]);
+                    *w = if fix && sums[i] == 0.0 { 0.0 } else { given };
                 }
             });
         let weights = Weights::made(forward.len(), |v, row| {

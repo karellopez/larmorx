@@ -3,61 +3,65 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.2-17 (mri_coreg, the whole program)",
- "commit": "6f9e4987c8a0",
- "date": "2026-12-24",
+ "commit": "2320f68fb503",
+ "date": "2026-12-25",
  "platform": "Linux x86_64",
  "probe": [
   {
    "seed": 1,
    "family": "seeded",
    "cases": 125,
-   "reproduce_equal": 117,
+   "reproduce_equal": 115,
    "reproduce_differ": 0,
    "skipped": 8,
    "skipped_but_identical": 3,
    "not_ported": 0,
-   "fix_differ": 21,
+   "not_run": 2,
+   "fix_differ": 22,
    "fix_differ_without_notice": 0,
-   "official_sha256_skip": "d21a4202a0023562f3853f666b251b91cbd53c7b61e1a18c715013cfe72df793"
+   "official_sha256_skip": "3d524f100cca250ad45eba232cffc78234deafd89d18d346360efebbc53dbb61"
   },
   {
    "seed": 1,
    "family": "seeded",
    "cases": 185,
-   "reproduce_equal": 170,
+   "reproduce_equal": 168,
    "reproduce_differ": 0,
    "skipped": 15,
    "skipped_but_identical": 10,
    "not_ported": 0,
-   "fix_differ": 21,
+   "not_run": 2,
+   "fix_differ": 33,
    "fix_differ_without_notice": 0,
-   "official_sha256_skip": "7329f11f7a3e8aa41c91038f946f5742ec6481414409b815c5a403e8d04fb930"
+   "official_sha256_skip": "3cd88173c06644f73a97fc6c7e76a54569bad7499054d03b8b52e5e7784bed53"
   },
   {
    "seed": 7,
    "family": "seeded",
    "cases": 185,
-   "reproduce_equal": 171,
+   "reproduce_equal": 169,
    "reproduce_differ": 0,
    "skipped": 14,
-   "skipped_but_identical": 10,
+   "skipped_but_identical": 9,
    "not_ported": 0,
-   "fix_differ": 21,
+   "not_run": 2,
+   "fix_differ": 34,
    "fix_differ_without_notice": 0,
-   "official_sha256_skip": "8fe8656d08aef1132a3e9b875311ef2c2e63c21ff7325463b916b150d01efa51"
+   "official_sha256_skip": "4fb40b16479795e34f475223a334ce947dab14eed70b0a6e16efbf9c77a1867e"
   },
   {
    "seed": 13,
    "family": "seeded",
    "cases": 185,
-   "reproduce_equal": 170,
+   "reproduce_equal": 168,
    "reproduce_differ": 0,
    "skipped": 15,
    "skipped_but_identical": 10,
    "not_ported": 0,
-   "fix_differ": 21,
+   "not_run": 2,
+   "fix_differ": 31,
    "fix_differ_without_notice": 0,
-   "official_sha256_skip": "691a15a0fac9556a405bdff449821e2f852cc59a5dc948904619339cf289c34b"
+   "official_sha256_skip": "5678ce38efdf3ebef91fe9ea77d32a4d58a12ff004fc47b0e563b6d43c9151ef"
   }
  ],
  "real": [
@@ -81,9 +85,9 @@
     "fix": 49.9
    },
    "peak_mib": {
-    "official": 413.50390625,
-    "reproduce": 346.5,
-    "fix": 346.8
+    "official": 413.504,
+    "reproduce": 347.5,
+    "fix": 347.6
    }
   },
   {
@@ -106,9 +110,9 @@
     "fix": 32.5
    },
    "peak_mib": {
-    "official": 413.25390625,
-    "reproduce": 346.7,
-    "fix": 346.0
+    "official": 413.254,
+    "reproduce": 347.6,
+    "fix": 347.2
    }
   },
   {
@@ -131,9 +135,9 @@
     "fix": 45.5
    },
    "peak_mib": {
-    "official": 413.25390625,
-    "reproduce": 346.5,
-    "fix": 346.6
+    "official": 413.254,
+    "reproduce": 347.4,
+    "fix": 347.4
    }
   },
   {
@@ -156,9 +160,9 @@
     "fix": 37.1
    },
    "peak_mib": {
-    "official": 413.25390625,
-    "reproduce": 346.2,
-    "fix": 346.5
+    "official": 413.254,
+    "reproduce": 347.6,
+    "fix": 347.6
    }
   },
   {
@@ -181,8 +185,8 @@
     "fix": 40.9
    },
    "peak_mib": {
-    "official": 433.75390625,
-    "reproduce": 366.4,
+    "official": 433.754,
+    "reproduce": 367.1,
     "fix": 366.8
    }
   },
@@ -206,9 +210,9 @@
     "fix": 46.2
    },
    "peak_mib": {
-    "official": 433.4296875,
-    "reproduce": 366.4,
-    "fix": 366.5
+    "official": 433.43,
+    "reproduce": 366.6,
+    "fix": 367.1
    }
   },
   {
@@ -232,8 +236,8 @@
    },
    "peak_mib": {
     "official": 413.25,
-    "reproduce": 347.0,
-    "fix": 346.2
+    "reproduce": 346.2,
+    "fix": 346.8
    }
   },
   {
@@ -256,29 +260,29 @@
     "fix": 44.7
    },
    "peak_mib": {
-    "official": 413.50390625,
-    "reproduce": 346.6,
-    "fix": 347.0
+    "official": 413.504,
+    "reproduce": 346.8,
+    "fix": 347.4
    }
   }
  ],
  "golden": {
   "reproduce": "233a6061d1dbe00586051b1ca1b8ed03ae60a5e95de0e03acb66fd5a6292f979",
-  "fix": "efa1a0ace764d7b93b9c900984c5bdab46c441d252c11b0f879fb7ecb242c012"
+  "fix": "f7c0b4b8373ad7642bb989c963ec6a9dca513859443d7406329e1f4b01db1d7c"
  },
  "memory": [
   {
    "case": "fmriprep",
    "mode": "reproduce",
-   "larmorx_mib": 346.3,
+   "larmorx_mib": 347.2,
    "freesurfer_mib": 413.3
   },
   {
    "case": "fmriprep",
    "mode": "fix",
-   "larmorx_mib": 346.0,
+   "larmorx_mib": 347.4,
    "freesurfer_mib": 413.3
   }
  ],
- "beside": "the other agents' work, a load of 40 to 170 on 32 processors"
+ "beside": "the other agents' work, a load of 40 to 170 on 32 processors, on 2026-12-24 at 6f9e4987c8a0; the search is the same since"
 }

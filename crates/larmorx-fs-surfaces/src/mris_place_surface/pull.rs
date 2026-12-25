@@ -7,7 +7,7 @@
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
-use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::lanes::{self, LANES, Many, Number};
 use larmorx_fs_surf::mesh::Order;
 use larmorx_fs_surf::shape::{Four, Shape};
@@ -988,7 +988,7 @@ pub(crate) fn errors<T: Voxel>(
         }
         sum += f64::from(terms.location) * far;
         return Errors {
-            rms: (far / count as f64).sqrt(),
+            rms: sse::sqrt64(sse::div64(far, count as f64)),
             sum,
         };
     }
@@ -996,7 +996,7 @@ pub(crate) fn errors<T: Voxel>(
         .filter(|&v| !s.is_ripped(v) && targets[v].value >= 0.0)
         .count();
     Errors {
-        rms: (missed / n as f64).sqrt(),
+        rms: sse::sqrt64(sse::div64(missed, n as f64)),
         sum,
     }
 }

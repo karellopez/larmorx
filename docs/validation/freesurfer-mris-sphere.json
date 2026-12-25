@@ -3,7 +3,7 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.4-17 (mris_sphere: complete)",
- "commit": "2d974088cc58",
+ "commit": "16d98d04cb92",
  "date": "2026-12-25",
  "platform": "Linux x86_64",
  "check_probe": {
@@ -631,7 +631,7 @@
     }
    },
    "clean_room": true,
-   "label": "the quick call, right, ds000005-sub-01"
+   "label": "the full call, left, ds000005-sub-01"
   }
  ],
  "speed_note": "First estimates: other agents' work ran beside them (loads of 32 to 46), ds000005 sub-01's recorded steps, the quick call twice and the full one once, the default (`fix`) of both ports; the clean room's program built from its own branch (0ea01b13b). The final times come from a quiet machine.",

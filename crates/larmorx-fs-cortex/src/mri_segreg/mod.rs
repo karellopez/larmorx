@@ -28,7 +28,8 @@ use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
 use cost::{Measures, Reading, Vertices};
-use evaluate::{Ground, Parameters, RADIANS, START, Shift, Slow, product};
+use evaluate::{Ground, Parameters, RADIANS, START, Slow};
+pub(crate) use evaluate::{Shift, product, shift_matrix};
 use image::Image;
 use options::{CUBIC, NEAREST, Options, SINC, parse};
 use points::{NAMES, Side, chosen, path};
@@ -296,12 +297,7 @@ impl<'a> Run<'a> {
         };
         let shift = match &shift_map {
             None => None,
-            Some(m) => Some(Shift {
-                map: Image::new(m),
-                axis: o.vsm_axis.unsigned_abs() as usize - 1,
-                sign: o.vsm_axis.signum() as f32,
-                then: self.map_transform()?,
-            }),
+            Some(m) => Some(Shift::new(m, o.vsm_axis, self.map_transform()?)),
         };
         let ground = Ground {
             image: Image::new(&mov),

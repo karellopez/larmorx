@@ -8,7 +8,7 @@ use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::{Process, Stop};
 
 use super::cost::{Mean, Measures, Own, Penalty, Reading, Setting, Vertices};
-use super::image::{Image, Rows};
+use super::image::{Image, Rows, nearest};
 
 /// The parameters: shifts in mm, turns in degrees, scales, shears (xy, xz, yz).
 pub(crate) type Parameters = [f64; 12];
@@ -205,7 +205,7 @@ impl Ground {
     fn read(&self, p: &mut Process, at: [f32; 3]) -> Result<f64, Stop> {
         let at = match &self.shift {
             None => at,
-            Some(s) => match s.moved(&self.image, at) {
+            Some(s) => match s.moved(self.image.extent, at) {
                 Some(at) => at,
                 None => return Ok(0.0),
             },
@@ -231,9 +231,19 @@ impl Ground {
 }
 
 impl Shift {
-    /// The place the map sends a point to: none where the map says nothing around it.
-    fn moved(&self, image: &Image, at: [f32; 3]) -> Option<[f32; 3]> {
-        image.nearest(at)?;
+    /// A map, the axis it moves points along (1 to 3, below 0 the other way) and the transform after it.
+    pub fn new(map: &Mri, axis: i32, then: Option<Matrix>) -> Shift {
+        Shift {
+            map: Image::new(map),
+            axis: axis.unsigned_abs() as usize - 1,
+            sign: axis.signum() as f32,
+            then,
+        }
+    }
+
+    /// The place the map sends a point of a volume to: none where the map says nothing around it.
+    pub fn moved(&self, extent: [usize; 3], at: [f32; 3]) -> Option<[f32; 3]> {
+        nearest(extent, at)?;
         let [nx, ny, nz] = self.map.extent;
         let (x, y) = (at[0].floor(), at[1].floor());
         let z = f64::from(at[2]).round();

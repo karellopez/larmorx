@@ -211,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Defects",
         "",
-        "FS-1313 to FS-1327 (`larmorx_core::defects`; `docs/findings/freesurfer-coreg.md`); the "
+        "FS-1313 to FS-1327 and FS-1749 (`larmorx_core::defects`; `docs/findings/freesurfer-coreg.md`); the "
         "spec `specs/mri_coreg.md` §10.",
         "",
     ]

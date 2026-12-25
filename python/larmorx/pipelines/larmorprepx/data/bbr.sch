@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # larmorprepx's schedule for flirt's boundary-based registration, written from the description of
-# fMRIPrep's in larmorx's specs/flirt.md (7.1 to 7.4), not from FSL's file.
+# fMRIPrep's in larmorx's specs/flirt.md (7.1 to 7.4), not from FSL's file. Where the words leave a
+# choice, the one that gives FSL's results (validation/investigations/larmorprepx/bbr_schedule.py).
 setscale 1 force
 setoption costfunction bbr
 setoption optimisationtype brent
@@ -22,7 +23,7 @@ optimise 6 UG:1 0 0 0 0 0 0 rel 8
 setoption optimisationtype powell
 optimise 6 U:1 0 0 0 0 0 0 rel 8
 setoption optimisationtype brent
-optimise 6 UG:2 0 0 0 0 0 0 rel 4
+optimise 6 U:2 0 0 0 0 0 0 rel 4
 sort U
 clear UN
 copy U UN

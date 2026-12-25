@@ -311,10 +311,8 @@ def register_to_t1w(
     white matter's boundary. ``boundary``: ``None`` keeps the second result unless it lies far from
     the first; ``True`` always, ``False`` never runs it.
 
-    ``schedule``: how ``flirt`` searches. ``None`` is larmorprepx's own ``bbr.sch``, whose steps are those
-    of FSL's as larmorx's specification describes them; its results lie as deep (the boundary's cost
-    differs by 0.0001) and up to a millimetre apart where the cost is flat. FSL's own file
-    (``$FSLDIR/etc/flirtsch/bbr.sch``, FSL's licence) gives fMRIPrep's result to the last bit."""
+    ``schedule``: how ``flirt`` searches. ``None`` is larmorprepx's own ``bbr.sch``, which gives the
+    results of FSL's to the last bit and was written from larmorx's specification of it."""
     from larmorx import freesurfer
     from larmorx.transforms.chain import _itk_linear_text
 

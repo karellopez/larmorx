@@ -117,10 +117,8 @@ def _slices(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str
     if not list(run.subject.glob(STC.format(b))):
         return {}
     node = run.node(f"{STC.format(b)}/slice_timing_correction")
-    source = run.input(node, "in_file")
-    assert source is not None
     made = bold.correct_slice_timing(
-        source,
+        run.output(f"bold_{b}_wf/bold_native_wf/validate_bold"),
         ast.literal_eval(node.inputs["slice_timing"]),
         float(node.inputs["tr"].removesuffix("s")),
         direction=node.inputs["slice_encoding_direction"],
@@ -175,8 +173,6 @@ def _coreg_recorded(run: Recorded, b: str) -> dict[str, Any]:
 
 
 def _coreg(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str, Any]:
-    from larmorx_validation.parity.fsl_flirt_replica import fsldir
-
     source = run.input(run.node(f"{COREG.format(b)}/flt_bbr"), "in_file")
     assert source is not None
     made = bold.register_to_t1w(
@@ -184,7 +180,6 @@ def _coreg(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str,
         run.derivative("*_desc-preproc_T1w.nii.gz"),
         run.derivative("*_desc-brain_mask.nii.gz"),
         run.derivative("*_dseg.nii.gz"),
-        schedule=fsldir() / "etc/flirtsch/bbr.sch" if settings.reproduce else None,
         out_dir=folder,
         settings=settings,
     )

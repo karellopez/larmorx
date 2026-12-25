@@ -331,7 +331,7 @@ pub fn mri_reclassify(
     for z in 0..d {
         for y in 0..h {
             for x in 0..w {
-                mri_set_vox_val(g, err, dm, x, y, z, 0, labels[i] as f32, 0)?;
+                mri_set_vox_val(g, err, dm, x, y, z, 0, labels.get(i) as f32, 0)?;
                 i += 1;
             }
         }
@@ -349,9 +349,40 @@ pub fn mri_reclassify(
     Ok(NO_ERROR)
 }
 
+/// Every voxel's label: bytes when the labels are bytes ([`MRI_WHITE`] and [`MRI_NOT_WHITE`] are, too), so that a
+/// head's take 16 MiB and not 64.
+enum Labels {
+    Bytes(Vec<u8>),
+    Ints(Vec<i32>),
+}
+
+impl Labels {
+    fn of(lab: &Mri, n: usize) -> Self {
+        if lab.mtype == MRI_UCHAR {
+            Self::Bytes(Vec::with_capacity(n))
+        } else {
+            Self::Ints(Vec::with_capacity(n))
+        }
+    }
+
+    fn push(&mut self, label: i32) {
+        match self {
+            Self::Bytes(v) => v.push(label as u8),
+            Self::Ints(v) => v.push(label),
+        }
+    }
+
+    fn get(&self, i: usize) -> i32 {
+        match self {
+            Self::Bytes(v) => i32::from(v[i]),
+            Self::Ints(v) => v[i],
+        }
+    }
+}
+
 /// `MRIreclassify`'s labels (in the source's voxel order) and its counts (tested, changed, searched
 /// at several scales).
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 fn reclassify_labels(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -361,11 +392,11 @@ fn reclassify_labels(
     wm_low: f32,
     gray_hi: f32,
     wsize: i32,
-) -> Result<(Vec<i32>, (i32, i32, i32)), Fatal> {
+) -> Result<(Labels, (i32, i32, i32)), Fatal> {
     let border = mri_mark_border_voxels(g, out, err, lab, None)?.unwrap_new();
     let (w, h, d) = (src.vg.width, src.vg.height, src.vg.depth);
     let (mut nmulti, mut ntested, mut nchanged) = (0i32, 0i32, 0i32);
-    let mut labels = Vec::with_capacity((w.max(0) * h.max(0) * d.max(0)) as usize);
+    let mut labels = Labels::of(lab, (w.max(0) * h.max(0) * d.max(0)) as usize);
     for z in 0..d {
         diag_show_pct_done(g, err, div(z as f32, (d - 1) as f32), 5);
         for y in 0..h {

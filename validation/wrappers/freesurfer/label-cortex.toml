@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.label_cortex and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "label-cortex"
+title = "the label of the cortex"
+does = "Makes the label of a hemisphere's cortex: every vertex but those of the midline and around the hippocampus."
+about = """
+A script of FreeSurfer's: the vertices that lie on something other than cortex in the subject's segmentation are left out. recon-all runs it once a hemisphere; in
+version 8's stream with `fix_ga`."""
+spec = "specs/label-cortex.md"
+records = ["freesurfer-label-cortex"]
+returns = "The label's file (`lh`, `rh`)."
+subjects = true
+example = """
+r = lx.freesurfer.label_cortex("sub-01", left=True, subjects_dir="derivatives/freesurfer")          # recon-all's call
+lx.freesurfer.read_label(r.lh).vertices
+"""
+
+[options]
+"--s" = { is = "str: The subject's name in the folder of the subjects.", name = "subject", main = true }
+"--lh" = { is = "flag: The left hemisphere alone (both without this and `right`).", name = "left" }
+"--rh" = { is = "flag: The right hemisphere alone.", name = "right" }
+"--fix-ga" = { is = "flag: Adds the gyrus ambiens, which the segmentation of the hippocampus takes from the cortex (needs `mri/entowm.mgz`).", off = "--no-fix-ga" }
+"--hip-amyg" = { is = "flag: Also makes the label with the hippocampus and the amygdala (`?h.cortex+hipamyg.label`).", off = "--no-hip-amyg" }
+"--thresh" = "float: How much a vertex of the gyrus ambiens must face the middle (0.01)."
+"--force, --force-update" = { is = "flag: Makes the labels again even where they are newer than what they are made from.", name = "force", off = "--no-force" }
+"--log" = "file: The log's file."
+
+[also]
+lh = { is = "label: The left hemisphere's label.", path = "{subjects_dir}/{subject}/label/lh.cortex.label" }
+rh = { is = "label: The right hemisphere's label.", path = "{subjects_dir}/{subject}/label/rh.cortex.label" }
+
+[left_out]
+"--sd" = "`subjects_dir`"
+"--o" = "another folder for the labels: use the command line"
+"--gii" = "surfaces in GIFTI files: use the command line"
+"--dontrun, --no-run, --nolog, --no-log, --tmp, --tmpdir, --cleanup, --nocleanup, --debug" = "for looking at its work"

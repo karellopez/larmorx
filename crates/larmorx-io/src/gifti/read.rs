@@ -1653,9 +1653,6 @@ impl Reader<'_> {
                     self.dind
                 ));
             }
-            if self.dind == 0 {
-                self.lib.mod_prev_data = 0;
-            }
             let src = self.ddata[..doff + copy_len].to_vec();
             let mut data = self.da(i).data.take().expect("data");
             let mut mp = self.lib.mod_prev_data;
@@ -1748,9 +1745,6 @@ impl Reader<'_> {
             self.xdata[doff..doff + copy_len].copy_from_slice(&cdata[start..start + copy_len]);
             self.xdata[doff + copy_len] = 0;
             let mut rem_vals = 16 - self.dind;
-            if self.dind == 0 {
-                self.lib.mod_prev_xform = 0;
-            }
             let src = self.xdata[..doff + copy_len].to_vec();
             let mut xf = self.da(i).coordsys[k].as_ref().expect("cs").xform;
             let mut mp = self.lib.mod_prev_xform;
@@ -1819,6 +1813,13 @@ impl Reader<'_> {
 
     /// `decode_ascii`: values read from `cdata` into `dest` from value `base` on; the bytes that
     /// may need to be read again (or -1).
+    ///
+    /// `mod_prev` says what the bytes left by the call before are, when it left any: 0, text no
+    /// number was read from, with the white space before it; 1, the last number read, which the
+    /// piece's end may have cut: it is read again; 2, text without a number that filled the whole
+    /// piece (a minus sign alone). gifticlib takes 2 for 1 and so writes the next number over the
+    /// one before it, and goes back a whole value where one number of a complex or RGB value was
+    /// cut, or not at all in an array's first value (GIFTI-01).
     fn decode_ascii(
         &mut self,
         cdata: &[u8],
@@ -1838,15 +1839,18 @@ impl Reader<'_> {
             ));
         }
         let mut vals: i64 = 0;
-        if self.doff > 0 && *mod_prev != 0 {
-            if verb > 4 {
-                self.out.err(&format!(
-                    "++ DA: re-proc '{}' from '{}'...\n",
-                    prec(cdata, self.doff),
-                    prec(cdata, self.doff + 15)
-                ));
-            }
-            vals -= 1;
+        let left = if self.doff > 0 { *mod_prev } else { 0 };
+        let again = if self.fix {
+            left == 1
+        } else {
+            left != 0 && base > 0
+        };
+        if again && verb > 4 {
+            self.out.err(&format!(
+                "++ DA: re-proc '{}' from '{}'...\n",
+                prec(cdata, self.doff),
+                prec(cdata, self.doff + 15)
+            ));
         }
         let float = matches!(
             t,
@@ -1869,6 +1873,14 @@ impl Reader<'_> {
             _ => 2,
         };
         let mut piece = if pieces > 1 { self.lib.piece[slot] } else { 0 };
+        if again && self.fix && piece > 0 {
+            piece -= 1;
+        } else if again {
+            vals -= 1;
+            if self.fix {
+                piece = pieces - 1;
+            }
+        }
         let mut p1 = 0usize;
         let mut prev = 0usize;
         let mut trace = String::new();
@@ -1912,6 +1924,12 @@ impl Reader<'_> {
                 piece = (piece + 1) % pieces;
             }
         }
+        if p1 > 0 && (left == 2 && base > 0 || left == 1 && pieces > 1) {
+            self.notices.add(
+                &d::GIFTI_01,
+                "a number of a text array was cut where the reader's buffer ended",
+            );
+        }
         if pieces > 1 {
             if self.lib.piece[slot] != 0 && !self.fix {
                 self.notices
@@ -1932,7 +1950,7 @@ impl Reader<'_> {
             *mod_prev = 0;
         } else {
             remain = cdlen - prev;
-            *mod_prev = 1;
+            *mod_prev = if p1 > 0 { 1 } else { 2 };
         }
         if whitespace_len(&cdata[cdlen - remain..]) == remain {
             remain = 0;

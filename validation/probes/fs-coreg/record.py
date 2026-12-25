@@ -61,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--beside", default="", help="what else ran on the machine during the timings")
     a = ap.parse_args(argv)
     keys = ("seed", "family", "cases", "reproduce_equal", "reproduce_differ", "skipped",
-            "skipped_but_identical", "not_ported", "fix_differ", "fix_differ_without_notice",
+            "skipped_but_identical", "not_ported", "not_run", "fix_differ", "fix_differ_without_notice",
             "official_sha256_skip")  # fmt: skip
     probes = [
         {k: json.loads(p.read_text(encoding="utf-8")).get(k, 0) for k in keys} for p in a.probe
@@ -179,7 +179,8 @@ def main(argv: list[str] | None = None) -> int:
         md.append(
             f"- {what}: {p['cases']} cases; `reproduce` {p['reproduce_equal']} identical, "
             f"{p['reproduce_differ']} different, {p['skipped']} undefined "
-            f"({p['skipped_but_identical']} of them identical anyway), {p['not_ported']} not ported; "
+            f"({p['skipped_but_identical']} of them identical anyway), {p['not_ported']} not ported, "
+            f"{p['not_run']} not run; "
             f"`fix` {p['fix_differ'] - p['fix_differ_without_notice']} different with a notice, "
             f"{p['fix_differ_without_notice']} without."
         )
@@ -210,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Defects",
         "",
-        "FS-1313 to FS-1327 (`larmorx_core::defects`; `docs/findings/freesurfer-coreg.md`); the "
+        "FS-1313 to FS-1327 and FS-1749 (`larmorx_core::defects`; `docs/findings/freesurfer-coreg.md`); the "
         "spec `specs/mri_coreg.md` §10.",
         "",
     ]

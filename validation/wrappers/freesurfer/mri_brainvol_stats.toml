@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_brainvol_stats and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_brainvol_stats"
+title = "the volumes of the whole brain and its large parts"
+does = "Measures the volumes of the brain and its large parts: cortex, white matter, ventricles, cerebellum."
+about = """
+It needs a subject whose surfaces and segmentation (`aseg.mgz`) are finished. The volumes of the cortex and the white matter are those between and inside the
+surfaces, the others are counts of voxels. recon-all runs it once a head; the tables of `mri_segstats` and `mris_anatomical_stats` take their first lines from its file."""
+spec = "specs/mri_brainvol_stats.md"
+records = ["freesurfer-mri-brainvol-stats"]
+returns = "The table in the subject's folder (`table`, `stats/brainvol.stats`)."
+subjects = true
+example = """
+r = lx.freesurfer.mri_brainvol_stats("sub-01", subjects_dir="derivatives/freesurfer")
+lx.freesurfer.read_stats(r.table).measures["TotalGrayVol"].value                          # cubic mm
+"""
+
+[options]
+"--subject, -s" = { is = "str: The subject's name in the folder of the subjects.", name = "subject", main = true }
+
+[also]
+table = { is = "stats: The volumes.", path = "{subjects_dir}/{subject}/stats/brainvol.stats" }
+
+[left_out]
+"--sd" = "`subjects_dir`"

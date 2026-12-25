@@ -39,10 +39,10 @@ The changes on `main` since 0.1.0rc1, for the next release.
   `larmorx-freesurfer` (not released yet: built from `crates-freesurfer/`) where it is found, `recon-all` included, with
   larmorx's own options (`--rounding` too), and `lx.freesurfer`'s functions run it with `implementation="replica"`, or by
   default where it is found. The functions of its programs are written from one description a program, with their
-  types, docstrings, results and pages; the first seventeen: `recon_all`, `mri_convert`, `mri_vol2vol`, `bbregister`, `mri_coreg`,
-  `mri_robust_register`, `mri_robust_template`, `mri_vol2surf`, `mri_surf2surf`, `mri_label2label`, `mri_label2vol`, `mri_volsynth`,
-  `mris_convert`, `mris_inflate`, `mris_anatomical_stats`, `mri_watershed` and `mri_nu_correct_mni`. Surfaces, labels, annotations, values of vertices and tables of
-  statistics are Python objects (`lx.freesurfer.Surface`, `Label`, `Annotation`, `read_surface`, `read_label`, ...). No FreeSurfer
+  types, docstrings, results and pages: forty-nine so far, `recon_all` and nearly every program it runs, `bbregister`, `mri_segreg`,
+  `mri_vol2vol`, `mri_vol2surf`, `mri_surf2surf`, `mri_robust_register`, `mri_robust_template`, `mris_expand`, `mri_fwhm` and others
+  (each with its page in `docs/api/`). Surfaces, labels, annotations, values of vertices and tables of
+  statistics are Python objects (`lx.freesurfer.Surface`, `Label`, `Annotation`, `read_surface`, `read_label`, ...); surfaces are read from GIFTI too. No FreeSurfer
   needs to be installed for a call that reads none of its files (FS-2023).
 - **`lx.load` and `lx.save` read and write FreeSurfer's volumes**, `.mgz` and `.mgh` ([docs/api/io.md](docs/api/io.md)).
 - **Connectome Workbench's `wb_command`** (2.2.1; `larmorx workbench wb_command`, `lx.workbench`), a

@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_fwhm and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_fwhm"
+title = "how smooth a series of volumes is, and a volume smoothed"
+does = "Measures how smooth a series of volumes is, or smooths a volume by a Gaussian or to a wanted smoothness."
+about = """
+The smoothness is the width at half its height of the Gaussian that would give noise the likeness between neighbours that is found in the images over time, along each
+axis. Give one of the reports (`dat`, `summary`, ...) for a measurement, or `output` with `fwhm` or `to_fwhm` for a smoothed volume."""
+spec = "specs/mri_fwhm.md"
+records = ["freesurfer-mri-fwhm"]
+returns = "The smoothed volume (`output`), and the reports and maps that were asked for."
+example = """
+r = lx.freesurfer.mri_fwhm("bold.nii.gz", mask="brain.nii.gz", detrend=2, dat=True)
+float(r.dat)                                                                              # mm
+r = lx.freesurfer.mri_fwhm("bold.nii.gz", smooth_only=True, fwhm=6, output=True)
+r.output.data
+"""
+
+[options]
+"--i" = { is = "volume: The volumes, a frame for each time.", name = "image", main = true }
+"--o" = { is = "volume: The smoothed volumes.", name = "output", out = true }
+"--smooth-only, --so" = { is = "flag: Smooths and measures nothing.", name = "smooth_only" }
+"--fwhm" = "float: Smooths by a Gaussian of this width (mm)."
+"--gstd" = "float: The same by its standard deviation (mm)."
+"--fwhmc" = "float: Smooths along the first axis alone, by this width."
+"--fwhmr" = "float: Along the second one."
+"--fwhms" = "float: Along the third one."
+"--fwhmf" = "float: Smooths over the frames, by this width in units of the repetition time."
+"--to-fwhm" = "float: Smooths until the volumes are this smooth (mm)."
+"--to-gstd" = "float: The same by the standard deviation."
+"--to-fwhm-tol" = "float: How close to it (0.5 mm)."
+"--to-fwhm-nmax" = "int: After how many tries at most (20)."
+"--to-fwhm-file" = { is = "text: What was tried.", out = true }
+"--g2" = "float float: Smooths by two Gaussians: how much the first one counts, and the second one's width."
+"--g2c" = "float float: The same along the first axis alone."
+"--g2r" = "float float: Along the second one."
+"--g2s" = "float float: Along the third one."
+"--median" = "int: The middle value of so many voxels along each axis, instead."
+"--mb-rad" = "float float: Blurs along the radius, as a head's nodding does: how much, and how it grows with the distance."
+"--mb-tan" = "float float: The same across the radius."
+"--mask" = "volume: Measures inside this mask."
+"--mask-thresh" = "float: Its voxels above this count (0.5)."
+"--auto-mask" = "float: Makes the mask: where the mean image lies above this part of its own mean."
+"--mask-inv" = "flag: The mask's other side."
+"--nerode" = "int: Makes the mask smaller by so many voxels."
+"--out-mask" = { is = "volume: The mask that was used.", out = true }
+"--detrend" = "int: Takes the mean (0), a straight line (1) or a curve (2) out of each voxel's course."
+"--X" = { is = "file: Takes these courses out instead, a matrix in MATLAB's old format.", name = "regressors" }
+"--sqr" = "flag: Squares the volumes first."
+"--inorm" = "flag: Brings the mask's voxels to a mean of 0 and a deviation of 1, when smoothing."
+"--save-detrended" = "flag: The volumes that are written lack the trend too."
+"--save-unmasked" = "flag: They are smoothed without the mask."
+"--sum" = { is = "text: The whole report.", name = "summary", out = true }
+"--dat" = { is = "text: The width (mm).", out = true }
+"--fwhmdat" = { is = "text: The three axes' widths.", out = true }
+"--fwhmvolmn" = { is = "text: The means of the map of the widths.", out = true }
+"--fwhmvol" = { is = "volume: The width at each voxel, a frame for each axis.", out = true }
+"--ar1" = { is = "volume: The likeness of each voxel to its six neighbours.", out = true }
+"--ar1red" = { is = "volume: Its mean along each axis.", out = true }
+"--arN" = { is = "int volume: The likeness at 0 to so many voxels' distance.", name = "ar_n", out = true }
+"--ar2" = "flag: Prints the likeness at two voxels' distance."
+"--sum2" = { is = "text: The sum of the squares of all voxels, and nothing else.", name = "sum_of_squares", out = true, instead = true }
+"--synth" = { is = "flag: Noise on the volumes' grid instead of the volumes.", off = "--nosynth" }
+"--synth-frames" = "int: So many frames of it."
+"--seed" = "int: Its seed."
+"--tr" = "float: The repetition time (ms), in place of the header's."
+"--nframesmin" = "int: Fewer frames than this are refused (10)."
+
+[left_out]
+"--threads, --nthreads" = "`n_threads`"
+"--ispm, --in_nspmzeropad" = "the input as SPM's Analyze files: convert them first"
+"--soap" = "a program of its own: use the command line"
+"--debug, --checkopts, --nocheckopts" = "what the program says or checks while it runs"
+"--help, --version" = "FreeSurfer's texts"

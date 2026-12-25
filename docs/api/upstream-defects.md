@@ -58,10 +58,13 @@ larmorx --upstream-defects reproduce mri hmc -in bold.nii.gz -reffile ref.nii.gz
 ## Warnings
 
 A defect is named when it changed this result (`fix`), or when the correction would have
-changed it (`reproduce`); nothing is said when the two would agree.
+changed it (`reproduce`); nothing is said when the two would agree. Some of the originals' oddities
+larmorx keeps with either choice: pipelines rely on them, or a correction was measured and brought
+nothing. Where one touched the result, the notice says so and promises no other result:
+`... kept: <what it did> [as the original]`.
 
 - **Python:** `lx.UpstreamDefectWarning`, a `UserWarning` with the attributes `entry`
-  (`"FSL-01"`), `tool`, `mode` (`"fix"` or `"reproduce"`) and `detail`:
+  (`"FSL-01"`), `tool`, `mode` (`"fix"`, `"reproduce"`, or `"kept"` for one that neither corrects) and `detail`:
 
   ```python
   import warnings
@@ -646,6 +649,8 @@ changed it (`reproduce`); nothing is said when the two would agree.
 | FS-1188 | FreeSurfer `mri_vol2vol` | `larmorx freesurfer mri_vol2vol` | `--gcam` with two transforms and no morph refuses the second one where it fits | it is used |
 | FS-1189 | FreeSurfer `mri_vol2vol` | `larmorx freesurfer mri_vol2vol` | `--gcam` with a voxel shift map along a negative direction crashes it | minus the map along that axis |
 | FS-1190, FS-1193 | FreeSurfer `mri_vol2vol` | `larmorx freesurfer mri_vol2vol` | `--gcam0` without a destination, `--cost` without a segmentation: crashes | an error, exit status 1 |
+| GIFTI-01 | gifticlib, in FreeSurfer, AFNI and others | everything that reads GIFTI files | a file with its numbers as text: a number may be lost where a piece of the file ends behind a minus sign, and every later one stands one place too early | every number in its own place |
+| FS-2024 | FreeSurfer `mri_segreg` | `lx.freesurfer.mri_segreg` | `--out-reg` with an `.lta` names the two volumes the wrong way round: the image is mirrored by whatever reads it | the right way round |
 | FS-575 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-seg` with a dilation below 1 crashes it ([freesurfer-mri-segment.md](freesurfer-mri-segment.md)) | an error, exit status 252 |
 | FS-1216 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-polvlen` above 24.75 writes over memory it does not own | an error, exit status 252 |
 | FS-1217 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-polvwsize` with an even or negative number: memory contents | an error, exit status 252 |

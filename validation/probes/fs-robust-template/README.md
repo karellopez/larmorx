@@ -65,3 +65,6 @@ cases); the official side runs with `FS_DISABLE_LANG=1`.
         --preload <workspace>/oracles/freesurfer-8.2.0-probes/fs-template-decided/libdecidedtemplate.so
     scripts/orchestration/boxed.sh 24 python -P validation/probes/fs-robust-template/real.py --parallel 3 \
         --preload <workspace>/oracles/freesurfer-8.2.0-probes/fs-template-decided/libdecidedtemplate.so --json real.json
+
+Relay 85 of track C (2026-12-24): the record again, after the speed work of relays 54 to 56: every family 0 different (the four cases of each seed with `--debug` are not run
+any more: `larmorx_validation.licence_words`), the six real calls identical in every byte in both modes and faster than FreeSurfer's, one after the other under load.

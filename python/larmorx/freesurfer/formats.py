@@ -6,7 +6,7 @@ The formats are FreeSurfer's public ones, big-endian: a surface of triangles (th
 a line that says who made it, an empty line, the counts, the vertices' coordinates, the triangles, then
 tags), a file of values (``ff ff ff``, three counts, 32-bit numbers), an annotation (a colour's number a
 vertex, then the table of names and colours); the texts are labels (a vertex a line) and the tables of
-recon-all's ``stats`` folder, which say themselves what they hold.
+recon-all's ``stats`` folder, which say themselves what they hold. Surfaces are read from GIFTI too.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from larmorx import _core
 from larmorx.io import mgh
 
 __all__ = [
@@ -77,11 +78,25 @@ class Surface:
     tags: bytes = field(default=b"", repr=False)
 
 
+def is_of_triangles(path: str | os.PathLike[str]) -> bool:
+    """Whether a file begins as FreeSurfer's surfaces of triangles do."""
+    with open(path, "rb") as f:
+        return f.read(len(_TRIANGLES)) == _TRIANGLES
+
+
 def read_surface(path: str | os.PathLike[str]) -> Surface:
-    """Reads a surface of triangles, FreeSurfer's own format."""
+    """Reads a surface of triangles: FreeSurfer's own format, or GIFTI (``.gii``), whose coordinates are
+    given as they stand in the file."""
+    if os.fspath(path).lower().endswith(".gii"):
+        (points, faces), structure = _core.surface_read(Path(path))
+        side = {"CortexLeft": "lh", "CortexRight": "rh"}.get(structure) or hemisphere_of(path)
+        return Surface(points.astype(np.float32), faces.astype(np.int32), side)
     content = Path(path).read_bytes()
     if not content.startswith(_TRIANGLES):
-        raise ValueError(f"{os.fspath(path)} is not a surface of triangles in FreeSurfer's format")
+        raise ValueError(
+            f"{os.fspath(path)} is not a surface of triangles in FreeSurfer's format "
+            "(lx.freesurfer.mris_convert makes a GIFTI file of other formats)"
+        )
     line = content.index(b"\n", 3)
     start = content.index(b"\n", line + 1) + 1
     n, m = struct.unpack_from(">2i", content, start)

@@ -5,7 +5,8 @@ When an original program (AFNI, FSL, ANTs, SciPy, fMRIPrep, ...) has a determini
 that changes its results, larmorx corrects it by default. Every affected function takes
 ``upstream_defects="fix"`` (the default) or ``"reproduce"``, which gives the original's result
 bit for bit, and raises :class:`UpstreamDefectWarning` when a defect changed the result (or,
-reproduced, would have been corrected). The command line reads the same choice from the
+reproduced, would have been corrected), or when the result has one that larmorx keeps as the
+original has it with either choice. The command line reads the same choice from the
 environment variable ``LARMORX_UPSTREAM_DEFECTS``. The defects are listed, with their IDs, in
 ``docs/findings/upstream-defects.md``; how to choose is in ``docs/api/upstream-defects.md``.
 
@@ -45,7 +46,8 @@ ENV = "LARMORX_UPSTREAM_DEFECTS"
 
 class UpstreamDefectWarning(UserWarning):
     """An original program's defect changed this result: larmorx corrected it
-    (``upstream_defects="fix"``), or reproduced it (``"reproduce"``).
+    (``upstream_defects="fix"``), or reproduced it (``"reproduce"``), or keeps it with either
+    choice (not corrected by default: :attr:`Defect.fixed_by_default`).
 
     Attributes
     ----------
@@ -54,7 +56,7 @@ class UpstreamDefectWarning(UserWarning):
     tool
         The original program.
     mode
-        ``"fix"`` or ``"reproduce"``.
+        ``"fix"`` or ``"reproduce"``; ``"kept"`` for a defect that neither corrects.
     detail
         What it did to this result.
     """
@@ -68,6 +70,11 @@ class UpstreamDefectWarning(UserWarning):
             message = (
                 f"{entry} ({tool}) corrected: {detail}. upstream_defects='reproduce' gives "
                 f"{tool}'s result (docs/findings/upstream-defects.md)"
+            )
+        elif mode == "kept":
+            message = (
+                f"{entry} ({tool}) kept: {detail}. The result is as the original's with either "
+                "choice of upstream_defects (docs/findings/upstream-defects.md)"
             )
         else:
             message = (
@@ -84,8 +91,9 @@ class UpstreamDefectWarning(UserWarning):
 class Defect:
     """A defect larmorx can correct or reproduce (``larmorx_core::defects::DEFECTS``).
 
-    ``fixed_by_default`` is ``False`` for a correction that exists but is not the default yet
-    (a decision pending with the user).
+    ``fixed_by_default`` is ``False`` for a defect kept as the original has it with either choice
+    of ``upstream_defects`` (a design that pipelines rely on, or a correction that brings nothing
+    or waits for its measurement).
     """
 
     id: str
@@ -115,7 +123,8 @@ def warn(notices: Iterable[tuple[str, str, str, str]], stacklevel: int = 2) -> N
 
 _LINE = re.compile(
     r"upstream defect (?P<entry>[A-Z]+-\d+) \((?P<tool>[^)]*)\) "
-    r"(?P<verb>corrected|reproduced): (?P<detail>.*?)(?: \[[A-Z_]+=\w+ [^\]]*\])?$"
+    r"(?P<verb>corrected|reproduced|kept): (?P<detail>.*?)"
+    r"(?: \[(?:[A-Z_]+=\w+ [^\]]*|as the original)\])?$"
 )
 
 
@@ -125,5 +134,5 @@ def parse_line(line: str) -> UpstreamDefectWarning | None:
     m = _LINE.search(line.strip())
     if m is None:
         return None
-    mode = "fix" if m["verb"] == "corrected" else "reproduce"
+    mode = {"corrected": "fix", "reproduced": "reproduce", "kept": "kept"}[m["verb"]]
     return UpstreamDefectWarning(m["entry"], m["tool"], mode, m["detail"])

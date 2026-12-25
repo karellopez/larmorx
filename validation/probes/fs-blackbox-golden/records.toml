@@ -29,7 +29,7 @@ default = ""
 probe = "every option, message and failure on a made subject (two bumpy balls of 2,562 vertices, functional volumes around them), calls drawn at random, and `bbregister`'s two calls on a recorded head with fMRIPrep's BOLD reference (fMRIPrep's only use; seven cases, whose text holds what the official program's memory held, by their exit status only with `reproduce`); `seeded.py`: the calls with random numbers, from the seed the official program took"
 golden = "twenty calls on subdivided octahedra of 402 and 4,358 vertices in volumes of 32 x 18 x 18 voxels, made with exact numbers, and two with random numbers (the default's value only: FreeSurfer's seed is the clock's)"
 threads = "FreeSurfer's program runs on one thread."
-defects = "FS-1925 to FS-1939 and FS-2050 to FS-2053"
+defects = "FS-1925 to FS-1939, FS-2024 and FS-2050 to FS-2053"
 
 [bbregister]
 queue = "3.5-34 (bbregister, the whole script)"

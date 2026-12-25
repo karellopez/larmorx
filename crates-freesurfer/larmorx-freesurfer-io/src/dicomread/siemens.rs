@@ -370,7 +370,7 @@ impl Loader {
         if !r.is_siemens(file)? {
             return Ok(None);
         }
-        if !r.open(file) {
+        if !r.open(file)? {
             return Err(Fatal::Exit(1));
         }
         let mut i = Info {

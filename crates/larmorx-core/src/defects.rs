@@ -13,7 +13,8 @@
 //!   arguments.
 //! - [`Defect`] is a register entry; [`DEFECTS`] lists every entry larmorx has a switch for.
 //! - [`Notice`] says that a defect changed this result (when fixed) or would have (when
-//!   reproduced). Tools return notices; the command lines print [`Notice::line`] on standard
+//!   reproduced); of a defect that is not corrected by default, that the result has it in either
+//!   mode (kept). Tools return notices; the command lines print [`Notice::line`] on standard
 //!   error and the Python wrappers raise `larmorx.UpstreamDefectWarning`.
 //!
 //! The descriptions of the AFNI, FSL and FreeSurfer entries describe observable behaviour only, as the
@@ -110,8 +111,9 @@ pub struct Defect {
     pub tool: &'static str,
     /// What the original does, by its observable behaviour.
     pub what: &'static str,
-    /// Whether [`UpstreamDefects::Fix`] corrects it. `false` for a defect whose correction is
-    /// available but not yet the default (a decision pending with the user; FSL-02).
+    /// Whether [`UpstreamDefects::Fix`] corrects it. `false` for a defect kept as the original
+    /// has it in both modes (rule C, or rule D before its measurement), whether or not a switch of
+    /// the library corrects it on request (FSL-02; [`Defect::on_request`]).
     pub fixed_by_default: bool,
 }
 
@@ -124,6 +126,18 @@ impl Defect {
             tool,
             what: self.what,
             fixed_by_default: self.fixed_by_default,
+        }
+    }
+
+    /// This entry where a switch of the library, not the mode, corrects a defect that is kept
+    /// otherwise (ITK-103, FS-120, FS-368): its notice says `corrected`. Not in [`DEFECTS`]: the
+    /// same ID.
+    pub const fn on_request(&self) -> Defect {
+        Defect {
+            id: self.id,
+            tool: self.tool,
+            what: self.what,
+            fixed_by_default: true,
         }
     }
 }
@@ -1485,6 +1499,8 @@ defects! {
         "an error reported inside a multibyte character (a non-ASCII character in an XML declaration's pseudo-attribute) makes the line count step over the error position and read past the document: the program crashes";
     FS_87 = "FS-87", "gifticlib", true,
         "at verbosity 6 and 7 the GIFTI reader's messages about a MatrixData buffer show the Data element's buffer and length instead, including memory never written";
+    GIFTI_01 = "GIFTI-01", "gifticlib", true,
+        "a GIFTI file with its numbers as text (Encoding=\"ASCII\"): where a piece of the file (20 to 40 kB at a time) ends right behind the minus sign that begins a line, the number is written over the one before it, every later number of the array stands one place too early and the last one is lost, without a message (complex and RGB values cut anywhere too); larmorx reads every number into its own place by default, noted (reproduce: gifticlib's numbers)";
     FS_90 = "FS-90", "CTN", true,
         "a condition message of 1,024 bytes or more (a long file name in it) overflows the buffer it is formatted in, and a file name of 1,024 bytes or more overflows the object's copy of it: the program crashes or its memory is corrupted";
     FS_91 = "FS-91", "CTN", true,
@@ -2703,7 +2719,7 @@ defects! {
         "a GDF crop box (MIN_CROP, MAX_CROP, with mri_convert's cropping) outside the integer range, or NaN, becomes the lowest integer";
     FS_680 = "FS-680", "FreeSurfer", true,
         "reading GE Genesis files (I.001, or names ending NNN.MR) and GE Signa LX files (names like e1s2i3) always ends with a crash (signal 11) once the series' file names are found: no such volume can be read";
-    FS_681 = "FS-681", "FreeSurfer", false,
+    FS_681 = "FS-681", "FreeSurfer", true,
         "reading GE Genesis files named I.<number> prints a second 'fname_format2 :' line from memory never written, or none (kept: no such line)";
     FS_682 = "FS-682", "FreeSurfer", true,
         "reading GE Genesis, GE LX or GE XIMG files, a % in the folder's or the series' name is taken as a C conversion when the other files' names are made: wrong names, a crash or an abort";
@@ -4322,7 +4338,7 @@ defects! {
     FS_1570 = "FS-1570", "FreeSurfer", true,
         "mris_fix_topology's genetic search with a negative number of patches (-patches) makes no patch and then retessellates the defect with an order never made (memory never written); larmorx ends with an error, in both modes, named";
     FS_1571 = "FS-1571", "CTN", true,
-        "a condition message of 256 to 1,023 bytes (a file name of about 215 bytes or more in a message, as when an existing file that is not DICOM is identified) is copied into the condition stack's 256-byte text with its ending zero one byte past it: FreeSurfer's official build ends there (*** buffer overflow detected ***, status 134); larmorx keeps the first 256 bytes, in both modes, noted";
+        "a condition message of 256 to 1,023 bytes (a file name of about 215 bytes or more in a message, as when an existing file that is not DICOM is identified) is copied into the condition stack's 256-byte text with its ending zero one byte past it: FreeSurfer's official build ends there (*** buffer overflow detected ***, status 134); larmorx keeps the first 256 bytes by default, noted (reproduce: the program's end)";
     FS_1572 = "FS-1572", "FreeSurfer", true,
         "mris_fix_topology's random search with a negative number of iterations (USE_RANDOM_TOPOLOGY_CORRECTION in the environment without -random) scores no patch and then retessellates the defect with an order never made (memory never written: the official build ended with a segmentation fault, status 139, on every measured run); larmorx ends with an error, in both modes, named";
     FS_1573 = "FS-1573", "FreeSurfer", true,
@@ -4335,6 +4351,8 @@ defects! {
         "mris_fix_topology -edge_table 1: when an edge whose list of crossing edges is incomplete (more than 1,000) is tested after another edge was added in the same pass, the crossing test revises its arc set before it was ever made (a null pointer): FreeSurfer ends with a segmentation fault (status 139); larmorx makes the set by default (the test then answers as on any other edge), reproduce: status 139, noted";
     FS_1577 = "FS-1577", "FreeSurfer", true,
         "mris_fix_topology with FREESURFER_intersectDefectEdges_old and _new both set checks its two crossing tests against each other and, when they disagree, prints a message and crashes on purpose (status 139; its further diagnostic lines, which print memory addresses, are not reproduced); larmorx keeps the one-by-one test's answer by default, reproduce: the message and status 139, noted";
+    FS_1749 = "FS-1749", "FreeSurfer", true,
+        "mri_coreg --ras2ras writes the matrix between the two volumes' voxels into a file that says it is one between scanner coordinates (and makes --regdat's from it): a wrong registration; larmorx writes the matrix between scanner coordinates";
     FS_1756 = "FS-1756", "FreeSurfer", true,
         "mris_fix_topology's last step takes the faces that cut each other out of other positions than those it writes: it reports none left and its file keeps them (14 to 754 pairs in recon-all's recorded files); corrected: taken out of the surface that is written (reproduce: FreeSurfer's file)";
     FS_1759 = "FS-1759", "FreeSurfer", true,
@@ -4587,7 +4605,7 @@ defects! {
         "tkregister2_cmdl --fstal with a transforms folder that cannot be written waits for a character of its standard input before it goes on; larmorx prints the same text and does not wait by default";
     FS_1786 = "FS-1786", "FreeSurfer", true,
         "tkregister2_cmdl --fslregout with a registration that has no inverse crashes (status 139); larmorx gives a clear error by default (status 1)";
-    FS_1787 = "FS-1787", "FreeSurfer", false,
+    FS_1787 = "FS-1787", "FreeSurfer", true,
         "tkregister2_cmdl --lta, --lta-inv, --gca and --gca-skull with a nonlinear morph, or with an .lta that holds no transform, read memory that is not a linear transform (garbage or a crash); larmorx gives a clear error in both modes";
     FS_1788 = "FS-1788", "FreeSurfer", true,
         "tkregister2_cmdl --freeview with --int writes 0 for the movable volume's voxel sizes in the file's second and third lines; larmorx writes the movable's by default";
@@ -4600,7 +4618,9 @@ defects! {
     FS_2022 = "FS-2022", "FreeSurfer", true,
         "mris_register -L with a label that holds a vertex the surface does not have (or one far from the classifier's sphere): FreeSurfer reads outside its tables; larmorx ends with an error that names the vertex by default (rule B), noted; reproduce: a crash's status, 139";
     FS_2023 = "FS-2023", "FreeSurfer", true,
-        "FreeSurfer's scripts (bbregister, mri_nu_correct.mni, vertexvol, pctsurfcon, seg2cc and others) and mri_vol2vol, mri_surf2surf and mri_label2label end at once where FREESURFER_HOME is not set (mri_vol2vol also without SUBJECTS_DIR), or the folder holds no sources.csh, although most calls read nothing there; larmorx asks for a folder only where it reads one of its files by default, without a notice (reproduce: FreeSurfer's messages and status 1)";
+        "FreeSurfer's scripts (bbregister, mri_nu_correct.mni, vertexvol, pctsurfcon, seg2cc and others) and mri_vol2vol, mri_surf2surf and mri_label2label end at once where FREESURFER_HOME is not set (mri_vol2vol and mri_label2vol also without SUBJECTS_DIR), or the folder holds no sources.csh, although most calls read nothing there; larmorx asks for a folder only where it reads one of its files by default, without a notice (reproduce: FreeSurfer's messages and status 1)";
+    FS_2024 = "FS-2024", "FreeSurfer", true,
+        "mri_segreg --out-reg with an .lta: FreeSurfer writes the anatomical volume as the transform's source and the registered volume as its destination, the wrong way round for a registration of tkregister's type, so a program that reads the file mirrors the image; larmorx writes them the right way round by default (rule A), noted; reproduce: FreeSurfer's order";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,
@@ -5479,29 +5499,63 @@ impl Notice {
         }
     }
 
-    /// `corrected` or `reproduced`.
+    /// Whether the result has the defect as the original's does, in either mode (a defect that is
+    /// not corrected by default).
+    pub fn kept(&self) -> bool {
+        !self.defect.fixed_by_default
+    }
+
+    /// `corrected` or `reproduced`; `kept` for a defect that neither mode corrects.
     pub fn verb(&self) -> &'static str {
         match self.mode {
+            _ if self.kept() => "kept",
             UpstreamDefects::Fix => "corrected",
             UpstreamDefects::Reproduce => "reproduced",
         }
     }
 
-    /// `<ID> (<tool>) corrected: <detail>` (or `reproduced`).
+    /// What Python's warning calls its mode: `fix` or `reproduce`; `kept` for a defect that
+    /// neither corrects.
+    pub fn mode_name(&self) -> &'static str {
+        if self.kept() {
+            "kept"
+        } else {
+            self.mode.name()
+        }
+    }
+
+    /// The detail as the notice gives it: of a kept defect without a closing `(kept)` or `: kept`,
+    /// which the verb says.
+    pub fn detail_text(&self) -> &str {
+        let d = self.detail.as_str();
+        if !self.kept() {
+            return d;
+        }
+        [" (kept)", ": kept", "; kept"]
+            .iter()
+            .find_map(|end| d.strip_suffix(end))
+            .unwrap_or(d)
+    }
+
+    /// `<ID> (<tool>) corrected: <detail>` (or `reproduced`, or `kept`).
     pub fn message(&self) -> String {
         format!(
             "{} ({}) {}: {}",
             self.defect.id,
             self.defect.tool,
             self.verb(),
-            self.detail
+            self.detail_text()
         )
     }
 
     /// The line the command lines print on standard error:
     /// `upstream defect <ID> (<tool>) corrected: <detail> [<ENV>=reproduce gives <tool>'s
-    /// result]`. The Python wrappers recognise it in a replica's output (`larmorx._defects`).
+    /// result]`, or for a defect neither mode corrects `... kept: <detail> [as the original]`. The
+    /// Python wrappers recognise it in a replica's output (`larmorx._defects`).
     pub fn line(&self) -> String {
+        if self.kept() {
+            return format!("upstream defect {} [as the original]", self.message());
+        }
         let hint = match self.mode {
             UpstreamDefects::Fix => format!("{ENV}=reproduce gives {}'s result", self.defect.tool),
             UpstreamDefects::Reproduce => format!("{ENV}=fix corrects it"),
@@ -5684,6 +5738,35 @@ mod tests {
         let mut all = vec![n.clone()];
         push_once(&mut all, r);
         assert_eq!(all, vec![n]);
+    }
+
+    /// A defect that neither mode corrects: one line for both, which promises no other result.
+    #[test]
+    fn a_kept_defect_says_so() {
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for detail in ["3 offsets", "3 offsets (kept)", "3 offsets: kept"] {
+                let n = Notice::new(&FS_627, mode, detail);
+                assert!(n.kept());
+                assert_eq!(n.mode_name(), "kept");
+                assert_eq!(n.detail_text(), "3 offsets");
+                assert_eq!(
+                    n.line(),
+                    "upstream defect FS-627 (FreeSurfer) kept: 3 offsets [as the original]"
+                );
+            }
+        }
+        // a switch of the library that corrects one: the words of a correction
+        let n = Notice::new(
+            const { &FS_368.on_request() },
+            UpstreamDefects::Fix,
+            "restored (kept)",
+        );
+        assert!(!n.kept());
+        assert_eq!(n.mode_name(), "fix");
+        assert!(n.line().starts_with(
+            "upstream defect FS-368 (FreeSurfer) corrected: restored (kept) [LARMORX_UPSTREAM_DEFECTS=reproduce gives "
+        ));
+        assert!(lookup("FS-368").is_some_and(|d| !d.fixed_by_default));
     }
 
     #[test]

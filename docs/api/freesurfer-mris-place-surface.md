@@ -42,7 +42,7 @@ files, `--s`, `--segvolname`, `--involname`, `--cbv-zero` and `--debug-vertex`.
 
 ## Python
 
-`lx.freesurfer.mris_place_surface(surface=None, output=None, *, white=False, pial=False, lh=False, rh=False, invol=None, wm=None, seg=None, adgws_in=None, aparc=None, nsmooth=None, smooth_after_rip=False, repulse_surf=None, white_surf=None, pin_medial_wall=None, blend_surf=None, mmvol=None, mm_min_inside=None, mm_max_inside=None, mm_min_outside=None, mm_max_outside=None, restore_255=False, no_intensity_proc=False, fill_lat_vents=None, stopmask=None, cover_seg=None, max_cbv_dist=None, first_peak_d1=None, first_peak_d2=None, neg_sign=False, cbv_zero=None, alt_border_low=None, white_border_hi=None, white_border_low=None, white_border_low_factor=None, white_inside_hi=None, white_outside_hi=None, white_outside_low=None, pial_border_hi=None, pial_border_low=None, pial_inside_hi=None, pial_outside_hi=None, pial_outside_low=None, rip_label=None, rip_overlay=None, rip_surf=None, rip_midline=None, rip_bg=None, rip_bg_lof=None, rip_bg_no_annot=False, rip_freeze=None, rip_lesion=None, rip_wmsa=None, no_rip=False, rip_projection=None, intensity=None, curv=None, spring=None, tspring=None, nspring=None, repulse=None, surf_repulse=None, hinge=None, spring_nzr=None, location=None, location_mov_len=None, n_averages=None, subiters=None, shrink=None, target_points=None, target_points_used=False, target_vertices=False, target_mask=False, target_vectors=False, target_patch=False, prepared=False, adgws_out=False, ripflag=False, local_max=False, target=False, subjects_dir=None, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
+`lx.freesurfer.mris_place_surface(surface=None, output=None, *, white=False, pial=False, lh=False, rh=False, invol=None, wm=None, seg=None, adgws_in=None, aparc=None, nsmooth=None, smooth_after_rip=False, repulse_surf=None, white_surf=None, pin_medial_wall=None, blend_surf=None, mmvol=None, mm_min_inside=None, mm_max_inside=None, mm_min_outside=None, mm_max_outside=None, restore_255=False, no_intensity_proc=False, fill_lat_vents=None, stopmask=None, cover_seg=None, max_cbv_dist=None, first_peak_d1=None, first_peak_d2=None, neg_sign=False, cbv_zero=None, alt_border_low=None, white_border_hi=None, white_border_low=None, white_border_low_factor=None, white_inside_hi=None, white_outside_hi=None, white_outside_low=None, pial_border_hi=None, pial_border_low=None, pial_inside_hi=None, pial_outside_hi=None, pial_outside_low=None, rip_label=None, rip_overlay=None, rip_surf=None, rip_midline=None, rip_bg=None, rip_bg_lof=None, rip_bg_no_annot=False, rip_freeze=None, rip_lesion=None, rip_wmsa=None, no_rip=False, rip_projection=None, intensity=None, curv=None, spring=None, tspring=None, nspring=None, repulse=None, surf_repulse=None, hinge=None, spring_nzr=None, location=None, location_mov_len=None, n_averages=None, subiters=None, shrink=None, target_points=None, target_points_used=False, target_vertices=False, target_mask=False, target_vectors=False, target_patch=False, prepared=False, prepared_only=False, adgws_out=False, ripflag=False, local_max=False, target=False, thickness=None, curv_map=None, area_map=None, fit=None, subjects_dir=None, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -70,10 +70,15 @@ It returns a `MrisPlaceSurfaceResult`: an output that was given a name is its fi
 | `target_vectors` | `Path` or `None` | Lines from the vertices to the points, a file of tracts. |
 | `target_patch` | `Path` or `None` | The part of the surface around these vertices. |
 | `prepared` | `Image` or `Path` or `None` | The image after its preparation. |
+| `prepared_only` | `Image` or `Path` or `None` | The same, and nothing else. |
 | `adgws_out` | `Path` or `None` | The intensities of the tissues that were used. |
 | `ripflag` | `np.ndarray` or `Path` or `None` | The vertices that stayed (1). |
 | `local_max` | `np.ndarray` or `Path` or `None` | The vertices whose place is a strongest change of the image (1). |
 | `target` | `Surface` or `Path` or `None` | The places found, as a surface. |
+| `thickness` | `np.ndarray` or `Path` or `None` | Measures the cortex's thickness, and nothing else: the white surface, the outer one, how many rings of neighbours the nearest vertex is looked for in (recon-all: 20), and the largest thickness (5 mm). |
+| `curv_map` | `np.ndarray` or `Path` or `None` | Measures a surface's mean curvature, and nothing else: the surface, over how many rings of neighbours (2), averaged how many times (10). |
+| `area_map` | `np.ndarray` or `Path` or `None` | Measures the area at each vertex, and nothing else: the surface. |
+| `fit` | `Surface` or `Path` or `None` | Moves a surface by four weights alone (location, hinge, spring_nzr, repulse), so many times: the surface, a volume whose voxel size counts, a surface that is not read, the weights, the times. |
 | `log`, `messages` | `str` | What the program printed on its two outputs. A corrected defect is a `larmorx.UpstreamDefectWarning`. |
 | `implementation` | `larmorx.Implementation` | What ran, with its version and licence. |
 
@@ -162,11 +167,15 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--tps-vector` | `target_vectors` | Lines from the vertices to the points, a file of tracts. |
 | `--tps-patch` | `target_patch` | The part of the surface around these vertices. |
 | `--outvol` | `prepared` | The image after its preparation. `True`: in memory. |
+| `--outvol-only` | `prepared_only` | The same, and nothing else. `True`: in memory. |
 | `--adgws-out` | `adgws_out` | The intensities of the tissues that were used. |
 | `--ripflag-out` | `ripflag` | The vertices that stayed (1). `True`: in memory. |
 | `--local-max` | `local_max` | The vertices whose place is a strongest change of the image (1). `True`: in memory. |
 | `--target` | `target` | The places found, as a surface. `True`: in memory. |
-| `--outvol-only`, `--thickness`, `--curv-map`, `--area-map`, `--fit` | | Measures or work of their own, without a new surface: use the command line. |
+| `--thickness` | `thickness` | Measures the cortex's thickness, and nothing else: the white surface, the outer one, how many rings of neighbours the nearest vertex is looked for in (recon-all: 20), and the largest thickness (5 mm). With a file's name as one value more it is written there, else it comes back in memory. |
+| `--curv-map` | `curv_map` | Measures a surface's mean curvature, and nothing else: the surface, over how many rings of neighbours (2), averaged how many times (10). With a file's name as one value more it is written there, else it comes back in memory. |
+| `--area-map` | `area_map` | Measures the area at each vertex, and nothing else: the surface. With a file's name as one value more it is written there, else it comes back in memory. |
+| `--fit` | `fit` | Moves a surface by four weights alone (location, hinge, spring_nzr, repulse), so many times: the surface, a volume whose voxel size counts, a surface that is not read, the weights, the times. With a file's name as one value more it is written there, else it comes back in memory. |
 | `--threads`, `--nthreads`, `--max-threads`, `--max-threads-1`, `--max-threads-minus-1` | `n_threads` | |
 | `--sd` | `subjects_dir` | |
 | `--s` | | The files by their names in a subject's folder: name them. |

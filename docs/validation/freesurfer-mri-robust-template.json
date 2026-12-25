@@ -3,8 +3,9 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.2-14 and 3.2-15 (mri_robust_template, the whole program)",
- "commit": "8c86afa7c39a",
- "date": "2026-11-25",
+ "commit": "e80f3d7b7291",
+ "beside": "eight other agents' runs on the machine, load 37 to 53 on 32 threads",
+ "date": "2026-12-24",
  "platform": "Linux x86_64",
  "probe": [
   {
@@ -12,13 +13,14 @@
    "family": "seeded",
    "preload": true,
    "cases": 300,
-   "reproduce_equal": 294,
+   "reproduce_equal": 290,
    "reproduce_differ": 0,
    "skipped": 6,
    "not_ported": 0,
-   "fix_differ": 68,
+   "not_run": 4,
+   "fix_differ": 67,
    "fix_differ_without_notice": 0,
-   "official_sha256_skip": "61fb3708564b328ab3320411cac1505d33db375c017031494f23bdab8ce1f97a",
+   "official_sha256_skip": "e7d073d649536bdc0b9c48b7484c916b86a573dd737ae7c2de47d3f191436f28",
    "pade_reference_cases": 1
   },
   {
@@ -26,13 +28,14 @@
    "family": "seeded",
    "preload": true,
    "cases": 300,
-   "reproduce_equal": 292,
+   "reproduce_equal": 288,
    "reproduce_differ": 0,
    "skipped": 8,
    "not_ported": 0,
-   "fix_differ": 77,
+   "not_run": 4,
+   "fix_differ": 76,
    "fix_differ_without_notice": 0,
-   "official_sha256_skip": "927d40446ebf5617820a55e9cae915dbd5bb72af06d98716735830b53bdb5f12",
+   "official_sha256_skip": "24a96c3a0678dc6ec19b0e1a502af8158c154fba35a1b99eb0750658f1308253",
    "pade_reference_cases": 1
   },
   {
@@ -40,13 +43,14 @@
    "family": "seeded",
    "preload": true,
    "cases": 300,
-   "reproduce_equal": 293,
+   "reproduce_equal": 289,
    "reproduce_differ": 0,
    "skipped": 7,
    "not_ported": 0,
-   "fix_differ": 74,
+   "not_run": 4,
+   "fix_differ": 73,
    "fix_differ_without_notice": 0,
-   "official_sha256_skip": "9bcb5c6d0dbd7a1de8755c390e2b9783d6394435e92d055bdf9232a448ac5228",
+   "official_sha256_skip": "862900f30836a3383392d8a5c7b01c1b787a514feb43b31a4fe0b04eb593967b",
    "pade_reference_cases": 1
   },
   {
@@ -58,6 +62,7 @@
    "reproduce_differ": 0,
    "skipped": 0,
    "not_ported": 0,
+   "not_run": 0,
    "fix_differ": 26,
    "fix_differ_without_notice": 0,
    "official_sha256_skip": "c359877618b761355f7af45348c35f6c5d46f0b20b3a13ca8b85b59a3568bb71",
@@ -72,6 +77,7 @@
    "reproduce_differ": 0,
    "skipped": 0,
    "not_ported": 0,
+   "not_run": 0,
    "fix_differ": 23,
    "fix_differ_without_notice": 0,
    "official_sha256_skip": "478e9b7a38f7d36f8988ad2daf008d41fa6716178f58ece3f05b2493f25be6a1",
@@ -81,8 +87,8 @@
  "rebuild": {
   "cases": 300,
   "seed": 1,
-  "official_sha256_skip": "61fb3708564b328ab3320411cac1505d33db375c017031494f23bdab8ce1f97a",
-  "rebuild_sha256_skip": "61fb3708564b328ab3320411cac1505d33db375c017031494f23bdab8ce1f97a",
+  "official_sha256_skip": "e7d073d649536bdc0b9c48b7484c916b86a573dd737ae7c2de47d3f191436f28",
+  "rebuild_sha256_skip": "e7d073d649536bdc0b9c48b7484c916b86a573dd737ae7c2de47d3f191436f28",
   "identical": true
  },
  "unit": [
@@ -144,14 +150,14 @@
     "files": true
    },
    "seconds": {
-    "official": 73.2,
-    "reproduce": 123.3,
-    "fix": 123.0
+    "official": 115.5,
+    "reproduce": 101.9,
+    "fix": 98.3
    },
    "peak_mib": {
-    "official": 1880.5234375,
-    "reproduce": 1661.2,
-    "fix": 1661.4
+    "official": 1879.5390625,
+    "reproduce": 1413.8,
+    "fix": 1412.5
    }
   },
   {
@@ -170,14 +176,14 @@
     "files": true
    },
    "seconds": {
-    "official": 73.2,
-    "reproduce": 124.1,
-    "fix": 123.5
+    "official": 112.2,
+    "reproduce": 105.0,
+    "fix": 104.4
    },
    "peak_mib": {
-    "official": 1880.38671875,
-    "reproduce": 1661.4,
-    "fix": 1661.8
+    "official": 1879.6640625,
+    "reproduce": 1414.0,
+    "fix": 1414.0
    }
   },
   {
@@ -196,14 +202,14 @@
     "files": true
    },
    "seconds": {
-    "official": 259.5,
-    "reproduce": 444.8,
-    "fix": 439.0
+    "official": 452.1,
+    "reproduce": 430.2,
+    "fix": 440.0
    },
    "peak_mib": {
-    "official": 1997.11328125,
-    "reproduce": 1773.8,
-    "fix": 1773.1
+    "official": 1995.97265625,
+    "reproduce": 1544.0,
+    "fix": 1544.5
    }
   },
   {
@@ -222,14 +228,14 @@
     "files": true
    },
    "seconds": {
-    "official": 50.9,
-    "reproduce": 97.0,
-    "fix": 95.9
+    "official": 110.6,
+    "reproduce": 94.4,
+    "fix": 95.8
    },
    "peak_mib": {
-    "official": 1397.93359375,
-    "reproduce": 1388.9,
-    "fix": 1388.4
+    "official": 1397.13671875,
+    "reproduce": 1379.2,
+    "fix": 1378.3
    }
   },
   {
@@ -248,14 +254,14 @@
     "files": true
    },
    "seconds": {
-    "official": 51.6,
-    "reproduce": 96.2,
-    "fix": 96.0
+    "official": 112.8,
+    "reproduce": 95.6,
+    "fix": 93.9
    },
    "peak_mib": {
-    "official": 1397.921875,
-    "reproduce": 1377.9,
-    "fix": 1377.7
+    "official": 1395.73046875,
+    "reproduce": 1378.4,
+    "fix": 1379.5
    }
   },
   {
@@ -274,14 +280,14 @@
     "files": true
    },
    "seconds": {
-    "official": 53.3,
-    "reproduce": 97.0,
-    "fix": 97.0
+    "official": 124.4,
+    "reproduce": 98.4,
+    "fix": 93.4
    },
    "peak_mib": {
-    "official": 1397.59375,
-    "reproduce": 1378.5,
-    "fix": 1378.1
+    "official": 1395.83203125,
+    "reproduce": 1378.2,
+    "fix": 1378.7
    }
   }
  ],
@@ -293,13 +299,13 @@
   {
    "case": "fmriprep",
    "mode": "reproduce",
-   "larmorx_mib": 1389.1,
+   "larmorx_mib": 1378.7,
    "freesurfer_mib": 1397.0
   },
   {
    "case": "fmriprep",
    "mode": "fix",
-   "larmorx_mib": 1388.7,
+   "larmorx_mib": 1378.0,
    "freesurfer_mib": 1397.0
   }
  ]

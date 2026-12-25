@@ -1,12 +1,14 @@
 <!-- Written by `python -m larmorx_validation wrappers` from validation/wrappers/freesurfer/mri_ca_normalize.toml: edit that. -->
-# mri_ca_normalize (a head's brightness evened with an atlas)
+# mri_ca_normalize (a head's intensities brought to an atlas's)
 
-`lx.freesurfer.mri_ca_normalize` (command line `larmorx freesurfer mri_ca_normalize`) is FreeSurfer 8.2.0's `mri_ca_normalize`. Evens the brightness of a head, so that its white matter is equally bright everywhere, by an atlas of the brain.
+`lx.freesurfer.mri_ca_normalize` (command line `larmorx freesurfer mri_ca_normalize`) is FreeSurfer 8.2.0's `mri_ca_normalize`. Brings the intensities of a head to those of a labelled atlas, structure by structure.
 
-An atlas laid on the head by its transform says where white matter is almost certain. Where the head is even there, the
-program takes control points: points whose brightness is known. A smooth field through them says how much too dark or too
-bright each place is, and the head is divided by it; this is done three times, with more regions each time. recon-all runs it on
-`nu.mgz` between `mri_em_register` and `mri_ca_register`, which gives `norm.mgz`.
+Points that surely lie in one of the brain's larger structures are chosen through the atlas and its registration (`mri_em_register`), and the
+slow variation of intensity between what they show and what the atlas expects is taken out, in three passes from the whole brain to small
+regions.
+
+recon-all runs it once a head: `norm.mgz`, its result, is what the structures are labelled on (`mri_ca_register`, `mri_ca_label`) and
+what the white surface's program reads.
 
 It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
@@ -29,14 +31,14 @@ FreeSurfer's takes 36 s in recon-all's log, whatever the number of threads. It h
 
 ## Python
 
-`lx.freesurfer.mri_ca_normalize(image, atlas, transform, output=None, *, mask=None, keep_edited=None, dilate=None, t2mask=None, amask=None, passes=None, prior=None, extra_norm=None, control_points=False, read_control_points=None, points_file=None, points_file_only=None, sigma=None, aseg=None, seg=None, long=None, lh=False, rh=False, nocerebellum=False, novar=False, renorm=None, example=None, flash=None, tr=None, te=None, alpha=None, samples=False, used_samples=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
+`lx.freesurfer.mri_ca_normalize(image, atlas, transform, output=None, *, mask=None, dilate=None, keep_edits=None, t2mask=None, t2mask_regions=None, regions=None, prior=None, extra_norm=None, aseg=None, seg=None, longitudinal=None, manual_points=None, manual_points_only=None, sigma=None, read_control_points=None, control_points=False, samples=False, samples_transformed=False, lh=False, rh=False, nocerebellum=False, novar=False, renormalize=None, example=None, flash=None, tr=None, te=None, flip_angle=None, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
 
-r = lx.freesurfer.mri_ca_normalize("mri/nu.mgz", "RB_all_2020-01-02.gca", "mri/transforms/talairach.lta", "norm.mgz",
-                                   mask="mri/brainmask.mgz", control_points="ctrl_pts.mgz")   # recon-all's call
-even = lx.freesurfer.mri_ca_normalize("mri/nu.mgz", "RB_all_2020-01-02.gca", "mri/transforms/talairach.lta").output   # in memory
+atlas = "average/RB_all_2020-01-02.gca"                                                            # in FreeSurfer's folder
+r = lx.freesurfer.mri_ca_normalize("mri/nu.mgz", atlas, "mri/transforms/talairach.lta", "mri/norm.mgz",
+                                   mask="mri/brainmask.mgz", control_points="mri/ctrl_pts.mgz")    # recon-all's call
 ```
 
 Volumes are files (`.mgz`, `.mgh` and NIfTI are read as they are) or images in memory, surfaces files or `lx.freesurfer.Surface`, values
@@ -48,10 +50,10 @@ It returns a `MriCaNormalizeResult`: an output that was given a name is its file
 
 | Result | Type | What it is |
 |---|---|---|
-| `output` | `Image` or `Path` | The evened head. |
-| `control_points` | `Image` or `Path` or `None` | The control points of every pass: their labels, then the brightness they should have. |
-| `samples` | `Image` or `Path` or `None` | Every point the atlas is sure of, by its label; beside it, two volumes for each structure say why a point was taken or left. |
-| `used_samples` | `Image` or `Path` or `None` | The last pass's control points, by their labels. |
+| `output` | `Image` or `Path` | The normalized volume. |
+| `control_points` | `Image` or `Path` or `None` | The points that were used. |
+| `samples` | `Image` or `Path` or `None` | The points of the last pass, with their structures. |
+| `samples_transformed` | `Image` or `Path` or `None` | The points of every pass, moved to the head. |
 | `log`, `messages` | `str` | What the program printed on its two outputs. A corrected defect is a `larmorx.UpstreamDefectWarning`. |
 | `implementation` | `larmorx.Implementation` | What ran, with its version and licence. |
 
@@ -63,42 +65,41 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 
 | `mri_ca_normalize` | Python | Meaning |
 |---|---|---|
-| `-mask` | `mask` | The brain: the head is 0 outside it. Its voxels of 1 are ones a person has taken out. |
-| `-noedit` | `keep_edited` | 1: the mask's voxels of 1 stay part of it (0). |
-| `-dilate`, `-dilate_mask` | `dilate` | Makes the mask wider by so many voxels (0). |
-| `-t2mask` | `t2mask` | A T2-weighted image on the head's grid, and how bright fluid is in it: what it shows to lie outside the brain is left out. FreeSurfer crashes without a segmentation (`-amask`). |
-| `-amask` | `amask` | The same with a segmentation of the brain (`aparc+aseg.mgz`), first. |
-| `-n` | `passes` | How many times the head is evened; the k-th time each structure is cut in k regions on each axis (3). |
-| `-prior` | `prior` | How sure the atlas must be of a structure where a control point lies (0.6). |
-| `-extra_norm` | `extra_norm` | Widens the range of brightness a control point may have, 88 to 132, by this share (0). |
-| `-c` | `control_points` | The control points of every pass: their labels, then the brightness they should have. `True`: in memory. |
-| `-r` | `read_control_points` | Control points such a volume holds, in place of those the atlas finds. |
-| `-f` | `points_file` | Control points a person has set (`control.dat`), besides the atlas's. |
-| `-fonly` | `points_file_only` | Such points alone. |
-| `-sigma` | `sigma` | How smooth the field is with points of a file, in voxels (4). |
-| `-aseg` | `aseg` | A segmentation of the head: its white matter evens the head once before the atlas does; the number is only printed. |
-| `-seg` | `seg` | The segmentation's white matter alone evens the head; the atlas and the transform are not read. |
-| `-long` | `long` | The segmentation of the subject's template: the inner voxels of its white matter are the control points. |
-| `-lh` | `lh=True` | The right hemisphere's structures are left out of the atlas. |
-| `-rh` | `rh=True` | The left hemisphere's structures are left out. |
-| `-nocerebellum` | `nocerebellum=True` | The cerebellum and the brain stem are left out. |
-| `-novar` | `novar=True` | Every structure's brightness varies by the same amount (a variance of 25), whatever the atlas says. |
-| `-renorm`, `-renormalize` | `renorm` | How bright some structures are in this kind of image: a list of labels and intensities. |
-| `-example` | `example` | Another head of this kind of image and its segmentation, whose brightness the atlas takes. |
-| `-flash` | `flash` | T1 and proton density of some structures: the atlas takes the brightness the head's sequence gives them. |
-| `-tr` | `tr` | The head's repetition time in ms, instead of its file's. |
-| `-te` | `te` | Its echo time in ms. |
-| `-alpha` | `alpha` | Its flip angle in degrees. |
-| `-fsamples` | `samples` | Every point the atlas is sure of, by its label; beside it, two volumes for each structure say why a point was taken or left. `True`: in memory. |
-| `-nsamples` | `used_samples` | The last pass's control points, by their labels. `True`: in memory. |
-| `<image>` | `image` | The head. |
-| `<atlas>` | `atlas` | The atlas (`.gca`), for example recon-all's `RB_all_2020-01-02.gca`. |
-| `<transform>` | `transform` | From the head's voxels to the atlas's: a linear transform (`.lta`) or a morph (`.m3z`). |
-| `<output>` | `output` | The evened head. Without a name it comes back in memory. |
-| `-w` | | The volumes of every pass, `norm1.mgz` to `norm3.mgz`, in the folder the program runs in. |
-| `-debug_voxel`, `-debug_node`, `-diag`, `-v` | | For debugging. |
-| `-p` | | Printed, and without an effect on anything. |
-| `--help`, `--usage`, `-h`, `-u`, `-?`, `--version`, `--all-info` | | FreeSurfer's texts. |
+| `-mask` | `mask` | The brain: voxels where it is 0 become 0. |
+| `-dilate`, `-dilate_mask` | `dilate` | Widens this mask by so many voxels first. |
+| `-noedit` | `keep_edits` | What was taken out of the mask by hand (its voxels of 1) stays in the head (1), or not (0). |
+| `-t2mask` | `t2mask` | A T2-weighted volume and a value: only voxels above it are used. |
+| `-amask` | `t2mask_regions` | The same with the regions of the brain (`aparc+aseg.mgz`) first. |
+| `-N` | `regions` | How many passes, and into how many parts along each axis a structure is cut in the last one (3). |
+| `-prior` | `prior` | How sure the atlas must be of a point's structure (0.6). |
+| `-extra_norm` | `extra_norm` | Lets the points' intensities lie further from the atlas's, by this part. |
+| `-aseg` | `aseg` | Begins with the white matter of this segmentation; the number is printed alone. |
+| `-seg` | `seg` | Uses the white matter of this segmentation instead of the atlas. |
+| `-long` | `longitudinal` | Takes the points in the structures of this segmentation, of another time point. |
+| `-F` | `manual_points` | Points of the white matter set by hand (`control.dat`), used beside the atlas's. |
+| `-fonly` | `manual_points_only` | The same, alone. |
+| `-sigma` | `sigma` | How smooth the variation of intensity is with such points (4). |
+| `-R` | `read_control_points` | Reads the points from this volume. |
+| `-C` | `control_points` | The points that were used. `True`: in memory. |
+| `-fsamples` | `samples` | The points of the last pass, with their structures. `True`: in memory. |
+| `-nsamples` | `samples_transformed` | The points of every pass, moved to the head. `True`: in memory. |
+| `-lh` | `lh=True` | The left hemisphere alone. |
+| `-rh` | `rh=True` | The right hemisphere alone. |
+| `-nocerebellum` | `nocerebellum=True` | Leaves the cerebellum and the brain stem out. |
+| `-novar` | `novar=True` | Every structure of the atlas gets the same spread of intensities. |
+| `-renorm`, `-renormalize` | `renormalize` | Another file of the atlas's intensities. |
+| `-example` | `example` | The atlas's intensities from an example: a head and its segmentation. |
+| `-flash` | `flash` | The atlas's intensities from the tissues' physical properties, for the FLASH sequence. |
+| `-tr` | `tr` | The image's repetition time (ms), in place of its header's. |
+| `-te` | `te` | Its echo time (ms). |
+| `-alpha` | `flip_angle` | Its flip angle (degrees). |
+| `<image>` | `image` | The head (`nu.mgz`). |
+| `<atlas>` | `atlas` | The atlas, a `.gca` of FreeSurfer's. |
+| `<transform>` | `transform` | The registration of the head to it, `.lta` or `.m3z`. |
+| `<output>` | `output` | The normalized volume. Without a name it comes back in memory. |
+| `-P` | | Printed, and without an effect on anything. |
+| `-W`, `-diag`, `-debug_voxel`, `-debug_node`, `-V` | | Files and lines for looking at its work while it runs. |
+| `--help`, `--usage`, `--version`, `-?`, `-H`, `-U` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
 | `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |

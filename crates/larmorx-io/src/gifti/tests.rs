@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use larmorx_core::cfmt::{Captured, Stream};
-use larmorx_core::defects::Notices;
+use larmorx_core::defects::{Notices, UpstreamDefects};
 
 use super::*;
 
@@ -145,6 +145,83 @@ fn small_buffers_split_values_as_gifticlib() {
         .map(|v| larmorx_core::cfmt::f(*v as f64, 6).parse::<f64>().unwrap() as f32)
         .collect();
     assert_eq!(got, want);
+}
+
+/// GIFTI-01: a text array read with its header one byte longer each time, so that the reader's buffer ends at
+/// every place of a line. By default every number is where it stands; with `reproduce` gifticlib's numbers
+/// (`reproduced` says how many of the lengths give wrong ones; the files' own check against gifticlib's
+/// `gifti_tool` and FreeSurfer's `mris_convert`: `validation/probes/fs-gifti`).
+#[test]
+fn numbers_cut_at_the_end_of_a_piece() {
+    let dir = tempfile::tempdir().unwrap();
+    // (the type, the values of an array element, the lengths that go wrong as gifticlib reads them)
+    for (name, pieces, bytes, reproduced) in [
+        ("NIFTI_TYPE_FLOAT32", 1, 4, 7),
+        ("NIFTI_TYPE_INT32", 1, 4, 6),
+        ("NIFTI_TYPE_COMPLEX64", 2, 4, 31),
+        ("NIFTI_TYPE_RGB24", 3, 1, 38),
+    ] {
+        let n = 1200usize;
+        let want: Vec<i32> = (0..n * pieces)
+            .map(|i| {
+                let v = (i * 7919 % 251) as i32;
+                if bytes == 1 || i % 3 == 1 { v } else { -v - 1 }
+            })
+            .collect();
+        let text: String = want
+            .chunks(pieces)
+            .map(|c| {
+                let one = |v: &i32| {
+                    if name.contains("INT") || bytes == 1 {
+                        format!("{v}")
+                    } else {
+                        format!("{v}.5")
+                    }
+                };
+                c.iter().map(one).collect::<Vec<_>>().join(" ") + "\n"
+            })
+            .collect();
+        let mut wrong = 0;
+        for pad in 0..40 {
+            let f = dir.path().join(format!("{name}-{pad}.gii"));
+            let xml = format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!-- {} -->\n<GIFTI Version=\"1.0\" NumberOfDataArrays=\"1\">\n<DataArray Intent=\"NIFTI_INTENT_NONE\" DataType=\"{name}\" ArrayIndexingOrder=\"RowMajorOrder\" Dimensionality=\"1\" Dim0=\"{n}\" Encoding=\"ASCII\" Endian=\"LittleEndian\" ExternalFileName=\"\" ExternalFileOffset=\"\">\n<Data>{text}</Data>\n</DataArray>\n</GIFTI>\n",
+                "x".repeat(pad)
+            );
+            std::fs::write(&f, xml).unwrap();
+            let read = |mode| {
+                let mut c = Captured::default();
+                let mut notices = Notices::new(mode);
+                let mut lib = Gifti::new();
+                lib.buf_size = 1000;
+                let g = lib
+                    .read_image(&f, true, &Gifticlib, &mut c, &mut notices)
+                    .unwrap();
+                let da = g.darray[0].as_ref().unwrap();
+                let data = da.data.as_ref().unwrap();
+                let got: Vec<i32> = data
+                    .chunks(bytes)
+                    .map(|b| match (bytes, name.contains("INT")) {
+                        (1, _) => b[0] as i32,
+                        (_, true) => i32::from_le_bytes(b.try_into().unwrap()),
+                        _ => f32::from_le_bytes(b.try_into().unwrap()) as i32,
+                    })
+                    .collect();
+                let noted = notices.contains(&d::GIFTI_01);
+                (got, noted)
+            };
+            let (fixed, noted) = read(UpstreamDefects::Fix);
+            assert_eq!(fixed, want, "{name}, {pad} bytes more");
+            let (gifticlib, same) = read(UpstreamDefects::Reproduce);
+            assert_eq!(
+                (noted, same),
+                (gifticlib != want, gifticlib != want),
+                "{name}, {pad} bytes more"
+            );
+            wrong += (gifticlib != want) as usize;
+        }
+        assert_eq!(wrong, reproduced, "{name}");
+    }
 }
 
 #[test]

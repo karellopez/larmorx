@@ -58,7 +58,7 @@ _IMPORTS = {
 }
 #: The names that every function has.
 COMMON = ("n_threads", "implementation", "rounding", "upstream_defects")
-_FIELDS = {"is", "name", "off", "out", "main", "many", "choices", "optional", "place"}
+_FIELDS = {"is", "name", "off", "out", "main", "many", "choices", "optional", "place", "instead"}
 
 
 class DescriptionError(ValueError):
@@ -96,13 +96,22 @@ class Argument:
     choices: tuple[str, ...] = ()
     optional: bool = False
     place: bool = False
+    instead: bool = False
 
     @property
     def required(self) -> bool:
         """An input the program does not run without."""
         return not self.out and (self.main or (not self.spellings and not self.optional))
 
+    @property
+    def written(self) -> str:
+        """The kind of the file an output is: its last word (before it, what it is made from)."""
+        return self.kind.split()[-1]
+
     def python_type(self) -> str:
+        if self.out and len(self.kind.split()) > 1:
+            before = ", ".join(str(KINDS[w][0]) for w in self.kind.split()[:-1])
+            return f"tuple[{before}] | tuple[{before}, PathLike] | None"
         if self.out:
             return "PathLike | None" if self.main else "PathLike | bool"
         if self.kind == "flag":
@@ -128,7 +137,7 @@ class Argument:
         return " = False" if self.python_type().endswith("bool") else " = None"
 
     def result_type(self) -> str:
-        read = KINDS[self.kind][1]
+        read = KINDS[self.written][1]
         types = [read, "Path"] if read else ["Path"]
         return " | ".join(types if self.main else [*types, "None"])
 
@@ -251,7 +260,9 @@ def read(path: Path) -> Description:
                 raise DescriptionError(f"{where}: {key!r} is no option")
             name = more.pop("name", None) or (argument_name(spellings[0]) if spellings else key)
             a = Argument(add(name), spellings, kind, text, **{**more, "choices": tuple(more.get("choices", ()))})  # fmt: skip
-            if a.out and KINDS.get(a.kind, (None, None))[1] is None and a.kind not in ("file", "folder"):  # fmt: skip
+            if a.instead and group != "options":
+                raise DescriptionError(f"{where}: {key}: only an option is done `instead`")
+            if a.out and KINDS.get(a.written, (None, None))[1] is None and a.written not in ("file", "folder"):  # fmt: skip
                 raise DescriptionError(f"{where}: {key}: a program writes no {a.kind}")
             if not a.out and a.kind in ("stats", "text"):
                 raise DescriptionError(f"{where}: {key}: no input is a {a.kind}")
@@ -265,6 +276,9 @@ def read(path: Path) -> Description:
     for name, value in d.get("also", {}).items():
         kind, text, more = _is(f"{where}: {name}", value)
         desc.also.append(Also(add(name, fields), kind, text, **more))
+        for place in re.findall(r"\{(\w+):(?:folder|file)\}", desc.also[-1].path):
+            if not any(a.name == place and not a.out for a in desc.arguments):
+                raise DescriptionError(f"{where}: {name}: {place!r} is no input")
     if not desc.arguments:
         raise DescriptionError(f"{where}: no arguments")
     seen: set[str] = set()
@@ -313,7 +327,9 @@ def _parameter(name: str, text: str) -> str:
 def _sentence(a: Argument, note: bool = True) -> str:
     """An argument's text, its option first (``note``)."""
     text = (_option_note(a) if note else "") + _doc(a.text)
-    if a.out and a.main and KINDS[a.kind][1]:
+    if a.out and len(a.kind.split()) > 1:
+        text += " With a file's name as one value more it is written there, else it comes back in memory."
+    elif a.out and a.main and KINDS[a.kind][1]:
         text += " Without a name it comes back in memory."
     elif a.out and KINDS[a.kind][1]:
         text += " ``True``: in memory."
@@ -341,7 +357,7 @@ def _literal(d: Description) -> str:
         more = ""
         if a.off:
             more += f', off="{a.off}"'
-        for name in ("out", "main", "many"):
+        for name in ("out", "main", "many", "instead"):
             if getattr(a, name):
                 more += f", {name}=True"
         if a.choices:

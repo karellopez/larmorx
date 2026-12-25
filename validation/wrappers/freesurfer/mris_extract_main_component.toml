@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_extract_main_component and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_extract_main_component"
+title = "the largest connected part of a surface"
+does = "Keeps the largest connected part of a surface and drops the others."
+about = """
+recon-all runs it on the first surface of each hemisphere (`?h.orig.nofix`), in place."""
+spec = "specs/mris_extract_main_component.md"
+records = ["freesurfer-mris-extract-main-component"]
+returns = "The surface (`output`)."
+example = """
+r = lx.freesurfer.mris_extract_main_component("surf/lh.orig.nofix", "surf/lh.orig.nofix")      # recon-all's call, in place
+"""
+
+[arguments]
+surface = "surface: The surface."
+output = { is = "surface: Its largest part.", out = true, main = true }

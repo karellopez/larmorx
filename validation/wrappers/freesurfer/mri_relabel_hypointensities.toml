@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_relabel_hypointensities and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_relabel_hypointensities"
+title = "dark spots of the white matter that were taken for cortex"
+does = "Gives voxels labelled as cortex that lie inside the white surface the label of dark white matter."
+about = """
+Lesions and dark white matter look like cortex in a T1-weighted image, but the white surface goes around them. Dark voxels that touch the cortex become cortex. recon-all runs it once a head, before the
+segmentation is completed by the surfaces."""
+spec = "specs/mri_relabel_hypointensities.md"
+records = ["freesurfer-mri-relabel-hypointensities"]
+returns = "The segmentation (`output`)."
+example = """
+r = lx.freesurfer.mri_relabel_hypointensities("mri/aseg.presurf.mgz", "surf", "mri/aseg.presurf.hypos.mgz")      # recon-all's call
+"""
+
+[arguments]
+segmentation = "volume: The segmentation."
+surfaces = "folder: The folder of the subject's surfaces, with `lh.white` and `rh.white`."
+output = { is = "volume: The segmentation with these voxels as 77.", out = true, main = true }
+
+[options]
+"-lh, -lh-only" = { is = "flag: The left hemisphere alone.", name = "lh_only" }
+"-rh, -rh-only" = { is = "flag: The right hemisphere alone.", name = "rh_only" }
+
+[left_out]
+"-debug_voxel" = "printed, and without an effect on anything"
+"--help, --version, -?, -U" = "FreeSurfer's texts"

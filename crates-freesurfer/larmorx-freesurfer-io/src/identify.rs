@@ -282,7 +282,7 @@ pub fn mri_identify(
             BSHORT_FILE => is_bshort(fname) != 0,
             BFLOAT_FILE => is_bfloat(fname) != 0,
             SIEMENS_DICOM_FILE => dicom_probe::is_siemens_dicom(g, dir, env, out, err, fname)? != 0,
-            DICOM_FILE => dicom_probe::is_dicom(g, dir, env, out, err, fname) != 0,
+            DICOM_FILE => dicom_probe::is_dicom(g, dir, env, out, err, fname)? != 0,
             GENESIS_FILE => is_genesis(g, dir, fname) != 0,
             SIGNA_FILE => signa::is_signa(g, dir, fname) != 0,
             GE_LX_FILE => is_ge_lx(g, dir, fname) != 0,
@@ -318,7 +318,7 @@ pub fn mri_identify(
         BFLOAT_FILE
     } else if dicom_probe::is_siemens_dicom(g, dir, env, out, err, fname)? != 0 {
         SIEMENS_DICOM_FILE
-    } else if dicom_probe::is_dicom(g, dir, env, out, err, fname) != 0 {
+    } else if dicom_probe::is_dicom(g, dir, env, out, err, fname)? != 0 {
         DICOM_FILE
     } else if is_genesis(g, dir, fname) != 0 {
         GENESIS_FILE

@@ -9,18 +9,20 @@ Each line runs in a folder with two small made subjects and volumes (:func:`fill
 from __future__ import annotations
 
 import re
+from collections import Counter
 from pathlib import Path
 
 import nibabel as nib
 import numpy as np
 
 from larmorx_validation.freesurfer_unit import freesurfer_env
+from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import available
-from larmorx_validation.parity.freesurfer_lines import Lines, folder
+from larmorx_validation.parity.freesurfer_lines import Lines, compare_lines, folder
 from larmorx_validation.parity.freesurfer_mri_info import header_tags
 from larmorx_validation.parity.freesurfer_segreg import ball, geometry, label, lines, run_lines
-from larmorx_validation.parity.harness import CaseResult, Suite
+from larmorx_validation.parity.harness import SKIPPED, Case, CaseResult, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-vol2surf"
 PROGRAM = "mri_vol2surf"
@@ -113,7 +115,9 @@ def fill(folder: Path) -> None:
     registrations(folder)
     segments = r.integers(0, 6, (18, 16, 14))
     segments[segments < 3] = 0
-    nib.save(nib.MGHImage((7 * segments).astype(np.int32), affine((18, 16, 14))), folder / "seg.mgz")
+    nib.save(
+        nib.MGHImage((7 * segments).astype(np.int32), affine((18, 16, 14))), folder / "seg.mgz"
+    )
     # (FreeSurfer's folder by a short name: larmorx reads its icosahedra there)
     if home := freesurfer_env().get("FREESURFER_HOME"):
         (folder / "home").symlink_to(home)
@@ -247,7 +251,7 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
         f"--mov f.nii.gz --reg to-orig.lta --hemi rh {OUT} --interp trilinear {AVG}")),
     "volume": ("the volume: its types and tags, frames, smoothing, noise, what cannot be read", lines(
         *(f"--mov {v} --regheader s1 --hemi rh {OUT} --interp trilinear {o}" for v in ("f.mgz", "g.mgz", "one.mgz", "f.nii.gz", "u.mgz", "i.mgz", "tagged.mgz", "g-all.mgz") for o in ("", f"{AVG}")), f"--mov missing.mgz --regheader s1 --hemi lh {OUT}", f"--mov missing.nii --regheader s1 --hemi lh {OUT}", f"--mov tk.dat --src_type nii --regheader s1 --hemi lh {OUT}",
-        *(f"{F} --frame {k}" for k in (0, 1, 2, 3, -1, -2, "x")), f"--mov one.mgz --regheader s1 --hemi lh {OUT} --frame 0", f"--mov tagged.mgz --regheader s1 --hemi lh {OUT} --copy-ctab", f"--mov tagged.mgz --regheader s1 --hemi lh {OUT} --frame 1", f"--mov tagged.mgz --regheader s1 --hemi lh --o out.nii.gz --reshape", f"--mov tagged.mgz --regheader s1 --hemi lh --o out.gii --trgsubject s2",
+        *(f"{F} --frame {k}" for k in (0, 1, 2, 3, -1, -2, "x")), f"--mov one.mgz --regheader s1 --hemi lh {OUT} --frame 0", f"--mov tagged.mgz --regheader s1 --hemi lh {OUT} --copy-ctab", f"--mov tagged.mgz --regheader s1 --hemi lh {OUT} --frame 1", "--mov tagged.mgz --regheader s1 --hemi lh --o out.nii.gz --reshape", "--mov tagged.mgz --regheader s1 --hemi lh --o out.gii --trgsubject s2",
         f"{G} --fwhm 6", f"{F} --fwhm 6 --interp trilinear", f"{G} --fwhm 0", f"{G} --fwhm -3", f"{G} --fwhm x", f"{G} --srcsynth 5", f"{G} --srcsynth 5 --fwhm 5 --interp trilinear", f"--mov tagged.mgz --regheader s1 --hemi lh {OUT} --srcsynth 12", f"{G} --srcsynth-index", f"--mov tagged.mgz --regheader s1 --hemi lh {OUT} --srcsynth-index", f"{G} --srcsynth-index --frame 1", f"{G} --srcsynth 5 --srcsynth-index", f"{G} --srcsynth 5 --seedfile seed",
         f"{G} --seedfile nowhere/seed", f"--mov missing.mgz --regheader s1 --hemi lh {OUT} --srcsynth 5")),
     "points": ("the points along the normals, every way of reading, the shift map", lines(
@@ -262,9 +266,9 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
         f"{F} --cortex", f"{F} --mask s1/label/lh.cortex.label", f"{F} --mask s1/label/lh.cortex", f"{F} --trgsubject s2 --cortex", f"{F} --trgsubject ico --icoorder 3 --cortex", f"{F} --trgsubject s2 --mask s2/label/lh.cortex.label --scale 0.3", f"{F} --mask missing.label", f"{F} --cortex --mask missing.label", f"{S2} --mask over.label", f"{F} --mask over.label", f"{F} --cortex --trgsubject missing", f"{G} --scale -1.7 --frame 1")),
     "optimal": ("the grey matter by least squares: every subject, options that go with it, volumes that lack something", lines(
         *(f"--mov {v}-all.mgz --regheader {s} --hemi {h} {OUT} --projopt pv-all" for v in ("g", "one") for s in ("s1", "s2") for h in ("lh", "rh")), *(f"--mov g-all.mgz --regheader {s} --hemi lh {OUT} --projopt {w}-all" for s in ("s1", "s2") for w in ("few", "bare")), f"{G} --projopt pv", f"--mov g-all.mgz --regheader s1 --hemi lh {OUT} --projopt missing", f"--mov g-all.mgz --regheader s2 --hemi lh {OUT} --projopt pv", f"--mov g-all.mgz --regheader s2 --hemi lh {OUT} --projopt pv-all --thickness depth --frame 2 --nvox n --srchit h.mgh",
-        f"--mov g-all.mgz --regheader s2 --hemi lh --o out.nii.gz --projopt pv-all --projfrac-avg 0 1 0.5 --interp trilinear --trgsubject s1 --scale 0.5 --surf-fwhm 5 --cortex", f"--mov g-all.mgz --regheader s2 --hemi lh {OUT} --projopt pv-all --thickness missing")),
+        "--mov g-all.mgz --regheader s2 --hemi lh --o out.nii.gz --projopt pv-all --projfrac-avg 0 1 0.5 --interp trilinear --trgsubject s1 --scale 0.5 --surf-fwhm 5 --cortex", f"--mov g-all.mgz --regheader s2 --hemi lh {OUT} --projopt pv-all --thickness missing")),
     "alone": ("the programs of their own: --closest-vertex, --norm-pointset, --profile, --vol2surf, --v2slabel", lines(
-        *(f"--closest-vertex {c}" for c in (f"1 2 3 1 nofile {W} nofile", f"1 2 3 2 nofile {W} out.cv", f"1 2 3 1 to-orig.lta {W} out.cv", f"1 2 3 2 to-orig.lta {W} out.cv", f"1 2 3 1 to-f.lta {W} out.cv", f"1 2 3 2 to-f.lta {W} out.cv", f"1 2 3 2 voxels.lta {W} out.cv", f"1 2 3 2 away.lta {W} out.cv", f"1 2 3 1 round.dat {W} nofile", f"1 2 3 3 nofile {W} out.cv", f"1 2 3 1 missing.lta missing nofile", "1 2 3 1 nofile missing nofile",
+        *(f"--closest-vertex {c}" for c in (f"1 2 3 1 nofile {W} nofile", f"1 2 3 2 nofile {W} out.cv", f"1 2 3 1 to-orig.lta {W} out.cv", f"1 2 3 2 to-orig.lta {W} out.cv", f"1 2 3 1 to-f.lta {W} out.cv", f"1 2 3 2 to-f.lta {W} out.cv", f"1 2 3 2 voxels.lta {W} out.cv", f"1 2 3 2 away.lta {W} out.cv", f"1 2 3 1 round.dat {W} nofile", f"1 2 3 3 nofile {W} out.cv", "1 2 3 1 missing.lta missing nofile", "1 2 3 1 nofile missing nofile",
           f"1 2 3 1 nofile {W} nowhere/out.cv", f"1 2 3 1 nofile {W} nofile more words", "5000 -3000 1000 2 nofile s1/surf/lh.sphere.reg nofile", f"50000 -30000 10000 2 nofile {W} out.cv", "0 0 0 2 nofile s1/surf/lh.sphere.reg out.cv", f"a b c d nofile {W} nofile", "1", "", "1 2 3 1 nofile x")),
         *(f"--norm-pointset {c}" for c in (f"{W} 5 2 0.5 out.set", f"{W} 5 1 0.3 out.set", "s2/surf/rh.sphere.reg 141 150 100.5 out.set", f"{W} 5 1 1 nowhere/out.set", "missing 5 1 1 out.set", f"{W} 5 -1 1 out.set", f"{W} 5000 1 1 out.set", f"{W} -1 1 1 out.set", f"{W} 5 0 1 out.set", f"{W} x 1 1 out.set", f"{W}", "")),
         *(f"--profile {c}" for c in (f"{W} f.mgz 2 1 -1 nearest out.mgh", f"{W} g.mgz 2 0.3 -1 trilinear out.mgh", f"{W} g-all.mgz 2 1 1 trilinear out.mgh", f"{W} g-all.mgz 2 1 0 nearest out.mgh", f"{W} g.mgz 2 0.5 2.5 cubic out.mgh", f"{W} g.mgz 2 1 -1 cubic out.mgh", f"{W} g.mgz 2 1 -1 sinc out.mgh", f"{W} g.mgz 2 0 -1 tli out.nii.gz", f"{W} g.mgz 0.7 0.1 -1 nearest out.gii", f"{W} g.mgz 0 1 -1 nearest out.mgh", f"{W} g.mgz -1 1 -1 nearest out.mgh",
@@ -275,7 +279,7 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
         *(f"--v2slabel {c}" for c in (f"seg.mgz {W} 1 2 0.5 ignore out.mgh ignore", f"seg.mgz {W} 1 2 0.5 {T} out.mgh out.p.mgh", f"seg.mgz {W} 1 2 0.5 ignore out.label ignore", f"seg.mgz {W} 1 2 0.5 ignore out.nii.gz ignore", f"missing.mgz {W} 1 2 0.5 ignore out.mgh ignore", "seg.mgz missing 1 2 0.5 ignore out.mgh ignore", f"seg.mgz {W} 1 2 0.5 missing.mgh out.mgh ignore", f"seg.mgz {W} 1 2 0.5 ignore nowhere/out.mgh ignore", f"seg.mgz {W} 1 2 0.5 ignore out.mgh nowhere/x.mgh",
           f"seg.mgz {W} -1 2 0.5 ignore out.mgh out.p.mgh", f"seg.mgz {W} 1 -2 0.5 ignore out.mgh ignore", f"seg.mgz {W} 3 1 0.1 ignore out.mgh ignore", f"u.mgz {W} 1 1 0.1 ignore out.mgh ignore", f"seg.mgz {W} x 1 0.1 ignore out.mgh ignore", "1 2", "")))),
     "outputs": ("the outputs: formats, paint files, shapes, the voxels hit, what cannot be written", lines(
-        *(f"--mov {v} --regheader s1 --hemi lh --o {o}" for v in ("f.mgz", "one.mgz") for o in ("out.mgz", "out.nii", "out.nii.gz", "out.gii", "out.img", "out --out_type paint", "out --out_type w", "out.mgh --out_type paint", "lh.out --ofmt w --frame 1", "out.curv", "out.w", "out --out_type gii", "out.mgz --out_type nii", "nowhere/out.mgh", "nowhere/out.gii", "nowhere/out.w --out_type w")), f"{F} --out_type w --scale 0.001 --frame 2", f"--mov f.mgz --regheader s1 --hemi lh --o out.w --out_type w --float2int floor --trans 500 0 0", f"{G} --trans 500 0 0 --interp trilinear {AVG}",
+        *(f"--mov {v} --regheader s1 --hemi lh --o {o}" for v in ("f.mgz", "one.mgz") for o in ("out.mgz", "out.nii", "out.nii.gz", "out.gii", "out.img", "out --out_type paint", "out --out_type w", "out.mgh --out_type paint", "lh.out --ofmt w --frame 1", "out.curv", "out.w", "out --out_type gii", "out.mgz --out_type nii", "nowhere/out.mgh", "nowhere/out.gii", "nowhere/out.w --out_type w")), f"{F} --out_type w --scale 0.001 --frame 2", "--mov f.mgz --regheader s1 --hemi lh --o out.w --out_type w --float2int floor --trans 500 0 0", f"{G} --trans 500 0 0 --interp trilinear {AVG}",
         *(f"{G} {o}" for o in ("--reshape", "--rf 3", "--rf 6", "--rf 4", "--rf 0", "--rf -1", "--rf 100", "--rf 642", "--rf 3 --noreshape", "--rft 3 --reshape", "--rft 1 --reshape", "--rft 300 --reshape", "--rft 0 --reshape", "--rft 7", "--reshape --trgsubject s2", "--reshape --trgsubject ico --icoorder 2", "--reshape --trgsubject ico --icoorder 2 --rf 9", "--reshape --trgsubject ico --icoorder 0", "--reshape3d", "--reshape3d --trgsubject s2", "--rf 2 --out_type w")), "--mov g.mgz --regheader s1 --hemi lh --o out.nii.gz --reshape", "--mov g.mgz --regheader s1 --hemi lh --o out.gii --reshape",
         *(f"{o} --nvox n --srchit h.mgh" for o in (G, f"{G} --interp trilinear {AVG}", f"{G} {MAX} --use-new", f"{F} --projfrac 0.5", "--mov tagged.mgz --regheader s1 --hemi lh --o out.mgh")), f"{G} --srchit h.nii.gz", f"{G} --srchit h.xyz", f"{G} --srchit nowhere/h.mgh", f"{G} --nvox nowhere/n", f"{G} --srchit h.mgh --srchitvol_type nii")),
 }  # fmt: skip
@@ -304,9 +308,92 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 
 LINES = Lines(
-    PROGRAM, fill, GROUPS, {"smoke": (40, 1), "standard": (400, 2)}, draw,
+    PROGRAM,
+    fill,
+    GROUPS,
+    {"smoke": (40, 1), "standard": (600, 2)},
+    draw,
     {"mask": mask, "memory": ("FS-1992", "FS-2358", "FS-1989", "FS-441")},
-)  # fmt: skip
+)
+
+# ---------------------------------------------------------------- fMRIPrep's and recon-all's calls on real heads
+
+#: The heads and their registrations (``validation/investigations/freesurfer-cleanroom-cortex/heads.py make``, ``samples.py make``).
+HEADS = ("sub-01", "sub-02", "sub-16")
+SERIES = "oracles/fmriprep-25.2.6/ds000005-sub-01-noreconall/out/sub-01/func/sub-01_task-mixedgamblestask_run-01_desc-preproc_bold.nii.gz"
+ROOT = workspace() / "oracles" / "inputs" / "fs-cortex"
+
+
+def real_lines(head: str) -> list[str]:
+    """fMRIPrep's call of the functional reference image on the subject's vertices and on fsaverage5's, `pctsurfcon`'s two; and fMRIPrep's
+    of a whole series on fsaverage's (``series``)."""
+    env = f"SUBJECTS_DIR={ROOT}/heads"
+    prep = "--interp trilinear --projfrac-avg 0 1 0.2 --out_type gii --o out.gii"
+    if head == "series":
+        return [
+            f"{env} --mov {workspace()}/{SERIES} --reg {ROOT}/bbr/sub-01/bbr.lta --hemi rh {prep} --srcsubject sub-01 --trgsubject fsaverage"
+        ]
+    still = f"{env} --mov {ROOT}/heads/{head}/mov.nii.gz --reg {ROOT}/bbr/{head}/bbr.lta --srcsubject {head}"
+    return [
+        *(f"{still} --hemi {h} {prep} --trgsubject {t}" for h, t in (("lh", head), ("rh", "fsaverage5"))),
+        *(f"{env} --mov {ROOT}/heads/{head}/mri/orig.mgz --hemi {h} --noreshape --interp trilinear {far} --o out.mgh --regheader {head} --cortex"
+          for h, far in (("lh", "--projdist -1"), ("rh", "--projfrac 0.3"))),
+    ]  # fmt: skip
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    out = LINES.cases(tier)
+    if (ROOT / "heads/fsaverage5").exists():
+        there = [h for h in HEADS if (ROOT / "bbr" / h / "bbr.lta").exists()]
+        what = "fMRIPrep's and recon-all's calls on a real head"
+        chosen = there[:1] if tier == "smoke" else [*there, "series"]
+        out += [Case(f"calls-{h}", "recorded", what, ("real", h)) for h in chosen]
+    return out
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    if case.payload[0] != "real":
+        run_lines(case, checks, LINES, folder)
+        return
+    how: Counter[str] = Counter()
+    chosen = real_lines(case.payload[1])
+    with folder(lambda where: None) as at:
+        wrong = compare_lines(PROGRAM, chosen, at, how, **LINES.more)
+    checks(f"{len(chosen)} calls: every file and line", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong)[:2000])  # fmt: skip
+    checks("how they compare", True, metric="calls", value=how["the same"], threshold="reported", detail=", ".join(f"{k} {v}" for k, v in how.items()))  # fmt: skip
+
+
+def highlights(results: list[CaseResult]) -> list[str]:
+    del results
+    n = sum(len(v) for _, v in GROUPS.values())
+    return [
+        f"**Compared:** {n} chosen lines (every option, message and failure of the specification, the programs of their own among them) and drawn ones on two small "
+        "made subjects; fMRIPrep's calls (a functional reference image, a whole series) and recon-all's (inside `pctsurfcon`) on real heads: every file and every line.",
+    ]
+
+
+def suite() -> Suite:
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer mri_vol2surf: the clean room",
+        tool="larmorx freesurfer mri_vol2surf (the clean room, crates/larmorx-fs-cortex)",
+        reference="FreeSurfer 8.2.0's mri_vol2surf, run beside larmorx in a folder made for the case",
+        thresholds=[
+            (
+                "exit status, standard output, standard error, the files written",
+                "identical with `reproduce`",
+            ),
+            ("the default", "identical but for FS-01's byte 0, or the defect named"),
+        ],
+        cases=cases,
+        run_case=run_case,
+        notes="The clean room was written from `specs/mri_vol2surf.md` and runs of FreeSurfer's program.",
+        highlights=highlights,
+    )
 
 
 if __name__ == "__main__":

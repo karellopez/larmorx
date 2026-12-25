@@ -15,9 +15,24 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_vol2surf.md`](../../specs/mri_vol2surf.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-vol2surf.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-vol2surf.md).
+
+It has **a clean room** too (`crates/larmorx-fs-cortex`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_vol2surf.md`](../../specs/mri_vol2surf.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-cortex/PROVENANCE.md); [the record](../validation/freesurfer-vol2surf.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its files and lines are FreeSurfer's: on whole functional series of three real heads as fMRIPrep samples them (on the subject's own vertices, on
+`fsaverage5`'s and on `fsaverage`'s) and on `pctsurfcon`'s calls every one is the same, to the last bit; by default it differs only where a defect below is
+corrected. The files are the same for any number of threads.
+
+**Speed.** fMRIPrep's call on a whole series, a first estimate on a busy machine (FreeSurfer's program works on one thread): 240 volumes of 64 x 64 x 34 voxels
+in 3 s on one thread, 1.1 on four, 0.7 on eight, where FreeSurfer's takes 17; on `fsaverage`'s vertices 4.0, 1.3 and 1.0 s (23 s); 280 volumes of 160 x 160 x 96
+voxels on `fsaverage5`'s 13, 9 and 7 s (33 s), most of it the reading of the 2.5 GB file. One volume takes 0.1 s (0.8 to 1 s). It holds 60 % of FreeSurfer's memory for the first
+series, as much for the last.
+
+The programs of their own (`--closest-vertex`, `--norm-pointset`, `--profile`, `--vol2surf`, `--v2slabel`) and `--projopt` are there too, on the command line.
 
 ## Python
 
@@ -119,7 +134,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--help`, `--version` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -145,5 +160,14 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1992**: mri_vol2surf --projopt samples points outside the volume (the voxels it reads there are others, or memory it does not own: mostly a crash); corrected: they are left out.
 - **FS-1993**: mri_vol2surf --mask with a label of another surface (a vertex number the surface does not have) stops marking there and sets the rest of the label's vertices to 0, status 0; corrected: an error (status 1).
 - **FS-1994**: mri_vol2surf --v2slabel, --profile and --norm-pointset never end with a step that does not lead on (0 or below); an error in both modes, noted.
+- **FS-2355**: mri_vol2surf keeps the first kind of points along the normal once another one follows: --projdist and then --projfrac takes the part of the thickness for millimetres, --projdist-max or --projfrac-max and then -avg or a single point gives the largest value; corrected: the last option's kind (reproduce: the first's).
+- **FS-2356**: mri_vol2surf --projfrac-avg and its like add the step in single precision and stop once the sum passes the end: from 0 to 1 by 0.1 the point at 1 is left out (by 0.2 it is there); corrected: the last point is the end of the range where the steps lead to it (reproduce: left out).
+- **FS-2357**: mri_vol2surf --projopt fits the first frame alone: a volume of several frames gives one, and --frame with a later one ends with an error after all the work; corrected: every frame, or the one asked for (reproduce: FreeSurfer's).
+- **FS-2358**: mri_vol2surf --profile, --v2slabel, --vol2surf, --norm-pointset and --closest-vertex with a word that is no number where one must stand go on with what their memory held (a distance of 1e-310, a coordinate system of 32690); larmorx ends with an error in both modes, noted.
+- **FS-2359**: mri_vol2surf --profile and --v2slabel with a range that holds no point (its first distance above its last) sample nothing and write a volume without frames, or 0 at every vertex, with status 0; corrected: an error (status 1).
+- **FS-2360**: mri_vol2surf --vol2surf with a kind of projection other than 0 and 1 samples the surface itself, whatever distance is given, status 0; corrected: an error (status 1).
+- **FS-2361**: mri_vol2surf --profile with a sigma of 0 or more takes the derivative per voxel along the normal and divides it by the columns' size: wrong per millimetre where the voxels are not cubes; corrected: by the length each normal has in voxels (the same where the voxels are cubes).
+- **FS-2362**: mri_vol2surf --reg with a transform that lacks the geometry of one of its two volumes (an .xfm, an .lta without them) takes its matrix for a register.dat's, whatever kind and direction it has: wrong places, status 0; corrected: an error (status 1).
+- **FS-2363**: mri_vol2surf --srchit, --nvox, --srchits and --trghits whose file cannot be written say so and end with status 0; corrected: status 1, once the output is written.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

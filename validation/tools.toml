@@ -1144,6 +1144,20 @@ reference = "FreeSurfer 8.2.0's `bbregister`, run beside larmorx in a folder mad
 status = "`experimental` ({freesurfer-bbr.pass} of {freesurfer-bbr.compared} cases identical)"
 
 [[tool]]
+id = "freesurfer-vol2surf"
+title = "FreeSurfer's mri_vol2surf (a volume read at the vertices of a surface)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_vol2surf", "lx.freesurfer.mri_vol2surf"]
+how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/mri_vol2surf.md`, its programs of their own among them; the replica in `larmorx-freesurfer`, not released yet; FS-1978 to FS-1994 and FS-2355 to FS-2363)"
+validation = "[{freesurfer-vol2surf.pass} of {freesurfer-vol2surf.compared}](record:freesurfer-vol2surf) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; fMRIPrep's calls (a whole functional series among them) and `pctsurfcon`'s on three real heads: every file and line"
+
+[[record]]
+id = "freesurfer-vol2surf"
+larmorx = "`lx.freesurfer.mri_vol2surf` and `larmorx freesurfer mri_vol2surf` (clean room, `crates/larmorx-fs-cortex`)"
+reference = "FreeSurfer 8.2.0's `mri_vol2surf`, run beside larmorx in a folder made for the case and on real heads"
+status = "`experimental` ({freesurfer-vol2surf.pass} of {freesurfer-vol2surf.compared} cases identical)"
+
+[[tool]]
 id = "freesurfer-tkreg"
 title = "FreeSurfer's tkregister2_cmdl (a registration read, made or turned into another form)"
 eco = "freesurfer"

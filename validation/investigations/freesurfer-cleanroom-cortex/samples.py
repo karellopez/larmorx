@@ -28,7 +28,7 @@ from larmorx_validation.parity.freesurfer_lines import undated
 from larmorx_validation.parity.freesurfer_segreg import ROOT
 
 sys.path.append(str(Path(__file__).parent))
-from heads import FILES, HEADS  # noqa: E402
+from heads import FILES, HEADS
 
 HOME = workspace() / "oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0"
 PREP = workspace() / "oracles/fmriprep-25.2.6"

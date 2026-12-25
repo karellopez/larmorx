@@ -8,6 +8,9 @@ use larmorx_core::defects::{Notice, UpstreamDefects};
 use larmorx_fs_core::{Environment, Process, Stop};
 use larmorx_fs_surf::threads::each;
 
+/// What a job left: its number, its notices, its end.
+type Left = (usize, Vec<Notice>, Result<(), Stop>);
+
 /// Every job done, each on a silent process; the notices, and the first job's end that was not a good one.
 pub(crate) fn each_apart<J: Send>(
     p: &mut Process,
@@ -16,7 +19,7 @@ pub(crate) fn each_apart<J: Send>(
     work: impl Fn(&mut Process, J) -> Result<(), Stop> + Sync,
 ) -> Result<(), Stop> {
     let (env, mode): (Environment, UpstreamDefects) = (p.env.clone(), p.mode());
-    let left: Mutex<Vec<(usize, Vec<Notice>, Result<(), Stop>)>> = Mutex::default();
+    let left: Mutex<Vec<Left>> = Mutex::default();
     let jobs = jobs.into_iter().enumerate().collect();
     each(threads, jobs, |(k, job)| {
         let mut quiet = Process::silent(env.clone(), mode);

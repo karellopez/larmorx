@@ -5,7 +5,7 @@ use std::io::Write;
 
 use larmorx_core::cscan::{sscanf_f64, sscanf_i32};
 use larmorx_core::defects::{
-    FS_1986, FS_1988, FS_1989, FS_1994, FS_2358, FS_2359, FS_2360, FS_2361,
+    FS_1986, FS_1988, FS_1989, FS_1994, FS_2358, FS_2359, FS_2360, FS_2361, FS_2364,
 };
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::path_of;
@@ -472,11 +472,28 @@ fn closest(p: &mut Process, w: &[Vec<u8>]) -> Result<i32, Stop> {
     // from the point's coordinates to the surface's
     let (mut tkregister, mut scanner) = (None, None);
     match &mut lta {
+        None if g.valid != 1 && !told(p, &FS_2364, "FreeSurfer's end", "none is needed") => {
+            if space == 1 {
+                let text = b" holds no volume's geometry, which scanner coordinates need";
+                return Err(fail(p, &[b"ERROR: ", &w[5], text]));
+            }
+        }
         None => {
             let from = p.vox2ras_scanner(&g, 0, false)?;
-            let from = inverse(p, &from)?;
+            let from = match p.matrix_inverse(Some(&from), None)? {
+                Returned::New(m) => Some(m),
+                _ => None,
+            };
             let to = p.vox2ras_tkreg(&g)?;
-            scanner = Some(product(&to, &from));
+            // (a geometry of nothing: the library's end of the program, and its lines for a matrix FreeSurfer makes twice)
+            if from.is_none() {
+                p.vox2ras_tkreg(&g)?;
+            }
+            let m = p.matrix_multiply(Some(&to), from.as_ref(), None)?;
+            let Returned::New(m) = m else {
+                return Err(Stop::Exit(1));
+            };
+            scanner = Some(m);
         }
         Some(l) => {
             let is = end(p, l, &g, 1e-3);
@@ -583,6 +600,11 @@ fn alternative(p: &mut Process, o: &Options, w: &[Vec<u8>]) -> Result<i32, Stop>
         None
     };
     let registration = if w[5] == b"regheader" {
+        if s.geometry.valid != 1 {
+            let text =
+                b"ERROR: volume geometry of input surface is not valid, cannot use regheader";
+            return Err(refuse(p, &[text]));
+        }
         let r = p.tkreg_from_native(&s.geometry, &volume.geom, None)?;
         r.ok_or(Stop::Exit(1))?
     } else {

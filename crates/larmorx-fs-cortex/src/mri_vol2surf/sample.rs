@@ -401,7 +401,7 @@ impl Wanted<'_> {
             };
             sum = match (step, self.gather) {
                 (0, _) => new,
-                (_, Gather::Mean) => add32(new, sum),
+                (_, Gather::Mean) => add32(sum, new),
                 (_, Gather::Largest) if sum < new => new,
                 _ => sum,
             };

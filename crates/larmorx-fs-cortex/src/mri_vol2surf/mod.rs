@@ -131,14 +131,12 @@ fn checked(p: &mut Process, o: &Options) -> Result<Formats, Stop> {
     if source == ftype::UNKNOWN {
         return Err(fail(p, &[b"ERROR: could not determine type of ", &volume]));
     }
-    if let Some(hits) = &o.hits {
-        if format_of(p, &or_default(&o.hits_format), hits) == ftype::UNKNOWN {
-            // (FreeSurfer names the other volume)
-            return Err(refuse(
-                p,
-                &[b"ERROR: could not determine type of ", &volume],
-            ));
-        }
+    if let Some(hits) = &o.hits
+        && format_of(p, &or_default(&o.hits_format), hits) == ftype::UNKNOWN
+    {
+        // (FreeSurfer names the other volume)
+        let text = b"ERROR: could not determine type of ";
+        return Err(refuse(p, &[text, &volume]));
     }
     let Some(out) = &o.out else {
         return Err(refuse(p, &[b"ERROR: no output file specified"]));
@@ -181,10 +179,10 @@ fn seed(p: &mut Process, o: &Options) -> Result<i64, Stop> {
     if seed < 0 && (o.noise || o.seed_file.is_some()) {
         seed = p.pdf_tod_seed() as i64;
     }
-    if let Some(file) = &o.seed_file {
-        if std::fs::write(path_of(file), format!("{seed}\n")).is_err() {
-            return Err(refuse(p, &[b"ERROR: cannot open seed file ", file]));
-        }
+    if let Some(file) = &o.seed_file
+        && std::fs::write(path_of(file), format!("{seed}\n")).is_err()
+    {
+        return Err(refuse(p, &[b"ERROR: cannot open seed file ", file]));
     }
     Ok(seed)
 }
@@ -365,11 +363,9 @@ impl Run<'_> {
         };
         drop(volume);
         let mut on = Some(ground.surface);
-        if let Some(target) = &o.target {
-            if *target != subject {
-                values = self.mapped(&subject, target, &values)?;
-                on = None;
-            }
+        if let Some(target) = o.target.as_ref().filter(|t| **t != subject) {
+            values = self.mapped(&subject, target, &values)?;
+            on = None;
         }
         if o.surface_fwhm > 0.0 {
             self.blurred(&mut values, on.as_ref())?;
@@ -567,8 +563,8 @@ impl Run<'_> {
             }
             self.p.lta_change_type(&mut lta, lta_type::REGISTER_DAT)?;
         } else {
-            let kind = lta.xforms.first().map_or(lta.kind, |t| t.kind);
-            if kind != lta_type::REGISTER_DAT
+            let first = lta.xforms.first().map_or(lta.kind, |t| t.kind);
+            if ![lta.kind, first].contains(&lta_type::REGISTER_DAT)
                 && !told(
                     self.p,
                     &FS_2362,
@@ -822,9 +818,46 @@ impl Run<'_> {
             thickness: g.thickness.as_deref(),
         };
         let (to, places) = how.read(self.p, &source)?;
+        if let Some(v) = o.vertex {
+            self.told_of(v, volume, &steps, &places, &to)?;
+        }
         self.p.put_out(b"Done mapping volume to surface\n");
         self.hits(volume, &places, g.surface.position.len(), steps.len())?;
         Ok(to)
+    }
+
+    /// `--v`: where one vertex' points fall, and its first value. (The words are larmorx's: FreeSurfer's program is never asked to
+    /// watch a vertex, as it then prints its licence file.)
+    fn told_of(
+        &mut self,
+        vertex: i32,
+        volume: &Mri,
+        steps: &[f32],
+        places: &[Place],
+        values: &Mri,
+    ) -> Result<(), Stop> {
+        let n = values.geom.width.max(0) as usize;
+        let Some(v) = usize::try_from(vertex).ok().filter(|&v| v < n) else {
+            let text = format!("ERROR: --v {vertex}: the surface has {n} vertices");
+            return Err(fail(self.p, &[text.as_bytes()]));
+        };
+        let [w, h] = [0, 1].map(|k| volume.geom.extent(k).max(1) as usize);
+        for (k, d) in steps.iter().enumerate() {
+            let at = number(f64::from(*d));
+            let place = &places[k * n + v];
+            let voxel = if place.inside() {
+                let c = place.voxel;
+                format!("voxel {} {} {}", c % w, c / w % h, c / (w * h))
+            } else {
+                "outside the volume".to_owned()
+            };
+            let first = format!("vertex {vertex}: point ");
+            say(self.p, &[first.as_bytes(), &at, b", ", voxel.as_bytes()]);
+        }
+        let value = values.inside_vox_val(vertex, 0, 0, 0).unwrap_or(0.0);
+        let first = format!("vertex {vertex} = ");
+        say(self.p, &[first.as_bytes(), &number(f64::from(value))]);
+        Ok(())
     }
 
     /// A file asked for beside the output that cannot be written.
@@ -871,11 +904,11 @@ impl Run<'_> {
             count += usize::from(had == 0.0);
             list[p.voxel] = (had + 1.0).to_le_bytes();
         }
-        if let Some(name) = &o.count {
-            if std::fs::write(path_of(name), format!("{count}\n")).is_err() {
-                say(self.p, &[b"ERROR: could not open nvox file ", name]);
-                self.unwritten();
-            }
+        if let Some(name) = &o.count
+            && std::fs::write(path_of(name), format!("{count}\n")).is_err()
+        {
+            say(self.p, &[b"ERROR: could not open nvox file ", name]);
+            self.unwritten();
         }
         if let Some(name) = &o.hits {
             self.p.put_out(b"Saving src hit volume.\n");
@@ -1190,10 +1223,4 @@ fn progress(n: usize) -> Vec<u8> {
         }
     }
     to
-}
-
-/// A name, or FreeSurfer's word for none.
-#[allow(dead_code)]
-fn or_null(n: &Name) -> &[u8] {
-    n.as_deref().unwrap_or(b"(null)")
 }

@@ -90,14 +90,16 @@ number: `GCSAread(<file>): file magic #<x> != GCSA_MAGIC (ababcdcd)`; both then 
 times N exceeds 2.5 K, or when the count is 0 and its determinant above 1. With at least one: the
 mean variance s_i of each input over those classes (`average std = `, each root as `%2.1f `, `  using min
 determinant for regularization = <%2.3f>`); the bound B is the product of the s_i over 100^N; without
-one B is 1e-7 and FreeSurfer ends in an error (FS-1684). Then each class whose determinant is not above 0 or
+one B is 1e-7 and FreeSurfer ends in an error (FS-1684). Then, node by node and class by class, each class whose determinant is not above 0 or
 that has no inverse has s_i added to its i-th variance ("singular"), or, when it is ill-conditioned (count
 times N below 2 K and determinant below 0.1; or determinant below B and count below 4 K),
 likewise ("ill-conditioned"). One still at 1e-7 or below, or without an inverse: `warning:
 regularization of node (<node>) label <name> failed`, the name from the program's annotation table (which
 loads the default table: FS-978's setting). At the end `<a> singular and <b> ill-conditioned covariance
 matrices regularized`. `-novar`'s identity comes after all this, so these lines are the file's own. Without a well-trained class the program ends at a matrix
-without an inverse (`error: MatrixInverse: NULL input matrix!` and an empty line, status 252: FS-1684). A file cut before a matrix's size: `error: MatrixAsciiReadFrom: could not scanf parms`,
+without an inverse (`error: MatrixInverse: NULL input matrix!` and an empty line, status 252: FS-1684). **Whose inverse (FS-1684)**: larmorx asks by default whether the class itself has one;
+FreeSurfer (`reproduce`) asks it for every class of **the last well trained class of the file**, as that class stands at the moment: once the walk has come to it and made it usable, its new covariance is asked for the classes after it (so a file whose last well trained class has no inverse counts every class up to and including it as
+singular, those after it by their own determinants: "590 singular and 1 ill-conditioned" for 591 and 0 **(observed)**). By default an atlas without a well trained class goes on: B is 1e-7, every s_i is 0, so nothing is added; the notice tells it. A file cut before a matrix's size: `error: MatrixAsciiReadFrom: could not scanf parms`,
 then a crash (FS-1682).
 
 ## 3. The surface and its inputs
@@ -164,7 +166,8 @@ after this and each later step, `vertex <v>: label <name>`.
    In the corpus callosum (251 to 255) the vertex gets the colour table's `corpuscallosum`, or `Medial_wall`
    when there is none; in a lateral ventricle (4, 5, 43, 44), the thalamus (10, 49) or a caudate (11, 50)
    `Medial_wall`, or `unknown`; elsewhere a vertex labelled `corpuscallosum` gets §4's label without that one.
-   `<n> labels changed using aseg`. Without a colour table: FS-1686.
+   `<n> labels changed using aseg`. Without a colour table: FS-1686. **A vertex outside the volume** (`-orig` with another surface, a volume of another size): FreeSurfer reads
+   memory there, two runs of one call give other counts (33 and 45, **observed**: FS-340); larmorx takes it as in no structure, in both modes, noted.
 
 ## 6. The small islands
 
@@ -212,7 +215,7 @@ assertion at the third step (FS-1681).
 
 FS-1681 (`-ml-annot`), FS-1682 to FS-1684, FS-1686, FS-1687 (the atlas file), FS-1685 (the islands' whole numbers),
 FS-1688, FS-1696 (the sphere), FS-1689 to FS-1695 (the command line and the files), FS-1697 (`-v`), and the
-library's FS-978 and FS-979 (the mode filter's table), FS-04 (no seed). Each with its `reproduce` switch as
+library's FS-978 and FS-979 (the mode filter's table), FS-04 (no seed), FS-340 (a vertex outside the aseg). Each with its `reproduce` switch as
 `crates/larmorx-core/src/defects.rs` says.
 
 ## 10. Validation plan (for the clean room)

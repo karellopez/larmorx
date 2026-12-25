@@ -303,12 +303,18 @@ def register_to_t1w(
     *,
     dof: int = 6,
     boundary: bool | None = None,
+    schedule: Path | None = None,
     out_dir: Path,
     settings: Settings,
 ) -> Coregistration:
     """fMRIPrep's ``init_fsl_bbr_wf``: FreeSurfer's ``mri_coreg``, then FSL's ``flirt`` on the
     white matter's boundary. ``boundary``: ``None`` keeps the second result unless it lies far from
-    the first; ``True`` always, ``False`` never runs it."""
+    the first; ``True`` always, ``False`` never runs it.
+
+    ``schedule``: how ``flirt`` searches. ``None`` is larmorprepx's own ``bbr.sch``, whose steps are those
+    of FSL's as larmorx's specification describes them; its results lie as deep (the boundary's cost
+    differs by 0.0001) and up to a millimetre apart where the cost is flat. FSL's own file
+    (``$FSLDIR/etc/flirtsch/bbr.sch``, FSL's licence) gives fMRIPrep's result to the last bit."""
     from larmorx import freesurfer
     from larmorx.transforms.chain import _itk_linear_text
 
@@ -319,9 +325,11 @@ def register_to_t1w(
     brain_data = np.asanyarray(head.data) * (np.asarray(read(mask).data) > 0.5)
     brain = write_like(brain_data, head, out / "t1w_brain.nii.gz", dtype=head.header.data_dtype)
     implementation, coreg = port("freesurfer", "mri_coreg", settings)
-    first = freesurfer.mri_coreg(
+    found = out / "coreg.lta"
+    freesurfer.mri_coreg(
         reference,
         brain,
+        found,
         dof=dof,
         separations=(4,),
         ftol=1e-4,
@@ -329,14 +337,16 @@ def register_to_t1w(
         implementation=implementation,
         **run,
     )
-    moving, target = _fsl_grid(read(reference)), _fsl_grid(head)
-    chosen, method, tools, distance = first.output.matrix, "mri_coreg", (coreg,), None
+    implementation, _ = port("freesurfer", "lta_convert", settings)
+    start = out / "start.mat"
+    first = freesurfer.lta_convert(
+        found,
+        {"fsl": start},
+        implementation=implementation,
+        upstream_defects=settings.upstream_defects,
+    ).matrix
+    chosen, method, tools, distance = first, "mri_coreg", (coreg,), None
     if boundary is not False:
-        # lta_convert's eight decimals: what flirt starts from in fMRIPrep
-        start = out / "start.mat"
-        rows = target @ first.output.matrix @ np.linalg.inv(moving)
-        text = "\n".join("".join(f"{v:13.8f} " for v in row) for row in rows)
-        start.write_text(text + "\n", encoding="utf-8", newline="\n")
         white = np.asarray(read(segmentation).data).astype(np.int16) == 2
         implementation, flirt = port("fsl", "flirt", settings)
         second = fsl.flirt(
@@ -345,13 +355,14 @@ def register_to_t1w(
             init=start,
             dof=dof,
             search_cost="bbr",
-            schedule=data_path("bbr.sch"),
+            schedule=data_path("bbr.sch") if schedule is None else schedule,
             wm_seg=write_like(white.astype(np.uint8), head, out / "white.nii.gz"),
             base_scale=1,
             out=False,
             implementation=implementation,
             **run,
         )
+        moving, target = _fsl_grid(read(reference)), _fsl_grid(head)
         refined = np.linalg.inv(target) @ second.matrix @ moving
         started = np.linalg.inv(target) @ np.loadtxt(start) @ moving
         distance = _displacement(np.linalg.inv(started), np.linalg.inv(refined))

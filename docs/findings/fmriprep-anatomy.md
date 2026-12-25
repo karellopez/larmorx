@@ -18,10 +18,15 @@ Everything after it in that run (brain, tissues, normalisation, the BOLD series'
 program gives fMRIPrep's matrices and average bit for bit from the same images, so the program itself goes astray, not its build. Probably because of the MP2RAGE's background, which is noise as bright as the head in one of the images and
 none in the other: *not examined*. In the other recorded participant with several images (ds004173-sub-603309: three, with strong head motion) the registration helps: 0.68 to 0.92 and 0.76 to 0.98.
 
-- *larmorprepx* compares each image with the first before and after (`anatomy.astray`) and warns. To keep such an image where the scanner put it is the correction (rule A), to do with its register row.
+- *larmorprepx* (**PIPE-95**, rule A) compares each image with the first before and after (`anatomy.astray`: a fall of the correlation by more than 0.02). An image that went astray stays where the scanner put it: the same program makes the average
+  again from the given transforms (`--noit --ixforms --iscalein`), with a notice. `--upstream-defects reproduce` averages as fMRIPrep does.
 - *Whoever compares with this run* should know that its anatomy is wrong.
 
 ## Smaller ones
+
+- **PIPE-96**: fMRIPrep 25.2 asks for the images of the participant's sessions (`--track-sessions` is its default since 25.2). A T1w beside the sessions' folders (`sub-01/anat/`, with `sub-01/ses-1/func/`) names no session: `collect_data` finds no T1w and the participant fails, where earlier versions ran.
+  *Verified* with fMRIPrep 25.2.6's own functions in its image on a made-up dataset (`t1w []` with the default, the file with `--no-track-sessions`).
+- **PIPE-98**: every mask of the anat folder whose name ends in `_roi` is given to the registration as a lesion to leave out, whatever its label says; with two the participant stops (nipype's `File` gets a list). fMRIPrep's documentation names the file `sub-001_label-lesion_roi.nii.gz`. *Seen in the source*; no recorded run has another mask.
 
 - **PIPE-91**: `create_cfm` subtracts the lesion mask in its own type; `1 - 255` is 2 in uint8, so a lesion painted with 255 is used by the registration, not left out.
 - **PIPE-92**: `Conform` moves a smaller image by whole millimetres of scanner space, in proportion to its origin's coordinates: needless interpolation, lost slices, or an image outside its own grid.

@@ -7453,6 +7453,9 @@ DCM2NIIX_CASES = [
     ("dcm_qa_philips_asl_enh", "-z n", 1),  # (unpacked)
     ("dcm_qa_ct", "-z n -x y", 1),
     ("dcm_qa_stc", "-e o -z y", 4),
+    ("made par", "-z n", 1),  # (Philips PAR/REC and ECAT 7: made_large.py; 2026-12-25)
+    ("made par", "-z y", 4),
+    ("made ecat", "-z n", 1),
 ]
 
 
@@ -7464,6 +7467,9 @@ def test_dcm2niix_needs_no_more_memory_than_the_program(tmp_path, data, options,
         pytest.skip(why)
     at = suite.UNPACKED if data == "dcm_qa_philips_asl_enh" else suite.PUBLIC
     folder = suite.workspace() / at / data
+    if data.startswith("made "):
+        folder = tmp_path / "made"
+        getattr(suite.tool("made_large"), data.removeprefix("made "))(folder)
     if not folder.is_dir():
         pytest.skip(f"{data} is not here (validation/investigations/dcm2niix/fetch_dcm_qa.py)")
     if not Path("/usr/bin/time").is_file():

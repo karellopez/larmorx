@@ -73,7 +73,7 @@ def example(ctx: core.Context, ex_id: str, call: str, head: str, hemi: str, *, t
         caption=f"The {cortex.side_name(hemi)} hemisphere from its outer side" + (f", {zoom:g} times enlarged" if zoom > 1 else "") + "; apricot: neighbouring faces at an angle. The first map shows how far the program moved each vertex.",
         facts=[
             {"label": "Roughness", "text": f"neighbouring faces meet at an angle of {mean[0]:.0f}° on average before and {mean[1]:.0f}° after"},
-            {"label": "Area", "text": f"{areas[0]:.0f} cm² before and {areas[1]:.0f} cm² after"},
+            {"label": "Area", "text": f"{areas[0]:,.0f} cm² before and {areas[1]:,.0f} cm² after: the steps' sides are gone"},
         ],
     )  # fmt: skip
     return ex, entry

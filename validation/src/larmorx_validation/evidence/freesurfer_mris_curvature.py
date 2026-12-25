@@ -56,10 +56,9 @@ def example(ctx: core.Context, ex_id: str, call: str, head: str, hemi: str, *, t
              "how far each vertex of the folded surface lies below its neighbours, computed here, valleys dark")  # fmt: skip
     towards = surface.normals(own, faces) @ surface.camera(hemi, "lateral")[2]
     start = int(np.argmax(np.where(towards > 0.95, np.where(np.abs(H) < 4 * lim["H"], H, 0), -np.inf)))  # fmt: skip
-    agree = float(np.corrcoef(np.clip(H, -3 * lim["H"], 3 * lim["H"]), fold)[0, 1])
     lo, hi = np.percentile(H, [5, 95])
     klo, khi = np.percentile(K, [5, 95])
-    numbers = {"n": 2 * len(H), "agree": agree, "saddle": 100 * float((K < 0).mean()), "ports": "{ports}"}  # fmt: skip
+    numbers = {"n": 2 * len(H), "valley": 100 * float((H > 0).mean()), "saddle": 100 * float((K < 0).mean()), "ports": "{ports}"}  # fmt: skip
     facts = [{"label": "Mean curvature", "text": f"{lo:.2g} to {hi:.2g}{' ' + unit[0] if unit[0] else ''} for 9 of 10 vertices".replace("-", "−")},
              {"label": "Gaussian curvature", "text": f"{klo:.2g} to {khi:.2g}{' ' + unit[1] if unit[1] else ''} for 9 of 10 vertices".replace("-", "−")}]  # fmt: skip
     ex = cortex.example(
@@ -79,7 +78,7 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
         example(ctx, "white-ds000005", "white", "ds000005-sub-01", "lh", title="recon-all's first call: the white surface of ds000005",
                 summary="For each vertex the program fits a small bent sheet through its neighbours and reads two numbers from it. The mean curvature says which way the surface bends, into a valley or over a ridge. The Gaussian curvature "
                 "tells a cap or a cup from a saddle. Draw the surfaces *Inflated* to see the valleys' floors.",
-                shows="{ports} FreeSurfer's two curvature files, all {n:,} values."),
+                shows="At {valley:.0f} % of the vertices the surface bends into a valley, at the others over a ridge; {saddle:.0f} % lie on a saddle. {ports} FreeSurfer's two curvature files, all {n:,} values."),
         example(ctx, "inflated-ds000005", "inflated", "ds000005-sub-01", "lh", title="The second call: the inflated surface, measured so that people can be compared",
                 summary="The inflated surface keeps only the large shapes. The program measures them over a wide neighbourhood (10 vertices at each of 10 distances, drawn at random from a seed), averages five times and gives the values "
                 "as standard deviations from the average. recon-all's registration starts from this map: it shows the shapes that everybody has.",
@@ -88,7 +87,7 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
                 summary="A frontal tumour of about 70 ml pushes this hemisphere's folds aside, and the inflated surface keeps some of that.",
                 shows="{ports} FreeSurfer's two files, all {n:,} values."),
         example(ctx, "white-ds000228", "white", "ds000228-sub-pixar008", "rh", title="The first call on a child of three and a half years, the right hemisphere",
-                summary="A smaller brain with the same number of folds.",
+                summary="A smaller brain, folded as much as the adult's.",
                 shows="{ports} FreeSurfer's two files, all {n:,} values."),
     ]  # fmt: skip
     return [e for e, _ in made], [c for _, c in made]

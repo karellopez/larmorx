@@ -47,7 +47,7 @@ const CODES: [(u8, u32, &str); 17] = [
 
 /// The codes that a name may have all the same: what was measured, in the words the scanner's staff gave it.
 /// They are on the list, and no sidecar tells them, but an image has to be called something.
-const WHAT_WAS_MEASURED: [u8; 3] = [b'D', b'L', b'P'];
+const WHAT_WAS_MEASURED: [u8; 3] = *b"DLP";
 
 /// The codes of a pattern (`%n`), each as it is written.
 fn codes(pattern: &[u8]) -> impl Iterator<Item = u8> {

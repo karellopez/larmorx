@@ -1076,7 +1076,7 @@ defects! {
     ITK_60 = "ITK-60", "ITK", true,
         "LandmarkBasedTransformInitializer's 2D rigid fit takes the angle -pi/2 whenever the landmarks' summed dot product is within 5e-5 of 0, whatever the sign of their cross product (a quarter turn the other way gives the opposite rotation)";
     ITK_95 = "ITK-95", "ITK", true,
-        "the grayscale dilation, erosion, opening and closing with a radius of 0, and in four dimensions with any, give values of another place in the first plane of an image one voxel wide, and on one of two voxels in another axis than the first and last";
+        "the grayscale dilation, erosion, opening and closing with a radius of 0, and in four dimensions with any, and ImageMath's NeighborhoodStats give values of another place in the first plane of an image one voxel wide, and on one of two voxels in another axis than the first and last";
     ITK_96 = "ITK-96", "ITK", true,
         "the HDF5 transform writer (with compression) cannot write a transform without parameters (a chunk of 0 values): an IdentityTransform, or the inverse a displacement field without an inverse field gives, stops the file part-written with HDF5's error";
     ITK_97 = "ITK-97", "ITK", true,

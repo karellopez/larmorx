@@ -49,11 +49,15 @@ pixel type a format cannot hold stops and says so, as in ANTs.
 **The direction is lost** in every format from VTK down: read back, the image lies elsewhere. larmorx
 says so when the image is turned (ITK-135). For brain images use NIfTI, MetaImage, NRRD, HDF5 or MGH.
 
-**Read in every form ANTs reads**: TIFF in strips, tiles or separate planes, of 1 to 32 bits, gray, with a palette, RGB, inks (CMYK),
+**Read in the forms ANTs reads**: TIFF in strips, tiles or separate planes, of 1 to 32 bits, gray, with a palette, RGB, inks (CMYK),
 luma and chroma, L\*a\*b\*, either byte order, BigTIFF, plain or packed as LZW, Deflate, PackBits, JPEG, CCITT's fax codes, NeXT,
-ThunderScan or SGILog; JPEG with gray values, colours of any sampling or four inks, baseline or progressive;
+ThunderScan or SGILog; JPEG with gray values, colours of any sampling or four inks, baseline or progressive, with Huffman or arithmetic coding;
 DICOM plain or packed as run lengths, JPEG (8 to 16 bits), JPEG-LS or JPEG 2000. A picture with colours is refused where one value
 per voxel is wanted (ITK-124); antsApplyTransforms `-e 4` reads the colours as channels.
+
+**Not read**, with an error that says so: TIFF files whose pages have several sizes (in ANTs the pages after the first are memory),
+and the two extensions of JPEG that only the Independent JPEG Group's own program writes (blocks of other sizes than 8 by 8, and its
+reversible colours).
 
 **What ANTs itself cannot do**: read its own `.nia` (it crashes), read or write `.jpt`, read MINC 1 files (netCDF)
 and `.mnc.gz`, read or write MINC transforms (`.xfm`: its build has no such reader).
@@ -129,6 +133,9 @@ is the computer's memory, larmorx writes zeros.
 | ITK-171 | a TIFF picture in tiles, in separate planes or stored turned round goes through libtiff's interface for displays: 8-bit colours with an alpha channel (a gray value comes out 255 times too large), 32-bit samples refused; pictures of 1 to 4 bits too | read like the same picture in strips; 1 to 4 bits as gray levels of 0 to 255 or as colours, without an alpha channel the file does not have |
 | ITK-172 | in tiles cut off by the picture's right edge, that interface takes the pixels of a 16-bit gray picture (or of a gray or palette one with further samples, or of one in luma and chroma) from a wrong place | from their own |
 | ITK-174 | a big-endian TIFF picture one pixel wide, packed with a predictor: its values' bytes turned round | in their order |
+| ITK-175 | TIFF pictures of 1 bit in CCITT's codes in 16-bit words (compression 32771) lose a word after some rows | every row from its own word |
+| ITK-176 | TIFF pictures packed with PackBits across the rows: every run is cut at its row's end, and wrong values follow | the runs go on |
+| ITK-177 | a damaged tile in CCITT's codes: what follows in it stays empty, without an error | an error |
 | ITK-144 | 16-bit BioRad voxels written with swapped bytes | in the format's order |
 | ITK-145 | the spacing in a BioRad stack's notes missed | read |
 | ITK-146 | a volume as PNG or JPEG 2000, a series as LSM: the first slice (volume) alone | an error |
@@ -155,8 +162,8 @@ is the computer's memory, larmorx writes zeros.
 ## How it was checked
 
 [Record](../validation/ants-image-formats.md): each ending with each pixel type and dimension, about
-700 made files covering every kind of each format ITK reads (240 of DICOM, 65 of MINC, 80 of JPEG 2000, 155 of TIFF, 34 of
-JPEG with colours), vectors and
+700 made files covering every kind of each format ITK reads (240 of DICOM, 65 of MINC, 80 of JPEG 2000, 172 of TIFF, 44 of
+JPEG), vectors and
 tensors, each program from one format into another, and displacement fields, against the ANTs 2.6.5 programs. No
 file is a person's. Written files are
 identical byte for byte once their compressed parts are opened (HDF5: in everything they hold). What

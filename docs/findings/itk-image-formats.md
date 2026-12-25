@@ -123,7 +123,7 @@ DICOM's are in [itk-dicom-study.md](itk-dicom-study.md).
 ITK reads strips of 8-, 16- and 32-bit samples itself (`TIFFReaderInternal::CanRead`). Everything else (tiles, separate planes,
 1, 2 and 4 bits, orientations other than top-left and bottom-left, inks, luma and chroma, L\*a\*b\*, logarithmic light) goes to
 `TIFFReadRGBAImageOriented` of libtiff 4.0.3 (`tif_getimage.c`), which makes red, green, blue and alpha of 8 bits for a display.
-ITK warns of the loss for more than 8 bits, on standard error only in some programs. *All verified: 147 files made for it, 5,000 at random.*
+ITK warns of the loss for more than 8 bits, on standard error only in some programs. *All verified: 172 files made for it, 6,500 at random, 3,000 odd or damaged ones.*
 
 - **The alpha channel** (ITK-171). It is 255 where the file has none, and ITK's conversion of four values to one multiplies by it
   without dividing by 255: a gray value of 100 becomes 25,500. A tiled gray picture and the same one in strips differ by that factor.
@@ -162,4 +162,8 @@ Release 9 of the Independent JPEG Group's library reads a colour picture otherwi
   markers. The names `r`, `g`, `b` (wide RGB) end ITK's reading.
 - **Four inks** become colours in ITK, taken as inverted (as Photoshop writes them), in single precision.
 
-*Verified on 34 made files and 3,000 at random, all bytes; files cut short too.*
+- **Arithmetic coding** is read (6b's authors had left it out for the patents of its time), sequential and progressive.
+- **What is wrong after the last row** is a warning in ITK, no error; an error before it leaves the rows below to memory (larmorx refuses such
+  a file).
+
+*Verified on 44 made files and 10,000 at random, all bytes; files cut short or damaged too.*

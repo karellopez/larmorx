@@ -150,8 +150,8 @@ impl Lay {
                     let near = &p.near[v];
                     let mut m = [0f32; 3];
                     for &w in near {
-                        for k in 0..3 {
-                            m[k] += s.at[w as usize][k];
+                        for (m, c) in m.iter_mut().zip(s.at[w as usize]) {
+                            *m += c;
                         }
                     }
                     let q = s.at[v];
@@ -210,8 +210,8 @@ impl Lay {
                 let near = &p.near[v];
                 let mut m = [0f64; 3];
                 for &w in near {
-                    for k in 0..3 {
-                        m[k] += f64::from(s.at[w as usize][k]);
+                    for (m, c) in m.iter_mut().zip(s.at[w as usize]) {
+                        *m += f64::from(c);
                     }
                 }
                 let by = 1.0 / near.len() as f64;

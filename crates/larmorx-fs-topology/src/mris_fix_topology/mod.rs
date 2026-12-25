@@ -6,10 +6,11 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1523, FS_1525, FS_1526, FS_1527};
+use larmorx_core::defects::{FS_1523, FS_1525, FS_1526, FS_1527, FS_1756};
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::crossing::crossing_faces;
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours, set};
 use larmorx_fs_surf::threads::{each, pieces, team};
 use larmorx_fs_surf::{Mesh, Surface, positions, read, values, write};
@@ -395,6 +396,27 @@ fn find(p: &mut Process, f: &Files, g: &mut Given, threads: usize) -> Result<Vec
     Ok(all)
 }
 
+/// The faces that cut others drawn apart: first the patches' vertices alone, those outside the defects (the first `outside`) left where
+/// they are; then, where the given surface cuts itself outside its defects, the vertices there too.
+fn uncross(p: &mut Process, mesh: &Arc<Mesh>, at: &mut Vec<Four>, outside: usize, threads: usize) {
+    if !crossing_faces(mesh, at, threads).contains(&true) {
+        return;
+    }
+    p.note(
+        &FS_1756,
+        "the crossing faces taken out of the surface that is written (FreeSurfer: out of other positions, its file keeps them)",
+    );
+    let mut s = Shape::new(mesh.clone(), std::mem::take(at), threads);
+    let free = s.clone();
+    (0..outside).for_each(|v| s.rip(v));
+    s.remove_crossings(p);
+    let inner = std::mem::take(&mut s.at);
+    let mut s = free;
+    s.place(inner);
+    s.remove_crossings(p);
+    *at = s.at;
+}
+
 /// The corrected surface finished and written (§4e).
 fn end(
     p: &mut Process,
@@ -433,14 +455,20 @@ fn end(
         );
     }
     p.put_err(b"building final representation...\n");
+    let outside = c.outside;
     let gone = c.renumber();
     p.put_err(
         format!("{gone} vertices and 0 faces have been removed from triangulation\n").as_bytes(),
     );
     let mesh = Arc::new(Mesh::new(c.original.len(), std::mem::take(&mut c.faces)));
-    if o.uncross {
-        let mut s = Shape::new(mesh.clone(), c.current, threads);
-        s.remove_crossings(p);
+    if o.uncross && p.mode().reproduce() {
+        p.note(
+            &FS_1756,
+            "the crossing faces taken out of positions that are not written",
+        );
+        Shape::new(mesh.clone(), std::mem::take(&mut c.current), threads).remove_crossings(p);
+    } else if o.uncross {
+        uncross(p, &mesh, &mut c.original, outside, threads);
     }
     p.put_err(format!("after topology correction, {}\n", Counts::of(&mesh).told()).as_bytes());
     let mut out = g.surface.clone();

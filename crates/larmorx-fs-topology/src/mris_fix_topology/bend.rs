@@ -27,8 +27,8 @@ impl Sums {
         s[3] += r[1] * r[1];
         s[4] += r[1] * r[2];
         s[5] += r[2] * r[2];
-        for k in 0..3 {
-            self.height[k] += r[k] * h;
+        for (to, r) in self.height.iter_mut().zip(r) {
+            *to += r * h;
         }
     }
 

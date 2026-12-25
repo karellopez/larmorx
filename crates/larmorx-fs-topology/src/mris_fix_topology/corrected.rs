@@ -20,6 +20,8 @@ pub(crate) struct Corrected {
     pub original: Vec<Four>,
     pub sphere: Vec<Four>,
     pub current: Vec<Four>,
+    /// How many vertices are in no defect: they come first.
+    pub outside: usize,
     /// The vertices no longer used.
     pub ripped: Vec<bool>,
     pub near: Vec<Vec<u32>>,
@@ -87,6 +89,7 @@ impl Corrected {
             }
         }
         Corrected {
+            outside: inside.iter().filter(|d| !**d).count(),
             original: of(original),
             sphere: of(sphere),
             current: of(current),
@@ -101,12 +104,12 @@ impl Corrected {
     /// A defect's patch built in for good, its vertices where they were moved to; the kept ones it does not reach are ripped.
     pub fn build(&mut self, b: &Bench, p: &Patch, at: &[Four]) {
         let here = |v: u32| b.global[v as usize];
-        for v in 0..b.kept {
-            let g = b.global[v] as usize;
-            self.ripped[g] = !p.reached[v];
-            self.original[g] = at[v];
+        for ((&g, q), reached) in b.global.iter().zip(at).zip(&p.reached) {
+            let g = g as usize;
+            self.ripped[g] = !reached;
+            self.original[g] = *q;
             // (a patch's vertices lie where they were moved to in both: observed with -wi)
-            self.current[g] = at[v];
+            self.current[g] = *q;
         }
         for v in p.vertices(b) {
             self.near[here(v) as usize] = p.near[v as usize].iter().map(|&w| here(w)).collect();

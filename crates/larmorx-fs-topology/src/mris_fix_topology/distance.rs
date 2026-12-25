@@ -182,7 +182,7 @@ impl Kernel for Rows<'_> {
                     edge!(2, 0);
                     let far = if inside { up.abs() } else { best.sqrt() };
                     let out = if inside { up } else { out };
-                    let mine = far.to_bits() << 1 | u32::from(!(out > 0.0));
+                    let mine = (far.to_bits() << 1) | (1 - u32::from(out > 0.0));
                     *key = if mine < *key { mine } else { *key };
                 }
             }

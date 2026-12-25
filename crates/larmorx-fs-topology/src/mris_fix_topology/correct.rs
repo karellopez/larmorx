@@ -16,7 +16,7 @@ use super::learn::Learnt;
 use super::moves::Pull;
 use super::options::Options;
 use super::save::Saver;
-use super::search::{Run, Search};
+use super::search::{Run, Search, Site};
 use super::{statistics, table};
 
 /// Every defect corrected, one after the other: each on the surface with the patches before it.
@@ -104,17 +104,13 @@ pub(crate) fn correct(
         let places = (0..d.kept.len() as u32)
             .filter(|&k| d.kept[k as usize])
             .collect();
-        let best = Search::new(
-            p,
-            &mut run,
-            o,
-            &b,
-            &judge,
-            saver.as_ref(),
+        let site = Site {
+            b: &b,
+            judge: &judge,
+            saver: saver.as_ref(),
             places,
-            s.threads,
-        )
-        .run(i)?;
+        };
+        let best = Search::new(p, &mut run, o, site, s.threads).run(i)?;
         if let Some(s) = &saver {
             let mut map = vec![0f32; mesh.vertices()];
             let places = d.vertices.iter().zip(&d.kept).filter(|(_, k)| **k);

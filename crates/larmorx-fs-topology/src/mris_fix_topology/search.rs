@@ -97,7 +97,7 @@ impl Limits {
         let advice = b"This often happens because cerebellum or dura has not been removed from wm.mgz.\nThis may cause recon-all to run very slowly or crash.\nif so, see https://surfer.nmr.mgh.harvard.edu/fswiki/FsTutorial/TopologicalDefect_freeview\n";
         if edges > 200_000 {
             p.put_out(&[&b"An extra large defect has been detected...\n"[..], advice].concat());
-            patches = patches.min(3).max(1);
+            patches = patches.clamp(1, 3);
             unchanged = unchanged.min(1);
         } else if edges > 100_000 {
             p.put_out(&[&b"A large defect has been detected...\n"[..], advice].concat());
@@ -164,6 +164,15 @@ fn lines(j: &Judged, first: &Fitness) -> String {
     )
 }
 
+/// What one defect's search works on.
+pub(crate) struct Site<'a> {
+    pub b: &'a Bench,
+    pub judge: &'a Judge<'a>,
+    pub saver: Option<&'a Saver<'a>>,
+    /// The places of the bench's own vertices in the defect's whole list.
+    pub places: Vec<u32>,
+}
+
 /// One defect's search.
 pub(crate) struct Search<'a> {
     p: &'a mut Process,
@@ -172,7 +181,6 @@ pub(crate) struct Search<'a> {
     b: &'a Bench,
     judge: &'a Judge<'a>,
     saver: Option<&'a Saver<'a>>,
-    /// The places of the bench's own vertices in the defect's whole list.
     places: Vec<u32>,
     rooms: Vec<Room>,
     gone: Vec<bool>,
@@ -186,12 +194,15 @@ impl<'a> Search<'a> {
         p: &'a mut Process,
         run: &'a mut Run,
         o: &'a Options,
-        b: &'a Bench,
-        judge: &'a Judge<'a>,
-        saver: Option<&'a Saver<'a>>,
-        places: Vec<u32>,
+        site: Site<'a>,
         threads: usize,
     ) -> Search<'a> {
+        let Site {
+            b,
+            judge,
+            saver,
+            places,
+        } = site;
         let rooms = (0..threads.max(1))
             .map(|_| Room::new(p, b, judge.volume))
             .collect();

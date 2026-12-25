@@ -90,7 +90,7 @@ In this order: the shift map (`Loading vsm`; `Multiplying VSM by scale <%g>`); t
 (`Reading in targ vol <file>`), of which only the geometry is used; `--regheader`'s registration (`Computing registration based on scanner-to-scanner`); the changes
 asked for: `Applying Pre Transform to input reg`, then for each `Rot:`, `Trans Mtx:`, `Scale Mtx:`, `Shear Mtx:` (in the summary `Rot:`, `After Trans:`, `After Scale:`, `After Shear:`)
 and its matrix, multiplied from the left in this order; `New input reg:` and the matrix. The result is `R0`. A volume of several frames: `Extracting frame <n>`
-(FS-1939). `Smoothing input by fwhm=<%lf>, gstd=<%lf>` (`gstd = fwhm / sqrt(ln 256)`; the library's Gaussian). The surfaces (§3). Noise: `Adding noise, Seed = <n>, stddev = <%lf>`, here
+(FS-1939). `Smoothing input by fwhm=<%lf>, gstd=<%lf>` (`gstd = fwhm / sqrt(ln 256)`; `specs/freesurfer-filter.md`'s `MRImaskedGaussianSmooth` without a mask, in place). The surfaces (§3). Noise: `Adding noise, Seed = <n>, stddev = <%lf>`, here
 and in the summary (`freesurfer-core.md`'s Gaussian numbers, columns first, `sd x + 0`).
 
 ## 3. The vertices
@@ -98,7 +98,7 @@ and in the summary (`freesurfer-core.md`'s Gaussian numbers, columns first, `sd 
 For `lh`, then `rh`: `Projecting LH Surfs`, `Loading lh.<surface> surf`, the surface (for `lh` only: one that is not in the subject's folder but is a file by its own
 name is taken, `INFO: cannot find <file> but <name> does exist so using that`); with a part of the thickness, `Loading lh.thickness for WM`, `... for GM`; for `lh`, `GM Proj: <0|1> <part> <mm>` and `WM
 Proj: ...`; for `rh`, `Projecting RH Surfs` once more. Each vertex `v` with its unit normal `n` (outwards) gives two points, in `float`: `v - d n` (white matter) and
-`v + d n` (cortex), `d` the millimetres, or the part times the vertex's thickness. A file that does not read stops the program.
+`v + d n` (cortex), `d` the millimetres, or the part times the vertex's thickness (`d` a `float`, `v ⊕ (±d) ⊗ n` per axis; `n` the unit normal the surface has once it is read, `specs/freesurfer-surfio.md` §171: moving the points does not change it). A file that does not read stops the program.
 
 A vertex counts when all of these hold: `--label`'s (`Setting label mask <points>`); with `--mask`, the given mask's value is not below 0.5, or without one (`Reading
 <h>.aparc.annot`'s path) its region is none of middletemporal, inferiortemporal, temporalpole, fusiform, entorhinal, medialorbitofrontal,
@@ -107,8 +107,8 @@ there: the library's error and `Warning cannot find lh.cortex.label ... continui
 
 ## 4. The volume at a point
 
-`inv(T) R` takes the point to voxels (`T` the volume's tkregister matrix; in `float`). Where the nearest voxel (halves away from 0) is outside the volume, the value
-is 0. Else: that voxel; or trilinear, a point beyond the first or last voxel's centre taken to it; or the cubic B-spline; or the sinc of half width 5.
+`inv(T) R` takes the point to voxels (`T` the volume's tkregister matrix; the matrix' inverse and product and the point's `((m_1 x + m_2 y) + m_3 z) + m_4` in `float`). Where the nearest voxel (halves away from 0) is outside the volume, the value
+is 0. Else: that voxel; or trilinear (`specs/freesurfer-volume.md`'s `MRIsampleSeqVolume`: the point widened, a point beyond the first or last voxel's centre taken to it, the eight terms in `double` from left to right with z innermost, their sum stored as a `float`); or the cubic B-spline; or the sinc of half width 5.
 
 With a shift map (of the volume's size, else `ERROR: MRIvol2surfVSM: vsm dimension mismatch <n>` and stop) the point is first moved: where the four map voxels around it in its
 slice are all something other than 0, by the map's trilinear value times the axis' sign along column (1), row (2) or slice (3), then through `--vsm-reg`'s transform from voxels to
@@ -116,8 +116,8 @@ voxels; else, or when it leaves the volume, the value is 0.
 
 ## 5. The cost
 
-For parameters `p` (translations in mm, rotations in degrees about x, y, z, scales, shears xy, xz, yz): `R = H S T Rot R0`, `Rot = Rz Ry Rx`, only the groups that `--dof` reaches
-(3, 6, 9, 12). For each counting vertex of the subsample (the n-th vertices from 0 of each hemisphere): `w` and `c`, the values in white matter and cortex; left out when either is exactly 0
+For parameters `p` (translations in mm, rotations in degrees about x, y, z, scales, shears xy, xz, yz): `R = H S T Rot R0`, `Rot = Rz Ry Rx` (`specs/freesurfer-volume.md`'s `MRIangles2RotMat` of `p × (π / 180)`), only the groups that `--dof` reaches
+(3, 6, 9, 12); `Rot R0` first, then `T`, `S`, `H` from the left, each group that `--dof` does not reach as the identity, every product and its sums in `float`. For each counting vertex of the subsample (the n-th vertices from 0 of each hemisphere): `w` and `c`, the values in white matter and cortex; left out when either is exactly 0
 (unless zeros are included). The contrast in percent `d = 100 (c - w) / ((c + w) / 2 + e)`, `e` 0, or `float`'s epsilon when zeros are included. With `x = slope (d -
 centre)`, the vertex's cost is `1 + tanh(a)`:
 
@@ -125,11 +125,11 @@ centre)`, the vertex's cost is `1 + tanh(a)`:
 - `--penalty-abs`: `a = -|x|`; `--ignore-neg`: `a = -x` for `d >= 0`, else 0;
 - with `--targ-con`, the vertex's cost is `(d - target)^2` instead.
 
-The evaluation gives: the number of vertices; mean and standard deviation (over n - 1) of `w`, of `c`, of `d`; the mean cost, 10 when no vertex is left. The sums run over the left
+The evaluation gives: the number of vertices; mean and standard deviation (`m = Σ / n`, `sqrt((Σ² - 2 m Σ + n m²) / (n - 1))`) of `w`, of `c`, of `d`; the mean cost, 10 when no vertex is left. The sums run over the left
 hemisphere's vertices, then the right's, in `double`: their order decides the last bits, and Powell's path depends on them.
 
 "The relative cost" of a registration is its cost over the mean cost at the eight rotations of (±25, ±25, ±25) degrees around it, with 6 parameters: `Computing relative cost`, a line for each
-(`%2d  %5.1f %5.1f %5.1f   %8.6f`; x slowest), `REL: %2d  %8.6f %11.6f  %8.6f rel = %g ` (8, the cost, the sum, the mean, the ratio).
+(`%2d  %5.1f %5.1f %5.1f   %8.6f`; x slowest), `REL: %2d  %8.6f %11.6f  %8.6f rel = %g ` (8, the cost, the sum, the mean, the ratio). It counts every `--nsub`-th vertex and uses 6 parameters whatever `--dof`.
 
 ## 6. The search
 
@@ -140,10 +140,10 @@ hemisphere's vertices, then the right's, in `double`: their order decides the la
    lowest costs.
 3. `--brute`: `Brute force preopt <min> <max> <step>, n = <the sixth power of (max - min) / step + 1>`; the six parameters over the grid, tz... in the order tx (slowest), ty, tz, rx, ry, rz, with every
    `--subsamp-brute`-th vertex. A line (the count, the six values, the cost, the lowest, the minutes so far, `%6d` `%8.4lf` ... `%4.1f`) for each lower cost, for the first and for every thousandth. Then the
-   best place, the number of evaluations, the time. From here on the interpolation is trilinear whatever was asked (FS-1931).
+   best place, the number of evaluations, the time (a first of equals: a place is taken only when its cost is lower). From here on the interpolation is trilinear whatever was asked (FS-1931).
    `--preopt-only` ends the program after either (status 0).
-4. `Starting Powell Minimization`, `Init Powel Params dof = <n>`, a line a parameter; the library's Powell minimiser (`freesurfer-maths.md`) from there with the unit directions, over the cost as a `float`. Each evaluation
-   that is lower than all before it prints its number, the first six parameters (`%6.3lf`; then `sc:` and `sh:` with theirs) and `  %12.10lf`. `Powell done niters = <n>`.
+4. `Starting Powell Minimization`, `Init Powel Params dof = <n>`, a line a parameter; the library's Powell minimiser (`freesurfer-maths.md`'s `OpenPowell2`) from there with the unit directions, over the cost as a `float`; the parameters are `float`s there, widened for each evaluation, and every evaluation starts from `R0`. Each evaluation
+   that is lower than all before it (the first counts as one but prints nothing) prints its number, the first six parameters (`%6.3lf`; then `sc:` and `sh:` with theirs) and `  %12.10lf`. `Powell done niters = <n>`.
 
 A search that never ends: FS-2050.
 
@@ -151,7 +151,8 @@ A search that never ends: FS-2050.
 
 The relative cost at the best registration; the costs there; then the lines of the optimum, the final costs (`Final costs ----------------`: their `RelCost` is still the initial one), `Reg at min cost was ` and the matrix. The
 summary gets the same with `RelMinCost`, `RelCostOptimum`, a line of all numbers and the line `#C#` (its two displacements are always 0). `Writing optimal reg to <file>, type = <n> `; for an LTA `saving transform to
-LTA file` (tkregister's type; source geometry the anatomical volume, destination the volume with its file's name; the subject; the intensity of the registration given, 1 without). `--o`: `Writing output volume to <file> `.
+LTA file` (tkregister's type; the subject; the intensity of the registration given, 1 without). **Its two volumes (FS-2024)**: FreeSurfer names the anatomical volume as the source and the volume (with its file's name) as the destination, though the matrix is that of a file whose source is the volume, so FreeSurfer's own
+`mri_vol2vol` and `lta_convert` put the image in a wrong place (correlation with the anatomy 0.42 in place of 0.999 on a made head); **by default the source is the volume and the destination the anatomical volume** (rule A, noted), `reproduce`: as FreeSurfer. (`bbregister` asks for a `register.dat` and never meets it.) `--o`: `Writing output volume to <file> `.
 `Original Reg ` and the matrix before §2's changes, `Original Reg - Optimal Reg` and their difference `D`.
 
 The displacement: `|D v|` for each white-matter point `v` (`float`): `Computing change in lh position`, `LH rmsDiffMean <mean>`, `Computing change in rh position`, `Surface-RMS-Diff-mm <mean> <standard deviation> <largest>` over both
@@ -179,7 +180,7 @@ A text file that cannot be opened: FS-1929; a registration or volume that cannot
 
 ## 10. The defects
 
-FS-1925 to FS-1939, FS-2050 to FS-2053 (`larmorx_core::defects` says what each does and what larmorx does).
+FS-1925 to FS-1939, FS-2024, FS-2050 to FS-2053 (`larmorx_core::defects` says what each does and what larmorx does).
 
 ## 11. Validation plan
 
@@ -188,3 +189,5 @@ FS-1925 to FS-1939, FS-2050 to FS-2053 (`larmorx_core::defects` says what each d
 2. The clean room is judged on what decides a registration: the distance between its result and FreeSurfer's over the brain, beside FreeSurfer's own spread (`docs/validation/freesurfer-mri-segreg.md` has the replica's
    figures: five heads, a voxel in a thousand changed by its least step, the first registration moved by a hundredth of a millimetre).
 3. Speed: FreeSurfer runs this program on one thread.
+4. **The text's own check** (relay 52 of the spec writer): a model written from §2 to §7, plain loops, beside FreeSurfer's program on ds000005-sub-01 with fMRIPrep's BOLD reference: `bbregister`'s first and second call, and calls with 9 and 12 parameters, other depths and a T1-like cost: every line with a number, from the first relative cost to the final matrix, the minimiser's
+   lines with ten decimals among them, is the same **(observed)**. So the same bits are within reach for the clean room, and the simplest proof of a right cost; a faster way of its own is judged by point 2.

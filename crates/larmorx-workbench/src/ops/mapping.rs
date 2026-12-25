@@ -350,7 +350,8 @@ fn ribbon(
     // as the point's number (`validation/investigations/workbench-cleanroom/points.py`: Workbench's bits).
     let side: [[f32; 3]; 3] =
         std::array::from_fn(|c| std::array::from_fn(|r| grid.matrix[r][c] / parts as f32));
-    let half: [f32; 3] = std::array::from_fn(|r| (side[0][r] + side[1][r] + side[2][r]) * 0.5);
+    let half: [f32; 3] =
+        std::array::from_fn(|r| side[0][r] / 2.0 + side[1][r] / 2.0 + side[2][r] / 2.0);
     let numbers: Vec<[f32; 3]> = (0..each)
         .map(|i| [i % parts, i / parts % parts, i / (parts * parts)].map(|k| k as f32))
         .collect();

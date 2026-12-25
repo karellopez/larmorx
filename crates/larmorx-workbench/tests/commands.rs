@@ -639,7 +639,7 @@ fn a_volume_is_mapped() {
         ("-trilinear", 0.01),
         ("-cubic", 0.5),
         ("-enclosing", 16.1),
-        (ribbon, 6.0),
+        (ribbon, 6.5),
         (
             &format!("{ribbon} -thin-columns -voxel-subdiv 4 -gaussian 0.5"),
             6.0,

@@ -10,7 +10,7 @@ use larmorx_core::defects;
 use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
-use crate::nearest::{Flat, Nearest, Spot};
+use crate::nearest::{Flat, Nearest, Spot, Ties};
 use crate::report::{Failure, Report};
 use crate::sample::moved;
 use crate::side::Sides;
@@ -286,7 +286,12 @@ impl<'a> Asked<'a> {
 
     /// The signed distances of points, not a number where there is none.
     fn distances(&self, points: &[[f32; 3]], limit: f32) -> Vec<f32> {
-        let spots = self.tree.below(points, limit);
+        // (where the ray tells the sides apart, equally near triangles are as good as each other)
+        let ties = match self.normals {
+            Some(_) => Ties::Places,
+            None => Ties::Distance,
+        };
+        let spots = self.tree.below(points, limit, ties);
         spots
             .par_iter()
             .zip(points)
@@ -303,7 +308,7 @@ impl<'a> Asked<'a> {
         let Some(sides) = &self.sides else {
             return false;
         };
-        let c = sides.crossings(p);
+        let c = sides.crossings(p, |t| self.tree.cells().meets(p, t));
         match self.winding {
             Winding::EvenOdd => c.count % 2 != 0,
             Winding::Negative => c.winding < 0,
@@ -463,11 +468,27 @@ fn exact(
         f64::from(limits.exact) + shape.lengths.iter().fold(f64::INFINITY, |a, &b| a.min(b));
     let cost = surface.points.len() as f64 * reach * reach * reach
         / (shape.heights[0] * shape.heights[1] * shape.heights[2]);
+    let second = !(2.9 * values.len() as f64 > cost);
+    let limit = if second {
+        limits.exact
+    } else {
+        limits.exact.max(limits.approximate)
+    };
     let middle = |i: u32| moved(&grid.matrix, shape.of(i as usize).map(|v| v as f32));
+    // Where every voxel is asked, Workbench passes over one without a vertex near enough: no place of a triangle
+    // is farther from its nearest corner than a third of its longest side's square, by the square. That holds
+    // for triangles and not for what counts as a half-line, so there it decides (observed: `reach.py`).
+    let near_enough = (second && asked.tree.opens()).then(|| {
+        let mut marks = vec![UNSEEN; values.len()];
+        let square = f64::from(limit).powi(2) + longest_side(surface) / 3.0;
+        near(surface, grid, shape, square.sqrt(), &mut marks);
+        marks
+    });
     let look = |some: &[u32], limit: f32, values: &mut [f32], state: &mut [u8]| {
         let points: Vec<[f32; 3]> = some.par_iter().map(|&i| middle(i)).collect();
         for (&i, d) in some.iter().zip(asked.distances(&points, limit)) {
-            if d.abs() < limit {
+            let there = near_enough.as_ref().is_none_or(|n| n[i as usize] == SEEN);
+            if d.abs() < limit && there {
                 values[i as usize] = d;
                 state[i as usize] = EXACT;
             } else {
@@ -475,9 +496,9 @@ fn exact(
             }
         }
     };
-    if !(2.9 * values.len() as f64 > cost) {
+    if second {
         let all: Vec<u32> = (0..values.len() as u32).collect();
-        look(&all, limits.exact, values, state);
+        look(&all, limit, values, state);
         for s in state.iter_mut().filter(|s| **s == SEEN) {
             *s = UNSEEN;
         }
@@ -486,7 +507,6 @@ fn exact(
             .filter(|&i| state[i as usize] == EXACT)
             .collect();
     }
-    let limit = limits.exact.max(limits.approximate);
     near(surface, grid, shape, reach, state);
     let mut list: Vec<u32> = (0..values.len() as u32)
         .filter(|&i| state[i as usize] == SEEN)
@@ -513,6 +533,21 @@ fn exact(
         from = to;
     }
     list
+}
+
+/// The square of the longest side of a surface's triangles.
+fn longest_side(surface: &Surface) -> f64 {
+    let at = |v: i32| surface.points[v as usize].map(f64::from);
+    let sides = surface.triangles.par_iter().map(|&[a, b, c]| {
+        [(a, b), (b, c), (c, a)]
+            .map(|(a, b)| {
+                let d = minus(at(a), at(b));
+                dot(d, d)
+            })
+            .into_iter()
+            .fold(0.0, f64::max)
+    });
+    sides.reduce(|| 0.0, f64::max)
 }
 
 /// Marks every voxel whose middle is at most `reach` away from a vertex.

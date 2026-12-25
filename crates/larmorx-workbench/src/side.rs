@@ -17,6 +17,7 @@ const FULL: f64 = 4.0;
 struct Face {
     corners: [[f32; 3]; 3],
     normal: [f32; 3],
+    triangle: u32,
 }
 
 /// A surface, ready to be asked for sides.
@@ -50,7 +51,7 @@ fn below(a: &[f32; 3], b: &[f32; 3], p: [f32; 2]) -> Option<bool> {
 }
 
 impl Face {
-    fn new(corners: [[f32; 3]; 3]) -> Face {
+    fn new(corners: [[f32; 3]; 3], triangle: u32) -> Face {
         let [a, b, c] = corners;
         let (u, v): ([f64; 3], [f64; 3]) = (
             std::array::from_fn(|k| f64::from(b[k] - a[k])),
@@ -71,7 +72,16 @@ impl Face {
                     0.0
                 }
             }),
+            triangle,
         }
+    }
+
+    /// Whether nothing but rounding can say that the ray from `p` crosses it: it lies wholly below `p`, or
+    /// beside it.
+    fn beside(&self, p: [f32; 3]) -> bool {
+        let of = |k: usize| self.corners.map(|c| c[k]);
+        let ([a, b, c], [d, e, f]) = (of(1), of(2));
+        p[1] < a.min(b).min(c) || p[1] > a.max(b).max(c) || p[2] > d.max(e).max(f)
     }
 
     /// Whether the ray up from `p` crosses it: 1 when its normal looks up, -1 when it looks down, else 0.
@@ -128,10 +138,11 @@ impl Sides {
         // the cells each triangle stands over; a vertical one, or one with a corner nowhere, is never crossed
         let over: Vec<(Face, [usize; 4])> = triangles
             .par_iter()
+            .enumerate()
             .with_min_len(1 << 13)
-            .filter_map(|t| {
+            .filter_map(|(i, t)| {
                 let c = t.map(|v| points[v as usize]);
-                let face = Face::new(c);
+                let face = Face::new(c, i as u32);
                 if !(face.normal[2].abs() > 0.0) || c.as_flattened().iter().any(|v| !v.is_finite())
                 {
                     return None;
@@ -172,8 +183,11 @@ impl Sides {
         out
     }
 
-    /// The crossings of the ray that goes up from `p`.
-    pub fn crossings(&self, p: [f32; 3]) -> Crossings {
+    /// The crossings of the ray that goes up from `p`. `asked`: whether Workbench asks a triangle at all, which
+    /// matters where rounding alone says that it is crossed, and where the ray has no length (from 2^24 on, a
+    /// place 1 higher is the same place).
+    pub fn crossings(&self, p: [f32; 3], asked: impl Fn(u32) -> bool) -> Crossings {
+        let still = (p[2] + 1.0) - p[2] == 0.0;
         let mut out = Crossings::default();
         let cell: [f64; 2] =
             std::array::from_fn(|k| (f64::from(p[k]) - self.low[k]) * self.scale[k]);
@@ -184,6 +198,9 @@ impl Sides {
         let i = at(1) * self.cells[0] + at(0);
         for face in &self.faces[self.start[i] as usize..self.start[i + 1] as usize] {
             let up = face.crossed(p);
+            if up != 0 && (still || face.beside(p)) && !asked(face.triangle) {
+                continue;
+            }
             out.count += up.abs();
             out.winding -= up;
         }
@@ -221,7 +238,7 @@ mod tests {
             [-1.0, -1.0, 0.0],
             [0.5, 0.5, 0.9],
         ] {
-            let c = sides.crossings(p);
+            let c = sides.crossings(p, |_| true);
             assert_eq!(
                 c.count % 2,
                 if p[0] > -1.0 { 1 } else { c.count % 2 },
@@ -235,7 +252,7 @@ mod tests {
             [2.0, 0.0, 0.0],
             [0.5, 0.5, -1.5],
         ] {
-            let c = sides.crossings(p);
+            let c = sides.crossings(p, |_| true);
             assert_eq!((c.count % 2, c.winding), (0, 0), "{p:?}");
         }
     }

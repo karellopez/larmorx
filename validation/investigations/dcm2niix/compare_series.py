@@ -163,7 +163,8 @@ def unpacked(path: Path) -> bytes:
 def header(path: Path) -> tuple[bytes, bytes]:
     """An image: its header, where no number (``nan``) has no sign, and its voxels."""
     data = unpacked(path)
-    its = np.frombuffer(data[:352], "<f4").copy()
+    big = data[:4] == b"\0\0\x01\x5c"  # (--big-endian y)
+    its = np.frombuffer(data[:352], ">f4" if big else "<f4").copy()
     its[np.isnan(its)] = np.nan
     return its.tobytes(), data[352:]
 
@@ -191,6 +192,13 @@ def never_set(a: bytes, b: bytes, noted: list[str]) -> bool:
     keys = [k for name, its in UNSET.items() if any(name in x for x in noted) for k in its]
     kept = [[e for e in entries(whole(t)) if not e[0].startswith(tuple(keys))] for t in (a, b)]
     return bool(keys) and kept[0] == kept[1]
+
+
+def hangs_on_memory(noted: str, given: list[str]) -> bool:
+    """Whether the program's whole answer hangs on memory it never set: a voxel's size (DCM-41), a PAR file's
+    version from the file before (DCM-113); the range of an image whose other frames are such memory, where
+    the voxels are stretched over their type's range (DCM-26 and ``-l``)."""
+    return "DCM-41" in noted or "DCM-113" in noted or ("DCM-26" in noted and "-l" in given)
 
 
 # A line whose test reads memory never set (DCM-21).
@@ -302,8 +310,7 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
                     a, b = ([x for x in v[i] if x != ORDER] for v in (theirs, ours))
                     same = a != b
                 (different if same else unset).append(f"{what} {text}")
-        if any("DCM-41" in x or "DCM-113" in x for x in ours[3]):
-            # (A voxel's size from memory never set; a PAR file's version from the file before.)
+        if hangs_on_memory(" ".join(ours[3]), given):
             different, unset = [], [*unset, *different]
         return len(made), different, unset, ours[3]
 

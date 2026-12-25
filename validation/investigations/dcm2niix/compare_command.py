@@ -32,7 +32,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from compare_series import ORDER, ascii_only, larmorx, named, never_set, whole
+from compare_series import ORDER, ascii_only, hangs_on_memory, larmorx, named, never_set, whole
 
 WORKTREE = Path(__file__).resolve().parents[3]
 WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
@@ -202,7 +202,7 @@ def judge(
     text = bool(getattr(args, "command", None))
     what = difference(theirs, ours, text)
     kind = "same"
-    if what and "DCM-41" in ours[4]:  # (a voxel's size from memory never set)
+    if what and hangs_on_memory(ours[4], given):
         kind = "never set"
     elif what:
         kind = "crashed" if theirs[0] < 0 else "different"

@@ -762,6 +762,18 @@ DEAD: list[tuple[str, str, str, str, str, str]] = [
         )
     ),
     (
+        *("ImageMath", "^Meta: a file cut short", ""),
+        "ITK:Modules/ThirdParty/MetaIO/src/MetaIO/src/metaImage.cxx",
+        "M_ReadElementsROI: data not read completely",
+        "ITK refuses it, and ANTs goes on without an image",
+    ),
+    (
+        *("ImageMath", "^TIFF: double precision", ""),
+        "ITK:Modules/ThirdParty/TIFF/src/itktiff/tif_getimage.c",
+        "Sorry, can not handle images with %d-bit samples",
+        "ITK refuses 64 bits a sample",
+    ),
+    (
         *("ImageMath", "^`FastMarchingSegmentation`", "", "Examples/ImageMath_Templates.hxx"),
         "This function has been disabled",
         "it says so and does nothing",

@@ -12526,7 +12526,7 @@ def _(ctx: Context) -> dict[str, Any]:
 @case("cli.freesurfer.mri_nu_correct.mni", covers=("cli:freesurfer mri_nu_correct.mni",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_nu_correct.mni`` with ANTs' N4: recon-all's options on a small volume with its log, a mask
-    in both modes (FS-2233), zeros replaced, a volume of nothing (FS-1122), MNI's program that is not there, messages."""
+    (FS-2233), FreeSurfer's end without its folder (FS-2023), zeros replaced, MNI's program that is not there, messages."""
     # (no program of the system's is found: neither bc's name nor another one's answer may differ)
     os.environ["PATH"] = os.fspath(ctx.dir / "one")
     hide = r"(?:# )?(?:sysname|hostname|machine|user|cmdline) |#VMPC# |Linux |Darwin |Windows_NT |(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \w\w\w [ \d]\d "

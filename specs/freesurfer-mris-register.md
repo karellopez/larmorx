@@ -231,7 +231,7 @@ A run's `?h.sphere.reg` against FreeSurfer's of the same input:
 - **`atlas.*`** (each sphere by itself): the rank correlation over the cortex of the head's own sulcal depth, and of its smoothed curvature, with the atlas's painted at the registered vertices: how good the registration is.
 - **`sphere.*`** (each sphere by itself): `specs/freesurfer-mris-sphere.md` §6.2's folded faces, distance error (per cent) and area error against the smoothed white surface: what the registration cost.
 
-### 6.3 The judging rule: FINAL (2026-12-23, before any candidate existed)
+### 6.3 The judging rule: FINAL (2026-12-23, before any candidate existed; item 5's version 2 of 2026-12-25)
 
 Its form was proposed by relay 45 and decided by the orchestrator, with more runs than proposed (twelve of FreeSurfer's a surface, seven of the candidate's); the numbers are relay 46's, from FreeSurfer's runs alone. **No part of it changes after a candidate's result.** One thing could
 still change a number: an official run that is not the replica's (§6.4); none has been so far.
@@ -246,8 +246,11 @@ the same input**. The trial is judged once, as a whole; every figure is shown (`
 3. **As good a registration, at no higher cost**: the two correlations with the atlas, less FreeSurfer's on the same input, averaged alike, are at least minus their margin; the folded faces, the distance error and the area error, less FreeSurfer's, at most their margin. Better always passes. (FreeSurfer's
    values are its eleven other runs less the recorded one; `1/6` is `1/11`; the limit is the margin alone.)
 4. **No surface far off**: no surface's mean displacement over its seven runs is above twice the largest of FreeSurfer's own pairs on any surface (1.44 mm: 2.89). It catches a failure, not a difference.
-5. **A surface with two minima is watched, not averaged.** A surface that one of FreeSurfer's own runs registers more than 5 mm from another (its runs on the same sphere, and on the spheres of `mris_sphere`'s four other seeds) is left out of items 2 to 4: today ds005454-sub-16's right hemisphere, and no other. There each of
-   the candidate's seven registered spheres lies within 5 mm, on average over the vertices, of at least one of FreeSurfer's runs, and its sulcal depth's correlation with the atlas is at least the lowest of FreeSurfer's runs there: a better search may end in the better place, not in a third one. FreeSurfer's runs alone decide which surfaces these are.
+5. **A surface with two minima is watched, not averaged (version 2 of this item, 2026-12-25; version 1 below).** A surface that one of FreeSurfer's own runs registers more than 5 mm from another (its runs on the same sphere, and on the spheres of `mris_sphere`'s four other seeds) is left out of items 2 to 4: today
+   ds005454-sub-16's right hemisphere, and no other. FreeSurfer's runs there fall into **places**: two runs whose registered spheres lie within 5 mm of each other, on average over the vertices, share a place. Of the candidate's seven registered spheres there:
+   - each lies within 5 mm, on average over the vertices, of at least one of FreeSurfer's runs; the nearest run's place is its place. A third place fails here;
+   - **in each place where one or more of them end, their sulcal depth's correlation with the atlas, averaged over the `k` that end there, is at least FreeSurfer's average in that place less `t x sd x √(1/12 + 1/k)`**, `t = 2.718`.
+   FreeSurfer's runs alone decide which surfaces and which places these are. The table after item 5's reasons has the numbers.
 
 | measure | surfaces | FreeSurfer's own: average (least to largest) | limit |
 |---|---|---|---|
@@ -263,6 +266,38 @@ the same input**. The trial is judged once, as a whole; every figure is shown (`
 | sphere.distance_error, less its own | 11 | 0.009417 (-0.5222 to 0.7764) | <= 0.05303 |
 | sphere.area_error, less its own | 11 | 0.0001879 (-0.01307 to 0.05183) | <= 0.002077 |
 
+**Item 5's places, from FreeSurfer's runs alone** (`register.py limits`):
+
+| ds005454-sub-16 rh | runs that end there | the correlation of its twelve runs: average (sd; least to largest) | limit for the average of 7 runs (6, 5, 4, 3, 2, 1) |
+|---|---|---|---|
+| place 1, where recon-all's run ends | the recorded one, `e1` to `e6`, `a1` to `a5`; `r1`, `t1` to `t8` | 0.6263 (0.0098; 0.6136 to 0.6418) | 0.6137 (0.6130, 0.6122, 0.6110, 0.6092, 0.6060, 0.5987) |
+| place 2, the better one | `b1` to `b12`; `s1` to `s4` | 0.6953 (0.0073; 0.6849 to 0.7080) | 0.6859 (0.6854, 0.6848, 0.6839, 0.6825, 0.6802, 0.6747) |
+
+- **How the place is told.** No two of FreeSurfer's runs measured in one place are more than 3.4 mm apart, and none of place 1 is nearer than 18.2 mm to one of place 2 (`band.json`): 5 mm parts them whatever the run.
+- **Which runs make the average.** Twelve in each place, all on the recorded sphere or with a last bit or the arctangent changed, as the candidate's inputs are. In place 1 the twelve of item 2. FreeSurfer's runs on that sphere never end in place 2 by themselves (§6.4), so `b1` to `b12` are begun there: the same
+  twelve inputs, the sphere first turned as a whole to where `s1`'s run ended (the rotation of least squares from the recorded sphere), registered with recon-all's arguments and `-norot` (no search). The runs on other spheres (`s1` to `s4`) and on turned ones (`r1`, `t1` to `t8`) show where a place is and make no
+  average: another sphere's correlation spreads twice as widely.
+- **Why `t = 2.718`, not 2.3263.** The spread is known from one surface's twelve runs, not from eleven surfaces' together: Student's one-sided 99 % for eleven degrees of freedom. With 2.3263 FreeSurfer would fail in 2.1 to 2.5 % of the trials.
+- **What each version finds** (`register.py chance`; the candidate's seven drawn from FreeSurfer's own runs: each run's distance to its surface's average, in standard deviations, of all twelve surfaces together):
+
+| seven runs of | version 1 fails | version 2 fails |
+|---|---|---|
+| FreeSurfer itself | **0.356** | **0.013** |
+| a program whose correlation is truly 0.005 lower: place 1; place 2 | 0.603; 0.685 | 0.093; 0.155 |
+| 0.01 lower | 0.795; 0.895 | 0.334; 0.573 |
+| 0.02 lower | 0.981; 0.999 | 0.915; 0.996 |
+| 0.05 lower | 1.000; 1.000 | 1.000; 1.000 |
+
+  Without a model, taking every seven of a surface's twelve runs as the candidate's beside the other five, on all twelve surfaces (9,504 ways): version 1 fails 58 %, version 2 (with five runs' `t`) 1.5 %. A program 0.05 worse has no chance, one 0.02 worse little; one 0.01 worse passes more often than not, as version 1
+  found it only at the price of failing FreeSurfer too. The eleven other surfaces' average (item 3) finds 0.0017.
+
+**Version 1 of item 5** (2026-12-23 to 2026-12-25), its second half word for word: "There each of the candidate's seven registered spheres lies within 5 mm, on average over the vertices, of at least one of FreeSurfer's runs, and its sulcal depth's correlation with the atlas is at least the lowest of FreeSurfer's runs there: a better
+search may end in the better place, not in a third one. FreeSurfer's runs alone decide which surfaces these are."
+**Why it was replaced**: it holds the lowest of a few runs to the lowest of a few others. Of nineteen runs of one kind the lowest is among a given seven in 7 cases of 19, whatever the program: with it FreeSurfer passes the whole rule in 63 % of the trials, not in 98 %. It happened to FreeSurfer: of eight further runs on this surface that
+end in place 1 (`t1` to `t8`, §6.4) two lie below the lowest of the twelve (0.6106 and 0.6132, for 0.6136); the first seven of them in a candidate's place fail version 1, and pass version 2 (average 0.6304).
+**What version 2 holds for.** Two trials of a candidate were judged by version 1 and failed it; that verdict stays. Version 2 was written by this text's author from FreeSurfer's runs alone, without having seen any result of a candidate. It holds for a **new trial**, on inputs no trial has run on: the seven spheres `e21` to `e27` in the place of the
+recorded one and `e1` to `e6`; judged once, as a whole, by all five items. The runs of the two earlier trials read again by version 2 (`register.py trial --rule 2 --inputs ...`) are information, never a verdict; `--rule 1` still judges by version 1.
+
 **Why this yardstick.** `mris_register` draws nothing at random; what it does differently for no reason is what a last bit of its input, or another way to compute an arctangent, makes of its line search. That is the program's own variability, and a program that follows §4 in its own arithmetic
 stays within it (§6.5's model: 0.43 mm on seven surfaces where FreeSurfer's own pairs averaged 0.40 with seven runs). Other spheres of the same surface (`mris_sphere`'s seeds) move the result twice as far; that is `mris_sphere`'s variability, and measures nothing of this program: a wrong rule could hide in it
 (§6.5: three of the rules marked MUST, each changed, move the result 0.7 to 4 mm).
@@ -270,7 +305,7 @@ stays within it (§6.5's model: 0.43 mm on seven surfaces where FreeSurfer's own
 **What the 66 pairs count for** was sized as in `specs/freesurfer-mris-sphere.md` §6.3 (`register.py chance`: the largest of a fixed list of counts that keeps a program exactly as good as FreeSurfer within each limit in at least 98 % of simulated trials): six (98.2 % or more; seven would give 97.9 % for one measure);
 the eleven differences: all eleven (98.1 %). With seven runs a surface the pairs had counted for one and a half.
 
-**The rule's chances** (the same command): FreeSurfer's own other runs in the candidate's place pass all eleven measures at once in **98.0 %** of trials. A program **1.25 times as far from FreeSurfer as its own runs are from each other fails**: it stays within the labels' limits in 1 % of the trials or fewer. One 1.1 times
+**The rule's chances** (the same command): FreeSurfer's own other runs in the candidate's place pass all eleven measures at once in **98.0 %** of trials, and item 5 with them in 96.7 % (version 1 of it: 63 %). A program **1.25 times as far from FreeSurfer as its own runs are from each other fails**: it stays within the labels' limits in 1 % of the trials or fewer. One 1.1 times
 as far passes the `aparc.a2009s` labels' limit in 60 %, the mean displacement's in 97 %.
 
 **The labels decide.** Their limits stand 11 to 14 % above FreeSurfer's own disagreement, the Jacobian's 19 %. **The mean displacement's stands 25.5 % above FreeSurfer's own average** (41 % with seven runs), its 95th percentile's 28 %: a little more than the quarter aimed at, because that spread differs from surface to surface and from run to
@@ -295,6 +330,9 @@ file bit for bit (the 24 recorded calls). 84 of them (`e1` to `e3`, `a1` to `a3`
 - **The table of arctangents** FreeSurfer uses for distances and azimuths (its switch `FREESURFER_fastApproxAtan2f_use_atanf2` turns it off) is wrong by about 1e-4 of a distance (estimated from the energies); exact arctangents move the result by no more than a last bit does.
 - **A turned sphere** changes the first rotation by up to 6 degrees an angle, as it must, and the result by no more than a last bit: the first epoch brings the difference back.
 - **Folds**: FreeSurfer leaves none on seven surfaces in the recorded runs, 8 to 71 on the five whose input sphere is folded; the count changes by a few from run to run.
+- **ds005454-sub-16's right hemisphere, begun in its other place** (2026-12-25; larmorx's replica under `reproduce`, FreeSurfer's bits as above). With recon-all's call the sphere turned to the other place **goes back**: all eight runs `t1` to `t8` (the sphere of the recorded run, `e1` to `e6` and, with the exact
+  arctangent, `a1`, turned) print the first rotation (-14, 0.5, -7) with the sum 234,879, lower than the 236,636 the search finds from the unturned sphere, and end in place 1, 1.2 to 1.8 mm from the recorded run, their correlation 0.6106 to 0.6425 (average 0.6293). On this sphere place 1 is the lower sum: the sum decides, not a coarse search.
+  Without the search (`-norot`) the twelve runs `b1` to `b12` stay in place 2, 2.4 to 2.6 mm from `s1`'s run and 20.5 mm from the recorded one, with the correlation 0.6849 to 0.7080.
 - **ds005454-sub-16's right hemisphere** keeps its first rotation, and so its place, under every change of a last bit, of the arctangent and of a turn; the four other spheres of the same surface end 18 to 20 mm away, in the place with the lower sum and the better correlation (`docs/findings/fs-mris-register-another-minimum.md`).
 
 Each surface: the first rotation FreeSurfer's runs printed (degrees) and their mean distance from the recorded one (mm).

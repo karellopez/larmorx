@@ -576,7 +576,7 @@ def _cases(ctx: core.Context, rec) -> list[dict]:
             case = records.strip_code(r.get("Case", ""))
             what = next((r[c] for c in ("What it tests", "Description") if c in r), "")
             if case and what:
-                told[case] = what
+                told[case] = what.replace("`", "")
     out = []
     for r in rec.results:
         verdict = common.outcome_verdict(r)

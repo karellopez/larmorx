@@ -471,7 +471,7 @@ until neither `g` nor `b` is above `θ`: **the last face shrunk is then one that
 
 Read among the checks (`Reading in <file>`, no new line after it). At the first scale only, after the midline: a mask of 1 where the segmentation holds 2, 10, 11, 12, 13, 28, 4, 25, 26, 78, 81, 30 (left), 41, 49, 50, 51, 52, 60, 43, 57, 58, 79, 82, 62 (right), 16, 14 or 77 (both), and for a pial surface this hemisphere's cortex (3 or 42); its signed distances (`specs/freesurfer-filter.md` §6, limit 20, negative
 inside), times `(float)(100 / s_x)` for a white surface, `(float)(5 / s_x)` for a pial one. **This volume is `VT` in §8.3 from then on, at every scale**; `VT0` is the same volume (nothing stands for 255, no line about it). A place beyond it: 20 in `VT`, 0 in `VT0`. The limits stay those of the statistics. Every vertex not still has the target value 0 "from before" instead of -1. The movement's volume `VM` stays. Lines:
-`MRIScoverSeg(): hemi=<0 left, 1 right>, surftype=<1 white, 2 pial>`, `  Creating distance transform volume from segmentation`. FS-1865: but for a pial surface with `--wm` FreeSurfer crashes at the first positioning.
+`MRIScoverSeg(): hemi=<0 left, 1 right>, surftype=<1 white, 2 pial>`, `  Creating distance transform volume from segmentation`. FS-1865: but for a pial surface with `--wm` FreeSurfer ends at the first positioning: the volume is let go of before; it may print the settings of the positioning first (34 lines on a recorded head, `max_mm = 0` among them) and an error of the volume's size or memory (status 254) or end by a signal. By default the volume is kept and the surface placed.
 
 ### 15.4 `--cbv-zero`
 
@@ -509,5 +509,5 @@ The options spec's §10.6 says what is looked for. §9.1 holds (the scales, `I`,
    - Taken: `B = S_i`, the target `x_i` through **`V_1`'s own** tkregister matrix from voxels to places (float products), not the surface's geometry.
    - Met or crossed: the search ends. `l_i` not 0: `r = l_i`, `z = 0`.
 
-   `u`, `w` and `l` of a place not read for this vertex are 0 by default; `reproduce`: what the vertices before it left there, over the whole scale (FS-1878). `S` and `L` are 0 there in both modes.
+   `u`, `w` and `l` of a place not read for this vertex are 0 by default; `reproduce`: what the vertices before it left there, over the whole scale (FS-1878): every vertex by number, **those that stay still too**, has its line read (with the moving ones' alone 186 of 56,998 targets of a recorded hemisphere were others, with every one's 0: **observed**). `S` and `L` are 0 there in both modes.
 6. `<out>.target` holds the targets of the scale just made (still vertices at their own places), with the surface's tags but without the list of the commands that made it (`specs/freesurfer-surfio.md`, tag 3), which `<out>` has; then §9.1's positioning.

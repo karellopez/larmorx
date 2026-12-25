@@ -38,7 +38,7 @@ text starts with none). **Options that share a setting: the last one given wins*
 | `--o <v>` | the volume resampled into the anatomical one's space (trilinear) |
 | `--sd <dir>` | `SUBJECTS_DIR` (`using <dir> as SUBJECTS_DIR`; FS-1928) |
 | `--rot <x> <y> <z>`, `--trans`, `--scale`, `--shear` | the registration changed before anything else (degrees, mm) |
-| `--rot-rand <max>`, `--trans-rand <max>` | the same, each number uniform between -max and max |
+| `--rot-rand <max>`, `--trans-rand <max>` | the same, each number uniform between -max and max, drawn where the option stands: a `--rot` (`--trans`) after it replaces the numbers, one before it is replaced; a maximum of 0 or below draws too (`-0.000000`) |
 | `--noise <sd>` | Gaussian noise added to the volume |
 | `--seed <n>` | the random numbers' seed (FS-1925) |
 | `--frame <n>`, `--mid-frame` | the frame of a volume of several (0) |
@@ -173,7 +173,7 @@ hemispheres (FS-1932 with the left one alone). `mri_segreg done`, status 0.
 
 **The order at the end**: the relative cost, `--surf-cost` and `--surf-con`, `--surf-cost-diff`, the optimum's lines, `--surf-cost` and `--surf-con` again, `--mincost`, `--param`, the final costs, the registration, `--o`, the displacement, `--rms`. The volumes of values per vertex have the registered volume's directions and centre.
 
-**What a crash loses**: standard output is flushed after the settings, each `Loading ...` line, each better evaluation and the difference of the two registrations; the summary after the settings, the first costs, each line of a search and the final costs.
+**What a crash loses**: standard output is flushed after the settings (their matrix and the empty line after it), each `Loading <h>.thickness ...` line (not after `Loading <h>.<surface> surf`), each better evaluation and the difference of the two registrations; the summary after the settings, the first costs, each line of a search and the final costs.
 
 A text file that cannot be opened: FS-1929; a registration or volume that cannot be written: FS-1930.
 

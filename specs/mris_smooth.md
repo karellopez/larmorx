@@ -94,19 +94,19 @@ Without `-gt` (a threshold of 0 or less) and without `-g` (a norm of 0 or less):
 1. The positions averaged `iterations` times with each vertex itself included (§18, the first form: nothing for 0
    or less).
 2. `smoothing complete - recomputing first and second fundamental forms...` reported; the metric properties computed;
-   with `-r` the surface scaled about the origin by `s = sqrt(orig_area ⊘ (total_area ⊕ neg_area))` (in `float`; the
+   with `-r` the surface scaled about the middle of its box (`specs/freesurfer-surfio.md` §16) by `s = sqrt(orig_area ⊘ (total_area ⊕ neg_area))` (in `float`; the
    surface's totals, `orig_area` the total area the stored metric properties of §2 kept, §28) on each axis, then the
    metric properties computed again.
 3. The second fundamental form computed (§103); the mean curvature made the vertices' curvature (§102); the
    curvature averaged `averages` times (§116; nothing for 0 or less); with `-normalize` the curvature normalised with
-   the mean norm (§94's normalisation, its first kind).
+   the mean norm (§94's normalisation, its first kind). With `-nw` too, though nothing is written: the normalisation's line is printed.
 4. Unless `-nw`: the curvature file and the area file written beside the **input** surface (§122 and §134.3 with a
    name without a folder: the surface's own folder), named `<hemi>.<curvature name>` and `<hemi>.<area name>`, where
    `<hemi>` is `lh` for a surface of the left hemisphere and `rh` for any other (a surface whose name holds neither
    gives `rh`). Before each, reported: `writing smoothed curvature to <output folder>/<file name>` and `writing
    smoothed area to <output folder>/<file name>` (the output's folder, although the file goes beside the input: kept,
    rule C). A `<hemi>.<name>` of 1,024 bytes or more is cut to its first 1,023 bytes with `main: Truncation on line
-   348` (the curvature) or `main: Truncation on line 358` (the area) reported first.
+   348` (the curvature; with `-nw` too) or `main: Truncation on line 358` (the area; not with `-nw`) reported first.
 5. The surface written to the output name in the format its name gives (§82). Status 0.
 
 A curvature or area file that cannot be written is the library's failure (its message, its status). A **surface** that cannot be written gives its writer's messages and status 0 in FreeSurfer (FS-1884; observed): status 1 by default (rule A), 0 with `reproduce`.

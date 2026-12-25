@@ -53,13 +53,16 @@ A value missing: `ERROR: flag <flag> requires one argument`, status 1 (`--mask`:
 Checks after all options, status 1: `ERROR: must spec a subject id`; `ERROR: cannot find <s> in <SUBJECTS_DIR>` (not with `--target-volume`); `ERROR: must spec an movput vol`; `ERROR: you must specify a contrast.` and two lines;
 `ERROR: must supply --init-surf-cost with --init-surf-cost-only`; `ERROR: must spec an output reg file (using either --reg or --lta)`; `ERROR: cannot --frame AND --mid-frame`; `ERROR: must spec an init method`; `ERROR: cannot spec an init method with
 --init-best`; `ERROR: must use more than one init method with --init-best`. The environment's `BBR_TEST_TOLERANCE` sets both tolerances of pass 2 (an empty line, `WARNING: using BBR_TEST_TOLERANCE <x>`, an empty line, two
-seconds).
+seconds; before `tmp <folder>`).
+
+**The ways to begin, given several times**: each of `--init-coreg`, `--init-header`, `--init-fsl`, `--init-spm`, `--init-rr` and `--init-reg` takes the others' place, so the last one counts, but `--init-header` and `--init-reg` leave an `--init-rr` before them on: both run then. `--init-reg` of an `.lta` that names no subject empties the subject (`ERROR: must spec a subject id`, unless `--s` follows).
+With `--init-reg` an `--int` is not looked at. `--init-fsl` and `--init-spm` where FSL or SPM is missing: `fslregister` and `spmregister` end with status 0 and leave the headers' registration, so the script goes on without a word (their defect).
 
 `OMP_NUM_THREADS` becomes `FS_OMP_NUM_THREADS`'s value, or 1: without that variable or `--threads` everything runs on one thread, whatever `OMP_NUM_THREADS` said before.
 
 ## 2. Before the passes
 
-The temporary folder `<the result's folder>/tmp.bbregister.<process>` is made (its parents too), `tmp <folder>` printed. The log is `<result without .dat or .lta>.log`; one that is there is first renamed `.old`. `Log file is <log>`, then in the log only
+The temporary folder `<the result's folder>/tmp.bbregister.<process>` is made (its parents too), `tmp <folder>` printed. The log is `<the result's folder>/<its name without .dat or .lta>.log` (`./out.log` for a bare name); one that is there is first renamed `.old`. `Log file is <log>`, then in the log only
 `Logfile for bbregister`, then to the log the date, an empty line, `setenv SUBJECTS_DIR <dir>`, `cd <folder>`, the script and its arguments, an empty line, the version, `uname -a`, `FREESURFER_HOME <dir>`.
 
 1. `mri_convert <mov> <tmp>/template.mgh [--frame <n>] [--mid-frame]` (or `--template-out`'s name). With `--fwhm`: `Smoothing template by <mm>`, `mri_fwhm --so --fwhm <mm> --i <template> --o <template>` (`specs/mri_fwhm.md`).
@@ -70,12 +73,12 @@ The temporary folder `<the result's folder>/tmp.bbregister.<process>` is made (i
    - `mri_robust_register --mov <v> --dst <subject>/mri/<name>.mgz --lta <tmp>/rr.lta --cost NMI --nosym`, then `tkregister2_cmdl --mov <v> --s <s> --lta <tmp>/rr.lta --reg <r>`;
    - `tkregister2_cmdl --s <s> --mov <v> --regheader --reg <r> --noedit`.
    With `--int`: `tkregister2_cmdl --s <s> --mov <template> --int <int> <r> --noedit --reg <tmp>/reg.init.dat`.
-   With `--init-reg`: `1` or `0` to the log and into `<tmp>/islta.<process>`, whether `lta_convert` can read the file; if so `Changing from LTA to register.dat` and `lta_convert --inlta <r> --outreg <tmp>/init.reg.<process>.dat` (of this step, and of all
+   With `--init-reg`: `1` or `0` to the log and into `<tmp>/islta.<process>`, whether `lta_convert` can read the file and write it as an array (`1` for an `.xfm` too, whose conversion below then ends the script); if so `Changing from LTA to register.dat` and `lta_convert --inlta <r> --outreg <tmp>/init.reg.<process>.dat` (of this step, and of all
    `tkregister2_cmdl` steps of §5, only standard output goes to the log).
 3. `--vsm-mul`: `mri_concat --mul <x> <vsm> --o <tmp>/vsm.mul.nii.gz`, when it is missing or older than the map.
 
 `--feat <dir>`: the volume is `<dir>/example_func` with the first extension there of `mgh mgz nii nii.gz bhdr img w` (`ERROR: could not determine file for <stem>`), the result `<dir>/reg/freesurfer/anat2exf.register.dat`, the contrast T2, FSL's first
-registration asked for, but `mri_coreg`'s stays on and is the one used; at the end the result is copied to `register.dat` beside it and `mni152reg --s <s> --o <dir>/reg/freesurfer/anat2std.register.dat` run.
+registration asked for, but `mri_coreg`'s stays on: `fslregister` runs, then `mri_coreg` over its result (FS-2352); at the end the result is copied to `register.dat` beside it and `mni152reg --s <s> --o <dir>/reg/freesurfer/anat2std.register.dat` run (without `FSLDIR`: `FSLDIR: Undefined variable.` on standard error; without FSL's template `ERROR: cannot find $FSLDIR/data/standard/MNI152_T1_2mm_brain.nii.gz` in the log).
 
 ## 3. The passes
 
@@ -93,13 +96,16 @@ Pass 2 makes the result: `mri_segreg --mov <template> --init-reg <tmp>/bbr.pass1
 
 ## 4. `--init-best`
 
-`Finding best from init methods <list>` (all five without `--init-best-<x>`). For each: `#I# <x> <date>`, then the script itself with all its arguments and `--no-init-best --init-<x> --reg <tmp>/init.<x>/<result's name> --nolog --tmpdir <tmp>/init.<x>/tmp.bbregister` (its standard output to
-the log). The costs sorted; `MM mincost <x> -------------------------`, the list, `MM mincost -------------------------`; the winner's files copied beside the result (`cp <tmp>/init.<x>/<name>* <folder>`); on to §5.
+`Finding best from init methods <list>` (without `--init-best-<x>`: `fsl spm coreg rr header`; else those given, in their order, one given twice run twice; `--no-init-best` keeps the list and turns this off). For each: `#I# <x> <date>`, then the script itself with all its arguments and `--no-init-best --init-<x> --reg <tmp>/init.<x>/<result's name> --nolog --tmpdir <tmp>/init.<x>/tmp.bbregister` (its command line printed, its standard output to
+the log). The costs, `<x> <the first number of its .mincost>` a line, sorted by the cost, then by the name; `MM mincost <x> -------------------------`, the list, `MM mincost -------------------------`; the winner's files copied beside the result (`cp` and every file's name, then the folder); on to §5.
 
 ## 5. The end
 
 `tkregister2_cmdl --mov <mov> --reg <r> --noedit --fslregout <m>`; `tkregister2_cmdl --mov <mov> --reg <r> --noedit --ltaout <lta> [--targ <target volume>]`. `Cleaning up` (the temporary folder removed); a line of one blank; `Started at <date> `; `Ended   at <date>`; `BBR-Run-Time-Sec <n>`; a line of one blank; `bbregister Done`; `To check
-results, run:` and a `tkregisterfv` line; a line of one blank on standard output. With `--cost-fail`, when the final cost is above the threshold: six lines (`ERROR: bbregister ran to completion without error, but the ` ...), status 1 (FS-2055, FS-2056). Else status 0.
+results, run:` and `tkregisterfv --mov <mov, or --template-out's> --reg <the LTA if there is one, else the result> --surfs <--lh-only, --rh-only or nothing> --sd <SUBJECTS_DIR>`; a line of one blank on standard output. With `--cost-fail`, when the final cost is above the threshold: six lines (`ERROR: bbregister ran to completion without error, but the ` ...) and one of a blank
+(standard output alone), status 1 (FS-2055: status 0 and `(standard_in) 1: syntax error`; FS-2056).
+
+**A step that crashes**: tcsh's `Segmentation fault ` on standard error, status 1. **Both streams into one pipe (observed)**: a program's standard output waits for 4,096 bytes, a flush or its end; the library's errors (`error: ...`) flush it first, `mri_convert` flushes after its command line, `tkregister2_cmdl` after every matrix, `mri_segreg` as `specs/mri_segreg.md` says. Else status 0.
 
 ## 6. The calls that matter
 
@@ -108,7 +114,7 @@ fMRIPrep, per BOLD series: `bbregister --s <s> --mov <boldref> --t2 --6 --reg <x
 
 ## 7. The defects
 
-FS-2054 to FS-2056 (`larmorx_core::defects`), and those of `mri_segreg` that the script's own lists run into: FS-1926 (what follows `--init-surf-cost-only` and `--penalty-abs`), FS-1931 (`--nearest`).
+FS-2054 to FS-2056, FS-2352 (`--feat` runs `fslregister` for nothing: kept, both modes), FS-2353 (`--target-volume` with `--fslmat`: FSL's matrix written for the subject's `orig.mgz`; corrected by default: for the target volume) (`larmorx_core::defects`), and those of `mri_segreg` that the script's own lists run into: FS-1926 (what follows `--init-surf-cost-only` and `--penalty-abs`), FS-1931 (`--nearest`).
 
 ## 8. Validation plan
 

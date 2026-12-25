@@ -2666,9 +2666,10 @@ depends on it (the first operand's NaN wins in SSE; the reference outputs decide
   FS-12 notice only); the counts normalised to sum 1 (fs.core's `HISTOmakePDF`, only when their sum
   is above 0); with `DIAG_WRITE` and verbose diagnostics `curv.plt` (fs.core's `HISTOplot`) in the
   working folder; `z` the highest peak (fs.core's `HISTOfindHighestPeakInRegion` over every bin).
-  `T` = the counts from `z` to the last bin summed in `double`; then from `z` up to the last but one
-  bin, the first bin at which the running sum exceeds `pct * T` (or the last but one) gives the upper
-  limit (its bin value). Likewise downwards: `T` = the counts from `z` down to bin 1, then the first
+  `T` = the counts from `z` to the last bin summed in `double`; `pct` is a `float` (widened for the product: 0.712 is
+  0.71200001...; it decides where a running sum meets the share exactly); then from `z` up to the last but one
+  bin, the first bin at which the running sum exceeds `pct * T` gives the upper limit (its bin value); **where none does,
+  the last bin** (999: nothing is cut above). Likewise downwards: `T` = the counts from `z` down to bin 1, then the first
   bin from `z` down to bin 1 at which the running sum exceeds `pct * T`, or bin 0 when none does
   (bin 0's count never added), gives the lower limit. Each unripped curvature above the upper limit or below the lower one
   becomes it (`float`), counted once per side; `min_curv`, `max_curv` the resulting range (from
@@ -3201,9 +3202,9 @@ place); with `DIAG_WRITE` and `DIAG_VERBOSE` they are plotted to `k1.plt`, `k2.p
 each: `HISTOfindHighestPeakInRegion(h, 0, 1000)`. **FS-378** (class a, memory): without unripped
 vertices there is no peak (-1) and FreeSurfer reads one place before the histogram; no vertex is
 clipped, so both modes skip the read (noted) and the result is FreeSurfer's. The limits from a peak
-`z`, for each histogram: `T` the sum of counts from `z` to the end, `t = T pct`; going up from `z`
+`z`, for each histogram: `T` the sum of counts from `z` to the end, `t = T pct` (`pct` a `double` here, a `float` in §94); going up from `z`
 (at most to bin 998), summing counts, the first bin where the sum exceeds `t` gives `max` = that bin's
-value; likewise going down from `z` to bin 1 (stopping at 0) gives `min`. Then `Kmin = Hmin = 10000`,
+value (none: bin 999's, so nothing is cut); likewise going down from `z` to bin 1 (stopping at 0) gives `min`. Then `Kmin = Hmin = 10000`,
 `Kmax = Hmax = -10000`, and for each unripped vertex: `k1 > max1` → `max1`, `k2 > max2` → `max2`, `k1
 < min1` → `min1`, `k2 < min2` → `min2` (each counted), `K` and `H` recomputed, the extremes updated as
 in 103.4. When any was clipped: `%d vertices thresholded to be in k1 ~ [%2.2f %2.2f], k2 ~ [%2.2f

@@ -21,7 +21,7 @@ missing text. `%f` and `%lf` print six decimals.
 ## 1. The command line
 
 1. The version options first (`specs/freesurfer-core.md`, "the version options"; FS-07), under the
-   name `tkregister2`: `tkregister2 freesurfer 8.2.0`; `--all-info`'s line. Only such options: status 0.
+   name `tkregister2`: `tkregister2 freesurfer 8.2.0`; `--all-info`'s line. Only such options: status 0. The words around them are read as they stand (`--version --mov v --s s2`: status 0, `s2` is not read again: **observed**).
 2. No argument: the usage, status 1 (the text of the official program's `tkregister2_cmdl` without
    arguments, a black-box run; `USAGE: <the program's name> `).
 3. `SUBJECTS_DIR` must be set: `ERROR: SUBJECTS_DIR undefined. Use setenv or -sd`, status 1; then
@@ -68,7 +68,7 @@ As written:
 | `--reg <file>` | the registration file: read when nothing else gives the registration, and always written (§6.1) |
 | `--s <name>`, `--subject <name>` | the subject's name in the outputs; it wins over a registration file's |
 | `--sd <folder>` | meant to replace `SUBJECTS_DIR`: FS-1770 |
-| `--xfm <file>` | `INFO: reading xfm file <f>, trying as MINC xfm `; an MNI transform (movable to target, scanner coordinates) read (`specs/freesurfer-io.md`; its failure: status 1); the registration then comes from the headers with it |
+| `--xfm <file>` | `INFO: reading xfm file <f>, trying as MINC xfm `, then the reader's `Not reading in xfm fileinfo` (in place of the file's second line, which only the talairach mode's reading prints); an MNI transform (movable to target, scanner coordinates) read (`specs/freesurfer-io.md`; its failure: status 1); the registration then comes from the headers with it |
 | `--ixfm <file>` | the same, `inverting registration`, its inverse (FS-1780) |
 | `--lta <file>` | a linear transform array read (`specs/freesurfer-io.md`; its failure: status 1); of another type than RAS to RAS: `INFO: LTA input is not RAS to RAS...converting...` and converted by its own geometries; `lta->subject <its subject>`; a subject that is not empty becomes the outputs'; its first matrix is used as `--xfm`'s. Its geometries are not used otherwise. A morph, or an array without a transform: FS-1787 |
 | `--lta-inv <file>` | the same, then `Inverting LTA` and the inverse (FS-1780) |
@@ -78,8 +78,8 @@ As written:
 | `--gca <subject>` | the subject (its name set) registered to its atlas: `<sd>/<s>/mri/transforms/talairach.lta` read as `--lta` reads it (no `lta->subject` line, the subject kept), its inverse used; the target `mri/T1.mgz`; the movable the transform's destination file |
 | `--gca-skull <subject>` | the same with `talairach_with_skull.lta` and `mri/nu.mgz`; a destination file that is not there: `$FREESURFER_HOME/average/RB_all_withskull_2008-03-26.gca` (FS-1778); without a `--reg` before it, a temporary registration file; and the transform's own file becomes `--ltaout`'s (FS-1777) |
 | `--fsl-targ`, `--fsl-targ-lr` | FSL's `avg152T1` (`_LR-marked`) as the target: `Trying <stem>` for `$FSLDIR/etc/standard/...`, then `$FSLDIR/data/standard/...` when the first has no image (the endings `.nii`, `.nii.gz`, `.mgh`, `.mgz`, `.img`, ... in this order); none: FS-1784 |
-| `--feat <folder>` | FSL's FEAT: the target FSL's `avg152T1`, the movable `<folder>/example_func`, the registration `<folder>/reg/example_func2standard.mat` read as `--fsl` reads it and written back (`--fslregout`), a temporary registration file |
-| `--fsfeat <folder>` | the registration file `<folder>/reg/freesurfer/register.dat` (`ERROR: cannot find <f>`, status 1), the movable `<folder>/example_func` |
+| `--feat <folder>` | FSL's FEAT: the target FSL's `avg152T1` (no `Trying` line), the movable the first image with the stem `<folder>/example_func`, the registration `<folder>/reg/example_func2standard.mat` read as `--fsl` reads it and written back (`--fslregout`), a temporary registration file (`tmp.XXXXXX`, without an ending; `--gca-skull`'s too) |
+| `--fsfeat <folder>` | the registration file `<folder>/reg/freesurfer/register.dat` (`ERROR: cannot find <f>`, status 1), the movable the first image with the stem `<folder>/example_func` |
 | `--targ-orientation <s>`, `--mov-orientation <s>` | the volume's orientation replaced by three letters (`specs/freesurfer-volume.md`), checked at once: `ERROR: with target orientation string <s>` (`mov`), the reason, status 1 |
 | `--fmov <v>`, `--movbright <v>` | the brightness in the outputs |
 | `--talxfmname <name>` | the talairach mode with this file in place of `talairach.xfm` (the centre is not set to 0 unless `--zero-cras`) |
@@ -96,7 +96,7 @@ As written:
 5. The checks, in this order: no target: `INFO: no target volume specified, assuming FreeSurfer orig volume.`, the
    target is the subject's `orig`. Then, each ending with status 1: `ERROR: no movable volume specified` (not in the
    talairach mode), `ERROR: no registration file specified` (likewise), `ERROR: must spec subjectid with --fstal` (an
-   empty name), `ERROR: cannot spec both --regheader and --fstal` (any option that takes the registration from the
+   empty name, `--s ''`, only: until an option or a registration names one the subject is `subject-unknown`), `ERROR: cannot spec both --regheader and --fstal` (any option that takes the registration from the
    headers), `ERROR: cannot make reg from xfm AND fslreg `, `ERROR: cannot make reg from header and fslreg `,
    `ERROR: cannot make reg from header and use an intermediate volume`. Nothing is said of `--fsl` with `--int` (FSL's
    matrix is used) or of `--identity` with another source (the other is used).
@@ -104,7 +104,7 @@ As written:
 ## 2. The start
 
 1. The settings: `target  volume <name>`, `movable volume <name>`, `reg file       <name>`, `LoadVol        0`,
-   `ZeroCRAS       <0 or 1>`, `8.2.0`, `Diagnostic Level <n>` (-1 unless set).
+   `ZeroCRAS       <0 or 1>`, `8.2.0`, `Diagnostic Level <n>` (-1 unless set). In the talairach mode the movable shown is `--mov`'s name, or `(null)`; the one read is the atlas's (§5).
 2. When the registration comes from the file (no other source): the file read (`specs/freesurfer-io.md`; a name ending
    in `.lta` is an array; failure: its messages, `ERROR: reading <f>`, status 1). It gives the movable's in-plane and
    between-plane sizes, the brightness (used when the options left it 0), the subject (unless `--s`), the matrix and the
@@ -132,7 +132,7 @@ As written:
 - A target is **conformed** when its three voxel sizes, its nine direction cosines (columns (-1, 0, 0), rows (0, 0, -1),
   slices (0, 1, 0)) are each within 0.001 and it has 256 x 256 x 256 voxels. Another target: `INFO: target does not conform
   to COR format, so I'm going to`, `reslice to COR. This will not affect the final registration.`; the matrices printed
-  below are those of the conformed grid at the same centre. (Nothing is resliced; the result is one for the target itself.)
+  below are those of the conformed grid at the same centre. (Nothing is resliced; the result is one for the target itself. The target's header is then read a third time, its reader's messages with it, and this reading's own centre and orientation serve the outputs: FS-1775, FS-1776.)
 
 ## 4. The registration
 
@@ -161,13 +161,16 @@ orientation to <s>`; `Tmov: --------------------`, the movable's; `mkheaderreg =
    four lines (`INFO: this registration matrix was created using`, `      the old float2int truncation method and you`,
    `      have chosen not to fix it (--nofix), so`, `      the registration may be shifted.`).
 
-Then, for the headers, an `.lta`, FSL's matrix or `--identity`: `---- Input registration matrix (computed) --------`, `R'`, 39 dashes; the
+**The last digits (observed)**: from the headers and from `--vox2vox`, `R'` is made on the conformed grid at once (`Km inv(Tm) inv(D) Tc inv(Kc)`, `Km V inv(Kc)`); every other registration is multiplied by `inv(C)`, `C` a product from the left; `RegMat` (§6) is `R' C`. In the talairach mode the matrix is `X` times the bracket (`T` times the inverse of `T` with the centre at 0)
+made first, then times `inv(C)`; the unzeroing of §6 multiplies by the inverse of that bracket. `--ltaout`: an array of type 14 from the movable to the target with `R`, inverted first with `--ltaout-inv`, then changed to type 0.
+
+Then, for the headers, `--lta` and its like, FSL's matrix or `--identity` (not for an `.lta` that `--reg` reads: its sizes are the file's): `---- Input registration matrix (computed) --------`, `R'`, 39 dashes; the
 outputs' sizes are the movable's first and third voxel sizes; a brightness of 0 becomes 0.15. Always: `---- Input
 registration matrix --------`, `R'`, `Determinant %g`; `--det`'s file; `subject = <name>`.
 
 ## 5. The talairach mode
 
-The subject's `mri/transforms/talairach.xfm` maps the subject's scanner coordinates to the atlas's. A folder that cannot be written: two
+The movable is always the atlas's volume (`mni305.cor.mgz`, or `--fstal-targ`'s), whatever `--mov` names. The subject's `mri/transforms/talairach.xfm` maps the subject's scanner coordinates to the atlas's. A folder that cannot be written: two
 empty lines, `WARNING: cannot write to <folder>.`, `You will not be able to save any edits.`, `Hit Enter to continue: `, a character of
 standard input (FS-1785), ` ... continuing`, an empty line. The file read (failure: status 1; its second line's text and an empty
 line are printed by the reader), `<its name> ---------------------`, the matrix. After the target's header: with the
@@ -215,8 +218,8 @@ By default larmorx corrects each, with a notice when the result changes; `reprod
 | FS-1779 | `--conf-targ` has no effect | the target's geometry is the conformed one (`Conforming target` printed) |
 | FS-1780 | a matrix without an inverse where an option inverts it: the headers' registration alone | `ERROR: the matrix of <f> has no inverse`, status 1 |
 | FS-1781 | `--size` without a value, `--det`'s or the touch file that cannot be created: a crash, status 139 | an error, status 255 (`--size`), 1 |
-| FS-1782 | names beyond 999 or 1,999 bytes: status 134, or cut (`Register: Truncation on line <n>`) | whole |
-| FS-1783 | the backup of a name with blanks or the shell's signs is not made | made |
+| FS-1782 | names beyond 999 or 1,999 bytes: status 134 (`--s`, `--targ` beyond 1,000 when they are read; `--reg`, `--ltaout` beyond 1,023 when they are written; `--mov`: the library's own, FS-221, FS-249), or cut (`Register: Truncation on line <n>`) | whole |
+| FS-1783 | the backup of a name with blanks or the shell's signs is not made (a blank: `cp: target '<last word>~' is not a directory`) | made |
 | FS-1784 | FSL's template not found: status 1 without a word (`--fsl-targ`), or the subject's `orig` as the target (`--feat`) | an error, status 1 |
 | FS-1785 | waits for a character of standard input | does not wait |
 | FS-1786 | `--fslregout` of a registration without an inverse: a crash, status 139 | an error, status 1 |

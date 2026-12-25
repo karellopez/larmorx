@@ -33,7 +33,7 @@ text starts with none). **Options that share a setting: the last one given wins*
 | `--s <subject>` | the subject, when given after `--init-reg` |
 | `--out-reg <r>` | the result: an LTA for a name that says so, else a `register.dat`; needed |
 | `--sum <f>` | the summary (`<out-reg>.sum`) |
-| `--cur-reg <r>` | the best registration so far, written each time there is a better one |
+| `--cur-reg <r>` | the best registration so far, written each time there is a better one (for somebody who watches: larmorx may write it less often, the first one, now and then, and the last one always) |
 | `--target-volume <v>` | the anatomical volume instead of `<subject>/mri/orig.mgz` |
 | `--o <v>` | the volume resampled into the anatomical one's space (trilinear) |
 | `--sd <dir>` | `SUBJECTS_DIR` (`using <dir> as SUBJECTS_DIR`; FS-1928) |

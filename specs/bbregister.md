@@ -114,7 +114,7 @@ fMRIPrep, per BOLD series: `bbregister --s <s> --mov <boldref> --t2 --6 --reg <x
 
 ## 7. The defects
 
-FS-2054 to FS-2056, FS-2352 (`--feat` runs `fslregister` for nothing: kept, both modes), FS-2353 (`--target-volume` with `--fslmat`: FSL's matrix written for the subject's `orig.mgz`; corrected by default: for the target volume) (`larmorx_core::defects`), and those of `mri_segreg` that the script's own lists run into: FS-1926 (what follows `--init-surf-cost-only` and `--penalty-abs`), FS-1931 (`--nearest`).
+FS-2054 to FS-2056, FS-2352 (`--feat` runs `fslregister` for nothing: its result is written over; larmorx may leave the run and its lines out, in both modes, the registration is the same), FS-2353 (`--target-volume` with `--fslmat`: FSL's matrix written for the subject's `orig.mgz`; corrected by default: for the target volume) (`larmorx_core::defects`), and those of `mri_segreg` that the script's own lists run into: FS-1926 (what follows `--init-surf-cost-only` and `--penalty-abs`), FS-1931 (`--nearest`).
 
 ## 8. Validation plan
 

@@ -150,7 +150,7 @@ orientation to <s>`; `Tmov: --------------------`, the movable's; `mkheaderreg =
 2. From FSL's matrix `F`: `R = Km inv(Vm) inv(F) Vt inv(Kt)`, `V` a volume's voxel sizes on the diagonal; with an FSL output
    type of NIfTI (`FSLOUTPUTTYPE` = `NIFTI`, `NIFTI_PAIR`, `NIFTI_GZ`) and a volume whose scanner matrix has a positive
    determinant, its first axis is turned over (`specs/freesurfer-volume.md`, with the lines it prints and the error for a
-   missing `FSLOUTPUTTYPE`, status 1).
+   missing `FSLOUTPUTTYPE`, status 1: FS-2354).
 3. Through an intermediate volume: `Creating reg from intermediate`; its header read (`ERROR: reading intermediate volume
    <f>`, status 1), its registration `Ri` to the target read (`ERROR: reading intermediate registration <f>`, status 1; its
    method is not looked at); `R = Km inv(Tm) Ti inv(Ki) Ri` (FS-1773); its brightness is used when the options left it 0.
@@ -215,6 +215,7 @@ By default larmorx corrects each, with a notice when the result changes; `reprod
 | FS-1776 | the talairach mode with other outputs: the `.xfm`'s matrix written as a tkregister one (right only for a conformed target and a coronal atlas centred at 0, with the centre set to 0), the target's centre 0 in the geometry | `R = Km inv(Tm) X Tt inv(Kt)`, the target's own geometry |
 | FS-1777 | `--gca-skull` writes over the subject's `talairach_with_skull.lta`, reversed | the file keeps its direction |
 | FS-1778 | `--gca-skull`'s fallback atlas is not in 8.2.0 | `RB_all_withskull_2020_01_02.gca` when it is missing |
+| FS-2354 | `--fsl`, `--fslreg` and the outputs in FSL's form (`--fslregout`; `bbregister --fslmat`, after all its work) end with an error, status 1, where `FSLOUTPUTTYPE` is not set, so wherever FSL is not installed | `NIFTI_GZ`, FSL's own default |
 | FS-1779 | `--conf-targ` has no effect | the target's geometry is the conformed one (`Conforming target` printed) |
 | FS-1780 | a matrix without an inverse where an option inverts it: the headers' registration alone | `ERROR: the matrix of <f> has no inverse`, status 1 |
 | FS-1781 | `--size` without a value, `--det`'s or the touch file that cannot be created: a crash, status 139 | an error, status 255 (`--size`), 1 |

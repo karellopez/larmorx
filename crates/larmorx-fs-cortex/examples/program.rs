@@ -10,7 +10,9 @@ fn main() {
     let args: Vec<Vec<u8>> = std::env::args_os().skip(1).map(|a| os_bytes(&a)).collect();
     let env = Environment::from_process();
     let mode = UpstreamDefects::from_value(std::env::var_os(ENV).as_deref()).unwrap_or_default();
-    let name = args.first().map(|n| String::from_utf8_lossy(n).into_owned());
+    let name = args
+        .first()
+        .map(|n| String::from_utf8_lossy(n).into_owned());
     let out = Box::new(std::io::BufWriter::new(std::io::stdout()));
     let err = Box::new(std::io::stderr());
     let rest = args.get(1..).unwrap_or_default();

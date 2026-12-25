@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The vertices (spec §3): each with its point in white matter and its point in cortex, and whether it counts.
 
-use larmorx_core::defects::{FS_1928, FS_1935, FS_1936, FS_1937};
+use larmorx_core::defects::{FS_1928, FS_1935, FS_1936, FS_1937, FS_2350, FS_2351};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::file_exists;
 use larmorx_fs_core::labels::label::Label;
@@ -9,6 +9,8 @@ use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::fours;
 use larmorx_fs_surf::{Shape, Surface, read};
+
+use crate::files;
 
 use super::annotation::Annotation;
 use super::cost::{Vertex, Vertices};
@@ -47,10 +49,7 @@ impl Side {
 }
 
 /// Every `every`-th vertex of both hemispheres that counts, left before right, and where each stands (hemisphere, vertex).
-pub(crate) fn chosen(
-    sides: &[Side; 2],
-    every: usize,
-) -> (Vertices, Vec<(u8, u32)>) {
+pub(crate) fn chosen(sides: &[Side; 2], every: usize) -> (Vertices, Vec<(u8, u32)>) {
     let mut list = Vec::new();
     let mut places = Vec::new();
     for (h, side) in sides.iter().enumerate() {
@@ -104,6 +103,7 @@ fn side(p: &mut Process, o: &Options, k: usize, names: &mut Names) -> Result<Sid
     let surface = o.surface.clone().unwrap_or_else(|| b"(null)".to_vec());
     let name = [h.as_bytes(), b".", &surface].concat();
     p.put_out(&[b"Loading ", &name[..], b" surf\n"].concat());
+    p.flush();
     let mut file = path(o, &[b"surf", &name]);
     // (a surface of another place: FreeSurfer looks for one for the left hemisphere only)
     if k == 0 && !file_exists(&file) && file_exists(&surface) {
@@ -122,8 +122,11 @@ fn side(p: &mut Process, o: &Options, k: usize, names: &mut Names) -> Result<Sid
     for (reach, what) in [(&o.white, "WM"), (&o.cortex, "GM")] {
         if reach.part {
             p.put_out(format!("Loading {h}.thickness for {what}\n").as_bytes());
+            p.flush();
             if thickness.is_none() {
-                thickness = Some(values(p, o, h, &read)?);
+                let file = path(o, &[b"surf", format!("{h}.thickness").as_bytes()]);
+                let read = files::values(p, &file, read.position.len())?;
+                thickness = Some(read.ok_or(Stop::Exit(1))?);
             }
         }
     }
@@ -145,8 +148,7 @@ fn side(p: &mut Process, o: &Options, k: usize, names: &mut Names) -> Result<Sid
         counts: vec![true; n],
     };
     if let Some(l) = &o.label {
-        let kept = marked(p, l, n, b"--label")?;
-        s.counts = kept;
+        s.counts = given_label(p, l, n);
         p.put_out(format!("Setting label mask {}\n", l.n_points).as_bytes());
     }
     if o.mask {
@@ -156,26 +158,6 @@ fn side(p: &mut Process, o: &Options, k: usize, names: &mut Names) -> Result<Sid
         targets(p, t[k].as_ref(), &mut s)?;
     }
     Ok(s)
-}
-
-/// A hemisphere's thickness.
-fn values(p: &mut Process, o: &Options, h: &str, s: &Surface) -> Result<Vec<f32>, Stop> {
-    let file = path(o, &[b"surf", format!("{h}.thickness").as_bytes()]);
-    let read = p.curv_read(&file, true)?.ok_or(Stop::Exit(1))?;
-    let v = first_values(&read);
-    if v.len() < s.position.len() {
-        return Err(Stop::Exit(1));
-    }
-    Ok(v)
-}
-
-/// A volume's numbers of its first frame, in the file's order, as floats.
-fn first_values(m: &Mri) -> Vec<f32> {
-    let n = m.vox_per_vol as usize;
-    let bytes = m.voxels.as_deref().unwrap_or_default();
-    let size = m.bytes_per_vox.max(1) as usize;
-    let one = |b: &[u8]| larmorx_fs_core::volume::arith::Elem::decode(m.kind, b).to_f32();
-    bytes.chunks_exact(size).take(n).map(one).collect()
 }
 
 /// The points of every vertex: along its unit normal, inwards and outwards.
@@ -204,25 +186,38 @@ fn projected(p: &mut Process, s: &Surface, thickness: &[f32], o: &Options) -> Ve
 }
 
 /// Which vertices a label holds; one the surface does not have ends the program.
-fn marked(p: &mut Process, l: &Label, n: usize, what: &[u8]) -> Result<Vec<bool>, Stop> {
+fn marked(p: &mut Process, l: &Label, n: usize) -> Result<Vec<bool>, Stop> {
     let mut kept = vec![false; n];
     for point in l.points() {
-        match usize::try_from(point.vno).ok().and_then(|v| kept.get_mut(v)) {
+        match usize::try_from(point.vno)
+            .ok()
+            .and_then(|v| kept.get_mut(v))
+        {
             Some(k) => *k = true,
-            None => return Err(foreign(p, what, point.vno)),
+            None => {
+                let v = point.vno;
+                let t = format!("ERROR: MRISlabel2Mask(): label vertex {v} is >= nvertices {n}\n");
+                p.put_out(t.as_bytes());
+                return Err(Stop::Exit(1));
+            }
         }
     }
     Ok(kept)
 }
 
-/// The end of the program at a label's vertex that the surface does not have.
-fn foreign(p: &mut Process, what: &[u8], v: i32) -> Stop {
-    if what == b"--label" && p.mode().reproduce() {
-        return super::CRASHED;
+/// `--label`'s vertices, for either hemisphere: those this one does not have are left out (FS-2350).
+fn given_label(p: &mut Process, l: &Label, n: usize) -> Vec<bool> {
+    let mut kept = vec![false; n];
+    for point in l.points() {
+        match usize::try_from(point.vno)
+            .ok()
+            .and_then(|v| kept.get_mut(v))
+        {
+            Some(k) => *k = true,
+            None => p.note(&FS_2350, format!("vertex {} of {n}", point.vno)),
+        }
     }
-    let t = format!("ERROR: {} has a vertex {v}, which the surface does not have\n", lossy(what));
-    p.put_err(t.as_bytes());
-    Stop::Exit(1)
+    kept
 }
 
 /// A volume of values with fewer of them than the surface has vertices (FS-1936).
@@ -230,11 +225,17 @@ fn enough(p: &mut Process, v: &[f32], n: usize, what: &str) -> Result<(), Stop> 
     if v.len() >= n {
         return Ok(());
     }
-    p.note(&FS_1936, format!("{what}: {} values for {n} vertices", v.len()));
+    p.note(
+        &FS_1936,
+        format!("{what}: {} values for {n} vertices", v.len()),
+    );
     if p.mode().reproduce() {
         return Ok(());
     }
-    let t = format!("ERROR: {what} has {} values, the surface {n} vertices\n", v.len());
+    let t = format!(
+        "ERROR: {what} has {} values, the surface {n} vertices\n",
+        v.len()
+    );
     p.put_err(t.as_bytes());
     Err(Stop::Exit(1))
 }
@@ -249,7 +250,7 @@ fn targets(p: &mut Process, t: Option<&Mri>, s: &mut Side) -> Result<(), Stop> {
         p.put_err(b"ERROR: --targ-con: a volume cannot be read\n");
         return Err(Stop::Exit(1));
     };
-    let v = first_values(t);
+    let v = files::first_frame(t);
     enough(p, &v, s.vertices.len(), "--targ-con's volume")?;
     for (i, vertex) in s.vertices.iter_mut().enumerate() {
         vertex.target = v.get(i).copied().unwrap_or(0.0);
@@ -262,18 +263,41 @@ fn targets(p: &mut Process, t: Option<&Mri>, s: &mut Side) -> Result<(), Stop> {
 struct Names(Option<Vec<i32>>);
 
 /// `--mask`: the given mask, or the regions of the parcellation.
-fn regions(p: &mut Process, o: &Options, k: usize, s: &mut Side, left: &mut Names) -> Result<(), Stop> {
+fn regions(
+    p: &mut Process,
+    o: &Options,
+    k: usize,
+    s: &mut Side,
+    left: &mut Names,
+) -> Result<(), Stop> {
     if let Some(m) = &o.masks[k] {
-        let v = first_values(m);
+        let v = files::first_frame(m);
         enough(p, &v, s.counts.len(), "the mask")?;
         for (i, c) in s.counts.iter_mut().enumerate() {
             *c &= v.get(i).is_some_and(|&v| v >= 0.5);
         }
         return Ok(());
     }
-    let file = path(o, &[b"label", format!("{}.aparc.annot", NAMES[k]).as_bytes()]);
+    let file = path(
+        o,
+        &[b"label", format!("{}.aparc.annot", NAMES[k]).as_bytes()],
+    );
     p.put_out(&[b"Reading ", &file[..], b"\n"].concat());
+    let (file, _) = files::found(p, &file)?.ok_or(Stop::Exit(1))?;
     let a = Annotation::read(p, &file, s.counts.len()).ok_or(Stop::Exit(1))?;
+    if a.table.is_none() && (k == 0 || p.mode().fix()) {
+        p.note(&FS_2351, lossy(&file));
+        if p.mode().reproduce() {
+            return Err(super::CRASHED);
+        }
+        let t = [
+            b"ERROR: ",
+            &file[..],
+            b" has no colour table, which --mask needs\n",
+        ];
+        p.put_err(&t.concat());
+        return Err(Stop::Exit(1));
+    }
     let own = a.named(&LEFT_OUT);
     let mut out = own.clone();
     if k == 0 {
@@ -293,13 +317,15 @@ fn regions(p: &mut Process, o: &Options, k: usize, s: &mut Side, left: &mut Name
 /// The hemisphere's cortex label.
 fn cortex(p: &mut Process, o: &Options, k: usize, s: &mut Side) -> Result<(), Stop> {
     let name = format!("{}.cortex.label", NAMES[k]);
-    p.put_out(format!("Using {name}\n").as_bytes());
-    let read = in_folder(p, o, |p| p.label_read(o.subject.as_deref(), name.as_bytes()))?;
+    let read = in_folder(p, o, |p| {
+        files::label(p, o.subject.as_deref(), name.as_bytes())
+    })?;
     let Some(l) = read else {
         p.put_out(format!("Warning cannot find {name} ... continuing\n").as_bytes());
         return Ok(());
     };
-    let kept = marked(p, &l, s.counts.len(), name.as_bytes())?;
+    p.put_out(format!("Using {name}\n").as_bytes());
+    let kept = marked(p, &l, s.counts.len())?;
     for (c, k) in s.counts.iter_mut().zip(kept) {
         *c &= k;
     }

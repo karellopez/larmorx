@@ -3,17 +3,17 @@
 
 use larmorx_core::cscan::{sscanf_f64, sscanf_i32};
 use larmorx_core::defects::{FS_1926, FS_1927, FS_2053};
-use larmorx_fs_core::clib::printf::sprintf_f64;
-use larmorx_fs_core::files::file_exists;
 use larmorx_fs_core::labels::label::Label;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::{Lta, Mri};
-use larmorx_fs_core::volume::ltaread::{FileSystem, RegisterRead};
 use larmorx_fs_core::process::codes;
+use larmorx_fs_core::volume::ltaread::{FileSystem, RegisterRead};
 use larmorx_fs_core::{Process, Stop};
 
+use crate::files;
+
 use super::cost::{Form, Penalty};
-use super::report::{create, text};
+use super::report::{save, text};
 use super::tanh::LANES;
 
 /// A name, or none: FreeSurfer prints the ones never given as `(null)`.
@@ -76,7 +76,7 @@ pub(crate) struct Options {
     pub frame: i32,
     pub middle: bool,
     pub abs: bool,
-    pub fwhm: f64,
+    pub fwhm: Option<f64>,
     pub surface: Name,
     pub sides: [bool; 2],
     pub cortex: Reach,
@@ -104,13 +104,14 @@ pub(crate) struct Options {
     pub most: i32,
     pub tolerance: f64,
     pub line_tolerance: f64,
-    pub one: Option<Range>,
+    /// The range of `--1dpreopt` and of `--brute`, which share it: the last one given.
+    pub range: Range,
+    pub one: bool,
     pub one_of: i32,
-    pub grid: Option<Range>,
-    /// `--brute_trans`' own range.
+    /// `--brute`, `--brute_trans`; the latter's own range.
+    pub grid: bool,
+    pub grid_turns: bool,
     pub grid_shift: Option<Range>,
-    /// `--brute` itself was given.
-    pub grid_whole: bool,
     pub grid_every: i32,
     pub search_file: Name,
     pub search_only: bool,
@@ -128,8 +129,6 @@ pub(crate) struct Options {
     pub profile: bool,
     pub least: i32,
     pub debug: bool,
-    /// Something was written on standard error already.
-    spoken: bool,
 }
 
 impl Options {
@@ -161,7 +160,7 @@ impl Options {
             frame: 0,
             middle: false,
             abs: false,
-            fwhm: 0.0,
+            fwhm: None,
             surface: Some(b"white".to_vec()),
             sides: [true; 2],
             cortex: Reach {
@@ -195,11 +194,12 @@ impl Options {
             most: 36,
             tolerance: 1e-8,
             line_tolerance: 1e-8,
-            one: None,
+            range: Range::default(),
+            one: false,
             one_of: 2,
-            grid: None,
+            grid: false,
+            grid_turns: false,
             grid_shift: None,
-            grid_whole: false,
             grid_every: 100,
             search_file: None,
             search_only: false,
@@ -217,7 +217,6 @@ impl Options {
             profile: false,
             least: 3,
             debug: false,
-            spoken: false,
         }
     }
 
@@ -473,7 +472,7 @@ fn option(
         b"--mid-frame" => o.middle = true,
         b"--abs" => o.abs = true,
         b"--no-abs" => o.abs = false,
-        b"--fwhm" => number(&mut o.fwhm, &v[0]),
+        b"--fwhm" => number(o.fwhm.get_or_insert_default(), &v[0]),
         b"--surf" | b"--label" if after.is_empty() => {
             if p.mode().fix() {
                 p.note(&FS_2053, "an error: its value is missing");
@@ -492,7 +491,7 @@ fn option(
             return Ok(1);
         }
         b"--label" => {
-            o.label = Some(label(p, o.spoken, &after[0])?);
+            o.label = Some(label(p, &after[0])?);
             return Ok(1);
         }
         b"--lh-only" => o.sides = [true, false],
@@ -518,7 +517,7 @@ fn option(
         b"--no-mask" => o.mask = false,
         b"--lh-mask" | b"--rh-mask" => {
             let k = usize::from(name == b"--rh-mask");
-            o.masks[k] = Some(volume(p, o, &v[0])?.ok_or(Stop::Exit(1))?);
+            o.masks[k] = Some(p.mri_read_whole(&v[0])?.ok_or(Stop::Exit(1))?);
             o.mask = true;
         }
         b"--exclude-zero-voxels" => o.zeros = false,
@@ -551,7 +550,7 @@ fn option(
         b"--penalty-abs" => o.form = Form::Abs,
         b"--ignore-neg" => o.form = Form::IgnoreNegative,
         b"--targ-con" => {
-            o.targets = Some([volume(p, o, &v[0])?, volume(p, o, &v[1])?]);
+            o.targets = Some([p.mri_read_whole(&v[0])?, p.mri_read_whole(&v[1])?]);
         }
         b"--dof" => whole(&mut o.parameters, &v[0]),
         b"--9" => o.parameters = 9,
@@ -559,15 +558,18 @@ fn option(
         b"--nmax" => whole(&mut o.most, &v[0]),
         b"--tol" => number(&mut o.tolerance, &v[0]),
         b"--tol1d" => number(&mut o.line_tolerance, &v[0]),
-        b"--1dpreopt" => range(o.one.get_or_insert_default(), v),
+        b"--1dpreopt" => {
+            range(&mut o.range, v);
+            o.one = true;
+        }
         b"--preopt-dim" => whole(&mut o.one_of, &v[0]),
         b"--brute" => {
-            range(o.grid.get_or_insert_default(), v);
-            o.grid_whole = true;
+            range(&mut o.range, v);
+            (o.grid, o.grid_turns) = (true, true);
         }
         b"--brute_trans" => {
             range(o.grid_shift.get_or_insert_default(), v);
-            o.grid.get_or_insert_default();
+            o.grid = true;
         }
         b"--subsamp-brute" => whole(&mut o.grid_every, &v[0]),
         b"--preopt-file" => o.search_file = name_of(0),
@@ -608,9 +610,6 @@ fn option(
     Ok(takes)
 }
 
-/// `EINVAL`.
-const INVALID: i32 = 22;
-
 /// The program's own `--version`.
 const VERSION: &[u8] = b"8.2.0\n";
 
@@ -646,7 +645,7 @@ fn named(o: &mut Options, name: &[u8]) {
     o.interp_name = name.to_vec();
     o.interp = match name.get(..3).map(<[u8]>::to_ascii_lowercase).as_deref() {
         Some(b"nea") => NEAREST,
-        Some(b"tri") => TRILINEAR,
+        Some(b"tri" | b"tli") => TRILINEAR,
         Some(b"sin") => SINC,
         Some(b"cub") => CUBIC,
         _ => -1,
@@ -664,7 +663,9 @@ fn interpolation(
         return Err(missing(p, word, 1));
     };
     named(o, method);
-    let width = after.get(1).filter(|w| o.interp == SINC && !w.starts_with(b"--"));
+    let width = after
+        .get(1)
+        .filter(|w| o.interp == SINC && !w.starts_with(b"--"));
     if let Some(w) = width {
         whole(&mut o.interp_width, w);
     }
@@ -695,37 +696,17 @@ fn curve(p: &mut Process, o: &Options, name: &[u8]) -> Result<Stop, Stop> {
             t = t.numbers(b"%f ", &[*d]).numbers(b"%f\n", &[c]);
         }
     }
-    create(p, name)?.write(&t.0);
+    save(p, &Some(name.to_vec()), t)?;
     Ok(Stop::Exit(0))
 }
 
-/// A volume read at once. The reader speaks on standard error of a NIfTI file's geometry and of a file it cannot read.
-fn volume(p: &mut Process, o: &mut Options, name: &[u8]) -> Result<Option<Mri>, Stop> {
-    let read = p.mri_read_whole(name)?;
-    let kind = name.to_ascii_lowercase();
-    o.spoken |= read.is_none() || kind.windows(4).any(|w| w == b".nii" || w == b".img");
-    Ok(read)
-}
-
 /// `--label`'s label, read at once.
-fn label(p: &mut Process, spoken: bool, name: &[u8]) -> Result<Label, Stop> {
-    let program = super::PROGRAM.as_bytes();
-    // the C library's `perror`, when it is the first to write on standard error, leaves another `errno`, which the two messages
-    // after it show
-    let named = if name.windows(6).any(|w| w == b".label") {
-        name.to_vec()
-    } else {
-        [name, b".label"].concat()
-    };
-    if !spoken && !file_exists(&named) && !file_exists(name) {
-        p.put_err(b"No such file or directory\n");
-        p.errno = INVALID;
-        let t = [program, b": could not open label file ", &named].concat();
-        p.error_printf(codes::NO_FILE, &t);
-    } else if let Some(l) = p.label_read(None, name)? {
+fn label(p: &mut Process, name: &[u8]) -> Result<Label, Stop> {
+    if let Some(l) = files::label(p, None, name)? {
         return Ok(l);
     }
-    p.error_exit(codes::NO_FILE, &[program, b": could not read label ", name].concat())?;
+    let t = [super::PROGRAM.as_bytes(), b": could not read label ", name].concat();
+    p.error_exit(codes::NO_FILE, &t)?;
     Err(Stop::Exit(255))
 }
 
@@ -734,12 +715,11 @@ fn unused(p: &mut Process, k: usize, v: &[Vec<u8>]) -> Result<(), Stop> {
     let mut r = Range::default();
     range(&mut r, v);
     let n = p.nint((r.to - r.from) / r.step) + 1;
-    let mut text = format!("{} = {n}", UNUSED[k].1).into_bytes();
-    text.extend_from_slice(b"  ");
-    for (x, format) in [(r.from, &b"%f "[..]), (r.to, b"%f "), (r.step, b"%f\n")] {
-        text.extend_from_slice(&sprintf_f64(format, x));
+    let mut t = text().words(format!("{} = {n}", UNUSED[k].1));
+    if k == 0 {
+        t = t.words(b" ").numbers(b" %f", &[r.from, r.to, r.step]);
     }
-    p.put_out(&text);
+    p.put_out(&t.words(b"\n").0);
     if n < 1 {
         return Err(Stop::Exit(1));
     }

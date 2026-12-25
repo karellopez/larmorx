@@ -472,13 +472,28 @@ mod speed {
     fn an_evaluation() {
         let mut p = larmorx_fs_core::Process::silent(Default::default(), Default::default());
         let mut volume = |n: [i32; 3]| {
-            let mut m = p.mri_alloc(n[0], n[1], n[2], 3, 1, true).unwrap_or_else(|_| panic!());
-            for (k, v) in m.voxels.as_mut().unwrap().as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let mut m = p
+                .mri_alloc(n[0], n[1], n[2], 3, 1, true)
+                .unwrap_or_else(|_| panic!());
+            for (k, v) in m
+                .voxels
+                .as_mut()
+                .unwrap()
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .enumerate()
+            {
                 *v = ((k * 7919 % 1000) as f32 + 1.0).to_le_bytes();
             }
             Image::new(&m)
         };
-        let penalty = Penalty { form: Form::Sign(-1), slope: 0.5, centre: 0.0, zeros: false };
+        let penalty = Penalty {
+            form: Form::Sign(-1),
+            slope: 0.5,
+            centre: 0.0,
+            zeros: false,
+        };
         for n in [[64, 64, 36], [192, 224, 160]] {
             let image = volume(n);
             let v: Vec<Vertex> = (0..165_000)
@@ -486,11 +501,24 @@ mod speed {
                     let a = i as f32 * 0.001;
                     let wave = [(a * 0.1).sin(), (a * 0.13).cos(), (a * 0.17).sin()];
                     let at = std::array::from_fn(|k| n[k] as f32 * (0.5 + 0.3 * wave[k]));
-                    Vertex { white: at, cortex: at.map(|x| x + 0.7), target: f32::NAN }
+                    Vertex {
+                        white: at,
+                        cortex: at.map(|x| x + 0.7),
+                        target: f32::NAN,
+                    }
                 })
                 .collect();
-            let s = Setting { image: &image, reading: Reading::Linear, penalty, targets: false };
-            let rows: Rows = [[1.0, 0.0, 0.0, 0.01], [0.0, 1.0, 0.0, 0.02], [0.0, 0.0, 1.0, 0.0]];
+            let s = Setting {
+                image: &image,
+                reading: Reading::Linear,
+                penalty,
+                targets: false,
+            };
+            let rows: Rows = [
+                [1.0, 0.0, 0.0, 0.01],
+                [0.0, 1.0, 0.0, 0.02],
+                [0.0, 0.0, 1.0, 0.0],
+            ];
             let mut other = rows;
             other[0][3] = 3.0;
             let (all, few) = (Vertices::new(&v), Vertices::new(&v[..MANY]));
@@ -507,11 +535,14 @@ mod speed {
                     println!("{n:?} {w:?} {name}: {:.3} ms ({x:.1})", best * 1e3);
                 };
                 let mut turn = 0;
-                time("the first piece, 215 times", &mut || (0..215).map(|_| few.mean_cost(&s, &rows, 1).cost).sum());
+                time("the first piece, 215 times", &mut || {
+                    (0..215).map(|_| few.mean_cost(&s, &rows, 1).cost).sum()
+                });
                 time("the same cells", &mut || all.mean_cost(&s, &rows, 1).cost);
                 time("other cells", &mut || {
                     turn += 1;
-                    all.mean_cost(&s, if turn % 2 == 0 { &rows } else { &other }, 1).cost
+                    all.mean_cost(&s, if turn % 2 == 0 { &rows } else { &other }, 1)
+                        .cost
                 });
             }
         }

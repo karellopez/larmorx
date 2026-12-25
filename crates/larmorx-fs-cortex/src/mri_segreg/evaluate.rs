@@ -163,7 +163,8 @@ impl Ground {
 
     /// Whether every reading is made sixteen points at a time.
     pub fn quick(&self) -> bool {
-        self.slow.is_none() && self.shift.is_none()
+        let single = self.reading == Reading::Nearest || self.image.is_single();
+        self.slow.is_none() && self.shift.is_none() && single
     }
 
     /// The mean cost of a registration.
@@ -266,11 +267,14 @@ impl Shift {
 }
 
 /// `--dof` (FS-1938): the parameters of the last group of three that it does not reach keep their starting values; past the
-/// groups there are, an error (`reproduce`: the nearest count FreeSurfer has parameters for).
+/// groups there are, an error (`reproduce`: FreeSurfer's ends).
 pub(crate) fn parameters(p: &mut Process, n: i32) -> Result<i32, Stop> {
     if (0..=12).contains(&n) {
         if n % 3 != 0 || n == 0 {
-            p.note(&FS_1938, format!("{n} parameters: the others of their group stay as they begin"));
+            p.note(
+                &FS_1938,
+                format!("{n} parameters: the others of their group stay as they begin"),
+            );
         }
         return Ok(n);
     }
@@ -279,6 +283,7 @@ pub(crate) fn parameters(p: &mut Process, n: i32) -> Result<i32, Stop> {
         p.put_err(format!("ERROR: --dof {n}: must be 3, 6, 9 or 12\n").as_bytes());
         return Err(Stop::Exit(1));
     }
-    p.note(&FS_1938, format!("{n} parameters taken for {}", n.clamp(0, 12)));
-    Ok(n.clamp(0, 12))
+    // (a count below 0 ends FreeSurfer when the search begins)
+    p.note(&FS_1938, format!("{n} parameters"));
+    Ok(n.min(12))
 }

@@ -15,10 +15,12 @@ mod report;
 mod search;
 mod tanh;
 
-use larmorx_core::defects::{FS_1931, FS_1932, FS_1933, FS_1934, FS_1939, FS_2051};
+use larmorx_core::defects::{
+    FS_1931, FS_1932, FS_1933, FS_1934, FS_1939, FS_2024, FS_2050, FS_2051,
+};
 use larmorx_fs_core::io::regfile::RegisterInfo;
-use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::maths::Returned;
+use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::romp::thread_count;
@@ -44,7 +46,11 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     checked(p, &o)?;
     let turns = random_moves(p, &mut o)?;
     let mut run = Run::begin(p, &o, argv, turns)?;
-    run.go()
+    let ended = run.go();
+    if !matches!(ended, Err(Stop::Exit(134 | 139))) {
+        run.sum.flush();
+    }
+    ended
 }
 
 /// §1's checks after all options.
@@ -82,11 +88,7 @@ fn checked(p: &mut Process, o: &Options) -> Result<(), Stop> {
 fn random_moves(p: &mut Process, o: &mut Options) -> Result<[f64; 3], Stop> {
     let uses = o.random_rotation > 0.0 || o.random_shift > 0.0 || o.noise.is_some();
     if !o.seed_given {
-        o.seed = if uses {
-            p.pdf_tod_seed() as i64
-        } else {
-            1
-        };
+        o.seed = if uses { p.pdf_tod_seed() as i64 } else { 1 };
     }
     p.srand48(o.seed);
     let mut uniform = |max: f64| 2.0 * max * (p.drand48_state().drand48() - 0.5);
@@ -112,10 +114,13 @@ struct Run<'a> {
 /// What the start-up leaves.
 struct Ready {
     ground: Ground,
+    /// The voxel-shift map.
+    map: Option<Mri>,
     sides: [Side; 2],
     /// The registration given, before `--rot` and its like.
     given: Matrix,
     target: Mri,
+    target_name: Vec<u8>,
     volume_name: Vec<u8>,
 }
 
@@ -131,7 +136,7 @@ impl<'a> Run<'a> {
         p.put_out(b"Input reg\n");
         let start = o.start.as_ref().and_then(|s| s.matrix.as_ref());
         p.matrix_print(Some(false), start, 5);
-        p.put_out(b"\n");
+        p.flush();
         let name = match (&o.summary, &o.out_reg) {
             (Some(n), _) => n.clone(),
             (None, n) => [n.as_deref().unwrap_or_default(), b".sum"].concat(),
@@ -146,6 +151,8 @@ impl<'a> Run<'a> {
             }
         }
         sum.write(b"\n");
+        sum.flush();
+        p.put_out(b"\n");
         let threads = thread_count(p.env.get("OMP_NUM_THREADS"));
         Ok(Run {
             p,
@@ -169,10 +176,27 @@ impl<'a> Run<'a> {
 
     fn go(&mut self) -> Result<i32, Stop> {
         let mut ready = self.start()?;
+        self.sampled()?;
         if self.o.profile {
             return self.profile(&mut ready);
         }
         self.search(&mut ready)
+    }
+
+    /// A subsampling of no vertex or backwards (FS-2050).
+    fn sampled(&mut self) -> Result<(), Stop> {
+        let o = self.o;
+        if o.every > 0 && (!o.grid || o.grid_every > 0) {
+            return Ok(());
+        }
+        if o.every < 0 && self.p.mode().reproduce() {
+            self.p.note(&FS_2050, "FreeSurfer's crash");
+            return Err(CRASHED);
+        }
+        self.p.note(&FS_2050, "an error: every 0th vertex");
+        self.p
+            .put_err(b"ERROR: the vertices of a subsampling must be 1 or more apart\n");
+        Err(Stop::Exit(1))
     }
 
     /// §2 and §3: everything read before the search.
@@ -186,7 +210,8 @@ impl<'a> Run<'a> {
                 if o.vsm_scale != 1.0 {
                     let t = text().numbers(b"Multiplying VSM by scale %g\n", &[o.vsm_scale]);
                     self.p.put_out(&t.0);
-                    self.p.mri_scalar_mul(&mut m, Dst::Src, o.vsm_scale as f32)?;
+                    self.p
+                        .mri_scalar_mul(&mut m, Dst::Src, o.vsm_scale as f32)?;
                 }
                 Some(m)
             }
@@ -199,7 +224,10 @@ impl<'a> Run<'a> {
             absolute(self.p, &mut mov)?;
         }
         self.say(&format!("ExcludeZeroVoxels {}\n", i32::from(!o.zeros)));
-        let file = o.target.clone().unwrap_or_else(|| path(o, &[b"mri", b"orig.mgz"]));
+        let file = o
+            .target
+            .clone()
+            .unwrap_or_else(|| path(o, &[b"mri", b"orig.mgz"]));
         self.p
             .put_out(&[b"Reading in targ vol ", &file[..], b"\n"].concat());
         let kind = larmorx_fs_core::io::format::ftype::UNKNOWN;
@@ -215,14 +243,16 @@ impl<'a> Run<'a> {
         if mov.nframes > 1 {
             mov = self.frame(mov)?;
         }
-        if o.fwhm > 0.0 {
-            let gstd = o.fwhm / larmorx_core::math::log(256.0).sqrt();
+        if let Some(fwhm) = o.fwhm {
+            let gstd = fwhm / larmorx_core::math::log(256.0).sqrt();
             let t = text()
-                .numbers(b"Smoothing input by fwhm=%lf, ", &[o.fwhm])
+                .numbers(b"Smoothing input by fwhm=%lf, ", &[fwhm])
                 .numbers(b"gstd=%lf\n", &[gstd]);
             self.p.put_out(&t.0);
-            self.p
-                .mri_gaussian_smooth(&mut mov, gstd, 1, Dst::Src, self.threads)?;
+            if gstd != 0.0 {
+                self.p
+                    .mri_gaussian_smooth(&mut mov, gstd, 1, Dst::Src, self.threads)?;
+            }
         }
         let sides = points::read(self.p, o)?;
         if let Some(sd) = o.noise {
@@ -241,10 +271,10 @@ impl<'a> Run<'a> {
             }
             _ => None,
         };
-        let shift = match shift_map {
+        let shift = match &shift_map {
             None => None,
             Some(m) => Some(Shift {
-                map: Image::new(&m),
+                map: Image::new(m),
                 axis: o.vsm_axis.unsigned_abs() as usize - 1,
                 sign: o.vsm_axis.signum() as f32,
                 then: self.map_transform()?,
@@ -269,9 +299,11 @@ impl<'a> Run<'a> {
         };
         Ok(Ready {
             ground,
+            map: shift_map,
             sides,
             given,
             target,
+            target_name: file,
             volume_name: name,
         })
     }
@@ -298,9 +330,21 @@ impl<'a> Run<'a> {
         let turn = self.p.mri_angles2_rot_mat(self.turns)?;
         let steps = [
             ("Rot:", "Rot:", turn),
-            ("Trans Mtx:", "After Trans:", evaluate::shift_matrix(o.shift)),
-            ("Scale Mtx:", "After Scale:", evaluate::scale_matrix(o.scale)),
-            ("Shear Mtx:", "After Shear:", evaluate::shear_matrix(o.shear)),
+            (
+                "Trans Mtx:",
+                "After Trans:",
+                evaluate::shift_matrix(o.shift),
+            ),
+            (
+                "Scale Mtx:",
+                "After Scale:",
+                evaluate::scale_matrix(o.scale),
+            ),
+            (
+                "Shear Mtx:",
+                "After Shear:",
+                evaluate::shear_matrix(o.shear),
+            ),
         ];
         for ((name, after, step), _) in steps.into_iter().zip(o.changed).filter(|s| s.1) {
             m = product(&step, &m);
@@ -324,11 +368,16 @@ impl<'a> Run<'a> {
         self.say(&format!("Extracting frame {f}\n"));
         if f < 0 || f >= mov.nframes {
             if self.p.mode().reproduce() {
+                self.say("ERROR: fMRIframe: frame >= nframes\n");
+                points::read(self.p, self.o)?;
                 self.p.note(&FS_1939, "FreeSurfer's crash");
                 return Err(CRASHED);
             }
             self.p.note(&FS_1939, "an error");
-            let t = format!("ERROR: --frame {f}: the volume has {} frames\n", mov.nframes);
+            let t = format!(
+                "ERROR: --frame {f}: the volume has {} frames\n",
+                mov.nframes
+            );
             self.p.put_err(t.as_bytes());
             return Err(Stop::Exit(1));
         }
@@ -362,7 +411,9 @@ impl<'a> Run<'a> {
     /// `--profile`: a hundred evaluations timed.
     fn profile(&mut self, r: &mut Ready) -> Result<i32, Stop> {
         let every = self.o.every;
-        self.say(&format!("Profiling over 100 iterations, nsubsamp = {every}\n"));
+        self.say(&format!(
+            "Profiling over 100 iterations, nsubsamp = {every}\n"
+        ));
         let (v, _) = chosen(&r.sides, every.max(1) as usize);
         r.ground.checked(self.p)?;
         let begun = std::time::Instant::now();
@@ -454,7 +505,8 @@ impl<'a> Run<'a> {
         let start = r.ground.start.clone();
         let relative = s.relative(self.p, &start)?;
         if let Some(name) = &o.relative_file {
-            create(self.p, name)?.write(&text().numbers(b"%lf\n", &[relative]).0);
+            let t = text().numbers(b"%lf\n", &[relative]);
+            save(self.p, &Some(name.clone()), t)?;
             return Ok(0);
         }
         let first = s.measures(self.p, &start)?;
@@ -467,8 +519,11 @@ impl<'a> Run<'a> {
                 return Err(Stop::Exit(1));
             }
         }
-        self.p.put_out(&costs("Initial costs", "", &first, relative).0);
-        self.sum.write(&costs("Initial costs", "0", &first, relative).0);
+        self.p
+            .put_out(&costs("Initial costs", "", &first, relative).0);
+        self.sum
+            .write(&costs("Initial costs", "0", &first, relative).0);
+        self.sum.flush();
         let line = |m: &Measures| {
             text()
                 .numbers(b"%lf ", &[m.cost, m.white[0], m.cortex[0], m.contrast[0]])
@@ -477,13 +532,13 @@ impl<'a> Run<'a> {
         save(self.p, &o.first_file, line(&first))?;
         self.warned(&first, "is", "expecting");
         let mut at = START;
-        if let Some(range) = &o.one {
-            s.one(self.p, &mut self.sum, o, range, &mut at)?;
+        if o.one {
+            s.one(self.p, &mut self.sum, o, &mut at)?;
             if o.search_only {
                 return Ok(self.stopped());
             }
         }
-        if o.grid.is_some() {
+        if o.grid {
             s.grid(self.p, &mut self.sum, o, &r.sides, &mut at)?;
             if o.search_only {
                 return Ok(self.stopped());
@@ -515,8 +570,25 @@ impl<'a> Run<'a> {
         if let Some((c, d)) = &values {
             self.last_costs(r, c, d)?;
         }
-        self.result(r, &first, &last, relative, last_relative, &found, &at, &best)?;
         save(self.p, &o.lowest_file, line(&last))?;
+        if o.parameters_file.is_some() {
+            let t = text()
+                .numbers(b"%lf ", &at[..6])
+                .words(b" ")
+                .numbers(b"%lf ", &at[6..])
+                .words(b"\n");
+            save(self.p, &o.parameters_file, t)?;
+        }
+        self.result(
+            r,
+            &first,
+            &last,
+            relative,
+            last_relative,
+            &found,
+            &at,
+            &best,
+        )?;
         self.p.put_out(b"mri_segreg done\n");
         Ok(0)
     }
@@ -571,7 +643,8 @@ impl<'a> Run<'a> {
             }
         }
         let _ = places;
-        self.p.note(&FS_1934, "the vertices left out by the subsampling");
+        self.p
+            .note(&FS_1934, "the vertices left out by the subsampling");
     }
 
     /// FS-1931: after the grid search FreeSurfer interpolates between the voxels, whatever was asked.
@@ -580,7 +653,8 @@ impl<'a> Run<'a> {
             return;
         }
         let name = options::lossy(&self.o.interp_name).into_owned();
-        self.p.note(&FS_1931, format!("the interpolation asked for, {name}"));
+        self.p
+            .note(&FS_1931, format!("the interpolation asked for, {name}"));
         if self.p.mode().reproduce() {
             (g.slow, g.reading) = (None, Reading::Linear);
         }
@@ -649,7 +723,9 @@ impl<'a> Run<'a> {
     ) -> Result<(), Stop> {
         let o = self.o;
         self.p.put_out(&costs("Final costs", "", last, relative).0);
-        let mut t = costs("Final costs", "0", last, relative)
+        self.sum.write(&costs("Final costs", "0", last, relative).0);
+        self.sum.flush();
+        let mut t = text()
             .words(format!("Number of iterations {:5}\n", f.iterations))
             .numbers(b"Min cost was %lf\n", &[last.cost])
             .numbers(b"RelMinCost %8.4lf\n", &[last_relative])
@@ -689,15 +765,18 @@ impl<'a> Run<'a> {
             .numbers(b"constd=%10.4lf ", &[last.contrast[1]])
             .numbers(b"ctxmn=%10.4lf ", &[last.cortex[0]])
             .numbers(b"ctxstd=%8.4lf ", &[last.cortex[1]])
-            .numbers(b"conmn =%9.4lf ", &[last.contrast[0]])
-            .numbers(b"costmn =%9.4lf ", &[last.cost])
+            .numbers(b"conmn = %8.4lf ", &[last.contrast[0]])
+            .numbers(b"costmn = %8.4lf ", &[last.cost])
             .words(b"\n#C# ");
         t = t
             .numbers(b"%7.3lf ", &at[..3])
             .numbers(b"%6.3lf ", &at[3..6])
             .numbers(b"%lf %lf ", &[])
             .numbers(b"%lf ", &[0.0, 0.0])
-            .numbers(b"%lf ", &[last.cost, last.white[0], last.cortex[0], last.contrast[0]])
+            .numbers(
+                b"%lf ",
+                &[last.cost, last.white[0], last.cortex[0], last.contrast[0]],
+            )
             .numbers(b"%lf ", &[o.centre, o.slope])
             .words(format!("{:5} {}\n", o.every, i32::from(o.mask)));
         t = t.words(b"Reg at min cost was \n").matrix(best).words(b"\n");
@@ -705,14 +784,6 @@ impl<'a> Run<'a> {
         let t = text().words(b"Reg at min cost was \n").matrix(best);
         self.p.put_out(&t.words(b"\n").0);
         self.registration(r, best)?;
-        if let Some(name) = &o.parameters_file {
-            let t = text()
-                .numbers(b"%lf ", &at[..6])
-                .words(b" ")
-                .numbers(b"%lf ", &at[6..])
-                .words(b"\n");
-            create(self.p, name)?.write(&t.0);
-        }
         if let Some(name) = &o.out {
             self.resampled(r, best, name)?;
         }
@@ -726,6 +797,7 @@ impl<'a> Run<'a> {
         }
         let t = text().words(b"Original Reg - Optimal Reg\n").matrix(&d);
         self.both(&t.words(b"\n"));
+        self.p.flush();
         self.displaced(r, &d, last, f, at)?;
         self.warned(first, "was", "expected");
         Ok(())
@@ -753,9 +825,14 @@ impl<'a> Run<'a> {
         t.sigma = 10000.0;
         t.m_l = Some(best.clone());
         t.src = r.target.geom.clone();
+        t.src.fname = r.target_name.clone();
         t.dst = r.ground.volume.geom.clone();
         t.dst.fname = r.volume_name.clone();
         (t.src.valid, t.dst.valid) = (1, 1);
+        self.p.note(&FS_2024, "the two volumes of the transform");
+        if self.p.mode().fix() {
+            std::mem::swap(&mut t.src, &mut t.dst);
+        }
         if self.p.lta_write(&lta, &name)? != 0 {
             unwritten(self.p, &name)?;
         }
@@ -772,10 +849,14 @@ impl<'a> Run<'a> {
         self.p
             .put_out(&[b"Writing output volume to ", name, b" \n"].concat());
         let v = &r.ground.volume;
-        let m = self.p.vox2vox_from_tkreg(&v.geom, &r.target.geom, Some(best))?;
+        let m = self
+            .p
+            .vox2vox_from_tkreg(&v.geom, &r.target.geom, Some(best))?;
         let mut out = self.p.mri_clone_by_space(&r.target, 3, 1)?;
         let linear = options::TRILINEAR;
-        self.p.mri_vol2vol(v, &mut out, m.as_ref(), linear, 0.0)?;
+        let (vsm, then, axis) = (r.map.as_ref(), self.o.vsm_reg.as_ref(), self.o.vsm_axis);
+        self.p
+            .mri_vol2vol_vsm(v, &mut out, m.as_ref(), linear, 0.0, vsm, then, axis)?;
         if self.p.mri_write(&mut out, name, 0)? != 0 {
             unwritten(self.p, name)?;
         }
@@ -816,8 +897,10 @@ impl<'a> Run<'a> {
         let mean = sums[0] / n as f64;
         let mut sd = larmorx_fs_core::numbers::sum2stddev(sums[0], sums[1], n as i32);
         if !self.o.sides[1] {
-            self.p
-                .note(&FS_1932, "the displacement's standard deviation with --lh-only");
+            self.p.note(
+                &FS_1932,
+                "the displacement's standard deviation with --lh-only",
+            );
             if self.p.mode().reproduce() {
                 sd = 0.0;
             }
@@ -837,7 +920,7 @@ impl<'a> Run<'a> {
                 .numbers(b"%6.3lf ", &at[3..6])
                 .numbers(b" %lf", &[last.white[0], last.cortex[0], last.contrast[0]])
                 .words(b" \n");
-            create(self.p, name)?.write(&t.0);
+            save(self.p, &Some(name.clone()), t)?;
         }
         Ok(())
     }

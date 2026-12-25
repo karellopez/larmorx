@@ -132,7 +132,16 @@ mod tests {
     #[test]
     fn every_form_has_glibc_s_bits() {
         let mut z = 0x9E37_79B9_7F4A_7C15u64;
-        let mut x = vec![0.0, -0.0, f64::INFINITY, f64::NEG_INFINITY, 22.0, 1.0, -1.0, 0.5];
+        let mut x = vec![
+            0.0,
+            -0.0,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            22.0,
+            1.0,
+            -1.0,
+            0.5,
+        ];
         for edge in [HALF_LN2, THREE_HALVES_LN2, 2.0, 44.0, 2.0 * TINY] {
             for d in -40i64..40 {
                 let at = f64::from_bits((edge / 2.0).to_bits().wrapping_add_signed(d));

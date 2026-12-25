@@ -19,6 +19,8 @@ pub(crate) struct Image {
     slice: usize,
     /// Its own extent.
     pub extent: [usize; 3],
+    /// The voxels themselves, in the volume's own order, where a `float` does not hold them all (whole numbers past 2^24).
+    exact: Option<Vec<f64>>,
 }
 
 /// A voxel type's numbers as floats.
@@ -33,7 +35,7 @@ fn floats(kind: i32, bytes: &[u8]) -> Vec<f32> {
     }
 }
 
-fn each<const N: usize>(bytes: &[u8], f: impl Fn([u8; N]) -> f32) -> Vec<f32> {
+fn each<const N: usize, T>(bytes: &[u8], f: impl Fn([u8; N]) -> T) -> Vec<T> {
     bytes.as_chunks::<N>().0.iter().map(|&b| f(b)).collect()
 }
 
@@ -44,7 +46,11 @@ impl Image {
         let [nx, ny, nz] = extent;
         let bytes = m.voxels.as_deref().unwrap_or_default();
         let one = nx * ny * nz * m.bytes_per_vox as usize;
-        let from = floats(m.kind, &bytes[..one.min(bytes.len())]);
+        let bytes = &bytes[..one.min(bytes.len())];
+        let from = floats(m.kind, bytes);
+        let exact =
+            (m.kind == types::INT).then(|| each(bytes, |b| f64::from(i32::from_le_bytes(b))));
+        let exact = exact.filter(|e| e.iter().zip(&from).any(|(e, f)| *e != f64::from(*f)));
         let (row, slice) = (nx + 1, (nx + 1) * (ny + 1));
         let mut data = Vec::new();
         if from.len() == nx * ny * nz && !from.is_empty() {
@@ -62,7 +68,13 @@ impl Image {
             row,
             slice,
             extent,
+            exact,
         }
+    }
+
+    /// Whether the voxels are all what `float`s hold.
+    pub fn is_single(&self) -> bool {
+        self.exact.is_none()
     }
 
     /// The voxel `at` (inside the volume).
@@ -94,8 +106,20 @@ impl Image {
         }
         let low = at.map(|c| c.max(0.0).floor());
         let [x, y, z] = [0, 1, 2].map(|k| f64::from(at[k].max(0.0) - low[k]));
-        let base = low[0] as usize + self.row * low[1] as usize + self.slice * low[2] as usize;
-        let v = self.corners(base).map(f64::from);
+        let [i, j, k] = low.map(|c| c as usize);
+        let v = match &self.exact {
+            None => self
+                .corners(i + self.row * j + self.slice * k)
+                .map(f64::from),
+            Some(v) => {
+                let [nx, ny, nz] = self.extent;
+                std::array::from_fn(|c| {
+                    let up = |c: usize, bit: usize, n: usize| (c + bit).min(n - 1);
+                    let (i, j, k) = (up(i, c >> 2, nx), up(j, c >> 1 & 1, ny), up(k, c & 1, nz));
+                    v[i + nx * (j + ny * k)]
+                })
+            }
+        };
         f64::from(blend([x, y, z], v) as f32)
     }
 

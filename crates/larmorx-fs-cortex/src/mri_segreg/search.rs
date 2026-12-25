@@ -7,6 +7,8 @@ use std::time::Instant;
 
 use larmorx_core::defects::{FS_2050, FS_2052};
 use larmorx_fs_core::maths::matrix::Matrix;
+use larmorx_fs_core::mri::volume::ENOMEM;
+use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::threads::{each, pieces, team};
 
@@ -27,6 +29,14 @@ pub(crate) struct Search<'a> {
     ground: &'a Ground,
     pub vertices: Vertices,
     threads: usize,
+}
+
+/// Where a search's lowest cost begins.
+const HIGHEST: f64 = 10e10;
+
+/// `--preopt-file`, when it was asked for.
+fn searched(p: &mut Process, o: &Options) -> Result<Option<File>, Stop> {
+    o.search_file.as_ref().map(|n| create(p, n)).transpose()
 }
 
 /// The positions of a grid evaluated before their lines are printed.
@@ -119,9 +129,10 @@ impl<'a> Search<'a> {
         p: &mut Process,
         sum: &mut File,
         o: &Options,
-        range: &Range,
         at: &mut Parameters,
     ) -> Result<(), Stop> {
+        let range = &o.range;
+        let mut file = searched(p, o)?;
         let head = text()
             .words(b"\nPerforming 1D preopt ")
             .numbers(b"%g ", &[range.from, range.to])
@@ -139,12 +150,8 @@ impl<'a> Search<'a> {
             }
         }
         stepped(p, range)?;
-        let mut file = match &o.search_file {
-            Some(n) => Some(create(p, n)?),
-            None => None,
-        };
-        let mut lowest = f64::INFINITY;
-        let mut best = range.from;
+        let mut lowest = HIGHEST;
+        let mut best = which.map_or(0.0, |k| at[k]);
         let mut x = range.from;
         while x <= range.to {
             let mut q = *at;
@@ -157,19 +164,21 @@ impl<'a> Search<'a> {
             if c < lowest {
                 (lowest, best) = (c, x);
             }
-            let t = text()
-                .numbers(b"%8.4lf ", &[x, c, lowest])
-                .words(b"\n");
+            let t = text().numbers(b"%8.4lf ", &[x, c, lowest]).words(b"\n");
             both(p, sum, &t);
+            sum.flush();
             if let Some(f) = &mut file {
                 f.write(&text().numbers(b"%8.8lf ", &[x, c]).words(b"\n").0);
             }
             x += range.step;
         }
+        file.iter_mut().for_each(File::flush);
         if let Some(k) = which {
             at[k] = best;
         }
         if !o.search_only {
+            // (FreeSurfer evaluates the best place once more)
+            p.put_out(&self.ground.said());
             both(p, sum, &text().words(b"\n"));
         }
         Ok(())
@@ -190,10 +199,15 @@ impl<'a> Search<'a> {
         at: &mut Parameters,
     ) -> Result<(), Stop> {
         let begun = Instant::now();
-        let turns = o.grid.unwrap_or_default();
+        let mut file = searched(p, o)?;
+        let turns = o.range;
         let shifts = o.grid_shift.unwrap_or(turns);
         stepped(p, &shifts)?;
-        stepped(p, &turns)?;
+        if o.grid_turns {
+            stepped(p, &turns)?;
+        } else {
+            p.note(&FS_2050, "the shifts alone searched for --brute_trans");
+        }
         let one = p.nint((turns.to - turns.from) / turns.step) + 1;
         let head = text()
             .words(b"Brute force preopt ")
@@ -204,10 +218,6 @@ impl<'a> Search<'a> {
         p.put_out(&head.0);
         sum.write(b"\n");
         sum.write(&head.0);
-        let mut file = match &o.search_file {
-            Some(n) => Some(create(p, n)?),
-            None => None,
-        };
         let along = |r: &Range| {
             let mut v = Vec::new();
             let mut x = r.from;
@@ -217,8 +227,20 @@ impl<'a> Search<'a> {
             }
             v
         };
-        let (shift, turn) = (along(&shifts), along(&turns));
-        let sizes = [shift.len(), shift.len(), shift.len(), turn.len(), turn.len(), turn.len()];
+        let shift = along(&shifts);
+        let turn = if o.grid_turns {
+            along(&turns)
+        } else {
+            vec![0.0]
+        };
+        let sizes = [
+            shift.len(),
+            shift.len(),
+            shift.len(),
+            turn.len(),
+            turn.len(),
+            turn.len(),
+        ];
         let all: usize = sizes.iter().product();
         let place = |mut k: usize| {
             let mut q = *at;
@@ -230,7 +252,7 @@ impl<'a> Search<'a> {
             q
         };
         let (vertices, _) = chosen(sides, o.grid_every.max(1) as usize);
-        let mut lowest = f64::INFINITY;
+        let mut lowest = HIGHEST;
         let mut best = *at;
         let said = self.ground.said();
         for first in (0..all).step_by(BATCH) {
@@ -260,9 +282,12 @@ impl<'a> Search<'a> {
                         .numbers(b" %8.4lf ", &[lowest])
                         .numbers(b"%4.1f\n", &[minutes]);
                     both(p, sum, &t);
+                    p.flush();
+                    sum.flush();
                 }
             }
         }
+        file.iter_mut().for_each(File::flush);
         *at = best;
         // (FreeSurfer evaluates the best place once more)
         p.put_out(&said);
@@ -291,10 +316,14 @@ impl<'a> Search<'a> {
         at: &mut Parameters,
     ) -> Result<Found, Stop> {
         let begun = Instant::now();
-        let n = self.ground.parameters as usize;
+        let n = self.ground.parameters;
         let mut t = text().words(format!(
             "Starting Powell Minimization\nInit Powel Params dof = {n}\n"
         ));
+        if n < 0 {
+            return Err(unallocated(p, n, &t));
+        }
+        let n = n as usize;
         for (k, x) in at[..n].iter().enumerate() {
             t = t.words(format!("{k} ")).numbers(b"%g\n", &[*x]);
         }
@@ -354,6 +383,7 @@ impl<'a> Search<'a> {
                         let t = text().words(format!("{count:4} "));
                         let t = shown(t, &q, n).numbers(b"  %12.10lf\n", &[c.cost]);
                         p.put_out(&t.0);
+                        p.flush();
                     }
                     lowest = c.cost;
                     if let Some(name) = o.current.as_ref().filter(|_| count > 0) {
@@ -383,6 +413,7 @@ impl<'a> Search<'a> {
             )
         });
         let _ = status;
+        evaluations.iter_mut().for_each(File::flush);
         said.pass(p);
         let notices = minimiser.take_notices();
         for n in notices.as_slice() {
@@ -401,6 +432,22 @@ impl<'a> Search<'a> {
             evaluations: count,
             seconds: begun.elapsed().as_secs_f64(),
         })
+    }
+}
+
+/// FreeSurfer's end when it makes room for a number of parameters below 0 (FS-1938).
+fn unallocated(p: &mut Process, n: i32, t: &Text) -> Stop {
+    if n == -1 {
+        p.put_err(b"terminate called after throwing an instance of 'std::bad_alloc'\n");
+        p.put_err(b"  what():  std::bad_alloc\n");
+        return Stop::Exit(134);
+    }
+    p.put_out(&t.0);
+    p.errno = ENOMEM;
+    let t = format!("could not allocate vector(1, {n})");
+    match p.error_exit(codes::NO_MEMORY, t.as_bytes()) {
+        Err(stop) => stop,
+        Ok(()) => Stop::Exit(254),
     }
 }
 

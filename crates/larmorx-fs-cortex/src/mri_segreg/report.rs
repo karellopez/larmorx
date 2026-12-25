@@ -46,13 +46,19 @@ pub(crate) fn text() -> Text {
     Text::default()
 }
 
-/// A text file the program writes.
-pub(crate) struct File(CFile);
+/// A text file the program writes: what is written waits for [`File::flush`], as the C library's does, and is lost in a crash.
+pub(crate) struct File {
+    to: CFile,
+    pending: Vec<u8>,
+}
 
 /// Opens a text file; one that cannot be opened ends the program (FS-1929).
 pub(crate) fn create(p: &mut Process, name: &[u8]) -> Result<File, Stop> {
     match CFile::open(name, b"w") {
-        Ok(f) => Ok(File(f)),
+        Ok(to) => Ok(File {
+            to,
+            pending: Vec::new(),
+        }),
         Err(_) if p.mode().reproduce() => {
             p.note(&FS_1929, "FreeSurfer's crash");
             Err(super::CRASHED)
@@ -67,14 +73,21 @@ pub(crate) fn create(p: &mut Process, name: &[u8]) -> Result<File, Stop> {
 
 impl File {
     pub fn write(&mut self, b: &[u8]) {
-        self.0.write_bytes(b);
+        self.pending.extend_from_slice(b);
+    }
+
+    pub fn flush(&mut self) {
+        self.to.write_bytes(&self.pending);
+        self.pending.clear();
     }
 }
 
 /// A whole text file.
 pub(crate) fn save(p: &mut Process, name: &Name, t: Text) -> Result<(), Stop> {
     if let Some(n) = name {
-        create(p, n)?.write(&t.0);
+        let mut f = create(p, n)?;
+        f.write(&t.0);
+        f.flush();
     }
     Ok(())
 }
@@ -100,7 +113,11 @@ pub(crate) fn settings(p: &mut Process, o: &Options, argv: &[Vec<u8>], turns: [f
     let line = |t: Text, name: &str, v: &[u8]| t.words(name).words(v).words(b"\n");
     t = line(t, "setenv SUBJECTS_DIR ", or_null(&o.subjects));
     let folder = std::env::current_dir().unwrap_or_default();
-    t = line(t, "cd ", &larmorx_fs_core::env::os_bytes(folder.as_os_str()));
+    t = line(
+        t,
+        "cd ",
+        &larmorx_fs_core::env::os_bytes(folder.as_os_str()),
+    );
     for a in argv {
         t = t.words(a).words(b" ");
     }

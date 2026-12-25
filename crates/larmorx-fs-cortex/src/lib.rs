@@ -11,13 +11,21 @@
 //! | `mri_segreg` | `specs/mri_segreg.md` | [`mri_segreg`] |
 #![forbid(unsafe_code)]
 
+mod files;
 pub mod mri_segreg;
+mod streams;
 
 use std::io::Write;
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::{Environment, Process, Stop};
+
+use streams::{Held, Pending, Watched};
+
+/// The exit statuses of a program that FreeSurfer ends by a crash (a segmentation fault, an abort).
+const CRASHED: i32 = 139;
+const ABORTED: i32 = 134;
 
 /// A program's body: its arguments, the program's name first, to its exit status (or the call that ended it).
 pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
@@ -38,10 +46,18 @@ pub fn run(
     let (_, body) = PROGRAMS.iter().find(|(n, _)| *n == name)?;
     let mut argv = vec![name.as_bytes().to_vec()];
     argv.extend_from_slice(args);
-    let mut process = Process::new(env, mode, out, err);
+    let pending = Pending::default();
+    let out = Held {
+        to: out,
+        pending: pending.clone(),
+    };
+    let mut process = Process::new(env, mode, Box::new(out), Box::new(Watched::new(err)));
     process.progname = argv[0].clone();
     process.set_io_threads(thread_count(process.env.get("OMP_NUM_THREADS")));
     let status = body(&mut process, &argv).unwrap_or_else(Stop::status);
+    if matches!(status, CRASHED | ABORTED) {
+        pending.lose();
+    }
     let notices = process.take_notices();
     notices.print(process.err());
     process.flush();

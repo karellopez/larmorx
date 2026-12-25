@@ -403,6 +403,31 @@ class Judge:
         mine = [
             c for c in self.index.get(i.program, []) if c.code == 0 and c.seconds < self.a.seconds
         ]
+        hand = [
+            h
+            for h in (
+                *calls.CALLS.get(i.program, ()),
+                *calls.of_item(i.section, i.value),
+            )
+            if i.proves(list(h.words))
+        ]
+        if not hand and name.lstrip("-").lower() in PRINTS and i.section == "options":
+            hand = [calls.Hand("nothing", (name,), prints=True)]
+        elif not hand and i.helped and last:
+            hand = [calls.Hand("nothing", (name,)), calls.Hand("nothing", (name, "1"))]
+        given = [
+            Try(
+                f"{i.program} {' '.join(h.words)}" + (f" [{h.note}]" if h.note else ""),
+                (lambda which, h=h: self.by_hand(i.program, h, which)),
+                h.prints,
+                hand=h,
+            )
+            for h in hand
+        ]
+        # (a format: its whole file first, the stored calls may hold a damaged one)
+        whole = i.program == "mri_convert" and i.item.startswith("`-it ") and i.value in calls.READ
+        if whole:
+            yield from given
         for words, code, same in [r for r in self.probed.get(i.program, ()) if i.proves(r[0])][:3]:
             yield Try(
                 f"{i.program} {' '.join(words)}",
@@ -442,25 +467,7 @@ class Judge:
                     call=c,
                     edit=e,
                 )
-        hand = [
-            h
-            for h in (
-                *calls.CALLS.get(i.program, ()),
-                *calls.of_item(i.section, i.value),
-            )
-            if i.proves(list(h.words))
-        ]
-        if not hand and name.lstrip("-").lower() in PRINTS and i.section == "options":
-            hand = [calls.Hand("nothing", (name,), prints=True)]
-        elif not hand and i.helped and last:
-            hand = [calls.Hand("nothing", (name,)), calls.Hand("nothing", (name, "1"))]
-        for h in hand:
-            yield Try(
-                f"{i.program} {' '.join(h.words)}" + (f" [{h.note}]" if h.note else ""),
-                (lambda which, h=h: self.by_hand(i.program, h, which)),
-                h.prints,
-                hand=h,
-            )
+        yield from () if whole else given
         if last and i.section in ("options", "values", "formats read"):
             base = calls.BASES.get(i.program, "")
             good = [

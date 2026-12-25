@@ -374,15 +374,15 @@ edited by hand.
 | `-it m3z` | mri_identify.cpp:159 | same | `mri_convert -it m3z w/a.m3z back.mgz` | - | same |  |
 | `-it m3d` | mri_identify.cpp:159 | same | `mri_convert -it m3d w/a.m3z back.mgz` | - | same |  |
 | `-it cor` | mri_identify.cpp:160 | same | `mri_convert -it cor out.cor back.mgz` | yes | same |  |
-| `-it minc` | mri_identify.cpp:161 | same | `mri_convert -it minc out.minc back.mgz` | yes | fails |  |
-| `-it mnc` | mri_identify.cpp:161 | same | `mri_convert -it mnc out.mnc back.mgz` | yes | fails |  |
-| `-it spm` | mri_identify.cpp:162 | same | `mri_convert -it spm out.spm back.mgz` | yes | fails | ERROR: analyzeRead(): cannot find any files for out.spm |
+| `-it minc` | mri_identify.cpp:161 | same | `mri_convert -it minc out.minc back.mgz` | yes | refused | error: mri_read(): larmorx does not read MINC files yet: @DIR@/out.minc |
+| `-it mnc` | mri_identify.cpp:161 | same | `mri_convert -it mnc out.mnc back.mgz` | yes | refused | error: mri_read(): larmorx does not read MINC files yet: @DIR@/out.mnc |
+| `-it spm` | mri_identify.cpp:162 | same | `mri_convert -it spm out.spm back.mgz` | yes | fails | ERROR: analyzeRead(): cannot find any files for @DIR@/out.spm |
 | `-it analyze` | mri_identify.cpp:162 | same | `mri_convert -it analyze a3.img back.mgz` | yes | same |  |
 | `-it analyze3d` | mri_identify.cpp:162 | same | `mri_convert -it analyze3d a3d.img back.mgz` | yes | same |  |
 | `-it analyze4d` | mri_identify.cpp:163 | same | `mri_convert -it analyze4d a4.img back.mgz` | yes | same |  |
 | `-it img` | mri_identify.cpp:163 | same | `mri_convert -it img out.img back.mgz` | yes | same |  |
 | `-it mgh` | mri_identify.cpp:165 | same | `mri_convert -it mgh out.mgh back.mgz` | yes | same |  |
-| `-it mgz` | mri_identify.cpp:165 | same | `mri_convert -it mgz in.mgz out.mgz` | yes | same |  |
+| `-it mgz` | mri_identify.cpp:165 | same | `mri_convert -it mgz out.mgz back.mgz` | yes | same |  |
 | `-it gca` | mri_identify.cpp:166 | same | `mri_convert -it gca w/a.gcz back.mgz` | - | fails |  |
 | `-it signa` | mri_identify.cpp:167 | same | `mri_convert -it signa w/I.002 back.mgz` | - | refused | error: mri_read(): larmorx does not read unknown files yet: w/I.002 |
 | `-it ge` | mri_identify.cpp:168 | dead | FreeSurfer crashes on every GE Genesis and GE Signa LX series (FS-680); by default larmorx reads them; both end alike: `mri_convert -it ge w/e1e2s3i4 back.mgz` | - | - |  |
@@ -396,10 +396,10 @@ edited by hand.
 | `-it ima` | mri_identify.cpp:173 | same | `mri_convert -it ima w/19-9-1.ima back.mgz` | - | fails |  |
 | `-it dicom` | mri_identify.cpp:174 | same | `mri_convert -it dicom --no-dcm2niix ge/a00 o.mgh` | - | fails |  |
 | `-it siemens_dicom` | mri_identify.cpp:175 | same | `mri_convert --dcm2niix-singlefile -it siemens_dicom in/this.dcm o.mgz` | - | fails |  |
-| `-it brik` | mri_identify.cpp:176 | same | `mri_convert -it brik in+orig.BRIK back.mgz` | yes | fails |  |
-| `-it afni` | mri_identify.cpp:176 | same | `mri_convert -it afni in+orig.BRIK back.mgz` | yes | fails |  |
-| `-it sdt` | mri_identify.cpp:177 | same | `mri_convert -it sdt in.sdt back.mgz` | yes | fails |  |
-| `-it varian` | mri_identify.cpp:177 | same | `mri_convert -it varian in.sdt back.mgz` | yes | fails |  |
+| `-it brik` | mri_identify.cpp:176 | same | `mri_convert -it brik in+orig.BRIK back.mgz` | yes | refused | error: mri_read(): larmorx does not read brik files yet: @DIR@/in+orig.BRIK |
+| `-it afni` | mri_identify.cpp:176 | same | `mri_convert -it afni in+orig.BRIK back.mgz` | yes | refused | error: mri_read(): larmorx does not read brik files yet: @DIR@/in+orig.BRIK |
+| `-it sdt` | mri_identify.cpp:177 | same | `mri_convert -it sdt in.sdt back.mgz` | yes | refused | error: mri_read(): larmorx does not read varian files yet: @DIR@/in.sdt |
+| `-it varian` | mri_identify.cpp:177 | same | `mri_convert -it varian in.sdt back.mgz` | yes | refused | error: mri_read(): larmorx does not read varian files yet: @DIR@/in.sdt |
 | `-it otl` | mri_identify.cpp:178 | same | `mri_convert -it otl --in_like like.mgh -cf lut.txt in_1.otl out.mgz` | yes: `mri_convert -it otl -il otl_like.mgz -cf lut.txt o1.otl out.mgz` | same |  |
 | `-it outline` | mri_identify.cpp:178 | same | `mri_convert -it outline --in_like like.mgh -cf lut.txt in_1.otl out.mgz` | yes: `mri_convert -it outline -il otl_like.mgz -cf lut.txt o1.otl out.mgz` | same |  |
 | `-it gdf` | mri_identify.cpp:179 | same | `mri_convert -it gdf w/g.gdf back.mgz` | - | fails |  |
@@ -407,19 +407,19 @@ edited by hand.
 | `-it ximg` | mri_identify.cpp:181 | same | `mri_convert -it ximg w/I.001 back.mgz` | - | fails |  |
 | `-it nifti1` | mri_identify.cpp:182 | same | `mri_convert -it nifti1 out.nifti1 back.mgz` | yes | same |  |
 | `-it nii` | mri_identify.cpp:183 | same | `mri_convert -it nii out.nii back.mgz` | yes | same |  |
-| `-it nrrd` | mri_identify.cpp:184 | same | `mri_convert -it nrrd in.nrrd back.mgz` | yes | fails |  |
-| `-it mat` | mri_identify.cpp:186 | same | `mri_convert -it mat w/m.mat back.mgz` | yes: `mri_convert -it mat in.mgz back.mgz` | refused | error: mri_read(): larmorx does not read unknown files yet: w/m.mat |
-| `-it svs` | mri_identify.cpp:186 | same | `mri_convert -it svs w/h.x back.mgz` | - | refused | error: mri_read(): larmorx does not read unknown files yet: w/h.x |
-| `-it tif` | mri_identify.cpp:186 | same | `mri_convert -it tif in.tif back.mgz` | yes | refused | error: mri_read(): larmorx does not read unknown files yet: in.tif |
-| `-it tiff` | mri_identify.cpp:186 | same | `mri_convert -it tiff in.tiff back.mgz` | yes | refused | error: mri_read(): larmorx does not read unknown files yet: in.tiff |
-| `-it jpg` | mri_identify.cpp:186 | same | `mri_convert -it jpg w/m.MAT back.mgz` | - | refused | error: mri_read(): larmorx does not read unknown files yet: w/m.MAT |
-| `-it jpeg` | mri_identify.cpp:186 | same | `mri_convert -it jpeg w/m.MAT back.mgz` | yes: `mri_convert -it jpeg in.mgz back.mgz` | refused | error: mri_read(): larmorx does not read unknown files yet: w/m.MAT |
+| `-it nrrd` | mri_identify.cpp:184 | same | `mri_convert -it nrrd in.nrrd back.mgz` | yes | refused | error: mri_read(): larmorx does not read nrrd files yet: @DIR@/in.nrrd |
+| `-it mat` | mri_identify.cpp:186 | same | `mri_convert -it mat in.mat back.mgz` | yes | refused | error: mri_read(): larmorx does not read unknown files yet: @DIR@/in.mat |
+| `-it svs` | mri_identify.cpp:186 | same | `mri_convert -it svs in.svs back.mgz` | yes | refused | error: mri_read(): larmorx does not read unknown files yet: @DIR@/in.svs |
+| `-it tif` | mri_identify.cpp:186 | same | `mri_convert -it tif in.tif back.mgz` | yes | refused | error: mri_read(): larmorx does not read unknown files yet: @DIR@/in.tif |
+| `-it tiff` | mri_identify.cpp:186 | same | `mri_convert -it tiff in.tiff back.mgz` | yes | refused | error: mri_read(): larmorx does not read unknown files yet: @DIR@/in.tiff |
+| `-it jpg` | mri_identify.cpp:186 | same | `mri_convert -it jpg -odt float in.jpg back.mgz` | yes | refused | error: mri_read(): larmorx does not read unknown files yet: @DIR@/in.jpg |
+| `-it jpeg` | mri_identify.cpp:186 | same | `mri_convert -it jpeg -odt float in.jpeg back.mgz` | yes | refused | error: mri_read(): larmorx does not read unknown files yet: @DIR@/in.jpeg |
 | `-it pgm` | mri_identify.cpp:187 | dead | FreeSurfer has no reader of it; both end alike: `mri_convert -it pgm in.pgm back.mgz` | - | - |  |
 | `-it ppm` | mri_identify.cpp:187 | dead | FreeSurfer has no reader of it; both end alike: `mri_convert -it ppm in.ppm back.mgz` | - | - |  |
 | `-it pbm` | mri_identify.cpp:187 | same | `mri_convert -it pbm in.mgz back.mgz` | yes | refused | error: mri_read(): larmorx does not read unknown files yet: in.mgz |
 | `-it rgb` | mri_identify.cpp:187 | same | `mri_convert -it rgb w/i.rgb back.mgz` | yes: `mri_convert -it rgb in.mgz back.mgz` | refused | error: mri_read(): larmorx does not read unknown files yet: w/i.rgb |
 | `-it curv` | mri_identify.cpp:189 | same | `mri_convert -it curv lh.curv back.mgz` | yes | same |  |
-| `-it gii` | mri_identify.cpp:190 | same | `mri_convert -it gii out.gii back.mgz` | yes | fails |  |
+| `-it gii` | mri_identify.cpp:190 | same | `mri_convert -it gii out.gii back.mgz` | yes | refused | error: mri_read(): larmorx does not read gii files yet: @DIR@/out.gii |
 | `-it vtk` | mri_identify.cpp:191 | dead | FreeSurfer has none (code inconsistency (file type recognized but not caught); both end alike: `mri_convert -it vtk in.mgz back.mgz` | - | - |  |
 | `-it label` | mri_identify.cpp:192 | dead | FreeSurfer has none (code inconsistency (file type recognized but not caught); both end alike: `mri_convert -it label in.mgz back.mgz` | - | - |  |
 | `-it annot` | mri_identify.cpp:193 | same | `mri_convert -it annot w/lh.aparc.annot back.mgz` | yes | fails |  |

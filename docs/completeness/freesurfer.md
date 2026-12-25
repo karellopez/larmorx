@@ -7,7 +7,7 @@ a call with it and larmorx gave the same exit status, the same files and the sam
 A program's name leads to its rows. What is not looked at here: pairs of options, and what a program does with damaged
 inputs (the programs' own validation records and the random testing hold those).
 
-103 programs have a replica in larmorx; 101 of them do everything looked at here, 2 still have an open row; 4420 of 4424 rows are shown, 2788 of them on a whole head too (0 differ there). 24 programs have a clean room; 18 of them take every row. A program is complete when both columns say so.
+103 programs have a replica in larmorx; 101 of them do everything looked at here, 2 still have an open row; 4420 of 4424 rows are shown, 2790 of them on a whole head too (0 differ there). 24 programs have a clean room; 18 of them take every row. A program is complete when both columns say so.
 
 | Program | Replica complete | Rows shown | On a whole head | What the replica lacks | Clean room | What the clean room lacks |
 |---|---|---|---|---|---|---|
@@ -24,7 +24,7 @@ inputs (the programs' own validation records and the random testing hold those).
 | [fs_temp_dir](freesurfer/fs_temp_dir.md) | yes | 6 of 6 | - | nothing | no clean room |  |
 | [csvprint](freesurfer/csvprint.md) | yes | 12 of 12 | 7 of 7 | nothing (1 diagnostic settings are never compared) | no clean room |  |
 | [fscalc](freesurfer/fscalc.md) | yes | 20 of 20 | 15 of 15 | nothing (2 diagnostic settings are never compared) | no clean room |  |
-| [mri_convert](freesurfer/mri_convert.md) | **no** | 390 of 393 | 319 of 319 | another result: `--createBIDS`, `-dcm2niix-createBIDS`, `--dcm2niix-createBIDS` (3 diagnostic settings are never compared) | 302 of 352 | it says no to: `-ot minc`, `-ot mnc`, `-ot gdf`, `-ot mat`, `-ot svs`, `-ot tif`, `-ot tiff`, `-ot jpg` and 18 more; it fails at: `-createBIDS`, `--first-dicom`, `-it spm`, `-it minc`, `-it mnc`, `-it spm`, `-it gca`, `-it siemens` and 13 more; not asked yet: 3 |
+| [mri_convert](freesurfer/mri_convert.md) | **no** | 390 of 393 | 321 of 321 | another result: `--createBIDS`, `-dcm2niix-createBIDS`, `--dcm2niix-createBIDS` (3 diagnostic settings are never compared) | 302 of 352 | it says no to: `-ot minc`, `-ot mnc`, `-ot gdf`, `-ot mat`, `-ot svs`, `-ot tif`, `-ot tiff`, `-ot jpg` and 26 more; it fails at: `-createBIDS`, `--first-dicom`, `-it spm`, `-it spm`, `-it gca`, `-it siemens`, `-it ima`, `-it dicom` and 5 more; not asked yet: 3 |
 | [mri_info](freesurfer/mri_info.md) | yes | 69 of 69 | 68 of 68 | nothing (2 diagnostic settings are never compared) | 69 of 69 | nothing |
 | [mri_concat](freesurfer/mri_concat.md) | yes | 67 of 67 | 65 of 65 | nothing (1 diagnostic settings are never compared) | 67 of 67 | nothing |
 | [mri_robust_template](freesurfer/mri_robust_template.md) | yes | 54 of 54 | 48 of 48 | nothing (1 diagnostic settings are never compared) | no clean room |  |

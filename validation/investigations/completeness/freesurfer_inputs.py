@@ -16,6 +16,7 @@ from pathlib import Path
 import nibabel as nb
 import numpy as np
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+from PIL import Image
 
 AFFINE = np.array([[-2.0, 0, 0, 10], [0, 0, 2.5, -10], [0, -2.0, 0, 9], [0, 0, 0, 1]])
 
@@ -164,9 +165,15 @@ def formats(ws: Path, d: Path) -> None:
     _afni(d / "in+orig", v)
     _tiff(d / "in.tif", v[..., 0] % 256)
     shutil.copyfile(d / "in.tif", d / "in.tiff")
+    shutil.copyfile(d / "in.tif", d / "in.svs")
+    # MATLAB's version 4: a matrix of doubles named x
+    head = struct.pack("<5i", 0, 6, 5, 0, 2)
+    (d / "in.mat").write_bytes(head + b"x\0" + np.arange(30, dtype="<f8").tobytes())
     _curv(d / "lh.curv", 42)
     img = v[..., 0].astype(np.uint8)
     (d / "in.pgm").write_bytes(b"P5\n%d %d\n255\n" % (img.shape[1], img.shape[0]) + img.tobytes())
+    for name in ("in.jpg", "in.jpeg"):
+        Image.fromarray(img).save(d / name)
     rgb = np.repeat(img[..., None], 3, axis=2)
     (d / "in.ppm").write_bytes(b"P6\n%d %d\n255\n" % (img.shape[1], img.shape[0]) + rgb.tobytes())
     nb.save(nb.Nifti1Pair(v, np.diag([2.0, 2, 2, 1])), str(d / "a4.img"))

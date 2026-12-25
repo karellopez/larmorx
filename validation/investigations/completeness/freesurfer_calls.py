@@ -457,6 +457,8 @@ READ = {
     **{k: v for k, v in WRITTEN.items()},
     "analyze4d": "a4.img", "nrrd": "in.nrrd", "brik": "in+orig.BRIK", "afni": "in+orig.BRIK", "tif": "in.tif",
     "tiff": "in.tiff", "curv": "lh.curv", "pgm": "in.pgm", "ppm": "in.ppm", "sdt": "in.sdt", "varian": "in.sdt",
+    # (a JPEG is a colour image to FreeSurfer, a type its .mgz writer refuses)
+    "mat": "in.mat", "svs": "in.svs", "jpg": "-odt float in.jpg", "jpeg": "-odt float in.jpeg",
 }  # fmt: skip
 
 
@@ -465,8 +467,8 @@ SAMPLES = {
     "ge": (("grd", ""), ("gfd", "")), "genesis": (("grd", ""), ("gfd", "")), "gelx": (("grd", ""), ("gfd", "")),
     "lx": (("grd", ""), ("gfd", "")), "signa": (("srd", ""),), "ximg": (("srd", ""),), "siemens": (("imd", ""),),
     "ima": (("imd", ""),), "sdt": (("xrd", ".sdt"),), "varian": (("xrd", ".sdt"),), "gdf": (("xrd", ".gdf"),),
-    "rgb": (("ixd", "rgb"), ("ixd", "RGB")), "mat": (("ixd", "mat"),), "svs": (("ixd", ""),), "tif": (("ixd", "tif"),),
-    "tiff": (("ixd", "tiff"),), "jpg": (("ixd", "jpg"), ("ixd", "")), "jpeg": (("ixd", "jpeg"), ("ixd", "")), "pbm": (("ixd", "pbm"),),
+    "rgb": (("ixd", "rgb"), ("ixd", "RGB")), "tif": (("ixd", "tif"),),
+    "tiff": (("ixd", "tiff"),), "pbm": (("ixd", "pbm"),),
     "pgm": (("ixd", "PGM"),), "annot": (("and", ""),), "gca": (("gcd", ""),), "m3z": (("m3d", ""),), "m3d": (("m3d", ""),),
     "ae": (("aed", ""),), "sae": (("aed", ""),), "csae": (("aed", ""),), "curv": (("cud", ""),), "nrrd": (("nnd", ""),),
     "afni": (("afd", ""),), "brik": (("afd", ""),), "analyze": (("ard", ""),), "analyze4d": (("ard", ""),),

@@ -43,6 +43,30 @@ def widened(path: Path, out: Path, small: float, second: float = 1) -> None:
     out.write_bytes(bytes(b) + raw[a.tail :])
 
 
+def with_gradients(path: Path, out: Path) -> None:
+    """The one-input atlas asking for the three gradients too: their means small numbers that differ from class to class, their
+    variances like those of the gradients in an image."""
+    a, raw = Atlas(path), Path(path).read_bytes()
+    byte = a.version == 4.0
+    lab = (lambda x: bytes([x])) if byte else (lambda x: struct.pack(">i", x))
+    b = bytearray(raw[:44])
+    struct.pack_into(">2i", b, 36, 4, a.flags | 2 | 4 | 8)
+    for p in np.ndindex(a.nodes_shape):
+        node = a.nodes[p]
+        b += struct.pack(">2i", len(node.classes), node.training)
+        for k, c in enumerate(node.classes):
+            m = [float(c.means[0]), *(3.0 * ((c.label + sum(p) + k + j) % 5 - 2) for j in range(3))]  # fmt: skip
+            cov = [float(c.cov[0]), 0, 0, 0, 150.0, 0, 0, 200.0, 0, 90.0]
+            b += lab(c.label) + struct.pack(">4f10f", *m, *cov)
+            for side in c.sides:
+                b += struct.pack(">i", len(side)) + b"".join(struct.pack(">if", q, float(w)) for q, w in side.items())  # fmt: skip
+    for p in np.ndindex(a.points_shape):
+        q = a.points[p]
+        b += struct.pack(">2i", len(q.labels), q.training)
+        b += b"".join(lab(x) + struct.pack(">f", float(w)) for x, w in zip(q.labels, q.priors, strict=True))  # fmt: skip
+    out.write_bytes(bytes(b) + raw[a.tail :])
+
+
 def correlated(path: Path, out: Path) -> None:
     """An atlas of two inputs with each class's covariance between them set to 0.6 of what its variances allow."""
     raw = bytearray(path.read_bytes())

@@ -2,7 +2,7 @@
 """``specs/mri_ca_label.md`` §5's options (§5.2, §5.3, §5.6, §5.7, §5.9, §5.14, §5.15, §5.17, §5.19, §5.20) as a model, against
 FreeSurfer 8.2.0's own ``mri_ca_label`` on small inputs. CLOSED to the clean room (``../README.md``).
 
-    python -P validation/investigations/freesurfer-mri-ca-label-spec-check/options/check.py [iter smooth histo filter grow wmsa images aqueduct several late surf two]
+    python -P validation/investigations/freesurfer-mri-ca-label-spec-check/options/check.py [iter smooth histo filter grow wmsa images aqueduct several late surf two gradients]
 
 The inputs are the replica probes' (``<workspace>/oracles/inputs/fs-careg``, ``fs-calabel-program``) and what this file makes of
 them (noise from a fixed seed), in ``<workspace>/oracles/inputs/fs-ca-label-options/``. FreeSurfer runs through the oracle cache at
@@ -364,6 +364,22 @@ def group_two() -> None:
         line, _ = late.dysplasia(a, im, mine, p)
         wrong = int((mine != theirs).sum()) + (line not in (after / "out.txt").read_text())
         say(f"-fcd, two inputs {pair_[0]}", mine.size + 1, wrong, f" ({int((theirs != lab).sum())} changed, {line})")  # fmt: skip
+
+
+def group_gradients() -> None:
+    """§4.14, item 9; ``gradframes.cpp`` and ``several.cpp`` built, their names in ``GRADFRAMES`` and ``SEVERAL``."""
+    tool = os.environ["SEVERAL"]
+    several.with_gradients(IN / "renorm_s.gca", IN / "grad.gca")
+    a = Atlas(IN / "grad.gca")
+    for image in ("renorm_s.mgh", "r0.mgh", "r1.mgh", "g1.mgh", "g2.mgh"):
+        d = fs(f"grad-{image[:-4]}", ["-nogibbs", "-nohippo", "-w", "1", "step", *head(image, "grad.gca", "renorm.lta")])  # fmt: skip
+        subprocess.run([os.environ["GRADFRAMES"], str(IN / image), str(d / "g.mgz")], check=True, capture_output=True, env=careg.official_env(1, HOME))  # fmt: skip
+        im = np.concatenate([volume(IN / image).astype(F), volume(d / "g.mgz").astype(F)], 3)
+        p = Place(a, matrix(IN / "renorm.lta"), im.shape)
+        lab, sure = several.first(a, im, p, tool, d)
+        plain, _ = several.first(Atlas(IN / "renorm_s.gca"), im[..., :1], p, tool, d)
+        theirs = labels(d / "step_pre.mgz")
+        say(f"an atlas with gradients, {image[:-4]}", int(sure.sum()), int((lab != theirs)[sure].sum()), f" ({int((plain != theirs)[sure].sum())} other than without them)")  # fmt: skip
 
 
 def group_images() -> None:

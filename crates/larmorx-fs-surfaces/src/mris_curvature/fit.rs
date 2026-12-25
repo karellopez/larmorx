@@ -257,6 +257,7 @@ pub(crate) fn curvatures(
         let m = if m < 1.0 { m } else { 1.0 };
         least = m * m;
     }
+    // C:mean
     let planes = s.tangent_planes();
     let fits = Fits {
         s,
@@ -270,6 +271,7 @@ pub(crate) fn curvatures(
             *to = fits.bend(first + i);
         }
     });
+    // C:bends
     let mut c = Curvatures {
         first: vec![0.0; n],
         second: vec![0.0; n],
@@ -312,7 +314,8 @@ fn limits(p: &mut Process, h: &mut Histogram, share: f64) -> Result<Option<[f32;
     };
     let above: f64 = (peak..BINS).map(count).sum();
     let below: f64 = (1..=peak).rev().map(count).sum();
-    let high = end(&mut (peak..BINS - 1), above, BINS - 2);
+    // (where even the last bin but one leaves too many: the last one; observed)
+    let high = end(&mut (peak..BINS - 1), above, BINS - 1);
     let low = end(&mut (1..=peak).rev(), below, 0);
     Ok(Some([low, high]))
 }

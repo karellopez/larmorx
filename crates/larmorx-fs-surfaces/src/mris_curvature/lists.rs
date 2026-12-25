@@ -9,7 +9,9 @@
 //! - of each vertex of a ring the largest cosine to those taken so far is kept. A draw is then one number, one rounding and one comparison,
 //!   and the cosines are made anew only when a vertex is taken (nine times a ring);
 //! - the angle is an arccosine rounded to a float, which falls as the cosine grows: so there is one cosine, found once for all, from which on
-//!   an angle is below the limit ([`Limit::new`]). No arccosine is computed on the way.
+//!   an angle is below the limit ([`Limit::new`]). No arccosine is computed on the way;
+//! - and the cosines themselves are single-precision ones, sixteen side by side: only one within [`UNSURE`] of the limit is worked out as
+//!   FreeSurfer does ([`Exact`]).
 
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, sync_channel};
@@ -17,6 +19,7 @@ use std::sync::mpsc::{Receiver, sync_channel};
 use larmorx_core::math;
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::random::NumbersAhead;
+use larmorx_fs_surf::lanes::{Many, Number};
 use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::each;
 
@@ -63,6 +66,9 @@ impl Lists {
 #[derive(Clone, Copy, Debug)]
 struct Limit {
     cosine: f64,
+    /// A cosine of single precision below the one, or above the other, lies on its side of it for sure.
+    low: f32,
+    high: f32,
     /// So small that the draw is kept however near it is.
     is_none: bool,
 }
@@ -95,6 +101,8 @@ impl Limit {
         };
         Limit {
             cosine,
+            low: cosine as f32 - UNSURE,
+            high: cosine as f32 + UNSURE,
             is_none: angle < f32::EPSILON,
         }
     }
@@ -113,13 +121,21 @@ impl Limit {
     }
 }
 
-/// The rings around some vertices: where each ring of each vertex ends, the vertices, the ways to them from the middle and their lengths.
+/// The rings around some vertices: where each ring of each vertex begins, a whole number of lanes from the first one, and how many
+/// vertices it has; the vertices; the directions to them from the middle, for the rings that are drawn from.
 #[derive(Default)]
 struct Walked {
-    ends: Vec<u32>,
+    rings: Vec<[u32; 2]>,
     near: Vec<u32>,
-    way: [Vec<f32>; 3],
-    long: Vec<f64>,
+    toward: [Vec<f32>; 3],
+}
+
+impl Walked {
+    fn clear(&mut self) {
+        self.rings.clear();
+        self.near.clear();
+        self.toward.iter_mut().for_each(Vec::clear);
+    }
 }
 
 /// What finds the rings around one vertex after the other.
@@ -154,7 +170,8 @@ impl Edges {
 }
 
 impl Walker {
-    fn walk(&mut self, edges: &Edges, at: &[Four], v: u32, rings: usize, to: &mut Walked) {
+    /// The rings around `v`.
+    fn walk(&mut self, walk: &Walk, v: u32, to: &mut Walked) {
         if self.now == u32::MAX {
             self.met.fill(0);
             self.now = 0;
@@ -163,38 +180,65 @@ impl Walker {
         let now = self.now;
         self.met[v as usize] = now;
         let first = to.near.len();
-        let mut from = first;
-        for r in 0..rings {
-            let end = to.near.len();
+        // (a vertex is written down whether it was met before or not, and stays if not: nobody can guess which)
+        let Walked { rings, near, .. } = to;
+        let mut len = first;
+        let mut look = |near: &mut Vec<u32>, len: &mut usize, u: u32| {
+            let around = walk.edges.of(u);
+            if near.len() < *len + around.len() {
+                near.resize((*len + around.len()).next_multiple_of(1024), v);
+            }
+            for &w in around {
+                near[*len] = w;
+                let met = &mut self.met[w as usize];
+                *len += usize::from(*met != now);
+                *met = now;
+            }
+        };
+        let (mut from, mut end) = (0, 0);
+        for r in 0..walk.rings {
+            let begin = len;
             if r == 0 {
-                for &w in edges.of(v) {
-                    if std::mem::replace(&mut self.met[w as usize], now) != now {
-                        to.near.push(w);
-                    }
-                }
+                look(near, &mut len, v);
             }
             for i in from..end {
-                for &w in edges.of(to.near[i]) {
-                    if std::mem::replace(&mut self.met[w as usize], now) != now {
-                        to.near.push(w);
-                    }
-                }
+                let u = near[i];
+                look(near, &mut len, u);
             }
-            from = end;
-            to.ends.push(to.near.len() as u32);
+            (from, end) = (begin, len);
+            rings.push([begin as u32, (end - begin) as u32]);
+            len = end.next_multiple_of(LANES);
+            if near.len() < len {
+                near.resize(len.next_multiple_of(1024), v);
+            }
+            near[end..len].fill(v);
         }
-        let p = &at[v as usize];
-        for &w in &to.near[first..] {
-            let q = &at[w as usize];
-            let d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
-            for (to, d) in to.way.iter_mut().zip(d) {
-                to.push(d);
-            }
-            let [x, y, z] = d.map(f64::from);
-            to.long.push((x * x + y * y + z * z).sqrt());
+        near.truncate(len);
+        let p = &walk.at[v as usize];
+        for t in &mut to.toward {
+            t.resize(to.near.len(), 0.0);
+        }
+        let [x, y, z] = to.toward.each_mut().map(|t| &mut t[first..]);
+        for (((x, y), z), &w) in x.iter_mut().zip(y).zip(z).zip(&to.near[first..]) {
+            let q = &walk.at[w as usize];
+            let [a, b, c] = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+            let long = (a * a + b * b + c * c).sqrt();
+            // (a vertex on top of the middle: nothing is sure of it)
+            let by = if long > NEAR { 1.0 / long } else { f32::NAN };
+            (*x, *y, *z) = (a * by, b * by, c * by);
         }
     }
 }
+
+/// What the walks have in common.
+struct Walk<'a> {
+    edges: &'a Edges,
+    at: &'a [Four],
+    rings: usize,
+}
+
+/// Closer than this to the middle, mm, a vertex's direction is worked out exactly each time.
+const NEAR: f32 = 1e-3;
 
 /// The stream's numbers, some thousands at a time.
 struct Numbers<'a> {
@@ -223,11 +267,9 @@ impl Numbers<'_> {
 }
 
 /// Lanes of the cosines.
-const LANES: usize = 8;
-/// The cosine of a vertex to itself: it is taken.
-const TAKEN: f64 = f64::INFINITY;
-/// And of one that lies on the middle, or beside one that does: any limit is above their angle, 0.
-const ON_TOP: f64 = 2.0;
+const LANES: usize = larmorx_fs_surf::lanes::LANES;
+/// How far a cosine of single precision may lie from FreeSurfer's at most (some units of its last place), several times over.
+const UNSURE: f32 = 4e-6;
 
 /// The draws for some vertices, one after the other.
 struct Draw<'a, 'b> {
@@ -240,8 +282,6 @@ struct Draw<'a, 'b> {
     count: usize,
     limits: &'a [Limit],
     numbers: &'a mut Numbers<'b>,
-    /// For each vertex of a ring, the largest cosine to one of those taken.
-    nearest: &'a mut Vec<[f64; LANES]>,
     to: &'a mut Lists,
 }
 
@@ -250,51 +290,50 @@ impl Kernel for Draw<'_, '_> {
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
         let w = self.walked;
-        let mut from = 0;
-        for (i, ends) in w.ends.chunks(self.rings).enumerate() {
+        for (i, rings) in w.rings.chunks(self.rings).enumerate() {
             let v = self.first + i;
             self.to
                 .items
                 .extend_from_slice(self.s.rings.within(v, self.hops));
-            for &end in ends {
-                let ring = from..end as usize;
-                from = end as usize;
-                if ring.len() <= self.count {
-                    self.to.items.extend_from_slice(&w.near[ring]);
+            for &[begin, n] in rings {
+                let (begin, n) = (begin as usize, n as usize);
+                let near = &w.near[begin..begin + n];
+                if n <= self.count {
+                    self.to.items.extend_from_slice(near);
                     continue;
                 }
-                let n = ring.len();
-                self.nearest.clear();
-                self.nearest
-                    .resize(n.div_ceil(LANES), [f64::NEG_INFINITY; LANES]);
-                let way = [0, 1, 2].map(|k| &w.way[k][ring.clone()]);
-                let long = &w.long[ring.clone()];
-                let near = &w.near[ring];
-                let range = (n - 1) as f64;
-                let mut limit = 0;
+                let exact = Exact {
+                    at: &self.s.at,
+                    from: v,
+                    near,
+                };
+                if n > FEW {
+                    exact.draw(self.count, self.numbers, self.limits, &mut self.to.items);
+                    continue;
+                }
+                let lanes = begin..begin + n.next_multiple_of(LANES);
+                let toward = [0, 1, 2].map(|k| w.toward[k][lanes.clone()].as_chunks::<LANES>().0);
+                let mut nearest: Nearest = [[f32::NEG_INFINITY; LANES]; FEW / LANES];
+                let mut ring = Ring {
+                    exact,
+                    range: (n - 1) as f64,
+                    limits: self.limits,
+                    limit: 0,
+                    taken: [0; FEW],
+                    count: 0,
+                    free: u64::MAX >> (FEW - n),
+                };
+                let mut open = ring.free;
                 for k in 0..self.count {
-                    let mut tries = 0;
-                    let taken = loop {
-                        let i = (f64::from(self.numbers.next()) * range + 0.5) as usize;
-                        let cosine = self.nearest.as_flattened()[i];
-                        if cosine == TAKEN {
-                            continue;
-                        }
-                        let is_near = cosine > self.limits[limit].cosine;
-                        tries += 1;
-                        if tries > n {
-                            // (the draw that is taken counts too, and one beyond the last limit is taken)
-                            limit = (limit + 1).min(self.limits.len() - 1);
-                            tries = 0;
-                        }
-                        if !is_near || self.limits[limit].is_none {
-                            break i;
-                        }
-                    };
-                    self.to.items.push(near[taken]);
+                    let t = ring.draw(self.numbers, &nearest, open);
+                    self.to.items.push(near[t]);
+                    ring.taken[k] = t as u8;
+                    ring.count = k + 1;
+                    ring.free &= !(1 << t);
                     if k + 1 < self.count {
-                        turn(way, long, taken, self.nearest);
-                        self.nearest.as_flattened_mut()[taken] = TAKEN;
+                        let limit = &self.limits[ring.limit];
+                        let sure = turn(toward, t, &mut nearest, [limit.low, limit.high]);
+                        open = ring.sure(sure);
                     }
                 }
             }
@@ -303,50 +342,271 @@ impl Kernel for Draw<'_, '_> {
     }
 }
 
-/// The largest cosines, with vertex `t` of a ring taken: the angle FreeSurfer takes of two ways, before its arccosine.
+/// The largest cosines, with vertex `t` of a ring taken; and a bit for each vertex whose cosine lies below `low`, and above `high`.
 #[inline(always)]
-fn turn(way: [&[f32]; 3], long: &[f64], t: usize, nearest: &mut [[f64; LANES]]) {
-    let [x, y, z] = way;
-    let (tx, ty, tz, tl) = (x[t], y[t], z[t], long[t]);
-    let one = |x: f32, y: f32, z: f32, l: f64| {
-        let dot = f64::from((x * tx + y * ty) + z * tz);
-        let norm = l * tl;
-        let c = dot / norm;
-        // (a product longer than the two lengths': its own size stands for them)
-        let c = if c > 1.0 { 1.0 } else { c };
-        let c = if c < -1.0 { -1.0 } else { c };
-        if norm < f64::from(f32::EPSILON) {
-            ON_TOP
-        } else {
-            c
+fn turn(
+    [x, y, z]: [&[[f32; LANES]]; 3],
+    t: usize,
+    nearest: &mut Nearest,
+    [low, high]: [f32; 2],
+) -> [u64; 2] {
+    let of = |v: &[[f32; LANES]]| Many([v[t / LANES][t % LANES]; LANES]);
+    let (tx, ty, tz) = (of(x), of(y), of(z));
+    let (mut far, mut near) = (0, 0);
+    for (b, to) in nearest.iter_mut().enumerate().take(x.len()) {
+        let c = Many(x[b])
+            .mul(tx)
+            .add(Many(y[b]).mul(ty))
+            .add(Many(z[b]).mul(tz))
+            .0;
+        let was = *to;
+        let mut now = [0f32; LANES];
+        for l in 0..LANES {
+            // (one that is no number stays, whatever comes after it)
+            let keep = (c[l] <= was[l]) | was[l].is_nan();
+            now[l] = if keep { was[l] } else { c[l] };
         }
-    };
-    let whole = x.len() / LANES;
-    for (b, to) in nearest.iter_mut().enumerate().take(whole) {
-        let of = |v: &[f32]| -> [f32; LANES] { *v[b * LANES..].first_chunk().unwrap() };
-        let (x, y, z) = (of(x), of(y), of(z));
-        let l: [f64; LANES] = *long[b * LANES..].first_chunk().unwrap();
-        for k in 0..LANES {
-            let c = one(x[k], y[k], z[k], l[k]);
-            to[k] = if c > to[k] { c } else { to[k] };
+        let mut flags = [0u8; LANES];
+        for l in 0..LANES {
+            flags[l] = u8::from(now[l] < low);
+        }
+        far |= bits(flags) << (b * LANES);
+        for l in 0..LANES {
+            flags[l] = u8::from(now[l] > high);
+        }
+        near |= bits(flags) << (b * LANES);
+        *to = now;
+    }
+    [far, near]
+}
+
+/// A ring as FreeSurfer looks at it.
+#[derive(Clone, Copy)]
+struct Exact<'a> {
+    at: &'a [Four],
+    from: usize,
+    near: &'a [u32],
+}
+
+impl Exact<'_> {
+    fn way(&self, i: usize) -> ([f32; 3], f64) {
+        let (p, q) = (&self.at[self.from], &self.at[self.near[i] as usize]);
+        let d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+        let [x, y, z] = d.map(f64::from);
+        (d, (x * x + y * y + z * z).sqrt())
+    }
+
+    /// The cosine of the angle between two of the ring's vertices, as FreeSurfer has it before its arccosine.
+    fn cosine(&self, (a, long): ([f32; 3], f64), t: usize) -> f64 {
+        let (b, other) = self.way(t);
+        let dot = f64::from((a[0] * b[0] + a[1] * b[1]) + a[2] * b[2]);
+        let norm = long * other;
+        if norm < f64::from(f32::EPSILON) {
+            // (any limit is above their angle, 0)
+            return 2.0;
+        }
+        // (a product longer than the two lengths': its own size stands for them)
+        (dot / norm).clamp(-1.0, 1.0)
+    }
+
+    /// Whether vertex `i` is too near to one of those taken.
+    #[cold]
+    #[inline(never)]
+    fn is_near(&self, i: usize, taken: &[u8], limit: &Limit) -> bool {
+        let way = self.way(i);
+        (taken.iter()).any(|&t| self.cosine(way, t.into()) > limit.cosine)
+    }
+
+    /// `count` vertices of a ring of any size.
+    #[cold]
+    #[inline(never)]
+    fn draw(&self, count: usize, numbers: &mut Numbers, limits: &[Limit], to: &mut Vec<u32>) {
+        let n = self.near.len();
+        let ways: Vec<_> = (0..n).map(|i| self.way(i)).collect();
+        let mut nearest = vec![f64::NEG_INFINITY; n];
+        let mut free = vec![true; n];
+        let mut limit = 0;
+        for _ in 0..count {
+            let mut tries = 0;
+            let t = loop {
+                let i = (f64::from(numbers.next()) * (n - 1) as f64 + 0.5) as usize;
+                if !free[i] {
+                    continue;
+                }
+                let is_near = nearest[i] > limits[limit].cosine;
+                tries += 1;
+                if tries > n {
+                    // (the draw that is taken counts too, and one beyond the last limit is taken)
+                    limit = (limit + 1).min(limits.len() - 1);
+                    tries = 0;
+                }
+                if !is_near || limits[limit].is_none {
+                    break i;
+                }
+            };
+            free[t] = false;
+            to.push(self.near[t]);
+            for (way, to) in ways.iter().zip(&mut nearest) {
+                *to = self.cosine(*way, t).max(*to);
+            }
         }
     }
-    for i in whole * LANES..x.len() {
-        let to = &mut nearest[whole][i - whole * LANES];
-        let c = one(x[i], y[i], z[i], long[i]);
-        *to = if c > *to { c } else { *to };
+}
+
+/// The rings whose vertices have a bit each of one number.
+const FEW: usize = 64;
+/// The draws looked at together.
+const DRAWS: usize = 16;
+
+/// For each vertex of a ring the largest cosine to one of those taken.
+type Nearest = [[f32; LANES]; FEW / LANES];
+
+#[inline(always)]
+fn all_bits(flags: &[u8; FEW]) -> u64 {
+    let four = flags.as_chunks::<16>().0;
+    bits(four[0]) | bits(four[1]) << 16 | bits(four[2]) << 32 | bits(four[3]) << 48
+}
+
+/// Sixteen bytes of 0 or 1 as sixteen bits.
+#[inline(always)]
+fn bits(flags: [u8; 16]) -> u64 {
+    let eight = |k: usize| {
+        let b = u64::from_le_bytes(flags.as_chunks::<8>().0[k]);
+        // (byte k's one to bit 56 + k)
+        b.wrapping_mul(0x0102_0408_1020_4080) >> 56
+    };
+    eight(0) | eight(1) << 8
+}
+
+/// The draws from a ring of at most [`FEW`] vertices.
+struct Ring<'a> {
+    exact: Exact<'a>,
+    /// Its vertices less one.
+    range: f64,
+    limits: &'a [Limit],
+    /// The limit in force; it stays for the rest of the ring.
+    limit: usize,
+    taken: [u8; FEW],
+    count: usize,
+    /// A bit for each vertex not taken yet.
+    free: u64,
+}
+
+impl Ring<'_> {
+    /// A bit for each vertex not taken that is far enough from those taken.
+    #[inline(always)]
+    fn open(&self, nearest: &Nearest) -> u64 {
+        let limit = &self.limits[self.limit];
+        // (all at once, whatever the ring's size: one loop of a fixed length)
+        let nearest: &[f32; FEW] = nearest.as_flattened().try_into().unwrap();
+        let mut flags = [0u8; FEW];
+        for l in 0..FEW {
+            flags[l] = u8::from(nearest[l] < limit.low);
+        }
+        let far = all_bits(&flags);
+        for l in 0..FEW {
+            flags[l] = u8::from(nearest[l] > limit.high);
+        }
+        self.sure([far, all_bits(&flags)])
+    }
+
+    /// The same from the bits of those that are surely far, and surely near.
+    #[inline(always)]
+    fn sure(&self, [mut far, near]: [u64; 2]) -> u64 {
+        let mut unsure = self.free & !far & !near;
+        while unsure != 0 {
+            let i = unsure.trailing_zeros();
+            unsure &= unsure - 1;
+            let taken = &self.taken[..self.count];
+            let limit = &self.limits[self.limit];
+            if !self.exact.is_near(i as usize, taken, limit) {
+                far |= 1 << i;
+            }
+        }
+        far & self.free
+    }
+
+    /// Too many draws were refused: the next limit, and the vertices open under it.
+    #[inline(always)]
+    fn give_way(&mut self, nearest: &Nearest) -> u64 {
+        self.limit = (self.limit + 1).min(self.limits.len() - 1);
+        self.open(nearest)
+    }
+
+    /// The next vertex drawn that is not too near to those taken: sixteen numbers looked at together, those behind the one that is taken
+    /// again the next time. A draw of one that is taken does not count, and more draws than the ring has vertices make the limit weaker.
+    #[inline(always)]
+    fn draw(&mut self, numbers: &mut Numbers, nearest: &Nearest, mut open: u64) -> usize {
+        let n = self.range as u32 + 1;
+        let mut tries = 0;
+        loop {
+            let Some(some) = numbers.now[numbers.at..].first_chunk::<DRAWS>() else {
+                // (the end of the numbers at hand, one by one)
+                let i = (f64::from(numbers.next()) * self.range + 0.5) as usize;
+                let is_far = open >> i & 1 == 1;
+                tries += (self.free >> i & 1) as u32;
+                if tries > n {
+                    open = self.give_way(nearest);
+                    tries = 0;
+                    if self.limits[self.limit].is_none {
+                        return i;
+                    }
+                }
+                if is_far {
+                    return i;
+                }
+                continue;
+            };
+            const TWO_52: f64 = 4_503_599_627_370_496.0;
+            let mut place = [0u64; DRAWS];
+            for (to, &x) in place.iter_mut().zip(some) {
+                // (cut towards 0 without a conversion, which would be made one by one)
+                let x = f64::from(x) * self.range + 0.5;
+                let sum = x + TWO_52;
+                *to = (sum.to_bits() & 0xffff) - u64::from(sum - TWO_52 > x);
+            }
+            let (mut hits, mut counted) = ([0u8; DRAWS], [0u8; DRAWS]);
+            for l in 0..DRAWS {
+                hits[l] = (open >> (place[l] & 63) & 1) as u8;
+                counted[l] = (self.free >> (place[l] & 63) & 1) as u8;
+            }
+            let (hits, counted) = (bits(hits), bits(counted));
+            // the first one that is far enough, or the one with which there were too many
+            let first = hits.trailing_zeros().min(DRAWS as u32);
+            let used = if first < DRAWS as u32 {
+                first + 1
+            } else {
+                first
+            };
+            let seen = (counted & ((1u64 << used) - 1)).count_ones();
+            if tries + seen <= n {
+                tries += seen;
+                numbers.at += used as usize;
+                if first < DRAWS as u32 {
+                    return place[first as usize] as usize;
+                }
+                continue;
+            }
+            // the limit grows weaker within these: up to that one
+            let mut l = 0;
+            for _ in tries..n {
+                l += (counted >> l).trailing_zeros() + 1;
+            }
+            l += (counted >> l).trailing_zeros();
+            numbers.at += l as usize + 1;
+            open = self.give_way(nearest);
+            tries = 0;
+            // (the draw that is taken counts too, and one beyond the last limit is taken)
+            if hits >> l & 1 == 1 || self.limits[self.limit].is_none {
+                return place[l as usize] as usize;
+            }
+        }
     }
 }
 
 /// One thread's share: the draws for the vertices walked around before, or a walk around the next ones.
 enum Job<'a, 'b> {
-    Draw(
-        &'a [Walked],
-        usize,
-        &'a mut Vec<[f64; LANES]>,
-        &'a mut Numbers<'b>,
-        &'a mut Lists,
-    ),
+    Draw(&'a [Walked], usize, &'a mut Numbers<'b>, &'a mut Lists),
     Walk(usize, usize, &'a mut Walked),
 }
 
@@ -364,7 +624,11 @@ pub(crate) fn sampled(
     let n = s.vertices();
     let mut lists = Lists::with_room(n, 37 + rings * count);
     let limits = Limit::all(count as i32);
-    let edges = Edges::new(s);
+    let walk = Walk {
+        edges: &Edges::new(s),
+        at: &s.at,
+        rings,
+    };
     // (a walk needs a number a vertex; one set of them for each walk under way)
     let walkers: Mutex<Vec<Walker>> = Mutex::new(Vec::new());
     let walker = || {
@@ -376,7 +640,6 @@ pub(crate) fn sampled(
     };
     let mut go = |numbers: &mut Numbers| {
         let pieces = if threads <= 1 { 1 } else { 4 * threads };
-        let mut nearest = Vec::new();
         let (mut done, mut next) = (Vec::new(), Vec::new());
         // (the first vertex of those walked around and of the next ones)
         let (mut before, mut first) = (0, 0);
@@ -385,14 +648,15 @@ pub(crate) fn sampled(
             next.resize_with(left, Walked::default);
             let mut jobs = Vec::new();
             if !done.is_empty() {
-                jobs.push(Job::Draw(&done, before, &mut nearest, numbers, &mut lists));
+                jobs.push(Job::Draw(&done, before, numbers, &mut lists));
             }
             for (k, to) in next.iter_mut().enumerate() {
                 let from = first + k * PIECE;
                 jobs.push(Job::Walk(from, (from + PIECE).min(n), to));
             }
             each(threads, jobs, |job| match job {
-                Job::Draw(walked, mut first, nearest, numbers, to) => {
+                Job::Draw(walked, mut first, numbers, to) => {
+                    // B:draws
                     for w in walked {
                         wide::run(Draw {
                             s,
@@ -403,24 +667,23 @@ pub(crate) fn sampled(
                             count,
                             limits: &limits,
                             numbers,
-                            nearest,
                             to,
                         });
-                        first += w.ends.len() / rings;
+                        first += w.rings.len() / rings;
                     }
+                    // E:draws
                 }
                 Job::Walk(from, end, to) => {
-                    to.ends.clear();
-                    to.near.clear();
-                    to.way.iter_mut().for_each(Vec::clear);
-                    to.long.clear();
+                    // B:walks
+                    to.clear();
                     let mut walker = walker();
                     for v in from..end {
-                        walker.walk(&edges, &s.at, v as u32, rings, to);
+                        walker.walk(&walk, v as u32, to);
                     }
                     if let Ok(mut w) = walkers.lock() {
                         w.push(walker);
                     }
+                    // E:walks
                 }
             });
             before = first;
@@ -465,4 +728,30 @@ pub(crate) fn sampled(
         });
     });
     lists
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bit_for_each_byte() {
+        for k in 0..1u64 << 16 {
+            let flags = std::array::from_fn(|l| (k >> l & 1) as u8);
+            assert_eq!(bits(flags), k);
+        }
+    }
+
+    /// The cosine on either side of which an angle is, or is not, below a limit.
+    #[test]
+    fn limits_split_the_cosines() {
+        for limit in Limit::all(10).iter().zip(0..).take(12) {
+            let (limit, k) = limit;
+            let angle = (0..k).fold((0.9 * 2.0 * std::f64::consts::PI / 10.0) as f32, |a, _| {
+                a * 0.75
+            });
+            assert!((math::acos(limit.cosine) as f32) >= angle);
+            assert!((math::acos(limit.cosine.next_up()) as f32) < angle);
+        }
+    }
 }

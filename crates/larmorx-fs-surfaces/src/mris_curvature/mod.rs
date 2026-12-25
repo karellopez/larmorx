@@ -32,6 +32,7 @@ const ROOM: usize = 1024;
 
 /// The command line.
 pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
+    // C:start
     let (versions, left) = p.handle_version_option(argv, PROGRAM.as_bytes());
     if versions > 0 && left.len() == 1 {
         return Ok(0);
@@ -85,10 +86,14 @@ fn curvature(p: &mut Process, o: &Options, name: &[u8], threads: usize) -> Resul
             &[b"could not read surface file ", name],
         ));
     };
+    // C:read
     let mut s = Shape::measured(p, &surface, threads)?;
+    // C:shape
     s.set_hops(p, o.hops)?;
     let lists = neighbours(p, &s, o, threads)?;
+    // C:lists
     let bends = fit::curvatures(p, &s, &lists, o.share, threads)?;
+    // C:fit
     drop(lists);
     tell(p, &s, &bends);
     let mut run = Run {
@@ -113,6 +118,8 @@ fn curvature(p: &mut Process, o: &Options, name: &[u8], threads: usize) -> Resul
     if o.write {
         run.both(p, &bends, &[last, &o.suffix].concat())?;
     }
+    // C:rest
+    // C:end
     p.put_out(b"mris_curvature done.\n");
     Ok(0)
 }
@@ -305,7 +312,7 @@ impl Run<'_> {
             Kind::Contrast => contrast(self.s, k1, k2),
             Kind::Negative | Kind::Stretch => return Err(later(p, "-neg")),
         };
-        if matches!(kind, Kind::Most | Kind::Least) {
+        if kind == Kind::Most {
             let there = || (0..v.len()).filter(|&i| !self.s.is_ripped(i));
             let low = there().fold(100_000f32, |m, i| if v[i] < m { v[i] } else { m });
             let high = there().fold(-100_000f32, |m, i| if v[i] > m { v[i] } else { m });
@@ -314,7 +321,7 @@ impl Run<'_> {
         }
         let file = self.file(p, last, line);
         self.average(&mut v);
-        p.put_err(&[b"writing ", what.as_bytes(), b" to ", &file, b"..."].concat());
+        p.put_err(&[b"writing ", what.as_bytes(), b" to ", &file, b"...\n"].concat());
         if kind != Kind::Difference {
             self.normalize(p, &mut v);
         }

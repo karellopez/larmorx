@@ -4569,7 +4569,8 @@ does (a count past the histogram's allocation is lost). With 3 bins or more a do
 h_k1, h_k2, mri)`). The second fundamental form is computed (§103). Over the vertices whose rip flag
 is 0: the smallest and largest `k1` and `k2` (from 100000 and -100000), each low end raised to -3
 and each high end lowered to 3 when beyond. Each histogram's bin size is its range over its bin
-count (`float`), its bins from the low end in steps of it; the volume's `xsize` and `ysize` become
+count (`float`), its bins from the low end, each the previous one plus the bin size (`float` sums, not the low end plus a multiple); the
+volume's `xsize` and `ysize` become
 the ranges over its width and height, its `xstart` and `ystart` the low ends (the volume's other
 geometry untouched). Each such vertex is counted (`+= 1`) in its `k1` bin and its `k2` bin
 (`(k - low) / bin_size` truncated as in 126.3, kept within 0 and the last bin) and at voxel

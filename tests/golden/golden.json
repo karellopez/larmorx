@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "a54ca366ae7a87a5a5d115455f8007c272f32f01", "date": "2026-12-25", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "8f45fe56669a847b4db5b3e0ccd3c904fef04696", "date": "2026-12-25", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -964,6 +964,28 @@
    "out.nii:data": {"dtype": "<f4", "sample": "2549923f254957439224d243dbb6ad4000000000000000000000000000000000", "sha256": "e9aad5a62263e3b75449f46c659d35e17b4ffa95219f2f6b883fa4498d91a895", "shape": [24, 20, 30], "sum": "810923.7144102156"},
    "out.nii:header": {"bytes": 352, "sha256": "559b373896bf71b0b71021582f8ec8d392bc123a81b6eb1e612d8820a0ab2f0f"}
   },
+  "cli.ants.ImageMath.thin": {
+   "GC, as ANTs:data": {"dtype": "<f4", "sample": "00000000ffff7fff000080410000704100006041000050410000404100003041", "sha256": "f8be676036d3ebd75a1d249403c5d225afdec8e7c6c19aa971927320c85ce6e4", "shape": [1, 9, 7], "sum": "-2.0416940798311732e+39"},
+   "GC, as ANTs:header": {"bytes": 352, "sha256": "da645654b5948ecb491d27ac3e6d423ea0b1fcc42049d08c5e6e77289f085497"},
+   "GC:data": {"dtype": "<f4", "sample": "0000000000008841000080410000704100006041000050410000404100003041", "sha256": "7d6543aa73fe5908e26a5a10b28f39ded6912a8bee46555968516cc3aa49796f", "shape": [1, 9, 7], "sum": "680.0"},
+   "GC:header": {"bytes": 352, "sha256": "da645654b5948ecb491d27ac3e6d423ea0b1fcc42049d08c5e6e77289f085497"},
+   "GD, as ANTs:data": {"dtype": "<f4", "sample": "000000000000a041000080410000704100006041000050410000404100003041", "sha256": "e5ede2b1300505a6e08fb4fc81b52dbb58574e84497683d59a13d142cfc183b7", "shape": [1, 9, 7], "sum": "-3.4028234663852886e+38"},
+   "GD, as ANTs:header": {"bytes": 352, "sha256": "da645654b5948ecb491d27ac3e6d423ea0b1fcc42049d08c5e6e77289f085497"},
+   "GD:data": {"dtype": "<f4", "sample": "0000000000008841000080410000704100006041000050410000404100003041", "sha256": "7d6543aa73fe5908e26a5a10b28f39ded6912a8bee46555968516cc3aa49796f", "shape": [1, 9, 7], "sum": "680.0"},
+   "GD:header": {"bytes": 352, "sha256": "da645654b5948ecb491d27ac3e6d423ea0b1fcc42049d08c5e6e77289f085497"},
+   "clusters, as ANTs:data": {"dtype": "<f4", "sample": "000000000000b0410000803f00000000000000400000803f000040400000a040", "sha256": "a6496ae7f88a25d2234bb5ac43a911f2e9a8a20b9f11d1b94c7c1ad8bf080bc1", "shape": [8, 9, 6], "sum": "4737.0"},
+   "clusters, as ANTs:header": {"bytes": 352, "sha256": "9929d795a8d743bc9a73ca7a50c2761e7fd4074499f0755bc479a36364ab8cd1"},
+   "labels grown, as ANTs:data": {"dtype": "<f4", "sample": "000000000000a0410000a040000050410000a8410000c0400000000000000000", "sha256": "d32341830e4c9fcf3071ff4900e63a894b43d8258d9af5df920787c0953e54e3", "shape": [9, 11, 7], "sum": "6310.0"},
+   "labels grown, as ANTs:header": {"bytes": 352, "sha256": "92c1a7fff4503f1c2527614d2993495b92a7d5e8fae34559f07e247861707008"},
+   "ratio, as ANTs:data": {"dtype": "<f4", "sample": "000000002fbae83e000000000000000000000000000000000000000000000000", "sha256": "54d9e9d3dc64633b4dd2fd00fd74a997822f4d48e961d00cb72d501dae520a67", "shape": [8, 9, 6], "sum": "93.10039922222495"},
+   "ratio, as ANTs:header": {"bytes": 352, "sha256": "9929d795a8d743bc9a73ca7a50c2761e7fd4074499f0755bc479a36364ab8cd1"},
+   "statistics, as ANTs:data": {"dtype": "<f4", "sample": "db367e429b6c36427878384278783842c116d7c2db367e429b6c36420090e1c5", "sha256": "1cfeacde66c9a7e0b27223902fcb24b950750d290e710e35759460bb792cb172", "shape": [6, 2, 5], "sum": "-15762.924255132675"},
+   "statistics, as ANTs:header": {"bytes": 352, "sha256": "05363db3b9faba51a6767a2ee20c5ea8790e4a183b4a0fdb114e4ce60c12d13b"},
+   "statistics:data": {"dtype": "<f4", "sample": "db367e429b6c364278783842787838427878384274d135429b6c3642db367e42", "sha256": "2a1a85233b052fff9536237974e0ede9c5fe998b18aaa70a49202ef66ea5ddd0", "shape": [6, 2, 5], "sum": "2915.9561920166016"},
+   "statistics:header": {"bytes": 352, "sha256": "05363db3b9faba51a6767a2ee20c5ea8790e4a183b4a0fdb114e4ce60c12d13b"},
+   "votes, as ANTs:data": {"dtype": "<i4", "sample": "0000000014000000050000000d00000015000000060000000e00000016000000", "sha256": "8ad872f391b214f93d67ed32e65adf59432edfa0834dabecb2647563a7134e9d", "shape": [9, 11, 7], "sum": "7623.0"},
+   "votes, as ANTs:header": {"bytes": 352, "sha256": "56f98f251c0529ad7ab53c0587b4fa858846661b6e545fef0f5767244096ddf6"}
+  },
   "cli.ants.ImageMath.total": {
    "out:data": {"dtype": "<f4", "sample": "d366c448d366c448d366c448d366c448d366c448d366c448d366c448d366c448", "sha256": "9528625f1533ab28b9af6b6eb9854d0a421d5d70a22db0b6adfe641320b9f020", "shape": [24, 20, 16], "sum": "3089130960.0"},
    "out:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"},
@@ -1360,6 +1382,30 @@
    "JPEG 2000 read:header": {"bytes": 352, "sha256": "a8d97a77cc80cb97d927a8dab6864299a39050053809d8c771b187918d7a0344"},
    "MINC:data": {"dtype": "<f4", "sample": "472da63b6fb8853d55a3f13f417ee43c98b8cf3cd7bef03f177e9a3deff2ba3b", "sha256": "21778fb759d5813917a595041003c1916ddcbb5a5d0b245b7ee8f71a8e61bb26", "shape": [24, 20, 16], "sum": "3598.393462244072"},
    "MINC:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
+  },
+  "cli.ants.image_formats.pictures": {
+   "JPEG, colours of half and a quarter:data": {"dtype": "<f4", "sample": "0a48ca4253161043a7a8364329ac264363df4043e07ea44280b7ec4289220d43", "sha256": "ce25599044ad78eb422c3cc53db8abd63b914a18b85949eb67275c25578469a8", "shape": [37, 29], "sum": "146947.80322265625"},
+   "JPEG, colours of half and a quarter:header": {"bytes": 352, "sha256": "530757eecd77e4c0adadd1745905bd1dab3b214f3fdbf1ad845ab71b4755d4f9"},
+   "JPEG, colours of half the size:data": {"dtype": "<f4", "sample": "bc343d42c9368f420e6d434360162643fbab87424d1531425be2ff4227b1be42", "sha256": "d388b891a8b88e97be209773d1490d88b0b68190ed3936b6aa13bbd6ce99fc09", "shape": [37, 29], "sum": "138528.46528434753"},
+   "JPEG, colours of half the size:header": {"bytes": 352, "sha256": "530757eecd77e4c0adadd1745905bd1dab3b214f3fdbf1ad845ab71b4755d4f9"},
+   "JPEG, four inks from luma:data": {"dtype": "<f4", "sample": "cd3bb24227b1a24267553742fa7e5442aae10543d703b142cb10e941a9a47e42", "sha256": "03f7b27fbd541e369803e293fd0dd18f535954d2d6582ed73b049f6fbd7a05e6", "shape": [37, 29], "sum": "80056.76306343079"},
+   "JPEG, four inks from luma:header": {"bytes": 352, "sha256": "530757eecd77e4c0adadd1745905bd1dab3b214f3fdbf1ad845ab71b4755d4f9"},
+   "TIFF, four levels, fix:data": {"dtype": "<f4", "sample": "00007f4300007f43000000000000aa4200002a4300007f43000000000000aa42", "sha256": "eaf49c85cfc9bbf51e9b9b933f5e9750b5e98276ae8622980ad6b0aacfadaa7f", "shape": [35, 21], "sum": "94690.0"},
+   "TIFF, four levels, fix:header": {"bytes": 352, "sha256": "bb61b1c1d0d4ed17c0386bd08a91f9e2c722d6c3ad0d871fd45323d0aca79a51"},
+   "TIFF, four levels, reproduce:data": {"dtype": "<f4", "sample": "00017e4700017e47000000000056a9460056294700017e47000000000056a946", "sha256": "12868a8e598777ad4a5d6a59a40c09b02b265399a2b40b08107792c0cf29ab66", "shape": [35, 21], "sum": "24145950.0"},
+   "TIFF, four levels, reproduce:header": {"bytes": 352, "sha256": "bb61b1c1d0d4ed17c0386bd08a91f9e2c722d6c3ad0d871fd45323d0aca79a51"},
+   "TIFF, inks, reproduce:data": {"dtype": "<f4", "sample": "00017e47f043f545916fcb468a049946926f414602db1247d61ce446342e5646", "sha256": "8c552a1f660339b06a3ab6ddb3b7ffd0210f976aed4b95f52d620bbbc7d4cd37", "shape": [35, 21], "sum": "14293839.170593262"},
+   "TIFF, inks, reproduce:header": {"bytes": 352, "sha256": "bb61b1c1d0d4ed17c0386bd08a91f9e2c722d6c3ad0d871fd45323d0aca79a51"},
+   "TIFF, palette of 16, reproduce:data": {"dtype": "<f4", "sample": "50ec5046281cc24628429c4650d06c462814ca46283aa44650c07c46280cd246", "sha256": "371260d7beceb5798dfc871485ca2caac4afb2a74e48ce0e684fbfaac0aa035d", "shape": [35, 21], "sum": "15119089.40625"},
+   "TIFF, palette of 16, reproduce:header": {"bytes": 352, "sha256": "bb61b1c1d0d4ed17c0386bd08a91f9e2c722d6c3ad0d871fd45323d0aca79a51"},
+   "TIFF, planes, reproduce:data": {"dtype": "<f4", "sample": "000000008e4b0747c46c004797adf44604f0e646b1feb5461f41a846c6710347", "sha256": "d7db4408d617c32fbac6b7328672f336f73aa809d3b2ee05492a121e48995741", "shape": [35, 21], "sum": "23904950.53186035"},
+   "TIFF, planes, reproduce:header": {"bytes": 352, "sha256": "bb61b1c1d0d4ed17c0386bd08a91f9e2c722d6c3ad0d871fd45323d0aca79a51"},
+   "TIFF, tiles of 16 bits, fix:data": {"dtype": "<f4", "sample": "000000000000774400b89d4500480e4600b44d46009086460046a64600fcc546", "sha256": "2ffd6c85a7b33cb3f58df520bdfa43b37f11ca679fa2c8970c768d92979fe133", "shape": [35, 21], "sum": "23253635.0"},
+   "TIFF, tiles of 16 bits, fix:header": {"bytes": 352, "sha256": "bb61b1c1d0d4ed17c0386bd08a91f9e2c722d6c3ad0d871fd45323d0aca79a51"},
+   "TIFF, tiles of 16 bits, reproduce:data": {"dtype": "<f4", "sample": "0000000000000000006c13460000000000000000000000000000000000000000", "sha256": "46296ee19e16bfbb1555eee8e25f5a95e588e042a1ee92a2ba00999a2b54207b", "shape": [35, 21], "sum": "22148280.0"},
+   "TIFF, tiles of 16 bits, reproduce:header": {"bytes": 352, "sha256": "bb61b1c1d0d4ed17c0386bd08a91f9e2c722d6c3ad0d871fd45323d0aca79a51"},
+   "TIFF, tiles with alpha, reproduce:data": {"dtype": "<f4", "sample": "00000000f077e5461730b24304841245ac72b4458acc0746e9924c46008cec46", "sha256": "b0c050fc87aa51f1aaefbdd7c0bf2ebee9dd07cb558abb76ebc0de7e12b6aa7c", "shape": [35, 21], "sum": "7651905.207151949"},
+   "TIFF, tiles with alpha, reproduce:header": {"bytes": 352, "sha256": "bb61b1c1d0d4ed17c0386bd08a91f9e2c722d6c3ad0d871fd45323d0aca79a51"}
   },
   "cli.fetch": {
    "files": {"bytes": 23, "sha256": "7685b6780134a884bc239c749deaeef99abeabe6fbcee60a8ad6ad6b917a5d4c"},

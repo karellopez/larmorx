@@ -42,6 +42,7 @@ WT = f"{WS}/larmorx/.claude/worktrees/agent-a1"
         ("crates/larmorx-fs-atlas/src/em/search.rs", ("FreeSurfer", "mri_em_register")),
         ("crates/larmorx-fs-atlas/src/ca/gibbs.rs", ("FreeSurfer", "mri_ca_label")),
         ("crates/larmorx-fs-atlas/src/canorm/points.rs", ("FreeSurfer", "mri_ca_normalize")),
+        ("crates/larmorx-fs-atlas/src/cortex/work.rs", ("FreeSurfer", "mris_ca_label")),
         (
             "crates/larmorx-fs-classic/src/talairach/search.rs",
             ("FreeSurfer", "fs-talairach"),

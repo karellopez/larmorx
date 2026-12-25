@@ -78,7 +78,7 @@ def build(folder: Path) -> list[tuple[str, str, Path]]:
         ("words", "CCITT's run lengths in 16-bit words"), ("g2-1", "two bits a pixel"),
         ("pal4", "a palette of 16 colours"), ("cmyk-strips", "four inks"), ("lab-strips", "L*a*b*"),
         ("ycc22-20x32-strips", "luma and chroma in blocks"), ("old-lzw", "LZW of before 1992"),
-        ("packed-across", "PackBits from row to row"), ("f32-pred3-zip", "the floating point predictor"),
+        ("g8-packed-across", "PackBits from row to row"), ("f32-pred3-zip", "the floating point predictor"),
         ("g8-turned6", "turned round"), ("rgb16-planes-tiles", "colours in planes of tiles"),
         ("jpeg-tiles", "tiles as JPEG inside"), ("no-counts-zip", "strips without their lengths"),
     ):  # fmt: skip

@@ -4,6 +4,7 @@ Pillow for CCITT and JPEG): what ITK hands to libtiff's RGBA interface, and the 
 
 from __future__ import annotations
 
+import functools
 import io
 import struct
 import zlib
@@ -169,6 +170,7 @@ def old_lzw(data: bytes) -> bytes:
     return bytes(int(bits[i : i + 8][::-1], 2) for i in range(0, len(bits), 8))
 
 
+@functools.cache
 def files() -> dict[str, bytes]:
     """Every file by its name."""
     g = picture()
@@ -263,7 +265,7 @@ def files() -> dict[str, bytes]:
         {"data": np.roll(levels[1], k, 1), "bits": 1, "photometric": 1} for k in range(3)
     ]
     steps = (g8 // 24 * 24).astype("u1")
-    add("packed-across", steps, 8, 1, codec=32773, raw=[packed_across(steps)])
+    add("g8-packed-across", steps, 8, 1, codec=32773, raw=[packed_across(steps)])
     add("old-lzw", g8, 8, 1, codec=5, raw=[old_lzw(g8.tobytes())])
     add("old-lzw-tiles", g8, 8, 1, codec=5, tile=(32, 48), raw=[old_lzw(np.pad(g8, ((0, 11), (0, 13), (0, 0))).tobytes())])  # fmt: skip
     runs = {"data": np.zeros((21, 48, 1), "u1"), "bits": 1, "photometric": 0}
@@ -281,7 +283,7 @@ def files() -> dict[str, bytes]:
     add("pal8-no-map", g8, 8, 3)
     add("pal8-no-map-3", rgb, 8, 3)
     add("g8-turned9", g8, 8, 1, tags={274: ("H", [9])})
-    add("big-tiles", g16, 16, 1, **(tile | {"big": True}))
+    add("g16-big-tiles", g16, 16, 1, **(tile | {"big": True}))
     done = {f"{k}.tif": tiff(v) for k, v in out.items()}
     from PIL import Image
 
@@ -303,7 +305,7 @@ def files() -> dict[str, bytes]:
     for name, a, kw in (
         ("jpeg-gray", g8[..., 0], {}),
         ("jpeg-colours", rgb, {}),
-        ("jpeg-colours-poor", rgb, {"quality": 20}),
+        ("jpeg-colours-poor", rgb, {"quality": 25}),
     ):
         buffer = io.BytesIO()
         Image.fromarray(a).save(buffer, "TIFF", **(jpeg | kw))
@@ -354,8 +356,8 @@ MEMORY = {
 }
 #: The gray ones that ITK reads as colours, and which picture they are.
 GRAY = {
-    "big-tiles": "g16",
-    "packed-across": "steps",
+    "g16-big-tiles": "g16",
+    "g8-packed-across": "steps",
     **{f"g8-{k}": "g8" for k in ("tiles", "tiles-zip", "tiles-pred", "tiles-be", "tiles-wide")},
     **{f"g16-{k}": "g16" for k in ("tiles", "tiles-zip", "tiles-pred", "tiles-be", "tiles-wide")},
     **{k: "f32" for k in ("f32-tiles", "f32-pred3-tiles")},

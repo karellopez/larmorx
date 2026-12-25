@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import functools
 import io
 import struct
 from pathlib import Path
@@ -403,6 +404,7 @@ def adobe(transform: int) -> bytes:
 JFIF = b"\xff\xe0" + struct.pack(">H5sHBHHBB", 16, b"JFIF\0", 0x102, 1, 72, 96, 0, 0)
 
 
+@functools.cache
 def files() -> dict[str, bytes]:
     """Every file by its name."""
     from PIL import Image

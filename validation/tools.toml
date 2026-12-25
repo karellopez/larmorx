@@ -1148,7 +1148,7 @@ id = "freesurfer-vol2surf"
 title = "FreeSurfer's mri_vol2surf (a volume read at the vertices of a surface)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_vol2surf", "lx.freesurfer.mri_vol2surf"]
-how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/mri_vol2surf.md`, its programs of their own among them; the replica in `larmorx-freesurfer`, not released yet; FS-1978 to FS-1994 and FS-2355 to FS-2363)"
+how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/mri_vol2surf.md`, its programs of their own among them; the replica in `larmorx-freesurfer`, not released yet; FS-1978 to FS-1994 and FS-2355 to FS-2365)"
 validation = "[{freesurfer-vol2surf.pass} of {freesurfer-vol2surf.compared}](record:freesurfer-vol2surf) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; fMRIPrep's calls (a whole functional series among them) and `pctsurfcon`'s on three real heads: every file and line"
 
 [[record]]

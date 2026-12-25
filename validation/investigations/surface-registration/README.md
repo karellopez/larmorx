@@ -520,6 +520,7 @@ python -P measure.py rotation freesurfer msm gentle ours price-* --distance msm 
 python -P measure.py rotation freesurfer gentle ours --save-as {}-v8 --heads ds000005-v8 ...
 python -P again.py rotation freesurfer msm gentle ours    # the same person twice
 python -P timing.py                       # seconds at 1, 4 and 8 threads
+python -P memory.py                       # the most memory; --msm beside a running originals.py msm
 # the forty new people (new_heads.json holds the choice, made before the download, and the checksums)
 python -P new_heads.py fetch              # OpenNeuro's own FreeSurfer results, about 3.3 GB
 python -P prepare.py new                  # the bench's inputs; removes what was fetched but the BOLD series
@@ -557,6 +558,8 @@ python -P arriving.py turned              # spheres turned at random before the 
 python -P arriving.py wrong               # what a wrong end looks like
 python -P tables.py                       # results/, this page's and the record's tables; --check compares them
 python -P picture.py                      # a picture a hemisphere, outside git
+python -m larmorx_validation evidence surface-register --site <site>    # the documentation site's page, on a surface to turn
+python -m larmorx_validation difftest --tools surface-register --budget 0.5   # random testing: what must hold for any input
 ```
 
 `results/combined-drawn.json` is an earlier form of the standard of our own, from thirty-eight of the forty new people.

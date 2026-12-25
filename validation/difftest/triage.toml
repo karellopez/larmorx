@@ -4611,3 +4611,27 @@ status = "register"
 defect = "WB-25"
 explanation = "First trial 2026-12-24 (1 of 3,547 cases): the same triangle; the replica's fast index did not look far enough for it. A surface with such a triangle is searched as Workbench does, with `reproduce`."
 link = "validation/difftest/cases/workbench-metric-resample/inside-by-rounding.json"
+
+[[difference]]
+tool = "surface-register"
+implementation = "own"
+signature = ["the surface read", "refused only what is damaged"]
+status = "fixed"
+explanation = "First trial 2026-12-25 (20 of 7,356 cases, all with text-encoded GIFTI files): gifticlib, whose reader larmorx translates, writes a number over the one before it where a piece of the file ends right behind the minus sign at the beginning of a line; every later number then stands one place too early. The registration reads such files in one piece now (`no_number_of_a_text_file_is_lost`)."
+link = "docs/validation/surface-register.md"
+
+[[difference]]
+tool = "surface-register"
+implementation = "own"
+signature = ["agreement within -N and N"]
+status = "fixed"
+explanation = "Two equal maps agreed by 1.0000000000000022: a rounding beyond 1, cut now."
+link = "docs/validation/surface-register.md"
+
+[[difference]]
+tool = "surface-register"
+implementation = "own"
+signature = ["exception", "nearer to the truth", "another gain and offset", "warned of"]
+status = "harness"
+explanation = "The comparison's own mistakes: triangles taken away past the list's end; a price of 5 leaves little but a turn, and the best one for the map is not the best one for the places; without a price nothing holds a vertex along a line of one height; one drawn map looked like its own negative once turned."
+link = "docs/validation/difftest.md"

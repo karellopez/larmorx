@@ -1114,7 +1114,7 @@
    "fix/5_diff_e.nii.gz": {"bytes": 1185, "sha256": "4823a31cd82269826deaf3c28af81c8ca683f39c53ded076dcf321ba652053fa"},
    "fix/9_colour_e.json": {"bytes": 686, "sha256": "6defb8bd2d68a7c7dd351b1e650e045a842e011771b194ffa09492c4793d5331"},
    "fix/9_colour_e.nii.gz": {"bytes": 315, "sha256": "750f9891a3bfe946b6b4fbffbbf26c6ca034f4dba4d69debe9877ba792c98983"},
-   "help": {"bytes": 3286, "sha256": "07baa5621b337b54cd86549226e0872143e9dd05f5f1e0b386864f92b8e9166d"},
+   "help": {"bytes": 3282, "sha256": "5de697d4ed464b9aa738929be9bd31e983f3b45cc565f628ac3b9ebb9d9f7dda"},
    "reproduce/3_Kopf_A_bersicht_A_.json": {"bytes": 777, "sha256": "ba14d08880219a843c45e1f9d53618a7ff9711b25746ac2974e7b0f90df6b96b"},
    "reproduce/3_Kopf_A_bersicht_A_.nii.gz": {"bytes": 1183, "sha256": "b8753c9a254573d388decf22b8ca689f6be1c3b8d12c23ca6b342889bc7a5a37"},
    "reproduce/5_diff_A_.bval": {"bytes": 17, "sha256": "2a4eaef43040bfe92189d9fd63bcc9d6ab685aebb13d599bf92e2db0724d8b1a"},

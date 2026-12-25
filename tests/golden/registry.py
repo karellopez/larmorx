@@ -13894,5 +13894,15 @@ def _(ctx: Context) -> dict[str, Any]:
             out["said"] = _dicom_text(said, ctx)
         for name in files_under(str(into)).split("\n"):
             out[f"{mode}/{name}"] = _dicom_file(into / name)
-    out["help"] = _dicom_text(cli("dcm2niix", "-g", "i", "-h"), ctx)
+    # (the help names the settings file in the user's home: a home of the case's own, on every system)
+    was = {name: os.environ.get(name) for name in ("HOME", "USERPROFILE")}
+    os.environ.update(dict.fromkeys(was, str(ctx.dir)))
+    try:
+        out["help"] = _dicom_text(cli("dcm2niix", "-g", "i", "-h"), ctx)
+    finally:
+        for name, value in was.items():
+            if value is None:
+                del os.environ[name]
+            else:
+                os.environ[name] = value
     return out

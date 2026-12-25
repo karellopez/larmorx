@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -45,7 +45,6 @@ __all__ = [
     "coregistration_reference",
     "correct_slice_timing",
     "head_motion",
-    "mask_reference",
     "motion_reference",
     "register_to_t1w",
 ]
@@ -188,21 +187,19 @@ def coregistration_reference(
     """niworkflows' ``init_enhance_and_skullstrip_bold_wf``: the template's brain laid on the
     reference by an affine registration says where N4 looks; then BET, and AFNI's ``3dAutomask`` on
     the image with its contrast evened, and the voxels both take for brain."""
-    expected = _expected_brain(reference, template, Path(out_dir) / "registration", settings)
-    made = mask_reference(reference, expected, out_dir=out_dir, settings=settings)
-    return replace(made, tools=(*own("antsAI", "antsRegistration"), *made.tools))
+    out = Path(out_dir)
+    expected = _expected_brain(reference, template, out / "registration", settings)
+    image = _without_bias(reference, expected, out / "image.nii.gz", settings)
+    mask, bet = _brain_mask(image, out / "mask.nii.gz", settings)
+    names = ("antsAI", "antsRegistration", "N4BiasFieldCorrection", "3dUnifize", "3dAutomask")
+    return BoldBrain(image, mask, (*own(*names), bet))
 
 
-def mask_reference(
-    reference: Path, expected: Image, *, out_dir: Path, settings: Settings
-) -> BoldBrain:
-    """The bias field and the mask, from where the brain is ``expected`` (0 to 1).
+def _without_bias(reference: Path, expected: Image, path: Path, settings: Settings) -> Path:
+    """The reference corrected for its bias field, fitted where the brain is ``expected`` (0 to 1).
 
     niworkflows means N4 to work on an image shrunk by 2 and hands the number to nipype's node, not
     to N4, which shrinks by its own 4 (PIPE-97: kept in both modes until it is measured)."""
-    from larmorx.niworkflows.morphology import image_binary_dilation
-
-    out, run = Path(out_dir), settings.tool
     head = read(reference)
     even = ants.n4_bias_field_correction(
         reference,
@@ -210,13 +207,20 @@ def mask_reference(
         shrink_factor=4,
         bspline_fitting=200,
         rescale_intensities=True,
-        **run,
+        **settings.tool,
     ).corrected
     # nipype stores N4's result in the input's type (PIPE-16); larmorx keeps N4's values
     kind = head.header.data_dtype if settings.reproduce and head.header else np.float32
-    image = write_like(even, head, out / "image.nii.gz", dtype=kind)
+    return write_like(even, head, path, dtype=kind)
 
-    implementation, bet = port("fsl", "bet", settings)
+
+def _brain_mask(image: Path, path: Path, settings: Settings) -> tuple[Path, Tool]:
+    """What BET, and AFNI's ``3dAutomask`` on the image with its contrast evened, both take for
+    brain; and the port of BET that ran."""
+    from larmorx.niworkflows.morphology import image_binary_dilation
+
+    run, head = settings.tool, read(image)
+    implementation, tool = port("fsl", "bet", settings)
     brain = fsl.bet(image, frac=0.2, mask=True, implementation=implementation, **run)
     assert brain.brain is not None and brain.mask is not None
     inside = np.asarray(brain.mask.data) > 0
@@ -224,9 +228,8 @@ def mask_reference(
     generous = Image(np.asarray(brain.brain.data) * around, head.affine, head.header)
     flat = afni.unifize(generous, t2=True, clfrac=0.2, radius=18.3, percentiles=(65, 90), **run)
     second = afni.automask(Image(flat.image.data, head.affine, head.header), dilate=1, **run)
-    both = (inside & (np.asarray(second.mask.data) > 0)).astype(np.uint8)
-    mask = write_like(both, head, out / "mask.nii.gz")
-    return BoldBrain(image, mask, (*own("N4BiasFieldCorrection", "3dUnifize", "3dAutomask"), bet))
+    both = inside & (np.asarray(second.mask.data) > 0)
+    return write_like(both.astype(np.uint8), head, path), tool
 
 
 def _expected_brain(

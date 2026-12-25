@@ -146,19 +146,24 @@ def _expected(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[s
     return {"expected brain": write_like(laid, read(reference), folder / "expected.nii.gz")}
 
 
-def _mask_recorded(run: Recorded, b: str) -> dict[str, Any]:
-    return {
-        "image": run.output(f"{MASK.format(b)}/n4_correct", "output_image"),
-        "mask": run.output(f"{MASK.format(b)}/combine_masks"),
-    }
+def _bias_recorded(run: Recorded, b: str) -> dict[str, Any]:
+    return {"without bias": run.output(f"{MASK.format(b)}/n4_correct", "output_image")}
 
 
-def _mask(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str, Any]:
+def _bias(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str, Any]:
     source = run.input(run.node(f"{MASK.format(b)}/n4_correct"), "input_image")
     assert source is not None
     expected = read(run.output(f"{MASK.format(b)}/fix_header"))
-    made = bold.mask_reference(source, expected, out_dir=folder, settings=settings)
-    return {"image": made.image, "mask": made.mask}
+    return {"without bias": bold._without_bias(source, expected, folder / "image.nii.gz", settings)}
+
+
+def _mask_recorded(run: Recorded, b: str) -> dict[str, Any]:
+    return {"mask": run.output(f"{MASK.format(b)}/combine_masks")}
+
+
+def _mask(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str, Any]:
+    source = run.output(f"{MASK.format(b)}/n4_correct", "output_image")
+    return {"mask": bold._brain_mask(source, folder / "mask.nii.gz", settings)[0]}
 
 
 # -- the registration to the T1w ----------------------------------------------------------------
@@ -192,6 +197,7 @@ STEPS = (
     ("bold-motion", "head motion, from the checked run and its reference", _motion_recorded, _motion, False),
     ("bold-slices", "slice timing, from the checked run", _slices_recorded, _slices, False),
     ("bold-expected", "the template's brain on the motion reference (an affine registration)", _expected_recorded, _expected, False),
-    ("bold-mask", "the reference's bias field and brain mask, from where the template expects the brain", _mask_recorded, _mask, False),
+    ("bold-bias", "the reference's bias field, from where the template expects the brain", _bias_recorded, _bias, False),
+    ("bold-mask", "the reference's brain mask, from the image without its bias field", _mask_recorded, _mask, False),
     ("bold-t1w", "the coregistration reference to the T1w, from the derivatives", _coreg_recorded, _coreg, False),
 )  # fmt: skip

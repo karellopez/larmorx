@@ -58,10 +58,10 @@ def compare(folder: Path) -> None:
         return found
 
     theirs = {
-        "mask": one("binarize/*_mask.nii.gz"),
-        "t1w": one("atropos_wf/copy_xform/*_corrected*.nii.gz"),
-        "bias": one("atropos_wf/copy_xform/*_bias*.nii.gz"),
-        "labels": one("atropos_wf/copy_xform/*segm*.nii.gz"),
+        "mask": one("binarize/brain_mask.nii.gz"),
+        "t1w": one("atropos_wf/copy_xform/brain_corrected_xform.nii.gz"),
+        "bias": one("atropos_wf/copy_xform/brain_bias_xform.nii.gz"),
+        "labels": one("atropos_wf/copy_xform/09_relabel_wm_maths_maths_xform.nii.gz"),
         "brain": one("atropos_wf/apply_mask/mapflow/*/*_masked.nii.gz"),
     }
     for name, file in theirs.items():

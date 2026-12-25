@@ -9,6 +9,7 @@ use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
 use crate::nearest::{Faces, Flat, Nearest, Spot, Ties};
+use crate::queue::Queue;
 use crate::report::{Failure, Report};
 use crate::sample::moved;
 use crate::side::Sides;
@@ -651,100 +652,6 @@ fn steps(shape: &Shape, neighbourhood: i32) -> Vec<Step> {
     out
 }
 
-/// The voxels on the way, the one with the least value first. Many wait with the same value, and which of them
-/// comes first decides what others are offered: the heap's moves are those of the search's cells
-/// (`specs/wb-surface-sphere-project-unproject.md` §5.3), and a voxel whose value gets less moves up from where
-/// it stands.
-struct Way {
-    /// Its value, the voxel, and whether it can move up.
-    heap: Vec<(f32, u32, bool)>,
-    /// Where each voxel stands that can.
-    at: Vec<u32>,
-}
-
-/// Not on the way, or not where it can move up.
-const NOWHERE: u32 = u32::MAX;
-
-impl Way {
-    fn new(voxels: usize) -> Way {
-        Way {
-            heap: Vec::new(),
-            at: vec![NOWHERE; voxels],
-        }
-    }
-
-    fn set(&mut self, n: usize, entry: (f32, u32, bool)) {
-        self.heap[n] = entry;
-        if entry.2 {
-            self.at[entry.1 as usize] = n as u32;
-        }
-    }
-
-    fn up(&mut self, mut n: usize) {
-        let entry = self.heap[n];
-        while n > 0 {
-            let above = (n - 1) / 2;
-            if !(entry.0 < self.heap[above].0) {
-                break;
-            }
-            self.set(n, self.heap[above]);
-            n = above;
-        }
-        self.set(n, entry);
-    }
-
-    /// One of the list, which waits with this value.
-    fn wait(&mut self, value: f32, voxel: usize) {
-        self.heap.push((value, voxel as u32, false));
-        self.up(self.heap.len() - 1);
-    }
-
-    fn stands(&self, voxel: usize) -> bool {
-        self.at[voxel] != NOWHERE
-    }
-
-    /// Puts a voxel on the way, or moves it up.
-    fn put(&mut self, value: f32, voxel: usize) {
-        if self.stands(voxel) {
-            let n = self.at[voxel] as usize;
-            self.heap[n].0 = value;
-            self.up(n);
-        } else {
-            self.heap.push((value, voxel as u32, true));
-            self.up(self.heap.len() - 1);
-        }
-    }
-
-    fn take(&mut self) -> Option<(f32, usize)> {
-        let last = self.heap.pop()?;
-        let first = self.heap.first().copied().unwrap_or(last);
-        if first.2 {
-            self.at[first.1 as usize] = NOWHERE;
-        }
-        if !self.heap.is_empty() {
-            let mut n = 0;
-            loop {
-                let (a, b) = (2 * n + 1, 2 * n + 2);
-                if a >= self.heap.len() {
-                    break;
-                }
-                let below = if b < self.heap.len() && self.heap[b].0 < self.heap[a].0 {
-                    b
-                } else {
-                    a
-                };
-                if !(self.heap[below].0 < last.0) {
-                    break;
-                }
-                self.set(n, self.heap[below]);
-                n = below;
-            }
-            self.set(n, last);
-        }
-        Some((first.0, first.1 as usize))
-    }
-}
-
 /// The approximate distances where the exact ones keep inside and outside apart, which is nearly always: then
 /// every other voxel's distance is the least sum of an exact one and steps, whatever the order they are taken
 /// in, and two passes over the volume find it, one along the rows, the columns and the planes and one back.
@@ -977,38 +884,41 @@ fn ways(
     let steps = steps(shape, limits.neighbourhood);
     let mut left = Vec::new();
     let mut offers = vec![f32::INFINITY; values.len()];
-    let mut way = Way::new(values.len());
+    let mut way = Queue::new(values.len());
     for sign in [1.0f32, -1.0] {
         if sign < 0.0 {
             offers.fill(f32::INFINITY);
         }
         // offers a voxel's value plus a step to each voxel around it
-        let around =
-            |i: usize, value: f32, state: &[u8], offers: &mut [f32], mut way: Option<&mut Way>| {
-                let v = shape.of(i);
-                for step in &steps {
-                    let w: [i64; 3] = std::array::from_fn(|k| v[k] + step.by[k]);
-                    if !shape.holds(w) {
-                        continue;
-                    }
-                    let w = shape.at(w);
-                    if state[w] >= EXACT {
-                        continue;
-                    }
-                    let sum = value + step.length;
-                    let less = sum.abs() <= limits.approximate && sum < offers[w];
-                    if less {
-                        offers[w] = sum;
-                    }
-                    let Some(way) = &mut way else {
-                        continue;
-                    };
-                    let first = step.short && !way.stands(w) && offers[w] < f32::INFINITY;
-                    if first || (less && way.stands(w)) {
-                        way.put(offers[w], w);
-                    }
+        let around = |i: usize,
+                      value: f32,
+                      state: &[u8],
+                      offers: &mut [f32],
+                      mut way: Option<&mut Queue>| {
+            let v = shape.of(i);
+            for step in &steps {
+                let w: [i64; 3] = std::array::from_fn(|k| v[k] + step.by[k]);
+                if !shape.holds(w) {
+                    continue;
                 }
-            };
+                let w = shape.at(w);
+                if state[w] >= EXACT {
+                    continue;
+                }
+                let sum = value + step.length;
+                let less = sum.abs() <= limits.approximate && sum < offers[w];
+                if less {
+                    offers[w] = sum;
+                }
+                let Some(way) = &mut way else {
+                    continue;
+                };
+                let first = step.short && !way.stands(w) && offers[w] < f32::INFINITY;
+                if first || (less && way.stands(w)) {
+                    way.put(offers[w], w);
+                }
+            }
+        };
         for &i in list {
             let i = i as usize;
             let value = match state[i] {

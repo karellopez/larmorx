@@ -655,14 +655,15 @@ fn cylinders(
                     let d: [f32; 3] = std::array::from_fn(|k| c[k] - p[k]);
                     let along = d[0] * normals[v][0] + d[1] * normals[v][1] + d[2] * normals[v][2];
                     let square = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-                    // (a vertex without a triangle has no normal: nothing is too far along it, or across)
-                    if along.abs() >= thick / 2.0 {
+                    // (no number is not less than the limit; without a triangle the normal is 0, and nothing
+                    // is too far along it or across)
+                    if !(along.abs() < thick / 2.0) {
                         continue;
                     }
                     if !loose {
-                        let off: [f32; 3] = std::array::from_fn(|k| d[k] - normals[v][k] * along);
+                        let off = cross(d, normals[v]);
                         let across = (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt();
-                        if across >= thick {
+                        if !(across < thick) {
                             continue;
                         }
                     }
@@ -675,22 +676,27 @@ fn cylinders(
     })
 }
 
+fn cross(u: [f32; 3], v: [f32; 3]) -> [f32; 3] {
+    [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ]
+}
+
 /// Each vertex's normal: the sum of its triangles' normals of length 1, brought to length 1.
 fn vertex_normals(surface: &Surface) -> Vec<[f32; 3]> {
     let mut out = vec![[0.0f32; 3]; surface.points.len()];
+    // (a vector of length 0 is its own direction: a triangle without an area says nothing)
     let unit = |n: [f32; 3]| {
         let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-        n.map(|v| v / l)
+        if l == 0.0 { n } else { n.map(|v| v / l) }
     };
     for t in &surface.triangles {
         let [a, b, c] = t.map(|v| surface.points[v as usize]);
         let u: [f32; 3] = std::array::from_fn(|k| b[k] - a[k]);
         let v: [f32; 3] = std::array::from_fn(|k| c[k] - a[k]);
-        let n = unit([
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ]);
+        let n = unit(cross(u, v));
         for &v in t {
             (0..3).for_each(|k| out[v as usize][k] += n[k]);
         }

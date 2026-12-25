@@ -62,8 +62,8 @@ impl Neighbours {
         self.vertices.len()
     }
 
-    /// The same in Workbench's order (observed: it decides where no length is known): first the neighbours
-    /// with lower numbers, then the others as the triangles' edges name them.
+    /// The same in Workbench's order, which decides where no length is known: first the neighbours with lower
+    /// numbers, then the others as the vertex's triangles name them, each from the vertex on.
     pub fn as_named(&self, triangles: &[[i32; 3]]) -> Neighbours {
         let mut out = self.clone();
         let mut next: Vec<u32> = (0..self.start.len() - 1)
@@ -72,14 +72,13 @@ impl Neighbours {
         let first = next.clone();
         for t in triangles {
             for k in 0..3 {
-                let (a, b) = (t[k] as u32, t[(k + 1) % 3] as u32);
-                let (v, w) = (a.min(b) as usize, a.max(b));
-                let named = &mut out.vertices[first[v] as usize..=next[v] as usize];
-                if let Some((here, before)) = named.split_last_mut()
-                    && !before.contains(&w)
-                {
-                    *here = w;
-                    next[v] += 1;
+                let v = t[k] as usize;
+                for w in [t[(k + 1) % 3], t[(k + 2) % 3]].map(|w| w as u32) {
+                    let named = first[v] as usize..next[v] as usize;
+                    if w as usize > v && !out.vertices[named].contains(&w) {
+                        out.vertices[next[v] as usize] = w;
+                        next[v] += 1;
+                    }
                 }
             }
         }
@@ -159,6 +158,15 @@ pub fn mean_edge(points: &[[f32; 3]], triangles: &[[i32; 3]]) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn neighbours_as_the_triangles_name_them() {
+        let t = [[3, 4, 1], [2, 1, 3], [1, 0, 2]];
+        let n = Neighbours::new(5, &t).as_named(&t);
+        assert_eq!(n.of(1), [0, 3, 4, 2]);
+        assert_eq!(n.of(2), [0, 1, 3]);
+        assert_eq!(n.of(3), [1, 2, 4]);
+    }
 
     #[test]
     fn neighbours_once_each() {

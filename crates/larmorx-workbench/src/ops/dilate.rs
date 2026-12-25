@@ -95,11 +95,32 @@ pub fn dilate(
         groups[g].1.push(i);
     }
     let fix = report.fix();
-    let ground = Ground::new(surface, how, false);
-    let as_found = (ground.steps.flat > 0).then(|| Ground::new(surface, how, true));
+    let ground = Ground::new(surface, how, Kept::NONE);
+    // as Workbench has them: steps over edges that lie on a line (WB-26), then edges without a length too
+    // (WB-27, which only the straight ways of `-linear` ask about)
+    let (flat, broken) = (
+        ground.steps.flat > 0,
+        how.method == Method::Linear && ground.steps.broken(),
+    );
+    let mut as_found = Vec::new();
+    if flat {
+        let kept = Kept {
+            flat,
+            broken: false,
+        };
+        as_found.push((&defects::WB_26, Ground::new(surface, how, kept)));
+    }
+    if broken {
+        as_found.push((
+            &defects::WB_27,
+            Ground::new(surface, how, Kept { flat, broken }),
+        ));
+    }
+    // (one region of bad vertices for all columns: their products are added in double precision)
+    let one = how.bad.is_some() && !how.match_maps;
     let data = how.data.map(|d| d.first().unwrap_or_default());
     let mut columns: Vec<_> = metric.columns.iter_mut().map(Some).collect();
-    let mut changed = 0;
+    let mut changed = vec![0; as_found.len()];
     for (bits, members) in groups {
         let is_bad = |v: usize| bits[v / 64] >> (v % 64) & 1 == 1;
         let n = surface.points.len();
@@ -108,42 +129,47 @@ pub fn dilate(
             .map(|v| !is_bad(v) && data.is_none_or(|d| d[v] > 0.0))
             .collect();
         let ways = ground.ways(&bad, &good, how);
-        let others = as_found.as_ref().map(|g| g.ways(&bad, &good, how));
+        let others: Vec<Ways> = as_found
+            .iter()
+            .map(|(_, g)| g.ways(&bad, &good, how))
+            .collect();
         let mine: Vec<_> = members.iter().map(|&i| columns[i].take()).collect();
-        changed += mine
+        let counts: Vec<Vec<usize>> = mine
             .into_par_iter()
             .flatten()
             .map(|c| {
                 c.palette = Some(c.settings());
-                let mut new = ways.values(&c.values);
-                let mut changed = 0;
-                if let Some(others) = &others {
-                    let found = others.values(&c.values);
+                let mut new = ways.values(&c.values, one);
+                // what each defect changes, one after the other
+                let mut before = new.clone();
+                let mut counts = Vec::with_capacity(others.len());
+                for others in &others {
+                    let found = others.values(&c.values, one);
                     let limit = 1e-6 * new.iter().fold(0.0f32, |a, v| a.max(v.abs()));
                     let same = |a: f32, b: f32| {
                         a == b || (a - b).abs() <= limit || (a.is_nan() && b.is_nan())
                     };
-                    changed = new
-                        .iter()
-                        .zip(&found)
-                        .filter(|(a, b)| !same(**a, **b))
-                        .count();
-                    if !fix {
-                        new = found;
-                    }
+                    let differ = before.iter().zip(&found).filter(|(a, b)| !same(**a, **b));
+                    counts.push(differ.count());
+                    before = found;
+                }
+                if !fix {
+                    new = before;
                 }
                 for (&v, new) in bad.iter().zip(new) {
                     c.values[v as usize] = new;
                 }
-                changed
+                counts
             })
-            .sum::<usize>();
+            .collect();
+        for counts in counts {
+            changed.iter_mut().zip(counts).for_each(|(a, n)| *a += n);
+        }
     }
-    if changed > 0 {
-        report.defect(
-            &defects::WB_26,
-            format!("{changed} values come from other vertices, or from other distances"),
-        );
+    for ((defect, _), changed) in as_found.iter().zip(changed) {
+        if changed > 0 {
+            report.defect(defect, format!("{changed} vertices"));
+        }
     }
     Ok(metric)
 }
@@ -206,6 +232,22 @@ fn bits(values: &[f32], is: impl Fn(f32) -> bool) -> Vec<u64> {
         .collect()
 }
 
+/// Which of Workbench's own ways are kept.
+#[derive(Clone, Copy)]
+struct Kept {
+    /// The lengths of steps over an edge from a vertex on its line (WB-26).
+    flat: bool,
+    /// Edges without a length, which leave straight ways to the order of a list (WB-27).
+    broken: bool,
+}
+
+impl Kept {
+    const NONE: Kept = Kept {
+        flat: false,
+        broken: false,
+    };
+}
+
 /// The surface that ways go along.
 struct Ground<'a> {
     points: &'a [[f32; 3]],
@@ -217,6 +259,8 @@ struct Ground<'a> {
     /// The least that the areas' correction multiplies a step by.
     least: f64,
     corrected: bool,
+    /// Straight ways are what the order of a list leaves (WB-27).
+    listed: bool,
 }
 
 /// Where the bad vertices' values come from.
@@ -230,7 +274,7 @@ enum Ways {
 }
 
 impl<'a> Ground<'a> {
-    fn new(surface: &'a Surface, how: &Dilation, as_found: bool) -> Ground<'a> {
+    fn new(surface: &'a Surface, how: &Dilation, kept: Kept) -> Ground<'a> {
         let points = &surface.points;
         let own = areas(surface);
         let given = how.areas.map(|a| a.first().unwrap_or_default());
@@ -240,12 +284,12 @@ impl<'a> Ground<'a> {
             &surface.triangles,
             &edges,
             given.map(|g| (g, &own[..])),
-            as_found,
+            kept.flat,
         );
         let own_steps;
         let mut least = 1.0f64;
         let plain = if given.is_some() {
-            own_steps = Steps::new(points, &surface.triangles, &edges, None, as_found);
+            own_steps = Steps::new(points, &surface.triangles, &edges, None, kept.flat);
             for v in 0..points.len() {
                 for (a, b) in steps.edges(v).iter().zip(own_steps.edges(v)) {
                     let ratio = f64::from(a.1) / f64::from(b.1);
@@ -256,8 +300,8 @@ impl<'a> Ground<'a> {
         } else {
             &steps
         };
-        let edge = plain.mean_edge();
-        let corrected_edge = steps.mean_edge();
+        let edge = plain.mean_edge(f32::is_finite);
+        let corrected_edge = steps.mean_edge(|length| !length.is_nan());
         Ground {
             points,
             steps,
@@ -266,6 +310,7 @@ impl<'a> Ground<'a> {
             corrected_edge: f64::from(corrected_edge),
             least,
             corrected: given.is_some(),
+            listed: kept.broken,
         }
     }
 
@@ -327,6 +372,16 @@ impl<'a> Ground<'a> {
                     64,
                     || (Around::new(&self.steps), Straight::new(self.points.len())),
                     |(around, straight), i, row| {
+                        if self.listed {
+                            let from = row.len();
+                            around.within(bad[i], how.distance, |to, far| {
+                                if good[to as usize] {
+                                    row.push((to, far));
+                                }
+                            });
+                            straight.listed(self, bad[i], good, row, from);
+                            return;
+                        }
                         around.within(bad[i], how.distance, |to, far| {
                             if good[to as usize] && straight.seen(self, bad[i], to, good) {
                                 row.push((to, far));
@@ -342,9 +397,10 @@ impl<'a> Ground<'a> {
 
 /// How far the weights reach.
 struct Reach {
-    /// Times the nearest one's distance.
-    times: f32,
+    /// Times the nearest one's distance; None: as far as it can.
+    times: Option<f32>,
     least: f32,
+    /// No number: without an end, or, where it would be the reach itself, nowhere.
     most: f32,
 }
 
@@ -358,38 +414,29 @@ impl Reach {
                 1.5
             };
             return Reach {
-                times,
+                times: Some(times),
                 least: 0.0,
-                most: f32::INFINITY,
+                most: f32::NAN,
             };
         }
-        // (a distance that is no number sets no limit here)
         let most = if distance.is_nan() {
-            f32::INFINITY
+            f32::NAN
         } else {
             (2.0 * distance).max(2.0 * edge)
         };
         let ratio = pow(49.0, 1.0 / (f64::from(exponent) - 2.0)) as f32;
-        let times = if exponent > 2.0 && ratio < 100.0 {
-            ratio.max(1.1)
-        } else {
-            f32::INFINITY
-        };
         Reach {
-            times,
+            times: (exponent > 2.0 && ratio < 100.0).then_some(ratio.max(1.1)),
             least: 1.5 * edge,
             most,
         }
     }
 
-    /// For a vertex whose nearest good one is `d` away.
+    /// For a vertex whose nearest good one is `d` away; no number: nothing is within it.
     fn of(&self, d: f32) -> f32 {
-        let far = if self.times == f32::INFINITY {
-            self.most
-        } else {
-            (self.times * d).min(self.most)
-        };
-        far.max(self.least)
+        let far = self.times.map_or(self.most, |t| t * d);
+        let far = if far > self.most { self.most } else { far };
+        if far < self.least { self.least } else { far }
     }
 }
 
@@ -404,8 +451,8 @@ fn power(x: f64, e: f64) -> f64 {
 }
 
 impl Ways {
-    /// The bad vertices' values, from a column's.
-    fn values(&self, from: &[f32]) -> Vec<f32> {
+    /// The bad vertices' values, from a column's. `double`: the products are added in double precision.
+    fn values(&self, from: &[f32], double: bool) -> Vec<f32> {
         let at = |v: u32| from.get(v as usize).copied().unwrap_or(0.0);
         match self {
             Ways::Nearest(sources) => sources.iter().map(|&s| at(s)).collect(),
@@ -413,12 +460,20 @@ impl Ways {
                 .into_par_iter()
                 .with_min_len(1 << 10)
                 .map(|i| {
-                    let (mut sum, mut all) = (0.0f32, 0.0f32);
+                    let (mut sum, mut exact, mut all) = (0.0f32, 0.0f64, 0.0f32);
                     for &(v, w) in weights.of(i) {
-                        sum += at(v) * w;
+                        let product = at(v) * w;
+                        sum += product;
+                        exact += f64::from(product);
                         all += w;
                     }
-                    if all == 0.0 { 0.0 } else { sum / all }
+                    if all == 0.0 {
+                        0.0
+                    } else if double {
+                        (exact / f64::from(all)) as f32
+                    } else {
+                        sum / all
+                    }
                 })
                 .collect(),
             Ways::Linear(sources, seen) => (0..seen.rows())
@@ -426,9 +481,10 @@ impl Ways {
                 .with_min_len(1 << 7)
                 .map(|i| {
                     let list = seen.of(i);
+                    // (from the nearer one to the farther; of equally steep ones the first)
                     let (mut steepest, mut value) = (-1.0, at(sources[i]));
-                    for (k, &(b, db)) in list.iter().enumerate() {
-                        for &(a, da) in &list[..k] {
+                    for (k, &(a, da)) in list.iter().enumerate() {
+                        for &(b, db) in &list[k + 1..] {
                             let slope = (at(b) - at(a)).abs() / (da + db);
                             if slope > steepest {
                                 steepest = slope;
@@ -476,6 +532,44 @@ impl Straight {
             now: 0,
             open: BinaryHeap::new(),
         }
+    }
+
+    /// Leaves in `row`, from entry `begin` on, the vertices that no good one hides where costs are no numbers
+    /// (WB-27): the way is then what a list leaves. It begins with `from`; its head is taken, its last one takes
+    /// the head's place, and neighbours that were not reached go to its end, each reached from the one taken.
+    fn listed(
+        &mut self,
+        ground: &Ground,
+        from: u32,
+        good: &[bool],
+        row: &mut Vec<(u32, f32)>,
+        begin: usize,
+    ) {
+        self.now += 1;
+        self.known[from as usize] = (0.0, false, self.now);
+        let mut list = vec![from];
+        let mut left = row.len() - begin;
+        while !list.is_empty() && left > 0 {
+            let v = list.swap_remove(0);
+            let passes = self.known[v as usize].1 || (v != from && good[v as usize]);
+            for &(next, _) in ground.steps.edges(v as usize) {
+                let known = &mut self.known[next as usize];
+                if known.2 != self.now {
+                    *known = (0.0, passes, self.now);
+                    list.push(next);
+                    left -= usize::from(row[begin..].iter().any(|r| r.0 == next));
+                }
+            }
+        }
+        let mut keep = begin;
+        for i in begin..row.len() {
+            let known = self.known[row[i].0 as usize];
+            if known.2 == self.now && !known.1 {
+                row[keep] = row[i];
+                keep += 1;
+            }
+        }
+        row.truncate(keep);
     }
 
     /// Whether the way from `from` to `to` passes no good vertex.
@@ -527,6 +621,9 @@ impl Straight {
             let passes = passed || (v != from && good[v as usize]);
             let here = beside(v);
             for &(next, length) in steps.edges(v as usize) {
+                if length.is_nan() {
+                    continue;
+                }
                 let cost = cost
                     + f64::from(length)
                         * (1.0 + (here + beside(next)) / (2.0 * ground.corrected_edge));

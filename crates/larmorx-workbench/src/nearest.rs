@@ -149,11 +149,12 @@ pub fn normal([a, b, c]: &[V3; 3]) -> V3 {
         u[0] * v[1] - u[1] * v[0],
     ];
     let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    // (no number from a corner that is none; 0 without an area)
     n.map(|v| {
-        if length > 0.0 {
-            (v / length) as f32
-        } else {
+        if length == 0.0 {
             0.0
+        } else {
+            (v / length) as f32
         }
     })
 }

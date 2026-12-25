@@ -172,8 +172,8 @@ fn shares(t: f32) -> [f32; 4] {
 }
 
 /// A frame's coefficients: along each axis, (c\[i-1\] + 4 c\[i\] + c\[i+1\]) / 6 is the value, and behind the
-/// ends the last one stands again. (Six times the greatest numbers is none any more, and spoils the whole
-/// frame, as in Workbench.) Voxels that are no numbers count as 0; `true`: there are some.
+/// ends the last one stands again. (An axis makes a single large voxel up to 1.73 times larger: from a fifth
+/// of the largest number on one can become infinite, and spoil the rest, as in Workbench.) Voxels that are no numbers count as 0; `true`: there are some.
 fn coefficients(frame: &[f32], dims: [usize; 3]) -> (Vec<f32>, bool) {
     let [nx, ny, _] = dims;
     let mut c: Vec<f32> = frame.to_vec();
@@ -192,12 +192,12 @@ fn coefficients(frame: &[f32], dims: [usize; 3]) -> (Vec<f32>, bool) {
     let [fx, fy, fz] = dims.map(factors);
     c.par_chunks_mut(nx * ny).for_each(|plane| {
         for row in plane.chunks_exact_mut(nx) {
-            row[0] *= 6.0 * fx[0];
+            row[0] /= fx[0].0;
             for i in 1..nx {
-                row[i] = (6.0 * row[i] - row[i - 1]) * fx[i];
+                row[i] = (row[i] - SIDE * row[i - 1]) / fx[i].0;
             }
             for i in (0..nx - 1).rev() {
-                row[i] -= fx[i] * row[i + 1];
+                row[i] -= fx[i].1 * row[i + 1];
             }
         }
         solved(plane, nx, &fy);
@@ -206,23 +206,39 @@ fn coefficients(frame: &[f32], dims: [usize; 3]) -> (Vec<f32>, bool) {
     (c, odd)
 }
 
-/// The elimination's factors for a line of `n` values: 4 on the diagonal, 5 at its ends, 1 beside it.
-fn factors(n: usize) -> Vec<f32> {
-    let mut last = 0.0;
+/// What a coefficient beside a voxel counts, and one at it.
+const SIDE: f32 = 1.0 / 6.0;
+const MIDDLE: f32 = 2.0 / 3.0;
+
+/// The elimination's factors for a line of `n` values, for each the divisor on the way forwards and what the
+/// next one counts on the way back.
+fn factors(n: usize) -> Vec<(f32, f32)> {
+    let mut before = 0.0;
     (0..n)
         .map(|i| {
-            let ends = i == 0 || i + 1 == n;
-            last = 1.0 / (if ends { 5.0 } else { 4.0 } - last);
-            last as f32
+            let divisor = if i == 0 {
+                MIDDLE + SIDE
+            } else if i + 1 == n {
+                MIDDLE + SIDE - SIDE * before
+            } else {
+                MIDDLE - SIDE * before
+            };
+            before = SIDE
+                / if i == 0 {
+                    divisor
+                } else {
+                    MIDDLE - SIDE * before
+                };
+            (divisor, before)
         })
         .collect()
 }
 
 /// Solves lines that go from one stretch of `step` values to the next.
-fn solved(all: &mut [f32], step: usize, f: &[f32]) {
+fn solved(all: &mut [f32], step: usize, f: &[(f32, f32)]) {
     const PART: usize = 1 << 12;
     let n = f.len();
-    all[..step].iter_mut().for_each(|v| *v *= 6.0 * f[0]);
+    all[..step].iter_mut().for_each(|v| *v /= f[0].0);
     for i in 1..n {
         let (before, here) = all.split_at_mut(i * step);
         here[..step]
@@ -231,7 +247,7 @@ fn solved(all: &mut [f32], step: usize, f: &[f32]) {
             .for_each(|(h, b)| {
                 h.iter_mut()
                     .zip(b)
-                    .for_each(|(h, b)| *h = (6.0 * *h - b) * f[i])
+                    .for_each(|(h, b)| *h = (*h - SIDE * b) / f[i].0)
             });
     }
     for i in (0..n - 1).rev() {
@@ -239,7 +255,7 @@ fn solved(all: &mut [f32], step: usize, f: &[f32]) {
         here[i * step..]
             .par_chunks_mut(PART)
             .zip(after[..step].par_chunks(PART))
-            .for_each(|(h, a)| h.iter_mut().zip(a).for_each(|(h, a)| *h -= f[i] * a));
+            .for_each(|(h, a)| h.iter_mut().zip(a).for_each(|(h, a)| *h -= f[i].1 * a));
     }
 }
 

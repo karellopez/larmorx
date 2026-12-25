@@ -9,6 +9,7 @@ use std::collections::BinaryHeap;
 use rayon::prelude::*;
 
 use crate::mesh::Neighbours;
+use crate::queue::Queue;
 
 /// No vertex.
 pub const NONE: u32 = u32::MAX;
@@ -180,12 +181,17 @@ impl Steps {
         &self.steps[self.start[v] as usize..self.across[v] as usize]
     }
 
-    /// The mean length of the edges, without those that have none.
-    pub fn mean_edge(&self) -> f32 {
+    /// Whether some edge has no length: one of its ends is no place, or has an area that is none.
+    pub fn broken(&self) -> bool {
+        (0..self.vertices()).any(|v| self.edges(v).iter().any(|e| e.1.is_nan()))
+    }
+
+    /// The mean length of the edges whose length `counts`.
+    pub fn mean_edge(&self, counts: impl Fn(f32) -> bool) -> f32 {
         let (mut sum, mut count) = (0.0f64, 0usize);
         for v in 0..self.vertices() {
             for &(to, length) in self.edges(v) {
-                if to as usize > v && !length.is_nan() {
+                if to as usize > v && counts(length) {
                     sum += f64::from(length);
                     count += 1;
                 }
@@ -249,7 +255,7 @@ pub struct Around<'a> {
     /// Whose distances are of the search that runs.
     round: Vec<u32>,
     now: u32,
-    open: BinaryHeap<Reverse<u64>>,
+    waiting: Queue,
 }
 
 impl<'a> Around<'a> {
@@ -260,29 +266,26 @@ impl<'a> Around<'a> {
             distance: vec![0.0; n],
             round: vec![0; n],
             now: 0,
-            open: BinaryHeap::new(),
+            waiting: Queue::new(n),
         }
     }
 
-    /// Every vertex at most `limit` away from `from`, with its distance, the nearest first.
+    /// Every vertex at most `limit` away from `from`, with its distance, the nearest first, equally far ones in
+    /// the queue's order.
     pub fn within(&mut self, from: u32, limit: f32, mut each: impl FnMut(u32, f32)) {
         self.now += 1;
-        self.open.clear();
+        self.waiting.clear();
         self.distance[from as usize] = 0.0;
         self.round[from as usize] = self.now;
-        self.open.push(key(0.0, from));
-        while let Some(Reverse(k)) = self.open.pop() {
-            let (distance, v) = parts(k);
-            if distance > self.distance[v as usize] {
-                continue;
-            }
-            each(v, distance);
-            for &(to, length) in self.steps.of(v as usize) {
+        self.waiting.put(0.0, from as usize);
+        while let Some((distance, v)) = self.waiting.take() {
+            each(v as u32, distance);
+            for &(to, length) in self.steps.of(v) {
                 let (sum, i) = (distance + length, to as usize);
                 if sum <= limit && (self.round[i] != self.now || sum < self.distance[i]) {
                     self.round[i] = self.now;
                     self.distance[i] = sum;
-                    self.open.push(key(sum, to));
+                    self.waiting.put(sum, i);
                 }
             }
         }

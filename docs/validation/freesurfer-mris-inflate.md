@@ -35,10 +35,10 @@ The replay tool (`larmorx_validation freesurfer-replay`): recon-all's four `mris
 
 `validation/probes/fs-speed/time_steps.py`: recon-all's calls, both programs alternating in one memory box, the same thread count on every side (FreeSurfer's `OMP_NUM_THREADS`), the medians in seconds a call (other work ran beside them: a first estimate); the times with the build of 547ea127f:
 
-- the first call, left, ds000005-sub-01: 1 thread: FreeSurfer 40.62 s, larmorx 30.77 s, the clean room 3.34 s (2 runs each); 4 threads: FreeSurfer 15.66 s, larmorx 15.23 s, the clean room 1.63 s (2 runs each).
-- the full call, left, ds000005-sub-01: 1 thread: FreeSurfer 39.05 s, larmorx 20.73 s, the clean room 1.51 s (2 runs each); 4 threads: FreeSurfer 37.52 s, larmorx 14.95 s, the clean room 1.97 s (2 runs each).
-- the first call, left, ds000228-sub-pixar008: 1 thread: FreeSurfer 24.3 s, larmorx 18.18 s, the clean room 1.54 s (2 runs each); 4 threads: FreeSurfer 24.08 s, larmorx 14.59 s, the clean room 0.88 s (2 runs each).
-- the full call, left, ds000228-sub-pixar008: 1 thread: FreeSurfer 34.76 s, larmorx 19.98 s, the clean room 1.35 s (2 runs each); 4 threads: FreeSurfer 35.22 s, larmorx 30.66 s, the clean room 4.93 s (2 runs each).
+- the first call, left, ds000005-sub-01: 1 thread: FreeSurfer 34.21 s, larmorx 24.03 s, the clean room 1.54 s (3 runs each); 4 threads: FreeSurfer 12.96 s, larmorx 6.81 s, the clean room 0.57 s (3 runs each).
+- the full call, left, ds000005-sub-01: 1 thread: FreeSurfer 29.76 s, larmorx 21.94 s, the clean room 3.17 s (3 runs each); 4 threads: FreeSurfer 17.05 s, larmorx 9.85 s, the clean room 0.56 s (3 runs each).
+- the first call, left, ds000228-sub-pixar008: 1 thread: FreeSurfer 24.68 s, larmorx 16.04 s, the clean room 5.45 s (3 runs each); 4 threads: FreeSurfer 14.51 s, larmorx 8.72 s, the clean room 0.59 s (3 runs each).
+- the full call, left, ds000228-sub-pixar008: 1 thread: FreeSurfer 25.95 s, larmorx 15.33 s, the clean room 1.61 s (3 runs each); 4 threads: FreeSurfer 19.99 s, larmorx 11.05 s, the clean room 0.62 s (3 runs each).
 
 ## Defects
 

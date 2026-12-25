@@ -778,16 +778,16 @@
    "step": "0033-mris_inflate",
    "threads": {
     "1": {
-     "runs": 2,
-     "official_s": 40.62,
-     "port_s": 30.77,
-     "clean_s": 3.34
+     "runs": 3,
+     "official_s": 34.21,
+     "port_s": 24.03,
+     "clean_s": 1.54
     },
     "4": {
-     "runs": 2,
-     "official_s": 15.66,
-     "port_s": 15.23,
-     "clean_s": 1.63
+     "runs": 3,
+     "official_s": 12.96,
+     "port_s": 6.81,
+     "clean_s": 0.57
     }
    },
    "clean_room": true,
@@ -798,16 +798,16 @@
    "step": "0054-mris_inflate",
    "threads": {
     "1": {
-     "runs": 2,
-     "official_s": 39.05,
-     "port_s": 20.73,
-     "clean_s": 1.51
+     "runs": 3,
+     "official_s": 29.76,
+     "port_s": 21.94,
+     "clean_s": 3.17
     },
     "4": {
-     "runs": 2,
-     "official_s": 37.52,
-     "port_s": 14.95,
-     "clean_s": 1.97
+     "runs": 3,
+     "official_s": 17.05,
+     "port_s": 9.85,
+     "clean_s": 0.56
     }
    },
    "clean_room": true,
@@ -818,16 +818,16 @@
    "step": "0033-mris_inflate",
    "threads": {
     "1": {
-     "runs": 2,
-     "official_s": 24.3,
-     "port_s": 18.18,
-     "clean_s": 1.54
+     "runs": 3,
+     "official_s": 24.68,
+     "port_s": 16.04,
+     "clean_s": 5.45
     },
     "4": {
-     "runs": 2,
-     "official_s": 24.08,
-     "port_s": 14.59,
-     "clean_s": 0.88
+     "runs": 3,
+     "official_s": 14.51,
+     "port_s": 8.72,
+     "clean_s": 0.59
     }
    },
    "clean_room": true,
@@ -838,23 +838,23 @@
    "step": "0054-mris_inflate",
    "threads": {
     "1": {
-     "runs": 2,
-     "official_s": 34.76,
-     "port_s": 19.98,
-     "clean_s": 1.35
+     "runs": 3,
+     "official_s": 25.95,
+     "port_s": 15.33,
+     "clean_s": 1.61
     },
     "4": {
-     "runs": 2,
-     "official_s": 35.22,
-     "port_s": 30.66,
-     "clean_s": 4.93
+     "runs": 3,
+     "official_s": 19.99,
+     "port_s": 11.05,
+     "clean_s": 0.62
     }
    },
    "clean_room": true,
    "label": "the full call, left, ds000228-sub-pixar008"
   }
  ],
- "speed_note": "FreeSurfer, the replica and the clean room in turns, two rounds, beside other work: a first estimate.",
+ "speed_note": "FreeSurfer, the replica and the clean room in turns, three rounds, beside other work: a first estimate.",
  "cases": [
   {
    "id": "ds000005-sub-01-classic/0033-mris_inflate",

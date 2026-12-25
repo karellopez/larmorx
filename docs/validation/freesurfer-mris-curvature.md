@@ -50,7 +50,7 @@ The white call on every recorded run and the inflated call on every sixth, both 
 
 Beside the clean room (`validation/probes/fs-speed/time_steps.py`: the programs in turns in one memory box, the same thread count on every side, the medians in seconds a call). FreeSurfer, the replica and the clean room in turns, beside other work (load 40 to 80): a first estimate.
 
-- the white surface, left, ds000005-sub-01: 1 thread: FreeSurfer 2.98 s, larmorx 0.97 s, the clean room 0.6 s (2 runs each); 4 threads: FreeSurfer 5.47 s, larmorx 6.09 s, the clean room 2.01 s (2 runs each).
+- the white surface, left, ds000005-sub-01: 1 thread: FreeSurfer 2.16 s, larmorx 1.07 s, the clean room 0.49 s (5 runs each); 4 threads: FreeSurfer 1.82 s, larmorx 0.72 s, the clean room 0.27 s (5 runs each).
 - the inflated surface, left, ds000005-sub-01: 1 thread: FreeSurfer 39.04 s, larmorx 10.08 s, the clean room 4.55 s (2 runs each); 4 threads: FreeSurfer 41.69 s, larmorx 7.55 s, the clean room 2.63 s (2 runs each).
-- the white surface, left, ds000228-sub-pixar008: 1 thread: FreeSurfer 1.54 s, larmorx 0.69 s, the clean room 0.43 s (2 runs each); 4 threads: FreeSurfer 1.56 s, larmorx 0.68 s, the clean room 0.25 s (2 runs each).
+- the white surface, left, ds000228-sub-pixar008: 1 thread: FreeSurfer 1.64 s, larmorx 0.83 s, the clean room 0.5 s (5 runs each); 4 threads: FreeSurfer 1.99 s, larmorx 0.85 s, the clean room 0.38 s (5 runs each).
 - the inflated surface, left, ds000228-sub-pixar008: 1 thread: FreeSurfer 36.48 s, larmorx 9.87 s, the clean room 4.81 s (2 runs each); 4 threads: FreeSurfer 43.17 s, larmorx 8.98 s, the clean room 3.41 s (2 runs each).

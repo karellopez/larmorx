@@ -724,7 +724,8 @@ resampled series), so a regression would show in CI.
 - `cli.ants.image_formats.more` (2026-12-25): MINC and JPEG 2000 written and read back, DICOM read and written, and a DICOM
   file's personal details kept by default and taken out on request; every input is made by the test. A case never holds what
   the computer or its user is called, nor its home folder (docs/orchestration.md, step 6a, runs all of them as another
-  computer would).
+  computer would). Nor what the system is called: a case whose output names it fails at once (`names_the_system`, since batch 177
+  was red on GitHub's macOS and Windows runners for `bbregister`'s line of `uname`).
 - `io.nibabel` hashes only what larmorx computes: the header nibabel builds for a new image
   depends on nibabel's version.
 - `HmcResult.save_mats`, `save_par` and `save_itk` wrote `\r\n` line endings on Windows

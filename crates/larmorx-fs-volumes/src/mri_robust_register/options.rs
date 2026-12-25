@@ -367,7 +367,7 @@ fn one(p: &mut Process, o: &mut Options, word: &[u8], w: &mut Words) -> Result<b
             );
         }
         b"SUBSAMPLE" => {
-            let Some(word) = w.next() else {
+            let Some(word) = w.word() else {
                 p.error_exit(
                     codes::BAD_PARM,
                     b"\nERROR: specify min side lenght to start subsampling, e.g. --subsample 200.\n",

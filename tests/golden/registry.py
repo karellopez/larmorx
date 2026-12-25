@@ -12818,9 +12818,15 @@ def _robust_inputs(folder: Path) -> None:
     shape = (24, 26, 22)
 
     def head(shift: tuple[int, int, int], noise: int = 3) -> np.ndarray:
-        x, y, z = (2 * i - n + 1 - s for i, n, s in zip(np.indices(shape), shape, shift, strict=True))
+        x, y, z = (
+            2 * i - n + 1 - s for i, n, s in zip(np.indices(shape), shape, shift, strict=True)
+        )
         inside = lambda a, b, c, r: 9 * x**2 // a + 9 * y**2 // b + 9 * z**2 // c < r  # noqa: E731
-        v = 60 * inside(9, 10, 8, 380) + 45 * inside(8, 9, 9, 230) + ((x + 9) ** 2 + (y - 6) ** 2 + z**2 < 60) * 70
+        v = (
+            60 * inside(9, 10, 8, 380)
+            + 45 * inside(8, 9, 9, 230)
+            + ((x + 9) ** 2 + (y - 6) ** 2 + z**2 < 60) * 70
+        )
         v = v - ((x - 7) ** 2 + (y + 5) ** 2 + (z - 4) ** 2 < 50) * 40
         return v + (v > 0) * rng.integers(-noise, noise + 1, shape)
 

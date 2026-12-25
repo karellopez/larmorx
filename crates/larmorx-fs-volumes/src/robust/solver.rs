@@ -178,8 +178,8 @@ impl<const L: usize> Kernel for Reflect<'_, L> {
     fn run<const BYTES: usize>(self) -> Norm {
         const FEW: usize = 32;
         let (mut norm, next) = (self.norm, self.next);
-        let mut parts = self.rows.chunks_exact_mut(FEW);
-        for rows in &mut parts {
+        let (parts, rest) = self.rows.as_chunks_mut::<FEW>();
+        for rows in parts {
             let mut column = [0f32; FEW];
             for (row, v) in rows.iter_mut().zip(&mut column) {
                 if let Some((from, by, t)) = &self.last {
@@ -192,7 +192,7 @@ impl<const L: usize> Kernel for Reflect<'_, L> {
             }
             norm.add(&column);
         }
-        for row in parts.into_remainder() {
+        for row in rest {
             if let Some((from, by, t)) = &self.last {
                 let x = row[*from] * by;
                 for j in 0..L {
@@ -472,7 +472,7 @@ pub fn robust<T: Real, const L: usize>(
         let error = sum / weights;
         let last = if count == 1 { errors[0] } else { errors[1] };
         errors = [last, error];
-        if last <= error || count == STEPS || !(error.wide() > 2e-12) {
+        if last <= error || count == STEPS || error.wide().is_nan() || error.wide() <= 2e-12 {
             break;
         }
     }

@@ -59,7 +59,7 @@ pub fn scale(p: &mut Process, m: &mut Mri, s: f64, b: f64, threads: usize) -> Re
     };
     let odd = std::sync::atomic::AtomicBool::new(false);
     let note = |v: f32| {
-        if !(v.abs() < 2e9) {
+        if v.is_nan() || v.abs() >= 2e9 {
             odd.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     };

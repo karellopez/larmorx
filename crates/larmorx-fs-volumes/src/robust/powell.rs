@@ -611,7 +611,7 @@ impl Pair<'_> {
         if let (Err(stop), Some(([x, y, z], [i, j]))) = (&walked, wrong) {
             say(p, &format!("ERROR at ( {x} {y} {z} ) "));
             say(p, &format!(" ivs: {i}  ivt: {j}  n: {BINS}"));
-            return Err(stop.clone());
+            return Err(*stop);
         }
         walked?;
         if count == 0.0 {
@@ -629,7 +629,7 @@ impl Pair<'_> {
         let _ = sum;
         let mut rows = [0f64; BINS];
         let mut columns = [0f64; BINS];
-        for (row, sum) in bins.chunks_exact(BINS).zip(&mut rows) {
+        for (row, sum) in bins.as_chunks::<BINS>().0.iter().zip(&mut rows) {
             *sum = row.iter().fold(0.0, |a, b| a + b);
             columns.iter_mut().zip(row).for_each(|(c, v)| *c += v);
         }
@@ -639,7 +639,7 @@ impl Pair<'_> {
             Measure::Normalized if empty => 100.0,
             Measure::Normalized => {
                 let (mut s, mut t) = (0f64, 0f64);
-                for (i, row) in bins.chunks_exact(BINS).enumerate() {
+                for (i, row) in bins.as_chunks::<BINS>().0.iter().enumerate() {
                     for v in [rows[i], columns[i]] {
                         if v != 0.0 {
                             s += v * log2(v);
@@ -653,7 +653,7 @@ impl Pair<'_> {
             }
             _ => {
                 let (mut s, mut mutual) = (0f64, 0f64);
-                for (i, row) in bins.chunks_exact(BINS).enumerate() {
+                for (i, row) in bins.as_chunks::<BINS>().0.iter().enumerate() {
                     for v in [rows[i], columns[i]] {
                         if v != 0.0 && measure == Measure::Entropies {
                             s += v * log2(v);
@@ -676,7 +676,12 @@ impl Pair<'_> {
     fn smoothed(&self, bins: &mut [f64]) -> f64 {
         let mut half = vec![0f64; BINS * BINS];
         let mut wide = [0f64; BINS + 2 * REACH];
-        for (row, to) in bins.chunks_exact(BINS).zip(half.chunks_exact_mut(BINS)) {
+        for (row, to) in bins
+            .as_chunks::<BINS>()
+            .0
+            .iter()
+            .zip(half.as_chunks_mut::<BINS>().0)
+        {
             wide[REACH..REACH + BINS].copy_from_slice(row);
             for (k, g) in self.filter.iter().enumerate() {
                 for (to, v) in to.iter_mut().zip(&wide[k..]) {
@@ -684,7 +689,7 @@ impl Pair<'_> {
                 }
             }
         }
-        for (i, to) in bins.chunks_exact_mut(BINS).enumerate() {
+        for (i, to) in bins.as_chunks_mut::<BINS>().0.iter_mut().enumerate() {
             to.fill(0.0);
             for (k, g) in self.filter.iter().enumerate() {
                 let Some(j) = (i + k).checked_sub(REACH).filter(|&j| j < BINS) else {

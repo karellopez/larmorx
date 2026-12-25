@@ -656,7 +656,7 @@ fn in_precision<T: Kept, const L: usize>(
         flat,
     };
     if halved && s.model.shape != Shape::Translation && s.model.shape != Shape::Nothing {
-        p.note(&FS_1062, "FreeSurfer's places");
+        p.note(&FS_1062, "kept, the subsampled grid's places in both modes");
     }
     let pair = Pair {
         images: [Reading::of(p, from, 0)?, Reading::of(p, to, 0)?],

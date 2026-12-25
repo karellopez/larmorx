@@ -41,7 +41,17 @@ PROGRAM = "mri_robust_template"
 #: (FS-1841: zeros everywhere, some of them -0; FS-1846: the voxels past the end of a smaller image.)
 MEMORY = ("FS-1063", "FS-1067", "FS-1083", "FS-1311", "FS-1841", "FS-1846")
 #: Those by which it crashes where larmorx ends with an error in both modes, or goes on.
-CRASHES = ("FS-309", "FS-1065", "FS-1068", "FS-1077", "FS-1084", "FS-1088", "FS-1092", "FS-1094", "FS-1095")
+CRASHES = (
+    "FS-309",
+    "FS-1065",
+    "FS-1068",
+    "FS-1077",
+    "FS-1084",
+    "FS-1088",
+    "FS-1092",
+    "FS-1094",
+    "FS-1095",
+)
 #: Kept by default, and named.
 KEPT = ("FS-1062", "FS-1091", "FS-1097")
 
@@ -79,7 +89,10 @@ def fill(where: Path) -> None:
     big = np.zeros((30, 28, 24))
     big[3:27, 1:27, 1:23] = heads[1] > 40
     mgh.write(where / "mbig.mgz", mgh.mgh(big, kind=mgh.UCHAR, **here))
-    mgh.write(where / "mside.mgz", mgh.mgh(heads[0] > 40, kind=mgh.UCHAR, voxel=VOXEL, centre=(5.0, -4.0, 3.5)))
+    mgh.write(
+        where / "mside.mgz",
+        mgh.mgh(heads[0] > 40, kind=mgh.UCHAR, voxel=VOXEL, centre=(5.0, -4.0, 3.5)),
+    )
     good, none = geometry(SHAPE, VOXEL, CENTRE), geometry(SHAPE, VOXEL, CENTRE, valid=0)
     stretch = np.diag([1.04, 0.97, 1.02, 1.0]) @ MOVED
     texts = {
@@ -186,7 +199,12 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 RANDOM = {"smoke": (5, 1), "standard": (100, 2)}
 LINES_OF = Lines(
-    PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES, "kept": KEPT}  # fmt: skip
+    PROGRAM,
+    fill,
+    LINES,
+    RANDOM,
+    draw,
+    {"mask": mask, "memory": MEMORY, "crashes": CRASHES, "kept": KEPT},  # fmt: skip
 )
 #: The scans of two people as sMRIPrep and recon-all take them: their files by a letter each.
 PEOPLE = {

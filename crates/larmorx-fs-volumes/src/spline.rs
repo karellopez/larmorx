@@ -61,7 +61,7 @@ impl Kernel for Filter<'_> {
         for i in 1..n {
             let (before, now) = self.lines[(i - 1) * side..(i + 1) * side].split_at_mut(side);
             for (now, before) in now.iter_mut().zip(before) {
-                *now = *before * z + *now;
+                *now += *before * z;
             }
         }
         let end = z / (z * z - 1.0);

@@ -176,7 +176,7 @@ pub fn image(
                     let at = k * n[0] + x;
                     let masked = mask.as_ref().is_some_and(|m| {
                         let v = m.at(at);
-                        !(v >= 1.0 && v < 2_147_483_648.0)
+                        !(1.0..2_147_483_648.0).contains(&v)
                     });
                     if within(x, 0) && !masked {
                         *to = around.entropy(at, work).to_le_bytes();

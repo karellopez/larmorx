@@ -39,7 +39,7 @@ impl<'a> Words<'a> {
         Some(next)
     }
 
-    pub fn next(&mut self) -> Option<&'a Vec<u8>> {
+    pub fn word(&mut self) -> Option<&'a Vec<u8>> {
         self.left.next()
     }
 

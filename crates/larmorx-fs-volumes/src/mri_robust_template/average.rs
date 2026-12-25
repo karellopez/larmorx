@@ -244,7 +244,7 @@ fn together(
                 *r = v - b;
             }
         }
-        if error >= last || !(error > 2e-12) {
+        if error >= last || error.is_nan() || error <= 2e-12 {
             break;
         }
         last = error;

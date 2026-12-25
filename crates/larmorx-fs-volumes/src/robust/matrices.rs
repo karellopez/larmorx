@@ -84,9 +84,9 @@ pub fn of_matrix(m: &Matrix) -> M4 {
 /// The upper left 3 x 3 block.
 pub fn block(m: &M4) -> VnlMatrix {
     let mut to = VnlMatrix::zeros(3, 3);
-    for r in 0..3 {
-        for c in 0..3 {
-            *to.at_mut(r, c) = m[r][c];
+    for (r, row) in m.iter().take(3).enumerate() {
+        for (c, v) in row.iter().take(3).enumerate() {
+            *to.at_mut(r, c) = *v;
         }
     }
     to
@@ -184,12 +184,11 @@ pub fn polar2(p: &mut Process, a: &VnlMatrix) -> Result<(VnlMatrix, VnlMatrix, V
 pub fn affine_distance_squared(a: &M4, b: &M4, radius: f64) -> f64 {
     let mut d = [0, 1, 2, 3].map(|i| [0, 1, 2, 3].map(|j| a[i][j] - b[i][j]));
     let mut moved = 0.0;
-    for i in 0..3 {
-        moved += d[i][3] * d[i][3];
-        d[i][3] = 0.0;
-        d[3][i] = 0.0;
+    for row in d.iter_mut().take(3) {
+        moved += row[3] * row[3];
+        row[3] = 0.0;
     }
-    d[3][3] = 0.0;
+    d[3] = [0.0; 4];
     let across = [0, 1, 2, 3].map(|i| [0, 1, 2, 3].map(|j| d[j][i]));
     let square = product(&across, &d);
     let trace = 0.0 + square[0][0] + square[1][1] + square[2][2];
@@ -236,13 +235,8 @@ fn rotation_size(p: &mut Process, m: &M4) -> f64 {
     if (det - 1.0).abs() > 0.001 {
         complain(p, &format!("There is streching! det: {}", short(det)));
     }
-    let mut t = 0.5 * ((0.0 + m[0][0] + m[1][1] + m[2][2]) - 1.0);
-    if t > 1.0 {
-        t = 1.0;
-    }
-    if t < -1.0 {
-        t = -1.0;
-    }
+    let t = 0.5 * ((0.0 + m[0][0] + m[1][1] + m[2][2]) - 1.0);
+    let t = t.clamp(-1.0, 1.0);
     std::f64::consts::SQRT_2 * acos(t)
 }
 

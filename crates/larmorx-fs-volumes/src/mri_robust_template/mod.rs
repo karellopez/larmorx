@@ -1428,13 +1428,12 @@ fn apart(p: &mut Process, [a, b]: &[M4; 2]) -> Result<f64, Stop> {
         std::array::from_fn(|c| f64::from(a[r][c] as f32 - b[r][c] as f32))
     });
     let mut moved = 0f64;
-    for r in 0..3 {
-        let by = d[r][3] as f32;
+    for row in d.iter_mut().take(3) {
+        let by = row[3] as f32;
         moved += f64::from(by * by);
-        d[r][3] = 0.0;
-        d[3][r] = 0.0;
+        row[3] = 0.0;
     }
-    d[3][3] = 0.0;
+    d[3] = [0.0; 4];
     let across: M4 = std::array::from_fn(|r| std::array::from_fn(|c| d[c][r]));
     let square = p.matrix_multiply(Some(&to_matrix(&across)), Some(&to_matrix(&d)), None)?;
     let turned = made(square).map_or(0.0, |m| {

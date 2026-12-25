@@ -12665,7 +12665,7 @@ def _(ctx: Context) -> dict[str, Any]:
     (FS-2233), FreeSurfer's end without its folder (FS-2023), zeros replaced, MNI's program that is not there, messages."""
     # (no program of the system's is found: neither bc's name nor another one's answer may differ)
     os.environ["PATH"] = os.fspath(ctx.dir / "one")
-    hide = r"(?:# )?(?:sysname|hostname|machine|user|cmdline) |#VMPC# |Linux |Darwin |Windows_NT |(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \w\w\w [ \d]\d "
+    hide = r"(?:# )?(?:sysname|hostname|machine|user|cmdline) |#VMPC# |(?=(?:Linux|Darwin|Windows_NT) )|(?:Iteration \d+ )?(?=(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \w\w\w [ \d]\d )"
     call = "--o out.mgh --ants-n4 --cm --tmp work --cleanup --log out.log"
     return _fs_lines(ctx, "mri_nu_correct.mni", [
         f"--i float.mgh {call} --uchar t.xfm --n 2", f"--i float.mgh {call} --mask mask.mgz --mask-dilate 1 --no-rescale", f"!--i float.mgh {call} --mask mask.mgz", f"--i float.mgh {call} --ants-n4-replace-zeros --ants-no-char",

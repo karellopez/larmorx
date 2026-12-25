@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_ca_label: the clean room
 
-**All cases agree.** 228 cases on the `standard` tier: 177 pass, 0 rejected by both, 50 expected divergences, 0 failures, 1 skipped.
+**All cases agree.** 233 cases on the `standard` tier: 180 pass, 0 rejected by both, 53 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_ca_label (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_label, on the same input (oracle cache)
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-label-clean-room --tier standard`
-- **Original programs:** 196 runs: 191 from the oracle cache, 5 run; cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-label-clean-room --tier standard`
+- **Original programs:** 202 runs: 197 from the oracle cache, 5 run; cache `<workspace>/oracles/cache`, mode `use`
 
 ## Thresholds
 
@@ -27,7 +27,7 @@
 | head | 24 | 24 | 0 | 0 | 0 |
 | heads | 39 | 39 | 0 | 0 | 0 |
 | morphs | 6 | 6 | 0 | 0 | 0 |
-| options | 158 | 107 | 0 | 50 | 0 |
+| options | 163 | 110 | 0 | 53 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
 
 ## Expected divergences
@@ -37,6 +37,7 @@
 | `options-putamen` | FS-332: the output keeps its colour table and command lines; FreeSurfer loses them with an error |
 | `options-putamen-3` | FS-332: the output keeps its colour table and command lines; FreeSurfer loses them with an error |
 | `options-putamen-lines` | FS-332: the output keeps its colour table and command lines; FreeSurfer loses them with an error |
+| `options-affine-align-ventricles` | FS-1804: the distance inside the atlas's own ventricle counts; FreeSurfer multiplies it by a number it never sets |
 | `options-affine-ras` | FS-01: no NUL byte after an error's text |
 | `options-affine-ras-align` | FS-01: no NUL byte after an error's text |
 | `options-renormalize-missing` | FS-01: no NUL byte after an error's text |
@@ -50,8 +51,8 @@
 | `options-example-missing` | FS-01: no NUL byte after an error's text |
 | `options-mri-flash` | FS-01: no NUL byte after an error's text |
 | `options-mri-lh-smooth` | FS-2192: 0 where the atlas has no class of the likeliest label; FreeSurfer leaves the input's values |
-| `options-temporal-lobe` | FS-1440: FreeSurfer always crashes in the step; larmorx's own step is still to come (an error) |
-| `options-temporal-lobe-missing` | FS-1440: FreeSurfer always crashes in the step; larmorx's own step is still to come (an error) |
+| `options-temporal-lobe` | FS-1440: the temporal lobe's step is done; FreeSurfer always crashes in it |
+| `options-temporal-lobe-missing` | FS-01: no NUL byte after an error's text |
 | `options-fcd` | FS-1427, FS-1428: hypointensities keep their side, white matter is compared with its own side's cortex |
 | `options-fcd-plain` | FS-1427, FS-1428: hypointensities keep their side, white matter is compared with its own side's cortex |
 | `options-alone-aqueduct` | FS-1438: the aqueduct is not continued to a ventricle that is not there; FreeSurfer crashes |
@@ -65,6 +66,8 @@
 | `options-gsmooth-align` | FS-2190: a smoothed atlas keeps the training counts of its prior points |
 | `options-wmsa` | FS-1435: the white matter's own covariance, and a missing caudate told by its name; FS-2191: the priors of all the hypointensities of a node |
 | `options-wmsa-dark` | FS-1435: the white matter's own covariance, and a missing caudate told by its name; FS-2191: the priors of all the hypointensities of a node |
+| `options-wmsa-surf-missing` | FS-01: no NUL byte after an error's text |
+| `options-wmsa-surf-off` | FS-608: a surface outside the volume named as the reason; FreeSurfer says that it could not allocate memory |
 | `options-wmsa-previous` | FS-1427, FS-1428: hypointensities keep their side, white matter is compared with its own side's cortex |
 | `options-histo-norm` | FS-1354, FS-1355: a label the list has not keeps its means, the first subject counts |
 | `options-histo-norm-align` | FS-1354, FS-1355: a label the list has not keeps its means, the first subject counts |
@@ -74,7 +77,7 @@
 | `options-letter-f-short` | FS-291: an input that is not of bytes is refused; FreeSurfer reads it as bytes |
 | `options-letter-l` | FS-01: no NUL byte after an error's text |
 | `options-no-atlas` | FS-01: no NUL byte after an error's text |
-| `options-not-an-atlas` | a file that is no atlas ends the program with a message; FreeSurfer crashes |
+| `options-not-an-atlas` | FS-339: a file that is no atlas ends the program with a message; FreeSurfer crashes after lines that depend on its bytes |
 | `options-no-input` | FS-01: no NUL byte after an error's text |
 | `options-no-transform` | FS-01: no NUL byte after an error's text |
 | `options-no-lta` | FS-01: no NUL byte after an error's text |
@@ -89,7 +92,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (66f80a57bae7) |
+| larmorx | 0.1.0rc1 (51c12ad58c85) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -198,9 +201,9 @@ A program-level clean room. The specification's rule (`specs/mri_ca_label.md` §
 | `options-window-5` | pass | 2/2 | `-relabel_unlikely 5 .1 h.mgh h.m3z a.gca o.mgh` |
 | `options-insert` | pass | 2/2 | `-insert-from-seg seg.mgh 8 47 -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
 | `options-cerebellum-from` | pass | 2/2 | `-cblum-from-seg seg.mgh -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
-| `options-putamen` | expected-divergence | 3/3 | `-insert-wm-bet-putctx 1 -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
-| `options-putamen-3` | expected-divergence | 3/3 | `-insert-wm-bet-putctx 3 h.mgh h.m3z a.gca o.mgh` |
-| `options-putamen-lines` | expected-divergence | 3/3 | `-insert-wm-bet-putctx 1 c.mgh h.m3z a.gca o.mgh` |
+| `options-putamen` | expected-divergence | 4/4 | `-insert-wm-bet-putctx 1 -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
+| `options-putamen-3` | expected-divergence | 4/4 | `-insert-wm-bet-putctx 3 h.mgh h.m3z a.gca o.mgh` |
+| `options-putamen-lines` | expected-divergence | 4/4 | `-insert-wm-bet-putctx 1 c.mgh h.m3z a.gca o.mgh` |
 | `options-lines` | pass | 2/2 | `c.mgh h.m3z a.gca o.mgh` |
 | `options-previous-lines` | pass | 2/2 | `-r k.mgh c.mgh h.m3z a.gca o.mgh` |
 | `options-intensities` | pass | 2/2 | `-ri i.txt h.mgh h.m3z a.gca o.mgh` |
@@ -223,12 +226,12 @@ A program-level clean room. The specification's rule (`specs/mri_ca_label.md` §
 | `options-affine-align-lh` | pass | 2/2 | `-lh -relabel_unlikely 9 .3 -prior 0.5 -align -write_renorm r.gca h.mgh h.lta a.gca o.mgh` |
 | `options-affine-align-float` | pass | 2/2 | `-relabel_unlikely 9 .3 -prior 0.5 -align f.mgh h.lta a.gca o.mgh` |
 | `options-affine-align-short` | pass | 2/2 | `-nocerebellum -relabel_unlikely 9 .3 -prior 0.5 -align s.mgh h.lta a.gca o.mgh` |
-| `options-affine-align-ventricles` | skipped | – | `-bigventricles -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.lta a.gca o.mgh` |
+| `options-affine-align-ventricles` | expected-divergence | 3/3 | `-bigventricles -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.lta a.gca o.mgh` |
 | `options-affine-ras` | expected-divergence | 3/3 | `h.mgh ras.lta a.gca o.mgh` |
 | `options-affine-ras-align` | expected-divergence | 3/3 | `-w 1 step -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh ras.lta a.gca o.mgh` |
 | `options-identity` | pass | 2/2 | `h.mgh none a.gca o.mgh` |
 | `options-threads` | pass | 2/2 | `-threads 3 h.mgh h.m3z a.gca o.mgh` |
-| `options-nothing` | pass | 2/2 | `-pthresh 0.5 -niter 3 -no_old_renormalize -nobigventricles -tr 20 -te 3 -alpha 30 -v 0 h.mgh h.m3z a.gca o.mgh` |
+| `options-nothing` | pass | 2/2 | `-pthresh 0.5 -niter 3 -no_old_renormalize -nobigventricles -tr 20 -te 3 -alpha 30 h.mgh h.m3z a.gca o.mgh` |
 | `options-example` | pass | 2/2 | `-example g.mgh k.mgh -save_gca q.gca h.mgh h.m3z a.gca o.mgh` |
 | `options-example-align` | pass | 2/2 | `-example g.mgh k.mgh -write_renorm r.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
 | `options-renormalize` | pass | 2/2 | `-renormalize r.txt h.mgh h.m3z a.gca o.mgh` |
@@ -241,8 +244,8 @@ A program-level clean room. The specification's rule (`specs/mri_ca_label.md` §
 | `options-histogram` | pass | 2/2 | `-h h.mgh h.m3z a.gca o.mgh` |
 | `options-histogram-align` | pass | 2/2 | `-h -write_renorm r.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
 | `options-iterate` | pass | 2/2 | `-renormalize_iter 9 1 -save_gca q.gca -w 1 step h.mgh h.m3z pons.gca o.mgh` |
-| `options-iterate-crash` | expected-divergence | 2/2 | `-renormalize_iter 9 2 h.mgh h.m3z a.gca o.mgh` |
-| `options-iterate-float` | expected-divergence | 2/2 | `-renormalize_iter 0 1 -save_gca q.gca -relabel_unlikely 5 .1 f.mgh h.lta pons.gca o.mgh` |
+| `options-iterate-crash` | expected-divergence | 3/3 | `-renormalize_iter 9 2 h.mgh h.m3z a.gca o.mgh` |
+| `options-iterate-float` | expected-divergence | 3/3 | `-renormalize_iter 0 1 -save_gca q.gca -relabel_unlikely 5 .1 f.mgh h.lta pons.gca o.mgh` |
 | `options-cross-sequence` | pass | 2/2 | `-cross-sequence -save_gca q.gca g.mgh h.m3z pons.gca o.mgh` |
 | `options-cross-sequence-new` | pass | 2/2 | `-cross-sequence-new -save_gca q.gca -w 1 step h.mgh h.m3z a.gca o.mgh` |
 | `options-cross-sequence-new-dark` | pass | 2/2 | `-cross_sequence_new -save_gca q.gca x.mgh h.m3z pons.gca o.mgh` |
@@ -250,18 +253,18 @@ A program-level clean room. The specification's rule (`specs/mri_ca_label.md` §
 | `options-heq-missing` | expected-divergence | 3/3 | `-heq none.mgh h.mgh h.m3z a.gca o.mgh` |
 | `options-wm-window` | pass | 2/2 | `-wm wm.mgh -relabel_unlikely 5 .1 -w 1 step h.mgh h.m3z a.gca o.mgh` |
 | `options-fwm-steps` | pass | 2/2 | `-fwm wm.mgh -w 1 step -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
-| `options-wm-integers` | expected-divergence | 2/2 | `-wm wi.mgh h.mgh h.m3z a.gca o.mgh` |
-| `options-fwm-integers` | expected-divergence | 2/2 | `-fwm wi.mgh h.mgh h.m3z a.gca o.mgh` |
+| `options-wm-integers` | expected-divergence | 3/3 | `-wm wi.mgh h.mgh h.m3z a.gca o.mgh` |
+| `options-fwm-integers` | expected-divergence | 3/3 | `-fwm wi.mgh h.mgh h.m3z a.gca o.mgh` |
 | `options-wm-missing` | expected-divergence | 3/3 | `-wm none.mgh h.mgh h.m3z a.gca o.mgh` |
 | `options-example-missing` | expected-divergence | 3/3 | `-example none.mgh k.mgh h.mgh h.m3z a.gca o.mgh` |
 | `options-mri-tissue` | pass | 2/2 | `-flash_parms fp.txt -mri ml.mgh -tr 25 -te 4 -alpha 20 h.mgh h.m3z a.gca o.mgh` |
 | `options-mri-flash` | expected-divergence | 3/3 | `-flash -mri ml.mgh t.mgh h.m3z pd.gca o.mgh` |
-| `options-mri-lh-smooth` | expected-divergence | 2/2 | `-lh -nowmsa -a 1 -mri ml.mgh -example g.mgh k.mgh h.mgh h.m3z a.gca o.mgh` |
+| `options-mri-lh-smooth` | expected-divergence | 3/3 | `-lh -nowmsa -a 1 -mri ml.mgh -example g.mgh k.mgh h.mgh h.m3z a.gca o.mgh` |
 | `options-mri-other` | pass | 2/2 | `-mri ml.mgh k.mgh h.m3z a.gca o.mgh` |
-| `options-temporal-lobe` | expected-divergence | 2/2 | `-tl a.gca -w 1 step h.mgh h.m3z a.gca o.mgh` |
+| `options-temporal-lobe` | expected-divergence | 3/3 | `-tl a.gca -w 1 step h.mgh h.m3z a.gca o.mgh` |
 | `options-temporal-lobe-missing` | expected-divergence | 3/3 | `-tl none.gca h.mgh h.m3z a.gca o.mgh` |
-| `options-fcd` | expected-divergence | 2/2 | `-fcd -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
-| `options-fcd-plain` | expected-divergence | 2/2 | `-fcd h.mgh h.m3z a.gca o.mgh` |
+| `options-fcd` | expected-divergence | 3/3 | `-fcd -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
+| `options-fcd-plain` | expected-divergence | 3/3 | `-fcd h.mgh h.m3z a.gca o.mgh` |
 | `options-big-ventricles` | pass | 2/2 | `-bigventricles -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
 | `options-big-ventricles-plain` | pass | 2/2 | `-bigventricles h.mgh h.m3z a.gca o.mgh` |
 | `options-vent-fix` | pass | 2/2 | `-vent-fix 5 1000 1 -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
@@ -269,7 +272,7 @@ A program-level clean room. The specification's rule (`specs/mri_ca_label.md` §
 | `options-vent-fix-few` | pass | 2/2 | `-vent-fix 0 3 2 h.mgh h.m3z a.gca o.mgh` |
 | `options-alone-vent-fix` | pass | 2/2 | `-sa-vent-fix 3 1000 1 n.mgh m.mgh o.mgh` |
 | `options-alone-vent-fix-all` | pass | 2/2 | `-sa-vent-fix -1 100000 3 n.mgh h.mgh o.mgh` |
-| `options-alone-aqueduct` | expected-divergence | 2/2 | `-sa-aqueduct k.mgh h.mgh o.mgh` |
+| `options-alone-aqueduct` | expected-divergence | 3/3 | `-sa-aqueduct k.mgh h.mgh o.mgh` |
 | `options-aqueduct` | pass | 2/2 | `-sa-aqueduct aq.mgh aqv.mgh o.mgh` |
 | `options-aqueduct-bytes` | pass | 2/2 | `-sa-aqueduct aqb.mgh aqv.mgh o.mgz` |
 | `options-aqueduct-gap` | pass | 2/2 | `-sa-aqueduct aqgap.mgh aqv.mgh o.mgh` |
@@ -278,19 +281,24 @@ A program-level clean room. The specification's rule (`specs/mri_ca_label.md` §
 | `options-aqueduct-upright` | pass | 2/2 | `-sa-aqueduct aqup.mgh aqupv.mgh o.mgh` |
 | `options-aqueduct-sizes` | pass | 2/2 | `-sa-aqueduct aq.mgh aqrowv.mgh o.mgh` |
 | `options-aqueduct-missing` | expected-divergence | 3/3 | `-sa-aqueduct aq.mgh none.mgh o.mgh` |
-| `options-edges` | expected-divergence | 2/2 | `-e 1 -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
-| `options-edges-plain` | expected-divergence | 2/2 | `-e 2 h.mgh h.m3z a.gca o.mgh` |
-| `options-edges-all` | expected-divergence | 2/2 | `-e 1 -w 1 step -save_gca q.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
-| `options-edges-steps` | expected-divergence | 2/2 | `-e 2 -w 1 step h.mgh h.m3z a.gca o.mgh` |
-| `options-gsmooth` | expected-divergence | 2/2 | `-gsmooth 1 h.mgh h.m3z a.gca o.mgh` |
-| `options-gsmooth-tissue` | expected-divergence | 2/2 | `-gsmooth 5 -w 1 step -write_likelihood lk.mgz -flash t.mgh h.m3z pd.gca o.mgh` |
-| `options-gsmooth-align` | expected-divergence | 2/2 | `-gsmooth 2 -w 1 step -write_renorm r.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
-| `options-wmsa` | expected-divergence | 3/3 | `-wmsa h.mgh h.m3z a.gca o.mgh` |
+| `options-edges` | expected-divergence | 3/3 | `-e 1 -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
+| `options-edges-plain` | expected-divergence | 3/3 | `-e 2 h.mgh h.m3z a.gca o.mgh` |
+| `options-edges-all` | expected-divergence | 3/3 | `-e 1 -w 1 step -save_gca q.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
+| `options-edges-steps` | expected-divergence | 3/3 | `-e 2 -w 1 step h.mgh h.m3z a.gca o.mgh` |
+| `options-gsmooth` | expected-divergence | 3/3 | `-gsmooth 1 h.mgh h.m3z a.gca o.mgh` |
+| `options-gsmooth-tissue` | expected-divergence | 3/3 | `-gsmooth 5 -w 1 step -write_likelihood lk.mgz -flash t.mgh h.m3z pd.gca o.mgh` |
+| `options-gsmooth-align` | expected-divergence | 3/3 | `-gsmooth 2 -w 1 step -write_renorm r.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
+| `options-wmsa` | expected-divergence | 3/4 | `-wmsa h.mgh h.m3z a.gca o.mgh` |
 | `options-wmsa-sides` | pass | 2/2 | `-wmsa -w 1 step h.mgh h.m3z sides.gca o.mgh` |
-| `options-wmsa-dark` | expected-divergence | 2/2 | `-wmsa -wmsa_probs wp -w 1 step -relabel_unlikely 9 .3 -prior 0.5 -align dark.mgh h.m3z sides.gca o.mgh` |
-| `options-wmsa-previous` | expected-divergence | 2/2 | `-wmsa -fcd -r k.mgh -nogibbs dark.mgh h.lta sides.gca o.mgh` |
-| `options-histo-norm` | expected-divergence | 2/2 | `-histo-norm h.mgh h.m3z a.gca o.mgh` |
-| `options-histo-norm-align` | expected-divergence | 2/2 | `-histo-norm -write_renorm r.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
+| `options-wmsa-dark` | expected-divergence | 3/3 | `-wmsa -wmsa_probs wp -w 1 step -relabel_unlikely 9 .3 -prior 0.5 -align dark.mgh h.m3z sides.gca o.mgh` |
+| `options-wmsa-surf` | pass | 2/2 | `-wmsa -surf . in dark.mgh h.m3z sides.gca o.mgh` |
+| `options-wmsa-surf-moved` | pass | 2/2 | `-wmsa -surf . moved x.mgh h.m3z sides.gca o.mgh` |
+| `options-wmsa-surf-missing` | expected-divergence | 1/3 | `-wmsa -surf . none dark.mgh h.m3z sides.gca o.mgh` |
+| `options-wmsa-surf-off` | expected-divergence | 3/3 | `-wmsa -surf . off dark.mgh h.m3z sides.gca o.mgh` |
+| `options-surf-alone` | pass | 2/2 | `-surf . in dark.mgh h.m3z sides.gca o.mgh` |
+| `options-wmsa-previous` | expected-divergence | 3/3 | `-wmsa -fcd -r k.mgh -nogibbs dark.mgh h.lta sides.gca o.mgh` |
+| `options-histo-norm` | expected-divergence | 3/3 | `-histo-norm h.mgh h.m3z a.gca o.mgh` |
+| `options-histo-norm-align` | expected-divergence | 3/3 | `-histo-norm -write_renorm r.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
 | `options-far` | pass | 2/2 | `-write_likelihood lk.mgz -write_probs pb x.mgh h.m3z a.gca o.mgh` |
 | `options-flash-parms` | pass | 2/2 | `-flash_parms fp.txt -a 1 h.mgh h.m3z a.gca o.mgh` |
 | `options-conform` | expected-divergence | 3/3 | `-conform h.mgh h.m3z a.gca o.mgh` |
@@ -308,8 +316,8 @@ A program-level clean room. The specification's rule (`specs/mri_ca_label.md` §
 | `options-mri` | pass | 2/2 | `-mri ml.mgh h.mgh h.m3z a.gca o.mgh` |
 | `options-heq` | pass | 2/2 | `-heq g.mgh h.mgh h.m3z a.gca o.mgh` |
 | `options-letter-f` | pass | 2/2 | `-f h.mgh h.m3z a.gca o.mgh` |
-| `options-letter-f-float` | expected-divergence | 2/2 | `-f f.mgh h.m3z a.gca o.mgh` |
-| `options-letter-f-short` | expected-divergence | 2/2 | `-f s.mgh h.m3z a.gca o.mgh` |
+| `options-letter-f-float` | expected-divergence | 3/3 | `-f f.mgh h.m3z a.gca o.mgh` |
+| `options-letter-f-short` | expected-divergence | 3/3 | `-f s.mgh h.m3z a.gca o.mgh` |
 | `options-wmsa-probs` | pass | 2/2 | `-wmsa_probs wp h.mgh h.m3z a.gca o.mgh` |
 | `options-alone-insert` | pass | 2/2 | `-sa-insert-from-seg seg.mgh 8 47 k.mgh o.mgh` |
 | `options-alone-cerebellum` | pass | 2/2 | `-sa-cblum-from-seg seg.mgh k.mgh o.mgh` |
@@ -322,7 +330,7 @@ A program-level clean room. The specification's rule (`specs/mri_ca_label.md` §
 | `options-unknown` | pass | 2/2 | `-zzz h.mgh h.m3z a.gca o.mgh` |
 | `options-letter-l` | expected-divergence | 3/3 | `-l a b h.mgh h.m3z a.gca o.mgh` |
 | `options-no-atlas` | expected-divergence | 3/3 | `h.mgh h.m3z none.gca o.mgh` |
-| `options-not-an-atlas` | expected-divergence | 2/2 | `h.mgh h.m3z h.mgh o.mgh` |
+| `options-not-an-atlas` | expected-divergence | 3/3 | `h.mgh h.m3z h.mgh o.mgh` |
 | `options-no-input` | expected-divergence | 3/3 | `none.mgh h.m3z a.gca o.mgh` |
 | `options-no-transform` | expected-divergence | 3/3 | `h.mgh none.m3z a.gca o.mgh` |
 | `options-no-lta` | expected-divergence | 3/3 | `h.mgh none.lta a.gca o.mgh` |

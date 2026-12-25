@@ -110,12 +110,13 @@ impl Closeby {
             left -= sizes[top - 1];
             top -= 1;
         }
+        let extent = (0..3).fold(0f32, |a, k| a.max(all.high[k] - all.low[k]));
+        // (boxes larger than the steps counted: every one reaches as far as there is anything)
         let reach = if top == STEPS {
-            f32::INFINITY
+            extent + 1.0
         } else {
             top as f32 / PER_MM
         };
-        let extent = (0..3).fold(0f32, |a, k| a.max(all.high[k] - all.low[k]));
         // (not more than some millions of cells, whatever the surface's size)
         let width = (WIDTH * reach).min(extent + 1.0).max(extent / 200.0);
         let mut c = Closeby {
@@ -364,44 +365,47 @@ mod tests {
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (state >> 8) as f32 / (1 << 24) as f32
         };
-        let n = 700;
-        let boxes: Vec<Bounds> = (0..n)
-            .map(|i| {
-                let low = [draw() * 20.0 - 9.0, draw() * 5.0, draw() * 9.0 - 4.0];
-                let size = if i % 50 == 0 { 6.0 } else { 1.2 };
-                Bounds {
-                    low,
-                    high: low.map(|c| c + draw() * size),
-                }
-            })
-            .collect();
-        let faces: Vec<[u32; 3]> = (0..n)
-            .map(|_| [0; 3].map(|_| (draw() * 900.0) as u32))
-            .collect();
-        let mut want = Vec::new();
-        for i in 0..n {
-            for j in i + 1..n {
-                if boxes[i].meets(&boxes[j]) && !faces[i].iter().any(|v| faces[j].contains(v)) {
-                    want.push([i as u32, j as u32]);
+        // (some boxes a few times larger than the rest; some larger than any the steps count)
+        for large in [6.0, 40.0] {
+            let n = 700;
+            let boxes: Vec<Bounds> = (0..n)
+                .map(|i| {
+                    let low = [draw() * 20.0 - 9.0, draw() * 5.0, draw() * 9.0 - 4.0];
+                    let size = if i % 50 == 0 { large } else { 1.2 };
+                    Bounds {
+                        low,
+                        high: low.map(|c| c + draw() * size),
+                    }
+                })
+                .collect();
+            let faces: Vec<[u32; 3]> = (0..n)
+                .map(|_| [0; 3].map(|_| (draw() * 900.0) as u32))
+                .collect();
+            let mut want = Vec::new();
+            for i in 0..n {
+                for j in i + 1..n {
+                    if boxes[i].meets(&boxes[j]) && !faces[i].iter().any(|v| faces[j].contains(v)) {
+                        want.push([i as u32, j as u32]);
+                    }
                 }
             }
-        }
-        for threads in [1, 3] {
-            let close = Closeby::new(&boxes, &faces, threads);
-            let mut got = close
-                .pairs(&faces, threads, |p, to| {
-                    to.extend(p.iter().map(|[f, g]| [*f.min(g), *f.max(g)]))
-                })
-                .concat();
-            got.sort_unstable();
-            assert_eq!(got, want);
-            for (i, b) in boxes.iter().enumerate() {
-                let mut near = Vec::new();
-                close.around(b, |f| near.push(f));
-                assert!(
-                    (0..n).all(|j| !boxes[j].meets(b) || near.contains(&(j as u32))),
-                    "{i}"
-                );
+            for threads in [1, 3] {
+                let close = Closeby::new(&boxes, &faces, threads);
+                let mut got = close
+                    .pairs(&faces, threads, |p, to| {
+                        to.extend(p.iter().map(|[f, g]| [*f.min(g), *f.max(g)]))
+                    })
+                    .concat();
+                got.sort_unstable();
+                assert_eq!(got, want);
+                for (i, b) in boxes.iter().enumerate() {
+                    let mut near = Vec::new();
+                    close.around(b, |f| near.push(f));
+                    assert!(
+                        (0..n).all(|j| !boxes[j].meets(b) || near.contains(&(j as u32))),
+                        "{i}"
+                    );
+                }
             }
         }
     }

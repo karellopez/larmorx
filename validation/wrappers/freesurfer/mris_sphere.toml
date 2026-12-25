@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_sphere and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_sphere"
+title = "a surface of the cortex spread over a sphere"
+does = "Spreads a closed surface of the cortex over a sphere, and keeps the distances along it as well as a sphere allows."
+about = """
+An inflated surface goes onto a sphere of radius 100 mm and unfolds there: a term for the distances to some of each vertex's
+neighbours and one for the triangles' areas move the vertices, coarsely first, and the last folds are smoothed out. recon-all
+runs it twice a hemisphere: quickly (`quick=True, max_passes=6, averages=128, seed=1234`) on `?h.inflated.nofix`, where the
+places that stay folded show the holes of the surface that `mris_fix_topology` repairs; and in full (`seed=1234`) on
+`?h.inflated`, which gives `?h.sphere`, the start of the registration to the average brain. The full call also reads the
+surface before its inflation, `?h.smoothwm`, beside the input."""
+spec = "specs/mris_sphere.md"
+records = ["freesurfer-mris-sphere"]
+returns = "The sphere (`output`): the input's vertices and triangles, in the same order."
+example = """
+r = lx.freesurfer.mris_sphere("surf/lh.inflated", "surf/lh.sphere", seed=1234)             # recon-all's full call
+r = lx.freesurfer.mris_sphere("surf/lh.inflated.nofix", quick=True, max_passes=6, averages=128, seed=1234)
+r.output.vertices.shape
+"""
+
+[arguments]
+surface = "surface: The inflated surface; its name says the hemisphere (`lh.inflated`)."
+output = { is = "surface: The sphere.", out = true, main = true }
+
+[options]
+"-q" = { is = "flag: The quick form: the surface is inflated to a sphere first, only folded triangles are pushed apart, and folds may stay.", name = "quick" }
+"-p" = { is = "int: How many times the unfolding is repeated at most (1; 3 in the quick form, on which it has no effect).", name = "max_passes" }
+"-a" = { is = "int: How many times the first steps are averaged over neighbours (1024; 32 in the quick form).", name = "averages" }
+"-n" = { is = "int: The steps at each number of averages (25).", name = "steps" }
+"-tol" = "float: How little the error must fall for a stage to end (0.5; 0.1 in the quick form)."
+"-seed" = "int: The seed that draws the neighbours; without it, another sphere at every run."
+"-O" = { is = "str: The surface whose distances and areas are kept, by its name without the hemisphere (`smoothwm`).", name = "original" }
+"-vnum, -distances" = { is = "int int: How many rings of neighbours the distances are drawn from, and how many vertices of each (7 and 8).", name = "neighbors" }
+"-nbrs" = "int: How many rings around a vertex are taken whole (2; 1 in the quick form)."
+"-remove_negative" = "int: 0 leaves the triangles that stay folded (1; 0 in the quick form)."
+"-dist" = "float: The weight of the distances (1; 0 in the quick form)."
+"-area" = "float: The weight of the triangles' areas (1; 0 in the quick form)."
+"-NLAREA" = "float: The weight of a term that pushes folded triangles apart (0; 1 in the quick form)."
+"-PAREA" = "float: The weight of the areas' part along the sphere (0)."
+"-NLDIST" = "float: The weight of a term for distances that became too short or too long (0)."
+"-angle" = "float: The weight of the triangles' angles (0)."
+"-curv" = "float: The weight of a term that makes the curvature even (0)."
+"-spring" = "float: The weight of springs between neighbours (0)."
+"-tspring" = "float: The weight of the springs' part along the surface (0)."
+"-RADIUS" = "float: The sphere's radius in mm (100)."
+"-RA" = { is = "flag: The radius of the sphere that has the surface's own area.", name = "area_radius" }
+"-lm" = "flag: Each step's length is found by a binary search."
+"-m" = { is = "float: Steps with this momentum, each of one length.", name = "momentum" }
+"-adaptive" = "flag: Steps whose length grows and shrinks with the error."
+"-dt" = "float: The length of a step (0.05)."
+"-B" = { is = "float: With adaptive steps: the shortest step, as a part of `-dt` (1).", name = "shortest_step" }
+"-error_ratio" = "float: With adaptive steps: how much the error may grow before a step is taken back (1.03)."
+"-dt_inc" = "float: With adaptive steps: how a step grows after a good one (1.01)."
+"-dt_dec" = "float: With adaptive steps: how it shrinks after a bad one (0.99)."
+"-i" = { is = "flag: The surface is inflated to a sphere first, as in the quick form.", name = "inflate" }
+"-in" = { is = "int: The inflation's steps (1000; 300 in the quick form).", name = "inflation_steps" }
+"-iavgs" = { is = "int: The inflation's averages (0).", name = "inflation_averages" }
+"-idt" = { is = "float: The length of the inflation's steps (0.9).", name = "inflation_dt" }
+"-itol" = { is = "float: The inflation's tolerance (1).", name = "inflation_tol" }
+"-iarea" = { is = "float: The inflation's weight of the areas (0).", name = "inflation_area" }
+"-inlarea" = { is = "float: The inflation's weight of the folded triangles (0).", name = "inflation_nlarea" }
+"-ispring" = { is = "float: The inflation's weight of the springs (0).", name = "inflation_spring" }
+"-itspring" = { is = "float: The inflation's weight of the springs along the surface (0).", name = "inflation_tspring" }
+"-spring_norm" = "float: The inflation's weight of springs relative to the surface's size (1)."
+"-convex" = "float: The inflation's weight of a term that pushes hollows out (1)."
+"-sphere" = "float: The inflation's weight of the pull to a sphere (0.025)."
+"-expand" = "float: The inflation's weight of an outward push."
+"-avgs" = "int: How many times the original surface is smoothed before it is measured (0)."
+"-rotate" = "float float float: Turns the surface first by these angles in degrees."
+"-T" = { is = "transform volume: Moves the surface first by a transform, whose space the volume gives.", name = "transform" }
+"-talairach" = { is = "flag: Moves the surface first to Talairach space, where it knows its transform.", off = "-notal" }
+"-left-right-reverse" = "flag: Mirrors the surface first, left to right."
+"-D" = { is = "float: Moves every vertex by chance first, by up to this many mm.", name = "disturb" }
+"-remove-vol-geom, -no-vol-geom" = "flag: The sphere without the geometry of the volume the surface comes from."
+
+[left_out]
+"-threads, -openmp" = "`n_threads`"
+"-rusage, -R, -S" = "read, and without an effect on the sphere"
+"-L" = "nothing is unfolded and nothing written"
+"-V, -W, -name, -debug" = "a vertex to report on, snapshots and their name, and more messages, while the program runs"
+"--help, --usage, -h, -u, -?, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-surfaces"
+record = "freesurfer-sphere"
+about = """
+FreeSurfer's sphere changes with the seed that draws the neighbours: the same vertex lies 1.3 mm from its place under
+another seed, on average. For recon-all's two calls the clean room finds a sphere in its own, faster way, judged against
+that spread by a rule fixed before it was written: 72 spheres of six heads, each followed by FreeSurfer's own next programs.
+
+| | larmorx's to FreeSurfer's | FreeSurfer's to itself, other seeds |
+|---|---|---|
+| full call: the same vertex on the two spheres | 1.31 mm | 1.33 mm |
+| the same vertex after the registration to the average brain | 0.64 mm | 0.64 mm |
+| vertices with the same label of `aparc`; of `aparc.a2009s` | 98.2 %; 95.7 % | 98.2 %; 95.7 % |
+| triangles still folded, 36 spheres | 86 | 819 |
+| quick call: the same vertex on the two spheres | 0.46 mm | 0.41 mm |
+| the surface with its holes repaired | 0.008 mm | 0.009 mm |
+
+The sphere is the same for any number of threads, and on every system.
+
+**Every other option** is worked out operation by operation as FreeSurfer does, and gives FreeSurfer's sphere bit for bit; so
+do recon-all's calls when the variable `FREESURFER_logSSE` is set, which prints every energy: the kept spheres of
+one hemisphere of each of the six heads, for both calls. By default it differs only where a defect below is corrected.
+
+**Speed**, first estimates on a busy machine, whole program, one thread on both sides. A hemisphere of 123,000 vertices: the
+full call 18 s (FreeSurfer 286 to 1,713 s on the recorded heads), the quick call 4.4 s (FreeSurfer 91 s). FreeSurfer's exact
+sphere of a full call: 147 s on 80,000 vertices (FreeSurfer 522 to 1,027 s). Memory for the full call at 120,000 vertices:
+223 MiB (FreeSurfer 237).
+
+Not in the clean room yet: `-W`, `-debug` and `-expand` (an error and exit status 1)."""

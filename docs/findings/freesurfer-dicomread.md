@@ -40,7 +40,11 @@ the last file's object. `SiemensAsciiTagEx` runs the system's `strings` through 
 - **FS-2142**: `NumberOfFrames` is read nowhere (the element's constant is asked in no function), so an enhanced file is one slice.
 - **FS-2143**: `DICOMRead` compares `<folder>//<name>` with the file's name. The acquisition time is asked with the series time's element
   (`GetString(&object, DCM_IDSERIESTIME, ...)` twice), so "studies" are series times: kept (rule C: the groups are the same in the usual files).
+- **FS-2125**: the same element decides the order of two files of one place, image number and echo (`CompareDCMFileInfo`: `sscanf(AcquisitionTime, "%f", &actm1)`): one time for
+  the whole series, or, where the file has none (`UNKNOWN`), two floats on the stack that nothing set, so the order and the volume change from call to call. Found by random
+  testing (files without an image number, or one file twice). By default the acquisition time itself (0008,0032); equal ones keep the list's order (rule A).
 - **FS-2144**: `Vc` and `Vr` are set only when (0020,0037) reads.
+- **FS-2126**: `RASFromOrientation` (`-dicomread0`) gives `dcmImagePosition` an uninitialised `c_ras[3]` and does not look at what it returns: without (0020,0032), or with a number in it that does not read, the volume's centre is what the stack held (three runs, three centres).
 - Kept: a series' files whose number of frames differs stop at the first odd slice (`truncated`), the volume then holds only the slices before it;
   `sdfiSameSlicePos` looks at the first voxel's place alone, so two echoes of one place count as frames.
 

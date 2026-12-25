@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "044e5aa73d69",
+  "larmorx_commit": "c7555d3f31da",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -16,17 +16,17 @@
   "differences": 0,
   "fresh": {
    "never cached: a line drawn with its own files": 210,
-   "not storable: its output in.surf.gii holds a temporary path (lx-workbench__u7hgenl)": 1,
-   "not storable: its output out.gii holds a temporary path (lx-workbench__u7hgenl)": 1,
-   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_9cfnupb0)": 12,
-   "not storable: its output out.surf.gii holds a temporary path (lx-workbench__u7hgenl)": 6,
-   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_bx_o6_ar)": 2,
-   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_fc5yp37s)": 15,
-   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_mj_0hcv7)": 2,
-   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_mxeni_q9)": 6,
-   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_nb8n959c)": 9,
-   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_s47pfhb1)": 2,
-   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_wttqv33t)": 4
+   "not storable: its output in.surf.gii holds a temporary path (lx-workbench_d_3rxrke)": 1,
+   "not storable: its output out.gii holds a temporary path (lx-workbench_d_3rxrke)": 1,
+   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_0__p7wu_)": 9,
+   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_5e83bgvx)": 2,
+   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_7too46mi)": 12,
+   "not storable: its output out.surf.gii holds a temporary path (lx-workbench__0074qu5)": 2,
+   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_c_ygaily)": 6,
+   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_cobrlbhv)": 4,
+   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_d_3rxrke)": 6,
+   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_mo2k3xmo)": 2,
+   "not storable: its output out.surf.gii holds a temporary path (lx-workbench_whnmk0k1)": 15
   },
   "location": "<workspace>/oracles/cache",
   "mode": "use",
@@ -49,7 +49,7 @@
    "reported": {
     "how they compare": 9
    },
-   "seconds": 2.51,
+   "seconds": 1.993,
    "status": "pass"
   },
   {
@@ -65,7 +65,7 @@
    "reported": {
     "how they compare": 6
    },
-   "seconds": 2.35,
+   "seconds": 1.359,
    "status": "pass"
   },
   {
@@ -81,7 +81,7 @@
    "reported": {
     "how they compare": 33
    },
-   "seconds": 4.132,
+   "seconds": 4.443,
    "status": "pass"
   },
   {
@@ -97,7 +97,7 @@
    "reported": {
     "how they compare": 14
    },
-   "seconds": 4.383,
+   "seconds": 1.334,
    "status": "pass"
   },
   {
@@ -113,7 +113,7 @@
    "reported": {
     "how they compare": 19
    },
-   "seconds": 1.268,
+   "seconds": 2.902,
    "status": "pass"
   },
   {
@@ -129,7 +129,7 @@
    "reported": {
     "how they compare": 12
    },
-   "seconds": 2.609,
+   "seconds": 3.352,
    "status": "pass"
   },
   {
@@ -145,7 +145,7 @@
    "reported": {
     "how they compare": 4
    },
-   "seconds": 0.535,
+   "seconds": 0.789,
    "status": "pass"
   },
   {
@@ -161,7 +161,7 @@
    "reported": {
     "how they compare": 14
    },
-   "seconds": 1.644,
+   "seconds": 1.13,
    "status": "pass"
   },
   {
@@ -177,7 +177,7 @@
    "reported": {
     "how they compare": 10
    },
-   "seconds": 2.194,
+   "seconds": 2.102,
    "status": "pass"
   },
   {
@@ -193,7 +193,7 @@
    "reported": {
     "how they compare": 197
    },
-   "seconds": 40.694,
+   "seconds": 41.714,
    "status": "pass"
   },
   {
@@ -209,7 +209,7 @@
    "reported": {
     "how they compare": 2
    },
-   "seconds": 23.192,
+   "seconds": 15.212,
    "status": "pass"
   },
   {
@@ -225,7 +225,7 @@
    "reported": {
     "how they compare": 2
    },
-   "seconds": 8.936,
+   "seconds": 13.288,
    "status": "pass"
   },
   {
@@ -241,7 +241,7 @@
    "reported": {
     "how they compare": 2
    },
-   "seconds": 14.943,
+   "seconds": 15.027,
    "status": "pass"
   }
  ],

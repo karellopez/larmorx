@@ -118,8 +118,19 @@ impl Surface {
     /// The surface of a GIFTI file or of one of FreeSurfer's. Where the file does not say which
     /// part of the brain it is, its name may (`lh.sphere`).
     pub fn read(path: &Path) -> Result<Surface, Error> {
+        Surface::read_as(path, false)
+    }
+
+    /// [`Surface::read`] with the positions in the scanner's coordinates (mm, RAS), those of the person's
+    /// image: FreeSurfer's own files count from the middle of its volume and hold where that lies. A
+    /// GIFTI file's positions are taken as they are.
+    pub fn read_anatomy(path: &Path) -> Result<Surface, Error> {
+        Surface::read_as(path, true)
+    }
+
+    fn read_as(path: &Path, scanner: bool) -> Result<Surface, Error> {
         let mut surface = match kind(path)? {
-            Kind::Surface => Surface::read_freesurfer(path)?,
+            Kind::Surface => Surface::read_freesurfer(path, scanner)?,
             Kind::Values => {
                 return Err(Error::File(
                     path.display().to_string(),
@@ -137,17 +148,31 @@ impl Surface {
         Ok(surface)
     }
 
-    fn read_freesurfer(path: &Path) -> Result<Surface, Error> {
+    fn read_freesurfer(path: &Path, scanner: bool) -> Result<Surface, Error> {
         let name = path.to_string_lossy();
+        let bad = |m: &str| Error::File(path.display().to_string(), m.to_owned());
         let read = larmorx_fs_surf::read::read_contents(&mut silent(), name.as_bytes());
         let Ok(Some(s)) = read else {
-            return Err(Error::File(
-                path.display().to_string(),
-                "FreeSurfer's surface in it cannot be read".to_owned(),
-            ));
+            return Err(bad("FreeSurfer's surface in it cannot be read"));
         };
+        let mut points: Vec<V3> = s.position.triples().map(|p| p.map(f64::from)).collect();
+        if scanner && s.real_ras == 0 {
+            let g = &s.geometry;
+            if g.valid == 0 {
+                return Err(bad(
+                    "the file does not say where in the scanner its volume lies",
+                ));
+            }
+            // tkregister's coordinates run against the volume's columns, along its slices and against
+            // its rows
+            let [x, y, z, c] = [g.x, g.y, g.z, g.c].map(|v| v.map(f64::from));
+            for p in &mut points {
+                let [r, a, s] = *p;
+                *p = std::array::from_fn(|k| c[k] - r * x[k] + a * z[k] - s * y[k]);
+            }
+        }
         Ok(Surface {
-            points: s.position.triples().map(|p| p.map(f64::from)).collect(),
+            points,
             faces: s.mesh.faces().to_vec(),
             structure: String::new(),
         })
@@ -502,6 +527,30 @@ mod tests {
         assert_eq!(s.structure, "CortexRight");
         assert_eq!(s.points, points.map(|p| p.map(f64::from)));
         assert_eq!(s.faces, faces.map(|f| f.map(|v| v as u32)));
+        // the scanner's coordinates need to know where the volume lies
+        let error = Surface::read_anatomy(&path).unwrap_err().to_string();
+        assert!(error.ends_with("its volume lies"), "{error}");
+        for n in [2i32, 0, 20] {
+            bytes.extend(n.to_be_bytes());
+        }
+        let place = "valid = 1  # volume info valid\nfilename = ../mri/orig.mgz\nvolume = 256 256 256\n\
+             voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00\n\
+             xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\n\
+             yras   = 0.000000000000000e+00 0.600000000000000e+00 -0.800000000000000e+00\n\
+             zras   = 0.000000000000000e+00 0.800000000000000e+00 0.600000000000000e+00\n\
+             cras   = 5.000000000000000e+00 -1.000000000000000e+01 2.000000000000000e+01\n";
+        bytes.extend(place.as_bytes());
+        std::fs::write(&path, &bytes).unwrap();
+        assert_eq!(Surface::read(&path).unwrap().points, s.points);
+        // slices along (0, 0.8, 0.6), rows against (0, 0.6, -0.8)
+        let there = Surface::read_anatomy(&path).unwrap().points;
+        for (p, &[r, a, s]) in there.iter().zip(&s.points) {
+            let want = [5.0 + r, -10.0 + 0.8 * a - 0.6 * s, 20.0 + 0.6 * a + 0.8 * s];
+            assert!(
+                (0..3).all(|k| (p[k] - want[k]).abs() < 1e-6),
+                "{p:?} {want:?}"
+            );
+        }
         let map = folder.path().join("rh.sulc");
         let mut bytes = b"\xff\xff\xff".to_vec();
         for n in [4i32, 4, 1] {

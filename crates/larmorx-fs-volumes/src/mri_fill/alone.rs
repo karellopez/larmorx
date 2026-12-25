@@ -10,7 +10,7 @@ use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
 use super::options::{Edits, Options, Seed};
-use super::{CRASHED, PROGRAM, fills, inside, written};
+use super::{CRASHED, PROGRAM, flood, inside, written};
 use crate::input::Reader;
 use crate::text::doubles;
 
@@ -66,7 +66,7 @@ pub(super) fn fill_only(p: &mut Process, o: &Options, m: &Mri, output: &[u8]) ->
         p.put_err(text.as_bytes());
         return Err(Stop::Exit(1));
     }
-    let mut filled = fills::fill_side(p, o, m, seed, o.values[side], false)?;
+    let mut filled = flood::only(p, o, m, seed, o.values[side])?;
     let status = p.mri_write(&mut filled, output, -1)?;
     Ok(written(p, status))
 }

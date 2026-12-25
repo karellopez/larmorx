@@ -1,0 +1,207 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "c7555d3f31da",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: a line drawn with its own files": 210,
+   "not storable: its output fine.caps.func.gii holds a temporary path (lx-workbench_murmpk0e)": 1,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_41szz10q)": 4,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_7kmoh0pg)": 42,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_grupem3h)": 26,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_hvtld_xg)": 40,
+   "not storable: its output out.gii holds a temporary path (lx-workbench_murmpk0e)": 1,
+   "not storable: its output out.shape.gii holds a temporary path (lx-workbench_9bbfajhg)": 2,
+   "not storable: its output out.shape.gii holds a temporary path (lx-workbench_cxcprn1g)": 2,
+   "not storable: its output out.shape.gii holds a temporary path (lx-workbench_p14t_1cc)": 2
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 330,
+  "saved_seconds": 1.1,
+  "served": 20
+ },
+ "reference": "Connectome Workbench 2.2.1, the official Linux build (GCC 9.4), one thread, in a folder made for the case",
+ "results": [
+  {
+   "case": "calls",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "5 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 5
+   },
+   "seconds": 0.696,
+   "status": "pass"
+  },
+  {
+   "case": "regions",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "26 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 26
+   },
+   "seconds": 3.222,
+   "status": "pass"
+  },
+  {
+   "case": "sizes",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "40 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 36
+   },
+   "seconds": 5.431,
+   "status": "pass"
+  },
+  {
+   "case": "areas",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "42 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 38
+   },
+   "seconds": 5.781,
+   "status": "pass"
+  },
+  {
+   "case": "arguments",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "21 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 21
+   },
+   "seconds": 2.072,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "10 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 8
+   },
+   "seconds": 0.905,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "200 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 183
+   },
+   "seconds": 15.977,
+   "status": "pass"
+  },
+  {
+   "case": "real-adult",
+   "category": "real",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "2 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 2
+   },
+   "seconds": 1.992,
+   "status": "pass"
+  },
+  {
+   "case": "real-child",
+   "category": "real",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "2 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 2
+   },
+   "seconds": 1.817,
+   "status": "pass"
+  },
+  {
+   "case": "real-moved",
+   "category": "real",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "2 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 2
+   },
+   "seconds": 1.824,
+   "status": "pass"
+  }
+ ],
+ "suite": "workbench-metric-fill-holes-clean-room",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 10,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

@@ -10,6 +10,7 @@
 #[path = "fs_recon/cases.rs"]
 mod cases;
 
+use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -21,7 +22,7 @@ type Run = fn(&Case, UpstreamDefects) -> (String, Vec<String>);
 
 /// The cases' texts and the defects each names; real runs with stand-ins wait more than they work: several at
 /// a time.
-fn texts(cases: &[Case], mode: UpstreamDefects, run: Run) -> Vec<(String, Vec<String>)> {
+fn texts(cases: &[Case], mode: UpstreamDefects, run: Run) -> Texts {
     let threads = if cases.iter().any(cases::replaced) {
         8
     } else {
@@ -44,16 +45,10 @@ fn texts(cases: &[Case], mode: UpstreamDefects, run: Run) -> Vec<(String, Vec<St
     done.into_inner().expect("no fault")
 }
 
+type Texts = Vec<(String, Vec<String>)>;
+
 /// The digest of the cases' texts, a case with a form the port does not reproduce as `UNMODELLED`.
-fn digest(cases: &[Case], mode: UpstreamDefects, run: Run) -> String {
-    let texts = texts(cases, mode, run);
-    // (`FS_RECON_TEXTS=<folder>`: the texts themselves, to see which case changed)
-    if let Some(d) = std::env::var_os("FS_RECON_TEXTS") {
-        let first = cases.first().map_or(String::new(), |c| c.args.join("_"));
-        let name = format!("{}-{mode:?}-{}", cases.len(), first.replace('/', "+"));
-        let all: Vec<&str> = texts.iter().map(|t| t.0.as_str()).collect();
-        let _ = std::fs::write(std::path::Path::new(&d).join(name), all.join("\n=====\n"));
-    }
+fn digest(texts: &Texts, mode: UpstreamDefects) -> String {
     let mut h = Sha256::new();
     for (t, ids) in texts {
         if mode == Reproduce && ids.iter().any(|i| i == "UNMODELLED") {
@@ -64,6 +59,68 @@ fn digest(cases: &[Case], mode: UpstreamDefects, run: Run) -> String {
         }
     }
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Keeps the texts of a set in `folder`, and says where.
+fn keep(texts: &Texts, folder: &Path, name: &str) -> String {
+    let all: Vec<&str> = texts.iter().map(|t| t.0.as_str()).collect();
+    let path = folder.join(name);
+    let kept =
+        std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, all.join("\n=====\n")));
+    match kept {
+        Ok(()) => path.display().to_string(),
+        Err(e) => format!("not kept: {e}"),
+    }
+}
+
+/// The first line in which two runs of a set differ, with its case.
+fn first_change(cases: &[Case], a: &Texts, b: &Texts) -> Option<String> {
+    let mut all = cases.iter().zip(a.iter().zip(b)).enumerate();
+    all.find_map(|(k, (case, ((a, _), (b, _))))| {
+        let mut lines = a.lines().zip(b.lines()).enumerate();
+        let (at, (x, y)) = lines.find(|(_, (x, y))| x != y).or_else(|| {
+            let short = a.lines().count().min(b.lines().count());
+            let line = |t| str::lines(t).nth(short).unwrap_or("(no line)");
+            (a != b).then(|| (short, (line(a), line(b))))
+        })?;
+        let args = case.args.join(" ");
+        Some(format!("case {k} ({args}), line {at}:\n  {x}\n  {y}"))
+    })
+}
+
+/// The set's digest is `expected`. Where it is not, the set runs again up to three times and its texts are
+/// kept: a run on a busy machine once gave another text, and what it was has to stand in the failure
+/// (`FS_RECON_TEXTS=<folder>` keeps the texts of every run).
+fn same(cases: &[Case], mode: UpstreamDefects, run: Run, expected: &str) {
+    let first = cases.first().map_or(String::new(), |c| c.args.join("_"));
+    let name = format!("{}-{mode:?}-{}", cases.len(), first.replace('/', "+"));
+    let one = texts(cases, mode, run);
+    if let Some(d) = std::env::var_os("FS_RECON_TEXTS") {
+        keep(&one, Path::new(&d), &name);
+    }
+    let got = digest(&one, mode);
+    if got == expected {
+        return;
+    }
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("recon-texts");
+    let mut told = format!(
+        "{got} instead of {expected}\ntexts: {}",
+        keep(&one, &folder, &name)
+    );
+    for again in 1..4 {
+        let two = texts(cases, mode, run);
+        let digest = digest(&two, mode);
+        told += &format!("\nrun again: {digest}");
+        if digest != got {
+            let place = keep(&two, &folder, &format!("{name}-{again}"));
+            let change = first_change(cases, &one, &two).unwrap_or_default();
+            told += &format!(", texts: {place}\nUNSTABLE, {change}");
+        }
+        if digest == expected {
+            break;
+        }
+    }
+    panic!("{told}");
 }
 
 /// The digests of a set, as the probe's scripts print them.
@@ -87,15 +144,12 @@ fn check(cases: Vec<Case>, run: Run, d: &Digests) {
         .map(|(_, c)| c)
         .collect();
     // (the script asks for the calculator bc, which a small system may not have)
-    if linux && std::path::Path::new("/usr/bin/bc").exists() {
+    if linux && Path::new("/usr/bin/bc").exists() {
         let expected = if whole { d.official } else { d.official_quick };
-        assert_eq!(digest(&some, Reproduce, run), expected);
+        same(&some, Reproduce, run, expected);
     }
     let some: Vec<Case> = some.into_iter().filter(cases::portable).collect();
-    assert_eq!(
-        digest(&some, Fix, run),
-        if whole { d.fix } else { d.fix_quick }
-    );
+    same(&some, Fix, run, if whole { d.fix } else { d.fix_quick });
 }
 
 // recorded 2026-12-23 from the official programs

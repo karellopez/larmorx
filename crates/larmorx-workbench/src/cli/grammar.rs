@@ -127,6 +127,27 @@ impl Given {
         self.options[i].as_ref()
     }
 
+    /// The surfaces, metrics and volumes to read, in the order a command declares them: its parameters, then those of
+    /// the options that are given.
+    pub fn files(&self, command: &Command) -> Vec<(Kind, String)> {
+        let mut out = Vec::new();
+        self.level(command.params, command.options, &mut out);
+        out
+    }
+
+    fn level(&self, params: &[Param], options: &[Opt], out: &mut Vec<(Kind, String)>) {
+        for (i, &(kind, ..)) in params.iter().enumerate() {
+            if matches!(kind, Kind::Surface | Kind::Metric | Kind::Volume) {
+                out.push((kind, self.text(i).to_owned()));
+            }
+        }
+        for (option, given) in options.iter().zip(&self.options) {
+            if let Some(g) = given {
+                g.level(option.params, option.options, out);
+            }
+        }
+    }
+
     /// Whether an option is given.
     pub fn has(&self, switch: &str) -> bool {
         self.option(switch).is_some()

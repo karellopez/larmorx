@@ -1,0 +1,71 @@
+{
+ "defect": "DCM-77",
+ "description": "slice times that are all 0: the protocol's order gives them, noted (DCM-77)",
+ "expect": "pass",
+ "found": {
+  "detail": "slice times without a notice",
+  "n": 415,
+  "seed": "trial2",
+  "shrink_moves": [],
+  "signature": [
+   "fix, without a notice"
+  ]
+ },
+ "id": "no-times-but-an-order",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "kind": "damaged",
+   "seed": 204517297,
+   "what": "conversion"
+  },
+  "features": {
+   "data": "damaged",
+   "extreme": false,
+   "what": "conversion"
+  },
+  "groups": [
+   {
+    "args": [
+     "-b",
+     "o"
+    ],
+    "name": "-b",
+    "optional": true
+   },
+   {
+    "args": [
+     "-m",
+     "n"
+    ],
+    "name": "-m",
+    "optional": true
+   },
+   {
+    "args": [
+     "-l",
+     "y"
+    ],
+    "name": "-l",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 415,
+  "options": [
+   "-b",
+   "-l",
+   "-m"
+  ],
+  "seed": "trial2",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

@@ -2979,7 +2979,9 @@ The user, asked what follows FreeSurfer's replicas on the way to fMRIPrep:
 ## 2026-12-24: personal details in converted DICOM headers; a larger golden volume for `mri_cc` (the user)
 - **Personal details stay by default, an option removes them.** ITK copies the elements of a DICOM file, the patient's name and dates among them, into the headers of files that can hold them (seen with NRRD and
   MetaImage; NIfTI was not seen to carry them). The orchestrator had recommended leaving out by default what identifies a person. The user: "Larmorx should not take out the personal information by default, but the
-  option to do it should be there." So larmorx's ANTs programs write what ANTs writes, with or without `reproduce`, and one option (command line, Python, Rust) leaves the identifying elements out. dcm2niix's `-ba`
+  option to do it should be there." So larmorx's ANTs programs write what ANTs writes, with or without `reproduce` (no defect, no notice), and one option leaves the identifying elements out:
+  `larmorx --personal-details remove ants <program> ...`, `LARMORX_PERSONAL_DETAILS=remove`, and in Rust `FileStore` (GDCM's anonymizer's list, DICOM PS 3.15's basic profile, with the names under which MINC and GE files keep the same). No function
+  of `lx.ants` writes such a file, so none has an argument for it. The help and the page say that it is no full anonymisation. dcm2niix's `-ba`
   keeps the original program's default.
 - **`mri_cc`'s golden cases run on GitHub with a volume of 140 x 136 x 138 voxels** (the user: "Yes we should allow GitHub to test with this larger image"), an exception to the limit of 32 voxels a side: FreeSurfer's method
   turns the head upright around voxel 128 and finds no midline in a smaller one. About 1.4 s a platform for both cases; the volume is made by the test. The limit stays for every other case.
@@ -2992,3 +2994,13 @@ The user, asked what follows FreeSurfer's replicas on the way to fMRIPrep:
   the orchestrator now); ten new tests, seven of them for calls that prove nothing.
 - **The page stays open about who did the work**: AI agents (Claude Code), by their roles, the orchestrator's own edits included. That is apart from authorship: commits, pull requests and release notes never name an AI co-author
   (rule 9). From now on the orchestrator commits a merge that touches a clean room's crate in the call itself, not through a script.
+
+## 2026-12-25: a commit's name counts at any length in the clean-room audit; the evidence pages' form; old trials deleted (the user)
+Asked three questions, the user answered: "Yes to all".
+- **The audit.** It stopped batch 176 at one commit nobody had made, by its records: the fifth FreeSurfer clean-room chain's merge of the published main (1f7c9c7f9). The agent's own call had printed the commit's name, but the audit
+  looked for its first seven characters standing alone, and git prints nine in this repository. Now every printed name of seven characters or more counts, when the whole of it is the beginning of that commit's name (two commits with
+  the same first seven are not confused). Before and after, over the same records: 1,095 commits of clean-room code, one with another maker, that merge (nobody before, the chain's agent now); 57 more keep their maker and are found by
+  a stronger sign (the printed name in place of the title: 55) or say who else printed it (2); the orchestrator's six stay its own. Eight new tests, five of them for names that prove nothing; two older tests
+  expect the stronger sign.
+- **The evidence pages of the FreeSurfer programs** may be built in the form of the pilots (`mri_normalize`, `mris_sphere`, the surface registration of our own).
+- **4.5 GB of old trials** of the surface registration's bench were deleted (rows 1 and 2 of its list; every number of its tables stands in `validation/investigations/surface-registration/results/`).

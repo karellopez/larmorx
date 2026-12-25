@@ -29,7 +29,6 @@ use larmorx_fs_surf::columns::Columns;
 use larmorx_fs_surf::mesh::Mesh;
 use larmorx_fs_surf::shape::{self, Shape};
 use larmorx_fs_surf::surface::Surface;
-use larmorx_fs_surf::write::mris_write;
 
 use crate::bits::Bits;
 use crate::clusters::{remove_holes, remove_islands};
@@ -431,7 +430,7 @@ fn surface(
     }
     let mut s = Surface::new(mesh, at);
     p.get_vol_geom(&m.geom, &mut s.geometry);
-    mris_write(p, &s, name)
+    crate::surface_text::write(p, &s, name)
 }
 
 /// §3.23: the last counts, on standard output and in `--count`'s file.

@@ -52,6 +52,8 @@ here with GCC 14.3 (`scripts/build_workbench_oracle.sh`).
 | WB-24 | a | `precomputeWeightsMyelin` | `thickness->getValuePointerForColumn(0)[node]` for every vertex of the surface |
 | WB-25 | c | `SignedDistanceHelper::unsignedDistToTri` | the y axis is what is left of the second side without its part along x, normalized: for corners on one line it is the rounding of that subtraction. `sanity == 0` or `abs(xhat.dot(yhat)) > 0.01` send most such triangles to their edges; the rest have an axis nearly at right angles by chance, all three "inside" tests compare with 0, and the point counts as over the face |
 | WB-26 | c | `GeodesicHelperBase` | the unfolding turns the far vertex about the edge along the direction from the edge to the base vertex; that direction is 0 when the base vertex is on the edge's line, so the far vertex's height is lost |
+| WB-27 | c | `GeodesicHelperBase` (`m_avgNodeSpacing`), `GeodesicHelper::aStarLine` | the mean of all edge lengths, NaN when one is NaN, scales the penalty for leaving the line: every cost and key is NaN, `<` is never true, and the heap hands its first and then always its last entry out |
+| WB-40 | c | `AlgorithmCreateSignedDistanceVolume` | the offers of both passes are written into the output at once, and nothing takes back those of voxels that were never frozen (the author's own comment expects none: "'have value' (2 or 16) should now be the same"); only neighbours by a face put a voxel on the heap, so one offered a value by a longer step at the edge of the limit is left |
 
 **WB-25 was found by random testing** (2026-12-24, 3 of 41,688 calls): measured on 20,000 drawn triangles of each
 kind, 0.2 % of those with their last two corners at one place and 0.9 % of those with three corners in a row (drawn,
@@ -64,7 +66,16 @@ WB-11, WB-25 and WB-26 need a triangle whose corners lie on one line. None of th
 height below a millionth of its longest side (white, pial, inflated and spherical surfaces of all recorded runs, smriprep's
 atlases, fsLR's spheres; 2026-12-24); a registration that collapses an edge gives one.
 
-fMRIPrep's own calls meet none of WB-12 to WB-26, but for WB-20, whose condition (two parts of a region whose areas
+**WB-27 was found by writing the specification** (2026-12-24, asked what a vertex without a place gives): one such
+vertex on a sphere of 578 changes the values of 75 others with `-linear` and a distance of 40 mm. The other methods
+take no mean of lengths.
+
+**WB-40 was found by the clean room** (2026-12-24): 552 of 22,440 voxels around a ball of 100 mm in 8 mm voxels, limits
+15 and 45; 3,714 of 21,840 around one of 10 mm in 1 mm voxels, limits 1 and 3. 283 of the suite's 613 chosen lines meet
+it, most with the limits 3 and 6. With the default limits (5 and 20) and fMRIPrep's calls it does not occur: the chain on
+a recorded head gives the same files with both modes.
+
+fMRIPrep's own calls meet none of WB-12 to WB-40, but for WB-20, whose condition (two parts of a region whose areas
 differ by less than 1 mm² around the largest) a real cortex does not have, and WB-17, which needs a flat surface.
 
 ## Kept as it is
@@ -72,8 +83,6 @@ differ by less than 1 mm² around the largest) a real cortex does not have, and 
 - `-create-signed-distance-volume`: the choice between marking voxels around vertices and looking at every one, by
   cost, changes which voxels are exact, so a value beyond the exact limit can change with the number of voxels far
   away.
-- The same command: a voxel that a long step of the way outwards touched, without the way passing through it, keeps that
-  value when the way inwards does not reach it, and is 0 in `-roi-out`.
 - `-nifti-output-range` goes through `float`; `NiftiIO::convertWrite` takes `::floor(double)` of its `long double` sum (the
   header is inside `namespace caret`, without `std::`'s overloads), so whole numbers above 2^53 are rounded first.
 - `FLOAT128` volumes hold x86's 80-bit `long double` in 16 bytes, not IEEE's 128-bit number.

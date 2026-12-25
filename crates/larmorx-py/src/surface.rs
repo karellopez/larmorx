@@ -8,6 +8,7 @@
 use std::path::PathBuf;
 
 use larmorx_surface_registration::energy::Price;
+use larmorx_surface_registration::lesion::{self, Mask};
 use larmorx_surface_registration::register::{Input, Options, register as run};
 use larmorx_surface_registration::standard::{self, Hemisphere};
 use larmorx_surface_registration::surface::{self, Surface};
@@ -69,6 +70,39 @@ fn surface_to<'py>(py: Python<'py>, s: &Surface) -> Arrays<'py> {
 fn surface_read(py: Python<'_>, path: PathBuf) -> PyResult<(Arrays<'_>, String)> {
     let s = py.detach(|| Surface::read(&path)).map_err(to_err)?;
     Ok((surface_to(py, &s), s.structure))
+}
+
+/// [`surface_read`] with FreeSurfer's own files in the scanner's coordinates.
+#[pyfunction]
+fn surface_read_anatomy(py: Python<'_>, path: PathBuf) -> PyResult<(Arrays<'_>, String)> {
+    let s = py.detach(|| Surface::read_anatomy(&path)).map_err(to_err)?;
+    Ok((surface_to(py, &s), s.structure))
+}
+
+/// Each vertex's weight beside a lesion (`larmorx_surface_registration::lesion::weight`): the mask's voxels
+/// with the first index fastest, its shape and its affine; the white and the pial surface.
+#[pyfunction]
+fn surface_lesion_weight<'py>(
+    py: Python<'py>,
+    lesion: PyReadonlyArray1<'py, bool>,
+    shape: [usize; 3],
+    affine: PyReadonlyArray2<'py, f64>,
+    white: (PyReadonlyArray2<'py, f64>, PyReadonlyArray2<'py, i64>),
+    pial: (PyReadonlyArray2<'py, f64>, PyReadonlyArray2<'py, i64>),
+    margin: f64,
+) -> PyResult<Bound<'py, PyArray1<f64>>> {
+    let affine = crate::nifti::affine_from_py(&affine)?;
+    let lesion = lesion.as_array().to_vec();
+    let white = surface_from(&white.0, &white.1, "", "the white surface")?;
+    let pial = surface_from(&pial.0, &pial.1, "", "the pial surface")?;
+    let weight = py
+        .detach(|| {
+            white.check("the white surface")?;
+            pial.check("the pial surface")?;
+            lesion::weight(&Mask::new(shape, lesion, &affine)?, &white, &pial, margin)
+        })
+        .map_err(to_err)?;
+    Ok(PyArray1::from_owned_array(py, Array1::from(weight)))
 }
 
 /// Whether a map's file is FreeSurfer's own (its sulcal depth has the other sign than fsLR's).
@@ -200,11 +234,13 @@ fn surface_register<'py>(
                     sphere: &sphere,
                     maps: own.iter().map(|m| &m[..]).collect(),
                     weight: weight.as_deref(),
+                    measure: None,
                 },
                 &Input {
                     sphere: &target,
                     maps: theirs.iter().map(|m| &m[..]).collect(),
                     weight: None,
+                    measure: None,
                 },
                 &options,
             )?;
@@ -245,6 +281,8 @@ fn surface_register<'py>(
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(surface_read, m)?)?;
     m.add_function(wrap_pyfunction!(surface_read_map, m)?)?;
+    m.add_function(wrap_pyfunction!(surface_read_anatomy, m)?)?;
+    m.add_function(wrap_pyfunction!(surface_lesion_weight, m)?)?;
     m.add_function(wrap_pyfunction!(surface_is_freesurfer_map, m)?)?;
     m.add_function(wrap_pyfunction!(surface_write_sphere, m)?)?;
     m.add_function(wrap_pyfunction!(surface_standard_files, m)?)?;

@@ -52,6 +52,12 @@ original = "tedana 26.0.3"
 summary = "`t2smap`: the T2* and S0 maps of multi-echo fMRI and the echoes' optimal combination."
 
 [[group]]
+id = "dcm2niix"
+name = "dcm2niix"
+original = "dcm2niix v1.0.20241211"
+summary = "The scanner's DICOM files as images with BIDS sidecars, gradient tables and names by pattern: the whole program, on the command line and in Python."
+
+[[group]]
 id = "sdcflows"
 name = "sdcflows"
 original = "sdcflows 2.17.1, with niworkflows 1.15.4 and pybids 0.22.0"
@@ -507,6 +513,19 @@ evidence = "/evidence/tedana-t2smap/"
 records = { replica = ["tedana-t2smap-replica"], clean-room = ["tedana-t2smap-original"] }
 next_release = ["clean-room"]
 
+# --------------------------------------------------------------------------------------- dcm2niix
+
+[[program]]
+group = "dcm2niix"
+name = "dcm2niix"
+command = "larmorx dcm2niix"
+python = "lx.dcm2niix"
+does = "Turns a folder of DICOM files into images with BIDS sidecars and gradient tables, as NIfTI, NRRD, MGH or JNIfTI files or in memory."
+api = "docs/api/dcm2niix.md"
+records = { replica = ["dcm2niix"] }
+ports = ["replica"]
+next_release = ["replica"]
+
 # --------------------------------------------------------------------------------------- sdcflows
 
 [[program]]
@@ -844,7 +863,7 @@ command = "larmorx workbench wb_command"
 python = "lx.workbench"
 does = "Takes a volume's values to a surface, measures every voxel's signed distance to one, resamples values and surfaces between meshes, fills, masks and cleans them, and moves surfaces and spheres by affine transforms, warps and registrations."
 api = "docs/api/workbench.md"
-records = { replica = ["workbench-create-signed-distance-volume", "workbench-metric-dilate", "workbench-metric-fill-holes", "workbench-metric-mask", "workbench-metric-remove-islands", "workbench-metric-resample", "workbench-surface-affine-regression", "workbench-surface-apply-affine", "workbench-surface-apply-warpfield", "workbench-surface-modify-sphere", "workbench-surface-resample", "workbench-surface-sphere-project-unproject", "workbench-volume-to-surface-mapping"], clean-room = ["workbench-metric-mask-clean-room", "workbench-metric-resample-clean-room", "workbench-surface-affine-regression-clean-room", "workbench-surface-apply-affine-clean-room", "workbench-surface-modify-sphere-clean-room", "workbench-surface-resample-clean-room", "workbench-surface-sphere-project-unproject-clean-room"] }
+records = { replica = ["workbench-create-signed-distance-volume", "workbench-metric-dilate", "workbench-metric-fill-holes", "workbench-metric-mask", "workbench-metric-remove-islands", "workbench-metric-resample", "workbench-surface-affine-regression", "workbench-surface-apply-affine", "workbench-surface-apply-warpfield", "workbench-surface-modify-sphere", "workbench-surface-resample", "workbench-surface-sphere-project-unproject", "workbench-volume-to-surface-mapping"], clean-room = ["workbench-create-signed-distance-volume-clean-room", "workbench-metric-dilate-clean-room", "workbench-metric-fill-holes-clean-room", "workbench-metric-mask-clean-room", "workbench-metric-remove-islands-clean-room", "workbench-metric-resample-clean-room", "workbench-surface-affine-regression-clean-room", "workbench-surface-apply-affine-clean-room", "workbench-surface-apply-warpfield-clean-room", "workbench-surface-modify-sphere-clean-room", "workbench-surface-resample-clean-room", "workbench-surface-sphere-project-unproject-clean-room", "workbench-volume-to-surface-mapping-clean-room"] }
 next_release = ["replica", "clean-room"]
 
 

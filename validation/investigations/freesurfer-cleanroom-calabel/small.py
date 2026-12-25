@@ -31,6 +31,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "freesurfer-mri-ca-label-compare"))
 import calabel  # noqa: E402
 from larmorx_validation import oracle_cache  # noqa: E402
+from larmorx_validation.parity import freesurfer_words  # noqa: E402
 
 N = 64
 #: The labels of a head: mean and variance in the atlas.
@@ -98,10 +99,24 @@ def training() -> list[np.ndarray]:
     return out
 
 
-def atlas_bytes() -> bytes:
-    """Version 5.0 with the labels beside each class."""
+def atlas_bytes(
+    tissue: bool = False, named: dict[int, int] | None = None, sided: bool = False
+) -> bytes:
+    """Version 5.0 with the labels beside each class; ``tissue``: each class's T1 and proton density in place of
+    its intensity; ``named``: some labels under other numbers; ``sided``: the hypointensities by their side."""
     heads = training()
-    b = [struct.pack(">fff3i3i2i", 5.0, 2.0, 4.0, 32, 32, 32, 16, 16, 16, 1, 0)]
+    if sided:
+        left = np.arange(N)[:, None, None] > N // 2
+        heads = [np.where(h == 77, np.where(left, 78, 79), h) for h in heads]
+    for old, new in (named or {}).items():
+        heads = [np.where(h == old, new, h) for h in heads]
+    known = (
+        CLASSES
+        | {78: CLASSES[77], 79: CLASSES[77]}
+        | {new: CLASSES[old] for old, new in (named or {}).items()}
+    )
+    inputs = 2 if tissue else 1
+    b = [struct.pack(">fff3i3i2i", 5.0, 2.0, 4.0, 32, 32, 32, 16, 16, 16, inputs, 0)]
     steps = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
     padded = [np.pad(h, 1, mode="edge") for h in heads]
     for x in range(16):
@@ -118,15 +133,12 @@ def atlas_bytes() -> bytes:
                 labels = list(dict.fromkeys(own.ravel().tolist()))
                 b.append(struct.pack(">2i", len(labels), own.size))
                 for k in labels:
-                    m, v = CLASSES[k]
-                    b.append(
-                        struct.pack(
-                            ">iff",
-                            k,
-                            m + ((x + 2 * y + 3 * z + k) % 5) / 2.0,
-                            v + (x + y * z) % 7,
-                        )
-                    )
+                    m, v = known[k]
+                    m, v = m + ((x + 2 * y + 3 * z + k) % 5) / 2.0, v + (x + y * z) % 7
+                    if tissue:
+                        b.append(struct.pack(">i5f", k, 3600 - 26 * m, 1400 - 3 * m, 90 * v, 5 * v, 40 * v))  # fmt: skip
+                    else:
+                        b.append(struct.pack(">iff", k, m, v))
                     here = own == k
                     for side in beside:
                         seen, count = np.unique(side[here], return_counts=True)
@@ -145,7 +157,7 @@ def atlas_bytes() -> bytes:
                     struct.pack(">if", int(a), float(c) / own.size)
                     for a, c in zip(seen, count, strict=True)
                 )
-    b.append(struct.pack(">5i", 0xAB2C, 2, 1, 0, 3))
+    b.append(struct.pack(">5i", 0xAB2C, 2, 1, 2 if tissue else 0, 3))
     b.append(struct.pack(">12f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0))
     b.append(struct.pack(">3i3f", N, N, N, 1.0, 1.0, 1.0))
     return b"".join(b)
@@ -182,14 +194,47 @@ def lines_bytes(lines: list[str]) -> bytes:
     return b"".join(struct.pack(">iq", 3, len(s) + 1) + s.encode() + b"\0" for s in lines)
 
 
-def volume_bytes(v: np.ndarray, kind: int = 0) -> bytes:
-    """An MGH file of the values as bytes (0), numbers of 32 bits (1), shorts (4) or floats (3)."""
+def volume_bytes(
+    v: np.ndarray,
+    kind: int = 0,
+    sequence: tuple[float, float, float] = (2000.0, 0.15, 3.0),
+    axes: tuple[float, ...] = (1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0),
+) -> bytes:
+    """An MGH file of the values as bytes (0), numbers of 32 bits (1), shorts (4) or floats (3); ``axes``: the
+    voxels' sizes and directions."""
     w, h, d = v.shape
     b = struct.pack(">7ih", 1, w, h, d, 1, kind, 0, 1)
-    b += struct.pack(">15f", 1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0.5, -0.25, 0.0)
+    b += struct.pack(">15f", *axes, 0.5, -0.25, 0.0)
     b = b.ljust(284, b"\0")
     b += v.transpose(2, 1, 0).astype({0: ">u1", 1: ">i4", 4: ">i2", 3: ">f4"}[kind]).tobytes()
-    return b + struct.pack(">4f", 2000.0, 0.15, 3.0, 0.0)
+    return b + struct.pack(">4f", *sequence, 0.0)
+
+
+def stem(gap: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """Labels of a brain stem with the fourth ventricle behind it, a canal of the ventricle up through it, and the
+    third ventricle above; and an image of them, with some black voxels. ``gap``: slices of the canal left out (below 0: none, and
+    the ventricle's upper end open)."""
+    p = grid(N, 1.0)
+
+    def ball(c: tuple[float, float, float], r: tuple[float, float, float]) -> np.ndarray:
+        return (((p - np.array(c)) / np.array(r)) ** 2).sum(-1) < 1.0
+
+    k = np.where(ball((32, 40, 28), (8, 15, 8)), 16, 0)
+    k = np.where(ball((32, 46, 20), (5, 7, 6)), 15, k)
+    canal = (
+        (np.abs(p[..., 0] - 32) + np.abs(p[..., 2] - 25) < 2.5)
+        & (p[..., 1] > 33)
+        & (p[..., 1] < 46)
+    )
+    k = np.where(canal & ((p[..., 1] < 37) | (p[..., 1] > 36 + gap)), 15, k)
+    if gap < 0:  # the ventricle open to the outside above its canal
+        k = np.where(ball((30, 31, 21), (3, 3, 5)), 15, k)
+    k = np.where(ball((32, 21, 31), (2.5, 5, 7)), 14, k)
+    k = np.where(ball((14, 20, 32), (6, 6, 12)), 41, k)
+    rng = np.random.default_rng(23)
+    v = np.where(k == 16, 90, np.where(k == 41, 107, np.where(k > 0, 30, 0)))
+    v = np.where(v > 0, v + rng.integers(-6, 7, size=k.shape), 0)
+    return k, np.where(rng.integers(0, 4, size=k.shape) == 0, 1, v)
 
 
 def geometry(name: str) -> bytes:
@@ -224,6 +269,19 @@ def lta(m: np.ndarray) -> str:
     return text + "".join(" ".join(f"{v:.6f}" for v in r) + "\n" for r in m)
 
 
+def lta_ras() -> str:
+    """The affine between scanner coordinates, with the two geometries it goes between."""
+    to = np.array([[-1, 0, 0, 0.5], [0, 0, 1, -0.25], [0, -1, 0, 0], [0, 0, 0, 1.0]])
+    to[:3, 3] -= to[:3, :3] @ np.full(3, 32.0)
+    text = lta(to @ affine() @ np.linalg.inv(to)).replace("type      = 0", "type      = 1")
+    space = "".join(
+        f"{what} volume info\nvalid = 1  # volume info valid\nfilename = {name}\nvolume = {N} {N} {N}\nvoxelsize = 1 1 1\n"
+        "xras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = 0.5 -0.25 0\n"
+        for what, name in (("src", "h.mgh"), ("dst", "a.gca"))
+    )
+    return text + space
+
+
 _MADE: dict[str, bytes] = {}
 #: Files only some cases name (the other cases' stored runs do not depend on them).
 _MORE: dict[str, bytes] = {}
@@ -243,7 +301,49 @@ def _make() -> None:
             "i.txt": b"2 Left_Cerebral_White_Matter 1.04 0.0 107\n3 Left_Cerebral_Cortex 0.95 1.0 61\n17 Left_Hippocampus 0.97 0.0 70\n",
             "j.txt": b"2 Left_Cerebral_White_Matter 1.02 0.0 107\n3 Left_Cerebral_Cortex 0.99 0.0 61\n17 Left_Hippocampus 0.99 2.0 70\n",
         })  # fmt: skip
-        _MORE.update({"p.m3z": gzip.compress(morph_bytes(1.15), 4, mtime=0)})
+        rng = np.random.default_rng(17)
+        # balls of dark white matter, as large as its hypointensities are in the old
+        dark = v.copy()
+        for _ in range(60):
+            c = rng.integers(8, 56, size=3)
+            ball = ((grid(N, 1.0) - c) ** 2).sum(-1) < rng.integers(4, 26)
+            dark = np.where(
+                ball & np.isin(k, (2, 41, 77)), rng.integers(68, 90, size=k.shape), dark
+            )
+        # the labels with holes beside the ventricles: small ones and a tunnel into the image's border
+        holes = np.isin(k, (3, 42, 2, 41)) & (
+            np.roll(np.isin(k, (4, 43)), 1, 2) | np.roll(np.isin(k, (4, 43)), 2, 1)
+        )
+        holed = np.where(holes & (rng.integers(0, 3, size=k.shape) > 0), 0, k)
+        # a segmentation of the white matter that takes some of the voxels around it, by its values
+        white = np.where(np.isin(k, (2, 41)), 110, 0)
+        near = np.isin(k, (3, 42, 17, 53, 18, 54)) & (rng.integers(0, 6, size=k.shape) == 0)
+        white = np.where(near, rng.integers(0, 256, size=k.shape), white)
+        aq, aqv = stem()
+        gap, _ = stem(6)
+        opened, openedv = stem(-1)
+        upright = (1, 1, 1.5, 1, 0, 0, 0, 1, 0, 0, 0, 1)
+
+        def up(a: np.ndarray) -> np.ndarray:
+            """Columns to the right, rows to the front, slices to the top; fewer columns."""
+            return a.transpose(0, 2, 1)[::-1, :, ::-1][6:58]
+
+        _MORE.update({
+            "ras.lta": lta_ras().encode(),
+            "aq.mgh": volume_bytes(aq, 1), "aqb.mgh": volume_bytes(aq), "aqv.mgh": volume_bytes(aqv),
+            "aqgap.mgh": volume_bytes(gap, 1), "aqopen.mgh": volume_bytes(opened, 4), "aqopenv.mgh": volume_bytes(openedv, 4), "aqrow.mgh": volume_bytes(aq[8:56], 1), "aqrowv.mgh": volume_bytes(aqv[8:56], 3),
+            "aqup.mgh": volume_bytes(up(aq), 1, axes=upright), "aqupv.mgh": volume_bytes(up(aqv), axes=upright),
+            "p.m3z": gzip.compress(morph_bytes(1.15), 4, mtime=0), "wm.mgh": volume_bytes(white),
+            "wi.mgh": volume_bytes(white, 1),
+            # (the brain stem as the pons, a label above 100, which FreeSurfer's loop over the labels needs)
+            "pons.gca": atlas_bytes(named={16: 174}),
+            # (the putamen as the caudate, which -wmsa asks for)
+            "sides.gca": atlas_bytes(named={12: 11, 51: 50}, sided=True),
+            "pd.gca": atlas_bytes(tissue=True), "t.mgh": volume_bytes(v, sequence=(20.0, 0.5, 3.0)),
+            "n.mgh": volume_bytes(holed, 1), "kb.mgh": volume_bytes(k), "dark.mgh": volume_bytes(dark), "x.mgh": volume_bytes(np.clip(v * 2, 0, 255)),
+            "r.txt": b"# label, intensity\n2 112\n41 109.5\n3 60\n42 61\n17 0\n53 78\n4 28\n\n",
+            "fp.txt": b"2 790 1050\n41 790 1050\n3 1250 980\n42 1250 980\n4 2900 1100\n43 2900 1100\n",
+        })  # fmt: skip
 
 
 def named(d: Path, argv: list[str]) -> list[Path]:
@@ -301,14 +401,103 @@ CASES = {
     "nohippo": f"-nohippo {CALL} {END}",
     "previous": f"-r k.mgh {END}",
     "previous-align": f"-r k.mgh {CALL} {END}",
+    "previous-bytes": f"-r kb.mgh -w 1 step {END}",
     "mask": f"-m m.mgh {CALL} {END}",
     "passes": f"-n 1 {CALL} {END}",
     "snapshots": f"-w 2 snap {END}",
     "affine": "h.mgh h.lta a.gca o.mgh",
     "affine-align": f"{CALL} h.mgh h.lta a.gca o.mgh",
+    "affine-align-lh": f"-lh {CALL} -write_renorm r.gca h.mgh h.lta a.gca o.mgh",
+    "affine-align-float": f"{CALL} f.mgh h.lta a.gca o.mgh",
+    "affine-align-short": f"-nocerebellum {CALL} s.mgh h.lta a.gca o.mgh",
+    "affine-align-ventricles": f"-bigventricles {CALL} h.mgh h.lta a.gca o.mgh",
+    "affine-ras": "h.mgh ras.lta a.gca o.mgh",
+    "affine-ras-align": f"-w 1 step {CALL} h.mgh ras.lta a.gca o.mgh",
     "identity": "h.mgh none a.gca o.mgh",
     "threads": f"-threads 3 {END}",
-    "nothing": f"-pthresh 0.5 -niter 3 -no_old_renormalize -nobigventricles -tr 20 -te 3 -alpha 30 -v 0 {END}",
+    "nothing": f"-pthresh 0.5 -niter 3 -no_old_renormalize -nobigventricles -tr 20 -te 3 -alpha 30 {END}",
+    "example": f"-example g.mgh k.mgh -save_gca q.gca {END}",
+    "example-align": f"-example g.mgh k.mgh -write_renorm r.gca {CALL} {END}",
+    "renormalize": f"-renormalize r.txt {END}",
+    "renormalize-align": f"-RENORM r.txt -write_renorm r.gca {CALL} {END}",
+    "renormalize-missing": f"-renormalize none.txt {END}",
+    "flash-no-tissue": f"-flash {END}",
+    "flash": "-flash -save_gca q.gca t.mgh h.m3z pd.gca o.mgh",
+    "flash-align": f"-flash -write_renorm r.gca {CALL} t.mgh h.m3z pd.gca o.mgh",
+    "tissue-atlas": "t.mgh h.m3z pd.gca o.mgh",
+    "histogram": f"-h {END}",
+    "histogram-align": f"-h -write_renorm r.gca {CALL} {END}",
+    "iterate": "-renormalize_iter 9 1 -save_gca q.gca -w 1 step h.mgh h.m3z pons.gca o.mgh",
+    "iterate-crash": f"-renormalize_iter 9 2 {END}",
+    "iterate-float": "-renormalize_iter 0 1 -save_gca q.gca -relabel_unlikely 5 .1 f.mgh h.lta pons.gca o.mgh",
+    "cross-sequence": "-cross-sequence -save_gca q.gca g.mgh h.m3z pons.gca o.mgh",
+    "cross-sequence-new": f"-cross-sequence-new -save_gca q.gca -w 1 step {END}",
+    "cross-sequence-new-dark": "-cross_sequence_new -save_gca q.gca x.mgh h.m3z pons.gca o.mgh",
+    "heq-align": f"-heq g.mgh {CALL} {END}",
+    "heq-missing": f"-heq none.mgh {END}",
+    "wm-window": f"-wm wm.mgh -relabel_unlikely 5 .1 -w 1 step {END}",
+    "fwm-steps": f"-fwm wm.mgh -w 1 step {CALL} {END}",
+    "wm-integers": f"-wm wi.mgh {END}",
+    "fwm-integers": f"-fwm wi.mgh {END}",
+    "wm-missing": f"-wm none.mgh {END}",
+    "example-missing": f"-example none.mgh k.mgh {END}",
+    "mri-tissue": f"-flash_parms fp.txt -mri ml.mgh -tr 25 -te 4 -alpha 20 {END}",
+    "mri-flash": "-flash -mri ml.mgh t.mgh h.m3z pd.gca o.mgh",
+    "mri-lh-smooth": f"-lh -nowmsa -a 1 -mri ml.mgh -example g.mgh k.mgh {END}",
+    "mri-other": "-mri ml.mgh k.mgh h.m3z a.gca o.mgh",
+    "temporal-lobe": f"-tl a.gca -w 1 step {END}",
+    "temporal-lobe-missing": f"-tl none.gca {END}",
+    "fcd": f"-fcd {CALL} {END}",
+    "fcd-plain": f"-fcd {END}",
+    "big-ventricles": f"-bigventricles {CALL} {END}",
+    "big-ventricles-plain": f"-bigventricles {END}",
+    "vent-fix": f"-vent-fix 5 1000 1 {CALL} {END}",
+    "vent-fix-plain": f"-vent-fix -1 100000 3 {END}",
+    "vent-fix-few": f"-vent-fix 0 3 2 {END}",
+    "alone-vent-fix": "-sa-vent-fix 3 1000 1 n.mgh m.mgh o.mgh",
+    "alone-vent-fix-all": "-sa-vent-fix -1 100000 3 n.mgh h.mgh o.mgh",
+    "alone-aqueduct": "-sa-aqueduct k.mgh h.mgh o.mgh",
+    "aqueduct": "-sa-aqueduct aq.mgh aqv.mgh o.mgh",
+    "aqueduct-bytes": "-sa-aqueduct aqb.mgh aqv.mgh o.mgz",
+    "aqueduct-gap": "-sa-aqueduct aqgap.mgh aqv.mgh o.mgh",
+    "aqueduct-open": "-sa-aqueduct aqopen.mgh aqopenv.mgh o.mgh",
+    "aqueduct-uneven": "-sa-aqueduct aqrow.mgh aqrowv.mgh o.mgh",
+    "aqueduct-upright": "-sa-aqueduct aqup.mgh aqupv.mgh o.mgh",
+    "aqueduct-sizes": "-sa-aqueduct aq.mgh aqrowv.mgh o.mgh",
+    "aqueduct-missing": "-sa-aqueduct aq.mgh none.mgh o.mgh",
+    "edges": f"-e 1 {CALL} {END}",
+    "edges-plain": f"-e 2 {END}",
+    "edges-all": f"-e 1 -w 1 step -save_gca q.gca {CALL} {END}",
+    "edges-steps": f"-e 2 -w 1 step {END}",
+    "gsmooth": f"-gsmooth 1 {END}",
+    "gsmooth-tissue": "-gsmooth 5 -w 1 step -write_likelihood lk.mgz -flash t.mgh h.m3z pd.gca o.mgh",
+    "gsmooth-align": f"-gsmooth 2 -w 1 step -write_renorm r.gca {CALL} {END}",
+    "wmsa": f"-wmsa {END}",
+    "wmsa-sides": "-wmsa -w 1 step h.mgh h.m3z sides.gca o.mgh",
+    "wmsa-dark": f"-wmsa -wmsa_probs wp -w 1 step {CALL} dark.mgh h.m3z sides.gca o.mgh",
+    "wmsa-previous": "-wmsa -fcd -r k.mgh -nogibbs dark.mgh h.lta sides.gca o.mgh",
+    "histo-norm": f"-histo-norm {END}",
+    "histo-norm-align": f"-histo-norm -write_renorm r.gca {CALL} {END}",
+    "far": "-write_likelihood lk.mgz -write_probs pb x.mgh h.m3z a.gca o.mgh",
+    "flash-parms": f"-flash_parms fp.txt -a 1 {END}",
+    "conform": f"-conform {END}",
+    "likelihood": f"-write_likelihood lk.mgz {CALL} {END}",
+    "likelihood-plain": f"-write_likelihood lk.mgz {END}",
+    "likelihood-no-type": f"-write_likelihood lk {END}",
+    "probs": f"-write_probs pb {CALL} {END}",
+    "probs-plain": f"-write_probs pb {END}",
+    "expand": f"-expand {CALL} {END}",
+    "expand-plain": f"-expand {END}",
+    "wm": f"-wm wm.mgh {CALL} {END}",
+    "wm-plain": f"-wm wm.mgh {END}",
+    "fwm": f"-fwm wm.mgh {CALL} {END}",
+    "fwm-plain": f"-fwm wm.mgh {END}",
+    "mri": f"-mri ml.mgh {END}",
+    "heq": f"-heq g.mgh {END}",
+    "letter-f": f"-f {END}",
+    "letter-f-float": "-f f.mgh h.m3z a.gca o.mgh",
+    "letter-f-short": "-f s.mgh h.m3z a.gca o.mgh",
+    "wmsa-probs": f"-wmsa_probs wp {END}",
     "alone-insert": "-sa-insert-from-seg seg.mgh 8 47 k.mgh o.mgh",
     "alone-cerebellum": "-sa-cblum-from-seg seg.mgh k.mgh o.mgh",
     "alone-putamen": "-sa-insert-wm-bet-putctx k.mgh 2 o.mgh",
@@ -349,14 +538,47 @@ def masked(text: str, d: Path) -> str:
 
 
 def read(d: Path, p: subprocess.CompletedProcess | object) -> dict[str, str | bytes]:
-    out: dict[str, str | bytes] = {"status": str(p.returncode), "output": masked(p.stdout, d), "errors": masked(p.stderr, d)}  # fmt: skip
+    # (a crash: the signal itself, or the shell's number for it)
+    code = 139 if p.returncode == -11 else p.returncode
+    out: dict[str, str | bytes] = {"status": str(code), "output": masked(p.stdout, d), "errors": masked(p.stderr, d)}  # fmt: skip
     for f in sorted(d.rglob("*")):
         if f.is_file() and f.name not in _MADE and f.name not in _MORE:
             data = f.read_bytes()
             data = gzip.decompress(data) if f.suffix == ".mgz" else data
             data = data.replace(str(d).encode(), b"<folder>")
+            if f.name == "ca_label.label_intensities.txt":
+                # (FS-1354: the labels that label_scales.dat does not list are memory, but for the first ones)
+                listed = {
+                    *range(35),
+                    41,
+                    42,
+                    43,
+                    44,
+                    46,
+                    47,
+                    50,
+                    51,
+                    52,
+                    53,
+                    54,
+                    58,
+                    59,
+                    60,
+                    63,
+                    78,
+                    79,
+                }
+                data = b"\n".join(v for v in data.splitlines() if int(v.split()[0]) in listed)
             out[f.name] = re.sub(rb"TimeStamp: \S+", b"TimeStamp", data)
     return out
+
+
+def same_until_crash(official: dict, ours: dict) -> None:
+    """Where both crash, FreeSurfer's last lines were still in its buffer: ours count as far as they go."""
+    if official.get("status") == ours.get("status") == "139":
+        kept = official["output"].splitlines()[:-1]
+        official["output"] = "\n".join(kept)
+        ours["output"] = "\n".join(ours["output"].splitlines()[: len(kept)])
 
 
 def difference(a: str | bytes | None, b: str | bytes | None) -> str:
@@ -386,13 +608,17 @@ def main() -> int:
     args = ap.parse_args()
     root = calabel.ws() / "oracles" / "inputs" / "fs-ca-label-small"
     root.mkdir(parents=True, exist_ok=True)
-    lock = (root / "LOCK").open("w")
-    fcntl.flock(lock, fcntl.LOCK_EX)  # one at a time: the folders are shared
     names = [n for n in CASES if not args.only or n in args.only.split(",")]
     _make()
     differ = 0
+
+    def locked(name: str) -> tuple[bool, str]:
+        with (root / f"LOCK-{name}").open("w") as lock:  # one at a time in a case's folder
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return one(root / name, name, args)
+
     with ThreadPoolExecutor(args.jobs) as pool:
-        for same, text in pool.map(lambda n: one(root / n, n, args), names):
+        for same, text in pool.map(locked, names):
             differ += not same
             print(text, flush=True)
     print(f"{differ} of {len(names)} cases differ")
@@ -410,6 +636,7 @@ def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
         inputs(d)
         env = calabel.official_env(1 if who == "fs" else args.threads, d)
         if who == "fs":
+            freesurfer_words.refuse(argv, env)
             p = oracle_cache.run(["mri_ca_label", *argv], env=env, cwd=d, outputs=[d],
                                  policy=calabel.policy(1), timeout=3600, runner="fs-ca-label-small",
                                  inputs=named(d, argv))  # fmt: skip
@@ -420,6 +647,7 @@ def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
             p = subprocess.run(command, cwd=d, env=env, capture_output=True, text=True)
         got[who] = read(d, p)
     a, b = got["fs"], got["candidate"]
+    same_until_crash(a, b)
     off = [k for k in {**a, **b} if a.get(k) != b.get(k)]
     text = f"{name}: status {a['status']}, {'same' if not off else 'DIFFERENT: ' + ', '.join(off)}"
     for k in off if args.show else ():

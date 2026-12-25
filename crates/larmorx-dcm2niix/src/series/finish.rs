@@ -274,6 +274,7 @@ impl Work<'_> {
             options,
             log: &mut self.log,
             notices: &mut self.notices,
+            emptied: false,
         }
         .find(h);
         if self.headers[i].gantry_tilt != 0.0 {

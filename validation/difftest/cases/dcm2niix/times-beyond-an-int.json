@@ -1,0 +1,70 @@
+{
+ "defect": null,
+ "description": "damaged frames whose reference times fit no whole number: the order of the volumes",
+ "expect": "pass",
+ "found": {
+  "detail": "other lines, another order",
+  "n": 1011,
+  "seed": "20261224",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: files and lines"
+  ]
+ },
+ "id": "times-beyond-an-int",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "kind": "damaged",
+   "seed": 1615960366,
+   "what": "conversion"
+  },
+  "features": {
+   "data": "damaged",
+   "extreme": false,
+   "what": "conversion"
+  },
+  "groups": [
+   {
+    "args": [
+     "-x",
+     "i"
+    ],
+    "name": "-x",
+    "optional": true
+   },
+   {
+    "args": [
+     "--ignore_trigger_times"
+    ],
+    "name": "--ignore_trigger_times",
+    "optional": true
+   },
+   {
+    "args": [
+     "-d",
+     "1"
+    ],
+    "name": "-d",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 1011,
+  "options": [
+   "--ignore_trigger_times",
+   "-d",
+   "-x"
+  ],
+  "seed": "20261224",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

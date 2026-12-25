@@ -310,7 +310,7 @@ fn freed(v: Vr) -> bool {
     )
 }
 
-fn free_element_data(s: &mut Std, v: Vr) {
+pub(crate) fn free_element_data(s: &mut Std, v: Vr) {
     if !freed(v) {
         s.err(&format!("FreeElementData: {} unrecognized", v as u32));
     }

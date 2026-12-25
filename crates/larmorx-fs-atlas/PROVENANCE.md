@@ -99,7 +99,11 @@ transforms, logs and output) and black-box runs of the official program on the s
 | the intensities' scale (`em/intensity.rs`), the head's box (`em/head.rs`; `specs/freesurfer-volume.md` §20) | §4.3 | 40 |
 | the criterion of many candidates at once in whole numbers, with bounds (`Columns`, `Bricks` of `em/criterion.rs`, with `larmorx_core::wide`; FREE), and in FreeSurfer's single precision for the few that are nearly equal (`Single`) | §4.5 | 40 |
 | the search: FreeSurfer's candidates, decided in two looks (`em/search.rs`); the products in single precision (`em/affine.rs`) | §4.6 | 40 |
-| the alignments (`em/align.rs`, the library's L-BFGS) | §4.7; the options spec's §4a | 40 |
+| the alignments (`em/align.rs`, the library's L-BFGS) | §4.7; the options spec's §4a | 40, 42 |
+| the other criteria: `-robust`, `-var`, `-exvivo`, `-ctx` and the label sets (`em/criteria.rs`, `em/exvivo.rs`) | the options spec's §4 | 42 |
+| the atlas changed first: `-baby`, `-renorm`, `-example`, `-flash_parms`, `-insert` (`em/change.rs`); its brightness for the inputs' sequences (`em/flash.rs`) | the options spec's §2, §2a, §2b, §3 | 42 |
+| the samples' volumes, the mean image, `-norm` (`em/files.rs`), the snapshots and their TIFF views (`em/snapshots.rs`, `larmorx-io`'s writer) | the options spec's §5, §6 | 42 |
+| what a T2 image shows to be outside the brain: `-t2mask`, `-amask` (`t2mask.rs`) | the options spec's §3 | 42 |
 
 Observed in FreeSurfer's runs, where the specs do not say it (HANDOFF 265 to 270): the criterion is the sum over the
 count, both in single precision; every product of transforms in single precision, `T ((S R) L)`; the grids' ends and steps
@@ -108,7 +112,10 @@ node of the voxel's nearest prior point, a sample whose own place is beyond the 
 its gradient, and the gradient is scaled by the mean inverse variance over the samples that had one; unknown samples
 beside one another are refused at a stride of one point only; a real-valued input's peak is cut to a whole number and its
 atlas image not rounded; with a starting transform the output keeps that file's array and the first call is held against
-the criterion before the intensities were scaled.
+the criterion before the intensities were scaled. For the other options (HANDOFF 315 to 340): a sample outside the image by
+the strict rule is left out by `-robust` and `-exvivo` only; the ex vivo criterion is in double precision; the covariances'
+products are summed in double and kept in single; `-rigid` repeats the whole alignment while its value gets worse;
+`-scales`' number ends the search.
 
 ## `mri_ca_label` (`src/ca/`)
 
@@ -136,10 +143,42 @@ oracle-output cache.
 | the small pieces, joined as lists (`ca/pieces.rs`) | §4.11 | 41 |
 | the random orders: the generator's words two at a time, only the voxels asked about followed (`ca/order.rs`, with `larmorx_core::vnl_random`; FREE) | §4.12 | 41 |
 | labels from another segmentation, white matter beside the putamen (`ca/insert.rs`) | §5.11, §5.12 | 41 |
+| the ventricles grown and their holes filled, white matter from another segmentation, the edges of pallidum and cortex, dysplasias, the images of how likely the labels are (`ca/more.rs`) | §5.4, §5.6 to §5.8, §5.10, §5.13, §5.15 | 42 |
+| the structures moved onto the image by an affine of their own (`ca/moved.rs`; the least squares' matrix summed and inverted once a structure: FREE) | `specs/freesurfer-mri-ca-register.md` §4.9a | 43 |
+| the atlas smoothed by a Gaussian (`ca/gaussian.rs`), scaled by other subjects' histograms (`ca/acquisition.rs`; `label_scales.dat` is read from FreeSurfer's installation, never shipped) and by the image's (`ca/sequence.rs`) | §5.20, §5.19, §5.17 | 43 |
+| the hypointensities found once more (`ca/wmsa.rs`), the aqueduct (`ca/aqueduct.rs`), the input weighted by its second derivative (`ca/laplacian.rs`) | §5.9, §5.14, §5.2 | 43 |
+| the atlas's brightness by example, list and FLASH equation, the input scaled (`mri_em_register`'s `em/change.rs`, `em/flash.rs`, `em/intensity.rs`), its histogram matched, resampled (the library's `volume/`) | §4.2 | 42 |
 
 Observed in FreeSurfer's runs, where the spec does not say it (HANDOFF 282 to 300): the means' smoothing and their
 regularisation multiply in single precision and add in double; a structure's peak is a single-precision number; the
 hypointensities §4.6 leaves alone and `-nowmsa` takes out are 77 to 79, not 80; §4.6's first call only follows a
 renormalisation; the hippocampus's rule 1 takes a class only when it has training, else the nearest trained one; the
 0.9 of §4.7 is compared in double; the density is `1 / (sqrt(2 pi) sqrt(v)) exp(-d / 2)` with `d` in single precision, and
-the first pass's order shows its last bit; with `-r` the output has the header of the labels given.
+the first pass's order shows its last bit; with `-r` the output has the header of the labels given. And (HANDOFF 341 to
+358, seen in the images of `-write_probs`): every logarithm of a prior is the C library's single-precision `logf`; a
+voxel's likelihood is `-log10` of its density in its own node's class, a density below 1e-15 taken as 1e-10; the shares are
+single-precision numbers divided by their sum in double; the peak a too bright pallidum or putamen is rescaled from is a
+single-precision number.
+
+## `mri_ca_normalize` (`src/canorm/`)
+
+**Clean-room implementation. No FreeSurfer code was used.**
+
+A fourth program-level clean room on the same atlas: FreeSurfer 8.2.0's `mri_ca_normalize` (a head's intensities evened by a
+field through control points the atlas finds in its white matter), written from
+[`specs/mri_ca_normalize.md`](../../specs/mri_ca_normalize.md) by the same clean-room chain (relay 44, 2026-12-24) under the
+same rules as above. Also used: the library's behaviour specs it names, the open probe
+`validation/investigations/freesurfer-mri-ca-normalize-probe/`, recon-all's recorded files and log of the step, and black-box runs of the
+official program (`validation/investigations/freesurfer-cleanroom-canorm/`), through the oracle-output cache.
+
+| Piece | Spec | Relay |
+|---|---|---|
+| the command line, the help (`canorm/cli.rs`, `canorm/help.rs`), the run, its files, its messages and what a crash loses of its output (`canorm/program.rs`) | §1, §2, §3, §7, §11, §12, §15 | 44 |
+| the mask as bits (`canorm/mask.rs`; another type or grid: the library's; FREE) | §3 | 44 |
+| the atlas changed first, mapped to the inputs' sequences, the inputs scaled (`mri_em_register`'s `em/change.rs`, `em/flash.rs`, `em/intensity.rs`; the removals and means `model.rs`'s) | §2, §4 | 40, 42 |
+| every sample (`em/samples.rs`), the ways between the head and the atlas (`canorm/space.rs`) | §6 | 40, 44 |
+| the control points: the even voxels by the smallest and largest value around each (FREE), the regions' peaks, the ranks, the unlikely ones (`canorm/points.rs`) | §8, §9 | 44 |
+| the field: the layers by rows of bits and sixteen voxels at once, the smoothings for the head's box alone (`canorm/spread.rs`, with `larmorx_core::wide`; FREE), its use (`canorm/field.rs`) | §5, §10; `specs/freesurfer-filter.md` §9, §10, §24 | 44 |
+
+Observed in FreeSurfer's runs, where the spec does not say it: HANDOFF 385 to 398 (the relay's `HANDOFF-canorm.md`); the main ones in
+`validation/investigations/freesurfer-cleanroom-canorm/README.md`.

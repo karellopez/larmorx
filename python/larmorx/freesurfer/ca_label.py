@@ -80,6 +80,7 @@ def mri_ca_label(
     max_passes: int | None = None,
     label_intensities: Sequence[str | os.PathLike[str]] = (),
     mask: Any = None,
+    options: Sequence[str] = (),
     implementation: ImplementationName = "auto",
     rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
@@ -96,20 +97,24 @@ def mri_ca_label(
     recon-all's call is ``align=True, prior=0.5, relabel_unlikely=(9, 0.3)``.
 
     - ``align``: the atlas's brightness is first matched to the head's, structure by structure
-      (``-align``; with a morph only).
+      (``-align``).
     - ``prior``: how much the structures beside a voxel count (``-prior``; FreeSurfer's default is 1).
     - ``relabel_unlikely``: a window's size and a prior: labels rarer than that prior at their place are
       given up where the window's voxels gain by it (``-relabel_unlikely``).
     - ``neighbours=False``: each voxel by itself (``-nogibbs``); ``hippocampus=False``: without the
       rules about the hippocampus and the amygdala (``-nohippo``); ``hypointensities=False``: none
-      labelled (``-nowmsa``); ``max_passes``: over the voxels (``-n``).
+      labelled (``-nowmsa``); ``max_passes``: over the voxels, the first one
+      counted (``-n`` with one less: FreeSurfer's number is of the passes after the first).
     - ``hemisphere`` (``"left"`` or ``"right"``: the other one's structures taken out of the atlas,
       ``-lh`` and ``-rh``), ``cerebellum=False`` (``-nocerebellum``).
     - ``label_intensities``: files of an earlier run's, whose scales are applied to the atlas
       (``-ri``); ``mask``: an image, the labels where it is below 1 set to 0 (``-m``).
 
-    ``docs/api/freesurfer-mri-ca-label.md`` says what each option does, and which the command has
-    besides. ``output`` writes the labels there, an ``.mgz`` or ``.mgh`` file, and with ``align`` the
+    ``options`` takes any other options of FreeSurfer's program as its command line does, for example
+    ``("-write_probs", "probabilities")``: ``docs/api/freesurfer-mri-ca-label.md`` lists them all. The
+    files they name are looked for, and written, in the output's folder unless their path is absolute.
+
+    ``output`` writes the labels there, an ``.mgz`` or ``.mgh`` file, and with ``align`` the
     label intensities beside it (``<name>.label_intensities.txt``). Without it nothing is written and
     the result holds everything.
 
@@ -148,9 +153,10 @@ def mri_ca_label(
         if given:
             args.append(option)
     if max_passes is not None:
-        args += ["-n", str(int(max_passes))]
+        args += ["-n", str(int(max_passes) - 1)]
     for path in label_intensities:
         args += ["-ri", _existing(path, "label intensities")]
+    args += [os.fspath(v) for v in options]
     place = "none" if transform is None else _existing(transform, "transform")
 
     with tempfile.TemporaryDirectory(prefix="larmorx-ca-label-") as tmp:
@@ -168,7 +174,7 @@ def mri_ca_label(
             _TOOL,
             [*args, _run.volume(image, tmp), place, _existing(atlas, "atlas"), out],
             chosen,
-            cwd=tmp,
+            cwd=os.path.dirname(out),
             n_threads=n,
             upstream_defects=upstream_defects,
             rounding=rounding,

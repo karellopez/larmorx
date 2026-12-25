@@ -38,7 +38,7 @@ Recon-all's call on 12 recordings, against what the recordings kept: every byte 
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (77b900105816) |
+| larmorx | 0.1.0rc1 (6f93e6b07eda) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

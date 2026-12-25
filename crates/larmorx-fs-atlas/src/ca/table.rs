@@ -35,7 +35,7 @@ pub struct Form {
 impl Form {
     /// The squared distance of `v` from the mean in standard deviations, in single precision throughout.
     #[inline(always)]
-    fn squared(&self, v: f64) -> f64 {
+    pub fn squared(&self, v: f64) -> f64 {
         let d = v as f32 - self.mean as f32;
         f64::from(d * d / self.variance as f32)
     }
@@ -75,6 +75,11 @@ const LEAST: f64 = 1e-10;
 /// The C library's logarithm, as FreeSurfer's program has it, in both modes ([`Form`]).
 fn log(v: f64) -> f64 {
     larmorx_core::math::log_glibc(v)
+}
+
+/// The logarithm of a prior: single precision throughout (observed in `-write_probs`' images).
+fn log_prior(v: f64) -> f64 {
+    f64::from(larmorx_core::math::logf_glibc(v as f32))
 }
 
 /// Of a run of prior points: their entries' classes and logarithms, and a point's logarithm of a label it does not
@@ -149,7 +154,7 @@ impl Table {
                         logs.push(if v == 1.0 {
                             0.0
                         } else {
-                            log(if f64::from(v).abs() < 1e-15 {
+                            log_prior(if f64::from(v).abs() < 1e-15 {
                                 LEAST
                             } else {
                                 f64::from(v)
@@ -159,7 +164,7 @@ impl Table {
                             most = (v, i32::from(l));
                         }
                     }
-                    unlisted.push(log(unseen(a.prior_total[p])));
+                    unlisted.push(log_prior(unseen(a.prior_total[p])));
                     likeliest.push(most.1);
                     (class, logs, unlisted, likeliest)
                 },
@@ -175,7 +180,7 @@ impl Table {
             only: Vec::with_capacity(a.priors()),
             calm: Vec::new(),
             log_beside: Vec::new(),
-            log_never: a.node_total.iter().map(|&n| log(unseen(n))).collect(),
+            log_never: a.node_total.iter().map(|&n| log_prior(unseen(n))).collect(),
             found: RwLock::new(HashMap::new()),
         };
         for (class, logs, unlisted, likeliest) in per_point {
@@ -200,7 +205,13 @@ impl Table {
                 .prior
                 .par_iter()
                 .with_min_len(4096)
-                .map(|&v| if v == 1.0 { 0.0 } else { log(f64::from(v)) })
+                .map(|&v| {
+                    if v == 1.0 {
+                        0.0
+                    } else {
+                        log_prior(f64::from(v))
+                    }
+                })
                 .collect();
             t.calm = a
                 .class_label
@@ -213,7 +224,7 @@ impl Table {
                             let of = nb.start[6 * c + s] as usize..nb.start[6 * c + s + 1] as usize;
                             of.clone()
                                 .find(|&i| nb.label[i] == l)
-                                .filter(|&i| f64::from(nb.prior[i]).abs() >= 1e-15)
+                                .filter(|&i| nb.prior[i].abs() >= f32::EPSILON)
                                 .map_or(f64::NAN, |i| t.log_beside[i])
                         })
                         .sum()

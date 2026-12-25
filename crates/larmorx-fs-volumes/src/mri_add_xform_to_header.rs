@@ -12,6 +12,7 @@ use larmorx_fs_core::sse::div32;
 use larmorx_fs_core::volume::geometry::{MRI_AXIAL, MRI_CORONAL};
 use larmorx_fs_core::{Process, Stop};
 
+use crate::formats::AnyFormat;
 use crate::input::Reader;
 use crate::text::floats;
 use crate::transform::apart;
@@ -133,7 +134,7 @@ fn overflow(p: &mut Process) -> Stop {
 fn read(p: &mut Process, input: &[u8]) -> Result<Mri, Stop> {
     let path = path_of(input);
     let read = if path.is_dir() {
-        p.mri_read_info(input)?
+        p.read_info(input)?
     } else if let Err(e) = std::fs::File::open(&path) {
         p.errno = errno_of(&e);
         None

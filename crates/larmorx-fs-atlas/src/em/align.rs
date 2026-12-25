@@ -15,6 +15,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use super::affine::single;
 use super::cli::{Rows, f};
+use super::criteria::{Judge, determinant_and_inverse, matrix};
 use super::criterion::{Grid, LANES, Single, Voxel, nearest};
 use super::samples::Samples;
 use crate::gca::Atlas;
@@ -66,7 +67,8 @@ fn inverse(variance: f32) -> f32 {
 }
 
 impl Classes {
-    pub fn new(atlas: &Atlas, samples: &Samples) -> Classes {
+    /// `changed`: the atlas's classes are not the samples' any more.
+    pub fn new(atlas: &Atlas, samples: &Samples, changed: bool) -> Classes {
         let nodes = [0, 1, 2].map(|a| {
             (0..atlas.prior_dims[a])
                 .map(|p| atlas.node_of_prior(p, a))
@@ -79,8 +81,17 @@ impl Classes {
                 let at = [0, 1, 2].map(|a| nodes[a][usize::from(samples.point[a][i])]);
                 let n = atlas.node_index(at[0], at[1], at[2]);
                 match atlas.class_of(n, samples.label[i]) {
-                    Some(_) => n as u32,
-                    None => u32::MAX,
+                    // (the sample's own, unless the atlas changed or the node has several of its label)
+                    Some(c)
+                        if !changed
+                            && atlas.class_mean[c * atlas.ninputs].to_bits()
+                                == samples.mean[i].to_bits()
+                            && atlas.class_cov[c * atlas.ncov()].to_bits()
+                                == samples.variance[i].to_bits() =>
+                    {
+                        n as u32
+                    }
+                    _ => u32::MAX,
                 }
             })
             .collect();
@@ -131,8 +142,12 @@ impl Write for Shared {
     }
 }
 
-/// The lines of one step of the minimiser.
-fn step_lines(step: i32, value: f32, at: &[f32]) -> Vec<u8> {
+/// What a step of an alignment is shown to: the transform, the step's number and its number within the
+/// minimiser's round, from 1.
+pub type Shown<'a> = &'a mut dyn FnMut(&mut Process, &Rows, (i32, i32)) -> Result<(), Stop>;
+
+/// The first line of one step of the minimiser, and those after a snapshot of it.
+fn step_lines(step: i32, value: f32, at: &[f32]) -> (Vec<u8>, Vec<u8>) {
     let row = |r: usize| {
         let v: Vec<String> = at[1 + 4 * r..5 + 4 * r]
             .iter()
@@ -141,14 +156,17 @@ fn step_lines(step: i32, value: f32, at: &[f32]) -> Vec<u8> {
         format!("( {})\n", v.join(", "))
     };
     let blank = " ".repeat(22);
-    format!(
-        "dfp_em_step_func: {step:03}: -log(p) = {}\nafter pass:transform: {}{blank}{}{blank}{}",
-        f("%2.1f", f64::from(value)),
+    let first = format!(
+        "dfp_em_step_func: {step:03}: -log(p) = {}\n",
+        f("%2.1f", f64::from(value))
+    );
+    let rest = format!(
+        "after pass:transform: {}{blank}{}{blank}{}",
         row(0),
         row(1),
         row(2)
-    )
-    .into_bytes()
+    );
+    (first.into_bytes(), rest.into_bytes())
 }
 
 /// The transform with the columns of its 3 x 3 part made orthonormal one after the other
@@ -288,18 +306,14 @@ fn transform(p: &[f32]) -> Rows {
 }
 
 impl Alignment<'_> {
-    /// Minus the criterion of the parameters; none for a transform without an inverse.
-    fn cost<V: Voxel>(&self, grid: Grid<'_, V>, p: &[f32]) -> Option<f32> {
-        single::inverse(&transform(p)).map(|m| -self.exact.value(grid, &m))
+    /// Minus the criterion of the transform whose inverse is `m`.
+    fn cost<V: Voxel>(&self, grid: Grid<'_, V>, m: &Rows) -> f32 {
+        -self.exact.value(grid, m)
     }
 
     /// FreeSurfer's gradient at the parameters: a sum over the samples in their order, in single
     /// precision.
-    fn gradient<V: Voxel>(&self, grid: Grid<'_, V>, p: &[f32], out: &mut [f32]) {
-        let l = transform(p);
-        let Some(m) = single::inverse(&l) else {
-            return;
-        };
+    fn gradient<V: Voxel>(&self, grid: Grid<'_, V>, (l, m): (&Rows, &Rows), out: &mut [f32]) {
         let n = self.samples.len();
         let pieces = n.div_ceil(PIECE);
         // as many pieces at a time as there are threads, their terms added in the samples' order
@@ -313,7 +327,7 @@ impl Alignment<'_> {
                 .enumerate()
                 .for_each(|(k, room)| {
                     let k = first + k;
-                    self.terms(grid, (&l, &m), k * PIECE..((k + 1) * PIECE).min(n), room);
+                    self.terms(grid, (l, m), k * PIECE..((k + 1) * PIECE).min(n), room);
                 });
             for room in &rooms[..count] {
                 for t in &room.terms {
@@ -437,6 +451,7 @@ impl Alignment<'_> {
         grid: Grid<'_, V>,
         l: &Rows,
         first: i32,
+        shown: Shown<'_>,
     ) -> Result<Option<Aligned>, Stop> {
         // every sample again and again: the volume in the order they stand in
         let mut room = Vec::new();
@@ -445,8 +460,215 @@ impl Alignment<'_> {
         } else {
             grid
         };
+        Minimiser {
+            tolerance: self.tolerance,
+            rigid: self.rigid,
+            cost: &|m| self.cost(grid, m),
+            gradient: &|l, g| self.gradient(grid, l, g),
+        }
+        .run(p, l, first, shown)
+    }
+}
+
+/// An alignment to an atlas of several inputs (the options spec's §4a, "The EM alignment").
+pub struct Several<'a> {
+    pub atlas: &'a Atlas,
+    pub samples: &'a Samples,
+    /// The samples' mean log probability, with the alignment's clamp.
+    pub judge: &'a Judge<'a>,
+    pub sizes: [f32; 3],
+    pub outside: f32,
+    pub tolerance: f64,
+    pub dt: f64,
+    pub rigid: bool,
+}
+
+impl Several<'_> {
+    pub fn run(
+        &self,
+        p: &mut Process,
+        l: &Rows,
+        first: i32,
+        shown: Shown<'_>,
+    ) -> Result<Option<Aligned>, Stop> {
+        Minimiser {
+            tolerance: self.tolerance,
+            rigid: self.rigid,
+            cost: &|m| -self.judge.value(m, &mut Vec::new()) as f32,
+            gradient: &|(l, m), g| self.gradient(l, m, g),
+        }
+        .run(p, l, first, shown)
+    }
+
+    /// The gradient, its terms added in the samples' order in single precision.
+    fn gradient(&self, l: &Rows, m: &Rows, out: &mut [f32]) {
+        let all: Vec<Option<([f32; 9], f64)>> = (0..self.samples.len())
+            .into_par_iter()
+            .with_min_len(PIECE)
+            .map(|i| self.term(i, l, m))
+            .collect();
+        let (mut sum, mut det, mut had) = ([0f32; 9], 0.0f64, 0usize);
+        for (t, d) in all.iter().flatten() {
+            sum.iter_mut().zip(t).for_each(|(s, t)| *s += t);
+            det += d;
+            had += 1;
+        }
+        let n = (self.atlas.ninputs * self.samples.len()) as f64;
+        let scale = (self.dt / (det / had.max(1) as f64 * n)) as f32;
+        for r in 0..3 {
+            for c in 0..3 {
+                out[1 + 4 * r + c] = scale * sum[3 * r + c];
+            }
+        }
+    }
+
+    /// One sample's term and the determinant of its class's inverse covariance; none outside.
+    fn term(&self, i: usize, l: &Rows, m: &Rows) -> Option<([f32; 9], f64)> {
+        let (atlas, n) = (self.atlas, self.atlas.ninputs);
+        let extent = self.judge.extent;
+        let at = single::place(
+            m,
+            [0, 1, 2].map(|a| f32::from(self.samples.point[a][i]) * atlas.prior_spacing),
+        );
+        if (0..3).any(|a| !(at[a] >= 0.0 && at[a] <= (extent[a] - 1) as f32)) {
+            return None;
+        }
+        let voxel = [0, 1, 2].map(|a| nearest(at[a], extent[a] as i32).0 as usize);
+        let there = single::place(l, voxel.map(|v| v as f32));
+        let node = [0, 1, 2].map(|a| {
+            let p = nearest(there[a] / atlas.prior_spacing, i32::MAX).0.max(0) as usize;
+            atlas.node_of_prior(p.min(atlas.prior_dims[a] - 1), a)
+        });
+        let class = atlas.class_of(
+            atlas.node_index(node[0], node[1], node[2]),
+            self.samples.label[i],
+        );
+        let (mean, spread, det) = match class {
+            Some(c) => {
+                let ncov = atlas.ncov();
+                let tri = &atlas.class_cov[c * ncov..(c + 1) * ncov];
+                let (_, spread) = determinant_and_inverse(&matrix(tri, n, true), n);
+                let det = f64::from(determinant_and_inverse(&spread, n).0);
+                (atlas.class_mean[c * n..(c + 1) * n].to_vec(), spread, det)
+            }
+            None => {
+                let unit = (0..n * n).map(|k| f32::from(u8::from(k % (n + 1) == 0)));
+                (vec![0.0; n], unit.collect(), 0.0)
+            }
+        };
+        let stride = [1, extent[0], extent[0] * extent[1]];
+        let here = voxel[0] + voxel[1] * stride[1] + voxel[2] * stride[2];
+        let mut out = [0f32; 9];
+        let off: Vec<f32> = (0..n)
+            .map(|k| mean[k] - self.judge.frames[k][here])
+            .collect();
+        for r in 0..n {
+            let frame = &self.judge.frames[r];
+            let slope = [0, 1, 2].map(|a| {
+                let v = voxel[a];
+                let after = if v + 1 < extent[a] {
+                    frame[here + stride[a]]
+                } else {
+                    self.outside
+                };
+                let before = if v > 0 {
+                    frame[here - stride[a]]
+                } else {
+                    self.outside
+                };
+                (after - before) / (2.0 * self.sizes[a])
+            });
+            for c in 0..3 {
+                let mut row = 0f32;
+                for (j, d) in off.iter().enumerate() {
+                    row += spread[r * n + j] * (d * voxel[c] as f32);
+                }
+                for (a, s) in slope.iter().enumerate() {
+                    out[3 * a + c] += s * row;
+                }
+            }
+        }
+        Some((out, det))
+    }
+}
+
+/// The gradient at a transform, given with its inverse.
+type Gradient<'a> = dyn Fn((&Rows, &Rows), &mut [f32]) + 'a;
+
+/// L-BFGS in rounds over a transform's twelve numbers.
+struct Minimiser<'a> {
+    tolerance: f64,
+    rigid: bool,
+    /// What is minimised, by the transform's inverse.
+    cost: &'a dyn Fn(&Rows) -> f32,
+    gradient: &'a Gradient<'a>,
+}
+
+impl Minimiser<'_> {
+    /// The alignment with its lines. A rigid one ends each time with the transform's axes made
+    /// orthonormal and begins again as long as that made the value larger (FreeSurfer's test of a gain
+    /// has the sign of a log probability: observed, up to five times).
+    fn run(
+        &self,
+        p: &mut Process,
+        l: &Rows,
+        first: i32,
+        shown: Shown<'_>,
+    ) -> Result<Option<Aligned>, Stop> {
+        let mut all = Aligned {
+            transform: *l,
+            value: single::inverse(l).map_or(f32::INFINITY, |m| (self.cost)(&m)),
+            steps: 0,
+            log: Vec::new(),
+        };
+        for again in 1.. {
+            p.put_out(b"Quasinewton: input matrix\n");
+            p.matrix_print(
+                Some(false),
+                Some(&super::program::matrix(&all.transform)),
+                5,
+            );
+            let Some(mut one) = self.rounds(p, &all.transform, first + all.steps, shown)? else {
+                return Ok(None);
+            };
+            if self.rigid {
+                one.transform = orthonormal(&one.transform);
+                one.value =
+                    single::inverse(&one.transform).map_or(f32::INFINITY, |m| (self.cost)(&m));
+            }
+            let old = all.value;
+            all.transform = one.transform;
+            all.value = one.value;
+            all.steps += one.steps;
+            all.log.append(&mut one.log);
+            p.put_out(
+                format!(
+                    "outof QuasiNewtonEMA: {:03}: -log(p) = {}  tol {}\n",
+                    first + all.steps + again,
+                    f("%6.1f", f64::from(all.value)),
+                    f("%f", self.tolerance)
+                )
+                .as_bytes(),
+            );
+            let worse = (all.value - old) / old > self.tolerance as f32;
+            if !(self.rigid && worse) {
+                break;
+            }
+        }
+        Ok(Some(all))
+    }
+
+    /// One alignment: rounds of the minimiser as long as each gains.
+    fn rounds(
+        &self,
+        p: &mut Process,
+        l: &Rows,
+        first: i32,
+        shown: Shown<'_>,
+    ) -> Result<Option<Aligned>, Stop> {
         let mut at = parameters(l);
-        let mut value = self.cost(grid, &at).unwrap_or(f32::INFINITY);
+        let cost = |x: &[f32]| single::inverse(&transform(x)).map(|m| (self.cost)(&m));
+        let mut value = cost(&at).unwrap_or(f32::INFINITY);
         let mut log = Vec::new();
         let mut steps = 0;
         for round in 1..=ROUNDS {
@@ -461,6 +683,8 @@ impl Alignment<'_> {
             // one place in their order
             let text = Shared::default();
             let lost: Cell<Option<usize>> = Cell::new(None);
+            let mut failed: Option<Stop> = None;
+            let mut count = 0;
             // in both modes: FreeSurfer's rounds end with the best point and the best value, as the
             // default's do (every line and transform of its runs on 53 option sets; with FS-37's
             // other reading, the last value, a round more would follow)
@@ -474,7 +698,15 @@ impl Alignment<'_> {
                 let mut step = |_: i32, v: f32, x: &[f32]| {
                     let now = first + steps;
                     steps += 1;
-                    text.add(&step_lines(now, v, x));
+                    count += 1;
+                    let (before, after) = step_lines(now, v, x);
+                    text.add(&before);
+                    if lost.get().is_none() && failed.is_none() {
+                        // (what was said until here, then the snapshot's own lines)
+                        p.put_out(&text.take());
+                        failed = shown(p, &transform(x), (now, count)).err();
+                    }
+                    text.add(&after);
                     log.push(format!(
                         "{:03}: rms = {}",
                         now + 1,
@@ -488,7 +720,7 @@ impl Alignment<'_> {
                     &mut iterations,
                     &mut value,
                     &mut |x: &[f32]| {
-                        self.cost(grid, x).unwrap_or_else(|| {
+                        cost(x).unwrap_or_else(|| {
                             // a transform without an inverse ends the program there
                             if lost.get().is_none() {
                                 lost.set(Some(text.length()));
@@ -496,12 +728,20 @@ impl Alignment<'_> {
                             f32::INFINITY
                         })
                     },
-                    &mut |x: &[f32], g: &mut [f32]| self.gradient(grid, x, g),
+                    &mut |x: &[f32], g: &mut [f32]| {
+                        let l = transform(x);
+                        if let Some(m) = single::inverse(&l) {
+                            (self.gradient)((&l, &m), g);
+                        }
+                    },
                     Some(&mut step),
                     None,
                 )?;
             }
             inner.flush();
+            if let Some(stop) = failed {
+                return Err(stop);
+            }
             let mut said = text.take();
             if let Some(n) = lost.get() {
                 said.truncate(n);
@@ -517,12 +757,6 @@ impl Alignment<'_> {
             if !gained {
                 break;
             }
-            if self.rigid {
-                at = parameters(&orthonormal(&transform(&at)));
-            }
-        }
-        if self.rigid {
-            at = parameters(&orthonormal(&transform(&at)));
         }
         Ok(Some(Aligned {
             transform: transform(&at),

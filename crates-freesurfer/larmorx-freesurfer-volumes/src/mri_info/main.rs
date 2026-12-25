@@ -908,7 +908,7 @@ fn report(g: &mut Globals, r: &mut Run, fp: &mut Fp, mri: &Mri, fname: &str) -> 
             vg.width, vg.height, vg.depth
         );
     }
-    let f66 = |v: f32| cfmt::f(f64::from(v), 6);
+    let f66 = |v: f32| cfmt::pad(&cfmt::f(f64::from(v), 6), 6);
     s += &format!(
         "   voxel sizes: {}, {}, {}\n",
         f66(vg.xsize),
@@ -1243,7 +1243,7 @@ fn report_warp(g: &mut Globals, r: &mut Run, mri: &Mri, fname: &str) -> Result<(
         "    dimensions: {} x {} x {} x {}\n",
         vg.width, vg.height, vg.depth, mri.nframes
     );
-    let f66 = |v: f32| cfmt::f(f64::from(v), 6);
+    let f66 = |v: f32| cfmt::pad(&cfmt::f(f64::from(v), 6), 6);
     s += &format!(
         "   voxel sizes: {}, {}, {}\n",
         f66(vg.xsize),

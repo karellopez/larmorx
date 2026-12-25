@@ -14,6 +14,7 @@ themselves say. Track A, relay 85.
 | `places.py` | no comparison with a program: every slice at the voxels its own file puts it, with its values; both programs told |
 | `gradients.py` | a diffusion series' directions in the axes their table names, against those the files tell |
 | `heads.py` | whole heads: time, memory, and `recon-all -i <file>` up to `orig.mgz` |
+| `autorecon1.py` | `recon-all -i <file> -autorecon1` with every program larmorx's against FreeSurfer's own recorded run: one file from what the tools below say |
 | `record.py` | `docs/validation/freesurfer-dicom-series.{json,md}` from their JSON files |
 
 A series is read in the order the disk lists its folder, so nothing is served from the oracle-output cache; the seeded cases give a list of their files
@@ -33,4 +34,20 @@ $S/check.py --scratch /dev/shm/<mine> --set plain --fix --json fix.json
 $S/places.py --scratch /dev/shm/<mine> --data <clean>/0* --json places-made.json; $S/places.py --scratch /dev/shm/<mine> --json places.json
 $S/gradients.py --scratch /dev/shm/<mine> --json gradients.json; $S/gradients.py --scratch /dev/shm/<mine> --official --json gradients-official.json
 $S/heads.py --scratch /dev/shm/<mine> --json heads.json; $S/golden.py --scratch /dev/shm/<mine> > golden.log
+# trial.json: the summary.json of a random-testing run (docs/validation/difftest.md)
+python -m larmorx_validation difftest --tools freesurfer-mri-convert-dicom,freesurfer-mri-info-dicom --budget 0.5 --jobs 2 --seed <seed> --out <trial>
+```
+
+`autorecon1.json` (the first head of `dcm_qa_mprage`, unzipped):
+
+```
+RECON_STAGES=-autorecon1 validation/investigations/freesurfer-oracle/run_recon.sh <freesurfer home> <licence file> <one of its files> head <recording> 4 -no-v8
+W="python -P validation/investigations/freesurfer-whole-stream/whole_stream.py"
+$W tree <tree-fix> --larmorx <larmorx-freesurfer> --defects fix          # and `reproduce`, whose bin/larmorx starts FreeSurfer's talairach_avi (that folder's README)
+$W run <recording> <own-fix> --tree <tree-fix> --threads 4 --recon-all "<larmorx-freesurfer> --n-threads 4 --upstream-defects fix freesurfer recon-all"
+$W finished <recording> <own-fix>/subjects/head --home <tree-fix>/home > finished-fix.log
+python -m larmorx_validation freesurfer-replay run <recording> 1 2 3 4 5 7 8 9 10 11 12 --threads 4 --json replay-fix.json \
+    --command "<larmorx-freesurfer> --n-threads 4 --upstream-defects fix freesurfer {program}"
+python -P validation/probes/fs-dicom-series/autorecon1.py <recording> --replays replay-reproduce.json replay-fix.json --finished finished-reproduce.log finished-fix.log \
+    --runs <own-reproduce>/recon-all.out <own-fix>/recon-all.out --json autorecon1.json
 ```

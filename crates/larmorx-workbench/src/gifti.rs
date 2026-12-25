@@ -804,7 +804,12 @@ fn cdata(text: &str, out: &mut String, report: &mut Report) {
 }
 
 /// Adds a `MetaData` element at a depth.
-fn write_metadata(entries: &Metadata, depth: usize, out: &mut String, report: &mut Report) {
+pub(crate) fn write_metadata(
+    entries: &Metadata,
+    depth: usize,
+    out: &mut String,
+    report: &mut Report,
+) {
     let pad = "   ".repeat(depth);
     out.push_str(&format!("{pad}<MetaData>\n"));
     for (name, value) in entries.iter() {

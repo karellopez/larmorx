@@ -153,6 +153,23 @@ def test_a_start_and_no_search(head: np.ndarray, atlas: Path, tmp_path: Path) ->
     assert np.abs(r.matrix - first.matrix).max() < 0.5
 
 
+def test_the_other_options(head: np.ndarray, atlas: Path, tmp_path: Path) -> None:
+    f = lx.freesurfer.mri_em_register
+    image = (head, AFFINE)
+    r = f(image, atlas, tmp_path / "a.lta", criterion="robust", ventricle_spacing=3,
+          options=("-norm", "norm.mgz", "-write_mean", tmp_path / "mean.mgz"), **SMALL)  # fmt: skip
+    assert sorted(os.listdir(tmp_path)) == ["a.log", "a.lta", "mean.mgz", "norm.mgz"]
+    plain = f(image, atlas, **SMALL)
+    assert not np.array_equal(r.matrix, plain.matrix)
+    # one contrast of two, for an atlas of one
+    with pytest.raises(RuntimeError, match="input"):
+        f([image, image], atlas, **SMALL)
+    with pytest.raises(ValueError, match="at least one image"):
+        f([], atlas)
+    with pytest.raises(ValueError, match="criterion"):
+        f(image, atlas, criterion="best")
+
+
 def test_what_is_refused(head: np.ndarray, atlas: Path, tmp_path: Path) -> None:
     f = lx.freesurfer.mri_em_register
     image = (head, AFFINE)

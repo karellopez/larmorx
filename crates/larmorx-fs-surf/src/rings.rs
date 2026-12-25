@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Each vertex's neighbours to three hops (`specs/freesurfer-surfio.md` §87, §88): one flat list, a vertex's first ring
-//! first, then its second, then its third, with the number up to each. The distances to them lie in lists of the same
-//! places ([`crate::distance`]).
+//! first, then its second, then its third, with the number up to each. Neighbours farther away that somebody chose
+//! ([`crate::sample`]) stand after them. The distances to them lie in lists of the same places ([`crate::distance`]).
 
 use crate::mesh::Mesh;
 use crate::threads::{each, pieces};
+
+/// All neighbours in the list, the chosen ones after the three rings too, as a number of hops.
+pub const ALL: u8 = 4;
 
 /// The neighbours of every vertex, nearest rings first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rings {
     pub(crate) start: Vec<u32>,
     pub(crate) items: Vec<u32>,
-    /// How many there are within 1, 2 and 3 hops.
-    pub(crate) count: Vec<[u16; 3]>,
-    /// The hops known (`nsizeMax`) and in use (`nsizeCur`).
+    /// How many there are within 1, 2 and 3 hops, and all of them.
+    pub(crate) count: Vec<[u16; 4]>,
+    /// The hops known (`nsizeMax`) and in use (`nsizeCur`, or [`ALL`]).
     pub(crate) known: Vec<u8>,
     pub(crate) used: Vec<u8>,
 }
@@ -58,7 +61,7 @@ impl Rings {
         Rings {
             start: vec![0; n + 1],
             items: Vec::new(),
-            count: vec![[0; 3]; n],
+            count: vec![[0; 4]; n],
             known: vec![0; n],
             used: vec![0; n],
         }
@@ -68,7 +71,7 @@ impl Rings {
     pub fn new(mesh: &Mesh, threads: usize) -> Rings {
         let n = mesh.vertices();
         let near = mesh.neighbours();
-        let mut count = vec![[0u16; 3]; n];
+        let mut count = vec![[0u16; 4]; n];
         // the lists of each piece of the vertices, joined at the end
         let size = n.div_ceil(threads.max(1) * 4).max(1);
         let mut parts: Vec<Vec<u32>> = vec![Vec::new(); n.div_ceil(size)];
@@ -90,7 +93,7 @@ impl Rings {
                 }
                 c[0] = (items.len() - from) as u16;
                 let mut ring = from..items.len();
-                for c in &mut c[1..] {
+                for c in &mut c[1..3] {
                     for i in ring.clone() {
                         for &w in near.of(items[i] as usize) {
                             if found.first(w) {
@@ -101,6 +104,7 @@ impl Rings {
                     *c = (items.len() - from) as u16;
                     ring = ring.end..items.len();
                 }
+                c[3] = c[2];
             }
         });
         let mut start = Vec::with_capacity(n + 1);
@@ -138,15 +142,20 @@ impl Rings {
         }
     }
 
-    /// The places of vertex `v`'s neighbours within `hops` hops (1 to 3; 0: none) in the flat lists.
+    /// The places of vertex `v`'s neighbours within `hops` hops (1 to 3; 0: none; [`ALL`]) in the flat lists.
     #[inline(always)]
     pub fn places(&self, v: usize, hops: u8) -> std::ops::Range<usize> {
         let at = self.start[v] as usize;
         let n = match hops {
             0 => 0,
-            h => self.count[v][usize::from(h.min(3)) - 1],
+            h => self.count[v][usize::from(h.min(ALL)) - 1],
         };
         at..at + usize::from(n)
+    }
+
+    /// The places of all neighbours known for vertex `v`, the chosen ones too when they are in use.
+    pub(crate) fn all_places(&self, v: usize) -> std::ops::Range<usize> {
+        self.places(v, self.known[v].max(self.used[v]))
     }
 
     /// Vertex `v`'s neighbours within `hops` hops.
@@ -155,7 +164,7 @@ impl Rings {
         &self.items[self.places(v, hops)]
     }
 
-    /// The hops in use for vertex `v`.
+    /// The hops in use for vertex `v`; [`ALL`] when neighbours were chosen for it.
     #[inline(always)]
     pub fn used(&self, v: usize) -> u8 {
         self.used[v]
@@ -168,7 +177,8 @@ impl Rings {
 
     /// The number of vertex `v`'s neighbours within 1, 2 and 3 hops.
     pub fn counts(&self, v: usize) -> [u16; 3] {
-        self.count[v]
+        let [a, b, c, _] = self.count[v];
+        [a, b, c]
     }
 
     /// Every place there is.

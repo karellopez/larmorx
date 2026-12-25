@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """``python -P prepare.py [head ...]``: the bench's inputs, from the recorded heads (read only) or, for the
-new heads (``new``, ``drawn``), from what ``new_heads.py`` and ``drawn_heads.py`` fetched; those files are
-removed afterwards.
+new heads (``new``, ``drawn``, ``standard``, ``tumours``), from what ``new_heads.py``, ``drawn_heads.py``,
+``standard_heads.py`` and ``tumours.py`` fetched; those files are removed afterwards.
 
 For every head and hemisphere, in ``oracles/inputs/surface-registration/heads/<head>/<L|R>/``:
 
@@ -31,6 +31,8 @@ from common import (
     IMAGE,
     NEW,
     RUNS,
+    STANDARD,
+    TUMOURS,
     WORK,
     folder,
     named,
@@ -41,6 +43,9 @@ from common import (
 PACKAGE = "/app/.pixi/envs/fmriprep/lib/python3.12/site-packages/smriprep/data"
 #: The image's TemplateFlow: fsLR's meshes of 32k vertices, the ones fMRIPrep's CIFTI files use.
 FSLR = "/home/fmriprep/.cache/templateflow/tpl-fsLR"
+
+#: The heads whose files were fetched, not recorded here.
+FETCHED = NEW | DRAWN | STANDARD | TUMOURS
 
 
 def package_data() -> None:
@@ -125,7 +130,7 @@ def parcels(path: Path) -> np.ndarray:
 
 
 def head(name: str) -> None:
-    if name in NEW or name in DRAWN:
+    if name in FETCHED:
         surf = label = WORK / "downloads" / name
     else:
         run, subject, _ = (HEADS | AGAIN)[name]
@@ -175,7 +180,7 @@ def head(name: str) -> None:
             **more,
         )
         print(name, hemi, len(xyz), "vertices", int(cortex.sum()), "in the cortex", flush=True)
-    if name in NEW or name in DRAWN:
+    if name in FETCHED:
         # the BOLD series and its files stay for function.py; the rest can be fetched again
         for f in surf.iterdir():
             if f.name.split(".")[0] in ("lh", "rh"):

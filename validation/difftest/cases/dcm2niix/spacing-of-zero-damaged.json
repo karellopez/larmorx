@@ -1,0 +1,76 @@
+{
+ "defect": null,
+ "description": "the same in a damaged series",
+ "expect": "pass",
+ "found": {
+  "detail": "the line 'Expected 9 volumes ...' missing",
+  "n": 671,
+  "seed": "trial1",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: the call"
+  ]
+ },
+ "id": "spacing-of-zero-damaged",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "input": "folder",
+   "kind": "damaged",
+   "output": "out",
+   "seed": 198023935,
+   "settings": null,
+   "what": "call"
+  },
+  "features": {
+   "data": "damaged",
+   "extreme": false,
+   "input": "folder",
+   "output": "out",
+   "what": "call"
+  },
+  "groups": [
+   {
+    "args": [
+     "-c",
+     "VIP"
+    ],
+    "name": "-c",
+    "optional": true
+   },
+   {
+    "args": [
+     "-g",
+     "y"
+    ],
+    "name": "-g",
+    "optional": true
+   },
+   {
+    "args": [
+     "-x",
+     "I"
+    ],
+    "name": "-x",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 671,
+  "options": [
+   "-c",
+   "-g",
+   "-x"
+  ],
+  "seed": "trial1",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

@@ -334,15 +334,24 @@ impl Work<'_> {
         }
         let several = order.len() > 1 || d.xyz_dim[3] > 1;
         if several && (d.modality == Modality::Ct || d.is_x_ray || d.gantry_tilt > 0.0) {
-            let mut last = last;
-            if self.notices.fix() && same_place(d, &self.headers[last]) {
+            let mut far = last;
+            if same_place(d, &self.headers[last]) {
                 // Files in no order: the farthest slice tells more than one at the first one's place.
                 let away = |k: usize| signed_distance(d, &self.headers[k]).abs();
                 let farther = |a: usize, b: usize| if away(b) > away(a) { b } else { a };
-                last = order.iter().copied().fold(last, farther);
+                far = order.iter().copied().fold(last, farther);
             }
-            let ends = [d, &self.headers[last]];
-            let tilt = gantry_tilt(ends, self.notices.fix(), verbose, &mut self.log);
+            let fix = self.notices.fix();
+            let (ours, theirs) = ([d, &self.headers[far]], [d, &self.headers[last]]);
+            let (ends, others) = if fix { (ours, theirs) } else { (theirs, ours) };
+            let tilt = gantry_tilt(ends, fix, verbose, &mut self.log);
+            let other = gantry_tilt(others, !fix, false, &mut Messages::default());
+            if !(nearly(tilt, other) || tilt.is_nan() && other.is_nan()) {
+                self.notices.add(
+                    &defects::DCM_102,
+                    "a gantry's tilt told by files in another order",
+                );
+            }
             self.headers[i].gantry_tilt = tilt;
             if tilt.is_nan() {
                 return FAILED;

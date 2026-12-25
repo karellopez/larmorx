@@ -5185,6 +5185,8 @@ defects! {
         "bbregister --feat asks for FSL's first registration but leaves the default way on: FreeSurfer runs fslregister (which needs FSL) and then the default's program, whose registration replaces the other; larmorx leaves fslregister out in both modes, noted: the same registration, without fslregister's lines";
     FS_2353 = "FS-2353", "FreeSurfer", true,
         "bbregister --target-volume with --fslmat: FreeSurfer makes FSL's matrix for the subject's orig.mgz, not for the volume the registration is to (another matrix wherever the two grids differ, and an error where the subject has none); larmorx makes it for the volume given by default (rule A), noted; reproduce: FreeSurfer's matrix";
+    FS_2354 = "FS-2354", "FreeSurfer", true,
+        "tkregister2_cmdl --fslregout and --fsl (and bbregister --fslmat, after all its work) end with an error where FSLOUTPUTTYPE is not set, that is without FSL; larmorx takes FSL's own default, NIFTI_GZ, noted; reproduce: FreeSurfer's error, status 1";
     DCM_01 = "DCM-01", "dcm2niix", true,
         "dcm2niix takes RF spoiling (0018,9016 = RF) for RF and gradient spoiling, which its sidecar then tells; corrected: RF is RF (reproduce: both)";
     DCM_02 = "DCM-02", "dcm2niix", true,

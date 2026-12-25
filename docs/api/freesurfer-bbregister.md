@@ -175,5 +175,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2056**: bbregister --cost-fail with a threshold bc does not read (1e-3, +1): FreeSurfer prints bc's syntax error and never fails, whatever the cost; larmorx reads the number by default (rule A), noted; reproduce: FreeSurfer's end.
 - **FS-2352**: bbregister --feat asks for FSL's first registration but leaves the default way on: FreeSurfer runs fslregister (which needs FSL) and then the default's program, whose registration replaces the other; larmorx leaves fslregister out in both modes, noted: the same registration, without fslregister's lines.
 - **FS-2353**: bbregister --target-volume with --fslmat: FreeSurfer makes FSL's matrix for the subject's orig.mgz, not for the volume the registration is to (another matrix wherever the two grids differ, and an error where the subject has none); larmorx makes it for the volume given by default (rule A), noted; reproduce: FreeSurfer's matrix.
+- **FS-2354**: tkregister2_cmdl --fslregout and --fsl (and bbregister --fslmat, after all its work) end with an error where FSLOUTPUTTYPE is not set, that is without FSL; larmorx takes FSL's own default, NIFTI_GZ, noted; reproduce: FreeSurfer's error, status 1.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

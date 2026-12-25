@@ -9,7 +9,7 @@ mod options;
 mod outputs;
 
 use larmorx_core::defects::{
-    Defect, FS_1771, FS_1773, FS_1774, FS_1775, FS_1776, FS_1779, FS_1782, FS_1785,
+    Defect, FS_1771, FS_1773, FS_1774, FS_1775, FS_1776, FS_1779, FS_1782, FS_1785, FS_2354,
 };
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::file_exists;
@@ -78,6 +78,14 @@ fn fits(p: &mut Process, name: &[u8], room: usize) -> Result<(), Stop> {
     }
     p.put_err(b"*** buffer overflow detected ***: terminated\n");
     Err(Stop::Exit(134))
+}
+
+/// FSL's kind of files, which decides how its matrices count voxels; without FSL's variable, FSL's own default (FS-2354).
+fn fsl_files(p: &mut Process) {
+    let name = "FSLOUTPUTTYPE";
+    if !p.env.is_set(name) && !told(p, &FS_2354, "an error", "NIFTI_GZ, FSL's default") {
+        p.env.set(name.as_bytes(), b"NIFTI_GZ");
+    }
 }
 
 /// The product of matrices in single precision, from the left.
@@ -666,6 +674,7 @@ impl Run<'_> {
             return Ok(r);
         }
         if let Some(f) = &o.given.fsl {
+            fsl_files(p);
             let r = p.fsl_to_tkreg(&pair.target, &pair.moving, Some(f))?;
             return pair.on_grid(p, r);
         }

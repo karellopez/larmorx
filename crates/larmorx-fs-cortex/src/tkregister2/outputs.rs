@@ -226,6 +226,7 @@ impl Run<'_> {
 
     /// `--fslregout`: whether it could not be written.
     fn fsl(&self, p: &mut Process, pair: &Pair, r: &Matrix, name: &[u8]) -> Result<bool, Stop> {
+        super::fsl_files(p);
         let Some(m) = p.tkreg_to_fsl(&pair.target, &pair.moving, Some(r))? else {
             if told(p, &FS_1786, "FreeSurfer's crash", "an error") {
                 return Err(CRASHED);

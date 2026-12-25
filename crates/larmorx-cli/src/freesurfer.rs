@@ -171,6 +171,7 @@ pub const TOOLS: &[&str] = &[
     "mris_curvature",
     "mris_inflate",
     "mris_place_surface",
+    "mris_smooth",
     "recon-all",
     "talairach_avi",
 ];

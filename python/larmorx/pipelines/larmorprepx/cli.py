@@ -316,7 +316,8 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Console-script entry point of ``larmorprepx``; returns the exit code: 0, 1 when a participant
-    failed, 2 when the command cannot run as it is, 127 when a program is missing."""
+    failed, 2 when the command cannot run as it is, 127 when a program is missing, 130 when it was
+    interrupted."""
     words = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
     if not words:
@@ -337,6 +338,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     log.propagate = False
     try:
         return _main(args, words, log)
+    except KeyboardInterrupt:
+        log.error("stopped: the same command goes on from the steps that are complete")
+        return 130
     finally:
         log.removeHandler(screen)
         log.setLevel(level)

@@ -280,13 +280,13 @@ def _participant(r: Request, group: Group, spaces: _Spaces, name: str) -> Outcom
     record = {
         "Name": "larmorprepx",
         "Version": __version__,
-        "Command": hide(" ".join(r.command)),
+        "Command": [hide(word) for word in r.command],
         "Platform": f"{platform.system()} {platform.machine()}, Python {platform.python_version()}",
         "Threads": r.settings.n_threads,
         "Settings": r.settings.key(),
         "OutputSpaces": [f"{s.name}:res-{s.resolution}" for s in r.spaces],
         "Inputs": {
-            kind: [hide(os.fspath(p)) for p in images]
+            kind: [p.relative_to(r.dataset).as_posix() for p in images]
             for kind, images in group.images.items()
             if images and kind in ("t1w", "roi")
         },

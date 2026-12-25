@@ -465,6 +465,8 @@ defects! {
         "fMRIPrep 25.2 asks for the images of a participant's sessions (--track-sessions, its default), so an image that names no session, a T1w beside the sessions' folders for instance, is not found and the participant fails";
     PIPE_98 = "PIPE-98", "fMRIPrep roi", true,
         "any mask of the anat folder (*_roi) is taken for a lesion and left out of the registration to the template, whatever its label says it is; two masks stop the participant";
+    PIPE_99 = "PIPE-99", "sMRIPrep init_ds_template_wf", true,
+        "the JSON file of the preprocessed T1w says \"SkullStripped\": false also for an image that came without its skull and was taken as it is";
     PD_01 = "PD-01", "pandas read_csv", true,
         "the default float parser (precise_xstrtod) keeps at most 17 digit characters, the leading zeros of 0.00... included, accumulates them in a double and divides by one power of ten, so most values to_csv writes (their shortest repr, up to 17 significant digits) are read back as another double, one or more units in the last place off";
     PD_02 = "PD-02", "pandas to_json", true,

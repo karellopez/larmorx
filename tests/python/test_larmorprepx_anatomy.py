@@ -372,7 +372,8 @@ def test_the_command(tmp_path, templates, capsys):
     record = json.loads((log / "larmorprepx.json").read_text())
     stages = ["reference", "brain", "tissues", "normalization", "standard"]
     assert [s["Name"] for s in record["Stages"]] == stages and record["Error"] is None
-    assert record["Inputs"] == {"t1w": [str(Path("<dataset>/sub-01/anat/sub-01_T1w.nii.gz"))]}
+    assert record["Inputs"] == {"t1w": ["sub-01/anat/sub-01_T1w.nii.gz"]}
+    assert record["Command"][:3] == ["larmorprepx", "<dataset>", "<output>"]
     (failed,) = (out / "sub-03" / "log").iterdir()
     assert json.loads((failed / "larmorprepx.json").read_text())["Error"] is not None
     # Nothing tells where on this computer the run was
@@ -398,6 +399,23 @@ def test_image_without_its_skull(tmp_path):
     with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-93"):
         made = brain.mask_stripped_brain(small, out_dir=out, settings=FIX)
     np.testing.assert_array_equal(np.asarray(lx.load(made.mask).data) > 0, inside)
+
+
+@pytest.mark.parametrize(("mode", "says"), ((FIX, True), (REPRODUCE, False)))
+def test_an_image_without_its_skull_says_so(tmp_path, templates, mode, says):
+    """PIPE-99: sMRIPrep's JSON file says "SkullStripped": false of every T1w."""
+    image = tmp_path / "raw" / "sub-01" / "anat" / "sub-01_T1w.nii.gz"
+    image.parent.mkdir(parents=True)
+    _save(image, np.zeros((4, 4, 4), np.float32), np.eye(4))
+    reference = anatomy.Reference(image, (image,), (), (), (1, 1, 1), (4, 4, 4), None)
+    made = anatomy.Anatomy(
+        reference, brain.Brain(*[image] * 5), anatomy.Tissues(*[image] * 4), (), skull_stripped=True
+    )
+    out = Derivatives(tmp_path / "out", templates, mode, tmp_path / "raw")
+    with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-99"):
+        out.anatomy(made)
+    sidecar = tmp_path / "out/sub-01/anat/sub-01_desc-preproc_T1w.json"
+    assert json.loads(sidecar.read_text())["SkullStripped"] is says
 
 
 def test_a_registration_that_went_astray(tmp_path):

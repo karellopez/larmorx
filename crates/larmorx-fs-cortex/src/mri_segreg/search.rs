@@ -1,0 +1,442 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The searches (spec §6): the relative cost, one parameter's range, the grid over six, Powell's method.
+
+use std::io::Write;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
+
+use larmorx_core::defects::{FS_1931, FS_2050, FS_2052};
+use larmorx_fs_core::maths::matrix::Matrix;
+use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::threads::{each, pieces, team};
+
+use super::cost::{Mean, Measures, Vertices};
+use super::evaluate::{Ground, Parameters, START, changed, searched};
+use super::options::{Options, Range};
+use super::points::{Side, chosen};
+use super::report::{File, Text, create, text};
+
+/// What Powell's search ended with.
+pub(crate) struct Found {
+    pub iterations: i32,
+    pub evaluations: usize,
+    pub seconds: f64,
+}
+
+pub(crate) struct Search<'a> {
+    ground: &'a Ground,
+    pub vertices: Vertices,
+    threads: usize,
+}
+
+/// The positions of a grid evaluated before their lines are printed.
+const BATCH: usize = 2048;
+
+impl<'a> Search<'a> {
+    pub fn new(ground: &'a Ground, vertices: Vertices, threads: usize) -> Search<'a> {
+        Search {
+            ground,
+            vertices,
+            threads,
+        }
+    }
+
+    pub fn measures(&mut self, p: &mut Process, at: &Matrix) -> Result<Measures, Stop> {
+        self.ground.measures(p, &mut self.vertices, at, |_| {})
+    }
+
+    /// The mean costs of several positions, each on one thread, in their order.
+    fn costs(
+        &self,
+        p: &mut Process,
+        vertices: &Vertices,
+        at: &[Matrix],
+    ) -> Result<Vec<Mean>, Stop> {
+        let g = self.ground;
+        if !g.quick() {
+            let mut v = vertices.clone();
+            return at.iter().map(|m| g.mean_cost(p, &mut v, m, 1)).collect();
+        }
+        let mut to = vec![
+            Mean {
+                cost: 0.0,
+                count: 0
+            };
+            at.len()
+        ];
+        let size = at.len().div_ceil(self.threads.max(1) * 4).max(1);
+        each(self.threads, pieces(&mut to, size), |(first, to)| {
+            let mut v = vertices.clone();
+            for (k, to) in to.iter_mut().enumerate() {
+                *to = v.mean_cost(&g.setting(), &g.rows(&at[first + k]), 1);
+            }
+        });
+        Ok(to)
+    }
+
+    /// The cost of a registration over the mean cost at eight turns around it (§5).
+    pub fn relative(&mut self, p: &mut Process, at: &Matrix) -> Result<f64, Stop> {
+        p.put_out(b"Computing relative cost\n");
+        let turns: Vec<[f64; 3]> = (0..8)
+            .map(|k| [4, 2, 1].map(|bit| if k & bit == 0 { -25.0 } else { 25.0 }))
+            .collect();
+        let mut places = Vec::new();
+        for t in &turns {
+            let mut q = START;
+            q[3..6].copy_from_slice(t);
+            places.push(changed(p, at, &q, 6)?);
+        }
+        places.push(changed(p, at, &START, 6)?);
+        let costs = self.costs(p, &self.vertices, &places)?;
+        let mut sum = 0.0;
+        let mut t = text();
+        for (k, (turn, c)) in turns.iter().zip(&costs).enumerate() {
+            sum += c.cost;
+            t = t
+                .words(format!("{k:2}  "))
+                .numbers(b"%5.1f ", turn)
+                .numbers(b"  %8.6f\n", &[c.cost]);
+        }
+        let mean = sum / 8.0;
+        let here = costs[8].cost;
+        let relative = here / mean;
+        t = t
+            .words(b"REL:  8  ")
+            .numbers(b"%8.6f ", &[here])
+            .numbers(b"%11.6f  ", &[sum])
+            .numbers(b"%8.6f ", &[mean])
+            .numbers(b"rel = %g \n", &[relative]);
+        p.put_out(&t.0);
+        Ok(relative)
+    }
+
+    /// `--1dpreopt`: one parameter over a range.
+    pub fn one(
+        &mut self,
+        p: &mut Process,
+        sum: &mut File,
+        o: &Options,
+        range: &Range,
+        at: &mut Parameters,
+    ) -> Result<(), Stop> {
+        let head = text()
+            .words(b"\nPerforming 1D preopt ")
+            .numbers(b"%g ", &[range.from, range.to])
+            .numbers(b"%g\n", &[range.step]);
+        both(p, sum, &head);
+        let which = usize::try_from(o.one_of).ok().filter(|&k| k < 6);
+        let Some(which) = which else {
+            p.note(&FS_2052, "an error");
+            p.put_err(b"ERROR: --preopt-dim must be 0 to 5\n");
+            return Err(Stop::Exit(1));
+        };
+        stepped(p, range)?;
+        let mut file = match &o.search_file {
+            Some(n) => Some(create(p, n)?),
+            None => None,
+        };
+        let mut lowest = f64::INFINITY;
+        let mut best = at[which];
+        let mut x = range.from;
+        while x <= range.to {
+            let mut q = *at;
+            q[which] = x;
+            let m = self.ground.registration(p, &q)?;
+            let c = self.cost(p, &m)?.cost;
+            if c < lowest {
+                (lowest, best) = (c, x);
+            }
+            let t = text()
+                .numbers(b"%8.4lf ", &[x, c, lowest])
+                .words(b"\n");
+            both(p, sum, &t);
+            if let Some(f) = &mut file {
+                f.write(&text().numbers(b"%8.8lf ", &[x, c]).words(b"\n").0);
+            }
+            x += range.step;
+        }
+        at[which] = best;
+        if !o.search_only {
+            both(p, sum, &text().words(b"\n"));
+        }
+        Ok(())
+    }
+
+    fn cost(&mut self, p: &mut Process, m: &Matrix) -> Result<Mean, Stop> {
+        let threads = self.threads;
+        self.ground.mean_cost(p, &mut self.vertices, m, threads)
+    }
+
+    /// `--brute`: six parameters over a grid.
+    pub fn grid(
+        &mut self,
+        p: &mut Process,
+        sum: &mut File,
+        o: &Options,
+        sides: &[Side; 2],
+        at: &mut Parameters,
+    ) -> Result<(), Stop> {
+        let begun = Instant::now();
+        let turns = o.grid.unwrap_or_default();
+        let shifts = o.grid_shift.unwrap_or(turns);
+        stepped(p, &shifts)?;
+        stepped(p, &turns)?;
+        let one = p.nint((turns.to - turns.from) / turns.step) + 1;
+        let head = text()
+            .words(b"Brute force preopt ")
+            .numbers(b"%g ", &[turns.from, turns.to])
+            .numbers(b"%g, ", &[turns.step])
+            .words(format!("n = {}\n", f64::from(one).powi(6)));
+        p.put_out(b"\n------------------------------------\n");
+        p.put_out(&head.0);
+        sum.write(b"\n");
+        sum.write(&head.0);
+        let mut file = match &o.search_file {
+            Some(n) => Some(create(p, n)?),
+            None => None,
+        };
+        let along = |r: &Range| {
+            let mut v = Vec::new();
+            let mut x = r.from;
+            while x <= r.to {
+                v.push(x);
+                x += r.step;
+            }
+            v
+        };
+        let (shift, turn) = (along(&shifts), along(&turns));
+        let sizes = [shift.len(), shift.len(), shift.len(), turn.len(), turn.len(), turn.len()];
+        let all: usize = sizes.iter().product();
+        let place = |mut k: usize| {
+            let mut q = *at;
+            for d in (0..6).rev() {
+                let list = if d < 3 { &shift } else { &turn };
+                q[d] = list[k % sizes[d]];
+                k /= sizes[d];
+            }
+            q
+        };
+        let (vertices, _) = chosen(sides, o.grid_every.max(1) as usize);
+        let mut lowest = f64::INFINITY;
+        let mut best = *at;
+        for first in (0..all).step_by(BATCH) {
+            let list: Vec<Parameters> = (first..all.min(first + BATCH)).map(place).collect();
+            let mut positions = Vec::with_capacity(list.len());
+            for q in &list {
+                positions.push(self.ground.registration(p, q)?);
+            }
+            let costs = self.costs(p, &vertices, &positions)?;
+            for (k, (q, c)) in list.iter().zip(&costs).enumerate() {
+                let (count, c) = (first + k, c.cost);
+                let lower = c < lowest;
+                if lower {
+                    (lowest, best) = (c, *q);
+                }
+                if let Some(f) = &mut file {
+                    let t = text().numbers(b"%8.8lf ", &q[..6]);
+                    f.write(&t.numbers(b"   %8.8lf\n", &[c]).0);
+                }
+                if lower || count % 1000 == 0 {
+                    let minutes = begun.elapsed().as_secs_f64() / 60.0;
+                    let t = text()
+                        .words(format!("{count:6} "))
+                        .numbers(b"%8.4lf ", &q[..6])
+                        .numbers(b"   %8.4lf", &[c])
+                        .numbers(b" %8.4lf ", &[lowest])
+                        .numbers(b"%4.1f\n", &[minutes]);
+                    both(p, sum, &t);
+                }
+            }
+        }
+        *at = best;
+        let t = text()
+            .words(b"Brute Force --------------------------\n")
+            .numbers(b"Min cost was %lf\n", &[lowest])
+            .words(format!("Number of iterations {all:5}\n"))
+            .numbers(b"Search time %lf sec\n", &[begun.elapsed().as_secs_f64()])
+            .words(b"Parameters at best (transmm, rotdeg)\n")
+            .numbers(b"%7.3lf ", &best[..3])
+            .numbers(b"%6.3lf ", &best[3..6])
+            .words(b"\n--------------------------------------------\n");
+        p.put_out(&t.0);
+        if !o.search_only {
+            both(p, sum, &text().words(b"\n"));
+        }
+        let _ = &FS_1931;
+        Ok(())
+    }
+
+    /// Powell's method from `at`.
+    pub fn powell(
+        &mut self,
+        p: &mut Process,
+        o: &Options,
+        _volume: &[u8],
+        at: &mut Parameters,
+    ) -> Result<Found, Stop> {
+        let begun = Instant::now();
+        let n = searched(p, o.parameters)?;
+        let mut t = text().words(format!(
+            "Starting Powell Minimization\nInit Powel Params dof = {n}\n"
+        ));
+        for (k, x) in at[..n].iter().enumerate() {
+            t = t.words(format!("{k} ")).numbers(b"%g\n", &[*x]);
+        }
+        p.put_out(&t.0);
+        let mut evaluations = match &o.evaluations_file {
+            Some(name) => Some(create(p, name)?),
+            None => None,
+        };
+        let mut x = vec![0f32; n + 1];
+        for (to, from) in x[1..].iter_mut().zip(&at[..n]) {
+            *to = *from as f32;
+        }
+        let mut directions = vec![0f32; n * n];
+        for k in 0..n {
+            directions[k * n + k] = 1.0;
+        }
+        // the minimiser prints on a process of its own, whose lines are passed on before each of the evaluations'
+        let said = Said::default();
+        let mut minimiser = Process::new(
+            p.env.clone(),
+            p.mode(),
+            Box::new(said.clone()),
+            Box::new(said.clone()),
+        );
+        minimiser.gdiag_no = p.gdiag_no;
+        let (mut iterations, mut count) = (0, 0usize);
+        let mut lowest = f64::INFINITY;
+        let mut stop = None;
+        let (ground, threads) = (self.ground, self.threads);
+        let vertices = &mut self.vertices;
+        let start = *at;
+        let status = team(threads, || {
+            let mut lowest_cost = 0f32;
+            let mut evaluate = |x: &[f32]| -> f32 {
+                if stop.is_some() {
+                    return 0.0;
+                }
+                said.pass(p);
+                let mut q = start;
+                for (to, from) in q.iter_mut().zip(&x[1..]) {
+                    *to = f64::from(*from);
+                }
+                let one = ground
+                    .registration(p, &q)
+                    .and_then(|m| Ok((ground.mean_cost(p, vertices, &m, threads)?, m)));
+                let (c, m) = match one {
+                    Ok(v) => v,
+                    Err(e) => {
+                        stop = Some(e);
+                        return 0.0;
+                    }
+                };
+                let lower = c.cost < lowest;
+                if lower {
+                    if count > 0 {
+                        let t = text().words(format!("{count:4} "));
+                        let t = shown(t, &q, n).numbers(b"  %12.10lf\n", &[c.cost]);
+                        p.put_out(&t.0);
+                    }
+                    lowest = c.cost;
+                    if let Some(name) = o.current.as_ref().filter(|_| count > 0) {
+                        super::write_register(p, o, &ground.volume, &m, name);
+                    }
+                }
+                if let Some(f) = &mut evaluations {
+                    let t = shown(text().words(format!("{count:4} ")), &q, n);
+                    let t = t.numbers(b"  %8.5lf ", &[c.cost]);
+                    let t = t.numbers(b"%8.5lf ", &[lowest]);
+                    f.write(&t.words(format!("{:7}\n", c.count)).0);
+                }
+                count += 1;
+                c.cost as f32
+            };
+            minimiser.open_powell2(
+                &mut x,
+                Some(&mut directions),
+                n as i32,
+                o.tolerance as f32,
+                o.line_tolerance as f32,
+                o.most,
+                &mut iterations,
+                &mut lowest_cost,
+                &mut evaluate,
+                None,
+            )
+        });
+        let _ = status;
+        said.pass(p);
+        let notices = minimiser.take_notices();
+        for n in notices.as_slice() {
+            p.note(n.defect, n.detail.clone());
+        }
+        if let Some(e) = stop {
+            return Err(e);
+        }
+        for (to, from) in at.iter_mut().zip(&x[1..]) {
+            *to = f64::from(*from);
+        }
+        p.put_out(format!("Powell done niters = {iterations}\n").as_bytes());
+        Ok(Found {
+            iterations,
+            evaluations: count,
+            seconds: begun.elapsed().as_secs_f64(),
+        })
+    }
+}
+
+/// The parameters of an evaluation's line.
+fn shown(t: Text, q: &Parameters, n: usize) -> Text {
+    let mut t = t.numbers(b"%6.3lf ", &q[..6]);
+    if n > 6 {
+        t = t.words(b"sc: ").numbers(b"%5.3lf ", &q[6..9]);
+    }
+    if n > 9 {
+        t = t.words(b"sh: ").numbers(b"%6.3lf ", &q[9..12]);
+    }
+    t
+}
+
+/// A search with a step that never ends (FS-2050).
+fn stepped(p: &mut Process, r: &Range) -> Result<(), Stop> {
+    if r.step > 0.0 || r.from > r.to {
+        return Ok(());
+    }
+    p.note(&FS_2050, "an error: the search would never end");
+    p.put_err(b"ERROR: a search's step must be above 0\n");
+    Err(Stop::Exit(1))
+}
+
+fn both(p: &mut Process, sum: &mut File, t: &Text) {
+    p.put_out(&t.0);
+    sum.write(&t.0);
+}
+
+/// Lines written by one process and passed on to another.
+#[derive(Clone, Default)]
+struct Said(Arc<Mutex<Vec<u8>>>);
+
+impl Said {
+    fn pass(&self, p: &mut Process) {
+        let mut b = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if !b.is_empty() {
+            p.put_out(&b);
+            b.clear();
+        }
+    }
+}
+
+impl Write for Said {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend_from_slice(b);
+        Ok(b.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}

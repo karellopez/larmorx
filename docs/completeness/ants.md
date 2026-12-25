@@ -2,7 +2,7 @@
 
 Everything ANTs 2.6.5's programs do (on ITK 5.4.5), beside what larmorx does of it. Made by
 `validation/investigations/completeness/ants.py` from the originals' source, the parity
-suites' cases and runs of both programs; larmorx v0.1.0rc1-5144-gf4f83b50b-dirty. Not edited by hand.
+suites' cases and runs of both programs; larmorx v0.1.0rc1-5154-g0522360f7. Not edited by hand.
 
 The image formats are those the oracle's build registers: BMP, BioRad, Bruker2dseq, GDCM, GE4, GE5, Gipl, HDF5, JPEG, JPEG2000, LSM, MGH, MINC, MRC, Meta, Nifti, Nrrd, PNG, Stimulate, TIFF, VTK.
 
@@ -27,7 +27,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 
 | Program | Items | Complete | Open | same | cases | both fail | dead | memory | empty | differs | refused | fails | missing | unproved | no case |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ImageMath | 736 | 720 | 16 | 282 | 357 | 0 | 73 | 8 | 0 | 0 | 14 | 0 | 0 | 2 | 0 |
+| ImageMath | 736 | 722 | 14 | 282 | 357 | 0 | 75 | 8 | 0 | 0 | 14 | 0 | 0 | 0 | 0 |
 | ThresholdImage | 183 | 183 | 0 | 128 | 12 | 0 | 39 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | MultiplyImages | 62 | 62 | 0 | 52 | 8 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | SmoothImage | 63 | 63 | 0 | 49 | 9 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -40,7 +40,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | antsAffineInitializer | 58 | 58 | 0 | 50 | 4 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | antsApplyTransforms | 159 | 159 | 0 | 56 | 86 | 0 | 17 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | antsRegistration | 168 | 168 | 0 | 49 | 114 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| **all** | 1914 | 1898 | 16 | 957 | 751 | 0 | 178 | 12 | 0 | 0 | 14 | 0 | 0 | 2 | 0 |
+| **all** | 1914 | 1900 | 14 | 957 | 751 | 0 | 180 | 12 | 0 | 0 | 14 | 0 | 0 | 0 | 0 |
 
 
 ## ImageMath
@@ -787,7 +787,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | GE4 `a slice of Signa 4.x`, 3D | writes o.nii.gz | same |  |
 | GE5 `a slice of Signa 5.x`, 3D | writes o.nii.gz | same |  |
 
-### ImageMath: formats read, rarer forms (3 of 19 complete)
+### ImageMath: formats read, rarer forms (5 of 19 complete)
 
 | Item | In the original | larmorx | Detail |
 |---|---|---|---|
@@ -800,14 +800,14 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | TIFF: colours in separate planes | writes o.nii.gz | refused | larmorx: planes.tif: planes.tif: TIFF images with separate planes are not supported yet |
 | TIFF: BigTIFF | writes o.nii.gz | same |  |
 | TIFF: colours of 16 bits | writes o.nii.gz | same |  |
-| TIFF: double precision | signal 11 | unproved | the original: signal 11: file double.tif |
+| TIFF: double precision | signal 11 | dead | tif_getimage.c:94: ITK refuses 64 bits a sample |
 | TIFF: one bit a pixel | writes o.nii.gz | refused | larmorx: bits.tif: bits.tif: TIFF images with 1 bits per sample are not supported yet |
 | TIFF: CCITT group 3 | writes o.nii.gz | refused | larmorx: group3.tif: group3.tif: TIFF images with compression 3 are not supported yet |
 | TIFF: CCITT group 4 | writes o.nii.gz | refused | larmorx: group4.tif: group4.tif: TIFF images with compression 4 are not supported yet |
 | TIFF: JPEG inside | writes o.nii.gz | refused | larmorx: jpeg-gray.tif: jpeg-gray.tif: TIFF images with compression 7 are not supported yet |
 | TIFF: colours as JPEG inside | writes o.nii.gz | refused | larmorx: jpeg-colours.tif: jpeg-colours.tif: TIFF images with compression 7 are not supported yet |
 | TIFF: a palette | writes o.nii.gz | same |  |
-| Meta: a file cut short | signal 11 | unproved | the original: signal 11: file cut.mha |
+| Meta: a file cut short | signal 11 | dead | metaImage.cxx:3278: ITK refuses it, and ANTs goes on without an image |
 | GDCM: JPEG-LS | writes o.nii.gz | refused | larmorx: jpegls.dcm: 'jpegls.dcm': DICOM files with JPEG-LS pixels are not supported yet |
 | GDCM, 12-bit progressive JPEG | ITK reads it (gdcmjpeg's 12-bit library) | refused | by name; no file of it is at hand |
 

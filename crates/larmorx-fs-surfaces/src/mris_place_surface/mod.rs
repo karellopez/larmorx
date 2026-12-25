@@ -1064,7 +1064,7 @@ impl Placement<'_> {
             let kept = self.kind == Kind::Pial && self.o.white_matter.is_some();
             if number == 0 && self.cover.is_some() && !kept {
                 let how = if p.mode().reproduce() {
-                    "status 139"
+                    "status 139 (FreeSurfer first prints its positioning's settings, from the memory let go of)"
                 } else {
                     "the volume kept"
                 };

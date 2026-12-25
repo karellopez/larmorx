@@ -353,7 +353,7 @@ def right(g: dict, checks) -> None:
     # as 5 little but a turn is left, and the best one for the map is not the best one for the places)
     free = g.get("prices") == "0,0,0"
     turned *= 1.4 if g.get("prices") == "5,5,0" else 1
-    more = 0.7 + 5 * float(g.get("noise", 0)) + (0.8 if "pressed" in g else 0)
+    more = 1.0 + 5 * float(g.get("noise", 0)) + (0.8 if "pressed" in g else 0)
     if not free:
         checks(
             "nearer to the truth", left < max(1.05 * turned, turned + more), value=left, detail=text

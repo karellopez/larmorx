@@ -133,10 +133,18 @@ threads; a call stays in the threads it was given (`tests/parity/test_thread_poo
 (`validation/src/larmorx_validation/difftest/tools/surface_register.py`): a known answer found again, nothing turned over, the numbers reported against
 numpy's own, one answer for every thread count, for another order of the vertices, another gain of the map and another position of the sphere; files and
 the command line against the Python function; a lesion's weight against numpy's own look into the mask; and thirty-eight kinds of wrong input.
-@@TRIAL@@
-What it and the thread test found on the way was mended on 2026-12-25: a map with one value everywhere came back with an agreement of 10¹³⁴ (it is refused now), a
+Three trials on 2026-12-25 (`oracles/difftest/2026-12-25-surface-register`, `-2` and `-3`; a little over an hour together) ran 12,059 cases. In 44 a check failed: 21 by the comparison's own mistakes, 23 by larmorx's, all mended the same day and run
+again with the final build:
+
+- *A text-encoded GIFTI file read wrongly* (20 cases). Where a piece of the file ends right behind the minus sign at the beginning of a line, gifticlib, whose reader
+  larmorx translates, writes that line's number over the one before it, and every later number stands one place too early. The registration reads such a file in one piece now. (Compressed files, as fMRIPrep, Workbench and
+  the HCP pipelines write them, were never touched.)
+- *A map of noise without a warning* (1 case). Every start of the search had come to one place, and the ambiguity was then given as 0. It is taken against maps that do not agree at all now. On no real head was there only one place (860 runs).
+- *An agreement of 1.0000000000000022* (2 cases).
+
+Trying wrong input by hand and testing the threads had found more before the trials, mended too: a map with one value everywhere came back with an agreement of 10¹³⁴ (it is refused now), a
 triangle that names a vertex twice kept the last pass busy for minutes, a surface that is no sphere or is mirrored was moved with a misleading warning, a voxel that is
-"not a number" counted as lesion, and two small steps ran outside the call's own threads.
+"not a number" counted as lesion, and two small steps ran outside the call's own threads. No real head's result changed by any of this (twenty-eight registrations, six heads and two with lesions, both distortions: the same bits).
 
 **What is not shown.** No hand-drawn parcels exist here that did not begin from FreeSurfer's. MSM ran on seventeen of the ninety people
 (six of the forty's table, five more who saw the film, six of the fifty) and on the eight lesions. Ninety people are not every scanner, age or illness; no infant is among them.

@@ -91,6 +91,8 @@ def fill(folder: Path) -> None:
         (3, 4, 2, 2): np.nan,
     }.items():
         v[i, j, k, f] = x
+    # (zeros below 0)
+    v[::3, ::2, 1:3, 2] = -0.0
     nib.save(nib.MGHImage(v, a), folder / "f.mgz")
     whole = np.round(np.nan_to_num(v, posinf=0, neginf=0))
     nib.save(nib.Nifti1Image(whole.astype(np.int16), a), folder / "f.nii.gz")

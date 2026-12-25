@@ -75,7 +75,8 @@ impl Mapping {
         let frames = source.chunks(n.max(1)).zip(to.chunks_mut(m.max(1)));
         each(threads, frames.collect(), |(source, to)| {
             for (x, &s) in to.iter_mut().zip(&self.from) {
-                *x = source[s as usize];
+                // (added to 0, as FreeSurfer's sums begin: a 0 below 0 becomes one above)
+                *x = (0.0 + f32::from_le_bytes(source[s as usize])).to_le_bytes();
             }
             for &[s, t] in &self.given {
                 let t = &mut to[t as usize];

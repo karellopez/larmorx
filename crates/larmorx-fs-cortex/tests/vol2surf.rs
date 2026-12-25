@@ -63,10 +63,10 @@ fn more(at: &Path) {
     }
     series.extend(tail);
     write("series.mgh", &series);
-    // (numbers that are none, and infinite ones, here and there)
-    let odd = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+    // (numbers that are none, infinite ones and zeros below 0, here and there)
+    let odd = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.0, -0.0];
     let strange = first.iter().enumerate();
-    let strange = strange.map(|(k, &v)| if k % 41 == 7 { odd[k / 41 % 3] } else { v });
+    let strange = strange.map(|(k, &v)| if k % 23 == 7 { odd[k / 23 % 5] } else { v });
     write("odd.mgh", &[head, &bytes(strange.collect()), tail].concat());
     let part = |low: f32, high: f32| {
         let v = first
@@ -242,23 +242,27 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "--mov @/odd.mgh --reg @/start.dat --interp trilinear --projfrac-avg 0 1 0.2 --surf-fwhm 4 --trgsubject t --o @/o/a.mgh",
-        "6a636b6e5acd0be201ef464b055315fec93d5c564319529e9419ef3e3c322213",
+        "8f426302f4364546bfd65dc37c54651e9907fb17b794e8e29387501f7f2e1dff",
     ),
     (
         "--mov @/odd.mgh --reg @/start.dat --interp trilinear --projdist-max -1 1 1 --scale -2 --out_type w --o @/o/a",
-        "35470124affa4f82d0ed3cb09f1a893c63bc1a7fae1f9d536bc04425d7a7a65d",
+        "239ca5d0402c1dbca6a04e37ee7026f3e6c766a4b901b2c04698c8956d1f020c",
     ),
     (
         "--mov @/odd.mgh --reg @/start.dat --projfrac-avg 0 1 0.5 --o @/o/a.mgh",
-        "288549acccdb947c861b238b8c4278ebbbd0ddf885ef1992087a62998fdad68b",
+        "6cb7fd354e642c74fdfad0021cc8727c6fbb0240956c82bd625c6b6c0639aa65",
     ),
     (
         "--mov @/odd.mgh --reg @/start.dat --interp sinc --projfrac-avg 0 1 0.5 --o @/o/a.mgh",
-        "a4d8dc86ef744078e1fb8eb9b4a521dbc0ccd60cf06e689bbd0733fe06f8630a",
+        "384c027b9c3abbcb28a0df6303e593098cd6548e184ffee132a6115c8bca248c",
     ),
     (
         "--mov @/odd.mgh --reg @/start.dat --interp cubic --use-new --o @/o/a.mgh",
         "47e03d123ac4e8eb47dac9a6d49481eba0106b0abd1bd3d3ce1108f930df8d75",
+    ),
+    (
+        "--mov @/odd.mgh --reg @/start.dat --trgsubject t --o @/o/a.mgh",
+        "095a61592198e12582ed2686ce3db59beda5994ab599ad15b3090d0fa8fcb55a",
     ),
 ];
 

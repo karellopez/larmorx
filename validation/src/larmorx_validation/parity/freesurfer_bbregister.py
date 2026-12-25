@@ -129,7 +129,7 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
     "reports": ("the files asked for, where they go and where they cannot", [*lines(
         f"{HEAD} --initcost out.i --rms out.r --rms0 out.r0 --init-surf-cost out.s --surf-cost out.c --surf-con out.d", f"{HEAD} --init-surf-cost out.s --init-surf-cost-only", f"{HEAD} --init-surf-cost out.s --init-surf-cost-only --no-pass1", f"{MOV} --bold --lta out.lta {QUICK} --init-header", f"{MOV} --bold --reg out.lta {QUICK} --init-header", f"{MOV} --bold --lta out.xyz {QUICK} --init-header",
         f"{HEAD} --fslmat out.mat", f"{HEAD} --lta deep/out.lta", f"{MOV} --bold --reg deep/er/out.dat {QUICK} --init-header", f"{HEAD} --cost-fail 0.01", f"{HEAD} --cost-fail 100", f"{HEAD} --cost-fail 1e-3", f"{ALL} --init-best --init-best-header --init-best-coreg --cost-fail 100", f"{HEAD} --tmp here", f"{HEAD} --nocleanup", f"{HEAD} --tmpdir here --cleanup", f"{HEAD} --nolog", f"{HEAD} --initcost none/x", f"{HEAD} --threads 2",
-        f"{MOV} --bold --reg round.dat {QUICK} --init-header"), f"FSLOUTPUTTYPE=NIFTI_GZ SUBJECTS_DIR=. FREESURFER_HOME=fs TZ=UTC {HEAD} --fslmat out.mat --lta out.lta", f"FS_OMP_NUM_THREADS=2 {lines(ALL)[0]}"]),
+        f"{MOV} --bold --reg round.dat {QUICK} --init-header"), f"FSLOUTPUTTYPE=NIFTI_GZ SUBJECTS_DIR=. FREESURFER_HOME=fs TZ=UTC {HEAD} --fslmat out.mat --lta out.lta", f"FSLOUTPUTTYPE=NIFTI_GZ SUBJECTS_DIR=. FREESURFER_HOME=fs TZ=UTC {HEAD} --target-volume bold.mgz --fslmat out.mat", f"FS_OMP_NUM_THREADS=2 {lines(ALL)[0]}"]),
     "feat": ("an FSL folder", lines(f"--feat feat --s s1 {QUICK} --init-coreg", f"FSLDIR=nowhere --feat feat --s s1 {QUICK} --init-header")),
 }  # fmt: skip
 

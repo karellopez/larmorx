@@ -1,0 +1,87 @@
+diff -ru a/crates/larmorx-fs-cortex/src/mri_segreg/cost.rs b/crates/larmorx-fs-cortex/src/mri_segreg/cost.rs
+--- a/crates/larmorx-fs-cortex/src/mri_segreg/cost.rs
++++ b/crates/larmorx-fs-cortex/src/mri_segreg/cost.rs
+@@ -263,12 +263,10 @@
+                 }
+             }
+             Reading::Linear => {
+-                for (p, to) in packs.iter().zip(&mut to.white) {
+-                    *to = s.image.linear_pack(m, &p.white);
+-                }
+-                for (p, to) in packs.iter().zip(&mut to.cortex) {
+-                    *to = s.image.linear_pack(m, &p.cortex);
+-                }
++                let n = packs.len();
++                let [white, cortex] = [&mut to.white[..n], &mut to.cortex[..n]];
++                s.image.linear_packs(m, packs.iter().map(|p| &p.white), white);
++                s.image.linear_packs(m, packs.iter().map(|p| &p.cortex), cortex);
+             }
+         }
+         followed(s, to, self.piece.target, self.piece.target.len())
+diff -ru a/crates/larmorx-fs-cortex/src/mri_segreg/image.rs b/crates/larmorx-fs-cortex/src/mri_segreg/image.rs
+--- a/crates/larmorx-fs-cortex/src/mri_segreg/image.rs
++++ b/crates/larmorx-fs-cortex/src/mri_segreg/image.rs
+@@ -9,6 +9,9 @@
+ /// A point's four numbers of a 4 x 4 matrix's first three rows.
+ pub(crate) type Rows = [[f32; 4]; 3];
+ 
++/// The packs whose voxels are read together.
++const TOGETHER: usize = 8;
++
+ /// A column of a pack.
+ pub(crate) type Lane = [f32; LANES];
+ 
+@@ -226,22 +229,41 @@
+         (inside, cell, part)
+     }
+ 
+-    /// The trilinear values at sixteen points moved by `m` (0 where the nearest voxel is outside), as [`Image::linear`]'s. The
+-    /// voxels are read two at a time (neighbours in a row), the only step that is not made of vectors.
++    /// The trilinear values at the points of packs moved by `m` (0 where the nearest voxel is outside), as [`Image::linear`]'s, some
++    /// packs at a time: first their cells, then the voxels, two at a time (neighbours in a row; a short loop, so that the processor
++    /// waits for many of them at once), then the sums.
+     #[inline(always)]
+-    pub fn linear_pack(&self, m: &Rows, at: &[Lane; 3]) -> [f64; LANES] {
+-        let (inside, cell, part) = self.placed(m, at);
+-        let mut pairs = [[0u64; LANES]; 4];
++    pub fn linear_packs<'a>(
++        &self,
++        m: &Rows,
++        at: impl Iterator<Item = &'a [Lane; 3]>,
++        to: &mut [[f64; LANES]],
++    ) {
++        let mut at = at;
+         let from = [0, self.slice, self.row, self.row + self.slice];
+-        for i in 0..LANES {
+-            for j in 0..4 {
+-                let k = cell[i] as usize + from[j];
+-                let v = &self.data[k..k + 2];
+-                pairs[j][i] = u64::from(v[0].to_bits()) | u64::from(v[1].to_bits()) << 32;
++        for to in to.chunks_mut(TOGETHER) {
++            let mut inside = [[0u32; LANES]; TOGETHER];
++            let mut cell = [[0u32; LANES]; TOGETHER];
++            let mut part = [[[0f32; LANES]; 3]; TOGETHER];
++            let mut n = 0;
++            for at in at.by_ref().take(to.len()) {
++                (inside[n], cell[n], part[n]) = self.placed(m, at);
++                n += 1;
++            }
++            let mut pairs = [[[0u64; LANES]; 4]; TOGETHER];
++            for (cell, pairs) in cell[..n].iter().zip(&mut pairs) {
++                for i in 0..LANES {
++                    for j in 0..4 {
++                        let k = cell[i] as usize + from[j];
++                        let v = &self.data[k..k + 2];
++                        pairs[j][i] = u64::from(v[0].to_bits()) | u64::from(v[1].to_bits()) << 32;
++                    }
++                }
++            }
++            for k in 0..n {
++                to[k] = within(&inside[k], blended(&part[k], &pairs[k]));
+             }
+         }
+-        let to = blended(&part, &pairs);
+-        within(&inside, to)
+     }
+ 
+     /// The nearest voxels' values at sixteen points moved by `m` (0 outside).

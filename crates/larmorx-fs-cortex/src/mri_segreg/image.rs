@@ -54,7 +54,7 @@ impl Image {
         let (row, slice) = (nx + 1, (nx + 1) * (ny + 1));
         let mut data = Vec::new();
         if from.len() == nx * ny * nz && !from.is_empty() {
-            data.reserve_exact(slice * (nz + 1));
+            data = larmorx_core::pages::room(slice * (nz + 1));
             for z in 0..=nz {
                 for y in 0..=ny {
                     let at = nx * (y.min(ny - 1) + ny * z.min(nz - 1));

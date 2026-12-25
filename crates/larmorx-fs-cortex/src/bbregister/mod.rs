@@ -12,7 +12,7 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 
 use larmorx_core::cscan::sscanf_f64;
-use larmorx_core::defects::{FS_1274, FS_1277, FS_2023, FS_2055, FS_2056, FS_2352};
+use larmorx_core::defects::{FS_1274, FS_1277, FS_2023, FS_2055, FS_2056, FS_2352, FS_2353};
 use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::files::{file_exists, last_separator, path_of};
 use larmorx_fs_core::io::errno_of;
@@ -897,8 +897,16 @@ impl<'a> Script<'a> {
             with(&mut a, "--reg", &self.reg);
             a.extend(words(&["--noedit"]));
             with(&mut a, option, &name);
-            if let Some(t) = self.o.target.as_ref().filter(|_| option == "--ltaout") {
-                with(&mut a, "--targ", t);
+            if let Some(t) = self.o.target.clone() {
+                let mut right = option == "--ltaout";
+                if !right {
+                    right = self.p.mode().fix();
+                    let told = ["for the subject's orig", "for the target volume"];
+                    self.p.note(&FS_2353, told[usize::from(right)]);
+                }
+                if right {
+                    with(&mut a, "--targ", &t);
+                }
             }
             self.step("tkregister2_cmdl", a, false)?;
         }

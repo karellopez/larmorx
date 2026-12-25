@@ -1,12 +1,16 @@
 # The clean rooms between images and the cortex, compared with FreeSurfer 8.2.0
 
-`larmorx-fs-cortex` ([`crates/larmorx-fs-cortex/`](../../../crates/larmorx-fs-cortex/PROVENANCE.md)): `mri_segreg`, written from
-[`specs/mri_segreg.md`](../../../specs/mri_segreg.md) alone, beside FreeSurfer's program as a black box.
+`larmorx-fs-cortex` ([`crates/larmorx-fs-cortex/`](../../../crates/larmorx-fs-cortex/PROVENANCE.md)): `mri_segreg`, `tkregister2_cmdl` and
+`bbregister`, each written from its specification ([`mri_segreg`](../../../specs/mri_segreg.md), [`tkregister2_cmdl`](../../../specs/tkregister2_cmdl.md),
+[`bbregister`](../../../specs/bbregister.md)) alone, beside FreeSurfer's programs as black boxes.
 
 - `golden.py`: the golden cases of `crates/larmorx-fs-cortex/tests/segreg.rs` beside FreeSurfer's program.
 - `heads.py`: `bbregister`'s two calls of `mri_segreg` on five real heads (four functional reference images of fMRIPrep's runs, one
   T2-weighted image): `make` copies the heads and runs FreeSurfer's `bbregister` once on each, `compare` runs both calls again by a candidate
-  (every file and every printed line), `speed` runs the second call by both programs in turns.
+  (every file and every printed line), `speed` runs the second call by both programs in turns; `whole-make` and `whole` do the same with whole runs of
+  `bbregister`, as fMRIPrep and sMRIPrep call it.
+- `lines.py`: the lines of a suite of these programs, or lines given, FreeSurfer's program beside a candidate, every difference shown.
+- `formulas.py`: `tkregister2_cmdl`'s registrations by default beside the specification's formulas in double precision.
 - `made.py`: the suite's made subject (`larmorx_validation.parity.freesurfer_segreg.fill`) with 2,562 vertices a hemisphere: for questions asked
   by hand, which FreeSurfer's program answers in a second.
 - The open probe of the specification, [`../freesurfer-mri-segreg-probe/`](../freesurfer-mri-segreg-probe/README.md), holds the options, messages
@@ -57,3 +61,25 @@ What was tried for the reading, an evaluation in the program (first figures, one
 | read where they stand, two at a time (kept) | 3 to 4 ms | 5 to 13 ms, by what the other jobs leave of the memory |
 | the same, the volume in tiles of 4 x 2 x 2 voxels (`tried/tiles.patch`) | the same | the same |
 | the same, the vertices of a piece sorted by their places (`tried/sorted-vertices.patch`) | the same | the same |
+| the same, the volume in memory pages of 2 MiB (kept, relay 2) | the same | 17 % less time on one thread, 40 % on four (each program four times, in turns) |
+| the same, the voxels of eight packs read before their sums (`tried/eight-packs.patch`) | the same | the same |
+
+## `tkregister2_cmdl` (2026-12-25): equal
+
+Every source of a registration with every form it is written in, on three kinds of targets, every option, message and failure: 230 chosen lines and
+300 drawn ones (`lines.py freesurfer_tkregister2 --groups all --random 300`), all FreeSurfer's with `reproduce`. Which product of matrices is made first shows in
+the last digits; the orders were found by comparing (the comments in the code say them). By default the registrations are the formulas' of the
+specification within 0.0002 mm (`formulas.py`: 7 sources, 4 targets, 2 moving volumes, 4 forms).
+
+## `bbregister` (2026-12-25): equal
+
+133 chosen lines and 100 drawn ones on the made subject; the two streams go into one pipe there, so the order in which FreeSurfer's programs flush them
+is compared too. Whole runs on real heads (`heads.py whole`), every file, the log and every line, on one, four and eight threads. First timings (load about
+24 on 32 threads; seconds):
+
+| run | FreeSurfer, 1 thread | clean room, 1 thread | 4 threads | 8 threads |
+|---|---|---|---|---|
+| sub-01, functional, begun with `mri_coreg` | 86.6 | 2.9 | 1.5 | 1.3 |
+| sub-02, functional, begun with the scanner's coordinates, 9 parameters | 40.0 | 2.1 | 1.2 | 0.8 |
+| sub-16, functional, begun with an array | 33.1 | 1.9 | 1.0 | 0.8 |
+| sub-CTS203, T2-weighted, begun with `mri_coreg` | 152.6 | 7.8 | 3.2 | 2.1 |

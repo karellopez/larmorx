@@ -20,7 +20,7 @@ import numpy as np
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
 from larmorx_validation.parity.freesurfer_lines import Lines, folder
 from larmorx_validation.parity.freesurfer_mri_info import recorded
-from larmorx_validation.parity.freesurfer_place import OBLIQUE
+from larmorx_validation.parity.freesurfer_place import OBLIQUE, spelled
 from larmorx_validation.parity.freesurfer_place_heads import make
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
@@ -92,7 +92,38 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(on("a").replace(f, "none.mgz") for f in ("a/mri/brain.finalsurfs.mgz", "a/mri/wm.mgz")), on("a").replace("a/surf/lh.orig", "none"), on("a").replace("a/surf/lh.orig", "bad/text"), f"{VOLUMES} --surfs a/surf/lh.orig none", on("a").replace("out.dat", "no/out.dat")]),
 }  # fmt: skip
 
-LINES_OF = Lines(PROGRAM, fill, LINES, {}, None, {"mask": mask, "memory": MEMORY})
+#: Seeded heads of each tier, each with one line: their count and seed.
+RANDOM = {"smoke": (8, 1), "standard": (150, 2)}
+#: The calls, and what may stand beside them, each with its chance.
+WAYS = {
+    "one": "--o out.dat --i r/mri/brain.finalsurfs.mgz --wm r/mri/wm.mgz --surf r/surf/lh.orig",
+    "two": "--o out.dat --i r/mri/brain.finalsurfs.mgz --wm r/mri/wm.mgz --surfs r/surf/lh.orig r/surf/lh.white0",
+    "right": "--o out.dat --i r/mri/brain.finalsurfs.mgz --wm r/mri/wm.mgz --rh-surf r/surf/lh.white0",
+    "subject": "SUBJECTS_DIR=. --o out.dat --s r --rh-surf r/surf/lh.white0",
+}
+CHOICES: tuple[tuple[str, float], ...] = (
+    *((f"{name} {{{low}:{high}}}", 0.12) for name, low, high in (("-wlo", 10.0, 110.0), ("--max_border_white", 15.0, 130.0), ("--min_gray_at_white_border", 5.0, 90.0), ("-ghi", 10.0, 110.0), ("--max_gray_at_csf_border", 5.0, 90.0), ("--min_gray_at_csf_border", 2.0, 60.0), ("--max_csf", 2.0, 60.0))),
+    ("--threads {1:3}", 0.1),
+)  # fmt: skip
+
+
+def draw(rng: np.random.Generator, where: Path) -> str:
+    """A head in the folder, and a line that looks at one of its surfaces or at two."""
+    shutil.rmtree(where / "r", ignore_errors=True)
+    how = {"size": int(rng.choice([28, 32, 40])), "steps": int(rng.choice([1, 2, 3, 4])), "noise": float(rng.choice([0.0, 0.15, 0.8])), "folds": float(rng.uniform(0, 0.22)),
+           "voxel": float(rng.choice([0.7, 1.0, 1.6])), "kind": [np.uint8, np.int16, np.float32][rng.choice(3)], "crush": bool(rng.random() < 0.25)}  # fmt: skip
+    if rng.random() < 0.25:
+        how["axes"] = OBLIQUE
+    make(where / "r", seed=int(rng.integers(1 << 30)), **how)
+
+    def number(low: float, high: float, whole: bool) -> float:
+        return rng.integers(low, high + 1) if whole else rng.uniform(low, high)
+
+    more = [spelled(c, number) for c, chance in CHOICES if rng.random() < chance]
+    return " ".join([WAYS[str(rng.choice(list(WAYS)))], *more])
+
+
+LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY})
 
 
 def run_head(head: Path, checks: CheckList) -> None:
@@ -180,6 +211,6 @@ def suite() -> Suite:
         run_case=run_case,
         notes="The clean room was written from `specs/mris_autodet_gwstats.md` and runs of FreeSurfer's program.",
         highlights=lambda results: [
-            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines on {len(HEADS)} made heads and recon-all's calls on the recorded heads: exit status, both streams and the file written.",
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines on {len(HEADS)} made heads seeded heads with seeded limits, and recon-all's calls on the recorded heads: exit status, both streams and the file written.",
         ],
     )  # fmt: skip

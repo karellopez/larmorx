@@ -342,11 +342,12 @@ impl Points {
         Ok(())
     }
 
-    /// Adds the points' pull.
-    pub fn pull(&self, s: &Shape, pulls: &mut [Four]) {
+    /// Adds the points' pull of the free vertices, or of the still ones (`still`): these do not move, but nothing ever clears their pull, so
+    /// the points' adds up from step to step and with it the box that decides in which order the others move (observed).
+    pub fn pull(&self, s: &Shape, still: bool, pulls: &mut [Four]) {
         for d in &self.last {
             let v = d.vertex as usize;
-            if s.is_ripped(v) {
+            if s.is_ripped(v) != still {
                 continue;
             }
             let (e, long) = way(&s.at[v], &d.to);

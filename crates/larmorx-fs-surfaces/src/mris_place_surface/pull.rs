@@ -212,7 +212,7 @@ pub(crate) fn pull<T: Voxel>(
         }
     });
     if let Some(points) = of.points {
-        points.pull(s, &mut to);
+        points.pull(s, false, &mut to);
     }
     // T:pull-image
     match of.rings {

@@ -191,7 +191,11 @@ impl Refine {
             least: [ten(p, power), ten(p, (power as f32 / 3.0).into())],
             power,
             second: second.unwrap_or(-1),
-            surface: surface.clone(),
+            // (the file holds none of the commands that made the surface: observed)
+            surface: Surface {
+                commands: Vec::new(),
+                ..surface.clone()
+            },
             out: [out, b".target"].concat(),
             failed: false,
         })

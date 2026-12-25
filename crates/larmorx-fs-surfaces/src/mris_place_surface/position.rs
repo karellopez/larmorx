@@ -198,6 +198,7 @@ pub(crate) fn position<T: Voxel>(
         // T:other
         if let Some(points) = &mut points {
             points.map(p, s)?;
+            points.pull(s, true, made);
         }
         let mut pulls = pull(
             p,

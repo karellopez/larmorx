@@ -459,6 +459,9 @@ impl Mesh {
                 .get("FREESURFER_OLD_MRIScomputeMetricProperties")
                 .is_some()
             || (g.gdiag & DIAG_SHOW != 0 && diag::verbose_on(g))
+            // (`mris_sphere -debug`: its status lines show the RMS of the angles, whose signs every
+            // projection of a trial can turn, and the mesh leaves the faces' angles alone)
+            || (sphere && g.gdiag & DIAG_SHOW != 0)
         {
             return None;
         }

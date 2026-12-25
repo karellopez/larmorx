@@ -23,13 +23,28 @@ import datetime
 import json
 import platform
 import re
-import statistics
 import subprocess
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "validation" / "src"))
+sys.path.insert(0, str(HERE))
+
+from larmorx_validation.freesurfer import record_cases  # noqa: E402
+
 NAME = "freesurfer-mris-sphere"
+QUICK = (
+    "recon-all's quick call: the sphere on which the surface's holes are found",
+    "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+)
+FULL = (
+    "recon-all's full call: the sphere that is registered to the average brain",
+    "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+)
+#: recon-all's four calls a run, in its order: what they do, the command
+CALLS = {"1": QUICK, "2": QUICK, "3": FULL, "4": FULL}
 
 
 def commit() -> str:
@@ -72,27 +87,39 @@ def check_probe(log: Path) -> dict:
     return {"same": same, "port_only": only, "differ": differ, "passed": passed}
 
 
-def speed(files: list[Path]) -> list[dict]:
-    """Each recorded step's medians per thread count (relay 73: one row per head and step, from
-    one or more of time_steps.py's JSON files)."""
-    per: dict[tuple[str, str, int], dict] = {}
-    for js in files:
-        for r in json.loads(js.read_text(encoding="utf-8")):
-            per[(r["run"], r["step"], int(r["threads"]))] = {
-                "runs": len(r["port"]),
-                "official_s": round(statistics.median(r["freesurfer"]), 2),
-                "port_s": round(statistics.median(r["port"]), 2),
-            }
+def probe_cases(log: Path) -> list[dict]:
+    """The probe's command lines (``check.py``'s log), one case each."""
+    import check
+
+    args = {c[0]: c[1] for c in check.CASES}
     out = []
-    for run, step in sorted({(k[0], k[1]) for k in per}):
+    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+        m = re.match(
+            r"^(\S+): (SAME \(exit (\d+), (\d+) files\)|port only, exit (\d+)|DIFFERS: (.*))", line
+        )
+        if not m:
+            continue
+        cmd = record_cases.command("mris_sphere", args[m[1]])
+        if m[2].startswith("SAME"):
+            n = int(m[4])
+            outcome = "both-error" if int(m[3]) else "pass"
+            why = f"FreeSurfer's exit status and lines and the {n} file{'' if n == 1 else 's'} it writes, every one, in `reproduce`"
+            checks = "1/1"
+        elif m[2].startswith("port only"):
+            outcome, checks = "expected-divergence", "0/0"
+            why = "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification), a run without a seed, or one that FreeSurfer runs for 2^31 steps"
+        else:
+            outcome, why, checks = "fail", m[6][:240], "0/1"
         out.append(
-            {
-                "head": run,
-                "step": step,
-                "threads": {
-                    str(t): per[(h, st, t)] for (h, st, t) in sorted(per) if (h, st) == (run, step)
-                },
-            }
+            record_cases.entry(
+                f"options/{m[1]}",
+                "options",
+                "small spheres and hemispheres (2,562 and 10,242 vertices)",
+                cmd,
+                outcome,
+                checks,
+                why,
+            )
         )
     return out
 
@@ -111,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
         default="",
         help="where the memory and speed figures were measured, when not at the record's commit",
     )
+    ap.add_argument("--speed-note", default="", help="where and beside what the times were taken")
     a = ap.parse_args(argv)
     steps = []
     for r in a.replay:
@@ -124,6 +152,16 @@ def main(argv: list[str] | None = None) -> int:
         {"case": c, "mode": m, "larmorx_mib": float(x), "freesurfer_mib": float(y)}
         for c, m, x, y in mem
     ]
+    per = {}
+    for f in a.speed:
+        for r in json.loads(f.read_text(encoding="utf-8")):
+            per[(r["run"], r["step"], int(r["threads"]))] = r
+    labels = {
+        "1": "the quick call, left",
+        "2": "the quick call, right",
+        "3": "the full call, left",
+        "4": "the full call, right",
+    }
     rec = {
         "tool": "mris_sphere",
         "upstream": "FreeSurfer 8.2.0",
@@ -136,7 +174,9 @@ def main(argv: list[str] | None = None) -> int:
         "recorded_steps": steps,
         "golden": {"reproduce": a.golden, "fix": a.golden_fix},
         "memory": memory,
-        "speed": speed(a.speed),
+        "speed": record_cases.speed_rows(per, labels, steps),
+        "speed_note": a.speed_note,
+        "cases": record_cases.recorded(steps, CALLS) + probe_cases(a.check),
         "memory_speed_measured": a.measured,
     }
     out = REPO / "docs" / "validation" / f"{NAME}.json"
@@ -236,7 +276,9 @@ def main(argv: list[str] | None = None) -> int:
     for s in rec["speed"]:
         parts = [
             f"{t} thread{'s' if t != '1' else ''}: FreeSurfer {v['official_s']} s, larmorx "
-            f"{v['port_s']} s ({v['runs']} runs each)"
+            f"{v['port_s']} s"
+            + (f", the clean room {v['clean_s']} s" if "clean_s" in v else "")
+            + f" ({v['runs']} runs each)"
             for t, v in s["threads"].items()
         ]
         md.append(f"- {s['head']} {s['step']}: " + "; ".join(parts) + ".")
@@ -244,7 +286,7 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Defects",
         "",
-        "FS-1531 to FS-1537 (`docs/findings/upstream-defects.md`; the mechanisms in "
+        "FS-1531 to FS-1537, FS-1751 and FS-1882 (`docs/findings/upstream-defects.md`; the mechanisms in "
         "`docs/findings/freesurfer-mris-sphere.md`), with FS-01 and FS-04 from the library "
         "modules.",
         "",

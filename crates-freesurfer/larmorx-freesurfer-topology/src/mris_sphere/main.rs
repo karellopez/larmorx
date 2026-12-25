@@ -47,11 +47,13 @@
 //! FS-1533 (`-name` of 1,024 bytes or more aborts), FS-1534 (`-adaptive`'s error with the distances
 //! freed: a crash), FS-1536 (`-expand`'s step count and spring weight not numbers: a crash or an
 //! endless round), FS-1537 (`-T`'s failure message), FS-1538 (`-vnum` of 200 rings or more, in
-//! fs.deform), FS-1539 and FS-1540 (an output name of 1,024 bytes or more without `-name`).
+//! fs.deform), FS-1539 and FS-1540 (an output name of 1,024 bytes or more without `-name`), FS-1751
+//! (an output that cannot be written, and status 0), FS-1882 (`-expand` with `-debug` and `-w`: a
+//! crash).
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_1531, FS_1532, FS_1533, FS_1537, FS_1539, FS_1540};
+use larmorx_core::defects::{FS_1531, FS_1532, FS_1533, FS_1537, FS_1539, FS_1540, FS_1751};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::{
     atof, atoi, double_to_int_x86, fmt_f, format_double, strtol10,
@@ -1069,13 +1071,15 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         o.parms.niterations = 1000;
         remove_overlap_with_smoothing(g, &mut sg, &mut io, r.dir, &mut mris, &mut o.parms)?;
     }
+    let mut failed = false;
     if !o.load {
         flush(io.out);
         let _ = writeln!(io.err, "writing spherical brain to {out_fname}");
         if !o.keep_vol_geom {
             mris.vg.valid = 0;
         }
-        readwrite::write(g, &mut io, r.dir, &mut mris, &out_fname)?;
+        let answer = readwrite::write(g, &mut io, r.dir, &mut mris, &out_fname)?;
+        failed = !readwrite::written(g, &out_fname, answer);
     }
     flush(io.out);
     let msec = then.milliseconds();
@@ -1092,5 +1096,14 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     );
     let _ = writeln!(io.out, "#VMPC# {NAME} VmPeak  {}", get_vm_peak(g));
     let _ = writeln!(io.out, "{NAME} done");
+    if failed {
+        g.notices.add(
+            &FS_1751,
+            format!("{NAME}: {out_fname} could not be written (FreeSurfer ends with status 0)"),
+        );
+        if g.notices.fix() {
+            return Err(Fatal::Exit(1));
+        }
+    }
     Ok(())
 }

@@ -2015,7 +2015,8 @@ program or none on the default paths): `MRISlogOdds` (`MRISdistanceTransform`), 
   are never read. `vnb[]` is only read by the warning. `vt->v` is `realloc`ed to `vCapacity`; with a
   negative sum of counts `vCapacity` can fall below `vtotal` (later reads beyond the block) or below
   0 (`realloc` of a huge size gives `NULL`, then `vnt->v[n2]` faults); `vt->vtotal` is a `short`, so
-  more than 32,767 wraps it negative and `cheapAssert(vt->vtotal < vCapacity)` passes (FS-976).
+  more than 32,767 stored neighbours wrap it negative and `cheapAssert(vt->vtotal < vCapacity)` passes (FS-976);
+  counts whose sum passes 32,767 are harmless while the rings hold fewer (relay 83: the port refused them until then).
 - **FS-974** is `vno % (mris->nvertices / 10)` evaluated before the rip test, at vertex 0: `idiv` by
   0, signal 8 (observed in the probe on grids of fewer than 10 vertices).
 - **FS-977:** the `v<n>.log` loop reads `v->dist_orig[i]` of `Gdiag_no` without a rip test; a ripped

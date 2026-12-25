@@ -153,6 +153,32 @@ evidence").
   reports, the cache entries (commands, versions, threads), the data (dataset, subject, licence)
   and the exporter's git tree hash.
 
+## Examples on a surface
+
+A program of the cortex's surfaces (`mris_sphere`'s page is the model, `evidence/freesurfer_mris_sphere.py`; the
+pilot of FreeSurfer's pages, 2026-12-24) has examples of its own kind, made with `evidence/surface.py`: one mesh, one
+panel a run, one map a comparison. The site draws them with `static/js/surface-example.js` (WebGL, every panel turned together;
+a page asks for it with `surface: true` in its front matter).
+
+- `Surface(ctx, "lh", faces)`, then `shape(id, label, xyz)` for each surface the panels can be drawn on (`None`: each
+  panel's own coordinates), `paint(id, label, value, range, palette)` for each value they can be painted with (`None`: a
+  value of each panel; palettes `folds`, `sequential`, `diverging`), and `add(id, port, label, sub, {"position": ...})` for
+  each run. Coordinates and values are the files' own float32 numbers; equal arrays are stored once.
+- A comparison's `map` holds one value a vertex (`surface.apart`: the millimetres along the sphere between two places of a
+  vertex, after the best rotation) with its average, 95th percentile, largest value and where that is; maps shown together
+  share one scale, so a port stands beside the original's own spread. The metrics table shows these three and how
+  many coordinates differ in the files.
+- A port judged by the original's own variability shows that variability in the same example: the original's
+  runs with another seed, or with the input's last bits changed, as panels and maps of their own.
+- About 11 MB an example of 120,000 vertices. Stills of the default view (`Surface.poster`) serve readers without
+  JavaScript; `EV.checkViewers()` compares each map's largest value with the JSON.
+
+**FreeSurfer's programs** take their worked examples from recon-all's recordings (`evidence/freesurfer_step.py`):
+FreeSurfer's output is the one its own run wrote, never computed again; the ports run the same step in its folder rebuilt.
+`LARMORX_EVIDENCE_REPLICA` and `LARMORX_EVIDENCE_CLEAN_ROOM` name the programs (default: this checkout's release builds),
+`LARMORX_EVIDENCE_WORK` a short folder for the rebuilt steps. Their records list their cases (`cases`), which the
+page's case explorer reads (`larmorx_validation.freesurfer.record_cases`).
+
 ## The verdicts
 
 One taxonomy for the whole site (`larmorx_validation.evidence.core.VERDICTS`; definitions,

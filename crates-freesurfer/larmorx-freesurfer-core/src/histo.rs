@@ -86,7 +86,9 @@ use std::cmp::Ordering;
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_18, FS_19, FS_20, FS_21, FS_22, FS_23, FS_24, FS_50, FS_51};
+use larmorx_core::defects::{
+    FS_18, FS_19, FS_20, FS_21, FS_22, FS_23, FS_24, FS_50, FS_51, FS_1721,
+};
 
 use crate::affine::float_to_int;
 use crate::cscan::ERANGE;
@@ -1815,6 +1817,16 @@ fn robust_gaussian_fit(
     if max_bin - min_bin < MIN_BINS {
         max_bin += (MIN_BINS - (max_bin - min_bin)) / 2;
         min_bin -= (MIN_BINS - (max_bin - min_bin)) / 2;
+        min_bin = min_bin.max(0);
+        max_bin = max_bin.min(hz.nbins - 1);
+    }
+    if min_bin < 0 || max_bin > hz.nbins - 1 {
+        // FS-1721 (both modes): a window that was not widened is not kept within the bins, and
+        // FreeSurfer sums the memory beside the histogram
+        g.notices.add(
+            &FS_1721,
+            format!("HISTOrobustGaussianFit: a window from bin {min_bin} to {max_bin} of a histogram of {} bins: ended with it", hz.nbins),
+        );
         min_bin = min_bin.max(0);
         max_bin = max_bin.min(hz.nbins - 1);
     }

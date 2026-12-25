@@ -2478,7 +2478,7 @@ defects! {
     FS_975 = "FS-975", "FreeSurfer", true,
         "sampling long-range neighbours at each distance (MRISsampleAtEachDistance) writes its counts past its array of 200 for a neighbourhood of 200 or more (MRISsampleDistances then stops at 100)";
     FS_976 = "FS-976", "FreeSurfer", true,
-        "sampling long-range neighbours (MRISsampleDistances) with counts that sum below 0, or more than 32,767 neighbours for one vertex, reads and writes outside the vertex's neighbour list: the program crashes or computes garbage";
+        "sampling long-range neighbours (MRISsampleDistances) with counts that sum below 0, or more than 32,767 neighbours stored for one vertex, reads and writes outside the vertex's neighbour list: the program crashes or computes garbage";
     FS_977 = "FS-977", "FreeSurfer", true,
         "sampling long-range neighbours (MRISsampleDistances) with a diagnostic vertex (Gdiag_no) beyond the surface's vertices, or a ripped one without original distances, reads outside them for its log file";
     FS_971 = "FS-971", "FreeSurfer", true,
@@ -4146,7 +4146,7 @@ defects! {
     FS_1557 = "FS-1557", "FreeSurfer", true,
         "mris_place_surface --fill-lat-vents writes two working volumes, bin0.mgz and bin.mgz, into the current folder (a leftover of its development), over any file of that name; larmorx does not write them by default (reproduce: written)";
     FS_1558 = "FS-1558", "FreeSurfer", true,
-        "mris_place_surface ends with status 0 when a second output (--ripflag-out, --local-max, --target, --adgws-out, the --tps files), or --fit's surface, cannot be written; larmorx ends with status 1 after the writer's messages by default (reproduce: 0)";
+        "mris_place_surface ends with status 0 when a second output (--ripflag-out, --local-max, --target, the --tps files), or --fit's surface, cannot be written; larmorx ends with status 1 after the writer's messages by default (reproduce: 0)";
     FS_1559 = "FS-1559", "FreeSurfer", true,
         "mris_place_surface does not check that it was given an input volume (--invol) and a hemisphere (--lh or --rh): without the first, or without the second where the midline is frozen, it crashes (status 139); larmorx ends with an error by default (status 1)";
     FS_1560 = "FS-1560", "FreeSurfer", true,
@@ -4195,6 +4195,14 @@ defects! {
         "mris_place_surface --mm-refine prints, for each volume, the two numbers before a list (the line ` ah <x> 0`): what the memory there holds, a number next to 0 that changes with what the program did before; larmorx prints the one the list's size gives, in both modes";
     FS_1881 = "FS-1881", "FreeSurfer", true,
         "mris_place_surface --mm-refine compares an intensity with the cortex around a vertex by exp(-d^2 / (2 s)), s the standard deviation where the variance belongs, so the likeness falls off much faster than the intensities' spread says; kept in both modes (its threshold, --mm-min-p-grey, was chosen with it)";
+    FS_1882 = "FS-1882", "FreeSurfer", true,
+        "mris_sphere -expand with -debug and then -w crashes (status 139): the expansion writes its status line into a log that is opened only later; larmorx writes no line there by default (reproduce: the crash), noted";
+    FS_1883 = "FS-1883", "FreeSurfer", true,
+        "mris_inflate whose inflated surface or sulcal depths cannot be written (a folder that is not there) prints the writers' messages, then its usual last lines, and ends with status 0: a script goes on without the file; larmorx prints the same lines and ends with status 1 by default (reproduce: status 0)";
+    FS_1884 = "FS-1884", "FreeSurfer", true,
+        "mris_smooth whose smoothed surface, curvature or area cannot be written (a folder that is not there) prints the writers' messages and ends with status 0: a script goes on without the file; larmorx prints the same lines and ends with status 1 by default (reproduce: status 0)";
+    FS_2195 = "FS-2195", "FreeSurfer", true,
+        "mris_place_surface --mmvol with --intensity above 0 takes the vertices' target values from the second volume and pulls the first volume's intensities towards them: one image against the other's values; kept in both modes, noted (recon-all gives the weight 0 with a second volume)";
     FS_2250 = "FS-2250", "FreeSurfer", true,
         "mris_place_surface --area-map ends with status 0 when its map cannot be written (--curv-map and --thickness end with 1); larmorx ends with status 1 by default (reproduce: 0)";
     FS_2251 = "FS-2251", "FreeSurfer", true,

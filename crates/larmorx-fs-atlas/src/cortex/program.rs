@@ -3,10 +3,11 @@
 //! messages in order.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use larmorx_core::defects::{
-    Defect, FS_978, FS_1681, FS_1685, FS_1686, FS_1687, FS_1688, FS_1691, FS_1692, FS_1693,
+    Defect, FS_340, FS_978, FS_1681, FS_1685, FS_1686, FS_1687, FS_1688, FS_1691, FS_1692, FS_1693,
     FS_1694, FS_1696, FS_1697, UpstreamDefects,
 };
 use larmorx_fs_core::labels::ctabops::rgb_to_annotation;
@@ -911,7 +912,7 @@ fn directions(shape: &Shape, bends: &[Bend]) -> Vec<u8> {
     out
 }
 
-/// The aseg's voxel nearest to each vertex's place in the head.
+/// The aseg's voxel nearest to each vertex's place in the head; 0 outside the volume (FS-340).
 fn aseg_at(p: &mut Process, s: &Surface, m: &Mri) -> Result<Vec<i32>, End> {
     let values = crate::em::intensity::values(m);
     let dims = [m.geom.width, m.geom.height, m.geom.depth].map(i64::from);
@@ -919,7 +920,8 @@ fn aseg_at(p: &mut Process, s: &Surface, m: &Mri) -> Result<Vec<i32>, End> {
         return Ok(vec![0; s.mesh.vertices()]);
     };
     let at: Vec<[f32; 3]> = s.position.triples().collect();
-    Ok(at
+    let outside = AtomicBool::new(false);
+    let found = at
         .par_iter()
         .with_min_len(8192)
         .map(|&q| {
@@ -927,11 +929,20 @@ fn aseg_at(p: &mut Process, s: &Surface, m: &Mri) -> Result<Vec<i32>, End> {
                 let v = f64::from(v);
                 (if v < 0.0 { v - 0.5 } else { v + 0.5 }) as i64
             });
-            // (outside the volume the voxel nearest to it)
-            let v = [0, 1, 2].map(|a| v[a].clamp(0, dims[a] - 1));
+            if (0..3).any(|a| v[a] < 0 || v[a] >= dims[a]) {
+                outside.store(true, Ordering::Relaxed);
+                return 0;
+            }
             values[((v[2] * dims[1] + v[1]) * dims[0] + v[0]) as usize] as i32
         })
-        .collect())
+        .collect();
+    if outside.into_inner() {
+        p.note(
+            &FS_340,
+            "-aseg: a vertex outside the volume belongs to no structure (FreeSurfer reads memory)",
+        );
+    }
+    Ok(found)
 }
 
 /// §3.3: the inputs the atlas asks for.

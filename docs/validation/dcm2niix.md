@@ -1,12 +1,12 @@
 # Parity: dcm2niix: DICOM files to images
 
-**All cases agree.** 133 cases on the `standard` tier: 133 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 139 cases on the `standard` tier: 139 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** `larmorx dcm2niix` and `lx.dcm2niix` (the port, crates/larmorx-dcm2niix)
 - **Reference:** dcm2niix v1.0.20241211, built from its own release with JPEG 2000 and JPEG-LS (scripts/build_dcm2niix_codecs_oracle.sh), run beside larmorx on the same folder
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity dcm2niix --tier standard`
-- **Original programs:** 19716 runs: 0 from the oracle cache, 19716 run (19716 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 19730 runs: 0 from the oracle cache, 19730 run (19730 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **The public validation sets:** 896 runs, 9,884 files, 3,752 images, 10 the program crashed, 10 hang on memory it never set (`images`: of `lx.dcm2niix`, against the command's files); by default 170 runs differ, each with its defect named.
 **Folders of made series:** 3,700 runs, 14,455 files, 162 the program crashed, 34 hang on memory it never set; by default 1,302 runs differ, each with its defect named.
@@ -29,7 +29,7 @@
 |---|---|---|---|---|---|
 | codecs | 5 | 5 | 0 | 0 | 0 |
 | command | 22 | 22 | 0 | 0 | 0 |
-| difftest | 13 | 13 | 0 | 0 | 0 |
+| difftest | 19 | 19 | 0 | 0 | 0 |
 | foreign | 14 | 14 | 0 | 0 | 0 |
 | function | 2 | 2 | 0 | 0 | 0 |
 | made | 20 | 20 | 0 | 0 | 0 |
@@ -40,7 +40,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (a668da82c728) |
+| larmorx | 0.1.0rc1 (eb6a6c30b093) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -176,9 +176,14 @@ Counted apart, never as the same: runs in which the program crashes, and answers
 | `codecs-103` | pass | 5/5 | 150 made series in JPEG 2000 and JPEG-LS (seed 103), their voxels known |
 | `codecs-104` | pass | 6/6 | 150 made series in JPEG 2000 and JPEG-LS (seed 104), their voxels known |
 | `function-standard` | pass | 3/3 | `lx.dcm2niix` on 20 folders of made series, three sets of options, both modes |
+| `difftest/b-values-beyond-counting` | pass | 1/1 | damaged b-values of 1e23: one more is the same number, so no volume counts as measured and none is moved |
 | `difftest/empty-pixel-spacing` | pass | 2/2 | an empty pixel spacing is not told, noted (DCM-03) |
 | `difftest/empty-slice-orientation` | pass | 2/2 | an empty orientation of Philips' slices is not told, noted (DCM-03) |
+| `difftest/line-of-the-top-as-a-slice-old` | pass | 2/2 | the same in a version 3 file, whose image larmorx saves by default |
+| `difftest/line-of-the-top-as-a-slice` | pass | 1/1 | a line of a PAR file's top that has lost its point is a slice, put by the counts read by then, noted (DCM-113) |
+| `difftest/list-of-frames-far-behind` | pass | 2/2 | a damaged ECAT file whose next list of frames lies 4 GiB behind its place: 32 bits find it all the same, noted (DCM-129) |
 | `difftest/no-times-but-an-order` | pass | 2/2 | slice times that are all 0: the protocol's order gives them, noted (DCM-77) |
+| `difftest/par-by-name-dcm-in-pattern` | pass | 1/1 | a PAR file given by its name keeps the .dcm of the images' pattern |
 | `difftest/rows-below-zero` | pass | 1/1 | a damaged file of -248 rows: its values are not stretched |
 | `difftest/sampling-alone` | pass | 2/2 | a percent sampling without a percent phase field of view, noted (DCM-04) |
 | `difftest/scales-of-another-file` | pass | 2/2 | the scales of the folder's last file, a multi-frame one, are not a series' own: noted (DCM-45) |
@@ -189,3 +194,4 @@ Counted apart, never as the same: runs in which the program crashes, and answers
 | `difftest/tilt-of-90-degrees` | pass | 1/1 | a damaged tilt of 90 degrees: the rows it asks for overflow the header (DCM-36) |
 | `difftest/tilt-of-files-in-no-order` | pass | 2/2 | a gantry's tilt told by the farthest slice, noted (DCM-102) |
 | `difftest/times-beyond-an-int` | pass | 2/2 | damaged frames whose reference times fit no whole number: the order of the volumes |
+| `difftest/times-of-the-series-before` | pass | 1/1 | reference times for one of two volumes: the program compares with what the series before left, noted (DCM-69) |

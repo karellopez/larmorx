@@ -18,7 +18,7 @@ use larmorx_fs_surf::{Mesh, Shape, Surface};
 const PIECE: usize = 4096;
 
 /// How many passes are a Gaussian of a width (mm) on a surface: by the average area of its vertices.
-pub(crate) fn times(p: &mut Process, s: &Surface, fwhm: f64) -> i32 {
+pub fn times(p: &mut Process, s: &Surface, fwhm: f64) -> i32 {
     let mut shape = Shape::bare(s.mesh.clone(), fours(&s.position));
     shape.measure_normals_alone(p);
     let faces = shape.measure_face_areas();
@@ -111,7 +111,7 @@ fn some<const N: usize>(mesh: &Mesh, frames: &mut [&mut [[u8; 4]]], passes: i32,
 }
 
 /// `passes` times, every vertex's value the mean of its own and its neighbours': `values` holds a `float` a vertex, frame after frame.
-pub(crate) fn average(mesh: &Mesh, values: &mut [u8], passes: i32, threads: usize) {
+pub fn average(mesh: &Mesh, values: &mut [u8], passes: i32, threads: usize) {
     if passes < 1 || mesh.vertices() == 0 {
         return;
     }

@@ -22,7 +22,7 @@ const PIECE: usize = 1024;
 
 /// How FreeSurfer looks for a vertex: which one of several equally near it takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Search {
+pub enum Search {
     /// By its table, then, where it has no vertex, by comparing all.
     Table,
     /// By comparing all.
@@ -30,7 +30,7 @@ pub(crate) enum Search {
 }
 
 /// A surface's vertices in the order of a grid's cells.
-pub(crate) struct Cells<'a> {
+pub struct Cells<'a> {
     at: &'a Columns,
     /// The grid: its corner, its cells' size, how many along each axis.
     low: [f64; 3],

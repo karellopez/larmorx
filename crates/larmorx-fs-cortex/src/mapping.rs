@@ -8,7 +8,7 @@ use larmorx_fs_surf::threads::each;
 use crate::nearest::{Cells, Search};
 
 /// Which vertex gives its values to which.
-pub(crate) struct Mapping {
+pub struct Mapping {
     /// The source vertex each target vertex takes.
     pub from: Vec<u32>,
     /// The source vertices none took, in their order, and the target vertex each gives to.
@@ -90,7 +90,7 @@ impl Mapping {
 }
 
 /// How many vertices were used once, never, not once, and how often on average those not used once (FreeSurfer's four numbers).
-pub(crate) fn counted(hits: &[u32]) -> (usize, usize, usize, f64) {
+pub fn counted(hits: &[u32]) -> (usize, usize, usize, f64) {
     let once = hits.iter().filter(|&&h| h == 1).count();
     let never = hits.iter().filter(|&&h| h == 0).count();
     let others = hits.len() - once;

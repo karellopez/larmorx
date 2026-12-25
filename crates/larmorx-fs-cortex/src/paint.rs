@@ -15,7 +15,7 @@ use larmorx_fs_volumes::formats::AnyFormat;
 const BUFFER: usize = 1024;
 
 /// The values written, with FreeSurfer's lines about them: the writer's status.
-pub(crate) fn write(p: &mut Process, v: &[f32], name: &[u8]) -> Result<i32, Stop> {
+pub fn write(p: &mut Process, v: &[f32], name: &[u8]) -> Result<i32, Stop> {
     if p.mri_identify(name) != ftype::UNKNOWN {
         let mut m = p.mri_alloc_sequence(v.len() as i32, 1, 1, types::FLOAT, 1)?;
         m.voxels = Some(v.iter().flat_map(|v| v.to_le_bytes()).collect());

@@ -12912,10 +12912,11 @@ def _(ctx: Context) -> dict[str, Any]:
         at, faces = _fs_octahedron(9, 5)
         head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(at), len(faces)], ">i4").tobytes()  # fmt: skip
         (ctx.dir / "lh.a").write_bytes(head + at.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+        given = {p.name for p in ctx.dir.iterdir()}
         for k, line in enumerate(lines):
             code, *streams = _core.cli_main(["larmorx", "--n-threads", "3", "freesurfer", "mris_smooth", *line.split()], [], None)  # fmt: skip
             out.update(_status_outputs(f"{k}", (code, *streams)))
-            for path in sorted(p for p in ctx.dir.iterdir() if p.name != "lh.a"):
+            for path in sorted(p for p in ctx.dir.iterdir() if p.name not in given):
                 b = path.read_bytes()
                 if path.name == "lh.out":
                     # (the creator's line names the user and the hour, the tags the machine)

@@ -97,6 +97,268 @@ def encode(planes: list[np.ndarray], factors: list[tuple[int, int]], ids: list[i
     return out + data.replace(b"\xff", b"\xff\x00") + b"\xff\xd9"
 
 
+#: A table with a code for every symbol: 200 of 8 bits and 56 of 9.
+FLAT = (bytes([0] * 7 + [200, 56] + [0] * 7), bytes(range(256)))
+_FLAT = _codes(FLAT)
+#: One for the lengths of the differences of 12-bit samples: 0 to 15, of 5 bits.
+LENGTHS = (bytes([0] * 4 + [16] + [0] * 11), bytes(range(16)))
+_LENGTHS = _codes(LENGTHS)
+
+
+def progressive12(x: np.ndarray, step: int = 7, restart: int = 0) -> bytes:
+    """A gray picture of 12 bits (rows, columns) as a progressive stream (T.81, annex G): its DC and AC
+    coefficients in six scans, each but the first two of a kind one bit finer than the one before."""
+    height, width = x.shape
+    across, down = -(-width // 8), -(-height // 8)
+    full = np.pad(x.astype(float), ((0, down * 8 - height), (0, across * 8 - width)), mode="edge")
+    blocks = []
+    for y in range(down):
+        for i in range(across):
+            b = full[8 * y : 8 * y + 8, 8 * i : 8 * i + 8] - 2048
+            blocks.append(np.rint(_COS @ b @ _COS.T / step).astype(int).ravel()[ZIGZAG].tolist())
+
+    def shifted(c: int, low: int) -> int:
+        return (abs(c) >> low) * (1 if c >= 0 else -1)
+
+    def scan(first: int, last: int, high: int, low: int) -> list[str]:
+        """The bits between one restart and the next."""
+        parts, out, before, run, later = [], [], 0, 0, []
+
+        def ended() -> None:
+            nonlocal run
+            if run:
+                n = run.bit_length() - 1
+                out.append(_FLAT[n << 4] + (format(run - (1 << n), f"0{n}b") if n else ""))
+                out.extend(later)
+                later.clear()
+                run = 0
+
+        for at, b in enumerate(blocks):
+            if restart and at and at % restart == 0:
+                ended()
+                parts.append("".join(out))
+                out, before = [], 0
+            if first == 0:
+                if high:
+                    out.append(str(b[0] >> low & 1))
+                else:
+                    n, more = _bits((b[0] >> low) - before)
+                    before = b[0] >> low
+                    out.append(_LENGTHS[n] + more)
+                continue
+            values = [shifted(b[k], low) for k in range(first, last + 1)]
+            new = [k for k, v in enumerate(values) if (abs(v) == 1 if high else v)]
+            zeros, held = 0, []
+            for k, v in enumerate(values[: new[-1] + 1] if new else []):
+                if v == 0:
+                    zeros += 1
+                    continue
+                while zeros > 15:
+                    ended()
+                    out.append(_FLAT[0xF0] + "".join(held))
+                    held = []
+                    zeros -= 16
+                if high and abs(v) > 1:
+                    held.append(str(abs(v) & 1))
+                    continue
+                ended()
+                n, more = _bits(v)
+                out.append(_FLAT[zeros << 4 | (1 if high else n)] + (str(int(v > 0)) if high else more))
+                out.extend(held)
+                zeros, held = 0, []
+            rest = values[new[-1] + 1 :] if new else values
+            if rest:
+                run += 1
+                if high:
+                    later.extend(str(abs(v) & 1) for v in rest if v)
+                if run == 0x7FFF or len(later) > 900:
+                    ended()
+        ended()
+        return [*parts, "".join(out)]
+
+    out = b"\xff\xd8\xff\xdb" + struct.pack(">HB", 67, 0) + bytes([step] * 64)
+    out += b"\xff\xc2" + struct.pack(">HBHHB", 11, 12, height, width, 1) + bytes([1, 0x11, 0])
+    for kind, table in ((0, LENGTHS), (0x10, FLAT)):
+        out += b"\xff\xc4" + struct.pack(">HB", 19 + len(table[1]), kind) + table[0] + table[1]
+    if restart:
+        out += b"\xff\xdd" + struct.pack(">HH", 4, restart)
+    for first, last, high, low in ((0, 0, 0, 1), (1, 5, 0, 2), (6, 63, 0, 2), (1, 63, 2, 1), (0, 0, 1, 0), (1, 63, 1, 0)):  # fmt: skip
+        out += b"\xff\xda" + struct.pack(">HB", 8, 1) + bytes([1, 0, first, last, high << 4 | low])
+        for k, bits in enumerate(scan(first, last, high, low)):
+            if k:
+                out += bytes([0xFF, 0xD0 + (k - 1) % 8])
+            data = int((bits or "1").ljust(-(-len(bits) // 8) * 8, "1") or "1", 2)
+            data = data.to_bytes(max(-(-len(bits) // 8), 1), "big") if bits else b""
+            out += data.replace(b"\xff", b"\xff\x00")
+    return out + b"\xff\xd9"
+
+
+class _Lossless:
+    """The coder of JPEG-LS (T.87) for one scan; ``near``: how far a sample may be off."""
+
+    RUNS = (0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 9, 10, 11, 12, 13, 14, 15)
+
+    def __init__(self, bits: int, near: int, runs: int) -> None:
+        self.most, self.near = (1 << bits) - 1, near
+        self.range = (self.most + 2 * near) // (2 * near + 1) + 1
+        self.width = (self.range - 1).bit_length()
+        self.limit = 2 * (bits + max(8, bits))
+        f = (min(self.most, 4095) + 128) // 256
+        one = f + 2 + 3 * near
+        two = max(4 * f + 3 + 5 * near, one)
+        self.steps = (one, two, max(17 * f + 4 + 7 * near, two))
+        a = max(2, (self.range + 32) >> 6)
+        self.context = {}
+        self.start = a
+        self.ends = [[a, 1, 0], [a, 1, 0]]
+        self.at = [0] * runs
+        self.text: list[str] = []
+
+    def kind(self, d: int) -> int:
+        n = 0 if abs(d) <= self.near else 1 + sum(abs(d) >= s for s in self.steps)
+        return n if d > 0 else -n
+
+    def golomb(self, v: int, k: int, limit: int) -> None:
+        high = v >> k
+        if high < limit - self.width - 1:
+            self.text.append("0" * high + "1" + (format(v & (1 << k) - 1, f"0{k}b") if k else ""))
+        else:
+            self.text.append("0" * (limit - self.width - 1) + "1" + format(v - 1, f"0{self.width}b"))
+
+    def coded(self, x: int, expected: int, sign: int) -> tuple[int, int]:
+        """The error as it is written, and the sample the reader makes of it."""
+        part = 2 * self.near + 1
+        e = sign * (x - expected)
+        e = (e + self.near) // part if e > 0 else -((self.near - e) // part)
+        got = min(max(expected + sign * e * part, 0), self.most)
+        if e < 0:
+            e += self.range
+        return (e - self.range if e >= (self.range + 1) // 2 else e), got
+
+    def regular(self, q: int, x: int, expected: int) -> int:
+        sign = 1 if q > 0 else -1
+        c = self.context.setdefault(abs(q), [self.start, 0, 0, 1])
+        k = 0
+        while c[3] << k < c[0]:
+            k += 1
+        e, got = self.coded(x, min(max(expected + sign * c[2], 0), self.most), sign)
+        turned = self.near == 0 and k == 0 and 2 * c[1] <= -c[3]
+        v = -e - 1 if turned else e
+        self.golomb(2 * v if v >= 0 else -2 * v - 1, k, self.limit)
+        c[0] += abs(e)
+        c[1] += e * (2 * self.near + 1)
+        if c[3] == 64:
+            c[0], c[1], c[3] = c[0] >> 1, c[1] >> 1, 32
+        c[3] += 1
+        if c[1] <= -c[3]:
+            c[1], c[2] = max(c[1] + c[3], 1 - c[3]), max(c[2] - 1, -128)
+        elif c[1] > 0:
+            c[1], c[2] = min(c[1] - c[3], 0), min(c[2] + 1, 127)
+        return got
+
+    def ending(self, x: int, a: int, b: int, even: bool, which: int) -> int:
+        e, got = self.coded(x, a if even else b, 1 if even or a <= b else -1)
+        c = self.ends[even]
+        total = c[0] + (c[1] >> 1 if even else 0)
+        k = 0
+        while c[1] << k < total:
+            k += 1
+        odd = (k == 0 and e > 0 and 2 * c[2] < c[1]) or (e < 0 and (2 * c[2] >= c[1] or k != 0))
+        v = 2 * abs(e) - even - odd
+        self.golomb(v, k, self.limit - self.RUNS[self.at[which]] - 1)
+        c[2] += e < 0
+        c[0] += (v + 1 - even) >> 1
+        if c[1] == 64:
+            c[0], c[1], c[2] = c[0] >> 1, 32, c[2] >> 1
+        c[1] += 1
+        return got
+
+    def line(self, x: np.ndarray, above: list, which: int) -> list:
+        """A line of pixels (columns, samples); ``above`` and the result have one more on each side."""
+        width, n = x.shape
+        above[width + 1] = above[width]
+        line = [above[1], *([None] * (width + 1))]
+        at = 1
+        while at <= width:
+            a, b, c, d = line[at - 1], above[at], above[at - 1], above[at + 1]
+            q = [81 * self.kind(d[i] - b[i]) + 9 * self.kind(b[i] - c[i]) + self.kind(c[i] - a[i]) for i in range(n)]  # fmt: skip
+            now = [int(v) for v in x[at - 1]]
+            if any(q):
+                got = []
+                for i in range(n):
+                    p = min(a[i], b[i]) if c[i] >= max(a[i], b[i]) else max(a[i], b[i]) if c[i] <= min(a[i], b[i]) else a[i] + b[i] - c[i]  # fmt: skip
+                    got.append(self.regular(q[i] or 1, now[i], p) if q[i] else self.zero(now[i], p))
+                line[at] = got
+                at += 1
+                continue
+            run = 0
+            while at <= width and all(abs(int(x[at - 1][i]) - a[i]) <= self.near for i in range(n)):
+                line[at] = a
+                run, at = run + 1, at + 1
+            while run >= 1 << self.RUNS[self.at[which]]:
+                self.text.append("1")
+                run -= 1 << self.RUNS[self.at[which]]
+                self.at[which] = min(self.at[which] + 1, 31)
+            if at > width:
+                if run:
+                    self.text.append("1")
+                break
+            bits = self.RUNS[self.at[which]]
+            self.text.append("0" + (format(run, f"0{bits}b") if bits else ""))
+            b, now = above[at], [int(v) for v in x[at - 1]]
+            line[at] = [self.ending(now[i], a[i], b[i], n == 1 and abs(a[i] - b[i]) <= self.near, which) for i in range(n)]  # fmt: skip
+            self.at[which] = max(self.at[which] - 1, 0)
+            at += 1
+        line[width + 1] = line[width]
+        return line
+
+    def zero(self, x: int, expected: int) -> int:
+        """A sample of even surroundings among others that are not (colours together): context 0."""
+        c = self.context.setdefault(0, [self.start, 0, 0, 1])
+        saved = self.context.get(1)
+        self.context[1] = c
+        got = self.regular(1, x, expected)
+        if saved is None:
+            del self.context[1]
+        else:
+            self.context[1] = saved
+        return got
+
+    def data(self) -> bytes:
+        text, out = "".join(self.text), bytearray()
+        at = 0
+        while at < len(text):
+            n = 7 if out and out[-1] == 0xFF else 8
+            out.append(int(text[at : at + n].ljust(n, "0"), 2))
+            at += n
+        if out and out[-1] == 0xFF:
+            out.append(0)
+        return bytes(out)
+
+
+def lossless(x: np.ndarray, bits: int, near: int = 0, together: int = 0) -> bytes:
+    """JPEG-LS (T.87) of a picture (rows, columns, samples). ``together``: 0 each colour in a scan of its
+    own, 1 the lines of the colours in turn, 2 the samples in turn."""
+    height, width, n = x.shape
+    ids = list(range(1, n + 1))
+    out = b"\xff\xd8\xff\xf7" + struct.pack(">HBHHB", 8 + 3 * n, bits, height, width, n)
+    out += b"".join(bytes([i, 0x11, 0]) for i in ids)
+    scans = [([i], x[..., i - 1 : i]) for i in ids] if together == 0 else [(ids, x)]
+    for names, part in scans:
+        if together == 1:
+            coder, count = _Lossless(bits, near, n), n
+            lines = [part[..., i : i + 1] for i in range(n)]
+        else:
+            coder, count, lines = _Lossless(bits, near, 1), 1, [part]
+        above = [[[0] * lines[0].shape[2] for _ in range(width + 2)] for _ in range(count)]
+        for y in range(height):
+            for i in range(count):
+                above[i] = coder.line(lines[i][y], above[i], i)
+        out += b"\xff\xda" + struct.pack(">HB", 6 + 2 * len(names), len(names))
+        out += b"".join(bytes([i, 0]) for i in names) + bytes([near, together, 0]) + coder.data()
+    return out + b"\xff\xd9"
+
+
 def adobe(transform: int) -> bytes:
     return b"\xff\xee" + struct.pack(">H5sHHHB", 14, b"Adobe", 100, 0, 0, transform)
 

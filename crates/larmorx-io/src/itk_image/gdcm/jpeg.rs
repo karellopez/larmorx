@@ -101,6 +101,11 @@ impl Huffman {
             values: values.to_vec(),
         }
     }
+
+    /// Whether the table may stand for the lengths of differences (`jpeg_make_d_derived_tbl`).
+    fn is_for_lengths(&self) -> bool {
+        self.values.iter().all(|v| *v <= 15)
+    }
 }
 
 /// The markers of a stream and the tables they define.
@@ -761,7 +766,8 @@ fn sequential_scan(
         let c = header.components[which];
         let find = |t: &'_ [Option<Huffman>; 4], i: usize| t.get(i).is_some_and(Option::is_some);
         let quant = r.quant.get(c.quant).copied().flatten();
-        if !find(&r.dc, dc) || !find(&r.ac, ac) {
+        let lengths = r.dc.get(dc).and_then(Option::as_ref);
+        if !lengths.is_some_and(Huffman::is_for_lengths) || !find(&r.ac, ac) {
             return Err(Problem::Broken);
         }
         let size = if alone { (1, 1) } else { (c.h, c.v) };
@@ -872,7 +878,8 @@ fn progressive_scan(
         let there = if first > 0 {
             table(&r.ac, ac)
         } else {
-            scan.high != 0 || table(&r.dc, dc)
+            scan.high != 0
+                || (r.dc.get(dc).and_then(Option::as_ref)).is_some_and(Huffman::is_for_lengths)
         };
         if !there {
             return Err(Problem::Broken);

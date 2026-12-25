@@ -80,6 +80,15 @@ def mask(text: str) -> str:
     return TIMES.sub(r"\1 *", DATE.sub("<date>", re.sub(r"\S*bin/bbregister", "bbregister", text)))
 
 
+def temporary(file: bytes) -> bytes:
+    """A volume's tags with the temporary folder's number hidden, and the length of the tag that holds it (its
+    8 bytes stand before the program's name): the number has as many digits as the system's counter just then."""
+    if b"tmp.bbregister." not in file:
+        return file
+    file = re.sub(rb"(?s)(\x00\x00\x00\x03).{8}(?=ProgramName: )", rb"\1" + b"*" * 8, file)
+    return re.sub(rb"(tmp\.bbregister\.)\d+", rb"\1*", file)
+
+
 class Masked(Folder):
     """A folder whose text files, and the names of whose files, are compared without the same."""
 
@@ -88,7 +97,7 @@ class Masked(Folder):
         return {
             mask(k): mask(v.decode("latin-1")).encode("latin-1")
             if k.endswith(texts)
-            else re.sub(rb"(tmp\.bbregister\.)\d+", rb"\1*", v)
+            else temporary(v)
             for k, v in super().written().items()
         }
 

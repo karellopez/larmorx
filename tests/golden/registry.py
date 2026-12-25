@@ -12899,6 +12899,33 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+@case("cli.freesurfer.mris_smooth", covers=("cli:freesurfer mris_smooth",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_smooth``: recon-all's two calls, the maps and their names, the rescaling, the vertices that bend most
+    alone (``-gt``) and drawn to their neighbours (``-g``), messages (FS-1137, FS-1138)."""
+    out: dict[str, Any] = {}
+    lines = [
+        "-nw -seed 1234 lh.a lh.out", "-n 3 -nw -seed 1234 lh.a lh.out", "-n 2 -a 3 -normalize -r -c bend -b size lh.a lh.out", "-gt 0.8 -p 2 -d 1 lh.a lh.out",
+        "-g 5 4 -m 0.5 -n 1 -nw lh.a lh.out", "-g 5 3 -n 1 -nw lh.a lh.out", "-n 1 -nbrs 1 lh.a lh.out", "-n 3 lh.a", "-n", "-nw lh.none lh.out", "-zzz lh.a lh.out",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        at, faces = _fs_octahedron(9, 5)
+        head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(at), len(faces)], ">i4").tobytes()  # fmt: skip
+        (ctx.dir / "lh.a").write_bytes(head + at.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+        for k, line in enumerate(lines):
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "3", "freesurfer", "mris_smooth", *line.split()], [], None)  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for path in sorted(p for p in ctx.dir.iterdir() if p.name != "lh.a"):
+                b = path.read_bytes()
+                if path.name == "lh.out":
+                    # (the creator's line names the user and the hour, the tags the machine)
+                    at_ = b.index(b"\n\n") + 2
+                    b = b[at_ : at_ + 8 + 12 * int(sum(np.frombuffer(b, ">i4", 2, at_)))]
+                out[f"{k}:{path.name}"] = np.frombuffer(b, np.uint8)
+                path.unlink()
+    return out
+
+
 @case("py.freesurfer.mris_inflate", covers=("lx.freesurfer.mris_inflate",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mris_inflate`` of a surface in memory, and of a file to files."""

@@ -4131,6 +4131,8 @@ defects! {
         "mris_place_surface --rip-label takes the vertices of faces that still cross for vertices of the label when the input surface's crossings could not all be removed: outside the label they stay free (for the first scale with --rip-midline of a white surface, for all of them otherwise); larmorx freezes them by default";
     FS_2254 = "FS-2254", "FreeSurfer", true,
         "mris_place_surface --mmvol: where the search from a vertex passes the end of the volume, FreeSurfer reads the label of another voxel (past a row's end the next row's first), and past the last voxel of all what lies in memory; larmorx finds no label there by default (reproduce: FreeSurfer's voxel, 0 past the last), noted";
+    FS_1884 = "FS-1884", "FreeSurfer", true,
+        "mris_smooth ends with status 0 when its surface cannot be written, after the writer's messages; larmorx ends with status 1 by default (reproduce: status 0), noted";
     FS_2195 = "FS-2195", "FreeSurfer", false,
         "mris_place_surface --mmvol with --intensity above 0 pulls the first volume's intensity under a vertex towards the second volume's at its target; kept in both modes (which of the two was meant nobody says), noted";
     FS_2196 = "FS-2196", "FreeSurfer", true,

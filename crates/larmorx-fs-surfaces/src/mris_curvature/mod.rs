@@ -5,8 +5,8 @@
 //! [`lists`] finds the neighbours each vertex is fitted to, [`fit`] the curvatures; the rest is a number a vertex, chosen, averaged,
 //! normalized and written.
 
-mod fit;
-mod lists;
+pub(crate) mod fit;
+pub(crate) mod lists;
 mod options;
 
 use larmorx_core::defects::{FS_976, FS_1604, FS_1605, FS_1607, FS_2260, FS_2261};
@@ -19,11 +19,12 @@ use larmorx_fs_surf::{Surface, positions, read, values};
 
 use fit::Curvatures;
 use lists::{Lists, Refused};
+pub(crate) use options::atol;
 use options::{HELP, Kind, Options, ended, failed, later, parse};
 
 const PROGRAM: &str = "mris_curvature";
 
-fn text(format: &str, v: f64) -> String {
+pub(crate) fn text(format: &str, v: f64) -> String {
     String::from_utf8_lossy(&sprintf_f64(format.as_bytes(), v)).into_owned()
 }
 
@@ -293,6 +294,54 @@ fn tell(p: &mut Process, s: &Shape, c: &Curvatures) {
     );
 }
 
+/// `n` averages of a number a vertex over it and its neighbours.
+pub(crate) fn average(s: &Shape, v: &mut Vec<f32>, n: i32, threads: usize) {
+    for _ in 0..n {
+        let was = std::mem::take(v);
+        *v = filled(threads, was.len(), |i| {
+            if s.is_ripped(i) {
+                return was[i];
+            }
+            let (mut sum, mut n) = (was[i], 0f32);
+            for &w in s.rings.within(i, 1) {
+                if !s.is_ripped(w as usize) {
+                    sum += was[w as usize];
+                    n += 1.0;
+                }
+            }
+            sum / (n + 1.0)
+        });
+    }
+}
+
+/// A number a vertex less their mean, or the middle one of them, over their deviation from it, and the line that says both.
+pub(crate) fn normalize(p: &mut Process, s: &Shape, v: &mut [f32], median: bool) {
+    let there = || (0..v.len()).filter(|&i| !s.is_ripped(i));
+    let n = there().count() as f64;
+    let (what, middle) = if median {
+        let mut sorted = v.to_vec();
+        sorted.sort_by(f32::total_cmp);
+        let middle = sorted.get(sorted.len() / 2).copied().unwrap_or(0.0);
+        ("median", f64::from(middle))
+    } else {
+        ("mean", there().map(|i| f64::from(v[i])).sum::<f64>() / n)
+    };
+    let squares: f64 = there()
+        .map(|i| {
+            let d = f64::from(v[i]) - middle;
+            d * d
+        })
+        .sum();
+    let spread = (squares / n).sqrt();
+    let [a, b] = [middle, spread].map(|x| text("%2.3f", x));
+    p.put_out(format!("curvature {what} = {a}, std = {b}\n").as_bytes());
+    for (i, x) in v.iter_mut().enumerate() {
+        if !s.is_ripped(i) {
+            *x = ((f64::from(*x) - middle) / spread) as f32;
+        }
+    }
+}
+
 /// What the outputs need.
 struct Run<'a> {
     o: &'a Options,
@@ -304,54 +353,13 @@ struct Run<'a> {
 }
 
 impl Run<'_> {
-    /// `n` averages of a number a vertex over it and its neighbours.
     fn average(&self, v: &mut Vec<f32>) {
-        for _ in 0..self.o.averages {
-            let was = std::mem::take(v);
-            *v = filled(self.threads, was.len(), |i| {
-                if self.s.is_ripped(i) {
-                    return was[i];
-                }
-                let (mut sum, mut n) = (was[i], 0f32);
-                for &w in self.s.rings.within(i, 1) {
-                    if !self.s.is_ripped(w as usize) {
-                        sum += was[w as usize];
-                        n += 1.0;
-                    }
-                }
-                sum / (n + 1.0)
-            });
-        }
+        average(self.s, v, self.o.averages, self.threads);
     }
 
-    /// Less their mean, or the middle one of them, over their deviation from it.
     fn normalize(&self, p: &mut Process, v: &mut [f32]) {
-        if !self.o.normalize {
-            return;
-        }
-        let there = || (0..v.len()).filter(|&i| !self.s.is_ripped(i));
-        let n = there().count() as f64;
-        let (what, middle) = if self.o.median {
-            let mut sorted = v.to_vec();
-            sorted.sort_by(f32::total_cmp);
-            let middle = sorted.get(sorted.len() / 2).copied().unwrap_or(0.0);
-            ("median", f64::from(middle))
-        } else {
-            ("mean", there().map(|i| f64::from(v[i])).sum::<f64>() / n)
-        };
-        let squares: f64 = there()
-            .map(|i| {
-                let d = f64::from(v[i]) - middle;
-                d * d
-            })
-            .sum();
-        let spread = (squares / n).sqrt();
-        let [a, b] = [middle, spread].map(|x| text("%2.3f", x));
-        p.put_out(format!("curvature {what} = {a}, std = {b}\n").as_bytes());
-        for (i, x) in v.iter_mut().enumerate() {
-            if !self.s.is_ripped(i) {
-                *x = ((f64::from(*x) - middle) / spread) as f32;
-            }
+        if self.o.normalize {
+            normalize(p, self.s, v, self.o.median);
         }
     }
 

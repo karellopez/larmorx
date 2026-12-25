@@ -63,7 +63,7 @@ impl Default for Options {
 }
 
 /// C's `atol`.
-fn atol(word: &[u8]) -> i64 {
+pub(crate) fn atol(word: &[u8]) -> i64 {
     match stol(word) {
         Stol::Value(n) => n,
         Stol::OutOfRange if word.trim_ascii_start().starts_with(b"-") => i64::MIN,

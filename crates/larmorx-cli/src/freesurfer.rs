@@ -104,6 +104,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     surfaces("mris_curvature"),
     surfaces("mris_inflate"),
     surfaces("mris_place_surface"),
+    surfaces("mris_smooth"),
     CleanRoom {
         tool: "talairach_avi",
         no_replica: Some(

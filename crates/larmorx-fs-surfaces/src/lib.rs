@@ -12,6 +12,7 @@
 //! | `mris_curvature` | `specs/freesurfer-mris-curvature.md`, `specs/mris_curvature.md` | [`mris_curvature`] |
 //! | `mris_inflate` | `specs/freesurfer-mris-inflate.md`, `specs/mris_inflate.md` | [`mris_inflate`] |
 //! | `mris_sphere` | `specs/freesurfer-mris-sphere.md`, `specs/mris_sphere.md` | [`mris_sphere`] |
+//! | `mris_smooth` | `specs/mris_smooth.md` | [`mris_smooth`] |
 //! | `mris_place_surface` | `specs/freesurfer-mris-place-surface.md`, `specs/mris_place_surface.md` | [`mris_place_surface`] |
 #![forbid(unsafe_code)]
 
@@ -19,6 +20,7 @@ pub mod mris_autodet_gwstats;
 pub mod mris_curvature;
 pub mod mris_inflate;
 pub mod mris_place_surface;
+pub mod mris_smooth;
 pub mod mris_sphere;
 
 use std::io::Write;
@@ -36,6 +38,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mris_curvature", mris_curvature::program),
     ("mris_inflate", mris_inflate::program),
     ("mris_place_surface", mris_place_surface::program),
+    ("mris_smooth", mris_smooth::program),
     ("mris_sphere", mris_sphere::program),
 ];
 

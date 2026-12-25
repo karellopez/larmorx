@@ -240,11 +240,14 @@ struct Walk<'a> {
 /// Closer than this to the middle, mm, a vertex's direction is worked out exactly each time.
 const NEAR: f32 = 1e-3;
 
+/// What puts the next numbers in place of those used.
+type More<'a> = Box<dyn FnMut(&mut Vec<f32>) + Send + 'a>;
+
 /// The stream's numbers, some thousands at a time.
 struct Numbers<'a> {
     now: Vec<f32>,
     at: usize,
-    more: Box<dyn FnMut(&mut Vec<f32>) + Send + 'a>,
+    more: More<'a>,
 }
 
 impl Numbers<'_> {

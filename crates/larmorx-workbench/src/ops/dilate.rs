@@ -6,8 +6,7 @@
 //! nearest good vertex of every bad one comes from a single search that starts at the good ones, the
 //! weights from a search around each bad vertex no farther than they reach.
 
-use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::HashMap;
 
 use larmorx_core::defects;
 use larmorx_core::math::pow;
@@ -16,6 +15,7 @@ use rayon::prelude::*;
 use crate::geodesic::{Around, NONE, Steps, nearest};
 use crate::mesh::{Neighbours, areas};
 use crate::metric::Metric;
+use crate::queue::Queue;
 use crate::report::{Failure, Report};
 use crate::surface::Surface;
 use crate::weights::Weights;
@@ -128,43 +128,30 @@ pub fn dilate(
         let good: Vec<bool> = (0..n)
             .map(|v| !is_bad(v) && data.is_none_or(|d| d[v] > 0.0))
             .collect();
-        let ways = ground.ways(&bad, &good, how);
-        let others: Vec<Ways> = as_found
-            .iter()
-            .map(|(_, g)| g.ways(&bad, &good, how))
-            .collect();
-        let mine: Vec<_> = members.iter().map(|&i| columns[i].take()).collect();
-        let counts: Vec<Vec<usize>> = mine
-            .into_par_iter()
-            .flatten()
-            .map(|c| {
-                c.palette = Some(c.settings());
-                let mut new = ways.values(&c.values, one);
-                // what each defect changes, one after the other
-                let mut before = new.clone();
-                let mut counts = Vec::with_capacity(others.len());
-                for others in &others {
-                    let found = others.values(&c.values, one);
-                    let limit = 1e-6 * new.iter().fold(0.0f32, |a, v| a.max(v.abs()));
-                    let same = |a: f32, b: f32| {
-                        a == b || (a - b).abs() <= limit || (a.is_nan() && b.is_nan())
-                    };
-                    let differ = before.iter().zip(&found).filter(|(a, b)| !same(**a, **b));
-                    counts.push(differ.count());
-                    before = found;
-                }
-                if !fix {
-                    new = before;
-                }
-                for (&v, new) in bad.iter().zip(new) {
-                    c.values[v as usize] = new;
-                }
-                counts
-            })
-            .collect();
-        for counts in counts {
-            changed.iter_mut().zip(counts).for_each(|(a, n)| *a += n);
+        let mine: Vec<_> = members.iter().filter_map(|&i| columns[i].take()).collect();
+        let from: Vec<&[f32]> = mine.iter().map(|c| &c.values[..]).collect();
+        let mut new = ground.values(&bad, &good, how, &from, one);
+        // what each defect changes, one after the other
+        let mut before: Option<Vec<Vec<f32>>> = None;
+        for ((_, other), changed) in as_found.iter().zip(&mut changed) {
+            let found = other.values(&bad, &good, how, &from, one);
+            *changed += found
+                .par_iter()
+                .zip(before.as_ref().unwrap_or(&new))
+                .map(|(a, b)| differ(a, b))
+                .sum::<usize>();
+            before = Some(found);
         }
+        if let Some(before) = before.filter(|_| !fix) {
+            new = before;
+        }
+        drop(from);
+        mine.into_par_iter().zip(new).for_each(|(c, new)| {
+            c.palette = Some(c.settings());
+            for (&v, new) in bad.iter().zip(new) {
+                c.values[v as usize] = new;
+            }
+        });
     }
     for ((defect, _), changed) in as_found.iter().zip(changed) {
         if changed > 0 {
@@ -172,6 +159,13 @@ pub fn dilate(
         }
     }
     Ok(metric)
+}
+
+/// How many of a column's new values are others.
+fn differ(a: &[f32], b: &[f32]) -> usize {
+    let limit = 1e-6 * a.iter().fold(0.0f32, |a, v| a.max(v.abs()));
+    let same = |a: f32, b: f32| a == b || (a - b).abs() <= limit || (a.is_nan() && b.is_nan());
+    a.iter().zip(b).filter(|(a, b)| !same(**a, **b)).count()
 }
 
 /// What cannot be done; else, with a region for each map, how many there are.
@@ -255,22 +249,13 @@ struct Ground<'a> {
     areas: Vec<f32>,
     /// The mean length of its edges, without and with the areas' correction.
     edge: f32,
-    corrected_edge: f64,
-    /// The least that the areas' correction multiplies a step by.
-    least: f64,
+    corrected_edge: f32,
+    /// The least that the areas' correction multiplies an edge by: no way is shorter than the straight one times
+    /// that.
+    least: f32,
     corrected: bool,
     /// Straight ways are what the order of a list leaves (WB-27).
     listed: bool,
-}
-
-/// Where the bad vertices' values come from.
-enum Ways {
-    /// The nearest good vertex, or none.
-    Nearest(Vec<u32>),
-    /// The good vertices and their weights.
-    Weighted(Weights),
-    /// The nearest one, and the good vertices that none hides with their distances.
-    Linear(Vec<u32>, Weights),
 }
 
 impl<'a> Ground<'a> {
@@ -287,14 +272,20 @@ impl<'a> Ground<'a> {
             kept.flat,
         );
         let own_steps;
-        let mut least = 1.0f64;
+        let mut least = 1.0f32;
         let plain = if given.is_some() {
             own_steps = Steps::new(points, &surface.triangles, &edges, None, kept.flat);
+            least = f32::INFINITY;
             for v in 0..points.len() {
                 for (a, b) in steps.edges(v).iter().zip(own_steps.edges(v)) {
-                    let ratio = f64::from(a.1) / f64::from(b.1);
-                    least = least.min(if ratio > 0.0 { ratio } else { 0.0 });
+                    let ratio = a.1 / b.1;
+                    if ratio < least {
+                        least = ratio;
+                    }
                 }
+            }
+            if !least.is_finite() {
+                least = 0.0;
             }
             &own_steps
         } else {
@@ -307,15 +298,16 @@ impl<'a> Ground<'a> {
             steps,
             areas: given.map_or(own, <[f32]>::to_vec),
             edge,
-            corrected_edge: f64::from(corrected_edge),
+            corrected_edge,
             least,
             corrected: given.is_some(),
             listed: kept.broken,
         }
     }
 
-    fn ways(&self, bad: &[u32], good: &[bool], how: &Dilation) -> Ways {
-        let mut near = nearest(&self.steps, good, bad, how.distance);
+    /// The nearest good vertex of each bad one, and its distance.
+    fn near(&self, bad: &[u32], good: &[bool], distance: f32) -> Vec<(u32, f32)> {
+        let mut near = nearest(&self.steps, good, bad, distance);
         // (no matter how small the distance is, the vertices beside it count: the one that is nearest along
         // the surface, not always over its own edge where areas stretch the steps)
         near.par_iter_mut()
@@ -341,12 +333,29 @@ impl<'a> Ground<'a> {
                     }
                 },
             );
-        let sources = || near.iter().map(|n| n.0).collect();
+        near
+    }
+
+    /// The bad vertices' new values in each of some columns that have the same ones. `double`: products are
+    /// added in double precision.
+    fn values(
+        &self,
+        bad: &[u32],
+        good: &[bool],
+        how: &Dilation,
+        columns: &[&[f32]],
+        double: bool,
+    ) -> Vec<Vec<f32>> {
+        let near = self.near(bad, good, how.distance);
+        let at = |from: &[f32], v: u32| from.get(v as usize).copied().unwrap_or(0.0);
         match how.method {
-            Method::Nearest => Ways::Nearest(sources()),
+            Method::Nearest => columns
+                .par_iter()
+                .map(|from| near.iter().map(|n| at(from, n.0)).collect())
+                .collect(),
             Method::Weighted { exponent, short } => {
                 let reach = Reach::new(exponent, short, how.distance, self.edge);
-                Ways::Weighted(Weights::made_with(
+                let weights = Weights::made_with(
                     bad.len(),
                     64,
                     || Around::new(&self.steps),
@@ -364,32 +373,127 @@ impl<'a> Ground<'a> {
                             }
                         });
                     },
-                ))
+                );
+                columns
+                    .par_iter()
+                    .map(|from| means(&weights, from, double))
+                    .collect()
             }
             Method::Linear => {
-                let list = Weights::made_with(
-                    bad.len(),
-                    64,
-                    || (Around::new(&self.steps), Straight::new(self.points.len())),
-                    |(around, straight), i, row| {
-                        if self.listed {
-                            let from = row.len();
-                            around.within(bad[i], how.distance, |to, far| {
-                                if good[to as usize] {
-                                    row.push((to, far));
+                const SOME: usize = 64;
+                // (a vertex at a time, all columns: what it sees is the same in each)
+                let parts: Vec<Vec<f32>> = bad
+                    .par_chunks(SOME)
+                    .zip(near.par_chunks(SOME))
+                    .map_init(
+                        || (Around::new(&self.steps), Straight::new(self.points.len())),
+                        |(around, straight), (bad, near)| {
+                            let mut out = Vec::with_capacity(bad.len() * columns.len());
+                            for (&v, n) in bad.iter().zip(near) {
+                                let mut view = self.view(around, v, good, how.distance);
+                                if self.listed {
+                                    straight.listed(self, v, good, &mut view);
                                 }
-                            });
-                            straight.listed(self, bad[i], good, row, from);
-                            return;
-                        }
-                        around.within(bad[i], how.distance, |to, far| {
-                            if good[to as usize] && straight.seen(self, bad[i], to, good) {
-                                row.push((to, far));
+                                out.extend(columns.iter().map(|from| {
+                                    view.steepest(from, |to| straight.seen(self, v, to, good))
+                                        .unwrap_or_else(|| at(from, n.0))
+                                }));
                             }
-                        });
-                    },
-                );
-                Ways::Linear(sources(), list)
+                            out
+                        },
+                    )
+                    .collect();
+                let all = parts.concat();
+                (0..columns.len())
+                    .map(|c| all.iter().skip(c).step_by(columns.len()).copied().collect())
+                    .collect()
+            }
+        }
+    }
+
+    /// The good vertices at most `distance` away from `v` that it may see, the nearest first.
+    fn view(&self, around: &mut Around, v: u32, good: &[bool], distance: f32) -> View {
+        let mut view = View::default();
+        around.within(v, distance, |to, far| {
+            // (the last vertex of a way that passes no good one is itself none, or `v`)
+            let open = |e: &(u32, f32)| e.0 == v || !good[e.0 as usize];
+            if good[to as usize] && self.steps.edges(to as usize).iter().any(open) {
+                view.vertices.push(to);
+                view.distances.push(far);
+            }
+        });
+        view.known = vec![None; view.vertices.len()];
+        view
+    }
+}
+
+/// Each place's weighted mean of a column's values.
+fn means(weights: &Weights, from: &[f32], double: bool) -> Vec<f32> {
+    (0..weights.rows())
+        .into_par_iter()
+        .with_min_len(1 << 10)
+        .map(|i| {
+            let (mut sum, mut exact, mut all) = (0.0f32, 0.0f64, 0.0f32);
+            for &(v, w) in weights.of(i) {
+                let product = from[v as usize] * w;
+                sum += product;
+                exact += f64::from(product);
+                all += w;
+            }
+            if all == 0.0 {
+                0.0
+            } else if double {
+                (exact / f64::from(all)) as f32
+            } else {
+                sum / all
+            }
+        })
+        .collect()
+}
+
+/// The good vertices around a bad one, in the order of their distances.
+#[derive(Default)]
+struct View {
+    vertices: Vec<u32>,
+    distances: Vec<f32>,
+    /// Whether it sees each one: no good one stands in the way. None: not looked at yet.
+    known: Vec<Option<bool>>,
+    values: Vec<f32>,
+}
+
+impl View {
+    /// The value on the straight line between the two that it sees with the steepest slope between them; None
+    /// where there are no two.
+    ///
+    /// Whether one is seen takes a search: only the steepest pair's are looked at, then those of the next one.
+    fn steepest(&mut self, from: &[f32], mut seen: impl FnMut(u32) -> bool) -> Option<f32> {
+        self.values.clear();
+        self.values
+            .extend(self.vertices.iter().map(|&v| from[v as usize]));
+        loop {
+            // (from the nearer one to the farther; of equally steep ones the first)
+            let mut best: Option<(f32, usize, usize)> = None;
+            for a in (0..self.values.len()).filter(|&a| self.known[a] != Some(false)) {
+                let (value, far) = (self.values[a], self.distances[a]);
+                let others = self.values[a + 1..].iter().zip(&self.distances[a + 1..]);
+                let mut least = best.map_or(-1.0, |b| b.0);
+                for (i, (&other, &d)) in others.enumerate() {
+                    let slope = (other - value).abs() / (far + d);
+                    if slope > least && self.known[a + 1 + i] != Some(false) {
+                        least = slope;
+                        best = Some((slope, a, a + 1 + i));
+                    }
+                }
+            }
+            let (_, a, b) = best?;
+            let mut both = true;
+            for i in [a, b] {
+                both &= *self.known[i].get_or_insert_with(|| seen(self.vertices[i]));
+            }
+            if both {
+                let (x, y) = (self.values[a], self.values[b]);
+                let (dx, dy) = (self.distances[a], self.distances[b]);
+                return Some(x + (y - x) * dx / (dx + dy));
             }
         }
     }
@@ -450,187 +554,131 @@ fn power(x: f64, e: f64) -> f64 {
     }
 }
 
-impl Ways {
-    /// The bad vertices' values, from a column's. `double`: the products are added in double precision.
-    fn values(&self, from: &[f32], double: bool) -> Vec<f32> {
-        let at = |v: u32| from.get(v as usize).copied().unwrap_or(0.0);
-        match self {
-            Ways::Nearest(sources) => sources.iter().map(|&s| at(s)).collect(),
-            Ways::Weighted(weights) => (0..weights.rows())
-                .into_par_iter()
-                .with_min_len(1 << 10)
-                .map(|i| {
-                    let (mut sum, mut exact, mut all) = (0.0f32, 0.0f64, 0.0f32);
-                    for &(v, w) in weights.of(i) {
-                        let product = at(v) * w;
-                        sum += product;
-                        exact += f64::from(product);
-                        all += w;
-                    }
-                    if all == 0.0 {
-                        0.0
-                    } else if double {
-                        (exact / f64::from(all)) as f32
-                    } else {
-                        sum / all
-                    }
-                })
-                .collect(),
-            Ways::Linear(sources, seen) => (0..seen.rows())
-                .into_par_iter()
-                .with_min_len(1 << 7)
-                .map(|i| {
-                    let list = seen.of(i);
-                    // (from the nearer one to the farther; of equally steep ones the first)
-                    let (mut steepest, mut value) = (-1.0, at(sources[i]));
-                    for (k, &(a, da)) in list.iter().enumerate() {
-                        for &(b, db) in &list[k + 1..] {
-                            let slope = (at(b) - at(a)).abs() / (da + db);
-                            if slope > steepest {
-                                steepest = slope;
-                                value = at(a) + (at(b) - at(a)) * da / (da + db);
-                            }
-                        }
-                    }
-                    value
-                })
-                .collect(),
-        }
-    }
-}
-
 /// A search for the way over edges that keeps closest to a straight line in space.
+///
+/// The least cost with the straight way that is left decides which vertex comes next; the order in which the
+/// parts of a cost are added, and the queue's own moves, decide between ways that cost the same, as on a mesh
+/// with equal edges. Both were worked out from the official program's answers
+/// (`validation/investigations/workbench-cleanroom/hidden.py`).
 struct Straight {
-    /// The least cost of each vertex, whether the way there passes a good one, and the round it is of.
-    known: Vec<(f64, bool, u32)>,
+    known: Vec<Reached>,
     now: u32,
-    open: BinaryHeap<Reverse<(Cost, u32)>>,
+    waiting: Queue,
 }
 
-/// A cost, in its order.
-#[derive(Clone, Copy, PartialEq)]
-struct Cost(f64);
-
-impl Eq for Cost {}
-
-impl PartialOrd for Cost {
-    fn partial_cmp(&self, other: &Cost) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for Cost {
-    fn cmp(&self, other: &Cost) -> std::cmp::Ordering {
-        self.0.total_cmp(&other.0)
-    }
+/// How a vertex was reached.
+#[derive(Clone, Copy, Default)]
+struct Reached {
+    cost: f32,
+    /// From the straight line, and from its end.
+    beside: f32,
+    left: f32,
+    /// The way there passes a good one.
+    passes: bool,
+    /// It was taken: its way stays.
+    done: bool,
+    /// The search it is of.
+    round: u32,
 }
 
 impl Straight {
     fn new(vertices: usize) -> Straight {
         Straight {
-            known: vec![(0.0, false, 0); vertices],
+            known: vec![Reached::default(); vertices],
             now: 0,
-            open: BinaryHeap::new(),
+            waiting: Queue::new(vertices),
         }
     }
 
-    /// Leaves in `row`, from entry `begin` on, the vertices that no good one hides where costs are no numbers
-    /// (WB-27): the way is then what a list leaves. It begins with `from`; its head is taken, its last one takes
-    /// the head's place, and neighbours that were not reached go to its end, each reached from the one taken.
-    fn listed(
-        &mut self,
-        ground: &Ground,
-        from: u32,
-        good: &[bool],
-        row: &mut Vec<(u32, f32)>,
-        begin: usize,
-    ) {
+    /// Finds which of a view's vertices no good one hides where costs are no numbers (WB-27): the way is then
+    /// what a list leaves. It begins with `from`; its head is taken, its last one takes the head's place, and
+    /// neighbours that were not reached go to its end, each reached from the one taken.
+    fn listed(&mut self, ground: &Ground, from: u32, good: &[bool], view: &mut View) {
         self.now += 1;
-        self.known[from as usize] = (0.0, false, self.now);
+        let reached = |passes: bool, round: u32| Reached {
+            passes,
+            round,
+            ..Reached::default()
+        };
+        self.known[from as usize] = reached(false, self.now);
         let mut list = vec![from];
-        let mut left = row.len() - begin;
-        while !list.is_empty() && left > 0 {
+        while !list.is_empty() {
             let v = list.swap_remove(0);
-            let passes = self.known[v as usize].1 || (v != from && good[v as usize]);
+            let passes = self.known[v as usize].passes || (v != from && good[v as usize]);
             for &(next, _) in ground.steps.edges(v as usize) {
-                let known = &mut self.known[next as usize];
-                if known.2 != self.now {
-                    *known = (0.0, passes, self.now);
+                if self.known[next as usize].round != self.now {
+                    self.known[next as usize] = reached(passes, self.now);
                     list.push(next);
-                    left -= usize::from(row[begin..].iter().any(|r| r.0 == next));
                 }
             }
         }
-        let mut keep = begin;
-        for i in begin..row.len() {
-            let known = self.known[row[i].0 as usize];
-            if known.2 == self.now && !known.1 {
-                row[keep] = row[i];
-                keep += 1;
-            }
+        for (known, &v) in view.known.iter_mut().zip(&view.vertices) {
+            let there = self.known[v as usize];
+            *known = Some(there.round == self.now && !there.passes);
         }
-        row.truncate(keep);
     }
 
     /// Whether the way from `from` to `to` passes no good vertex.
     fn seen(&mut self, ground: &Ground, from: u32, to: u32, good: &[bool]) -> bool {
         let steps = &ground.steps;
-        // (its last vertex before `to` is one of those beside it)
-        let beside = steps.edges(to as usize);
-        if !ground.corrected && beside.iter().any(|&(v, _)| v == from) {
+        let last = steps.edges(to as usize);
+        // (nothing is shorter than the edge between them, or as near to it)
+        if !ground.corrected && last.iter().any(|&(v, _)| v == from) {
             return true;
         }
-        if beside.iter().all(|&(v, _)| good[v as usize]) {
-            return false;
-        }
-        let at = |v: u32| ground.points[v as usize].map(f64::from);
-        let (a, b) = (at(from), at(to));
-        let minus = |a: [f64; 3], b: [f64; 3]| -> [f64; 3] { std::array::from_fn(|k| a[k] - b[k]) };
-        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let minus = |a: [f32; 3], b: [f32; 3]| -> [f32; 3] { std::array::from_fn(|k| a[k] - b[k]) };
+        let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let size = |a: [f32; 3]| dot(a, a).sqrt();
+        let (a, b) = (ground.points[from as usize], ground.points[to as usize]);
         let line = minus(b, a);
-        let square = dot(line, line);
-        let beside = |v: u32| {
-            let p = minus(at(v), a);
-            // (to the straight line between the two, not beyond them)
-            let x = if square > 0.0 {
-                (dot(p, line) / square).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let off: [f64; 3] = std::array::from_fn(|k| p[k] - x * line[k]);
-            dot(off, off).sqrt()
+        let length = size(line);
+        let along = if length > 0.0 {
+            line.map(|v| v / length)
+        } else {
+            line
         };
-        // (what is left costs no less than the straight way, by the most that areas make steps shorter)
-        let least = ground.least * (1.0 - 1e-6);
-        let left = |v: u32| {
-            let d = minus(b, at(v));
-            dot(d, d).sqrt() * least
+        let round = self.now + 1;
+        self.now = round;
+        let reach = |v: u32| {
+            let p = ground.points[v as usize];
+            let x = dot(minus(p, a), along).max(0.0).min(length);
+            let place: [f32; 3] = std::array::from_fn(|k| a[k] + along[k] * x);
+            Reached {
+                beside: size(minus(p, place)),
+                left: size(minus(b, p)) * ground.least,
+                round,
+                ..Reached::default()
+            }
         };
-        self.now += 1;
-        self.open.clear();
-        self.known[from as usize] = (0.0, false, self.now);
-        self.open.push(Reverse((Cost(left(from)), from)));
-        while let Some(Reverse((Cost(total), v))) = self.open.pop() {
-            let (cost, passed, _) = self.known[v as usize];
-            if total > cost + left(v) {
-                continue;
+        let each = 1.0 / ground.corrected_edge;
+        self.waiting.clear();
+        self.known[from as usize] = reach(from);
+        self.waiting
+            .put(self.known[from as usize].left, from as usize);
+        while let Some((_, v)) = self.waiting.take() {
+            self.known[v].done = true;
+            let here = self.known[v];
+            if v == to as usize {
+                return !here.passes;
             }
-            if v == to {
-                return !passed;
-            }
-            let passes = passed || (v != from && good[v as usize]);
-            let here = beside(v);
-            for &(next, length) in steps.edges(v as usize) {
+            let passes = here.passes || (v != from as usize && good[v]);
+            for &(next, length) in steps.edges(v) {
                 if length.is_nan() {
                     continue;
                 }
-                let cost = cost
-                    + f64::from(length)
-                        * (1.0 + (here + beside(next)) / (2.0 * ground.corrected_edge));
                 let known = &mut self.known[next as usize];
-                if known.2 != self.now || cost < known.0 {
-                    *known = (cost, passes, self.now);
-                    self.open.push(Reverse((Cost(cost + left(next)), next)));
+                let first = known.round != round;
+                if first {
+                    *known = reach(next);
+                } else if known.done {
+                    continue;
+                }
+                let cost =
+                    (here.cost + length) + length * (here.beside + known.beside) * 0.5 * each;
+                if first || cost < known.cost {
+                    known.cost = cost;
+                    known.passes = passes;
+                    self.waiting.put(cost + known.left, next as usize);
                 }
             }
         }

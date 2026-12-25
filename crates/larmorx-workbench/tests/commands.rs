@@ -523,7 +523,7 @@ fn values_spread_into_what_has_none() {
         })
         .collect();
     save_metric(&[("v", values.clone())], &at.join("v.func.gii"));
-    for (how, near) in [("", 45.0), (" -nearest", 60.0), (" -linear", 15.0)] {
+    for (how, near) in [("", 45.0), (" -nearest", 64.0), (" -linear", 15.0)] {
         good(
             at,
             &words(&format!(

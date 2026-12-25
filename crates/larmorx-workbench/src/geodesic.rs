@@ -215,15 +215,31 @@ fn parts(key: u64) -> (f32, u32) {
 }
 
 /// The nearest of the vertices in `good` to each vertex of `bad` and its distance, for those that are at
-/// most `limit` away; [`u32::MAX`]: none is.
+/// most `limit` away; [`NONE`]: none is.
+///
+/// One search from all good vertices at once finds them. Where two good ones are as near as each other, to the
+/// rounding of a way's sum, the bad one searches for itself, in Workbench's order.
 pub fn nearest(steps: &Steps, good: &[bool], bad: &[u32], limit: f32) -> Vec<(u32, f32)> {
     let mut best = vec![(NONE, f32::INFINITY); steps.vertices()];
+    let mut doubt = vec![false; steps.vertices()];
     let mut open = BinaryHeap::new();
+    // how far two sums may be apart and be the same
+    let edge = steps.mean_edge(f32::is_finite);
+    let close = |d: f32| 1e-5 * (d + edge);
+    let mut shortest = f32::INFINITY;
     // (a way to the nearest one passes none of the others, but perhaps vertices that are neither)
-    for (v, mine) in best.iter_mut().enumerate().filter(|(v, _)| !good[*v]) {
+    for v in (0..steps.vertices()).filter(|&v| !good[v]) {
+        let mine = &mut best[v];
         for &(to, length) in steps.of(v) {
-            if good[to as usize] && length <= limit && (length < mine.1 || mine.0 == NONE) {
-                *mine = (to, length);
+            shortest = shortest.min(length);
+            if good[to as usize] && length <= limit {
+                if mine.0 != NONE && (length - mine.1).abs() <= close(length) {
+                    doubt[v] = true;
+                }
+                if length < mine.1 || mine.0 == NONE {
+                    doubt[v] &= mine.1 - length <= close(length);
+                    *mine = (to, length);
+                }
             }
         }
         if mine.0 != NONE {
@@ -236,16 +252,39 @@ pub fn nearest(steps: &Steps, good: &[bool], bad: &[u32], limit: f32) -> Vec<(u3
         if distance > known {
             continue;
         }
+        let doubtful = doubt[v as usize];
         for &(to, length) in steps.of(v as usize) {
-            let sum = distance + length;
-            let there = &mut best[to as usize];
-            if !good[to as usize] && sum <= limit && (sum < there.1 || there.0 == NONE) {
+            let (sum, i) = (distance + length, to as usize);
+            if good[i] || !(sum <= limit) {
+                continue;
+            }
+            let there = &mut best[i];
+            let near = there.0 != NONE && (sum - there.1).abs() <= close(sum);
+            let other = doubtful || there.0 != source;
+            if sum < there.1 || there.0 == NONE {
+                doubt[i] = doubtful || (near && (other || doubt[i]));
                 *there = (source, sum);
                 open.push(key(sum, to));
+            } else if near && other {
+                doubt[i] = true;
             }
         }
     }
-    bad.iter().map(|&v| best[v as usize]).collect()
+    // (over steps that are no longer than that, a doubt may come too late to be passed on)
+    let all = shortest <= close(if limit.is_finite() { limit } else { 0.0 });
+    bad.par_iter()
+        .map_init(
+            || Around::new(steps),
+            |around, &v| {
+                let found = best[v as usize];
+                if found.0 != NONE && (all || doubt[v as usize]) {
+                    around.first(v, limit, good).unwrap_or(found)
+                } else {
+                    found
+                }
+            },
+        )
+        .collect()
 }
 
 /// A search from one vertex after the other, each to the same depth or another one.
@@ -273,13 +312,35 @@ impl<'a> Around<'a> {
     /// Every vertex at most `limit` away from `from`, with its distance, the nearest first, equally far ones in
     /// the queue's order.
     pub fn within(&mut self, from: u32, limit: f32, mut each: impl FnMut(u32, f32)) {
+        self.search(from, limit, |v, distance| {
+            each(v, distance);
+            false
+        });
+    }
+
+    /// The first good vertex that a search from `from` comes to.
+    pub fn first(&mut self, from: u32, limit: f32, good: &[bool]) -> Option<(u32, f32)> {
+        let mut found = None;
+        self.search(from, limit, |v, distance| {
+            if good[v as usize] {
+                found = Some((v, distance));
+            }
+            found.is_some()
+        });
+        found
+    }
+
+    /// Goes from vertex to vertex until `each` says that it is enough.
+    fn search(&mut self, from: u32, limit: f32, mut each: impl FnMut(u32, f32) -> bool) {
         self.now += 1;
         self.waiting.clear();
         self.distance[from as usize] = 0.0;
         self.round[from as usize] = self.now;
         self.waiting.put(0.0, from as usize);
         while let Some((distance, v)) = self.waiting.take() {
-            each(v as u32, distance);
+            if each(v as u32, distance) {
+                return;
+            }
             for &(to, length) in self.steps.of(v) {
                 let (sum, i) = (distance + length, to as usize);
                 if sum <= limit && (self.round[i] != self.now || sum < self.distance[i]) {

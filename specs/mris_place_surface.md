@@ -36,7 +36,7 @@ that does not read keeps the variable's value (C's `sscanf`), **but not where it
 
 **Not named elsewhere in this text:** `--sd <folder>` (prints `using <folder> as SUBJECTS_DIR...` and sets the variable); `--rip-freeze` (247, on by default), and `--no-` before the name of `rip-freeze`, `rip-midline`,
 `rip-wmsa`, `rip-lesion`, `rip-bg`, `rip-bg-lof`, `pin-medial-wall`, `first-peak-d1`, `first-peak-d2`, `cbv-zero`, `seg` and `intensity-proc`, each undoing its option where it stands; `--use-aparc` (only with `--s`);
-`--mm-weights`: the weights, averages and tolerance's rule of `--mmvol` (§10.4) and the line `Using multi modal weights `, without another volume: the location then pulls towards the places §5 found (a vertex without a target: its own place). **The limits of the statistics, one by one**: `--white_border_hi`, `--white_border_low` (never used: FS-1555),
+`--mm-weights`: the weights, averages and tolerance's rule of `--mmvol` (§10.4) and the line `Using multi modal weights `, without another volume: the location then pulls towards the places §5 found (a vertex without a target: its own place). On a white surface too: the repulsion is 0.025 there in place of 5, the force from the other surface stays 0. **The limits of the statistics, one by one**: `--white_border_hi`, `--white_border_low` (never used: FS-1555),
 `--white_border_low_factor`, `--white_outside_low`, `--white_inside_hi`, `--white_outside_hi`, `--pial_border_hi`, `--pial_border_low`, `--pial_outside_low`, `--pial_inside_hi`, `--pial_outside_hi`; each sets its number where it stands, and an `--adgws-in` after it sets them all again. The help names
 `--supiters`, `--max_reductions` and `--stop`: the program does not know them (`ERROR: Option <arg> unknown`).
 
@@ -52,11 +52,14 @@ Starting values: weights intensity 0.2, curvature 1, tangential spring 1, normal
 The checks, each printing `ERROR: <text>` (status 1), in this order: `must specify surface type --white or --pial`; `no
 input surface set`; `no output surface set`; `cannot use both --i and --s`; `cannot use both --o and --s`; then with
 `--s <subject> <hemi> <in> <out>` the names under `$SUBJECTS_DIR/<subject>` (surf, label with the parcellation asked for
-or when the input is `white` or `white.preaparc`, mri; the smoothing off unless the input is `orig`); `must supply a repulse
+or when the input is `white` or `white.preaparc`, mri; the smoothing off unless the input is `orig`; more below); `must supply a repulse
 surface when placing pial surface`; `must spec --white-surf with --pin-medial-wall`; `--cover-seg`'s volume read;
 `--fill-lat-vents requires a segmentation`. `--checkopts` ends here, status 0. (The two checks meant for `--mmvol` never
 apply.) Without the variable `SUBJECTS_DIR`: `--pin-medial-wall`'s and `--rip-label`'s labels (read as those of a subject without a name) and the midline's search (after its `#FML0#` line) end the program with status 252, with
 `error: No such file or directory` **(observed)**.
+
+**`--s` in full (observed)**: `<hemi>` is a word like any other (`xh` looks for `xh.orig`), and `--lh` or `--rh` after it takes its place. The volumes are `<SUBJECTS_DIR>/<subject>/mri/` with the names of `--involname`, `--wm`'s default `wm.mgz` and `--segvolname`; what `--invol`, `--wm` and `--seg` name is dropped, and `--aparc`'s file too: that it was given only makes the subject's parcellation be read, as `--use-aparc` and an input named `white` or `white.preaparc` do
+(FS-2258: by default the files given are used, noted). The surface of `--rip-surf` has the parcellation `--aparc` names, read as given, and none without `--aparc`: `--rip-bg` then ends the program (`ERROR: MRISripBasalGanglia(): surface must have annotation`, status 1) although the placed surface has one. The springs are those of a call without `--i`: 1 and 0.5.
 
 ## 2. The map modes
 
@@ -175,7 +178,7 @@ scale, every triangle larger than the mean area plus `z` deviations to the mean.
 
 ## 6. The defects (`larmorx_core::defects`)
 
-FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549 to FS-1560, FS-1860 to FS-1881: their texts there. FS-2195 (`--mmvol` with `--intensity`: §10.4).
+FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549 to FS-1560, FS-1860 to FS-1881, FS-2250 to FS-2259: their texts there. FS-2195 (`--mmvol` with `--intensity`: §10.4), FS-2196 (`--tps-vector`'s places: §10.3).
 
 ## 7. Threads
 
@@ -355,6 +358,13 @@ vertices pulled), `--tps-vector` (a TrackVis file: ten points from each vertex t
 surface's geometry, `intensity` 0), `--tps-patch` (a patch of those vertices and the ones fewer than 3 links away). `--tps-debug`
 prints every step of the mapping.
 
+More of these **(observed)**: fewer than eight values print two lines of usage (`--tps weight pointset nhops fill01 angleprune01 AngleDegThresh distprune01 DistMmThresh`, `  also --tps-debug --tps-targetpoinset --tps-vertexpointset --tps-mask --tps-vector --tps-patch`), then the error of §1. A value that does not read keeps its start: 2 rings, filled, by angle, 60 degrees, by distance, 1 mm. `<hops>` of 0 or less: FS-2256.
+The line `Positioning Surface: ...` and the settings' line end with `, l_targetpointset=<%2.3f>`. With a weight of 0 the two point sets are written, empty (the other files: FS-1872). In `--tps-vertexpointset` the distances are those of the last mapping, the places those of the surface as it is written. `--tps-mask` is a volume of as many columns as there are vertices, one row, one slice, bytes.
+
+**`--tps-vector`, the places** (FS-2196). FreeSurfer's file, `reproduce`: `x_i = p + i (t - p) / 9` for `i` = 0 to 9 (double), then per axis `(float)(((double)(float)(x_i + c) + 0.5) × s)`, `c` the centre and `s` the voxel size of the surface's volume geometry: scanner millimetres written where a TrackVis file holds voxels. The header is 0 but for `TRACK`, the extent, the voxel sizes, one scalar named `intensity`, `LAS` and the count of tracks: no matrix, version 0, size 0.
+freeview, for which it is made, takes a file without a matrix as voxels times `1 / s`, so with voxels of 1 mm (and no reference volume given to it) the lines stand at the surface; with voxels of another size they do not (0.8 × 0.7 × 1.2 mm: 3.6 mm off at 10 mm from the scanner's centre), nor in TrackVis, and other readers refuse the file (nibabel: `Invalid hdr_size: [0] instead of 1000`).
+**By default a TrackVis file of version 2 that every reader places alike**: the header's `vox_to_ras` holds the surface's volume geometry's matrix from voxels to scanner millimetres, `voxel_order` the letters of its axes (`LIA` for a conformed head), `version` 2, `hdr_size` 1000, the rest as above; each place is `(voxel + 0.5) × s` (float), `voxel` the place in that volume's voxels (double). Checked with a file made so: nibabel and freeview's own sums give the places back within 5e-6 mm for both voxel sizes.
+
 ### 10.4 `--mmvol <volume> T2|FLAIR`: the pial surface's targets on a second contrast
 
 recon-all's `-T2pial` and `-FLAIRpial` (fMRIPrep's too when it has a T2w image): the pial surface from `pial.T1`, the white
@@ -410,7 +420,7 @@ volume: the targets (`--target`) and the surface, beside FreeSurfer's own with 1
 `<n>` pairs, `<kind>` `T1`, `T2` or `FLAIR` (any case; another: `ERROR: mmvol must be either t2 or flair weighted`, status 1); of two
 of one kind the last counts. No pipeline of FreeSurfer's or fMRIPrep's calls it. Sets `--pial` and the weights, averages and
 tolerance's rule of `--mmvol` (§10.4), and is used instead of it when both are given. `--mm-min-p-grey <g>` (20): `P = 10^-g` and
-`Q = 10^(-g / 3)`. Needs `--seg` (labels of `aseg` or `aparc+aseg`) and volumes of the input volume's size (FS-1877).
+`Q = 10^(-g / 3)` (the third in single precision). Needs `--seg` (labels of `aseg` or `aparc+aseg`) and volumes of the input volume's size (FS-1877).
 
 At each scale, before the positioning (every operation, exact: the program-level text's §16; the outline here):
 
@@ -458,5 +468,7 @@ positioned towards them (§9, `--location`).
 Prints, after `Computing pial target locations using multimodal (<c>)`: `UseMMRefine, num vols<n>`; `<c> 2 flair` (`c` 1 with a T2, 2 with a
 FLAIR, -1 with neither); each kind's number (T1 0, T2 1, FLAIR 2); ` getTarget `, ` number of steps 12`, ` step 0.4`, ` gradient sigma 0.3`,
 ` Min P Grey  <g>`, ` min p <P> <Q>`, ` ps size 61 images size <n>`, ` holi `; for each volume ` hi ` and ` ah <x> 0` (FS-1880).
+
+**The option itself (observed)**: each pair prints `<number> <T1|T2|FLAIR> <file>` where it stands. `<c>` is `--mmvol`'s contrast when that is given too, else -1. A volume that does not read, none at all (`--mm-refine 0`) and fewer pairs than `<n>` crash FreeSurfer (status 139): an error by default, naming the file or the count, status 1.
 
 Validation: a head with a T1 and a T2 or FLAIR volume beside the official program: the surface and `<out>.target`, every coordinate (the model of §16 gives both).

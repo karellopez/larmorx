@@ -6,7 +6,6 @@ use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::file_exists;
 use larmorx_fs_core::labels::label::Label;
 use larmorx_fs_core::mri::Mri;
-use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::fours;
 use larmorx_fs_surf::{Shape, Surface, read};
@@ -78,13 +77,11 @@ pub(crate) fn path(o: &Options, rest: &[&[u8]]) -> Vec<u8> {
 /// Both hemispheres' vertices.
 pub(crate) fn read(p: &mut Process, o: &Options) -> Result<[Side; 2], Stop> {
     let mut sides = [Side::none(), Side::none()];
+    let mut names = Names::default();
     for k in 0..2 {
         if o.sides[k] {
-            sides[k] = side(p, o, k)?;
+            sides[k] = side(p, o, k, &mut names)?;
         }
-    }
-    if o.mask {
-        regions(p, o, &mut sides)?;
     }
     if o.cortex_label {
         for k in 0..2 {
@@ -97,7 +94,7 @@ pub(crate) fn read(p: &mut Process, o: &Options) -> Result<[Side; 2], Stop> {
 }
 
 /// One hemisphere's surface and thickness, projected.
-fn side(p: &mut Process, o: &Options, k: usize) -> Result<Side, Stop> {
+fn side(p: &mut Process, o: &Options, k: usize, names: &mut Names) -> Result<Side, Stop> {
     let h = NAMES[k];
     let title = format!("Projecting {} Surfs\n", h.to_ascii_uppercase()).into_bytes();
     p.put_out(&title);
@@ -149,6 +146,9 @@ fn side(p: &mut Process, o: &Options, k: usize) -> Result<Side, Stop> {
         s.counts = kept;
         p.put_out(format!("Setting label mask {}\n", l.n_points).as_bytes());
     }
+    if o.mask {
+        regions(p, o, k, &mut s, names)?;
+    }
     if let Some(t) = &o.targets {
         targets(p, t[k].as_ref(), &mut s)?;
     }
@@ -181,7 +181,7 @@ fn projected(p: &mut Process, s: &Surface, thickness: &[f32], o: &Options) -> Ve
     shape.measure_normals_alone(p);
     let far = |r: &Reach, v: usize| -> f32 {
         if r.part {
-            (r.fraction * f64::from(thickness[v])) as f32
+            r.fraction as f32 * thickness[v]
         } else {
             r.distance as f32
         }
@@ -194,7 +194,7 @@ fn projected(p: &mut Process, s: &Surface, thickness: &[f32], o: &Options) -> Ve
             Vertex {
                 white: along(-far(&o.white, v)),
                 cortex: along(far(&o.cortex, v)),
-                target: 0.0,
+                target: f32::NAN,
             }
         })
         .collect()
@@ -204,72 +204,121 @@ fn projected(p: &mut Process, s: &Surface, thickness: &[f32], o: &Options) -> Ve
 fn marked(p: &mut Process, l: &Label, n: usize, what: &[u8]) -> Result<Vec<bool>, Stop> {
     let mut kept = vec![false; n];
     for point in l.points() {
-        let Some(k) = usize::try_from(point.vno).ok().and_then(|v| kept.get_mut(v)) else {
-            let t = format!("ERROR: {} has a vertex {} the surface does not have\n", lossy(what), point.vno);
-            p.put_out(t.as_bytes());
-            return Err(Stop::Exit(1));
-        };
-        *k = true;
+        match usize::try_from(point.vno).ok().and_then(|v| kept.get_mut(v)) {
+            Some(k) => *k = true,
+            None => return Err(foreign(p, what, point.vno)),
+        }
     }
     Ok(kept)
 }
 
+/// The end of the program at a label's vertex that the surface does not have.
+fn foreign(p: &mut Process, what: &[u8], v: i32) -> Stop {
+    if what == b"--label" && p.mode().reproduce() {
+        return super::CRASHED;
+    }
+    let t = format!("ERROR: {} has a vertex {v}, which the surface does not have\n", lossy(what));
+    p.put_err(t.as_bytes());
+    Stop::Exit(1)
+}
+
+/// A volume of values with fewer of them than the surface has vertices (FS-1936).
+fn enough(p: &mut Process, v: &[f32], n: usize, what: &str) -> Result<(), Stop> {
+    if v.len() >= n {
+        return Ok(());
+    }
+    p.note(&FS_1936, format!("{what}: {} values for {n} vertices", v.len()));
+    if p.mode().reproduce() {
+        return Ok(());
+    }
+    let t = format!("ERROR: {what} has {} values, the surface {n} vertices\n", v.len());
+    p.put_err(t.as_bytes());
+    Err(Stop::Exit(1))
+}
+
 /// `--targ-con`: the contrasts aimed at.
 fn targets(p: &mut Process, t: Option<&Mri>, s: &mut Side) -> Result<(), Stop> {
-    let _ = (&FS_1936, &FS_1937);
     let Some(t) = t else {
-        return Ok(());
+        p.note(&FS_1937, "a contrast volume that cannot be read");
+        if p.mode().reproduce() {
+            return Ok(());
+        }
+        p.put_err(b"ERROR: --targ-con: a volume cannot be read\n");
+        return Err(Stop::Exit(1));
     };
     let v = first_values(t);
-    let _ = p;
+    enough(p, &v, s.vertices.len(), "--targ-con's volume")?;
     for (i, vertex) in s.vertices.iter_mut().enumerate() {
         vertex.target = v.get(i).copied().unwrap_or(0.0);
     }
     Ok(())
 }
 
-/// `--mask`: the given masks, or the regions of the parcellation.
-fn regions(p: &mut Process, o: &Options, sides: &mut [Side; 2]) -> Result<(), Stop> {
-    let _ = &FS_1935;
-    for k in 0..2 {
-        if !o.sides[k] {
-            continue;
+/// The numbers of the regions `--mask` leaves out, by the left parcellation's names (FS-1935: the right one's own by default).
+#[derive(Default)]
+struct Names(Option<Vec<i32>>);
+
+/// `--mask`: the given mask, or the regions of the parcellation.
+fn regions(p: &mut Process, o: &Options, k: usize, s: &mut Side, left: &mut Names) -> Result<(), Stop> {
+    if let Some(m) = &o.masks[k] {
+        let v = first_values(m);
+        enough(p, &v, s.counts.len(), "the mask")?;
+        for (i, c) in s.counts.iter_mut().enumerate() {
+            *c &= v.get(i).is_some_and(|&v| v >= 0.5);
         }
-        let n = sides[k].counts.len();
-        if let Some(m) = &o.masks[k] {
-            let v = first_values(m);
-            for (i, c) in sides[k].counts.iter_mut().enumerate() {
-                if v.get(i).copied().unwrap_or(0.0) < 0.5 {
-                    *c = false;
-                }
-            }
-            continue;
+        return Ok(());
+    }
+    let file = path(o, &[b"label", format!("{}.aparc.annot", NAMES[k]).as_bytes()]);
+    p.put_out(&[b"Reading ", &file[..], b"\n"].concat());
+    let a = Annotation::read(p, &file, s.counts.len()).ok_or(Stop::Exit(1))?;
+    let own = a.named(&LEFT_OUT);
+    let mut out = own.clone();
+    if k == 0 {
+        left.0 = Some(own);
+    } else if left.0.as_ref() != Some(&own) {
+        p.note(&FS_1935, "the right hemisphere's regions by its own table");
+        if p.mode().reproduce() {
+            out = left.0.clone().ok_or(super::CRASHED)?;
         }
-        let file = path(o, &[b"label", format!("{}.aparc.annot", NAMES[k]).as_bytes()]);
-        p.put_out(&[b"Reading ", &file[..], b"\n"].concat());
-        let a = Annotation::read(p, &file, n).ok_or(Stop::Exit(1))?;
-        let out = a.named(&LEFT_OUT);
-        for (c, r) in sides[k].counts.iter_mut().zip(&a.of) {
-            *c &= !out.contains(r);
-        }
+    }
+    for (c, r) in s.counts.iter_mut().zip(&a.of) {
+        *c &= !out.contains(r);
     }
     Ok(())
 }
 
 /// The hemisphere's cortex label.
 fn cortex(p: &mut Process, o: &Options, k: usize, s: &mut Side) -> Result<(), Stop> {
-    let _ = &FS_1928;
     let name = format!("{}.cortex.label", NAMES[k]);
     p.put_out(format!("Using {name}\n").as_bytes());
-    let read = p.label_read(o.subject.as_deref(), name.as_bytes())?;
+    let read = in_folder(p, o, |p| p.label_read(o.subject.as_deref(), name.as_bytes()))?;
     let Some(l) = read else {
         p.put_out(format!("Warning cannot find {name} ... continuing\n").as_bytes());
         return Ok(());
     };
-    let _ = codes::NO_FILE;
     let kept = marked(p, &l, s.counts.len(), name.as_bytes())?;
     for (c, k) in s.counts.iter_mut().zip(kept) {
         *c &= k;
     }
     Ok(())
+}
+
+/// `work` with `SUBJECTS_DIR` the folder of `--sd` (FS-1928: FreeSurfer looks for the cortex labels in the environment's).
+fn in_folder<T>(p: &mut Process, o: &Options, work: impl FnOnce(&mut Process) -> T) -> T {
+    let before = p.env.get("SUBJECTS_DIR").map(<[u8]>::to_vec);
+    if !o.subjects_given || before == o.subjects {
+        return work(p);
+    }
+    p.note(&FS_1928, "the cortex labels of the folder given by --sd");
+    if p.mode().reproduce() {
+        return work(p);
+    }
+    p.env
+        .set(b"SUBJECTS_DIR", o.subjects.as_deref().unwrap_or_default());
+    let done = work(p);
+    match before {
+        Some(b) => p.env.set(b"SUBJECTS_DIR", &b),
+        None => p.env.remove(b"SUBJECTS_DIR"),
+    }
+    done
 }

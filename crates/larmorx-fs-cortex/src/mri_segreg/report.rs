@@ -122,7 +122,7 @@ pub(crate) fn settings(p: &mut Process, o: &Options, argv: &[Vec<u8>], turns: [f
     t = line(t, "UseLH ", on(o.sides[0]).as_bytes());
     t = line(t, "UseRH ", on(o.sides[1]).as_bytes());
     t = line(t, "nsubsamp ", o.every.to_string().as_bytes());
-    t = line(t, "PenaltySign  ", o.sign.to_string().as_bytes());
+    t = line(t, "PenaltySign  ", o.form.shown().to_string().as_bytes());
     t = t.numbers(b"PenaltySlope %f\n", &[o.slope]);
     t = t.numbers(b"PenaltyCenter %f\n", &[o.centre]);
     t = line(t, "surfname ", or_null(&o.surface));
@@ -136,18 +136,18 @@ pub(crate) fn settings(p: &mut Process, o: &Options, argv: &[Vec<u8>], turns: [f
     }
     t = t.words(b"lhcostfile (null)\nrhcostfile (null)\ninterp  ");
     t = t.words(&o.interp_name);
-    t = t.words(format!(" ({})\nframe  {}\n", o.interp, o.frame));
+    t = t.words(format!(" ({})\n", o.interp));
+    t = t.words(format!("frame  {}\n", o.frame));
     t = t.numbers(b"TolPowell %f\n", &[o.tolerance]);
-    t = t.words(format!(
-        "nMaxItersPowell {}\nn1dmin  {}\nProfile   {}\nGdiag_no  -1\n",
-        o.most,
-        o.least,
-        on(o.profile)
-    ));
+    t = t.words(format!("nMaxItersPowell {}\nn1dmin  {}\n", o.most, o.least));
+    if o.interp == super::options::SINC {
+        t = t.words(format!("sinc hw  {}\n", o.interp_width));
+    }
+    t = t.words(format!("Profile   {}\nGdiag_no  -1\n", on(o.profile)));
     t = t
         .words(format!("AddNoise  {} (", on(o.noise.is_some())))
         .numbers(b"%g)\n", &[o.noise.unwrap_or(0.0)]);
-    t = t.words(format!("SynthSeed {}\n", o.shown_seed()));
+    t = t.words(format!("SynthSeed {}\n", o.seed));
     t = t.numbers(b"TransRandMax %f\n", &[o.random_shift]);
     t = t.numbers(b"RotRandMax %f\n", &[o.random_rotation]);
     t = t.words(b"Translations").numbers(b" %f", &o.shift);
@@ -158,7 +158,8 @@ pub(crate) fn settings(p: &mut Process, o: &Options, argv: &[Vec<u8>], turns: [f
 /// The volumes of one number per vertex: `<stem>.lh.mgh`, `<stem>.rh.mgh`.
 pub(crate) fn value_volume(p: &mut Process, mov: &Mri, v: &[f32]) -> Result<Mri, Stop> {
     let mut m = p.mri_alloc(v.len() as i32, 1, 1, types::FLOAT, 1, true)?;
-    (m.tr, m.te, m.ti, m.flip_angle) = (mov.tr, mov.te, mov.ti, mov.flip_angle);
+    p.mri_copy_header(mov, Some(&mut m))?;
+    (m.geom.xsize, m.geom.ysize, m.geom.zsize) = (1.0, 1.0, 1.0);
     if let Some(to) = m.voxels.as_mut() {
         for (to, v) in to.as_chunks_mut::<4>().0.iter_mut().zip(v) {
             *to = v.to_le_bytes();

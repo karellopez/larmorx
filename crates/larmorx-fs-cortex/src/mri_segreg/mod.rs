@@ -15,8 +15,7 @@ mod report;
 mod search;
 mod tanh;
 
-use larmorx_core::defects::FS_1939;
-use larmorx_fs_core::files::file_exists;
+use larmorx_core::defects::{FS_1931, FS_1932, FS_1933, FS_1934, FS_1939, FS_2051};
 use larmorx_fs_core::io::regfile::RegisterInfo;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::maths::Returned;
@@ -26,7 +25,7 @@ use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
-use cost::{Measures, Penalty, Reading, Vertices};
+use cost::{Measures, Reading, Vertices};
 use evaluate::{Ground, Parameters, RADIANS, START, Shift, Slow, product};
 use image::Image;
 use options::{CUBIC, NEAREST, Options, SINC, parse};
@@ -106,6 +105,8 @@ struct Run<'a> {
     sum: File,
     turns: [f64; 3],
     threads: usize,
+    /// The first costs per vertex, once they were computed.
+    first_values: Option<[Vec<f32>; 2]>,
 }
 
 /// What the start-up leaves.
@@ -152,6 +153,7 @@ impl<'a> Run<'a> {
             sum,
             turns,
             threads,
+            first_values: None,
         })
     }
 
@@ -167,9 +169,6 @@ impl<'a> Run<'a> {
 
     fn go(&mut self) -> Result<i32, Stop> {
         let mut ready = self.start()?;
-        if self.o.curve_file.is_some() {
-            return self.curve(&ready.ground);
-        }
         if self.o.profile {
             return self.profile(&mut ready);
         }
@@ -236,7 +235,10 @@ impl<'a> Run<'a> {
         };
         let slow = match o.interp {
             SINC => Some(Slow::Sinc),
-            CUBIC => Some(Slow::Cubic(Box::new(self.p.mri_to_bspline(&mov, None, 3)?))),
+            CUBIC => {
+                let mut quiet = Process::silent(self.p.env.clone(), self.p.mode());
+                Some(Slow::Cubic(Box::new(quiet.mri_to_bspline(&mov, None, 3)?)))
+            }
             _ => None,
         };
         let shift = match shift_map {
@@ -244,8 +246,8 @@ impl<'a> Run<'a> {
             Some(m) => Some(Shift {
                 map: Image::new(&m),
                 axis: o.vsm_axis.unsigned_abs() as usize - 1,
-                sign: f64::from(o.vsm_axis.signum()),
-                then: None,
+                sign: o.vsm_axis.signum() as f32,
+                then: self.map_transform()?,
             }),
         };
         let ground = Ground {
@@ -257,17 +259,12 @@ impl<'a> Run<'a> {
             },
             slow,
             shift,
-            penalty: Penalty {
-                form: o.form,
-                slope: o.slope,
-                centre: o.centre,
-                zeros: o.zeros,
-            },
+            penalty: o.penalty(),
             targets: o.targets.is_some(),
             to_voxels,
             start,
-            parameters: o.parameters,
-            threads: self.threads,
+            parameters: evaluate::parameters(self.p, o.parameters)?,
+            readings: 2 * o.sides.iter().filter(|&&s| s).count(),
             volume: mov,
         };
         Ok(Ready {
@@ -279,39 +276,40 @@ impl<'a> Run<'a> {
         })
     }
 
+    /// `--vsm-reg`'s transform from voxels to voxels.
+    fn map_transform(&mut self) -> Result<Option<Matrix>, Stop> {
+        let Some(given) = &self.o.vsm_reg else {
+            return Ok(None);
+        };
+        let mut lta = given.clone();
+        self.p
+            .lta_change_type(&mut lta, lta_type::LINEAR_VOX_TO_VOX)?;
+        Ok(lta.xforms.first().and_then(|t| t.m_l.clone()))
+    }
+
     /// `--rot`, `--trans`, `--scale`, `--shear`: the registration changed.
     fn moved(&mut self, given: &Matrix) -> Result<Matrix, Stop> {
         let o = self.o;
-        if !o.moved {
+        if o.changed == [false; 4] {
             return Ok(given.clone());
         }
         self.say("Applying Pre Transform to input reg\n");
         let mut m = given.clone();
         let turn = self.p.mri_angles2_rot_mat(self.turns)?;
-        let steps: [(&str, &str, Option<Matrix>); 4] = [
-            ("Rot:", "Rot:", Some(turn)),
-            ("Trans Mtx:", "After Trans:", Some(evaluate::shift_matrix(o.shift))),
-            (
-                "Scale Mtx:",
-                "After Scale:",
-                o.scaled.then(|| evaluate::scale_matrix(o.scale)),
-            ),
-            (
-                "Shear Mtx:",
-                "After Shear:",
-                o.sheared.then(|| evaluate::shear_matrix(o.shear)),
-            ),
+        let steps = [
+            ("Rot:", "Rot:", turn),
+            ("Trans Mtx:", "After Trans:", evaluate::shift_matrix(o.shift)),
+            ("Scale Mtx:", "After Scale:", evaluate::scale_matrix(o.scale)),
+            ("Shear Mtx:", "After Shear:", evaluate::shear_matrix(o.shear)),
         ];
-        for (name, after, step) in steps {
-            let Some(step) = step else { continue };
+        for ((name, after, step), _) in steps.into_iter().zip(o.changed).filter(|s| s.1) {
             m = product(&step, &m);
-            let t = text().words(name).words(b"\n").matrix(&step);
-            self.p.put_out(&t.0);
-            let shown = if name == "Rot:" { &step } else { &m };
-            self.sum
-                .write(&text().words(after).words(b"\n").matrix(shown).0);
+            let shown = |name| text().words(name).words(b"\n").matrix(&step);
+            self.p.put_out(&shown(name).0);
+            self.sum.write(&shown(after).0);
         }
-        self.both(&text().words(b"New input reg:\n").matrix(&m));
+        self.p
+            .put_out(&text().words(b"New input reg:\n").matrix(&m).0);
         Ok(m)
     }
 
@@ -343,7 +341,7 @@ impl<'a> Run<'a> {
     /// `--noise`: a Gaussian number added to every voxel, columns first.
     fn noise(&mut self, mov: &mut Mri, sd: f64) -> Result<(), Stop> {
         let t = text()
-            .words(format!("Adding noise, Seed = {}, ", self.o.shown_seed()))
+            .words(format!("Adding noise, Seed = {}, ", self.o.seed))
             .numbers(b"stddev = %lf\n", &[sd]);
         self.both(&t);
         let g = &mov.geom;
@@ -361,29 +359,16 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
-    /// `--cf`: the cost of contrasts from -30 to 29.
-    fn curve(&mut self, g: &Ground) -> Result<i32, Stop> {
-        let mut t = text();
-        let d: Vec<f64> = (-30..30).map(f64::from).collect();
-        for d in d.chunks(tanh::LANES) {
-            let lanes = std::array::from_fn(|i| d.get(i).copied().unwrap_or(0.0));
-            let costs = g.penalty.costs(&lanes);
-            for (d, c) in d.iter().zip(costs) {
-                t = t.numbers(b"%f ", &[*d]).numbers(b"%f\n", &[c]);
-            }
-        }
-        save(self.p, &self.o.curve_file, t)?;
-        Ok(0)
-    }
-
     /// `--profile`: a hundred evaluations timed.
     fn profile(&mut self, r: &mut Ready) -> Result<i32, Stop> {
         let every = self.o.every;
         self.say(&format!("Profiling over 100 iterations, nsubsamp = {every}\n"));
         let (mut v, _) = chosen(&r.sides, every.max(1) as usize);
+        r.ground.checked(self.p)?;
         let begun = std::time::Instant::now();
         for _ in 0..100 {
             let threads = self.threads;
+            self.p.put_out(&r.ground.said());
             r.ground.mean_cost(self.p, &mut v, &r.ground.start, threads)?;
         }
         let time = begun.elapsed().as_secs_f64();
@@ -399,6 +384,8 @@ impl<'a> Run<'a> {
         let Some(stem) = &self.o.first_cost_stem else {
             return Ok(());
         };
+        r.ground.checked(self.p)?;
+        self.p.put_out(&r.ground.said());
         let (mut v, places) = chosen(&r.sides, 1);
         let (costs, _) = self.per_vertex(r, &mut v, &places, &r.ground.start)?;
         for k in 0..2 {
@@ -406,6 +393,7 @@ impl<'a> Run<'a> {
                 save_values(self.p, stem, k, "init cost", &r.ground.volume, &costs[k])?;
             }
         }
+        self.first_values = Some(costs);
         Ok(())
     }
 
@@ -456,7 +444,7 @@ impl<'a> Run<'a> {
     fn search(&mut self, r: &mut Ready) -> Result<i32, Stop> {
         let o = self.o;
         self.first_costs(r)?;
-        if o.first_cost_only {
+        if o.first_cost_only && o.first_cost_stem.is_some() {
             self.say("Init surf cost only requested, so exiting now\nmri_segreg done\n");
             return Ok(0);
         }
@@ -470,6 +458,15 @@ impl<'a> Run<'a> {
             return Ok(0);
         }
         let first = s.measures(self.p, &start)?;
+        self.p.put_out(&r.ground.said());
+        if first.count == 0 {
+            self.p.note(&FS_2051, "no vertex has a value in the volume");
+            if self.p.mode().fix() {
+                self.p
+                    .put_err(b"ERROR: no vertex of the surfaces has a value in the volume\n");
+                return Err(Stop::Exit(1));
+            }
+        }
         self.p.put_out(&costs("Initial costs", "", &first, relative).0);
         self.sum.write(&costs("Initial costs", "0", &first, relative).0);
         let line = |m: &Measures| {
@@ -491,23 +488,31 @@ impl<'a> Run<'a> {
             if o.search_only {
                 return Ok(self.stopped());
             }
+            let vertices = s.vertices;
+            self.interpolation_after(&mut r.ground);
+            s = Search::new(&r.ground, vertices, self.threads);
         }
         let found = s.powell(self.p, o, &r.volume_name, &mut at)?;
         let best = r.ground.registration(self.p, &at)?;
         let last_relative = s.relative(self.p, &best)?;
+        self.p.put_out(&r.ground.said());
         let mut v = s.vertices.clone();
         let last = s.measures(self.p, &best)?;
         let wants = o.cost_stem.is_some() || o.contrast_stem.is_some();
-        let values = if wants || o.difference_stem.is_some() {
+        let mut values = if wants || o.difference_stem.is_some() {
             Some(self.per_vertex(r, &mut v, &places, &best)?)
         } else {
             None
         };
+        if let Some((c, _)) = &mut values {
+            self.left_over(c, &places);
+        }
         if let Some((c, d)) = &values {
             self.last_costs(r, c, d)?;
         }
         self.difference(r, values.as_ref().map(|v| &v.0))?;
         self.told(&found, &at, &last);
+        self.p.put_out(&r.ground.said());
         if let Some((c, d)) = &values {
             self.last_costs(r, c, d)?;
         }
@@ -527,20 +532,64 @@ impl<'a> Run<'a> {
         let (Some(stem), Some(costs)) = (&self.o.difference_stem, costs) else {
             return Ok(());
         };
-        let (mut v, places) = chosen(&r.sides, 1);
-        let (first, _) = self.per_vertex(r, &mut v, &places, &r.ground.start)?;
+        let Some(first) = self.first_values.take() else {
+            if self.p.mode().reproduce() {
+                self.p.note(&FS_1933, "FreeSurfer's crash");
+                return Err(CRASHED);
+            }
+            self.p.note(&FS_1933, "an error");
+            self.p
+                .put_err(b"ERROR: --surf-cost-diff needs --init-surf-cost\n");
+            return Err(Stop::Exit(1));
+        };
+        let mut zeros = false;
+        if self.o.cost_stem.is_none() {
+            self.p.note(&FS_1933, "the difference without --surf-cost");
+            zeros = self.p.mode().reproduce();
+        }
         for k in 0..2 {
             if self.o.sides[k] {
-                let d: Vec<f32> = costs[k].iter().zip(&first[k]).map(|(a, b)| a - b).collect();
+                let one = |(a, b): (&f32, &f32)| if zeros { 0.0 } else { a - b };
+                let d: Vec<f32> = costs[k].iter().zip(&first[k]).map(one).collect();
                 save_values(self.p, stem, k, "diff", &r.ground.volume, &d)?;
             }
         }
+        self.first_values = Some(first);
         Ok(())
+    }
+
+    /// FS-1934: with a subsampling FreeSurfer leaves the first costs at the vertices it does not evaluate at the end.
+    fn left_over(&mut self, costs: &mut [Vec<f32>; 2], places: &[(u8, u32)]) {
+        let Some(first) = self.first_values.as_ref().filter(|_| self.o.every > 1) else {
+            return;
+        };
+        if self.p.mode().reproduce() {
+            let evaluated = std::mem::replace(costs, first.clone());
+            for (to, from) in costs.iter_mut().zip(&evaluated) {
+                for v in (0..to.len()).step_by(self.o.every as usize) {
+                    to[v] = from[v];
+                }
+            }
+        }
+        let _ = places;
+        self.p.note(&FS_1934, "the vertices left out by the subsampling");
+    }
+
+    /// FS-1931: after the grid search FreeSurfer interpolates between the voxels, whatever was asked.
+    fn interpolation_after(&mut self, g: &mut Ground) {
+        if self.o.interp == options::TRILINEAR {
+            return;
+        }
+        let name = options::lossy(&self.o.interp_name).into_owned();
+        self.p.note(&FS_1931, format!("the interpolation asked for, {name}"));
+        if self.p.mode().reproduce() {
+            (g.slow, g.reading) = (None, Reading::Linear);
+        }
     }
 
     /// The warning of a contrast of the other sign than expected.
     fn warned(&mut self, m: &Measures, is: &str, expected: &str) {
-        let sign = self.o.sign;
+        let sign = self.o.form.shown();
         let d = m.contrast[0];
         let (found, wanted, option, looks) = if sign < 0 && d < 0.0 {
             ("negative", "positive", "--T1", "T1")
@@ -753,8 +802,8 @@ impl<'a> Run<'a> {
             for v in &side.vertices {
                 let [x, y, z] = v.white;
                 let row = |i: i32| d.at(i, 1) * x + d.at(i, 2) * y + d.at(i, 3) * z + d.at(i, 4);
-                let [a, b, c] = [row(1), row(2), row(3)].map(f64::from);
-                let far = (a * a + b * b + c * c).sqrt();
+                let [a, b, c] = [row(1), row(2), row(3)];
+                let far = f64::from((a * a + b * b + c * c).sqrt());
                 sums[0] += far;
                 sums[1] += far * far;
                 most = most.max(far);
@@ -766,7 +815,14 @@ impl<'a> Run<'a> {
             }
         }
         let mean = sums[0] / n as f64;
-        let sd = larmorx_fs_core::numbers::sum2stddev(sums[0], sums[1], n as i32);
+        let mut sd = larmorx_fs_core::numbers::sum2stddev(sums[0], sums[1], n as i32);
+        if !self.o.sides[1] {
+            self.p
+                .note(&FS_1932, "the displacement's standard deviation with --lh-only");
+            if self.p.mode().reproduce() {
+                sd = 0.0;
+            }
+        }
         let t = text()
             .words(b"Surface-RMS-Diff-mm ")
             .numbers(b"%lf ", &[mean, sd])
@@ -835,6 +891,5 @@ fn absolute(p: &mut Process, m: &mut Mri) -> Result<(), Stop> {
             }
         }
     }
-    let _ = file_exists;
     Ok(())
 }

@@ -4,7 +4,7 @@
 use larmorx_core::defects::FS_1938;
 use larmorx_fs_core::bspline::BSpline;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
-use larmorx_fs_core::mri::{Lta, Mri};
+use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::{Process, Stop};
 
 use super::cost::{Mean, Measures, Own, Penalty, Reading, Setting, Vertices};
@@ -27,8 +27,9 @@ pub(crate) struct Shift {
     pub map: Image,
     /// Along which axis, from 0, and in which direction.
     pub axis: usize,
-    pub sign: f64,
-    pub then: Option<Rows>,
+    pub sign: f32,
+    /// `--vsm-reg`: from voxels to voxels.
+    pub then: Option<Matrix>,
 }
 
 /// Everything an evaluation needs that stays the same.
@@ -45,7 +46,8 @@ pub(crate) struct Ground {
     /// The registration the search begins with.
     pub start: Matrix,
     pub parameters: i32,
-    pub threads: usize,
+    /// The readings of an evaluation: two for each hemisphere used.
+    pub readings: usize,
 }
 
 /// The rotation, shift, scales and shears as matrices.
@@ -138,6 +140,27 @@ impl Ground {
         }
     }
 
+    /// What ends every evaluation: a shift map of another size than the volume.
+    pub fn checked(&self, p: &mut Process) -> Result<(), Stop> {
+        let Some(s) = &self.shift else { return Ok(()) };
+        let differs = (0..3).find(|&k| s.map.extent[k] != self.image.extent[k]);
+        if let Some(k) = differs {
+            let k = k + 1;
+            p.put_out(format!("ERROR: MRIvol2surfVSM: vsm dimension mismatch {k}\n").as_bytes());
+            return Err(Stop::Exit(1));
+        }
+        Ok(())
+    }
+
+    /// What FreeSurfer prints during an evaluation: it makes the B-spline's coefficients again for every reading (here they are
+    /// made once).
+    pub fn said(&self) -> Vec<u8> {
+        match self.slow {
+            Some(Slow::Cubic(_)) => b"MRItoBSpline degree 3\n".repeat(self.readings),
+            _ => Vec::new(),
+        }
+    }
+
     /// Whether every reading is made sixteen points at a time.
     pub fn quick(&self) -> bool {
         self.slow.is_none() && self.shift.is_none()
@@ -196,9 +219,12 @@ impl Ground {
             Some(Slow::Sinc) => {
                 let mut v = 0.0;
                 p.mri_sinc_sample_volume(&self.volume, x, y, z, 5, &mut v)?;
-                Ok(v)
+                Ok(f64::from(v as f32))
             }
-            Some(Slow::Cubic(b)) => Ok(p.mri_sample_bspline(b, x, y, z, 0)?.1.unwrap_or(0.0)),
+            Some(Slow::Cubic(b)) => {
+                let v = p.mri_sample_bspline(b, x, y, z, 0)?.1.unwrap_or(0.0);
+                Ok(f64::from(v as f32))
+            }
         }
     }
 }
@@ -209,7 +235,7 @@ impl Shift {
         image.nearest(at)?;
         let [nx, ny, nz] = self.map.extent;
         let (x, y) = (at[0].floor(), at[1].floor());
-        let z = (f64::from(at[2]) + 0.5).floor();
+        let z = f64::from(at[2]).round();
         if !(x >= 0.0 && y >= 0.0 && x + 1.0 < nx as f32 && y + 1.0 < ny as f32) {
             return None;
         }
@@ -218,40 +244,41 @@ impl Shift {
         }
         let (i, j, k) = (x as usize, y as usize, z as usize);
         let v = [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)]
-            .map(|(i, j)| f64::from(self.map.voxel([i, j, k])));
-        if v.contains(&0.0) {
+            .map(|(i, j)| self.map.voxel([i, j, k]));
+        if v.iter().any(|v| v.abs() < f32::MIN_POSITIVE) {
             return None;
         }
-        let place = [at[0], at[1], z as f32];
-        let shift = self.map.linear(place);
+        let shift = self.map.linear(at) as f32;
         if shift == 0.0 {
             return None;
         }
         let mut to = at;
-        to[self.axis] = (f64::from(at[self.axis]) + self.sign * shift) as f32;
+        to[self.axis] += shift * self.sign;
         if let Some(m) = &self.then {
+            let from = [to[0], to[1], to[2], 1.0].map(f64::from);
             to = std::array::from_fn(|r| {
-                m[r][0] * to[0] + m[r][1] * to[1] + m[r][2] * to[2] + m[r][3]
+                let row = (1..).zip(from);
+                row.fold(0.0, |s, (c, x)| s + f64::from(m.at(r as i32 + 1, c)) * x) as f32
             });
         }
         Some(to)
     }
 }
 
-/// `--vsm-reg`'s matrix from voxels to voxels.
-pub(crate) fn voxel_rows(m: &Matrix) -> Rows {
-    rows(m)
-}
-
-/// Unused here until its transform is read.
-pub(crate) type Then = Option<Lta>;
-
-/// The parameters a search changes (FS-1938: a count that is no whole number of groups of three).
-pub(crate) fn searched(p: &mut Process, n: i32) -> Result<usize, Stop> {
-    if !(0..=12).contains(&n) {
+/// `--dof` (FS-1938): the parameters of the last group of three that it does not reach keep their starting values; past the
+/// groups there are, an error (`reproduce`: the nearest count FreeSurfer has parameters for).
+pub(crate) fn parameters(p: &mut Process, n: i32) -> Result<i32, Stop> {
+    if (0..=12).contains(&n) {
+        if n % 3 != 0 || n == 0 {
+            p.note(&FS_1938, format!("{n} parameters: the others of their group stay as they begin"));
+        }
+        return Ok(n);
+    }
+    if p.mode().fix() {
         p.note(&FS_1938, "an error");
         p.put_err(format!("ERROR: --dof {n}: must be 3, 6, 9 or 12\n").as_bytes());
         return Err(Stop::Exit(1));
     }
-    Ok(n as usize)
+    p.note(&FS_1938, format!("{n} parameters taken for {}", n.clamp(0, 12)));
+    Ok(n.clamp(0, 12))
 }

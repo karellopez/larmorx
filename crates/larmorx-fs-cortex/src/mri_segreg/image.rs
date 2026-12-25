@@ -65,10 +65,6 @@ impl Image {
         }
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.data.is_empty()
-    }
-
     /// The voxel `at` (inside the volume).
     #[inline]
     pub fn voxel(&self, at: [usize; 3]) -> f32 {

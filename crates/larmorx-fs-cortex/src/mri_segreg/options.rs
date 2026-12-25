@@ -4,13 +4,17 @@
 use larmorx_core::cscan::{sscanf_f64, sscanf_i32};
 use larmorx_core::defects::{FS_1926, FS_1927, FS_2053};
 use larmorx_fs_core::clib::printf::sprintf_f64;
+use larmorx_fs_core::files::file_exists;
 use larmorx_fs_core::labels::label::Label;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::{Lta, Mri};
 use larmorx_fs_core::volume::ltaread::{FileSystem, RegisterRead};
+use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 
-use super::cost::Form;
+use super::cost::{Form, Penalty};
+use super::report::{create, text};
+use super::tanh::LANES;
 
 /// A name, or none: FreeSurfer prints the ones never given as `(null)`.
 pub(crate) type Name = Option<Vec<u8>>;
@@ -35,7 +39,6 @@ pub(crate) struct Range {
 pub(crate) struct Start {
     pub matrix: Option<Matrix>,
     pub intensity: f32,
-    pub method: i32,
 }
 
 /// How the volume is read, by FreeSurfer's numbers.
@@ -63,9 +66,8 @@ pub(crate) struct Options {
     pub shift: [f64; 3],
     pub scale: [f64; 3],
     pub shear: [f64; 3],
-    pub moved: bool,
-    pub scaled: bool,
-    pub sheared: bool,
+    /// Which of the four changes were asked for, in the order they are made.
+    pub changed: [bool; 4],
     pub random_rotation: f64,
     pub random_shift: f64,
     pub noise: Option<f64>,
@@ -85,14 +87,15 @@ pub(crate) struct Options {
     pub label: Option<Label>,
     pub interp_name: Vec<u8>,
     pub interp: i32,
+    /// `sinc`'s half width, shown and never used.
+    pub interp_width: i32,
     pub zeros: bool,
     pub vsm: Name,
     pub vsm_axis: i32,
     pub vsm_scale: f64,
     pub vsm_reg: Option<Lta>,
+    /// The cost's form, the last one given.
     pub form: Form,
-    /// The sign FreeSurfer prints, whatever the cost's form.
-    pub sign: i32,
     pub slope: f64,
     pub centre: f64,
     pub targets: Option<[Option<Mri>; 2]>,
@@ -122,10 +125,11 @@ pub(crate) struct Options {
     pub first_cost_stem: Name,
     pub first_cost_only: bool,
     pub difference_stem: Name,
-    pub curve_file: Name,
     pub profile: bool,
     pub least: i32,
     pub debug: bool,
+    /// Something was written on standard error already.
+    spoken: bool,
 }
 
 impl Options {
@@ -148,9 +152,7 @@ impl Options {
             shift: zero,
             scale: [1.0; 3],
             shear: zero,
-            moved: false,
-            scaled: false,
-            sheared: false,
+            changed: [false; 4],
             random_rotation: 0.0,
             random_shift: 0.0,
             noise: None,
@@ -178,13 +180,13 @@ impl Options {
             label: None,
             interp_name: b"trilinear".to_vec(),
             interp: TRILINEAR,
+            interp_width: 0,
             zeros: false,
             vsm: None,
             vsm_axis: 2,
             vsm_scale: 1.0,
             vsm_reg: None,
             form: Form::Sign(-1),
-            sign: -1,
             slope: 0.5,
             centre: 0.0,
             targets: None,
@@ -212,16 +214,21 @@ impl Options {
             first_cost_stem: None,
             first_cost_only: false,
             difference_stem: None,
-            curve_file: None,
             profile: false,
             least: 3,
             debug: false,
+            spoken: false,
         }
     }
 
-    /// The seed the settings show.
-    pub fn shown_seed(&self) -> i64 {
-        self.seed
+    /// What a contrast costs.
+    pub fn penalty(&self) -> Penalty {
+        Penalty {
+            form: self.form,
+            slope: self.slope,
+            centre: self.centre,
+            zeros: self.zeros,
+        }
     }
 }
 
@@ -396,11 +403,10 @@ fn option(
         return Err(missing(p, word, takes));
     }
     let v = &after[..takes];
-    let text = |k: usize| Some(v[k].clone());
+    let name_of = |k: usize| Some(v[k].clone());
     match name {
         b"--help" => {
-            p.put_out(help);
-            p.put_out(VERSION);
+            p.put_out(&[help, b"\n", VERSION, b"\n"].concat());
             return Err(Stop::Exit(1));
         }
         b"--version" => {
@@ -408,49 +414,49 @@ fn option(
             return Err(Stop::Exit(1));
         }
         b"--debug" => o.debug = true,
-        b"--mov" => o.mov = text(0),
+        b"--mov" => o.mov = name_of(0),
         b"--init-reg" | b"--reg" => {
-            o.start_name = text(0);
+            o.start_name = name_of(0);
             start(p, o, &v[0])?;
         }
         b"--regheader" => {
             o.from_header = true;
-            o.subject = text(0);
+            o.subject = name_of(0);
         }
-        b"--s" => o.subject = text(0),
-        b"--out-reg" => o.out_reg = text(0),
-        b"--sum" => o.summary = text(0),
-        b"--cur-reg" => o.current = text(0),
-        b"--target-volume" => o.target = text(0),
-        b"--o" => o.out = text(0),
+        b"--s" => o.subject = name_of(0),
+        b"--out-reg" => o.out_reg = name_of(0),
+        b"--sum" => o.summary = name_of(0),
+        b"--cur-reg" => o.current = name_of(0),
+        b"--target-volume" => o.target = name_of(0),
+        b"--o" => o.out = name_of(0),
         b"--sd" => {
             p.put_out(&[b"using ", &v[0][..], b" as SUBJECTS_DIR\n"].concat());
-            o.subjects = text(0);
+            o.subjects = name_of(0);
             o.subjects_given = true;
         }
         b"--rot" => {
             three(&mut o.rotation, v);
-            o.moved = true;
+            o.changed[0] = true;
         }
         b"--trans" => {
             three(&mut o.shift, v);
-            o.moved = true;
+            o.changed[1] = true;
         }
         b"--scale" => {
             three(&mut o.scale, v);
-            (o.moved, o.scaled) = (true, true);
+            o.changed[2] = true;
         }
         b"--shear" => {
             three(&mut o.shear, v);
-            (o.moved, o.sheared) = (true, true);
+            o.changed[3] = true;
         }
         b"--rot-rand" => {
             number(&mut o.random_rotation, &v[0]);
-            o.moved = true;
+            o.changed[0] = true;
         }
         b"--trans-rand" => {
             number(&mut o.random_shift, &v[0]);
-            o.moved = true;
+            o.changed[1] = true;
         }
         b"--noise" => {
             let mut sd = o.noise.unwrap_or(0.0);
@@ -486,15 +492,7 @@ fn option(
             return Ok(1);
         }
         b"--label" => {
-            let Some(label) = p.label_read(None, &after[0])? else {
-                p.error_exit(
-                    larmorx_fs_core::process::codes::BAD_PARM,
-                    &[&super::PROGRAM.as_bytes()[..], b": could not read label ", &after[0], b" "]
-                        .concat(),
-                )?;
-                return Err(Stop::Exit(255));
-            };
-            o.label = Some(label);
+            o.label = Some(label(p, o.spoken, &after[0])?);
             return Ok(1);
         }
         b"--lh-only" => o.sides = [true, false],
@@ -520,13 +518,13 @@ fn option(
         b"--no-mask" => o.mask = false,
         b"--lh-mask" | b"--rh-mask" => {
             let k = usize::from(name == b"--rh-mask");
-            o.masks[k] = Some(p.mri_read_whole(&v[0])?.ok_or(Stop::Exit(1))?);
+            o.masks[k] = Some(volume(p, o, &v[0])?.ok_or(Stop::Exit(1))?);
             o.mask = true;
         }
         b"--exclude-zero-voxels" => o.zeros = false,
         b"--include-zero-voxels" => o.zeros = true,
         b"--vsm" => {
-            o.vsm = text(0);
+            o.vsm = name_of(0);
             if let Some(axis) = after.get(1).filter(|a| !a.starts_with(b"--")) {
                 whole(&mut o.vsm_axis, axis);
                 return Ok(2);
@@ -538,14 +536,14 @@ fn option(
             let read = p.lta_read_ex(&v[0], &mut FileSystem)?;
             o.vsm_reg = Some(read.ok_or(Stop::Exit(1))?);
         }
-        b"--t1" => signed(o, 1),
-        b"--t2" | b"--bold" => signed(o, -1),
+        b"--t1" => o.form = Form::Sign(1),
+        b"--t2" | b"--bold" => o.form = Form::Sign(-1),
         b"--wm-gt-gm" => {
-            signed(o, 1);
+            o.form = Form::Sign(1);
             number(&mut o.slope, &v[0]);
         }
         b"--gm-gt-wm" => {
-            signed(o, -1);
+            o.form = Form::Sign(-1);
             number(&mut o.slope, &v[0]);
         }
         b"--slope" => number(&mut o.slope, &v[0]),
@@ -553,8 +551,7 @@ fn option(
         b"--penalty-abs" => o.form = Form::Abs,
         b"--ignore-neg" => o.form = Form::IgnoreNegative,
         b"--targ-con" => {
-            let mut read = |k: usize| p.mri_read_whole(&v[k]);
-            o.targets = Some([read(0)?, read(1)?]);
+            o.targets = Some([volume(p, o, &v[0])?, volume(p, o, &v[1])?]);
         }
         b"--dof" => whole(&mut o.parameters, &v[0]),
         b"--9" => o.parameters = 9,
@@ -573,20 +570,20 @@ fn option(
             o.grid.get_or_insert_default();
         }
         b"--subsamp-brute" => whole(&mut o.grid_every, &v[0]),
-        b"--preopt-file" => o.search_file = text(0),
+        b"--preopt-file" => o.search_file = name_of(0),
         b"--preopt-only" => o.search_only = true,
-        b"--mincost" => o.lowest_file = text(0),
-        b"--initcost" => o.first_file = text(0),
-        b"--param" => o.parameters_file = text(0),
-        b"--rms" => o.distance_file = text(0),
-        b"--relcost" => o.relative_file = text(0),
-        b"--cost-eval" => o.evaluations_file = text(0),
-        b"--surf-cost" => o.cost_stem = text(0),
-        b"--surf-con" => o.contrast_stem = text(0),
-        b"--init-surf-cost" => o.first_cost_stem = text(0),
+        b"--mincost" => o.lowest_file = name_of(0),
+        b"--initcost" => o.first_file = name_of(0),
+        b"--param" => o.parameters_file = name_of(0),
+        b"--rms" => o.distance_file = name_of(0),
+        b"--relcost" => o.relative_file = name_of(0),
+        b"--cost-eval" => o.evaluations_file = name_of(0),
+        b"--surf-cost" => o.cost_stem = name_of(0),
+        b"--surf-con" => o.contrast_stem = name_of(0),
+        b"--init-surf-cost" => o.first_cost_stem = name_of(0),
         b"--init-surf-cost-only" => o.first_cost_only = true,
-        b"--surf-cost-diff" => o.difference_stem = text(0),
-        b"--cf" => o.curve_file = text(0),
+        b"--surf-cost-diff" => o.difference_stem = name_of(0),
+        b"--cf" => return Err(curve(p, o, &v[0])?),
         b"--profile" => o.profile = true,
         b"--n1dmin" => whole(&mut o.least, &v[0]),
         b"--cost" => {}
@@ -611,16 +608,11 @@ fn option(
     Ok(takes)
 }
 
+/// `EINVAL`.
+const INVALID: i32 = 22;
+
 /// The program's own `--version`.
 const VERSION: &[u8] = b"8.2.0\n";
-
-fn signed(o: &mut Options, sign: i32) {
-    o.sign = sign;
-    // (the forms without a sign stay)
-    if matches!(o.form, Form::Sign(_)) {
-        o.form = Form::Sign(sign);
-    }
-}
 
 fn range(r: &mut Range, v: &[Vec<u8>]) {
     number(&mut r.from, &v[0]);
@@ -661,7 +653,7 @@ fn named(o: &mut Options, name: &[u8]) {
     };
 }
 
-/// `--interp <method> [<width>]`: the width, never used, is read after `sinc` only.
+/// `--interp <method> [<width>]`: the width, shown and never used, is read after `sinc` only.
 fn interpolation(
     p: &mut Process,
     o: &mut Options,
@@ -672,8 +664,11 @@ fn interpolation(
         return Err(missing(p, word, 1));
     };
     named(o, method);
-    let width = o.interp == SINC && after.get(1).is_some_and(|w| !w.starts_with(b"--"));
-    Ok(1 + usize::from(width))
+    let width = after.get(1).filter(|w| o.interp == SINC && !w.starts_with(b"--"));
+    if let Some(w) = width {
+        whole(&mut o.interp_width, w);
+    }
+    Ok(1 + usize::from(width.is_some()))
 }
 
 /// `--init-reg`: the registration, read at once, and the subject it names.
@@ -686,9 +681,52 @@ fn start(p: &mut Process, o: &mut Options, name: &[u8]) -> Result<(), Stop> {
     o.start = Some(Start {
         matrix: read.matrix,
         intensity: read.intensity.unwrap_or(1.0),
-        method: read.method.unwrap_or(0),
     });
     Ok(())
+}
+
+/// `--cf`: the cost of contrasts from -30 to 29, written at once with the settings read so far; the program ends.
+fn curve(p: &mut Process, o: &Options, name: &[u8]) -> Result<Stop, Stop> {
+    let mut t = text();
+    let d: Vec<f64> = (-30..30).map(f64::from).collect();
+    for d in d.chunks(LANES) {
+        let lanes = std::array::from_fn(|i| d.get(i).copied().unwrap_or(0.0));
+        for (d, c) in d.iter().zip(o.penalty().costs(&lanes)) {
+            t = t.numbers(b"%f ", &[*d]).numbers(b"%f\n", &[c]);
+        }
+    }
+    create(p, name)?.write(&t.0);
+    Ok(Stop::Exit(0))
+}
+
+/// A volume read at once. The reader speaks on standard error of a NIfTI file's geometry and of a file it cannot read.
+fn volume(p: &mut Process, o: &mut Options, name: &[u8]) -> Result<Option<Mri>, Stop> {
+    let read = p.mri_read_whole(name)?;
+    let kind = name.to_ascii_lowercase();
+    o.spoken |= read.is_none() || kind.windows(4).any(|w| w == b".nii" || w == b".img");
+    Ok(read)
+}
+
+/// `--label`'s label, read at once.
+fn label(p: &mut Process, spoken: bool, name: &[u8]) -> Result<Label, Stop> {
+    let program = super::PROGRAM.as_bytes();
+    // the C library's `perror`, when it is the first to write on standard error, leaves another `errno`, which the two messages
+    // after it show
+    let named = if name.windows(6).any(|w| w == b".label") {
+        name.to_vec()
+    } else {
+        [name, b".label"].concat()
+    };
+    if !spoken && !file_exists(&named) && !file_exists(name) {
+        p.put_err(b"No such file or directory\n");
+        p.errno = INVALID;
+        let t = [program, b": could not open label file ", &named].concat();
+        p.error_printf(codes::NO_FILE, &t);
+    } else if let Some(l) = p.label_read(None, name)? {
+        return Ok(l);
+    }
+    p.error_exit(codes::NO_FILE, &[program, b": could not read label ", name].concat())?;
+    Err(Stop::Exit(255))
 }
 
 /// The searches that are accepted and never made: their counts must be 1 at least.
@@ -698,10 +736,9 @@ fn unused(p: &mut Process, k: usize, v: &[Vec<u8>]) -> Result<(), Stop> {
     let n = p.nint((r.to - r.from) / r.step) + 1;
     let mut text = format!("{} = {n}", UNUSED[k].1).into_bytes();
     text.extend_from_slice(b"  ");
-    for x in [r.from, r.to, r.step] {
-        text.extend_from_slice(&sprintf_f64(b"%g ", x));
+    for (x, format) in [(r.from, &b"%f "[..]), (r.to, b"%f "), (r.step, b"%f\n")] {
+        text.extend_from_slice(&sprintf_f64(format, x));
     }
-    text.push(b'\n');
     p.put_out(&text);
     if n < 1 {
         return Err(Stop::Exit(1));

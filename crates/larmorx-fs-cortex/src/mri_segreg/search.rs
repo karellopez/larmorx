@@ -5,13 +5,13 @@ use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1931, FS_2050, FS_2052};
+use larmorx_core::defects::{FS_2050, FS_2052};
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::threads::{each, pieces, team};
 
 use super::cost::{Mean, Measures, Vertices};
-use super::evaluate::{Ground, Parameters, START, changed, searched};
+use super::evaluate::{Ground, Parameters, START, changed};
 use super::options::{Options, Range};
 use super::points::{Side, chosen};
 use super::report::{File, Text, create, text};
@@ -55,7 +55,9 @@ impl<'a> Search<'a> {
         let g = self.ground;
         if !g.quick() {
             let mut v = vertices.clone();
-            return at.iter().map(|m| g.mean_cost(p, &mut v, m, 1)).collect();
+            let mut quiet = Process::silent(p.env.clone(), p.mode());
+            let one = |m| g.mean_cost(&mut quiet, &mut v, m, 1);
+            return at.iter().map(one).collect();
         }
         let mut to = vec![
             Mean {
@@ -77,6 +79,7 @@ impl<'a> Search<'a> {
     /// The cost of a registration over the mean cost at eight turns around it (§5).
     pub fn relative(&mut self, p: &mut Process, at: &Matrix) -> Result<f64, Stop> {
         p.put_out(b"Computing relative cost\n");
+        self.ground.checked(p)?;
         let turns: Vec<[f64; 3]> = (0..8)
             .map(|k| [4, 2, 1].map(|bit| if k & bit == 0 { -25.0 } else { 25.0 }))
             .collect();
@@ -89,10 +92,12 @@ impl<'a> Search<'a> {
         places.push(changed(p, at, &START, 6)?);
         let costs = self.costs(p, &self.vertices, &places)?;
         let mut sum = 0.0;
-        let mut t = text();
+        let said = self.ground.said();
+        let mut t = text().words(&said);
         for (k, (turn, c)) in turns.iter().zip(&costs).enumerate() {
             sum += c.cost;
             t = t
+                .words(&said)
                 .words(format!("{k:2}  "))
                 .numbers(b"%5.1f ", turn)
                 .numbers(b"  %8.6f\n", &[c.cost]);
@@ -124,23 +129,31 @@ impl<'a> Search<'a> {
             .numbers(b"%g ", &[range.from, range.to])
             .numbers(b"%g\n", &[range.step]);
         both(p, sum, &head);
-        let which = usize::try_from(o.one_of).ok().filter(|&k| k < 6);
-        let Some(which) = which else {
-            p.note(&FS_2052, "an error");
-            p.put_err(b"ERROR: --preopt-dim must be 0 to 5\n");
-            return Err(Stop::Exit(1));
-        };
+        let n = self.ground.parameters;
+        let which = usize::try_from(o.one_of).ok().filter(|_| o.one_of < n);
+        if which.is_none() {
+            let what = format!("--preopt-dim {} of {n} parameters", o.one_of);
+            p.note(&FS_2052, what);
+            if p.mode().fix() {
+                let last = n - 1;
+                p.put_err(format!("ERROR: --preopt-dim must be 0 to {last}\n").as_bytes());
+                return Err(Stop::Exit(1));
+            }
+        }
         stepped(p, range)?;
         let mut file = match &o.search_file {
             Some(n) => Some(create(p, n)?),
             None => None,
         };
         let mut lowest = f64::INFINITY;
-        let mut best = at[which];
+        let mut best = range.from;
         let mut x = range.from;
         while x <= range.to {
             let mut q = *at;
-            q[which] = x;
+            if let Some(k) = which {
+                q[k] = x;
+            }
+            p.put_out(&self.ground.said());
             let m = self.ground.registration(p, &q)?;
             let c = self.cost(p, &m)?.cost;
             if c < lowest {
@@ -155,7 +168,9 @@ impl<'a> Search<'a> {
             }
             x += range.step;
         }
-        at[which] = best;
+        if let Some(k) = which {
+            at[k] = best;
+        }
         if !o.search_only {
             both(p, sum, &text().words(b"\n"));
         }
@@ -219,6 +234,7 @@ impl<'a> Search<'a> {
         let (vertices, _) = chosen(sides, o.grid_every.max(1) as usize);
         let mut lowest = f64::INFINITY;
         let mut best = *at;
+        let said = self.ground.said();
         for first in (0..all).step_by(BATCH) {
             let list: Vec<Parameters> = (first..all.min(first + BATCH)).map(place).collect();
             let mut positions = Vec::with_capacity(list.len());
@@ -229,6 +245,7 @@ impl<'a> Search<'a> {
             for (k, (q, c)) in list.iter().zip(&costs).enumerate() {
                 let (count, c) = (first + k, c.cost);
                 let lower = c < lowest;
+                p.put_out(&said);
                 if lower {
                     (lowest, best) = (c, *q);
                 }
@@ -262,7 +279,6 @@ impl<'a> Search<'a> {
         if !o.search_only {
             both(p, sum, &text().words(b"\n"));
         }
-        let _ = &FS_1931;
         Ok(())
     }
 
@@ -275,7 +291,7 @@ impl<'a> Search<'a> {
         at: &mut Parameters,
     ) -> Result<Found, Stop> {
         let begun = Instant::now();
-        let n = searched(p, o.parameters)?;
+        let n = self.ground.parameters as usize;
         let mut t = text().words(format!(
             "Starting Powell Minimization\nInit Powel Params dof = {n}\n"
         ));
@@ -317,6 +333,7 @@ impl<'a> Search<'a> {
                     return 0.0;
                 }
                 said.pass(p);
+                p.put_out(&ground.said());
                 let mut q = start;
                 for (to, from) in q.iter_mut().zip(&x[1..]) {
                     *to = f64::from(*from);
@@ -378,6 +395,7 @@ impl<'a> Search<'a> {
             *to = f64::from(*from);
         }
         p.put_out(format!("Powell done niters = {iterations}\n").as_bytes());
+        p.put_out(&self.ground.said());
         Ok(Found {
             iterations,
             evaluations: count,

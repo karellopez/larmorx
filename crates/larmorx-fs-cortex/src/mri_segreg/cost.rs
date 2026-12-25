@@ -36,6 +36,17 @@ pub(crate) struct Penalty {
     pub zeros: bool,
 }
 
+impl Form {
+    /// The number FreeSurfer prints for it.
+    pub fn shown(self) -> i32 {
+        match self {
+            Form::Sign(s) => s,
+            Form::Abs => 0,
+            Form::IgnoreNegative => -2,
+        }
+    }
+}
+
 impl Penalty {
     /// The tanh's argument for a contrast.
     #[inline(always)]
@@ -104,7 +115,7 @@ pub(crate) struct Setting<'a> {
     pub image: &'a Image,
     pub reading: Reading,
     pub penalty: Penalty,
-    /// The vertices' costs are their squared distances from the contrasts aimed at.
+    /// The vertices' costs are their squared distances from the contrasts aimed at, where there is one.
     pub targets: bool,
 }
 
@@ -113,6 +124,7 @@ pub(crate) struct Setting<'a> {
 pub(crate) struct Vertex {
     pub white: [f32; 3],
     pub cortex: [f32; 3],
+    /// The contrast aimed at (NaN: none).
     pub target: f32,
 }
 
@@ -162,16 +174,13 @@ impl Pack {
             counts[i] = self.there[i] & (zeros | u32::from((w != 0.0) & (c != 0.0)));
             contrast[i] = 100.0 * (c - w) / ((c + w) / 2.0 + e);
         }
-        let mut cost = if s.targets {
-            let mut y = [0.0; LANES];
+        let mut cost = s.penalty.costs(&contrast);
+        if s.targets {
             for i in 0..LANES {
                 let d = contrast[i] - f64::from(self.target[i]);
-                y[i] = d * d;
+                cost[i] = if self.target[i].is_nan() { cost[i] } else { d * d };
             }
-            y
-        } else {
-            s.penalty.costs(&contrast)
-        };
+        }
         for i in 0..LANES {
             if counts[i] == 0 {
                 cost[i] = 0.0;
@@ -230,7 +239,6 @@ const PIECE: usize = 48;
 #[derive(Clone)]
 pub(crate) struct Vertices {
     packs: Vec<Pack>,
-    pub len: usize,
 }
 
 /// The costs of a piece's packs at one position, added to a sum in the vertices' order.
@@ -290,7 +298,6 @@ impl Vertices {
     pub fn new(v: &[Vertex]) -> Vertices {
         Vertices {
             packs: v.chunks(LANES).map(Pack::new).collect(),
-            len: v.len(),
         }
     }
 

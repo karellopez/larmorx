@@ -23,7 +23,7 @@ import os
 import re
 import shutil
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 
 import numpy as np
@@ -60,10 +60,38 @@ def available() -> str:
     return ""
 
 
+#: The options that show a program's work or watch a voxel or a vertex. With one of them, or a variable whose
+#: name begins with ``DIAG``, FreeSurfer's programs may print the licence file: a person's name, e-mail and key.
+WATCHING = re.compile(r"-{1,2}(deb|dbg|diag|gdiag|verb|watch|vno).*|-{1,2}v", re.IGNORECASE)
+
+
+#: The programs whose ``-v`` is something else, by their specifications: a volume to write
+#: (specs/mri_make_uchar.md) and the version (mris_calc's help).
+OTHER_V = ("mri_make_uchar", "mris_calc")
+#: The programs that take names of files and nothing else.
+NAMES_ALONE = ("getfullpath",)
+
+
+def watching(program: str, args: Iterable[str], env: Mapping[str, str]) -> str:
+    """The first word or variable of a call for which FreeSurfer's program is never started (none: empty).
+    larmorx's own answer to it is written from the specification and compared with nothing."""
+    words = [] if program in NAMES_ALONE else [w for w in args if WATCHING.fullmatch(w)]
+    if program in OTHER_V:
+        words = [w for w in words if w.lower() != "-v"]
+    return next(iter([*words, *(k for k in env if k.upper().startswith("DIAG"))]), "")
+
+
+class NeverAskedError(RuntimeError):
+    """A call that FreeSurfer's program must not get (:func:`watching`)."""
+
+
 def official(
     program: str, args: list[str], where: Path, env: dict[str, str], seconds: float = 60
 ) -> Answer:
-    """FreeSurfer's answer; no status when the program did not end in ``seconds``."""
+    """FreeSurfer's answer; no status when the program did not end in ``seconds``. A call that
+    :func:`watching` names is refused before the program starts."""
+    if word := watching(program, args, env):
+        raise NeverAskedError(f"{program}: FreeSurfer's program is never run with {word}")
     home = freesurfer_env()
     env = {"PATH": f"{home['FREESURFER_HOME']}/bin:/usr/bin:/bin", "LC_ALL": "C",
            "FS_DISABLE_LANG": "1", **home, **env}  # fmt: skip

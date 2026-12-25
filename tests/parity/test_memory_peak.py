@@ -6868,6 +6868,19 @@ FS_WRITERS_CASES = [
     ("mri_vol2vol", "--mov bytes.mgz --targ float.mgh --regheader --nearest --o out.mgh"),
     ("mri_vol2vol", "--mov float.mgh --targ bytes.mgz --regheader --rot 3 4 5 --o out.mgh"),
     ("mri_vol2vol", "--mov bytes.mgz --downsample 2 2 2 --o out.mgh"),
+    (
+        "mri_coreg",
+        "--mov few.mgz --ref float.mgh --lta out.lta --sep 4 --no-bf --nitersmax 1 --linmintol 1",
+    ),
+    (
+        "mri_robust_register",
+        "--mov float.mgh --dst bytes.mgz --lta out.lta --sat 6 --iscale --nomulti --maxit 1",
+    ),
+    ("mri_robust_register", "--mov few.mgz --dst bytes.mgz --lta out.lta --sat 6 --maxit 1"),
+    (
+        "mri_robust_template",
+        "--mov few.mgz bytes.mgz --template out.mgz --ixforms identity.nofile identity.nofile --noit",
+    ),
 ]
 
 
@@ -6897,7 +6910,8 @@ def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
     (tmp_path / "s" / "mri").mkdir(parents=True)
     (tmp_path / "t.xfm").write_text(suite.transforms()["tal.xfm"])
     call = [program, *line.split()]
-    more = {"SUBJECTS_DIR": str(tmp_path)} if program == "mri_vol2vol" else {}
+    needs = ("mri_vol2vol", "mri_robust_register", "mri_robust_template")
+    more = {"SUBJECTS_DIR": str(tmp_path)} if program in needs else {}
     code, theirs, _ = _original_peak_of(call, tmp_path, **more)
     # the clean room by name: with LARMORX_FREESURFER_BIN set, "auto" runs the replica program
     clean = ["--implementation", "clean-room"]

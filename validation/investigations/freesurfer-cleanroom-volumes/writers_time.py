@@ -67,9 +67,9 @@ CALLS = {
 }
 
 
-def one(command: list[str], env: dict[str, str]) -> tuple[float, float]:
+def one(command: list[str], env: dict[str, str], cwd: str | None = None) -> tuple[float, float]:
     before, start = resource.getrusage(resource.RUSAGE_CHILDREN), time.perf_counter()
-    subprocess.run(command, env=env, capture_output=True, check=True)
+    subprocess.run(command, env=env, cwd=cwd, capture_output=True, check=True)
     clock, after = time.perf_counter() - start, resource.getrusage(resource.RUSAGE_CHILDREN)
     used = after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime
     return 1e3 * clock, 1e3 * used

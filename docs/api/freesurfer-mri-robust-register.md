@@ -14,9 +14,22 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_robust_register.md`](../../specs/mri_robust_register.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-robust-register.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-robust-register.md).
+
+It has **a clean room** too (`crates/larmorx-fs-volumes`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_robust_register.md`](../../specs/mri_robust_register.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md); [the record](../validation/freesurfer-robust-register.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its transform, every line of its report and every image are FreeSurfer's, bit for bit, with `reproduce` and by default; by default it differs only
+where a defect below is corrected. FreeSurfer's program is taken with the correctly rounded complex square root that larmorx uses. The result is
+the same for any number of threads.
+
+**Speed.** First estimates on a very busy machine (a load of 65), whole program, each program on the same number of threads: a head's `T1.mgz` onto its
+scan 34 s on one thread and 22 on four (FreeSurfer 97 and 102). It takes 0.7 GB where FreeSurfer takes 1.4 (two heads of 256 voxels a side, the finest level).
+
+It needs nothing of a FreeSurfer installation.
 
 ## Python
 
@@ -116,7 +129,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--debug`, `--verbose` | | What the program says and writes while it runs. |
 | `--help`, `-h` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -135,5 +148,10 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1079**: mri_robust_register --debug with a half-way image (--halfmov, --halfdst) after a registration with a cost other than ROB and ROBENT writes the image, then dies of a segmentation fault where it would print the image's means over the registration's weights (that registration has no weights); by default the means are not printed.
 - **FS-1336**: mri_robust_register's Powell registration (every --cost but ROB and ROBENT) adds its cost's partial sums from OpenMP's threads in the order the threads finish: with more than one thread its printed costs, and at times its transform, change from run to run; larmorx gives the one-thread result for any thread count, in both modes, noted.
 - **FS-2082**: make_upright does not notice when mri_convert or mri_robust_register fails: it prints 'make_upright done' and ends with status 0, so recon-all -base goes on without the transform; corrected: the failed program's status.
+- **FS-1842**: mri_robust_register --satit with a --wlimit below 0 looks for a saturation that leaves out less than nothing of the images, doubling it without end; an error in both modes.
+- **FS-1843**: mri_robust_register --whitebgmov and --whitebgdst have no effect: the images go on in black outside their field of view all the same, in the registration and in every resampled output; by default they go on in white.
+- **FS-1846**: mri_robust_register and mri_robust_template --iscaleonly on images whose grids differ compare them voxel by voxel, not where they lie, and lose the transform between them; by default they are compared where they lie, and the transform stays.
+- **FS-1847**: mri_robust_register --cost NCC and --cost LNCC with --nosym on two images of different extents take the moving image on a grid of its own size and read it by the reference's voxel places: voxels of other rows, and memory past its end; by default both images are taken at the same places.
+- **FS-1848**: mri_robust_register and mri_robust_template with an intensity scale on images of 32-bit integers do not scale them (MRIvalScale: unsupported type 1): the factor that is found is wrong, and with --iscaleonly the images compared are zeros; by default they are scaled.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

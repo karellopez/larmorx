@@ -74,3 +74,18 @@ r = lx.freesurfer.mri_coreg("boldref.nii.gz", subject="sub-01", subjects_dir="de
 "--rusage" = "read, and without an effect"
 "--debug, --diag, --diag-show, --diag-verbose" = "what the program says while it runs"
 "--help, --version" = "FreeSurfer's texts"
+
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-coreg"
+about = """
+Its registration, every line of its report and every file are FreeSurfer's, bit for bit, with `reproduce` on every case compared, and by default on
+fMRIPrep's and recon-all's calls on four recorded heads. By default it differs only where a defect below is corrected, and where its correctly
+rounded logarithm gives another last digit. The registration is the same for any number of threads.
+
+**Speed.** First estimates on a busy machine, whole program, each program on the same number of threads: fMRIPrep's call 2.7 s on one thread and 1.1 on
+four and on eight (FreeSurfer 63, 32 and 36); a T2-weighted image to its T1 4.2, 1.4 and 0.96 s (82, 41 and 28); FreeSurfer's own settings 6.6, 2.5
+and 2.0 s (210, 89 and 65). It takes 160 MB for a head where FreeSurfer takes 424.
+
+It needs nothing of a FreeSurfer installation. Slower than FreeSurfer for now: `ref_fwhm` on a reference of whole numbers."""

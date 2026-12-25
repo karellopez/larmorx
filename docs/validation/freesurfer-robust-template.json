@@ -1,0 +1,263 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "174198ff14d6",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 489
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 489,
+  "saved_seconds": 420.7,
+  "served": 5
+ },
+ "reference": "FreeSurfer 8.2.0's mri_robust_template, run beside larmorx in a folder made for the case",
+ "results": [
+  {
+   "case": "messages",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "150 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 123
+   },
+   "seconds": 4.105,
+   "status": "pass"
+  },
+  {
+   "case": "first",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "56 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 51
+   },
+   "seconds": 8.999,
+   "status": "pass"
+  },
+  {
+   "case": "mean",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "29 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 27
+   },
+   "seconds": 4.487,
+   "status": "pass"
+  },
+  {
+   "case": "drawn",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "18 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 16
+   },
+   "seconds": 2.397,
+   "status": "pass"
+  },
+  {
+   "case": "iterations",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "46 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 39
+   },
+   "seconds": 23.784,
+   "status": "pass"
+  },
+  {
+   "case": "given",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "47 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 33
+   },
+   "seconds": 4.705,
+   "status": "pass"
+  },
+  {
+   "case": "frames",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "14 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 8
+   },
+   "seconds": 4.071,
+   "status": "pass"
+  },
+  {
+   "case": "outputs",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "24 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 13
+   },
+   "seconds": 3.614,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "5 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 5
+   },
+   "seconds": 6.969,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "100 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 98
+   },
+   "seconds": 196.773,
+   "status": "pass"
+  },
+  {
+   "case": "smriprep-2-ds004173-sub-603309",
+   "category": "recorded",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "FreeSurfer's exit status": 0
+   },
+   "reason": "",
+   "seconds": 28.859,
+   "status": "pass"
+  },
+  {
+   "case": "smriprep-3-ds004173-sub-603309",
+   "category": "recorded",
+   "checks_passed": 11,
+   "checks_total": 11,
+   "failed_checks": [],
+   "measured": {
+    "FreeSurfer's exit status": 0
+   },
+   "reason": "",
+   "seconds": 57.637,
+   "status": "pass"
+  },
+  {
+   "case": "longitudinal-3-ds004173-sub-603309",
+   "category": "recorded",
+   "checks_passed": 11,
+   "checks_total": 11,
+   "failed_checks": [],
+   "measured": {
+    "FreeSurfer's exit status": 0
+   },
+   "reason": "",
+   "seconds": 131.895,
+   "status": "pass"
+  },
+  {
+   "case": "recon-all-2-ds004173-sub-603309",
+   "category": "recorded",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "FreeSurfer's exit status": 0
+   },
+   "reason": "",
+   "seconds": 32.159,
+   "status": "pass"
+  },
+  {
+   "case": "base-2-ds004173-sub-603309",
+   "category": "recorded",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "FreeSurfer's exit status": 0
+   },
+   "reason": "",
+   "seconds": 71.661,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-robust-template",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 15,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

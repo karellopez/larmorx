@@ -12,9 +12,23 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_coreg.md`](../../specs/mri_coreg.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-coreg.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-coreg.md).
+
+It has **a clean room** too (`crates/larmorx-fs-volumes`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_coreg.md`](../../specs/mri_coreg.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md); [the record](../validation/freesurfer-coreg.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its registration, every line of its report and every file are FreeSurfer's, bit for bit, with `reproduce` on every case compared, and by default on
+fMRIPrep's and recon-all's calls on four recorded heads. By default it differs only where a defect below is corrected, and where its correctly
+rounded logarithm gives another last digit. The registration is the same for any number of threads.
+
+**Speed.** First estimates on a busy machine, whole program, each program on the same number of threads: fMRIPrep's call 2.7 s on one thread and 1.1 on
+four and on eight (FreeSurfer 63, 32 and 36); a T2-weighted image to its T1 4.2, 1.4 and 0.96 s (82, 41 and 28); FreeSurfer's own settings 6.6, 2.5
+and 2.0 s (210, 89 and 65). It takes 160 MB for a head where FreeSurfer takes 424.
+
+It needs nothing of a FreeSurfer installation. Slower than FreeSurfer for now: `ref_fwhm` on a reference of whole numbers.
 
 ## Python
 
@@ -109,7 +123,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--help`, `--version` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 

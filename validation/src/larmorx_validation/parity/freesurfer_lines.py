@@ -32,7 +32,7 @@ from typing import Any
 import numpy as np
 
 from larmorx_validation import address_space
-from larmorx_validation.parity.freesurfer_file_names import Answer, larmorx, official
+from larmorx_validation.parity.freesurfer_file_names import Answer, larmorx, official, watching
 from larmorx_validation.parity.harness import Case, CheckList, in_tier
 
 #: Notices that change only the byte 0 of an error line.
@@ -185,8 +185,9 @@ CRASHES = (4, 6, 7, 8, 11)
 
 #: The time limit, in seconds, of a run asked once more because it did not end in the usual one.
 PATIENCE = 900
-#: The defects by which a FreeSurfer program never ends.
-ENDLESS = ("FS-1162", "FS-1740")
+#: The defects by which a FreeSurfer program never ends, or may not: FS-1021 uses a volume that was freed, and of
+#: 400 runs of one line on one volume 199 crashed, 149 ended with status 0, 30 with 252 and 22 did not end.
+ENDLESS = ("FS-1162", "FS-1740", "FS-1021", "FS-1842")
 
 
 @contextlib.contextmanager
@@ -237,6 +238,13 @@ def compare(
     ``kept`` those that larmorx names and keeps by default. ``aborts``: what FreeSurfer says when it
     aborts is compared too. ``near``: how the default's files may differ from FreeSurfer's without a
     defect named (the words for it, or an empty text when they differ by more)."""
+    words, env = words_of(line)
+    if word := watching(program, words, env):
+        # (FreeSurfer's program is not started: larmorx's answer has nothing to be compared with)
+        for mode in ("reproduce", "fix"):
+            larmorx(program, words, at.where, env, mode)
+            at.written()
+        return "", f"not asked of FreeSurfer ({word.lower()})"
     r = run(program, line, at, mask)
     if r.theirs[0][0] is None and not any(d in ENDLESS for d in ids(r.named)):
         # (no defect says that it never ends: a busy machine; asked once more with time enough)
@@ -384,9 +392,9 @@ def compare_recorded(
     count = int(np.prod(np.frombuffer(kept, ">i4", 7)[1:5]))
     end = 284 + count * {0: 1, 1: 4, 3: 4, 4: 2}[int(np.frombuffer(kept, ">i4", 7)[5])] + 20
     # (files are named without this machine's folders)
-    plain = [w.replace(f"{head}/mri/", "") for w in words]
+    plain = [w.replace(f"{head}/mri/", "").replace(f"{head}/", "") for w in words]
     call = " ".join(re.sub(r"^/.*/freesurfer/8\.2\.0/", "$FREESURFER_HOME/", w) for w in plain)
-    log = [mask(line) for line in said_in_log(head, program, Path(words[-1]).name)]
+    log = [mask(line.replace(f"{head}/mri/", "")) for line in said_in_log(head, program, Path(words[-1]).name)]  # fmt: skip
     for mode, threads in (("reproduce", 1), ("fix", 4)):
         with folder(lambda where: None) as at:
             env = {"OMP_NUM_THREADS": str(threads)}
@@ -406,7 +414,9 @@ def compare_recorded(
                detail=f"status {code}{notes}")  # fmt: skip
         out = out.replace(f"{head}/mri/", "")
         lines = [
-            mask(line) for line in out.splitlines() if not line.startswith("writing output to")
+            mask(line.replace("out.mgz", Path(words[-1]).name))
+            for line in out.splitlines()
+            if not line.startswith("writing output to")
         ]
         rest = iter(log)
         missing = next((line for line in lines if line and not any(line == s for s in rest)), "")

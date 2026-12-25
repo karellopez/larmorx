@@ -1257,7 +1257,7 @@ id = "freesurfer-vol2vol"
 title = "FreeSurfer's mri_vol2vol (a volume on another's grid by a registration or a morph)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_vol2vol"]
-how = "clean room, `experimental` (2026-12-24: every option, message, exit status and failure case of `specs/mri_vol2vol.md` but `--soap` with a count below 0; the replica in `larmorx-freesurfer`, not released yet; FS-1177 to FS-1193 and FS-1747 corrected by default)"
+how = "clean room, `experimental` (2026-12-24: every option, message, exit status and failure case of `specs/mri_vol2vol.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1177 to FS-1193 and FS-1747 corrected by default)"
 validation = "[{freesurfer-vol2vol.pass} of {freesurfer-vol2vol.compared}](record:freesurfer-vol2vol) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; fMRIPrep's call and recon-all's on the recorded heads"
 
 [[record]]
@@ -1271,3 +1271,47 @@ id = "freesurfer-rare-formats"
 larmorx = "the volume programs (clean rooms, `crates/larmorx-fs-volumes`) on GIFTI, MINC 1, AFNI, NRRD, GDF and GE ROI files"
 reference = "FreeSurfer 8.2.0's programs, run beside larmorx in a folder made for the case"
 status = "`experimental` ({freesurfer-rare-formats.pass} of {freesurfer-rare-formats.compared} cases identical)"
+
+
+[[tool]]
+id = "freesurfer-coreg"
+title = "FreeSurfer's mri_coreg (two volumes of a head registered by their joint histogram)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_coreg"]
+how = "clean room, `experimental` (2026-12-24: every option, message, exit status and failure case of `specs/mri_coreg.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1313 to FS-1327 and FS-1749 corrected by default)"
+validation = "[{freesurfer-coreg.pass} of {freesurfer-coreg.compared}](record:freesurfer-coreg) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; fMRIPrep's call on three recorded heads and recon-all's on a T2-weighted image, every step of the search the same"
+
+[[record]]
+id = "freesurfer-coreg"
+larmorx = "`larmorx freesurfer mri_coreg` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_coreg`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-coreg.pass} of {freesurfer-coreg.compared} cases identical)"
+
+
+[[tool]]
+id = "freesurfer-robust-register"
+title = "FreeSurfer's mri_robust_register (two volumes of a head registered, what differs between them left out)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_robust_register"]
+how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/mri_robust_register.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1062 to FS-1079 and FS-1842 to FS-1848 as the page says)"
+validation = "[{freesurfer-robust-register.pass} of {freesurfer-robust-register.compared}](record:freesurfer-robust-register) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; a head's T1 onto its scan on six recorded heads"
+
+[[tool]]
+id = "freesurfer-robust-template"
+title = "FreeSurfer's mri_robust_template (one volume out of several of one head)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_robust_template"]
+how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/mri_robust_template.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1062 to FS-1099, FS-1840, FS-1841 and FS-1844 to FS-1848 as the page says)"
+validation = "[{freesurfer-robust-template.pass} of {freesurfer-robust-template.compared}](record:freesurfer-robust-template) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; sMRIPrep's and recon-all's calls on the three scans of a person"
+
+[[record]]
+id = "freesurfer-robust-register"
+larmorx = "`larmorx freesurfer mri_robust_register` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_robust_register`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-robust-register.pass} of {freesurfer-robust-register.compared} cases identical)"
+
+[[record]]
+id = "freesurfer-robust-template"
+larmorx = "`larmorx freesurfer mri_robust_template` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_robust_template`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-robust-template.pass} of {freesurfer-robust-template.compared} cases identical)"

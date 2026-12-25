@@ -87,6 +87,16 @@ def head(rng: np.random.Generator, shape: tuple[int, ...]) -> tuple[np.ndarray, 
     return np.clip(v, 0, None), labels
 
 
+def rooms(rng: np.random.Generator, labels: np.ndarray) -> np.ndarray:
+    """The labels with ventricles, a thalamus and lesions put into them: points on them and beside them."""
+    labels = labels.copy()
+    for label in (4, 43, 10, 77, 63, 31):
+        size = [int(rng.integers(1, max(2, n // 6))) for n in labels.shape]
+        at = [int(n * rng.uniform(0.3, 0.6)) for n in labels.shape]
+        labels[tuple(slice(a, a + s) for a, s in zip(at, size, strict=True))] = label
+    return labels
+
+
 def points(rng: np.random.Generator, n: int, spread: float, real: int = 0) -> str:
     rows = "".join(f"{x:.2f} {y:.2f} {z:.2f}\n" for x, y, z in rng.uniform(-spread, spread, (n, 3)))
     return f"{rows}info\nnumpoints {n}\nuseRealRAS {real}\n"
@@ -212,7 +222,7 @@ def fill(where: Path) -> None:
     files = {
         "u8.mgz": mgh.mgh(b, **BYTE), "f32.mgz": mgh.mgh(v), "s16.mgz": mgh.mgh(np.round(v * 4), **SHORT), "i32.mgz": mgh.mgh(np.round(v), **WHOLE), "neg.mgz": mgh.mgh(v - 40), "dim.mgz": mgh.mgh(v * 0.3), "odd.mgz": mgh.mgh(odd),
         "tall.mgz": mgh.mgh(np.clip(np.round(tall), 0, 255), **BYTE), "tallf.mgz": mgh.mgh(tall), "tallseg.mgz": mgh.mgh(tall_labels, **WHOLE), "mm.mgz": mgh.mgh(np.clip(np.round(mm), 0, 255), **sizes, **BYTE), "half.mgz": mgh.mgh(big, voxel=(0.5, 0.5, 0.5)),
-        "thick.mgz": mgh.mgh(v[:, :, ::4], voxel=(1, 1, 4)), "seg.mgz": mgh.mgh(labels, **WHOLE), "seg8.mgz": mgh.mgh(labels, **BYTE), "segf.mgz": mgh.mgh(labels), "segs.mgz": mgh.mgh(labels, **SHORT), "small.mgz": mgh.mgh(labels[::2, ::2, ::2], voxel=(2, 2, 2), **WHOLE),
+        "thick.mgz": mgh.mgh(v[:, :, ::4], voxel=(1, 1, 4)), "seg.mgz": mgh.mgh(labels, **WHOLE), "rooms.mgz": mgh.mgh(rooms(np.random.default_rng(3), labels), **WHOLE), "roomsf.mgz": mgh.mgh(rooms(np.random.default_rng(3), labels)), "seg8.mgz": mgh.mgh(labels, **BYTE), "segf.mgz": mgh.mgh(labels), "segs.mgz": mgh.mgh(labels, **SHORT), "small.mgz": mgh.mgh(labels[::2, ::2, ::2], voxel=(2, 2, 2), **WHOLE),
         "moved.mgz": mgh.mgh(labels, centre=(1.0, 0.0, 0.5), **WHOLE), "mask.mgz": mgh.mgh(brain, **BYTE), "maskf.mgz": mgh.mgh(brain * 0.6), "ctrl.mgz": mgh.mgh(control, **BYTE), "ctrlf.mgz": mgh.mgh(control * 3.0), "bias.mgz": mgh.mgh(bias),
         "renorm.mgz": mgh.mgh(renorm, **BYTE), "renormf.mgz": mgh.mgh(renorm), "renorms.mgz": mgh.mgh(renorm[::2, ::2, ::2], voxel=(2, 2, 2), **BYTE), "none.mgz": mgh.mgh(b * 0, **BYTE), "noseg.mgz": mgh.mgh(labels * 0, **WHOLE), "flat.mgz": mgh.mgh(b[:, :, :1], **BYTE),
         "thin.mgz": mgh.mgh(b[12:14], **BYTE), "frames.mgz": mgh.mgh(np.stack([b, 255 - b], -1), **BYTE), "even.mgz": mgh.mgh(b * 0 + 110, **BYTE), "cut.mgz": mgh.mgh(v)[:900], "text.mgz": b"hello\n",
@@ -273,6 +283,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
           "-nonmax_suppress 0 -min_dist 1 -erode 1", "-nonmax_suppress 0 -min_dist 0.4 -sigma 1", "-nonmax_suppress 0 -min_dist 1.2 -sigma 1", "-min_dist 1 -checknorm f32.mgz 80 130", "-min_dist 1 -checknorm missing.mgz 80 130", "-min_dist 1 -mask_sigma 1 30", "-min_dist 1 -mask_orig f32.mgz 100", "-min_dist 1 -mask_orig small.mgz 1", "-min_dist 1 -mask_orig missing.mgz 1",
           "-min_dist 1 -w c.mgz b.mgz", "-min_dist 1 -w c.nii b.mgh -sigma 1", "-min_dist 1 -f cp.dat", "-min_dist 1 -f out.dat -sigma 1", "-min_dist 1 -label wm.label", "-min_dist 1 -fonly cp.dat", "-min_dist 1 -f cp.dat -no-gentle-cp", "-min_dist 1 -f cp.dat -mask_sigma 1 30 -aseg seg.mgz", "-min_dist 1 -aseg missing.mgz", "-min_dist 1 -d 20 22 18 -aseg seg.mgz", "-min_dist 1 -renorm renorm.mgz", "-min_dist 1 -conform -mask mask.mgz",
           "-min_dist 1 -r ctrl.mgz bias.mgz", "-min_dist 1 -c c.mgz", "-min_dist 1 -T2", "-min_dist 0.5 -T2 -nonmax_suppress 0 -sigma 1", "-min_dist 0.5 -T2 -nonmax_suppress 0 -sigma 1 -aseg seg.mgz -f cp.dat")),
+        *(f"{ONE} -min_dist {n} -sigma 1 -nonmax_suppress {k} -aseg {a}.mgz {W} {RW} f32.mgz out.mgz" for k in (0, 1) for n in (0.5, 1, 2) for a in ("rooms", "roomsf")),
         *(f"{ONE} -min_dist 1 -sigma 1 -nonmax_suppress {k} -surface {s} identity.nofile f32.mgz out.mgz" for k in (0, 1) for s in ("lh.w", "lh.geom", "lh.usual", "lh.notvalid", "lh.part", "lh.gone", "lh.double", "lh.nan", "lh.open", "lh.coarse", "lh.inout", "lh.small", "missing", "seg.mgz", "dir")),
         *(f"{ONE} -min_dist 1 -sigma 1 -nonmax_suppress {k} -surface lh.w identity.nofile -surface lh.over identity.nofile {o} {v}.mgz out.mgz" for k in (0, 1) for v in ("f32", "u8", "neg", "odd", "mm", "half", "thick", "none") for o in ("", "-surface rh.w identity.nofile")), "OMP_NUM_THREADS=4 -sigma 0.5 -nonmax_suppress 0 -min_dist 1 -aseg seg.mgz " + f"{W} {RW} f32.mgz out.mgz", f"FS_LEAVE_NANS=1 {ONE} -min_dist 1 {W} odd.mgz out.mgz",
         "-surface lh.w", "-surface", "-surface lh.w missing.lta u8.mgz out.mgz", " ".join([W] * 11) + " u8.mgz out.mgz", f"{ONE} {W} missing.mgz out.mgz", f"{ONE} {W} u8.mgz no/out.mgz"]),
@@ -330,6 +341,7 @@ def draw_inside(rng: np.random.Generator, where: Path) -> str:
     v = v if kind == mgh.FLOAT else np.clip(np.round(v), 0, 255)
     how = {"voxel": size, "centre": centre}
     mgh.write(where / "r.mgz", mgh.mgh(v, kind=kind, **how))
+    labels = rooms(rng, labels) if rng.random() < 0.6 else labels
     mgh.write(where / "rseg.mgz", mgh.mgh(labels, kind=int(rng.choice([mgh.UCHAR, mgh.INT])), **how))  # fmt: skip
     (where / "r.dat").write_text(points(rng, 4, min(shape) / 5), encoding="utf-8")
     wide = [n * s / 2 for n, s in zip(shape, size, strict=True)]
@@ -377,8 +389,6 @@ def run_head(head: Path, checks: CheckList) -> None:
     """recon-all's own two calls on a head, and its third one for a T2 image, against what the recording
     kept."""
     for words in logged_calls(head, PROGRAM):
-        if "-surface" in words:
-            continue
         compare_recorded(PROGRAM, words, head, checks, mask=mask)
 
 

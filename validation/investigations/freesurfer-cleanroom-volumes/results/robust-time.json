@@ -1,0 +1,180 @@
+{
+ "load": 64.96240234375,
+ "calls": {
+  "`mri_robust_template`, two T1-weighted images (sMRIPrep)": {
+   "call": "mri_robust_template --mov sub-603309_acq-standard_T1w.nii.gz sub-603309_acq-headmotion1_T1w.nii.gz --template t.mgz --satit --inittp 1 --iscale --subsample 200 --fixtp --noit",
+   "threads": {
+    "1": {
+     "freesurfer": [
+      41042.80721093528,
+      38054.859000000004
+     ],
+     "larmorx": [
+      14102.016106946394,
+      11453.964999999998
+     ]
+    },
+    "4": {
+     "freesurfer": [
+      47465.01961699687,
+      41297.16299999999
+     ],
+     "larmorx": [
+      6804.375783074647,
+      12709.861999999983
+     ]
+    },
+    "8": {
+     "freesurfer": [
+      35781.71029803343,
+      35949.995
+     ],
+     "larmorx": [
+      7221.472304081544,
+      13742.606999999993
+     ]
+    }
+   }
+  },
+  "`mri_robust_template`, three of them (sMRIPrep)": {
+   "call": "mri_robust_template --mov sub-603309_acq-standard_T1w.nii.gz sub-603309_acq-headmotion1_T1w.nii.gz sub-603309_acq-headmotion2_T1w.nii.gz --template t.mgz --satit --inittp 1 --iscale --subsample 200 --fixtp --noit",
+   "threads": {
+    "1": {
+     "freesurfer": [
+      74845.25097208098,
+      72343.88700000002
+     ],
+     "larmorx": [
+      21788.534864084795,
+      20218.25599999999
+     ]
+    },
+    "4": {
+     "freesurfer": [
+      45223.569959867746,
+      74025.50300000001
+     ],
+     "larmorx": [
+      14928.146495949477,
+      26384.579999999973
+     ]
+    },
+    "8": {
+     "freesurfer": [
+      44702.66853296198,
+      77548.457
+     ],
+     "larmorx": [
+      16463.315245928243,
+      26132.31299999994
+     ]
+    }
+   }
+  },
+  "`mri_robust_template`, three, unbiased (sMRIPrep `--longitudinal`)": {
+   "call": "mri_robust_template --mov sub-603309_acq-standard_T1w.nii.gz sub-603309_acq-headmotion1_T1w.nii.gz sub-603309_acq-headmotion2_T1w.nii.gz --template t.mgz --satit --inittp 1 --iscale --subsample 200",
+   "threads": {
+    "1": {
+     "freesurfer": [
+      236449.77812794968,
+      234384.93899999995
+     ],
+     "larmorx": [
+      68284.77019118145,
+      64923.022999999914
+     ]
+    },
+    "4": {
+     "freesurfer": [
+      155233.38805395178,
+      202729.24899999998
+     ],
+     "larmorx": [
+      45170.9377320949,
+      72761.39499999999
+     ]
+    },
+    "8": {
+     "freesurfer": [
+      194672.9972618632,
+      237888.24099999998
+     ],
+     "larmorx": [
+      47105.69500294514,
+      97342.56999999985
+     ]
+    }
+   }
+  },
+  "`mri_robust_template`, two time points (recon-all `-base`)": {
+   "call": "mri_robust_template --mov sub-603309_acq-standard_T1w.nii.gz sub-603309_acq-headmotion1_T1w.nii.gz --template t.mgz --average 1 --sat 4.685",
+   "threads": {
+    "1": {
+     "freesurfer": [
+      51972.75265492499,
+      48422.881999999845
+     ],
+     "larmorx": [
+      16885.321097215638,
+      12480.882999999778
+     ]
+    },
+    "4": {
+     "freesurfer": [
+      57107.20028099604,
+      53073.72599999968
+     ],
+     "larmorx": [
+      15991.608740994707,
+      19865.290999999957
+     ]
+    },
+    "8": {
+     "freesurfer": [
+      56204.89636482671,
+      52801.82199999985
+     ],
+     "larmorx": [
+      14361.933114007115,
+      21117.984999999862
+     ]
+    }
+   }
+  },
+  "`mri_robust_register`, a head's `T1.mgz` onto its scan (fMRIPrep)": {
+   "call": "mri_robust_register --satit --iscale --mov T1.mgz --dst rawavg.mgz --lta o.lta",
+   "threads": {
+    "1": {
+     "freesurfer": [
+      97313.32287099212,
+      89788.77499999988
+     ],
+     "larmorx": [
+      34052.20308993012,
+      31476.895000000524
+     ]
+    },
+    "4": {
+     "freesurfer": [
+      101788.18889404647,
+      98417.32999999954
+     ],
+     "larmorx": [
+      21761.32758706808,
+      33082.84599999962
+     ]
+    },
+    "8": {
+     "freesurfer": [
+      125191.01608009078,
+      122913.93099999988
+     ],
+     "larmorx": [
+      30396.275855833665,
+      42938.408999999694
+     ]
+    }
+   }
+  }
+ }
+}

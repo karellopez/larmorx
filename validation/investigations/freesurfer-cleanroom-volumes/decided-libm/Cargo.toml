@@ -1,0 +1,16 @@
+# The C library's functions of a complex number, and acos, as the project has decided them, for a
+# preload under FreeSurfer's programs (README.md beside).
+[package]
+name = "larmorx-decided-libm"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+larmorx-core = { path = "../../../../crates/larmorx-core" }
+
+[workspace]

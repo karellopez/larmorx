@@ -76,3 +76,17 @@ r.weights.data                                                         # what di
 "--test" = "the library's own tests"
 "--debug, --verbose" = "what the program says and writes while it runs"
 "--help, -h" = "FreeSurfer's texts"
+
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-robust-register"
+about = """
+Its transform, every line of its report and every image are FreeSurfer's, bit for bit, with `reproduce` and by default; by default it differs only
+where a defect below is corrected. FreeSurfer's program is taken with the correctly rounded complex square root that larmorx uses. The result is
+the same for any number of threads.
+
+**Speed.** First estimates on a very busy machine (a load of 65), whole program, each program on the same number of threads: a head's `T1.mgz` onto its
+scan 34 s on one thread and 22 on four (FreeSurfer 97 and 102). It takes 0.7 GB where FreeSurfer takes 1.4 (two heads of 256 voxels a side, the finest level).
+
+It needs nothing of a FreeSurfer installation."""

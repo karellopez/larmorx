@@ -5145,6 +5145,26 @@ defects! {
         "mri_normalize -surface with -r writes its control points and its bias field over the two volumes that -r names to be read; larmorx leaves them as they are";
     FS_1747 = "FS-1747", "FreeSurfer", true,
         "mri_vol2vol --crop, or --soap, with --disp and no --o writes to no name and crashes (status 139) after its work; corrected: ERROR: No output volume supplied., status 1, before it";
+    FS_1748 = "FS-1748", "FreeSurfer", true,
+        "mri_binarize --surf <name>.stl with --surf-smooth writes beside the smoothed triangles the normals that they had before the smoothing; larmorx writes the normals of the triangles written";
+    FS_1840 = "FS-1840", "FreeSurfer", true,
+        "mri_robust_template --inittp 0 without --ixforms puts its first template where the first input's voxel-to-scanner matrix leads the mean of the inputs' centroids, which are places in the scanner already: the template and its transforms lie some 200 mm away from the heads; larmorx puts it at the mean of the centroids";
+    FS_1841 = "FS-1841", "FreeSurfer", true,
+        "mri_robust_template --average 3 (one robust regression of all voxels) never fills its system: the template is 0 at every voxel, after VNL's line that the matrix is rank-deficient; larmorx computes the robust mean that the option names, for images of any size";
+    FS_1842 = "FS-1842", "FreeSurfer", true,
+        "mri_robust_register --satit with a --wlimit below 0 looks for a saturation that leaves out less than nothing of the images, doubling it without end; an error in both modes";
+    FS_1843 = "FS-1843", "FreeSurfer", true,
+        "mri_robust_register --whitebgmov and --whitebgdst have no effect: the images go on in black outside their field of view all the same, in the registration and in every resampled output; by default they go on in white";
+    FS_1844 = "FS-1844", "FreeSurfer", true,
+        "mri_robust_template --masks takes a mask on another grid than its image by its voxels' numbers in the file (and, past the mask's end, whatever the memory holds) instead of laying it where its voxels are";
+    FS_1845 = "FS-1845", "FreeSurfer", true,
+        "mri_robust_template --leastsquares says that it uses least squares and registers robustly all the same; by default the registrations are least squares";
+    FS_1846 = "FS-1846", "FreeSurfer", true,
+        "mri_robust_register and mri_robust_template --iscaleonly on images whose grids differ compare them voxel by voxel, not where they lie, and lose the transform between them; by default they are compared where they lie, and the transform stays";
+    FS_1847 = "FS-1847", "FreeSurfer", true,
+        "mri_robust_register --cost NCC and --cost LNCC with --nosym on two images of different extents take the moving image on a grid of its own size and read it by the reference's voxel places: voxels of other rows, and memory past its end; by default both images are taken at the same places";
+    FS_1848 = "FS-1848", "FreeSurfer", true,
+        "mri_robust_register and mri_robust_template with an intensity scale on images of 32-bit integers do not scale them (MRIvalScale: unsupported type 1): the factor that is found is wrong, and with --iscaleonly the images compared are zeros; by default they are scaled";
     FS_1648 = "FS-1648", "FreeSurfer", true,
         "mris_label2annot takes a label's vertex number equal to the surface's number of vertices (one past the last) for a vertex and writes outside its memory (an abort, or what it holds of the first vertex changed, as its memory falls); larmorx ends with the program's own message for a vertex out of range and status 1 by default (reproduce: the point left out)";
     FS_1649 = "FS-1649", "FreeSurfer", true,

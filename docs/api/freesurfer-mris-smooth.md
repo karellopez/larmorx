@@ -81,5 +81,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1137**: mris_smooth -g with a count of smoothing steps whose halving never gives exactly 2 (3, 5, 6, 7, ..., 0, 1 or a negative count) never ends: larmorx takes a count below 2 as the last stage by default; reproduce ends with an error where FreeSurfer loops forever.
 - **FS-1138**: mris_smooth given an option without its value (the last argument) reads past its arguments and crashes (signal 11): larmorx names the option and prints the help (status 1) by default; reproduce: the crash's status.
 - **FS-1139**: mris_smooth copies a curvature or area name (-c, -b) or a -g snapshot's name into a 1,024-byte buffer that the official build checks: 1,024 bytes or more abort it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted.
+- **FS-1884**: mris_smooth whose smoothed surface, curvature or area cannot be written (a folder that is not there) prints the writers' messages and ends with status 0: a script goes on without the file; larmorx prints the same lines and ends with status 1 by default (reproduce: status 0).
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

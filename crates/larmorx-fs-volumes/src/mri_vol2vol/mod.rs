@@ -14,13 +14,15 @@ mod options;
 mod registration;
 
 use larmorx_core::defects::{
-    FS_07, FS_1177, FS_1178, FS_1179, FS_1180, FS_1181, FS_1182, FS_1183, FS_1747,
+    FS_07, FS_1177, FS_1178, FS_1179, FS_1180, FS_1181, FS_1182, FS_1183, FS_1747, FS_2194,
 };
 use larmorx_fs_core::io::ftype;
+use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::mri::names::{interp_code, precision_string};
 use larmorx_fs_core::mri::{Mri, Region, VolGeom, types};
+use larmorx_fs_core::process::codes;
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::sse::{div64, mul32, mul64, narrow, widen};
 use larmorx_fs_core::volume::{Dst, VolOut};
@@ -30,6 +32,7 @@ use crate::formats::AnyFormat;
 use crate::input::Reader;
 use crate::regrid;
 use crate::text::doubles;
+use crate::voxels::Reading;
 use options::Options;
 use registration::{subject_folder, times};
 
@@ -60,9 +63,9 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         }
     }
     p.diag_init();
-    if p.env.get("FREESURFER_HOME").is_none() {
-        say(p, "ERROR: FREESURFER_HOME undefined.");
-        return Ok(1);
+    if p.mode().reproduce() {
+        // (by default only where a file of it is read: FS-2023)
+        registration::package_folder(p)?;
     }
     let args = words.get(1..).unwrap_or_default();
     if args.is_empty() {
@@ -149,8 +152,8 @@ fn header(p: &mut Process, name: Option<&Vec<u8>>) -> Result<Mri, Stop> {
 
 /// The checks after the options (§3): the way of sampling.
 fn check(p: &mut Process, o: &mut Options) -> Result<i32, Stop> {
-    if p.env.get("SUBJECTS_DIR").is_none() {
-        return Err(error(p, &[b"ERROR: SUBJECTS_DIR undefined."]));
+    if p.mode().reproduce() {
+        registration::subjects(p)?;
     }
     let refuse = |p: &mut Process, when: bool, what: &[u8]| -> Result<(), Stop> {
         if when { Err(error(p, &[what])) } else { Ok(()) }
@@ -175,7 +178,7 @@ fn check(p: &mut Process, o: &mut Options) -> Result<i32, Stop> {
         b"ERROR: cannot specify a --tal and --fstarg.",
     )?;
     if let Some(name) = o.subject_target.clone() {
-        let folder = subject_folder(p, o);
+        let folder = subject_folder(p, o)?;
         let mut target = checked_path(p, &[&folder, b"/mri/", &name])?;
         if std::fs::File::open(larmorx_fs_core::files::path_of(&target)).is_err() {
             target = [&folder[..], b"/mri/orig"].concat();
@@ -184,7 +187,7 @@ fn check(p: &mut Process, o: &mut Options) -> Result<i32, Stop> {
         o.target = Some(target);
     }
     if o.talairach {
-        let home = p.env.get("FREESURFER_HOME").unwrap_or(b"(null)").to_vec();
+        let home = registration::package_folder(p)?;
         let end = format!("/average/mni305.cor.subfov{}.mgz", o.talairach_size);
         o.target = Some(checked_path(p, &[&home, end.as_bytes()])?);
     }
@@ -811,15 +814,100 @@ fn soap(
     n: i32,
     threads: usize,
 ) -> Result<i32, Stop> {
+    if o.inverted {
+        // (the moving volume is then a header alone)
+        if tell(p, &FS_2194, "FreeSurfer's crash", "an error") {
+            return Err(CRASHED);
+        }
+        let what = b"ERROR: --soap smooths the moving volume and cannot go with --inv";
+        return Err(error(p, &[what]));
+    }
     p.mri_binarize(&mut control, Dst::Src, 1.0, 0.0, 1.0)?;
-    let smooth = p.mri_soap_bubble(input, &mut control, Dst::New, n, -1.0, threads)?;
-    let VolOut::New(mut out) = smooth else {
-        return Err(Stop::Exit(1));
+    let mut out = if n < 0 {
+        first_means(p, input, &control)?
+    } else {
+        match p.mri_soap_bubble(input, &mut control, Dst::New, n, -1.0, threads)? {
+            VolOut::New(out) => out,
+            _ => return Err(Stop::Exit(1)),
+        }
     };
     let name = o.output.clone().ok_or(Stop::Exit(1))?;
     p.write_named(&mut out, &name)?;
     peak(p);
     Ok(0)
+}
+
+/// The soap bubble of fewer than no passes: its first step alone. In a volume of floats the voxels within 2
+/// of the control points' box, in one of 16 bits all of them, take the mean of the control points around
+/// them (5 or 3 voxels wide); other volumes stay as they are.
+fn first_means(p: &mut Process, input: &Mri, control: &Mri) -> Result<Mri, Stop> {
+    let Returned::New(mut out) = p.mri_copy(input, None)? else {
+        return Err(Stop::Exit(1));
+    };
+    let g = &input.geom;
+    let size = [g.width, g.height, g.depth];
+    let reach = match input.kind {
+        types::FLOAT if control.kind != types::UCHAR => {
+            p.error_exit(
+                codes::UNSUPPORTED,
+                b"mriSoapBubbleFloat: ctrl must be UCHAR",
+            )?;
+            return Err(Stop::Exit(1));
+        }
+        types::FLOAT => 2,
+        types::SHORT => 1,
+        _ => return Ok(out),
+    };
+    let marks = Reading::of(p, control, 0)?;
+    let place = |[x, y, z]: [i32; 3]| ((z * size[1] + y) * size[0] + x) as usize;
+    let every = |ranges: [std::ops::Range<i32>; 3]| {
+        let [x, y, z] = ranges;
+        z.flat_map(move |z| {
+            let x = x.clone();
+            y.clone()
+                .flat_map(move |y| x.clone().map(move |x| [x, y, z]))
+        })
+    };
+    let points: Vec<[i32; 3]> = every(size.map(|n| 0..n))
+        .filter(|&at| marks.at(place(at)) > 0.0)
+        .collect();
+    let mut within = size.map(|n| 0..n);
+    if input.kind == types::FLOAT {
+        for k in 0..3 {
+            let from = points.iter().map(|at| at[k]).min().unwrap_or(size[k]);
+            let to = points.iter().map(|at| at[k]).max().unwrap_or(-3);
+            within[k] = (from - reach).max(0)..(to + reach + 1).min(size[k]);
+        }
+    }
+    for f in 0..input.nframes {
+        let values = Reading::of(p, input, f)?;
+        for at in every(within.clone()) {
+            if marks.at(place(at)) == 1.0 {
+                continue;
+            }
+            // (a voxel past the volume's end is the last one again, counted again)
+            let around = std::array::from_fn(|_| -reach..reach + 1);
+            let near = |by: [i32; 3]| {
+                let q = [0, 1, 2].map(|k| (at[k] + by[k]).clamp(0, size[k] - 1));
+                place(q)
+            };
+            let (mut sum, mut count) = (0f32, 0f32);
+            for q in every(around).map(near).filter(|&q| marks.at(q) == 1.0) {
+                sum += values.at(q);
+                count += 1.0;
+            }
+            if count > 0.0 {
+                let mean = sum / count;
+                let mean = if input.kind == types::SHORT {
+                    p.nint(mean.into()) as f32
+                } else {
+                    mean
+                };
+                p.mri_set_vox_val(&mut out, at[0], at[1], at[2], f, mean, 0)?;
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// `--save-reg`: the output's registration as an array and as a `register.dat`.

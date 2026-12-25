@@ -214,6 +214,13 @@ The changes on `main` since 0.1.0rc1, for the next release.
 - **`mri_normalize -surface`**: the step that recon-all's `-T2pial` and `-FLAIRpial` need for the second image. **`mri_fill`
   without a segmentation** takes about a twentieth of FreeSurfer's time. The volume programs read and write **GIFTI, MINC 1 and
   GDF** volumes and read AFNI's, NRRD's and GE's ROI series.
+- **FreeSurfer's `mri_coreg`** (`larmorx freesurfer mri_coreg`): a clean room of the program that starts fMRIPrep's
+  registration of a functional run to the anatomy, with FreeSurfer's registration, every number, in about a twenty-fifth of
+  its time on the same count of threads. `mri_binarize --surf` writes GIFTI surfaces.
+- **FreeSurfer's `mri_robust_template` and `mri_robust_register`** (`larmorx freesurfer mri_robust_template`): clean rooms of the programs
+  that make one T1-weighted image out of several and register the scans of one head, with FreeSurfer's results, every number and every
+  voxel, in a quarter to a third of its time and two thirds of its memory. The cubic B-spline of `mri_convert` and `mri_vol2vol` is
+  faster too.
 
 ### Changed
 

@@ -130,6 +130,20 @@ impl Sampling {
             }
             return a;
         }
+        self.near(&at.map(|at| at.map(f64::from)))
+    }
+
+    /// The voxels around sixteen points where the border's voxels go on past it.
+    #[allow(clippy::needless_range_loop)]
+    #[inline(always)]
+    fn near(&self, at: &[Lanes<f64>; 3]) -> Around {
+        let mut a = Around {
+            low: [[0; LANES]; 3],
+            high: [[0; LANES]; 3],
+            part: [[0.0; LANES]; 3],
+            beside: [[0.0; LANES]; 3],
+            inside: [true; LANES],
+        };
         let half = match self.border {
             Border::Kept(half) => Some(half),
             _ => None,
@@ -138,14 +152,13 @@ impl Sampling {
         let mut whole = [matches!(self.border, Border::Outside(_)); LANES];
         for at in at {
             for (whole, c) in whole.iter_mut().zip(at) {
-                let c = f64::from(*c);
                 *whole &= (c.trunc() - c).abs() < f64::from(f32::EPSILON);
             }
         }
         for k in 0..3 {
             let n = self.size[k];
             for i in 0..LANES {
-                let c = f64::from(at[k][i]);
+                let c = at[k][i];
                 let part = if c < 0.0 { 0.5 } else { half.unwrap_or(0.5) };
                 let near = (c.abs() + part).floor().copysign(c);
                 let nearest = if half.is_some() {
@@ -355,7 +368,7 @@ fn heaviest(a: &Around, one: impl Fn([i32; 3]) -> f32) -> Lanes<f32> {
 
 /// `MRIsampleVolumeFrame`'s sum, in double precision.
 #[inline(always)]
-fn beside(a: &Around, one: impl Fn([i32; 3]) -> f32) -> Lanes<f32> {
+fn beside_wide(a: &Around, one: impl Fn([i32; 3]) -> f32) -> Lanes<f64> {
     let c = corners(a, one);
     std::array::from_fn(|i| {
         let up = [0, 1, 2].map(|k| a.beside[k][i]);
@@ -366,8 +379,98 @@ fn beside(a: &Around, one: impl Fn([i32; 3]) -> f32) -> Lanes<f32> {
             let side = |k: usize, bit: usize| if j & bit != 0 { up[k] } else { low[k] };
             sum += side(0, 4) * side(1, 2) * side(2, 1) * f64::from(c[i]);
         }
-        sum as f32
+        sum
     })
+}
+
+/// ... stored as a voxel is.
+#[inline(always)]
+fn beside(a: &Around, one: impl Fn([i32; 3]) -> f32) -> Lanes<f32> {
+    beside_wide(a, one).map(|v| v as f32)
+}
+
+/// A volume of bytes to take values from between its voxels, at places in double precision
+/// (`MRIsampleVolumeFrame`).
+pub struct Bytes<'a> {
+    voxels: &'a [u8],
+    sampling: Sampling,
+    /// What lies outside.
+    outside: f64,
+}
+
+impl<'a> Bytes<'a> {
+    /// None for a volume of another type.
+    pub fn of(m: &'a Mri, outside: f64) -> Option<Self> {
+        let g = &m.geom;
+        let size = [g.width, g.height, g.depth];
+        let known = m.kind == types::UCHAR && Values::of(m).is_some();
+        (known && has_voxels(m)).then(|| Bytes {
+            voxels: m.voxels.as_deref().unwrap_or_default(),
+            sampling: Sampling {
+                rows: [[0.0; 4]; 3],
+                size,
+                take: Take::Between,
+                border: Border::Outside(0.0),
+            },
+            outside,
+        })
+    }
+
+    /// The values at the places that `by` makes of `(x step, y, z)` for `x` from 0. `last`: the sum of a
+    /// coordinate starts with its last two terms.
+    pub fn row(&self, by: &[[f64; 4]; 4], (step, last): (f64, bool), at: [f64; 2], to: &mut [f64]) {
+        wide::run(ByteRow {
+            last,
+            from: self,
+            by,
+            step,
+            at,
+            to,
+        });
+    }
+}
+
+struct ByteRow<'a> {
+    from: &'a Bytes<'a>,
+    by: &'a [[f64; 4]; 4],
+    step: f64,
+    last: bool,
+    at: [f64; 2],
+    to: &'a mut [f64],
+}
+
+impl Kernel for ByteRow<'_> {
+    type Out = ();
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        let s = &self.from.sampling;
+        let [w, h, _] = s.size;
+        let [y, z] = self.at;
+        let voxels = self.from.voxels;
+        let one = |[x, y, z]: [i32; 3]| f32::from(voxels[((z * h + y) * w + x) as usize]);
+        for (k, to) in self.to.chunks_mut(LANES).enumerate() {
+            let mut at = [[0f64; LANES]; 3];
+            for (at, [a, b, c, d]) in at.iter_mut().zip(self.by) {
+                for (i, at) in at.iter_mut().enumerate() {
+                    let x = (k * LANES + i) as f64 * self.step;
+                    *at = if self.last {
+                        a * x + (b * y + (c * z + d))
+                    } else {
+                        a * x + b * y + c * z + d
+                    };
+                }
+            }
+            // (a place that no `int` holds is outside)
+            let a = s.near(&at.map(|at| at.map(|v| if v.abs() < 1e9 { v } else { -1e9 })));
+            let mut out = [0f64; LANES];
+            if a.inside.contains(&true) {
+                out = beside_wide(&a, one);
+            }
+            for ((to, out), inside) in to.iter_mut().zip(out).zip(a.inside) {
+                *to = if inside { out } else { self.from.outside };
+            }
+        }
+    }
 }
 
 /// Some rows of a slice.
@@ -725,6 +828,8 @@ pub fn onto(
             how,
             sample_type::NEAREST | sample_type::TRILINEAR | HEAVIEST
         );
+    let spline = how == sample_type::CUBIC_BSPLINE && fill == 0.0;
+    let known = known || spline;
     let some = has_voxels(template);
     if told || !known || !some || !plain(m, threads) || m.geom.ras_good_flag == 0 {
         return p.mri_resample_fill(m, template, how, fill);
@@ -732,7 +837,11 @@ pub fn onto(
     let Some(by) = p.mri_get_resample_matrix(m, template)? else {
         return Ok(None);
     };
-    let taken = if voted { sample_type::NEAREST } else { how };
+    let taken = if voted || spline {
+        sample_type::NEAREST
+    } else {
+        how
+    };
     let Some(sampling) = Sampling::of(&by, m, taken, Border::Zeros) else {
         return p.mri_resample_fill(m, template, how, fill);
     };
@@ -744,6 +853,16 @@ pub fn onto(
     if voted {
         if !vote(p, m, template, &mut out, threads)? {
             return Ok(None);
+        }
+        lie(p, m, &by, &mut out)?;
+        return Ok(Some(out));
+    }
+    if spline {
+        let b = crate::spline::coefficients(p, m, threads)?;
+        if !crate::spline::sampled(&b, &mut out, &by, threads) {
+            let (done, ..) =
+                crate::transform::apart(p, |p| p.mri_resample_fill(m, template, how, fill));
+            return done;
         }
         lie(p, m, &by, &mut out)?;
         return Ok(Some(out));
@@ -792,6 +911,9 @@ pub fn moved(
     how: i32,
     threads: usize,
 ) -> Result<VolOut, Stop> {
+    if how == sample_type::CUBIC_BSPLINE && has_voxels(out) && m.outside_val.is_finite() {
+        return splined(p, m, out, by, threads);
+    }
     let known = matches!(how, sample_type::NEAREST | sample_type::TRILINEAR);
     let same = m.kind == out.kind && m.nframes == out.nframes;
     let same = same && has_voxels(out);
@@ -809,6 +931,34 @@ pub fn moved(
     }
     if !done {
         return p.mri_linear_transform_interp(m, Dst::Given(out), by, how);
+    }
+    if m.outside_val.abs() >= f64::from(f32::EPSILON) {
+        out.outside_val = m.outside_val;
+    }
+    out.geom.ras_good_flag = 1;
+    Ok(VolOut::Given)
+}
+
+/// [`moved`] by the source's cubic B-spline.
+fn splined(
+    p: &mut Process,
+    m: &mut Mri,
+    out: &mut Mri,
+    by: Option<&Matrix>,
+    threads: usize,
+) -> Result<VolOut, Stop> {
+    let Returned::New(back) = p.matrix_inverse(by, None)? else {
+        p.error_printf(codes::BAD_PARM, b"MRIlinearTransform: xform is singular");
+        return Ok(VolOut::Nothing);
+    };
+    let b = crate::spline::coefficients(p, m, threads)?;
+    if !crate::spline::sampled(&b, out, &back, threads) {
+        // (its line about the spline has been said)
+        let given = Dst::Given(out);
+        let (done, ..) = crate::transform::apart(p, |p| {
+            p.mri_linear_transform_interp(m, given, by, sample_type::CUBIC_BSPLINE)
+        });
+        return done;
     }
     if m.outside_val.abs() >= f64::from(f32::EPSILON) {
         out.outside_val = m.outside_val;
@@ -853,7 +1003,10 @@ pub fn by_array(
     threads: usize,
 ) -> Result<VolOut, Stop> {
     let kinds = [lta_type::LINEAR_RAS_TO_RAS, lta_type::LINEAR_VOX_TO_VOX];
-    let known = matches!(how, sample_type::NEAREST | sample_type::TRILINEAR);
+    let known = matches!(
+        how,
+        sample_type::NEAREST | sample_type::TRILINEAR | sample_type::CUBIC_BSPLINE
+    );
     let [t] = &array.xforms[..] else {
         return p.lta_transform_interp(m, given, array, how);
     };

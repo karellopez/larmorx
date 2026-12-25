@@ -90,6 +90,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_cc"),
     volumes("mri_concat"),
     volumes("mri_convert"),
+    volumes("mri_coreg"),
     volumes("mri_edit_wm_with_aseg"),
     CleanRoom {
         tool: "mri_em_register",
@@ -104,6 +105,8 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_mask"),
     volumes("mri_normalize"),
     volumes("mri_pretess"),
+    volumes("mri_robust_register"),
+    volumes("mri_robust_template"),
     volumes("mri_segment"),
     volumes("mri_segstats"),
     volumes("mri_vol2vol"),

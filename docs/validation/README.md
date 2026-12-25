@@ -130,6 +130,9 @@ One record per validated tool: larmorx compared, case by case, with the referenc
 | [freesurfer-convert](freesurfer-convert.md) | `larmorx freesurfer mri_convert` (clean room, `crates/larmorx-fs-volumes`) | FreeSurfer 8.2.0's `mri_convert`, run beside larmorx in a folder made for the case | `experimental` (30 of 30 cases identical) |
 | [freesurfer-vol2vol](freesurfer-vol2vol.md) | `larmorx freesurfer mri_vol2vol` (clean room, `crates/larmorx-fs-volumes`) | FreeSurfer 8.2.0's `mri_vol2vol`, run beside larmorx in a folder made for the case | `experimental` (26 of 26 cases identical) |
 | [freesurfer-rare-formats](freesurfer-rare-formats.md) | the volume programs (clean rooms, `crates/larmorx-fs-volumes`) on GIFTI, MINC 1, AFNI, NRRD, GDF and GE ROI files | FreeSurfer 8.2.0's programs, run beside larmorx in a folder made for the case | `experimental` (6 of 6 cases identical) |
+| [freesurfer-coreg](freesurfer-coreg.md) | `larmorx freesurfer mri_coreg` (clean room, `crates/larmorx-fs-volumes`) | FreeSurfer 8.2.0's `mri_coreg`, run beside larmorx in a folder made for the case | `experimental` (15 of 15 cases identical) |
+| [freesurfer-robust-register](freesurfer-robust-register.md) | `larmorx freesurfer mri_robust_register` (clean room, `crates/larmorx-fs-volumes`) | FreeSurfer 8.2.0's `mri_robust_register`, run beside larmorx in a folder made for the case | `experimental` (17 of 17 cases identical) |
+| [freesurfer-robust-template](freesurfer-robust-template.md) | `larmorx freesurfer mri_robust_template` (clean room, `crates/larmorx-fs-volumes`) | FreeSurfer 8.2.0's `mri_robust_template`, run beside larmorx in a folder made for the case | `experimental` (15 of 15 cases identical) |
 <!-- END GENERATED: records table -->
 
 The table is generated from [validation/tools.toml](../../validation/tools.toml) and each

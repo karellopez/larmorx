@@ -2,7 +2,7 @@
 //! The programs that write volumes and transforms on small files made here. The whole comparison with FreeSurfer's programs is the parity suites'
 //! (`freesurfer-lta-convert`, `freesurfer-add-xform`, `freesurfer-make-uchar`, `freesurfer-mask`,
 //! `freesurfer-pretess`, `freesurfer-edit-wm`, `freesurfer-calc`, `freesurfer-binarize`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`,
-//! `freesurfer-vol2vol`, `freesurfer-rare-formats`); these are their rules in short, for every
+//! `freesurfer-vol2vol`, `freesurfer-coreg`, `freesurfer-robust-register`, `freesurfer-robust-template`, `freesurfer-rare-formats`); these are their rules in short, for every
 //! platform.
 
 use std::io::Write;
@@ -116,8 +116,13 @@ impl Folder {
         let streams = (Box::new(out.clone()), Box::new(err.clone()));
         let threads = threads.to_string();
         let mut variables = vec![("FSLOUTPUTTYPE", "NIFTI_GZ"), ("OMP_NUM_THREADS", &threads)];
-        if program == "mri_vol2vol" {
-            variables.extend([("FREESURFER_HOME", "."), ("SUBJECTS_DIR", ".")]);
+        // (a computer without FreeSurfer, but where its own answer is asked for)
+        let folder = self.0.path().to_str().unwrap().to_owned();
+        if ["mri_vol2vol", "mri_coreg"].contains(&program) {
+            if mode == Reproduce {
+                variables.push(("FREESURFER_HOME", &folder));
+            }
+            variables.push(("SUBJECTS_DIR", &folder));
         }
         let env = Environment::from_pairs(variables);
         let status = larmorx_fs_volumes::run(program, &args, env, mode, streams.0, streams.1);
@@ -1010,6 +1015,43 @@ fn a_mask_whose_surface_is_one_sphere() {
     let text = surface.windows(2).position(|w| w == b"\n\n").unwrap() + 2;
     let number = |k: usize| i32::from_be_bytes(surface[text + k..text + k + 4].try_into().unwrap());
     assert_eq!(number(4), 2 * number(0) - 4);
+    // as STL: the normal beside each triangle is its own, FreeSurfer's the one before the smoothing (FS-1748)
+    let line = "--noverbose --i @o.mgh --match 1 --surf @s.stl --surf-smooth 2";
+    let far = |mode| {
+        let (status, _, err) = f.run("mri_binarize", line, mode);
+        assert!(status == 0 && err.contains("FS-1748"), "{err}");
+        let stl = f.read("s.stl");
+        let numbers = |b: &[u8]| -> Vec<f64> {
+            let four = b.as_chunks::<4>().0.iter();
+            four.map(|v| f64::from(f32::from_le_bytes(*v))).collect()
+        };
+        let faces = stl[84..].as_chunks::<50>().0.iter().map(|face| {
+            let v = numbers(&face[..48]);
+            let side = |to: usize| [0, 1, 2].map(|k| v[to + k] - v[3 + k]);
+            let (a, b) = (side(6), side(9));
+            let turned = [1, 2, 0].map(|k| a[k] * b[(k + 1) % 3] - a[(k + 1) % 3] * b[k]);
+            let long = turned.iter().map(|v| v * v).sum::<f64>().sqrt();
+            let own = (0..3).map(|k| (v[k] - turned[k] / long).abs());
+            own.fold(0.0, f64::max)
+        });
+        faces.fold(0.0, f64::max)
+    };
+    assert!(far(Fix) < 1e-5 && far(Reproduce) > 0.1);
+    // as GIFTI: the points and the triangles, with the volume's place
+    let line = "--noverbose --i @o.mgh --match 1 --surf @s.gii";
+    let (status, _, err) = f.run("mri_binarize", line, Fix);
+    assert_eq!(status, 0, "{err}");
+    let gii = String::from_utf8(f.read("s.gii")).unwrap();
+    for part in [
+        "NIFTI_INTENT_POINTSET",
+        "NIFTI_INTENT_TRIANGLE",
+        &format!("Dim0=\"{}\"", number(0)),
+        &format!("Dim0=\"{}\"", number(4)),
+        "<![CDATA[14]]>",
+        "NIFTI_XFORM_SCANNER_ANAT",
+    ] {
+        assert!(gii.contains(part), "{part}");
+    }
 }
 
 #[test]
@@ -1251,8 +1293,32 @@ fn a_volume_on_another_grid() {
     let line = "--crop 1 --downsample 1 1 1";
     assert_eq!(columns(&onto(line, 1, Fix)), [3, 2, 1]);
     assert_eq!(columns(&onto(line, 1, Reproduce)), [4, 3, 2]);
-    // what cannot be done
+    // the soap bubble of fewer than no passes: beside a control point, in floats, the control points' mean
+    let points = |[x, y, z]: [usize; 3]| u8::from([[5, 3, 3], [8, 3, 3]].contains(&[x, y, z]));
+    f.volume("points.mgh", size, points);
+    f.volume("a.mgh", size, |[x, y, z]| (10 * x + 3 * y + z + 1) as u8);
+    let (status, out, err) = f.run("mri_convert", "@a.mgh @f.mgh -odt float", Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let line = "--mov @f.mgh --targ @f.mgh --regheader --soap @points.mgh -1 --o @x.mgh";
+    let (status, out, err) = f.run("mri_vol2vol", line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let x = f.read("x.mgh");
+    let value = |[i, j, k]: [usize; 3]| {
+        let at = 284 + 4 * ((k * 7 + j) * 18 + i);
+        f32::from_be_bytes(x[at..at + 4].try_into().unwrap())
+    };
+    // (63 and 93 at the two points; both are near column 6, one is near column 4, none near column 11)
+    let found = [[5, 3, 3], [6, 3, 3], [4, 3, 3], [11, 3, 3]].map(value);
+    assert_eq!(found, [63.0, 78.0, 63.0, 123.0]);
+    let (status, _, err) = f.run("mri_vol2vol", &format!("{line} --inv"), Fix);
+    assert!(status == 1 && err.contains("FS-2194"), "{err}");
+    // what cannot be done (FreeSurfer's folder is asked for where a file of it is read: FS-2023)
     let run = |line: &str, mode| f.run("mri_vol2vol", line, mode);
+    let atlas = run("--mov @a.mgh --s s --tal --o @x.mgh", Fix);
+    assert_eq!(
+        (atlas.0, &atlas.1[..]),
+        (1, "ERROR: FREESURFER_HOME undefined.\n")
+    );
     let (status, out, _) = run("--mov @a.mgh --regheader --o @x.mgh", Fix);
     assert_eq!(status, 1);
     assert!(
@@ -1264,6 +1330,204 @@ fn a_volume_on_another_grid() {
     let alone = "--mov @a.mgh --crop 1 --downsample 1 1 1 --disp @x.mgh";
     assert_eq!(run(alone, Reproduce).0, 139);
     assert_eq!(run(alone, Fix).0, 1);
+}
+
+#[test]
+fn two_volumes_of_a_head_registered() {
+    let f = Folder::new();
+    // the same head, moved by two voxels along the columns, in another contrast
+    f.volume("ref.mgh", [40; 3], head);
+    let moved = |[x, y, z]: [usize; 3]| 200 - head([(x + 2).min(39), y, z]);
+    f.volume("mov.mgh", [40; 3], moved);
+    f.text("FreeSurferColorLUT.txt", "0 Unknown 0 0 0 0\n");
+    let ends = "--mov @mov.mgh --ref @ref.mgh --lta @o.lta";
+    let quick = "--sep 4 --bf-lim 6 --bf-nsamp 6 --nitersmax 2 --ftol 0.001 --linmintol 0.05";
+    let register = |line: &str, threads: usize, mode| {
+        let (status, out, err) = f.run_on(threads, "mri_coreg", line, mode);
+        assert_eq!(status, 0, "{line}: {out}{err}");
+        // (the seconds, the folder and the count of threads are not the result)
+        let told = |l: &&str| {
+            !["Opt", "mri_coreg Run", "cwd", "nthreads", "user"]
+                .iter()
+                .any(|s| l.starts_with(s))
+        };
+        let out: Vec<String> = out.lines().filter(told).map(str::to_owned).collect();
+        let text = String::from_utf8(f.read("o.lta")).unwrap();
+        let rows = text.lines().skip_while(|l| *l != "1 4 4").skip(1).take(4);
+        let numbers = rows.flat_map(|l| l.split_whitespace().map(|v| v.parse::<f64>().unwrap()));
+        (out, numbers.collect::<Vec<f64>>())
+    };
+    let (out, m) = register(&format!("{ends} {quick}"), 1, Fix);
+    // (the head is round, so its turn is free: its middle is looked for)
+    let maps = |m: &[f64], from: [f64; 3], to: [f64; 3]| {
+        let at = |r: usize| (0..3).map(|c| m[4 * r + c] * from[c]).sum::<f64>() + m[4 * r + 3];
+        let near = (0..3).all(|r| (at(r) - to[r]).abs() < 0.6);
+        assert!(near, "{m:?}");
+    };
+    maps(&m, [18.0, 20.0, 20.0], [20.0; 3]);
+    // the same on every count of threads and in every width of vectors
+    assert_eq!(
+        register(&format!("{ends} {quick}"), 3, Fix),
+        (out.clone(), m.clone())
+    );
+    for width in larmorx_core::wide::widths() {
+        larmorx_core::wide::limit(width);
+        assert_eq!(
+            register(&format!("{ends} {quick}"), 1, Fix),
+            (out.clone(), m.clone())
+        );
+    }
+    // between scanner coordinates, where FreeSurfer writes the voxels' matrix (FS-1749): the columns run
+    // from the head's right to its left
+    let line = format!("{ends} {quick} --ras2ras");
+    assert_eq!(
+        register(&line, 1, Reproduce).1,
+        register(&format!("{ends} {quick}"), 1, Reproduce).1
+    );
+    let scanner = register(&line, 1, Fix).1;
+    maps(&scanner, [2.0, 0.0, 0.0], [0.0; 3]);
+    // its parameters back from the file, one of a mirror's, the distance between two
+    let (status, out, _) = f.run("mri_coreg", "--mat2par @o.lta", Fix);
+    assert!(status == 0 && out.split_whitespace().count() == 12, "{out}");
+    let (status, out, _) = f.run("mri_coreg", "--rms 50 nofile @o.lta @o.lta", Fix);
+    assert_eq!((status, &out[..]), (0, "rms         0.0000000000\n"));
+    // against a subject's volumes, without FreeSurfer's folder (its program crashes there: FS-1315)
+    std::fs::create_dir_all(f.path("s/mri")).unwrap();
+    f.volume("s/mri/brainmask.mgz", [40; 3], head);
+    f.volume("s/mri/aparc+aseg.mgz", [40; 3], |v| u8::from(head(v) > 30));
+    let (status, out, err) = f.run(
+        "mri_coreg",
+        &format!("--mov @mov.mgh --s s --lta @o.lta {quick}"),
+        Fix,
+    );
+    assert!(status == 0 && err.contains("FS-1315"), "{out}{err}");
+    // what cannot be done
+    let run = |line: &str| f.run("mri_coreg", line, Fix);
+    assert!(
+        run("--mov @mov.mgh --lta @o.lta")
+            .1
+            .ends_with("ERROR: must spec --ref\n")
+    );
+    assert_eq!(run("--ftol").0, 255);
+    let (status, out, _) = run(&format!("{ends} --trans 500 0 0 --sep 4"));
+    assert_eq!(status, 1);
+    assert!(
+        out.ends_with("ERROR: mov and ref do not overlap\n"),
+        "{out}"
+    );
+    let (status, _, err) = run(&format!("{ends} --sep 0"));
+    assert!(status == 1 && err.contains("FS-1323"), "{err}");
+}
+
+/// The numbers of a transform's file, a row of four after the other.
+fn matrix(f: &Folder, name: &str) -> Vec<f64> {
+    let text = String::from_utf8(f.read(name)).unwrap();
+    let rows = text.lines().skip_while(|l| *l != "1 4 4").skip(1).take(4);
+    rows.flat_map(|l| l.split_whitespace().map(|v| v.parse::<f64>().unwrap()))
+        .collect()
+}
+
+/// A head of ellipsoids moved by `by` voxels along the columns, one of its scans with something bright in it.
+fn scan(by: usize, bright: bool) -> impl Fn([usize; 3]) -> u8 {
+    move |[x, y, z]| {
+        let [x, y, z] = [x + by, y, z].map(|v| v as i64 - 20);
+        let blob = bright && (x + 8).pow(2) + (y - 5).pow(2) + z * z < 9;
+        let inside = |a: i64, b: i64, c: i64, r: i64| x * x * a + y * y * b + z * z * c < r;
+        let level = 70 * i64::from(inside(9, 7, 11, 1900)) + 60 * i64::from(inside(6, 9, 8, 900));
+        let spot = 50 * i64::from((x - 6).pow(2) + (y + 6).pow(2) + (z - 4).pow(2) < 14);
+        (level - spot * i64::from(level > 0) + 120 * i64::from(blob)).clamp(0, 255) as u8
+    }
+}
+
+#[test]
+fn two_scans_of_a_head_registered_robustly() {
+    let f = Folder::new();
+    f.volume("ref.mgh", [40; 3], scan(0, false));
+    f.volume("mov.mgh", [40; 3], scan(2, true));
+    let ends = "--mov @mov.mgh --dst @ref.mgh --lta @o.lta --vox2vox";
+    let register = |line: &str, threads: usize, mode| {
+        let line = format!("{ends} {line}");
+        let (status, out, err) = f.run_on(threads, "mri_robust_register", &line, mode);
+        assert_eq!(status, 0, "{line}: {out}{err}");
+        let told = |l: &&str| !l.starts_with("Registration took") && !l.contains("o.lta");
+        let out: Vec<String> = out.lines().filter(told).map(str::to_owned).collect();
+        (out, matrix(&f, "o.lta"))
+    };
+    let near = |m: &[f64], x: f64, by: f64| {
+        let to = [1.0, 0.0, 0.0, x, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        let off = m.iter().zip(to).map(|(a, b)| (a - b).abs());
+        assert!(off.fold(0.0, f64::max) < by, "{m:?}");
+    };
+    // what is in one scan alone does not pull the other along
+    let robust = register("--satit --iscale", 1, Fix);
+    near(&robust.1, 2.0, 0.05);
+    // one answer for any number of threads, in every width of vectors and in both modes
+    assert_eq!(register("--satit --iscale", 3, Fix), robust);
+    assert_eq!(register("--satit --iscale", 1, Reproduce), robust);
+    for width in larmorx_core::wide::widths() {
+        larmorx_core::wide::limit(width);
+        assert_eq!(register("--satit --iscale", 1, Fix), robust);
+    }
+    // by another measure; without the space half-way; no movement at all
+    let other = register("--cost NMI --transonly --powelltol 0.01", 1, Fix);
+    near(&other.1, 2.0, 0.3);
+    assert_eq!(
+        register("--cost NMI --transonly --powelltol 0.01", 3, Fix),
+        other
+    );
+    near(&register("--sat 6 --nosym", 1, Fix).1, 2.0, 0.1);
+    near(&register("--sat 6 --iscaleonly", 1, Fix).1, 0.0, 1e-9);
+    // what cannot be done
+    let run = |line: &str, mode| f.run("mri_robust_register", line, mode);
+    assert_eq!(run(ends, Fix).0, 1);
+    let endless = format!("{ends} --satit --wlimit -1");
+    let (status, _, err) = run(&endless, Fix);
+    assert!(status == 1 && err.contains("FS-1842"), "{err}");
+}
+
+#[test]
+fn one_volume_out_of_several_scans() {
+    let f = Folder::new();
+    for (k, by) in [1, 0, 2].into_iter().enumerate() {
+        f.volume(&format!("{k}.mgh"), [40; 3], scan(by, k == 0));
+    }
+    let ends = "--mov @0.mgh @1.mgh @2.mgh --template @t.mgh --lta @0.lta @1.lta @2.lta --vox2vox";
+    let made = |line: &str, threads: usize| {
+        let line = format!("{ends} {line}");
+        let (status, out, err) = f.run_on(threads, "mri_robust_template", &line, Fix);
+        assert_eq!(status, 0, "{line}: {out}{err}");
+        let maps = [0, 1, 2].map(|k| matrix(&f, &format!("{k}.lta")));
+        (maps, f.voxels("t.mgh", 64_000))
+    };
+    // in the first scan's place: the others lie a voxel before it and a voxel past it
+    let line = "--sat 6 --inittp 1 --fixtp --noit";
+    let (maps, voxels) = made(line, 1);
+    let shifts = maps.each_ref().map(|m| m[3]);
+    let off = shifts.iter().zip([0.0, -1.0, 1.0]).map(|(a, b)| a - b);
+    assert!(off.map(f64::abs).fold(0.0, f64::max) < 0.1, "{shifts:?}");
+    // the median leaves out what is bright in one scan alone
+    let at = 11 + 40 * (25 + 40 * 20);
+    let first = f.voxels("0.mgh", 64_000);
+    assert!(
+        first[at] > 180 && voxels[at] < 150,
+        "{} {}",
+        first[at],
+        voxels[at]
+    );
+    // the rounds over all scans, on any number of threads
+    let line = "--satit --inittp 1 --iscale --maxit 2";
+    let round = made(line, 1);
+    assert_eq!(made(line, 3), round);
+    // between the scans' places: they lie as far from one another as before
+    let shifts = round.0.each_ref().map(|m| m[3]);
+    assert!((shifts[2] - shifts[1] - 2.0).abs() < 0.1, "{shifts:?}");
+    // no transforms from FreeSurfer's first place among the coordinates (FS-1840)
+    let (status, _, err) = f.run(
+        "mri_robust_template",
+        "--mov @0.mgh @1.mgh @2.mgh --template @t.mgh --sat 6 --inittp 0 --maxit 0",
+        Fix,
+    );
+    assert!(status == 0 && err.contains("FS-1840"), "{err}");
 }
 
 #[test]

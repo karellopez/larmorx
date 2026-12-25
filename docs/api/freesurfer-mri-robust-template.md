@@ -14,9 +14,25 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_robust_template.md`](../../specs/mri_robust_template.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-robust-template.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-robust-template.md).
+
+It has **a clean room** too (`crates/larmorx-fs-volumes`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_robust_template.md`](../../specs/mri_robust_template.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md); [the record](../validation/freesurfer-robust-template.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its template, transforms and every line of its report are FreeSurfer's, bit for bit, with `reproduce` and by default: sMRIPrep's calls (two and three
+scans, `--longitudinal` too), recon-all's (`-base` too) and every option of `specs/mri_robust_template.md`. By default it differs only where a defect
+below is corrected. FreeSurfer's program is taken with the correctly rounded complex square root that larmorx uses. The affine mean space
+(`affine` without `fixtp`) is the published method's: FreeSurfer's holds numbers of memory it does not own (FS-1311). The result is the same for
+any number of threads.
+
+**Speed.** First estimates on a very busy machine (a load of 65), whole program, each program on the same number of threads: two T1-weighted scans as sMRIPrep asks
+14 s on one thread and 7 on four (FreeSurfer 41 and 47); three scans 22 and 15 s (75 and 45), unbiased (`--longitudinal`) 68 and 45 s (236 and 155);
+recon-all's `-base` of two time points 17 and 16 s (52 and 57). Two thirds of FreeSurfer's memory.
+
+It needs nothing of a FreeSurfer installation.
 
 ## Python
 
@@ -94,7 +110,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--debug` | | What the program says and writes while it runs. |
 | `--help`, `--usage`, `-h`, `-u` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -126,5 +142,11 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1100**: the matrix logarithm of mri_robust_template's affine mean space, of a transform whose eigenvalues fall into separate groups (more than 0.1 apart) one of which holds two or more eigenvalues: a term is left out of the equations that connect the groups, so the logarithm is wrong (and FreeSurfer then usually ends with 'Result too imaginary to ignore!'), and so is the mean space; computed correctly by default.
 - **FS-1311**: the matrix exponential of mri_robust_template's affine mean space (--affine without --fixtp) computes with numbers it reads from memory it does not own (uninitialized memory in the official build): its result is NaN or arbitrary, and so is the mean space (memory contents); the numbers the method defines in both modes, noted.
 - **FS-1312**: the matrix logarithm of mri_robust_template's affine mean space ends the program ('Result too imaginary to ignore!') when the imaginary part of its complex intermediate result passes 10 n 2^-52 times the result's one-norm, a bound below the rounding of its own complex arithmetic: about one ordinary near-identity transform in twenty is refused; by default refused only above sqrt(2^-52) times the norm.
+- **FS-1840**: mri_robust_template --inittp 0 without --ixforms puts its first template where the first input's voxel-to-scanner matrix leads the mean of the inputs' centroids, which are places in the scanner already: the template and its transforms lie some 200 mm away from the heads; larmorx puts it at the mean of the centroids.
+- **FS-1841**: mri_robust_template --average 3 (one robust regression of all voxels) never fills its system: the template is 0 at every voxel, after VNL's line that the matrix is rank-deficient; larmorx computes the robust mean that the option names, for images of any size.
+- **FS-1844**: mri_robust_template --masks takes a mask on another grid than its image by its voxels' numbers in the file (and, past the mask's end, whatever the memory holds) instead of laying it where its voxels are.
+- **FS-1845**: mri_robust_template --leastsquares says that it uses least squares and registers robustly all the same; by default the registrations are least squares.
+- **FS-1846**: mri_robust_register and mri_robust_template --iscaleonly on images whose grids differ compare them voxel by voxel, not where they lie, and lose the transform between them; by default they are compared where they lie, and the transform stays.
+- **FS-1848**: mri_robust_register and mri_robust_template with an intensity scale on images of 32-bit integers do not scale them (MRIvalScale: unsupported type 1): the factor that is found is wrong, and with --iscaleonly the images compared are zeros; by default they are scaled.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

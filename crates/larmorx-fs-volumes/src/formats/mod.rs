@@ -10,6 +10,7 @@ mod gifti;
 mod minc;
 mod nrrd;
 
+pub(crate) use gifti::write_surface;
 use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;

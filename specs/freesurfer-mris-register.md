@@ -283,14 +283,14 @@ the same input**. The trial is judged once, as a whole; every figure is shown (`
 
 | seven runs of | version 1 fails | version 2 fails |
 |---|---|---|
-| FreeSurfer itself | **0.356** | **0.013** |
-| a program whose correlation is truly 0.005 lower: place 1; place 2 | 0.603; 0.685 | 0.093; 0.155 |
-| 0.01 lower | 0.795; 0.895 | 0.334; 0.573 |
-| 0.02 lower | 0.981; 0.999 | 0.915; 0.996 |
+| FreeSurfer itself | **0.354** | **0.015** |
+| a program whose correlation is truly 0.005 lower: place 1; place 2 | 0.600; 0.681 | 0.095; 0.157 |
+| 0.01 lower | 0.792; 0.895 | 0.332; 0.571 |
+| 0.02 lower | 0.981; 0.999 | 0.914; 0.996 |
 | 0.05 lower | 1.000; 1.000 | 1.000; 1.000 |
 
-  Without a model, taking every seven of a surface's twelve runs as the candidate's beside the other five, on all twelve surfaces (9,504 ways): version 1 fails 58 %, version 2 (with five runs' `t`) 1.5 %. A program 0.05 worse has no chance, one 0.02 worse little; one 0.01 worse passes more often than not, as version 1
-  found it only at the price of failing FreeSurfer too. The eleven other surfaces' average (item 3) finds 0.0017.
+  Without a model, taking every seven of a surface's twelve runs as the candidate's beside the other five, on all twelve surfaces (9,504 ways): version 1 fails 58 %, version 2 (with five runs' `t`) 1.5 %. A program 0.05 worse has no chance, one 0.02 worse little; one 0.01 worse passes in two trials of three in place 1 and in
+  two of five in place 2: version 1 found it more often only at the price of failing FreeSurfer too. The eleven other surfaces' average (item 3) finds 0.0017.
 
 **Version 1 of item 5** (2026-12-23 to 2026-12-25), its second half word for word: "There each of the candidate's seven registered spheres lies within 5 mm, on average over the vertices, of at least one of FreeSurfer's runs, and its sulcal depth's correlation with the atlas is at least the lowest of FreeSurfer's runs there: a better
 search may end in the better place, not in a third one. FreeSurfer's runs alone decide which surfaces these are."
@@ -298,6 +298,10 @@ search may end in the better place, not in a third one. FreeSurfer's runs alone 
 end in place 1 (`t1` to `t8`, §6.4) two lie below the lowest of the twelve (0.6106 and 0.6132, for 0.6136); the first seven of them in a candidate's place fail version 1, and pass version 2 (average 0.6304).
 **What version 2 holds for.** Two trials of a candidate were judged by version 1 and failed it; that verdict stays. Version 2 was written by this text's author from FreeSurfer's runs alone, without having seen any result of a candidate. It holds for a **new trial**, on inputs no trial has run on: the seven spheres `e21` to `e27` in the place of the
 recorded one and `e1` to `e6`; judged once, as a whole, by all five items. The runs of the two earlier trials read again by version 2 (`register.py trial --rule 2 --inputs ...`) are information, never a verdict; `--rule 1` still judges by version 1.
+**The limits of items 2 to 4 stay as they are.** FreeSurfer's own runs on the seven new inputs are not among the twelve the limits come from, so a program as good as FreeSurfer might fail them more often than the 2 % meant. How that would be settled was written down before a number was seen: above 95 % of the draws the limits stay, below it the seven
+runs join the twelve and the limits are computed anew. FreeSurfer's runs on `e21` to `e27` of the twelve surfaces (84, by larmorx's replica under `reproduce`), each measured against its twelve and against each other (1,260 pairs: `band-new.json`), with one of FreeSurfer's other eighteen runs of the surface drawn for each new input in the
+candidate's place: **98.0 %** pass items 2 to 4, 96.6 % item 5 too. (The simulation from which the counts below come had said 94 to 97 % for each distance alone: its tails are heavier than the runs'.) `register.py trial` itself with FreeSurfer's runs `e1` to `e6` in the place of a candidate's on `e21` to `e26`, `a1` on `e27`, passes every item but
+one: `a1` prints the line that tells of its arctangent.
 
 **Why this yardstick.** `mris_register` draws nothing at random; what it does differently for no reason is what a last bit of its input, or another way to compute an arctangent, makes of its line search. That is the program's own variability, and a program that follows §4 in its own arithmetic
 stays within it (§6.5's model: 0.43 mm on seven surfaces where FreeSurfer's own pairs averaged 0.40 with seven runs). Other spheres of the same surface (`mris_sphere`'s seeds) move the result twice as far; that is `mris_sphere`'s variability, and measures nothing of this program: a wrong rule could hide in it
@@ -306,7 +310,7 @@ stays within it (§6.5's model: 0.43 mm on seven surfaces where FreeSurfer's own
 **What the 66 pairs count for** was sized as in `specs/freesurfer-mris-sphere.md` §6.3 (`register.py chance`: the largest of a fixed list of counts that keeps a program exactly as good as FreeSurfer within each limit in at least 98 % of simulated trials): six (98.2 % or more; seven would give 97.9 % for one measure);
 the eleven differences: all eleven (98.1 %). With seven runs a surface the pairs had counted for one and a half.
 
-**The rule's chances** (the same command): FreeSurfer's own other runs in the candidate's place pass all eleven measures at once in **98.0 %** of trials, and item 5 with them in 96.7 % (version 1 of it: 63 %). A program **1.25 times as far from FreeSurfer as its own runs are from each other fails**: it stays within the labels' limits in 1 % of the trials or fewer. One 1.1 times
+**The rule's chances** (the same command): FreeSurfer's own other runs in the candidate's place pass all eleven measures at once in **98.0 %** of trials, and item 5 with them in 96.6 % (version 1 of it: 63 %). A program **1.25 times as far from FreeSurfer as its own runs are from each other fails**: it stays within the labels' limits in 1 % of the trials or fewer. One 1.1 times
 as far passes the `aparc.a2009s` labels' limit in 60 %, the mean displacement's in 97 %.
 
 **The labels decide.** Their limits stand 11 to 14 % above FreeSurfer's own disagreement, the Jacobian's 19 %. **The mean displacement's stands 25.5 % above FreeSurfer's own average** (41 % with seven runs), its 95th percentile's 28 %: a little more than the quarter aimed at, because that spread differs from surface to surface and from run to

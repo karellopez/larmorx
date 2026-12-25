@@ -14,6 +14,7 @@ $B limits; $B tables; $B chance                          # the rule's limits, Fr
 $B candidate --head <head> --hemi lh --input recorded --tag <tag> --candidate '<command line>' --threads 4
 $B queue --variants e21,e22,e23,e24,e25,e26,e27           # FreeSurfer's own runs a new trial needs beside the candidate's
 $B trial --tag <tag> --candidate '<command line>' --threads 4               # 84 runs on e21 to e27, the rule of the spec's §6.3 item by item (item 5: version 2)
+$B band --new                                            # those runs measured against FreeSurfer's twelve and each other: band-new.json (they set no limit)
 $B trial --tag <tag> --rule 1                            # runs that are there already, by version 1 and its inputs (recorded, e1 to e6)
 $B trial --tag <tag> --inputs recorded,e1,e2,e3,e4,e5,e6 # the same runs by version 2: information, no verdict
 $B forms --head <head> --hemi lh --variants cand-<tag>-recorded [--show 5]  # the printed lines, numbers aside
@@ -32,6 +33,6 @@ $B speed --head <head> --hemi lh --threads 1,4,8 --candidate '<command line>'
 - **A candidate** is given recon-all's arguments after its own, in the run's `scripts` folder.
 - Run it in a memory box of 3 GiB. No command sets a diagnostic level: the official program's licence check would print the licence file.
 
-Results: `band.json`; the spec's §6.3 and §6.4 hold the tables and what they show. In `band.json` the runs `e<k>`, `a<k>` and `r1` were
+Results: `band.json`, and `band-new.json` (FreeSurfer's runs on `e21` to `e27`: the limits do not come from them; `chance` asks how often they pass); the spec's §6.3 and §6.4 hold the tables and what they show. In `band.json` the runs `e<k>`, `a<k>` and `r1` were
 measured on larmorx's replica under `reproduce`, whose registered spheres equal every official run finished so far (the spec's §6.4 counts them); `e4` to `e6`, `a4`, `a5` and `t1` to `t8` by the replica alone. `band --write --again` measures the official runs in their place (the
 numbers stay equal when the spheres are).

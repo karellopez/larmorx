@@ -288,6 +288,8 @@ def band(args: argparse.Namespace) -> int:
 #: were judged by version 1; a new one has inputs no candidate has run on.
 INPUTS = {1: RUNS_OF[:7], 2: tuple(f"e{k}" for k in range(21, 28))}
 TRIAL = INPUTS[1]
+#: FreeSurfer's runs on version 2's inputs (``band --new``): each pair's distances (``POOLED``), each run's own measures (``OWN``).
+NEW_FILE = HERE / "band-new.json"
 #: Averaged measures of a run against FreeSurfer's on the same input, and which way is better.
 POOLED = (("registered.mean", "less"), ("registered.p95", "less"), ("labels.aparc.agree", "more"), ("labels.aparc.dice", "more"),
           ("labels.aparc.a2009s.agree", "more"), ("jacobian", "less"))  # fmt: skip
@@ -409,6 +411,52 @@ def limits(_args: argparse.Namespace) -> int:
     return 0
 
 
+def band_new(_args: argparse.Namespace) -> int:
+    """FreeSurfer's runs on version 2's inputs measured against its twelve and each other: ``band-new.json``. They set no limit; they
+    tell how often FreeSurfer's own runs pass on inputs that are not among the twelve (``chance``)."""
+    data = json.loads(NEW_FILE.read_text()) if NEW_FILE.is_file() else {}
+    for s in (f"{h} {x}" for h in HEADS for x in HEMIS):
+        by = data.setdefault(s, {"pairs": {}, "runs": {}})
+        for i, a in enumerate(INPUTS[2]):
+            for b in (*RUNS_OF, *INPUTS[2][:i]):
+                if f"{a}~{b}" not in by["pairs"] and (r := one(*s.split(" "), a, b)):
+                    by["pairs"][f"{a}~{b}"] = [float(f"{sp.leaf_of(r, n):.6g}") for n, _ in POOLED]
+                    by["runs"][a] = [float(f"{sp.leaf_of(r, n):.7g}") for n, _ in OWN]
+                    by["runs"][b] = [float(f"{sp.leaf_of(r, n) - sp.difference(r, n):.7g}") for n, _ in OWN]  # fmt: skip
+        print(f"{s}: {len(by['pairs'])} pairs", flush=True)
+    text = [f' "{s}": {{\n' + ",\n".join(f'  "{k}": {{' + ", ".join(f'"{v}": {json.dumps(x)}' for v, x in sorted(d.items())) + "}" for k, d in by.items()) + "\n }" for s, by in sorted(data.items())]  # fmt: skip
+    NEW_FILE.write_text("{\n" + ",\n".join(text) + "\n}\n")
+    return 0
+
+
+def chance_on_new_inputs(draws: int, rng: np.random.Generator) -> float:
+    """How often FreeSurfer's own other runs, one drawn for each of version 2's inputs, pass items 2 to 4 beside its runs on those inputs."""
+    data, out = json.loads(NEW_FILE.read_text()), elsewhere()
+    new, runs = INPUTS[2], (*RUNS_OF, *INPUTS[2])
+    each: dict[str, list] = {n: [] for n, _, _ in names()}
+    near = np.ones(draws, bool)
+    top = 2 * limit_of("registered.mean", "less", False)["largest"]
+    for s, by in data.items():
+        if s in out:
+            continue
+        others = np.array([[i for i, v in enumerate(runs) if v != g] for g in new])
+        pick = others[np.arange(len(new)), rng.integers(0, len(runs) - 1, (draws, len(new)))]
+        far = np.array([[by["pairs"].get(f"{a}~{b}") or by["pairs"].get(f"{b}~{a}") or [0] * len(POOLED) for b in runs] for a in new])  # fmt: skip
+        own = np.array([by["runs"][v] for v in runs])
+        at = np.arange(len(new))
+        for k, (n, _) in enumerate(POOLED):
+            each[n].append(far[at, pick, k].mean(axis=1))
+        for k, (n, _) in enumerate(OWN):
+            each[n].append((own[pick, k] - own[len(RUNS_OF) + at, k]).mean(axis=1))
+        near &= each["registered.mean"][-1] <= top
+    ok = near
+    for name, better, own_ in names():
+        mean, limit = np.mean(each[name], axis=0), limit_of(name, better, own_)["limit"]
+        good = mean <= limit if better == "less" else mean >= limit
+        ok = ok & good
+    return float(ok.mean())
+
+
 GROUPS = {
     "a last bit of the sphere": (
         *(f"e{k}" for k in range(1, 7)),
@@ -500,10 +548,6 @@ def chance(args: argparse.Namespace) -> int:
             low[c] = min(low.get(c, 1.0), share)
             text.append(f"{c:g} {share:.3f}")
         print(f"{name:26s} within its limit, the pairs counted as " + ", ".join(text))
-        other = np.exp(sigma * rng.standard_normal((2, args.draws, n, runs)))
-        other = (np.hypot(*other).mean(-1) * weight).mean(-1)
-        share = (other <= mean + Z * np.sqrt(var * (1 / COUNT["pairs"] + 1 / runs)) / n).mean()
-        print(f"{'':26s} the same on seven inputs that are not among the twelve: {share:.3f}")
     best = max((c for c in counts if low[c] >= 0.98), default=None)
     print(f"the largest count that keeps every distance at 98 %: {best} (used: {COUNT['pairs']:g})")
     n = 12 - len(out)
@@ -533,7 +577,11 @@ def chance(args: argparse.Namespace) -> int:
     print(
         f"every measure at once: FreeSurfer's own other runs in the candidate's place pass {ok.mean():.3f}"
     )
-    chance_of_places(args.draws, rng, ok.mean())
+    fresh = chance_on_new_inputs(args.draws, rng)
+    print(
+        f"on version 2's inputs, FreeSurfer's own runs beside them: items 2 to 4 pass {fresh:.3f}"
+    )
+    chance_of_places(args.draws, rng, {1: ok.mean(), 2: fresh})
     for name, better in POOLED:
         q, v = (
             limit_of(name, better, False),
@@ -551,7 +599,7 @@ def chance(args: argparse.Namespace) -> int:
     return 0
 
 
-def chance_of_places(draws: int, rng: np.random.Generator, others: float) -> None:
+def chance_of_places(draws: int, rng: np.random.Generator, others: dict[int, float]) -> None:
     """Item 5 on a surface with two minima, by both versions: how often FreeSurfer's own runs fail it in a candidate's place, and
     a program whose correlation is truly lower. The runs are drawn from the runs' distances to their surface's average, in
     standard deviations, of all twelve surfaces together."""
@@ -578,7 +626,7 @@ def chance_of_places(draws: int, rng: np.random.Generator, others: float) -> Non
     fails = {1: lambda x: x.min(1) < theirs.min(1), 2: lambda x: x.mean(1) < theirs.mean(1) - t}
     for version, f in fails.items():
         share = f(mine).mean()
-        print(f"item 5, seven new runs of FreeSurfer's against twelve: version {version} fails {share:.3f}; the whole rule passes {others * (1 - share):.3f}")  # fmt: skip
+        print(f"item 5, seven new runs of FreeSurfer's against twelve: version {version} fails {share:.3f}; the whole rule passes {others[version] * (1 - share):.3f}")  # fmt: skip
     for s in sorted(elsewhere()):
         for i, runs in enumerate(places(s), 1):
             sd = sulc_of(s, runs).std(ddof=1)
@@ -905,7 +953,10 @@ def main() -> int:
     b = s.add_parser("band")
     b.add_argument("--write", action="store_true")
     b.add_argument("--again", action="store_true", help="also the runs and pairs band.json has")
-    b.set_defaults(run=band)
+    b.add_argument(
+        "--new", action="store_true", help="FreeSurfer's runs on version 2's inputs: band-new.json"
+    )
+    b.set_defaults(run=lambda a: band_new(a) if a.new else band(a))
     s.add_parser("limits").set_defaults(run=limits)
     s.add_parser("tables").set_defaults(run=tables)
     h = s.add_parser("chance")

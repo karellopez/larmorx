@@ -241,8 +241,8 @@ def mixtures(a: Atlas, im: np.ndarray, p: Place):
     return plain, mixed, sure
 
 
-def big_ventricles(a: Atlas, im: np.ndarray, lab: np.ndarray):
-    """§5.8 (one input), in place: its two lines' numbers."""
+def big_ventricles(a: Atlas, im: np.ndarray, lab: np.ndarray, faithful: bool = True):
+    """§5.8, in place: its two lines' numbers. ``faithful``: a label's variance is the sum of its covariances' first row (FS-2198)."""
     vent = (4, 43, 5, 44)
     stats = {k: by_priors(a, k) for k in {c.label for n in a.nodes.values() for c in n.classes}}
     values = im[..., 0][np.isin(lab, vent)].astype(float)
@@ -257,10 +257,11 @@ def big_ventricles(a: Atlas, im: np.ndarray, lab: np.ndarray):
         for v in np.argwhere(near & ~on & ~np.isin(lab, (0, 14, 24))):
             v = tuple(int(k) for k in v)
             m, c = stats.get(int(lab[v]), (None, None))
-            if m is None or c[0, 0] <= 0:
+            var = 0.0 if m is None else c[0].sum() if faithful else c[0, 0]
+            if var <= 0:
                 continue
             x = float(im[v][0])
-            if abs(x - mean) / sd < 0.5 * abs(x - m[0]) / math.sqrt(c[0, 0]):
+            if abs(x - mean) / sd < 0.5 * abs(x - m[0]) / math.sqrt(var):
                 add.append(v)
         for v in add:
             on[v] = True

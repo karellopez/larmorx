@@ -2,7 +2,7 @@
 """``specs/mri_ca_label.md`` §5's options (§5.2, §5.3, §5.6, §5.7, §5.9, §5.14, §5.15, §5.17, §5.19, §5.20) as a model, against
 FreeSurfer 8.2.0's own ``mri_ca_label`` on small inputs. CLOSED to the clean room (``../README.md``).
 
-    python -P validation/investigations/freesurfer-mri-ca-label-spec-check/options/check.py [iter smooth histo filter grow wmsa images aqueduct several late surf]
+    python -P validation/investigations/freesurfer-mri-ca-label-spec-check/options/check.py [iter smooth histo filter grow wmsa images aqueduct several late surf two]
 
 The inputs are the replica probes' (``<workspace>/oracles/inputs/fs-careg``, ``fs-calabel-program``) and what this file makes of
 them (noise from a fixed seed), in ``<workspace>/oracles/inputs/fs-ca-label-options/``. FreeSurfer runs through the oracle cache at
@@ -316,6 +316,54 @@ def group_surf() -> None:
         text = f"{count} voxels interior to surface changed from cortex to WMSA"
         wrong = int((mine != labels(theirs / "out.mgz")).sum()) + (text not in (theirs / "out.txt").read_text())  # fmt: skip
         say(f"-wmsa -surf {image[:-4]}", mine.size + 1, wrong, f" ({count} by the surfaces, {int((mine != lab).sum())} changed, {int(deep.sum())} voxels deep)")  # fmt: skip
+
+
+def group_two() -> None:
+    """§4.14, item 7: ``-bigventricles`` and ``-fcd`` with two inputs whose covariances are not 0."""
+    a0 = IN / "renorm2.gca"
+    atlas = IN / "corr2.gca"
+    several.correlated(a0, atlas)
+    a, aff = Atlas(atlas), nib.load(IN / "renorm2a.mgh").affine
+    rng = np.random.default_rng(55)
+    for pair_ in (("renorm2a", "renorm2b"), ("ta", "tb")):
+        given, one = IN / f"r2-{pair_[0]}.mgz", IN / f"two-{pair_[0]}.mgh"
+        end = [str(IN / "renorm2.lta"), str(atlas), "out.mgz"]
+        if not given.is_file():
+            lab = labels(fs(f"two-first-{pair_[0]}", ["-nogibbs", "-nohippo", *[str(IN / f"{x}.mgh") for x in pair_], *end]) / "out.mgz")  # fmt: skip
+            vent = np.isin(lab, (4, 43))
+            near = np.any([np.roll(np.pad(vent, 4), k, ax)[4:-4, 4:-4, 4:-4] for ax in range(3) for k in range(-4, 5)], 0) & ~vent  # fmt: skip
+            save(given.name, np.where(near, rng.choice([2, 3, 10, 41, 42, 51], lab.shape), lab).astype(np.int32), aff)  # fmt: skip
+            v = np.where(rng.random(lab.shape) < 0.5, 30, 90) + rng.normal(0, 15, lab.shape)
+            save(one.name, np.clip(np.rint(np.where(near, v, volume(IN / f"{pair_[0]}.mgh")[..., 0])), 1, 255).astype(np.uint8), aff)  # fmt: skip
+        files = [str(one), str(IN / f"{pair_[1]}.mgh")]
+        im = np.concatenate([volume(x) for x in files], 3)
+        p = Place(a, matrix(IN / "renorm2.lta"), im.shape)
+        where = [
+            "-w",
+            "1",
+            "step",
+            "-r",
+            str(given),
+            "-nogibbs",
+            "-n",
+            "0",
+            "-nohippo",
+            *files,
+            *end,
+        ]
+        before = fs(f"two-before-{pair_[0]}", where)
+        after = fs(f"two-big-{pair_[0]}", ["-bigventricles", *where])
+        lab, theirs = labels(before / "step_post.mgz"), labels(after / "step_post.mgz")
+        mine, other = lab.copy(), lab.copy()
+        late.big_ventricles(a, im, mine)
+        late.big_ventricles(a, im, other, False)
+        say(f"-bigventricles, two inputs {pair_[0]}", mine.size, int((mine != theirs).sum()), f" ({int((theirs != lab).sum())} changed; with the variance alone {int((other != theirs).sum())} would differ)")  # fmt: skip
+        after = fs(f"two-fcd-{pair_[0]}", ["-fcd", *where])
+        lab, theirs = labels(before / "out.mgz"), labels(after / "out.mgz")
+        mine = lab.copy()
+        line, passes = late.dysplasia(a, im, mine, p)
+        wrong = int((mine != theirs).sum()) + (line not in (after / "out.txt").read_text())
+        say(f"-fcd, two inputs {pair_[0]}", mine.size + 1, wrong, f" ({int((theirs != lab).sum())} changed, {line})")  # fmt: skip
 
 
 def group_images() -> None:

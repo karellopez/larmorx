@@ -43,6 +43,24 @@ def widened(path: Path, out: Path, small: float, second: float = 1) -> None:
     out.write_bytes(bytes(b) + raw[a.tail :])
 
 
+def correlated(path: Path, out: Path) -> None:
+    """An atlas of two inputs with each class's covariance between them set to 0.6 of what its variances allow."""
+    raw = bytearray(path.read_bytes())
+    a = Atlas(str(path))
+    at = 44
+    byte = a.version == 4.0
+    for p in np.ndindex(a.nodes_shape):
+        at += 8
+        for c in a.nodes[p].classes:
+            at += (1 if byte else 4) + 8
+            v = F(0.6 * float(c.cov[0]) ** 0.5 * float(c.cov[2]) ** 0.5)
+            raw[at + 4 : at + 8] = struct.pack(">f", v)
+            at += 12
+            for side in c.sides:
+                at += 4 + 8 * len(side)
+    out.write_bytes(bytes(raw))
+
+
 def solved(tool: str, folder: Path, rows: list, n: int, plain: bool = False) -> np.ndarray:
     """(distance, determinant) of each (class, values)."""
     b = np.array([[*c.means, *c.cov, *v] for c, v in rows], F)

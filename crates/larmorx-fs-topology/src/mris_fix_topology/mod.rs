@@ -17,6 +17,7 @@ mod arcs;
 mod bend;
 mod defects;
 mod grid;
+mod learn;
 mod options;
 mod statistics;
 
@@ -312,6 +313,8 @@ fn fix(
     };
     p.put_err(b"using quasi-homeomorphic spherical map to tessellate cortical surface...\n");
     let all = find(p, f, &mut g, threads)?;
+    let l = learn::learn(p, &mut g.shape, &all, &g.image)?;
+    learn::tell_statistics(p, &g.shape, &l, &g.image)?;
     let _ = (all, started, &g.wm);
     Ok(0)
 }

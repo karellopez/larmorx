@@ -177,6 +177,23 @@ def dysplasia(a: Atlas, im: np.ndarray, lab: np.ndarray, p: Place, faithful: boo
     return f"checking for FCDS - global means: WM={w0:.0f}, GM={g0:.0f}", passes
 
 
+def deep_cortex(im: np.ndarray, lab: np.ndarray, deep: np.ndarray) -> int:
+    """§5.9 with ``-surf``, in place: ``deep`` says where either surface lies more than 1.5 mm outwards."""
+
+    def mean(label: int) -> np.ndarray:
+        return im[lab == label].astype(float).mean(0) if (lab == label).any() else np.zeros(im.shape[3])  # fmt: skip
+
+    gray, white, hypo = ((mean(a) + mean(b)) / 2 for a, b in ((3, 42), (2, 41), (78, 79)))
+    count = 0
+    for v in np.argwhere(np.isin(lab, (3, 42)) & deep):
+        v = tuple(int(k) for k in v)
+        dg, dw, dh = (float(np.sqrt(((im[v].astype(float) - m) ** 2).sum())) for m in (gray, white, hypo))  # fmt: skip
+        if dh < dg and dh < dw:
+            lab[v] = 78 if lab[v] == 3 else 79
+            count += 1
+    return count
+
+
 def log_density(c, x: float, prior) -> float:
     """§4.3 and §4.4 for one input."""
     d = F(F(x) - c.means[0])

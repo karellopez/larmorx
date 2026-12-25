@@ -2,7 +2,7 @@
 """``specs/mri_ca_label.md`` §5's options (§5.2, §5.3, §5.6, §5.7, §5.9, §5.14, §5.15, §5.17, §5.19, §5.20) as a model, against
 FreeSurfer 8.2.0's own ``mri_ca_label`` on small inputs. CLOSED to the clean room (``../README.md``).
 
-    python -P validation/investigations/freesurfer-mri-ca-label-spec-check/options/check.py [iter smooth histo filter grow wmsa images aqueduct several]
+    python -P validation/investigations/freesurfer-mri-ca-label-spec-check/options/check.py [iter smooth histo filter grow wmsa images aqueduct several late surf]
 
 The inputs are the replica probes' (``<workspace>/oracles/inputs/fs-careg``, ``fs-calabel-program``) and what this file makes of
 them (noise from a fixed seed), in ``<workspace>/oracles/inputs/fs-ca-label-options/``. FreeSurfer runs through the oracle cache at
@@ -15,6 +15,7 @@ from __future__ import annotations
 import itertools
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -264,6 +265,57 @@ def group_wmsa() -> None:
         im = volume(IN / image)
         mine = wmsa.relabel(a, im, src, Place(a, matrix(IN / "renorm.lta"), im.shape))
         say(f"-wmsa {image[:-4]}", mine.size, int((mine != theirs).sum()), f" ({int((mine != src).sum())} voxels changed)")  # fmt: skip
+
+
+def ball(path: Path, centre, radius: float, like) -> None:
+    """A closed surface file: FreeSurfer's icosahedron of order 4 as a ball in the surface coordinates of ``like``'s grid."""
+    t = (careg.fs_home() / "lib" / "bem" / "ic4.tri").read_text().split("\n")
+    n = int(t[0])
+    xyz = np.array([x.split()[1:4] for x in t[1 : n + 1]], float)
+    m = int(t[n + 1])
+    faces = np.array([x.split()[1:4] for x in t[n + 2 : n + 2 + m]], int) - 1
+    h = like.header
+    info = {"head": np.array([2, 0, 20]), "valid": "1  # volume info valid", "filename": "x.mgz", "volume": np.array(like.shape[:3]),
+            "voxelsize": np.array(h.get_zooms()[:3]), "xras": h["Mdc"][0], "yras": h["Mdc"][1], "zras": h["Mdc"][2], "cras": h["Pxyz_c"]}  # fmt: skip
+    xyz = xyz / np.sqrt((xyz**2).sum(1, keepdims=True)) * radius + centre
+    p = xyz[faces]
+    if (np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]) * (p.mean(1) - centre)).sum() < 0:
+        faces = faces[:, [0, 2, 1]]
+    nib.freesurfer.write_geometry(path, xyz, faces, volume_info=info)
+
+
+def group_surf() -> None:
+    """§5.9 with ``-surf``; ``surfdist.cpp`` built (``../../freesurfer-volume-probe/build.sh``), its name in ``SURFDIST``."""
+    a = Atlas(IN / "renorm_h.gca")
+    balls = HOME / "balls"
+    balls.mkdir(exist_ok=True)
+    for image in ("renorm_s.mgh", "r0.mgh", "r1.mgh", "r2.mgh", "g0.mgh", "g1.mgh"):
+        # three voxels in ten given as cortex, wherever they lie: some have values like the hypointensities'
+        given = IN / f"rs-{image[:-4]}.mgz"
+        if not given.is_file():
+            first = nib.load(fs(f"wmsa-before-{image[:-4]}", ["-prior", ".1", *head(image, "renorm_h.gca", "renorm.lta")]) / "out.mgz")  # fmt: skip
+            v, r = (
+                labels(Path(first.get_filename())),
+                np.random.default_rng(54).random((32, 32, 32)),
+            )
+            save(given.name, np.where(r < 0.15, 3, np.where(r < 0.3, 42, v)).astype(np.int32), first.affine)  # fmt: skip
+        where = ["-r", str(given), "-nogibbs", "-n", "0", "-prior", ".1", *head(image, "renorm_h.gca", "renorm.lta")]  # fmt: skip
+        before = fs(f"wmsa-given-{image[:-4]}", where)
+        lab, im = labels(before / "out.mgz"), volume(IN / image)
+        for h, x in (("lh", 7), ("rh", -7)):
+            ball(balls / f"{h}.ball", (x, 0, 2), 9, nib.load(before / "out.mgz"))
+        theirs = fs(f"wmsa-surf-{image[:-4]}", ["-wmsa", "-surf", str(balls), "ball", *where])
+        deep = np.zeros(lab.shape, bool)
+        for h in ("lh", "rh"):
+            subprocess.run([os.environ["SURFDIST"], str(before / "out.mgz"), str(balls / f"{h}.ball"), str(balls / f"{h}.mgz")],
+                           check=True, capture_output=True, env=careg.official_env(1, HOME))  # fmt: skip
+            deep |= np.asarray(nib.load(balls / f"{h}.mgz").dataobj) < -1.5
+        mine = lab.copy()
+        count = late.deep_cortex(im, mine, deep)
+        mine = wmsa.relabel(a, im, mine, Place(a, matrix(IN / "renorm.lta"), im.shape))
+        text = f"{count} voxels interior to surface changed from cortex to WMSA"
+        wrong = int((mine != labels(theirs / "out.mgz")).sum()) + (text not in (theirs / "out.txt").read_text())  # fmt: skip
+        say(f"-wmsa -surf {image[:-4]}", mine.size + 1, wrong, f" ({count} by the surfaces, {int((mine != lab).sum())} changed, {int(deep.sum())} voxels deep)")  # fmt: skip
 
 
 def group_images() -> None:

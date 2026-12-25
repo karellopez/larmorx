@@ -434,7 +434,7 @@ squared Mahalanobis distance; densities have their `(2 π)^(n/2)` term. *May be*
 2. Three growths, in place (x outermost, then y, then z), the counts of the 125 (and of the cortex) on a copy made before each: a white matter, unknown or caudate voxel of this side with a hypointensity of this side among the 27 around it *now*, that *may be*, with at least 112.5 of the 125 of this side's caudate, white matter, hypointensity or unknown, none of the 27 this side's cortex and
    at least one of the 125 white matter or hypointensity, becomes hypointensity when every input lies nearer to `H` than to the mean of its own label (`C`, `W` or `U`), or, white matter only, when `3 D_H < D_W`.
 
-**(observed)**: a model of steps 1 and 2 gives FreeSurfer's labels on seven images of one input, 312 to 1,194 voxels changed. `-surf`'s step was read, not modelled.
+**(observed)**: a model of steps 1 and 2 gives FreeSurfer's labels on seven images of one input, 312 to 1,194 voxels changed. `-surf`'s step, with FreeSurfer's own distances, on six more (relay 53): 13 to 31 cortex voxels changed by it, every label and the count equal.
 
 **5.10 `-fcd`.** After §4.11, `-wmsa`, `-wmsa_probs`. `checking for FCDS - global means: WM=%2.0f, GM=%2.0f`: each the average of the left's and the right's mean over the atlas (weighted by the priors alone, as §5.8's). Passes in place (x, y, z) until nothing changes, `iter 0: %d changed` after each (the number stays 0):
 
@@ -706,7 +706,7 @@ the three passes of §4.10, the four windows of §4.6 and the last labels (819,2
 `-align` with a linear transform: `linear.cpp` there (`specs/freesurfer-mri-ca-register.md` §4.9a; with §5.18's start), FreeSurfer's lines.
 **The late edits** (relay 53): `options/late.py` there, models of §5.1, §5.4, §5.8, §5.10 to §5.13 and §5.16, each on FreeSurfer's own labels before the step: 86 comparisons on images of whole and of real numbers and on files, every voxel outside the volume's edge, and the printed counts: 0 differ. `-fcd` with FreeSurfer's rules (FS-1427, FS-1428), 904 to 2,176 voxels changed.
 **The options** (relay 50): `options/check.py` there, models of §5.2, §5.3, §5.6, §5.7, §5.9, §5.14, §5.15 and §5.17 to §5.20 against FreeSurfer's own runs on small images of noise: 50 comparisons, every voxel, class mean and printed line equal.
-Not covered by a model: §5.5 (FreeSurfer crashes there), `-wmsa` with surfaces; of several inputs (§4.14) §5.8, §5.10, gradient inputs and the renormalisation's numbers. **Several inputs (relay 52)**: a model of §4.14 beside FreeSurfer's program on images of real numbers, atlases of two and of three inputs (one whose third variance is about 1e-4 of the others', one whose second is 400 times larger): the first labelling with §4.7
+Not covered by a model: §5.5 (FreeSurfer crashes there); of several inputs (§4.14) §5.8, §5.10, gradient inputs and the renormalisation's numbers. **Several inputs (relay 52)**: a model of §4.14 beside FreeSurfer's program on images of real numbers, atlases of two and of three inputs (one whose third variance is about 1e-4 of the others', one whose second is 400 times larger): the first labelling with §4.7
 (259,512 voxels, 2,420 of them changed by §4.7), the densities of `-write_likelihood` (262,144 numbers; with the plain inverse in place of the SVD's 1,479 to 20,741 of each 32,768 would differ), §5.6's cortex and §5.7's ventricles with their lines: 0 differ.
 
 ## 8. The speed plan

@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "c3169e23f4c1",
+  "larmorx_commit": "3710a497276d",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 31
    },
-   "seconds": 5.283,
+   "seconds": 5.018,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 10
    },
-   "seconds": 5.156,
+   "seconds": 4.54,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 22
    },
-   "seconds": 8.631,
+   "seconds": 7.947,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 21
    },
-   "seconds": 5.938,
+   "seconds": 5.219,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 8
    },
-   "seconds": 5.156,
+   "seconds": 4.892,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 15
    },
-   "seconds": 8.0,
+   "seconds": 7.121,
    "status": "pass"
   },
   {
@@ -134,7 +134,7 @@
    "reported": {
     "how they compare": 6
    },
-   "seconds": 5.687,
+   "seconds": 5.058,
    "status": "pass"
   },
   {
@@ -150,7 +150,7 @@
    "reported": {
     "how they compare": 13
    },
-   "seconds": 20.31,
+   "seconds": 17.173,
    "status": "pass"
   },
   {
@@ -166,7 +166,7 @@
    "reported": {
     "how they compare": 191
    },
-   "seconds": 61.409,
+   "seconds": 55.233,
    "status": "pass"
   },
   {
@@ -180,7 +180,7 @@
     "bbregister's two calls (reproduce, 1 threads): every file and line": 0
    },
    "reason": "",
-   "seconds": 3.821,
+   "seconds": 3.062,
    "status": "pass"
   },
   {
@@ -194,7 +194,7 @@
     "bbregister's two calls (reproduce, 1 threads): every file and line": 0
    },
    "reason": "",
-   "seconds": 3.847,
+   "seconds": 3.614,
    "status": "pass"
   },
   {
@@ -208,7 +208,7 @@
     "bbregister's two calls (reproduce, 1 threads): every file and line": 0
    },
    "reason": "",
-   "seconds": 4.238,
+   "seconds": 3.149,
    "status": "pass"
   },
   {
@@ -222,7 +222,7 @@
     "bbregister's two calls (reproduce, 1 threads): every file and line": 0
    },
    "reason": "",
-   "seconds": 3.879,
+   "seconds": 3.245,
    "status": "pass"
   },
   {
@@ -236,7 +236,7 @@
     "bbregister's two calls (reproduce, 1 threads): every file and line": 0
    },
    "reason": "",
-   "seconds": 12.378,
+   "seconds": 10.752,
    "status": "pass"
   }
  ],

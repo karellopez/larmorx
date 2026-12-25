@@ -9,6 +9,7 @@ use larmorx_fs_core::io::CFile;
 use larmorx_fs_core::process::{Process, Stop, codes};
 
 use crate::columns::Columns;
+use crate::links::parted_across;
 use crate::mesh::Mesh;
 use crate::names::text;
 use crate::surface::{Surface, kind};
@@ -155,8 +156,7 @@ fn split(p: &mut Process, bytes: &[u8]) -> Vec<[u32; 3]> {
     let mut lost = 0usize;
     for q in bytes.as_chunks::<12>().0 {
         let [a, b, c, d] = [three(q), three(&q[3..]), three(&q[6..]), three(&q[9..])];
-        let which = p.nint((1.9 * f64::from(a)).sqrt() + (3.5 * f64::from(b)).sqrt());
-        let [one, two] = if which % 2 == 0 {
+        let [one, two] = if parted_across(p, a, b) {
             [[a, b, d], [c, d, b]]
         } else {
             [[a, b, c], [a, c, d]]

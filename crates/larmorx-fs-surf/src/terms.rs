@@ -227,7 +227,22 @@ fn plane<R: Real>(n: [f32; 3]) -> [[f32; 3]; 2] {
     [unit(e1), unit(e2)]
 }
 
+/// The axes of the plane across `n`, none of them NaN by another machine's rules.
+pub(crate) fn plane_of(n: [f32; 3]) -> [[f32; 3]; 2] {
+    let p = plane::<Plain>(n);
+    if p.iter().flatten().any(|c| c.is_nan()) {
+        plane::<Exact>(n)
+    } else {
+        p
+    }
+}
+
 impl Shape {
+    /// The sum of the offsets to a vertex's first ring, and how many there are.
+    pub fn offsets_around(&self, v: usize) -> ([f32; 3], usize) {
+        offsets::<E>(self, v)
+    }
+
     /// A term of every vertex there is, added to `steps`.
     fn term(&self, steps: &mut [Four], t: &impl Term) {
         assert_eq!(steps.len(), self.vertices(), "a step per vertex");
@@ -405,18 +420,7 @@ impl Shape {
 
     /// The vertices' tangent planes.
     pub fn tangent_planes(&self) -> Planes {
-        self.normal
-            .iter()
-            .map(|n| {
-                let n = three(n);
-                let p = plane::<Plain>(n);
-                if p.iter().flatten().any(|c| c.is_nan()) {
-                    plane::<Exact>(n)
-                } else {
-                    p
-                }
-            })
-            .collect()
+        self.normal.iter().map(|n| plane_of(three(n))).collect()
     }
 
     /// How far the neighbours lie from the vertices' tangent planes, over the distance to them: the root of the mean of the squares

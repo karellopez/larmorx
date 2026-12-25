@@ -59,6 +59,7 @@ PARITY_MODULES = {
     "fsl-prelude": "fsl_prelude",
     "ants-image-math": "ants_image_math",
     "ants-threshold-image": "ants_threshold_image",
+    "ants-image-formats": "ants_image_formats",
     "ants-multiply-images": "ants_multiply_images",
     "ants-smooth-image": "ants_smooth_image",
     "ants-resample-image-by-spacing": "ants_resample_image_by_spacing",
@@ -67,6 +68,7 @@ PARITY_MODULES = {
     "ants-denoise": "ants_denoise",
     "ants-registration": "ants_registration",
     "ants-registration-corrections": "ants_registration_corrections",
+    "ants-registration-values": "ants_registration_values",
     "ants-ai": "ants_ai",
     "ants-affine-initializer": "ants_affine_initializer",
     "ants-atropos": "ants_atropos",
@@ -88,6 +90,7 @@ PARITY_MODULES = {
     "freesurfer-mri-info": "freesurfer_mri_info",
     "freesurfer-calc": "freesurfer_calc",
     "freesurfer-concat": "freesurfer_concat",
+    "freesurfer-convert": "freesurfer_convert",
     "freesurfer-edit-wm": "freesurfer_edit_wm",
     "freesurfer-cc": "freesurfer_cc",
     "freesurfer-fill": "freesurfer_fill",
@@ -116,6 +119,13 @@ PARITY_MODULES = {
     "workbench-surface-resample": "workbench_surface_resample",
     "workbench-surface-sphere-project-unproject": "workbench_surface_sphere_project_unproject",
     "workbench-volume-to-surface-mapping": "workbench_volume_to_surface_mapping",
+    "workbench-metric-mask-clean-room": "workbench_metric_mask_clean_room",
+    "workbench-metric-resample-clean-room": "workbench_metric_resample_clean_room",
+    "workbench-surface-affine-regression-clean-room": "workbench_surface_affine_regression_clean_room",
+    "workbench-surface-apply-affine-clean-room": "workbench_surface_apply_affine_clean_room",
+    "workbench-surface-modify-sphere-clean-room": "workbench_surface_modify_sphere_clean_room",
+    "workbench-surface-resample-clean-room": "workbench_surface_resample_clean_room",
+    "workbench-surface-sphere-project-unproject-clean-room": "workbench_surface_sphere_project_unproject_clean_room",
 }
 PARITY_SUITES = tuple(PARITY_MODULES)
 #: Benchmark suites: name -> module in ``larmorx_validation.bench`` (each has ``main(args)``).

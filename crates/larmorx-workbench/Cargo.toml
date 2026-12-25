@@ -1,0 +1,16 @@
+[package]
+name = "larmorx-workbench"
+description = "Connectome Workbench's surface commands (wb_command), written anew for larmorx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+bytemuck = { workspace = true, features = ["extern_crate_alloc"] }
+flate2.workspace = true
+larmorx-core.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

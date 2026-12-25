@@ -205,3 +205,51 @@ threads: the quick sphere (step 0035) 91.2 / 79.7, 56.3 / 40.3, 47.3 / 31.7 s; m
 12.3, 8.5 / 6.2, 8.0 / 4.4 s; its second call (0054) 13.6 / 11.1, 9.4 / 6.2, 9.2 / 4.9 s. The port is faster at every
 count; every exit as recorded. (Absolute times are above relay 73's quiet-machine figures because of the load; the
 ratios hold.)
+
+## 12. Speed (relay 82, 2026-12-24)
+
+At a whole head's level `mris_sphere` was the slowest program after `mri_ca_register`: 628 s a head on average over four heads
+(FreeSurfer 890), beside other work. A profile of both calls showed the line minimization's trials (`MRIScomputeSSE_asThoughGradientApplied`,
+some 700 in the final call) computing every metric property of the moved surface for an error that reads the faces' areas and
+the distances only. Track C's compact mesh (`trial.rs`, for `mris_register`) computes just those; it now serves this program too:
+
+- **The sphere's status** (`MRIS_SPHERE`, the parameterized one before): the same projection, orientation, area scale and gradient; only
+  `mrisComputeDistanceError`'s scale differs (the negative area left out of the total), as `Mesh::dist_scale` has it. `mris_sphere`'s
+  `parms.projection` says ellipsoid; what is projected follows the status, and the longest step is the same for both.
+- **The long lists**: the unfolding keeps each vertex's distances to about 77 neighbours (2 hops and the samples of the rings behind them). `far.rs` computes a
+  vertex's distances, their error and their pull 8 at a time in the widest vectors the processor has (the arccosine only where the angle
+  is not small), the sums one after another as FreeSurfer makes them.
+- **`-q`** has no distance term, its original distances are all 0: the mesh leaves them unlooked at (`Mesh::apart`).
+- **The mesh kept** from one integration to the next in `mrisRemoveNegativeArea` (35 integrations), as in the epochs.
+- The sampled distances and the metric properties themselves: `freesurfer-surfio.md` §46.
+
+ds000005's left hemisphere at 4 threads, the port before (89da79961) and after, one run each, first estimates (loads of 39 to 58): the final call 218 s and
+45 (FreeSurfer's recorded run, at 4 threads: 392 s); the quick call 124 s and 59 before the metric properties were done without the
+copy. The recorded spheres' bytes in every run. Resident memory at its peak, the final call
+at 4 threads: FreeSurfer 245 MiB (its recorded run), the port 302 before this relay, 414 with the mesh as first written, 263 now:
+
+- the mesh reads the long lists where the surface keeps them and leaves its distances in the room the surface keeps for its own (a copy
+  of both was 105 MB); it is given back before the surface's own metric properties are computed at an integration's end;
+- the sampling gives back every vertex's short lists (the faces' too, which lie between them) before it makes the first long one. Grown one by one, they
+  left holes that no long list fits in: 60 MB. The new ones are made on the run's threads and, every third window of vertices, on
+  the calling one, so that the allocator's arenas are filled that the reading left with room (at 4 threads 49 MB for the main one alone);
+- fewer walks wait for the draws.
+
+The quick call at 1 thread (`test_memory_peak.py`): 192 MiB before this relay, 228 with the first mesh, 202 now, FreeSurfer 189.
+
+FreeSurfer's programs and the port in turn on that head's recorded steps, one round, the same thread count on both sides, beside the
+other agents' work (loads of 47 to 80: first estimates, and at 8 threads the machine had none free; the final ones on a quiet machine), exit statuses
+as recorded (`validation/probes/fs-speed/time_steps.py`, printed by its `--table`; step 35 is the quick sphere, 60 the final one, 57 the curvature with
+`-seed`, 33 the first inflation, 10 and 18 the two normalisations, 113 a label of `fsaverage`):
+
+| step | 1 thread: FreeSurfer, port (s) | 4 threads: FreeSurfer, port (s) | 8 threads: FreeSurfer, port (s) |
+|---|---|---|---|
+| ds000005-sub-01-classic 0035-mris_sphere | 217.4, 72.6 | 147.6, 32.1 | 208.3, 72.9 |
+| ds000005-sub-01-classic 0060-mris_sphere |  | 945.2, 75.5 |  |
+| ds000005-sub-01-classic 0057-mris_curvature | 47.7, 14.6 | 44.5, 9.5 | 49.8, 11.8 |
+| ds000005-sub-01-classic 0033-mris_inflate | 34.4, 20.1 | 21.1, 15.4 | 26.8, 20.1 |
+| ds000005-sub-01-classic 0010-mri_normalize | 116.9, 38.6 | 96.3, 32.7 | 98.3, 30.1 |
+| ds000005-sub-01-classic 0018-mri_normalize |  | 148.9, 68.9 |  |
+| ds000005-sub-01-classic 0113-mri_label2label | 13.7, 2.8 | 6.6, 1.4 | 8.7, 2.1 |
+| ds000005-sub-01-classic 0085-mris_curvature_stats | 3.4, 1.8 | 3.1, 1.5 |  |
+| ds000005-sub-01-classic 0102-mris_anatomical_stats | 5.3, 2.1 | 3.6, 1.4 |  |

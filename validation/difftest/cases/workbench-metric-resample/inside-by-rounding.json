@@ -1,0 +1,55 @@
+{
+ "defect": "WB-25",
+ "description": "random testing: reproduce: file out.func.gii",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: file out.func.gii: reproduce: file out.func.gii at 3671: b'ata>eJwBSAC3/7TOhUPjR5xCyILMwdyS9kLXIshDuzQVRCWS98NDXENE4JmnQ5G9dUKQsnHCRwcYRJm5nUJwAbTDfXGFwuuoEULM' / b'ata>eJwBSAC3/7TOhUPjR5xCyILMwdyS9kLXIshDJfKBw7JUKsRDXENE4JmnQ40d0kOQsnHCRwcYRJm5nUJwAbTD3OBjQuuoEUK2'",
+  "n": 1720,
+  "seed": "20261224",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: file out.func.gii"
+  ]
+ },
+ "id": "inside-by-rounding",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 919883907
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn.func.gii",
+     "drawn-a.surf.gii",
+     "drawn-b.surf.gii",
+     "ADAP_BARY_AREA",
+     "out.func.gii",
+     "-area-metrics",
+     "drawn-a.area.func.gii",
+     "drawn-b.area.func.gii"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 1720,
+  "options": [
+   "-area-metrics"
+  ],
+  "seed": "20261224",
+  "tool": "workbench-metric-resample"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "workbench-metric-resample",
+ "tier": "smoke",
+ "tool": "workbench-metric-resample"
+}

@@ -43,6 +43,16 @@ fn fix_gives_the_recorded_outputs() {
     assert_eq!(digest(UpstreamDefects::Fix, 1), FIX_SHA256);
 }
 
+/// Without `FREESURFER_HOME` (FS-2023) only the calls on an icosahedron ask for FreeSurfer's folder.
+#[test]
+fn without_an_installation_only_the_icosahedra_are_missed() {
+    let dir = tempfile::tempdir().expect("a folder");
+    common::write_inputs(dir.path());
+    let (same, needed) = common::without_installation(dir.path());
+    println!("{same} the same, {needed} need a file of FreeSurfer's");
+    assert!(same > 0 && needed > 0, "{same}, {needed}");
+}
+
 #[test]
 fn four_threads_give_the_same_outputs() {
     assert_eq!(digest(UpstreamDefects::Reproduce, 4), OFFICIAL_SHA256);

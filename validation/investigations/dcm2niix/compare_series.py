@@ -28,6 +28,7 @@ import collections
 import concurrent.futures
 import contextlib
 import filecmp
+import gzip
 import os
 import re
 import shlex
@@ -38,12 +39,14 @@ import threading
 from collections.abc import Iterator
 from pathlib import Path
 
+import numpy as np
+
 WORKTREE = Path(__file__).resolve().parents[3]
 WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
 # What a run prints of itself.
 OWN = re.compile(
-    rb"(Conversion required [\d.]+ seconds|Chris Rorden's dcm2niiX|Advanced feature: |undocumented )"
-    rb"[^\n]*\n"
+    rb"(Conversion required) [\d.]+ seconds \([\d.]+ (for core code\)\.\n)"
+    rb"|(Stage \d [^\n]* required) [\d.]+ (seconds\.\n)"
 )
 
 
@@ -71,7 +74,8 @@ class Room:
 
 def run(command: list[str], folder: Path, out: Path, perturb: int = 0) -> tuple:
     """The exit status and what was printed, the output's folder masked."""
-    env = dict(os.environ)
+    # (Nobody's own settings file.)
+    env = dict(os.environ) | {"HOME": str(out.parent)}
     if perturb:
         env |= {"MALLOC_PERTURB_": str(perturb), "GLIBC_TUNABLES": "glibc.malloc.tcache_count=0"}
     out.mkdir(parents=True)
@@ -82,16 +86,90 @@ def run(command: list[str], folder: Path, out: Path, perturb: int = 0) -> tuple:
         return "no end", [], [], []
 
     def lines(text: bytes) -> list[bytes]:
-        return OWN.sub(b"", text.replace(bytes(out), b"OUT")).splitlines()
+        its = OWN.sub(rb"\1\2\3\4", whole(text.replace(bytes(out), b"OUT"))).splitlines()
+        return [named(line) for line in its]
 
-    errors = lines(done.stderr)
-    noted = [x.decode() for x in errors if x.startswith(b"larmorx: ")]
-    errors = [x for x in errors if not x.startswith(b"larmorx: ")]
-    return done.returncode, lines(done.stdout), errors, noted
+    # (Larmorx's notices follow the last error, which may have no end of line.)
+    errors, notice, notes = done.stderr.partition(b"larmorx: upstream defect ")
+    noted = [x.decode() for x in (notice + notes).splitlines()]
+    return done.returncode, lines(done.stdout), lines(errors), noted
 
 
 def files(folder: Path) -> dict[str, Path]:
-    return {str(p.relative_to(folder)): p for p in sorted(folder.rglob("*")) if p.is_file()}
+    its = {str(p.relative_to(folder)): p for p in sorted(folder.rglob("*")) if p.is_file()}
+    return {named(whole(os.fsencode(name))).decode(): p for name, p in its.items()}
+
+
+def alike(a: Path, b: Path) -> bool:
+    if a.suffix == ".json":
+        return whole(a.read_bytes()) == whole(b.read_bytes())
+    if a.suffix == ".txt":  # its line begins with its own path
+        own = [re.sub(rb"^.*?/tmp\w+/[abc]/", b"OUT/", whole(p.read_bytes())) for p in (a, b)]
+        return own[0] == own[1]
+    if a.suffix == ".nhdr":  # it names the file with the voxels
+        return whole(a.read_bytes()) == whole(b.read_bytes())
+    return filecmp.cmp(a, b, False) or (a.suffix == ".nii" and header(a) == header(b))
+
+
+def unpacked(path: Path) -> bytes:
+    """A file's bytes; a compressed image's own."""
+    data = path.read_bytes()
+    return gzip.decompress(data) if path.name.endswith(".nii.gz") else data
+
+
+def header(path: Path) -> tuple[bytes, bytes]:
+    """An image: its header, where no number (``nan``) has no sign, and its voxels."""
+    data = path.read_bytes()
+    its = np.frombuffer(data[:352], "<f4").copy()
+    its[np.isnan(its)] = np.nan
+    return its.tobytes(), data[352:]
+
+
+# Values of a sidecar the program may take from memory it never set: a defect's name, the keys.
+UNSET = {
+    "DCM-11": ["TablePosition"],
+    "DCM-67": ["PatientBirthDate"],
+    "DCM-69": ["TagPlane", "DecayFactor", "FrameTimesStart", "FrameDuration", "FrameReferenceTime"],
+    "DCM-73": ["ParallelReductionFactorOutOfPlane"],
+    "DCM-80": ["NumberOfDiffusionT2GE"],
+}
+
+
+def entries(text: bytes) -> list[tuple[str, bytes]]:
+    """A sidecar's keys, each with its lines."""
+    parts = re.split(rb'^\t"([^"]*)"', text, flags=re.MULTILINE)
+    return [(k.decode(errors="replace"), v) for k, v in zip(parts[1::2], parts[2::2], strict=True)]
+
+
+def never_set(a: bytes, b: bytes, noted: list[str]) -> bool:
+    """Whether two sidecars differ in such values only."""
+    keys = [k for name, its in UNSET.items() if any(name in x for x in noted) for k in its]
+    kept = [[e for e in entries(whole(t)) if not e[0].startswith(tuple(keys))] for t in (a, b)]
+    return bool(keys) and kept[0] == kept[1]
+
+
+# A line whose test reads memory never set (DCM-21).
+ORDER = b"Warning: Unable to determine slice order from CSA tag MosaicRefAcqTimes"
+
+
+# The same in JNIfTI files, as text and in binary form.
+ORDER_TOLD = re.compile(
+    rb'"SliceType":\t"[^"]*"|(?<=SliceTypeSU)(\x00|[\x04\x05](?:seq|alt2?)[+-])'
+)
+
+
+def whole(text: bytes) -> bytes:
+    """A number too large for an ``int``, as x86 turns it and as larmorx does."""
+    return text.replace(b"-2147483648", b"2147483647")
+
+
+def named(text: bytes) -> bytes:
+    """A line or a name in UTF-8: the program makes folders of a study's own bytes."""
+    try:
+        text.decode()
+    except UnicodeDecodeError:
+        return text.decode("latin-1").encode()
+    return text
 
 
 def first(a: list[bytes], b: list[bytes]) -> str:
@@ -115,15 +193,21 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
         different, unset = [], []
         if isinstance(theirs[0], int) and theirs[0] < 0:
             return len(made), [], [f"the program crashed ({theirs[0]})"], ours[3]
-        other = [n for n in made if n in found and not filecmp.cmp(made[n], found[n], False)]
+        other = [n for n in made if n in found and not alike(made[n], found[n])]
         if set(made) != set(found) or other or theirs[:3] != ours[:3]:
             again = run(program, folder, at / "c", 165)
             filled = files(at / "c")
+            steady = set(made) == set(filled)  # or which images there are hangs on memory never set
             for name in sorted(set(made) ^ set(found)):
-                different.append(f"{name} only {'the program' if name in made else 'larmorx'}")
+                what = f"{name} only {'the program' if name in made else 'larmorx'}"
+                (different if steady else unset).append(what)
             for name in other:
-                same = name in filled and filecmp.cmp(made[name], filled[name], False)
-                a, b = made[name].read_bytes(), found[name].read_bytes()
+                same = name in filled and alike(made[name], filled[name])
+                a, b = (unpacked(its[name]) for its in (made, found))
+                same = same and not (name.endswith(".json") and never_set(a, b, ours[3]))
+                if any("DCM-21" in x for x in ours[3]):  # the order of the slices (slice_code)
+                    same = same and not (a[:122] == b[:122] and a[123:] == b[123:])
+                    same = same and ORDER_TOLD.sub(b"", a) != ORDER_TOLD.sub(b"", b)
                 where = next(
                     (i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y),
                     min(len(a), len(b)),
@@ -134,7 +218,11 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
                 if theirs[i] == ours[i]:
                     continue
                 text = f"{theirs[0]} {ours[0]}" if i == 0 else first(theirs[i], ours[i])
-                (different if theirs[i] == again[i] else unset).append(f"{what} {text}")
+                same = theirs[i] == again[i]
+                if same and i and any("DCM-21" in x for x in ours[3]):
+                    a, b = ([x for x in v[i] if x != ORDER] for v in (theirs, ours))
+                    same = a != b
+                (different if same else unset).append(f"{what} {text}")
         return len(made), different, unset, ours[3]
 
 
@@ -160,7 +248,9 @@ def freesurfer(folder: Path, options: str, args: argparse.Namespace) -> tuple:
     place = re.compile(rb"(nii_flipZ\(\) when sliceDir < 0 )\(.*\)")
 
     def lines(command: list[str], env: dict | None = None) -> tuple:
-        done = subprocess.run(command, capture_output=True, timeout=1800, env=env)
+        # (FreeSurfer's side writes gradient tables into the folder it is run in.)
+        with tempfile.TemporaryDirectory(dir=args.scratch) as own:
+            done = subprocess.run(command, capture_output=True, timeout=1800, env=env, cwd=own)
         out = [place.sub(rb"\1", x) for x in done.stdout.splitlines()]
         return done.returncode, out, done.stderr.splitlines()
 
@@ -226,7 +316,7 @@ def main() -> int:
             if different:
                 wrong += 1
                 for line in different[: args.show]:
-                    print("    ", line)
+                    print("    ", ascii(line)[1:-1])
             for line in unset[: args.show]:
                 print("     (never set by the program)", line)
     print(f"folders {len(cases)}, files {images}, the same {same}, different {wrong}")

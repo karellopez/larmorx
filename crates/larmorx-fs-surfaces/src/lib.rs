@@ -10,12 +10,14 @@
 //! |---|---|---|
 //! | `mris_autodet_gwstats` | `specs/mris_autodet_gwstats.md` | [`mris_autodet_gwstats`] |
 //! | `mris_inflate` | `specs/freesurfer-mris-inflate.md`, `specs/mris_inflate.md` | [`mris_inflate`] |
+//! | `mris_sphere` | `specs/freesurfer-mris-sphere.md`, `specs/mris_sphere.md` | [`mris_sphere`] |
 //! | `mris_place_surface` | `specs/freesurfer-mris-place-surface.md`, `specs/mris_place_surface.md` | [`mris_place_surface`] |
 #![forbid(unsafe_code)]
 
 pub mod mris_autodet_gwstats;
 pub mod mris_inflate;
 pub mod mris_place_surface;
+pub mod mris_sphere;
 
 use std::io::Write;
 
@@ -31,6 +33,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mris_autodet_gwstats", mris_autodet_gwstats::program),
     ("mris_inflate", mris_inflate::program),
     ("mris_place_surface", mris_place_surface::program),
+    ("mris_sphere", mris_sphere::program),
 ];
 
 /// Runs the program `name` with FreeSurfer's arguments: its exit status, `None` for a program this crate does not have. The

@@ -39,7 +39,9 @@ Returns a float32 `lx.Image`: `inside` where `lower <= v <= upper` (the bounds c
 float32), else `outside`; `lower > upper` raises `ValueError` (ANTs aborts). Otsu's mode is a
 function of its own, `lx.ants.otsu_threshold(image, n_thresholds=1, *, mask=None, n_threads=1,
 upstream_defects="fix")`, which returns `OtsuResult(image, thresholds)`, the thresholds being
-the upper bounds of the chosen histogram bins.
+the upper bounds of the chosen histogram bins; and so has K-means, `lx.ants.kmeans_threshold(image,
+n_thresholds=1, *, mask=None, n_threads=1, upstream_defects="fix")`, which returns
+`KmeansResult(image, means)`.
 
 ```python
 import larmorx as lx
@@ -65,7 +67,7 @@ r.image, r.thresholds
 | 7 `outsideValue` | `outside` | default 0 |
 | 4 `Otsu`, 5 `NumberofThresholds` | `lx.ants.otsu_threshold(image, n_thresholds)` | ITK's `OtsuMultipleThresholdsImageFilter`, 128 bins, labels `0..n` |
 | 6 `maskImage.ext` (with `Otsu`) | `lx.ants.otsu_threshold(..., mask=...)` | ANTs' own code: region = mask value 1 (as `int`), 200 bins, labels `1..n+1` inside, 0 outside; the output takes the mask's geometry |
-| 4 `Kmeans`, 5 `NumberofThresholds`, 6 `maskImage.ext` | – | not supported yet |
+| 4 `Kmeans`, 5 `NumberofThresholds`, 6 `maskImage.ext` | `lx.ants.kmeans_threshold(image, n_thresholds, *, mask=None)` | ITK's k-means on a k-d tree, from means spread evenly over the range; labels `1..n+1` by the classes' means, 0 outside the mask (its value 1) |
 | `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS` (or `NSLOTS`, as ITK reads them) | `n_threads` | the result does not depend on it |
 
 ### Examples of `ThresholdImage`
@@ -132,6 +134,7 @@ changed the result ([upstream-defects.md](upstream-defects.md); each entry in th
 | ID | ANTs (what `reproduce` gives) | larmorx's default |
 |---|---|---|
 | ANTS-24 | a mode that is neither `Otsu`, `Kmeans` nor a number is the lower bound `atof(mode)`: `otsu 2` thresholds at [0, 2] | an error (exit 1); a lower bound is text that `strtod` reads entirely |
+| ITK-50 | `kmeans_threshold`: the voxels at which the k-d tree is split are left out of the new means | in |
 | ANTS-25 | `otsu_threshold(..., mask=...)`, ANTs' own masked Otsu, starts the maximum at `FLT_MIN` and finds the range with `else if`: the first voxel is never a candidate for the minimum, and an image without positive values keeps the maximum `FLT_MIN` | the true range of the voxels in the mask |
 | ANTS-03, ITK-02, ITK-08 | as for every ANTs program: names of fewer than 3 characters, the direction of a file with more dimensions, `x.nii` read for `x.nii.gz` ([ImageMath](ants-image-math.md#upstream-defects-d13)) | as there |
 

@@ -237,7 +237,7 @@ fn read_cmdline(
 /// read), the command lines ([`read_cmdline`]), every other tag skipped (`TAGskip`; the space
 /// tags too, which FreeSurfer prints only in a debugging build). `Ok(false)` when a correction
 /// refused a command line.
-fn read_tags(
+pub(crate) fn read_tags(
     g: &mut Globals,
     io: &mut Io,
     fp: &mut CFile,

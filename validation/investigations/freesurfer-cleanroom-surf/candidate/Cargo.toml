@@ -13,6 +13,7 @@ publish = false
 larmorx-core = { path = "../../../../crates/larmorx-core" }
 larmorx-fs-core = { path = "../../../../crates/larmorx-fs-core" }
 larmorx-fs-surf = { path = "../../../../crates/larmorx-fs-surf" }
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 
 [profile.release]
 debug = false

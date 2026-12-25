@@ -278,3 +278,32 @@ add(f"{N4}/one", N4, "one probability: itself", "PureTissueN4WeightMask", "{gen:
 add(f"{N4}/2d", N4, "2D images", "PureTissueN4WeightMask", SLICE, SLICE, dim="2")
 add(f"{N4}/real", N4, "a real T1w's tissue maps", "PureTissueN4WeightMask", GM, WM, CSF, tier="standard")  # fmt: skip
 _put("gm-probseg-small", "A probability.", lambda: np.random.default_rng(230).uniform(0, 1, SHAPE))
+
+# The dimensions no other case has (2026-12-24, from the completeness table).
+FOUR, FLAT = (9, 8, 8, 6), (24, 20)
+_put("label-values-4d", "Values of a 4D image.", lambda: _values(241, FOUR))
+_put("label-values-4d-b", "Other values of a 4D image.", lambda: _values(242, FOUR))
+for _k in (1, 2):
+    _put(f"probability-4d-{_k}", "A 4D probability.", functools.partial(lambda s: np.random.default_rng(s).uniform(0, 1, FOUR), 243 + _k))  # fmt: skip
+for _k in (1, 2, 3):
+    _put(f"tissue-prior-flat-{_k}", "A tissue's prior in 2D.", functools.partial(lambda k: np.where(_regions(204, FLAT, n=4) == k, 0.8, 0.1), _k))  # fmt: skip
+    _put(f"tissue-posterior-flat-{_k}", "A tissue's posterior in 2D.", functools.partial(lambda k: np.random.default_rng(250 + k).uniform(0, 1, FLAT) + k, _k))  # fmt: skip
+_put("tissue-labels-flat", "The 2D regions called 213.", lambda: np.array([0, 2, 1, 3])[_regions(204, FLAT, n=4)])  # fmt: skip
+A4, B4 = "{gen:regions-4d}", "{gen:regions-4d-b}"
+V4, W4 = "{gen:label-values-4d}", "{gen:label-values-4d-b}"
+add(f"{K}/4d", K, "a 4D image", "ClusterThresholdVariate", A4, B4, "10", dim="4")
+add(f"{G}/4d", G, "4D images", "CorrelationVoting", V4, W4, V4, A4, B4, "1", dim="4")
+add(f"{N4}/4d", N4, "4D images", "PureTissueN4WeightMask", "{gen:probability-4d-1}", "{gen:probability-4d-2}", dim="4")  # fmt: skip
+_files = tuple(f"p{k}.nii.gz" for k in (1, 2, 3))
+_c = image_math(f"{Q}/2d", Q, "2D images", "Check3TissueLabeling", *(f"{{gen:tissue-prior-flat-{k}}}" for k in (1, 2, 3)), *(f"{{out:{p}}}" for p in _files), dim="2")  # fmt: skip
+CASES.append(
+    replace(
+        _c,
+        args=(_c.args[0], "{out:o.nii.gz}", *_c.args[2:]),
+        outputs=tuple(f"{{out:{p}}}" for p in ("o.nii.gz", *_files)),
+        copies=(
+            ("o.nii.gz", "{gen:tissue-labels-flat}"),
+            *((p, f"{{gen:tissue-posterior-flat-{k}}}") for k, p in enumerate(_files, 1)),
+        ),
+    )
+)

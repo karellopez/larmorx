@@ -2,9 +2,10 @@
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! The time of each stage of recon-all's second `mris_curvature` call (`-seed 1234 -thresh .999
-//! -n -a 5 -w -distances 10 10 <surf>`) in the port, at one thread: `fs_curvature_stages <surf>`
+//! -n -a 5 -w -distances 10 10 <surf>`) in the port: `fs_curvature_stages <surf> [threads] [records]`
 //! prints the read, the neighbourhood, the sampled distances, the second fundamental form, the
-//! indices and the outputs' seconds (no file written). A tool of the speed work
+//! indices and the outputs' seconds (no file written); with `records`, the distances sampled vertex record by vertex record
+//! (`sample_distances_by_records`, FreeSurfer's loop as translated). A tool of the speed work
 //! (`validation/probes/fs-speed/`); `perf` is not available to this account.
 
 use std::time::Instant;
@@ -23,13 +24,17 @@ use larmorx_freesurfer_surf::props5::{compute_curvature_indices, use_gaussian_cu
 use larmorx_freesurfer_surf::props6::compute_second_fundamental_form_thresholded;
 use larmorx_freesurfer_surf::props10::mris_average_curvatures;
 use larmorx_freesurfer_surf::readwrite;
-use larmorx_freesurfer_surf::sampdist::sample_at_each_distance;
+use larmorx_freesurfer_surf::sampdist::{sample_at_each_distance, sample_distances_by_records};
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    let name = a.get(1).expect("usage: fs_curvature_stages <surface>");
+    let name = a
+        .get(1)
+        .expect("usage: fs_curvature_stages <surface> [threads] [records]");
+    let threads = a.get(2).map_or(1, |t| t.parse().expect("a thread count"));
+    let records = a.get(3).is_some_and(|x| x == "records");
     let mut g = Globals::new(UpstreamDefects::Reproduce);
-    g.threads = 1;
+    g.threads = threads;
     let env = Environment::from_pairs([("OMP_NUM_THREADS", "1")]);
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let mut io = Io {
@@ -50,7 +55,12 @@ fn main() {
     stage("MRISread", &mut t);
     set_neighborhood_size_and_dist(&mut g, &mut sg, &mut io, &mut mris, 2).expect("nbhd");
     stage("SetNeighborhoodSizeAndDist", &mut t);
-    sample_at_each_distance(&mut g, &mut io, None, &mut mris, 10, 10).expect("sample");
+    if records {
+        sample_distances_by_records(&mut g, &mut io, None, &mut mris, &[10; 11], 10)
+    } else {
+        sample_at_each_distance(&mut g, &mut io, None, &mut mris, 10, 10)
+    }
+    .expect("sample");
     stage("SampleAtEachDistance", &mut t);
     compute_second_fundamental_form_thresholded(&mut g, &mut sg, &mut io, None, &mut mris, 0.999)
         .expect("sff");

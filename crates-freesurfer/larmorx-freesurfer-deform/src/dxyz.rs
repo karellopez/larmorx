@@ -28,6 +28,7 @@ use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::views::TMP_VERTICES;
 use larmorx_freesurfer_surf::{metric, par, positions, topology, toprest};
 
+use crate::far;
 use crate::parms::IntegrationParms;
 
 /// `%2.2f`, `%2.3f` of a value.
@@ -187,7 +188,10 @@ pub fn distance_term(
     let n = nverts(mris);
     // the neighbours' positions and flags from columns (speed, relay 69): no step of the loop
     // moves a vertex or changes a flag
-    let pr = PosRip::of(mris);
+    let pr = PosRip::of_threads(mris, threads);
+    // relay 82 of track D (speed): without a ripped vertex, the many neighbours of a vertex several
+    // at a time; a NaN among the sums (then only) by the loop below, with SSE's rules
+    let whole = pr.rip.iter().all(|&r| r == 0);
     let value = |m: &Mris, vno: usize| -> Option<DistValue> {
         let vt = m.topology(vno);
         let v = m.vertex(vno);
@@ -200,7 +204,19 @@ pub fn distance_term(
         let mut d = [0.0f32; 3];
         let dist = v.dist.as_deref().expect("VERTEX::dist is NULL");
         let dist_orig = v.dist_orig.as_deref();
-        for (k, &vn_no) in nbrs(m, vno, vt.vtotal).iter().enumerate() {
+        let mut list = nbrs(m, vno, vt.vtotal);
+        if whole
+            && !pair
+            && list.len() >= far::MANY
+            && let Some(orig) = dist_orig
+        {
+            let s = far::pull(&pr.pos, [vx, vy, vz], list, (orig, dist), scale);
+            if !s.iter().any(|x| x.is_nan()) {
+                d = s;
+                list = &[];
+            }
+        }
+        for (k, &vn_no) in list.iter().enumerate() {
             let j = usize::try_from(vn_no).expect("a neighbour outside the surface");
             if pr.rip[j] != 0 {
                 continue;

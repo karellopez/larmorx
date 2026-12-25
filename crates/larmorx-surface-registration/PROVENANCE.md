@@ -28,6 +28,9 @@ primal-dual solver.
 | `icosphere` | nested meshes of the sphere from an icosahedron | Baumgardner and Frederickson, SIAM Journal on Numerical Analysis 22:1107-1115, 1985 |
 | `locate` | the walk to the triangle that holds a point | Devillers, Pion and Teillaud, *Walking in a triangulation*, International Journal of Foundations of Computer Science 13:181-199, 2002 |
 | `rotation` | a grid of rotations, the best improved by Gauss-Newton steps; the rotation from the tangent of a quarter of its angle (modified Rodrigues parameters) | textbook |
+| `rotation` | the grid on a body-centred cubic lattice, the one that leaves the least uncovered for its number of points | Conway and Sloane, *Sphere Packings, Lattices and Groups*, 1988 |
+| `rotation`, `icosphere` | the sixty rotations of the icosahedron, which lay the nested meshes on themselves, so that one reading of the standard's map serves sixty rotations | the group: textbook (Klein, 1884); its use here is this crate's own |
+| `rotation` | the rotation nearest to a movement: the polar decomposition by Newton's steps | Higham, *Computing the polar decomposition with applications*, SIAM Journal on Scientific and Statistical Computing 7:1160-1174, 1986 |
 | `untangle` | a patch with a fixed border drawn without folds, each vertex inside in the middle of its neighbours | Tutte, *How to draw a graph*, Proceedings of the London Mathematical Society 13:743-767, 1963 |
 | `untangle` | triangles that lie turned over opened and evened out together, by the price above with a positive number near the area in its denominator | Escobar, Rodriguez, Montenegro, Montero and Gonzalez-Yuste, *Simultaneous untangling and smoothing of tetrahedral meshes*, Computer Methods in Applied Mechanics and Engineering 192:2775-2787, 2003 |
 | `untangle` | the number of a surface's handles from its vertices, edges and triangles | Euler; textbook |
@@ -39,7 +42,14 @@ references; the one patent on the sphere it brought up, US 6,633,686 of Washingt
 diffeomorphisms by a velocity field, is another method and is listed there as expired since 2019-05-24). That is a
 reading by the author, not legal advice.
 
+## FreeSurfer's files
+
+`surface` reads FreeSurfer's own surfaces and value files through larmorx's clean rooms of them (`larmorx-fs-surf`,
+`larmorx-fs-core`), written from this repository's specifications; none of FreeSurfer's code is in either.
+
 ## Data
 
-The crate holds no data. The reference map used on the bench (`{L,R}.refsulc.164k_fs_LR.shape.gii`, the HCP pipelines'
+The crate holds no data. `standard` names four files of the HCP pipelines (version 5.0.0; Washington University,
+the University of Minnesota, Oxford University and the Human Connectome Project; a licence of the BSD kind), which LARMORX's Python package
+fetches from their repository at the first use, with their SHA-256. The reference map used on the bench (`{L,R}.refsulc.164k_fs_LR.shape.gii`, the HCP pipelines'
 average sulcal depth) and fsLR's sphere come from sMRIPrep's package; they are not copied here.

@@ -115,7 +115,7 @@ fn rf_global_stats(
                 for f in 0..rf.nframes {
                     let v = f64::from(mri_get_vox_val(g, err, rf, c, r, s, f, 0)?);
                     sum = add64(sum, v);
-                    sumsq = add64(sumsq, mul64(v, v));
+                    sumsq = add64(mul64(v, v), sumsq);
                     nv += 1;
                     if max < v {
                         max = v;

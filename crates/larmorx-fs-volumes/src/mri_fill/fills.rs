@@ -381,27 +381,32 @@ impl Block {
         }
     }
 
-    /// How often, along x and along y, the difference of a voxel that is off is the opposite of the last
-    /// such voxel's.
+    /// How often, along an axis, the difference of a voxel that is off is the opposite of the one kept:
+    /// the last such voxel's before a change (0 where it had none).
+    fn changes_along(&self, fill: &Grid<'_>, axis: usize) -> i32 {
+        let (mut kept, mut n) = (0, 0);
+        for v in self.voxels().filter(|&v| i32::from(fill.at(v)) < ON) {
+            let d = self.across(fill, v, axis).signum();
+            if d * kept < 0 {
+                n += 1;
+            } else {
+                kept = d;
+            }
+        }
+        n
+    }
+
     fn changes(&self, fill: &Grid<'_>) -> i32 {
-        (0..2)
-            .map(|axis| {
-                let (mut last, mut n) = (0, 0);
-                for v in self.voxels().filter(|&v| i32::from(fill.at(v)) < ON) {
-                    let d = self.across(fill, v, axis);
-                    n += i32::from(d.signum() * last < 0);
-                    last = d.signum();
-                }
-                n
-            })
-            .sum()
+        self.changes_along(fill, 0) + self.changes_along(fill, 1)
     }
 
     /// Sets the voxel whose blocks have the fewest changes then; false when there is none.
     fn mend(&self, fill: &mut Grid<'_>, value: u8) -> bool {
+        // (the first axis with a change is mended, by a voxel with a difference along it)
+        let axis = usize::from(self.changes_along(fill, 0) == 0);
         let mut best: Option<([i32; 3], i32)> = None;
         for v in self.voxels().collect::<Vec<_>>() {
-            if i32::from(fill.at(v)) >= ON || (0..2).all(|a| self.across(fill, v, a) == 0) {
+            if i32::from(fill.at(v)) >= ON || self.across(fill, v, axis) == 0 {
                 continue;
             }
             if (0..3).any(|k| v[k] >= fill.e[k]) {
@@ -475,9 +480,10 @@ fn join(
     }
     let [w, h, d] = to.e;
     let mut least = 26;
-    let mut turn = 0;
     loop {
         let (mut filled, mut left_over, mut most) = (0, 0, 0);
+        // (equal counts go to the sides in turn, each pass from the left one on)
+        let mut turn = 0;
         // (a pass looks at the voxels as the one before left them)
         let before = Grid {
             v: &mut to.v.to_vec(),
@@ -543,13 +549,15 @@ pub(super) fn keep_below(p: &mut Process, callosum: &Mri, m: &mut Mri) -> Result
     Ok(())
 }
 
-/// `find_pons`: the pons in a volume, in its coordinates, at the callosum's column.
+/// `find_pons`: the pons in a volume, in its coordinates, in the column that the callosum has in the
+/// Talairach volume (the input's own is taken where FreeSurfer searches the input: FS-1294); none after
+/// the line that says so.
 pub(super) fn brainstem(
     p: &mut Process,
     m: &mut Mri,
-    cc: [f64; 3],
+    x: i32,
     closed: bool,
-) -> Result<[f64; 3], Stop> {
+) -> Result<Option<[f64; 3]>, Stop> {
     let v = smallest_size(m);
     let low = |mm: f64| (mm / v).floor() as i32;
     let (thinnest, thickest) = (low(15.0), (35.0 / v).ceil() as i32);
@@ -559,8 +567,6 @@ pub(super) fn brainstem(
          min_delta_thickness = {delta}\nmin_cont_brainstem_thickness = {least}\nmin_cont_brainstem_height = {rows}\n"
     );
     p.put_err(text.as_bytes());
-    let place = p.world_to_voxel(&mut m.geom, cc[0], cc[1], cc[2])?;
-    let x = p.nint(place[0]);
     let made = p.mri_extract_plane(
         m,
         Dst::New,
@@ -593,7 +599,8 @@ pub(super) fn brainstem(
                 z -= 1;
             }
             let long = front - z;
-            if (closed && long >= least) || (!closed && long >= thinnest && long <= thickest) {
+            let enough = if closed { least } else { thinnest };
+            if (enough..=thickest).contains(&long) {
                 return Some([z + 1, front]);
             }
         }
@@ -615,43 +622,46 @@ pub(super) fn brainstem(
     }
     let Some((y0, [back, front])) = start else {
         p.error_printf(codes::BAD_PARM, b"could not find bottom of brainstem");
-        return Ok(cc);
+        return Ok(None);
     };
-    let middle = (back + front) / 2;
+    let middle = back + (front + 1 - back) / 2;
     let mut n = 0;
     let made = p.mri_fill_fg(&mut plane, Dst::New, [middle, y0, 0], ON, 127, &mut n)?;
     let VolOut::New(blob) = made else {
         return Err(super::alone::no_volume(p, "the brainstem"));
     };
     let edge = |y: i32| (0..w).rev().find(|&z| byte(&blob, [z, y, 0]) != 0);
-    let (mut y, mut last, mut farthest) = (y0, front, front);
-    loop {
+    // (the first line's front is the closed slice's, and is not itself looked at)
+    let (mut y, mut farthest) = (y0, front);
+    let front = loop {
         y -= 1;
         if y < 0 {
             p.error_printf(codes::BAD_PARM, b"could not find bottom of brainstem");
-            return Ok(cc);
+            return Ok(None);
         }
         let Some(z) = edge(y) else {
             y += 1;
-            break;
+            break edge(y).unwrap_or(front);
         };
+        // (a step forward past every row before: the pons is in the row above, looked for from where the
+        // step ends, which can lie outside it)
+        if z - farthest >= delta && y0 - y > height {
+            y = (y - 1).max(0);
+            break z;
+        }
         farthest = farthest.max(z);
-        if z - last >= delta && y0 - y > height {
-            y += 1;
-            break;
-        }
         if farthest - z >= delta {
-            break;
+            break z;
         }
-        last = z;
-    }
-    let front = edge(y).unwrap_or(last);
+    };
+    // (the thickness is the slice's own, voxels too dark for the brainstem's fill included)
     let mut z = front;
-    while z >= 0 && byte(&blob, [z, y, 0]) != 0 && front - z < thickest {
+    while z >= 0 && byte(&plane, [z, y, 0]) != 0 && front - z < thickest {
         z -= 1;
     }
     let middle = z + 1 + (front - z) / 2;
     p.voxel_to_world(&mut m.geom, f64::from(x), f64::from(y), f64::from(middle))
+        .map(Some)
 }
 
 /// `-topofix`: each side's surface without the places where it touches itself.

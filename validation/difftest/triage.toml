@@ -4594,3 +4594,30 @@ signature = ["the answer"]
 status = "fixed"
 explanation = "Seven trials, some 5,400 made heads (the last one, 620 with every option drawn, without a difference), and the made heads with dense or touching vertices beside them. Each difference is corrected and a line of the suite (`parity/freesurfer_place.py`): the springs' weights are never above 1; where the segmentation is asked; crossings left by the removal (FS-2253); FS-910 in the errors; a surface drawn to one point; the verge of the moves' parts, which grows with the voxels; the numbers of the midline's groups, and the volume a pial surface's search looks at; the last step of a vertex that becomes still, which counts in the order of the moves; and a walk without an end along a plane between voxels. Two answers hang on what lies in FreeSurfer's memory (FS-1874, FS-2254)."
 link = "validation/difftest/cases/freesurfer-place/drawn-to-a-point.json"
+# ------------------------------------------------- Connectome Workbench's wb_command (2026-12-24)
+
+[[difference]]
+tool = "workbench-volume-to-surface-mapping"
+implementation = "replica"
+signature = ["reproduce: file out.func.gii"]
+status = "fixed"
+explanation = "First trial 2026-12-24 (11 of 5,067 cases): with `-gaussian` a vertex whose two surfaces meet has no width, and a voxel at distance 0 gets a NaN whose sign the compiler's order of two factors had turned round. The factors' order is x86-64's now, on every computer."
+link = "validation/difftest/cases/workbench-volume-to-surface-mapping/bell-without-width.json"
+
+[[difference]]
+tool = "workbench-create-signed-distance-volume"
+implementation = "replica"
+signature = ["default: file out.nii.gz"]
+status = "register"
+defect = "WB-25"
+explanation = "First trial 2026-12-24 (2 of 4,484 cases): a triangle without an inside (its corners on one line) that rounding gives one. The default had the right distances but did not say so."
+link = "validation/difftest/cases/workbench-create-signed-distance-volume/inside-by-rounding.json"
+
+[[difference]]
+tool = "workbench-metric-resample"
+implementation = "replica"
+signature = ["reproduce: file out.func.gii"]
+status = "register"
+defect = "WB-25"
+explanation = "First trial 2026-12-24 (1 of 3,547 cases): the same triangle; the replica's fast index did not look far enough for it. A surface with such a triangle is searched as Workbench does, with `reproduce`."
+link = "validation/difftest/cases/workbench-metric-resample/inside-by-rounding.json"

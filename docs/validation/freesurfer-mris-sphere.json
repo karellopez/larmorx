@@ -3,11 +3,11 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.4-17 (mris_sphere: complete)",
- "commit": "a6f540264c39",
- "date": "2026-12-20",
+ "commit": "2d974088cc58",
+ "date": "2026-12-25",
  "platform": "Linux x86_64",
  "check_probe": {
-  "same": 76,
+  "same": 87,
   "port_only": 6,
   "differ": 0,
   "passed": true
@@ -126,6 +126,34 @@
    "exit": 0
   },
   {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0036-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0037-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0061-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0062-mris_sphere",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
    "run": "ds002422-sub-02-classic",
    "step": "0035-mris_sphere",
    "mode": "reproduce",
@@ -364,15 +392,15 @@
    "exit": 0
   },
   {
-   "run": "ds000005-sub-01-v8",
-   "step": "0038-mris_sphere",
+   "run": "ds000005-sub-01-classic",
+   "step": "0060-mris_sphere",
    "mode": "fix",
    "verdict": "reproduced",
    "exit": 0
   },
   {
-   "run": "ds000005-sub-01-v8",
-   "step": "0039-mris_sphere",
+   "run": "ds000005-sub-01-classic",
+   "step": "0061-mris_sphere",
    "mode": "fix",
    "verdict": "reproduced",
    "exit": 0
@@ -392,15 +420,43 @@
    "exit": 0
   },
   {
-   "run": "ds000228-sub-pixar008-v8",
-   "step": "0038-mris_sphere",
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0060-mris_sphere",
    "mode": "fix",
    "verdict": "reproduced",
    "exit": 0
   },
   {
-   "run": "ds000228-sub-pixar008-v8",
-   "step": "0039-mris_sphere",
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0061-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0036-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0037-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0061-mris_sphere",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0062-mris_sphere",
    "mode": "fix",
    "verdict": "reproduced",
    "exit": 0
@@ -420,15 +476,15 @@
    "exit": 0
   },
   {
-   "run": "ds002422-sub-02-v8",
-   "step": "0038-mris_sphere",
+   "run": "ds002422-sub-02-classic",
+   "step": "0060-mris_sphere",
    "mode": "fix",
    "verdict": "reproduced",
    "exit": 0
   },
   {
-   "run": "ds002422-sub-02-v8",
-   "step": "0039-mris_sphere",
+   "run": "ds002422-sub-02-classic",
+   "step": "0061-mris_sphere",
    "mode": "fix",
    "verdict": "reproduced",
    "exit": 0
@@ -448,15 +504,15 @@
    "exit": 0
   },
   {
-   "run": "ds004173-sub-603309-v8",
-   "step": "0038-mris_sphere",
+   "run": "ds004173-sub-603309-classic",
+   "step": "0060-mris_sphere",
    "mode": "fix",
    "verdict": "reproduced",
    "exit": 0
   },
   {
-   "run": "ds004173-sub-603309-v8",
-   "step": "0039-mris_sphere",
+   "run": "ds004173-sub-603309-classic",
+   "step": "0061-mris_sphere",
    "mode": "fix",
    "verdict": "reproduced",
    "exit": 0
@@ -476,15 +532,15 @@
    "exit": 0
   },
   {
-   "run": "ds005003-sub-RS001-v8",
-   "step": "0038-mris_sphere",
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0060-mris_sphere",
    "mode": "fix",
    "verdict": "reproduced",
    "exit": 0
   },
   {
-   "run": "ds005003-sub-RS001-v8",
-   "step": "0039-mris_sphere",
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0061-mris_sphere",
    "mode": "fix",
    "verdict": "reproduced",
    "exit": 0
@@ -504,100 +560,16 @@
    "exit": 0
   },
   {
-   "run": "ds005454-sub-16-v8",
-   "step": "0038-mris_sphere",
-   "mode": "fix",
-   "verdict": "reproduced",
-   "exit": 0
-  },
-  {
-   "run": "ds005454-sub-16-v8",
-   "step": "0039-mris_sphere",
-   "mode": "fix",
-   "verdict": "reproduced",
-   "exit": 0
-  },
-  {
-   "run": "ds000005-sub-01-classic",
+   "run": "ds005454-sub-16-classic",
    "step": "0060-mris_sphere",
    "mode": "fix",
    "verdict": "reproduced",
    "exit": 0
   },
   {
-   "run": "ds000005-sub-01-classic",
+   "run": "ds005454-sub-16-classic",
    "step": "0061-mris_sphere",
    "mode": "fix",
-   "verdict": "reproduced",
-   "exit": 0
-  },
-  {
-   "run": "ds005454-sub-16-v8",
-   "step": "0063-mris_sphere",
-   "mode": "fix",
-   "verdict": "reproduced",
-   "exit": 0
-  },
-  {
-   "run": "ds005454-sub-16-v8",
-   "step": "0064-mris_sphere",
-   "mode": "fix",
-   "verdict": "reproduced",
-   "exit": 0
-  },
-  {
-   "run": "ds000005-sub-01-classic",
-   "step": "0035-mris_sphere",
-   "mode": "reproduce",
-   "verdict": "reproduced",
-   "exit": 0
-  },
-  {
-   "run": "ds000005-sub-01-classic",
-   "step": "0036-mris_sphere",
-   "mode": "reproduce",
-   "verdict": "reproduced",
-   "exit": 0
-  },
-  {
-   "run": "ds000005-sub-01-classic",
-   "step": "0060-mris_sphere",
-   "mode": "reproduce",
-   "verdict": "reproduced",
-   "exit": 0
-  },
-  {
-   "run": "ds000005-sub-01-classic",
-   "step": "0061-mris_sphere",
-   "mode": "reproduce",
-   "verdict": "reproduced",
-   "exit": 0
-  },
-  {
-   "run": "ds005454-sub-16-v8",
-   "step": "0038-mris_sphere",
-   "mode": "reproduce",
-   "verdict": "reproduced",
-   "exit": 0
-  },
-  {
-   "run": "ds005454-sub-16-v8",
-   "step": "0039-mris_sphere",
-   "mode": "reproduce",
-   "verdict": "reproduced",
-   "exit": 0
-  },
-  {
-   "run": "ds005454-sub-16-v8",
-   "step": "0063-mris_sphere",
-   "mode": "reproduce",
-   "verdict": "reproduced",
-   "exit": 0
-  },
-  {
-   "run": "ds005454-sub-16-v8",
-   "step": "0064-mris_sphere",
-   "mode": "reproduce",
    "verdict": "reproduced",
    "exit": 0
   }
@@ -610,14 +582,14 @@
   {
    "case": "qsphere",
    "mode": "reproduce",
-   "larmorx_mib": 192.4,
-   "freesurfer_mib": 188.2
+   "larmorx_mib": 202.7,
+   "freesurfer_mib": 188.8
   },
   {
    "case": "qsphere",
    "mode": "fix",
-   "larmorx_mib": 192.2,
-   "freesurfer_mib": 188.2
+   "larmorx_mib": 202.7,
+   "freesurfer_mib": 188.8
   }
  ],
  "speed": [
@@ -626,43 +598,1494 @@
    "step": "0035-mris_sphere",
    "threads": {
     "1": {
-     "runs": 3,
-     "official_s": 67.69,
-     "port_s": 59.89
+     "runs": 2,
+     "official_s": 167.63,
+     "port_s": 49.34,
+     "clean_s": 4.36
     },
     "4": {
-     "runs": 3,
-     "official_s": 44.0,
-     "port_s": 34.28
-    },
-    "8": {
-     "runs": 3,
-     "official_s": 42.6,
-     "port_s": 28.14
+     "runs": 2,
+     "official_s": 110.3,
+     "port_s": 44.75,
+     "clean_s": 4.37
     }
-   }
+   },
+   "clean_room": true,
+   "label": "the quick call, left, ds000005-sub-01"
   },
   {
    "head": "ds000005-sub-01-classic",
    "step": "0060-mris_sphere",
    "threads": {
     "1": {
-     "runs": 2,
-     "official_s": 429.52,
-     "port_s": 393.73
+     "runs": 1,
+     "official_s": 1120.15,
+     "port_s": 131.5,
+     "clean_s": 18.15
     },
     "4": {
-     "runs": 2,
-     "official_s": 180.25,
-     "port_s": 160.32
-    },
-    "8": {
-     "runs": 2,
-     "official_s": 140.79,
-     "port_s": 120.05
+     "runs": 1,
+     "official_s": 502.43,
+     "port_s": 55.42,
+     "clean_s": 8.12
     }
-   }
+   },
+   "clean_room": true,
+   "label": "the quick call, right, ds000005-sub-01"
   }
  ],
- "memory_speed_measured": "the quick call's 4- and 8-thread figures at 5d4e1dad (the same code but the sphere distance's plain arithmetic, which only removes work), every other figure at 86cdb8d7 (this record's code); nothing else of track D ran beside the timings, other agents' runs may have (load 2 to 8)"
+ "speed_note": "First estimates: other agents' work ran beside them (loads of 32 to 46), ds000005 sub-01's recorded steps, the quick call twice and the full one once, the default (`fix`) of both ports; the clean room's program built from its own branch (0ea01b13b). The final times come from a quiet machine.",
+ "cases": [
+  {
+   "id": "ds000005-sub-01-classic/0035-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic/0036-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic/0060-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic/0061-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0038-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0039-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0063-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0064-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0035-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0036-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0060-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0061-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0038-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0039-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0063-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0064-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0036-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0037-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0061-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0062-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0035-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0036-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0060-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0061-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0038-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0039-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0063-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0064-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0035-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0036-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0060-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0061-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0038-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0039-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0063-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0064-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0035-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0036-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0060-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0061-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0038-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0039-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0063-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0064-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0035-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0036-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0060-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0061-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0038-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0039-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's quick call: the sphere on which the surface's holes are found",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 ?h.inflated.nofix ?h.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0063-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0064-mris_sphere",
+   "category": "recon-all",
+   "description": "recon-all's full call: the sphere that is registered to the average brain",
+   "command": "mris_sphere -seed 1234 ?h.inflated ?h.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce`"
+  },
+  {
+   "id": "options/qrecon",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 lh.in lh.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qrecon_rh",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 rh.in rh.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qrecon5",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -p 6 -a 128 -seed 1234 f5/lh.in f5/lh.qsphere.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/recon",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 1234 lh.in lh.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/recon_threads",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -threads 2 -seed 1234 rh.in rh.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/recon5",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -threads 1 -seed 1234 f5/lh.in f5/lh.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/noseed",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/angle",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 1234 -angle 0.5 -a 64 lh.in lh.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qangle",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -seed 3 -angle 0.5 -a 64 rh.in rh.sphere",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/defaults_envseed",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -a 64 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qopts",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -seed 3 -a 16 -dist 0.5 -tol 0.5 -N 5 -curv 0.3 -angle 0.2 -spring 0.2 -tspring 0.1 -PAREA 0.3 lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qinflate",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -in 40 -idt 0.5 -itol 2 -iavgs 4 -iarea 0.2 -inlarea 0.3 -ispring 0.2 -itspring 0.1 -convex 0.5 -spring_norm 0.5 -sphere 0.05 -a 16 rh.in rh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qsteps",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -dt 0.1 -B 2 -M 0.5 -error_ratio 1.1 -dt_inc 1.1 -dt_dec 0.9 -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qnbrs",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -nbrs 2 -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qvnum",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -seed 3 -vnum 3 4 -dist 0.2 -a 8 lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qradius",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -RADIUS 50 -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qra",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -RA -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qscale",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -S 0.5 -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qdisturb",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -D 0.2 -seed 7 -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qrand",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -R -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qrotate",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -rotate 10 20 30 -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qlrrev",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -left-right-reverse -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qvolgeom",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -remove-vol-geom -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qnovolgeom",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -no-vol-geom -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qname",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -name foo -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qrusage",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -rusage ru.txt -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qtal",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -talairach -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qnotal",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -talairach -notal -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qremneg",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -remove_negative 1 -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qupper",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -Q -A 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qload",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -L lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qopenmp",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -openmp 2 -q -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/qlogsse",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/inflate",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -I -in 30 -a 16 -P 1 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/orig",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -O white -a 64 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/avgs",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -avgs 3 -a 64 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/passes",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -P 2 -a 32 -N 10 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/nlarea",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -NLAREA 0.5 -a 64 rh.in rh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/area",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -area 0.5 -dist 0.5 -a 64 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/noremneg",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -remove_negative 0 -a 64 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/mom",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -M 0.5 -dt 0.2 -a 64 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/tol",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -tol 2 -a 64 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/tolbad",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -tol abc lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/distbad",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -dist abc -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/noorig",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -O nosuch lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/vnumbig",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -vnum 1e20 4 -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/seedonly",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed abc -q -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/noargs",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/onearg",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere lh.in",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/threeargs",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere lh.in lh.out extra",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/help",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere --help",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/usage",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -u lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/hletter",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -h lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/question",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -?",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/version",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/version2",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere --version -seed 3 -q -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/unknown",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -z lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/dash",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere - lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/missing",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -dist",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/missing2",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -rotate 10 20",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/missing3",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -name",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/missing4",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -vnum 3",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/missing_rusage",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -rusage",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/missing_t",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -T a.lta",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/missing_o",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -O",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/noinput",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere nosuch.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/name1024",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -name yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy -a 8 lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/vnum250",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -vnum 250 4 -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/vnum458",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -vnum 458 4 -a 8 lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/vnum2110",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -vnum 2110 4 -a 8 lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/vnum_dist2117",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -seed 3 -vnum 2117 4 -dist 0.2 -a 8 lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/vnum_dist2118",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -seed 3 -vnum 2118 4 -dist 0.2 -a 8 lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/vnum_full100",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -vnum 100 4 -a 16 lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/vnum_full2112",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -vnum 2112 4 -a 16 lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/outbase1100",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -seed 1 -a 8 lh.in lh.yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/outname1100",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -seed 1 -a 8 lh.in xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/lm",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -lm -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/adaptive",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -adaptive -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/nldist",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -seed 3 -NLDIST 0.5 -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/nldistfull",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -NLDIST 0.3 -a 16 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/lmfull",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -lm -a 16 rh.in rh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/adaptivefull",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -adaptive -a 16 lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/expand",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -expand 0.5 -a 8 lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/xform",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -T a.lta v.mgz -q -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/xform_ras",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -T t.lta v.mgz -q -a 8 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/xform_nolta",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -T nosuch.lta v.mgz -q lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/xform_novol",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -T a.lta nosuch.mgz -q lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 0 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/debug",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -debug -a 8 lh.in lh.out",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/0",
+   "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification), a run without a seed, or one that FreeSurfer runs for 2^31 steps"
+  },
+  {
+   "id": "options/wdiag",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -W 5 -a 8 lh.in lh.out",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/0",
+   "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification), a run without a seed, or one that FreeSurfer runs for 2^31 steps"
+  },
+  {
+   "id": "options/vdiag",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -V 5 -a 8 lh.in lh.out",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/0",
+   "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification), a run without a seed, or one that FreeSurfer runs for 2^31 steps"
+  },
+  {
+   "id": "options/debugfull",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -seed 5 -debug -a 16 lh.in lh.out",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/0",
+   "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification), a run without a seed, or one that FreeSurfer runs for 2^31 steps"
+  },
+  {
+   "id": "options/unseeded",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -a 16 lh.in lh.out",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/0",
+   "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification), a run without a seed, or one that FreeSurfer runs for 2^31 steps"
+  },
+  {
+   "id": "options/expand_iavgs",
+   "category": "options",
+   "description": "small spheres and hemispheres (2,562 and 10,242 vertices)",
+   "command": "mris_sphere -q -expand 0.5 -iavgs 2 -a 8 lh.in lh.out",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/0",
+   "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification), a run without a seed, or one that FreeSurfer runs for 2^31 steps"
+  }
+ ],
+ "memory_speed_measured": "first estimates, other agents' work beside them (loads of 32 to 46); the clean room's program (0ea01b13b) in the same rounds"
 }

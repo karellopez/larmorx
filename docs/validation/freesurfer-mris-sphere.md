@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mris_sphere` (replica)
 
-Status `experimental`. Generated 2026-12-20 on Linux x86_64 from commit `a6f540264c39` with `validation/probes/fs-sphere/record.py` (queue item 3.4-17: the program with the quick spherical unfolding (`-q`), the unfolding, the removal of negative faces by smoothing and every option, `-T` and `-expand` among them: complete since relay 73 of track D).
+Status `experimental`. Generated 2026-12-25 on Linux x86_64 from commit `2d974088cc58` with `validation/probes/fs-sphere/record.py` (queue item 3.4-17: the program with the quick spherical unfolding (`-q`), the unfolding, the removal of negative faces by smoothing and every option, `-T` and `-expand` among them: complete since relay 73 of track D).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-topology (src/mris_sphere/) on larmorx-freesurfer-deform (the inflation to a sphere with the convexity term, the integration and its epochs, the quick spherical unfolding, the unfolding, the removal of negative area and of negative faces by smoothing, the area, nonlinear area and angle terms, the line minimization, the SSE) and the surface functions of larmorx-freesurfer-surf (the read and write, the original surface, the neighbourhoods and the sampled distances, the metric properties, the gradients' averaging, the projection onto a sphere), the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_sphere ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_sphere) and recon-all's recorded calls on the six FreeSurfer reference heads.
@@ -9,12 +9,12 @@ Status `experimental`. Generated 2026-12-20 on Linux x86_64 from commit `a6f5402
 
 The replay tool (`larmorx_validation freesurfer-replay`): recon-all's four `mris_sphere` calls per run (`-q -p 6 -a 128 -seed 1234 <hemi>.inflated.nofix <hemi>.qsphere.nofix` and `-threads 4 -seed 1234 <hemi>.inflated <hemi>.sphere`, both hemispheres; both streams), replayed with the port (the step's thread option set to the replay's count); the output surface (its command lines aside) and the exit status compared:
 
-- `reproduce`: 56 of 56 steps reproduced on 12 runs.
-- `fix`: 28 of 28 steps reproduced on 12 runs.
+- `reproduce`: 52 of 52 steps reproduced on 13 runs.
+- `fix`: 28 of 28 steps reproduced on 7 runs.
 
 ## The whole program against the official one
 
-`validation/probes/fs-sphere/check.py` (`reproduce`): the command line's cases and every option on fsaverage4's and fsaverage5's inflated surfaces with their `smoothwm` and `white` beside them, the official program at one thread through the oracle-output cache; exit status, both streams (the hours and the peak memory masked) and every file the run leaves (a surface's command lines aside), case by case: 76 identical, 0 different, 6 on the port only (the diagnostic options, which the official program cannot be given, a run without a seed, and `-expand` with inflation averages, whose next round FreeSurfer runs for 2^31 steps: FS-1536) (CHECK-PASS).
+`validation/probes/fs-sphere/check.py` (`reproduce`): the command line's cases and every option on fsaverage4's and fsaverage5's inflated surfaces with their `smoothwm` and `white` beside them, the official program at one thread through the oracle-output cache; exit status, both streams (the hours and the peak memory masked) and every file the run leaves (a surface's command lines aside), case by case: 87 identical, 0 different, 6 on the port only (the diagnostic options, which the official program cannot be given, a run without a seed, and `-expand` with inflation averages, whose next round FreeSurfer runs for 2^31 steps: FS-1536) (CHECK-PASS).
 
 ## Golden cases
 
@@ -22,18 +22,18 @@ The replay tool (`larmorx_validation freesurfer-replay`): recon-all's four `mris
 
 ## Memory
 
-`tests/parity/test_memory_peak.py` (`MRIS_SPHERE_CASES`: recon-all's quick call on ds000005's left surface, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB); the quick call's 4- and 8-thread figures at 5d4e1dad (the same code but the sphere distance's plain arithmetic, which only removes work), every other figure at 86cdb8d7 (this record's code); nothing else of track D ran beside the timings, other agents' runs may have (load 2 to 8):
+`tests/parity/test_memory_peak.py` (`MRIS_SPHERE_CASES`: recon-all's quick call on ds000005's left surface, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB); first estimates, other agents' work beside them (loads of 32 to 46); the clean room's program (0ea01b13b) in the same rounds:
 
-- `qsphere` (reproduce): larmorx 192.4 MiB, FreeSurfer 188.2 MiB.
-- `qsphere` (fix): larmorx 192.2 MiB, FreeSurfer 188.2 MiB.
+- `qsphere` (reproduce): larmorx 202.7 MiB, FreeSurfer 188.8 MiB.
+- `qsphere` (fix): larmorx 202.7 MiB, FreeSurfer 188.8 MiB.
 
 ## Speed
 
-`validation/probes/fs-speed/time_steps.py`: recon-all's calls, both programs alternating in one memory box, the same thread count on both sides (FreeSurfer's `OMP_NUM_THREADS`), the medians of the rounds in seconds per call (other agents ran beside them); the quick call's 4- and 8-thread figures at 5d4e1dad (the same code but the sphere distance's plain arithmetic, which only removes work), every other figure at 86cdb8d7 (this record's code); nothing else of track D ran beside the timings, other agents' runs may have (load 2 to 8):
+`validation/probes/fs-speed/time_steps.py`: recon-all's calls, both programs alternating in one memory box, the same thread count on both sides (FreeSurfer's `OMP_NUM_THREADS`), the medians of the rounds in seconds per call (other agents ran beside them); first estimates, other agents' work beside them (loads of 32 to 46); the clean room's program (0ea01b13b) in the same rounds:
 
-- ds000005-sub-01-classic 0035-mris_sphere: 1 thread: FreeSurfer 67.69 s, larmorx 59.89 s (3 runs each); 4 threads: FreeSurfer 44.0 s, larmorx 34.28 s (3 runs each); 8 threads: FreeSurfer 42.6 s, larmorx 28.14 s (3 runs each).
-- ds000005-sub-01-classic 0060-mris_sphere: 1 thread: FreeSurfer 429.52 s, larmorx 393.73 s (2 runs each); 4 threads: FreeSurfer 180.25 s, larmorx 160.32 s (2 runs each); 8 threads: FreeSurfer 140.79 s, larmorx 120.05 s (2 runs each).
+- ds000005-sub-01-classic 0035-mris_sphere: 1 thread: FreeSurfer 167.63 s, larmorx 49.34 s, the clean room 4.36 s (2 runs each); 4 threads: FreeSurfer 110.3 s, larmorx 44.75 s, the clean room 4.37 s (2 runs each).
+- ds000005-sub-01-classic 0060-mris_sphere: 1 thread: FreeSurfer 1120.15 s, larmorx 131.5 s, the clean room 18.15 s (1 runs each); 4 threads: FreeSurfer 502.43 s, larmorx 55.42 s, the clean room 8.12 s (1 runs each).
 
 ## Defects
 
-FS-1531 to FS-1537 (`docs/findings/upstream-defects.md`; the mechanisms in `docs/findings/freesurfer-mris-sphere.md`), with FS-01 and FS-04 from the library modules.
+FS-1531 to FS-1537, FS-1751 and FS-1882 (`docs/findings/upstream-defects.md`; the mechanisms in `docs/findings/freesurfer-mris-sphere.md`), with FS-01 and FS-04 from the library modules.

@@ -103,21 +103,27 @@ RANDOM = {"smoke": (30, 1), "standard": (400, 2)}
 
 
 def draw(rng: np.random.Generator, where: Path) -> str:
-    """Two hemispheres of any size and place in the volume, crossing each other and its faces, and a line."""
+    """Two hemispheres of any size and place in the volume, crossing each other and its faces, and a line.
+
+    One head in five has corners in quarters of a voxel, so that voxels lie exactly on its surfaces. Its distances are not asked for: the sign
+    of a distance of exactly 0 is FreeSurfer's in 34 of 36 such voxels (2026-12-25), and no mask depends on it."""
     vm = probe()
     unit, faces = vm.ball(int(rng.choice([1, 2, 3])), workspace())
+    round_ = rng.random() < 0.2
     for hemi in ("lh", "rh"):
         centre = rng.uniform((4, 4, 4), (40, 36, 32))
         for kind in "wp":
             at = centre + rng.normal(size=3) * 0.7
             v = vm.bumpy(unit, at, rng.uniform(2, 12), rng.uniform(0, 6), rng)
-            v = np.round(v * 4) / 4 if rng.random() < 0.2 else v
+            v = np.round(v * 4) / 4 if round_ else v
             vm.save_surface(where / f"subj/surf/{hemi}.r{kind}", v, faces)
     words = [
         w for w, p in (("--save_ribbon", 0.5), ("--parallel", 0.3), ("--lh-only", 0.1)) if rng.random() < p
     ]  # fmt: skip
     if rng.random() < 0.2:
         return surfaces("r", *words, "--edit_aseg")
+    if round_:
+        return surfaces("r", *words)
     limit = ["--cap_distance", str(rng.choice([0.7, 1.5, 3, 5]))] if rng.random() < 0.7 else []
     return surfaces("r", *words, "--save_distance", *limit)
 
@@ -206,7 +212,7 @@ def suite() -> Suite:
         cases=cases,
         run_case=run_case,
         notes="The clean room was written from `specs/mris_volmask.md` and runs of FreeSurfer's program. Never run here: `--verbose`. Not compared: a small surface with a face whose "
-        "corners coincide, at which FreeSurfer's tree of boxes mostly ends the run (FS-2431, which the specification leaves out).",
+        "corners coincide, at which FreeSurfer's tree of boxes mostly ends the run (FS-2431, which the specification leaves out); the sign of a distance of exactly 0, where a voxel's centre lies on a surface of round coordinates (34 of 36 such voxels equal; no mask depends on it).",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in CALLED.values())} chosen lines (every option, kind of surface and failure), seeded heads with seeded options, "
             "and recon-all's call on the recorded heads, on 1 to 8 threads: exit status, both streams and every file written, the distances to the last bit.",

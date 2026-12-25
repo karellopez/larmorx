@@ -195,7 +195,7 @@ six of FreeSurfer's runs** (each choice of six of the seven in turn, averaged), 
 | its white surface more than 1 mm from all `n` | 0.100 | 0.051 | 0.034 | 0.026 | 0.021 | 0.018 |
 
 - *Less fit than every one of FreeSurfer's seven*: right as it was: FreeSurfer's own share is the 0.134 above, brought from six others to seven (times 7/8: 0.117).
-- *Away from all of FreeSurfer's*: **was wrong until 2026-12-25**: the candidate was held against seven runs, FreeSurfer's figure (0.0215) came from five others: the limit, 0.0319, let a program lose nearly twice as many patches as FreeSurfer does. Now six on both sides: 0.0181, limit 0.0280.
+- *Away from all of FreeSurfer's*: **was wrong until 2026-12-25**: the candidate was held against seven runs, FreeSurfer's figure (0.0215) came from five others: the limit, 0.0319, let a program lose 1.8 times as many patches as FreeSurfer does. Now six on both sides: 0.0181, limit 0.0280 (1.5 times).
 
 **What it catches** (`rule.py trial`, FreeSurfer's own method made worse or given more, by the program's options, the crossings of (a) left aside): 
 

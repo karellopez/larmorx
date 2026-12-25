@@ -255,6 +255,7 @@ dependencies = [
  "larmorx-fs-classic",
  "larmorx-fs-core",
  "larmorx-fs-cortex",
+ "larmorx-fs-measures",
  "larmorx-fs-surfaces",
  "larmorx-fs-volumes",
  "larmorx-fsl",
@@ -345,6 +346,17 @@ dependencies = [
  "larmorx-fs-volumes",
  "rayon",
  "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "larmorx-fs-measures"
+version = "0.1.0-rc.1"
+dependencies = [
+ "flate2",
+ "larmorx-core",
+ "larmorx-fs-core",
+ "larmorx-fs-surf",
  "tempfile",
 ]
 

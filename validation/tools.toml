@@ -1429,3 +1429,17 @@ id = "freesurfer-robust-template"
 larmorx = "`larmorx freesurfer mri_robust_template` (clean room, `crates/larmorx-fs-volumes`)"
 reference = "FreeSurfer 8.2.0's `mri_robust_template`, run beside larmorx in a folder made for the case"
 status = "`experimental` ({freesurfer-robust-template.pass} of {freesurfer-robust-template.compared} cases identical)"
+
+[[tool]]
+id = "freesurfer-volmask"
+title = "FreeSurfer's mris_volmask (the cortical ribbon as a volume)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_volmask", "lx.freesurfer.mris_volmask"]
+how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/mris_volmask.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1698, FS-1699, FS-1900 to FS-1908 and FS-2430 corrected by default)"
+validation = "[{freesurfer-volmask.pass} of {freesurfer-volmask.compared}](record:freesurfer-volmask) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's call on the recorded heads, every voxel"
+
+[[record]]
+id = "freesurfer-volmask"
+larmorx = "`lx.freesurfer.mris_volmask` and `larmorx freesurfer mris_volmask` (clean room, `crates/larmorx-fs-measures`)"
+reference = "FreeSurfer 8.2.0's `mris_volmask`, run beside larmorx in a folder made for the case; recon-all's own files"
+status = "`experimental` ({freesurfer-volmask.pass} of {freesurfer-volmask.compared} cases identical)"

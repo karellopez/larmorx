@@ -68,6 +68,7 @@ CLEANROOM_PATHS = (
     "crates/larmorx-fs-atlas",
     "crates/larmorx-fs-classic",
     "crates/larmorx-fs-cortex",
+    "crates/larmorx-fs-measures",
     "crates/larmorx-fs-surf",
     "crates/larmorx-fs-surfaces",
     "crates/larmorx-fs-volumes",
@@ -143,6 +144,10 @@ TOOL_NAMES = {
         "FreeSurfer",
         "fs-cortex",
     ): "FreeSurfer's programs between images and the cortex (larmorx-fs-cortex)",
+    (
+        "FreeSurfer",
+        "fs-measures",
+    ): "FreeSurfer's programs of the ribbon, the labels and the tables (larmorx-fs-measures)",
     ("FreeSurfer", "fs-surf"): "FreeSurfer's surfaces and their files (larmorx-fs-surf)",
     ("FreeSurfer", "fs-surfaces"): "FreeSurfer's surface programs (larmorx-fs-surfaces)",
     ("Workbench", "commands"): "Connectome Workbench's wb_command (larmorx-workbench)",
@@ -195,6 +200,8 @@ def tool_of(rel: str) -> tuple[str, str] | None:
         return ("FreeSurfer", "fs-talairach")
     if rel == "crates/larmorx-fs-cortex" or rel.startswith("crates/larmorx-fs-cortex/"):
         return ("FreeSurfer", "fs-cortex")
+    if rel == "crates/larmorx-fs-measures" or rel.startswith("crates/larmorx-fs-measures/"):
+        return ("FreeSurfer", "fs-measures")
     if rel == "crates/larmorx-fs-surf" or rel.startswith("crates/larmorx-fs-surf/"):
         return ("FreeSurfer", "fs-surf")
     if rel == "crates/larmorx-fs-surfaces" or rel.startswith("crates/larmorx-fs-surfaces/"):

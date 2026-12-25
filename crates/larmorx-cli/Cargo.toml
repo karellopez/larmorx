@@ -26,6 +26,7 @@ larmorx-fs-atlas.workspace = true
 larmorx-fs-classic.workspace = true
 larmorx-fs-core.workspace = true
 larmorx-fs-cortex.workspace = true
+larmorx-fs-measures.workspace = true
 larmorx-fs-volumes.workspace = true
 larmorx-fs-surfaces.workspace = true
 larmorx-fsl.workspace = true

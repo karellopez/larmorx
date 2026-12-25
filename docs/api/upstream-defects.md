@@ -1047,3 +1047,7 @@ records' fix passes show each correction where it applies.
 - Parity: reproduce for the comparison, a fix pass with
   `larmorx_validation.parity.defects.add_fix_check`; golden: a `*.reproduce` case.
 - Document it in the tool's API page and update the entry's "larmorx" line in the register.
+
+<!-- the eighth clean-room chain: place these two rows in FreeSurfer's table by their number -->
+| FS-2430 | `mris_volmask --cap_distance` with a number of 2^31 or more (or `inf`): FreeSurfer gives no voxel a distance and writes empty masks, status 0 | the distances measured, noted; `reproduce`: the empty masks |
+| FS-2431 | `mris_volmask` on a small surface with a face without area: FreeSurfer mostly ends with an error about the face | the voxels labelled, in both modes, noted |

@@ -66,6 +66,14 @@ const fn cortex(tool: &'static str) -> CleanRoom {
     }
 }
 
+/// A program of `crates/larmorx-fs-measures`, which needs no data.
+const fn measures(tool: &'static str) -> CleanRoom {
+    CleanRoom {
+        run: measure_program,
+        ..volumes(tool)
+    }
+}
+
 const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("AntsDenoiseImageFs"),
     volumes("AntsN4BiasFieldCorrectionFs"),
@@ -136,6 +144,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     surfaces("mris_sphere"),
     cortex("tkregister2_cmdl"),
     surfaces("mris_smooth"),
+    measures("mris_volmask"),
     CleanRoom {
         tool: "talairach_avi",
         no_replica: Some(
@@ -421,6 +430,16 @@ fn cortex_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err): 
     }
     let args = bytes(run.args);
     larmorx_fs_cortex::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
+}
+
+/// A program of `crates/larmorx-fs-measures`: relative names start in this process's folder only.
+fn measure_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err): Streams) -> i32 {
+    if run.dir.is_some() {
+        let _ = writeln!(err, "larmorx: {tool} runs in the current folder only");
+        return 1;
+    }
+    let args = bytes(run.args);
+    larmorx_fs_measures::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
 }
 
 fn talairach_avi(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {

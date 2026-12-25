@@ -141,6 +141,7 @@ One record per validated tool: larmorx compared, case by case, with the referenc
 | [freesurfer-coreg](freesurfer-coreg.md) | `larmorx freesurfer mri_coreg` (clean room, `crates/larmorx-fs-volumes`) | FreeSurfer 8.2.0's `mri_coreg`, run beside larmorx in a folder made for the case | `experimental` (15 of 15 cases identical) |
 | [freesurfer-robust-register](freesurfer-robust-register.md) | `larmorx freesurfer mri_robust_register` (clean room, `crates/larmorx-fs-volumes`) | FreeSurfer 8.2.0's `mri_robust_register`, run beside larmorx in a folder made for the case | `experimental` (17 of 17 cases identical) |
 | [freesurfer-robust-template](freesurfer-robust-template.md) | `larmorx freesurfer mri_robust_template` (clean room, `crates/larmorx-fs-volumes`) | FreeSurfer 8.2.0's `mri_robust_template`, run beside larmorx in a folder made for the case | `experimental` (15 of 15 cases identical) |
+| [freesurfer-volmask](freesurfer-volmask.md) | `lx.freesurfer.mris_volmask` and `larmorx freesurfer mris_volmask` (clean room, `crates/larmorx-fs-measures`) | FreeSurfer 8.2.0's `mris_volmask`, run beside larmorx in a folder made for the case; recon-all's own files | `experimental` (27 of 27 cases identical) |
 <!-- END GENERATED: records table -->
 
 The table is generated from [validation/tools.toml](../../validation/tools.toml) and each

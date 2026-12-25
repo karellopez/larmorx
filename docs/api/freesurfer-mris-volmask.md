@@ -11,9 +11,21 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mris_volmask.md`](../../specs/mris_volmask.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-volmask.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-volmask.md).
+
+It has **a clean room** too (`crates/larmorx-fs-measures`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mris_volmask.md`](../../specs/mris_volmask.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-measures/PROVENANCE.md); [the record](../validation/freesurfer-volmask.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its files are FreeSurfer's: every voxel of recon-all's calls on the recorded heads, of the distances to the last bit, and of every option; by default it
+differs only where a defect below is corrected. The files are the same for any number of threads.
+
+**Speed.** FreeSurfer measures every voxel's distance to the surfaces and asks a tree of boxes for every crossing along a line, for some 45,000 voxels a
+surface. Here each face marks the voxels beside it, the others fall into groups with one answer each, and all lines go through one point, so the faces are
+sorted once by the direction they are seen in and a line meets some ten of them. A head of 688,000 faces in 16.7 million voxels, a first estimate on a busy
+machine, whole program: 1.0 s on one thread, 0.45 on four, 0.4 on eight (FreeSurfer: 126 s, 192 and 261 there). It holds 0.2 GB (FreeSurfer: 1.9).
 
 ## Python
 
@@ -72,7 +84,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--help`, `--usage` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -96,5 +108,7 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1908**: mris_volmask: a voxel for which the surface's first face gives no crossing (a face almost without area): FreeSurfer leaves it at distance 0, outside; larmorx aims at the next face by default, noted; reproduce: distance 0.
 - **FS-1909**: mris_volmask: whether the diagnostic output of --verbose is printed when the option is not given depends on what FreeSurfer's memory held; larmorx prints none in both modes.
 - **FS-1910**: mris_volmask: the message about faces without area names one of the face's vertices twice; larmorx names the three by default, noted; reproduce: FreeSurfer's message.
+- **FS-2430**: mris_volmask --cap_distance with a number of 2^31 or more (or inf): no voxel gets a distance and the masks are empty, with status 0; larmorx measures the distances by default, noted; reproduce: the empty masks.
+- **FS-2431**: mris_volmask on a small surface (some thousand faces or fewer) with a face without area: FreeSurfer mostly ends with an error about a face (status 1), sometimes not, by how its boxes fall; larmorx labels the voxels, in both modes, noted.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

@@ -1029,7 +1029,7 @@ id = "freesurfer-place"
 title = "FreeSurfer's mris_place_surface, clean room (the white and pial surfaces placed on the image's edges, and their curvature, area and thickness maps)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mris_place_surface"]
-how = "clean room, `experimental` (2026-12-24: every option, message, exit status and failure case of `specs/mris_place_surface.md` but the lines of `--debug`'s kind about a single vertex; recon-all's calls, version 8's stream, a T2 or a FLAIR volume and the longitudinal, lesion and high-myelin options among them; the replica in `larmorx-freesurfer`, not released yet)"
+how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/mris_place_surface.md`, without FreeSurfer's lines about a single vertex (`--debug-vertex`); recon-all's calls, version 8's stream, a T2 or a FLAIR volume and the longitudinal, lesion and high-myelin options among them; the replica in `larmorx-freesurfer`, not released yet)"
 validation = "[{freesurfer-place.pass} of {freesurfer-place.compared}](record:freesurfer-place) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's calls on the recorded heads, every coordinate, value and line"
 
 [[record]]

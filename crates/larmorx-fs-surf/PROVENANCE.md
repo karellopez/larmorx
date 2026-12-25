@@ -43,3 +43,4 @@ passes at once) is larmorx's own design, chosen by measuring layouts; nothing of
 | `src/values.rs` (relay 10) | §80, §122.1 |
 | `src/patches.rs`, `src/around.rs` (relay 10) | the design: a surface in patches, sixteen vertices side by side, all that a step asks of the neighbours in one pass; the arithmetic of §40, §41 and of `specs/mris_inflate.md` §4 |
 | `src/crossing.rs`, `src/closeby.rs` (the fifth FreeSurfer clean-room chain, relay 1, 2026-12-24) | §136.1 to §136.6 as far as the marks and the removal of crossings need them, §146.1, §154.6; which faces may meet: the design |
+| `src/nearest.rs`, `src/release.rs` (the fifth chain's relay 3, 2026-12-25) | §148.1, §148.2: the vertex nearest to a point, larmorx's own search; vertices that take part again |

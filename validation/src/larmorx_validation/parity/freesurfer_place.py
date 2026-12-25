@@ -31,8 +31,8 @@ PROGRAM = "mris_place_surface"
 #: The defects by which FreeSurfer answers from memory that is not the case's: numbers a file ends before, a histogram read
 #: outside its bins, what an earlier vertex left behind a search's last place, the
 #: number before a list (on one head it hangs on the length of an output's name), what
-#: lies past a volume's end.
-MEMORY = ("FS-167", "FS-22", "FS-1552", "FS-1874", "FS-2254")
+#: lies past a volume's end, a volume that was let go of (mostly a crash, once an error's message).
+MEMORY = ("FS-167", "FS-22", "FS-1552", "FS-1865", "FS-1874", "FS-2254")
 #: Those that larmorx names and keeps in both modes.
 KEPT = ("FS-1862", "FS-1867", "FS-1869", "FS-1874", "FS-2254")
 #: What a line holds that is the run's own, not the answer's.

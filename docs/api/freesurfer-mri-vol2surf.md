@@ -170,5 +170,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2362**: mri_vol2surf --reg with a transform that lacks the geometry of one of its two volumes (an .xfm, an .lta without them) takes its matrix for a register.dat's, whatever kind and direction it has: wrong places, status 0; corrected: an error (status 1).
 - **FS-2363**: mri_vol2surf --srchit, --nvox, --srchits and --trghits whose file cannot be written say so and end with status 0; corrected: status 1, once the output is written.
 - **FS-2364**: mri_vol2surf --closest-vertex with a surface that holds no volume's geometry ends with the library's error (status 252) even for a point in the surface's own coordinates, which need none; corrected: the vertex is found (a point in scanner coordinates: an error, status 1).
+- **FS-2365**: mri_vol2surf --mask or --cortex with a paint file on another subject's vertices looks the label up on the subject's own surface too and says ERROR when that one has fewer vertices (the values are right, status 0); corrected: nothing said.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

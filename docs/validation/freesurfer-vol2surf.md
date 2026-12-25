@@ -6,9 +6,9 @@
 - **Reference:** FreeSurfer 8.2.0's mri_vol2surf, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-vol2surf --tier standard`
-- **Original programs:** 1119 runs: 0 from the oracle cache, 1119 run (1119 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 1123 runs: 0 from the oracle cache, 1123 run (1123 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 466 chosen lines (every option, message and failure of the specification, the programs of their own among them) and drawn ones on two small made subjects; fMRIPrep's calls (a functional reference image, a whole series) and recon-all's (inside `pctsurfcon`) on real heads: every file and every line.
+**Compared:** 470 chosen lines (every option, message and failure of the specification, the programs of their own among them) and drawn ones on two small made subjects; fMRIPrep's calls (a functional reference image, a whole series) and recon-all's (inside `pctsurfcon`) on real heads: every file and every line.
 
 ## Thresholds
 
@@ -29,7 +29,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (22f0d9ee9533) |
+| larmorx | 0.1.0rc1 (a3ca70410287) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

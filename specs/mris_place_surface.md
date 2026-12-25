@@ -42,6 +42,28 @@ that does not read keeps the variable's value (C's `sscanf`), **but not where it
 
 **`--debug-vertex <n>`: never run the official program with it.** It turns on the diagnostics of a vertex, and FreeSurfer's licence check then prints the licence file. (It prints `Gdiag_no set to <n>` and lines about the vertex at every step, and writes `qcurv.dat` and `v<n>...log` files.)
 
+The options that the sections below do not introduce by name, with their values:
+
+| Option | Values | Effect |
+|---|---|---|
+| `--white`, `--pial` | | the surface placed (one is needed) |
+| `--lh`, `--rh` | | the hemisphere |
+| `--adgws` | file | `--adgws-in` |
+| `--cover_seg` | volume | `--cover-seg` |
+| `--spring`, `--tspring`, `--nspring`, `--curv` | w | the weights of the spring, of its two parts and of the curvature (§9.2) |
+| `--white_border_hi`, `--white_border_low`, `--white_inside_hi`, `--white_outside_hi`, `--white_outside_low`, `--pial_border_hi`, `--pial_border_low`, `--pial_inside_hi`, `--pial_outside_hi`, `--pial_outside_low` | x | the limit of that name in place of the statistics' (§5) |
+| `--rip-midline`, `--rip-freeze` | | on, as by default (§4) |
+| `--no-rip-midline`, `--no-rip-freeze`, `--no-rip-bg`, `--no-rip-bg-lof`, `--no-rip-lesion`, `--no-rip-wmsa` | | off |
+| `--no-pin-medial-wall`, `--no-cbv-zero`, `--no-first-peak-d1`, `--no-first-peak-d2` | | takes back the option of the name after `no` |
+| `--first-peak-d2` | | §5, step 3 |
+| `--no-intensity-proc` | | no preprocessing of the intensity volume (§3) |
+| `--use-aparc` | | with `--s`: the parcellation read |
+| `--sd` | folder | the folder of the subjects, instead of `SUBJECTS_DIR` |
+| `--mm-weights`, `--mm-min-p-grey` | , x | of `--mm-refine` |
+| `--debug-vertex` | n | the diagnostic vertex |
+| `--max-threads` | | nothing |
+| `--max-threads-1`, `--max-threads-minus-1` | | the threads: one less than the machine has |
+
 Files read as their option is met (status 1 when one does not read): `--adgws-in` (prints `ERROR: reading <file>`),
 `--pin-medial-wall`, `--stopmask`, `--mm-refine`. The weights print `l_<name> = <%2.3f>` when set.
 

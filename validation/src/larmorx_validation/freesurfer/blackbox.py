@@ -140,7 +140,8 @@ def differences(case: Case, mode: str, a: tuple, b: tuple, probe: Probe) -> list
     (``exit status``, ``stdout``, ``stderr``, ``files left``, ``file <name>``) and how."""
     (rc0, o0, e0, _, f0), (rc1, o1, e1, _, f1) = a, b
     diffs = [] if rc0 == rc1 else [("exit status", f"exit {rc0} vs {rc1}")]
-    if (case.memory or (probe.cut and rc0 > 128)) and mode == "reproduce":
+    endless = isinstance(rc0, str)
+    if (case.memory or (probe.cut and (endless or rc0 > 128))) and mode == "reproduce":
         return diffs
     for tag, x, y in (("stdout", o0, o1), ("stderr", e0, e1)):
         if x != y:
@@ -232,7 +233,8 @@ def run_side(
         shutil.move(d / name, kept / name)
     shutil.rmtree(d)
     return (
-        status(p.returncode),
+        # (``None``: FreeSurfer's program did not end in its time)
+        f"without an end in {timeout:.0f} s" if p.returncode is None else status(p.returncode),
         masked(out, probe),
         masked(err, probe),
         notes,

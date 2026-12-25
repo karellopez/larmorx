@@ -213,12 +213,12 @@ def compare(
     inputs = _made(probe, folder, drawn.inputs, ws)
     root = Path(tempfile.mkdtemp(prefix="case-", dir=inputs.parent))
     try:
-        got = {
-            side: blackbox.run_side(
-                probe, drawn, command(side) if side != "fs" else None, inputs, root, ws, timeout
-            )
-            for side in ("fs", *modes)
-        }
+        got = {}
+        for side in ("fs", *modes):
+            candidate = command(side) if side != "fs" else None
+            # (FreeSurfer's program may never end, where it reads freed memory: larmorx's still has its time)
+            limit = timeout if side != "fs" else timeout / 2
+            got[side] = blackbox.run_side(probe, drawn, candidate, inputs, root, ws, limit)
         corrected: list[str] = []
         for mode in modes:
             # (a line of larmorx's own without a defect's ID is no correction)

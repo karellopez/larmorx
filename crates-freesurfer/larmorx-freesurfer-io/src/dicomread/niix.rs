@@ -85,6 +85,8 @@ struct Kept {
     names: bool,
     /// Whether an image was given a name: FreeSurfer has looked for files of that name by then.
     named: bool,
+    /// Whether a file was written under such a name, or no place was found for one.
+    used: bool,
     images: Vec<(Series, Image)>,
 }
 
@@ -92,7 +94,9 @@ impl Output for Kept {
     fn place(&mut self, name: &str, conflict: Conflict, log: &mut Messages) -> Option<PathBuf> {
         self.named = true;
         if self.names {
-            self.beside.place(name, conflict, log)
+            let place = self.beside.place(name, conflict, log);
+            self.used |= place.is_none();
+            place
         } else {
             Some(name.into())
         }
@@ -107,10 +111,12 @@ impl Output for Kept {
     }
 
     fn sidecar(&mut self, path: &Path, text: &[u8]) -> io::Result<()> {
+        self.used = true;
         self.beside.sidecar(path, text)
     }
 
     fn text(&mut self, path: &Path, text: &[u8]) -> io::Result<()> {
+        self.used = true;
         let mut text = self.shown.line(text).into_owned();
         // (the compiler of FreeSurfer's own copy)
         let (theirs, built) = (b"  GCC14.3.0 ", b"  GCC8.4.0 ");
@@ -164,6 +170,8 @@ impl Shown {
 struct Wanted {
     options: Options,
     outdir: String,
+    /// Whether the images' names hold the folder's (`%f`; FS-2122).
+    folder_in_name: bool,
 }
 
 fn yes(v: &str) -> bool {
@@ -208,13 +216,9 @@ impl Reader<'_, '_> {
                 "ba" => o.anonymous = !v.starts_with(['n', 'N']),
                 "f" => {
                     v.clone_into(&mut o.name);
-                    if v.contains("%f") || v.contains("%F") {
-                        self.g
-                            .notices
-                            .add(&FS_2122, "the folder's name in dcm2niix's option f=");
-                        if self.g.notices.reproduce() {
-                            o.name = v.replace("%f", "").replace("%F", "");
-                        }
+                    wanted.folder_in_name = v.contains("%f") || v.contains("%F");
+                    if wanted.folder_in_name && self.g.notices.reproduce() {
+                        o.name = v.replace("%f", "").replace("%F", "");
                     }
                 }
                 "i" => o.ignore_derived = yes(v),
@@ -276,6 +280,7 @@ impl Reader<'_, '_> {
                 ..Options::default()
             },
             outdir: String::new(),
+            folder_in_name: false,
         };
         wanted.options.tell_gradients =
             self.var("DCM2NIIXFSWRAPPER_DEBUG").as_deref() == Some("yes");
@@ -456,6 +461,7 @@ impl Reader<'_, '_> {
                 || wanted.options.text
                 || self.g.notices.reproduce(),
             named: false,
+            used: false,
             images: Vec::new(),
         };
         let mut done = match &input {
@@ -464,6 +470,11 @@ impl Reader<'_, '_> {
                 convert_files(files, name.as_ref(), &wanted.options, &mut kept)
             }
         };
+        if wanted.folder_in_name && kept.used {
+            self.g
+                .notices
+                .add(&FS_2122, "the folder's name in dcm2niix's option f=");
+        }
         if kept.named && self.g.notices.reproduce() {
             // (`errno` since: the next error of the program prints it)
             self.g.errno = ENOENT;

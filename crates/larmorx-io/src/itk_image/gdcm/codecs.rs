@@ -262,7 +262,11 @@ pub(super) fn jpeg2000_header(data: &[u8]) -> Option<Format> {
 /// `JPEG2000Codec::Decode`: one codestream in all fragments of a single frame, or one in each fragment.
 pub(super) fn jpeg2000(image: &Image<'_>, stream: &Fragments<'_>, length: usize) -> Decoded {
     let one = |data: &[u8]| -> Option<Vec<u8>> {
-        let jpeg2000::Picture { size, planes, .. } = jpeg2000::decode(codestream(data)?).ok()?;
+        let picture = jpeg2000::decode(codestream(data)?).ok()?;
+        if !picture.ended && !picture.nearly_ended {
+            return None;
+        }
+        let jpeg2000::Picture { size, planes, .. } = picture;
         let fits = |p: &jpeg2000::Plane| [p.width as u32, p.height as u32] == image.dims[..2];
         if !alike(&size) || !planes.iter().all(fits) {
             return None;

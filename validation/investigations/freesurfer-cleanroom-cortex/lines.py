@@ -52,7 +52,9 @@ def chunk(module: str, lines: list[str], command: str, full: bool) -> tuple[list
                     wrong += [f"   {name}: {x}" for x in d][:40]
                 for f in sorted(set(r.theirs[1]) | set(r.reproduce[1])):
                     a, b = (s[1].get(f, b"(none)") for s in (r.theirs, r.reproduce))
-                    if a != b:
+                    if a != b and b"\0" in a + b:
+                        wrong += [f"   {f}: {len(a)} and {len(b)} bytes"]
+                    elif a != b:
                         d = difflib.unified_diff(a.decode("latin1").splitlines(), b.decode("latin1").splitlines(), "freesurfer", "larmorx", lineterm="", n=0)  # fmt: skip
                         wrong += [f"   {f}: {x[:200]}" for x in d][:30]
                 wrong += [f"   notices: {r.said} / {r.named}"]

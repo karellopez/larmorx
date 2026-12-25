@@ -99,7 +99,6 @@ fn side(p: &mut Process, o: &Options, k: usize, names: &mut Names) -> Result<Sid
     let surface = o.surface.clone().unwrap_or_else(|| b"(null)".to_vec());
     let name = [h.as_bytes(), b".", &surface].concat();
     p.put_out(&[b"Loading ", &name[..], b" surf\n"].concat());
-    p.flush();
     let mut file = path(o, &[b"surf", &name]);
     // (a surface of another place: FreeSurfer looks for one for the left hemisphere only)
     if k == 0 && !file_exists(&file) && file_exists(&surface) {

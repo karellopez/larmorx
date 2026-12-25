@@ -61,6 +61,7 @@ fn fail(p: &mut Process, code: i32, parts: &[&[u8]]) -> Stop {
 
 fn print(p: &mut Process, m: Option<&Matrix>) {
     p.matrix_print(Some(false), m, 5);
+    p.flush();
 }
 
 /// A defect met: whether it is reproduced.

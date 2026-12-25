@@ -4,12 +4,20 @@ script, which is run, never opened."""
 
 from __future__ import annotations
 
+import contextlib
+import re
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import nibabel as nib
 import numpy as np
 
 from larmorx_validation.parity import freesurfer_segreg as segreg
+from larmorx_validation.parity.freesurfer_file_names import freesurfer_env
+from larmorx_validation.parity.freesurfer_lines import Files, Folder, Lines, folder
+
+SUITE = "freesurfer-bbregister"
+PROGRAM = "bbregister"
 
 
 def fill(folder: Path, level: int = 3) -> None:
@@ -44,3 +52,96 @@ def fill(folder: Path, level: int = 3) -> None:
         nib.freesurfer.write_geometry(
             s / f"surf/{h}.sphere.reg", 100 * unit, faces, "made by larmorx"
         )
+    # FreeSurfer's own folder, which the script asks for (a name of the test's, so that the texts do not hold this machine's)
+    (folder / "fs").symlink_to(freesurfer_env()["FREESURFER_HOME"])
+    (folder / "to.xfm").write_text(
+        "MNI Transform File\n% made by larmorx\n\nTransform_Type = Linear;\nLinear_Transform =\n1 0 0 1\n0 1 0 2\n0 0 1 3;\n"
+    )
+    text = (folder / "vsm.lta").read_text().replace("cras   = 3 -4 5\ndst", "cras   = 3 -4 5\ndst")
+    (folder / "start.lta").write_text(f"{text}subject s1\nfscale 0.15\n")
+    for name in ("empty", "feat"):
+        (folder / name / "reg/freesurfer").mkdir(parents=True)
+    (folder / "feat/example_func.mgz").write_bytes((folder / "bold.mgz").read_bytes())
+
+
+# ---------------------------------------------------------------- the lines
+
+DATE = re.compile(r"\b[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d \S+ \d{4}\b")
+TIMES = re.compile(r"(?m)^(BBR-Run-Time-Sec|OptTimeSec|OptTimeMin|mri_coreg RunTimeSec) .*$")
+
+
+def mask(text: str) -> str:
+    """What the machine and the moment say hidden: the process's number in names, dates, times, the script's own place."""
+    text = re.sub(r"(tmp\.bbregister\.|islta\.|init\.reg\.)\d+", r"\1*", segreg.mask(text))
+    return TIMES.sub(r"\1 *", DATE.sub("<date>", re.sub(r"\S*bin/bbregister", "bbregister", text)))
+
+
+class Masked(Folder):
+    """A folder whose text files, and the names of whose files, are compared without the same."""
+
+    def written(self) -> Files:
+        texts = (".sum", ".log", ".old")
+        return {
+            mask(k): mask(v.decode("latin-1")).encode("latin-1")
+            if k.endswith(texts)
+            else re.sub(rb"(tmp\.bbregister\.)\d+", rb"\1*", v)
+            for k, v in super().written().items()
+        }
+
+
+@contextlib.contextmanager
+def subject(fill_it: Callable[[Path], None]) -> Iterator[Folder]:
+    with folder(fill_it) as at:
+        at.__class__ = Masked
+        yield at
+
+
+def lines(*texts: str) -> list[str]:
+    return [f"SUBJECTS_DIR=. FREESURFER_HOME=fs TZ=UTC {t}" for t in texts]
+
+
+MOV = "--s s1 --mov bold.mgz"
+REG = "--reg out.dat"
+QUICK = "--tol 1e-2 --tol1d 1e-1 --nmax 1"
+ALL = f"{MOV} --bold {REG} {QUICK}"
+HEAD = f"{ALL} --init-header"
+
+GROUPS: dict[str, tuple[str, list[str]]] = {
+    "messages": ("the command line: the usage, versions, unknown options, missing values, the checks", [
+        "FREESURFER_HOME=fs SUBJECTS_DIR=.", "FREESURFER_HOME=fs --s s1 --mov bold.mgz",
+        *lines("--help", "-u me", "--help x --version", f"{MOV} -version", "--s sub-version", "--bogus x", f"{MOV} x", MOV, "--mov bold.mgz --bold", f"--s nobody --mov bold.mgz --bold {REG}", f"{MOV} --bold", f"{MOV} --bold --reg", f"{MOV} --mask a", f"{MOV} --mask lh.mask.mgz",
+               f"{MOV} --target-volume", f"{ALL} --frame 1 --mid-frame", f"{ALL} --init-surf-cost-only", f"{ALL} --init-best --init-header", f"{ALL} --init-best --init-best-header", f"--s s1 --bold {REG}", f"{MOV} --cost-fail",
+               *(f"{MOV} --{o} none" for o in ("mov", "int", "vsm", "vsm-reg", "init-reg", "s-from-reg", "label", "feat")), f"{ALL} --init-reg to.xfm", f"{ALL} --init-reg vsm.lta", f"{ALL} --sd nowhere", "--feat empty", f"{MOV} --mask lh.mask.mgz none")]),
+    "first": ("the first registration: every way larmorx has, one given, an intermediate volume, the one written", lines(
+        HEAD, ALL, f"{ALL} --init-coreg --9", f"{ALL} --coreg-dof 9 --no-coreg-ref-mask", f"--s s2 --mov bold.mgz --bold {REG} {QUICK} --init-header", f"{HEAD} --init-reg-out out.first", *(f"{ALL} --init-reg {r} --s s1" for r in ("tk.dat", "round.dat", "start.lta", "vsm.lta", "to.xfm", "bare.dat")),
+        f"{ALL} --init-reg start.lta", f"{HEAD} --int four.mgz", f"{ALL} --int bold.nii.gz", f"{ALL} --init-reg round.dat --int four.mgz", f"{HEAD} --s-from-reg start.lta", f"{HEAD} --int bold.nii.gz", f"{ALL} --init-best --init-best-header --init-best-coreg", f"{ALL} --init-best --init-best-coreg --init-best-header --lta out.lta --cost-fail 0.01",
+        f"{ALL} --init-best-header", f"{ALL} --init-header --init-coreg", f"{ALL} --init-coreg --init-header", f"{HEAD} --init-reg tk.dat --s s1", f"{ALL} --init-reg tk.dat --init-header --s s1", f"{ALL} --init-reg round.dat --s s1 --init-best --init-best-header --init-best-coreg", f"{ALL} --init-best-header --init-best --init-best-header", f"{ALL} --init-best --init-best-spm --no-init-best --init-best", f"{ALL} --init-best", f"{ALL} --init-fsl", f"{ALL} --init-spm", f"{ALL} --init-rr")),
+    "volume": ("the volume: its kinds, frames, smoothing, a map of shifts, the target", lines(
+        *(f"--s s1 --mov {v} --bold {REG} {QUICK} --init-header" for v in ("bold.nii.gz", "short.mgz", "four.mgz", "four.mgz --frame 2", "four.mgz --mid-frame --template-out out.mgh", "four.mgz --frame 9")), f"{HEAD} --fwhm 4", f"{HEAD} --fwhm 0", f"{HEAD} --nearest", f"{HEAD} --trilin", f"{HEAD} --vsm vsm.mgz", f"{HEAD} --vsm vsm.mgz --vsm-pedir -1 --vsm-mul 2 --no-epi-mask",
+        f"{HEAD} --vsm vsm.mgz --vsm-reg vsm.lta", f"{HEAD} --vsm vsm-other.mgz", f"{HEAD} --target-volume bold.mgz --lta out.lta --o out.mgz", f"{ALL} --init-reg tk.dat --s nobody --target-volume bold.mgz", f"{HEAD} --include-zero-voxels", f"{HEAD} --no-include-zero-voxels")),
+    "vertices": ("the surfaces, the distances, labels and masks", lines(
+        f"{HEAD} --lh-only", f"{HEAD} --rh-only --rms out.rms", f"{HEAD} --gm-proj-frac 0.3 --wm-proj-abs 1", f"{HEAD} --gm-proj-abs 1", f"{HEAD} --proj-abs 1.5", f"{HEAD} --surf none", f"{HEAD} --label lh.part.label", f"{HEAD} --mask lh.mask.mgz rh.mask.mgz", f"{HEAD} --epi-mask", f"{HEAD} --no-cortex-label", f"{HEAD} --epi-mask --no-epi-mask")),
+    "passes": ("the cost's form and the two searches", lines(
+        f"--s s1 --mov t1.mgz --t1 {REG} {QUICK} --init-header", f"{HEAD} --abs", f"{HEAD} --abs --initcost out.i", f"{HEAD} --slope1 0.3 --slope2 0.8 --offset2 2", f"{HEAD} --brute1max 2 --brute1delta 1 --subsamp1 200", f"{HEAD} --no-pass1", f"{HEAD} --no-brute2 --no-save-cur-reg", f"{HEAD} --nsub 5 --12", f"{HEAD} --subsamp 3 --9", f"{MOV} --t2 {REG} --init-header",
+        f"BBR_TEST_TOLERANCE=1e-2 {MOV} --bold {REG} --init-header --nmax 1")),
+    "reports": ("the files asked for, where they go and where they cannot", lines(
+        f"{HEAD} --initcost out.i --rms out.r --rms0 out.r0 --init-surf-cost out.s --surf-cost out.c --surf-con out.d", f"{HEAD} --init-surf-cost out.s --init-surf-cost-only", f"{HEAD} --init-surf-cost out.s --init-surf-cost-only --no-pass1", f"{MOV} --bold --lta out.lta {QUICK} --init-header", f"{MOV} --bold --reg out.lta {QUICK} --init-header", f"{MOV} --bold --lta out.xyz {QUICK} --init-header",
+        f"{HEAD} --fslmat out.mat", f"{HEAD} --lta deep/out.lta", f"{MOV} --bold --reg deep/er/out.dat {QUICK} --init-header", f"{HEAD} --cost-fail 0.01", f"{HEAD} --cost-fail 100", f"{HEAD} --cost-fail 1e-3", f"{ALL} --init-best --init-best-header --init-best-coreg --cost-fail 100", f"{HEAD} --tmp here", f"{HEAD} --nocleanup", f"{HEAD} --tmpdir here --cleanup", f"{HEAD} --nolog", f"{HEAD} --initcost none/x", f"{HEAD} --threads 2",
+        f"{MOV} --bold --reg round.dat {QUICK} --init-header") + [f"FSLOUTPUTTYPE=NIFTI_GZ SUBJECTS_DIR=. FREESURFER_HOME=fs TZ=UTC {HEAD} --fslmat out.mat --lta out.lta", f"FS_OMP_NUM_THREADS=2 {lines(ALL)[0]}"]),
+    "feat": ("an FSL folder", lines(f"--feat feat --s s1 {QUICK} --init-coreg", f"FSLDIR=nowhere --feat feat --s s1 {QUICK} --init-header")),
+}  # fmt: skip
+
+
+def draw(rng: np.random.Generator, where: Path) -> str:
+    del where
+    one = lambda *v: str(rng.choice(v))  # noqa: E731
+    parts = [f"--s s1 --mov {one('bold.mgz', 'four.mgz', 'bold.nii.gz', 'short.mgz')}", one("--bold", "--t1"), REG, one("--init-header", "--init-coreg", "--init-reg start.lta", "--init-reg round.dat --s s1"),
+             f"--nmax {one(1, 2)} --tol {one('1e-2', '1e-3')} --tol1d {one('1e-1', '1e-2')}"]  # fmt: skip
+    more = ["--lta out.lta", "--no-pass1", "--no-brute2", one("--6", "--9", "--12"), "--mid-frame", f"--fwhm {rng.uniform(1, 5):.1f}", f"--gm-proj-frac {rng.uniform(0, 1.2):.2f}", f"--gm-proj-abs {rng.uniform(0, 3):.2f}", f"--wm-proj-abs {rng.uniform(0, 3):.2f}", one("--lh-only", "--rh-only"),
+            "--epi-mask", "--no-cortex-label", "--label lh.part.label", f"--slope1 {rng.uniform(0.1, 1):.2f}", f"--slope2 {rng.uniform(0.1, 1):.2f}", f"--offset2 {rng.uniform(-3, 3):.1f}", f"--nsub {rng.integers(1, 9)}", f"--subsamp1 {rng.integers(20, 200)}", "--include-zero-voxels", "--nearest",
+            "--rms out.r", "--initcost out.i", "--surf-cost out.c", "--o out.mgz", f"--vsm vsm.mgz --vsm-pedir {one(1, -1, 2, -2, 3, -3)}", "--mask lh.mask.mgz rh.mask.mgz", "--int bold.nii.gz", "--cost-fail 0.5"]  # fmt: skip
+    chosen = rng.choice(len(more), rng.integers(0, 7), replace=False)
+    return lines(" ".join([*parts, *(more[k] for k in chosen)]))[0]
+
+
+LINES = Lines(PROGRAM, fill, GROUPS, {"smoke": (4, 1), "standard": (80, 2)}, draw, {"mask": mask})

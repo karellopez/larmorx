@@ -70,6 +70,8 @@ pub(crate) struct Options {
     pub changed: [bool; 4],
     pub random_rotation: f64,
     pub random_shift: f64,
+    /// Whether the turns and the shifts are drawn: `--rot-rand` or `--trans-rand` came after `--rot` or `--trans`.
+    pub drawn: [bool; 2],
     pub noise: Option<f64>,
     pub seed: i64,
     pub seed_given: bool,
@@ -154,6 +156,7 @@ impl Options {
             changed: [false; 4],
             random_rotation: 0.0,
             random_shift: 0.0,
+            drawn: [false; 2],
             noise: None,
             seed: 0,
             seed_given: false,
@@ -435,11 +438,11 @@ fn option(
         }
         b"--rot" => {
             three(&mut o.rotation, v);
-            o.changed[0] = true;
+            (o.changed[0], o.drawn[0]) = (true, false);
         }
         b"--trans" => {
             three(&mut o.shift, v);
-            o.changed[1] = true;
+            (o.changed[1], o.drawn[1]) = (true, false);
         }
         b"--scale" => {
             three(&mut o.scale, v);
@@ -451,11 +454,11 @@ fn option(
         }
         b"--rot-rand" => {
             number(&mut o.random_rotation, &v[0]);
-            o.changed[0] = true;
+            (o.changed[0], o.drawn[0]) = (true, true);
         }
         b"--trans-rand" => {
             number(&mut o.random_shift, &v[0]);
-            o.changed[1] = true;
+            (o.changed[1], o.drawn[1]) = (true, true);
         }
         b"--noise" => {
             let mut sd = o.noise.unwrap_or(0.0);

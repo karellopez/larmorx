@@ -16,7 +16,7 @@ mod search;
 mod tanh;
 
 use larmorx_core::defects::{
-    FS_1931, FS_1932, FS_1933, FS_1934, FS_1939, FS_2024, FS_2050, FS_2051,
+    FS_1925, FS_1931, FS_1932, FS_1933, FS_1934, FS_1939, FS_2024, FS_2050, FS_2051,
 };
 use larmorx_fs_core::io::regfile::RegisterInfo;
 use larmorx_fs_core::maths::Returned;
@@ -86,16 +86,26 @@ fn checked(p: &mut Process, o: &Options) -> Result<(), Stop> {
 
 /// The seed, and the random changes of the registration; the turns in radians.
 fn random_moves(p: &mut Process, o: &mut Options) -> Result<[f64; 3], Stop> {
-    let uses = o.random_rotation > 0.0 || o.random_shift > 0.0 || o.noise.is_some();
-    if !o.seed_given {
-        o.seed = if uses { p.pdf_tod_seed() as i64 } else { 1 };
+    let uses = o.drawn != [false; 2] || o.noise.is_some();
+    let clock = if uses { p.pdf_tod_seed() as i64 } else { 1 };
+    let mut seed = clock;
+    if o.seed_given {
+        seed = o.seed;
+        if uses {
+            let reproduce = p.mode().reproduce();
+            let told = ["the seed given", "the clock's seed, whatever --seed says"];
+            p.note(&FS_1925, told[usize::from(reproduce)]);
+            seed = if reproduce { clock } else { seed };
+        }
+    } else {
+        o.seed = clock;
     }
-    p.srand48(o.seed);
+    p.srand48(seed);
     let mut uniform = |max: f64| 2.0 * max * (p.drand48_state().drand48() - 0.5);
-    if o.random_rotation > 0.0 {
+    if o.drawn[0] {
         o.rotation = std::array::from_fn(|_| uniform(o.random_rotation));
     }
-    if o.random_shift > 0.0 {
+    if o.drawn[1] {
         o.shift = std::array::from_fn(|_| uniform(o.random_shift));
     }
     Ok(o.rotation.map(|d| d * RADIANS))
@@ -149,6 +159,7 @@ impl<'a> Run<'a> {
         let start = o.start.as_ref().and_then(|s| s.matrix.as_ref());
         p.matrix_print(Some(false), start, 5);
         p.flush();
+        p.put_out(b"\n");
         let name = match (&o.summary, &o.out_reg) {
             (Some(n), _) => n.clone(),
             (None, n) => [n.as_deref().unwrap_or_default(), b".sum"].concat(),
@@ -164,7 +175,7 @@ impl<'a> Run<'a> {
         }
         sum.write(b"\n");
         sum.flush();
-        p.put_out(b"\n");
+        p.flush();
         let threads = thread_count(p.env.get("OMP_NUM_THREADS"));
         Ok(Run {
             p,

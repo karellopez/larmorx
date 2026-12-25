@@ -5181,6 +5181,8 @@ defects! {
         "mri_segreg --label with a vertex the surface does not have (a label of one hemisphere, which FreeSurfer applies to both): FreeSurfer writes past its memory and goes on, or crashes; larmorx leaves such a vertex out in both modes, noted";
     FS_2351 = "FS-2351", "FreeSurfer", true,
         "mri_segreg --mask with an annotation that has no colour table (a file cut short): FreeSurfer crashes; larmorx ends with an error by default (rule B), noted (reproduce: the crash's exit status, 139)";
+    FS_2352 = "FS-2352", "FreeSurfer", true,
+        "bbregister --feat asks for FSL's first registration but leaves mri_coreg's on: FreeSurfer runs fslregister (which needs FSL) and then mri_coreg, whose registration replaces the other; larmorx leaves fslregister out in both modes, noted: the same registration, without fslregister's lines";
     DCM_01 = "DCM-01", "dcm2niix", true,
         "dcm2niix takes RF spoiling (0018,9016 = RF) for RF and gradient spoiling, which its sidecar then tells; corrected: RF is RF (reproduce: both)";
     DCM_02 = "DCM-02", "dcm2niix", true,

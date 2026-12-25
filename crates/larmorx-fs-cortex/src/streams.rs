@@ -3,7 +3,8 @@
 //!
 //! Standard output to a file or a pipe is held back until the program flushes it, so what a program that crashes had not flushed is
 //! never seen: [`Held`] keeps it until the process's `flush`, and [`Pending::lose`] drops it. Standard error is written at once;
-//! [`spoken`] says whether anything was, because the C library's `perror` leaves another `errno` when it is the first to write there
+//! the library's own errors flush standard output before (observed, both streams in one pipe). [`spoken`] says whether anything was
+//! written there, because the C library's `perror` leaves another `errno` when it is the first to write on standard error
 //! (`specs/freesurfer-io.md` §46).
 
 use std::cell::Cell;
@@ -19,58 +20,114 @@ pub(crate) fn spoken() -> bool {
     SPOKEN.get()
 }
 
-/// Text written and not yet flushed.
-#[derive(Clone, Default)]
-pub(crate) struct Pending(Arc<Mutex<Vec<u8>>>);
+struct Output {
+    to: Box<dyn Write + Send>,
+    held: Vec<u8>,
+}
+
+/// Standard output, with what was written and not yet flushed.
+#[derive(Clone)]
+pub(crate) struct Pending(Arc<Mutex<Output>>);
 
 impl Pending {
-    fn with<T>(&self, f: impl FnOnce(&mut Vec<u8>) -> T) -> T {
+    fn with<T>(&self, f: impl FnOnce(&mut Output) -> T) -> T {
         f(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// Drops it, as a crash does.
+    /// Drops what waits, as a crash does.
     pub fn lose(&self) {
-        self.with(Vec::clear);
+        self.with(|o| o.held.clear());
     }
+
+    fn flush(&self) -> Result<()> {
+        self.with(|o| {
+            let text = std::mem::take(&mut o.held);
+            o.to.write_all(&text)?;
+            o.to.flush()
+        })
+    }
+}
+
+/// How standard output is held.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Holding {
+    /// How much is held at most, as the C library does with a pipe; `None`: everything until the next flush.
+    pub block: Option<usize>,
+    /// The first line is written as soon as it ends.
+    pub first_line: bool,
+}
+
+/// The two streams of a program that starts on this thread, and what its standard output holds.
+pub(crate) fn streams(
+    out: Box<dyn Write + Send>,
+    err: Box<dyn Write + Send>,
+    holding: Holding,
+) -> (Held, Watched, Pending) {
+    SPOKEN.set(false);
+    let output = Output {
+        to: out,
+        held: Vec::new(),
+    };
+    let pending = Pending(Arc::new(Mutex::new(output)));
+    let held = Held {
+        out: pending.clone(),
+        holding,
+    };
+    let watched = Watched {
+        to: err,
+        out: pending.clone(),
+    };
+    (held, watched, pending)
 }
 
 /// Standard output.
 pub(crate) struct Held {
-    pub to: Box<dyn Write + Send>,
-    pub pending: Pending,
+    out: Pending,
+    holding: Holding,
 }
 
 impl Write for Held {
     fn write(&mut self, b: &[u8]) -> Result<usize> {
-        self.pending.with(|p| p.extend_from_slice(b));
+        let Holding { block, first_line } = self.holding;
+        let ended = self.out.with(|o| {
+            o.held.extend_from_slice(b);
+            let line = o.held.iter().position(|&c| c == b'\n');
+            let whole = match (line.filter(|_| first_line), block) {
+                (Some(k), _) => k + 1,
+                (None, Some(n)) if o.held.len() > n => o.held.len() / n * n,
+                _ => 0,
+            };
+            if whole > 0 {
+                let text: Vec<u8> = o.held.drain(..whole).collect();
+                o.to.write_all(&text)?;
+            }
+            Ok::<_, std::io::Error>(line.is_some())
+        })?;
+        self.holding.first_line &= !ended;
         Ok(b.len())
     }
 
     fn flush(&mut self) -> Result<()> {
-        let text = self.pending.with(std::mem::take);
-        self.to.write_all(&text)?;
-        self.to.flush()
+        self.out.flush()
     }
 }
 
 /// Standard error.
-pub(crate) struct Watched(Box<dyn Write + Send>);
-
-impl Watched {
-    /// The stream of a program that starts on this thread.
-    pub fn new(to: Box<dyn Write + Send>) -> Watched {
-        SPOKEN.set(false);
-        Watched(to)
-    }
+pub(crate) struct Watched {
+    to: Box<dyn Write + Send>,
+    out: Pending,
 }
 
 impl Write for Watched {
     fn write(&mut self, b: &[u8]) -> Result<usize> {
         SPOKEN.set(SPOKEN.get() || !b.is_empty());
-        self.0.write(b)
+        if b.starts_with(b"error: ") {
+            self.out.flush()?;
+        }
+        self.to.write(b)
     }
 
     fn flush(&mut self) -> Result<()> {
-        self.0.flush()
+        self.to.flush()
     }
 }

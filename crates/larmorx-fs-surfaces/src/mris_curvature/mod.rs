@@ -9,7 +9,7 @@ mod fit;
 mod lists;
 mod options;
 
-use larmorx_core::defects::{FS_976, FS_1604, FS_1605, FS_1607};
+use larmorx_core::defects::{FS_976, FS_1604, FS_1605, FS_1607, FS_2260, FS_2261};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
@@ -93,7 +93,8 @@ fn curvature(p: &mut Process, o: &Options, name: &[u8], threads: usize) -> Resul
     let mut lists = neighbours(p, &s, o, threads)?;
     if o.within > 0.0 {
         let name = [folder, b"/", side, b".sphere"].concat();
-        lists = on_the_sphere(p, &mut s, &surface, &name, o.within, lists)?;
+        // (those drawn are not in the lists any more: observed)
+        lists = on_the_sphere(p, &mut s, &surface, &name, o.within)?;
     }
     // C:lists
     let bends = fit::curvatures(p, &s, &lists, o.share, threads)?;
@@ -175,10 +176,22 @@ fn on_the_sphere(
     surface: &Surface,
     name: &[u8],
     within: f32,
-    lists: Lists,
 ) -> Result<Lists, Stop> {
     let mut sphere = surface.clone();
-    if positions::read_vertex_positions(p, &mut sphere, name)? != 0 {
+    p.gerror = 0;
+    let read = positions::read_vertex_positions(p, &mut sphere, name)? == 0;
+    // (a file that is not there is no error to FreeSurfer: every vertex then lies at the origin)
+    let nowhere = !read && p.gerror == 0;
+    if nowhere {
+        let reproduce = p.mode().reproduce();
+        let how = if reproduce {
+            "FreeSurfer's neighbours"
+        } else {
+            "refused"
+        };
+        p.note(&FS_2261, how);
+    }
+    if !read && !(nowhere && p.mode().reproduce()) {
         return Err(failed(
             p,
             codes::NO_FILE,
@@ -186,7 +199,11 @@ fn on_the_sphere(
         ));
     }
     let (own, area) = (s.at.clone(), s.totals.area);
-    s.place(fours(&sphere.position));
+    s.place(if read {
+        fours(&sphere.position)
+    } else {
+        vec![[0.0; 4]; own.len()]
+    });
     s.measure(p)?;
     s.scale_around_centre([(area / s.totals.area).sqrt(); 3]);
     let at = s.at.clone();
@@ -201,14 +218,8 @@ fn on_the_sphere(
         let first = grown.items.len();
         if !s.is_ripped(v) {
             let near = rings.within(v, rings.known(v));
-            // (after a sampling the list is that one's)
-            let list = if lists.of(v).len() > near.len() {
-                lists.of(v)
-            } else {
-                near
-            };
-            grown.items.extend_from_slice(list);
-            list.iter().for_each(|&w| met[w as usize] = v as u32);
+            grown.items.extend_from_slice(near);
+            near.iter().for_each(|&w| met[w as usize] = v as u32);
             let mut i = first;
             'grow: while i < grown.items.len() {
                 for &w in rings.within(grown.items[i] as usize, 1) {
@@ -372,7 +383,14 @@ impl Run<'_> {
             let t = b"MRISreadOriginalProperties: could not read surface file smoothwm";
             p.error_printf(codes::BAD_FILE, t);
             // (FreeSurfer has no original distances then)
-            return Err(Stop::Exit(if p.mode().reproduce() { 139 } else { 1 }));
+            let reproduce = p.mode().reproduce();
+            let how = if reproduce {
+                "FreeSurfer's crash"
+            } else {
+                "refused"
+            };
+            p.note(&FS_2260, how);
+            return Err(Stop::Exit(if reproduce { 139 } else { 1 }));
         }
         let far = |p: &mut Process, at: Option<Vec<Four>>| -> Result<Vec<f32>, Stop> {
             let mut s = self.s.clone();
@@ -491,7 +509,11 @@ impl Run<'_> {
             );
             self.normalize(p, &mut v);
             if letter == b"K" {
-                self.write(p, &v, &file)?;
+                // (FreeSurfer writes it twice, once with the numbers' own name: what fails is told twice)
+                let one = values::write_values(p, self.surface, &v, &file)?;
+                if one != 0 {
+                    self.write(p, &v, &file)?;
+                }
                 continue;
             }
             p.put_out(&[name, b".", &last, b"\n"].concat());

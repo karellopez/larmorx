@@ -4145,6 +4145,10 @@ defects! {
         "mris_place_surface --s takes the subject's own intensity volume, white matter, segmentation and parcellation in place of those --invol, --wm, --seg and --aparc name, without a word, but for the surface of --rip-surf, which gets the parcellation --aparc names or none; larmorx uses the files given by default, the subject's own where none is, for both surfaces (reproduce: FreeSurfer's), noted";
     FS_2259 = "FS-2259", "FreeSurfer", true,
         "mris_place_surface --shrink with every face beside a frozen vertex (--mm-refine freezes them all where the surface lies on the white one) takes the mean area of no face, 0, for its limit, draws the whole surface to points and crashes (status 139); larmorx shrinks nothing by default (reproduce: status 139), noted";
+    FS_2260 = "FS-2260", "FreeSurfer", true,
+        "mris_curvature -stretch without the smoothwm surface beside the input crashes (status 139) after the reader's messages; larmorx ends with status 1 there by default (reproduce: status 139)";
+    FS_2261 = "FS-2261", "FreeSurfer", true,
+        "mris_curvature -distance without the sphere beside the input goes on: every vertex lies at the origin, is moved a little for want of a normal, and the neighbours are those that chance puts near; larmorx ends with the message for a sphere that does not read and its status by default (reproduce: FreeSurfer's neighbours)";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,

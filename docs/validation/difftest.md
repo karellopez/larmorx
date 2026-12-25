@@ -236,6 +236,16 @@ not name it by default. All corrected (`validation/difftest/cases/workbench-*`, 
 (33,095) has no difference. *Notice*: 12 calls where WB-11 changes weights but no digit of the file. *Undefined*: 3
 (WB-15).
 
+## ImageMath on images of several sizes and thin images (2026-12-25)
+
+A trial of 15,954 calls of ImageMath (seed 50505) had 189 differences and 213 notices of a correction that changed nothing. The harness
+had lost the notices of every run whose standard error it streams (since 2026-11-11), and so took reads beyond an image's memory (ANTS-07) for
+differences: mended. `validation/investigations/difftest/again.py` runs a finding's own call three times with ANTs, twice with its memory filled
+beforehand: 113 answers were defined, and `reproduce` gives them now (images one voxel wide: ITK-95, ITK-170; a second image of another
+size read inside its memory). Each notice now stands on a comparison of the two results. The same seed again: 19,060 calls of ImageMath and
+9,749 of the image formats, no difference, no empty notice, 134 undefined (memory, named with the number of reads beyond it), 11 explained (the C
+library's last digit). A new seed (60606): 37,747 and 18,962 calls, no difference, 48 empty notices of three kinds, mended after it.
+
 ## Memory and time limits; heavy cases
 
 On 2026-10-25 one random N4BiasFieldCorrection case of the first night (a 4D image whose header

@@ -201,12 +201,13 @@ def label(name: Path, vertices: np.ndarray, at: np.ndarray) -> None:
 HIDDEN = re.compile(
     r"(?m)^(cd |hostname |user  *|SynthSeed |OptimizationTime |Search time |ttot = |tper = ).*$"
 )
+STAMP = re.compile(r"TimeStamp: [\d/:-]+-GMT")
 MINUTES = re.compile(r"(?m)^( *\d+(?: +-?[\d.]+){8}) +[\d.]+$")
 
 
 def mask(text: str) -> str:
-    """What the machine and the moment say hidden: the folder, the seed taken from the clock, times, a grid search's minutes."""
-    text = MINUTES.sub(r"\1", HIDDEN.sub(r"\1*", text))
+    """What the machine and the moment say hidden: the folder, the seed taken from the clock, times, a grid search's minutes, the version line's clock."""
+    text = MINUTES.sub(r"\1", HIDDEN.sub(r"\1*", STAMP.sub("TimeStamp: *", text)))
     return re.sub(r"Seed = \d+", "Seed = *", text)
 
 

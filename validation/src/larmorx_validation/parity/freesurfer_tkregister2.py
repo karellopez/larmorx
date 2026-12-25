@@ -124,7 +124,8 @@ def nib_header(v: Path) -> tuple[tuple[int, ...], np.ndarray]:
 
 
 def mask(text: str) -> str:
-    """The random part of a temporary file's name hidden."""
+    """The random part of a temporary file's name and the version line's clock hidden."""
+    text = re.sub(r"TimeStamp: [\d/:-]+-GMT", "TimeStamp: *", text)
     return re.sub(r"tmp\.[A-Za-z0-9]{6}", "tmp.*", text)
 
 

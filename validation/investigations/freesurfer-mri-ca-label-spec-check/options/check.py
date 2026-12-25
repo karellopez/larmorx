@@ -2,15 +2,17 @@
 """``specs/mri_ca_label.md`` §5's options (§5.2, §5.3, §5.6, §5.7, §5.9, §5.14, §5.15, §5.17, §5.19, §5.20) as a model, against
 FreeSurfer 8.2.0's own ``mri_ca_label`` on small inputs. CLOSED to the clean room (``../README.md``).
 
-    python -P validation/investigations/freesurfer-mri-ca-label-spec-check/options/check.py [iter smooth histo filter grow wmsa images aqueduct]
+    python -P validation/investigations/freesurfer-mri-ca-label-spec-check/options/check.py [iter smooth histo filter grow wmsa images aqueduct several]
 
 The inputs are the replica probes' (``<workspace>/oracles/inputs/fs-careg``, ``fs-calabel-program``) and what this file makes of
 them (noise from a fixed seed), in ``<workspace>/oracles/inputs/fs-ca-label-options/``. FreeSurfer runs through the oracle cache at
-one thread; no call sets a diagnostic level. Run it in a memory box of 4 GiB.
+one thread; no call sets a diagnostic level. Run it in a memory box of 4 GiB. ``several`` (§4.14) needs ``several.cpp`` built
+(``../../freesurfer-volume-probe/build.sh``) and its name in ``SEVERAL``.
 """
 
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -29,6 +31,7 @@ import histnorm  # noqa: E402
 import lap  # noqa: E402
 import probs  # noqa: E402
 import renorm  # noqa: E402
+import several  # noqa: E402
 import wmsa  # noqa: E402
 from base import Place, matrix, names, pool, smooth_means, volume  # noqa: E402
 from gca import Atlas, F  # noqa: E402
@@ -284,6 +287,61 @@ def group_images() -> None:
         wrong = int((np.abs(theirs[..., 0] - mine) > 1e-5).sum()) + int((theirs[..., 1] != 0).sum())
         wrong += line not in (d / "out.txt").read_text()
         say(f"-normpd, -write_likelihood {pair[0][:-4]}", mine.size, wrong, " (the density to 1e-5)")  # fmt: skip
+
+
+def group_several() -> None:
+    """Two and three inputs of real numbers; the third's variances so small that the inverse drops it."""
+    tool = os.environ["SEVERAL"]
+    rng = np.random.default_rng(52)
+    aff = nib.load(IN / "renorm2a.mgh").affine
+    for name in ("renorm2a", "renorm2b", "ta", "tb"):
+        v = volume(IN / f"{name}.mgh")[..., 0].astype(F)
+        if not (IN / f"r_{name}.mgh").is_file():
+            save(f"r_{name}.mgh", v + rng.normal(0, 3, v.shape).astype(F), aff)
+    # a second input with much noise: the two distances then disagree (three_wide)
+    if not (IN / "r_noisy.mgh").is_file():
+        save("r_noisy.mgh", volume(IN / "tb.mgh")[..., 0] + rng.normal(0, 60, v.shape).astype(F), aff)  # fmt: skip
+    if not (IN / "r_third.mgh").is_file():
+        save("r_third.mgh", rng.uniform(0, 0.5, v.shape).astype(F), aff)
+    for name, small, second in (("three", 0.002, 1), ("three_near", 2.0, 1), ("three_wide", 2.0, 400)):  # fmt: skip
+        several.widened(IN / "renorm2.gca", IN / f"{name}.gca", small, second)
+    for atlas in ("renorm2", "three", "three_near", "three_wide"):
+        for pair in (("renorm2a", "renorm2b"), ("ta", "noisy" if atlas == "three_wide" else "tb")):  # fmt: skip
+            names_ = [f"r_{x}.mgh" for x in pair] + (["r_third.mgh"] if atlas != "renorm2" else [])
+            files = [str(IN / x) for x in names_]
+            d = fs(f"several-{atlas}-{pair[0]}", ["-nogibbs", "-nohippo", "-w", "1", "step", "-write_likelihood", "lik.mgz", *files, str(IN / "renorm2.lta"), str(IN / f"{atlas}.gca"), "out.mgz"])  # fmt: skip
+            a = Atlas(IN / f"{atlas}.gca")
+            im = np.concatenate([volume(x) for x in files], 3)
+            p = Place(a, matrix(IN / "renorm2.lta"), im.shape)
+            lab, sure = several.first(a, im, p, tool, d)
+            mine = several.cortex(a, im, lab, p)
+            theirs = labels(d / "step_cortex.mgz")
+            say(f"{atlas} {pair[0]}: the first labelling and cortex against white matter", int(sure.sum()), int((mine != theirs)[sure].sum()), f" ({int((mine != lab).sum())} changed by the second)")  # fmt: skip
+            lik = np.asarray(nib.load(d / "lik.mgz").dataobj)[..., 0]
+            got = several.likelihood(a, im, labels(d / "out.mgz"), p, tool, d)
+            other = several.likelihood(a, im, labels(d / "out.mgz"), p, tool, d, True)
+            say(f"{atlas} {pair[0]}: -write_likelihood", lik.size, int((got != lik).sum()), f" (with the plain inverse {int((other != lik).sum())} would)")  # fmt: skip
+
+            if atlas != "three_wide":
+                continue
+            # §5.6's cortex and §5.7's ventricles on three inputs, each from FreeSurfer's labels before the step
+            where = [*files, str(IN / "renorm2.lta"), str(IN / f"{atlas}.gca"), "out.mgz"]
+            d = fs(f"several-grow-{pair[0]}", ["-nohippo", "-w", "1", "step", "-prior", "60", "-e", "1", *where])  # fmt: skip
+            last = max(d.glob("step_iter*.mgz"), key=lambda q: int(q.stem[9:]))
+            lab, theirs = labels(last), labels(d / "step_post.mgz")
+            start = lab.copy()
+            line, passes = edits.expand_cortex(a, im, lab, p)
+            wrong = int((lab != theirs).sum()) + (line[1] not in (d / "out.txt").read_text())
+            say(f"{atlas} {pair[0]}: -e, the cortex", lab.size + 1, wrong, f" ({int((start != lab).sum())} voxels changed, {line[1]}, {passes} passes)")  # fmt: skip
+            head_ = [x for x in (d / "out.txt").read_text().splitlines() if x.startswith("cortex mean")]
+            print("   ", head_, line[0])
+            before = labels(fs(f"several-plain-{pair[0]}", ["-nohippo", "-nogibbs", "-w", "1", "step", *where]) / "step_post.mgz")  # fmt: skip
+            d = fs(f"several-ventricle-{pair[0]}", ["-nohippo", "-nogibbs", "-w", "1", "step", "-expand", *where])  # fmt: skip
+            lab, theirs = before.copy(), labels(d / "step_post.mgz")
+            text = [edits.expand_ventricle(a, im, lab, p, label) for label in (4, 43)]
+            told = [x for x in (d / "out.txt").read_text().splitlines() if x.startswith("ventricle int")]  # fmt: skip
+            say(f"{atlas} {pair[0]}: -expand", lab.size, int((lab != theirs).sum()), f" ({int((before != lab).sum())} voxels changed)")  # fmt: skip
+            print("   ", told, [x[0] for x in text])
 
 
 def group_aqueduct() -> None:

@@ -333,7 +333,7 @@ row. Everything of §4 and §5 holds with these:
 4. **A Euclidean distance from a class's means** (§4.7, §5.6): the root (double, stored as a `float`) of the sum of `x_i ⊗ x_i` from 0 in single precision; §5.6's first part compares the sums without the root. §5.6's *1.5 deviations*: the root of 1's `d`. §5.7: the sum of `(v_i ⊖ m_i)²`, single precision, likewise.
 5. **The atlas before the labelling** (§4.2): the means of `-align`, `-regularize_mean`, `-example`, `-novar` input by input; `-regularize v`: the whole triangle times `(1 - v)`, `v` times input `i`'s pooled variance on the diagonal alone; the repair (item 6) adds input `i`'s to the diagonal alone, its bound the product of the `n` pooled variances over `10ⁿ`; both ask 2's
    determinant. `average std` prints one number for each input.
-6. **The renormalisation** (§4.5): input after input as `specs/freesurfer-mri-ca-register.md` §4.9 item 2 says under *Several frames*, each with its own histograms, scales and class means; the file of intensities is written again for each input, so **the last one's stays**, and what `-align` combines from its two passes is likewise the last input's (FS-279 decides which means make the atlas's
+6. **The renormalisation** (§4.5; it needs an atlas with neighbour statistics: FS-1425): input after input as `specs/freesurfer-mri-ca-register.md` §4.9 item 2 says under *Several frames*, each with its own histograms, scales and class means; the file of intensities is written again for each input, so **the last one's stays**, and what `-align` combines from its two passes is likewise the last input's (FS-279 decides which means make the atlas's
    histograms).
 7. **Printed or compared as one number**: §5.6's and §5.7's `+- %2.1f` is the root of the weighted mean of 2's determinants; their means are printed one `%2.1f ` an input. §5.8 (`-bigventricles`) and §5.10 (`-fcd`) look at the **first input alone**: its values, its means; FreeSurfer's deviation of a label in §5.8 is the root of the mean of the first *row's sum*
    (the variance plus its covariances with the other inputs: FS-2198; by default the variance alone). With three inputs or more `-fcd` writes past two small tables of its own (FS-2199: the first input's means in both modes).
@@ -701,7 +701,8 @@ the three passes of §4.10, the four windows of §4.6 and the last labels (819,2
 
 `-align` with a linear transform: `linear.cpp` there (`specs/freesurfer-mri-ca-register.md` §4.9a; with §5.18's start), FreeSurfer's lines.
 **The options** (relay 50): `options/check.py` there, models of §5.2, §5.3, §5.6, §5.7, §5.9, §5.14, §5.15 and §5.17 to §5.20 against FreeSurfer's own runs on small images of noise: 50 comparisons, every voxel, class mean and printed line equal.
-Not covered by a model: §5.4, §5.5, §5.8 (but §5.18), §5.10 to §5.13, §5.16, `-wmsa` with surfaces; atlases of several inputs but for §5.3 and §5.15.
+Not covered by a model: §5.4, §5.5, §5.8 (but §5.18), §5.10 to §5.13, §5.16, `-wmsa` with surfaces; of several inputs (§4.14) §5.8, §5.10, gradient inputs and the renormalisation's numbers. **Several inputs (relay 52)**: a model of §4.14 beside FreeSurfer's program on images of real numbers, atlases of two and of three inputs (one whose third variance is 1e-4 of the first's, one whose second is 400 times larger): the first labelling with §4.7
+(259,512 voxels, 2,420 of them changed by §4.7), the densities of `-write_likelihood` (262,144 numbers; with the plain inverse in place of the SVD's 1,491 to 20,741 of each 32,768 would differ), §5.6's cortex and §5.7's ventricles with their lines: 0 differ.
 
 ## 8. The speed plan
 

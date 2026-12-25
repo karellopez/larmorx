@@ -15,7 +15,7 @@ correction. The report names, for the others, the files and the defects that the
 ``--short`` makes the default first and the corrections alone only where the default gives other files than the recording.
 
 A step's folder is removed after its comparison; a step found in <folder> is not made again. Left out: ``talairach_avi`` (larmorx has no
-replica) and, unless named with ``--steps``, ``mri_ca_register`` (40 minutes; its record has the default on six heads: the recording's files).
+replica), the plain copies of ``-long`` and, unless named with ``--steps``, ``mri_ca_register`` (40 minutes; its record has the default on six heads: the recording's files).
 """
 
 from __future__ import annotations
@@ -30,6 +30,8 @@ import sys
 from pathlib import Path
 
 ROUNDINGS = {"original": "the corrections alone", "auto": "the default"}
+#: the steps of a recording that are no replica's: the clean room's Talairach step, the copies `-long` makes, the recorder's last entry
+NOT_LARMORX = ("talairach_avi", "cp", "final")
 #: what a comparison says of a file that is FreeSurfer's
 SAME = ("identical", "provenance", "log", "varies")
 NOTICE = re.compile(r"upstream defect ([A-Z]+-\d+) \([^)]*\) corrected")
@@ -46,7 +48,7 @@ def run(a: argparse.Namespace) -> int:
     folder = a.folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
     for n, program in steps(a.recording):
-        if program == "talairach_avi" or (
+        if program in NOT_LARMORX or (
             n not in a.steps if a.steps else program == "mri_ca_register"
         ):
             continue

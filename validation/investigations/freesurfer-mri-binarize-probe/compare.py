@@ -42,6 +42,7 @@ from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer import files as fsfiles  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
+from larmorx_validation.parity.freesurfer_words import refuse  # noqa: E402
 
 #: The defects (``larmorx_core::defects``) whose cases are counted, not compared: FreeSurfer
 #: reads memory it never wrote or does not own, writes past its lists, crashes there, or runs
@@ -295,7 +296,7 @@ def cases(f: dict[str, Path], fs_home: Path) -> list[list[str]]:
         ["--i", "@seg", "--match", "2", "--no-count", *o, "--count", "c.txt"],
         ["--i", "@seg", "--match", "2", *o, "--count", "c.txt", "--no-count"],
         ["--i", "@seg", "--match", "2", "--count", "/nonexistent/dir/c.txt"],
-        ["--i", "@seg", "--match", "2", "--debug", "--threads", "1", *o],
+        ["--i", "@seg", "--match", "2", "--threads", "1", *o],
         ["--i", "@seg", "--match", "2", "--nthreads", "abc", *o],
         ["--i", "@segb", "--match", "2", "41", *o],
         ["--i", "@segu8", "--match", "2", "41", "--uchar", *o],
@@ -410,6 +411,7 @@ def run(
                 shutil.rmtree(d)
             d.mkdir(parents=True)
             if side == "official":
+                refuse(args, env)
                 done = oracle_cache.run(
                     ["mri_binarize", *args],
                     env=env,

@@ -15,7 +15,7 @@ Commands:
 
 - ``heads``: the heads and whether their files are there;
 - ``runs``: FreeSurfer's runs that measure its spread, as jobs under a thread budget;
-- ``snapshot``: FreeSurfer's own thinned samples, written by its ``-w`` snapshots (the spec's §6.5);
+- ``snapshot``: not run any more: FreeSurfer's own thinned samples, by its ``-w`` snapshots (the spec's §6.5);
 - ``band``: every run's transform against the recorded one: the displacement in the brain, the
   criterion (``band.json`` with ``--write``);
 - ``downstream``: the programs that read the transforms (``mri_watershed``, ``mri_ca_normalize``)
@@ -71,6 +71,7 @@ from compare import (  # noqa: E402
     ws,
 )
 from larmorx_validation import oracle_cache  # noqa: E402
+from larmorx_validation.parity.freesurfer_words import refuse  # noqa: E402
 
 #: recon-all's two calls: the arguments (the atlas's place filled in at run time), the input files
 #: they read from the subject's ``mri`` folder and the transform they write.
@@ -162,6 +163,7 @@ def register(
 ) -> dict:
     """FreeSurfer's ``mri_em_register`` through the cache on the variant's inputs, ``extra`` options
     before recon-all's arguments."""
+    refuse(extra)
     d = prepare(head, variant, call, seed)
     t0 = time.monotonic()
     done = oracle_cache.run(
@@ -267,12 +269,13 @@ def runs(args: argparse.Namespace) -> int:
 
 
 def snapshot(args: argparse.Namespace) -> int:
-    """FreeSurfer's own thinned samples, seen from outside: a short run with ``-w`` (its snapshots) and
-    ``-s 1`` (one step per angle and scale), whose first snapshot holds the samples at the identity."""
-    for call in args.calls.split(","):
-        r = register(args.head, "snapshot", call, args.threads, None, ("-w", "1000", "-s", "1"))
-        print(json.dumps({"head": args.head, "call": call, **r}), flush=True)
-    return 0
+    """FreeSurfer's own thinned samples, seen from outside, came from a short run with ``-w`` (its snapshots) and
+    ``-s 1``: the counts are in the spec's §6.5. Not run since 2026-12-24: ``-w`` is one of the diagnostic options
+    with which FreeSurfer's programs may print the licence file."""
+    print(
+        "snapshot: not run any more (-w is a diagnostic option); its counts are in the spec's §6.5"
+    )
+    return 1
 
 
 # ---------------------------------------------------------------- measures
@@ -913,13 +916,13 @@ def cli_cases(d: Path) -> list[tuple[str, list[str]]]:
         ins += ["-insert", "17", "60", str(i), "1", "1", "1"]
     every = ["-DIST", "2", "-nomap", "-var", "-CLAMP", "5", "-robust", "-max_angle", "20", "-Max_Scale", "0.1",
              "-lh", "-rh", "-baby", "-threads", "1", "-mask", "m.mgz", "-skull", "-rusage", "r", "-nocerebellum",
-             "-rigid", "-uns", "4", "-vent_spacing", "7", "-bigvent", "-debug_label", "17", "-tr", "20", "-te", "3",
+             "-rigid", "-uns", "4", "-vent_spacing", "7", "-bigvent", "-tr", "20", "-te", "3",
              "-alpha", "30", "-samples", "s", "-fsamples", "f", "-nsamples", "n", "-transonly", "-write_mean", "w",
              "-prior", "0.4", "-spacing", "16", "-scales", "2", "-nscales", "5", "-novar", "-dt", "1e-5", "-tol",
              "1e-4", "-center", "-noscale", "-noiscale", "-iscale", "1.1", "-num", "2", "-area", "1", "-nlarea", "1",
              "-levels", "3", "-intensity", "2", "-reduce", "1", "-norm", "n", "-trans", "20", "-steps", "7", "-f",
-             "c", "-b", "1", "-n", "5", "-w", "0", "-p", "0.3", "-m", "0.5", "-s", "4", "-exvivo", "-lscale", "17",
-             "1.1", "-debug_voxel", "1", "2", "3", "-flash", "-t2mask", "t", "50", "-amask", "a", "t", "50",
+             "c", "-b", "1", "-n", "5", "-p", "0.3", "-m", "0.5", "-s", "4", "-exvivo", "-lscale", "17",
+             "1.1", "-flash", "-t2mask", "t", "50", "-amask", "a", "t", "50",
              "-renorm", "r", "-example", "a", "b", "-flash_parms", "p", "-contrast"]  # fmt: skip
     return [
         ("no-arguments", []),
@@ -944,7 +947,6 @@ def cli_cases(d: Path) -> list[tuple[str, list[str]]]:
         ("input-missing", ["missing.mgz", atlas, "out.lta"]),
         ("mask-unreadable", ["-mask", "missing.mgz", *tail]),
         ("two-inputs", ["nu.mgz", *tail]),
-        ("diag-unmade", ["-diag", "nofolder/x.txt", *tail]),
         ("insert-21", ins),
         ("options-only", every),
     ]
@@ -961,6 +963,7 @@ def cli(args: argparse.Namespace) -> int:
             continue
         for f in d.glob("out*"):
             f.unlink()
+        refuse(argv)
         done = oracle_cache.run(["mri_em_register", *argv], env=official_env(1, d), cwd=d, outputs=[d],
                                 policy=policy(1), timeout=600, runner="fs-em-register-cli")  # fmt: skip
         fs = (done.returncode, done.stdout, done.stderr)

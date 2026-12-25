@@ -33,13 +33,13 @@ to match), of a geometry that matches neither, without geometry, without the sou
 transforms that chain (directly and inverted) and that do not, with a matrix of zeros, two found to
 be singular for the oblique grid in single precision (`SINGULAR_V2V`, `SINGULAR_RAS`); an FSL
 matrix, an MNI transform, a `register.dat`; a text file as `.txt` and as `.lta`; a folder) and runs
-195 command lines: no arguments, one, two, four; `--help`, `--usage`, `-help`, `-USAGE`, the
+192 command lines: no arguments, one, two, four; `--help`, `--usage`, `-help`, `-USAGE`, the
 version options, unknown options; every option given last (or before too few values); every
 input type and the masks above; the threshold (0, negative, huge, NaN, text), `-invert` before and
 after `-T`, `-no-invert`, `-abs`; `-samseg`, `-lh`, `-rh`, `-no_cerebellum`, a name in upper case;
 dilations and erosions; every crop (`-BB` and its five other names, `-BBEQ` on each box and without
 one, combined crops, `-crop-to-fov` and `-mm`); `-transfer`, `-oval` (NaN, beyond `uchar`),
-`-keep_mask_deletion_edits`, `-bgnoise` (signs 0, 1, 2, scale 0, text), `-DEBUG_VOXEL`; masks of
+`-keep_mask_deletion_edits`, `-bgnoise` (signs 0, 1, 2, scale 0, text); masks of
 another geometry with and without `-no-allow-diff-geom`; odd and one-voxel volumes; each transform
 (with `-lta_src`, `-src`, `-lta_dst`, `-dst`, a source that does not read), the singular transforms
 with each later option; missing or unreadable inputs; the output's names (`.mgh`, `.nii`,

@@ -14,7 +14,8 @@ no FreeSurfer code: the official program is run, never read. The behaviour it ch
   folder is an input of the key). **No case gives a diagnostic setting**: no argument starting with
   `-w`, `-diag` or `--diag`, and no `DIAG*`/`diag` variable (the official program's licence check
   prints the licence file from a diagnostic level of 1); the probe refuses such a case.
-  (`-debug_voxel` only names a voxel; `-D` writes the cutting planes' statistics.) No case runs a
+  (`-debug_voxel` neither, since 2026-12-24: no option of debugging is given to an
+  official program; `-D` writes the cutting planes' statistics.) No case runs a
   setting on which the official program never ends (`-T 27` or more without a segmentation, equal
   fill values for overlapping hemispheres: FS-1296).
 - The candidate: `--candidate '<command line>'`, the program to check, given the case's arguments
@@ -44,14 +45,14 @@ infinities, spacing 0 and below 0, cut short, without nodes) and a folder in `$F
 place (`home/average/<atlas>_<side>_ventricle.mgz`: five frames of bytes; others of `float`s, `int`s,
 another extent, four frames).
 
-It runs 148 command lines: no arguments, one, three; the help and version options; unknown
+It runs 146 command lines: no arguments, one, three; the help and version options; unknown
 options; each missing or unreadable input, transform and colour table; an output into a missing
 folder and a read-only folder; every option that takes values given without them (FS-1292); the
 segmentation's path (recon-all's) with the segmentation as `int`, bytes, without callosum labels,
 with one side, empty; with `-ctab`, `-a` and `-L`, `-xform` (with and without `NO_AVERAGE305`),
 `-lhonly`, `-rhonly`, both, `-rval` and `-lval`, `-topofix` (and its volume missing), `-auto-man`
 (edits written, `nofile`, `-no-auto-man`, volumes of another extent, an edits file that does not
-open), `-F`, `-D`, `-ccmask`, `-debug_voxel`, `-fillven`, `-T`, `-C` and `-CV` (inside and outside
+open), `-F`, `-D`, `-ccmask`, `-fillven`, `-T`, `-C` and `-CV` (inside and outside
 the volume), `-lh`/`-rh` and `-lhv`/`-rhv` seeds (one outside), `-atlas` (a morph file that is not
 one, and one missing; 37 cases on `a`, with other labels, one hemisphere, seeds, no segmentation, names
 of 1,024 bytes and more), 1 mm voxels, the `float` white matter (NaNs as they are with

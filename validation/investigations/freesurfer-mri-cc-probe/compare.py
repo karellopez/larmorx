@@ -49,6 +49,7 @@ from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer import files as fsfiles  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
+from larmorx_validation.parity.freesurfer_words import refuse  # noqa: E402
 
 #: The defects (``larmorx_core::defects``) whose cases are counted, not compared: FreeSurfer reads
 #: or writes memory it does not own there, where the spec gives an error in both modes or fills
@@ -311,7 +312,7 @@ class Case:
 
 
 #: The options that take values, each given last (FS-1203).
-LAST = ("-sdir", "-aseg", "-norm", "-lta", "-o", "-m", "-d", "-s", "-a", "-t", "-DEBUG_VOXEL")
+LAST = ("-sdir", "-aseg", "-norm", "-lta", "-o", "-m", "-d", "-s", "-a", "-t")
 
 
 def cases() -> list[Case]:
@@ -341,8 +342,6 @@ def cases() -> list[Case]:
         Case([*sd, "nosubject"]),
         # every option given last, or before too few values (FS-1203)
         *[Case([*sd, opt]) for opt in LAST],
-        Case([*sd, "-DEBUG_VOXEL", "1", "2"]),
-        Case([*sd, "-DEBUG_VOXEL", "1", "2", "3", "s"]),
         # options by their first letter, names without case
         Case(["-SDIR", ".", "-Aseg", "aseg.mgz", "-LH", "s"]),
         Case([*sd, "-fornix", "-lh", "s"]),
@@ -393,7 +392,6 @@ def cases() -> list[Case]:
         Case([*a0, "-t", "1000000", "s"]),
         Case([*a0, "-m", "nan", "-s", "2", "s"]),
         Case([*a0, "-f", "-lh", "-o", "x.mgz", "s"]),
-        Case([*a0, "-DEBUG_VOXEL", "16", "16", "16", "s"]),
         Case([*a0, "n"], subjects=("n",)),
         Case([*a0, "n"], subjects=("n",), env={"FS_LEAVE_NANS": "1"}),
         Case([*a0, "z"], subjects=("z",)),
@@ -509,6 +507,7 @@ def run_case(
         e.update(case.env)
         if side == "official":
             given = sorted(p for p in d.rglob("*") if p.is_file())
+            refuse(case.args, e)
             done = oracle_cache.run(
                 ["mri_cc", *case.args],
                 env=e,

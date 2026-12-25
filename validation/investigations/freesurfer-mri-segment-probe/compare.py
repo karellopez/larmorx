@@ -77,7 +77,7 @@ POLICY = oracle_cache.Policy(
 STAMP = re.compile(r"TimeStamp: \S+")
 TIMING = re.compile(r"^(white matter segmentation took) .* minutes$", re.M)
 #: Never a diagnostic setting on the official program (its own options or the variables).
-DIAG_ARG = re.compile(r"^--?diag", re.I)
+DIAG_ARG = re.compile(r"^--?(diag|debug)", re.I)
 DIAG_ENV = re.compile(r"^(DIAG|diag)")
 N = 32
 #: The recorded heads (``oracles/freesurfer-8.2.0/runs/<run>/``) for ``--heads``.
@@ -224,7 +224,7 @@ class Case:
 
 
 #: The options that take values, each given last (FS-1219; ``-dat`` and ``-b`` read none there).
-LAST = ("-slope", "-pslope", "-debug_voxel", "-nslope", "-ghi", "-gray_hi", "-glo", "-gray_low",
+LAST = ("-slope", "-pslope", "-nslope", "-ghi", "-gray_hi", "-glo", "-gray_low",
         "-wlo", "-wm_low", "-wm_low_factor", "-whi", "-wm_hi", "-nseg", "-thicken", "-polvwsize",
         "-min-wm-mask", "-polvlen", "-wsizemm", "-n", "-t", "-p", "-x", "-w", "-dat", "-b",
         "-seg")  # fmt: skip
@@ -256,7 +256,6 @@ def cases() -> list[Case]:
         Case(["in.mgz", "-wsizemm", "13"]),
         # every option that takes values given last, or before too few values (FS-1219)
         *[Case([opt]) for opt in LAST],
-        Case(["-debug_voxel", "1", "2"]),
         Case(["-seg", "x.mgz"]),
         Case(["-seg", "x.mgz", "1", "2", "3"]),
         # the runs
@@ -339,7 +338,6 @@ def cases() -> list[Case]:
         Case(["in.mgz", "nodir/out.mgz"]),
         Case(["-thickenonly", "in.mgz", "nodir/out.mgz"]),
         Case(io, readonly=True),
-        Case(["-debug_voxel", "1", "2", "3", *io]),
         Case(["in_float.mgz", "out.mgz"]),
         Case([*rc, "in_float.mgz", "out.mgz"]),
         Case(["in_short.mgz", "out.mgz"]),

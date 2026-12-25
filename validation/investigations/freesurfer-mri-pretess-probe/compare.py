@@ -56,6 +56,7 @@ from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer import files as fsfiles  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
+from larmorx_validation.parity.freesurfer_words import refuse  # noqa: E402
 
 #: The defects (``larmorx_core::defects``) whose cases are counted, not compared: FreeSurfer reads
 #: or writes memory it does not own there (voxels outside the volumes).
@@ -247,13 +248,6 @@ def cases() -> list[Case]:
         Case(["-", *IO]),
         Case(["-NOCORNERS", *IO]),
         Case(["-Keep", *IO[:3], "old.mgz"]),
-        Case(["-debug_voxel"]),
-        Case(["-debug_voxel", "1"]),
-        Case(["-debug_voxel", "1", "2"]),
-        Case(["-keep", "-debug_voxel", "1", "2"]),
-        Case(["-debug_voxel", "1", "2", "3"]),
-        Case(["-debug_voxel", "3", "3", "3", *IO]),
-        Case(["-DEBUG_VOXEL", "-1", "x", "40", *IO]),
         Case(["missing.mgz", *IO[1:]]),
         Case([*IO[:2], "missing.mgz", IO[3]]),
         Case([*IO[:2], "norm_small.mgz", IO[3]]),
@@ -420,6 +414,7 @@ def run_case(
         e.update(case.env)
         if side == "official":
             given = sorted(p for p in d.rglob("*") if p.is_file())
+            refuse(case.args, e)
             done = oracle_cache.run(
                 ["mri_pretess", *case.args],
                 env=e,

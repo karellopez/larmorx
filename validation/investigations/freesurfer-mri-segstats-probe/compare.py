@@ -43,6 +43,7 @@ from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer import files as fsfiles  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
+from larmorx_validation.parity.freesurfer_words import refuse  # noqa: E402
 
 #: The defects (``larmorx_core::defects``) whose cases are counted, not compared: FreeSurfer
 #: reads memory it never wrote or does not own, writes past its buffers, or crashes or aborts
@@ -391,7 +392,7 @@ def cases(f: dict[str, Path], fs_home: Path) -> list[tuple[list[str], dict[str, 
         (["--seg", "@seg", *o, "--dontrun", "--in", "@u8"], {}),
         (["--seg", "@seg", *o, "--no-newprint", "--in", "@u8", "--snr", "--ctab", "@lut"], {}),
         (["--seg", "@seg", *o, "--no-newprint", "--newprint"], {}),
-        (["--seg", "@seg", *o, "--debug", "--in", "@u8", "--snr"], {}),
+        (["--seg", "@seg", *o, "--in", "@u8", "--snr"], {}),
         (["--seg", "@seg", *o, "--subject", "subj", "--etiv"], sd),
         (["--seg", "@seg", *o, "--etiv"], sd),
         (["--etiv-only", "--subject", "subj"], sd),
@@ -527,6 +528,7 @@ def run(
                 else:
                     env[k] = v
             if side == "official":
+                refuse(args, env)
                 done = oracle_cache.run(
                     ["mri_segstats", *args],
                     env=env,

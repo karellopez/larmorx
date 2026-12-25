@@ -1,0 +1,4135 @@
+rca-long-tp-init: FreeSurfer 8.2.0's answers (compare.py --program rca-long-tp-init --table)
+
+## none
+$ rca-long-tp-init
+status 1
+|
+| rca-long-tp-init -long tp base
+|   -uselongbasectrlvol
+|   -hemi lh|rh
+|   -expert expertoptsfile
+|   -s subject : good for testing; put after -long
+|
+
+## help
+$ rca-long-tp-init -help
+status 1
+|
+| rca-long-tp-init -long tp base
+|   -uselongbasectrlvol
+|   -hemi lh|rh
+|   -expert expertoptsfile
+|   -s subject : good for testing; put after -long
+|
+| rca-long-tp-init 8.2.0
+|
+| rca-long-tp-init - initialize long timepoint subject for recon-all
+| processing. Mostly, code was just cut out of recon-all, so there are
+| some things that look funny (eg, longitudinal is explicitly set to 1
+| and checked eventhough that is what this script does). I wanted to
+| keep things as consistent as possible with recon-all. While this can
+| be run outside of recon-all, it is mostly supposed to be run from
+| within recon-all. It creates its own "local" log file but will append
+| to log, status, and cmd files if they are passed.
+|
+
+## version
+$ rca-long-tp-init --version
+status 0
+| rca-long-tp-init 8.2.0
+
+## plain
+$ rca-long-tp-init -long one b
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/aseg_b.mgz:
+  | b aseg
+  one.long.b/mri/brainmask_b.mgz:
+  | b brainmask
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/mri/transforms/talairach.lta:
+  | talairach
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  one.long.b/surf/lh.orig:
+  | lh white
+  one.long.b/surf/lh.orig_pial:
+  | lh pial
+  one.long.b/surf/lh.orig_white:
+  | lh white
+  one.long.b/surf/lh.sphere:
+  | lh sphere
+  one.long.b/surf/rh.orig:
+  | rh white
+  one.long.b/surf/rh.orig_pial:
+  | rh pial
+  one.long.b/surf/rh.orig_white:
+  | rh white
+  one.long.b/surf/rh.sphere:
+  | rh sphere
+  one.long.b/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/lh.sphmorph.touch:
+  | cp @DIR@/b/surf/lh.sphere @DIR@/one.long.b/surf/lh.sphere
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b
+  one.long.b/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/one.long.b/surf/rh.sphere
+
+## logs
+$ rca-long-tp-init -long one b -s x -log @DIR@/r.log -cf @DIR@/r.cmd -sf @DIR@/r.st
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b -s x -log @DIR@/r.log -cf @DIR@/r.cmd -sf @DIR@/r.st
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s x
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s x
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/x/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/x/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/x/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/x/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/x/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/x/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/x/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/x/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/x/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/x/surf/lh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/x/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/x/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/x/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/x/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/x/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/x/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/x/scripts
+| @DIR@/x/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  calls.txt: the calls
+  r.cmd:
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/x/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/x/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/x/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/x/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/x/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/x/surf/rh.orig_pial <
+  |
+  r.log:
+  | longmc -long one b -s x
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s x
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/x/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/x/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/x/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/x/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/x/mri
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/x/mri
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/x/scripts
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/x/surf/lh.orig <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/x/surf/lh.orig_white <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/x/surf/lh.orig_pial <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/x/scripts
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/x/surf/rh.orig <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/x/surf/rh.orig_white <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/x/surf/rh.orig_pial <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/x/scripts
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/x/scripts
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/x/scripts
+  | @DIR@/x/scripts
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | rca-long-tp-init Done
+  x/mri/aseg_b.mgz:
+  | b aseg
+  x/mri/brainmask_b.mgz:
+  | b brainmask
+  x/mri/orig.mgz:
+  | mri_convert
+  x/mri/rawavg.mgz:
+  | mri_convert
+  x/mri/transforms/talairach.lta:
+  | talairach
+  x/scripts/long.base:
+  | b
+  x/scripts/long.base-tps:
+  | one
+  | two
+  x/scripts/long.cross:
+  | one
+  x/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s x
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/x/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/x/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/x/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/x/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  x/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b -s x -log @DIR@/r.log -cf @DIR@/r.cmd -sf @DIR@/r.st
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  x/surf/lh.orig:
+  | lh white
+  x/surf/lh.orig_pial:
+  | lh pial
+  x/surf/lh.orig_white:
+  | lh white
+  x/surf/lh.sphere:
+  | lh sphere
+  x/surf/rh.orig:
+  | rh white
+  x/surf/rh.orig_pial:
+  | rh pial
+  x/surf/rh.orig_white:
+  | rh white
+  x/surf/rh.sphere:
+  | rh sphere
+  x/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  x/touch/lh.sphmorph.touch:
+  | cp @DIR@/b/surf/lh.sphere @DIR@/x/surf/lh.sphere
+  x/touch/longmc.touch:
+  | longmc -long one b -s x
+  x/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/x/surf/rh.sphere
+
+## control-points
+$ rca-long-tp-init -longitudinal one/ b/ -log @DIR@/r.log
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -longitudinal one/ b/ -log @DIR@/r.log
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+|  mri_map_cpdat -in @DIR@/one/tmp/control.dat -lta @DIR@/b/mri/transforms/one_to_b.lta -out @DIR@/one.long.b/tmp/control.dat <
+|
+| stand-in mri_map_cpdat -in @DIR@/one/tmp/control.dat -lta @DIR@/b/mri/transforms/one_to_b.lta -out @DIR@/one.long.b/tmp/control.dat
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/aseg_b.mgz:
+  | b aseg
+  one.long.b/mri/brainmask_b.mgz:
+  | b brainmask
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/mri/transforms/talairach.lta:
+  | talairach
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -longitudinal one/ b/ -log @DIR@/r.log
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |  mri_map_cpdat -in @DIR@/one/tmp/control.dat -lta @DIR@/b/mri/transforms/one_to_b.lta -out @DIR@/one.long.b/tmp/control.dat <
+  |
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  one.long.b/surf/lh.orig:
+  | lh white
+  one.long.b/surf/lh.orig_pial:
+  | lh pial
+  one.long.b/surf/lh.orig_white:
+  | lh white
+  one.long.b/surf/lh.sphere:
+  | lh sphere
+  one.long.b/surf/rh.orig:
+  | rh white
+  one.long.b/surf/rh.orig_pial:
+  | rh pial
+  one.long.b/surf/rh.orig_white:
+  | rh white
+  one.long.b/surf/rh.sphere:
+  | rh sphere
+  one.long.b/tmp/control.dat:
+  | mri_map_cpdat
+  one.long.b/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/lh.sphmorph.touch:
+  | cp @DIR@/b/surf/lh.sphere @DIR@/one.long.b/surf/lh.sphere
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b
+  one.long.b/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/one.long.b/surf/rh.sphere
+  r.log:
+  |  mri_map_cpdat -in @DIR@/one/tmp/control.dat -lta @DIR@/b/mri/transforms/one_to_b.lta -out @DIR@/one.long.b/tmp/control.dat <
+  |
+  | stand-in mri_map_cpdat -in @DIR@/one/tmp/control.dat -lta @DIR@/b/mri/transforms/one_to_b.lta -out @DIR@/one.long.b/tmp/control.dat
+  | longmc -long one b -s one.long.b
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/one.long.b/mri
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/one.long.b/mri
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/one.long.b/scripts
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/one.long.b/scripts
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/one.long.b/scripts
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/one.long.b/scripts
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/one.long.b/scripts
+  | @DIR@/one.long.b/scripts
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | rca-long-tp-init Done
+
+## control-points-newer
+$ rca-long-tp-init -long one b -log @DIR@/r.log
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b -log @DIR@/r.log
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| Long control.dat update not needed
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/aseg_b.mgz:
+  | b aseg
+  one.long.b/mri/brainmask_b.mgz:
+  | b brainmask
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/mri/transforms/talairach.lta:
+  | talairach
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b -log @DIR@/r.log
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  one.long.b/surf/lh.orig:
+  | lh white
+  one.long.b/surf/lh.orig_pial:
+  | lh pial
+  one.long.b/surf/lh.orig_white:
+  | lh white
+  one.long.b/surf/lh.sphere:
+  | lh sphere
+  one.long.b/surf/rh.orig:
+  | rh white
+  one.long.b/surf/rh.orig_pial:
+  | rh pial
+  one.long.b/surf/rh.orig_white:
+  | rh white
+  one.long.b/surf/rh.sphere:
+  | rh sphere
+  one.long.b/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/lh.sphmorph.touch:
+  | cp @DIR@/b/surf/lh.sphere @DIR@/one.long.b/surf/lh.sphere
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b
+  one.long.b/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/one.long.b/surf/rh.sphere
+  r.log:
+  | Long control.dat update not needed
+  | longmc -long one b -s one.long.b
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/one.long.b/mri
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/one.long.b/mri
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/one.long.b/scripts
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/one.long.b/scripts
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/one.long.b/scripts
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/one.long.b/scripts
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/one.long.b/scripts
+  | @DIR@/one.long.b/scripts
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | rca-long-tp-init Done
+
+## control-points-forced
+$ rca-long-tp-init -long one b --force-update
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b --force-update
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+|  mri_map_cpdat -in @DIR@/one/tmp/control.dat -lta @DIR@/b/mri/transforms/one_to_b.lta -out @DIR@/one.long.b/tmp/control.dat <
+|
+| stand-in mri_map_cpdat -in @DIR@/one/tmp/control.dat -lta @DIR@/b/mri/transforms/one_to_b.lta -out @DIR@/one.long.b/tmp/control.dat
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/aseg_b.mgz:
+  | b aseg
+  one.long.b/mri/brainmask_b.mgz:
+  | b brainmask
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/mri/transforms/talairach.lta:
+  | talairach
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b --force-update
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |  mri_map_cpdat -in @DIR@/one/tmp/control.dat -lta @DIR@/b/mri/transforms/one_to_b.lta -out @DIR@/one.long.b/tmp/control.dat <
+  |
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  one.long.b/surf/lh.orig:
+  | lh white
+  one.long.b/surf/lh.orig_pial:
+  | lh pial
+  one.long.b/surf/lh.orig_white:
+  | lh white
+  one.long.b/surf/lh.sphere:
+  | lh sphere
+  one.long.b/surf/rh.orig:
+  | rh white
+  one.long.b/surf/rh.orig_pial:
+  | rh pial
+  one.long.b/surf/rh.orig_white:
+  | rh white
+  one.long.b/surf/rh.sphere:
+  | rh sphere
+  one.long.b/tmp/control.dat:
+  | mri_map_cpdat
+  one.long.b/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/lh.sphmorph.touch:
+  | cp @DIR@/b/surf/lh.sphere @DIR@/one.long.b/surf/lh.sphere
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b
+  one.long.b/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/one.long.b/surf/rh.sphere
+
+## base-control-volume
+$ rca-long-tp-init -long one b -uselongbasectrlvol
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b -uselongbasectrlvol
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/aseg_b.mgz:
+  | b aseg
+  one.long.b/mri/brainmask_b.mgz:
+  | b brainmask
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/mri/transforms/talairach.lta:
+  | talairach
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b -uselongbasectrlvol
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  one.long.b/surf/lh.orig:
+  | lh white
+  one.long.b/surf/lh.orig_pial:
+  | lh pial
+  one.long.b/surf/lh.orig_white:
+  | lh white
+  one.long.b/surf/lh.sphere:
+  | lh sphere
+  one.long.b/surf/rh.orig:
+  | rh white
+  one.long.b/surf/rh.orig_pial:
+  | rh pial
+  one.long.b/surf/rh.orig_white:
+  | rh white
+  one.long.b/surf/rh.sphere:
+  | rh sphere
+  one.long.b/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/lh.sphmorph.touch:
+  | cp @DIR@/b/surf/lh.sphere @DIR@/one.long.b/surf/lh.sphere
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b
+  one.long.b/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/one.long.b/surf/rh.sphere
+
+## hemi
+$ rca-long-tp-init -long one b -hemi rh
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b -hemi rh
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/aseg_b.mgz:
+  | b aseg
+  one.long.b/mri/brainmask_b.mgz:
+  | b brainmask
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/mri/transforms/talairach.lta:
+  | talairach
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b -hemi rh
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  one.long.b/surf/rh.orig:
+  | rh white
+  one.long.b/surf/rh.orig_pial:
+  | rh pial
+  one.long.b/surf/rh.orig_white:
+  | rh white
+  one.long.b/surf/rh.sphere:
+  | rh sphere
+  one.long.b/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b
+  one.long.b/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/one.long.b/surf/rh.sphere
+
+## bad-hemi
+$ rca-long-tp-init -long one b -hemi both
+status 1
+| ERROR: hemi = both, must be either lh or rh
+| ERROR:
+
+## samseg
+$ rca-long-tp-init -long-samseg b sub/x
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long-samseg b sub/x
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| @DIR@/sub/x/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/sub/x/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/sub/x/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/sub/x/surf/lh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/sub/x/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/sub/x/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/sub/x/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/sub/x/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/sub/x/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/sub/x/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/sub/x/scripts
+| @DIR@/sub/x/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  sub/x/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long-samseg b sub/x
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  sub/x/scripts/recon-all.cmd:
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/sub/x/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/sub/x/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/sub/x/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/sub/x/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/sub/x/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/sub/x/surf/rh.orig_pial <
+  |
+  sub/x/surf/lh.orig:
+  | lh white
+  sub/x/surf/lh.orig_pial:
+  | lh pial
+  sub/x/surf/lh.orig_white:
+  | lh white
+  sub/x/surf/lh.sphere:
+  | lh sphere
+  sub/x/surf/rh.orig:
+  | rh white
+  sub/x/surf/rh.orig_pial:
+  | rh pial
+  sub/x/surf/rh.orig_white:
+  | rh white
+  sub/x/surf/rh.sphere:
+  | rh sphere
+  sub/x/touch/lh.sphmorph.touch:
+  | cp @DIR@/b/surf/lh.sphere @DIR@/sub/x/surf/lh.sphere
+  sub/x/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/sub/x/surf/rh.sphere
+
+## conf2hires
+$ rca-long-tp-init -long one b -conf2hires
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b -conf2hires
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s one.long.b -conf2hires
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b -conf2hires
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta <
+|
+| stand-in tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta
+|
+|  mri_concatenate_lta @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta <
+|
+| stand-in mri_concatenate_lta @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta
+|
+|  mri_vol2vol --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/b/mri/orig.mgz --reg @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta --no-resample --o @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_vol2vol --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/b/mri/orig.mgz --reg @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta --no-resample --o @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/aseg_b.mgz:
+  | b aseg
+  one.long.b/mri/brainmask_b.mgz:
+  | b brainmask
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_vol2vol
+  one.long.b/mri/transforms/rawavgcross2base.lta:
+  | mri_concatenate_lta
+  one.long.b/mri/transforms/rawavgcross2conf.lta:
+  | tkregister2_cmdl
+  one.long.b/mri/transforms/talairach.lta:
+  | talairach
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b -conf2hires
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta <
+  |
+  | stand-in tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta
+  |
+  |  mri_concatenate_lta @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta <
+  |
+  | stand-in mri_concatenate_lta @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta
+  |
+  |  mri_vol2vol --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/b/mri/orig.mgz --reg @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta --no-resample --o @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_vol2vol --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/b/mri/orig.mgz --reg @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta --no-resample --o @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b -conf2hires
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  one.long.b/surf/lh.orig:
+  | lh white
+  one.long.b/surf/lh.orig_pial:
+  | lh pial
+  one.long.b/surf/lh.orig_white:
+  | lh white
+  one.long.b/surf/lh.sphere:
+  | lh sphere
+  one.long.b/surf/rh.orig:
+  | rh white
+  one.long.b/surf/rh.orig_pial:
+  | rh pial
+  one.long.b/surf/rh.orig_white:
+  | rh white
+  one.long.b/surf/rh.sphere:
+  | rh sphere
+  one.long.b/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/lh.sphmorph.touch:
+  | cp @DIR@/b/surf/lh.sphere @DIR@/one.long.b/surf/lh.sphere
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b -conf2hires
+  one.long.b/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/one.long.b/surf/rh.sphere
+
+## expert
+$ rca-long-tp-init -long one b -expert x.opts
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b -expert x.opts
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s one.long.b --no-force-update
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b --no-force-update
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/aseg_b.mgz:
+  | b aseg
+  one.long.b/mri/brainmask_b.mgz:
+  | b brainmask
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/mri/transforms/talairach.lta:
+  | talairach
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b --no-force-update
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b -expert x.opts
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  one.long.b/surf/lh.orig:
+  | lh white
+  one.long.b/surf/lh.orig_pial:
+  | lh pial
+  one.long.b/surf/lh.orig_white:
+  | lh white
+  one.long.b/surf/lh.sphere:
+  | lh sphere
+  one.long.b/surf/rh.orig:
+  | rh white
+  one.long.b/surf/rh.orig_pial:
+  | rh pial
+  one.long.b/surf/rh.orig_white:
+  | rh white
+  one.long.b/surf/rh.sphere:
+  | rh sphere
+  one.long.b/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/lh.sphmorph.touch:
+  | cp @DIR@/b/surf/lh.sphere @DIR@/one.long.b/surf/lh.sphere
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b --no-force-update
+  one.long.b/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/one.long.b/surf/rh.sphere
+
+## expert-missing
+$ rca-long-tp-init -long one b -expert x.opts
+status 1
+| ERROR: cannot find x.opts
+| ERROR:
+
+## dontrun
+$ rca-long-tp-init -long one b -dontrun
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b -dontrun
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+|  mri_map_cpdat -in @DIR@/one/tmp/control.dat -lta @DIR@/b/mri/transforms/one_to_b.lta -out @DIR@/one.long.b/tmp/control.dat <
+|
+| longmc -long one b -s one.long.b
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+|
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+|
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+|
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+|
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b -dontrun
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |  mri_map_cpdat -in @DIR@/one/tmp/control.dat -lta @DIR@/b/mri/transforms/one_to_b.lta -out @DIR@/one.long.b/tmp/control.dat <
+  |
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  one.long.b/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/lh.sphmorph.touch:
+  | cp @DIR@/b/surf/lh.sphere @DIR@/one.long.b/surf/lh.sphere
+  one.long.b/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/one.long.b/surf/rh.sphere
+
+## again
+$ rca-long-tp-init -long one b
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+| @DIR@/one.long.b/mri
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b
+
+## cp-force
+$ rca-long-tp-init -long one b -cp-force
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b -cp-force
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/aseg_b.mgz:
+  | b aseg
+  one.long.b/mri/brainmask_b.mgz:
+  | b brainmask
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/mri/transforms/talairach.lta:
+  | talairach
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b -cp-force
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  one.long.b/surf/lh.orig:
+  | lh white
+  one.long.b/surf/lh.orig_pial:
+  | lh pial
+  one.long.b/surf/lh.orig_white:
+  | lh white
+  one.long.b/surf/lh.sphere:
+  | lh sphere
+  one.long.b/surf/rh.orig:
+  | rh white
+  one.long.b/surf/rh.orig_pial:
+  | rh pial
+  one.long.b/surf/rh.orig_white:
+  | rh white
+  one.long.b/surf/rh.sphere:
+  | rh sphere
+  one.long.b/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/lh.sphmorph.touch:
+  | cp @DIR@/b/surf/lh.sphere @DIR@/one.long.b/surf/lh.sphere
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b
+  one.long.b/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/one.long.b/surf/rh.sphere
+
+## cp-force-variable
+$ FS_RCA_LONG_TP_INIT_CP_FORCE=1 rca-long-tp-init -long one b
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/aseg_b.mgz:
+  | b aseg
+  one.long.b/mri/brainmask_b.mgz:
+  | b brainmask
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/mri/transforms/talairach.lta:
+  | talairach
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  one.long.b/surf/lh.orig:
+  | lh white
+  one.long.b/surf/lh.orig_pial:
+  | lh pial
+  one.long.b/surf/lh.orig_white:
+  | lh white
+  one.long.b/surf/lh.sphere:
+  | lh sphere
+  one.long.b/surf/rh.orig:
+  | rh white
+  one.long.b/surf/rh.orig_pial:
+  | rh pial
+  one.long.b/surf/rh.orig_white:
+  | rh white
+  one.long.b/surf/rh.sphere:
+  | rh sphere
+  one.long.b/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/lh.sphmorph.touch:
+  | cp @DIR@/b/surf/lh.sphere @DIR@/one.long.b/surf/lh.sphere
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b
+  one.long.b/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/one.long.b/surf/rh.sphere
+
+## cp-fp
+$ rca-long-tp-init -long one b -cp-fp -cp-force -no-cp-force
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b -cp-fp -cp-force -no-cp-force
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp -f -p @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp -f -p @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp -f -p @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp -f -p @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp -f -p @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp -f -p @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp -f -p @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp -f -p @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp -f -p @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/aseg_b.mgz:
+  | b aseg
+  one.long.b/mri/brainmask_b.mgz:
+  | b brainmask
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/mri/transforms/talairach.lta:
+  | talairach
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b -cp-fp -cp-force -no-cp-force
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |
+  |  cp -f -p @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp -f -p @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp -f -p @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp -f -p @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  |
+  |  cp -f -p @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  |
+  |  cp -f -p @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  |
+  |  cp -f -p @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  |
+  |  cp -f -p @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  |
+  |  cp -f -p @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  one.long.b/surf/lh.orig:
+  | lh white
+  one.long.b/surf/lh.orig_pial:
+  | lh pial
+  one.long.b/surf/lh.orig_white:
+  | lh white
+  one.long.b/surf/lh.sphere:
+  | lh sphere
+  one.long.b/surf/rh.orig:
+  | rh white
+  one.long.b/surf/rh.orig_pial:
+  | rh pial
+  one.long.b/surf/rh.orig_white:
+  | rh white
+  one.long.b/surf/rh.sphere:
+  | rh sphere
+  one.long.b/touch/em_register.touch:
+  | cp -f -p @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/lh.sphmorph.touch:
+  | cp -f -p @DIR@/b/surf/lh.sphere @DIR@/one.long.b/surf/lh.sphere
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b
+  one.long.b/touch/rh.sphmorph.touch:
+  | cp -f -p @DIR@/b/surf/rh.sphere @DIR@/one.long.b/surf/rh.sphere
+
+## nolog
+$ rca-long-tp-init -long one b -log @DIR@/r.log -nolog
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b -log @DIR@/r.log -nolog
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/aseg_b.mgz:
+  | b aseg
+  one.long.b/mri/brainmask_b.mgz:
+  | b brainmask
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/mri/transforms/talairach.lta:
+  | talairach
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b -log @DIR@/r.log -nolog
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  one.long.b/surf/lh.orig:
+  | lh white
+  one.long.b/surf/lh.orig_pial:
+  | lh pial
+  one.long.b/surf/lh.orig_white:
+  | lh white
+  one.long.b/surf/lh.sphere:
+  | lh sphere
+  one.long.b/surf/rh.orig:
+  | rh white
+  one.long.b/surf/rh.orig_pial:
+  | rh pial
+  one.long.b/surf/rh.orig_white:
+  | rh white
+  one.long.b/surf/rh.sphere:
+  | rh sphere
+  one.long.b/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/lh.sphmorph.touch:
+  | cp @DIR@/b/surf/lh.sphere @DIR@/one.long.b/surf/lh.sphere
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b
+  one.long.b/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/one.long.b/surf/rh.sphere
+
+## no-base-list
+$ rca-long-tp-init -long one b
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+| @DIR@/one.long.b/scripts
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-long-tp-init Done
+standard error:
+| cp: cannot stat '@DIR@/b/base-tps': No such file or directory
+files:
+  calls.txt: the calls
+  one.long.b/mri/aseg_b.mgz:
+  | b aseg
+  one.long.b/mri/brainmask_b.mgz:
+  | b brainmask
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/mri/transforms/talairach.lta:
+  | talairach
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.white @DIR@/one.long.b/surf/rh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/rh.pial @DIR@/one.long.b/surf/rh.orig_pial <
+  |
+  one.long.b/surf/lh.orig:
+  | lh white
+  one.long.b/surf/lh.orig_pial:
+  | lh pial
+  one.long.b/surf/lh.orig_white:
+  | lh white
+  one.long.b/surf/lh.sphere:
+  | lh sphere
+  one.long.b/surf/rh.orig:
+  | rh white
+  one.long.b/surf/rh.orig_pial:
+  | rh pial
+  one.long.b/surf/rh.orig_white:
+  | rh white
+  one.long.b/surf/rh.sphere:
+  | rh sphere
+  one.long.b/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/lh.sphmorph.touch:
+  | cp @DIR@/b/surf/lh.sphere @DIR@/one.long.b/surf/lh.sphere
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b
+  one.long.b/touch/rh.sphmorph.touch:
+  | cp @DIR@/b/surf/rh.sphere @DIR@/one.long.b/surf/rh.sphere
+
+## no-brainmask
+$ rca-long-tp-init -long one b
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| cp: cannot stat '@DIR@/b/mri/brainmask.mgz': No such file or directory
+| Command exited with non-zero status 1
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| ERROR:
+files:
+  calls.txt: the calls
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b
+
+## no-pial
+$ rca-long-tp-init -long one b
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/mri
+|
+|  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/one.long.b/scripts
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+|
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+|
+| cp: cannot stat '@DIR@/b/surf/lh.pial': No such file or directory
+| Command exited with non-zero status 1
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| ERROR:
+files:
+  calls.txt: the calls
+  one.long.b/mri/aseg_b.mgz:
+  | b aseg
+  one.long.b/mri/brainmask_b.mgz:
+  | b brainmask
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/mri/transforms/talairach.lta:
+  | talairach
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |
+  |  cp @DIR@/b/mri/brainmask.mgz ./brainmask_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta <
+  |
+  |
+  |  cp @DIR@/b/mri/aseg.mgz aseg_b.mgz <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.white @DIR@/one.long.b/surf/lh.orig_white <
+  |
+  |
+  |  cp @DIR@/b/surf/lh.pial @DIR@/one.long.b/surf/lh.orig_pial <
+  |
+  one.long.b/surf/lh.orig:
+  | lh white
+  one.long.b/surf/lh.orig_white:
+  | lh white
+  one.long.b/touch/em_register.touch:
+  | cp @DIR@/b/mri/transforms/talairach.lta transforms/talairach.lta
+  one.long.b/touch/longmc.touch:
+  | longmc -long one b -s one.long.b
+
+## longmc-fails
+$ FAIL=mri_convert rca-long-tp-init -long one b
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long one b -s one.long.b
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -s one.long.b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+| stand-in mri_convert fails
+| ERROR:
+| Command exited with non-zero status 1
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| ERROR:
+files:
+  calls.txt: the calls
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -s one.long.b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  | stand-in mri_convert fails
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+
+## map-fails
+$ FAIL=mri_map_cpdat rca-long-tp-init -long one b
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -long one b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+|  mri_map_cpdat -in @DIR@/one/tmp/control.dat -lta @DIR@/b/mri/transforms/one_to_b.lta -out @DIR@/one.long.b/tmp/control.dat <
+|
+| stand-in mri_map_cpdat -in @DIR@/one/tmp/control.dat -lta @DIR@/b/mri/transforms/one_to_b.lta -out @DIR@/one.long.b/tmp/control.dat
+| stand-in mri_map_cpdat fails
+| ERROR:
+files:
+  calls.txt: the calls
+  one.long.b/scripts/long.base:
+  | b
+  one.long.b/scripts/long.base-tps:
+  | one
+  | two
+  one.long.b/scripts/long.cross:
+  | one
+  one.long.b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -long one b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  one.long.b/scripts/recon-all.cmd:
+  |  mri_map_cpdat -in @DIR@/one/tmp/control.dat -lta @DIR@/b/mri/transforms/one_to_b.lta -out @DIR@/one.long.b/tmp/control.dat <
+  |
+
+## no-long
+$ rca-long-tp-init -hemi lh
+status 1
+standard error:
+| subjid: Undefined variable.
+
+## only-subject
+$ rca-long-tp-init -s x
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-long-tp-init -s x
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-long-tp-init 8.2.0
+| <uname -a>
+| pid <n>
+| longmc -long -s x
+| basename: option requires an argument -- 's'
+| Try 'basename --help' for more information.
+| find: '@DIR@//mri/orig': No such file or directory
+| ERROR: no CROSS run data found in @DIR@//mri/orig. Make sure to
+| have a volume called 001.mgz there.
+| If you have a second run of data call it 002.mgz, etc.
+| See also: http://surfer.nmr.mgh.harvard.edu/fswiki/FsTutorial/Conversion
+| Command exited with non-zero status 1
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| ERROR:
+standard error:
+| cp: cannot stat '@DIR@//base-tps': No such file or directory
+files:
+  x/scripts/long.base:
+  |
+  x/scripts/long.cross:
+  |
+  x/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-long-tp-init -s x
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-long-tp-init 8.2.0
+  | <uname -a>
+  | pid <n>
+
+## long-one-word
+$ rca-long-tp-init -long one
+status 1
+| ERROR: flag -long requires one argument
+
+## unknown
+$ rca-long-tp-init -long one b -x
+status 1
+| ERROR: Flag -x unrecognized.
+| -long one b -x
+
+## sd
+$ rca-long-tp-init -sd @DIR@ -long one b
+status 0
+standard error:
+| setenv: Too many arguments.

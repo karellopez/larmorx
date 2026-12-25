@@ -1,0 +1,101 @@
+make_upright: FreeSurfer 8.2.0's answers (compare.py --program make_upright --table)
+
+## none
+$ make_upright
+status 1
+|
+|    Usage: make_upright input.mgz output.mgz map.lta
+|
+|    Description: <
+|     Registers input to the left/right reversed version using <
+|     mri_robust_register and making use of the half-way space, resulting
+|     in an upright, forward facing head position
+|
+|    Reference:
+|     Highly Accurate Inverse Consistent Registration: A Robust Approach, M.
+|     Reuter, H.D. Rosas, B. Fischl.  NeuroImage 53(4):1181-1196, 2010.
+|     DOI-Link http://dx.doi.org/10.1016/j.neuroimage.2010.07.020 <
+|     Pre-Print http://reuter.mit.edu/papers/reuter-robreg10.pdf <
+|
+| make_upright 8.2.0
+|
+
+## two
+$ make_upright a.mgz b.mgz
+status 1
+|
+|    Usage: make_upright input.mgz output.mgz map.lta
+|
+|    Description: <
+|     Registers input to the left/right reversed version using <
+|     mri_robust_register and making use of the half-way space, resulting
+|     in an upright, forward facing head position
+|
+|    Reference:
+|     Highly Accurate Inverse Consistent Registration: A Robust Approach, M.
+|     Reuter, H.D. Rosas, B. Fischl.  NeuroImage 53(4):1181-1196, 2010.
+|     DOI-Link http://dx.doi.org/10.1016/j.neuroimage.2010.07.020 <
+|     Pre-Print http://reuter.mit.edu/papers/reuter-robreg10.pdf <
+|
+| make_upright 8.2.0
+|
+
+## good
+$ make_upright in.mgz out/up.mgz up.lta
+status 0
+| stand-in mri_convert --left-right-reverse-pix in.mgz out/tmp.make_upright.<n>/tmp_reverse.mgz
+| mri_robust_register  --mov in.mgz  --dst out/tmp.make_upright.<n>/tmp_reverse.mgz --satit  --lta out/tmp.make_upright.<n>/tmp_reverse.lta  --halfmov out/up.mgz  --halfmovlta up.lta
+| stand-in mri_robust_register --mov in.mgz --dst out/tmp.make_upright.<n>/tmp_reverse.mgz --satit --lta out/tmp.make_upright.<n>/tmp_reverse.lta --halfmov out/up.mgz --halfmovlta up.lta
+| make_upright done
+|
+files:
+  calls.txt: the calls
+  out/up.mgz:
+  | mri_robust_register
+  up.lta:
+  | mri_robust_register
+
+## new-folder
+$ make_upright in.mgz out/new/up.mgz up.lta more
+status 0
+| stand-in mri_convert --left-right-reverse-pix in.mgz out/new/tmp.make_upright.<n>/tmp_reverse.mgz
+| mri_robust_register  --mov in.mgz  --dst out/new/tmp.make_upright.<n>/tmp_reverse.mgz --satit  --lta out/new/tmp.make_upright.<n>/tmp_reverse.lta  --halfmov out/new/up.mgz  --halfmovlta up.lta
+| stand-in mri_robust_register --mov in.mgz --dst out/new/tmp.make_upright.<n>/tmp_reverse.mgz --satit --lta out/new/tmp.make_upright.<n>/tmp_reverse.lta --halfmov out/new/up.mgz --halfmovlta up.lta
+| make_upright done
+|
+files:
+  calls.txt: the calls
+  out/new/up.mgz:
+  | mri_robust_register
+  up.lta:
+  | mri_robust_register
+
+## convert-fails
+$ FAIL=mri_convert make_upright in.mgz up.mgz up.lta
+status 0
+| stand-in mri_convert --left-right-reverse-pix in.mgz ./tmp.make_upright.<n>/tmp_reverse.mgz
+| mri_robust_register  --mov in.mgz  --dst ./tmp.make_upright.<n>/tmp_reverse.mgz --satit  --lta ./tmp.make_upright.<n>/tmp_reverse.lta  --halfmov up.mgz  --halfmovlta up.lta
+| stand-in mri_robust_register --mov in.mgz --dst ./tmp.make_upright.<n>/tmp_reverse.mgz --satit --lta ./tmp.make_upright.<n>/tmp_reverse.lta --halfmov up.mgz --halfmovlta up.lta
+| make_upright done
+|
+standard error:
+| stand-in mri_convert fails
+files:
+  calls.txt: the calls
+  up.lta:
+  | mri_robust_register
+  up.mgz:
+  | mri_robust_register
+
+## register-fails
+$ FAIL=mri_robust_register make_upright in.mgz up.mgz up.lta
+status 0
+| stand-in mri_convert --left-right-reverse-pix in.mgz ./tmp.make_upright.<n>/tmp_reverse.mgz
+| mri_robust_register  --mov in.mgz  --dst ./tmp.make_upright.<n>/tmp_reverse.mgz --satit  --lta ./tmp.make_upright.<n>/tmp_reverse.lta  --halfmov up.mgz  --halfmovlta up.lta
+| stand-in mri_robust_register --mov in.mgz --dst ./tmp.make_upright.<n>/tmp_reverse.mgz --satit --lta ./tmp.make_upright.<n>/tmp_reverse.lta --halfmov up.mgz --halfmovlta up.lta
+| make_upright done
+|
+standard error:
+| stand-in mri_robust_register fails
+files:
+  calls.txt: the calls

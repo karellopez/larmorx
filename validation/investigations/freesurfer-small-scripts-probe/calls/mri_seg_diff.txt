@@ -1,0 +1,546 @@
+mri_seg_diff: FreeSurfer 8.2.0's answers (compare.py --program mri_seg_diff --table)
+
+## none
+$ mri_seg_diff
+status 1
+| USAGE: mri_seg_diff <
+|
+| Options for creating a diff
+|    --seg1 seg1 : first segmentation (eg, unedited)
+|    --seg2 seg2 : second segmentation (eg, edited)
+|    --diff  outdifffile : output diff seg volume <
+|    --diff-force : force creation of a diff even if no diff
+|
+| Options for merging with a diff
+|    --seg seg  : source seg (eg, unedited) <
+|    --diff-in indifffile : input diff seg volume <
+|    --merged mergefile   : unedited merged with diff <
+|
+|    --debug     turn on debugging
+|    --checkopts don't run anything, just check options and exit
+|    --help      print out information on how to use this program
+|    --version   print out version and exit
+|
+| 8.2.0
+|
+
+## help
+$ mri_seg_diff --help
+status 1
+| USAGE: mri_seg_diff <
+|
+| Options for creating a diff
+|    --seg1 seg1 : first segmentation (eg, unedited)
+|    --seg2 seg2 : second segmentation (eg, edited)
+|    --diff  outdifffile : output diff seg volume <
+|    --diff-force : force creation of a diff even if no diff
+|
+| Options for merging with a diff
+|    --seg seg  : source seg (eg, unedited) <
+|    --diff-in indifffile : input diff seg volume <
+|    --merged mergefile   : unedited merged with diff <
+|
+|    --debug     turn on debugging
+|    --checkopts don't run anything, just check options and exit
+|    --help      print out information on how to use this program
+|    --version   print out version and exit
+|
+| 8.2.0
+|
+|
+|   This program computes and merges differences in segmentation volumes
+|   (eg, aseg.auto.mgz and aseg.mgz) primarily for the purpose of
+|   managing manual edits to aseg.mgz. <
+|
+|   When computing a difference, it compares seg1 to seg2 at each
+|   voxel. If they are the same, then the diff volume voxel gets a value
+|   of 256 (Voxel-Unchanged in FreeSurferColorLUT.txt). If they are
+|   different, then it takes the value of seg2. The diff seg can be
+|   loaded as a segmentation in tkmedit. If there is no difference,
+|   then the difference volume will not be written unless you use
+|   --diff-force.
+|
+|   When merging a difference, a voxel in the merged seg will take the
+|   value of the input seg if the diff-in has a value of 256. If the
+|   diff-in value is something other than 256, then the merged value
+|   will be the diff-in value.
+|
+|   EXAMPLES:
+|
+|   # Determine manual edits <
+|   mri_seg_diff --seg1 aseg.auto.mgz --seg2 aseg.mgz --diff aseg.manedits.mgz
+|
+|   # Merge manual edits <
+|   mri_seg_diff --seg aseg.auto.mgz --merged aseg.mgz --diff-in aseg.manedits.mgz
+|
+
+## version
+$ mri_seg_diff --version
+status 0
+| mri_seg_diff freesurfer 8.2.0
+
+## version-later
+$ mri_seg_diff --seg1 a --VERSION
+status 1
+| 8.2.0
+
+## unknown
+$ mri_seg_diff --seg3 x
+status 255
+standard error:
+| ERROR: Option --seg3 unknown
+
+## unknown-one-dash
+$ mri_seg_diff -seg1 x
+status 255
+standard error:
+| ERROR: Option -seg1 unknown
+|        Did you really mean --seg1 ?
+
+## word
+$ mri_seg_diff x
+status 255
+standard error:
+| ERROR: Option x unknown
+
+## seg1-last
+$ mri_seg_diff --seg1
+status 255
+standard error:
+| ERROR: --seg1 flag needs 1 argument
+
+## seg-last
+$ mri_seg_diff --seg
+status 255
+standard error:
+| ERROR: --seg flag needs 1 argument
+
+## seg2-last
+$ mri_seg_diff --seg2
+status 255
+standard error:
+| ERROR: --seg2 flag needs 1 argument
+
+## diff-last
+$ mri_seg_diff --diff
+status 255
+standard error:
+| ERROR: --diff flag needs 1 argument
+
+## diff-in-last
+$ mri_seg_diff --diff-in
+status 255
+standard error:
+| ERROR: --diff-in flag needs 1 argument
+
+## merged-last
+$ mri_seg_diff --merged
+status 255
+standard error:
+| ERROR: --merged flag needs 1 argument
+
+## checkopts
+$ mri_seg_diff --SEG1 a --seg2 b --Diff d --checkopts
+status 0
+
+## nocheckopts
+$ mri_seg_diff --checkopts --seg1 a.mgz --seg2 b.mgz --diff d.mgz --nocheckopts
+status 0
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --checkopts --seg1 a.mgz --seg2 b.mgz --diff d.mgz --nocheckopts <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     a.mgz
+| Seg2     b.mgz
+| Diff     d.mgz
+| InDiff   (null)
+| Merged   (null)
+| ForceDiff 0
+| Computing difference between segmentations
+| A difference found, saving.
+files:
+  d.mgz: >i4 (5, 6, 7), the last values:counts 251:1 256:208 1000:1
+
+## no-seg
+$ mri_seg_diff --diff d
+status 1
+| ERROR: need an input segmentation
+
+## no-diff
+$ mri_seg_diff --seg1 a --seg2 b
+status 1
+| ERROR: no diff file specified
+
+## both-diffs
+$ mri_seg_diff --seg1 a --diff d --diff-in e
+status 1
+| ERROR: cannot specify --diff and --diff-in
+
+## no-seg2
+$ mri_seg_diff --seg1 a --diff d
+status 1
+| ERROR: --seg2 with --diff
+
+## merged-with-diff
+$ mri_seg_diff --seg1 a --seg2 b --diff d --merged m
+status 1
+| ERROR: cannot spec --merged with --diff
+
+## no-merged
+$ mri_seg_diff --seg a --diff-in d
+status 1
+| ERROR: must spec --merged with --diff-in
+
+## seg2-with-diff-in
+$ mri_seg_diff --seg a --diff-in d --merged m --seg2 b
+status 1
+| ERROR: cannot spec --seg2 with --diff-in
+
+## no-subjects-folder
+$ (without SUBJECTS_DIR) mri_seg_diff --seg1 a.mgz --seg2 b.mgz --diff d.mgz
+status 1
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg1 a.mgz --seg2 b.mgz --diff d.mgz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     a.mgz
+| Seg2     b.mgz
+| Diff     d.mgz
+| InDiff   (null)
+| Merged   (null)
+| ForceDiff 0
+| ERROR: SUBJECTS_DIR not defined in environment
+
+## diff
+$ mri_seg_diff --seg1 a.mgz --seg2 b.mgz --diff d.mgz
+status 0
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg1 a.mgz --seg2 b.mgz --diff d.mgz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     a.mgz
+| Seg2     b.mgz
+| Diff     d.mgz
+| InDiff   (null)
+| Merged   (null)
+| ForceDiff 0
+| Computing difference between segmentations
+| A difference found, saving.
+files:
+  d.mgz: >i4 (5, 6, 7), the last values:counts 251:1 256:208 1000:1
+
+## equal
+$ mri_seg_diff --seg1 a.mgz --seg2 same.mgz --diff d.mgz
+status 0
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg1 a.mgz --seg2 same.mgz --diff d.mgz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     a.mgz
+| Seg2     same.mgz
+| Diff     d.mgz
+| InDiff   (null)
+| Merged   (null)
+| ForceDiff 0
+| Computing difference between segmentations
+| No difference found.
+
+## equal-force
+$ mri_seg_diff --seg1 a.mgz --seg2 same.mgz --diff d.mgz --diff-force
+status 0
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg1 a.mgz --seg2 same.mgz --diff d.mgz --diff-force <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     a.mgz
+| Seg2     same.mgz
+| Diff     d.mgz
+| InDiff   (null)
+| Merged   (null)
+| ForceDiff 1
+| Computing difference between segmentations
+| No difference found.
+|  ... but saving diff file anyway.
+files:
+  d.mgz: >i4 (5, 6, 7), the last values:counts 256:210
+
+## negative
+$ mri_seg_diff --seg1 a.mgz --seg2 negative.mgz --diff d.mgz
+status 0
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg1 a.mgz --seg2 negative.mgz --diff d.mgz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     a.mgz
+| Seg2     negative.mgz
+| Diff     d.mgz
+| InDiff   (null)
+| Merged   (null)
+| ForceDiff 0
+| Computing difference between segmentations
+| A difference found, saving.
+files:
+  d.mgz: >i4 (5, 6, 7), the last values:counts -5:3 -4:3 -3:4 -2:4 -1:3 256:4
+
+## far
+$ mri_seg_diff --seg1 a.mgz --seg2 far.mgz --diff d.mgz
+status 0
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg1 a.mgz --seg2 far.mgz --diff d.mgz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     a.mgz
+| Seg2     far.mgz
+| Diff     d.mgz
+| InDiff   (null)
+| Merged   (null)
+| ForceDiff 0
+| Computing difference between segmentations
+| A difference found, saving.
+files:
+  d.mgz: >i4 (5, 6, 7), the last values:counts 251:1 256:208 1000:1
+
+## two-frames
+$ mri_seg_diff --seg1 a.mgz --seg2 two.mgz --diff d.mgz
+status 0
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg1 a.mgz --seg2 two.mgz --diff d.mgz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     a.mgz
+| Seg2     two.mgz
+| Diff     d.mgz
+| InDiff   (null)
+| Merged   (null)
+| ForceDiff 0
+| Computing difference between segmentations
+| No difference found.
+
+## nifti
+$ mri_seg_diff --seg1 a.mgz --seg2 b.mgz --diff d.nii.gz
+status 0
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg1 a.mgz --seg2 b.mgz --diff d.nii.gz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     a.mgz
+| Seg2     b.mgz
+| Diff     d.nii.gz
+| InDiff   (null)
+| Merged   (null)
+| ForceDiff 0
+| Computing difference between segmentations
+| A difference found, saving.
+files:
+  d.nii.gz: int32 (5, 6, 7), the last values:counts 251:1 256:208 1000:1
+
+## smaller-first
+$ mri_seg_diff --seg1 a.mgz --seg2 big.mgz --diff d.mgz
+status 0
+(what it writes depends on memory it does not own)
+
+## larger-first
+$ mri_seg_diff --seg1 big.mgz --seg2 a.mgz --diff d.mgz
+status 0
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg1 big.mgz --seg2 a.mgz --diff d.mgz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     big.mgz
+| Seg2     a.mgz
+| Diff     d.mgz
+| InDiff   (null)
+| Merged   (null)
+| ForceDiff 0
+| Computing difference between segmentations
+| A difference found, saving.
+files:
+  d.mgz: >i4 (5, 6, 7), the last values:counts 55:4 56:4 57:3 58:3 59:4 256:4
+
+## no-first
+$ mri_seg_diff --seg1 x.mgz --seg2 b.mgz --diff d.mgz
+status 1
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg1 x.mgz --seg2 b.mgz --diff d.mgz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     x.mgz
+| Seg2     b.mgz
+| Diff     d.mgz
+| InDiff   (null)
+| Merged   (null)
+| ForceDiff 0
+standard error:
+| error: mghRead(@DIR@/x.mgz, -1): could not open file
+
+## no-second
+$ mri_seg_diff --seg1 a.mgz --seg2 x.mgz --diff d.mgz
+status 1
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg1 a.mgz --seg2 x.mgz --diff d.mgz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     a.mgz
+| Seg2     x.mgz
+| Diff     d.mgz
+| InDiff   (null)
+| Merged   (null)
+| ForceDiff 0
+| Computing difference between segmentations
+standard error:
+| error: mghRead(@DIR@/x.mgz, -1): could not open file
+
+## merge
+$ mri_seg_diff --seg a.mgz --diff-in diff.mgz --merged m.mgz
+status 0
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg a.mgz --diff-in diff.mgz --merged m.mgz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     a.mgz
+| Seg2     (null)
+| Diff     (null)
+| InDiff   diff.mgz
+| Merged   m.mgz
+| ForceDiff 0
+| Merging difference segmentation
+files:
+  m.mgz: >i4 (5, 6, 7), the last values:counts 54:3 55:4 56:4 57:3 58:3 59:4
+
+## merge-fraction
+$ mri_seg_diff --seg same.mgz --diff-in fraction.mgz --merged m.mgz
+status 0
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg same.mgz --diff-in fraction.mgz --merged m.mgz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     same.mgz
+| Seg2     (null)
+| Diff     (null)
+| InDiff   fraction.mgz
+| Merged   m.mgz
+| ForceDiff 0
+| Merging difference segmentation
+files:
+  m.mgz: >i4 (5, 6, 7), the last values:counts 54:3 55:4 56:4 57:3 58:3 59:4
+
+## merge-no-diff
+$ mri_seg_diff --seg a.mgz --diff-in x.mgz --merged m.mgz
+status 1
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg a.mgz --diff-in x.mgz --merged m.mgz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     a.mgz
+| Seg2     (null)
+| Diff     (null)
+| InDiff   x.mgz
+| Merged   m.mgz
+| ForceDiff 0
+| Merging difference segmentation
+standard error:
+| error: mghRead(@DIR@/x.mgz, -1): could not open file
+
+## cannot-write
+$ mri_seg_diff --seg1 a.mgz --seg2 b.mgz --diff none/d.mgz
+status 0
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg1 a.mgz --seg2 b.mgz --diff none/d.mgz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     a.mgz
+| Seg2     b.mgz
+| Diff     none/d.mgz
+| InDiff   (null)
+| Merged   (null)
+| ForceDiff 0
+| Computing difference between segmentations
+| A difference found, saving.
+standard error:
+| error: mghWrite(none/d.mgz, -1): could not open file
+
+## unknown-format
+$ mri_seg_diff --seg1 a.mgz --seg2 b.mgz --diff d.xyz
+status 0
+|
+| 8.2.0
+| cwd @DIR@
+| cmdline mri_seg_diff --seg1 a.mgz --seg2 b.mgz --diff d.xyz <
+| sysname  <sysname>
+| hostname <hostname>
+| machine  <machine>
+| user     <user>
+| Seg1     a.mgz
+| Seg2     b.mgz
+| Diff     d.xyz
+| InDiff   (null)
+| Merged   (null)
+| ForceDiff 0
+| Computing difference between segmentations
+| A difference found, saving.
+standard error:
+| error: unknown file type for file (d.xyz)

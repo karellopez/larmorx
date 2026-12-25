@@ -1,0 +1,466 @@
+mri_add_new_tp: FreeSurfer 8.2.0's answers (compare.py --program mri_add_new_tp --table)
+
+## none
+$ mri_add_new_tp
+status 1
+|
+|   mri_add_new_tp <base-id> <newtp-id>
+|
+|   Adds a new time point to the base/template without
+|   re-creating the base. Therefore only the new time point
+|   needs to be run longitudinally ( recon-all -long .. )
+|   instead of re-running the base and all longitudinals.
+|
+|   Note: <
+|   1. The new time points needs to be fully processed with the <
+|      standard recon-all stream before (newtp-id is the subj-dir)
+|   2. Adding a new time point to the base this way is only
+|      recommended if:
+|   a) enough time points are already in the base (maybe 3 or 4)
+|   b) the new time point is not too different from the old ones
+|   c) not too many other time points have been added this way
+|
+|   In fact, we are currently not sure what influence this has
+|   on your analysis. The good news: your results from earlier
+|   longitudinal processing will stay the same. The bad news:
+|   you introduce a bias towards the earlier time points.
+|
+|   More info on longitudinal processing at:
+|   http://surfer.nmr.mgh.harvard.edu/fswiki/LongitudinalProcessing
+|
+|
+
+## one
+$ mri_add_new_tp b
+status 1
+|
+|   mri_add_new_tp <base-id> <newtp-id>
+|
+|   Adds a new time point to the base/template without
+|   re-creating the base. Therefore only the new time point
+|   needs to be run longitudinally ( recon-all -long .. )
+|   instead of re-running the base and all longitudinals.
+|
+|   Note: <
+|   1. The new time points needs to be fully processed with the <
+|      standard recon-all stream before (newtp-id is the subj-dir)
+|   2. Adding a new time point to the base this way is only
+|      recommended if:
+|   a) enough time points are already in the base (maybe 3 or 4)
+|   b) the new time point is not too different from the old ones
+|   c) not too many other time points have been added this way
+|
+|   In fact, we are currently not sure what influence this has
+|   on your analysis. The good news: your results from earlier
+|   longitudinal processing will stay the same. The bad news:
+|   you introduce a bias towards the earlier time points.
+|
+|   More info on longitudinal processing at:
+|   http://surfer.nmr.mgh.harvard.edu/fswiki/LongitudinalProcessing
+|
+|
+
+## good
+$ mri_add_new_tp b three
+status 0
+| INFO: SUBJECTS_DIR is @DIR@
+|
+| mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta
+|
+| mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz @DIR@/three/mri/norm.mgz --template @DIR@/b/mri/norm.with_three.mgz --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta @DIR@/b/mri/transforms/three_to_b.lta --noit
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz @DIR@/three/mri/norm.mgz --template @DIR@/b/mri/norm.with_three.mgz --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta @DIR@/b/mri/transforms/three_to_b.lta --noit
+|
+| mri_diff --pix-only --ssd @DIR@/b/mri/norm.mgz @DIR@/b/mri/norm.with_three.mgz
+|
+| Sum of squared differences to previous norm.mgz: 12.5 <
+| stand-in mri_concatenate_lta -invert1 @DIR@/b/mri/transforms/three_to_b.lta identity.nofile @DIR@/b/mri/transforms/b_to_three.lta
+| Base patched to include new TP three
+| You only need to rerun new TP long:
+| recon-all -long three b -all
+|
+files:
+  b/base-tps:
+  | one
+  | two
+  | three
+  b/mri/norm.with_three.mgz:
+  | mri_robust_template
+  b/mri/norm.with_three.ssd.txt:
+  | 12.5
+  b/mri/transforms/b_to_three.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/three_to_b.lta:
+  | mri_robust_register
+  calls.txt: the calls
+
+## affine
+$ mri_add_new_tp b three
+status 0
+| INFO: SUBJECTS_DIR is @DIR@
+| INFO: Affine Base <
+|
+| mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b_norm.lta
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b_norm.lta
+|
+| mri_robust_register --mov @DIR@/three/mri/T1.mgz --dst @DIR@/b/mri/T1.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b_affine.lta --ixform @DIR@/b/mri/transforms/three_to_b_norm.lta --affine
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/T1.mgz --dst @DIR@/b/mri/T1.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b_affine.lta --ixform @DIR@/b/mri/transforms/three_to_b_norm.lta --affine
+|
+| mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta --ixform @DIR@/b/mri/transforms/three_to_b_affine.lta
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta --ixform @DIR@/b/mri/transforms/three_to_b_affine.lta
+|
+| mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz @DIR@/three/mri/norm.mgz --template @DIR@/b/mri/norm.with_three.mgz --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta @DIR@/b/mri/transforms/three_to_b.lta --noit
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz @DIR@/three/mri/norm.mgz --template @DIR@/b/mri/norm.with_three.mgz --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta @DIR@/b/mri/transforms/three_to_b.lta --noit
+|
+| mri_diff --pix-only --ssd @DIR@/b/mri/norm.mgz @DIR@/b/mri/norm.with_three.mgz
+|
+| Sum of squared differences to previous norm.mgz: 12.5 <
+| stand-in mri_concatenate_lta -invert1 @DIR@/b/mri/transforms/three_to_b.lta identity.nofile @DIR@/b/mri/transforms/b_to_three.lta
+| Base patched to include new TP three
+| You only need to rerun new TP long:
+| recon-all -long three b -all
+|
+files:
+  b/base-tps:
+  | one
+  | two
+  | three
+  b/mri/norm.with_three.mgz:
+  | mri_robust_template
+  b/mri/norm.with_three.ssd.txt:
+  | 12.5
+  b/mri/transforms/b_to_three.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/three_to_b.lta:
+  | mri_robust_register
+  b/mri/transforms/three_to_b_affine.lta:
+  | mri_robust_register
+  b/mri/transforms/three_to_b_norm.lta:
+  | mri_robust_register
+  calls.txt: the calls
+
+## in-already
+$ mri_add_new_tp b two
+status 1
+| INFO: SUBJECTS_DIR is @DIR@
+|
+| ERROR: two already contained in base b
+|
+
+## in-already-last-slash
+$ mri_add_new_tp b two/
+status 1
+| INFO: SUBJECTS_DIR is @DIR@
+|
+| mri_robust_register --mov @DIR@/two//mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/two/_to_b.lta
+|
+| stand-in mri_robust_register --mov @DIR@/two//mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/two/_to_b.lta
+|
+| ERROR: error running mri_robust_register
+|
+standard error:
+| @DIR@/bin/mri_robust_register: line 24: @DIR@/b/mri/transforms/two/_to_b.lta: No such file or directory
+files:
+  calls.txt: the calls
+
+## last-slash
+$ mri_add_new_tp b/ three
+status 1
+| INFO: SUBJECTS_DIR is @DIR@
+|
+| mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b//mri/norm.mgz --sat 4.685 --lta @DIR@/b//mri/transforms/three_to_b/.lta
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b//mri/norm.mgz --sat 4.685 --lta @DIR@/b//mri/transforms/three_to_b/.lta
+|
+| ERROR: error running mri_robust_register
+|
+standard error:
+| @DIR@/bin/mri_robust_register: line 24: @DIR@/b//mri/transforms/three_to_b/.lta: No such file or directory
+files:
+  calls.txt: the calls
+
+## last-slash-point
+$ mri_add_new_tp b three/
+status 1
+| INFO: SUBJECTS_DIR is @DIR@
+|
+| mri_robust_register --mov @DIR@/three//mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three/_to_b.lta
+|
+| stand-in mri_robust_register --mov @DIR@/three//mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three/_to_b.lta
+|
+| ERROR: error running mri_robust_register
+|
+standard error:
+| @DIR@/bin/mri_robust_register: line 24: @DIR@/b/mri/transforms/three/_to_b.lta: No such file or directory
+files:
+  calls.txt: the calls
+
+## no-base
+$ mri_add_new_tp c three
+status 1
+| INFO: SUBJECTS_DIR is @DIR@
+|
+| ERROR: cannot find @DIR@/c
+|
+
+## no-point
+$ mri_add_new_tp b four
+status 1
+| INFO: SUBJECTS_DIR is @DIR@
+|
+| ERROR: cannot find @DIR@/four
+|      Make sure, this time point is processed with recon-all
+|      cross sectionally before adding it to the base/template.
+|
+
+## no-point-norm
+$ mri_add_new_tp b three
+status 1
+| INFO: SUBJECTS_DIR is @DIR@
+|
+| ERROR: cannot find @DIR@/three/mri/norm.mgz
+|
+
+## no-base-norm
+$ mri_add_new_tp b three
+status 0
+| INFO: SUBJECTS_DIR is @DIR@
+|
+| mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta
+|
+| mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz @DIR@/three/mri/norm.mgz --template @DIR@/b/mri/norm.with_three.mgz --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta @DIR@/b/mri/transforms/three_to_b.lta --noit
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz @DIR@/three/mri/norm.mgz --template @DIR@/b/mri/norm.with_three.mgz --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta @DIR@/b/mri/transforms/three_to_b.lta --noit
+|
+| mri_diff --pix-only --ssd @DIR@/b/mri/norm.mgz @DIR@/b/mri/norm.with_three.mgz
+|
+| Sum of squared differences to previous norm.mgz: 12.5 <
+| stand-in mri_concatenate_lta -invert1 @DIR@/b/mri/transforms/three_to_b.lta identity.nofile @DIR@/b/mri/transforms/b_to_three.lta
+| Base patched to include new TP three
+| You only need to rerun new TP long:
+| recon-all -long three b -all
+|
+files:
+  b/base-tps:
+  | one
+  | two
+  | three
+  b/mri/norm.with_three.mgz:
+  | mri_robust_template
+  b/mri/norm.with_three.ssd.txt:
+  | 12.5
+  b/mri/transforms/b_to_three.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/three_to_b.lta:
+  | mri_robust_register
+  calls.txt: the calls
+
+## no-old-norm
+$ mri_add_new_tp b three
+status 1
+| INFO: SUBJECTS_DIR is @DIR@
+|
+| mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta
+|
+| ERROR: cannot find @DIR@/two/mri/norm.mgz
+|
+files:
+  b/mri/transforms/three_to_b.lta:
+  | mri_robust_register
+  calls.txt: the calls
+
+## no-list
+$ mri_add_new_tp b three
+status 1
+| INFO: SUBJECTS_DIR is @DIR@
+standard error:
+| cat: @DIR@/b/base-tps: No such file or directory
+| BaseSubjsList: Subscript out of range.
+
+## no-folder
+$ SUBJECTS_DIR=@DIR@/none mri_add_new_tp b three
+status 1
+|
+| ERROR: SUBJECTS_DIR @DIR@/none does not exist.
+|
+
+## no-variable
+$ (without SUBJECTS_DIR) mri_add_new_tp b three
+status 1
+|
+| ERROR: environment variable SUBJECTS_DIR not set
+|   this can be done by setting it in the shell before executing
+|
+
+## register-fails
+$ FAIL=mri_robust_register mri_add_new_tp b three
+status 1
+| INFO: SUBJECTS_DIR is @DIR@
+|
+| mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta
+|
+| ERROR: error running mri_robust_register
+|
+standard error:
+| stand-in mri_robust_register fails
+files:
+  calls.txt: the calls
+
+## affine-register-fails
+$ FAIL=mri_robust_register:2 mri_add_new_tp b three
+status 1
+| INFO: SUBJECTS_DIR is @DIR@
+| INFO: Affine Base <
+|
+| mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b_norm.lta
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b_norm.lta
+|
+| mri_robust_register --mov @DIR@/three/mri/T1.mgz --dst @DIR@/b/mri/T1.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b_affine.lta --ixform @DIR@/b/mri/transforms/three_to_b_norm.lta --affine
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/T1.mgz --dst @DIR@/b/mri/T1.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b_affine.lta --ixform @DIR@/b/mri/transforms/three_to_b_norm.lta --affine
+|
+| ERROR: error running mri_robust_register --affine
+|
+standard error:
+| stand-in mri_robust_register fails
+files:
+  b/mri/transforms/three_to_b_norm.lta:
+  | mri_robust_register
+  calls.txt: the calls
+
+## third-register-fails
+$ FAIL=mri_robust_register:3 mri_add_new_tp b three
+status 1
+| INFO: SUBJECTS_DIR is @DIR@
+| INFO: Affine Base <
+|
+| mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b_norm.lta
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b_norm.lta
+|
+| mri_robust_register --mov @DIR@/three/mri/T1.mgz --dst @DIR@/b/mri/T1.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b_affine.lta --ixform @DIR@/b/mri/transforms/three_to_b_norm.lta --affine
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/T1.mgz --dst @DIR@/b/mri/T1.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b_affine.lta --ixform @DIR@/b/mri/transforms/three_to_b_norm.lta --affine
+|
+| mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta --ixform @DIR@/b/mri/transforms/three_to_b_affine.lta
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta --ixform @DIR@/b/mri/transforms/three_to_b_affine.lta
+|
+| ERROR: error running mri_robust_register fine tune
+|
+standard error:
+| stand-in mri_robust_register fails
+files:
+  b/mri/transforms/three_to_b_affine.lta:
+  | mri_robust_register
+  b/mri/transforms/three_to_b_norm.lta:
+  | mri_robust_register
+  calls.txt: the calls
+
+## template-fails
+$ FAIL=mri_robust_template mri_add_new_tp b three
+status 1
+| INFO: SUBJECTS_DIR is @DIR@
+|
+| mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta
+|
+| mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz @DIR@/three/mri/norm.mgz --template @DIR@/b/mri/norm.with_three.mgz --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta @DIR@/b/mri/transforms/three_to_b.lta --noit
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz @DIR@/three/mri/norm.mgz --template @DIR@/b/mri/norm.with_three.mgz --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta @DIR@/b/mri/transforms/three_to_b.lta --noit
+|
+| ERROR: error running mri_robust_template
+|
+standard error:
+| stand-in mri_robust_template fails
+files:
+  b/mri/transforms/three_to_b.lta:
+  | mri_robust_register
+  calls.txt: the calls
+
+## diff-fails
+$ FAIL=mri_diff mri_add_new_tp b three
+status 0
+| INFO: SUBJECTS_DIR is @DIR@
+|
+| mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta
+|
+| mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz @DIR@/three/mri/norm.mgz --template @DIR@/b/mri/norm.with_three.mgz --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta @DIR@/b/mri/transforms/three_to_b.lta --noit
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz @DIR@/three/mri/norm.mgz --template @DIR@/b/mri/norm.with_three.mgz --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta @DIR@/b/mri/transforms/three_to_b.lta --noit
+|
+| mri_diff --pix-only --ssd @DIR@/b/mri/norm.mgz @DIR@/b/mri/norm.with_three.mgz
+|
+| Sum of squared differences to previous norm.mgz:  <
+| stand-in mri_concatenate_lta -invert1 @DIR@/b/mri/transforms/three_to_b.lta identity.nofile @DIR@/b/mri/transforms/b_to_three.lta
+| Base patched to include new TP three
+| You only need to rerun new TP long:
+| recon-all -long three b -all
+|
+standard error:
+| stand-in mri_diff fails
+files:
+  b/base-tps:
+  | one
+  | two
+  | three
+  b/mri/norm.with_three.mgz:
+  | mri_robust_template
+  b/mri/norm.with_three.ssd.txt:
+  |
+  b/mri/transforms/b_to_three.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/three_to_b.lta:
+  | mri_robust_register
+  calls.txt: the calls
+
+## concatenate-fails
+$ FAIL=mri_concatenate_lta mri_add_new_tp b three
+status 1
+| INFO: SUBJECTS_DIR is @DIR@
+|
+| mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta
+|
+| stand-in mri_robust_register --mov @DIR@/three/mri/norm.mgz --dst @DIR@/b/mri/norm.mgz --sat 4.685 --lta @DIR@/b/mri/transforms/three_to_b.lta
+|
+| mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz @DIR@/three/mri/norm.mgz --template @DIR@/b/mri/norm.with_three.mgz --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta @DIR@/b/mri/transforms/three_to_b.lta --noit
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz @DIR@/three/mri/norm.mgz --template @DIR@/b/mri/norm.with_three.mgz --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta @DIR@/b/mri/transforms/three_to_b.lta --noit
+|
+| mri_diff --pix-only --ssd @DIR@/b/mri/norm.mgz @DIR@/b/mri/norm.with_three.mgz
+|
+| Sum of squared differences to previous norm.mgz: 12.5 <
+| stand-in mri_concatenate_lta -invert1 @DIR@/b/mri/transforms/three_to_b.lta identity.nofile @DIR@/b/mri/transforms/b_to_three.lta
+|
+| ERROR: error running mri_concatenate_lta
+|
+standard error:
+| stand-in mri_concatenate_lta fails
+files:
+  b/base-tps:
+  | one
+  | two
+  | three
+  b/mri/norm.with_three.mgz:
+  | mri_robust_template
+  b/mri/norm.with_three.ssd.txt:
+  | 12.5
+  b/mri/transforms/three_to_b.lta:
+  | mri_robust_register
+  calls.txt: the calls

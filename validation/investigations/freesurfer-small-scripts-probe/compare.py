@@ -1,0 +1,195 @@
+# SPDX-License-Identifier: Apache-2.0
+"""FreeSurfer 8.2.0's small scripts and ``mri_seg_diff`` as black boxes (open probe): what the official programs
+answer to the calls of ``cases.py``, as a table (``--table``), and against a candidate (``--candidate``).
+
+Open to FreeSurfer clean-room implementers: it holds no FreeSurfer code and runs the official programs, never
+reads them. The behaviour is ``specs/freesurfer-small-scripts.md``'s; the driver, its verdicts and its options
+are ``larmorx_validation.freesurfer.blackbox``'s.
+
+    python -P validation/investigations/freesurfer-small-scripts-probe/compare.py --program csvprint --table
+    python -P validation/investigations/freesurfer-small-scripts-probe/compare.py --program csvprint \\
+        --candidate '<program> --n-threads 1 --upstream-defects {mode} freesurfer csvprint' [--modes reproduce,fix]
+
+``--table`` writes ``calls/<program>.txt`` (every call, its status, both streams and the files it leaves; dates,
+process numbers, times, this machine's names and its folders masked). Run it boxed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import shutil
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parents[2] / "validation" / "src")]
+
+import cases as calls  # noqa: E402
+
+from larmorx_validation.freesurfer import blackbox  # noqa: E402
+from larmorx_validation.freesurfer.blackbox import Case, Probe  # noqa: E402
+from larmorx_validation.freesurfer_unit import FS_HOME  # noqa: E402
+
+#: What a stream may show of a call in the table, in lines.
+MOST = 240
+#: Words an official program is never given (its licence check would print the licence file).
+REFUSED = ("--debug", "-debug", "--test-debug", "--verbose", "-verbose", "--echo", "-echo")
+
+DATE = (
+    r"(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) "
+    r"[ \d]\d \d\d:\d\d:\d\d \S+ \d{4}"
+)
+MASKS = [
+    # (a Python program's error counts by its last line: the lines above it quote the program)
+    (
+        r"(?m)^Traceback \(most recent call last\):\n((  File .*\n(    .*\n)*)|(\n|During .*\n))*",
+        "",
+    ),
+    (DATE, "<date>"),
+    (r"(?m)^Linux .*GNU/Linux$", "<uname -a>"),
+    (r"(?m)^pid \d+$", "pid <n>"),
+    # (the script's own ``ls -l`` line: a candidate has no script to list)
+    (r"(?m)^-r.x.*/fs-check-version\n", ""),
+    (r"(?m)^@#@FS(TIME|LOADPOST) .*$", r"<fs_time: \1>"),
+    (r"(?m)^(Longmc-Run-Time-\w+) .*$", r"\1 <n>"),
+    (r"(?m)^(hostname|user|sysname|machine)( +)\S+$", r"\1\2<\1>"),
+    (r"tmp\.make_upright\.\d+", "tmp.make_upright.<n>"),
+    (r"fs-check-version-test-\d+", "fs-check-version-test-<n>"),
+    (r"/tmp/tmp\.\w{6}(\.dat)?", r"/tmp/tmp.<6>\1"),
+    (r"fs_temp_file\.\w+", "fs_temp_file.<n>"),
+]
+
+
+def masker(program: str):
+    home = str(blackbox.workspace() / FS_HOME)
+    folder = str(place(program))
+
+    def mask(text: str) -> str:
+        text = text.replace(folder, "@DIR@").replace(home, "@FS@")
+        name = calls.this_system()
+        if name:
+            text = text.replace(name, "<this system>")
+        for pattern, by in MASKS:
+            text = re.sub(pattern, by, text)
+        return text
+
+    return mask
+
+
+def place(program: str) -> Path:
+    """The folder every call of ``program`` runs in."""
+    return blackbox.workspace() / f"oracles/inputs/fs-blackbox-{program}/case"
+
+
+def as_case(program: str, call: calls.Call) -> Case:
+    folder, home = str(place(program)), str(blackbox.workspace() / FS_HOME)
+    env: dict[str, str | None] = {"SUBJECTS_DIR": folder, "FS_PROBE_CALL": call.key()}
+    for k, v in call.env.items():
+        env[k] = None if v is None else v.replace("@DIR@", folder).replace("@FS@", home)
+    return Case(call.name, list(call.words), "none", call.memory, env, call.lay)
+
+
+def nothing(ws: Path, d: Path) -> None:
+    """No inputs but a call's own."""
+
+
+def probe_of(program: str) -> Probe:
+    mask = masker(program)
+    return Probe(
+        program,
+        lambda n, seed: [as_case(program, c) for c in calls.CALLS[program]],
+        {"none": nothing},
+        mask=mask,
+        mask_files=mask,
+        refused=REFUSED,
+    )
+
+
+def shown(text: str, indent: str) -> list[str]:
+    lines = text.split("\n")
+    end = [] if lines[-1] == "" else ["(no new line at the end)"]
+    lines = lines[:-1] if lines[-1] == "" else lines
+    if len(lines) > MOST:
+        lines = [*lines[:12], f"... ({len(lines) - 16} lines)", *lines[-4:]]
+    return [f"{indent}| {ln}".rstrip() if not ln.endswith(" ") else f"{indent}| {ln}<" for ln in lines] + [
+        f"{indent}{e}" for e in end
+    ]  # fmt: skip
+
+
+def one_file(name: str, path: Path, mask) -> list[str]:
+    data = path.read_bytes()
+    if name.endswith((".mgz", ".nii.gz")) and data[:2] == b"\x1f\x8b":
+        import nibabel as nib
+        import numpy as np
+
+        v = nib.load(path)
+        a = np.asarray(v.dataobj)
+        values, counts = np.unique(a, return_counts=True)
+        few = " ".join(f"{x:g}:{n}" for x, n in list(zip(values, counts, strict=True))[-6:])
+        return [f"  {name}: {v.get_data_dtype()} {a.shape}, the last values:counts {few}"]
+    if name.endswith("calls.txt") or not data:
+        return [f"  {name}: {'empty' if not data else 'the calls'}"]
+    return [f"  {name}:", *shown(mask(data.decode("utf-8", "replace")), "  ")]
+
+
+def table(program: str, only: list[str]) -> int:
+    probe = probe_of(program)
+    ws = blackbox.workspace()
+    root = place(program).parent
+    if root.exists():
+        shutil.rmtree(root)
+    (root / "none").mkdir(parents=True)
+    out = [f"{program}: FreeSurfer 8.2.0's answers (compare.py --program {program} --table)", ""]
+    for call in calls.CALLS[program]:
+        if only and call.name not in only:
+            continue
+        rc, o, e, _, files = blackbox.run_side(
+            probe, as_case(program, call), None, root / "none", root, ws
+        )
+        env = [
+            f"{k}={v}" if v is not None else f"(without {k})"
+            for k, v in call.env.items()
+            if k not in ("PATH", "STAND_IN_FOLDER")
+        ]
+        words = [w if re.fullmatch(r"[\w./:=@+-]+", w) else repr(w) for w in call.words]
+        out += [f"## {call.name}", " ".join(["$", *env, program, *words]), f"status {rc}"]
+        if call.memory:
+            out += ["(what it writes depends on memory it does not own)", ""]
+            continue
+        out += shown(probe.mask(o), "") if o else []
+        out += ["standard error:", *shown(probe.mask(e), "")] if e else []
+        if files:
+            out.append("files:")
+            for name, path in sorted(files.items()):
+                out += one_file(name, path, probe.mask)
+        out.append("")
+        for kept in root.glob("out-*"):
+            shutil.rmtree(kept)
+    shutil.rmtree(root)
+    text = "\n".join(out)
+    if only:
+        print(text)
+        return 0
+    (HERE / "calls").mkdir(exist_ok=True)
+    (HERE / "calls" / f"{program}.txt").write_text(text, encoding="utf-8")
+    print(f"{program}: {len(calls.CALLS[program])} calls")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], add_help=False)
+    ap.add_argument("--program", required=True, choices=list(calls.CALLS))
+    ap.add_argument("--table", action="store_true")
+    ap.add_argument(
+        "--call", action="append", default=[], help="with --table: these calls, printed"
+    )
+    a, rest = ap.parse_known_args()
+    if a.table:
+        return table(a.program, a.call)
+    sys.argv = [sys.argv[0], *rest]
+    return blackbox.main(probe_of(a.program), __doc__)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

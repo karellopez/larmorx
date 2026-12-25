@@ -1,0 +1,148 @@
+fname2stem: FreeSurfer 8.2.0's answers (compare.py --program fname2stem --table)
+
+## none
+$ fname2stem
+status 1
+| fname2stem filename
+|   Converts the name of a file to a stem
+|   Eg, f.mgh f.nii f.nii.gz would return f
+|   The file does not need to exist. See also stem2fname
+
+## two
+$ fname2stem a.mgz b.mgz
+status 1
+| fname2stem filename
+|   Converts the name of a file to a stem
+|   Eg, f.mgh f.nii f.nii.gz would return f
+|   The file does not need to exist. See also stem2fname
+
+## ext-mgh
+$ fname2stem f.mgh
+status 0
+| f
+
+## ext-mgz
+$ fname2stem f.mgz
+status 0
+| f
+
+## ext-nii
+$ fname2stem f.nii
+status 0
+| f
+
+## ext-nii.gz
+$ fname2stem f.nii.gz
+status 0
+| f
+
+## ext-img
+$ fname2stem f.img
+status 0
+| f
+
+## ext-bhdr
+$ fname2stem f.bhdr
+status 0
+| f
+
+## ext-annot
+$ fname2stem f.annot
+status 0
+| f
+
+## ext-m3z
+$ fname2stem f.m3z
+status 0
+| f
+
+## ext-gii
+$ fname2stem f.gii
+status 0
+| f
+
+## no-hdr
+$ fname2stem f.hdr
+status 1
+| ERROR: cannot determine stem
+
+## no-MGZ
+$ fname2stem f.MGZ
+status 1
+| ERROR: cannot determine stem
+
+## no-gz
+$ fname2stem f.gz
+status 1
+| ERROR: cannot determine stem
+
+## no-lta
+$ fname2stem f.lta
+status 1
+| ERROR: cannot determine stem
+
+## no-label
+$ fname2stem f.label
+status 1
+| ERROR: cannot determine stem
+
+## no-extension
+$ fname2stem lh.white
+status 1
+| ERROR: cannot determine stem
+
+## folder
+$ fname2stem here/there/f.mgz
+status 0
+| here/there/f
+
+## dot-folder
+$ fname2stem ./f.mgz
+status 0
+| f
+
+## up-folder
+$ fname2stem ../f.mgz
+status 0
+| ../f
+
+## dot-dot
+$ fname2stem ./here/f.mgz
+status 0
+| ./here/f
+
+## double-slash
+$ fname2stem here//f.mgz
+status 0
+| here/f
+
+## last-slash
+$ fname2stem here/f.mgz/
+status 0
+| here/f
+
+## only-extension
+$ fname2stem .mgz
+status 1
+| ERROR: cannot determine stem
+
+## two-extensions
+$ fname2stem f.mgz.nii.gz
+status 0
+| f.mgz
+
+## dots
+$ fname2stem lh.thickness.fwhm10.mgh
+status 0
+| lh.thickness.fwhm10
+
+## root
+$ fname2stem /f.mgz
+status 1
+standard error:
+| Division by 0.
+
+## root-no-extension
+$ fname2stem /f
+status 1
+| ERROR: cannot determine stem

@@ -1,0 +1,1531 @@
+longmc: FreeSurfer 8.2.0's answers (compare.py --program longmc --table)
+
+## none
+$ longmc
+status 1
+|
+| longmc <
+|  -long CrossTPname Basename
+|  -conf2hires, -no-conf2hires
+|  -sd SUBJECTS_DIR
+|  -s subjectname : override, must be after -long
+|  -no-force-update : or setenv RCA_LONGMC_FORCE_UPDATE 0
+|
+
+## help
+$ longmc --help
+status 1
+|
+| longmc <
+|  -long CrossTPname Basename
+|  -conf2hires, -no-conf2hires
+|  -sd SUBJECTS_DIR
+|  -s subjectname : override, must be after -long
+|  -no-force-update : or setenv RCA_LONGMC_FORCE_UPDATE 0
+|
+| longmc 8.2.0
+|
+| Performes the motion correction step for the longitudinal recon-all stream
+| when creating the longitudinal timepoint of a subject.
+|
+
+## version
+$ longmc -version
+status 0
+| longmc 8.2.0
+
+## one-run
+$ longmc -long one b
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+
+## s
+$ longmc -long one/ b/ -s other
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one/ b/ -s other
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  calls.txt: the calls
+  other/mri/orig.mgz:
+  | mri_convert
+  other/mri/rawavg.mgz:
+  | mri_convert
+  other/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one/ b/ -s other
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+
+## longitudinal-ss
+$ longmc -longitudinal one b --s other
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -longitudinal one b --s other
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  calls.txt: the calls
+  other/mri/orig.mgz:
+  | mri_convert
+  other/mri/rawavg.mgz:
+  | mri_convert
+  other/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -longitudinal one b --s other
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/other/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+
+## many-runs
+$ longmc -long one b
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  cp @DIR@/one/mri/orig/002.lta @DIR@/one/mri/orig/002-iscale.txt @DIR@/one.long.b/mri <
+|
+|
+|  mri_concatenate_lta @DIR@/one/mri/orig/002.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/002-to-base.lta <
+|
+| stand-in mri_concatenate_lta @DIR@/one/mri/orig/002.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/002-to-base.lta
+|
+|  cp @DIR@/one/mri/orig/003.lta @DIR@/one/mri/orig/003-iscale.txt @DIR@/one.long.b/mri <
+|
+|
+|  mri_concatenate_lta @DIR@/one/mri/orig/003.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/003-to-base.lta <
+|
+| stand-in mri_concatenate_lta @DIR@/one/mri/orig/003.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/003-to-base.lta
+|
+|  cp @DIR@/one/mri/orig/001.lta @DIR@/one/mri/orig/001-iscale.txt @DIR@/one.long.b/mri <
+|
+|
+|  mri_concatenate_lta @DIR@/one/mri/orig/001.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/001-to-base.lta <
+|
+| stand-in mri_concatenate_lta @DIR@/one/mri/orig/001.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/001-to-base.lta
+|
+|  mri_robust_template --mov @DIR@/one/mri/orig/002.mgz @DIR@/one/mri/orig/003.mgz @DIR@/one/mri/orig/001.mgz --ixforms @DIR@/one/mri/orig/002-to-base.lta @DIR@/one/mri/orig/003-to-base.lta @DIR@/one/mri/orig/001-to-base.lta --average 1 --noit --template @DIR@/one.long.b/mri/rawavg.mgz --iscalein @DIR@/one/mri/orig/002-iscale.txt @DIR@/one/mri/orig/003-iscale.txt @DIR@/one/mri/orig/001-iscale.txt <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/orig/002.mgz @DIR@/one/mri/orig/003.mgz @DIR@/one/mri/orig/001.mgz --ixforms @DIR@/one/mri/orig/002-to-base.lta @DIR@/one/mri/orig/003-to-base.lta @DIR@/one/mri/orig/001-to-base.lta --average 1 --noit --template @DIR@/one.long.b/mri/rawavg.mgz --iscalein @DIR@/one/mri/orig/002-iscale.txt @DIR@/one/mri/orig/003-iscale.txt @DIR@/one/mri/orig/001-iscale.txt
+|
+|  mri_convert -odt uchar @DIR@/one.long.b/mri/rawavg.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -odt uchar @DIR@/one.long.b/mri/rawavg.mgz @DIR@/one.long.b/mri/orig.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/001-iscale.txt:
+  | 001-iscale.txt
+  one.long.b/mri/001.lta:
+  | 001.lta
+  one.long.b/mri/002-iscale.txt:
+  | 002-iscale.txt
+  one.long.b/mri/002.lta:
+  | 002.lta
+  one.long.b/mri/003-iscale.txt:
+  | 003-iscale.txt
+  one.long.b/mri/003.lta:
+  | 003.lta
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_robust_template
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  cp @DIR@/one/mri/orig/002.lta @DIR@/one/mri/orig/002-iscale.txt @DIR@/one.long.b/mri <
+  |
+  |
+  |  mri_concatenate_lta @DIR@/one/mri/orig/002.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/002-to-base.lta <
+  |
+  | stand-in mri_concatenate_lta @DIR@/one/mri/orig/002.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/002-to-base.lta
+  |
+  |  cp @DIR@/one/mri/orig/003.lta @DIR@/one/mri/orig/003-iscale.txt @DIR@/one.long.b/mri <
+  |
+  |
+  |  mri_concatenate_lta @DIR@/one/mri/orig/003.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/003-to-base.lta <
+  |
+  | stand-in mri_concatenate_lta @DIR@/one/mri/orig/003.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/003-to-base.lta
+  |
+  |  cp @DIR@/one/mri/orig/001.lta @DIR@/one/mri/orig/001-iscale.txt @DIR@/one.long.b/mri <
+  |
+  |
+  |  mri_concatenate_lta @DIR@/one/mri/orig/001.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/001-to-base.lta <
+  |
+  | stand-in mri_concatenate_lta @DIR@/one/mri/orig/001.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/001-to-base.lta
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig/002.mgz @DIR@/one/mri/orig/003.mgz @DIR@/one/mri/orig/001.mgz --ixforms @DIR@/one/mri/orig/002-to-base.lta @DIR@/one/mri/orig/003-to-base.lta @DIR@/one/mri/orig/001-to-base.lta --average 1 --noit --template @DIR@/one.long.b/mri/rawavg.mgz --iscalein @DIR@/one/mri/orig/002-iscale.txt @DIR@/one/mri/orig/003-iscale.txt @DIR@/one/mri/orig/001-iscale.txt <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/orig/002.mgz @DIR@/one/mri/orig/003.mgz @DIR@/one/mri/orig/001.mgz --ixforms @DIR@/one/mri/orig/002-to-base.lta @DIR@/one/mri/orig/003-to-base.lta @DIR@/one/mri/orig/001-to-base.lta --average 1 --noit --template @DIR@/one.long.b/mri/rawavg.mgz --iscalein @DIR@/one/mri/orig/002-iscale.txt @DIR@/one/mri/orig/003-iscale.txt @DIR@/one/mri/orig/001-iscale.txt
+  |
+  |  mri_convert -odt uchar @DIR@/one.long.b/mri/rawavg.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -odt uchar @DIR@/one.long.b/mri/rawavg.mgz @DIR@/one.long.b/mri/orig.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one/mri/orig/001-to-base.lta:
+  | mri_concatenate_lta
+  one/mri/orig/002-to-base.lta:
+  | mri_concatenate_lta
+  one/mri/orig/003-to-base.lta:
+  | mri_concatenate_lta
+
+## many-runs-newer
+$ longmc -long one b -no-force-update
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -no-force-update
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  cp @DIR@/one/mri/orig/002.lta @DIR@/one/mri/orig/002-iscale.txt @DIR@/one.long.b/mri <
+|
+| Update not needed for @DIR@/one/mri/orig/002-to-base.lta
+|
+|  cp @DIR@/one/mri/orig/003.lta @DIR@/one/mri/orig/003-iscale.txt @DIR@/one.long.b/mri <
+|
+| Update not needed for @DIR@/one/mri/orig/003-to-base.lta
+|
+|  cp @DIR@/one/mri/orig/001.lta @DIR@/one/mri/orig/001-iscale.txt @DIR@/one.long.b/mri <
+|
+| Update not needed for @DIR@/one/mri/orig/001-to-base.lta
+| Update not needed for @DIR@/one.long.b/mri/orig.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  one.long.b/mri/001-iscale.txt:
+  | 001-iscale.txt
+  one.long.b/mri/001.lta:
+  | 001.lta
+  one.long.b/mri/002-iscale.txt:
+  | 002-iscale.txt
+  one.long.b/mri/002.lta:
+  | 002.lta
+  one.long.b/mri/003-iscale.txt:
+  | 003-iscale.txt
+  one.long.b/mri/003.lta:
+  | 003.lta
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -no-force-update
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  cp @DIR@/one/mri/orig/002.lta @DIR@/one/mri/orig/002-iscale.txt @DIR@/one.long.b/mri <
+  |
+  | Update not needed for @DIR@/one/mri/orig/002-to-base.lta
+  |
+  |  cp @DIR@/one/mri/orig/003.lta @DIR@/one/mri/orig/003-iscale.txt @DIR@/one.long.b/mri <
+  |
+  | Update not needed for @DIR@/one/mri/orig/003-to-base.lta
+  |
+  |  cp @DIR@/one/mri/orig/001.lta @DIR@/one/mri/orig/001-iscale.txt @DIR@/one.long.b/mri <
+  |
+  | Update not needed for @DIR@/one/mri/orig/001-to-base.lta
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+
+## many-runs-conf2hires
+$ longmc -long one b -conf2hires
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -conf2hires
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  cp @DIR@/one/mri/orig/002.lta @DIR@/one/mri/orig/002-iscale.txt @DIR@/one.long.b/mri <
+|
+|
+|  mri_concatenate_lta @DIR@/one/mri/orig/002.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/002-to-base.lta <
+|
+| stand-in mri_concatenate_lta @DIR@/one/mri/orig/002.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/002-to-base.lta
+|
+|  cp @DIR@/one/mri/orig/003.lta @DIR@/one/mri/orig/003-iscale.txt @DIR@/one.long.b/mri <
+|
+|
+|  mri_concatenate_lta @DIR@/one/mri/orig/003.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/003-to-base.lta <
+|
+| stand-in mri_concatenate_lta @DIR@/one/mri/orig/003.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/003-to-base.lta
+|
+|  cp @DIR@/one/mri/orig/001.lta @DIR@/one/mri/orig/001-iscale.txt @DIR@/one.long.b/mri <
+|
+|
+|  mri_concatenate_lta @DIR@/one/mri/orig/001.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/001-to-base.lta <
+|
+| stand-in mri_concatenate_lta @DIR@/one/mri/orig/001.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/001-to-base.lta
+|
+|  mri_robust_template --mov @DIR@/one/mri/orig/002.mgz @DIR@/one/mri/orig/003.mgz @DIR@/one/mri/orig/001.mgz --ixforms @DIR@/one/mri/orig/002-to-base.lta @DIR@/one/mri/orig/003-to-base.lta @DIR@/one/mri/orig/001-to-base.lta --average 1 --noit --template @DIR@/one.long.b/mri/rawavg.mgz --iscalein @DIR@/one/mri/orig/002-iscale.txt @DIR@/one/mri/orig/003-iscale.txt @DIR@/one/mri/orig/001-iscale.txt <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/orig/002.mgz @DIR@/one/mri/orig/003.mgz @DIR@/one/mri/orig/001.mgz --ixforms @DIR@/one/mri/orig/002-to-base.lta @DIR@/one/mri/orig/003-to-base.lta @DIR@/one/mri/orig/001-to-base.lta --average 1 --noit --template @DIR@/one.long.b/mri/rawavg.mgz --iscalein @DIR@/one/mri/orig/002-iscale.txt @DIR@/one/mri/orig/003-iscale.txt @DIR@/one/mri/orig/001-iscale.txt
+|
+|  mri_convert -odt uchar @DIR@/one.long.b/mri/rawavg.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -odt uchar @DIR@/one.long.b/mri/rawavg.mgz @DIR@/one.long.b/mri/orig.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/001-iscale.txt:
+  | 001-iscale.txt
+  one.long.b/mri/001.lta:
+  | 001.lta
+  one.long.b/mri/002-iscale.txt:
+  | 002-iscale.txt
+  one.long.b/mri/002.lta:
+  | 002.lta
+  one.long.b/mri/003-iscale.txt:
+  | 003-iscale.txt
+  one.long.b/mri/003.lta:
+  | 003.lta
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_robust_template
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -conf2hires
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  cp @DIR@/one/mri/orig/002.lta @DIR@/one/mri/orig/002-iscale.txt @DIR@/one.long.b/mri <
+  |
+  |
+  |  mri_concatenate_lta @DIR@/one/mri/orig/002.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/002-to-base.lta <
+  |
+  | stand-in mri_concatenate_lta @DIR@/one/mri/orig/002.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/002-to-base.lta
+  |
+  |  cp @DIR@/one/mri/orig/003.lta @DIR@/one/mri/orig/003-iscale.txt @DIR@/one.long.b/mri <
+  |
+  |
+  |  mri_concatenate_lta @DIR@/one/mri/orig/003.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/003-to-base.lta <
+  |
+  | stand-in mri_concatenate_lta @DIR@/one/mri/orig/003.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/003-to-base.lta
+  |
+  |  cp @DIR@/one/mri/orig/001.lta @DIR@/one/mri/orig/001-iscale.txt @DIR@/one.long.b/mri <
+  |
+  |
+  |  mri_concatenate_lta @DIR@/one/mri/orig/001.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/001-to-base.lta <
+  |
+  | stand-in mri_concatenate_lta @DIR@/one/mri/orig/001.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/001-to-base.lta
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig/002.mgz @DIR@/one/mri/orig/003.mgz @DIR@/one/mri/orig/001.mgz --ixforms @DIR@/one/mri/orig/002-to-base.lta @DIR@/one/mri/orig/003-to-base.lta @DIR@/one/mri/orig/001-to-base.lta --average 1 --noit --template @DIR@/one.long.b/mri/rawavg.mgz --iscalein @DIR@/one/mri/orig/002-iscale.txt @DIR@/one/mri/orig/003-iscale.txt @DIR@/one/mri/orig/001-iscale.txt <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/orig/002.mgz @DIR@/one/mri/orig/003.mgz @DIR@/one/mri/orig/001.mgz --ixforms @DIR@/one/mri/orig/002-to-base.lta @DIR@/one/mri/orig/003-to-base.lta @DIR@/one/mri/orig/001-to-base.lta --average 1 --noit --template @DIR@/one.long.b/mri/rawavg.mgz --iscalein @DIR@/one/mri/orig/002-iscale.txt @DIR@/one/mri/orig/003-iscale.txt @DIR@/one/mri/orig/001-iscale.txt
+  |
+  |  mri_convert -odt uchar @DIR@/one.long.b/mri/rawavg.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -odt uchar @DIR@/one.long.b/mri/rawavg.mgz @DIR@/one.long.b/mri/orig.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+  one/mri/orig/001-to-base.lta:
+  | mri_concatenate_lta
+  one/mri/orig/002-to-base.lta:
+  | mri_concatenate_lta
+  one/mri/orig/003-to-base.lta:
+  | mri_concatenate_lta
+
+## many-runs-fail
+$ FAIL=mri_robust_template longmc -long one b
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  cp @DIR@/one/mri/orig/002.lta @DIR@/one/mri/orig/002-iscale.txt @DIR@/one.long.b/mri <
+|
+|
+|  mri_concatenate_lta @DIR@/one/mri/orig/002.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/002-to-base.lta <
+|
+| stand-in mri_concatenate_lta @DIR@/one/mri/orig/002.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/002-to-base.lta
+|
+|  cp @DIR@/one/mri/orig/003.lta @DIR@/one/mri/orig/003-iscale.txt @DIR@/one.long.b/mri <
+|
+|
+|  mri_concatenate_lta @DIR@/one/mri/orig/003.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/003-to-base.lta <
+|
+| stand-in mri_concatenate_lta @DIR@/one/mri/orig/003.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/003-to-base.lta
+|
+|  cp @DIR@/one/mri/orig/001.lta @DIR@/one/mri/orig/001-iscale.txt @DIR@/one.long.b/mri <
+|
+|
+|  mri_concatenate_lta @DIR@/one/mri/orig/001.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/001-to-base.lta <
+|
+| stand-in mri_concatenate_lta @DIR@/one/mri/orig/001.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/001-to-base.lta
+|
+|  mri_robust_template --mov @DIR@/one/mri/orig/002.mgz @DIR@/one/mri/orig/003.mgz @DIR@/one/mri/orig/001.mgz --ixforms @DIR@/one/mri/orig/002-to-base.lta @DIR@/one/mri/orig/003-to-base.lta @DIR@/one/mri/orig/001-to-base.lta --average 1 --noit --template @DIR@/one.long.b/mri/rawavg.mgz --iscalein @DIR@/one/mri/orig/002-iscale.txt @DIR@/one/mri/orig/003-iscale.txt @DIR@/one/mri/orig/001-iscale.txt <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/orig/002.mgz @DIR@/one/mri/orig/003.mgz @DIR@/one/mri/orig/001.mgz --ixforms @DIR@/one/mri/orig/002-to-base.lta @DIR@/one/mri/orig/003-to-base.lta @DIR@/one/mri/orig/001-to-base.lta --average 1 --noit --template @DIR@/one.long.b/mri/rawavg.mgz --iscalein @DIR@/one/mri/orig/002-iscale.txt @DIR@/one/mri/orig/003-iscale.txt @DIR@/one/mri/orig/001-iscale.txt
+| stand-in mri_robust_template fails
+| ERROR:
+files:
+  calls.txt: the calls
+  one.long.b/mri/001-iscale.txt:
+  | 001-iscale.txt
+  one.long.b/mri/001.lta:
+  | 001.lta
+  one.long.b/mri/002-iscale.txt:
+  | 002-iscale.txt
+  one.long.b/mri/002.lta:
+  | 002.lta
+  one.long.b/mri/003-iscale.txt:
+  | 003-iscale.txt
+  one.long.b/mri/003.lta:
+  | 003.lta
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  cp @DIR@/one/mri/orig/002.lta @DIR@/one/mri/orig/002-iscale.txt @DIR@/one.long.b/mri <
+  |
+  |
+  |  mri_concatenate_lta @DIR@/one/mri/orig/002.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/002-to-base.lta <
+  |
+  | stand-in mri_concatenate_lta @DIR@/one/mri/orig/002.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/002-to-base.lta
+  |
+  |  cp @DIR@/one/mri/orig/003.lta @DIR@/one/mri/orig/003-iscale.txt @DIR@/one.long.b/mri <
+  |
+  |
+  |  mri_concatenate_lta @DIR@/one/mri/orig/003.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/003-to-base.lta <
+  |
+  | stand-in mri_concatenate_lta @DIR@/one/mri/orig/003.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/003-to-base.lta
+  |
+  |  cp @DIR@/one/mri/orig/001.lta @DIR@/one/mri/orig/001-iscale.txt @DIR@/one.long.b/mri <
+  |
+  |
+  |  mri_concatenate_lta @DIR@/one/mri/orig/001.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/001-to-base.lta <
+  |
+  | stand-in mri_concatenate_lta @DIR@/one/mri/orig/001.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig/001-to-base.lta
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig/002.mgz @DIR@/one/mri/orig/003.mgz @DIR@/one/mri/orig/001.mgz --ixforms @DIR@/one/mri/orig/002-to-base.lta @DIR@/one/mri/orig/003-to-base.lta @DIR@/one/mri/orig/001-to-base.lta --average 1 --noit --template @DIR@/one.long.b/mri/rawavg.mgz --iscalein @DIR@/one/mri/orig/002-iscale.txt @DIR@/one/mri/orig/003-iscale.txt @DIR@/one/mri/orig/001-iscale.txt <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/orig/002.mgz @DIR@/one/mri/orig/003.mgz @DIR@/one/mri/orig/001.mgz --ixforms @DIR@/one/mri/orig/002-to-base.lta @DIR@/one/mri/orig/003-to-base.lta @DIR@/one/mri/orig/001-to-base.lta --average 1 --noit --template @DIR@/one.long.b/mri/rawavg.mgz --iscalein @DIR@/one/mri/orig/002-iscale.txt @DIR@/one/mri/orig/003-iscale.txt @DIR@/one/mri/orig/001-iscale.txt
+  | stand-in mri_robust_template fails
+  one/mri/orig/001-to-base.lta:
+  | mri_concatenate_lta
+  one/mri/orig/002-to-base.lta:
+  | mri_concatenate_lta
+  one/mri/orig/003-to-base.lta:
+  | mri_concatenate_lta
+
+## no-force-newer
+$ longmc -long one b -no-force-update
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -no-force-update
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+| Update not needed for @DIR@/one.long.b/mri/orig.mgz
+| Update not needed for @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -no-force-update
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  | Update not needed for @DIR@/one.long.b/mri/orig.mgz
+  | Update not needed for @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+
+## no-force-older
+$ longmc -long one b --no-force-update
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b --no-force-update
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b --no-force-update
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+
+## variable-0
+$ RCA_LONGMC_FORCE_UPDATE=0 longmc -long one b
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+| Update not needed for @DIR@/one.long.b/mri/orig.mgz
+| Update not needed for @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  | Update not needed for @DIR@/one.long.b/mri/orig.mgz
+  | Update not needed for @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+
+## variable-0-force
+$ RCA_LONGMC_FORCE_UPDATE=0 longmc -long one b -force-update
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -force-update
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -force-update
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+
+## conf2hires
+$ longmc -long one b -conf2hires
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -conf2hires
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta <
+|
+| stand-in tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta
+|
+|  mri_concatenate_lta @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta <
+|
+| stand-in mri_concatenate_lta @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta
+|
+|  mri_vol2vol --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/b/mri/orig.mgz --reg @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta --no-resample --o @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_vol2vol --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/b/mri/orig.mgz --reg @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta --no-resample --o @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_vol2vol
+  one.long.b/mri/transforms/rawavgcross2base.lta:
+  | mri_concatenate_lta
+  one.long.b/mri/transforms/rawavgcross2conf.lta:
+  | tkregister2_cmdl
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -conf2hires
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta <
+  |
+  | stand-in tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta
+  |
+  |  mri_concatenate_lta @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta <
+  |
+  | stand-in mri_concatenate_lta @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta
+  |
+  |  mri_vol2vol --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/b/mri/orig.mgz --reg @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta --no-resample --o @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_vol2vol --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/b/mri/orig.mgz --reg @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta --no-resample --o @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+
+## conf2hires-off
+$ longmc -long one b --conf2hires --no-conf2hires
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b --conf2hires --no-conf2hires
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b --conf2hires --no-conf2hires
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+
+## conf2hires-newer
+$ longmc -long one b -conf2hires -no-force-update
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -conf2hires -no-force-update
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+| Update not needed for @DIR@/one.long.b/mri/orig.mgz
+| Update not needed for @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -conf2hires -no-force-update
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  | Update not needed for @DIR@/one.long.b/mri/orig.mgz
+  | Update not needed for @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+
+## conf2hires-new-base
+$ longmc -long one b -conf2hires -no-force-update
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -conf2hires -no-force-update
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+| Update not needed for @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -conf2hires -no-force-update
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  | Update not needed for @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+
+## log
+$ longmc -long one b --log @DIR@/x.log
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b --log @DIR@/x.log
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  x.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b --log @DIR@/x.log
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done
+
+## no-log
+$ longmc -long one b --nolog
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b --nolog
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+
+## no-runs
+$ longmc -long one b
+status 1
+| ERROR: no CROSS run data found in @DIR@/one/mri/orig. Make sure to
+| have a volume called 001.mgz there.
+| If you have a second run of data call it 002.mgz, etc.
+| See also: http://surfer.nmr.mgh.harvard.edu/fswiki/FsTutorial/Conversion
+standard error:
+| find: '@DIR@/one/mri/orig': No such file or directory
+
+## no-runs-log
+$ longmc -long one b --log @DIR@/x.log
+status 1
+| ERROR: no CROSS run data found in @DIR@/one/mri/orig. Make sure to
+| have a volume called 001.mgz there.
+| If you have a second run of data call it 002.mgz, etc.
+| See also: http://surfer.nmr.mgh.harvard.edu/fswiki/FsTutorial/Conversion
+standard error:
+| find: '@DIR@/one/mri/orig': No such file or directory
+files:
+  x.log:
+  | ERROR: no CROSS run data found in @DIR@/one/mri/orig. Make sure to
+  | have a volume called 001.mgz there.
+  | If you have a second run of data call it 002.mgz, etc.
+  | See also: http://surfer.nmr.mgh.harvard.edu/fswiki/FsTutorial/Conversion
+
+## no-lta
+$ longmc -long one b
+status 1
+| ERROR: cannot find @DIR@/one/mri/orig/002.lta
+
+## no-transform
+$ longmc -long one b
+status 1
+| ERROR: cannot find @DIR@/b/mri/transforms/one_to_b.lta
+
+## no-point
+$ longmc -long three b
+status 1
+| ERROR: cannot find three
+
+## no-base
+$ longmc -long one c
+status 1
+| ERROR: cannot find c
+
+## no-long
+$ longmc -s x
+status 1
+| ERROR: no CROSS run data found in @DIR@//mri/orig. Make sure to
+| have a volume called 001.mgz there.
+| If you have a second run of data call it 002.mgz, etc.
+| See also: http://surfer.nmr.mgh.harvard.edu/fswiki/FsTutorial/Conversion
+standard error:
+| find: '@DIR@//mri/orig': No such file or directory
+
+## long-one-word
+$ longmc -long one
+status 1
+| ERROR: flag -long requires one argument
+
+## unknown
+$ longmc -long one b -x
+status 1
+| ERROR: Flag -x unrecognized.
+| -long one b -x
+
+## sd
+$ longmc -sd @DIR@ -long one b
+status 0
+standard error:
+| setenv: Too many arguments.
+
+## convert-fails
+$ FAIL=mri_convert:2 longmc -long one b
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+| stand-in mri_convert fails
+| ERROR:
+files:
+  calls.txt: the calls
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  | stand-in mri_convert fails
+
+## tkregister-fails
+$ FAIL=tkregister2_cmdl longmc -long one b -conf2hires
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -conf2hires
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta <
+|
+| stand-in tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta
+| stand-in tkregister2_cmdl fails
+| ERROR:
+files:
+  calls.txt: the calls
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -conf2hires
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta <
+  |
+  | stand-in tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta
+  | stand-in tkregister2_cmdl fails
+
+## vol2vol-fails
+$ FAIL=mri_vol2vol longmc -long one b -conf2hires
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b -conf2hires
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta <
+|
+| stand-in tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta
+|
+|  mri_concatenate_lta @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta <
+|
+| stand-in mri_concatenate_lta @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta
+|
+|  mri_vol2vol --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/b/mri/orig.mgz --reg @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta --no-resample --o @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_vol2vol --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/b/mri/orig.mgz --reg @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta --no-resample --o @DIR@/one.long.b/mri/rawavg.mgz
+| stand-in mri_vol2vol fails
+| ERROR:
+files:
+  calls.txt: the calls
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/transforms/rawavgcross2base.lta:
+  | mri_concatenate_lta
+  one.long.b/mri/transforms/rawavgcross2conf.lta:
+  | tkregister2_cmdl
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b -conf2hires
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta <
+  |
+  | stand-in tkregister2_cmdl --noedit --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/one/mri/orig.mgz --regheader --reg /tmp/tmp.<6>.dat --ltaout @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta
+  |
+  |  mri_concatenate_lta @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta <
+  |
+  | stand-in mri_concatenate_lta @DIR@/one.long.b/mri/transforms/rawavgcross2conf.lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta
+  |
+  |  mri_vol2vol --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/b/mri/orig.mgz --reg @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta --no-resample --o @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_vol2vol --mov @DIR@/one/mri/rawavg.mgz --targ @DIR@/b/mri/orig.mgz --reg @DIR@/one.long.b/mri/transforms/rawavgcross2base.lta --no-resample --o @DIR@/one.long.b/mri/rawavg.mgz
+  | stand-in mri_vol2vol fails
+
+## tmp
+$ longmc -long one b --tmp t --tmpdir t --nocleanup --cleanup
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/longmc -long one b --tmp t --tmpdir t --nocleanup --cleanup
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| longmc 8.2.0
+| <uname -a>
+| pid <n>
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Longmc-Run-Time-Sec <n>
+| Longmc-Run-Time-Min <n>
+| Longmc-Run-Time-Hours <n>
+|  <
+| longmc Done
+files:
+  calls.txt: the calls
+  one.long.b/mri/orig.mgz:
+  | mri_convert
+  one.long.b/mri/rawavg.mgz:
+  | mri_convert
+  one.long.b/scripts/longmc.log:
+  | Log file for longmc
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/longmc -long one b --tmp t --tmpdir t --nocleanup --cleanup
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | longmc 8.2.0
+  | <uname -a>
+  | pid <n>
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -odt uchar -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/orig.mgz
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt cubic @DIR@/one/mri/orig/001.mgz @DIR@/one.long.b/mri/rawavg.mgz
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Longmc-Run-Time-Sec <n>
+  | Longmc-Run-Time-Min <n>
+  | Longmc-Run-Time-Hours <n>
+  |  <
+  | longmc Done

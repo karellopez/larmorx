@@ -298,9 +298,12 @@ fn run(p: &mut Process, o: &Options, start: Instant) -> Result<i32, Stop> {
             if let Some(other) = &mut input.other {
                 other.outside_val = largest;
             }
-            if !p.mode().reproduce() {
-                p.note(&FS_1843, "the white background in the registration too");
-            }
+            let how = if p.mode().reproduce() {
+                "a black background"
+            } else {
+                "the white background"
+            };
+            p.note(&FS_1843, how);
         }
     }
     let keep = !o.floats && !matches!(o.way, Way::Powell(_));
@@ -334,6 +337,10 @@ fn run(p: &mut Process, o: &Options, start: Instant) -> Result<i32, Stop> {
     } else {
         multiresolution(p, &mut images, start_at, (0, count.0, count.1), &s, wanted)?
     };
+    if p.mode().reproduce() {
+        source.kept.outside_val = 0.0;
+        target.kept.outside_val = 0.0;
+    }
     results(
         p,
         o,

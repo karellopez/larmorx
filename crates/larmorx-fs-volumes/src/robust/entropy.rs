@@ -107,18 +107,24 @@ pub fn image(
     let reproduce = p.mode().reproduce();
     if r < 0 || count >= 1 << 31 {
         let zeros = reproduce && r < 0 && flat;
-        let aborts = reproduce && r < 0 && !flat;
+        // (the count as an `int`: below 0 no memory can be asked for, above it too little is)
+        let aborts = reproduce && !zeros && (count as i32) < 0;
+        let crashes = reproduce && !zeros && !aborts;
         p.note(
             &FS_1074,
             match (zeros, aborts) {
                 (true, _) => "FreeSurfer's image of zeros",
                 (_, true) => "FreeSurfer's abort",
+                _ if crashes => "FreeSurfer's crash",
                 _ => "an error",
             },
         );
         if aborts {
             p.put_err(b"terminate called after throwing an instance of 'std::bad_array_new_length'\n  what():  std::bad_array_new_length\n");
             return Err(Stop::Exit(134));
+        }
+        if crashes {
+            return Err(Stop::Exit(139));
         }
         if !zeros {
             let what = format!(

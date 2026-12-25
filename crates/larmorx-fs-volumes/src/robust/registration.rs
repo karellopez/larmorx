@@ -5,7 +5,7 @@
 
 use std::cell::Cell;
 
-use larmorx_core::defects::{FS_1063, FS_1068, FS_1069, FS_1073, FS_1842, FS_1843};
+use larmorx_core::defects::{FS_1063, FS_1068, FS_1069, FS_1073, FS_1842};
 use larmorx_core::math::{Libm, acos};
 use larmorx_core::vnl_fixed::{det4, inverse3};
 use larmorx_core::vnl_matrix::matlab_print_long;
@@ -372,13 +372,7 @@ pub fn prepare(
     }
     if p.mode().reproduce() {
         // (a copy of an image loses what says how it goes on outside)
-        for (new, old) in on_grid.iter_mut().zip([source, target]) {
-            if old.outside_val != 0.0 {
-                p.note(
-                    &FS_1843,
-                    "FreeSurfer's black background in the registration",
-                );
-            }
+        for new in &mut on_grid {
             new.outside_val = 0.0;
         }
     }

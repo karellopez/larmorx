@@ -75,6 +75,11 @@ def fill(where: Path) -> None:
     }  # fmt: skip
     for name, content in files.items():
         mgh.write(where / name, content)
+    # a mask on a larger grid (its voxels' numbers are others) and one that lies elsewhere
+    big = np.zeros((30, 28, 24))
+    big[3:27, 1:27, 1:23] = heads[1] > 40
+    mgh.write(where / "mbig.mgz", mgh.mgh(big, kind=mgh.UCHAR, **here))
+    mgh.write(where / "mside.mgz", mgh.mgh(heads[0] > 40, kind=mgh.UCHAR, voxel=VOXEL, centre=(5.0, -4.0, 3.5)))
     good, none = geometry(SHAPE, VOXEL, CENTRE), geometry(SHAPE, VOXEL, CENTRE, valid=0)
     stretch = np.diag([1.04, 0.97, 1.02, 1.0]) @ MOVED
     texts = {
@@ -122,7 +127,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
     "first": ("the registrations onto the initial target", lines(
         BASE, f"{BASE} {SMRIPREP}", f"{THREE} {SMRIPREP}", f"{TWO} {RECON_ALL} {outputs(2)}", f"{THREE} {RECON_ALL} --lta {names('', 3, '.lta')} --iscaleout {names('', 3, '.txt')}", "--mov 1s.mgz 2s.mgz 3s.mgz --template rawavg.mgz " + RECON_ALL, f"{TWO} --satit", (f"{BASE} --fixtp {o}".strip() for o in ("", "--iscale", "--transonly", "--affine", "--iscaleonly", "--nomulti", "--nomulti --satit", "--leastsquares", "--doubleprec", "--floattype", "--vox2vox", "--highit 0", "--highit 1", "--subsample 15", "--subsample 0", "--subsample -1")),
         (f"{THREE} --sat 6 --fixtp --noit --inittp {n}" for n in (1, 2, 3, 4)), (f"--mov {a} --template t.mgz --sat 6 --inittp 1 --fixtp --noit {o}".strip() for a in ("1u.mgz 2u.mgz", "1s.mgz 2s.mgz 4s.mgz", "1.mgz long.mgz", "1.mgz ob.mgz", "1.mgz side.mgz", "1u.mgz 2s.mgz 3.mgz", "p1.mgz p2.mgz", "p1.mgz p2.mgz p3.mgz") for o in ("", "--iscale")),
-        (f"{BASE} --fixtp --masks {m}" for m in ("m1.mgz m2.mgz", "m1.mgz", "m1.mgz missing.mgz", "m1.mgz fourm.mgz", "m1.mgz tiny.mgz", "m1.mgz m2.mgz m3.mgz")), (f"--mov 1.mgz thick.mgz --template t.mgz --sat 6 --inittp 1 --fixtp --noit {o}" for o in ("--res-thresh 0.5", "--allow-diff-vox-size", "--res-thresh 0.3")), "--mov 1.mgz 1.mgz --template t.mgz --satit --inittp 1 --iscale", "--mov 1.mgz zero.mgz --template t.mgz --sat 6 --inittp 1", "--mov zero.mgz 1.mgz --template t.mgz --sat 6 --inittp 1",
+        (f"{BASE} --fixtp --masks {m}" for m in ("m1.mgz m2.mgz", "m1.mgz", "m1.mgz missing.mgz", "m1.mgz fourm.mgz", "m1.mgz mbig.mgz", "mside.mgz m2.mgz", "m1.mgz m2.mgz m3.mgz")), (f"--mov 1.mgz thick.mgz --template t.mgz --sat 6 --inittp 1 --fixtp --noit {o}" for o in ("--res-thresh 0.5", "--allow-diff-vox-size", "--res-thresh 0.3")), "--mov 1.mgz 1.mgz --template t.mgz --satit --inittp 1 --iscale", "--mov 1.mgz zero.mgz --template t.mgz --sat 6 --inittp 1", "--mov zero.mgz 1.mgz --template t.mgz --sat 6 --inittp 1",
         )),
     "mean": ("the space in the middle, and its grid", lines(
         f"{EACH} --noit", f"{EACH} --noit --iscale {outputs(3)}", f"{BASE} --iscale --iscaleout 1.txt 2.txt --lta 1.lta 2.lta", (f"{BASE} {o}" for o in ("--cras", "--transonly", "--iscaleonly", "--iscaleonly --lta 1.lta 2.lta --mapmov m1.out.mgz m2.out.mgz", "--affine", "--affine --cras", "--finalnearest", "--vox2vox --lta 1.lta 2.lta", "--frobnorm-thresh 1e-9", "--frobnorm-thresh 0.5", "--fixtp --affine --lta 1.lta 2.lta")), f"{THREE} --sat 6 --noit --inittp 3 --lta 1.lta 2.lta 3.lta",

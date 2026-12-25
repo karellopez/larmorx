@@ -842,7 +842,10 @@ impl Work<'_> {
         name.extend_from_slice(b"template-it0.mgz");
         template.geom.fname = name;
         for map in &mut self.maps {
+            // (between the coordinates meanwhile: each change of a transform's type rounds it anew)
+            p.lta_change_type(map, lta_type::LINEAR_RAS_TO_RAS)?;
             p.lta_modify_src_dst_geom(map, None, Some(template), TOLERANCE)?;
+            p.lta_change_type(map, lta_type::LINEAR_VOX_TO_VOX)?;
         }
         Ok(())
     }
@@ -904,16 +907,8 @@ impl Work<'_> {
             self.weights.clear();
             for i in 0..n {
                 say(p, &format!("\nWorking on TP {}\n", i + 1));
-                // (each change of a transform's type rounds it anew: they are FreeSurfer's)
-                let known = match exact.get(i) {
-                    Some(m) => *m,
-                    None => {
-                        let mut map = self.maps[i].clone();
-                        p.lta_change_type(&mut map, lta_type::LINEAR_RAS_TO_RAS)?;
-                        p.lta_change_type(&mut map, lta_type::LINEAR_VOX_TO_VOX)?;
-                        matrix_of(&map)
-                    }
-                };
+                let known = exact.get(i).copied();
+                let known = known.unwrap_or_else(|| matrix_of(&self.maps[i]));
                 let pair = [&self.inputs[i].image, &template];
                 let way = if o.whole_only || o.intensity_only {
                     "high-res"

@@ -36,27 +36,47 @@ fn crashed<T>(end: &Result<T, Stop>) -> bool {
     matches!(end, Err(Stop::Exit(139 | 134)))
 }
 
+/// A run beside `p`'s, on another thread perhaps: its messages wait until [`Apart::join`] puts them where they belong.
+pub(crate) struct Apart {
+    pub process: Process,
+    out: Kept,
+    err: Kept,
+}
+
+impl Apart {
+    pub fn new(p: &Process) -> Apart {
+        let (out, err) = (Kept::default(), Kept::default());
+        let mut process = Process::new(
+            p.env.clone(),
+            p.mode(),
+            Box::new(out.clone()),
+            Box::new(err.clone()),
+        );
+        process.progname.clone_from(&p.progname);
+        process.set_io_threads(p.io_threads());
+        Apart { process, out, err }
+    }
+
+    /// Its messages and notices given to `p`; without the lines of standard output when they are `lost`.
+    pub fn join(mut self, p: &mut Process, lost: bool) {
+        let said = self.out.take();
+        if !lost {
+            p.put_out(&said);
+        }
+        p.put_err(&self.err.take());
+        for n in self.process.take_notices().as_slice() {
+            p.note(n.defect, n.detail.clone());
+        }
+    }
+}
+
 /// `work` in a run of its own with `p`'s environment and mode, whose standard output is lost when it crashes.
 pub(crate) fn held<T>(
     p: &mut Process,
     work: impl FnOnce(&mut Process) -> Result<T, Stop>,
 ) -> Result<T, Stop> {
-    let (out, err) = (Kept::default(), Kept::default());
-    let mut q = Process::new(
-        p.env.clone(),
-        p.mode(),
-        Box::new(out.clone()),
-        Box::new(err.clone()),
-    );
-    q.progname.clone_from(&p.progname);
-    q.set_io_threads(p.io_threads());
-    let end = work(&mut q);
-    if !crashed(&end) {
-        p.put_out(&out.take());
-    }
-    p.put_err(&err.take());
-    for n in q.take_notices().as_slice() {
-        p.note(n.defect, n.detail.clone());
-    }
+    let mut apart = Apart::new(p);
+    let end = work(&mut apart.process);
+    apart.join(p, crashed(&end));
     end
 }

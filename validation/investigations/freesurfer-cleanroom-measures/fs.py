@@ -21,7 +21,9 @@ DEBUGGING = re.compile(r"--?(debug|diag|gdiag|verbose|v$|w$|W$).*", re.IGNORECAS
 
 
 def refuse(words: list[str], env: dict) -> None:
-    bad = [w for w in words[1:] if DEBUGGING.fullmatch(w)] + [k for k in env if k.upper().startswith("DIAG")]
+    bad = [w for w in words[1:] if DEBUGGING.fullmatch(w)] + [
+        k for k in env if k.upper().startswith("DIAG")
+    ]
     if bad:
         raise SystemExit(f"never given to an official program: {bad}")
 
@@ -37,5 +39,7 @@ def official(words: list[str], cwd: Path, *, threads: int = 1, env: dict | None 
     e = {k: v for k, v in e.items() if v is not None}
     refuse(words, e)
     given = [p for p in sorted(cwd.rglob("*")) if p.is_file()]
-    policy = oracle_cache.Policy(threads=threads, family="freesurfer", formats="freesurfer", volatile=volatile)
+    policy = oracle_cache.Policy(
+        threads=threads, family="freesurfer", formats="freesurfer", volatile=volatile
+    )
     return oracle_cache.run(words, env=e, cwd=cwd, outputs=[cwd], policy=policy, timeout=timeout, runner="fs-measures-cleanroom", inputs=given)  # fmt: skip

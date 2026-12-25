@@ -37,7 +37,10 @@ pub(crate) struct Options {
 fn label(word: &[u8], bad: &mut Option<Vec<u8>>, option: &[u8]) -> u8 {
     let v = atoi(word);
     let digits = word.trim_ascii_start();
-    let digits = digits.strip_prefix(b"+").unwrap_or(digits);
+    let digits = match digits {
+        [b'+' | b'-', more @ ..] => more,
+        _ => digits,
+    };
     let whole = !digits.is_empty() && digits.iter().all(u8::is_ascii_digit);
     if !(whole && (0..=255).contains(&v)) && bad.is_none() {
         *bad = Some([option, b" ", word].concat());

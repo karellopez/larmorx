@@ -24,18 +24,21 @@ mod edit;
 mod near;
 mod options;
 mod sides;
+mod tree;
 mod view;
 
 use bits::Bits;
 use near::Placed;
 use options::{Labels, Options, parse};
+use sides::Sides;
 
-use crate::held::held;
+use crate::held::{Apart, held};
 
 const PROGRAM: &[u8] = b"mris_volmask";
 const HELP: &[u8] = include_bytes!("help.txt");
 const HEMISPHERES: [&str; 2] = ["lh", "rh"];
 const SIDES: [&str; 2] = ["left", "right"];
+const KINDS: [&str; 2] = ["white", "pial"];
 /// FreeSurfer's buffer for an output's name.
 const NAME: usize = 256;
 
@@ -152,23 +155,49 @@ fn masks(
 
 /// §2: the surfaces and the volume.
 fn load(p: &mut Process, o: &Options, files: &Files, asked: [bool; 2]) -> Result<Head, Stop> {
+    // each surface read in a run of its own, side by side; what they say in FreeSurfer's order, up to the first that cannot be read
+    let read = |p: &mut Process, h: usize, k: usize| -> Result<Surface, Stop> {
+        let name = [&o.white, &o.pial][k];
+        let file = files.of("surf", &[HEMISPHERES[h].as_bytes(), b".", name].concat());
+        p.put_out(&[b"Loading ", &file[..], b"\n"].concat());
+        match read::mris_read(p, &file, true)? {
+            Some(s) => Ok(s),
+            None => Err(unread(
+                p,
+                &format!("{} {} surface", SIDES[h], KINDS[k]),
+                &file,
+            )),
+        }
+    };
+    struct Job {
+        side: usize,
+        kind: usize,
+        run: Apart,
+        surface: Option<Result<Surface, Stop>>,
+    }
+    let mut jobs: Vec<Job> = (0..4)
+        .filter(|j| asked[j / 2])
+        .map(|j| Job {
+            side: j / 2,
+            kind: j % 2,
+            run: Apart::new(p),
+            surface: None,
+        })
+        .collect();
+    each(p.io_threads(), jobs.iter_mut().collect(), |j: &mut Job| {
+        j.surface = Some(read(&mut j.run.process, j.side, j.kind));
+    });
     let mut surfaces = [None, None];
     let mut turned = [false; 2];
-    for h in 0..2 {
-        if !asked[h] {
-            continue;
-        }
-        let read = |p: &mut Process, name: &[u8], what: &str| -> Result<Surface, Stop> {
-            let file = files.of("surf", &[HEMISPHERES[h].as_bytes(), b".", name].concat());
-            p.put_out(&[b"Loading ", &file[..], b"\n"].concat());
-            match read::mris_read(p, &file, true)? {
-                Some(s) => Ok(s),
-                None => Err(unread(p, &format!("{} {what} surface", SIDES[h]), &file)),
-            }
+    let mut jobs = jobs.into_iter();
+    while let (Some(white), Some(pial)) = (jobs.next(), jobs.next()) {
+        let h = white.side;
+        let mut take = |j: Job| {
+            j.run.join(p, false);
+            j.surface.unwrap_or(Err(Stop::Exit(1)))
         };
-        let white = read(p, &o.white, "white")?;
-        let pial = read(p, &o.pial, "pial")?;
-        turned[h] = determinant_above_0(p, &white)?;
+        let pair = [take(white)?, take(pial)?];
+        turned[h] = determinant_above_0(p, &pair[0])?;
         if turned[h] {
             let t = format!(
                 "INFO: {} surf vg vox2ras determinant is > 0 so reversing face order\n",
@@ -176,7 +205,7 @@ fn load(p: &mut Process, o: &Options, files: &Files, asked: [bool; 2]) -> Result
             );
             p.put_out(t.as_bytes());
         }
-        surfaces[h] = Some([white, pial]);
+        surfaces[h] = Some(pair);
     }
     let file = files.of("mri", &[&o.aseg[..], b".mgz"].concat());
     p.put_out(&[b"Loading ", &file[..], b"\n"].concat());
@@ -295,6 +324,22 @@ fn save(p: &mut Process, m: &mut Mri, name: &[u8]) -> Result<(), Stop> {
     Ok(())
 }
 
+/// A surface to be measured, and what was found.
+struct Work<'a> {
+    side: usize,
+    kind: usize,
+    placed: Placed<'a>,
+    found: Option<Found>,
+}
+
+struct Found {
+    /// Every voxel's distance, when it is asked for.
+    field: Option<Vec<f32>>,
+    sides: Sides,
+    /// The voxels on the surface.
+    on: Vec<[u32; 3]>,
+}
+
 /// Tells a defect once a surface was measured.
 fn tell(p: &mut Process, d: &'static Defect, fixed: &str, reproduced: &str) {
     let t = if p.mode().reproduce() {
@@ -327,70 +372,83 @@ fn label(
         b"Computing surface distance serially\n".to_vec()
     });
     let limit = o.limit as f32;
+    let reproduce = p.mode().reproduce();
+    let mut work = Vec::with_capacity(4);
+    for h in 0..2 {
+        for (k, s) in head.surfaces[h].iter().flatten().enumerate() {
+            work.push(Work {
+                side: h,
+                kind: k,
+                placed: Placed {
+                    at: place(p, s, &head.volume)?,
+                    faces: s.mesh.faces(),
+                    turned: head.turned[h],
+                },
+                found: None,
+            });
+        }
+    }
+    let measure = |w: &mut Work| {
+        let field = o
+            .save_distance
+            .then(|| near::distances(&w.placed, dims, limit, threads));
+        let (near, on) = near::near(&w.placed, dims, threads);
+        // (with a smaller limit no voxel is farther than 1)
+        let near = if limit > 1.0 {
+            near
+        } else {
+            Bits::new(dims, true)
+        };
+        let sides = sides::sides(&w.placed, &near, reproduce, threads);
+        w.found = Some(Found { field, sides, on });
+    };
+    if !o.save_distance {
+        each(threads, work.iter_mut().collect(), measure);
+    }
     // the voxels with a distance above 0, for each surface
     let mut inside: [Option<[Bits; 2]>; 2] = [None, None];
-    let mut order = 0;
-    for h in 0..2 {
-        let Some(pair) = &head.surfaces[h] else {
+    let mut white = None;
+    for (order, mut w) in work.into_iter().enumerate() {
+        let thread = if o.parallel { order } else { 0 };
+        let (hemi, what) = (HEMISPHERES[w.side], KINDS[w.kind]);
+        p.put_out(
+            format!("[thread {thread}] computing distance to {hemi} {what} surface\n").as_bytes(),
+        );
+        if o.save_distance {
+            measure(&mut w);
+        }
+        let Some(Found { field, sides, on }) = w.found else {
             continue;
         };
-        let mut both = Vec::with_capacity(2);
-        for (s, what) in pair.iter().zip(["white", "pial"]) {
-            let thread = if o.parallel { order } else { 0 };
-            order += 1;
-            p.put_out(
-                format!(
-                    "[thread {thread}] computing distance to {} {what} surface\n",
-                    HEMISPHERES[h]
-                )
-                .as_bytes(),
-            );
-            let placed = Placed {
-                at: place(p, s, &head.volume)?,
-                faces: s.mesh.faces(),
-                turned: head.turned[h],
-            };
-            let field = o
-                .save_distance
-                .then(|| near::distances(&placed, dims, limit, threads));
-            let (near, on) = match limit > 1.0 {
-                true => near::near(&placed, dims, threads),
-                // (no voxel is farther than 1)
-                false => (Bits::new(dims, true), near::near(&placed, dims, threads).1),
-            };
-            let mut found = sides::sides(&placed, &near, p.mode().reproduce(), threads);
-            if found.another {
-                tell(p, &FS_1908, "the next face's crossing", "distance 0");
-            }
-            if let Some(mut field) = field {
-                sign(&mut field, &found.inside, threads);
-                for v in &found.without {
-                    let [x, y, z] = v.map(|v| v as usize);
-                    field[(z * dims[1] + y) * dims[0] + x] = 0.0;
-                }
-                let bytes = field.iter().flat_map(|v| v.to_le_bytes()).collect();
-                drop(field);
-                let mut m = volume_of(p, &head.volume, types::FLOAT, bytes, None)?;
-                let name = format!("{}.d{what}.", HEMISPHERES[h]);
-                let name = files.of("mri", &[name.as_bytes(), &o.root[..], b".mgz"].concat());
-                save(p, &mut m, &name)?;
-                let t = format!(
-                    "[thread {thread}] saved {} {what} signed distance field (",
-                    HEMISPHERES[h]
-                );
-                p.put_out(&[t.as_bytes(), &name[..], b")\n"].concat());
-            }
-            // a voxel on the surface is not inside it
-            let on = if limit > 0.0 { on } else { Vec::new() };
-            for [x, y, z] in on.into_iter().map(|v| v.map(|v| v as usize)) {
-                let at = (z * dims[1] + y) * found.inside.words + x / 64;
-                found.inside.data[at] &= !(1 << (x % 64));
-            }
-            both.push(found.inside);
+        if sides.another {
+            tell(p, &FS_1908, "the next face's crossing", "distance 0");
         }
-        let pial = both.pop();
-        let white = both.pop();
-        inside[h] = white.zip(pial).map(|(w, p)| [w, p]);
+        let mut within = sides.inside;
+        if let Some(mut field) = field {
+            sign(&mut field, &within, threads);
+            for v in &sides.without {
+                let [x, y, z] = v.map(|v| v as usize);
+                field[(z * dims[1] + y) * dims[0] + x] = 0.0;
+            }
+            let bytes = field.iter().flat_map(|v| v.to_le_bytes()).collect();
+            drop(field);
+            let mut m = volume_of(p, &head.volume, types::FLOAT, bytes, None)?;
+            let name = format!("{hemi}.d{what}.");
+            let name = files.of("mri", &[name.as_bytes(), &o.root[..], b".mgz"].concat());
+            save(p, &mut m, &name)?;
+            let t = format!("[thread {thread}] saved {hemi} {what} signed distance field (");
+            p.put_out(&[t.as_bytes(), &name[..], b")\n"].concat());
+        }
+        // a voxel on the surface is not inside it
+        if limit > 0.0 {
+            for [x, y, z] in on.into_iter().map(|v| v.map(|v| v as usize)) {
+                within.clear(x, y, z);
+            }
+        }
+        match white.take() {
+            None => white = Some(within),
+            Some(first) => inside[w.side] = Some([first, within]),
+        }
     }
     if limit <= 0.0 || limit.is_nan() {
         // every voxel has the limit itself: above 0 is what is outside when it is below 0, and nothing when it is 0
@@ -457,7 +515,8 @@ fn sign(field: &mut [f32], inside: &Bits, threads: usize) {
         for (row, bits) in field.chunks_mut(w).zip(bits.chunks(inside.words)) {
             for (x, v) in row.iter_mut().enumerate() {
                 if bits[x / 64] >> (x % 64) & 1 == 0 {
-                    *v = -*v;
+                    // (a limit that is no number stays one: a product with -1 keeps its sign)
+                    *v = if v.is_nan() { *v } else { -*v };
                 }
             }
         }

@@ -18,9 +18,13 @@ pub(crate) struct View<'a> {
     cells: usize,
     /// Each cell's place in `items`.
     start: Vec<u32>,
-    items: Vec<u32>,
-    /// The faces so near the point that they show in every direction.
+    /// The faces that show in each cell, the nearest to the point first: how far their farthest corner is, and which.
+    items: Vec<(f32, u32)>,
+    /// The faces so near the point that they show in every direction, and how far the farthest of them reaches.
     close: Vec<u32>,
+    reach: f64,
+    /// The longest side of a face: no face comes nearer to the point than its farthest corner less this.
+    longest: f64,
 }
 
 /// A crossing: how far along the segment (0 its start, 1 its end), and whether the segment leaves the surface's inside there.
@@ -31,24 +35,48 @@ pub(crate) struct Crossing {
 }
 
 /// Where the segment from `p` along `way` goes through a face: strictly inside it, after its start.
+///
+/// The published way (D. Badouel, "An Efficient Ray-Polygon Intersection", Graphics Gems, 1990): the plane by its unit normal, then the
+/// place in the face along the two axes that the plane leans to least. It alone gives FreeSurfer's answers where a segment runs along a face
+/// (observed: 263 of 263 voxels on which other ways disagree; the best of them has 252).
 #[inline(always)]
 pub(crate) fn crossing(t: &Triangle, p: [f64; 3], way: [f64; 3]) -> Option<Crossing> {
-    let [a, b, c] = t.map(|v| sub(v, p));
-    let u = dot(way, cross(c, b));
-    let v = dot(way, cross(a, c));
-    let w = dot(way, cross(b, a));
-    if !((u > 0.0 && v > 0.0 && w > 0.0) || (u < 0.0 && v < 0.0 && w < 0.0)) {
+    let &[a, b, c] = t;
+    let (u, v) = (sub(b, a), sub(c, a));
+    let normal = cross(u, v);
+    let long = dot(normal, normal).sqrt();
+    let normal = normal.map(|v| v / long);
+    let along = dot(normal, way);
+    // (a face without a normal is met by nothing)
+    if along.abs() < PARALLEL || along.is_nan() {
         return None;
     }
-    let normal = cross(sub(b, a), sub(c, a));
-    let along = dot(normal, way);
-    let at = dot(normal, a) / along;
+    let at = -dot(normal, sub(p, a)) / along;
+    if !(at > 0.0 && at <= 1.0) {
+        return None;
+    }
+    let m = normal.map(f64::abs);
+    let k = if m[0] >= m[1] && m[0] >= m[2] {
+        0
+    } else if m[1] >= m[2] {
+        1
+    } else {
+        2
+    };
+    let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+    let q = [i, j].map(|k| p[k] + at * way[k] - a[k]);
+    let area = u[i] * v[j] - v[i] * u[j];
+    let s = (q[0] * v[j] - v[i] * q[1]) / area;
+    let t = (u[i] * q[1] - q[0] * u[j]) / area;
     // (a volume's voxel axes turn the other way than its RAS axes: outwards is against the corners' order)
-    (at > 0.0 && at <= 1.0).then_some(Crossing {
+    (s > 0.0 && t > 0.0 && s + t < 1.0).then_some(Crossing {
         at,
         leaves: along < 0.0,
     })
 }
+
+/// A plane's unit normal times a segment that counts as parallel to it.
+pub(crate) const PARALLEL: f64 = 1e-6;
 
 /// The first crossing of the segment from `p` that goes through `centre` and as far again beyond it, over the faces named.
 pub(crate) fn first(
@@ -100,62 +128,127 @@ fn shows(t: &Triangle, k: usize, sign: f64) -> Result<Option<[[f64; 2]; 2]>, ()>
         return Err(());
     }
     Ok(Some([i, j].map(|q| {
-        let v = [t[0][q] / far[0], t[1][q] / far[1], t[2][q] / far[2]];
-        [v[0].min(v[1]).min(v[2]), v[0].max(v[1]).max(v[2])]
+        between([t[0][q] / far[0], t[1][q] / far[1], t[2][q] / far[2]])
     })))
+}
+
+/// The least and the greatest of three.
+#[inline(always)]
+fn between(v: [f64; 3]) -> [f64; 2] {
+    let less = |a: f64, b: f64| if a < b { a } else { b };
+    let more = |a: f64, b: f64| if a > b { a } else { b };
+    [less(less(v[0], v[1]), v[2]), more(more(v[0], v[1]), v[2])]
+}
+
+/// A vertex seen from the point.
+#[derive(Clone, Copy)]
+struct Seen {
+    /// How far it is, not less.
+    far: f32,
+    window: u32,
+    place: [f64; 2],
+}
+
+/// A face in the cells of a window: how far its farthest corner is, the first cell, and how many cells more along both sides.
+#[derive(Clone, Copy, Default)]
+struct Shown {
+    far: f32,
+    face: u32,
+    cell: u32,
+    more: [u16; 2],
 }
 
 impl<'a> View<'a> {
     pub fn new(s: &'a Placed<'a>, centre: [f64; 3]) -> View<'a> {
-        let cells = ((s.faces.len() as f64 / 60.0).sqrt() as usize).clamp(4, 256);
+        // (a cell somewhat larger than a face looks from the other end of the surface)
+        let cells = ((s.faces.len() as f64 / 20.0).sqrt() as usize).clamp(4, 512);
         let half = cells as f64 / 2.0;
-        let cell = |v: f64| ((v + 1.0) * half).clamp(0.0, cells as f64 - 1.0) as usize;
-        let mut shown: Vec<(u32, u32)> = Vec::with_capacity(s.faces.len() * 3);
+        let last = cells as f64 - 1.0;
+        let cell = |v: f64| {
+            let c = (v + 1.0) * half;
+            let c = if c > 0.0 { c } else { 0.0 };
+            (if c < last { c } else { last }) as usize
+        };
+        let see = |v: &[f32; 3]| {
+            let d = sub(v.map(f64::from), centre);
+            let (w, a, b) = window(d);
+            Seen {
+                far: (dot(d, d).sqrt() * (1.0 + 1e-6)) as f32,
+                window: w as u32,
+                place: [a, b],
+            }
+        };
+        let seen: Vec<Seen> = s.at.iter().map(see).collect();
         let mut close = Vec::new();
-        'faces: for f in 0..s.faces.len() {
-            let t = s.corners(f).map(|v| sub(v, centre));
-            if !t.iter().flatten().all(|v| v.is_finite()) {
+        let mut reach = 0.0f64;
+        let mut longest = 0.0f64;
+        let room = ROOM / half;
+        let mut shown: Vec<Shown> = Vec::with_capacity(s.faces.len() + s.faces.len() / 8);
+        for (f, corners) in s.faces.iter().enumerate() {
+            let corner = corners.map(|v| &seen[v as usize]);
+            let far = corner[0].far.max(corner[1].far).max(corner[2].far);
+            // (nothing goes through a face with a corner that is no place)
+            if !corner.iter().all(|c| c.far.is_finite()) {
                 continue;
             }
-            let ways = t.map(|v| window(v).0);
-            let one = ways[0] == ways[1] && ways[1] == ways[2];
-            let begun = shown.len();
-            for w in if one { ways[0]..ways[0] + 1 } else { 0..6 } {
-                match shows(&t, w / 2, if w % 2 == 0 { 1.0 } else { -1.0 }) {
-                    Err(()) => {
-                        shown.truncate(begun);
-                        close.push(f as u32);
-                        continue 'faces;
-                    }
-                    Ok(None) => {}
-                    Ok(Some([[a, b], [c, d]])) => {
-                        let room = ROOM / half;
-                        if a - room > 1.0 || b + room < -1.0 || c - room > 1.0 || d + room < -1.0 {
-                            continue;
-                        }
-                        for i in cell(a - room)..=cell(b + room) {
-                            for j in cell(c - room)..=cell(d + room) {
-                                shown.push((((w * cells + i) * cells + j) as u32, f as u32));
-                            }
-                        }
-                    }
+            let t = s.corners(f);
+            let sides = [sub(t[1], t[0]), sub(t[2], t[1]), sub(t[0], t[2])].map(|e| dot(e, e));
+            longest = longest.max(sides[0]).max(sides[1]).max(sides[2]);
+            let mut put = |window: usize, [[a, b], [c, d]]: [[f64; 2]; 2]| {
+                if a - room > 1.0 || b + room < -1.0 || c - room > 1.0 || d + room < -1.0 {
+                    return;
+                }
+                let (i, j) = (cell(a - room), cell(c - room));
+                shown.push(Shown {
+                    far,
+                    face: f as u32,
+                    cell: ((window * cells + i) * cells + j) as u32,
+                    more: [cell(b + room) - i, cell(d + room) - j].map(|n| n as u16),
+                });
+            };
+            if corner[0].window == corner[1].window && corner[1].window == corner[2].window {
+                let along = |q: usize| between([0, 1, 2].map(|c| corner[c].place[q]));
+                put(corner[0].window as usize, [along(0), along(1)]);
+                continue;
+            }
+            let t = t.map(|v| sub(v, centre));
+            let ways = [0, 1, 2, 3, 4, 5]
+                .map(|w: usize| shows(&t, w / 2, if w.is_multiple_of(2) { 1.0 } else { -1.0 }));
+            if ways.iter().any(Result::is_err) {
+                close.push(f as u32);
+                reach = reach.max(f64::from(far));
+                continue;
+            }
+            for (w, way) in ways.into_iter().enumerate() {
+                if let Ok(Some(places)) = way {
+                    put(w, places);
                 }
             }
         }
-        // each cell's faces side by side
+        // nearest first, in every cell too
+        by_distance(&mut shown);
         let mut start = vec![0u32; 6 * cells * cells + 1];
-        for &(c, _) in &shown {
-            start[c as usize + 1] += 1;
+        for s in &shown {
+            for i in 0..=usize::from(s.more[0]) {
+                let row = s.cell as usize + i * cells;
+                for n in &mut start[row + 1..=row + 1 + usize::from(s.more[1])] {
+                    *n += 1;
+                }
+            }
         }
         for c in 1..start.len() {
             start[c] += start[c - 1];
         }
         let mut at = start.clone();
-        let mut items = vec![0; shown.len()];
-        for &(c, f) in &shown {
-            let k = &mut at[c as usize];
-            items[*k as usize] = f;
-            *k += 1;
+        let mut items = vec![(0.0, 0); start[start.len() - 1] as usize];
+        for s in &shown {
+            for i in 0..=usize::from(s.more[0]) {
+                let row = s.cell as usize + i * cells;
+                for k in &mut at[row..=row + usize::from(s.more[1])] {
+                    items[*k as usize] = (s.far, s.face);
+                    *k += 1;
+                }
+            }
         }
         View {
             s,
@@ -164,11 +257,13 @@ impl<'a> View<'a> {
             start,
             items,
             close,
+            reach,
+            longest: longest.sqrt() * (1.0 + 1e-6),
         }
     }
 
     /// The faces that show in the direction `d`.
-    fn faces(&self, d: [f64; 3]) -> &[u32] {
+    fn faces(&self, d: [f64; 3]) -> &[(f32, u32)] {
         let (w, u, v) = window(d);
         let half = self.cells as f64 / 2.0;
         let cell = |v: f64| ((v + 1.0) * half).clamp(0.0, self.cells as f64 - 1.0) as usize;
@@ -179,21 +274,62 @@ impl<'a> View<'a> {
     /// The first crossing of the segment from `p` through the point and as far again beyond it.
     pub fn first(&self, p: [f64; 3]) -> Option<Crossing> {
         let d = sub(p, self.centre);
-        let here = self.faces(d).iter().chain(&self.close).copied();
-        let found = first(self.s, here, p, self.centre);
-        if found.is_some_and(|c| c.at <= 0.5) {
-            return found;
+        let far = dot(d, d).sqrt();
+        let way = sub(self.centre, p).map(|v| 2.0 * v);
+        let here = self.faces(d);
+        // from the faces around the voxel towards the point, until no other can come before the crossing found
+        let from = here.partition_point(|&(f, _)| f64::from(f) <= far + self.longest);
+        let mut best: Option<Crossing> = None;
+        let mut nearest = 0.0;
+        for &(corner, f) in here[..from].iter().rev() {
+            if f64::from(corner) < nearest {
+                break;
+            }
+            if let Some(c) = crossing(&self.s.corners(f as usize), p, way)
+                && best.is_none_or(|b| c.at < b.at)
+            {
+                nearest = far * (1.0 - 2.0 * c.at) - 1e-6 * far;
+                best = Some(c);
+            }
         }
-        let beyond = first(
-            self.s,
-            self.faces(d.map(|v| -v)).iter().copied(),
-            p,
-            self.centre,
-        );
-        match (found, beyond) {
-            (Some(a), Some(b)) => Some(if b.at < a.at { b } else { a }),
-            (a, b) => a.or(b),
+        if nearest <= self.reach || best.is_none() {
+            let more = first(self.s, self.close.iter().copied(), p, self.centre);
+            best = earlier(best, more);
         }
+        if best.is_some_and(|c| c.at <= 0.5) {
+            return best;
+        }
+        let beyond = self.faces(d.map(|v| -v)).iter().map(|&(_, f)| f);
+        earlier(best, first(self.s, beyond, p, self.centre))
+    }
+}
+
+fn earlier(a: Option<Crossing>, b: Option<Crossing>) -> Option<Crossing> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(if b.at < a.at { b } else { a }),
+        (a, b) => a.or(b),
+    }
+}
+
+/// Sorts by distance (all of them 0 or more): the bits of such numbers are in their order.
+fn by_distance(list: &mut Vec<Shown>) {
+    let mut other = vec![Shown::default(); list.len()];
+    for shift in [0, 11, 22] {
+        let key = |v: &Shown| (v.far.to_bits() >> shift) as usize & 2047;
+        let mut at = [0u32; 2048];
+        for v in &*list {
+            at[key(v)] += 1;
+        }
+        let mut sum = 0;
+        for a in &mut at {
+            sum += std::mem::replace(a, sum);
+        }
+        for &v in &*list {
+            let k = &mut at[key(&v)];
+            other[*k as usize] = v;
+            *k += 1;
+        }
+        std::mem::swap(list, &mut other);
     }
 }
 

@@ -6,9 +6,10 @@
 //! the faces' order, and so the threads', changes nothing. A thread has the slices of its own slab.
 
 use larmorx_core::wide::{self, Kernel};
-use larmorx_fs_surf::threads::each;
+use larmorx_fs_surf::threads::{each, pieces};
 
 use super::bits::Bits;
+use super::tree::Tree;
 
 /// A surface in a volume's voxels.
 pub(crate) struct Placed<'a> {
@@ -18,15 +19,19 @@ pub(crate) struct Placed<'a> {
     pub turned: bool,
 }
 
+/// A face's vertices in their order, or turned round: the first and the last changed (observed).
+#[inline(always)]
+pub(crate) fn order([a, b, c]: [u32; 3], turned: bool) -> [u32; 3] {
+    if turned { [c, b, a] } else { [a, b, c] }
+}
+
 pub(crate) type Triangle = [[f64; 3]; 3];
 
 impl Placed<'_> {
     /// A face's corners in its order.
     #[inline(always)]
     pub fn corners(&self, f: usize) -> Triangle {
-        let [a, b, c] = self.faces[f];
-        let [b, c] = if self.turned { [c, b] } else { [b, c] };
-        [a, b, c].map(|v| self.at[v as usize].map(f64::from))
+        order(self.faces[f], self.turned).map(|v| self.at[v as usize].map(f64::from))
     }
 
     /// The box around all vertices: its low and high corners.
@@ -61,62 +66,71 @@ pub(crate) fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 
 /// Voxels measured side by side.
 const LANES: usize = 8;
+/// A small box's side: a slice of it is measured at once.
+const SMALL: usize = 4;
+const SLICE: usize = SMALL * SMALL;
 
-/// What a face's voxels share.
-struct Face {
-    /// The corners from the box's first voxel.
-    corner: Triangle,
-    side: Triangle,
+/// A face for quick squared distances, in single precision, from its box's first voxel.
+struct Quick {
+    corner: [[f32; 3]; 3],
+    side: [[f32; 3]; 3],
     /// One over each side's squared length, 0 for a side of none.
-    per_length: [f64; 3],
-    /// The normal, and each side's direction in the plane towards the face's inside.
-    normal: [f64; 3],
-    inward: Triangle,
-    per_area: f64,
+    per_length: [f32; 3],
+    normal: [f32; 3],
+    /// Each side's direction in the plane towards the face's inside.
+    inward: [[f32; 3]; 3],
+    per_area: f32,
 }
 
-impl Face {
+/// Between a quick square and the exact one (for a face that is no needle), many times over.
+const DOUBT: f32 = 1e-3;
+
+impl Quick {
+    /// None for a needle, whose plane single precision does not know well.
     #[inline(always)]
-    fn new(corners: &Triangle, first: [f64; 3]) -> Face {
+    fn new(corners: &Triangle, first: [f64; 3]) -> Option<Quick> {
         let corner = corners.map(|c| sub(c, first));
         let [a, b, c] = corner;
         let side = [sub(b, a), sub(c, b), sub(a, c)];
         let normal = cross(side[0], sub(c, a));
         let area = dot(normal, normal);
-        let over = |v: f64| if v > 0.0 { 1.0 / v } else { 0.0 };
-        Face {
-            corner,
-            side,
-            per_length: side.map(|e| over(dot(e, e))),
-            normal,
-            inward: side.map(|e| cross(normal, e)),
-            per_area: over(area),
+        let long = side.map(|e| dot(e, e));
+        let longest = long[0].max(long[1]).max(long[2]);
+        if area < 1e-3 * longest * longest || longest == 0.0 {
+            return None;
         }
+        let single = |v: [f64; 3]| v.map(|v| v as f32);
+        Some(Quick {
+            corner: corner.map(single),
+            side: side.map(single),
+            per_length: long.map(|v| (1.0 / v) as f32),
+            normal: single(normal),
+            inward: side.map(|e| single(cross(normal, e))),
+            per_area: (1.0 / area) as f32,
+        })
     }
 
-    /// The squared distances of the voxels `(x, y, z)`, `(x + 1, y, z)`, ... from the face.
+    /// The squared distances of the voxels `(x, y, z)` of a slice, `x` and `y` from 0 to 3.
     #[inline(always)]
-    fn squares(&self, x: f64, y: f64, z: f64) -> [f64; LANES] {
-        let mut out = [0.0; LANES];
+    fn slice(&self, z: f32) -> [f32; SLICE] {
+        let mut out = [0.0; SLICE];
         for (k, out) in out.iter_mut().enumerate() {
-            let p = [x + k as f64, y, z];
-            let mut inside = self.per_area > 0.0;
-            let mut least = f64::INFINITY;
+            let p = [(k % SMALL) as f32, (k / SMALL) as f32, z];
+            let mut inside = true;
+            let mut least = f32::INFINITY;
             for i in 0..3 {
-                let q = sub(p, self.corner[i]);
-                inside &= dot(self.inward[i], q) >= 0.0;
-                let t = dot(self.side[i], q) * self.per_length[i];
+                let (c, e, m) = (&self.corner[i], &self.side[i], &self.inward[i]);
+                let q = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
+                inside &= m[0] * q[0] + m[1] * q[1] + m[2] * q[2] >= 0.0;
+                let t = (e[0] * q[0] + e[1] * q[1] + e[2] * q[2]) * self.per_length[i];
                 let t = if t > 0.0 { t } else { 0.0 };
                 let t = if t < 1.0 { t } else { 1.0 };
-                let r = [
-                    q[0] - t * self.side[i][0],
-                    q[1] - t * self.side[i][1],
-                    q[2] - t * self.side[i][2],
-                ];
-                let d = dot(r, r);
+                let r = [q[0] - t * e[0], q[1] - t * e[1], q[2] - t * e[2]];
+                let d = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
                 least = if d < least { d } else { least };
             }
-            let up = dot(self.normal, sub(p, self.corner[0]));
+            let (c, n) = (&self.corner[0], &self.normal);
+            let up = n[0] * (p[0] - c[0]) + n[1] * (p[1] - c[1]) + n[2] * (p[2] - c[2]);
             let plane = up * up * self.per_area;
             *out = if inside { plane } else { least };
         }
@@ -130,7 +144,7 @@ impl Face {
 /// polynomial of two coordinates in the triangle's plane, by the region of the plane the point is over (D. Eberly, "Distance Between
 /// Point and Triangle in 3D", Geometric Tools, 1999), nothing below 0. (Observed: every one of 3,255 voxels a hair's breadth from a surface, where the others
 /// miss up to 57 of 100.)
-struct Exact {
+pub(crate) struct Exact {
     corner: [f64; 3],
     side: [[f64; 3]; 2],
     a00: f64,
@@ -147,7 +161,7 @@ fn pick(yes: bool, a: f64, b: f64) -> f64 {
 
 impl Exact {
     #[inline(always)]
-    fn new(corners: &Triangle, first: [f64; 3]) -> Exact {
+    pub fn new(corners: &Triangle, first: [f64; 3]) -> Exact {
         let [a, b, c] = *corners;
         let side = [sub(b, a), sub(c, a)];
         let (a00, a01, a11) = (
@@ -166,7 +180,7 @@ impl Exact {
     }
 
     #[inline(always)]
-    fn square(&self, p: [f64; 3]) -> f64 {
+    pub fn square(&self, p: [f64; 3]) -> f64 {
         let &Exact {
             a00, a01, a11, det, ..
         } = self;
@@ -237,27 +251,35 @@ fn around(t: &Triangle, reach: f64, dims: [usize; 3]) -> Option<Around> {
     Some(out)
 }
 
-/// The slices of a slab.
-const SLAB: usize = 8;
+/// The slices each job takes: all of them for one thread, else about four jobs a thread.
+fn slab(dims: [usize; 3], threads: usize) -> usize {
+    if threads <= 1 {
+        dims[2].max(1)
+    } else {
+        dims[2].div_ceil(4 * threads).max(1)
+    }
+}
 
 /// The faces around each slab of slices.
-fn by_slab(s: &Placed, reach: f64, dims: [usize; 3]) -> Vec<Vec<u32>> {
-    let mut slabs = vec![Vec::new(); dims[2].div_ceil(SLAB)];
-    for f in 0..s.faces.len() {
-        if let Some(b) = around(&s.corners(f), reach, dims) {
-            let [from, to] = b[2].map(|z| z as usize / SLAB);
+fn by_slab(s: &Placed, reach: f64, dims: [usize; 3], slab: usize) -> Vec<Vec<u32>> {
+    let count = dims[2].div_ceil(slab);
+    if count == 1 {
+        return vec![(0..s.faces.len() as u32).collect()];
+    }
+    let mut slabs = vec![Vec::with_capacity(2 * s.faces.len() / count); count];
+    for (f, corners) in s.faces.iter().enumerate() {
+        let [a, b, c] = corners.map(|v| f64::from(s.at[v as usize][2]));
+        let lo = (a.min(b).min(c) - reach).max(0.0);
+        let hi = (a.max(b).max(c) + reach).min(dims[2] as f64 - 1.0);
+        // (no number at all: the face has no voxels)
+        if lo <= hi {
+            let [from, to] = [lo, hi].map(|z| z as usize / slab);
             slabs[from..=to]
                 .iter_mut()
                 .for_each(|slab| slab.push(f as u32));
         }
     }
     slabs
-}
-
-/// Whether a quick square leaves a doubt: near 1, where the stored distance (a `float`) decides, or on the surface.
-#[inline(always)]
-fn doubtful(square: f64) -> bool {
-    (square - 1.0).abs() < 1e-6 || square < 1e-9
 }
 
 /// A slab's marks, and its voxels on the surface itself.
@@ -271,57 +293,76 @@ struct Mark<'a, 'b> {
     on: &'b mut Vec<[u32; 3]>,
 }
 
+impl Mark<'_, '_> {
+    /// Marks the voxels `x`, `x + 1`, ... of a row by the bits of `m`.
+    #[inline(always)]
+    fn set(&mut self, x: usize, y: usize, z: usize, m: u64) {
+        let word = ((z - self.first) * self.dims[1] + y) * self.words + x / 64;
+        self.out[word] |= m << (x % 64);
+        if x % 64 > 60 && m >> (64 - x % 64) != 0 {
+            self.out[word + 1] |= m >> (64 - x % 64);
+        }
+    }
+}
+
 impl Kernel for Mark<'_, '_> {
     type Out = ();
 
     #[inline(always)]
-    fn run<const BYTES: usize>(self) {
+    fn run<const BYTES: usize>(mut self) {
         let slices = self.out.len() / (self.words * self.dims[1]);
         for &f in self.list {
             let t = self.s.corners(f as usize);
             let Some([bx, by, bz]) = around(&t, 1.000_001, self.dims) else {
                 continue;
             };
-            let face = Face::new(&t, [bx[0], by[0], bz[0]].map(f64::from));
             let from = bz[0].max(self.first as i32);
             let to = bz[1].min((self.first + slices) as i32 - 1);
-            for z in from..=to {
-                for y in by[0]..=by[1] {
-                    let row = ((z as usize - self.first) * self.dims[1] + y as usize) * self.words;
-                    let mut x = bx[0];
-                    while x <= bx[1] {
-                        let d = face.squares(
-                            (x - bx[0]).into(),
-                            (y - by[0]).into(),
-                            (z - bz[0]).into(),
-                        );
-                        let mut m = 0u64;
-                        for (k, &d) in d.iter().enumerate() {
-                            m |= u64::from(d <= 1.0) << k;
+            let first = [bx[0], by[0], bz[0]].map(f64::from);
+            let small = bx[1] - bx[0] < SMALL as i32 && by[1] - by[0] < SMALL as i32;
+            let quick = if small { Quick::new(&t, first) } else { None };
+            if let Some(quick) = quick {
+                let all = (1u64 << (bx[1] - bx[0] + 1)) - 1;
+                for z in from..=to {
+                    let d = quick.slice((z - bz[0]) as f32);
+                    let mut near = 0u32;
+                    let mut doubt = 0u32;
+                    for (k, &d) in d.iter().enumerate() {
+                        near |= u32::from(d <= 1.0) << k;
+                        doubt |= u32::from((d - 1.0).abs() < DOUBT) << k;
+                    }
+                    for y in by[0]..=by[1] {
+                        let at = SMALL as i32 * (y - by[0]);
+                        let mut m = u64::from(near >> at) & all;
+                        let mut doubt = u64::from(doubt >> at) & all;
+                        while doubt != 0 {
+                            let k = doubt.trailing_zeros();
+                            doubt &= doubt - 1;
+                            let near = stored(&t, [bx[0] + k as i32, y, z]) <= 1.0;
+                            m = m & !(1 << k) | u64::from(near) << k;
                         }
-                        if d.iter().any(|&d| doubtful(d)) {
-                            for (k, &d) in d.iter().enumerate() {
-                                let at = x + k as i32;
-                                if at > bx[1] || !doubtful(d) {
-                                    continue;
-                                }
-                                let v = [at, y, z];
-                                let d =
-                                    Exact::new(&t, v.map(f64::from)).square([0.0; 3]).sqrt() as f32;
-                                m = m & !(1 << k) | u64::from(d <= 1.0) << k;
-                                if d == 0.0 {
-                                    self.on.push(v.map(|v| v as u32));
-                                }
+                        self.set(bx[0] as usize, y as usize, z as usize, m);
+                    }
+                }
+            } else {
+                for z in from..=to {
+                    for y in by[0]..=by[1] {
+                        for x in bx[0]..=bx[1] {
+                            let near = stored(&t, [x, y, z]) <= 1.0;
+                            self.set(x as usize, y as usize, z as usize, u64::from(near));
+                        }
+                    }
+                }
+            }
+            // the voxels in the face's own box: on the face itself?
+            if let Some([bx, by, bz]) = around(&t, 0.0, self.dims) {
+                for z in bz[0].max(from)..=bz[1].min(to) {
+                    for y in by[0]..=by[1] {
+                        for x in bx[0]..=bx[1] {
+                            if stored(&t, [x, y, z]) == 0.0 {
+                                self.on.push([x, y, z].map(|v| v as u32));
                             }
                         }
-                        let many = (bx[1] - x + 1).min(LANES as i32);
-                        m &= !0 >> (64 - many);
-                        let at = x as usize % 64;
-                        self.out[row + x as usize / 64] |= m << at;
-                        if at + LANES > 64 && m >> (64 - at) != 0 {
-                            self.out[row + x as usize / 64 + 1] |= m >> (64 - at);
-                        }
-                        x += LANES as i32;
                     }
                 }
             }
@@ -329,15 +370,21 @@ impl Kernel for Mark<'_, '_> {
     }
 }
 
+/// The distance of a voxel from a face as FreeSurfer stores it.
+fn stored(t: &Triangle, v: [i32; 3]) -> f32 {
+    Exact::new(t, v.map(f64::from)).square([0.0; 3]).sqrt() as f32
+}
+
 /// The voxels at most 1 from the surface, and those on it.
 pub(crate) fn near(s: &Placed, dims: [usize; 3], threads: usize) -> (Bits, Vec<[u32; 3]>) {
     let mut bits = Bits::new(dims, false);
     let words = bits.words;
-    let slabs = by_slab(s, 1.000_001, dims);
+    let slab = slab(dims, threads);
+    let slabs = by_slab(s, 1.000_001, dims, slab);
     let mut on = vec![Vec::new(); slabs.len()];
     let jobs: Vec<_> = bits
         .data
-        .chunks_mut(words * dims[1] * SLAB)
+        .chunks_mut(words * dims[1] * slab)
         .zip(&slabs)
         .zip(&mut on)
         .enumerate()
@@ -349,7 +396,7 @@ pub(crate) fn near(s: &Placed, dims: [usize; 3], threads: usize) -> (Bits, Vec<[
             list,
             dims,
             words,
-            first: k * SLAB,
+            first: k * slab,
             out,
             on,
         });
@@ -406,13 +453,17 @@ impl Kernel for Measure<'_, '_> {
     }
 }
 
+/// The farthest that a face looks for its voxels itself.
+const REACH: f32 = 4.0;
+
 /// Every voxel's distance, `limit` for the voxels farther than it.
 pub(crate) fn distances(s: &Placed, dims: [usize; 3], limit: f32, threads: usize) -> Vec<f32> {
     let mut field = vec![limit; dims[0] * dims[1] * dims[2]];
-    let reach = f64::from(limit);
-    let slabs = by_slab(s, reach, dims);
+    let reach = f64::from(limit.min(REACH));
+    let slab = slab(dims, threads);
+    let slabs = by_slab(s, reach, dims, slab);
     let jobs: Vec<_> = field
-        .chunks_mut(dims[0] * dims[1] * SLAB)
+        .chunks_mut(dims[0] * dims[1] * slab)
         .zip(&slabs)
         .enumerate()
         .filter(|(_, (_, list))| !list.is_empty())
@@ -423,9 +474,40 @@ pub(crate) fn distances(s: &Placed, dims: [usize; 3], limit: f32, threads: usize
             list,
             dims,
             reach,
-            first: k * SLAB,
+            first: k * slab,
             out,
         });
     });
+    if limit > REACH {
+        farther(s, dims, limit, threads, &mut field);
+    }
     field
+}
+
+/// The voxels that no face reached: each asks a tree, starting from its neighbour's distance.
+fn farther(s: &Placed, dims: [usize; 3], limit: f32, threads: usize, field: &mut [f32]) {
+    let [w, h, _] = dims;
+    let tree = Tree::new(s);
+    let most = f64::from(limit) * f64::from(limit);
+    each(threads, pieces(field, w * h), |(first, slice)| {
+        let z = (first / (w * h)) as f64;
+        for (y, row) in slice.chunks_mut(w).enumerate() {
+            // at most this far, by the voxel before
+            let mut bound = f64::INFINITY;
+            for (x, v) in row.iter_mut().enumerate() {
+                if *v <= REACH {
+                    bound = f64::from(*v) + 1.001;
+                    continue;
+                }
+                let start = (bound * bound).min(most * (1.0 + 1e-6));
+                let square = tree.nearest([x as f64, y as f64, z], start);
+                (*v, bound) = if square < start {
+                    let d = square.sqrt();
+                    ((d as f32).min(limit), d + 1.001)
+                } else {
+                    (limit, f64::INFINITY)
+                };
+            }
+        }
+    });
 }

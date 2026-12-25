@@ -7,12 +7,11 @@
 use larmorx_core::defects::{FS_604, FS_606, FS_608};
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::Mri;
-use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Surface;
 
 use super::bits::Bits;
-use super::near::dot;
+use super::near::{dot, order};
 use super::sides::Far;
 use super::{Files, Head, save, to_voxels};
 
@@ -56,14 +55,23 @@ fn steps(length: [f64; 3]) -> Option<(usize, usize)> {
     Some((whole((2.0 * a).ceil())?, whole((2.0 * most).ceil())?))
 }
 
+/// A surface to be drawn: its faces turned round or not, and its way into the volume's voxels.
+#[derive(Clone, Copy)]
+struct Drawn<'a> {
+    s: &'a Surface,
+    turned: bool,
+    m: &'a [[f32; 4]; 3],
+}
+
 /// Every voxel that a face goes through (`MRISshell`).
-fn shell(p: &mut Process, s: &Surface, m: &[[f32; 4]; 3], volume: &Mri) -> Bits {
+fn shell(p: &mut Process, s: Drawn, volume: &Mri) -> Bits {
+    let Drawn { s, turned, m } = s;
     let g = &volume.geom;
     let dims = [g.width, g.height, g.depth].map(|n| n.max(0) as usize);
     let size = [g.xsize, g.ysize, g.zsize];
     let mut bits = Bits::new(dims, false);
-    for f in s.mesh.faces() {
-        let [a, b, c] = f.map(|v| s.position.at(v as usize));
+    for &f in s.mesh.faces() {
+        let [a, b, c] = order(f, turned).map(|v| s.position.at(v as usize));
         let long = |a: [f32; 3], b: [f32; 3], by: f32| {
             let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
             (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() / by
@@ -135,14 +143,9 @@ fn outside(walls: &Bits) -> Bits {
 }
 
 /// The voxels from the outer surface's shell to the inner surface's, both included (`MRISribbon`).
-fn ribbon(
-    p: &mut Process,
-    inner: (&Surface, &[[f32; 4]; 3]),
-    outer: (&Surface, &[[f32; 4]; 3]),
-    volume: &Mri,
-) -> Bits {
-    let mut out = outside(&shell(p, outer.0, outer.1, volume));
-    let walls = shell(p, inner.0, inner.1, volume);
+fn ribbon(p: &mut Process, inner: Drawn, outer: Drawn, volume: &Mri) -> Bits {
+    let mut out = outside(&shell(p, outer, volume));
+    let walls = shell(p, inner, volume);
     let beyond = outside(&walls);
     for ((o, w), b) in out.data.iter_mut().zip(&walls.data).zip(&beyond.data) {
         *o = !*o & (w | b);
@@ -152,7 +155,13 @@ fn ribbon(
 
 /// The voxels inside a surface (`MRISfillInterior`): those that its shell keeps from the flood, and of the shell's own those whose centre
 /// is inwards of the nearest sample.
-fn interior(p: &mut Process, s: &Surface, m: &Matrix, volume: &Mri) -> Result<Bits, Stop> {
+fn interior(
+    p: &mut Process,
+    s: &Surface,
+    turned: bool,
+    m: &Matrix,
+    volume: &Mri,
+) -> Result<Bits, Stop> {
     let g = &volume.geom;
     let dims @ [w, h, d] = [g.width, g.height, g.depth].map(|n| n.max(0) as usize);
     let size = [g.xsize, g.ysize, g.zsize].map(f64::from);
@@ -162,8 +171,8 @@ fn interior(p: &mut Process, s: &Surface, m: &Matrix, volume: &Mri) -> Result<Bi
     // of the shell's voxels: the least distance of a sample to the centre, and the cosine there
     let mut walls = Bits::new(dims, false);
     let mut nearest = std::collections::HashMap::<usize, (f32, f32)>::new();
-    for (f, normal) in s.mesh.faces().iter().zip(&normals) {
-        let [a, b, c] = f.map(|v| s.position.at(v as usize).map(f64::from));
+    for (&f, normal) in s.mesh.faces().iter().zip(&normals) {
+        let [a, b, c] = order(f, turned).map(|v| s.position.at(v as usize).map(f64::from));
         let long = |a: [f64; 3], b: [f64; 3]| {
             let d = [0, 1, 2].map(|k| (b[k] - a[k]) / size[k]);
             dot(d, d).sqrt()
@@ -178,7 +187,7 @@ fn interior(p: &mut Process, s: &Surface, m: &Matrix, volume: &Mri) -> Result<Bi
             );
             continue;
         }
-        let normal = normal.map(f64::from);
+        let normal = normal.map(|v| f64::from(if turned { -v } else { v }));
         for v in 0..=across {
             let (v, n) = (v as f64, across as f64);
             let q: [[f64; 3]; 2] =
@@ -220,7 +229,7 @@ fn interior(p: &mut Process, s: &Surface, m: &Matrix, volume: &Mri) -> Result<Bi
         }
     }
     if lo[0] > hi[0] {
-        return Err(no_shell(p)?);
+        return Err(no_shell(p));
     }
     let start = lo.map(|v| v.saturating_sub(2));
     let count = [0, 1, 2].map(|k| (hi[k] - lo[k] + 4).min(dims[k] - start[k]));
@@ -258,7 +267,7 @@ fn interior(p: &mut Process, s: &Surface, m: &Matrix, volume: &Mri) -> Result<Bi
 }
 
 /// FS-608: a surface that does not cross the volume.
-fn no_shell(p: &mut Process) -> Result<Stop, Stop> {
+fn no_shell(p: &mut Process) -> Stop {
     if p.mode().reproduce() {
         p.note(&FS_608, "FreeSurfer's messages");
         for _ in 0..3 {
@@ -266,18 +275,12 @@ fn no_shell(p: &mut Process) -> Result<Stop, Stop> {
                 b"MRI::Shape::Shape(): volume size must be greater than 0 in every dimension\n",
             );
         }
-        p.error_exit(
-            codes::NO_MEMORY,
-            b"could not allocate memory for -999996 slices",
-        )?;
-        return Ok(Stop::Exit(1));
+        p.error(b"could not allocate memory for -999996 slices");
+    } else {
+        p.note(&FS_608, "what is wrong");
+        p.error(b"MRISfillInterior: the surface does not cross the volume (no voxel of its shell is inside it)");
     }
-    p.note(&FS_608, "what is wrong");
-    p.error_exit(
-        codes::NO_MEMORY,
-        b"MRISfillInterior: the surface does not cross the volume (no voxel of its shell is inside it)",
-    )?;
-    Ok(Stop::Exit(1))
+    Stop::Exit(1)
 }
 
 fn rows(m: &Matrix) -> [[f32; 4]; 3] {
@@ -325,13 +328,11 @@ pub(super) fn edit(p: &mut Process, files: &Files, mut head: Head) -> Result<(),
         ];
         let outer = kept.of(p, &own[1]);
         let inner = kept.of(p, &own[0]);
-        let cortex = ribbon(
-            p,
-            (white, &rows(&inner)),
-            (pial, &rows(&outer)),
-            &head.volume,
-        );
-        let within = interior(p, white, &own[0], &head.volume)?;
+        let turned = head.turned[h];
+        let (outer, inner) = (rows(&outer), rows(&inner));
+        let drawn = |s, m| Drawn { s, turned, m };
+        let cortex = ribbon(p, drawn(white, &inner), drawn(pial, &outer), &head.volume);
+        let within = interior(p, white, turned, &own[0], &head.volume)?;
         set(p, &mut head.volume, &cortex, &within, MATTER[h])?;
     }
     let name = files.of("mri", b"aseg.ribbon.mgz");
@@ -352,7 +353,9 @@ fn set(
 ) -> Result<(), Stop> {
     let [w, h, d] = cortex.dims;
     let label = |p: &mut Process, seg: &Mri, [x, y, z]: [usize; 3]| -> Result<i32, Stop> {
-        Ok(p.mri_get_vox_val(seg, x as i32, y as i32, z as i32, 0, 0)? as i32)
+        // (rounded: 2.5 is cortex; observed)
+        let v = p.mri_get_vox_val(seg, x as i32, y as i32, z as i32, 0, 0)?;
+        Ok(p.nint(v.into()))
     };
     for x in 0..w {
         for y in 0..h {
@@ -380,9 +383,7 @@ fn set(
                 } else {
                     continue;
                 };
-                if after != before {
-                    p.mri_set_vox_val(seg, x as i32, y as i32, z as i32, 0, after as f32, 0)?;
-                }
+                p.mri_set_vox_val(seg, x as i32, y as i32, z as i32, 0, after as f32, 0)?;
             }
         }
     }

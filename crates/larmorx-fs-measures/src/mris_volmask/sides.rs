@@ -162,7 +162,7 @@ fn beside(normal: [f64; 3], p: [f64; 3], centre: [f64; 3]) -> bool {
     let way = sub(centre, p).map(|v| 2.0 * v);
     // (a face without a normal is no aim either)
     let across = dot(normal, way).abs();
-    across < 1e-6 || across.is_nan()
+    across < view::PARALLEL || across.is_nan()
 }
 
 impl<'a> Test<'a> {

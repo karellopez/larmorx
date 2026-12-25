@@ -49,7 +49,7 @@ CALLS = {
     "both": ("pial.T1", "--mmvol t2.mgz T2 --mm_min_inside 90 --mm_max_inside 220 --mm_min_outside 100 --mm_max_outside 180 --intensity 0.1"),
     "midline": ("pial.T1", "--rip-midline --n_averages 4"),
     "points": ("white", "--tps 0.5 points.json 3 1 1 60 1 0.3 --tps-targetpointset ../surf/x.json --tps-vertexpointset ../surf/x.v.json --tps-mask ../surf/x.mgz --tps-vector ../surf/x.trk --tps-patch ../surf/x.patch"),
-    "refine": ("pial.T1", "--mm-refine 2 T1 brain.finalsurfs.mgz T2 t2.mgz"),
+    "refine": ("pial.T1", "--mm-refine 2 T1 brain.finalsurfs.mgz T2 t2.mgz --i ../surf/{h}.start"),
     "shrink": ("white", "--shrink 0.7"),
     "cover": ("pial.T1", "--cover-seg aseg.presurf.mgz"),
     "darkest": ("white", "--cbv-zero --n_averages 2"),
@@ -114,6 +114,8 @@ def subject(args: argparse.Namespace, name: str, call: str) -> Path:
         image.set_data_dtype(kind)
         nib.save(image, sub / "mri" / f"{file}.mgz")
     points(sub / "surf" / f"{h}.white.preaparc", sub / "mri" / "points.json")
+    # (what several volumes refine: recon-all's own pial surface)
+    shutil.copyfile(pl.sp.recorded(head) / "surf" / f"{h}.pial.T1", sub / "surf" / f"{h}.start")
     return sub
 
 

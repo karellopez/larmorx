@@ -38,3 +38,7 @@ The candidate program is `../freesurfer-cleanroom-surfaces/candidate`.
   seconds, a first estimate on a busy machine: 63 to 555, the T2 volume's 1,363 and the FLAIR's 1,393; the clean room's 4 to 39, 70 and 44.
   On the final code of that day 14 of 14 equal: the eleven again, and `spring` (`--spring`), `midline` (`--rip-midline` of a pial surface), `both` (a T2 volume
   beside a weight of the intensities; FreeSurfer 928 s).
+- 2026-12-25, the golden head: 13 of 13 the same (points, several volumes, a segmentation to lie around, the darkest places, large triangles, and the statistics
+  of `mris_autodet_gwstats`).
+- 2026-12-25, `real.py`, the options no pipeline gives: `subject`, `shrink`, `cover`, `points`, `darkest`, `weights` equal, every line, coordinate and file.
+  FreeSurfer's seconds, a first estimate on a busy machine, one thread: 169 to 695; the clean room's on two: 7 to 34.

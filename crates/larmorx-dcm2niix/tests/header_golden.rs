@@ -132,8 +132,8 @@ fn many_files_at_once() {
 
 /// The first three: the program's own.
 const EXPECTED: &str = "\
-quiet 366 d03dc1d4b73fcc28a9c1efd0d7b9860b12e69360090d8ae23451e4aa2deb173c
-every element 366 844f734b1251f854c7fc0aded48a5dc3247899fa1d7546e5d0f89d400022bbf1
-freesurfer 366 3c720d74ed622701289c47f54d481477cbea30a350dfde170b962e664c9ae818
+quiet 365 d4fd30b87359c5eecfbb923b978adbb6d2ae8f44775799bc8a5b02d1dc55dbba
+every element 365 682aa4b846d2ff28f640d692c9ef1275514249c0a5629b5f99011cd9dcf6d3dd
+freesurfer 365 341f6cce04948a16d3d3d205a34fac37d4cef20f09cd795c9e3ac2dcb9b0ffc8
 corrected 480 c03269c6721a1b40780ff16cb098e2279ca9f7587bf65d2a5710986198ec3385
 ";

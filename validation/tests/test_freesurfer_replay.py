@@ -202,6 +202,24 @@ def test_text_files_mask_their_provenance_lines(tmp_path):
     assert ff.compare(s1, s2, ctx()).verdict == ff.PROVENANCE
 
 
+def test_a_registrations_summary_masks_its_clock_lines(tmp_path):
+    a, b = tmp_path / "a" / "T2.dat.sum", tmp_path / "b" / "T2.dat.sum"
+    for p in (a, b):
+        p.parent.mkdir()
+    a.write_text(
+        "nsubsamp 100\nSynthSeed 1798406529\nFinal costs 0.4\nOptimizationTime 238.5 sec\n"
+    )
+    b.write_text(
+        "nsubsamp 100\nSynthSeed 1798813405\nFinal costs 0.4\nOptimizationTime 17.25 sec\n"
+    )
+    assert ff.compare(a, b, ctx()).verdict == ff.PROVENANCE
+    b.write_text(
+        "nsubsamp 100\nSynthSeed 1798813405\nFinal costs 0.5\nOptimizationTime 17.25 sec\n"
+    )
+    c = ff.compare(a, b, ctx())
+    assert c.verdict == ff.DIFFERS and "1 of 4 lines differ" in c.detail
+
+
 def test_logs_mask_times_and_report_what_is_left(tmp_path):
     a, b, c_ = tmp_path / "x.log", tmp_path / "y.log", tmp_path / "z.log"
     a.write_text(

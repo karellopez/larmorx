@@ -38,6 +38,8 @@ pub struct Level {
 pub struct Icosphere {
     pub points: Vec<V3>,
     pub levels: Vec<Level>,
+    /// The directions of the middles of level 0's triangles.
+    middles: [V3; 20],
 }
 
 /// How many vertices level `l` has.
@@ -113,7 +115,68 @@ impl Icosphere {
             }
             levels.push(Level::new(points.len(), faces, parents));
         }
-        Icosphere { points, levels }
+        let middles = std::array::from_fn(|f| {
+            let [a, b, c] = levels[0].faces[f].map(|v| points[v as usize]);
+            unit(add(add(a, b), c))
+        });
+        Icosphere {
+            points,
+            levels,
+            middles,
+        }
+    }
+
+    /// The sixty rotations that lay the meshes on themselves, and where each carries the vertices of
+    /// level `level`: rotation `h` moves vertex `i` onto vertex `to[i]`.
+    pub fn symmetries(&self, level: usize) -> Vec<([V3; 3], Vec<u32>)> {
+        let at = |v: u32| self.points[v as usize];
+        // the vertex that halves the edge of `a` and `b`, by level and the edge's lower end
+        let middles: Vec<Vec<[(u32, u32); 6]>> = (1..=level)
+            .map(|l| {
+                let mut m = vec![[(u32::MAX, 0); 6]; self.levels[l - 1].vertices];
+                for (k, &[a, b]) in self.levels[l].parents.iter().enumerate() {
+                    let slot = m[a as usize].iter_mut().find(|s| s.0 == u32::MAX);
+                    *slot.expect("a vertex has at most six edges") =
+                        (b, (self.levels[l - 1].vertices + k) as u32);
+                }
+                m
+            })
+            .collect();
+        let from = self.levels[0].faces[0].map(at);
+        let volume = dot(from[0], cross(from[1], from[2]));
+        // the rows that read a point's weights on the first triangle's corners
+        let read = [
+            cross(from[1], from[2]),
+            cross(from[2], from[0]),
+            cross(from[0], from[1]),
+        ];
+        let mut all = Vec::with_capacity(60);
+        for face in &self.levels[0].faces {
+            for turn in 0..3 {
+                let onto = [0, 1, 2].map(|k| at(face[(k + turn) % 3]));
+                let m: [V3; 3] = std::array::from_fn(|r| {
+                    std::array::from_fn(|c| {
+                        (0..3).map(|k| onto[k][r] * read[k][c]).sum::<f64>() / volume
+                    })
+                });
+                let mut to: Vec<u32> = (0..12)
+                    .map(|v| {
+                        let q = [dot(m[0], at(v)), dot(m[1], at(v)), dot(m[2], at(v))];
+                        let near = |w: &u32| dot(q, at(*w)) > 0.9;
+                        (0..12).find(near).expect("the corners change places")
+                    })
+                    .collect();
+                for (l, middles) in middles.iter().enumerate() {
+                    for &[a, b] in &self.levels[l + 1].parents {
+                        let (a, b) = (to[a as usize], to[b as usize]);
+                        let edge = middles[a.min(b) as usize].iter().find(|s| s.0 == a.max(b));
+                        to.push(edge.expect("an edge is carried onto an edge").1);
+                    }
+                }
+                all.push((m, to));
+            }
+        }
+        all
     }
 
     /// The finest level's number.
@@ -125,16 +188,13 @@ impl Icosphere {
     #[inline]
     pub fn find(&self, p: V3, level: usize) -> Spot {
         let at = |v: u32| self.points[v as usize];
-        // the icosahedron's triangle whose nearest border is farthest inside
+        // the icosahedron's triangle whose middle is nearest
         let mut face = 0;
         let mut best = f64::NEG_INFINITY;
-        for (f, &[a, b, c]) in self.levels[0].faces.iter().enumerate() {
-            let (a, b, c) = (at(a), at(b), at(c));
-            let inside = dot(p, cross(a, b))
-                .min(dot(p, cross(b, c)))
-                .min(dot(p, cross(c, a)));
-            if inside > best {
-                (best, face) = (inside, f);
+        for (f, &m) in self.middles.iter().enumerate() {
+            let near = dot(p, m);
+            if near > best {
+                (best, face) = (near, f);
             }
         }
         for l in 1..=level {
@@ -250,6 +310,22 @@ mod tests {
                     assert_eq!(f[(c as usize + 2) % 3], ring[(k + 1) % n]);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn sixty_rotations_lay_the_mesh_on_itself() {
+        let ico = Icosphere::new(4);
+        let all = ico.symmetries(4);
+        assert_eq!(all.len(), 60);
+        for (i, (m, to)) in all.iter().enumerate() {
+            let mut seen = vec![false; ico.points.len()];
+            for (p, &t) in ico.points.iter().zip(to) {
+                let q = [dot(m[0], *p), dot(m[1], *p), dot(m[2], *p)];
+                assert!((dot(q, ico.points[t as usize]) - 1.0).abs() < 1e-12);
+                assert!(!std::mem::replace(&mut seen[t as usize], true));
+            }
+            assert!(all[..i].iter().all(|other| other.1 != *to), "all differ");
         }
     }
 

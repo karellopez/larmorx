@@ -1,0 +1,54 @@
+{
+ "defect": "WB-25",
+ "description": "random testing: default: file out.nii.gz",
+ "expect": "pass",
+ "found": {
+  "detail": "default: file out.nii.gz: default: file out.nii.gz at 3666: b'\\xf9\\xc1\\x11>D\\xd58@\\xa8mT\\xbf\\\\\\xeej\\xc0\\xc1\\xbb\\xc4\\xbf\\xe8#\\x86\\xbe\\xbd\\x8bc\\xbe\\xd6..\\xc0\\x7f\\xbf\\xc8\\xbfpUR@;\\xf2\\xa8@\\xb8\\xe8\\xe6\\xbe\\t\\xb0R\\xc0\\xed\\x04\\xa4\\xbfF\\xff\\x06?\\xcf\\x82\\xe4>[\\x1b\\xe4\\xbf4I?\\xbf2\\xcf\\x17@\\x87\\xe2\\x86@\\xc6\\x",
+  "n": 1225,
+  "seed": "20261224",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 0"
+  ],
+  "signature": [
+   "default: file out.nii.gz"
+  ]
+ },
+ "id": "inside-by-rounding",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 1232940494
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn.surf.gii",
+     "drawn.nii.gz",
+     "out.nii.gz"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 1225,
+  "options": [
+   "-approx-limit",
+   "-roi-out"
+  ],
+  "seed": "20261224",
+  "tool": "workbench-create-signed-distance-volume"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "workbench-create-signed-distance-volume",
+ "tier": "smoke",
+ "tool": "workbench-create-signed-distance-volume"
+}

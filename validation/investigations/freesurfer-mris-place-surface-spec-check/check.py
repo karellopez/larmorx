@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """recon-all's three placements on the recorded heads: the model beside the recorded surfaces and the recorded lines (closed: README.md).
 
-    check.py --model <binary> --work <folder> [--heads ds005454-sub-16,...] [--hemis lh,rh] [--which white,pial.T1]
+    check.py --model <binary> --work <folder> [--v8] [--heads ds005454-sub-16,...] [--hemis lh,rh] [--which white,pial.T1]
 
 The recorded subjects are only read. Exit status 1 when a coordinate or a line differs.
 """
@@ -25,7 +25,7 @@ import place  # noqa: E402
 import sphere as sp  # noqa: E402
 from compare import HEADS  # noqa: E402
 
-LINES = re.compile(r"^\d{3}: |^rms = |RMS incr|^mean border|maximum number|^#SI|intersect|no progress|FML|^removing|nthresh|^MRI(clip|find)|bright non-wm voxels")  # fmt: skip
+LINES = re.compile(r"^\d{3}: |^rms = |RMS incr|^mean border|maximum number|^#SI|intersect|no progress|FML|^removing|nthresh|^MRI(clip|find)|bright non-wm voxels|Ganglia\(\): 0 .*ripped")  # fmt: skip
 
 
 def lines(text: str) -> list[str]:
@@ -48,15 +48,26 @@ def main() -> int:
     ap.add_argument("--work", required=True)
     ap.add_argument("--heads", default=",".join(HEADS))
     ap.add_argument("--hemis", default="lh,rh")
+    ap.add_argument(
+        "--v8",
+        action="store_true",
+        help="the heads of version 8's stream, whose calls hold more options",
+    )
     ap.add_argument("--which", default="white.preaparc,white,pial.T1")
     args = ap.parse_args()
     bad = 0
     for head in args.heads.split(","):
         subject = sp.recorded(head)
+        if args.v8:
+            subject = subject.parents[2] / f"{head}-v8" / "subjects" / subject.name
         for hemi in args.hemis.split(","):
             for which in args.which.split(","):
                 out = Path(args.work) / f"{head}.{hemi}.{which}"
-                one = argparse.Namespace(subject=str(subject), hemi=hemi, which=which, out=str(out), set=[])  # fmt: skip
+                changed, more = [], {}
+                if args.v8:  # --restore-255; the basal ganglia: everywhere, then with the lateral orbitofrontal
+                    changed = ["bg=1"] if which == "white.preaparc" else []
+                    more = {"restore": True, "lof": which == "white"}
+                one = argparse.Namespace(subject=str(subject), hemi=hemi, which=which, out=str(out), set=changed, more=more)  # fmt: skip
                 first = io.StringIO()
                 with contextlib.redirect_stdout(first):
                     place.prep(one)

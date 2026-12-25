@@ -265,3 +265,48 @@ fn the_thread_counts_give_one_thread_s_answer() {
     }
     assert!(noted >= 3, "{noted}");
 }
+
+/// `--rmin` and `--rmax` with NaNs of both signs kept as they are (`FS_LEAVE_NANS`): the signs FreeSurfer 8.2.0 prints
+/// (its object code adds the sum of squares to the square, relay 82 of track D).
+#[test]
+fn the_signs_of_the_statistics_nans() {
+    let dir = tempfile::tempdir().expect("a folder");
+    for (first, second, line) in [
+        (
+            0x7fc0_0000_u32,
+            0xffc0_0000_u32,
+            "mean = -nan, std = nan, max = 63",
+        ),
+        (0xffc0_0000, 0x7fc0_0000, "mean = nan, std = -nan, max = 63"),
+    ] {
+        // a 4 x 4 x 4 float volume of 0 to 63 with the two NaNs, written byte by byte
+        let mut mgh: Vec<u8> = [1i32, 4, 4, 4, 1, 3, 0]
+            .iter()
+            .flat_map(|v| v.to_be_bytes())
+            .collect();
+        mgh.extend(1i16.to_be_bytes());
+        for v in [1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0i16] {
+            mgh.extend(f32::from(v).to_be_bytes());
+        }
+        mgh.resize(284, 0);
+        for i in 0..64u16 {
+            let bits = match i {
+                5 => first,
+                40 => second,
+                _ => f32::from(i).to_bits(),
+            };
+            mgh.extend(bits.to_be_bytes());
+        }
+        std::fs::write(dir.path().join("v.mgh"), mgh).expect("the volume");
+        let args: Vec<String> = "--i v.mgh --rmin 1 --rmax 2 --o o.mgh"
+            .split(' ')
+            .map(str::to_owned)
+            .collect();
+        for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+            let (status, out, _) =
+                common::run_args_env(dir.path(), &args, mode, 1, &[("FS_LEAVE_NANS", "1")]);
+            assert_eq!(status, 0);
+            assert!(out.lines().any(|l| l == line), "{line}: {out}");
+        }
+    }
+}

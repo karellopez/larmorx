@@ -18,7 +18,7 @@ use larmorx_core::defects::UpstreamDefects;
 const OFFICIAL_SHA256: &str = "cef9651369083ce12265361692b6f46615bbf3652c166d334d3bda63574dd9d1";
 /// The port's default on Linux x64: FS-1274, FS-1400 (through the point set's step), FS-1503 to
 /// FS-1508.
-const FIX_SHA256: &str = "ba90ff093f162891cc15f5e5766c3883d1ac43efb104fc29f5616a9e3b176a1a";
+const FIX_SHA256: &str = "7a8ce51bedb7203f42619f4e8f020a9d9ce47047410cd151abffe9424627c217";
 
 #[test]
 fn reproduce_gives_the_official_outputs() {
@@ -31,6 +31,14 @@ fn reproduce_gives_the_official_outputs() {
 #[test]
 fn fix_gives_the_recorded_outputs() {
     assert_eq!(common::cases_digest(UpstreamDefects::Fix, 1), FIX_SHA256);
+}
+
+/// Without `FREESURFER_HOME` (FS-2023) the script gives the same segmentation and lines.
+#[test]
+fn without_an_installation_the_script_gives_the_same() {
+    let [with, without] = common::with_and_without_installation();
+    assert!(with.starts_with("status 0\n"), "{with}");
+    assert_eq!(with, without);
 }
 
 #[test]

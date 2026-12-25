@@ -20,8 +20,9 @@ in the reference runs (no FreeSurfer source was read):
   (``Context.pairs``);
 - **in text files**, the lines ``# created by <user> on <date>`` (LTA), ``# CreationTime``,
   ``# cmdline``, ``# sysname``, ``# hostname``, ``# machine``, ``# user`` and
-  ``# AnnotationFileTimeStamp`` (statistics: the annotation file's modification time), dates
-  anywhere, and the user's and the machine's names;
+  ``# AnnotationFileTimeStamp`` (statistics: the annotation file's modification time), the
+  lines ``SynthSeed <number>`` (from the clock) and ``OptimizationTime <seconds> sec`` of a
+  registration's summary (``.dat.sum``), dates anywhere, and the user's and the machine's names;
 - **in logs** (``*.log``), besides, times, memory figures and process numbers: a log is a
   message stream, compared like a program's messages; a log that still differs is reported
   (:data:`LOG`) and does not make the result differ.
@@ -81,6 +82,8 @@ _PROVENANCE_KEYS = re.compile(
     r"|TimeStamp|BuildTimeStamp))\b.*$"
 )
 _CREATED = re.compile(r"created by \S+ on [^\n]*")
+#: mri_segreg's summary (``bbregister``'s ``.dat.sum``): the seed it took from the clock and the seconds it took.
+_CLOCK_LINES = re.compile(r"(?m)^(SynthSeed) \d+$|^(OptimizationTime) [0-9.]+ sec$")
 #: What changes from run to run in a log and in a program's messages, besides dates: times and
 #: memory figures, fs_time's report line, process numbers in temporary names.
 LOG_MASKS: tuple[str | tuple[str, str], ...] = (
@@ -424,6 +427,7 @@ def mask_text(text: str, ctx: Context, side: int, *, log: bool = False) -> str:
     text = re.sub(_TEMP.decode(), "tmp.…", text)
     text = _PROVENANCE_KEYS.sub(r"\1 …", text)
     text = _CREATED.sub("created by … on …", text)
+    text = _CLOCK_LINES.sub(lambda m: f"{m[1] or m[2]} …", text)
     for d in DATES:
         text = re.sub(d, "…", text)
     if log:

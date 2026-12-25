@@ -58,7 +58,7 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
             sh.env.set(v, "0");
         }
     }
-    let _ = sh.var_or_stop("FREESURFER_HOME")?;
+    sh.home(false)?;
     if args.is_empty() {
         raw(sh, USAGE);
         return Err(1);

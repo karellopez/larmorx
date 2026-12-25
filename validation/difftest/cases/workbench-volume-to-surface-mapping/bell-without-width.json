@@ -1,0 +1,69 @@
+{
+ "defect": null,
+ "description": "random testing: reproduce: file out.func.gii",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: file out.func.gii: reproduce: file out.func.gii at 1702: b'L6foOIPV2s085VMgKOf4998oh7O8EpyRWlf0MDAf+X9ixByzPeSrZcddM9wPrH1ce3CO278Dz9fcOWhnEHehYZ3ZA7djRA2snzXc' / b'L6foOIPV2s085VMgKOf4998oh7O8EpyRWlf0MDAfqL+zYA5bnPJXsuGum+4H1jysP7hHbd+D5+nsHrQziDnSsMzugduzogbWT5js'",
+  "n": 60,
+  "seed": "20261224",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "tool move 2",
+   "tool move 2"
+  ],
+  "signature": [
+   "reproduce: file out.func.gii"
+  ]
+ },
+ "id": "bell-without-width",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 167976438
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn.nii.gz",
+     "drawn-mid.surf.gii",
+     "out.func.gii",
+     "-ribbon-constrained",
+     "drawn-in.surf.gii",
+     "drawn-out.surf.gii",
+     "-gaussian",
+     "0.288"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 60,
+  "options": [
+   "-bad-vertices-out",
+   "-dilate-missing",
+   "-gaussian",
+   "-output-weights",
+   "-output-weights-text",
+   "-ribbon-constrained",
+   "-thin-columns",
+   "-voxel-subdiv"
+  ],
+  "seed": "20261224",
+  "tool": "workbench-volume-to-surface-mapping"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "workbench-volume-to-surface-mapping",
+ "tier": "smoke",
+ "tool": "workbench-volume-to-surface-mapping"
+}

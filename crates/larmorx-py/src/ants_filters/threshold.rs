@@ -50,6 +50,41 @@ fn ants_otsu_threshold<'py>(
     n_threads: usize,
     upstream_defects: &str,
 ) -> PyResult<Bound<'py, PyTuple>> {
+    classes(
+        py,
+        a,
+        mask,
+        n_threads,
+        upstream_defects,
+        n_thresholds,
+        false,
+    )
+}
+
+/// `ThresholdImage d in out Kmeans n [mask]`: returns `(labels, means, notices)`, with the mask as
+/// [`ants_otsu_threshold`] takes it.
+#[pyfunction]
+#[pyo3(signature = (a, n_thresholds, mask = None, n_threads = 1, upstream_defects = "fix"))]
+fn ants_kmeans_threshold<'py>(
+    py: Python<'py>,
+    a: PyReadonlyArrayDyn<'py, f32>,
+    n_thresholds: usize,
+    mask: Option<PyReadonlyArrayDyn<'py, f64>>,
+    n_threads: usize,
+    upstream_defects: &str,
+) -> PyResult<Bound<'py, PyTuple>> {
+    classes(py, a, mask, n_threads, upstream_defects, n_thresholds, true)
+}
+
+fn classes<'py>(
+    py: Python<'py>,
+    a: PyReadonlyArrayDyn<'py, f32>,
+    mask: Option<PyReadonlyArrayDyn<'py, f64>>,
+    n_threads: usize,
+    upstream_defects: &str,
+    thresholds: usize,
+    kmeans: bool,
+) -> PyResult<Bound<'py, PyTuple>> {
     let defects_mode = mode_from_py(upstream_defects)?;
     let mut notices = Notices::new(defects_mode);
     let shape = a.shape().to_vec();
@@ -67,15 +102,13 @@ fn ants_otsu_threshold<'py>(
         .map(|m| int_mask(m, defects_mode, &mut notices));
     let out = py
         .detach(|| {
-            threshold_image(
-                &av,
-                ThresholdMode::Otsu {
-                    thresholds: n_thresholds,
-                    mask: mask.as_deref(),
-                },
-                n_threads,
-                defects_mode,
-            )
+            let mask = mask.as_deref();
+            let how = if kmeans {
+                ThresholdMode::Kmeans { thresholds, mask }
+            } else {
+                ThresholdMode::Otsu { thresholds, mask }
+            };
+            threshold_image(&av, how, n_threads, defects_mode)
         })
         .map_err(value_err)?;
     notices.extend(out.notices);
@@ -92,5 +125,6 @@ fn ants_otsu_threshold<'py>(
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(ants_threshold_image, m)?)?;
     m.add_function(wrap_pyfunction!(ants_otsu_threshold, m)?)?;
+    m.add_function(wrap_pyfunction!(ants_kmeans_threshold, m)?)?;
     Ok(())
 }

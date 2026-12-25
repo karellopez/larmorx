@@ -15,8 +15,9 @@
 //! every number is the same, bit for bit; the surface's own properties are computed when the
 //! integration ends or something else asks for them ([`refresh`]).
 //!
-//! It serves a parameterized sphere whose error has the area, distance, spring and correlation
-//! terms of one field only ([`Mesh::of`] gives none otherwise), and it gives no answer (the
+//! It serves a parameterized sphere (since relay 82 of track D also `mris_sphere`'s sphere, whose
+//! vertices keep their distances to the sampled neighbours of 7 rings) whose error has the area,
+//! distance, spring and correlation terms of one field only ([`Mesh::of`] gives none otherwise), and it gives no answer (the
 //! surface's own functions then run) where these would do more than compute: a face without an
 //! area, a vertex whose normal vanishes (FreeSurfer moves it at random), a position at the
 //! origin, a value that is not a number.
@@ -28,6 +29,7 @@
 use std::sync::Arc;
 
 use larmorx_core::math::{Libm, acos};
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::diag::{self, DIAG_SHOW, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
@@ -36,13 +38,111 @@ use larmorx_freesurfer_core::utils::fast_approx_atan2f_choice;
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mp::{romp_partials, romp_total};
-use larmorx_freesurfer_surf::mris::Mris;
+use larmorx_freesurfer_surf::mris::{Mris, Vertex, VertexTopology};
 use larmorx_freesurfer_surf::mrisp_make::{PairSampler, Sampler};
 use larmorx_freesurfer_surf::{dist, facenorm, mp, par, valmarks};
 
 use crate::averages::{Averager, Lane};
 use crate::corr::{D_DIST, DEFAULT_STD};
+use crate::far;
 use crate::parms::{INTEGRATE_LINE_MINIMIZE, IntegrationParms};
+
+/// A mesh's lists of neighbours, its own or the surface's.
+#[derive(Clone, Copy)]
+struct Lists<'a> {
+    off: &'a [u32],
+    nbr: &'a [i32],
+    orig: &'a [f32],
+    theirs: Option<(&'a [VertexTopology], &'a [Vertex])>,
+}
+
+impl<'a> Lists<'a> {
+    fn new(m: (&'a [u32], &'a [i32], &'a [f32], bool), mris: &'a Mris) -> Lists<'a> {
+        let (off, nbr, orig, yes) = m;
+        let theirs = theirs(yes, mris);
+        Lists {
+            off,
+            nbr,
+            orig,
+            theirs,
+        }
+    }
+
+    /// A vertex's neighbours and its original distances to them.
+    #[inline]
+    fn of(&self, vno: usize) -> (&'a [i32], &'a [f32]) {
+        let (a, b) = (self.off[vno] as usize, self.off[vno + 1] as usize);
+        match self.theirs {
+            None => (&self.nbr[a..b], &self.orig[a..b]),
+            Some((t, v)) => (first(&t[vno].v, b - a), first(&v[vno].dist_orig, b - a)),
+        }
+    }
+}
+
+/// The surface's records, where a mesh reads its lists there.
+fn theirs(yes: bool, mris: &Mris) -> Option<(&[VertexTopology], &[Vertex])> {
+    if !yes {
+        return None;
+    }
+    let (t, v) = (&mris.vertices_topology, &mris.vertices);
+    Some((t.as_deref()?, v.as_deref()?))
+}
+
+/// The distances of vertex `vno` to its neighbours `list`, at `pos`.
+#[inline]
+fn distances_into(pos: &[[f32; 4]], vno: usize, list: &[i32], out: &mut [f32]) {
+    if list.len() >= far::MANY {
+        far::fill(pos, pos[vno], list, out);
+        return;
+    }
+    if list.is_empty() {
+        return;
+    }
+    let v = Sphere::of(pos[vno]);
+    for (o, &j) in out.iter_mut().zip(list) {
+        *o = v.distance(pos[j as usize]);
+    }
+}
+
+/// The first `n` of a surface's list ([`Mesh::of`] has seen that it has them).
+#[inline]
+fn first<T: Copy>(list: &Option<ThinList<T>>, n: usize) -> &[T] {
+    &list.as_deref().unwrap_or(&[])[..n]
+}
+
+/// The room the surface keeps for a vertex's distances.
+type Room = Option<ThinList<f32>>;
+
+/// The distances [`Mesh::properties`] computed: in the steps' own array, or in the room each vertex of the
+/// surface has for its own: its list, or while it has none (`MRISfreeDistsButNotOrig`) the one
+/// kept for it. The surface's own distances are made anew before anything else reads them ([`refresh`]).
+#[derive(Clone, Copy)]
+struct Dists<'a> {
+    off: &'a [u32],
+    dist: &'a [f32],
+    theirs: Option<(&'a [Vertex], &'a [Room])>,
+}
+
+impl<'a> Dists<'a> {
+    fn new(m: (&'a [u32], &'a [f32], bool), mris: &'a Mris) -> Dists<'a> {
+        let (off, dist, yes) = m;
+        let kept = mris.dist_storage.as_deref().unwrap_or(&[]);
+        let theirs = theirs(yes, mris).map(|(_, v)| (v, kept));
+        Dists { off, dist, theirs }
+    }
+
+    #[inline]
+    fn of(&self, vno: usize) -> &'a [f32] {
+        let (a, b) = (self.off[vno] as usize, self.off[vno + 1] as usize);
+        match self.theirs {
+            None => &self.dist[a..b],
+            Some((v, kept)) => match &v[vno].dist {
+                None => first(&kept[vno], b - a),
+                list => first(list, b - a),
+            },
+        }
+    }
+}
 
 /// An area (square millimetres) below which a face's corners are looked at one by one.
 pub(crate) const SMALL_AREA: f32 = 1e-6;
@@ -57,9 +157,21 @@ pub struct Mesh {
     orig_area: Vec<f32>,
     /// The ranges of [`Mesh::faces`] that are FreeSurfer's ranges of the faces.
     face_ranges: Vec<(i32, i32)>,
-    /// Each vertex's unripped neighbours (none for a ripped vertex) with their original distances.
+    /// Each vertex's unripped neighbours (none for a ripped vertex) with their original distances;
+    /// with `theirs` the last two are empty: the surface's own lists serve ([`Lists`]).
     off: Vec<u32>,
-    nbr: Vec<(u32, f32)>,
+    nbr: Vec<i32>,
+    orig: Vec<f32>,
+    /// The lists are long and no vertex is ripped: they stay where they are (a copy of `mris_sphere`'s
+    /// is 70 MB), and the distances go where the surface keeps its own ([`Dists`]).
+    theirs: bool,
+    /// How many of them, the first ones, are within 1 hop; empty: all.
+    near: Vec<u32>,
+    /// The surface's status is a sphere's, not a parameterized one's: its distance error's scale
+    /// leaves the negative area out.
+    sphere: bool,
+    /// The original distances may be asked for: `false` where the weights left them unlooked at.
+    apart: bool,
     rip: Vec<bool>,
     curv: Vec<f32>,
     sampler: Option<Arc<PairSampler>>,
@@ -88,7 +200,7 @@ struct Steps {
     /// The faces' unit normals, turned outwards or not as the area's sign says; the vertices'.
     face_norm: Vec<[f32; 3]>,
     norm: Vec<[f32; 3]>,
-    /// The distances, as [`Mesh::nbr`].
+    /// The distances, as [`Mesh::nbr`] (see [`Dists`]).
     dist: Vec<f32>,
     /// Room for one vector per corner ([`Steps::corners`]; given back before the averaging, whose
     /// own room it then is) and for the gradient.
@@ -137,10 +249,22 @@ pub fn refresh(
     if let Some(s) = steps
         && std::mem::replace(&mut s.stale, false)
     {
-        // (counted when the step was taken)
-        sg.mp_calls = sg.mp_calls.wrapping_sub(1);
-        mp::compute_metric_properties(g, sg, io, mris)?;
+        // (the surface's own computation has more need of the corners' room)
+        s.corner = Vec::new();
+        behind(g, sg, io, mris)?;
     }
+    Ok(())
+}
+
+/// The metric properties [`settle`] left behind (counted when the step was taken).
+fn behind(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mris: &mut Mris,
+) -> Result<(), Fatal> {
+    sg.mp_calls = sg.mp_calls.wrapping_sub(1);
+    mp::compute_metric_properties(g, sg, io, mris)?;
     Ok(())
 }
 
@@ -158,6 +282,7 @@ pub fn settle(
     if let Some(mesh) = parms.mesh.as_mut()
         && mesh.steps.is_some()
     {
+        mesh.line_over();
         mesh.project(mris);
         parms.mesh = hold(g, sg, io, mris, parms)?;
         if parms.mesh.as_ref().is_some_and(|m| m.known.is_some()) {
@@ -223,8 +348,8 @@ pub fn begin(
     Ok(())
 }
 
-/// An integration ends: the surface's metric properties made those of its positions, the mesh
-/// and the numbering dropped.
+/// An integration ends: the mesh and the numbering dropped, then the surface's metric properties
+/// made those of its positions (in this order, or both would be in memory at once).
 pub fn end(
     g: &mut Globals,
     sg: &mut SurfGlobals,
@@ -232,9 +357,13 @@ pub fn end(
     mris: &mut Mris,
     parms: &mut IntegrationParms,
 ) -> Result<(), Fatal> {
-    refresh(g, sg, io, mris, parms)?;
+    let steps = parms.mesh.as_ref().and_then(|m| m.steps.as_ref());
+    let stale = steps.is_some_and(|s| s.stale);
     (parms.mesh, parms.averager) = (None, None);
     sg.ring_release();
+    if stale {
+        behind(g, sg, io, mris)?;
+    }
     Ok(())
 }
 
@@ -269,6 +398,15 @@ impl Mesh {
     /// See [`new_line`].
     pub fn new_line(&mut self) {
         self.line = false;
+        if let Some(s) = self.steps.as_mut() {
+            s.corner = Vec::new();
+        }
+    }
+
+    /// A line is over: the room of its positions and gradients given back (the corners' is made next).
+    fn line_over(&mut self) {
+        self.line = false;
+        (self.from, self.along) = (Vec::new(), Vec::new());
     }
 
     /// The mesh of a surface about to be integrated with `parms`; `None` where the errors need
@@ -299,10 +437,13 @@ impl Mesh {
             parms.l_shrinkwrap,
             parms.l_expandwrap,
         ];
-        if mris.status != MrisStatus::PARAMETERIZED_SPHERE
+        let sphere = mris.status == MrisStatus::SPHERE;
+        if !(sphere || mris.status == MrisStatus::PARAMETERIZED_SPHERE)
             || mris.patch != 0
             || mris.noscale != 0
-            || parms.projection != 3
+            // (the surface's status says onto what it is projected, not these: an ellipsoid's is
+            // `mris_sphere`'s, whose surface is a sphere; the line's longest step is the same)
+            || !(parms.projection == 3 || (sphere && parms.projection == 1))
             || parms.integration_type != INTEGRATE_LINE_MINIMIZE
             || others.iter().any(|&w| w != 0.0)
             || parms.flags & crate::corr::IP_USE_MULTIFRAMES != 0
@@ -344,31 +485,51 @@ impl Mesh {
             face_ranges.push((first, faces.len() as i32));
         }
         let mut off = Vec::with_capacity(nv + 1);
-        let mut nbr = Vec::with_capacity(6 * nv + 12);
+        let (mut nbr, mut origs) = (Vec::new(), Vec::new());
         off.push(0u32);
+        let far = (0..nv).any(|v| mris.topology(v).vtotal != mris.topology(v).vnum);
+        // (the spring's energy and pull are of the nearest neighbours only)
+        if far && !(sphere && dzero(f64::from(parms.l_spring))) {
+            return None;
+        }
+        let theirs = far && !rip.contains(&true);
+        let mut near = Vec::with_capacity(if far { nv } else { 0 });
+        if !theirs {
+            nbr.reserve_exact(6 * nv + 12);
+            origs.reserve_exact(6 * nv + 12);
+        }
+        // (without a distance term no original distance is asked for: `mris_sphere -q`'s are all 0)
+        let apart = !dzero(f64::from(parms.l_dist));
         for vno in 0..nv {
             let (v, vt) = (mris.vertex(vno), mris.topology(vno));
-            if vt.vtotal != vt.vnum {
-                return None;
-            }
+            let (mut count, mut within) = (0u32, 0u32);
             if !rip[vno] {
                 let n = usize::try_from(vt.vtotal).ok()?;
                 let list = vt.v.as_deref().unwrap_or(&[]).get(..n)?;
                 let orig = v.dist_orig.as_deref();
                 for (k, &j) in list.iter().enumerate() {
-                    let j = usize::try_from(j).ok()?;
-                    if rip[j] {
+                    if rip[usize::try_from(j).ok()?] {
                         continue;
                     }
                     let o = *orig?.get(k)?;
                     // (a distance never found is left out, one of 0 tells of itself)
-                    if o.is_nan() || o >= 1_000_000.0 || dzero(f64::from(o)) {
+                    if apart && (o.is_nan() || o >= 1_000_000.0 || dzero(f64::from(o))) {
                         return None;
                     }
-                    nbr.push((j as u32, o));
+                    if !theirs {
+                        nbr.push(j);
+                        origs.push(o);
+                    }
+                    count += 1;
+                    if k < usize::try_from(vt.vnum).unwrap_or(0) {
+                        within = count;
+                    }
                 }
             }
-            off.push(u32::try_from(nbr.len()).ok()?);
+            if far {
+                near.push(within);
+            }
+            off.push(off[vno].checked_add(count)?);
         }
         let curv = (0..nv).map(|v| mris.vertex(v).curv).collect();
         Some(Mesh {
@@ -383,6 +544,11 @@ impl Mesh {
             face_ranges,
             off,
             nbr,
+            orig: origs,
+            theirs,
+            near,
+            sphere,
+            apart,
             rip,
             curv,
             sampler: None,
@@ -500,14 +666,19 @@ impl Mesh {
         parms: &IntegrationParms,
     ) -> Result<Option<f64>, Fatal> {
         let threads = g.threads.max(1);
-        if !self.areas(threads, sg, mris) {
+        if !self.serves(parms) || !self.areas(threads, sg, mris) {
             return Ok(None);
         }
         let spring = !dzero(f64::from(parms.l_spring));
         let dist = if dzero(f64::from(parms.l_dist)) && !spring {
             0.0
         } else {
-            self.distances(threads, f64::from(self.scale(mris).sqrt()), spring)
+            let neg = if self.sphere {
+                self.negative_areas(threads).0
+            } else {
+                0.0
+            };
+            self.distances(threads, mris, self.dist_scale(mris, neg), spring)
         };
         self.errors(g, sg, io, mris, parms, dist)
     }
@@ -515,6 +686,45 @@ impl Mesh {
     /// `orig_area / total_area` in `float`: a parameterized sphere's total is the sphere's.
     fn scale(&self, mris: &Mris) -> f32 {
         mris.orig_area / sphere_area(mris.radius)
+    }
+
+    /// Whether the mesh holds what `parms`' distance term asks for.
+    fn serves(&self, parms: &IntegrationParms) -> bool {
+        self.apart || dzero(f64::from(parms.l_dist))
+    }
+
+    /// `mrisComputeDistanceError`'s scale of the distances, for a surface of the negative area `neg`.
+    fn dist_scale(&self, mris: &Mris, neg: f32) -> f64 {
+        let total = sphere_area(mris.radius);
+        let scale = if self.sphere && neg < total {
+            mris.orig_area / (total - neg)
+        } else {
+            mris.orig_area / total
+        };
+        f64::from(scale.sqrt())
+    }
+
+    /// The areas in [`Mesh::area`] below 0: their sum, negated, and their faces' original areas'
+    /// (`mrisOrientEllipsoid`'s, over FreeSurfer's ranges).
+    fn negative_areas(&self, threads: usize) -> (f32, f32) {
+        let orig = &self.orig_area;
+        let sums = par::map_ranges(threads, &self.face_ranges, &self.area, |area, lo, hi| {
+            let (mut n, mut o) = (0.0f64, 0.0f64);
+            for (&a, &og) in area[lo..hi].iter().zip(&orig[lo..hi]) {
+                // (an area here is never 0)
+                if a < 0.0 {
+                    n += f64::from(-a);
+                    o += f64::from(og);
+                }
+            }
+            (n, o)
+        });
+        let neg: Vec<f64> = sums.iter().map(|s| s.0).collect();
+        let neg_orig: Vec<f64> = sums.iter().map(|s| s.1).collect();
+        (
+            romp_total(0.0, &neg) as f32,
+            romp_total(0.0, &neg_orig) as f32,
+        )
     }
 
     /// The error of the areas in [`Mesh::area`], the distances' sum `dist` (with a spring weight
@@ -666,14 +876,19 @@ impl Mesh {
     /// `mrisComputeDistanceError` of the distances at the positions (the sphere's: the angle
     /// between two vertices times the first's radius); with `spring` each vertex's sum of the
     /// squares of its distances (`float`) in [`Mesh::value`].
-    fn distances(&mut self, threads: usize, dist_scale: f64, spring: bool) -> f64 {
+    fn distances(&mut self, threads: usize, mris: &Mris, dist_scale: f64, spring: bool) -> f64 {
         let n = self.pos.len();
         let ranges = romp_partials(0, n as i32);
-        let (pos, off, nbr, rip) = (&self.pos, &self.off, &self.nbr, &self.rip);
+        let (pos, rip) = (&self.pos, &self.rip);
+        let lists = Lists::new((&self.off, &self.nbr, &self.orig, self.theirs), mris);
         let one = |vno: usize, squares: &mut f64| -> f64 {
+            let (list, orig) = lists.of(vno);
+            if list.len() >= far::MANY && !spring {
+                return far::error(pos, pos[vno], (list, orig), dist_scale);
+            }
             let v = Sphere::of(pos[vno]);
             let mut v_sse = 0.0f64;
-            for &(j, orig) in &nbr[off[vno] as usize..off[vno + 1] as usize] {
+            for (&j, &orig) in list.iter().zip(orig) {
                 let d = v.distance(pos[j as usize]);
                 let delta = dist_scale * f64::from(d) - f64::from(orig);
                 v_sse += delta * delta;
@@ -1089,45 +1304,27 @@ impl Mesh {
         if ok.contains(&false) {
             return false;
         }
-        // the areas' sums over FreeSurfer's ranges
-        let area = &self.area;
-        let orig = &self.orig_area;
-        let sums = par::map_ranges(threads, &self.face_ranges, area, |area, lo, hi| {
-            let (mut n, mut o) = (0.0f64, 0.0f64);
-            for (&a, &og) in area[lo..hi].iter().zip(&orig[lo..hi]) {
-                // (an area here is never 0)
-                if a < 0.0 {
-                    n += f64::from(-a);
-                    o += f64::from(og);
-                }
-            }
-            (n, o)
-        });
-        let neg: Vec<f64> = sums.iter().map(|s| s.0).collect();
-        let neg_orig: Vec<f64> = sums.iter().map(|s| s.1).collect();
+        let (neg, neg_orig) = self.negative_areas(threads);
         // the distances, and their mean
-        let (nbr, noff) = (&self.nbr, &self.off);
-        let ends: Vec<(usize, usize)> = vs
-            .iter()
-            .map(|&(lo, hi)| (noff[lo] as usize, noff[hi] as usize))
-            .collect();
-        par::run_parts(&vs, par::cut(&mut st.dist, &ends), |lo, hi, out| {
-            let first = noff[lo] as usize;
-            for vno in lo..hi {
-                let (a, b) = (noff[vno] as usize, noff[vno + 1] as usize);
-                if a == b {
-                    continue;
-                }
-                let v = Sphere::of(pos[vno]);
-                for (o, &(j, _)) in out[a - first..b - first].iter_mut().zip(&nbr[a..b]) {
-                    *o = v.distance(pos[j as usize]);
-                }
+        if self.theirs {
+            if !self.fill_theirs(threads, mris) {
+                return false;
             }
-        });
+        } else {
+            self.fill(threads, &mut st.dist);
+        }
+        let dists = Dists::new((&self.off, &st.dist, self.theirs), mris);
+        let near = &self.near;
         let ranges = romp_partials(0, pos.len() as i32);
-        let sums = par::map_ranges(threads, &ranges, &st.dist, |dist, lo, hi| {
-            let d = &dist[noff[lo] as usize..noff[hi] as usize];
-            (d.iter().fold(0.0f64, |s, &d| s + f64::from(d)), d.len())
+        let sums = par::map_ranges(threads, &ranges, &dists, |dists, lo, hi| {
+            let (mut sum, mut count) = (0.0f64, 0usize);
+            for vno in lo..hi {
+                let d = dists.of(vno);
+                let d = near.get(vno).map_or(d, |&n| &d[..n as usize]);
+                sum = d.iter().fold(sum, |s, &d| s + f64::from(d));
+                count += d.len();
+            }
+            (sum, count)
         });
         let total: Vec<f64> = sums.iter().map(|s| s.0).collect();
         let count: Vec<f64> = sums.iter().map(|s| s.1 as f64).collect();
@@ -1136,11 +1333,65 @@ impl Mesh {
             return false;
         }
         st.avg_dist = avg;
-        mris.neg_area = romp_total(0.0, &neg) as f32;
-        mris.neg_orig_area = romp_total(0.0, &neg_orig) as f32;
+        (mris.neg_area, mris.neg_orig_area) = (neg, neg_orig);
         mris.total_area = sphere_area(mris.radius);
         mris.avg_vertex_dist = avg;
         true
+    }
+
+    /// The distances at [`Mesh::pos`] into `dist`, as [`Mesh::nbr`].
+    fn fill(&self, threads: usize, dist: &mut [f32]) {
+        let (pos, nbr, off) = (&self.pos, &self.nbr, &self.off);
+        let vs = par::parts(threads, pos.len());
+        let ends: Vec<(usize, usize)> = vs
+            .iter()
+            .map(|&(lo, hi)| (off[lo] as usize, off[hi] as usize))
+            .collect();
+        par::run_parts(&vs, par::cut(dist, &ends), |lo, hi, out| {
+            let first = off[lo] as usize;
+            for vno in lo..hi {
+                let (a, b) = (off[vno] as usize, off[vno + 1] as usize);
+                distances_into(pos, vno, &nbr[a..b], &mut out[a - first..b - first]);
+            }
+        });
+    }
+
+    /// The same into the surface's own room; `false` where a vertex has none.
+    fn fill_theirs(&self, threads: usize, mris: &mut Mris) -> bool {
+        let (pos, off, n) = (&self.pos, &self.off, self.pos.len());
+        let (Some(topology), Some(verts)) = (&mris.vertices_topology, &mut mris.vertices) else {
+            return false;
+        };
+        let mut no_room = Vec::new();
+        let kept = match mris.dist_storage.as_mut() {
+            Some(kept) if kept.len() >= n => kept,
+            _ => {
+                no_room.resize_with(n, || None);
+                &mut no_room
+            }
+        };
+        let ps = par::parts(threads, n);
+        let views: Vec<_> = par::cut(&mut verts[..n], &ps)
+            .into_iter()
+            .zip(par::cut(&mut kept[..n], &ps))
+            .collect();
+        par::run_parts(&ps, views, |lo, _, (verts, kept)| {
+            verts
+                .iter_mut()
+                .zip(kept)
+                .enumerate()
+                .all(|(k, (v, kept))| {
+                    let count = (off[lo + k + 1] - off[lo + k]) as usize;
+                    let room = v.dist.as_mut().or(kept.as_mut());
+                    let Some(out) = room.and_then(|d| d.get_mut(..count)) else {
+                        return count == 0;
+                    };
+                    distances_into(pos, lo + k, first(&topology[lo + k].v, count), out);
+                    true
+                })
+        })
+        .into_iter()
+        .all(|ok| ok)
     }
 
     /// The errors from the arrays of the surface as it stands; `None` when they do not hold.
@@ -1155,15 +1406,19 @@ impl Mesh {
         let Some(st) = self.steps.as_ref().filter(|s| s.fresh) else {
             return Ok(None);
         };
-        let scale = f64::from(self.scale(mris).sqrt());
-        let (nbr, off, dist) = (&self.nbr, &self.off, &st.dist);
+        if !self.serves(parms) {
+            return Ok(None);
+        }
+        // (the surface's negative area is of these arrays: [`Mesh::properties`] left it there)
+        let scale = self.dist_scale(mris, mris.neg_area);
+        let dists = Dists::new((&self.off, &st.dist, self.theirs), mris);
+        let lists = Lists::new((&self.off, &self.nbr, &self.orig, self.theirs), mris);
         let ranges = romp_partials(0, self.pos.len() as i32);
-        let sums = par::map_ranges(g.threads.max(1), &ranges, dist, |dist, lo, hi| {
+        let sums = par::map_ranges(g.threads.max(1), &ranges, &dists, |dists, lo, hi| {
             let mut sum = 0.0f64;
             for vno in lo..hi {
-                let (a, b) = (off[vno] as usize, off[vno + 1] as usize);
                 let mut v_sse = 0.0f64;
-                for (&d, &(_, orig)) in dist[a..b].iter().zip(&nbr[a..b]) {
+                for (&d, &orig) in dists.of(vno).iter().zip(lists.of(vno).1) {
                     let delta = scale * f64::from(d) - f64::from(orig);
                     v_sse += delta * delta;
                 }
@@ -1174,7 +1429,7 @@ impl Mesh {
         let sum = romp_total(0.0, &sums);
         if !dzero(f64::from(parms.l_spring)) {
             for (vno, value) in self.value.iter_mut().enumerate() {
-                let d = &dist[off[vno] as usize..off[vno + 1] as usize];
+                let d = dists.of(vno);
                 *value = d.iter().fold(0.0f64, |s, &d| s + f64::from(d * d));
             }
         }
@@ -1194,7 +1449,7 @@ impl Mesh {
         let Some(mut st) = self.steps.take() else {
             return Ok(false);
         };
-        let done = st.fresh && fzero(f64::from(parms.l_angle)) && {
+        let done = st.fresh && self.serves(parms) && fzero(f64::from(parms.l_angle)) && {
             let threads = g.threads.max(1);
             self.distance_pull(threads, mris, parms, &mut st);
             let libm = g.libm_original();
@@ -1234,19 +1489,25 @@ impl Mesh {
         let none = f64::from(l_dist).abs() < 1e-15;
         let norm = 1.0 / mris.avg_nbrs;
         let scale = self.scale(mris).sqrt();
-        let (pos, off, nbr) = (&self.pos, &self.off, &self.nbr);
-        let (dist, norms) = (&st.dist, &st.norm);
+        let pos = &self.pos;
+        let lists = Lists::new((&self.off, &self.nbr, &self.orig, self.theirs), mris);
+        let dists = Dists::new((&self.off, &st.dist, self.theirs), mris);
+        let norms = &st.norm;
         let ps = par::parts(threads, pos.len());
         par::run_parts(&ps, par::cut(&mut st.grad, &ps), |lo, hi, out| {
             for (o, vno) in out.iter_mut().zip(lo..hi) {
                 *o = Lane::default();
-                let (a, b) = (off[vno] as usize, off[vno + 1] as usize);
-                if none || a == b {
+                let (mut list, orig) = lists.of(vno);
+                if none || list.is_empty() {
                     continue;
                 }
-                let p = pos[vno];
+                let (p, dist) = (pos[vno], dists.of(vno));
                 let mut d = [0.0f32; 3];
-                for (&dt, &(j, orig)) in dist[a..b].iter().zip(&nbr[a..b]) {
+                if list.len() >= far::MANY {
+                    d = far::pull(pos, [p[0], p[1], p[2]], list, (orig, dist), scale);
+                    list = &[];
+                }
+                for ((&j, &orig), &dt) in list.iter().zip(orig).zip(dist) {
                     let delta = dt - orig / scale;
                     let y = minus(pos[j as usize], p);
                     let sq = y[0] * y[0] + y[1] * y[1] + y[2] * y[2];
@@ -1438,14 +1699,14 @@ pub(crate) fn onto(p: [f64; 3], r: f64) -> [f32; 3] {
 }
 
 /// A vertex as the sphere's distances see it: its unit vector and its length.
-struct Sphere {
+pub(crate) struct Sphere {
     unit: [f64; 3],
     len: f32,
 }
 
 impl Sphere {
     #[inline(always)]
-    fn of([x, y, z, len]: [f32; 4]) -> Sphere {
+    pub(crate) fn of([x, y, z, len]: [f32; 4]) -> Sphere {
         let inv = 1.0 / len;
         Sphere {
             unit: [x * inv, y * inv, z * inv].map(f64::from),
@@ -1456,7 +1717,7 @@ impl Sphere {
     /// The distance to another vertex: the angle between the two (`XYZApproxAngle_knownLength`)
     /// times this one's length.
     #[inline(always)]
-    fn distance(&self, [x, y, z, len]: [f32; 4]) -> f32 {
+    pub(crate) fn distance(&self, [x, y, z, len]: [f32; 4]) -> f32 {
         let u = &self.unit;
         let dot = ((u[0] * f64::from(x) + u[1] * f64::from(y)) + f64::from(z) * u[2]) as f32;
         let norm = if dot.abs() > len { dot.abs() } else { len };

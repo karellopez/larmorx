@@ -6,6 +6,7 @@
 //! `validation/investigations/dcm2niix/made_series.py` makes larger sets of the same kind.
 
 use super::made::{Rng, Writer, tag};
+use super::told;
 
 const PLAIN: Writer = Writer {
     big: false,
@@ -402,6 +403,34 @@ fn another_key(r: &mut Rng, files: &mut [File]) {
 
 /// Folder `i`'s files: their names, in no order, and their bytes.
 pub fn folder(i: usize) -> Vec<(String, Vec<u8>)> {
+    made(i, false)
+}
+
+/// The same with much more told of each series (`told.rs`).
+pub fn told_folder(i: usize) -> Vec<(String, Vec<u8>)> {
+    made(i, true)
+}
+
+/// Adds what a scanner tells to the files of a series.
+fn tell(r: &mut Rng, maker: &str, files: &mut [File]) {
+    let protocol = (maker == "SIEMENS" && r.chance(80)).then(|| {
+        let lines = told::protocol(r);
+        let text = format!("### ASCCONV BEGIN ###\n{lines}### ASCCONV END ###\n");
+        csa(&[("MrPhoenixProtocol", vec![text])])
+    });
+    let elements = told::elements(r, maker);
+    for file in files {
+        for (group, element, vr, value) in &elements {
+            file.set(*group, *element, vr, value);
+        }
+        if let Some(protocol) = &protocol {
+            file.text(0x29, 0x10, "SIEMENS CSA HEADER");
+            file.set(0x29, 0x1020, b"OB", protocol);
+        }
+    }
+}
+
+fn made(i: usize, told: bool) -> Vec<(String, Vec<u8>)> {
     let r = &mut Rng(i as u64 * 6151 + 5);
     let study = Study {
         maker: r.pick(&[
@@ -424,7 +453,11 @@ pub fn folder(i: usize) -> Vec<(String, Vec<u8>)> {
     };
     let mut files = Vec::new();
     for number in 0..1 + r.below(2) {
-        files.extend(series(r, &study, 4 + 3 * number));
+        let mut its = series(r, &study, 4 + 3 * number);
+        if told {
+            tell(r, study.maker, &mut its);
+        }
+        files.extend(its);
     }
     let mut names: Vec<usize> = (0..files.len()).collect();
     for k in (1..names.len()).rev() {

@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use larmorx_surface_registration::energy::Price;
 use larmorx_surface_registration::register::{Input, Options, register as run};
+use larmorx_surface_registration::standard::{self, Hemisphere};
 use larmorx_surface_registration::surface::{self, Surface};
 use larmorx_surface_registration::{Error, cli};
 use numpy::ndarray::{Array1, Array2};
@@ -63,14 +64,20 @@ fn surface_to<'py>(py: Python<'py>, s: &Surface) -> Arrays<'py> {
     )
 }
 
-/// The surface of a GIFTI file: positions, triangles, the part of the brain it says it is.
+/// The surface of a GIFTI file or of FreeSurfer's: positions, triangles, the part of the brain it says it is.
 #[pyfunction]
 fn surface_read(py: Python<'_>, path: PathBuf) -> PyResult<(Arrays<'_>, String)> {
     let s = py.detach(|| Surface::read(&path)).map_err(to_err)?;
     Ok((surface_to(py, &s), s.structure))
 }
 
-/// The values of a GIFTI map (its first array).
+/// Whether a map's file is FreeSurfer's own (its sulcal depth has the other sign than fsLR's).
+#[pyfunction]
+fn surface_is_freesurfer_map(path: PathBuf) -> bool {
+    surface::is_freesurfer_map(&path)
+}
+
+/// The values of a map: GIFTI (its first array) or FreeSurfer's own.
 #[pyfunction]
 fn surface_read_map(py: Python<'_>, path: PathBuf) -> PyResult<Bound<'_, PyArray1<f64>>> {
     let v = py.detach(|| surface::read_map(&path)).map_err(to_err)?;
@@ -89,6 +96,61 @@ fn surface_write_sphere(
     let s = surface_from(&points, &faces, structure, "the surface")?;
     py.detach(|| s.check("the surface").and_then(|()| s.write_sphere(&path)))
         .map_err(to_err)
+}
+
+/// A folder and the files to fetch into it: each one's name, URL, size and SHA-256.
+type Missing = (PathBuf, Vec<(String, String, u64, &'static str)>);
+
+/// What a named standard's files need: `(folder, [(name, url, bytes, sha256), ...] still missing)`.
+#[pyfunction]
+fn surface_standard_files(name: &str) -> PyResult<Missing> {
+    if !standard::NAMES.contains(&name) {
+        return Err(PyValueError::new_err(format!(
+            "no standard is named {name:?}: {}",
+            standard::NAMES.join(", ")
+        )));
+    }
+    let folder = standard::folder(&|n| std::env::var_os(n)).ok_or_else(|| {
+        PyOSError::new_err(format!(
+            "no folder for larmorx's data cache: set {}",
+            standard::CACHE_ENV
+        ))
+    })?;
+    let files = standard::missing(&folder).into_iter();
+    let files = files.map(|f| (f.name, f.url, f.bytes, f.sha256)).collect();
+    Ok((folder, files))
+}
+
+/// A named standard's sphere and its map for a half of the brain: `hemisphere` as the user gives it
+/// (or none), `structure` as the person's sphere says it.
+#[pyfunction]
+fn surface_standard<'py>(
+    py: Python<'py>,
+    name: &str,
+    hemisphere: Option<&str>,
+    structure: &str,
+) -> PyResult<(Arrays<'py>, String, Bound<'py, PyArray1<f64>>)> {
+    let given = hemisphere
+        .map(|h| {
+            Hemisphere::from_word(h).ok_or_else(|| {
+                PyValueError::new_err(format!("hemisphere is \"L\" or \"R\", not {h:?}"))
+            })
+        })
+        .transpose()?;
+    let person = Surface {
+        structure: structure.to_owned(),
+        ..Surface::default()
+    };
+    let said = Hemisphere::of(&person);
+    let (sphere, map) = py
+        .detach(|| {
+            let half = cli::half(given, said)?;
+            let folder = standard::folder(&|n| std::env::var_os(n));
+            standard::read(name, half, folder.as_deref())
+        })
+        .map_err(to_err)?;
+    let map = PyArray1::from_owned_array(py, Array1::from(map));
+    Ok((surface_to(py, &sphere), sphere.structure, map))
 }
 
 /// The registration (`larmorx_surface_registration::register`): a dict of its results.
@@ -122,7 +184,7 @@ fn surface_register<'py>(
     };
     if !cli::FINEST.contains(&finest) {
         return Err(PyValueError::new_err(format!(
-            "finest is a whole number from 2 to 7, not {finest}"
+            "finest is a whole number from 3 to 7, not {finest}"
         )));
     }
     options.finest(finest);
@@ -155,6 +217,7 @@ fn surface_register<'py>(
     let turn = Array2::from_shape_fn((3, 3), |(i, j)| done.rotation[i][j]);
     d.set_item("rotation", PyArray2::from_owned_array(py, turn))?;
     d.set_item("rotated", done.rotated)?;
+    d.set_item("ambiguity", done.ambiguity.unwrap_or(f64::NAN))?;
     let last = done.reports.last();
     d.set_item(
         "agreement",
@@ -182,7 +245,10 @@ fn surface_register<'py>(
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(surface_read, m)?)?;
     m.add_function(wrap_pyfunction!(surface_read_map, m)?)?;
+    m.add_function(wrap_pyfunction!(surface_is_freesurfer_map, m)?)?;
     m.add_function(wrap_pyfunction!(surface_write_sphere, m)?)?;
+    m.add_function(wrap_pyfunction!(surface_standard_files, m)?)?;
+    m.add_function(wrap_pyfunction!(surface_standard, m)?)?;
     m.add_function(wrap_pyfunction!(surface_register, m)?)?;
     Ok(())
 }

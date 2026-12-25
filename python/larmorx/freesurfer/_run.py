@@ -5,10 +5,8 @@ for it and read back."""
 
 from __future__ import annotations
 
-import gzip
 import logging
 import os
-import struct
 import warnings
 from collections.abc import Mapping, Sequence
 
@@ -17,6 +15,7 @@ import numpy as np
 from larmorx import _core, _defects, _fetch, _replica
 from larmorx._replica import Implementation, RoundingName, Selected
 from larmorx.image import Image, as_image
+from larmorx.io import load, mgh
 
 __all__ = [
     "check_implementation",
@@ -50,8 +49,8 @@ _SYSTEM = frozenset(
     }
 )  # fmt: skip
 
-#: NumPy types that an MGH volume holds, with the format's codes; others are written as float32.
-_MGH_TYPES = {"uint8": 0, "int32": 1, "float32": 3, "int16": 4, "uint16": 10}
+#: The scripts that start ``tkregister2_cmdl``, a program of its own package (CorTechs Labs' terms).
+_WITH_TKREGISTER2 = frozenset({"bbregister", "longmc", "recon-all"})
 
 _log = logging.getLogger("larmorx")
 
@@ -177,6 +176,13 @@ def run_chosen(
         code, out, err = _core.freesurfer_run(tool, args, env, cwd, atlas_dir)
         said = messages(tool, code, out, err, above=above)
         return out, said, _replica.CLEAN_ROOM
+    given = dict(settings or {})
+    if tool in _WITH_TKREGISTER2:
+        # (a package beside this Python is found here, and need not be on the PATH)
+        registered = _replica.registry()["freesurfer", "tkregister2_cmdl"]
+        program = _replica.find("freesurfer", "tkregister2_cmdl")
+        if registered.env is not None and program is not None:
+            given.setdefault(registered.env, program)
     kept = _SYSTEM | {n.upper() for n in (*_ENVIRONMENT, *variables)}
     try:
         process = _replica.run(
@@ -186,7 +192,7 @@ def run_chosen(
             n_threads=n_threads,
             upstream_defects=upstream_defects,
             rounding=rounding,
-            env=settings,
+            env=given,
             exclude=lambda name: name.upper() not in kept,
         )
     except _replica.ReplicaError as e:
@@ -232,12 +238,10 @@ def volume(
         path = os.path.abspath(os.fspath(image))
         if not os.path.exists(path):
             raise FileNotFoundError(f"input volume {os.fspath(image)} does not exist")
-        if path.lower().endswith((".mgz", ".mgh", ".mgh.gz")):
+        if mgh.is_mgh(path):
             return path
         if nifti and (own := _nifti_name(path)):
             return own
-        from larmorx.io import load
-
         image = load(path)
     path = os.path.join(folder, name)
     _write_mgh(as_image(image), path, frames=frames)
@@ -246,53 +250,18 @@ def volume(
 
 def read_volume(path: str) -> Image:
     """A volume a program wrote: ``.mgh`` and ``.mgz`` files, and NIfTI files."""
-    if not path.lower().endswith((".mgh", ".mgz", ".mgh.gz")):
-        from larmorx.io import load
-
-        return load(path)
-    with open(path, "rb") as f:
-        content = f.read()
-    if content[:2] == b"\x1f\x8b":
-        content = gzip.decompress(content)
-    _, *shape, kind, _ = struct.unpack(">7i", content[:28])
-    good, *numbers = struct.unpack(">h15f", content[28:90])
-    if good < 1:
-        numbers = [1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0]
-    names = {code: name for name, code in _MGH_TYPES.items()}
-    kind = np.dtype(names[kind]).newbyteorder(">")
-    count = int(np.prod(shape))
-    data = np.frombuffer(content, kind, count, 284).astype(kind.newbyteorder("=")).reshape(shape, order="F")  # fmt: skip
-    affine = np.eye(4)
-    affine[:3, :3] = np.array(numbers[3:12]).reshape(3, 3).T * numbers[:3]
-    affine[:3, 3] = numbers[12:] - affine[:3, :3] @ (np.array(shape[:3]) / 2)
-    return Image(data[..., 0] if shape[3] == 1 else data, affine)
+    return load(path)
 
 
 def _write_mgh(image: Image, path: str, *, frames: bool = False) -> None:
-    """The first volume of ``image``, or every one, as an MGH file (FreeSurfer's public description
-    of the format: a 284-byte big-endian header, then the voxels, first index fastest)."""
-    data = image.data
+    """The first volume of ``image``, or every one, as an MGH file; a type the format does not have as
+    float32."""
+    data = np.asarray(image.data)
     if data.ndim < 3 or 0 in data.shape:
         raise ValueError(f"a volume has three dimensions, not the shape {data.shape}")
     data = data.reshape(*data.shape[:3], -1, order="F")
     if not frames:
         data = data[..., :1]
-    if data.dtype == bool:
-        data = data.astype(np.uint8)
-    kind = _MGH_TYPES.get(data.dtype.name, _MGH_TYPES["float32"])
-    if data.dtype.name not in _MGH_TYPES:
+    if data.dtype != bool and data.dtype.name not in mgh.TYPES:
         data = data.astype(np.float32)
-    axes = [[float(v) for v in image.affine[:3, a]] for a in range(3)]
-    sizes = [sum(v * v for v in axis) ** 0.5 for axis in axes]
-    if not all(0 < s < float("inf") for s in sizes):
-        raise ValueError(f"the image's affine gives voxel sizes {sizes}")
-    centre = [
-        float(image.affine[i, 3]) + sum(axes[a][i] * (data.shape[a] / 2) for a in range(3))
-        for i in range(3)
-    ]
-    cosines = [v / s for axis, s in zip(axes, sizes, strict=True) for v in axis]
-    header = struct.pack(">7i", 1, *data.shape, kind, 0)
-    header += struct.pack(">h15f", 1, *sizes, *cosines, *centre)
-    with open(path, "wb") as f:
-        f.write(header.ljust(284, b"\0"))
-        f.write(data.astype(data.dtype.newbyteorder(">")).tobytes(order="F"))
+    mgh.write_mgh(Image(data, image.affine), path)

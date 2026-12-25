@@ -89,12 +89,11 @@ A command has parameters in a fixed order, inputs before outputs, and options, e
 
 ## 4. Messages
 
-Standard error gets `<empty line><Level>: <text><empty line><empty line>`, that is a line feed, the
-level's word, the text, two line feeds. Levels, from the most to the least serious: `SEVERE`,
-`WARNING`, `INFO`, `CONFIG`, `FINE`, `FINER`, `FINEST`; the default prints the first three. The words
-printed are `SEVERE`, `WARNING`, `Info`, `Config`, `Fine`, `Finer`, `Finest`. `-logging <level>` prints that level and the ones before it;
-`OFF` prints none, `ALL` all; another word: `unrecognized logging level: '<x>'`. Errors are always
-printed.
+Standard error gets `<empty line><Level>: <text><empty line><empty line>`, that is a line feed, the level's word, the
+text, two line feeds. Levels, from the most to the least serious: `SEVERE`, `WARNING`, `INFO`, `CONFIG`, `FINE`,
+`FINER`, `FINEST`; the default prints the first three. The words printed are `SEVERE`, `WARNING`, `Info`, `Config`,
+`Fine`, `Finer`, `Finest`. `-logging <level>` prints that level and the ones before it; `OFF` prints none, `ALL` all;
+another word: `unrecognized logging level: '<x>'`. Errors are always printed.
 
 ## 5. Provenance
 
@@ -150,8 +149,9 @@ only that the file is refused.
   code). Blanks count.
 - `LabelTable`: `Label` with `Key` (or `Index`), `Red`, `Green`, `Blue`, `Alpha` (each 1 when it is
   not there). It starts with key 0, `???`, all four 0. A name `unknown` or `Unknown` with `Alpha` 0
-  becomes `???` (the first of them). A name that another key has already keeps that key, with a
-  WARNING.
+  becomes `???` (the first of them; a further one gives the WARNING `found multiple label elements that should
+  be interpreted as unlabeled`). A name that another key has already keeps that key, with the WARNING `merging keys
+  for label '<name>' from key <the new one> to key <the one kept>`.
 - `DataArray` attributes, each required and checked in this order: `Intent`, `DataType`, `Encoding`,
   `Endian`, `Dimensionality` and `Dim0`..., `ArrayIndexingOrder`. An array without a `Name` in its
   metadata gets `#<its number, from 1>`.
@@ -275,18 +275,35 @@ An array without rows is counted in `NumberOfDataArrays` and not written.
 
 ## 9. NIfTI headers
 
-A volume is a NIfTI-1 (`n+1`) or NIfTI-2 (`n+2`) single file of either byte order; `.gz` in its name:
-through zlib, which reads uncompressed files too. Errors have the texts of the replica's suite; what
-is refused: another size or magic, `dim[0]` outside 1 to 7, a dimension below 1, an unknown data
-type, the binary one, `vox_offset` below 348 (NIfTI-2: 544), a file shorter than its data say (known
-only without compression). Extensions are read over; one with an impossible size ends them.
+A volume is a NIfTI-1 (`n+1`) or NIfTI-2 (`n+2`) single file of either byte order; `.gz` in its name: through zlib,
+which reads uncompressed files too. Extensions are read over; one with an impossible size ends them. What is refused,
+in this order (`<x>` the name as given; *in form* means after `error reading NIfTI file <x>: ` and in §6's form):
 
-**The matrix from indices to millimetres** (`float`): the sform's rows when its code is not 0; else the
-qform (NIfTI's quaternion with a, b, c, d in `float`; a = 0 when b² + c² + d² is between 1 and 1.01,
-and no qform with a WARNING above; each row times the three voxel sizes, the third column's sign
-turned when `pixdim[0]` is negative); else the voxel sizes on the diagonal, with a WARNING. Then by
-the spatial unit: metres times 1000, micrometres times 0.001 (every element but the last one),
-millimetres or none as they are, another one with a WARNING.
+| What | Text |
+|---|---|
+| no such file | `failed to open file '<x>', file does not exist, or folder permissions prevent seeing it` (`compressed file` for a name in `.gz`) |
+| a folder | `failed to open file '<x>'` |
+| shorter than a header | `premature end of file in '<x>'` (`in compressed file`) |
+| neither 348 nor 540 as its size, in either byte order | `error reading NIfTI file <x>: <x> is not a valid NIfTI file` |
+| another magic | in form: `incorrect magic` |
+| `dim[0]` outside 1 to 7 | in form: `incorrect dim[0]` |
+| a dimension below 1, the first one | in form: `dim[<i>] < 1` |
+| `vox_offset` below 348 (NIfTI-2: 544) | in form: `invalid vox_offset: <n>` (NIfTI-2: `incorrect vox_offset`) |
+| an unknown data type | `error reading NIfTI file <x>: incorrect nifti datatype code` |
+| the binary data type | `file uses the binary datatype, which is unsupported: <x>` |
+| not compressed, and shorter than its data say | `nifti file is truncated: <x>` |
+
+WARNINGs, before the last two: `datatype disagrees with bitpix in file '<x>'` (the type counts), and for a NIfTI-1
+file whose `vox_offset` is below 352, which has no extensions then: `in file '<x>', vox_offset is <n>, nifti standard
+specifies that it should be at least 352, assuming malformed file with no extender`.
+
+**The matrix from indices to millimetres** (`float`): the sform's rows when its code is not 0; else the qform (NIfTI's
+quaternion with a, b, c, d in `float`; a = 0 when b² + c² + d² is between 1 and 1.01, and no qform above, with the
+WARNING `found quaternion with length greater than 1 in file '<x>'`; each row times the three voxel sizes, the third
+column's sign turned when `pixdim[0]` is negative); else the voxel sizes on the diagonal, with the WARNING `no sform
+or qform code found, using ANALYZE coordinates for file '<x>'`. Then by the spatial unit: metres times 1000,
+micrometres times 0.001 (every element but the last one), millimetres or none as they are, another one with the
+WARNING `unrecognized spatial unit in file '<x>'`.
 
 WARNINGs about headers that contradict themselves, in this order: `sform and qform are flipped in file
 '<x>'` (a qform is there, and the sign of the determinant's handedness is not `pixdim[0]`'s);
@@ -390,15 +407,50 @@ provenance; nothing when there is none), and for each map `VolumeInformation` wi
 
 What cannot be made: `failed to open file '<name>', unable to create file` (`compressed file` for `.gz`).
 
-## 10. Validation
+## 10. Validation and judging a clean room
 
 The suites `workbench-*` (`larmorx_validation.parity.workbench*`, open to the implementer) run about
 3,900 chosen lines, lines drawn with files made for them, and recorded heads, and compare exit
 status, both streams and every file (a volume decompressed, without its date). They judge the replica
 byte for byte (the default of a command that uses `exp` or `pow` may differ from Workbench in their last
-bit, GLIBC-07). A clean room is judged on: the exit status; the first line of an error, but for the XML
-parser's own texts; which messages are printed; the files' metadata, label table and palettes as XML
-content; the arrays' values, by the thresholds in each command's file.
+bit, GLIBC-07).
+
+**Decided (2026-12-24).** A clean room is judged by value, by the same suites' second mode (`workbench.compare(...,
+by_value=True)`; `validation/investigations/workbench/lines.py <suite> --by-value`; the rules in
+`parity/workbench_values.py`, the proofs of ties in `parity/workbench_ties.py`), on the chosen lines, drawn lines,
+the recorded heads and the chain below:
+
+1. **Equality first.** It aims at Workbench's values. A threshold is there for the places where another order of
+   computing cannot give the last bit; it is no room for another method. Without any threshold: the exit status;
+   the messages, each by its level and its first line (of an error about a file: the file and the first line of the text);
+   which files are written; in a GIFTI file its metadata, label table, palettes, matrices, attributes and triangles, in a
+   volume its header and Caret's extension, all as content (numbers in texts to six digits); `-metric-mask`,
+   `-metric-fill-holes`, `-metric-remove-islands`, `-enclosing`; and every list of vertices or voxels with or without data
+   (`-valid-roi-out`, `-bad-vertices-out`, `-roi-out`).
+2. **Numbers** by the threshold in each command's file. A share is one of the range of the column's finite values (and
+   at least a millionth of the largest one). Millimetres are meant for a surface of a head's size, whose largest
+   coordinate is between 10 and 100 mm; smaller and larger ones have thresholds in proportion. NaN and infinity stand
+   where Workbench's do.
+3. **A tie** is a place where Workbench's answer rests on a choice between equal things: two distances equal within 1e-5
+   mm, two slopes or two weights equal within 1e-5 of their size; so also a point that stands within 1e-5 mm of a face. A
+   vertex beyond the threshold counts as a tie only when the checker proves it: both answers are among those that the choice
+   allows. On a real surface at most 1 vertex in 1,000 may be one. Every other difference fails.
+4. **The chain.** fMRIPrep's calls one after the other, with the clean room's commands alone, each reading what the
+   one before wrote, on three heads (`validation/investigations/workbench/chain.py <head> --by-value`): the last files
+   within 1e-3 of each column's range but for vertices that get data from a proven tie, the same vertices without
+   data, and the same voxels in the ribbon between the two surfaces (but for voxels whose middle lies on one, within
+   1e-5 mm).
+
+Not compared: the words of the help (that there is one is); the texts of what is no valid GIFTI file, palette or extension
+after `File is not a valid GIFTI file:`, `Failed to parse Palette XML:` and `Failed to parse caret volume extension:`;
+the compressed bytes; the values of `ProgramProvenance` and `WorkingDirectory`, and the date.
+
+**Where it lives** (decided 2026-12-24): the crate `crates/larmorx-workbench` (Apache-2.0) in the main package;
+`implementation="clean-room"` in `lx.workbench` and in `larmorx workbench wb_command`; `auto` takes the clean room
+where it has the command. In memory first: a metric, a surface or a volume goes in and the same come out, and the
+command line is a thin layer over that, because the surface registration and larmorprepx call it so. It can build on
+`larmorx-io` (GIFTI, NIfTI) and `larmorx-core` (zlib, exact and correctly rounded functions, loops in the
+processor's widest vectors, threads).
 
 Speed: Workbench's compute one file at a time and compress on one core: a file with many columns
 leaves much to gain (decompression, base64 and compression are most of the time).

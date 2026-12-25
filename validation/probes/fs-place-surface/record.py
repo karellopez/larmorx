@@ -56,6 +56,10 @@ def heads(p: Path) -> dict:
     """The replays of one mode: placements (files and standard output) and maps."""
     lines = log(p)
     out: dict = {"passed": "HEADS-PASS" in lines, "differ": []}
+    second = r"^(\S+) (\d+) placement: REPRODUCED.* ([\d.]+) s recorded, ([\d.]+) s now.*\(on the (\w+) image\)"
+    out["second"] = [
+        (f"{m[5]} (step {m[2]} of {m[1]})", m[3], m[4]) for x in lines if (m := re.match(second, x))
+    ]
     for kind in ("placement", "map"):
         of = [x for x in lines if f" {kind}: " in x]
         good = [x for x in of if "REPRODUCED;" in x and (kind == "map" or "stream SAME" in x)]
@@ -162,12 +166,14 @@ def main(argv: list[str] | None = None) -> int:
         "(`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_place_surface ...`).",
         "- **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_place_surface).",
         "",
-        "## recon-all's calls on the six reference heads",
+        "## recon-all's calls on the recorded heads",
         "",
-        "`heads.py`: every recorded call of both streams (`white.preaparc`, `white`, `pial.T1`; the "
-        "curvature, area and thickness maps), each in a copy of its subject as it was before the "
-        "step; the files it wrote against the recording's, and a placement's standard output (times "
-        "and memory aside) against recon-all's own:",
+        "`heads.py`: every recorded call (`white.preaparc`, `white`, `pial.T1`; the curvature, area and "
+        "thickness maps) on six heads in both streams and on a seventh, ds000256's sub-CTS203, whose "
+        "classic recon-all was given its T2w image too (`-T2 ... -T2pial`: `pial.T2` besides, the pial "
+        "surface placed on the T2). Each in a copy of its subject as it was before the step; the files "
+        "it wrote against the recording's, and a placement's standard output (times and memory aside) "
+        "against recon-all's own:",
         "",
     ]
     for r in replays:
@@ -178,6 +184,12 @@ def main(argv: list[str] | None = None) -> int:
             f"{r['map']['same']} of {r['map']['calls']} maps identical"
             + (f" (different: {'; '.join(r['differ'])})." if r["differ"] else ".")
         )
+    for r in replays:
+        for where, x, y in r["second"]:
+            md.append(
+                f"- the pial surface on the {where}, {r['threads']} thread{'s' if r['threads'] > 1 else ''}: "
+                f"{x} s in recon-all's own run (4 threads, beside other work), {y} s here."
+            )
     md += [
         "",
         "## Every option against the official program",
@@ -201,8 +213,8 @@ def main(argv: list[str] | None = None) -> int:
         "`real_head.py` and `again.py`: ds000005's left hemisphere (123,004 vertices), 4 threads on "
         "both sides: the surface of FreeSurfer's program, run once per call when the option was "
         "ported, and the one of this commit's replica, compared by their digests. The times are "
-        "first estimates: each program's own run beside other work, not side by side. No recorded "
-        "head has a T2 or FLAIR image yet: the ones here are made from its T1.",
+        "first estimates: each program's own run beside other work, not side by side. This head has "
+        "no T2w or FLAIR image: the ones here are made from its T1 (a real T2w: the seventh head above).",
         "",
         "| Call | Surface | FreeSurfer (s) | larmorx (s) |",
         "|---|---|---|---|",

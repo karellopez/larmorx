@@ -253,32 +253,14 @@ mod tests {
                 assert_eq!(plane.values, own);
             }
         }
-        // Of 32 bits OpenJPEG keeps 26.
-        let small: Vec<i32> = picture(20, 9, 16)
-            .iter()
-            .map(|v| v * 100 - 2_000_000)
-            .collect();
+        // Of 32 bits OpenJPEG's coefficients keep 26 (and no OpenJPEG reads them back).
         let shape = Shape {
             signed: true,
             ..Shape::gray((20, 9), 32)
         };
-        let kept = |x: &[i32], shape| {
-            decode(&encode(x, shape, Writer::Gdcm).unwrap())
-                .unwrap()
-                .planes[0]
-                .values
-                == x
-        };
-        assert!(kept(&small, shape));
-        let large: Vec<i32> = small.iter().map(|v| v * 900).collect();
-        assert!(!kept(&large, shape));
-        assert!(!kept(
-            &small,
-            Shape {
-                signed: false,
-                ..shape
-            }
-        ));
+        let coded = |v: i32| encode(&vec![v; 180], shape, Writer::Gdcm).unwrap();
+        assert_eq!(coded(5), coded(5 + (1 << 26)));
+        assert_ne!(coded(5), coded(6));
     }
 
     #[test]
@@ -292,9 +274,7 @@ mod tests {
         let noise: Vec<i32> = (0..64).map(|_| noise()).collect();
         for (samples, room) in [(noise, false), (vec![9; 64], true)] {
             let shape = Shape::gray((8, 8), 8);
-            let s = encode(&samples, shape, Writer::Itk)
-                .expect("a stream")
-                .stream;
+            let s = encode(&samples, shape, Writer::Itk).expect("a stream");
             assert_eq!(has_room(&s, shape, Writer::Itk), room);
         }
         let empty = without_picture(Shape::gray((4, 4), 0), Writer::Itk);

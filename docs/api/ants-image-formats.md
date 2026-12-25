@@ -85,7 +85,7 @@ larmorx --personal-details remove ants ImageMath 3 out.nrrd Normalize slice.dcm
 or set `LARMORX_PERSONAL_DETAILS=remove`; in Rust, `FileStore { personal_details: PersonalDetails::Remove }`. (The
 functions of `lx.ants` return arrays and geometry, never such a file, so they have no argument for it; `lx`' programs run from
 Python, `larmorx.cli`, take the option.) What goes: DICOM's groups of the patient, the request and the visit; every name of a
-person, date and time; institutions, stations, serial numbers, identifiers and descriptions, as DICOM's basic confidentiality
+person, date and time; every text and identifier of a clinical trial, a procedure, an order, a specimen or a report; institutions, stations, serial numbers, identifiers and descriptions, as DICOM's basic confidentiality
 profile lists them; the same in MINC's variables; GE's patient number and date.
 
 **This is no full anonymisation.** A face stays in the voxels; a name typed into a free text (a comment, MINC's

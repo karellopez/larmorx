@@ -83,7 +83,7 @@ A sidecar does not name the person (`-ba y`, dcm2niix's own default): no name, n
 larmorx --personal-details remove dcm2niix -o nifti dicom
 ```
 
-This writes `nifti/dicom_T1w_3.nii`, without a date. **What `remove` (or `LARMORX_PERSONAL_DETAILS=remove`) takes out is one list for all of larmorx's programs**, that of the ANTs programs: DICOM's groups of the patient, the request and the visit; every name of a person, every date and time; institution, department, station, operators, serial numbers, numbers and UIDs of study, series and image; comments and descriptions, as DICOM's basic confidentiality profile (PS 3.15) lists them. It holds everywhere:
+This writes `nifti/dicom_T1w_3.nii`, without a date. **What `remove` (or `LARMORX_PERSONAL_DETAILS=remove`) takes out is one list for all of larmorx's programs**, that of the ANTs programs: DICOM's groups of the patient, the request and the visit; every name of a person, every date and time; every text and identifier of a clinical trial, a procedure, an order or a report; institution, department, station, operators, serial numbers, numbers and UIDs of study, series and image; comments and descriptions, as DICOM's basic confidentiality profile (PS 3.15) lists them. It holds everywhere:
 
 - **the sidecar**: also without `InstitutionName`, `InstitutionAddress`, `InstitutionalDepartmentName`, `StationName`, `DeviceSerialNumber`, `AcquisitionTime`, `ProtocolName`, `StudyDescription`, `SeriesDescription`, `ProcedureStepDescription`, `ImageComments`;
 - **the image's header**: without the time in its description and the comment of the DICOM files (your own, `-c`, stays);

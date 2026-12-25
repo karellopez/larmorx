@@ -23,7 +23,8 @@ Nothing to do: every parity run uses it (`python -m larmorx_validation parity ..
 | `python -m larmorx_validation oracle-cache verify --sample N` | re-runs N entries chosen at random, away from their suites, and checks they give the same result: the drift detector (a changed oracle changes the key; this catches what the key misses). `--program`, `--max-seconds` (only entries whose run took at most that long: a quick check), `--jobs`, `--seed`; `--keys KEY...` (or `@file`, one per line: a verify log works) re-runs those entries, disputed ones included; `oracle-cache --cache DIR` works on another cache (`validation/investigations/oracle-cache/copy_entries.py` copies chosen entries into one, so a verify writes nothing in the workspace's) |
 | `... oracle-cache confirm` | runs the repetitions the runs above one thread still need before they are served (below) |
 | `... oracle-cache stats`, `... disputes` | what the cache holds; the entries a run disagreed with |
-| `... oracle-cache resolve KEY... --check --reason TEXT` | a dispute that was no difference of the result (something that changes from run to run the comparison did not mask, masked since): with `--check` the entry runs again and is served again only if it gives the same result; the reason goes into its history and `findings.jsonl`, the dispute's record stays |
+| `... oracle-cache resolve KEY... --check --reason TEXT` | a dispute that was no difference of the result (something that changes from run to run the comparison did not mask, masked since): with `--check` the entry runs again and is served again only if it gives the same result; the reason goes into its history and `findings.jsonl`, the dispute's record stays. `--recorded` compares the dispute's two kept results again by today's rules (nothing runs) and resolves only when nothing differs any more; `--take-fresh` puts the dispute's fresh result in the entry's place (the stored run should not have had this key; the record keeps both) |
+| `... oracle-cache explain KEY... --reason TEXT` | why a dispute stands: the entry stays unserved (every call of it runs the original), its reason beside it; `disputes --unexplained` lists those nobody has read yet |
 
 Each record's header says how many original runs came from the cache and how many ran, and
 where the cache is, for example
@@ -247,6 +248,42 @@ times, ITK-09; variable-length strings by their contents; FreeSurfer's files by
 `larmorx_validation.freesurfer.files.same_result` where `Policy.formats` is `freesurfer`, since 2026-11-12: their
 provenance records left out, the command line, time, user and machine, a surface's stamp, the run's directories, the
 header lines of LTA and statistics files). What is served is always the stored bytes.
+
+A FreeSurfer program's lines about its run are masked in every comparison, whichever suite stored the
+first run (since 2026-12-24, `larmorx_validation.freesurfer.files.RUN_LINES`: `getrusage`'s report,
+`FSRUNTIME@`, `VmPeak`, the seconds and minutes a step took, process numbers, dates); so are the names
+of inputs that share one file name, which the streams keep as `in0name`, `in7name` (either may stand
+for the name). FreeSurfer's files are compared by `same_result` for every entry of its family.
+
+## The disputes settled (2026-12-24)
+
+A run laid out by `verify` was not always the run its suite made: a folder inside the working
+directory stood beside it (`mri_convert w/a.ae out.mgz` did not find its file), a working directory
+inside the subject's folder stood alone (`../surf/lh.white`), empty folders were missing, and a
+program started by its name was started by its path, which it prints. A trial over 610 entries of
+FreeSurfer's programs, copied into a cache of their own, disputed 116 good ones. Now an entry says
+where each folder stood (`places[].inside`), which were empty (`empty`), and the name and place of an
+input no argument names (`inputs[].name`, `.elsewhere`); `verify` lays them out so, starts the program
+as the suite named it and gives FreeSurfer's `csh` scripts an empty `HOME`. For the entries stored
+before (`rules` below 3) it finds the folders from the names the inputs were given by; where such a
+FreeSurfer entry still differs, `verify` says *unsure* and leaves it: the entry does not say enough
+to blame the original. The same trial again (697 entries, 90 more of them with folders inside
+the working one): 583 the same, 73 skipped (a program that is gone), 41 unsure, 0 disputed.
+
+Two gaps of the key came out of the reading, both closed for the runs concerned alone:
+
+- a folder the run **may not write into** (`parts["closed"]`): the same call in an open folder and in
+  a closed one shared a key, and one of them was served the other's result (16 of the disputes);
+- `/dev/stdout` named as a file was an input when the harness's own output went to a file.
+
+The 219 disputes open that day were read (`validation/investigations/oracle-cache/settle.py`, one
+reason per kind; nothing was left without one):
+
+| Decision | Entries | Why |
+|---|---|---|
+| served again | 66 | nothing but lines about the run, or the name of a folder or an input, differed |
+| the fresh run in the stored one's place | 17 | 11 closed folders, 6 runs that began while their folder was still being filled |
+| left unserved, with the reason | 136 | FreeSurfer prints or writes memory never set (60), a new random or process-numbered name at each call (7), a key that misses a file or a name the program reads (20: DICOM folders, a 4dfp header, a transform's name in the output), entries of the verify run of 2026-10-28, re-keyed that day (46), Matplotlib's folder (3) |
 
 ## No duplicate runs
 

@@ -6,15 +6,18 @@ edited by hand.
 
 ## The call itself (1 of 1)
 
-| Item | In the source | Replica | The call, or what is open |
-|---|---|---|---|
-| the call without the options below | mri_mergelabels | same | `mri_mergelabels -d labels -o out.label` |
+| Item | In the source | Replica | The call, or what is open | On a whole head |
+|---|---|---|---|---|
+| the call without the options below | mri_mergelabels | same | `mri_mergelabels -d labels -o out.label` | yes |
 
-## Options (1 of 4)
+## Options (6 of 6, 1 never compared)
 
-| Item | In the source | Replica | The call, or what is open |
-|---|---|---|---|
-| `-verbose` | mri_mergelabels:104 | differs | standard error, line 2: ['breaksw'], larmorx [] (`mri_mergelabels -verbose -d labels -o out.label`) |
-| `-echo` | mri_mergelabels:108 | differs | standard error, line 2: ['breaksw'], larmorx [] (`mri_mergelabels -echo -d labels -o out.label`) |
-| `-debug` | mri_mergelabels:112 | differs | standard error, line 2: ['set echo = 1 ;'], larmorx [] (`mri_mergelabels -debug -d labels -o out.label`) |
-| `-version` | mri_mergelabels:117 | same | `mri_mergelabels -version` |
+| Item | In the source | Replica | The call, or what is open | On a whole head |
+|---|---|---|---|---|
+| `-o` (word) | mri_mergelabels:79 | same | `mri_mergelabels -d labels -o out.label` | yes |
+| `-i` (word) | mri_mergelabels:84 | same | `mri_mergelabels -i a.label -i odd/none.label -o out.label` | yes |
+| `-d` (word) | mri_mergelabels:94 | same | `mri_mergelabels -d labels -o out.label` | yes |
+| `-verbose` | mri_mergelabels:104 | same | `mri_mergelabels -verbose -d labels -o out.label` (tcsh's echo of the script's own lines on standard error is no result of it: larmorx names each program it starts there; the rest the same) | - |
+| `-echo` | mri_mergelabels:108 | same | `mri_mergelabels -echo -d labels -o out.label` (tcsh's echo of the script's own lines on standard error is no result of it: larmorx names each program it starts there; the rest the same) | - |
+| `-debug` | mri_mergelabels:112 | diagnostic |  | - |
+| `-version` | mri_mergelabels:117 | same | `mri_mergelabels -version` | yes |

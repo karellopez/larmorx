@@ -1,0 +1,54 @@
+{
+ "tool": "fslregister",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "bbregister's `--init-fsl` (fslregister, the whole script)",
+ "commit": "76e3709a2ef5",
+ "date": "2026-12-24",
+ "platform": "Linux x86_64",
+ "recorded_steps": [],
+ "open_probe": {
+  "counts": {
+   "reproduce": {
+    "SAME": 168
+   },
+   "fix": {
+    "SAME": 120,
+    "FIXED": 47,
+    "DECIDED": 1
+   }
+  },
+  "default_notices": {
+   "FS-29": 2,
+   "FS-01": 1,
+   "FS-2236": 17,
+   "FS-2235": 2,
+   "FS-2234": 27,
+   "FS-1274": 2
+  },
+  "passed": true
+ },
+ "golden": {
+  "reproduce": "632cd68463ef9d3fcf334cd80f98baebf117267bb142f87fa93721f4ddf1e2d1",
+  "fix": "5db123ec10c33f1b6b0ec78ff5720bc089cdc8f3e58dcd60c23682cb66b2e63c",
+  "passed": true
+ },
+ "memory": [
+  {
+   "case": "fslregister",
+   "mode": "reproduce",
+   "larmorx_mib": 300.4,
+   "freesurfer_mib": 300.5
+  },
+  {
+   "case": "fslregister",
+   "mode": "fix",
+   "larmorx_mib": 300.8,
+   "freesurfer_mib": 300.5
+  }
+ ],
+ "heads": [],
+ "spread": [],
+ "speed": {},
+ "speed_load": "no timing: FLIRT, FSL's program, takes nearly all of it"
+}

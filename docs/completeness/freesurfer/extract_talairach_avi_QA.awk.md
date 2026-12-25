@@ -6,6 +6,6 @@ edited by hand.
 
 ## The call itself (1 of 1)
 
-| Item | In the source | Replica | The call, or what is open |
-|---|---|---|---|
-| the call without the options below | extract_talairach_avi_QA.awk | same | `extract_talairach_avi_QA.awk avi.txt` |
+| Item | In the source | Replica | The call, or what is open | On a whole head |
+|---|---|---|---|---|
+| the call without the options below | extract_talairach_avi_QA.awk | same | `extract_talairach_avi_QA.awk avi.txt` | yes |

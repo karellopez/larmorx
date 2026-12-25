@@ -12,6 +12,8 @@ sys.path.insert(0, str(ROOT / "validation/investigations/completeness"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import freesurfer_calls as calls  # noqa: E402
+import freesurfer_head as heads  # noqa: E402
+import freesurfer_helps as helps  # noqa: E402
 import freesurfer_options as options  # noqa: E402
 import freesurfer_runs as runs  # noqa: E402
 from test_oracle_cache import larmorx_freesurfer_programs  # noqa: E402
@@ -69,6 +71,30 @@ SHELL = """
     case "--lh-only":
       set hemi = lh
       breaksw
+    case "--threads"
+    case "--nthreads"
+      if($#argv < 1) goto arg1err;
+      set threads = $argv[1]; shift;
+      breaksw
+"""
+
+MADE = """
+  std::string sw = "white";
+  std::string ssurf = "surf_";
+  nargs = handleVersionOption(argc, argv, "made");
+  interface.AddOptionString
+  ( (ssurf+sw).c_str(), &root, "the white");
+  interface.AddOptionString( (ssurf+"pial").c_str(), &pial, "the pial");
+  interface.AddOptionBool( "parallel", &parallel, "at once");
+"""
+
+HELP = """
+USAGE: made [options]
+  --mov <vol> : the volume
+  --fwhm f, -w f   smoothing
+      a longer line that names --nothing
+  --no-log
+--reg register.dat
 """
 
 
@@ -106,7 +132,68 @@ def test_options_after_one_dash_and_letters(tmp_path):
 
 
 def test_options_of_a_shell_script(tmp_path):
-    assert read(tmp_path, "c", SHELL) == {("--s", "--subject"): ("word",), ("--lh-only",): ()}
+    assert read(tmp_path, "c", SHELL) == {("--s", "--subject"): ("word",), ("--lh-only",): (),
+                                                ("--threads", "--nthreads"): ("word",)}  # fmt: skip
+
+
+def test_names_put_together_and_the_shared_ones(tmp_path):
+    """A name made of strings, and the options every C program reads before its own."""
+    assert read(tmp_path, "d.cpp", MADE) == {
+        ("--version", "-version"): (),
+        ("--all-info", "-all-info"): (),
+        ("--surf_white",): ("word",),
+        ("--surf_pial",): ("word",),
+        ("--parallel",): (),
+    }
+
+
+def test_the_options_of_a_help():
+    got = {x.name: x.after for x in helps.named([HELP])}
+    assert got == {
+        "--mov": ("<vol>",),
+        "--fwhm": ("f",),
+        "--no-log": (),
+        "--reg": ("register.dat",),
+    }
+    assert helps.UNKNOWN.search("ERROR: Option --repluse unknown")
+
+
+def test_what_is_a_whole_heads(tmp_path):
+    """A volume of millions of voxels, by its header: whatever it weighs compressed."""
+    import nibabel as nb
+    import numpy as np
+
+    for n, whole in ((256, True), (48, False)):
+        for suffix in (".mgz", ".nii.gz"):
+            p = tmp_path / f"v{n}{suffix}"
+            x = np.zeros((n, n, n), np.uint8)
+            kind = nb.MGHImage if suffix == ".mgz" else nb.Nifti1Image
+            nb.save(kind(x, np.eye(4)), p)
+            assert runs.of_a_head(p, suffix) is whole
+    (tmp_path / "t.txt").write_bytes(b"x" * 10_000_000)
+    assert not runs.of_a_head(tmp_path / "t.txt", ".txt")
+
+
+def test_a_heads_file_for_a_small_one(tmp_path):
+    """By its name where the head has it, else by its kind; a table stays."""
+    head = tmp_path / heads.HEAD
+    for f in ("surf/lh.white", "surf/lh.pial", "surf/rh.thickness", "label/lh.cortex.label", "mri/aseg.mgz"):  # fmt: skip
+        (head / f).parent.mkdir(parents=True, exist_ok=True)
+        (head / f).write_bytes(b"")
+    h = heads.Head(tmp_path, tmp_path / "made")
+
+    def of(name: str, data: bytes) -> str | None:
+        small = tmp_path / name
+        small.write_bytes(data)
+        got = h.of(small)
+        return got and got.relative_to(head).as_posix()
+
+    assert of("aseg.mgz", b"") == "mri/aseg.mgz"
+    assert of("lh.my.pial", b"\xff\xff\xfe.") == "surf/lh.pial"
+    assert of("lh.cube", b"\xff\xff\xfe.") == "surf/lh.white"
+    assert of("rh.curvature", b"\xff\xff\xff.") == "surf/rh.thickness"
+    assert of("part.label", b"#!ascii") == "label/lh.cortex.label"
+    assert of("table.txt", b"1 2") is None
 
 
 def test_a_call_with_one_more_option(tmp_path):
@@ -135,3 +222,23 @@ def test_a_difference_is_seen(tmp_path):
         runs.compared(fs, runs.Side(1, "done in 9.1 seconds\n", "", {}))[0][0]
         == "exit 0, larmorx 1"
     )
+
+
+def test_a_debugging_word_is_left_out_of_a_call():
+    e = runs.Edit("--debug")
+    assert e.of(["--mov", "a.mgh", "--debug", "--o", "o.mgh"]) == ["--mov", "a.mgh", "--o", "o.mgh"]
+
+
+def test_texts_are_compared_as_far_as_decided():
+    def same(program: str, a: str, b: str) -> bool:
+        return runs._masked(a, (), program) == runs._masked(b, (), program)
+
+    # mri_robust_register: the last two of 13 decimals (hypot, a decision); every other program: all of them
+    a, b = "0.5 210.6943714626283", "0.5 210.6943714626285"
+    assert same("mri_robust_register", a, b)
+    assert not same("mri_robust_register", a, "0.5 210.6943714636283")
+    assert not same("mri_coreg", a, b)
+    # label-cortex: two programs write one pipe
+    a, b = "Packing\nSaving result to 'o.mgh'\n", "Saving result to 'o.mgh'\nPacking\n"
+    assert same("label-cortex", a, b)
+    assert not same("mris_calc", a, b)

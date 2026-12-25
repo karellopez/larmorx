@@ -34,7 +34,7 @@ use larmorx_freesurfer_volume::arith::{
 use larmorx_freesurfer_volume::coords::voxel_to_talairach;
 use larmorx_freesurfer_volume::labels::WM_MIN_VAL;
 use larmorx_freesurfer_volume::mriset::{mri_close, mri_complement, mri_union};
-use larmorx_freesurfer_volume::mrivoxel::mri_voxel_direction;
+use larmorx_freesurfer_volume::mrivoxel::{DirectionWindow, mri_voxel_direction};
 
 /// `DIAGONAL_FILL`, `BASAL_GANGLIA_FILL`, `VENTRICLE_FILL` (`include/mri.h`).
 pub const DIAGONAL_FILL: i32 = 230;
@@ -100,13 +100,14 @@ pub fn remove_wrong_direction(
     drop(kernel);
     let (width, height, depth) = (mri.vg.width, mri.vg.height, mri.vg.depth);
     let (mut nchanged, mut ntested) = (0i32, 0i32);
+    let mut window = DirectionWindow::default();
     for z in 0..depth {
         for y in 0..height {
             for x in 0..width {
                 let mut val = ival(vox_val(g, err, mri, x, y, z)?);
                 if val as f32 >= low_thresh && val as f32 <= hi_thresh {
                     ntested += 1;
-                    let dir = mri_voxel_direction(g, err, &smooth, x, y, z, wsize)?;
+                    let dir = mri_voxel_direction(g, err, &smooth, x, y, z, wsize, &mut window)?;
                     if f64::from(dir) > 0.0 {
                         nchanged += 1;
                         val = 0;

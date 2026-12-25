@@ -15,9 +15,9 @@
 //! FS-1016: an option given fewer arguments than it takes reads past the command line: a number
 //! read from the end crashes FreeSurfer (its `atoi`/`atof` of `NULL`), and so does a name the
 //! option opens (the atlas, a transform, a label); a name it only keeps prints as `(null)`, and
-//! the next one is the first variable of the process's environment. Both modes end with
-//! `<program>: option <arg> needs more arguments` (status 1) where FreeSurfer crashes, and print
-//! a missing name as `(null)` (the environment's variable noted).
+//! the next one is the first variable of the process's environment. Where FreeSurfer crashes the
+//! default ends with `<program>: option <arg> needs more arguments` (status 1), `reproduce` with the
+//! crash's status (139); both print a missing name as `(null)` (the environment's variable noted).
 
 use larmorx_core::cfmt;
 use larmorx_core::defects::FS_1016;
@@ -204,7 +204,7 @@ impl Args<'_> {
     }
 
     /// A value the option needs (a number, or a name it opens): FreeSurfer crashes when it is
-    /// missing (FS-1016: both modes end with an error).
+    /// missing (FS-1016; `reproduce`: status 139 and nothing said, by default an error, status 1).
     fn need(&self, g: &mut Globals, r: &mut Run, k: usize) -> Result<&str, Fatal> {
         if let Some(a) = self.get(k) {
             return Ok(a);
@@ -229,6 +229,9 @@ impl Args<'_> {
                 self.opt
             ),
         );
+        if g.notices.reproduce() {
+            return Err(Fatal::Exit(super::main::SEGFAULT));
+        }
         let progname = g.progname.clone();
         log::error_exit(
             g,

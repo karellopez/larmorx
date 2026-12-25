@@ -6,6 +6,6 @@ edited by hand.
 
 ## The call itself (1 of 1)
 
-| Item | In the source | Replica | The call, or what is open |
-|---|---|---|---|
-| the call without the options below | fsr-getxopts | same | `fsr-getxopts a` |
+| Item | In the source | Replica | The call, or what is open | On a whole head |
+|---|---|---|---|---|
+| the call without the options below | fsr-getxopts | same | `fsr-getxopts a` | yes |

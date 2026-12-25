@@ -1975,6 +1975,34 @@ pub fn long_cases() -> Vec<Case> {
     v
 }
 
+/// The other names of the options [`long_cases`] uses, for the completeness table (`check.py long-names`; no digest).
+pub fn long_name_cases() -> Vec<Case> {
+    [
+        ("rca-long-tp-init", "-long t1 b1 -subject other -nolog"),
+        ("rca-long-tp-init", "-long t1 b1 -subjid other -nolog"),
+        ("rca-long-tp-init", "-long t1 b1 -sid other -nolog"),
+        ("rca-long-tp-init", "-long t1 b1 -no-log"),
+        ("rca-base-init", "-base n1 -tp t1 -nolog"),
+        ("longmc", "-longitudinal t1 b1"),
+        ("longmc", "-long t1 b1 --s other"),
+        ("longmc", "-long t1 b1 --sd <D>/subjects"),
+        ("longmc", "-long t1 b1 --conf2hires"),
+        ("longmc", "-long t1 b1 -conf2hires --no-conf2hires"),
+        ("longmc", "-long t1 b4 -no-force-update -force-update"),
+        ("longmc", "-long t1 b1 --no-log"),
+        ("longmc", "-long t1 b1 --tmpdir x"),
+        ("longmc", "-long t1 b1 -debug"),
+        ("longmc", "-long t1 b1 --debug"),
+        ("rca-long-tp-init", "-long t1 b1 -nolog -debug"),
+        ("rca-long-tp-init", "-long t1 b1 -nolog --debug"),
+        ("rca-base-init", "-base n1 -tp t1 -nolog -debug"),
+        ("rca-base-init", "-base n1 -tp t1 -nolog --debug"),
+    ]
+    .iter()
+    .map(|(prog, a)| c(prog, a).file("fail.txt", ""))
+    .collect()
+}
+
 /// recon-all's longitudinal calls, with stand-ins: a base made, a time point from it, both again, and what
 /// they add to the later steps.
 pub fn long_run_cases() -> Vec<Case> {

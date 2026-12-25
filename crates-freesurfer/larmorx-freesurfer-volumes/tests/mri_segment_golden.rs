@@ -16,12 +16,14 @@ use sha2::{Digest, Sha256};
 
 /// Recorded 2026-11-24 by `prog.py --golden` from the official program on Linux x64 (the port's
 /// `reproduce` gave the same): eight cases (eleven until relay 57 of track D, which took the
-/// options' cases off the slow steps they do not need: about 6 s in a debug build instead of 15).
-const OFFICIAL_SHA256: &str = "17f6257bbee705bc739dffa5d80c6545aefb99cf282f9a0f0c6009546cb38501";
+/// options' cases off the slow steps they do not need: about 6 s in a debug build instead of 15);
+/// a ninth since 2026-12-24 (track G's relay 10), a head at the volume's far faces (FS-485).
+const OFFICIAL_SHA256: &str = "3f2b20e2bfcd3e711484687fa3c9632d006578fece22faa1abb03a8e65668890";
 /// The port's default on Linux x64 (`cases_digest(Fix)`): `expf` correctly rounded (GLIBC-07),
 /// `-b`'s value (FS-1220), status 1 for the unwritten output (FS-1226), no crash without
-/// ventricles (FS-1227) or for an option without its value (FS-1219).
-const FIX_SHA256: &str = "e3ff2e21bef7d31c481dda27bcfdcb2b0384bd58ea95392a86745eec8ae22207";
+/// ventricles (FS-1227) or for an option without its value (FS-1219), whole direction windows at
+/// the far faces (FS-485).
+const FIX_SHA256: &str = "5ac9e912303dfcafc55012a49e809f51c9b4d5bf1a54c46edd453e3db1a8c243";
 
 fn cases_digest(mode: UpstreamDefects) -> String {
     let dir = tempfile::tempdir().expect("a folder");

@@ -2,7 +2,7 @@
 
 Status: complete (queue item 3.5-34; track G relay 5, 2026-12-23). Written by the replica's author as the
 spec writer: behaviour, conventions and messages, for the clean room (`larmorx-fs-cortex`), which works from
-this file, the specs of the programs it runs (`specs/mri_segreg.md`, `mri_coreg.md`, `mri_convert.md`,
+this file, the specs of the programs it runs (`specs/mri_segreg.md`, `fslregister.md`, `mri_coreg.md`, `mri_convert.md`,
 `mri_surf2surf.md`, `lta_convert.md`, `mri_concat.md`, `mri_robust_register.md`) and black-box runs of the official
 script only.
 

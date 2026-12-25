@@ -77,6 +77,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "freesurfer-mri-surf2surf": ("freesurfer_probes", "MRI_SURF2SURF"),
     "freesurfer-mri-segreg": ("freesurfer_probes", "MRI_SEGREG"),
     "freesurfer-bbregister": ("freesurfer_probes", "BBREGISTER"),
+    "freesurfer-fslregister": ("freesurfer_probes", "FSLREGISTER"),
     "freesurfer-mris-volmask": ("freesurfer_probes", "MRIS_VOLMASK"),
     "freesurfer-talairach-afd": ("freesurfer_probes", "TALAIRACH_AFD"),
     "freesurfer-mri-matrix-multiply": ("freesurfer_probes", "MRI_MATRIX_MULTIPLY"),

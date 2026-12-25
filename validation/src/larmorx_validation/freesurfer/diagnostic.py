@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What no official FreeSurfer program is ever given.
+
+FreeSurfer's licence check prints the licence file (a person's e-mail address and keys) while the diagnostic level is above 0, and
+many options raise it, some without saying so (``-v <vertex>``). So an official program never gets an option that speaks of
+diagnostics or debugging, nor one that watches a voxel or a vertex, nor a ``DIAG...`` variable. larmorx's own programs may: they read
+no licence.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Mapping
+
+#: An option that says it.
+WORD = re.compile(r"diag|debug|dbg|watch", re.I)
+#: The programs whose ``-v <vertex>`` (``--v``) sets the diagnostic level.
+VERTEX = frozenset(
+    [
+        "mri_em_register",
+        "mri_ca_normalize",
+        "mri_ca_register",
+        "mri_ca_label",
+        "mris_smooth",
+        "mris_inflate",
+        "mris_sphere",
+        "mris_fix_topology",
+        "mris_topo_fixer",
+        "mris_remove_intersection",
+        "mris_curvature",
+        "mris_register",
+        "mris_jacobian",
+        "mrisp_paint",
+        "mris_ca_label",
+        "mris_anatomical_stats",
+        "mris_expand",
+        "mri_vol2surf",
+    ]
+)
+#: The programs whose ``-w <n>`` writes a diagnostic volume or surface every ``n`` steps.
+WRITES = frozenset(
+    [
+        "mri_em_register",
+        "mri_ca_normalize",
+        "mri_ca_register",
+        "mri_pretess",
+        "mris_smooth",
+        "mris_inflate",
+        "mris_sphere",
+        "mris_register",
+        "mrisp_paint",
+        "mris_expand",
+    ]
+)
+#: Other names that watch a voxel or debug, by program (its source or its help says so).
+SHORT = {
+    "mri_normalize": ("d", "v"),
+    "mri_fuse_segmentations": ("d",),
+    "mri_ca_register": ("write_grad",),
+    "mri_surf2volseg": ("crs-test",),
+    "mris_calc": ("verbosity",),
+    "fscalc": ("verbosity",),
+}
+
+
+def is_diagnostic(program: str, word: str) -> bool:
+    """Whether ``word`` is an option of ``program`` no official run may have."""
+    if not word.startswith("-"):
+        return False
+    name = word.lstrip("-").lower()
+    program = program.rsplit("/", 1)[-1]
+    return (
+        WORD.search(name) is not None
+        or (name == "v" and program in VERTEX)
+        or (name == "w" and program in WRITES)
+        or name in SHORT.get(program, ())
+    )
+
+
+def found(program: str, words: Iterable[str], env: Mapping[str, str] | None = None) -> list[str]:
+    """The words of a call, and the variables, that no official run may have."""
+    return [w for w in words if is_diagnostic(program, w)] + [
+        k for k in env or () if k.upper().startswith("DIAG")
+    ]

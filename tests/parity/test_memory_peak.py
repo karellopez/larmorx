@@ -7138,6 +7138,13 @@ FREESURFER_CORTEX_CASES = {
         ("out.dat",),
         _BBR_TIMES,
     ),
+    "fslregister": (
+        "fslregister",
+        "--s s --mov s/mri/brainmask.mgz --reg out.dat --no-trans --maxangle 0 --lta out.lta",
+        _BBR_FILES,
+        ("out.dat",),
+        (*_BBR_TIMES, r"tmp\.fslregister\.\d+", r"reg0\.\d+"),
+    ),
     "mris_expand": (
         "mris_expand",
         "-thickness -navgs 1 0 -t 2 s/surf/lh.white 0.5 s/surf/lh.midthickness",

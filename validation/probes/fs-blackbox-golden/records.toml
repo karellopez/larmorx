@@ -41,6 +41,30 @@ golden = "fourteen calls that need no `tkregister2_cmdl`, on the inputs of `mri_
 threads = "FreeSurfer's script runs its programs on `FS_OMP_NUM_THREADS` threads, of which only `mri_coreg` has any use; larmorx's `mri_segreg` runs on them too."
 defects = "FS-2054 to FS-2056, FS-1926 and FS-1931 through `mri_segreg`, and those of all scripts (FS-1274, FS-1277, FS-1278)"
 
+[fslregister]
+queue = "bbregister's `--init-fsl` (fslregister, the whole script)"
+where = "`src/fslregister/`) on larmorx-freesurfer-volumes' `script"
+steps = ""
+default = ""
+probe = "every option on the made subject of `bbregister`'s probe, its volumes also stored the other way round, calls drawn at random, and a recorded head with fMRIPrep's BOLD reference, stored both ways; the calls that need the user's own FSL (BET, `fslswapdim`) with FSL 6.0.7 too. FreeSurfer's copy of FLIRT (`flirt.fsl`) and `tkregister2_cmdl`, programs of other licences, are FreeSurfer's own on both sides"
+golden = "twenty-three calls that end before FSL's first program, on the inputs of `bbregister`'s golden cases"
+threads = "The script's programs run on one thread but for larmorx's `mri_segreg` (`--bbr`); FLIRT is FSL's."
+defects = "FS-2234 to FS-2236, and those of all scripts (FS-1274, FS-1277, FS-1278)"
+findings = "freesurfer-bbregister"
+
+[mni152reg]
+queue = "bbregister's `--feat` (mni152reg, the whole script)"
+where = "`src/mni152reg/`) on larmorx-freesurfer-volumes' `script"
+steps = ""
+default = ""
+probe = "every option on the made subject of `fslregister`'s probe, made volumes in the place of FSL's MNI152 brains"
+golden = "eleven calls: the command line and what must be there, on the inputs of `fslregister`'s golden cases"
+threads = "The script's programs run on one thread; FLIRT is FSL's."
+defects = "Those of `fslregister`, which it runs, and those of all scripts (FS-1274, FS-1277, FS-1278)"
+findings = "freesurfer-bbregister"
+probe_of = "fslregister"
+memory = "`fslregister`'s, which it runs"
+
 [mris_expand]
 queue = "3.5-24 (mris_expand, the whole program)"
 where = "`src/mris_expand/`) on larmorx-freesurfer-deform's `thickness`, `spherefaces`, `growth` and `asynch"

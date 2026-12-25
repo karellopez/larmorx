@@ -6,7 +6,8 @@
 //! origin, written by the port: a brain-like intensity volume (a white core, a graded border, a
 //! gray shell, fluid, a white plate one voxel thick along the rows, a thicker one, bright voxels
 //! outside, voxels touching along an edge), the same as `float` with NaNs and infinities, its
-//! segmentation (`aseg.presurf.mgz`) and an earlier output with edits (`keep.mgz`). The program
+//! segmentation (`aseg.presurf.mgz`), an earlier output with edits (`keep.mgz`) and the first moved
+//! to the volume's far corner (`edge.mgz`). The program
 //! run on them, and each output's digest (a volume's extent, type, voxel sizes, direction cosines,
 //! centre and voxels; a text file's bytes). Shared by the test `mri_segment_golden` and the
 //! example `fs_segment_golden`, with which `validation/probes/fs-segment/prog.py --golden` runs
@@ -30,11 +31,12 @@ pub const N: i32 = 32;
 /// NaN volume, without the statistics and the thickening, the segmentation's path (`-seg`), the
 /// basal ganglia and ventricles (FS-1227; every step: the ventricles' search finds two segments
 /// only so), the edits kept with `-b` (FS-1220) and `-polvlen`, an output into a folder that does
-/// not exist (FS-1226), an option given last (FS-1219: a crash). The other options' cases leave
+/// not exist (FS-1226), an option given last (FS-1219: a crash), a head that reaches the volume's
+/// far faces (FS-485: `reproduce` finds the direction window as the call before left it). The other options' cases leave
 /// out the slow steps they do not need (`-noauto`, `-thicken 0`, `-thickenonly`), so the test
 /// takes a few seconds in a debug build.
 pub fn cases() -> Vec<Vec<String>> {
-    let c: [&[&str]; 8] = [
+    let c: [&[&str]; 9] = [
         &["-wsizemm", "13", "-mprage", "in.mgz", "out.mgz"],
         &[
             "-wsizemm",
@@ -63,6 +65,7 @@ pub fn cases() -> Vec<Vec<String>> {
         ],
         &["-thickenonly", "in.mgz", "nodir/out.mgz"],
         &["-slope"],
+        &["-noauto", "-thicken", "0", "edge.mgz", "out.mgz"],
     ];
     c.iter()
         .map(|a| a.iter().map(|w| (*w).to_owned()).collect())
@@ -70,7 +73,7 @@ pub fn cases() -> Vec<Vec<String>> {
 }
 
 /// The files each case may write (compared by digest; the inputs written again before each case).
-pub const OUTPUTS: [&[&str]; 8] = [
+pub const OUTPUTS: [&[&str]; 9] = [
     &["out.mgz", "segment.dat"],
     &["out.mgz"],
     &["out.mgz"],
@@ -79,12 +82,19 @@ pub const OUTPUTS: [&[&str]; 8] = [
     &["keep.mgz"],
     &[],
     &[],
+    &["out.mgz"],
 ];
 
 /// The inputs' names, removed before they are written again: a new file, never one truncated
 /// and rewritten (which some file systems flush to the disk when it is closed: seconds per case
 /// on a busy disk).
-pub const INPUTS: [&str; 4] = ["in.mgz", "nan.mgz", "aseg.presurf.mgz", "keep.mgz"];
+pub const INPUTS: [&str; 5] = [
+    "in.mgz",
+    "nan.mgz",
+    "aseg.presurf.mgz",
+    "keep.mgz",
+    "edge.mgz",
+];
 
 fn io() -> (std::io::Sink, std::io::Sink) {
     (std::io::sink(), std::io::sink())
@@ -121,7 +131,7 @@ fn volume(g: &mut Globals, mtype: i32, f: impl Fn(i32, i32, i32) -> u32) -> Mri 
 
 /// A small pseudo-random integer of the voxel, 0 to `n - 1`.
 fn jitter(x: i32, y: i32, z: i32, n: i32) -> i32 {
-    (x * 73 + y * 151 + z * 283 + x * y * 7 + y * z * 13) % n
+    (x * 73 + y * 151 + z * 283 + x * y * 7 + y * z * 13).rem_euclid(n)
 }
 
 /// The intensity: by the squared distance from the centre (16, 16, 16) a white core (110, up to
@@ -209,7 +219,11 @@ pub fn write_inputs(dir: &Path) {
     });
     let (mut o, mut e) = io();
     std::fs::create_dir_all(dir).expect("a folder");
-    for (m, name) in [&mut vin, &mut vnan, &mut aseg, &mut keep]
+    // the head moved to the far corner: tissue in the last column, row and slice
+    let mut edge = volume(&mut g, MRI_UCHAR, |x, y, z| {
+        intensity(x - 10, y - 9, z - 11)
+    });
+    for (m, name) in [&mut vin, &mut vnan, &mut aseg, &mut keep, &mut edge]
         .into_iter()
         .zip(INPUTS)
     {

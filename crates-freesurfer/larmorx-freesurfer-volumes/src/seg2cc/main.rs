@@ -568,13 +568,9 @@ fn parse_args(sh: &mut Sh, args: &[String], o: &mut Opts) -> Flow {
     Ok(())
 }
 
-/// `--debug`: tcsh's trace of every command (`set echo`, `set verbose`) is not reproduced.
+/// `--debug`: [`Sh::trace_on`].
 pub fn debug_line(sh: &mut Sh) {
-    let name = sh.name;
-    let _ = writeln!(
-        sh.err,
-        "larmorx: {name} --debug: tcsh's trace of each command it runs is not printed (not reproduced)"
-    );
+    sh.trace_on();
 }
 
 /// `--expert <file>` (FS-1275): `fsr-checkxopts`, then FreeSurfer's `XOptsFiles: Undefined

@@ -149,3 +149,13 @@ Relay 61 of track D (the thread rule in track D's programs; `docs/findings/frees
 
     scripts/orchestration/boxed.sh 16 python -P validation/probes/fs-speed/time_threads.py --bin crates-freesurfer/target/release/larmorx-freesurfer --program mri_binarize --call '--i {m}/aseg.mgz --match 251 --o ccbin.mgh' --work <work> --json <work>/t.json
     scripts/orchestration/boxed.sh 20 python -P validation/probes/fs-speed/probe_threads.py --probe freesurfer-mri-binarize-probe --program mri_binarize --bin crates-freesurfer/target/release/larmorx-freesurfer --out <work>
+
+## Every step of a head beside FreeSurfer's (`stream_times.py`)
+
+`stream-times-2026-12-25.json`: the 192 steps of ds000005 sub-01's classic stream, larmorx's default mode beside FreeSurfer's programs at 4
+threads, one round, on a machine other work shared (load 16 to 46): **a first estimate**, to find the programs that are slower, not a
+benchmark. 191 steps are larmorx's (`talairach_avi` is not). FreeSurfer ran again on 174 of them, side by side: 60 minutes for larmorx, 83 for
+FreeSurfer (mri_ca_register is most of both); for the 17 long ones its recorded seconds stand (9 minutes against 84, made at another load,
+so their ratios say little). Slower than FreeSurfer in this round: `talairach_afd` (0.02 s against 0.01,
+the start of the program) and one of two calls of `mri_convert` (1.00 against 0.98). The nearest to FreeSurfer's time: `seg2cc` (25.1 s
+against 25.5) and `mri_ca_register` (3,168 s against 3,455). The whole table: `stream_times.py --table <file>`.

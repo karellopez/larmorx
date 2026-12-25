@@ -132,10 +132,13 @@ pub fn gca_build_most_likely_volume(
                     Some(Some((gcap, n))) => {
                         let (max_label, _) = most_likely(gcap);
                         let gcan = gca.node(n[0], n[1], n[2]);
-                        let gc_max = gcan
-                            .labels
+                        // (the classes in use: `-lh` and `-rh` leave the node's list longer than its count)
+                        let nl = (gcan.nlabels.max(0) as usize)
+                            .min(gcan.labels.len())
+                            .min(gcan.gcs.len());
+                        let gc_max = gcan.labels[..nl]
                             .iter()
-                            .zip(&gcan.gcs)
+                            .zip(&gcan.gcs[..nl])
                             .rev()
                             .find(|(l, _)| i32::from(**l) == max_label)
                             .map(|(_, gc)| gc);
@@ -334,4 +337,74 @@ pub fn register_io() {
     larmorx_freesurfer_io::upper::register(|u| {
         u.read_gca = Some(read_gca);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_freesurfer_core::globals::Globals;
+    use larmorx_freesurfer_mri::mri::{MRI_FLOAT, mri_alloc_sequence};
+    use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+
+    use super::gca_build_most_likely_volume;
+    use crate::edit::gca_remove_hemi;
+    use crate::gca::{GCA_NO_MRF, Gc1d, GcaNode, GcaPrior, gca_alloc_max};
+
+    /// `-lh` with `-mri`: a node whose first class was the removed hemisphere's keeps its longer
+    /// list with a count of 1; the classes past the count (here an unknown one of mean 30) must
+    /// not be found.
+    #[test]
+    fn a_removed_hemisphere_leaves_nothing_behind() {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let g = &mut Globals::new(UpstreamDefects::Reproduce);
+        let mut gca = gca_alloc_max(
+            g,
+            &mut out,
+            &mut err,
+            1,
+            2.0,
+            4.0,
+            [4, 4, 4],
+            2,
+            GCA_NO_MRF,
+            None,
+        )
+        .unwrap();
+        let class = |mean: f32| Gc1d {
+            means: vec![mean].into(),
+            covars: vec![1.0].into(),
+            ..Gc1d::default()
+        };
+        // 3: the left cortex; 0: unknown
+        let node = GcaNode {
+            labels: vec![3, 0].into(),
+            gcs: vec![class(100.0), class(30.0)].into(),
+            nlabels: 2,
+            max_labels: 2,
+            total_training: 1,
+        };
+        let prior = GcaPrior {
+            labels: vec![3, 0].into(),
+            priors: vec![0.9, 0.1].into(),
+            total_training: 1,
+            nlabels: 2,
+            max_labels: 2,
+        };
+        gca.nodes = vec![node; (gca.node_width * gca.node_height * gca.node_depth) as usize];
+        gca.priors = vec![prior; (gca.prior_width * gca.prior_height * gca.prior_depth) as usize];
+        let mut values = Vec::new();
+        for removed in [false, true] {
+            if removed {
+                gca_remove_hemi(g, &mut gca, true).unwrap();
+            }
+            let mut mri = mri_alloc_sequence(g, &mut out, &mut err, 4, 4, 4, MRI_FLOAT, 1).unwrap();
+            for i in 0..64 {
+                mri_set_vox_val(g, &mut err, &mut mri, i % 4, i / 4 % 4, i / 16, 0, 7.0, 0)
+                    .unwrap();
+            }
+            gca_build_most_likely_volume(g, &mut out, &mut err, &gca, &mut mri).unwrap();
+            values.push(mri_get_vox_val(g, &mut err, &mri, 2, 2, 2, 0, 0).unwrap());
+        }
+        assert_eq!(values, [100.0, 0.0]);
+    }
 }

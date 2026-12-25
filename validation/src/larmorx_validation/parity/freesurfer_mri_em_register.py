@@ -85,6 +85,11 @@ BY_DEFAULT = {
 }
 
 
+#: An option set whose output differs in both modes: the library ends the fit's window with the histogram. FreeSurfer's
+#: answer to it is the same in every run, whatever its memory holds: ``reproduce`` is not FreeSurfer's here.
+CUT = {
+    "two-robust": "FS-1721: the robust fit's window ends with the histogram, with `reproduce` too; FreeSurfer's reaches past it"
+}
 #: The option sets whose result larmorx corrects by default, and why; in ``reproduce`` they are FreeSurfer's too.
 #: Those that end otherwise: ``ENDS``.
 T2 = "FS-615: a T2 mask without a segmentation; FreeSurfer crashes"
@@ -254,11 +259,17 @@ def run_options(case: Case, checks: CheckList) -> None:
                        detail=", ".join(freesurfer_words.told(err)))  # fmt: skip
                 continue
             off = small.differences(a, b, corrected=mode == "fix")
+            if cut := CUT.get(name):
+                told = freesurfer_words.explained(err, cut)
+                checks(f"{mode}: only the output differs, and why is told", off == ["output"] and told,
+                       detail=f"{', '.join(off)}; {', '.join(freesurfer_words.told(err))}")  # fmt: skip
+                continue
             checks(
                 f"{mode}: the exit status, the transform, the log, both streams and every other file",
                 not off,
                 detail=", ".join(off)[:300],
             )
+        why = why or CUT.get(name)
         if why:
             raise Outcome(EXPECTED, why)
     finally:

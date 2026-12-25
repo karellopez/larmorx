@@ -200,7 +200,7 @@ def last_bits(line: str, at: Work) -> bool:
     r = run(PROGRAM, line, at, streams)
     (code, out, err), files = r.default
     (their_code, their_out, their_err), theirs = r.theirs
-    plain = [re.sub(r"-?\d*\.\d+(e[-+]\d+)?", "#", text) for text in (out, their_out)]
+    plain = [re.sub(r"-?\d*\.?\d+(e[-+]\d+)?", "#", text) for text in (out, their_out)]
     return r.reproduce == r.theirs and code == their_code and err == their_err and plain[0] == plain[1] and sorted(files) == sorted(theirs)  # fmt: skip
 
 

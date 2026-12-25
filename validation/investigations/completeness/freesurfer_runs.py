@@ -69,7 +69,7 @@ KINDS = {
 
 @dataclasses.dataclass(frozen=True)
 class Edit:
-    """A call changed: a word replaced by another (an alias), and words put before the first (one more option) or, with
+    """A call changed: a word replaced by another (an alias) or left out (no ``new``), and words put before the first (one more option) or, with
     ``end``, after the last."""
 
     old: str = ""
@@ -83,6 +83,8 @@ class Edit:
         """The changed words. ``@vol@``, ``@gca@``, ``@lta@``, ``@surf@`` stand for the first file of that kind among
         the call's own; ``+name`` for a small text file written into ``folder``."""
         words = [self.new if self.old and w == self.old else w for w in words]
+        if self.old and not self.new:
+            words = [w for w in words if w]
         more = []
         for m in self.more:
             if m in KINDS and folder is not None:
@@ -199,6 +201,9 @@ MEMORY_LINES: dict[str, tuple[tuple[str, str], ...]] = {
 }  # fmt: skip
 
 
+#: Printed numbers compared to so many decimals, by program. mri_robust_register prints 13; on one head the last two of a matrix differ
+#: (2e-13 of 210): ``hypot`` is exactly rounded in both modes by decision (docs/validation/freesurfer-mri-robust-register.md).
+DECIMALS: dict[str, int] = {"mri_robust_register": 11}
 #: Lines whose place changes from run to run in FreeSurfer (two programs write one pipe): compared at the end of the text.
 RACES: dict[str, str] = {"label-cortex": "Saving result to "}
 
@@ -219,6 +224,8 @@ def _masked(text: str, volatile: tuple = (), program: str = "") -> list[str]:
         pattern, repl = v if isinstance(v, tuple | list) else (v, "…")
         with contextlib.suppress(re.error):
             text = re.sub(pattern, repl, text)
+    if places := DECIMALS.get(program):
+        text = re.sub(r"-?\d+\.\d{12,}", lambda m: f"{float(m[0]):.{places}f}", text)
     lines = [re.sub(r"\s+…", " …", ln).rstrip() for ln in text.splitlines() if ln.strip()]
     if race := RACES.get(program):
         lines.sort(key=lambda ln: ln.startswith(race))  # (stable: the other lines stay as they are)

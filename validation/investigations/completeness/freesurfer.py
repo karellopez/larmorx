@@ -125,6 +125,8 @@ class Killed(Exception):
 KILLED = "the memory box ended it beside others"
 #: The seed both programs get when a call on a head differs (without one FreeSurfer draws from the clock).
 SEED = "1234"
+#: Debugging options without a value: a call can do without them.
+ALONE = {"--debug", "-debug", "--tps-debug"}
 #: Options a help names on one line with a debugging one, which are none.
 SHARED = {"--test"}
 #: What an option's lines do when it is a diagnostic one: the level or its flags set, a voxel, node or vertex to watch.
@@ -392,7 +394,7 @@ class Judge:
     def pool(self, i: Item, last: bool) -> Iterator[Try]:
         """The calls to ask, the plainest first; none with a diagnostic setting, whatever row it would show."""
         for t in self.every(i, last):
-            words = [*t.call.words, *t.text.split()] if t.call else t.text.split()
+            words = t.call.words if t.call and not t.edit else t.text.split()
             if not found(i.program, words):
                 yield t
 
@@ -418,6 +420,17 @@ class Judge:
             yield Try(
                 c.command, (lambda which, c=c: self.cached(c, i.program, None, which)), call=c
             )
+        # a call whose debugging word can be left out, without it
+        for c in [c for c in mine if i.proves(c.words) and found(i.program, c.words)][:4]:
+            debugs = set(found(i.program, c.words))
+            if len(debugs) == 1 and debugs <= ALONE and name not in debugs:
+                e = runs.Edit(debugs.pop())
+                yield Try(
+                    edited(c, e),
+                    (lambda which, c=c, e=e: self.cached(c, i.program, e, which)),
+                    call=c,
+                    edit=e,
+                )
         for other in i.aliases:
             it = dataclasses.replace(i, names=(other,))
             for c in sorted((c for c in mine if it.proves(c.words)), key=plain)[:2]:
@@ -500,6 +513,7 @@ class Judge:
             and c.seconds < self.a.head_seconds
             and c.largest > 50_000
             and i.proves(c.words)
+            and not found(i.program, c.words)
         ]
         for c in [c for c in sorted(mine, key=lambda c: c.seconds) if self.whole(c)][:3]:
             code, bad, text, _, _ = self.cached(c, i.program, None)

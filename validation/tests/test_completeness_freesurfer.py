@@ -222,3 +222,23 @@ def test_a_difference_is_seen(tmp_path):
         runs.compared(fs, runs.Side(1, "done in 9.1 seconds\n", "", {}))[0][0]
         == "exit 0, larmorx 1"
     )
+
+
+def test_a_debugging_word_is_left_out_of_a_call():
+    e = runs.Edit("--debug")
+    assert e.of(["--mov", "a.mgh", "--debug", "--o", "o.mgh"]) == ["--mov", "a.mgh", "--o", "o.mgh"]
+
+
+def test_texts_are_compared_as_far_as_decided():
+    def same(program: str, a: str, b: str) -> bool:
+        return runs._masked(a, (), program) == runs._masked(b, (), program)
+
+    # mri_robust_register: the last two of 13 decimals (hypot, a decision); every other program: all of them
+    a, b = "0.5 210.6943714626283", "0.5 210.6943714626285"
+    assert same("mri_robust_register", a, b)
+    assert not same("mri_robust_register", a, "0.5 210.6943714636283")
+    assert not same("mri_coreg", a, b)
+    # label-cortex: two programs write one pipe
+    a, b = "Packing\nSaving result to 'o.mgh'\n", "Saving result to 'o.mgh'\nPacking\n"
+    assert same("label-cortex", a, b)
+    assert not same("mris_calc", a, b)

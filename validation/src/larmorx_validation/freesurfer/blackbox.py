@@ -87,6 +87,9 @@ class Probe:
     drawn: Callable[[np.random.Generator], Case | Sequence[str]] | None = None
     #: The official program's command when it is not the program's name (an ``awk`` script).
     command: tuple[str, ...] = ()
+    #: Whether only the exit status counts (with ``reproduce``) where a signal ends the official program: what it
+    #: had printed into a pipe and not yet sent is lost then, and a file it was writing is cut.
+    cut: bool = False
 
 
 def status(code: int) -> int:
@@ -137,7 +140,7 @@ def differences(case: Case, mode: str, a: tuple, b: tuple, probe: Probe) -> list
     (``exit status``, ``stdout``, ``stderr``, ``files left``, ``file <name>``) and how."""
     (rc0, o0, e0, _, f0), (rc1, o1, e1, _, f1) = a, b
     diffs = [] if rc0 == rc1 else [("exit status", f"exit {rc0} vs {rc1}")]
-    if case.memory and mode == "reproduce":
+    if (case.memory or (probe.cut and rc0 > 128)) and mode == "reproduce":
         return diffs
     for tag, x, y in (("stdout", o0, o1), ("stderr", e0, e1)):
         if x != y:
@@ -192,7 +195,7 @@ def run_side(
     masked, the notices (none of FreeSurfer's), and the files left (moved to ``root/out-<side>``), by name."""
     fs = ws / FS_HOME
     env = {k: v for k, v in {**environment(ws), **case.env}.items() if v is not None}
-    if any(k.startswith("DIAG") for k in env):
+    if any(k.startswith("DIAG") or "DEBUG" in k for k in env):
         raise SystemExit(f"{case.name}: a diagnostic setting in the environment")
     d = root / "case"
     shutil.copytree(inputs, d)

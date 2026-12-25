@@ -107,6 +107,18 @@ impl Field<'_> {
         }
     }
 
+    /// The class of `label` at voxel `o`'s own node, [`NO_CLASS`] without one.
+    #[inline]
+    pub fn class_at(&self, o: usize, label: u16) -> u32 {
+        match self.point[o] {
+            NONE => NO_CLASS,
+            p => self
+                .atlas
+                .class_of(self.table.node[p as usize] as usize, label)
+                .map_or(NO_CLASS, |c| c as u32),
+        }
+    }
+
     /// The logarithm of `other`'s share on side `s` of `class`; `never` for a label not seen there.
     #[inline]
     pub fn log_side(&self, class: u32, s: usize, other: u16, never: f64) -> f64 {
@@ -118,7 +130,7 @@ impl Field<'_> {
         for i in a..b {
             if nb.label[i] == other {
                 // a share of about nothing is one never seen
-                return if f64::from(nb.prior[i]).abs() < 1e-15 {
+                return if nb.prior[i].abs() < f32::EPSILON {
                     never
                 } else {
                     self.table.log_beside[i]

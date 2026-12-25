@@ -8,10 +8,16 @@
 # What is complete is kept: a run with its labels is skipped, a finished registration without labels gets only its
 # mri_ca_label. A label run that does not end with status 0 stops the chain: exit -9 or 137 is the memory box.
 #
-# usage: trial_chain.sh <tag> <candidate program> <threads> <jobs> "<heads>" <log folder>
+# The labels are FreeSurfer's mri_ca_label's, half an hour a run, unless LABELLER names another program (the clean
+# room's mri_ca_label, which gives FreeSurfer's labels voxel for voxel: ../../freesurfer-cleanroom-calabel); then
+# FreeSurfer's program labels the runs named in CONTROL ("<head>:<realisation> ...", chosen before the trial) and
+# ../../freesurfer-cleanroom-calabel/again.py --match cand-<tag> compares the two there.
+#
+# usage: [LABELLER='<command>' CONTROL='<head>:<run> ...'] trial_chain.sh <tag> <candidate program> <threads> <jobs> "<heads>" <log folder>
 # (inside scripts/orchestration/boxed.sh; LARMORX_WORKSPACE and LD_LIBRARY_PATH set as the README says)
 set -u
-[ $# -eq 6 ] || { sed -n '12,13p' "$0"; exit 2; }
+[ $# -eq 6 ] || { sed -n '16,17p' "$0"; exit 2; }
+LABELLER=${LABELLER:-} CONTROL=${CONTROL:-}
 TAG=$1 PROG=$2 THREADS=$3 JOBS=$4 HEADS=$5 LOGS=$6
 mkdir -p "$LOGS"
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -44,17 +50,18 @@ for h in $HEADS; do
   for r in recorded p1 p2 p3 p4 p5 p6; do
     v=cand-$TAG; [ $r = recorded ] || v=cand-$TAG-$r
     d=$W/$h/$v; name=$TAG-$h-$r
+    by=$LABELLER; case " $CONTROL " in *" $h:$r "*) by=;; esac
     [ -s "$d/label/mri/aseg.auto_noCCseg.mgz" ] && continue
     sweep
     while [ ${#RUN[@]} -ge "$JOBS" ]; do sleep 5; sweep; done
     if grep -qx 'exit 0' "$d/CANDIDATE.txt" 2>/dev/null && [ -s "$d/mri/transforms/talairach.m3z" ]; then
-      python -P "$T" job --kind label --head "$h" --variant "$v" --again > "$LOGS/$name.log" 2>&1 &
+      python -P "$T" job --kind label --head "$h" --variant "$v" --again --labeller "$by" > "$LOGS/$name.log" 2>&1 &
       RUN[$!]=$name
       continue
     fi
     [ -d "$d" ] && rm -rf "$d"
     python -P "$T" candidate --head "$h" --realisation $r --tag "$TAG" --candidate "$PROG" \
-      --threads "$THREADS" > "$LOGS/$name.log" 2>&1 &
+      --threads "$THREADS" --labeller "$by" > "$LOGS/$name.log" 2>&1 &
     pid=$!; RUN[$pid]=$name
     timeout 7200 bash -c "until [ -f '$d/register.log' ] || ! kill -0 $pid 2>/dev/null; do sleep 5; done"
     echo "$name registration done $(date +%T)"

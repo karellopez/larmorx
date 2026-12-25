@@ -1,0 +1,150 @@
+{
+ "defect": null,
+ "description": "the sign of a zero in the centre of an MGZ file's header: itk::Matrix times itk::Vector sums from 0 (larmorx had the first term)",
+ "expect": "pass",
+ "found": {
+  "detail": "file (its compressed parts opened): o.mgz: 316 and 316 bytes, first other at 82: b'\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xbf\\x80\\x00\\x00B8\\x00\\x00\\x00\\x00\\x00\\x00\\xc2\\x10\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00', b'\\x00\\x00\\x00\\x00\\x",
+  "n": 13440,
+  "seed": "20261230",
+  "shrink_moves": [
+   "a: axis 1 11 -> 5 voxels",
+   "a: axis 1 5 -> 2 voxels",
+   "a: axis 1 2 -> 1 voxels",
+   "a: content head -> constant"
+  ],
+  "signature": [
+   "file (its compressed parts opened)"
+  ]
+ },
+ "id": "centre-of-negative-zero",
+ "implementations": [
+  "port"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "ending": ".mgz"
+  },
+  "features": {
+   "axis0": 1.15,
+   "axis1": 1.2,
+   "axis2": 1.0,
+   "bias0": 0.01,
+   "bias1": -0.005,
+   "bias2": 0.01,
+   "bias3": 0.01,
+   "centre0": 1.0,
+   "centre1": -3.0,
+   "centre2": 2.0,
+   "content": "head",
+   "dimension": 3,
+   "dtype": "float32",
+   "ending": ".mgz",
+   "extreme": false,
+   "noise": 1.0,
+   "operation": "Byte",
+   "orientation": "axes+oblique",
+   "origin0": 46.5,
+   "origin1": 16.0,
+   "origin2": -35.5,
+   "qfac": 1,
+   "qform_code": 1,
+   "range": "plain",
+   "sform": "same",
+   "sform_code": 1,
+   "shape": "32x11x1",
+   "size": 26.0,
+   "spacing0": 1.0,
+   "spacing1": 1.5,
+   "spacing2": 2.5,
+   "suffix": ".nii",
+   "tissues": "t2",
+   "units": "mm"
+  },
+  "groups": [
+   {
+    "args": [
+     "3"
+    ],
+    "name": "dimension",
+    "optional": false
+   },
+   {
+    "args": [
+     "{out:o.mgz}"
+    ],
+    "name": "output",
+    "optional": false
+   },
+   {
+    "args": [
+     "Byte"
+    ],
+    "name": "operation",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:a}"
+    ],
+    "name": "input",
+    "optional": false
+   }
+  ],
+  "inputs": {
+   "a": {
+    "content": {
+     "seed": 488384850,
+     "type": "constant"
+    },
+    "dtype": "float32",
+    "geometry": {
+     "origin": [
+      46.5,
+      16.0,
+      -35.5
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      0,
+      6,
+      -6,
+      0
+     ],
+     "sform": "same",
+     "sform_code": 1,
+     "spacing": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "units": "mm"
+    },
+    "scaling": null,
+    "shape": [
+     32,
+     1,
+     1
+    ],
+    "suffix": ".nii",
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   }
+  },
+  "n": 13440,
+  "options": [
+   ".mgz 3D",
+   "Byte"
+  ],
+  "seed": "20261230",
+  "tool": "ants-image-formats"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "ants-image-formats",
+ "tier": "smoke",
+ "tool": "ants-image-formats"
+}

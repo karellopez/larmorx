@@ -56,7 +56,7 @@ fn acceleration(d: &DicomHeader, times: f64) -> String {
     let mut out = String::new();
     if d.accel_factor_pe > 1.0 {
         let factor = (times * f64::from(d.accel_factor_pe)).round();
-        out += &format!("p{}", factor as i32);
+        out += &format!("p{}", crate::csa::whole(factor));
     }
     if d.csa.multi_band_factor > 1 {
         out += &format!("m{}", d.csa.multi_band_factor);
@@ -321,7 +321,7 @@ fn philips(d: &mut DicomHeader, files: usize, verbose: i32, log: &mut Messages) 
         .concat();
     if d.trigger_delay_time > 1.0 {
         let delay = (d.trigger_delay_time as f32).round();
-        acquisition += &format!("t{}", delay as i32);
+        acquisition += &format!("t{}", crate::csa::whole(f64::from(delay)));
     }
     let whole = [
         // (Philips' acceleration has decimals: 2.3 becomes p23.)

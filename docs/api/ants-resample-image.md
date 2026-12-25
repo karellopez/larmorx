@@ -174,5 +174,4 @@ changed the result ([upstream-defects.md](upstream-defects.md); each entry in th
   yet (ANTs runs them).
 - In Python every window and B-spline order is reachable, independently of the pixel type.
 - Where ANTs crashes (a missing input, an invalid spacing list), larmorx exits 1.
-- Images: NIfTI and ITK's other formats ([which, and what each can hold](ants-image-formats.md)); not yet
-  MINC, JPEG 2000, DICOM, Bruker and GE Signa files.
+- Images: NIfTI and ITK's other formats ([which, and what each can hold](ants-image-formats.md)).

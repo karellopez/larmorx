@@ -259,7 +259,7 @@ pub(super) fn follow_places(
             volume = n.volumes.1.wrapping_add(1); // Philips' derived images among the measured ones
         }
         if by_time {
-            volume = d.frame_reference_time as i32; // ms
+            volume = crate::csa::whole(f64::from(d.frame_reference_time)); // ms
         }
         range = (range.0.min(volume), range.1.max(volume));
         placed.push(Placed {

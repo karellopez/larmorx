@@ -467,6 +467,36 @@ const CASES: &[Case] = &[
         mode: "reproduce",
         status: 0,
     },
+    // voxels that no way passes, between two limits close to each other (WB-40)
+    Case {
+        id: "distance-stray",
+        tool: "workbench wb_command -create-signed-distance-volume",
+        args: "solid.surf.gii|grid.nii|out.nii|-exact-limit|1|-approx-limit|3|-fill-value|99|-roi-out|roi.nii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "distance-stray.reproduce",
+        tool: "workbench wb_command -create-signed-distance-volume",
+        args: "solid.surf.gii|grid.nii|out.nii|-exact-limit|1|-approx-limit|3|-fill-value|99|-roi-out|roi.nii|-disable-provenance",
+        mode: "reproduce",
+        status: 0,
+    },
+    // a vertex without a place, and the ways along a line everywhere else (WB-27)
+    Case {
+        id: "dilate-lost",
+        tool: "workbench wb_command -metric-dilate",
+        args: "holed.func.gii|lost.surf.gii|40|out.func.gii|-linear|-column|b|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "dilate-lost.reproduce",
+        tool: "workbench wb_command -metric-dilate",
+        args: "holed.func.gii|lost.surf.gii|40|out.func.gii|-linear|-column|b|-disable-provenance",
+        mode: "reproduce",
+        status: 0,
+    },
     // a bell without a width: NaN of either sign
     Case {
         id: "map-ribbon-pinched.reproduce",
@@ -861,6 +891,9 @@ fn write_inputs(dir: &Path) {
         "after.surf.gii",
         surface(&sphere(&mesh, 1, &mut r), &faces).as_bytes(),
     );
+    let mut lost = before.clone();
+    lost[3 * 77 + 1] = f32::NAN;
+    put("lost.surf.gii", surface(&lost, &faces).as_bytes());
     let mut joined = before;
     for t in faces.chunks(3).skip(40).step_by(90) {
         let (from, to) = (3 * t[0] as usize, 3 * t[1] as usize);

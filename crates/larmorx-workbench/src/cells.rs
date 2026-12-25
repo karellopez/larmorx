@@ -22,6 +22,8 @@ struct Cell {
     high: [f32; 3],
     /// Nothing: a cell that is not divided.
     parts: Vec<Cell>,
+    /// The triangles in it that are asked about, where it is not divided.
+    those: Vec<u32>,
     /// Its first triangle.
     first: Option<u32>,
 }
@@ -50,14 +52,26 @@ fn reach(c: [[f32; 3]; 3]) -> ([f32; 3], [f32; 3]) {
 }
 
 impl Cell {
-    fn new(low: [f32; 3], high: [f32; 3], all: &[(u32, [f32; 3], [f32; 3])], depth: usize) -> Cell {
+    fn new(
+        low: [f32; 3],
+        high: [f32; 3],
+        all: &[(u32, [f32; 3], [f32; 3])],
+        those: &[u32],
+        depth: usize,
+    ) -> Cell {
         let mut cell = Cell {
             low,
             high,
             parts: Vec::new(),
+            those: Vec::new(),
             first: all.first().map(|t| t.0),
         };
+        let here = || {
+            let some = all.iter().map(|t| t.0);
+            some.filter(|t| those.binary_search(t).is_ok()).collect()
+        };
         if all.len() < FULL || depth == DEEPEST {
+            cell.those = here();
             return cell;
         }
         let middle: [f32; 3] = std::array::from_fn(|k| (low[k] + high[k]) / 2.0);
@@ -77,10 +91,18 @@ impl Cell {
         if parts.iter().map(|p| p.2.len()).sum::<usize>() < 4 * all.len() {
             cell.parts = parts
                 .into_iter()
-                .map(|(from, to, some)| Cell::new(from, to, &some, depth + 1))
+                .map(|(from, to, some)| Cell::new(from, to, &some, those, depth + 1))
                 .collect();
+        } else {
+            cell.those = here();
         }
         cell
+    }
+
+    /// Adds each of the triangles asked about with the box of its cell.
+    fn boxes(&self, out: &mut Vec<(u32, [f32; 3], [f32; 3])>) {
+        out.extend(self.those.iter().map(|&t| (t, self.low, self.high)));
+        self.parts.iter().for_each(|c| c.boxes(out));
     }
 
     fn distance(&self, p: [f32; 3]) -> f32 {
@@ -108,6 +130,25 @@ impl Cells {
         if sound && !asked.iter().any(|&p| one_place(p, low, high)) {
             return None;
         }
+        Some(Cells::made(points, triangles, &[]))
+    }
+
+    /// The boxes of the cells that each of `those` triangles (in the order of their numbers) is in.
+    pub fn boxes(
+        points: &[[f32; 3]],
+        triangles: &[[i32; 3]],
+        those: &[u32],
+    ) -> Vec<(u32, [f32; 3], [f32; 3])> {
+        let mut out = Vec::new();
+        Cells::made(points, triangles, those).top.boxes(&mut out);
+        out.sort_by_key(|b| b.0);
+        out
+    }
+
+    fn made(points: &[[f32; 3]], triangles: &[[i32; 3]], those: &[u32]) -> Cells {
+        let of = |k: usize| points.iter().map(move |p| p[k]).filter(|v| v.is_finite());
+        let low = std::array::from_fn(|k| of(k).fold(f32::INFINITY, f32::min));
+        let high = std::array::from_fn(|k| of(k).fold(f32::NEG_INFINITY, f32::max));
         let corners = |t: &[i32; 3]| t.map(|v| points[v as usize]);
         let all: Vec<(u32, [f32; 3], [f32; 3])> = (0..)
             .zip(triangles)
@@ -116,13 +157,13 @@ impl Cells {
                 (i, low, high)
             })
             .collect();
-        Some(Cells {
-            top: Cell::new(low, high, &all, 0),
+        Cells {
+            top: Cell::new(low, high, &all, those, 0),
             spoilt: triangles
                 .iter()
                 .map(|t| corners(t).as_flattened().iter().any(|v| !v.is_finite()))
                 .collect(),
-        })
+        }
     }
 
     /// The triangle that Workbench's search for the one nearest to `p` ends at because it is the first it
@@ -135,7 +176,7 @@ impl Cells {
 }
 
 /// The squared distance of `p` to the nearest place of a box.
-fn nearest(p: [f32; 3], low: [f32; 3], high: [f32; 3]) -> f32 {
+pub fn nearest(p: [f32; 3], low: [f32; 3], high: [f32; 3]) -> f32 {
     (0..3)
         .map(|k| (low[k] - p[k]).max(p[k] - high[k]).max(0.0).powi(2))
         .sum()

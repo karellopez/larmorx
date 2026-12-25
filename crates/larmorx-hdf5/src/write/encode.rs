@@ -18,6 +18,8 @@ pub(crate) enum WType {
     Int { size: u8, signed: bool },
     /// A variable-length string of `C_S1` (ASCII, NUL-terminated).
     VlenString,
+    /// A string of `C_S1` of a fixed size (ASCII, NUL-terminated).
+    FixedString(u32),
 }
 
 impl WType {
@@ -28,6 +30,7 @@ impl WType {
             WType::F64 => 8,
             WType::Int { size, .. } => usize::from(size),
             WType::VlenString => 16,
+            WType::FixedString(size) => size as usize,
         }
     }
 }
@@ -79,6 +82,21 @@ pub(crate) enum Native {
         alloc_time: u8,
         fill_time: u8,
     },
+    /// Fill value of one element, stored: allocation time, fill time and the value's bytes.
+    FillWith {
+        alloc_time: u8,
+        fill_time: u8,
+        value: Vec<u8>,
+    },
+    /// An attribute: its name, type, dimensions (none for a scalar) and value.
+    Attribute {
+        name: Vec<u8>,
+        dtype: WType,
+        dims: Vec<u64>,
+        data: Vec<u8>,
+    },
+    /// The attribute info of an object whose attributes are messages of its header.
+    AttributeInfo,
     Layout(WLayout),
     /// The deflate filter (optional) at a level.
     Pline {
@@ -94,11 +112,13 @@ impl Native {
             Native::Dataspace { .. } => 0x01,
             Native::LinkInfo { .. } => 0x02,
             Native::Datatype(_) => 0x03,
-            Native::Fill { .. } => 0x05,
+            Native::Fill { .. } | Native::FillWith { .. } => 0x05,
             Native::Link { .. } => 0x06,
             Native::Layout(_) => 0x08,
             Native::GroupInfo { .. } => 0x0a,
             Native::Pline { .. } => 0x0b,
+            Native::Attribute { .. } => 0x0c,
+            Native::AttributeInfo => 0x15,
             Native::Cont { .. } => 0x10,
         }
     }
@@ -153,18 +173,7 @@ impl Native {
                 v.extend_from_slice(name);
                 addr(&mut v, *a);
             }
-            Native::Dataspace { dims } => {
-                v.push(2); // version
-                v.push(dims.len() as u8);
-                v.push(0x01); // the maximum dimensions are stored
-                v.push(1); // simple
-                for d in dims {
-                    v.extend_from_slice(&d.to_le_bytes());
-                }
-                for d in dims {
-                    v.extend_from_slice(&d.to_le_bytes());
-                }
-            }
+            Native::Dataspace { dims } => encode_space(&mut v, dims),
             Native::Datatype(t) => encode_dtype(&mut v, *t),
             Native::Fill {
                 alloc_time,
@@ -172,6 +181,41 @@ impl Native {
             } => {
                 v.push(3); // version
                 v.push((alloc_time & 0x03) | ((fill_time & 0x03) << 2));
+            }
+            Native::FillWith {
+                alloc_time,
+                fill_time,
+                value,
+            } => {
+                v.push(3); // version
+                v.push((alloc_time & 0x03) | ((fill_time & 0x03) << 2) | 0x20); // a value is stored
+                v.extend_from_slice(&(value.len() as u32).to_le_bytes());
+                v.extend_from_slice(value);
+            }
+            Native::Attribute {
+                name,
+                dtype,
+                dims,
+                data,
+            } => {
+                let (mut t, mut s) = (Vec::new(), Vec::new());
+                encode_dtype(&mut t, *dtype);
+                encode_space(&mut s, dims);
+                v.extend_from_slice(&[3, 0]); // version; neither the type nor the space is shared
+                for n in [name.len() + 1, t.len(), s.len()] {
+                    v.extend_from_slice(&(n as u16).to_le_bytes());
+                }
+                v.push(0); // an ASCII name
+                v.extend_from_slice(name);
+                v.push(0);
+                v.extend_from_slice(&t);
+                v.extend_from_slice(&s);
+                v.extend_from_slice(data);
+            }
+            Native::AttributeInfo => {
+                v.extend_from_slice(&[0, 0]); // version; the creation order is not tracked
+                addr(&mut v, UNDEF);
+                addr(&mut v, UNDEF);
             }
             Native::Layout(l) => {
                 v.push(3); // version
@@ -204,6 +248,19 @@ impl Native {
     }
 }
 
+/// `H5S__encode`, version 2: a scalar when there are no dimensions, else a simple space whose maximum dimensions are its
+/// dimensions.
+fn encode_space(v: &mut Vec<u8>, dims: &[u64]) {
+    if dims.is_empty() {
+        v.extend_from_slice(&[2, 0, 0, 0]);
+        return;
+    }
+    v.extend_from_slice(&[2, dims.len() as u8, 0x01, 1]);
+    for d in dims.iter().chain(dims) {
+        v.extend_from_slice(&d.to_le_bytes());
+    }
+}
+
 /// `H5O__dtype_encode_helper` for the writer's types (datatype message version 1).
 fn encode_dtype(v: &mut Vec<u8>, t: WType) {
     match t {
@@ -229,6 +286,11 @@ fn encode_dtype(v: &mut Vec<u8>, t: WType) {
             v.extend_from_slice(&u32::from(size).to_le_bytes());
             v.extend_from_slice(&0u16.to_le_bytes());
             v.extend_from_slice(&(u16::from(size) * 8).to_le_bytes());
+        }
+        WType::FixedString(size) => {
+            // class 3 (string), version 1; NUL-terminated, ASCII.
+            v.extend_from_slice(&[0x13, 0, 0, 0]);
+            v.extend_from_slice(&size.to_le_bytes());
         }
         WType::VlenString => {
             // class 9 (variable-length), version 1; type string, NUL-terminated, ASCII.

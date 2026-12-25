@@ -544,6 +544,8 @@ impl larmorx_core::cli::ImplementationOption for Implementation {
     // (for FreeSurfer's exact replicas, which this program runs through larmorx-freesurfer; it
     // refuses `exact` and `original` for anything else)
     const TAKES_ROUNDING: bool = true;
+    // (for the ANTs programs; it refuses `remove` for the others)
+    const TAKES_PERSONAL_DETAILS: bool = true;
 
     fn from_option(value: &str) -> Result<Self, String> {
         Implementation::parse(value)

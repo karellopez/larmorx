@@ -702,6 +702,13 @@ CLAUDE.md, "Agent working rules"; this section explains why.
 - **Gates before committing:** `ruff check`, `ruff format --check`,
   `python scripts/check_spdx.py`, the Rust and Python tests that apply, and no AI attribution
   in commits (rule 9).
+- **An official FreeSurfer program never gets an option of debugging** (2026-12-24): from a diagnostic level of 1 on, and with a
+  watched voxel or vertex (`-debug_voxel`, `--debug-vertex`, `-v <vertex>`, a `DIAG...` variable), its licence check prints the
+  whole licence file into the output: a person's name, address and key, which then stand in logs and records. Every original program the
+  harness starts passes one place (`oracle_cache/core.py`, `_execute`), and it refuses such a call; a probe that starts programs itself asks
+  `larmorx_validation.parity.freesurfer_words.refuse(words, env)` first. larmorx's own forms of these options are written from the source or
+  the specification and tested alone; the completeness tables say "never given to the official program". To look for a leak, count matching lines and
+  never print one.
 
 ## 11. The per-tool contract
 

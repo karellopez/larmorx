@@ -1,0 +1,134 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "6f93e6b07eda",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 472
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 472,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's programs, run beside larmorx in a folder made for the case",
+ "results": [
+  {
+   "case": "roi",
+   "category": "format",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "20 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 2.046,
+   "status": "pass"
+  },
+  {
+   "case": "minc",
+   "category": "format",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "62 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 55
+   },
+   "seconds": 5.446,
+   "status": "pass"
+  },
+  {
+   "case": "gifti",
+   "category": "format",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "55 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 52
+   },
+   "seconds": 2.831,
+   "status": "pass"
+  },
+  {
+   "case": "afni",
+   "category": "format",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "96 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 57
+   },
+   "seconds": 6.268,
+   "status": "pass"
+  },
+  {
+   "case": "gdf",
+   "category": "format",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "182 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 173
+   },
+   "seconds": 5.254,
+   "status": "pass"
+  },
+  {
+   "case": "nrrd",
+   "category": "format",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "57 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 25
+   },
+   "seconds": 5.361,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-rare-formats",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 6,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

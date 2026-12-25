@@ -1,0 +1,71 @@
+{
+ "defect": "DCM-04",
+ "description": "a percent sampling without a percent phase field of view, noted (DCM-04)",
+ "expect": "pass",
+ "found": {
+  "detail": "PercentPhaseFOV",
+  "n": 4991,
+  "seed": "20261224",
+  "shrink_moves": [],
+  "signature": [
+   "fix, without a notice"
+  ]
+ },
+ "id": "sampling-alone",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "kind": "told",
+   "seed": 560450751,
+   "what": "conversion"
+  },
+  "features": {
+   "data": "told",
+   "extreme": false,
+   "what": "conversion"
+  },
+  "groups": [
+   {
+    "args": [
+     "-v",
+     "1"
+    ],
+    "name": "-v",
+    "optional": true
+   },
+   {
+    "args": [
+     "-b",
+     "y"
+    ],
+    "name": "-b",
+    "optional": true
+   },
+   {
+    "args": [
+     "-w",
+     "1"
+    ],
+    "name": "-w",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 4991,
+  "options": [
+   "-b",
+   "-v",
+   "-w"
+  ],
+  "seed": "20261224",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

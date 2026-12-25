@@ -29,6 +29,7 @@ mod gradients;
 mod group;
 mod guess;
 mod image;
+mod letters;
 mod name;
 mod order;
 mod ortho;

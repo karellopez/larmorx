@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::defects::{Defect, UpstreamDefects, WB_27};
 use larmorx_core::math::Libm;
 use rayon::prelude::*;
 
@@ -79,17 +79,24 @@ enum Source {
     Slope(Vec<(u32, f32)>, u32),
 }
 
-/// Columns with new values for their bad vertices, and at how many vertices WB-26 changes them.
+/// What was met on the way, with the number of vertices whose value it changes.
+pub(crate) type Changed = Vec<(&'static Defect, usize)>;
+
+/// Columns with new values for their bad vertices, and at how many vertices WB-26 or WB-27 changes them.
 pub(crate) fn dilated(
     request: Request<'_>,
     mode: UpstreamDefects,
     columns: &[&[f32]],
     bad: &Bad<'_>,
-) -> (Vec<Vec<f32>>, usize) {
+) -> (Vec<Vec<f32>>, Changed) {
     let dilation = Dilation::new(request, Libm::quiet(mode), mode);
     let found = dilation.columns(columns, bad);
-    if !dilation.ways.is_doubtful() {
-        return (found, 0);
+    let met = dilation.ways.defects().iter().copied();
+    let met: Vec<&'static Defect> = met
+        .filter(|d| d.id != WB_27.id || request.method == Method::Linear)
+        .collect();
+    if met.is_empty() {
+        return (found, Vec::new());
     }
     let other = Dilation::new(request, Libm::quiet(mode), other_mode(mode)).columns(columns, bad);
     let vertices = found.first().map_or(0, Vec::len);
@@ -98,7 +105,11 @@ pub(crate) fn dilated(
         pairs.any(|(a, b)| a[*v].to_bits() != b[*v].to_bits())
     };
     let changed = (0..vertices).filter(differs).count();
-    (found, changed)
+    let changed = met
+        .into_iter()
+        .filter(|_| changed > 0)
+        .map(|d| (d, changed));
+    (found, changed.collect())
 }
 
 fn is_above(roi: Option<&[f32]>, v: usize) -> bool {

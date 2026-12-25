@@ -1208,6 +1208,7 @@ fn is_mosaic(r: &mut Reader, file: &str, size: Option<&mut [i32; 4]>) -> Result<
     let Some(ped) = r.element(file, 0x18, 0x1312)? else {
         return Ok(0);
     };
+    r.release(&ped);
     let ped = deblank(ped.text());
     let rows = r.rows_and_columns(file, true)?;
     if rows == -1 {

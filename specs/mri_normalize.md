@@ -54,7 +54,7 @@ table says so).
 | `-mask_sigma` | `<f> <f>` | the mask's smoothing and threshold (floats) | `smoothing input volume with sigma = %2.3f mm and thresholding at %2.0f for mask` |
 | `-mask_orig` | `<name> <f>` | the original-volume mask and its threshold (float) | `removing control points that are below %2.3f in <name>` |
 | `-surface` | `<surface> <transform>` | a surface (at most 10) with its transform, read at once (`identity.nofile` is the identity) | none; an 11th: `too many surfaces (10) specified` (status 254); an unread transform: `<program>:could not load xform from <transform>` (status 255) |
-| `-min_dist` | `<f>` | the distance (double) | `retaining  nonmaximum suppressed points that are at least %2.3fmm from the boundary` (with suppression on; else `retaining  points ...`, two spaces either way) |
+| `-min_dist` | `<f>` | the distance (double) | `retaining  nonmaximum suppressed points that are at least %2.3fmm from the boundary` (with suppression on; else `retaining  points ...`, two spaces either way); compared as a `float` |
 | `-interior` | `<surface> <surface>` | two white surfaces | `using surfaces <a> and <b> to compute wm interior` |
 | `-mgh_mprage`, `-mprage` | | MGH MP-RAGE; intensity below 15 | `assuming input volume is MGH (Van der Kouwe) MP-RAGE` |
 | `-washu_mprage` | | WashU MP-RAGE; intensity below 22 | `assuming input volume is WashU MP-RAGE (dark GM)` |
@@ -136,6 +136,8 @@ As §2.2 without step 1, with the histogram and the cube's largest value taken o
 
 ### 2.4 Adding the white matter's interior (`-interior`)
 
+The two surfaces are read first: one that does not read ends the program, `<program>: could not read white matter surface from <name>` and a newline (status 255).
+
 The interiors of the two surfaces (each surface's filled interior at C's column size, into a volume
 of C's geometry), the second's voxels of value 1 copied into the first; eroded once, then
 `nint(1 / column size) - 1` more times: the core. Without a segmentation, each voxel of the core
@@ -168,16 +170,16 @@ eroded `brain distance - 1` times.
 ### 2.7 Removing outliers of a T2-weighted volume (`-T2` with `-surface`)
 
 On C, the distance volume D and the intensity volume V (one geometry): V's Sobel gradient
-(3 frames) and magnitude; D's gradient and its non-maximum suppression (threshold 0, both
-directions); written to `dg.mgz`, `g.mgz`, `m.mgz` (always, in the working folder); the
-magnitude's non-maximum suppression at 2.5 (`nm1.mgz`), each of its voxels not within
+(3 frames) and magnitude; D's gradient and its non-maximum suppression (threshold 0, **direction 1**: only voxels above 0 can stay, each where
+neither of the two places beside it along its own gradient is larger; `specs/freesurfer-volume.md`'s `MRInonMaxSuppress`); written to `dg.mgz`, `g.mgz`, `m.mgz` (always, in the working folder); the
+magnitude's non-maximum suppression at 2.5 (direction 1 too; `nm1.mgz`), each of its voxels not within
 `FLT_EPSILON` of 0 set to 0 where the dot product of V's and D's gradients is above 0 (`nm2.mgz`);
 C written to `c1.mgz`. Then from each control point a walk: position p = the point (floats), its
 voxel q; repeat: the walked distance grows by half D's column size; g = D's gradient at q; stop
 (keep) when its length (`float`) is within `FLT_EPSILON` of 0; else p += g / |g| / 2, q = p
 rounded; at an edge (the edited suppression above 0 at q) the point is removed and the walk stops;
 else the walk stops (keeps) when the dot product of the start's gradient and g / |g| is at most 0,
-or at a ridge of D (its suppression above 0 at q); after 10 mm it stops (keeps). `c2.mgz` at the
+or at a ridge of D (its suppression above 0 at q). It goes on while the walked distance is at most 10 mm: the step that passes 10 mm is still looked at (an edge there removes the point), then the walk stops (keeps). `c2.mgz` at the
 end. **FS-1015**: with a column size of 0 or NaN a walk that meets nothing never ends in
 FreeSurfer; both modes end the program at 10,000,000 steps of one walk (`remove_surface_outliers_T2:
 the walk from control point (x, y, z) along the distance gradient does not end (voxel size <s>)`,
@@ -242,8 +244,8 @@ below are the library modules' (`specs/freesurfer-volume.md`, `freesurfer-filter
   direction 1) at or above `min_dist`; else (with `-erode`) the distance at or above `min_dist`
   eroded `-erode` times; else the distance at or above `min_dist` (all marked 1, others 0). The
   file's or label's points added. `-mask_sigma <s> <t>`: points where the Sobel magnitude of the
-  volume smoothed with a Gaussian of `s` (normalised) is at or above `t` removed. `-mask_orig <v>
-  <t>`: points where the volume `v` is below `t` removed (unread `v`: FS-1017). `Erasing Border
+  volume smoothed with a Gaussian of `s` mm (`specs/freesurfer-filter.md` §10's `MRIgaussianSmooth`, `norm` 1) is at or above `t` removed. `-mask_orig <v>
+  <t>`: points where the volume `v`, binarised at `t` (0 below, else 1), is 0 removed, by `specs/freesurfer-volume.md`'s `MRImask`: a volume `v` of another geometry is brought onto the points' grid as that function does (its lines too; unread `v`: FS-1017). `Erasing Border
   planes 4`: the four outermost planes on each face cleared. With `-aseg`: the segmentation read
   (unread: `<program>: could not load aseg from <name>`, status 255), `aseg read with width <w>
   (src width <w>)`, resampled by nearest neighbour onto the control volume when its extent or type
@@ -251,7 +253,7 @@ below are the library modules' (`specs/freesurfer-volume.md`, `freesurfer-filter
   outliers` (no change). `-checknorm`'s range (§2.8; unread check volume: `<program>: could not
   load <name>`, status 255); the intensity threshold 10 (§2.8); with `-T2`, §2.7. `Building bias
   image`; the bias smoothed as above (`smoothing bias field with sigma=%2.3f`); `-w`'s control
-  volume (`Writing control volume to <name>`) and bias (`Writing bias volume to <name>`);
+  volume (`Writing control volume to <name>`) and bias (`Writing bias volume to <name>`) (**FS-1746**: with `-r` in place of `-w` FreeSurfer writes its own points and field over the two files `-r` names to be read; by default they stay as they are, noted);
   `MRIapplyBiasCorrectionSameGeometry()`: the volume divided by the bias and scaled to 110 in
   place, its not-a-number voxels set to 0 (unless `FS_LEAVE_NANS` is set); `writing normalized
   volume to <output>`, written (of the input's type: the surface program never makes the

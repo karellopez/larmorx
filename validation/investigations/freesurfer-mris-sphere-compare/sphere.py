@@ -39,6 +39,7 @@ Commands:
   FreeSurfer, or worse by a factor, stays within its displacements' limits;
 - ``speed``: FreeSurfer and a candidate in turns at the same thread counts;
 - ``cli``: short command lines, FreeSurfer's status and output beside a candidate's;
+- ``diagnostics``: ``-v``, ``-w``, ``-debug`` and ``-expand``, against a prebuilt program (``DIAGNOSTICS``);
 - ``forms``: a run's kinds of lines beside the recorded run's.
 """
 
@@ -1262,6 +1263,98 @@ def cli(args: argparse.Namespace) -> int:
     return 1 if differ else 0
 
 
+#: FreeSurfer's library behind ``-v``, ``-w`` and ``-debug``: its switches are turned on after the surfaces are read, so that no licence
+#: file is ever opened; with ``-expand`` it leaves the expansion before the inflation out, as the default does (FS-1536)
+DIAGNOSTICS = ws() / "oracles" / "freesurfer-8.2.0-unit" / "probes" / "fs_sphere_diagnostics"
+
+
+def diagnostic_list() -> list[tuple[str, list[str], dict[str, str]]]:
+    """Calls with a diagnostic option, or with ``-expand``: a name, the arguments, variables of the environment."""
+    run = ["surf/lh.inflated", "surf/lh.out"]
+    q = ["-q", "-seed", "1"]
+    few = ["-seed", "1", "-a", "16", "-n", "3"]
+    every = ["-angle", "0.5", "-spring", "0.25", "-tspring", "0.5", "-NLDIST", "0.5"]
+    log = {"HOST": "abc"}
+    return [
+        ("quick-vertex", ["-v", "100", *q, "-in", "3", "-n", "2", *run], {}),
+        ("quick-vertex-weights", ["-v", "7", *q, "-in", "2", "-n", "2", "-ispring", "0.5", "-itspring", "0.5", "-iarea", "0.5", "-inlarea", "0.5", "-area", "1", *run], {}),
+        ("quick-log", ["-w", "50", *q, *run], log),
+        ("quick-log-name", ["-w", "0", "-name", "abc", *q, "-in", "5", *run], {"HOST": "a-long-name"}),
+        ("quick-debug", ["-debug", *q, *run], {}),
+        ("quick-debug-log", ["-debug", "-w", "20", *q, *run], log),
+        ("quick-adaptive", ["-debug", "-adaptive", *q, "-n", "20", "-dt", "0.5", *run], {}),
+        ("quick-search", ["-debug", "-lm", *q, "-in", "20", *run], {}),
+        ("full-vertex", ["-v", "100", *few, *run], {}),
+        ("full-vertex-weights", ["-v", "1000", *few, *every, "-PAREA", "0.5", *run], {}),
+        ("full-vertex-smoothing", ["-v", "1", "-debug", "-a", "0", "-n", "1", "-seed", "1", *run], {}),
+        ("full-log", ["-w", "5", *few, *run], log),
+        ("full-log-weights", ["-w", "0", *few, *every, "-curv", "0.5", "-NLAREA", "0.5", "-PAREA", "0.5", *run], log),
+        ("full-debug", ["-debug", *few, *run], {}),
+        ("full-debug-log", ["-debug", "-w", "4", *few, "-p", "2", *run], log),
+        ("full-rotate", ["-debug", "-rotate", "20", "-30", "50", *few, *run], {}),
+        ("expand", ["-expand", "0.5", *q, "-in", "20", *run], {}),
+        ("expand-averages", ["-expand", "1", "-iavgs", "4", "-ispring", "0.5", "-i", "-in", "10", *few, *run], {}),
+        ("expand-log", ["-expand", "0.5", "-w", "5", *q, "-in", "10", *run], log),
+        ("expand-vertex", ["-expand", "0.5", "-v", "100", *q, "-in", "2", "-n", "1", *run], {}),
+    ]  # fmt: skip
+
+
+def same_file(a: Path, b: Path) -> bool:
+    """A surface by its positions and faces, any other file by its bytes."""
+    if not a.is_file() or not b.is_file():
+        return False
+    if a.read_bytes()[:3] == b.read_bytes()[:3] == b"\xff\xff\xfe":
+        return all(
+            np.array_equal(x, y) for x, y in zip(read_surface(a), read_surface(b), strict=True)
+        )
+    return a.read_bytes() == b.read_bytes()
+
+
+def diagnostics(args: argparse.Namespace) -> int:
+    # the lines about time and memory, and the program's name, are each program's own
+    own = re.compile(r"FSRUNTIME@|#VMPC#|mris_sphere done|spherical transformation took|larmorx: |unfolding took")  # fmt: skip
+    vm = re.compile(r"VmPeak +\d+")
+    good = total = 0
+    for name, argv, extra in diagnostic_list():
+        if args.only and name not in args.only.split(","):
+            continue
+        sides = {}
+        for who, command in (("fs", str(DIAGNOSTICS)), ("candidate", args.candidate)):
+            if not command:
+                continue
+            d = ws() / "oracles" / "inputs" / "fs-sphere-compare" / "diagnostics" / f"{name}-{who}"
+            shutil.rmtree(d, ignore_errors=True)
+            (d / "surf").mkdir(parents=True)
+            for f in ("inflated", "smoothwm"):
+                shutil.copyfile(fs_home() / "subjects" / "fsaverage4" / "surf" / f"lh.{f}", d / "surf" / f"lh.{f}")  # fmt: skip
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("DIAG", "FREESURFER", "HOST"))}  # fmt: skip
+            env |= {"LC_ALL": "C", "USER": "probe", "OMP_NUM_THREADS": "1", **extra}
+            ran = subprocess.run([*shlex.split(command), *argv], cwd=d, capture_output=True, text=True, errors="replace", env=env, timeout=900)  # fmt: skip
+            texts = [
+                [vm.sub("VmPeak <n>", x) for x in t.splitlines() if not own.match(x)]
+                for t in (ran.stdout, ran.stderr)
+            ]
+            sides[who] = (d, ran.returncode, texts)
+        a, status, texts = sides["fs"]
+        made = sorted(str(p.relative_to(a)) for p in a.rglob("*") if p.is_file())
+        if not args.candidate:
+            print(f"{name}: status {status}, {len(texts[0])} and {len(texts[1])} lines, files {' '.join(made)}")  # fmt: skip
+            continue
+        b, theirs, others = sides["candidate"]
+        made += [m for m in sorted(str(p.relative_to(b)) for p in b.rglob("*") if p.is_file()) if m not in made]  # fmt: skip
+        faults = [m for m in made if not same_file(a / m, b / m)]
+        faults += [w for w, x, y in zip(("standard output", "standard error"), texts, others, strict=True) if x != y]  # fmt: skip
+        faults += [f"status {theirs} for {status}"] if theirs != status else []
+        print(f"{name}: {'DIFFER: ' + ', '.join(faults) if faults else 'equal'}", flush=True)
+        for x, y in zip(texts, others, strict=True) if args.show else ():
+            print("\n".join([z for z in difflib.unified_diff(x, y, lineterm="", n=0) if not z.startswith("@@")][: args.show]))  # fmt: skip
+        good += not faults
+        total += 1
+    if args.candidate:
+        print(f"{good} of {total} equal")
+    return 0 if good == total else 1
+
+
 def speed(args: argparse.Namespace) -> int:
     """FreeSurfer's program (never served from the cache) and the candidate in turns."""
     for call in args.calls.split(","):
@@ -1365,6 +1458,11 @@ def main() -> int:
     i.add_argument("--only")
     i.add_argument("--show", type=int, default=0)
     i.set_defaults(run=cli)
+    g = s.add_parser("diagnostics")
+    g.add_argument("--candidate")
+    g.add_argument("--only")
+    g.add_argument("--show", type=int, default=0)
+    g.set_defaults(run=diagnostics)
     v = s.add_parser("speed")
     v.add_argument("--head", required=True, choices=list(HEADS))
     v.add_argument("--hemi", choices=HEMIS, required=True)

@@ -335,9 +335,9 @@ Given the pass's region count `n` and the structure's label `L`:
    frames, `freesurfer-volume.md` §8, `float`), and a second one for its smoothing.
 4. For each region `(rx, ry, rz)` (x outermost, then y, then z; each 0 to `n - 1`), with `s` = 1 at first:
    1. The region's samples: each structure sample in order whose region `((int)(n (x - xmin) / (xmax - xmin + 1)), ...)`
-      (integer arithmetic) is this one, whose prior is at least `-prior`'s (as `double`), and:
-      - the smallest prior of `L` over the prior points within 1 of its own (a 3 x 3 x 3 block clamped to the grid,
-        its own included) is at least 0.5 (else frame 0 of `-fsamples`' volume gets 2 at its voxel);
+      (integer arithmetic; the sample's place as it stands, moved or not, in the box of item 2, which is not made again) is this one, whose prior is at least `-prior`'s (as `double`), and:
+      - the smallest prior of `L` over the prior points within `w` of its own (a cube of `2 w + 1`, the points outside the grid left out,
+        its own included; `w` = 4 / (2 × the prior spacing) cut to a whole number: 1 for recon-all's atlas, whose prior points lie 2 mm apart, 2 for a spacing of 1, 0 for 4) is at least 0.5 (else frame 0 of `-fsamples`' volume gets 2 at its voxel);
       - its frame-0 value (the voxel's value) is within `[0.75 × 0.8 × WM, 1.25 × 1.2 × WM]` = `[66.00000000000001,
         165]` (`double`, so 66 is out) with one input, `[88, 132]` with several (else 3 there);
       - its neighbourhood is uniform (below) with `s`, or else the first of its 26 neighbours (and itself) in the order
@@ -358,7 +358,7 @@ Given the pass's region count `n` and the structure's label `L`:
       `FLT_EPSILON` of 0 removes the sample from the region, the rest keeping their order) counted in bin `(int)
       value` (FS-1462: a bin at or past `nbins`, which a volume whose smallest value is above 0 reaches, is written past
       the histogram; by default the histogram grows to hold it; `reproduce` the count dropped); the histogram smoothed
-      with sigma 2 (§5.4) and its highest peak between bins 1 and `nbins` (§5.5) is the region's mean of input `r`;
+      with sigma 2 (§5.4) and its highest peak between bins 1 and `nbins` (§5.5) is the region's mean of input `r`: **the bin's number** (from 0), not its value;
       no peak (-1): the inputs' loop stops (FS-1463: the later inputs keep the previous region's means, 0 at first,
       both modes).
    4. Every region sample takes these means. Their log probabilities: each sample's voxel becomes its prior point

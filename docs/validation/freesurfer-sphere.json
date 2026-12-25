@@ -1,0 +1,895 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "d92085c28827",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 481
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 481,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's mris_sphere, run beside larmorx in a folder made for the case; recon-all's own files",
+ "results": [
+  {
+   "case": "messages",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "31 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 23
+   },
+   "seconds": 4.981,
+   "status": "pass"
+  },
+  {
+   "case": "options",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "73 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 72
+   },
+   "seconds": 11.893,
+   "status": "pass"
+  },
+  {
+   "case": "flags",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "26 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 22
+   },
+   "seconds": 6.624,
+   "status": "pass"
+  },
+  {
+   "case": "unasked",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "38 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 36
+   },
+   "seconds": 12.81,
+   "status": "pass"
+  },
+  {
+   "case": "surfaces",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "28 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 28
+   },
+   "seconds": 22.09,
+   "status": "pass"
+  },
+  {
+   "case": "transforms",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "16 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 4
+   },
+   "seconds": 2.433,
+   "status": "pass"
+  },
+  {
+   "case": "files",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "7 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 6
+   },
+   "seconds": 3.574,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "12 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 10
+   },
+   "seconds": 1.939,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "250 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 239
+   },
+   "seconds": 67.958,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds005454-sub-16-classic",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "rh quick: mean distance along the sphere": 0.5965746284703712
+   },
+   "reason": "",
+   "seconds": 3.318,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds005454-sub-16-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 1.2655155383560936
+   },
+   "reason": "",
+   "seconds": 18.978,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds005454-sub-16-classic",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 19.416,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds005454-sub-16-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "lh quick: mean distance along the sphere": 0.13914223707889095
+   },
+   "reason": "",
+   "seconds": 3.068,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds005454-sub-16-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "lh full: folded faces left": 0,
+    "lh full: mean distance along the sphere": 0.9851726719575913
+   },
+   "reason": "",
+   "seconds": 17.686,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds005454-sub-16-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 24.37,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds000228-sub-pixar008-v8",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "rh quick: mean distance along the sphere": 0.4507673638941379
+   },
+   "reason": "",
+   "seconds": 4.867,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds000228-sub-pixar008-v8",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 1.7751745881628898
+   },
+   "reason": "",
+   "seconds": 20.752,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds000228-sub-pixar008-v8",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 36.508,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds000005-sub-01-classic",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "lh quick: mean distance along the sphere": 0.34570513060353525
+   },
+   "reason": "",
+   "seconds": 5.644,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds000005-sub-01-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "lh full: folded faces left": 1,
+    "lh full: mean distance along the sphere": 0.7985025589483802
+   },
+   "reason": "",
+   "seconds": 19.29,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds000005-sub-01-classic",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 33.388,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds000005-sub-01-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "rh quick: mean distance along the sphere": 0.4008508058195313
+   },
+   "reason": "",
+   "seconds": 3.876,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds000005-sub-01-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "rh full: folded faces left": 6,
+    "rh full: mean distance along the sphere": 1.6130928331247656
+   },
+   "reason": "",
+   "seconds": 19.476,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds000005-sub-01-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 29.494,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds000228-sub-pixar008-classic",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "lh quick: mean distance along the sphere": 1.007033276345686
+   },
+   "reason": "",
+   "seconds": 3.341,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds000228-sub-pixar008-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "lh full: folded faces left": 0,
+    "lh full: mean distance along the sphere": 1.0301247791483228
+   },
+   "reason": "",
+   "seconds": 16.549,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds000228-sub-pixar008-classic",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 27.412,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds000228-sub-pixar008-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "rh quick: mean distance along the sphere": 0.37860550360102
+   },
+   "reason": "",
+   "seconds": 3.559,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds000228-sub-pixar008-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 1.4391865409310751
+   },
+   "reason": "",
+   "seconds": 17.907,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds000228-sub-pixar008-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 47.398,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds005454-sub-16-v8",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "lh quick: mean distance along the sphere": 0.6519666074208599
+   },
+   "reason": "",
+   "seconds": 3.769,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds005454-sub-16-v8",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "lh full: folded faces left": 3,
+    "lh full: mean distance along the sphere": 1.1168793811509359
+   },
+   "reason": "",
+   "seconds": 22.996,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds005454-sub-16-v8",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 39.995,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds000005-sub-01-v8",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "rh quick: mean distance along the sphere": 0.41944260029033126
+   },
+   "reason": "",
+   "seconds": 4.702,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds000005-sub-01-v8",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 1.1213195571802241
+   },
+   "reason": "",
+   "seconds": 20.509,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds000005-sub-01-v8",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 33.552,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds004173-sub-603309-classic",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "lh quick: mean distance along the sphere": 0.25203020917286656
+   },
+   "reason": "",
+   "seconds": 4.883,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds004173-sub-603309-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "lh full: folded faces left": 0,
+    "lh full: mean distance along the sphere": 1.5297730065384314
+   },
+   "reason": "",
+   "seconds": 25.654,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds004173-sub-603309-classic",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 32.063,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds004173-sub-603309-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "rh quick: mean distance along the sphere": 0.2203244178429225
+   },
+   "reason": "",
+   "seconds": 5.657,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds004173-sub-603309-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 1.4935778367628803
+   },
+   "reason": "",
+   "seconds": 23.971,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds004173-sub-603309-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 31.904,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds000256-sub-CTS203-classic-t2pial",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "lh quick: mean distance along the sphere": 0.1695199645812823
+   },
+   "reason": "",
+   "seconds": 4.855,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds000256-sub-CTS203-classic-t2pial",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "lh full: folded faces left": 5,
+    "lh full: mean distance along the sphere": 1.5452011692922518
+   },
+   "reason": "",
+   "seconds": 31.497,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds000256-sub-CTS203-classic-t2pial",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 24.656,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds004173-sub-603309-v8",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "rh quick: mean distance along the sphere": 0.4557241655219985
+   },
+   "reason": "",
+   "seconds": 4.23,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds004173-sub-603309-v8",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 0.8124681915967231
+   },
+   "reason": "",
+   "seconds": 13.825,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds004173-sub-603309-v8",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 27.754,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds002422-sub-02-v8",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "lh quick: mean distance along the sphere": 0.3798130501267884
+   },
+   "reason": "",
+   "seconds": 4.447,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds002422-sub-02-v8",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "lh full: folded faces left": 0,
+    "lh full: mean distance along the sphere": 0.5221615280667499
+   },
+   "reason": "",
+   "seconds": 21.782,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds002422-sub-02-v8",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 36.83,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds002422-sub-02-classic",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "rh quick: mean distance along the sphere": 0.2698142159069679
+   },
+   "reason": "",
+   "seconds": 4.431,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds002422-sub-02-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 1.0847703240720112
+   },
+   "reason": "",
+   "seconds": 17.619,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds002422-sub-02-classic",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 31.86,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds002422-sub-02-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "lh quick: mean distance along the sphere": 0.3942673039669463
+   },
+   "reason": "",
+   "seconds": 6.23,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds002422-sub-02-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "lh full: folded faces left": 9,
+    "lh full: mean distance along the sphere": 0.9740356563617667
+   },
+   "reason": "",
+   "seconds": 27.009,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds002422-sub-02-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 36.868,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds005003-sub-RS001-classic",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "rh quick: mean distance along the sphere": 0.470179781296233
+   },
+   "reason": "",
+   "seconds": 4.576,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds005003-sub-RS001-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 0.8055437054093478
+   },
+   "reason": "",
+   "seconds": 20.044,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds005003-sub-RS001-classic",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 40.382,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds005003-sub-RS001-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "lh quick: mean distance along the sphere": 0.4611934977704639
+   },
+   "reason": "",
+   "seconds": 5.127,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds005003-sub-RS001-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "lh full: folded faces left": 1,
+    "lh full: mean distance along the sphere": 1.7568990054411284
+   },
+   "reason": "",
+   "seconds": 37.251,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds005003-sub-RS001-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 45.743,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds005003-sub-RS001-v8",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "rh quick: mean distance along the sphere": 0.4964734416804497
+   },
+   "reason": "",
+   "seconds": 6.27,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds005003-sub-RS001-v8",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 0.7687479326618255
+   },
+   "reason": "",
+   "seconds": 27.674,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds005003-sub-RS001-v8",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 51.785,
+   "status": "pass"
+  },
+  {
+   "case": "exact-full",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 172.663,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-sphere",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 67,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

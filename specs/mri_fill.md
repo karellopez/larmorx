@@ -116,8 +116,8 @@ standard output.
 5. The Talairach header: the input's header, whose centre is changed:
    - with `-xform`: a transform that is RAS to RAS is left as it is, another is made so (`LTAchangeType` when both its geometries are
      valid, else `LTAvoxelTransformToCoronalRasTransform`), then `ModifyTalairachCRAS`;
-   - else a transform is made: the identity, or, when the input carries a linear transform (a COR
-     volume's), that matrix (`talairach transform` and the matrix on standard error) with the
+   - else a transform is made: the identity, or, when the input carries a linear transform (**any** volume whose file names one that can be read: a COR
+     folder's, an MGH or MGZ file's talairach transform), that matrix (`talairach transform` and the matrix on standard error) with the
      destination's centre at average 305's (-0.095, -16.51, 9.75) (`INFO: Modifying talairach
      volume c_(r,a,s) based on average_305`; with `NO_AVERAGE305` set: `INFO: tal dst c_(r,a,s) not
      modified` and the input's centre); without one: `INFO: volume does not have linear_transform
@@ -130,7 +130,8 @@ standard output.
    `mri_fill: could not read segmentation from <file>` (`ERROR_NOFILE`). When it holds the label
    253 (`CC_Central`): `removing CC from segmentation` and each corpus callosum label (251 to 255)
    becomes left (2) or right (41) cerebral white matter, whichever is nearer by the two labels'
-   signed distance transforms (out to 100 mm; a tie: right).
+   signed distance maps (`specs/freesurfer-filter.md` §6, both sides, out to 100 **voxels**; every value then multiplied by the volume's x voxel size in `float`, and **compared after that**: two distances one last bit apart can
+   become equal, for voxels of 2.5 mm one such pair in nine; a tie: right).
 
 ## 3. The cutting planes
 
@@ -243,8 +244,9 @@ gets `CC:   <x>, <y>, <z> (TAL: <%2.1f> x3)`, `-A`'s `CC-CRS <x> <y> <z>` and `C
    - **the contour**: `f = m = u0`, `h = 0`; then, repeated: one row up, `h` one more; `f` the blob's front-most voxel there. A row without any: back to the row before and its front-most voxel, end. `f > m`: when `h` exceeds the minimum height and `f - m` is at least `min_delta_thickness`, **one row further up** (with `f` as it is), end; otherwise `m = f`. It ends too when `m - f`
      is at least `min_delta_thickness` (at that row), or at row 0;
    - **the point**: in the slice (not the blob), the run of voxels not 0 from `f` back, at most the maximum thickness long, `n'` of them: `u = f - (n' - 1) / 2` (`f` itself when the voxel is 0), at the contour's row; with the callosum's column, as world millimetres: the pons.
+   (Checked by a model of these four items against the official program's `-L` file, 193 shapes, 62 of them with the "one row further up" end: every point the same; where the slice is off at `f` in that row, 50 of them, the point is `f` itself, not the voxel before it.)
    The contour reaching the top: the error `could
-   not find bottom of brainstem` and the pons unchanged.
+   not find bottom of brainstem` and **the pons stays what it was**: Talairach (-2, -15, -17) before the first search, the first search's point when the second fails. The search of the plane goes on from it.
 3. The horizontal plane at the pons (with a seed when `-P` or `-PV` gave one). Without a seed and no
    plane: `initial attempt at finding brainstem failed - initiating backup plan A....` on standard
    error, the masked input again, the Talairach volume again, and the pons searched (method 1: **the start** is looked for in
@@ -281,7 +283,7 @@ seed point out of bounds (<x>, <y>, <z>)` with an empty line, `ERROR_BADPARM`); 
 below `WM_MIN_VAL` or has fewer than 5 face neighbours at or above `WM_MIN_VAL`, the nearest voxel
 (squared distance, first on ties, z outermost) within `seed_search_size` (index tables) at or above
 `WM_MIN_VAL` with 5 or more such neighbours (none: the error `could not find rh seed point around
-(<x>, <y>, <z>)`). `-lhonly` sets the right's seed to (-1, -1, -1), `-rhonly` the left's. Then
+(<x>, <y>, <z>)`). With `-lhonly` nothing is printed or searched for the right's seed, it is (-1, -1, -1); **with `-rhonly` the left's `search lh wm seed point ...` line is printed all the same, but its place is neither checked against the volume nor searched**: (-1, -1, -1). Then
 each seed must lie in the volume (the same error) unless its side was left out.
 
 ### 4.2 With a segmentation (recon-all's path)
@@ -313,7 +315,7 @@ each seed must lie in the volume (the same error) unless its side was left out.
 Each hemisphere's fill (`filling left hemisphere...`, `filling right hemisphere...` on standard
 error; not the side left out) from its seed: the seed set to the fill value; three passes (`filling
 volume: pass 1 of 3...`, then `\rfilling volume: pass 2 of 3...`, `\rfilling volume: pass 3 of 3...`,
-each followed by `total of <n> voxels filled...`, and `done.` and a new line at the end):
+each followed by `total of <n> voxels filled...`, and `done.` and a new line at the end). **A fill value below 5** leaves the seed alone in the output: the result of a pass is the next one's source, and nothing of it is above `WM_MIN_VAL` **(observed**: `-lval 4 -rval 3` gives two voxels**)**. The passes:
 
 - the sweep fill (`fill_brain`): sweeps alternately forward (slices from 1 to depth - 2, rows from 1,
   columns from 1) and backward (from depth - 2, height - 2, width - 2 down to 0); a voxel of the fill
@@ -332,8 +334,8 @@ each followed by `total of <n> voxels filled...`, and `done.` and a new line at 
 Then the degenerate locations of each side (`filling degenerate left hemisphere surface
 locations...`; each pass `<n> voxels filled` until a pass fills none). A pass goes over the blocks of 2 x 2 x 2 voxels whose first corner is at 1 to extent - 2 on each axis (z outermost, then y, then x). A block with 2 to 6 voxels not 0 is **degenerate** when
 the following finds a change of sign: its voxels below `WM_MIN_VAL` in turn (z outermost, then y, then x), for each the difference `d` across the block along x (the voxel at the larger x less that at the smaller, in the same row); the difference before, `d'` (0 at first); a change when `d d' < 0`, otherwise `d' = d` (**so a 0 in between breaks it**).
-None along x: the same along y; along z the difference is always 0 in FreeSurfer (FS-1297). While a block stays degenerate, one of its voxels below `WM_MIN_VAL` with a difference not 0 (along the axis that showed it) is set to the fill value: each is tried, the changes of sign (all of them, along x and y, `d'` kept over a change) counted over the eight blocks that
-hold it (those with 2 to 6 voxels not 0), and set back to 0; the **last** in the order above with the fewest is taken. Each side refilled from its seed (`refilling left hemisphere...`; the source is the side's own fill as the last step left it, not the input), then `combining
+None along x: the same along y; along z the difference is always 0 in FreeSurfer (FS-1297; **by default the difference along z is looked at third, after x and y found nothing**, in the same way: the voxel at the larger z less that at the smaller, in the same column and row). The first axis that shows a change decides, and only its differences serve the mending. While a block stays degenerate, one of its voxels below `WM_MIN_VAL` with a difference not 0 (along the axis that showed it) is set to the fill value: each is tried, the changes of sign (all of them, along x and y, `d'` kept over a change) counted over the eight blocks that
+hold it (those with 2 to 6 voxels not 0; by default the changes along z too), and set back to 0; the **last** in the order above with the fewest is taken. Each side refilled from its seed (`refilling left hemisphere...`; the source is the side's own fill as the last step left it, not the input), then `combining
 hemispheres...`: the larger of the two fills at each voxel; when both are at or above `WM_MIN_VAL`
 somewhere, the first such voxel's two values and their mean (`ambiguous`) decide: every voxel on in
 either is ambiguous, `using variable coefficient diffusion to correct hemispheric overlap...`, the
@@ -435,13 +437,14 @@ is passed over, unless all six do: then none is, and the flag is 1 until the dir
 
 | ID | What FreeSurfer does | `reproduce` | default |
 |---|---|---|---|
+| FS-60 | `-segmentation` with a volume whose file names a talairach transform, while the input's names none: the segmentation brought into the Talairach header (§3.2 item 3) uses freed memory: status 134 before `segmentation indicates cc at ...` | the transform dropped, noted; no crash | the same |
 | FS-1291 | voxels past a row's end or start (seed neighbours at the border, the last columns' diagonal checks): the neighbouring row's voxel | as FreeSurfer | the row's border voxel; nothing written |
 | FS-1300 | rows or slices a volume does not have (diagonal checks of the last rows and slices, the cut's columns on volumes taller or shorter than wide, index tables past their margin), a fill of a single slice, row or column (crash) | 0 read, nothing written; the crash | the same; an error for the fill |
 | FS-1292 | an option without its values (§1: `atoi`/`atof`/`sscanf` options crash; `-segmentation`, `-topofix`, `-atlas` print `(null)` and the help, status 0; `-xform`, `-a`, `-L`, `-ctab` fail on `(null)` with `Bad address`) | as FreeSurfer | `mri_fill: option <o> needs <n> value(s)`, status 1 |
 | FS-1293 | voxels below 0.5 mm: more slices than its tables (memory); 15 mm or more: a slice never made | an error | an error |
 | FS-1294 | the pons' backup searches in the input's space (kept) | as FreeSurfer | as FreeSurfer |
 | FS-1295 | `-D`'s statistics file that does not open: a crash | the crash (139) | an error |
-| FS-1296 | settings that never end (`-T` ≥ 27, equal values for overlapping hemispheres, a fill value whose byte does not change a voxel) | an error | an error |
+| FS-1296 | settings that never end (`-T` ≥ 27, equal values for overlapping hemispheres, or values that differ by 1: the mean that marks an ambiguous voxel, a whole-number quotient, is then the smaller of the two, a fill value whose byte does not change a voxel) | an error | an error |
 | FS-1297 | the degenerate locations' z test is always 0 | as FreeSurfer | the difference across the block along z, as along x and y |
 | FS-1298 | a step that gives no volume (no byte volume; `-auto-man` of different extents): a crash | the crash | an error |
 | FS-1299 | an output not written: status 0 | status 0 | status 1 |

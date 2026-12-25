@@ -12,7 +12,7 @@
 use std::path::Path;
 
 use larmorx_core::array::DynArray;
-use larmorx_core::defects::{self, Notices, UpstreamDefects};
+use larmorx_core::defects::{self, Defect, Notices, UpstreamDefects};
 use larmorx_core::element::DataType;
 use larmorx_core::element::RealElement;
 use larmorx_core::{dispatch_real_dyn_array, vnl_svd, vnl_svd_f32};
@@ -590,9 +590,21 @@ pub struct ItkImage {
     pub intent_code: i32,
     /// The `descrip` and `aux_file` ITK keeps in the image's metadata dictionary.
     pub meta: ItkMeta,
-    /// The components are the volumes of a series (the frames of an MGH file), this many seconds
-    /// apart (1 where the file does not say).
-    pub series: Option<f64>,
+    /// Set where the components are the volumes of a series.
+    pub series: Option<Frames>,
+}
+
+/// The volumes of a series that ITK reads as an image's components: the frames of an MGH file, the time points of a MINC
+/// file.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frames {
+    /// The seconds from one to the next (1 where the file does not say) and at the first.
+    pub step: f64,
+    pub start: f64,
+    /// The defect that reading them as components is.
+    pub defect: &'static Defect,
+    /// The format's word for them.
+    pub what: &'static str,
 }
 
 /// Reads a NIfTI image's geometry and voxel values the way ITK 5.4.5's `NiftiImageIO` does.

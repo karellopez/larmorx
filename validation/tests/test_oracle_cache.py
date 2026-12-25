@@ -536,13 +536,16 @@ def test_outputs_named_only_by_a_declared_place(cache, fake, workdir):
     assert again.cached and extra2.read_bytes() == b"second output"
 
 
-def test_a_file_written_outside_the_places_is_never_stored(cache, fake, workdir, tmp_path):
+def test_a_file_written_outside_the_places_is_never_stored(
+    cache, fake, workdir, tmp_path, monkeypatch
+):
     _d, src, dst = workdir()
-    elsewhere = Path.cwd() / ".lx-oracle-cache-stray-test"
-    try:
-        run(fake, src, dst, "--stray", elsewhere.name)
-    finally:
-        elsewhere.unlink(missing_ok=True)
+    # (a current folder of its own: a file in the checkout's would be seen by every test that runs beside this one)
+    here = tmp_path / "current"
+    here.mkdir()
+    monkeypatch.chdir(here)
+    run(fake, src, dst, "--stray", ".lx-oracle-cache-stray-test")
+    assert (here / ".lx-oracle-cache-stray-test").is_file()
     assert entries(cache) == []
     assert any("outside the places" in why for why in oc.end_case().fresh)
 
@@ -1003,6 +1006,23 @@ def test_volatile_text_is_masked():
     d3 = b" 2DIAGNOSTIC,     1, -1.154460330299e+00, 1.797693134862e+308, 1.6401e-03, 1.6401e-03, "
     assert compare.mask(d1) == compare.mask(d2)
     assert compare.mask(d1) != compare.mask(d3)
+
+
+def test_a_minc_files_stamp_is_no_part_of_it(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    for name, group, stamp, value in (
+        ("a.mnc", "minc-2.0", b"me:here:2026.01.01", 1),
+        ("b.mnc", "minc-2.0", b"me:here:2026.01.02", 1),
+        ("c.mnc", "minc-2.0", b"me:here:2026.01.01", 2),
+        ("a.h5", "x", b"me:here:2026.01.01", 1),
+        ("b.h5", "x", b"me:here:2026.01.02", 1),
+    ):
+        with h5py.File(tmp_path / name, "w") as f:
+            f.create_group(group).attrs["ident"] = stamp
+            f[group].create_dataset("image", data=value)
+    assert compare.same_file(tmp_path / "a.mnc", tmp_path / "b.mnc")[0]
+    assert not compare.same_file(tmp_path / "a.mnc", tmp_path / "c.mnc")[0]
+    assert not compare.same_file(tmp_path / "a.h5", tmp_path / "b.h5")[0]
 
 
 def test_hdf5_strings_compare_by_their_contents(tmp_path):

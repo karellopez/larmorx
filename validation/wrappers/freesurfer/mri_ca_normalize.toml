@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_ca_normalize and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_ca_normalize"
+title = "a head's brightness evened with an atlas"
+does = "Evens the brightness of a head, so that its white matter is equally bright everywhere, by an atlas of the brain."
+about = """
+An atlas laid on the head by its transform says where white matter is almost certain. Where the head is even there, the
+program takes control points: points whose brightness is known. A smooth field through them says how much too dark or too
+bright each place is, and the head is divided by it; this is done three times, with more regions each time. recon-all runs it on
+`nu.mgz` between `mri_em_register` and `mri_ca_register`, which gives `norm.mgz`."""
+spec = "specs/mri_ca_normalize.md"
+records = ["freesurfer-mri-ca-normalize"]
+returns = "The evened head (`output`)."
+example = """
+r = lx.freesurfer.mri_ca_normalize("mri/nu.mgz", "RB_all_2020-01-02.gca", "mri/transforms/talairach.lta", "norm.mgz",
+                                   mask="mri/brainmask.mgz", control_points="ctrl_pts.mgz")   # recon-all's call
+even = lx.freesurfer.mri_ca_normalize("mri/nu.mgz", "RB_all_2020-01-02.gca", "mri/transforms/talairach.lta").output   # in memory
+"""
+
+[arguments]
+image = "volume: The head."
+atlas = "file: The atlas (`.gca`), for example recon-all's `RB_all_2020-01-02.gca`."
+transform = "transform: From the head's voxels to the atlas's: a linear transform (`.lta`) or a morph (`.m3z`)."
+output = { is = "volume: The evened head.", out = true, main = true }
+
+[options]
+"-mask" = "volume: The brain: the head is 0 outside it. Its voxels of 1 are ones a person has taken out."
+"-noedit" = { is = "int: 1: the mask's voxels of 1 stay part of it (0).", name = "keep_edited" }
+"-dilate, -dilate_mask" = "int: Makes the mask wider by so many voxels (0)."
+"-t2mask" = "volume float: A T2-weighted image on the head's grid, and how bright fluid is in it: what it shows to lie outside the brain is left out. FreeSurfer crashes without a segmentation (`-amask`)."
+"-amask" = "volume volume float: The same with a segmentation of the brain (`aparc+aseg.mgz`), first."
+"-n" = { is = "int: How many times the head is evened; the k-th time each structure is cut in k regions on each axis (3).", name = "passes" }
+"-prior" = "float: How sure the atlas must be of a structure where a control point lies (0.6)."
+"-extra_norm" = "float: Widens the range of brightness a control point may have, 88 to 132, by this share (0)."
+"-c" = { is = "volume: The control points of every pass: their labels, then the brightness they should have.", out = true, name = "control_points" }
+"-r" = { is = "volume: Control points such a volume holds, in place of those the atlas finds.", name = "read_control_points" }
+"-f" = { is = "file: Control points a person has set (`control.dat`), besides the atlas's.", name = "points_file" }
+"-fonly" = { is = "file: Such points alone.", name = "points_file_only" }
+"-sigma" = "float: How smooth the field is with points of a file, in voxels (4)."
+"-aseg" = "volume float: A segmentation of the head: its white matter evens the head once before the atlas does; the number is only printed."
+"-seg" = "volume: The segmentation's white matter alone evens the head; the atlas and the transform are not read."
+"-long" = "volume: The segmentation of the subject's template: the inner voxels of its white matter are the control points."
+"-lh" = "flag: The right hemisphere's structures are left out of the atlas."
+"-rh" = "flag: The left hemisphere's structures are left out."
+"-nocerebellum" = "flag: The cerebellum and the brain stem are left out."
+"-novar" = "flag: Every structure's brightness varies by the same amount (a variance of 25), whatever the atlas says."
+"-renorm, -renormalize" = "file: How bright some structures are in this kind of image: a list of labels and intensities."
+"-example" = "volume volume: Another head of this kind of image and its segmentation, whose brightness the atlas takes."
+"-flash" = "file: T1 and proton density of some structures: the atlas takes the brightness the head's sequence gives them."
+"-tr" = "float: The head's repetition time in ms, instead of its file's."
+"-te" = "float: Its echo time in ms."
+"-alpha" = "float: Its flip angle in degrees."
+"-fsamples" = { is = "volume: Every point the atlas is sure of, by its label; beside it, two volumes for each structure say why a point was taken or left.", out = true, name = "samples" }
+"-nsamples" = { is = "volume: The last pass's control points, by their labels.", out = true, name = "used_samples" }
+
+[left_out]
+"-w" = "the volumes of every pass, `norm1.mgz` to `norm3.mgz`, in the folder the program runs in"
+"-debug_voxel, -debug_node, -diag, -v" = "for debugging"
+"-p" = "printed, and without an effect on anything"
+"--help, --usage, -h, -u, -?, --version, --all-info" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-atlas"
+record = "freesurfer-mri-ca-normalize-clean-room"
+about = """
+Its volumes are FreeSurfer's voxel for voxel: recon-all's step on the six recorded heads, and every option on small heads and on
+real ones; by default it differs only where a defect below is corrected. The volumes are the same for any number of threads.
+
+**Speed.** recon-all's step, whole program, first estimates on a busy machine: 5.2 s on one thread, 3.1 on four, 2.6 on eight.
+FreeSurfer's takes 36 s in recon-all's log, whatever the number of threads. It holds about 520 MiB (FreeSurfer: 690)."""

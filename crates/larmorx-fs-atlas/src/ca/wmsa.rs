@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `-wmsa` (`specs/mri_ca_label.md` §5.9): the white matter's hypointensities found once more, side by side:
+//! white matter deep in the white matter and as dark as they are, then three growths around them.
+
+use larmorx_core::defects::{FS_1435, FS_1436};
+use larmorx_fs_core::Process;
+use larmorx_fs_core::process::codes;
+use larmorx_fs_core::volume::cma;
+use rayon::prelude::*;
+
+use super::field::Field;
+use super::gibbs::around;
+use super::more::label_mean;
+use super::program::fatal;
+use crate::em::program::End;
+use crate::names::label_name;
+use crate::renorm::NONE;
+
+/// How many of the 125 voxels around one are most of them, and half of them.
+const MOST: f64 = 112.5;
+const HALF: f64 = 62.5;
+
+/// A tissue over the atlas (one input).
+#[derive(Clone, Copy)]
+struct Tissue {
+    mean: f64,
+    variance: f64,
+}
+
+impl Tissue {
+    fn far(&self, v: f64) -> f64 {
+        (v - self.mean).powi(2)
+    }
+
+    /// The squared distance in deviations.
+    fn off(&self, v: f64) -> f64 {
+        self.far(v) / self.variance
+    }
+
+    fn density(&self, v: f64) -> f64 {
+        larmorx_core::math::exp_glibc(-0.5 * self.off(v)) / self.variance.sqrt()
+    }
+}
+
+/// The voxels of the 5 x 5 x 5 around `o`, held inside the volume.
+fn wide([w, h, d]: [usize; 3], o: usize) -> impl Iterator<Item = usize> {
+    let at = [o % w, o / w % h, o / (w * h)];
+    let near = move |a: usize, n: usize| {
+        (0..5usize).map(move |k| (at[a] + k).saturating_sub(2).min(n - 1))
+    };
+    near(2, d).flat_map(move |z| {
+        near(1, h).flat_map(move |y| near(0, w).map(move |x| (z * h + y) * w + x))
+    })
+}
+
+/// The hypointensities of both sides found in `labels` (`priors`: [`crate::renorm::class_priors`]).
+pub fn relabel(
+    p: &mut Process,
+    f: &Field<'_>,
+    labels: &mut [u16],
+    priors: &[f32],
+) -> Result<(), End> {
+    p.note(
+        &FS_1435,
+        "-wmsa: the white matter's own variance (FreeSurfer takes the caudate's)",
+    );
+    p.note(&FS_1436, "-wmsa: a voxel outside the atlas keeps its label");
+    let reproduce = p.mode().reproduce();
+    let before = labels.to_vec();
+    for [white, hypo, caudate] in [[2u16, 78, 11], [41, 79, 50]] {
+        let mut of = |l: u16, told: u16| -> Result<Tissue, End> {
+            let known = f
+                .atlas
+                .class_label
+                .iter()
+                .zip(priors)
+                .any(|(&k, &w)| k == l && w > 0.0);
+            let (mean, variance) = label_mean(f, l, priors, true);
+            if known && variance > 0.0 {
+                return Ok(Tissue { mean, variance });
+            }
+            p.errno = 0;
+            let text = format!(
+                "could not compute inverse covariance for {} ({told})",
+                label_name(i32::from(told))
+            );
+            Err(fatal(p, codes::BAD_PARM, &text, b""))
+        };
+        let mut w = of(white, white)?;
+        if reproduce {
+            // (the caudate's covariance, told as the white matter's where there is none)
+            w.variance = of(caudate, white)?.variance;
+        }
+        let h = of(hypo, hypo)?;
+        let c = of(caudate, caudate)?;
+        let u = of(0, 0)?;
+        let may = |o: usize| {
+            let p = f.point[o];
+            p != NONE
+                && f.listed(p).any(|e| match f.atlas.prior_label[e] {
+                    2 | 41 => f64::from(f.atlas.prior_value[e]) > 0.1,
+                    l => cma::is_hypo(f64::from(l)),
+                })
+        };
+        // deep in the white matter
+        let deep: Vec<(usize, u16)> = (0..labels.len())
+            .into_par_iter()
+            .with_min_len(4096)
+            .filter_map(|o| {
+                let l = before[o];
+                if l != white && l != hypo && l != 0 {
+                    return None;
+                }
+                if l == 0 && !around(f.dims, o).any(|q| before[q] == white || before[q] == hypo) {
+                    // (no half of them can be white matter then: cheap, most voxels)
+                    return None;
+                }
+                let (mut matter, mut unknown) = (0u32, 0u32);
+                for q in wide(f.dims, o) {
+                    matter += u32::from(before[q] == white || before[q] == hypo);
+                    unknown += u32::from(before[q] == 0);
+                }
+                let enough = if l == 0 {
+                    f64::from(matter) >= HALF && f64::from(matter + unknown) >= MOST
+                } else {
+                    f64::from(matter) >= MOST
+                };
+                if !enough || !may(o) {
+                    return None;
+                }
+                let v = f64::from(f.image[o]);
+                let darker = l == white
+                    && h.density(v) > w.density(v)
+                    && w.far(v) > h.far(v)
+                    && w.off(v) > h.off(v)
+                    && ((v - h.mean).abs() < (v - w.mean).abs()
+                        || (2.0 * h.far(v) < w.far(v) && 2.0 * h.off(v) < w.off(v)));
+                Some((o, if darker { hypo } else { l }))
+            })
+            .collect();
+        for (o, l) in deep {
+            labels[o] = l;
+        }
+        for _ in 0..3 {
+            grow(f, labels, [white, hypo, caudate], [w, h, c, u], &may);
+        }
+    }
+    Ok(())
+}
+
+/// One growth: voxels beside a hypointensity become one, in place (x outermost, then y, then z).
+fn grow(
+    f: &Field<'_>,
+    labels: &mut [u16],
+    [white, hypo, caudate]: [u16; 3],
+    [w, h, c, u]: [Tissue; 4],
+    may: &(impl Fn(usize) -> bool + Sync),
+) {
+    let copy = labels.to_vec();
+    let cortex = if white == 2 { 3 } else { 42 };
+    let [nx, ny, nz] = f.dims;
+    // those that would become one, wherever a hypointensity comes to lie beside them
+    let ready: Vec<bool> = (0..labels.len())
+        .into_par_iter()
+        .with_min_len(4096)
+        .map(|o| {
+            let l = copy[o];
+            if l != white && l != 0 && l != caudate {
+                return false;
+            }
+            let v = f64::from(f.image[o]);
+            let own = if l == white {
+                w
+            } else if l == 0 {
+                u
+            } else {
+                c
+            };
+            let nearer = (v - h.mean).abs() < (v - own.mean).abs();
+            if !nearer && !(l == white && 3.0 * h.far(v) < w.far(v)) {
+                return false;
+            }
+            if around(f.dims, o).any(|q| copy[q] == cortex) {
+                return false;
+            }
+            let (mut kin, mut matter) = (0u32, false);
+            for q in wide(f.dims, o) {
+                let l = copy[q];
+                matter |= l == white || l == hypo;
+                kin += u32::from(l == white || l == hypo || l == caudate || l == 0);
+            }
+            matter && f64::from(kin) >= MOST && may(o)
+        })
+        .collect();
+    for x in 0..nx {
+        for y in 0..ny {
+            for z in 0..nz {
+                let o = (z * ny + y) * nx + x;
+                if ready[o] && around(f.dims, o).any(|q| labels[q] == hypo) {
+                    labels[o] = hypo;
+                }
+            }
+        }
+    }
+}

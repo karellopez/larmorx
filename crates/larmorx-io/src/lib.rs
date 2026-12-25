@@ -33,6 +33,7 @@ pub mod itk_output;
 pub mod itk_transform;
 mod itk_transform_names;
 pub mod jpeg;
+pub mod jpeg2000;
 pub mod minc;
 pub mod nifti;
 pub mod nrrd;

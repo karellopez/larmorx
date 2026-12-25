@@ -629,10 +629,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut crate::image::FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             out,
@@ -827,7 +827,7 @@ mod tests {
             .iter()
             .map(|s| s.to_string())
             .collect();
-        let mut store = crate::image::FileStore;
+        let mut store = crate::image::FileStore::default();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = run(
             &args,

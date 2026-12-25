@@ -2,13 +2,41 @@
 //! The command line (`specs/mris_sphere.md` §1, `specs/freesurfer-mris-sphere.md` §2).
 
 use larmorx_core::cscan::{sscanf_f32, sscanf_i32};
-use larmorx_core::defects::{FS_1531, FS_1532};
+use larmorx_core::defects::{Defect, FS_1531, FS_1532, FS_1533, FS_1538, FS_1539, FS_1540};
 use larmorx_fs_core::clib::{atof, atoi, strtol};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::energy::Weights;
 
 use super::HELP;
 use crate::mris_inflate::text;
+
+/// FreeSurfer's buffer for a name.
+const BUFFER: usize = 1024;
+
+/// How the unfolding makes a step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Way {
+    /// The lowest point of a parabola.
+    Line,
+    /// `-lm`: powers of ten, then doubling.
+    Search,
+    /// `-m`.
+    Momentum,
+    /// `-adaptive`: by momentum, undone when the energy grows.
+    Adaptive,
+}
+
+/// The inflation's own settings.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Inflating {
+    pub weights: Weights,
+    pub expansion: f64,
+    pub steps: i32,
+    pub averages: i32,
+    pub tolerance: f64,
+    pub dt: f64,
+}
 
 /// What the options ask for.
 #[derive(Clone, Debug)]
@@ -19,9 +47,39 @@ pub(crate) struct Options {
     pub averages: i32,
     pub steps: i32,
     pub tolerance: f64,
-    pub distance: f64,
-    pub area: f64,
-    pub sharp: f64,
+    /// The unfolding's weights (`-dist`, `-area`, `-nlarea`, `-parea`, `-nldist`, `-spring`, `-tspring`, `-curv`, `-angle`).
+    pub weights: Weights,
+    pub way: Way,
+    /// A step by momentum (`-dt`, times the base step `-b`), how it changes (`-adaptive`).
+    pub dt: f64,
+    /// The step an adaptive one starts from again (`-b` times `-dt`).
+    pub base_dt: f64,
+    /// Only told (`-s`).
+    pub scale: f64,
+    pub momentum: f64,
+    pub increase: f64,
+    pub decrease: f64,
+    pub error_ratio: f64,
+    /// Inflate first, and how.
+    pub inflate: bool,
+    pub inflating: Inflating,
+    /// The neighbours in use, in hops (`-nbrs`); the original positions averaged so many times (`-avgs`).
+    pub hops: i32,
+    pub smooth: i32,
+    /// Degrees (`-rotate`), what else happens before the unfolding.
+    pub rotate: [f32; 3],
+    pub talairach: bool,
+    pub mirror: bool,
+    pub disturb: f64,
+    pub transform: Option<[Vec<u8>; 2]>,
+    /// The radius that gives the sphere the surface's area.
+    pub own_radius: bool,
+    /// The first option given that this program does not do yet.
+    pub missing: Option<String>,
+    /// Nothing written, nothing inflated.
+    pub load: bool,
+    /// The base of the log's and the snapshots' names.
+    pub base: Option<Vec<u8>>,
     pub passes: i32,
     /// The farthest ring whose distances are kept and how many of each.
     pub rings: i32,
@@ -32,8 +90,6 @@ pub(crate) struct Options {
     pub unfold: bool,
     pub keep_geometry: bool,
     pub radius: f64,
-    /// The first option given that this program does not do yet.
-    pub missing: Option<String>,
 }
 
 impl Default for Options {
@@ -43,9 +99,28 @@ impl Default for Options {
             averages: 1024,
             steps: 25,
             tolerance: 0.5,
-            distance: 1.0,
-            area: 1.0,
-            sharp: 0.0,
+            weights: Options::weights(false),
+            way: Way::Line,
+            dt: f64::from(0.05f32),
+            base_dt: f64::from(0.05f32),
+            scale: 1.0,
+            momentum: f64::from(0.9f32),
+            increase: f64::from(1.01f32),
+            decrease: f64::from(0.99f32),
+            error_ratio: f64::from(1.03f32),
+            inflate: false,
+            inflating: Options::inflating(false),
+            hops: 2,
+            smooth: 0,
+            rotate: [0.0; 3],
+            talairach: false,
+            mirror: false,
+            disturb: 0.0,
+            transform: None,
+            own_radius: false,
+            missing: None,
+            load: false,
+            base: None,
             passes: 1,
             rings: 7,
             each: 8,
@@ -54,9 +129,107 @@ impl Default for Options {
             unfold: true,
             keep_geometry: true,
             radius: 100.0,
-            missing: None,
         }
     }
+}
+
+impl Options {
+    /// The unfolding's weights before any option of their own.
+    pub fn weights(quick: bool) -> Weights {
+        let (whole, sharp) = if quick { (0.0, 1.0) } else { (1.0, 0.0) };
+        Weights {
+            distance: whole,
+            area: whole,
+            nonlinear_area: sharp,
+            ..Weights::default()
+        }
+    }
+
+    /// The inflation's settings before any option of its own.
+    pub fn inflating(quick: bool) -> Inflating {
+        Inflating {
+            weights: Weights {
+                convexity: 1.0,
+                normalized_spring: 1.0,
+                sphere: f64::from(0.025f32),
+                ..Weights::default()
+            },
+            expansion: 0.0,
+            steps: if quick { 300 } else { 1000 },
+            averages: 0,
+            tolerance: 1.0,
+            dt: f64::from(0.9f32),
+        }
+    }
+}
+
+/// A name longer than FreeSurfer's buffer: its abort, or the name taken whole.
+fn too_long(p: &mut Process, defect: &'static Defect) -> Result<(), Stop> {
+    if p.mode().reproduce() {
+        p.note(defect, "FreeSurfer's abort");
+        p.put_err(b"*** buffer overflow detected ***: terminated\n");
+        return Err(Stop::Exit(134));
+    }
+    p.note(defect, "a base name of 1,024 bytes or more taken whole");
+    Ok(())
+}
+
+/// The base of the log's and the snapshots' names: `-name`'s, or what follows the first dot of the output's name.
+pub(super) fn base(p: &mut Process, o: &Options, output: &[u8]) -> Result<Vec<u8>, Stop> {
+    if let Some(base) = &o.base {
+        return Ok(base.clone());
+    }
+    let last = output.rsplit(|&c| c == b'/').next().unwrap_or_default();
+    if last.len() >= BUFFER {
+        p.note(
+            &FS_1540,
+            "an output's name of 1,024 bytes or more taken whole (FreeSurfer's copy of it overruns)",
+        );
+    }
+    let until = |s: &[u8], c: u8| s.iter().rposition(|&x| x == c).unwrap_or(s.len());
+    let last = &last[..until(last, b'#')];
+    let last = &last[..until(last, b'@')];
+    let base = match last.iter().position(|&c| c == b'.') {
+        Some(dot) => last[dot + 1..].to_vec(),
+        None => b"sphere".to_vec(),
+    };
+    if base.len() >= BUFFER {
+        too_long(p, &FS_1539)?;
+    }
+    Ok(base)
+}
+
+/// FS-1538: the rings beyond FreeSurfer's table, which end its program from some sizes on.
+pub(super) fn check_rings(p: &mut Process, o: &Options) -> Result<(), Stop> {
+    let far = o.weights.distance != 0.0 || o.weights.nonlinear_distance != 0.0;
+    let crash = match (o.quick, far) {
+        (true, false) => 2110,
+        (true, true) => 2118,
+        (false, _) => 2112,
+    };
+    if o.rings >= crash {
+        if p.mode().reproduce() {
+            p.note(&FS_1538, "FreeSurfer's crash");
+            return Err(Stop::Exit(139));
+        }
+        p.note(&FS_1538, "the sphere computed (FreeSurfer crashes)");
+    }
+    Ok(())
+}
+
+/// FS-1538 again: from 458 rings on the quick sphere is computed, and FreeSurfer's program aborts before it is written.
+pub(super) fn end_of_rings(p: &mut Process, o: &Options) -> Result<(), Stop> {
+    let far = o.weights.distance != 0.0 || o.weights.nonlinear_distance != 0.0;
+    if !(458..2110).contains(&o.rings) || !o.quick || far {
+        return Ok(());
+    }
+    if p.mode().reproduce() {
+        p.note(&FS_1538, "FreeSurfer's abort");
+        p.put_err(b"*** stack smashing detected ***: terminated\n");
+        return Err(Stop::Exit(134));
+    }
+    p.note(&FS_1538, "the sphere written (FreeSurfer aborts before)");
+    Ok(())
 }
 
 /// The help and the end.
@@ -92,8 +265,8 @@ impl<'a> Words<'a> {
     }
 
     /// `sscanf("%f")` into a weight.
-    fn weight(&mut self, p: &mut Process, had: f64) -> Result<f64, Stop> {
-        Ok(sscanf_f32(self.value(p)?).map_or(had, f64::from))
+    fn weight(&mut self, p: &mut Process, had: f32) -> Result<f32, Stop> {
+        Ok(sscanf_f32(self.value(p)?).unwrap_or(had))
     }
 
     fn int(&mut self, p: &mut Process) -> Result<i32, Stop> {
@@ -121,6 +294,7 @@ pub(crate) fn parse<'a>(
     args: &'a [Vec<u8>],
 ) -> Result<(Options, &'a [Vec<u8>]), Stop> {
     let mut o = Options::default();
+    let mut scale_b = 1.0;
     let mut w = Words {
         rest: args,
         option: b"",
@@ -132,10 +306,6 @@ pub(crate) fn parse<'a>(
         (w.rest, w.option) = (after, arg);
         let lower = String::from_utf8_lossy(&name.to_ascii_lowercase()).into_owned();
         let three = |v: f64| text("%2.3f", v);
-        let not_yet = |o: &mut Options| {
-            let what = String::from_utf8_lossy(arg).into_owned();
-            o.missing.get_or_insert(what);
-        };
         let mut said = String::new();
         match lower.as_str() {
             "-help" | "-usage" => return Err(help(p)),
@@ -144,26 +314,21 @@ pub(crate) fn parse<'a>(
                 return Err(Stop::Exit(0));
             }
             "dist" => {
-                o.distance = w.weight(p, o.distance)?;
-                said = format!("l_dist = {}", three(o.distance));
+                o.weights.distance = w.weight(p, o.weights.distance)?;
+                said = format!("l_dist = {}", three(o.weights.distance.into()));
             }
             "lm" => {
-                not_yet(&mut o);
+                o.way = Way::Search;
                 said = "integrating using binary search line minimization".into();
             }
             "avgs" => {
-                let n = w.int(p)?;
-                if n > 0 {
-                    not_yet(&mut o);
-                }
+                o.smooth = w.int(p)?;
+                let n = o.smooth;
                 said = format!("smoothing original positions {n} times before computing metrics");
             }
             "rotate" => {
-                let v = [w.float(p)?, w.float(p)?, w.float(p)?].map(|v| v as f32);
-                if v.iter().any(|v| v.abs() >= f32::EPSILON) {
-                    not_yet(&mut o);
-                }
-                let [a, b, c] = v.map(|v| text("%2.1f", v.into()));
+                o.rotate = [w.float(p)?, w.float(p)?, w.float(p)?].map(|v| v as f32);
+                let [a, b, c] = o.rotate.map(|v| text("%2.1f", v.into()));
                 said = format!("rotating brain by ({a}, {b}, {c})");
             }
             "openmp" | "threads" => {
@@ -177,9 +342,7 @@ pub(crate) fn parse<'a>(
                 }
             }
             "talairach" | "notal" => {
-                if lower == "talairach" {
-                    not_yet(&mut o);
-                }
+                o.talairach = lower == "talairach";
                 said = "transforming surface into Talairach space.".into();
             }
             "remove_negative" => {
@@ -188,66 +351,95 @@ pub(crate) fn parse<'a>(
                 said = format!("{not}removing negative triangles with iterative smoothing");
             }
             "dt" => {
-                // (the step of an integration by momentum, which only -m asks for)
-                said = format!("momentum with dt = {}", text("%2.2f", w.float(p)?));
+                let v = w.float(p)?;
+                o.dt = f64::from(v as f32);
+                said = format!("momentum with dt = {}", text("%2.2f", v));
             }
             "curv" | "area" | "spring" | "tspring" | "angle" => {
-                let had = if lower == "area" { o.area } else { 0.0 };
-                let v = w.weight(p, had)?;
-                if lower == "area" {
-                    o.area = v;
-                } else if v != 0.0 {
-                    not_yet(&mut o);
-                }
-                said = format!("using l_{lower} = {}", three(v));
+                let k = &mut o.weights;
+                let v = match lower.as_str() {
+                    "area" => {
+                        k.area = w.weight(p, k.area)?;
+                        k.area
+                    }
+                    "angle" => {
+                        k.angle = w.weight(p, k.angle)?;
+                        k.angle
+                    }
+                    _ => {
+                        let k = match lower.as_str() {
+                            "curv" => &mut k.curvature,
+                            "spring" => &mut k.spring,
+                            _ => &mut k.tangential_spring,
+                        };
+                        let v = w.weight(p, *k as f32)?;
+                        *k = v.into();
+                        v
+                    }
+                };
+                said = format!("using l_{lower} = {}", three(v.into()));
             }
             "iarea" | "itol" | "in" | "idt" | "iavgs" | "inlarea" | "ispring" => {
-                not_yet(&mut o);
-                let (what, form) = match lower.as_str() {
-                    "iarea" => ("l_area", "%2.3f"),
-                    "itol" => ("tol", "%2.3f"),
-                    "in" => ("iterations", ""),
-                    "idt" => ("dt", "%f"),
-                    "iavgs" => ("averages", ""),
-                    "inlarea" => ("l_nlarea", "%2.3f"),
-                    _ => ("l_spring", "%2.3f"),
+                let v = w.value(p)?;
+                let (i, x, n) = (&mut o.inflating, atof(v), atoi(v));
+                said = match lower.as_str() {
+                    "iarea" => {
+                        i.weights.area = x as f32;
+                        format!("inflation l_area = {}", three(x as f32 as f64))
+                    }
+                    "itol" => {
+                        i.tolerance = x;
+                        format!("inflation tol = {}", three(x))
+                    }
+                    "in" => {
+                        i.steps = n;
+                        format!("inflation iterations = {n}")
+                    }
+                    "idt" => {
+                        i.dt = f64::from(x as f32);
+                        format!("inflation dt = {}", text("%f", x))
+                    }
+                    "iavgs" => {
+                        i.averages = n;
+                        format!("inflation averages = {n}")
+                    }
+                    "inlarea" => {
+                        i.weights.nonlinear_area = x as f32;
+                        format!("inflation l_nlarea = {}", three(x as f32 as f64))
+                    }
+                    _ => {
+                        i.weights.spring = f64::from(x as f32);
+                        format!("inflation l_spring = {}", three(x))
+                    }
                 };
-                let v = if form.is_empty() {
-                    w.int(p)?.to_string()
-                } else {
-                    text(form, w.float(p)?)
-                };
-                said = format!("inflation {what} = {v}");
             }
             "itspring" | "convex" | "expand" | "spring_norm" | "sphere" => {
-                not_yet(&mut o);
-                let had = if lower == "convex" || lower == "spring_norm" {
-                    1.0
-                } else {
-                    0.0
+                let i = &mut o.inflating;
+                let (k, what) = match lower.as_str() {
+                    "itspring" => (&mut i.weights.tangential_spring, "inflation l_tspring"),
+                    "convex" => (&mut i.weights.convexity, "l_convex"),
+                    "expand" => (&mut i.expansion, "l_expand"),
+                    "spring_norm" => (&mut i.weights.normalized_spring, "l_spring_norm"),
+                    _ => (&mut i.weights.sphere, "l_sphere"),
                 };
-                let v = three(w.weight(p, had)?);
-                let what = if lower == "itspring" {
-                    "inflation l_tspring".into()
-                } else {
-                    format!("l_{lower}")
-                };
-                said = format!("using {what} = {v}");
+                let v = w.weight(p, *k as f32)?;
+                *k = v.into();
+                said = format!("using {what} = {}", three(v.into()));
             }
             "adaptive" => {
-                not_yet(&mut o);
+                o.way = Way::Adaptive;
                 said = "using adaptive time step integration".into();
             }
             "nbrs" => {
-                let n = w.int(p)?;
-                if n != 2 {
-                    not_yet(&mut o);
-                }
-                said = format!("using neighborhood size={n}");
+                o.hops = w.int(p)?;
+                said = format!("using neighborhood size={}", o.hops);
             }
             "name" => {
-                // (the snapshots' name, which only -w writes)
                 let v = w.value(p)?;
+                if v.len() >= BUFFER {
+                    too_long(p, &FS_1533)?;
+                }
+                o.base = Some(v.to_vec());
                 p.put_err(&[b"using base name = ", v, b"\n"].concat());
             }
             "tol" => {
@@ -261,35 +453,35 @@ pub(crate) fn parse<'a>(
                 said = format!("using tol = {}", text("%2.2e", o.tolerance));
             }
             "error_ratio" | "dt_inc" | "dt_dec" => {
-                let what = match lower.as_str() {
-                    "error_ratio" => "error_ratio",
-                    "dt_inc" => "dt_increase",
-                    _ => "dt_decrease",
+                let v = w.float(p)?;
+                let (k, what) = match lower.as_str() {
+                    "error_ratio" => (&mut o.error_ratio, "error_ratio"),
+                    "dt_inc" => (&mut o.increase, "dt_increase"),
+                    _ => (&mut o.decrease, "dt_decrease"),
                 };
-                said = format!("{what}={}", three(w.float(p)?));
+                *k = f64::from(v as f32);
+                said = format!("{what}={}", three(v));
             }
             "nlarea" | "parea" | "nldist" => {
-                let v = f64::from(w.float(p)? as f32);
-                if lower == "nlarea" {
-                    o.sharp = v;
-                } else if v != 0.0 {
-                    not_yet(&mut o);
-                }
-                said = format!("{lower} = {}", three(v));
+                let v = w.float(p)? as f32;
+                let k = &mut o.weights;
+                *(match lower.as_str() {
+                    "nlarea" => &mut k.nonlinear_area,
+                    "parea" => &mut k.parea,
+                    _ => &mut k.nonlinear_distance,
+                }) = v;
+                said = format!("{lower} = {}", three(v.into()));
             }
             "radius" => {
-                o.radius = w.float(p)?;
-                if o.radius != 100.0 {
-                    not_yet(&mut o);
-                }
+                (o.radius, o.own_radius) = (w.float(p)?, false);
                 said = format!("target radius = {}", three(o.radius));
             }
             "ra" => {
-                not_yet(&mut o);
+                o.own_radius = true;
                 said = "computing area-matching target radius".into();
             }
             "debug" => {
-                not_yet(&mut o);
+                o.missing.get_or_insert("-debug".into());
                 said = "enabling DIAG_SHOW for debug".into();
             }
             "vnum" | "distances" => {
@@ -302,15 +494,21 @@ pub(crate) fn parse<'a>(
                 p.set_random_seed(strtol(v));
                 said = format!("setting seed for random number genererator to {}", atoi(v));
             }
-            "left-right-reverse" => not_yet(&mut o),
+            "left-right-reverse" => o.mirror = true,
             "remove-vol-geom" | "no-vol-geom" => o.keep_geometry = false,
             _ => match name.first().map(u8::to_ascii_uppercase) {
                 Some(b'T') => {
-                    not_yet(&mut o);
-                    w.value(p)?;
-                    w.value(p)?;
+                    let [a, b, ..] = w.rest else {
+                        return Err(help(p));
+                    };
+                    o.transform = Some([a.clone(), b.clone()]);
+                    w.rest = &w.rest[2..];
                 }
                 Some(b'O') => {
+                    if w.rest.is_empty() {
+                        p.put_err(b"using (null) as original surface...\n");
+                        return Err(help(p));
+                    }
                     o.original = w.value(p)?.to_vec();
                     p.put_err(&[b"using ", &o.original[..], b" as original surface...\n"].concat());
                 }
@@ -321,35 +519,37 @@ pub(crate) fn parse<'a>(
                 Some(b'Q') => {
                     o.quick = true;
                     (o.averages, o.tolerance, o.passes) = (32, 0.1, 3);
-                    (o.distance, o.area, o.sharp) = (0.0, 0.0, 1.0);
-                    o.unfold = false;
+                    let k = &mut o.weights;
+                    (k.distance, k.area, k.nonlinear_area) = (0.0, 0.0, 1.0);
+                    (k.parea, k.spring) = (0.0, 0.0);
+                    (o.unfold, o.inflate, o.hops) = (false, true, 1);
+                    o.inflating.steps = 300;
                     said = "doing quick spherical unfolding.".into();
                 }
-                Some(b'B') => {
-                    w.float(p)?;
-                }
+                Some(b'B') => scale_b = w.float(p)?,
                 Some(b'S') => {
-                    let v = w.float(p)?;
-                    said = format!("scaling brain by = {}", three(v));
+                    o.scale = w.float(p)?;
+                    said = format!("scaling brain by = {}", three(o.scale));
                 }
                 Some(b'D') => {
-                    not_yet(&mut o);
-                    said = format!("disturbing vertex positions by {}", three(w.float(p)?));
+                    o.disturb = w.float(p)?;
+                    said = format!("disturbing vertex positions by {}", three(o.disturb));
                 }
                 Some(b'R') => said = "using random placement for projection.".into(),
                 Some(b'M') => {
-                    not_yet(&mut o);
-                    said = format!("momentum = {}", text("%2.2f", w.float(p)?));
+                    o.way = Way::Momentum;
+                    o.momentum = f64::from(w.float(p)? as f32);
+                    said = format!("momentum = {}", text("%2.2f", o.momentum));
                 }
                 Some(b'V') => p.gdiag_no = w.int(p)?,
-                Some(b'L') => not_yet(&mut o),
+                Some(b'L') => o.load = true,
                 Some(b'W') => {
-                    not_yet(&mut o);
-                    let n = sscanf_i32(w.value(p)?).unwrap_or(0);
+                    o.missing.get_or_insert("-w".into());
+                    let n = sscanf_i32(w.value(p)?).unwrap_or(1000);
                     said = format!("using write iterations = {n}");
                 }
                 Some(b'I') => {
-                    not_yet(&mut o);
+                    o.inflate = true;
                     said = "inflating brain...".into();
                 }
                 Some(b'A') => {
@@ -371,5 +571,6 @@ pub(crate) fn parse<'a>(
             p.put_err(format!("{said}\n").as_bytes());
         }
     }
+    o.base_dt = f64::from((scale_b * o.dt) as f32);
     Ok((o, w.rest))
 }

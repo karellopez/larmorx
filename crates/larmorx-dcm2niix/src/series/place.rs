@@ -121,7 +121,7 @@ pub(super) fn gantry_tilt(
     if same(across, 0.0) {
         return 0.0;
     }
-    if fix && dot(normal, slice) < 0.0 {
+    if fix && dot(normal, slice) < 0.0 && dot(normal, slice).is_finite() {
         slice = slice.map(|v| -v); // both upwards on another axis: no gantry is tilted by more than 90
     }
     let cosine = dot(normal, slice) / (along * across);

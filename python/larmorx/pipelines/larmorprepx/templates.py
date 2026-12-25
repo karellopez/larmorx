@@ -1,0 +1,262 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The templates larmorprepx registers to, from TemplateFlow or from a folder laid out as its.
+
+:class:`Templates` finds a file by its entities as ``templateflow.api.get`` does: an entity
+given as ``None`` must be absent from the name, one not given may be anything. With a folder
+(``--templates``) only that folder is read and nothing is fetched; without one TemplateFlow's
+client (the ``[prep]`` extra) finds the file and downloads it on first use.
+
+The choices are niworkflows' and sMRIPrep's (``get_template_specs``, ``fetch_template_files``,
+``init_brain_extraction_wf``; Apache-2.0, the NiPreps developers).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import warnings
+from dataclasses import dataclass, field
+from functools import cached_property
+from pathlib import Path
+from typing import Any
+
+__all__ = [
+    "BrainTemplate",
+    "Space",
+    "TemplateError",
+    "TemplateHead",
+    "Templates",
+    "parse_space",
+    "templates_of",
+]
+
+
+class TemplateError(RuntimeError):
+    """A template file that does not exist, is not unique or was never downloaded."""
+
+
+@dataclass(frozen=True)
+class Space:
+    """One of ``--output-spaces``: a template (``MNI152NLin2009cAsym``), its cohort when it has
+    several, and the resolution of the outputs: a TemplateFlow index (``"2"``) or ``"native"``
+    (the T1w's voxel size)."""
+
+    template: str
+    cohort: str | None = None
+    resolution: str = "native"
+
+    @property
+    def name(self) -> str:
+        """sMRIPrep's name of the template with its cohort (``MNIPediatricAsym+3``)."""
+        return self.template if self.cohort is None else f"{self.template}+{self.cohort}"
+
+
+def parse_space(text: str) -> Space:
+    """``MNI152NLin2009cAsym:res-2`` or ``MNIPediatricAsym:cohort-3:res-1``."""
+    template, *modifiers = text.split(":")
+    values: dict[str, str] = {}
+    for m in modifiers:
+        name, sep, value = m.partition("-")
+        name = {"resolution": "res"}.get(name, name)
+        if not sep or not value or name not in ("res", "cohort") or name in values:
+            raise ValueError(f"output space {text!r}: {m!r} is not res-<index> or cohort-<index>")
+        values[name] = value
+    if not template:
+        raise ValueError(f"output space {text!r} names no template")
+    return Space(template, values.get("cohort"), values.get("res", "native"))
+
+
+@dataclass(frozen=True)
+class BrainTemplate:
+    """What the brain extraction needs of its template: the head, the brain's probability (or
+    mask), the mask that limits the registration, and the white matter's and brain stem's
+    probabilities when the template has them."""
+
+    head: Path
+    brain: Path
+    registration_mask: Path | None
+    white_matter: Path | None
+    brain_stem: Path | None
+
+
+@dataclass(frozen=True)
+class TemplateHead:
+    """What the normalisation needs of its template."""
+
+    space: str
+    head: Path
+    brain_mask: Path
+
+
+_ENTITY = re.compile(r"([a-zA-Z]+)-([^_]+)$")
+_LONG = {"resolution": "res", "density": "den"}
+
+
+def _parse(name: str) -> dict[str, str]:
+    """The entities, suffix and extension of a TemplateFlow file name."""
+    stem, dot, extension = name.partition(".")
+    *parts, suffix = stem.split("_")
+    out = {"suffix": suffix, "extension": dot + extension}
+    for part in parts:
+        if m := _ENTITY.match(part):
+            out[m[1]] = m[2]
+    return out
+
+
+def _same(entity: str, stored: str, wanted: Any) -> bool:
+    if entity == "res" and stored.isdigit() and str(wanted).isdigit():
+        return int(stored) == int(wanted)
+    return stored == str(wanted)
+
+
+def _has(entities: dict[str, str], wanted: dict[str, Any]) -> bool:
+    for entity, value in wanted.items():
+        if value is None:
+            if entity in entities:
+                return False
+        elif isinstance(value, tuple):
+            if entities.get(entity) not in value:
+                return False
+        elif entity not in entities or not _same(entity, entities[entity], value):
+            return False
+    return True
+
+
+def _is_there(path: Path) -> bool:
+    return path.is_file() and path.stat().st_size > 0
+
+
+@dataclass(frozen=True)
+class Templates:
+    """Where templates come from: ``folder``, or TemplateFlow's client when it is ``None``."""
+
+    folder: Path | None = None
+    _descriptions: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
+
+    # -- finding files ----------------------------------------------------------------------
+
+    @cached_property
+    def _client(self) -> Any:
+        try:
+            from templateflow import TemplateFlowClient
+        except ImportError as exc:
+            raise TemplateError(
+                'templates need TemplateFlow\'s client: pip install "larmorx[prep]", or give a '
+                "folder with --templates"
+            ) from exc
+        return TemplateFlowClient()
+
+    @cached_property
+    def root(self) -> Path:
+        """The folder the templates are in (TemplateFlow's own without ``folder``)."""
+        return (
+            Path(self.folder) if self.folder is not None else Path(self._client.cache.config.root)
+        )
+
+    @property
+    def version(self) -> str:
+        """TemplateFlow's client's version, which the JSON files name; ``"unknown"`` without
+        it."""
+        from importlib.metadata import PackageNotFoundError, version
+
+        try:
+            return version("templateflow")
+        except PackageNotFoundError:
+            return "unknown"
+
+    def _files(self, template: str) -> list[Path]:
+        folder = self.root / f"tpl-{template}"
+        if not folder.is_dir():
+            raise TemplateError(f"no template {template} in {self.root}")
+        return sorted(p for p in folder.rglob("tpl-*") if p.is_file() or p.is_symlink())
+
+    def find(self, template: str, **entities: Any) -> list[Path]:
+        """The files whose names have the ``entities`` (``suffix``, ``resolution``, ``desc``,
+        ``label``, ``cohort``, ...; ``None``: absent), images only unless ``extension`` is
+        given. Nothing is downloaded: a file may be an empty placeholder."""
+        entities.setdefault("extension", (".nii.gz", ".nii"))
+        wanted = {_LONG.get(k, k): v for k, v in entities.items()}
+        return [p for p in self._files(template) if _has(_parse(p.name), wanted)]
+
+    def get(self, template: str, *, optional: bool = False, **entities: Any) -> Path | None:
+        """The one file with these entities, downloaded if need be. ``optional``: ``None`` when
+        there is none."""
+        what = ", ".join(f"{k}={v}" for k, v in entities.items() if v is not None)
+        found = self.find(template, **entities)
+        if not found:
+            if optional:
+                return None
+            raise TemplateError(f"template {template} has no file with {what}")
+        if len(found) > 1:
+            names = ", ".join(p.name for p in found[:4])
+            raise TemplateError(f"template {template}: {what} fits {len(found)} files ({names})")
+        path = found[0]
+        if not _is_there(path):
+            if self.folder is not None:
+                raise TemplateError(f"{path} is an empty placeholder: it was never downloaded")
+            self._client.get(template, extension=path.name.partition(".")[2], **entities)
+            if not _is_there(path):
+                raise TemplateError(f"TemplateFlow could not fetch {path.name}")
+        return path
+
+    def description(self, template: str) -> dict[str, Any]:
+        """The template's ``template_description.json``."""
+        if template not in self._descriptions:
+            path = self.root / f"tpl-{template}" / "template_description.json"
+            text = path.read_text(encoding="utf-8")
+            self._descriptions[template] = json.loads(text)
+        return self._descriptions[template]
+
+    def resolution(self, template: str, wanted: int) -> int | None:
+        """niworkflows' choice of a resolution: ``wanted`` when the template has it, else its
+        first, with a warning (``None``: its files have no resolution)."""
+        names = [_parse(p.name).get("res", "") for p in self._files(template)]
+        available = sorted({int(r) for r in names if r.isdigit()})
+        if wanted in available:
+            return wanted
+        fallback = available[0] if available else None
+        warnings.warn(
+            f"template {template} has no resolution {wanted}; its resolution {fallback} is used",
+            stacklevel=2,
+        )
+        return fallback
+
+    # -- what the stages need ---------------------------------------------------------------
+
+    def brain(self, template: str = "OASIS30ANTs", cohort: str | None = None) -> BrainTemplate:
+        """The files of niworkflows' brain extraction."""
+        common: dict[str, Any] = {"resolution": self.resolution(template, 1)}
+        if cohort is not None:
+            common["cohort"] = cohort
+        head = self.get(template, suffix="T1w", desc=None, atlas=None, **common)
+        brain = self.get(
+            template, optional=True, label="brain", suffix="probseg", **common
+        ) or self.get(template, desc="brain", suffix="mask", **common)
+        assert head is not None and brain is not None
+        return BrainTemplate(
+            head,
+            brain,
+            self.get(
+                template, optional=True, desc="BrainCerebellumExtraction", suffix="mask", **common
+            ),
+            self.get(template, optional=True, label="WM", suffix="probseg", **common),
+            self.get(template, optional=True, label="BS", suffix="probseg", **common),
+        )
+
+    def head(self, space: Space, resolution: int) -> TemplateHead:
+        """A space's head and brain mask at ``resolution`` (or the template's first)."""
+        common: dict[str, Any] = {"resolution": self.resolution(space.template, resolution)}
+        if space.cohort is not None:
+            common["cohort"] = space.cohort
+        head = self.get(space.template, suffix="T1w", desc=None, atlas=None, **common)
+        mask = self.get(
+            space.template, optional=True, desc="brain", suffix="mask", **common
+        ) or self.get(space.template, label="brain", suffix="mask", **common)
+        assert head is not None and mask is not None
+        return TemplateHead(space.name, head, mask)
+
+
+def templates_of(folder: str | os.PathLike[str] | None) -> Templates:
+    """:class:`Templates` for ``--templates`` (``None``: TemplateFlow's client)."""
+    return Templates(None if folder is None else Path(folder).absolute())

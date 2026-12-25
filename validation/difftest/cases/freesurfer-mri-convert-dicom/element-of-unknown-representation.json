@@ -1,0 +1,56 @@
+{
+ "defect": null,
+ "description": "random testing: reproduce: FreeSurfer's, reproduce: stderr",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: stderr: stderr line 3: ['FreeElementData: 21 unrecognized'] vs ['']; reproduce: FreeSurfer's: ",
+  "n": 6372,
+  "seed": "20261226",
+  "shrink_moves": [
+   "tool move 2",
+   "tool move 2"
+  ],
+  "signature": [
+   "reproduce: FreeSurfer's",
+   "reproduce: stderr"
+  ]
+ },
+ "id": "element-of-unknown-representation",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 974937843
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "--no-dcm2niix",
+     "in/this.dcm",
+     "o.mgh"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 6372,
+  "options": [
+   "--dcm2niix-opts",
+   "--left-right-reverse-pix",
+   "--no-dcm2niix"
+  ],
+  "seed": "20261226",
+  "tool": "freesurfer-mri-convert-dicom"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-probes",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-convert-dicom"
+}

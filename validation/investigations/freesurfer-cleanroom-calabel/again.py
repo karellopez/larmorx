@@ -3,7 +3,8 @@
 
 Each trial of ``mri_ca_register`` (``../freesurfer-mri-ca-register-compare``) ran FreeSurfer's ``mri_ca_label``, as
 recon-all calls it, on every morph of the trial and of FreeSurfer's own spread: half an hour each, with its inputs, its
-labels and its output kept in ``oracles/inputs/fs-ca-register/<head>/<run>/label``. Those runs differ in the head, the morph
+labels and its output kept in ``oracles/inputs/fs-ca-register/<head>/<run>/label`` (a run labelled by another program
+holds a ``LABELLER.txt`` and is left out). Those runs differ in the head, the morph
 and the image. This script runs a candidate on the same inputs, in a folder of its own, and compares the labels voxel for
 voxel, the volume's header, the label intensities and the output's lines
 (times, memory and the thread count apart). Nothing of FreeSurfer's runs here.
@@ -59,6 +60,7 @@ def kept(match: str = "") -> list[tuple[Path, str]]:
         for r in runs
         if re.search(match, name := f"{r.parent.name}/{r.name}")
         and all((r / "label" / "mri" / f).is_file() for f in INPUTS)
+        and not (r / "label" / calabel.careg.LABELLER).is_file()
     ]
 
 

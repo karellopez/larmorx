@@ -55,6 +55,10 @@ MSM_FILM = tuple(h for h, v in NEW.items() if v["msm"] and v["film"])
 #: Fifty people whose parcels were drawn by hand (``drawn_heads.py``).
 DRAWN = json.loads((HERE / "drawn_heads.json").read_text(encoding="utf-8"))["heads"]
 MSM_DRAWN = tuple(h for h, v in DRAWN.items() if v["msm"])
+#: Sixty people an average of larmorx's own is made of (``standard_heads.py``); never measured.
+STANDARD = json.loads((HERE / "standard_heads.json").read_text(encoding="utf-8"))["heads"]
+#: People with a brain tumour and their healthy partners (``tumours.py``).
+TUMOURS = json.loads((HERE / "tumour_heads.json").read_text(encoding="utf-8"))["heads"]
 HEMIS = ("L", "R")
 FS_HEMI = {"L": "lh", "R": "rh"}
 RADIUS = 100.0
@@ -62,8 +66,11 @@ RADIUS = 100.0
 
 def named(names: list[str] | None) -> list[str]:
     """Heads by name, or by the name of a group: ``new``, ``table``, ``film``, ``msm-table``, ``msm-film``,
-    ``drawn``, ``msm-drawn``."""
+    ``drawn``, ``msm-drawn``, ``standard``, ``tumours``, ``patients`` (of them); ``drawn-patch``: their patched maps (``lesions.py``)."""
     groups = {"new": tuple(NEW), "table": TABLE, "film": FILM}
+    groups |= {"standard": tuple(STANDARD), "drawn-patch": tuple(f"{h}-patch" for h in DRAWN)}
+    groups |= {"tumours": tuple(TUMOURS)}
+    groups |= {"patients": tuple(h for h, v in TUMOURS.items() if "cm3" in v)}
     groups |= {"msm-table": MSM_TABLE, "msm-film": MSM_FILM}
     groups |= {"drawn": tuple(DRAWN), "msm-drawn": MSM_DRAWN}
     return [h for n in names or HEADS for h in groups.get(n, (n,))]
@@ -330,7 +337,8 @@ class Locator:
 
 
 def sample(values: np.ndarray, faces: np.ndarray, face: np.ndarray, weight: np.ndarray):
-    return np.einsum("ij,ij->i", values[faces[face]], weight)
+    """``values`` (one number a vertex, or several) between the corners of the triangles found."""
+    return np.einsum("ij...,ij->i...", values[faces[face]], weight)
 
 
 def sample_label(labels: np.ndarray, faces: np.ndarray, face: np.ndarray, weight: np.ndarray):

@@ -9,6 +9,7 @@
 # <out dir>/record/         steps/NNNN-<program>.json and blobs/ (fs_time_recorder.py)
 # <out dir>/recon-all.out   recon-all's terminal output
 # <out dir>/RUN_INFO.txt    what ran, where, with what; its last line "EXIT <status>"
+# RECON_STAGES (default -all): the stages, e.g. RECON_STAGES=-autorecon1; <T1w> may be a DICOM file of a series.
 # No -parallel: the steps run one after the other, so each file change belongs to one step.
 set -u
 FS=$1 LIC=$2 T1=$3 SID=$4 OUT=$5 TH=$6
@@ -19,7 +20,7 @@ set +u
 source "$FS/SetUpFreeSurfer.sh" > /dev/null 2>&1
 set -u
 export LARMORX_FS_RECORD=$OUT/record LARMORX_FS_SUBJDIR=$SUBJECTS_DIR/$SID
-CMD=(recon-all -s "$SID" -i "$T1" -all -openmp "$TH" -itkthreads "$TH" "$@")
+CMD=(recon-all -s "$SID" -i "$T1" ${RECON_STAGES:--all} -openmp "$TH" -itkthreads "$TH" "$@")
 {
   echo "what: FreeSurfer recon-all, every step recorded (tools/freesurfer-oracle)"
   echo "command: ${CMD[*]}"

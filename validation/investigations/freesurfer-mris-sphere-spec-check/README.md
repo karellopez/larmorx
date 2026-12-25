@@ -15,6 +15,13 @@ scripts/orchestration/boxed.sh 3 python -P $M --head ds005454-sub-16 --hemi rh -
 #   --draws apart (the spec's rule), sector (one vertex per 45 degrees), random; --seed <k>
 ```
 
+`diagnostics.cpp` is `fs_sphere_diagnostics`, which the open tool runs for `-v`, `-w`, `-debug` and `-expand`: `../freesurfer-volume-probe/build.sh <workspace> <output> <this folder>/diagnostics.cpp` (the unit oracle's compiler and
+libraries). FreeSurfer's own program is never given these options (the licence check would print the licence file); this one passes the check by FreeSurfer's own switch and turns its diagnostics on only after the surfaces are read. With `-expand` it
+leaves out the expansion's steps, whose count and spring weight are not numbers in FreeSurfer (FS-1536), and prints the lines the options spec gives them; the inflation with its expansion term is the library's.
+
+**The replica beside it (relay 51, 2026-12-24)**, 20 calls: equal in every line and file, but for the RMS angle error of the status line (`-debug`; four calls), where the replica does not turn the angles' signs in a line minimization's
+trial steps, and `-expand` with `-w`, which it does not have. (`expand*` in the default mode: `reproduce` ends as FreeSurfer does.)
+
 ## Results (relay 43, 2026-12-22 and 23)
 
 Every run made with the final text, log `oracles/logs/fs-mris-sphere-spec-check-2026-12-23.log`. Distances are means over the vertices

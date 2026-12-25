@@ -1,0 +1,67 @@
+{
+ "defect": null,
+ "description": "a damaged file of -248 rows: its values are not stretched",
+ "expect": "pass",
+ "found": {
+  "detail": "a line more",
+  "n": 13188,
+  "seed": "20261224",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: the call"
+  ]
+ },
+ "id": "rows-below-zero",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "input": "folder",
+   "kind": "damaged",
+   "output": "out",
+   "seed": 1055704917,
+   "settings": null,
+   "what": "call"
+  },
+  "features": {
+   "data": "damaged",
+   "extreme": false,
+   "input": "folder",
+   "output": "out",
+   "what": "call"
+  },
+  "groups": [
+   {
+    "args": [
+     "-l",
+     "Y"
+    ],
+    "name": "-l",
+    "optional": true
+   },
+   {
+    "args": [
+     "-a",
+     "4"
+    ],
+    "name": "-a",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 13188,
+  "options": [
+   "-a",
+   "-l"
+  ],
+  "seed": "20261224",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

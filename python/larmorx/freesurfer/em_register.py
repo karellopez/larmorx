@@ -23,8 +23,9 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -36,6 +37,12 @@ from larmorx.freesurfer import _run
 __all__ = ["EmRegisterResult", "mri_em_register"]
 
 _TOOL = "mri_em_register"
+#: The search's criteria and the options that ask for them.
+_CRITERIA: dict[str, list[str]] = {
+    "probability": [],
+    "robust": ["-robust"],
+    "variance": ["-var"],
+}
 
 
 @dataclass(frozen=True)
@@ -93,6 +100,9 @@ def mri_em_register(
     prior: float | None = None,
     use_variance: bool = True,
     intensity_scale: float | None = None,
+    criterion: Literal["probability", "robust", "variance"] = "probability",
+    ventricle_spacing: int | None = None,
+    options: Sequence[str] = (),
     implementation: ImplementationName = "auto",
     rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
@@ -112,6 +122,16 @@ def mri_em_register(
     The other options are FreeSurfer's; ``None`` leaves FreeSurfer's default
     (``docs/api/freesurfer-mri-em-register.md`` says what each does). ``intensity_scale`` multiplies the
     head's intensities by that number instead of finding it from the white matter's (``-iscale``).
+
+    ``criterion`` is what the search looks for: the most likely transform, the one under which the most
+    points fit well (``"robust"``, ``-robust``), or the one with the least variance of the intensities
+    within each structure (``"variance"``, ``-var``). ``ventricle_spacing`` (``-vent_spacing``, in mm) keeps
+    the white matter's points that far from the ventricles, for a head with large ones.
+
+    ``options`` takes any other options of FreeSurfer's program as its command line does, for example
+    ``("-norm", "norm.mgz")``: the page lists them all. The files they name are looked for, and written,
+    in the output's folder unless their path is absolute. An atlas of several contrasts takes ``image`` as
+    a list, one image for each.
 
     ``output`` writes the transform there, an ``.lta`` file, and the program's log
     (``<name>.log``) beside it (the command writes the log in the current folder, and adds to one that
@@ -165,8 +185,17 @@ def mri_em_register(
         args.append("-rigid")
     if not use_variance:
         args.append("-novar")
+    if criterion not in _CRITERIA:
+        raise ValueError(f"criterion must be one of {', '.join(_CRITERIA)}, not {criterion!r}")
+    args += _CRITERIA[criterion]
+    if ventricle_spacing is not None:
+        args += ["-vent_spacing", str(int(ventricle_spacing))]
     if transform is not None:
         args += ["-t", _existing(transform, "transform")]
+    args += [os.fspath(v) for v in options]
+    images = list(image) if isinstance(image, list) else [image]
+    if not images:
+        raise ValueError("image must hold at least one image")
 
     with tempfile.TemporaryDirectory(prefix="larmorx-em-register-") as tmp:
         # the program writes its log where it runs: beside the transform
@@ -181,9 +210,14 @@ def mri_em_register(
             masks = os.path.join(tmp, "mask")
             os.mkdir(masks)
             args += ["-mask", _run.volume(mask, masks)]
+        inputs = []
+        for k, one in enumerate(images):
+            of_its_own = os.path.join(tmp, f"image{k}")
+            os.mkdir(of_its_own)
+            inputs.append(_run.volume(one, of_its_own))
         log, _, ran = _run.run_chosen(
             _TOOL,
-            [*args, _run.volume(image, tmp), _existing(atlas, "atlas"), name],
+            [*args, *inputs, _existing(atlas, "atlas"), name],
             chosen,
             cwd=folder,
             n_threads=n,

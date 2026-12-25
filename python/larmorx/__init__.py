@@ -28,6 +28,7 @@ if TYPE_CHECKING:
         ants,
         bids,
         confounds,
+        dicom,
         freesurfer,
         fsl,
         io,
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     )
     from larmorx._defects import UpstreamDefectWarning
     from larmorx._replica import Implementation, ReplicaError, ReplicaNotFoundError
+    from larmorx.dicom import dcm2niix
     from larmorx.image import Image, as_image
     from larmorx.io import load, save
 
@@ -53,6 +55,7 @@ _SUBMODULES = frozenset(
         "ants",
         "bids",
         "confounds",
+        "dicom",
         "freesurfer",
         "fsl",
         "io",
@@ -75,6 +78,7 @@ _NAMES = {
     "ReplicaNotFoundError": "larmorx._replica",
     "Image": "larmorx.image",
     "as_image": "larmorx.image",
+    "dcm2niix": "larmorx.dicom",
     "load": "larmorx.io",
     "save": "larmorx.io",
 }
@@ -91,6 +95,8 @@ __all__ = [
     "as_image",
     "bids",
     "confounds",
+    "dcm2niix",
+    "dicom",
     "freesurfer",
     "fsl",
     "io",

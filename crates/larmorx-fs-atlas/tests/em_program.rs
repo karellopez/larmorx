@@ -250,11 +250,23 @@ fn the_program_golden_and_threads() {
         ),
         (
             "-steps 2 -skull -rigid f.mgh a.gca o.lta",
-            "89cfb628884c9de1611638a6470b3a08 70739b1d9c17d9078ae638b95c8627b9 393dbee9e88ac3aad7a349d0a2d43a54",
+            "d0b023f69ca884e072235765ff1e8e61 fd104685f1411f523fddca4f70bd708c a5f27af047a8e6d112f58ca1ea87e6dc",
         ),
         (
             "-steps 2 -nscales 2 -uns 2 -novar -noiscale -clamp 4 -spacing 4 h.mgh a.gca o.lta",
             "95ea8c937c981603632b862c3fc1884a 97c340f58fb21086322c6e857a242158 e58e72912c1b3a165af659e4b4faa084",
+        ),
+        (
+            "-steps 2 -nscales 2 -spacing 4 -robust -vent_spacing 3 -norm n.mgh h.mgh a.gca o.lta",
+            "5bfb78289d95cfadfc23374ed955d421 800dcdd4c199f859560cb2113af73cbc 486f2899665e27bd4f092c8aad7f285c",
+        ),
+        (
+            "-steps 2 -nscales 2 -spacing 4 -exvivo -d 1 0 -1 -r 2 0 3 h.mgh a.gca o.lta",
+            "e3a65a223c55bc4d6ff94c884532b219 21b1e9e0849ff966c2fbab983afadfd7 e8f550d3e5972aecf1dee893e91f30ce",
+        ),
+        (
+            "-steps 2 -nscales 2 -spacing 4 -var -baby -insert 77 140 24 24 24 2 h.mgh a.gca o.lta",
+            "90ac8ee78c01c4f5aaad30cf0b118a27 3bb0592fa2ac39daff08df271ee39047 c95870a42e194447ed34135c282015a4",
         ),
     ];
     let mut wrong = Vec::new();
@@ -264,7 +276,7 @@ fn the_program_golden_and_threads() {
         if *want != first.1 {
             wrong.push(format!("{args}: {}", first.1));
         }
-        for threads in [&[2, 8][..], &[3], &[]][k] {
+        for threads in [&[2, 8][..], &[3], &[], &[3], &[], &[]][k] {
             assert_eq!(
                 once(&d.0, args, *threads),
                 first,

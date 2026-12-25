@@ -16,7 +16,7 @@ transform to the last digit, so the cases ask for that.
     recon-all's two calls on each of the six recorded heads, on the recorded input and on six copies
     with voxels moved by one unit (84 runs): the transform's file, and the output line by line;
 ``options``
-    an atlas of 64³ voxels and small heads of plain arithmetic, 53 sets of options: the transform, the log and
+    an atlas of 64³ voxels and small heads of plain arithmetic, every option of the program (185 command lines): the transform, the log and
     the output;
 ``command``
     25 short command lines (the spec's §6.7): the messages, the failures, the exit statuses, in both
@@ -39,6 +39,7 @@ import numpy as np
 
 from larmorx_validation import oracle_cache
 from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity import freesurfer_words
 from larmorx_validation.parity.harness import (
     EXPECTED,
     SKIPPED,
@@ -84,13 +85,39 @@ BY_DEFAULT = {
 }
 
 
-#: A line of the option sets' output that FreeSurfer fills from memory it never set.
-FROM_MEMORY = {
-    "rh": (
-        re.compile(r"resetting wm mean\[0\]: +\d+ -->"),
-        "FS-1385: the white matter mean printed before it is reset, a value FreeSurfer never set",
-    ),
-}
+#: The option sets whose result larmorx corrects by default, and why; in ``reproduce`` they are FreeSurfer's too.
+#: Those that end otherwise: ``ENDS``.
+T2 = "FS-615: a T2 mask without a segmentation; FreeSurfer crashes"
+SEVERAL = "FS-1450: the whole covariances of several inputs; FreeSurfer leaves half of each at 0"
+CLOSE = "FS-335: samples nearer to one another than the atlas's points; FreeSurfer crashes"
+BESIDE = "FS-1445: an atlas without neighbour statistics brought to the input's sequences; FreeSurfer crashes"
+EXVIVO = "FS-1441, FS-1442: the ex vivo means from the registration's own places; FreeSurfer's from the start's, or a crash"
+TIFF = "FS-874: the TIFF images' sample format"
+CORRECTIONS = {
+    "spacing-1": CLOSE, "rigid-scales-4": CLOSE,
+    "rh": "FS-1385: the white matter mean printed before it is reset, a value FreeSurfer never set",
+    "d-r-float": "FS-301: a volume of reals moved; FreeSurfer writes bytes among them",
+    "r-short": "FS-301: a volume of 16 bits turned; FreeSurfer writes bytes among them",
+    "samples": "FS-1387: each pass's samples written; FreeSurfer crashes before the first",
+    "norm-odd": "FS-1388: a normalised volume of odd extent; FreeSurfer reads outside its field and crashes here",
+    "baby-two": "FS-336: a tissue rescaled in an atlas of several inputs; FreeSurfer writes past an array and is stopped",
+    "renormalize-bad": "FS-1384: a line without two numbers ends the program; FreeSurfer goes on with the line before",
+    "example-few": "FS-333: a label of a few voxels left out; FreeSurfer takes the sum of its intensities",
+    "amask-float": "FS-334: the neighbours in a T2 mask made from reals; FreeSurfer reads their bytes",
+    "t2mask": T2, "t2mask-low": T2,
+    "t2mask-missing": "FS-1380: the T2 volume's name in its message; FreeSurfer prints the mask's",
+    "two": SEVERAL, "two-clamp": SEVERAL, "two-mask": SEVERAL, "two-files": SEVERAL, "two-norm": SEVERAL,
+    "two-noiscale": SEVERAL, "parameters-two": SEVERAL, "flash-atlas-two": SEVERAL, "flash-atlas-nomap": SEVERAL,
+    "frames-two": "FS-337: every input moved; FreeSurfer empties all but the first",
+    "parameters-no-beside": BESIDE, "flash-atlas-no-beside": BESIDE,
+    "exvivo": EXVIVO, "exvivo-aligned": EXVIVO, "exvivo-aligned-t": EXVIVO, "exvivo-beside": EXVIVO, "exvivo-t": EXVIVO,
+    "exvivo-two": "FS-336: a tissue rescaled in an atlas of several inputs; FreeSurfer writes past an array and is stopped",
+    "name-100": "FS-1374: an output's name of 100 characters; FreeSurfer is stopped at once",
+    "contrast": "FS-1383: a clear error; FreeSurfer says the same and crashes",
+    **{f"w{k}": TIFF for k in ("", "-3", "-negative", "-insert", "-t", "-lh", "-two", "-cropped", "-long")},
+}  # fmt: skip
+#: The default's exit status in the cases above where it is not 0.
+ENDS = {"renormalize-bad": 1, "contrast": 1, "t2mask-missing": 255}
 
 
 def _module(name: str, *path: str) -> ModuleType:
@@ -134,11 +161,11 @@ def available() -> str:
     return ""
 
 
-def larmorx(args: list[str], cwd: Path, *, mode: str = "fix", threads: int = 2) -> tuple[int, str, str]:  # fmt: skip
+def larmorx(args: list[str], cwd: Path, *, mode: str = "fix", threads: int = 2, variables: dict[str, str] | None = None) -> tuple[int, str, str]:  # fmt: skip
     """The clean room as the command line runs it: exit status, standard output and error."""
     from larmorx import _core
 
-    env = [*_tool().official_env(threads, cwd).items(), ("LARMORX_UPSTREAM_DEFECTS", mode)]
+    env = [*(_tool().official_env(threads, cwd) | (variables or {})).items(), ("LARMORX_UPSTREAM_DEFECTS", mode)]  # fmt: skip
     return _core.freesurfer_run(TOOL, args, env, str(cwd))
 
 
@@ -202,34 +229,36 @@ def run_head(case: Case, checks: CheckList) -> None:
 def run_options(case: Case, checks: CheckList) -> None:
     tool, small, name = _tool(), _small(), case.payload
     folders = [work() / "options" / f"{name}-{who}" for who in ("freesurfer", "larmorx")]
-    argv = [*small.CASES[name].split(), "a.gca", "o.lta"]
+    variables, argv = small.arguments(name)
+    why = CORRECTIONS.get(name)
     try:
-        for d in folders:
-            shutil.rmtree(d, ignore_errors=True)
-            small.inputs(d)
         theirs, mine = folders
-        done = oracle_cache.run([TOOL, *argv], env=tool.official_env(1, theirs), cwd=theirs, outputs=[theirs],
-                                policy=tool.policy(1), timeout=3600, runner="fs-em-register-small")  # fmt: skip
-        memory = FROM_MEMORY.get(name)
+        given = small.folder(theirs, argv)
+        freesurfer_words.refuse(argv)
+        done = oracle_cache.run([TOOL, *argv], env=tool.official_env(1, theirs) | variables, cwd=theirs,
+                                outputs=[theirs], policy=tool.policy(1), timeout=3600,
+                                runner="fs-em-register-small")  # fmt: skip
+        a = small.read(theirs, done, given, argv[-1])
         for mode in ("reproduce", "fix"):
-            shutil.rmtree(mine)
-            small.inputs(mine)
-            code, out, err = larmorx(argv, mine, mode=mode)
-            a = small.read(theirs, done)
-            b = small.read(mine, subprocess.CompletedProcess([], code, out, err))
+            small.folder(mine, argv)
+            code, out, err = larmorx(argv, mine, mode=mode, variables=variables)
+            # some messages name the run's folder (a volume that cannot be written: only when larmorx runs
+            # in another program's process, which holds the folder apart)
+            err = err.replace(f"mghWrite({mine}/", "mghWrite(")
+            out, err = (t.replace(str(mine), str(theirs)) for t in (out, err))
+            b = small.read(mine, subprocess.CompletedProcess([], code, out, err), given, argv[-1])
+            if why and mode == "fix":
+                ends = ENDS.get(name, 0)
+                checks(f"fix: exit status {ends}", code == ends, detail=f"{code}: {err[-200:]}")
+                continue
+            off = small.differences(a, b, corrected=mode == "fix")
             checks(
-                f"{mode}: exit status",
-                a["status"] == b["status"],
-                detail=f"{a['status']} / {b['status']}",
+                f"{mode}: the exit status, the transform, the log, both streams and every other file",
+                not off,
+                detail=", ".join(off)[:300],
             )
-            if memory and mode == "fix":
-                for texts in (a, b):
-                    texts["output"] = memory[0].sub("resetting wm mean", texts["output"])
-            for key in ("transform", "log", "output"):
-                _equal(checks, f"{mode}: the {key}", a[key].splitlines(), b[key].splitlines())
-            checks(f"{mode}: standard error", a["errors"] == b["errors"], detail=b["errors"][:200])
-        if memory:
-            raise Outcome(EXPECTED, memory[1])
+        if why:
+            raise Outcome(EXPECTED, why)
     finally:
         for d in folders:
             shutil.rmtree(d, ignore_errors=True)
@@ -246,6 +275,7 @@ def run_command(case: Case, checks: CheckList) -> None:
     try:
         shutil.copyfile(tool.subject_mri(SMOKE_HEAD) / "nu.mgz", folder / "nu.mgz")
         argv = dict(tool.cli_cases(folder))[name]
+        freesurfer_words.refuse(argv)
         done = oracle_cache.run(
             [TOOL, *argv],
             env=tool.official_env(1, folder),
@@ -337,7 +367,9 @@ def cases(tier: str) -> list[Case]:
         add(f"options-{name}", "options", f"`{case}`", name, name in SMOKE_OPTIONS)
     folder = work() / "command"
     folder.mkdir(parents=True, exist_ok=True)
-    for name, _ in tool.cli_cases(folder):
+    for name, words in tool.cli_cases(folder):
+        if freesurfer_words.watching(words):
+            continue
         add(name, "command", f"specs/freesurfer-mri-em-register.md §6.7: {name}", name, True)
     add("threads", "threads", "1, 2, 3 and 8 threads; the Python function", None, True)
     return out

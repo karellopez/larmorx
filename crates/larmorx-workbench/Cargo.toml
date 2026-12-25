@@ -8,8 +8,11 @@ repository.workspace = true
 
 [dependencies]
 bytemuck = { workspace = true, features = ["extern_crate_alloc"] }
+crc32fast.workspace = true
 flate2.workspace = true
 larmorx-core.workspace = true
+# the local time in a volume's extension
+larmorx-fs-core.workspace = true
 rayon.workspace = true
 
 [dev-dependencies]

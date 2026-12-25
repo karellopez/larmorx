@@ -259,6 +259,10 @@ pub fn gca_bytes(atlas: &Atlas) -> Vec<u8> {
             fl(&mut b, te);
         }
     }
+    if let Some((_, bytes)) = &atlas.table {
+        it(&mut b, 4);
+        b.extend_from_slice(bytes);
+    }
     let g = &atlas.geometry;
     it(&mut b, 3);
     for axis in g.cosines {
@@ -409,6 +413,8 @@ mod tests {
                 .collect(),
             prior_total: vec![30; 16],
             neighbours: None,
+            table: None,
+            said: Vec::new(),
         }
     }
 

@@ -1,0 +1,58 @@
+{
+ "defect": null,
+ "description": "a damaged position 1.5e19 mm away: the slices are not made even",
+ "expect": "pass",
+ "found": {
+  "detail": "status 8 | 0",
+  "n": 2237,
+  "seed": "trial1",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: the call"
+  ]
+ },
+ "id": "slices-far-away",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "input": "twice",
+   "kind": "damaged",
+   "output": "out",
+   "seed": 1212429535,
+   "settings": null,
+   "what": "call"
+  },
+  "features": {
+   "data": "damaged",
+   "extreme": false,
+   "input": "twice",
+   "output": "out",
+   "what": "call"
+  },
+  "groups": [
+   {
+    "args": [
+     "--diffCyclingModeGE",
+     "O"
+    ],
+    "name": "--diffCyclingModeGE",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 2237,
+  "options": [
+   "--diffCyclingModeGE"
+  ],
+  "seed": "trial1",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

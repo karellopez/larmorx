@@ -262,7 +262,8 @@ pub fn mri_read_header(
     mri_read(g, out, err, env, dir, &modname, usetype, false, -1, -1)
 }
 
-/// `MRIreadInfo(fname)`: `mri_read(fname, MRI_VOLUME_TYPE_UNKNOWN, FALSE, -1, -1)`.
+/// `MRIreadInfo(fname)`: `mri_read(fname, MRI_VOLUME_TYPE_UNKNOWN, FALSE, -1, -1)`; a DICOM series that gives no
+/// image crashes it (FS-2110).
 pub fn mri_read_info(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -271,7 +272,8 @@ pub fn mri_read_info(
     dir: Option<&Path>,
     fname: &str,
 ) -> Result<Option<Mri>, Fatal> {
-    mri_read(
+    g.dicom.reader.niix.no_image = false;
+    let read = mri_read(
         g,
         out,
         err,
@@ -282,7 +284,12 @@ pub fn mri_read_info(
         false,
         -1,
         -1,
-    )
+    )?;
+    if read.is_none() && g.dicom.reader.niix.no_image && g.notices.reproduce() {
+        // (FS-2110: here the volume it never set is not taken for none)
+        return Err(Fatal::Exit(139));
+    }
+    Ok(read)
 }
 
 /// `MRIreadType(fname, type)`: `mri_read(fname, type, TRUE, -1, -1)` (FreeSurfer's licence check

@@ -538,6 +538,37 @@ CATEGORIES = {
 }
 
 
+def _counted(m: dict) -> str:
+    """What a case's runs gave, in words."""
+    if m.get("same"):
+        text = f"{m['same']:,} calls: every line, file and exit status the program's"
+    elif m.get("runs"):
+        text = f"{m['runs']:,} runs" + (f", {m['files']:,} files" if m.get("files") else "")
+        text += ": every file and every line the program's"
+    else:
+        text = "every file and every line the program's"
+    apart = [
+        f"{m[key]:,} {what}"
+        for key, what in (
+            ("the program crashed", "where the program crashes"),
+            ("crashed", "where the program crashes"),
+            ("hang on memory it never set", "whose answer hangs on memory it never set"),
+            ("never set", "whose answer hangs on memory it never set"),
+        )
+        if m.get(key)
+    ]
+    text += f"; counted apart: {' and '.join(apart)}" if apart else ""
+    if m.get("corrected"):
+        text += f". By default {m['corrected']:,} of the runs are corrected, each named"
+    if m.get("slices"):
+        text += (
+            f"; {m['slices at their place']:,} of {m['slices']:,} slices lie where their file says"
+        )
+    if m.get("series with their own voxels"):
+        text += "; every image holds the voxels it was made of"
+    return text
+
+
 def _cases(ctx: core.Context, rec) -> list[dict]:
     told = {}
     for t in rec.tables:
@@ -551,13 +582,7 @@ def _cases(ctx: core.Context, rec) -> list[dict]:
         verdict = common.outcome_verdict(r)
         m = r.get("measured", {})
         if verdict is None:
-            runs, files = m.get("runs"), m.get("files")
-            counted = f"{runs:,} runs" if runs else "the call"
-            counted += f", {files:,} files" if files else ""
-            verdict = (
-                "bit-identical",
-                f"{counted}: every file and every line of both programs the same",
-            )
+            verdict = ("bit-identical", _counted(m))
         out.append(
             {
                 "id": r["case"],

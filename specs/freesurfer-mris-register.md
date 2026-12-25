@@ -81,8 +81,8 @@ Other options than recon-all's: the options spec. A first clean room may answer 
 - **The sulcal depth** `<folder>/<lh|rh>.sulc`: a curvature file (`ff ff ff`, three 32-bit big-endian integers: the vertex count, the face count, 1;
   then one 32-bit big-endian float a vertex).
 - **The atlas**: a TIFF file of nine pages (`specs/freesurfer-io.md`'s images), each 256 columns by 512 rows of 32-bit floats **though the file does not say
-  that its numbers are floats** (a reader that trusts the tags takes integers). **The rows are stored from the last to the first (MUST)**: the page's first
-  row is row 511 of the map (the page's orientation tag is 4, bottom-left; a page that says top-left would hold row 0 first: `specs/freesurfer-io.md` §148 item 4). A `.mgz` or NIfTI map: the
+  that its numbers are floats** (a reader that trusts the tags takes integers). **The rows are the map's as they stand in the file (MUST)**: the page's orientation tag is 4 (bottom-left), and the page's first
+  row is row 0 of the map; a page that says 1 (top-left) holds row 511 first (`specs/freesurfer-io.md` §148 item 4: row `r` of the file is the map's row `r` for 4, `h - 1 - r` for 1). A reader that applies the tag itself (Pillow does) turns such a page over: turn it back. A `.mgz` or NIfTI map: the
   options spec. Pages 0 to 2 belong to the inflated surface's curvature (not used here), **3, 4, 5** to the sulcal depth, **6, 7, 8** to the smoothed white
   surface's curvature: the average, its variance over the subjects, the count of subjects (40 in the first element; not used).
 - **The output** (MUST): `specs/freesurfer-mris-sphere.md` §3.2: the same vertices in the same order at their new places on the sphere of 100 mm, the
@@ -324,7 +324,7 @@ A model of §4 written from this text (`validation/investigations/freesurfer-mri
 - **One rule changed at a time**, on ds000005-sub-01's and ds000228-sub-pixar008's left hemispheres (unchanged: 0.04 and 0.28 mm): the correlation's direction divided by `V`, not `σ`: 0.78 and 0.93; `q` counted over the first ring: 0.74 and 0.86; the original distances and areas scaled by the surfaces' areas: 4.1 and 3.4. **The sulcal
   depth's epochs after the first left out: 0.13 and 0.20, as near as before, with 40 % fewer energies**; the first epoch alone, without the second feature: 0.30 and 0.62.
 
-What it does not cover: every option, a map of another size, an input that is inside out. The check also corrected the options spec: the scales are 1, a TIFF map's rows lie last to first.
+What it does not cover: every option, a map of another size, an input that is inside out. The check also corrected the options spec: the scales are 1, a TIFF map's rows go by the page's orientation tag.
 
 ### 6.6 The candidate
 

@@ -602,6 +602,9 @@ is a failed assertion (§3: `line < 1000000`, at `<BUILD_ROOT>/utils/utils.cpp:1
   FreeSurfer license file <file> exists but you do not have read permission.`, `ERROR: FS_LICENSE
   environment variable points to a folder not a file`, `ERROR: Invalid FreeSurfer license key found in
   license file <file>`; with `DIAG_NO` above 0 it prints the file's name and lines on standard output.
+  **So no official program is ever run with a debugging or diagnostic option or variable** (a watched vertex or voxel, `-v <n>`,
+  `-debug`, `--debug`, `--debug-vertex`, `--diag...`, `DIAG...`), whatever a program's own text says of it: what the texts say of such
+  options is from the source, and larmorx's lines for them are compared with nothing.
   **LARMORX performs no licence check** (the key is a runtime check, not a term of FreeSurfer's
   licence: decision log 2026-10-19), never prints these messages and goes on as FreeSurfer does with
   a valid key.

@@ -54,6 +54,13 @@ the `double` functions. An annotation is red + 256 green + 65536 blue.
    the clock (FS-04: by default from a fixed seed). An option without its value: FS-1689.
 3. Without `-sdir`, `SUBJECTS_DIR` must be set: ErrorExit(-4, `mris_ca_label: SUBJECTS_DIR not defined in
    environment`). Then fewer than five arguments: the help, status 1.
+4. The run, in this order: two version lines (`<version>`, then the same after two blanks; flushed); the atlas
+   and its repair (§2); the surface, its table and its directions (§3.1, §3.2), the inputs (§3.3); `-novar`'s identity
+   (each class's covariance, repaired or not; its determinant is 1 then); the sphere (§3.4); §4 to §6, or §7.1 with `-r`;
+   the mode filter (§7.2, with `-r` too), the cortex label (§7.3), the file (§7.4).
+
+**The official program is never run with `-v`** (it can print the licence file): what this text says of it is from the
+source and is compared with nothing.
 
 ## 2. The atlas file (`.gcs`)
 

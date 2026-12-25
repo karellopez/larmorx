@@ -109,7 +109,7 @@ Without `-gt` (a threshold of 0 or less) and without `-g` (a norm of 0 or less):
    348` (the curvature) or `main: Truncation on line 358` (the area) reported first.
 5. The surface written to the output name in the format its name gives (§82). Status 0.
 
-Every write failure is the library's (its message, its status).
+A curvature or area file that cannot be written is the library's failure (its message, its status). A **surface** that cannot be written gives its writer's messages and status 0 in FreeSurfer (FS-1884; observed): status 1 by default (rule A), 0 with `reproduce`.
 
 ## 4. The Gaussian threshold path (`-gt t`, `t > 0`)
 

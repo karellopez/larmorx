@@ -79,7 +79,7 @@ scan, `using niterations = %d`); `?`, `H`, `U`: the help, status 1; anything els
 
 **Single and double.** The inflation's own numbers (`-iarea`, `-itol`, `-idt`, `-inlarea`, `-ispring`, `-itspring`, `-convex`, `-expand`,
 `-spring_norm`, `-sphere`, whose default 0.025 too) and every weight are floats. The unfolding's `-dt`, `-dt_inc`, `-dt_dec`,
-`-error_ratio`, `-m` and `-tol` are kept as doubles (their messages print the double: `-dt 0.595` prints `0.59`), but **a momentum step takes
+`-error_ratio`, `-m` and `-tol` are kept as doubles. The options' own messages print the double, but `-m`'s prints it through a float: `-dt 0.595` prints `0.59`, `-m 0.595` prints `0.60` **(observed**, here and in `mris_register`**)**; but **a momentum step takes
 its momentum, step and tolerance as floats** (the momentum steps, `-m` and `-adaptive` alike; the adaptive step's own products and
 comparisons are in double), and the settings lines print each as a float (`dt=0.60` for 0.595).
 
@@ -248,7 +248,7 @@ order to 0). The SSE's total gains `wn × error` after the negative-area term an
    the projection back (§154); the metric properties; the SSE `S'`. A small step: `(S − S') / S < τ` (when `S` is
    not FZERO): 50,000 in a row or 15,000 in all (each other step takes 0.25 back from the total) end the steps. The
    step count raised; the status (§11). With the write bit and snapshots asked, every `n`-th step a snapshot. The
-   steps end when `S'` is FZERO, when `100 (S − S') / S' < τ`, or when the step taken was FZERO; `S = S'`.
+   steps end when `S'` is FZERO, when `100 (S − S') / S' < τ` (**not with adaptive steps**: those go on until the steps are used up), or when the step taken was FZERO; `S = S'`.
 4. The SSE once more. The steps taken returned.
 
 **The nonlinear distance term** (`-NLDIST w`, before the distance term; nothing when FZERO(w)): the scale 1 for a
@@ -282,7 +282,8 @@ else halves. The step's Δ is the total. With the write and verbose bits an empt
 %04d>.dat`.
 
 **The adaptive step** (`-adaptive`): the SSE `S0`; the positions stored; a momentum step (momentum, `dt`, tolerance,
-averages); the SSE `S1`. When `S1 > S0`: the momentum cleared, `dt = dt × dt_decrease` (at least the base step);
+averages); the SSE `S1`, **taken before the moved surface's metric properties are made** (FS-2197): its areas are still those of before the step (after a projection has given them their signs and the surface its new total, `specs/freesurfer-surfio.md` §152.2), so it differs from `S0` by
+thousandths or not at all and says nothing about the step. By default the metric properties come first (rule A), so the test sees the step; `reproduce`: as FreeSurfer. When `S1 > S0`: the momentum cleared, `dt = dt × dt_decrease` (at least the base step);
 when `S1 / S0 > error_ratio`: with the show bit `sse increased by %2.0f%%, undoing time step...` (`(float)S1 / S0 ×
 100`), `dt` back to the base step when above it, the stored positions back and projected. Otherwise `dt = dt ×
 dt_increase`. The step's Δ is the momentum step's. The momentum step frees the current distances, so with a
@@ -424,6 +425,8 @@ threads (OpenMP) change nothing in its outputs either: the recorded runs at 4 th
 - **FS-1534** an SSE with a distance (or nonlinear distance) weight while the current distances are freed (the
   adaptive step's second SSE): FreeSurfer crashes (status 139; standard output not yet written out lost). Default: the
   distances computed first (as `FREESURFER_fix_mrisComputeDistanceError` set would), a notice; `reproduce`: 139.
+- **FS-2197** the adaptive step judges a step by the energy of the areas before it (§5). Default (rule A): the moved surface's; `reproduce`: as FreeSurfer.
+- **FS-1882** `-expand` with `-debug` and `-w`: a status line goes to a log that is not open yet: FreeSurfer crashes. Default: that line is left out; `reproduce`: status 139.
 - **FS-1535** the nonlinear distance error: FreeSurfer counts the tangential spring energy. Default: the nonlinear
   distance error (rule A); `reproduce`: the tangential spring energy.
 - **FS-1536** `-expand`: the expansion's step count and spring weight are not numbers (§3a): FreeSurfer crashes (no

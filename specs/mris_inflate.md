@@ -258,7 +258,8 @@ One step along the gradient `d`, of the length that gives the lowest SSE among a
    min_dt / 10` and `S*` its SSE.
 5. The SSEs at `t0 = t* − t*/2` and `t2 = t* + t*/2`. The quadratic fit: the 3 x 3 float matrix of rows `((float)t²,
    (float)(2t), 1)` for `t0, t*, t2` and the float vector of their SSEs; `XᵀX` (float transpose and product, maths spec
-   §8.1, §8.2) inverted (§8.8). No inverse: reports `singular matrix in quadratic form`, and **neither `0` nor `t'` is among the points of item 6** (the step taken can then raise
+   §8.1, §8.2) inverted (§8.8). **All of it, and the point it gives, in single precision (MUST)**: with energies of thousands and steps of 0.05 to 0.15 mm the point is off by chance, long and short steps by turns, and the result depends on it (the last stage of
+   `mris_sphere` from the same positions leaves an area error of 0.255 so and of 0.273 with an exact fit, where FreeSurfer has 0.252: **observed**). No inverse: reports `singular matrix in quadratic form`, and **neither `0` nor `t'` is among the points of item 6** (the step taken can then raise
    the SSE). Otherwise `(a, b, c) =
    (XᵀX)⁻¹(Xᵀy)` (float products); the point `(0, S0)` is added; when `a` is finite and not FZERO, `t' = (float)(-b /
    a)`, and when `t' < 10 t*` and `t' > t*/10` (double) its SSE is computed and the point added.
@@ -322,7 +323,7 @@ zero-mean over the unripped vertices. Unless the sulcal depth is off: the name `
 rh>.<sulc>` (`lh` for a left hemisphere, `rh` for anything else; the folder `.` for a bare name), cut at 1,023 bytes
 with `main: Truncation on line 245` reported; reports `writing sulcal depths to <name>`; the curvature written there
 (§122). Else prints `Not saving sulc`. Prints the resource usage, 16 lines `mris_inflate <field> <value>` (core
-spec), and writes them to the `-rusage` file (there without the `mris_inflate ` before each: observed); reports `inflation took %2.1f minutes`; status 0.
+spec), and writes them to the `-rusage` file (there without the `mris_inflate ` before each: observed); reports `inflation took %2.1f minutes`; status 0. An output that cannot be written gives its writer's messages and the same end, **status 0 in FreeSurfer (FS-1883; observed)**: status 1 by default (rule A), 0 with `reproduce`.
 
 ## 7. Diagnostics
 

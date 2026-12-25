@@ -87,7 +87,12 @@ Anything else reports `unknown option <arg>`, status 1. Then prints the curvatur
 smoothwm (computed)`: a surface's name where there is no file). Fewer than three arguments left: the help, status 1. Prints
 the version, then two blanks and the version.
 
-**Single and double.** As `specs/mris_sphere.md` §1 says: `-dt`, `-dt_inc`, `-dt_dec`, `-error_ratio`, `-m`, `-tol` are doubles, a momentum step takes its momentum, step and tolerance as floats; the
+**A last option without its value** does not always crash **(observed)**: `-sreg`, `-annot`, `-keep-label`, `-jacobian`, `-infname`, `-surf0` to `-surf2`, `-canon`, `-o`, `-rusage` and `-reg`
+print `(null)` in their message, then the help, status 1. `-surf0` to `-surf2` change those names in the messages and nothing else that a run showed.
+
+**The settings' line** holds the flags as one number: `-topology` 8192, `-multi_scale` 32768 **(observed)**.
+
+**Single and double.** As `specs/mris_sphere.md` §1 says: `-dt`, `-dt_inc`, `-dt_dec`, `-error_ratio`, `-m`, `-tol` are doubles (the message of `-dt 0.595` shows `0.59`, that of `-m 0.595` `0.60`), a momentum step takes its momentum, step and tolerance as floats; the
 weights, `-rotate`'s, `-min_degrees` and `-max_degrees`' angles and `-s` are floats.
 
 ## 2. The read and the preparation
@@ -110,15 +115,15 @@ weights, `-rotate`'s, `-min_degrees` and `-max_degrees`' angles and `-s` are flo
    ripped, and every face with such a vertex; when the table lacks one of the two names, a vertex whose annotation the table
    does not hold counts too. `-keep-label`: every vertex outside the label ripped (not the faces), prints `Ripping %d vertices
    from label <name>`.
-3. `-rotate`. `-c`: reports `reading source curvature from <f>`.
+3. `-rotate`. `-c`: reports `reading source curvature from <f>`; the file read as any curvature file, with its messages; a missing one is no error, and nothing uses it.
 4. The template. Reports `reading template parameterization from <template>...`; the map read (none: `mris_register: could not
-   open template file <name>`, an error). A TIFF's pages hold the map's rows from the last to the first (`specs/freesurfer-io.md`'s stripped pages: the first row
-   of a top-left page is row 511). For each surface k (0 the inflated, 1 the sulcal depth, 2 the smoothed white one)
+   open template file <name>`, an error; a file that is neither a TIFF nor a volume: `hips is not supported` or the reader's message, then a crash: FS-2336, status 1 by default). A TIFF's pages hold the map's rows by their orientation tag (`specs/freesurfer-io.md` §148 item 4): as they stand for
+   bottom-left (4: FreeSurfer's atlases), from the last to the first for top-left (1). For each surface k (0 the inflated, 1 the sulcal depth, 2 the smoothed white one)
    frame 3k is a mean, 3k + 1 its variance.
    **With `-1`** instead: reports `reading spherical surface <template>...`, reads it; the two letters before the first `.` of its
-   last name part are its hemisphere (no `.`: `mris_register: could no scan hemi from <name>`, an error); a map of `nint(256 s)`
+   last name part are its hemisphere (no `.`: `mris_register: could no scan hemi from <name>`, an error, status 255; a surface that does not read: an empty message, status 255); a map of `nint(256 s)`
    columns (`-s`), twice as many rows and nine frames of 0; for each k its curvature file `<folder>/<hemi>.<curvature k>`, or
-   without a name the mean curvature of the surface `<folder>/<hemi>.<surface k>` on a neighbourhood of 3, normalized; reports
+   without a name the mean curvature of the surface `<folder>/<hemi>.<surface k>` on a neighbourhood of 3, normalized (a file that does not read: `mris_register: could not read curvature file '<file>'`, status 0, as FS-1752); reports
    `computing parameterization for surface <file>...`; the map of it (§4) in frame 3k; frame 3k + 1 all 1.
    With overlays (`-overlay`, `-distance`): the template must have three frames for each (`template frames (%d) doesn't match input
    (%d x %d) = %d`, an error); **with `-1`** its frames come from the template surface's own files `<folder>/../label/<hemi>.<name>`
@@ -132,7 +137,12 @@ weights, `-rotate`'s, `-min_degrees` and `-max_degrees`' angles and `-s` are flo
    registration keeps; a failure: prints `ERROR <n> from MRISreadOriginalProperties().`, status 1). **`orig_area` of every scale below is the sphere's own total area** at this
    moment (its faces' sum), not the original surface's: the area and distance scales are 1 but for the fourth decimal (**observed**: 125659.05 over 125663.70), so the
    original distances and areas are compared unscaled. Then the canonical positions
-   `<hemi>.sphere` (`mris_register: could not read canon surface <name>`, an error). `-reverse` mirrors both. `-sreg`'s positions.
+   `<hemi>.sphere` (`mris_register: could not read canon surface <name>`, an error). **They give the sphere's radius `R` from here on**: the mean distance of the canonical positions from the
+   middle of their box, rounded to a whole number (`specs/freesurfer-surfio.md` §26): 100 for `<hemi>.sphere`. With `-canon` of a surface that is no sphere of 100 mm, `R` is that surface's: the samples of §4 (`R` there) use it at once, the
+   positions still at 100 mm, so the first energies differ in their last digits only; the first projection then puts the surface on the sphere of `R`, where it stays and is written **(observed**: `-canon smoothwm` on a small head of mean radius 44.48: the output
+   lies at 44.00 mm; `-canon inflated`, 57.16: at 57.00**)**. Kept in both modes (rule C).
+   `-reverse` mirrors both (the neighbours keep their order, as after `-reg` with a mirror). `-sreg`'s positions (a file that does not read ends the program with the reader's
+   messages, no output and status 0: FS-2335, status 1 by default).
 
 ## 3. The registration
 
@@ -151,22 +161,24 @@ blank at its end), the parameters' log, `--------------------`.
    a. Its curvature: with a file's name prints `<k> Reading <hemi>.<name>`, reads it (`MRISregister: could not read curvature file
       '<name>'`, an error that ends the program with status **0** and no output, FS-1752; status 1 by default); else prints `<k> Reading <surface>`, reads that surface's positions (`MRISregister: could not read
       surface file <name>`, an error), and takes the mean curvature on the surface's largest neighbourhood, the positions and the
-      neighbourhood of 1 then put back. Normalized (minus its mean, over its standard deviation; each normalization prints
-      `curvature mean = %2.3f, std = %2.3f`), `-trinarize`d. This is the surface's curvature `C`.
+      neighbourhood of 1 then put back (`-o`'s surface is this one too). `-nonmax` (FS-1586) replaces a feature's numbers once, right after its normalization and before any map, at the places the surface then has:
+      the white surface's for its curvature; with `-1` the template's map is made before it and stays. Normalized (minus its mean, over its standard deviation; each normalization prints
+      `curvature mean = %2.3f, std = %2.3f`), `-trinarize`d (a file's feature only, never one computed from a surface). This is the surface's curvature `C`. The exit status after a file that does not read is the error's own number.
    b. For k = 2 with `-curv`: the tolerance doubled, the correlation weight over 20, the spring weight 0.5, the log reported. For
       k = 0: at least 256 averages, the correlation weight over 3, the log reported (both undone after the surface).
    c. For each width s of the list (4, 2, 1, 0.5):
       - `S`: the map of `C` (§4: 256 columns, 512 rows), blurred with s; `T`: the template's frames 3k and 3k + 1 blurred with s;
       - `T`'s mean sampled at the surface (sampling A), normalized, made a map again (§4) in `T`'s place; the same for `S`; the
         vertices' curvatures are now those of `S`, normalized: what the correlation compares;
-      - the first time (not with `-norot`): the rigid search (§4c). `-n 0` ends the registration here;
+      - the first time (not with `-norot`): the rigid search (§4c), at the first width; after `-inflated` for the inflated surface **and again** for the next one's first width. `-n 0` leaves the widths here; with
+        `-norot` it goes on, and every round below runs with no step (the first energies are still computed);
       - the momentum cleared; the very first time a round of 16,384 averages first;
       - a round from `-a`'s averages.
       A round at A averages is an integration (`specs/mris_sphere.md` §5, "One integration", with the correlation term of §4b after the
       area terms, the sphere's projection and at most `-n` steps) at A, A/4, A/16, ... down to and with 0 (integer divisions);
       for k = 0 down to 256 (FS-1590). The weights: nonlinear area 1, parametric area 0.2, distance 5, correlation 1.
 5. Faces still negative: one more round from 64 averages with a tenth of the tolerance, 100 times the nonlinear area's weight and
-   the parametric area, spring, correlation and distance weights over 100.
+   the parametric area, spring, correlation and distance weights over 100. No projection follows the last round.
 6. The parameters put back but the step count. Prints `MRISregister() return, current seed <n>`.
 
 ## 3b. The registration by several fields (`-addframe`, `-overlay`, `-distance`)
@@ -228,13 +240,14 @@ squares times `1 - k`, the correlation's gradient is times `1 + k`. FS-1761, FS-
 where the ones before now stand: from its position P (projected onto the sphere of 100 mm) with the step `d` (its gradient times
 the step, float), it goes to the projection of `P + q d`, `q` the first of 1, 0.8, 0.6, 0.4, 0.2 and 0 that its triangles let: in its
 faces' order, a face whose area at the vertex was not above 0 at P is passed over; for another, `q` goes down until its area is
-above 0. A face passed is not looked at again. Reports `after : neg = ...`. An area here is signed by the side the origin lies on.
+above 0. A face passed is not looked at again. Reports `after : neg = ...`. An area here is signed by the side the origin lies on. **The arithmetic**: `d = (float)(step × gradient)`, `P ⊕ q ⊗ d` in float, and **the projection is `specs/freesurfer-surfio.md` §152.1's, which projects twice** (each time the length in float
+under a double root); an area is the whole length of the cross product of the two edges at the vertex (float, no half), so the lines' areas are twice the triangles'. The energies after the step are computed after the usual projection as well.
 
 **`-lap w`.** `m` a vertex's move since the rigid search (its position less the one kept after it; with `-norot` the one read from the
 file; float). The gradient, after the correlation's and before the averaging: `w` times the mean over the unripped neighbours of
 `m(neighbour) ⊖ m(vertex)` (float sums; the product and the quotient in double, stored as float). The SSE, after the spring's: `w` times
 the sum over the unripped vertices of the area scale times the sum over all the neighbours of the squared length of that
-difference (double).
+difference (the move a float per axis; the difference of two moves and its square in **double**). The energies' line has it as `new sse_lap`, after the springs'.
 
 ## 3d. `-L label classes name`: a label held in place
 
@@ -267,13 +280,13 @@ before the pass.
 
 **The blur** of a frame with width s: `L = nint(6 s) + 1`, one more when even. For column u, `q = sin(u pi / cols)^2`; its kernel's
 length `sqrt(L^2 + L^2 / q)` cut to an integer, at most 4 L (4 L where FZERO(q)), at most `cols - 1` and `rows - 1`; `h` half of it
-(integer). Each pixel (u, v) becomes `sum(w P) / sum(w)` in double over `i = -h..h` (outside) and `j = -h..h` (inside): the pixel at
+(integer). **A map of another size than 256 columns** (a made atlas) is blurred with the weights of the subject's map: `L`, `q` and the lengths are those of 256 columns by 512 rows **(observed)**. Each pixel (u, v) becomes `sum(w P) / sum(w)` in double over `i = -h..h` (outside) and `j = -h..h` (inside): the pixel at
 column u + i, row v + j, a column below 0 (`-u`) or past the last (folded) with its row moved by half the rows, the rows wrapped; `w =
 exp(-((i^2 + q j^2) × k))`, `k` the float `1 ⊘ (s ⊗ s)` (100,000 when FZERO(s)). `NO_SPHERE` in the environment: reports `disabling
 spherical geometry`, `q = 1` and the length L everywhere. FS-1582.
 
 **Sampling B** (a position p, frame f; the correlation and the rigid search use it). In float unless said. When `|p|` differs from
-100 by `2^-23` or more, p is first moved along its ray onto the sphere, in double: with `R = 100`, `X = x ⊗ x` (and `Y`, `Z`), `F =
+`R` by `2^-23` or more, p is first moved along its ray onto the sphere, in double: with `R` the sphere's radius (100; §2 item 6), `X = x ⊗ x` (and `Y`, `Z`), `F =
 X/R^6 + Y/R^6 + Z/R^6`, `G = 2 (X/R^4 + Y/R^4 + Z/R^4)`, `H = X/R^2 + Y/R^2 + Z/R^2 - 1`, `d = (-G + (float)sqrt(G^2 - 4 F H)) / (2
 F)`, `x = (float)(x + d x / R^2)`. Then `phi = atan2f(sqrtf(R⊗R ⊖ z⊗z), z)` (0 for a negative difference), the azimuth the **table
 arctangent** of (y, x) (not `atan2f`), turned into 0 to 2 pi; columns and rows as sampling A, but a column past the last is
@@ -290,7 +303,7 @@ At a vertex: `t` the sample B of `T`'s mean, `s` the root of the sample of its v
 **The gradient** (added after the area terms, before the averaging): with the vertex's tangent plane `e1`, `e2` and `D` a tenth of
 the surface's mean vertex distance: `a = (float)((t - c) w / s)` (`s` a float root here), the samples of the mean at `p ± e1 D` and `p
 ± e2 D` (each offset stored as float), `du = (m(+e1) - m(-e1)) / (2 D)`, `dv` likewise; the gradient loses `a (du e1 + dv e2)` (double,
-stored as float). A gradient that is not finite: `mrisComputeCorrelationTerm: delta is not finite at vno <n>`, an error.
+stored as float; the four samples and their differences in **double** too, only the offsets `e1 D`, `e2 D` stored as float first). A gradient that is not finite: `mrisComputeCorrelationTerm: delta is not finite at vno <n>`, an error.
 
 ### 4c. The rigid search
 
@@ -298,7 +311,7 @@ Prints `Starting MRISrigidBodyAlignGlobal()`, `Starting new MRISrigidBodyAlignGl
 sphere of 100 mm (`100 / sqrtf(...)` in double, stored as float; products in float). The grid: `n` the smallest power of two with
 `max / n <= min` (the angles in radians, float); the angle of index i `(i - n/2) ⊗ (max ⊘ n)`; the start `n/2` for all three; the
 stride `(n + N - 1) / N - 1` (integers; N the count of angles; FS-1583). A round: for every x index g around the best (`best + stride (j -
-N/2)`, j = 0..N, those inside the grid), every y index b, every z index a, each point never evaluated before: its error, with the
+N/2)`, j = 0..N, those inside the grid: indices 0 to `n - 1`, the last angle is `max/2` less one step), every y index b, every z index a, each point never evaluated before: its error, with the
 points turned by `-g` in the (y, z) plane, then by `-b` in the (x, z) plane (`x' = x cos + z sin`, `z' = -x sin + z cos`, float), and the
 azimuth of sampling B less the angle a. The error is the sum of `|c - t| / s` (double), over 16 equal ranges of the vertices, the
 ranges' sums added in order. The best (its error -1 and "not known" at the start) is replaced by a point within `stride N / 3` of it
@@ -321,7 +334,10 @@ halving prints `  d=%4.2f min @ (%2.2f, %2.2f, %2.2f) sse = %2.1f, elapsed since
 weights `l 5^(n-1)`, ..., `l` (after the first: no rigid search and not the inflated surface), each after printing `*************** round
 %d, l_dist = %2.3f **************`; then, with long-range distances over 10 rings (10 neighbours each), after `**** starting 2nd epoch,
 with long-range distances *****`, n - 1 more from `l 5^(n-2)` (`*********** round %d, l_dist = %2.3f *************`); prints `****** final
-curvature registration ***************` and registers once more with only the smoothed white surface. FS-1760.
+curvature registration ***************` and registers once more with only the smoothed white surface. FS-1760. More of it **(observed)**: the round of 16,384 averages comes once in the whole program, not once a registration; the settings are told in full by the first registration only (then their
+first two lines); the energies' numbers (`FREESURFER_logSSE`) go on; the distances over 10 rings serve the n - 1 registrations of the second epoch only, the last one has none (with `n` 1 nothing is sampled). The sampling's random numbers have no seed (FS-04): two runs of FreeSurfer's differ.
+
+**`-keep-label` and `-annot`'s ripped vertices** do not move (their gradient is worked out and not used) and keep their numbers from one width to the next, from one feature to the next where the feature is computed, and into `-jacobian`'s file. The median of `-median` is taken over **all** vertices, the deviation over the others **(observed)**.
 
 ## 6. The end
 

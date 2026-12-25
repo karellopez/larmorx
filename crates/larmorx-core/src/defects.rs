@@ -4285,6 +4285,8 @@ defects! {
         "mris_fix_topology -edge_table 1: when an edge whose list of crossing edges is incomplete (more than 1,000) is tested after another edge was added in the same pass, the crossing test revises its arc set before it was ever made (a null pointer): FreeSurfer ends with a segmentation fault (status 139); larmorx makes the set by default (the test then answers as on any other edge), reproduce: status 139, noted";
     FS_1577 = "FS-1577", "FreeSurfer", true,
         "mris_fix_topology with FREESURFER_intersectDefectEdges_old and _new both set checks its two crossing tests against each other and, when they disagree, prints a message and crashes on purpose (status 139; its further diagnostic lines, which print memory addresses, are not reproduced); larmorx keeps the one-by-one test's answer by default, reproduce: the message and status 139, noted";
+    FS_1749 = "FS-1749", "FreeSurfer", true,
+        "mri_coreg --ras2ras writes the matrix between the two volumes' voxels into a file that says it is one between scanner coordinates (and makes --regdat's from it): a wrong registration; larmorx writes the matrix between scanner coordinates";
     FS_1756 = "FS-1756", "FreeSurfer", true,
         "mris_fix_topology's last step takes the faces that cut each other out of other positions than those it writes: it reports none left and its file keeps them (14 to 754 pairs in recon-all's recorded files); corrected: taken out of the surface that is written (reproduce: FreeSurfer's file)";
     FS_1759 = "FS-1759", "FreeSurfer", true,

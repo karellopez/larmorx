@@ -19,8 +19,8 @@ use std::fmt::Write as _;
 use std::io::Write;
 
 use larmorx_core::defects::{
-    FS_1929, FS_1930, FS_1931, FS_1932, FS_1933, FS_1934, FS_1938, FS_1939, FS_2050, FS_2051,
-    FS_2052,
+    FS_1929, FS_1930, FS_1931, FS_1932, FS_1933, FS_1934, FS_1938, FS_1939, FS_2024, FS_2050,
+    FS_2051, FS_2052,
 };
 use larmorx_freesurfer_core::cstd::{fmt_f, format_double};
 use larmorx_freesurfer_core::diag::diag_init;
@@ -1538,7 +1538,7 @@ fn difference_files(
     Ok(())
 }
 
-/// `--out-reg`: an LTA by its name, else a `register.dat`.
+/// `--out-reg`: an LTA by its name (FS-2024: its two volumes), else a `register.dat`.
 fn write_registration(
     g: &mut Globals,
     r: &mut Run,
@@ -1562,6 +1562,14 @@ fn write_registration(
         get_vol_geom(&l.mov.vg, &mut x.dst);
         x.dst.fname.strcpy_bytes(text(&o.movvol).as_bytes());
         lta.ltype = REGISTER_DAT;
+        // FS-2024: the matrix is a `register.dat`'s, whose readers take the source for the volume that was moved
+        g.notices.add(
+            &FS_2024,
+            format!("{NAME}: {name}: FreeSurfer names the two volumes the wrong way round"),
+        );
+        if !g.notices.reproduce() {
+            std::mem::swap(&mut x.src, &mut x.dst);
+        }
         lta_write_ex(g, r.out, r.err, r.env, r.dir, &lta, &name)?
     } else {
         let v = &l.mov.vg;

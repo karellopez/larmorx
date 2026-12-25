@@ -17,6 +17,7 @@
 //! when such a voxel turns up.
 
 use std::io::Write;
+use std::ops::Range;
 
 use larmorx_core::defects::{FS_1643, FS_1644, FS_1645, FS_1646, FS_1647};
 use larmorx_freesurfer_core::cstd::atoi;
@@ -27,6 +28,7 @@ use larmorx_freesurfer_core::sse::{add, mul, sqrt, sub64};
 use larmorx_freesurfer_core::utils::stricmp;
 use larmorx_freesurfer_core::version::get_version;
 use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
+use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, Mri};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
@@ -167,6 +169,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         unreachable!("ErrorExit ends the program")
     };
     let mut sg = SurfGlobals::default();
+    // the cortex voxels FreeSurfer means to change and does not (FS-1647), with their labels
+    let mut far: Vec<([i32; 3], i32)> = Vec::new();
     for (hemi, wanted, cortex) in [
         ("lh", sides.left, LEFT_CORTEX),
         ("rh", sides.right, RIGHT_CORTEX),
@@ -193,11 +197,40 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         save_vertex_positions(g, &mut r.io(), &mut mris, ORIGINAL_VERTICES)?;
         compute_metric_properties(g, &mut sg, &mut r.io(), &mut mris)?;
         let _ = writeln!(r.out, "relabeling {hemi} hypointensities...");
-        relabel(g, &mut sg, r, &mut aseg, &mut mris, cortex)?;
+        relabel(g, &mut sg, r, &mut aseg, &mut mris, cortex, &mut far)?;
         // (`MRISfree`: the next hemisphere needs the memory)
         drop(mris);
     }
-    neighbouring_gray(g, r, &mut aseg)?;
+    // (FreeSurfer's own answer beside it, to count what differs: the last step reaches two voxels further)
+    let mut freesurfers = None;
+    if !far.is_empty() {
+        freesurfers = mri_copy(g, r.out, r.err, &aseg, None)?.into_new();
+    }
+    if let Some(m) = &mut freesurfers {
+        for &([x, y, z], label) in &far {
+            mri_set_vox_val(g, r.err, m, x, y, z, 0, label as f32, 0)?;
+        }
+        neighbouring_gray(g, r, m, &near(&aseg, &far, 4))?;
+    }
+    let whole = [0..aseg.vg.width, 0..aseg.vg.height, 0..aseg.vg.depth];
+    let changed = neighbouring_gray(g, r, &mut aseg, &whole)?;
+    let _ = writeln!(
+        r.out,
+        "{changed} hypointense voxels neighboring cortex changed"
+    );
+    if let Some(m) = freesurfers {
+        let n = differences(g, r, &aseg, &m, &near(&aseg, &far, 2))?;
+        if n > 0 {
+            let voxels = match n {
+                1 => "1 voxel differs".to_owned(),
+                _ => format!("{n} voxels differ"),
+            };
+            g.notices.add(
+                &FS_1647,
+                format!("{NAME}: cortex deep inside the surface, without a vertex near, is made hypointensity: {voxels} from FreeSurfer's"),
+            );
+        }
+    }
     let Some(output) = output else {
         // (`MRIwrite(mri, NULL)`)
         return Err(r.crash());
@@ -279,6 +312,7 @@ fn relabel(
     aseg: &mut Mri,
     mris: &mut Mris,
     cortex: i32,
+    far: &mut Vec<([i32; 3], i32)>,
 ) -> Result<(), Fatal> {
     let (w, h, d) = (aseg.vg.width, aseg.vg.height, aseg.vg.depth);
     let mut voxels: Vec<[i32; 3]> = Vec::new();
@@ -299,7 +333,7 @@ fn relabel(
     // (the distances need its memory)
     drop(table);
     let mut distances: Option<Mri> = None;
-    let (mut changed, mut far) = (0i32, 0i32);
+    let mut changed = 0i32;
     for (&[x, y, z], place) in voxels.iter().zip(places) {
         let inside = match place {
             Place::Inside => true,
@@ -322,17 +356,11 @@ fn relabel(
         };
         if inside {
             if matches!(place, Place::Far) {
-                far += 1;
+                far.push(([x, y, z], cortex));
             }
             changed += 1;
             mri_set_vox_val(g, r.err, aseg, x, y, z, 0, HYPO as f32, 0)?;
         }
-    }
-    if far > 0 {
-        g.notices.add(
-            &FS_1647,
-            format!("{NAME}: {far} cortex voxels deep inside the surface, without a vertex near, are made hypointensities (FreeSurfer leaves them)"),
-        );
     }
     let _ = writeln!(r.out, "{changed} voxels changed to hypointensity...");
     Ok(())
@@ -387,14 +415,19 @@ fn places(
 
 /// `relabel_hypointensities_neighboring_gray(mri)`: twice, each hypointensity (77) with a left
 /// cortex voxel at one of its faces made left cortex, else with a right one right cortex, as the
-/// segmentation stood before the round; their number printed.
-fn neighbouring_gray(g: &mut Globals, r: &mut Run, aseg: &mut Mri) -> Result<(), Fatal> {
+/// segmentation stood before the round, among the voxels of `area`; their number.
+fn neighbouring_gray(
+    g: &mut Globals,
+    r: &mut Run,
+    aseg: &mut Mri,
+    area: &Area,
+) -> Result<i32, Fatal> {
     let mut changed = 0i32;
     for _ in 0..2 {
         let mut becomes: Vec<([i32; 3], i32)> = Vec::new();
-        for z in 0..aseg.vg.depth {
-            for y in 0..aseg.vg.height {
-                for x in 0..aseg.vg.width {
+        for z in area[2].clone() {
+            for y in area[1].clone() {
+                for x in area[0].clone() {
                     if mri_get_vox_val(g, r.err, aseg, x, y, z, 0, 0)? as i32 != HYPO {
                         continue;
                     }
@@ -412,9 +445,38 @@ fn neighbouring_gray(g: &mut Globals, r: &mut Run, aseg: &mut Mri) -> Result<(),
             mri_set_vox_val(g, r.err, aseg, x, y, z, 0, label as f32, 0)?;
         }
     }
-    let _ = writeln!(
-        r.out,
-        "{changed} hypointense voxels neighboring cortex changed"
-    );
-    Ok(())
+    Ok(changed)
+}
+
+/// Columns, rows and slices.
+type Area = [Range<i32>; 3];
+
+/// The box around these voxels and `by` voxels more on each side.
+fn near(aseg: &Mri, voxels: &[([i32; 3], i32)], by: i32) -> Area {
+    let size = [aseg.vg.width, aseg.vg.height, aseg.vg.depth];
+    std::array::from_fn(|k| {
+        let at = voxels.iter().map(|(v, _)| v[k]);
+        let (low, high) = (at.clone().min().unwrap_or(0), at.max().unwrap_or(0));
+        (low - by).max(0)..(high + by + 1).min(size[k])
+    })
+}
+
+/// How many voxels of `area` differ.
+fn differences(
+    g: &mut Globals,
+    r: &mut Run,
+    a: &Mri,
+    b: &Mri,
+    area: &Area,
+) -> Result<usize, Fatal> {
+    let mut n = 0;
+    for z in area[2].clone() {
+        for y in area[1].clone() {
+            for x in area[0].clone() {
+                let one = mri_get_vox_val(g, r.err, a, x, y, z, 0, 0)?;
+                n += usize::from(one != mri_get_vox_val(g, r.err, b, x, y, z, 0, 0)?);
+            }
+        }
+    }
+    Ok(n)
 }

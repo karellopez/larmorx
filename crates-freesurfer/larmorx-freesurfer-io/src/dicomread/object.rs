@@ -141,19 +141,19 @@ impl<'a, 'b> Reader<'a, 'b> {
     }
 
     /// `GetObjectFromFile(file, 0)`, kept until another file is asked for; whether it opened.
-    pub fn open(&mut self, file: &str) -> bool {
+    pub fn open(&mut self, file: &str) -> Result<bool, Fatal> {
         if self.object.as_ref().is_some_and(|(n, _)| n == file) {
-            return self.object.as_ref().is_some_and(|(_, o)| o.is_some());
+            return Ok(self.object.as_ref().is_some_and(|(_, o)| o.is_some()));
         }
         self.close();
         let mut s = Std {
             out: &mut *self.out,
             err: &mut *self.err,
         };
-        let o = dicom_probe::object_from_file(self.g, self.dir, self.env, &mut s, file);
+        let o = dicom_probe::object_from_file(self.g, self.dir, self.env, &mut s, file)?;
         let opened = o.is_some();
         self.object = Some((file.to_owned(), o));
-        opened
+        Ok(opened)
     }
 
     /// The object kept closed (`DCM_CloseObject`), CTN's condition stack emptied.
@@ -257,7 +257,7 @@ impl<'a, 'b> Reader<'a, 'b> {
         group: u16,
         element: u16,
     ) -> Result<Option<Value>, Fatal> {
-        if !self.open(file) {
+        if !self.open(file)? {
             return Err(Fatal::Exit(1));
         }
         let v = self.value(group, element);

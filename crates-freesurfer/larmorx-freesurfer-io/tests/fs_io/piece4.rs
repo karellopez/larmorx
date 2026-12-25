@@ -848,7 +848,8 @@ fn answer(
                 "dcm" => {
                     for k in f.chars() {
                         let r = match k {
-                            'd' => dicom_probe::is_dicom(g, dir, &env, out, err, &name),
+                            'd' => dicom_probe::is_dicom(g, dir, &env, out, err, &name)
+                                .map_err(fatal)?,
                             's' => dicom_probe::is_siemens_dicom(g, dir, &env, out, err, &name)
                                 .map_err(fatal)?,
                             _ => identify::mri_identify(g, dir, &env, out, err, &name)

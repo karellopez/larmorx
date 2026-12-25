@@ -132,5 +132,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1325**: mri_coreg with a singular final voxel-to-voxel matrix writes a registration without a matrix, and --conf-ref goes on with no volume when the reference does not conform; a clear error in both modes.
 - **FS-1326**: mri_coreg --landmarks with a pair file whose first line does not hold every number uses values never written (memory contents); taken as 0, noted.
 - **FS-1327**: mri_coreg --landmarks with points whose least-squares system is singular (fewer than four points in general position, three for --landmarks-2d) goes on with no matrix: it crashes with RAS coordinates (the output LTA left empty) and ends with an error with VOX and TKR ones; a clear error by default.
+- **FS-1749**: mri_coreg --ras2ras writes the matrix between the two volumes' voxels into a file that says it is one between scanner coordinates (and makes --regdat's from it): a wrong registration; larmorx writes the matrix between scanner coordinates.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

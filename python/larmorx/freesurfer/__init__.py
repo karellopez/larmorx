@@ -31,7 +31,7 @@
 - Written from one description a program (``validation/wrappers/``; each has a page in ``docs/api``):
   a whole head: :func:`recon_all`; volumes: :func:`mri_convert`, :func:`mri_vol2vol`,
   :func:`mri_fwhm`, :func:`mri_volsynth`, :func:`mri_watershed`, :func:`mri_nu_correct_mni`,
-  :func:`mri_ca_normalize`; registrations: :func:`mri_coreg`, :func:`bbregister`,
+  :func:`mri_ca_normalize`; registrations: :func:`mri_coreg`, :func:`bbregister`, :func:`mri_segreg`,
   :func:`mri_robust_register`, :func:`mri_robust_template`; surfaces made and mended:
   :func:`mri_tessellate`, :func:`mris_extract_main_component`, :func:`mris_smooth`,
   :func:`mris_inflate`, :func:`mris_sphere`, :func:`mris_fix_topology`, :func:`mris_topo_fixer`,

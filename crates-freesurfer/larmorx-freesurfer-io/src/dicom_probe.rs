@@ -82,18 +82,22 @@ pub fn dump_conditions(g: &mut Globals, err: &mut dyn Write) {
     g.dicom.stack.pop(true);
 }
 
+/// The exit status of a program that `abort()` ends.
+const ABORTED: i32 = 134;
+
 /// `IsDICOM`'s `static char file[1024]`.
 const IS_DICOM_FILE: usize = 1024;
 
 /// `DCM_OpenFile(name, options, &object)` on CTN's process stack, `errno` shared with the
-/// program's.
+/// program's. `Err`: with `reproduce`, the end of the official program where a message of 256 bytes
+/// or more (a path of about 215 bytes or more in it) overflows CTN's text (FS-1571).
 fn open(
     g: &mut Globals,
     s: &mut Std,
     path: &Path,
     options: u64,
     object: &mut Option<DcmObject>,
-) -> Condition {
+) -> Result<Condition, Fatal> {
     g.dicom.stack.errno = g.errno;
     let c = dicom::open_file(
         path,
@@ -108,7 +112,11 @@ fn open(
     // DCM_ACCEPTVRMISMATCH; DCM_FORMATCONVERSION alone is refused before the file is opened)
     .expect("an option FreeSurfer never passes");
     g.errno = g.dicom.stack.errno;
-    c
+    if g.dicom.stack.overflowed && g.notices.reproduce() {
+        s.err("*** buffer overflow detected ***: terminated\n");
+        return Err(Fatal::Exit(ABORTED));
+    }
+    Ok(c)
 }
 
 pub(crate) fn close(g: &mut Globals, s: &mut Std, object: &mut Option<DcmObject>) {
@@ -137,7 +145,7 @@ fn print_cond(s: &mut Std, c: Condition) {
 /// answer for the last name asked is kept and given again for the same name without opening it,
 /// unless `FS_DICOM_DEBUG` is set, which prints each step (`Entering IsDICOM (<f>)`, `Opening <f>
 /// as part10`, the failed attempts' condition names, the stack after the first, `Leaving IsDICOM
-/// (<f>)`).
+/// (<f>)`). `Err`: `open`'s.
 pub fn is_dicom(
     g: &mut Globals,
     dir: Option<&Path>,
@@ -145,11 +153,11 @@ pub fn is_dicom(
     out: &mut dyn Write,
     err: &mut dyn Write,
     fname: &str,
-) -> i32 {
+) -> Result<i32, Fatal> {
     let mut s = Std { out, err };
     let d = env.get("FS_DICOM_DEBUG").is_some();
     if !d && g.dicom.is_dicom_file == fname.as_bytes() {
-        return g.dicom.is_dicom_yes;
+        return Ok(g.dicom.is_dicom_yes);
     }
     g.dicom.is_dicom_yes = 0;
     if fname.len() >= IS_DICOM_FILE {
@@ -173,11 +181,11 @@ pub fn is_dicom(
         }
         Err(e) => {
             g.errno = e;
-            return 0;
+            return Ok(0);
         }
     }
     if fio::fio_is_directory(g, dir, fname) != 0 {
-        return 0;
+        return Ok(0);
     }
     let path = utils::resolve(dir, fname);
     if d {
@@ -191,7 +199,7 @@ pub fn is_dicom(
         &path,
         opt::PART10FILE | opt::ACCEPTVRMISMATCH,
         &mut object,
-    );
+    )?;
     if c != cond::DCM_NORMAL && d {
         print_cond(&mut s, c);
         dump_conditions(g, s.err);
@@ -208,7 +216,7 @@ pub fn is_dicom(
         if d {
             s.out(&format!("Opening as {what}\n"));
         }
-        c = open(g, &mut s, &path, o | opt::ACCEPTVRMISMATCH, &mut object);
+        c = open(g, &mut s, &path, o | opt::ACCEPTVRMISMATCH, &mut object)?;
         if c != cond::DCM_NORMAL && d {
             print_cond(&mut s, c);
         }
@@ -219,7 +227,7 @@ pub fn is_dicom(
     }
     g.dicom.stack.pop(true);
     g.dicom.is_dicom_yes = i32::from(c == cond::DCM_NORMAL);
-    g.dicom.is_dicom_yes
+    Ok(g.dicom.is_dicom_yes)
 }
 
 /// `GetObjectFromFile(fname, 0)`: the object as `IsDICOM`'s attempts open it (the same four, with
@@ -230,11 +238,11 @@ pub(crate) fn object_from_file(
     env: &Environment,
     s: &mut Std,
     fname: &str,
-) -> Option<DcmObject> {
-    if is_dicom(g, dir, env, s.out, s.err, fname) == 0 {
+) -> Result<Option<DcmObject>, Fatal> {
+    if is_dicom(g, dir, env, s.out, s.err, fname)? == 0 {
         s.err(&format!("ERROR: {fname} is not a dicom file\n"));
         dump_conditions(g, s.err);
-        return None;
+        return Ok(None);
     }
     let path = utils::resolve(dir, fname);
     let mut object = None;
@@ -244,7 +252,7 @@ pub(crate) fn object_from_file(
         &path,
         opt::PART10FILE | opt::ACCEPTVRMISMATCH,
         &mut object,
-    );
+    )?;
     for o in [
         opt::ORDERLITTLEENDIAN,
         opt::ORDERBIGENDIAN,
@@ -254,14 +262,14 @@ pub(crate) fn object_from_file(
             break;
         }
         close(g, s, &mut object);
-        c = open(g, s, &path, o | opt::ACCEPTVRMISMATCH, &mut object);
+        c = open(g, s, &path, o | opt::ACCEPTVRMISMATCH, &mut object)?;
     }
     if c != cond::DCM_NORMAL {
         close(g, s, &mut object);
         dump_conditions(g, s.err);
-        return None;
+        return Ok(None);
     }
-    object
+    Ok(object)
 }
 
 /// The value bytes `AllocElementData` gives room for, and whether it handles the representation:
@@ -326,7 +334,7 @@ fn manufacturer(
     s: &mut Std,
     dcmfile: &str,
 ) -> Result<Option<Vec<u8>>, Fatal> {
-    let Some(object) = object_from_file(g, dir, env, s, dcmfile) else {
+    let Some(object) = object_from_file(g, dir, env, s, dcmfile)? else {
         return Err(Fatal::Exit(1));
     };
     let tag = make_tag(0x8, 0x70);
@@ -428,7 +436,7 @@ pub fn is_siemens_dicom(
     dcmfile: &str,
 ) -> Result<i32, Fatal> {
     let _ = out.flush();
-    if is_dicom(g, dir, env, out, err, dcmfile) == 0 {
+    if is_dicom(g, dir, env, out, err, dcmfile)? == 0 {
         return Ok(0);
     }
     let mut s = Std { out, err };
@@ -440,4 +448,48 @@ pub fn is_siemens_dicom(
         return Ok(0);
     };
     Ok(i32::from(value == b"SIEMENS" || value == b"SIEMENS "))
+}
+
+#[cfg(test)]
+mod tests {
+    use larmorx_core::defects::{FS_1571, UpstreamDefects};
+
+    use super::*;
+
+    /// FS-1571: an existing file that is no DICOM file under a path of 240 bytes: the official program ends in CTN's
+    /// message (status 134; seen with `mri_info` and `mri_convert` from 215 bytes to 1,110); by default the answer.
+    #[test]
+    fn a_long_path_ends_the_program_with_reproduce() {
+        let dir = tempfile::tempdir().unwrap();
+        let top = dir.path().to_string_lossy().into_owned();
+        // (a long temporary folder: nothing to try)
+        let Some(more) = 230usize.checked_sub(top.len() + 1).filter(|n| *n > 0) else {
+            return;
+        };
+        let folder = dir.path().join("d".repeat(more.min(150)));
+        std::fs::create_dir(&folder).unwrap();
+        let short = dir.path().join("other.dat");
+        let long = folder.join(format!("{}.dat", "f".repeat(5 + more - more.min(150))));
+        let env = Environment::default();
+        for (file, end) in [(&short, None), (&long, Some(134))] {
+            std::fs::write(file, "no DICOM file\n".repeat(20)).unwrap();
+            let name = file.to_string_lossy().into_owned();
+            for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+                let mut g = Globals::new(mode);
+                let (mut out, mut err) = (Vec::new(), Vec::new());
+                let r = is_dicom(&mut g, None, &env, &mut out, &mut err, &name);
+                match (end, mode) {
+                    (Some(status), UpstreamDefects::Reproduce) => {
+                        assert!(matches!(r, Err(Fatal::Exit(s)) if s == status));
+                        assert_eq!(err, b"*** buffer overflow detected ***: terminated\n");
+                    }
+                    _ => {
+                        assert!(matches!(r, Ok(0)));
+                        assert!(err.is_empty());
+                    }
+                }
+                assert_eq!(g.notices.contains(&FS_1571), end.is_some());
+            }
+        }
+    }
 }

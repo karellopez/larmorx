@@ -519,6 +519,21 @@ def test_mri_tessellate(tmp_path: Path) -> None:
         fs.read_surface(tmp_path / "lh.hippocampus")
 
 
+def test_mri_segreg(tmp_path: Path) -> None:
+    """A short search from the scanner's coordinates, against the command; the file's two volumes the right way
+    round by default (FS-2024), so that the matrix between scanner coordinates is near the one it began from."""
+    raw = HEAD / "mri/rawavg.mgz"
+    options = dict(regheader="sub-01", t1=True, nsub=50, nmax=2, mincost=True, summary=True)
+    r = fs.mri_segreg(raw, **options, **IN)
+    said = "--mov {head}/mri/rawavg.mgz --regheader sub-01 --T1 --nsub 50 --nmax 2 --out-reg r.lta"
+    command(tmp_path, "mri_segreg", said + " --mincost m.dat")
+    assert np.array_equal(r.output.matrix, fs.lta_convert(tmp_path / "r.lta").matrix)
+    assert r.mincost == (tmp_path / "m.dat").read_text() and "nsubsamp" in r.summary
+    default = fs.mri_segreg(raw, **options, **{**IN, "upstream_defects": "fix"})
+    assert np.allclose(default.output.matrix, np.eye(4), atol=0.1)
+    assert not np.allclose(r.output.matrix, np.eye(4), atol=0.1)
+
+
 def test_mris_remesh_and_remove_intersection() -> None:
     """recon-all's two calls between the topology's correction and the white surface, in memory."""
     even = fs.mris_remesh(HEAD / "surf/lh.orig.premesh", remesh=True, iters=3, **FAITHFUL).output

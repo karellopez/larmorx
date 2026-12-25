@@ -680,7 +680,7 @@ larmorx reads the first patch, both modes), FS-1566 (no second parent: FreeSurfe
 FS-1567 (the elimination's count of unused vertices: kept), FS-1568 (the elimination's early end by place: kept),
 FS-1756 (the crossing faces taken out of positions that are not written: by default out of the written ones; `reproduce`: FreeSurfer's file), FS-1755 (the edge table's cost knows no intensity for a defect vertex: kept, both modes), FS-1569 (more than 1,000 patches: FreeSurfer writes past its room; larmorx's grows), FS-1570 (a negative patch count:
 an error), FS-1571 (a condition message of 256 to 1,023 bytes, as when a long folder's existing file is identified:
-FreeSurfer aborts; larmorx keeps 256 bytes), FS-1572 (the random search without iterations: FreeSurfer crashes; larmorx:
+FreeSurfer aborts, `reproduce` too (status 134); by default larmorx keeps 256 bytes), FS-1572 (the random search without iterations: FreeSurfer crashes; larmorx:
 an error), FS-1573 (`-variable 1`: a walk before the start of a neighbour list; larmorx skips those places), FS-1574
 (`-variable 1`: the crossing test reads a removed vertex's missing neighbour list: FreeSurfer crashes; larmorx goes on,
 `reproduce` status 139), FS-1575 (`-variable 1`: a face added that its vertices cannot take: the assertion, kept),

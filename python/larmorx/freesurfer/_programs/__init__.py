@@ -33,6 +33,7 @@ from larmorx.freesurfer._programs.mri_robust_template import (
     MriRobustTemplateResult,
     mri_robust_template,
 )
+from larmorx.freesurfer._programs.mri_segreg import MriSegregResult, mri_segreg
 from larmorx.freesurfer._programs.mri_surf2surf import MriSurf2surfResult, mri_surf2surf
 from larmorx.freesurfer._programs.mri_surf2volseg import MriSurf2volsegResult, mri_surf2volseg
 from larmorx.freesurfer._programs.mri_tessellate import MriTessellateResult, mri_tessellate
@@ -101,6 +102,7 @@ __all__ = [
     "MriRelabelHypointensitiesResult",
     "MriRobustRegisterResult",
     "MriRobustTemplateResult",
+    "MriSegregResult",
     "MriSurf2surfResult",
     "MriSurf2volsegResult",
     "MriTessellateResult",
@@ -149,6 +151,7 @@ __all__ = [
     "mri_relabel_hypointensities",
     "mri_robust_register",
     "mri_robust_template",
+    "mri_segreg",
     "mri_surf2surf",
     "mri_surf2volseg",
     "mri_tessellate",

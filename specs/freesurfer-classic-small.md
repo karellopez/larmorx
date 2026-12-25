@@ -6,7 +6,7 @@
 for the clean room, which works from this file, `specs/freesurfer-core.md` (version options, matrices,
 histograms, the help's rendering, temporary folders), `specs/freesurfer-volume.md` (reading transforms)
 and black-box runs. `%s`, `%d`, `%.4f`, `%f`, `%e` are C's formats; standard output unless said
-otherwise.
+otherwise. Which text holds which of recon-all's small programs: `specs/freesurfer-small-scripts.md` §0.
 
 ## 1. `talairach_afd`
 

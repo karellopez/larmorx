@@ -7,7 +7,7 @@ messages, for the clean room, which works from this file, the library modules' s
 (`specs/freesurfer-core.md`: version options, matrices, error messages, help pages;
 `freesurfer-io.md`: volumes, control points, colour tables; `freesurfer-mri.md`: geometries, transform
 arrays, voxels; `freesurfer-volume.md`: transform files and conversions; the morphs:
-`freesurfer-mri-ca-register.md`) and black-box runs of the official programs.
+`freesurfer-mri-ca-register.md`) and black-box runs of the official programs. The scripts that call them: `specs/freesurfer-small-scripts.md`.
 
 Conventions: `%d`, `%f`, `%g`, `%12.8f` are C's formats; standard output unless said otherwise; a number
 "read with `sscanf`" keeps its value when the text holds none; `ErrorExit(c)` writes `error: <message>` on

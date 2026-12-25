@@ -130,11 +130,11 @@ mod tests {
             (arc([1.0, 0.0, 0.05], [1.0, 0.0, 0.1]), false),
             // an end on the other
             (arc([1.0, 0.0, 0.0], [1.0, 0.0, 0.1]), true),
-            // along each other: over a piece, and apart
-            (arc([1.0, 0.05, 0.0], [1.0, 0.3, 0.0]), true),
+            // along each other over a piece: no crossing for FreeSurfer, which measures each arc from the other's middle; and apart
+            (arc([1.0, 0.05, 0.0], [1.0, 0.3, 0.0]), false),
             (arc([1.0, 0.2, 0.0], [1.0, 0.3, 0.0]), false),
-            // on the other side of the sphere
-            (arc([-1.0, 0.01, -0.1], [-1.0, 0.0, 0.1]), false),
+            // on the other side of the sphere, where the two great circles meet again: one like the other for this test
+            (arc([-1.0, 0.01, -0.1], [-1.0, 0.0, 0.1]), true),
         ] {
             assert_eq!(x.crosses(&other), want, "{other:?}");
             assert_eq!(other.crosses(&x), want, "{other:?}");

@@ -6,7 +6,7 @@
 use larmorx_core::defects::{FS_1601, FS_1602, FS_1603};
 use larmorx_fs_core::clib::atof;
 use larmorx_fs_core::cmdargs::is_single_dash;
-use larmorx_fs_core::files::path_of;
+use larmorx_fs_core::files::{last_separator, path_of};
 use larmorx_fs_core::romp::{MAX_THREADS, thread_count};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::{Surface, read};
@@ -171,7 +171,8 @@ fn of_subject(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
 
 /// The hemisphere a surface's name says: 1 left, 2 right, -1 neither.
 fn side_of(name: &[u8]) -> i32 {
-    let base = name.rsplit(|c| *c == b'/').next().unwrap_or(name);
+    // (behind the system's own separator, as every name)
+    let base = &name[last_separator(name).map_or(0, |i| i + 1)..];
     match base.get(..2) {
         Some(b"lh") => 1,
         Some(b"rh") => 2,

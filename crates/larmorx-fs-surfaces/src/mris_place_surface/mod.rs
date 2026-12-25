@@ -13,7 +13,7 @@ use larmorx_core::defects::{
     FS_1479, FS_1556, FS_1558, FS_1559, FS_1560, FS_1865, FS_1866, FS_2252, FS_2255, FS_2258,
 };
 use larmorx_fs_core::clib::strerror;
-use larmorx_fs_core::files::{file_exists, path_of};
+use larmorx_fs_core::files::{file_exists, has_folder, path_of};
 use larmorx_fs_core::labels::Label;
 use larmorx_fs_core::mri::geom::VolGeom;
 use larmorx_fs_core::mri::{Mri, types};
@@ -583,7 +583,7 @@ fn read_label(p: &mut Process, name: &[u8], subject: bool) -> Result<Option<Labe
     if mark.is_none() {
         file.extend_from_slice(b".label");
     }
-    if subject.is_some() && !name.contains(&b'/') {
+    if subject.is_some() && !has_folder(name) {
         let Some(folder) = p.env.get("SUBJECTS_DIR") else {
             return p.label_read(subject, name);
         };

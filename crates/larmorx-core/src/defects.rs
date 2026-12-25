@@ -5434,13 +5434,22 @@ impl Notice {
 
     /// The line the command lines print on standard error:
     /// `upstream defect <ID> (<tool>) corrected: <detail> [<ENV>=reproduce gives <tool>'s
-    /// result]`. The Python wrappers recognise it in a replica's output (`larmorx._defects`).
+    /// result]`. The Python wrappers recognise it in a replica's output (`larmorx._defects`). One line
+    /// always: a detail may hold a damaged file's text, whose control characters are written out.
     pub fn line(&self) -> String {
         let hint = match self.mode {
             UpstreamDefects::Fix => format!("{ENV}=reproduce gives {}'s result", self.defect.tool),
             UpstreamDefects::Reproduce => format!("{ENV}=fix corrects it"),
         };
-        format!("upstream defect {} [{hint}]", self.message())
+        let mut told = String::new();
+        for c in self.message().chars() {
+            match c {
+                '\t' => told.push(c),
+                c if c.is_control() => told.extend(c.escape_default()),
+                c => told.push(c),
+            }
+        }
+        format!("upstream defect {told} [{hint}]")
     }
 }
 
@@ -5615,6 +5624,8 @@ mod tests {
             r.line()
                 .ends_with("[LARMORX_UPSTREAM_DEFECTS=fix corrects it]")
         );
+        let damaged = Notice::new(&FSL_01, UpstreamDefects::Fix, "a name of \n\u{1}\u{e9}");
+        assert!(damaged.line().contains("a name of \\n\\u{1}\u{e9} ["));
         let mut all = vec![n.clone()];
         push_once(&mut all, r);
         assert_eq!(all, vec![n]);

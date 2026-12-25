@@ -610,6 +610,42 @@ enum Job<'a, 'b> {
     Walk(usize, usize, &'a mut Walked),
 }
 
+/// Why FreeSurfer's lists have no room for a vertex's neighbours.
+pub(crate) enum Refused {
+    /// Beside so many of its own.
+    Lists { own: usize, vertex: usize },
+    /// The rings around a vertex.
+    Walk,
+}
+
+/// The neighbours a vertex's list can count, and the vertices a walk around it may find.
+const LONGEST: usize = 32_767;
+const FARTHEST: usize = 20_000;
+
+/// Whether a vertex has more neighbours than there is room for.
+fn check(
+    s: &Shape,
+    w: &Walked,
+    first: usize,
+    hops: u8,
+    rings: usize,
+    count: usize,
+) -> Option<Refused> {
+    w.rings.chunks(rings).enumerate().find_map(|(i, of)| {
+        let vertex = first + i;
+        let own = s.rings.within(vertex, hops).len();
+        let stored = of
+            .iter()
+            .map(|[_, n]| (*n as usize).min(count))
+            .sum::<usize>();
+        if own + stored > LONGEST {
+            return Some(Refused::Lists { own, vertex });
+        }
+        let found = of.iter().map(|[_, n]| *n as usize).sum::<usize>();
+        (found > FARTHEST).then_some(Refused::Walk)
+    })
+}
+
 /// The lists of `-distances rings count`: `count` vertices of every ring up to `rings` after each vertex's own `hops` rings; `ahead`: the
 /// stream of random numbers from where the program stands. For a surface of which nothing was taken out.
 pub(crate) fn sampled(
@@ -619,7 +655,7 @@ pub(crate) fn sampled(
     count: usize,
     mut ahead: NumbersAhead,
     threads: usize,
-) -> Lists {
+) -> Result<Lists, Refused> {
     const PIECE: usize = 64;
     let n = s.vertices();
     let mut lists = Lists::with_room(n, 37 + rings * count);
@@ -638,7 +674,7 @@ pub(crate) fn sampled(
             now: 0,
         })
     };
-    let mut go = |numbers: &mut Numbers| {
+    let mut go = |numbers: &mut Numbers| -> Result<(), Refused> {
         let pieces = if threads <= 1 { 1 } else { 4 * threads };
         let (mut done, mut next) = (Vec::new(), Vec::new());
         // (the first vertex of those walked around and of the next ones)
@@ -647,6 +683,11 @@ pub(crate) fn sampled(
             let left = (n - first).div_ceil(PIECE).min(pieces);
             next.resize_with(left, Walked::default);
             let mut jobs = Vec::new();
+            for (k, w) in done.iter().enumerate() {
+                if let Some(refused) = check(s, w, before + k * PIECE, hops, rings, count) {
+                    return Err(refused);
+                }
+            }
             if !done.is_empty() {
                 jobs.push(Job::Draw(&done, before, numbers, &mut lists));
             }
@@ -690,6 +731,7 @@ pub(crate) fn sampled(
             first = (first + left * PIECE).min(n);
             std::mem::swap(&mut done, &mut next);
         }
+        Ok(())
     };
     const BLOCK: usize = 1 << 15;
     if threads <= 2 {
@@ -700,8 +742,8 @@ pub(crate) fn sampled(
                 to.resize(BLOCK / 8, 0.0);
                 ahead.fill(to);
             }),
-        });
-        return lists;
+        })?;
+        return Ok(lists);
     }
     // the numbers on a thread of their own, the used lists back to it
     let (send, take): (_, Receiver<Vec<f32>>) = sync_channel(8);
@@ -725,9 +767,9 @@ pub(crate) fn sampled(
                 let fresh = take.recv().unwrap_or_default();
                 let _ = back.try_send(std::mem::replace(to, fresh));
             }),
-        });
-    });
-    lists
+        })
+    })?;
+    Ok(lists)
 }
 
 #[cfg(test)]

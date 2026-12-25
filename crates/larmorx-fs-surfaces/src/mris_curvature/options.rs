@@ -222,7 +222,12 @@ pub(crate) fn parse<'a>(p: &mut Process, args: &'a [Vec<u8>]) -> Result<(Options
 /// The end of a call by one of FreeSurfer's errors, after its message.
 pub(crate) fn failed(p: &mut Process, code: i32, parts: &[&[u8]]) -> Stop {
     let t = [&[&b"mris_curvature: "[..]], parts].concat().concat();
-    match p.error_exit(code, &t) {
+    ended(p, code, &t)
+}
+
+/// The end of a call by an error of FreeSurfer's library, after its message.
+pub(crate) fn ended(p: &mut Process, code: i32, message: &[u8]) -> Stop {
+    match p.error_exit(code, message) {
         Err(stop) => stop,
         Ok(()) => Stop::Exit(codes::BAD_PARM & 255),
     }

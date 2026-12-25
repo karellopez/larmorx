@@ -18,8 +18,8 @@ use larmorx_fs_surf::threads::{filled, team};
 use larmorx_fs_surf::{Surface, positions, read, values};
 
 use fit::Curvatures;
-use lists::Lists;
-use options::{HELP, Kind, Options, failed, later, parse};
+use lists::{Lists, Refused};
+use options::{HELP, Kind, Options, ended, failed, later, parse};
 
 const PROGRAM: &str = "mris_curvature";
 
@@ -136,36 +136,37 @@ fn neighbours(p: &mut Process, s: &Shape, o: &Options, threads: usize) -> Result
         return Ok(Lists::of_rings(s, s.rings.used(0)));
     };
     if far >= 100 {
-        return Err(
-            match p.error_exit(
-                codes::OUT_OF_BOUNDS,
-                b"MRISsampleDistances: temporaries are too small",
-            ) {
-                Err(stop) => stop,
-                Ok(()) => Stop::Exit(1),
-            },
-        );
+        let t = b"MRISsampleDistances: temporaries are too small";
+        return Err(ended(p, codes::OUT_OF_BOUNDS, t));
     }
     let hops = s.rings.known(0);
-    if count < 0 {
+    if count == 0 || far < 0 {
+        return Ok(Lists::of_rings(s, hops));
+    }
+    let refused = |p: &mut Process, own: usize, vertex: usize| -> Stop {
         p.note(
             &FS_976,
             "the sampling refused (FreeSurfer reads and writes outside a vertex's list)",
         );
-        return Err(later(p, "a count below 0"));
-    }
-    if count == 0 || far < 0 {
-        return Ok(Lists::of_rings(s, hops));
+        let sum = i64::from(far) * i64::from(count);
+        let t = format!(
+            "MRISsampleDistances: cannot sample {sum} neighbours beside the {own} of vertex {vertex}"
+        );
+        ended(p, codes::BAD_PARM, t.as_bytes())
+    };
+    if count < 0 {
+        return Err(refused(p, s.rings.within(0, hops).len(), 0));
     }
     let ahead = p.numbers_ahead()?;
-    Ok(lists::sampled(
-        s,
-        hops,
-        far as usize,
-        count as usize,
-        ahead,
-        threads,
-    ))
+    let (rings, count) = (far as usize, count as usize);
+    match lists::sampled(s, hops, rings, count, ahead, threads) {
+        Ok(lists) => Ok(lists),
+        Err(Refused::Lists { own, vertex }) => Err(refused(p, own, vertex)),
+        Err(Refused::Walk) => {
+            let t = b"MRISsampleDistances: too many neighbors";
+            Err(ended(p, codes::BAD_PARM, t))
+        }
+    }
 }
 
 /// `-distance`: each list grown, edge by edge, by every vertex closer than `within` on the sphere beside the surface, which is scaled to the

@@ -28,6 +28,8 @@ SUITE = "freesurfer-curvature"
 PROGRAM = "mris_curvature"
 #: The name's hemisphere, where FreeSurfer's message holds memory.
 MEMORY = ("FS-1605",)
+#: What FreeSurfer crashes on, reading and writing outside a list, and larmorx refuses in both modes.
+CRASHES = ("FS-976",)
 
 #: The made surfaces: how fine the ball is, its radius in mm, its folds, its noise, whether some corners lie on others.
 SURFACES: dict[str, dict] = {
@@ -102,7 +104,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     return " ".join([f"-seed {rng.integers(1, 1 << 20)}", *more, "r/lh.in"])
 
 
-LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"memory": MEMORY})
+LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"memory": MEMORY, "crashes": CRASHES})
 #: recon-all's two calls a hemisphere.
 CALLS = (
     ("-w -seed 1234", "white.preaparc"),

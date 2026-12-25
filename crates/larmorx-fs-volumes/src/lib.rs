@@ -27,6 +27,7 @@
 //! | `mri_normalize` | `specs/mri_normalize.md` | [`mri_normalize`] |
 //! | `mri_pretess` | `specs/mri_pretess.md` | [`mri_pretess`] |
 //! | `mri_robust_register` | `specs/mri_robust_register.md` | [`mri_robust_register`] |
+//! | `mri_robust_template` | `specs/mri_robust_template.md` | [`mri_robust_template`] |
 //! | `mri_segment` | `specs/mri_segment.md` | [`mri_segment`] |
 //! | `mri_segstats` | `specs/mri_segstats.md` | [`mri_segstats`] |
 //! | `mri_vol2vol` | `specs/mri_vol2vol.md` | [`mri_vol2vol`] |
@@ -62,6 +63,7 @@ pub mod mri_mask;
 pub mod mri_normalize;
 pub mod mri_pretess;
 pub mod mri_robust_register;
+pub mod mri_robust_template;
 pub mod mri_segment;
 pub mod mri_segstats;
 pub mod mri_vol2vol;
@@ -110,6 +112,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_normalize", mri_normalize::program),
     ("mri_pretess", mri_pretess::program),
     ("mri_robust_register", mri_robust_register::program),
+    ("mri_robust_template", mri_robust_template::program),
     ("mri_segment", mri_segment::program),
     ("mri_segstats", mri_segstats::program),
     ("mri_vol2vol", mri_vol2vol::program),

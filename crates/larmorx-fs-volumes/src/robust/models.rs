@@ -53,6 +53,39 @@ impl Quaternion {
         first.times(&about(z, [0.0, 0.0, 1.0]))
     }
 
+    /// The rotation of a matrix (its largest part first: the others are quotients by it).
+    pub fn of_matrix(m: &[[f64; 3]; 3]) -> Quaternion {
+        let trace = m[0][0] + m[1][1] + m[2][2];
+        if trace > 0.0 {
+            let s = 0.5 / (trace + 1.0).sqrt();
+            return Quaternion {
+                a: 0.25 / s,
+                b: (m[2][1] - m[1][2]) * s,
+                c: (m[0][2] - m[2][0]) * s,
+                d: (m[1][0] - m[0][1]) * s,
+            };
+        }
+        let mut i = 0;
+        for k in 1..3 {
+            if m[k][k] > m[i][i] {
+                i = k;
+            }
+        }
+        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+        let s = 2.0 * (1.0 + m[i][i] - m[j][j] - m[k][k]).sqrt();
+        let mut v = [0.0; 3];
+        v[i] = 0.25 * s;
+        v[j] = (m[i][j] + m[j][i]) / s;
+        v[k] = (m[i][k] + m[k][i]) / s;
+        let [b, c, d] = v;
+        Quaternion {
+            a: (m[k][j] - m[j][k]) / s,
+            b,
+            c,
+            d,
+        }
+    }
+
     pub fn times(&self, r: &Quaternion) -> Quaternion {
         let q = self;
         Quaternion {

@@ -99,6 +99,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_normalize"),
     volumes("mri_pretess"),
     volumes("mri_robust_register"),
+    volumes("mri_robust_template"),
     volumes("mri_segment"),
     volumes("mri_segstats"),
     volumes("mri_vol2vol"),

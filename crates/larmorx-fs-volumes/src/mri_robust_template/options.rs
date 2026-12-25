@@ -149,7 +149,12 @@ fn one(p: &mut Process, o: &mut Options, word: &[u8], w: &mut Words) -> Result<b
         }
         b"TEMPLATE" => {
             o.template = w.name(p)?;
-            told(p, "--template: Using ", &o.template, " as template output volume.");
+            told(
+                p,
+                "--template: Using ",
+                &o.template,
+                " as template output volume.",
+            );
         }
         b"LTA" => {
             w.list(p, &mut o.transforms)?;
@@ -162,7 +167,10 @@ fn one(p: &mut Process, o: &mut Options, word: &[u8], w: &mut Words) -> Result<b
         b"ISCALEOUT" => {
             o.intensity = true;
             w.list(p, &mut o.ratios_out)?;
-            say(p, "--iscaleout: Will perform intensity scaling and output results");
+            say(
+                p,
+                "--iscaleout: Will perform intensity scaling and output results",
+            );
         }
         b"ISCALEIN" => {
             w.list(p, &mut o.ratios_in)?;
@@ -186,7 +194,13 @@ fn one(p: &mut Process, o: &mut Options, word: &[u8], w: &mut Words) -> Result<b
         }
         b"AVERAGE" => {
             o.average = w.integer(p)?;
-            say(p, &format!("--average: Using method {} for template computation.", o.average));
+            say(
+                p,
+                &format!(
+                    "--average: Using method {} for template computation.",
+                    o.average
+                ),
+            );
         }
         b"VOX2VOX" => {
             o.voxels = true;
@@ -215,32 +229,54 @@ fn one(p: &mut Process, o: &mut Options, word: &[u8], w: &mut Words) -> Result<b
         }
         b"LEASTSQUARES" | b"L" => {
             o.least_squares = true;
-            say(p, "--leastsquares: Using standard least squares (non-robust)!");
+            say(
+                p,
+                "--leastsquares: Using standard least squares (non-robust)!",
+            );
         }
         b"MAXIT" => {
             o.iterations = w.integer(p)?;
             let n = o.iterations;
-            say(p, &format!("--maxit: Performing maximal {n} iterations on each resolution."));
+            say(
+                p,
+                &format!("--maxit: Performing maximal {n} iterations on each resolution."),
+            );
         }
         b"HIGHIT" => {
             o.highest = w.integer(p)?;
             let n = o.highest;
-            say(p, &format!("--highit: Performing maximal {n} iterations on highest resolution"));
+            say(
+                p,
+                &format!("--highit: Performing maximal {n} iterations on highest resolution"),
+            );
         }
         b"EPSIT" => {
             o.tolerance = w.real(p)?;
             let x = short(o.tolerance);
-            say(p, &format!("--epsit: Stop iterations when change is less than {x} . "));
+            say(
+                p,
+                &format!("--epsit: Stop iterations when change is less than {x} . "),
+            );
         }
         b"PAIRMAXIT" => {
             o.pair_iterations = w.integer(p)?;
             let n = o.pair_iterations;
-            say(p, &format!("--pairmaxit: Performing maximal {n} iterations on each resolution for individual pairwise registrations."));
+            say(
+                p,
+                &format!(
+                    "--pairmaxit: Performing maximal {n} iterations on each resolution for individual pairwise registrations."
+                ),
+            );
         }
         b"PAIREPSIT" => {
             o.pair_tolerance = w.real(p)?;
             let x = short(o.pair_tolerance);
-            say(p, &format!("--pairepsit: Stop individual pairwise iterations when change is less than {x} . "));
+            say(
+                p,
+                &format!(
+                    "--pairepsit: Stop individual pairwise iterations when change is less than {x} . "
+                ),
+            );
         }
         b"SAT" => {
             o.saturation = w.real(p)?;
@@ -261,7 +297,10 @@ fn one(p: &mut Process, o: &mut Options, word: &[u8], w: &mut Words) -> Result<b
         }
         b"NOIT" => {
             o.once = true;
-            say(p, "--noit: Will output only first template (no iterations)!");
+            say(
+                p,
+                "--noit: Will output only first template (no iterations)!",
+            );
         }
         b"FIXTP" => {
             o.fixed = true;
@@ -273,7 +312,10 @@ fn one(p: &mut Process, o: &mut Options, word: &[u8], w: &mut Words) -> Result<b
         }
         b"DOUBLEPREC" => {
             o.double = true;
-            say(p, "--doubleprec: Will perform algorithm with double precision (higher mem usage)!");
+            say(
+                p,
+                "--doubleprec: Will perform algorithm with double precision (higher mem usage)!",
+            );
         }
         b"TEST" => {
             say(p, "--test: TEST-MODE ");
@@ -283,28 +325,43 @@ fn one(p: &mut Process, o: &mut Options, word: &[u8], w: &mut Words) -> Result<b
         }
         b"CONFORM" => {
             o.conform = Some(w.name(p)?);
-            say(p, "--conform: Will output conform template (256^3 and 1mm voxels)!");
+            say(
+                p,
+                "--conform: Will output conform template (256^3 and 1mm voxels)!",
+            );
         }
         b"FLOATTYPE" => {
             o.floats = true;
-            say(p, "--floattype: Use float images internally (independent of input)!");
+            say(
+                p,
+                "--floattype: Use float images internally (independent of input)!",
+            );
         }
         b"FINALNEAREST" => {
             o.nearest = true;
-            say(p, "--finalnearest: Use nearest neighbor interpolation for final average!");
+            say(
+                p,
+                "--finalnearest: Use nearest neighbor interpolation for final average!",
+            );
         }
         b"INITTP" => {
             o.target = w.integer(p)?;
             let what = if o.target == 0 {
                 "--inittp 0: No initialization, construct first mean from original TPs".to_string()
             } else {
-                format!("--inittp: Using TP {} as target for initialization", o.target)
+                format!(
+                    "--inittp: Using TP {} as target for initialization",
+                    o.target
+                )
             };
             say(p, &what);
         }
         b"ONEMINUSW" => {
             o.kept = true;
-            say(p, "--oneminusw: Will output 1-weights (zero=outlier), as in earlier versions!");
+            say(
+                p,
+                "--oneminusw: Will output 1-weights (zero=outlier), as in earlier versions!",
+            );
         }
         b"SEED" => {
             let seed = w.integer(p)? as u32;
@@ -323,7 +380,10 @@ fn one(p: &mut Process, o: &mut Options, word: &[u8], w: &mut Words) -> Result<b
         b"FROBNORM-THRESH" => {
             o.turn_threshold = w.real(p)?;
             let x = short(o.turn_threshold);
-            say(p, &format!("--frobnorm-thresh: Matrix frobenius norm threshold {x}"));
+            say(
+                p,
+                &format!("--frobnorm-thresh: Matrix frobenius norm threshold {x}"),
+            );
         }
         b"THREADS" => o.threads = Some(w.integer(p)?),
         b"HELP" | b"USAGE" | b"H" | b"U" => {
@@ -331,7 +391,14 @@ fn one(p: &mut Process, o: &mut Options, word: &[u8], w: &mut Words) -> Result<b
             return Err(Stop::Exit(0));
         }
         _ => {
-            p.put_err(&[b"\n\nERROR: Option ", &upper(word)[..], b" unknown !!! \n\n"].concat());
+            p.put_err(
+                &[
+                    b"\n\nERROR: Option ",
+                    &upper(word)[..],
+                    b" unknown !!! \n\n",
+                ]
+                .concat(),
+            );
             return Err(help(p));
         }
     }
@@ -371,7 +438,9 @@ pub(super) fn check(p: &mut Process, o: &Options) -> Result<(), Stop> {
         }
     }
     if !o.ratios_in.is_empty() && o.ratios_in.len() != o.first.len() {
-        return refuse("Number of filenames for --iscalein should agree with number of init LTAs (--ixforms)!");
+        return refuse(
+            "Number of filenames for --iscalein should agree with number of init LTAs (--ixforms)!",
+        );
     }
     if !o.ratios_out.is_empty() && o.ratios_out.len() != n {
         return refuse("Number of filenames for --iscaleout should equal number of inputs!");

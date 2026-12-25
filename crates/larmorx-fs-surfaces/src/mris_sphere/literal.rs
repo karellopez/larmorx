@@ -251,6 +251,7 @@ impl<'a> Unfolding<'a> {
         if let Some(f) = &self.run.fitting {
             let more = f.uneven.as_ref().map(|u| &u.share[..]);
             f.target.pull(p, s, &f.own, w.correlation, more, &mut d)?;
+            f.pull_to_parts(p, s, &mut d)?;
             s.pull_to_even_moves(&mut d, &f.from, w.laplacian);
         }
         watch.averaged(p, s, &mut d, averages);

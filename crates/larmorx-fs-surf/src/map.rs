@@ -22,8 +22,6 @@ use crate::threads::{each, pieces};
 
 type E = Exact;
 
-/// The sphere maps are made for, mm.
-const RADIUS: f32 = 100.0;
 /// The vertices of one job.
 const PIECE: usize = 1024;
 
@@ -351,14 +349,14 @@ pub fn sample(p: &mut Process, s: &mut Shape, m: &Map, f: usize) -> Vec<f32> {
     out
 }
 
-/// A place on the sphere of 100 mm as sampling B sees it: moved along its ray onto it, and its angles.
+/// A place as sampling B sees it: moved along its ray onto the sphere of `radius` mm.
 #[inline(always)]
-fn on_the_sphere(q: [f32; 3]) -> [f32; 3] {
-    let r = f64::from(RADIUS);
+fn on_the_sphere(q: [f32; 3], radius: f32) -> [f32; 3] {
+    let r = f64::from(radius);
     let square = |c: f32| E::mul(c, c);
     let [x, y, z] = q.map(square);
     let far = E::sqrt(E::add(E::add(x, y), z));
-    if E::sub(far, RADIUS).abs() < f32::EPSILON {
+    if E::sub(far, radius).abs() < f32::EPSILON {
         return q;
     }
     let [xx, yy, zz] = [x, y, z].map(E::wide);
@@ -380,10 +378,10 @@ fn on_the_sphere(q: [f32; 3]) -> [f32; 3] {
     })
 }
 
-/// The angles of a place on the sphere of 100 mm (sampling B).
+/// The angles of a place on that sphere (sampling B).
 #[inline(always)]
-fn angles_there(m: &Maths, q: [f32; 3]) -> [f32; 2] {
-    let d = E::sub(E::mul(RADIUS, RADIUS), E::mul(q[2], q[2]));
+fn angles_there(m: &Maths, q: [f32; 3], radius: f32) -> [f32; 2] {
+    let d = E::sub(E::mul(radius, radius), E::mul(q[2], q[2]));
     let d = if d < 0.0 { 0.0 } else { d };
     let phi = m.library.atan2f(E::sqrt(d), q[2]);
     let mut theta = m.around(q[1], q[0]);
@@ -393,9 +391,30 @@ fn angles_there(m: &Maths, q: [f32; 3]) -> [f32; 2] {
     [theta, phi]
 }
 
+/// The same angles by the double arctangent (the squares as floats, their difference a double).
+#[inline(always)]
+fn exact_angles(q: [f32; 3], radius: f32) -> [f32; 2] {
+    use larmorx_core::math::atan2;
+    let r = E::wide(radius);
+    let [x, y, z] = q.map(E::wide);
+    let mut theta = E::narrow(atan2(E::div64(y, r), E::div64(x, r)));
+    if theta < 0.0 {
+        theta = E::narrow(E::add64(2.0 * PI, E::wide(theta)));
+    }
+    let d = E::sub64(E::wide(E::mul(radius, radius)), E::wide(E::mul(q[2], q[2])));
+    let d = if d < 0.0 { 0.0 } else { d };
+    [theta, E::narrow(atan2(E::sqrt64(d), z))]
+}
+
 /// A map being compared with: a frame of means and one of variances.
 #[derive(Clone, Debug, Default)]
 pub struct Target {
+    /// The sphere the surface lies on, mm.
+    pub radius: f32,
+    /// The angles by the double arctangent (`mris_register`'s several fields).
+    pub exact: bool,
+    /// The least deviation that counts (0: any).
+    pub least: f64,
     pub cols: usize,
     pub rows: usize,
     pub mean: Vec<f32>,
@@ -405,12 +424,13 @@ pub struct Target {
 impl Target {
     #[inline(always)]
     fn corners(&self, m: &Maths, q: [f32; 3]) -> Corners {
-        Corners::new(
-            self.cols,
-            self.rows,
-            angles_there(m, on_the_sphere(q)),
-            true,
-        )
+        let q = on_the_sphere(q, self.radius);
+        let angles = if self.exact {
+            exact_angles(q, self.radius)
+        } else {
+            angles_there(m, q, self.radius)
+        };
+        Corners::new(self.cols, self.rows, angles, true)
     }
 
     /// Sampling B's sum.
@@ -459,7 +479,7 @@ impl Target {
             for (k, to) in to.iter_mut().enumerate() {
                 let v = first + k;
                 let [t, variance] = self.at(&m, three(&s.at[v]));
-                let deviation = deviation(E::sqrt64(E::wide(variance)));
+                let deviation = deviation(E::sqrt64(E::wide(variance))).max(self.least);
                 let d = E::div64(E::sub64(E::wide(own[v]), E::wide(t)), deviation);
                 *to = E::mul64(d, d);
             }
@@ -493,13 +513,14 @@ impl Target {
                 }
                 let q = three(&s.at[v]);
                 let [t, variance] = self.at(&m, q);
-                let deviation = deviation(E::wide(E::sqrt(variance))) as f32;
+                let deviation = deviation(E::wide(E::sqrt(variance))).max(self.least) as f32;
                 let off = E::sub64(E::wide(t), E::wide(own[v]));
                 let mut a = E::mul64(off, E::wide(weight));
                 if let Some(more) = more {
                     a = E::mul64(a, E::wide(E::add(1.0, more[v])));
                 }
-                let a = E::narrow(E::div64(a, E::wide(deviation)));
+                let a = E::div64(a, E::wide(deviation));
+                let a = if self.exact { a } else { E::wide(E::narrow(a)) };
                 let slope = |e: [f32; 3]| {
                     let by = e.map(|c| E::narrow(E::mul64(E::wide(c), tenth)));
                     let there =
@@ -512,7 +533,7 @@ impl Target {
                 let (du, dv) = (slope(e1), slope(e2));
                 for k in 0..3 {
                     let d = E::add64(E::mul64(du, E::wide(e1[k])), E::mul64(dv, E::wide(e2[k])));
-                    to[k] = E::narrow(E::sub64(E::wide(to[k]), E::mul64(E::wide(a), d)));
+                    to[k] = E::narrow(E::sub64(E::wide(to[k]), E::mul64(a, d)));
                 }
                 if to[..3].iter().any(|c| !c.is_finite()) {
                     odd.fetch_min(v, std::sync::atomic::Ordering::Relaxed);
@@ -528,8 +549,34 @@ impl Target {
         Ok(())
     }
 
+    /// The sums over the vertices of the differences over the deviations times the means' slopes about z, y and x, by a turn of a quarter of
+    /// a degree each way.
+    pub fn turns(&self, p: &mut Process, s: &Shape, own: &[f32]) -> [f64; 3] {
+        let m = Maths::new(p);
+        let by = 2.0 * PI * 0.25 / 360.0;
+        let mut sums = [0f64; 3];
+        for v in s.in_file_order().filter(|&v| !s.is_ripped(v)) {
+            let q = three(&s.at[v]);
+            let [t, variance] = self.at(&m, q);
+            let deviation = deviation(E::wide(E::sqrt(variance))).max(self.least) as f32;
+            let off = E::div64(E::sub64(E::wide(t), E::wide(own[v])), E::wide(deviation));
+            let [x, y, z] = q.map(E::wide);
+            let about = [[y, -x, 0.0], [-z, 0.0, x], [0.0, -z, y]];
+            for (sum, about) in sums.iter_mut().zip(about) {
+                let to = about.map(|c| E::narrow(E::mul64(c, by)));
+                let there = |q: [f32; 3]| E::wide(Target::read(&self.corners(&m, q), &self.mean));
+                let on = there(std::array::from_fn(|k| E::add(q[k], to[k])));
+                let back = there(std::array::from_fn(|k| E::sub(q[k], to[k])));
+                let slope = E::div64(E::sub64(on, back), E::mul64(2.0, by));
+                *sum = E::add64(*sum, E::mul64(off, slope));
+            }
+        }
+        m.tell(p, "atan2f");
+        sums
+    }
+
     /// The sum of the differences' sizes over the deviations when the vertices are turned by `-g` about x, `-b` about y and `a` about z,
-    /// for every angle of `a` that is asked for (`specs/mris_register.md` §4c). `at`: the vertices on the sphere, in the file's order.
+    /// for every angle of `a` that is asked for (`specs/mris_register.md` §4c). `at`: the vertices on the sphere of 100 mm, in the file's order.
     pub fn turned_errors(
         &self,
         p: &mut Process,
@@ -554,7 +601,7 @@ impl Target {
                 let z1 = E::add(E::mul(-y, sg), E::mul(z, cg));
                 let x2 = E::add(E::mul(x, cb), E::mul(z1, sb));
                 let z2 = E::add(E::mul(-x, sb), E::mul(z1, cb));
-                let d = E::sub(E::mul(RADIUS, RADIUS), E::mul(z2, z2));
+                let d = E::sub(100.0 * 100.0, E::mul(z2, z2));
                 let d = if d < 0.0 { 0.0 } else { d };
                 let phi = lib.atan2f(E::sqrt(d), z2);
                 let around = m.around(y1, x2);

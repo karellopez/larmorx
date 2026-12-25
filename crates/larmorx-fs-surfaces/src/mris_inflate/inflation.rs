@@ -47,14 +47,60 @@ impl Progress {
     }
 }
 
+/// One of several maps a surface is moved to fit, and how much that weighs.
+pub(crate) struct Part {
+    pub target: Target,
+    pub own: Vec<f32>,
+    pub weight: f32,
+    /// The weight of the turns of the whole sphere.
+    pub polar: f32,
+}
+
 /// A map a surface is moved to fit, and its vertices' own numbers (`mris_register`).
 pub(crate) struct Fitting {
     pub target: Target,
     pub own: Vec<f32>,
+    /// Several more maps (`-addframe`).
+    pub parts: Vec<Part>,
     /// Where each vertex was before its first movement (`-lap`).
     pub from: std::sync::Arc<Vec<Four>>,
     /// A smoothness that varies from vertex to vertex (`-vsmooth`).
     pub uneven: Option<Uneven>,
+}
+
+impl Fitting {
+    /// The errors of the several maps, each with its weights.
+    pub fn error_of_parts(&self, p: &mut Process, s: &Shape) -> f64 {
+        (self.parts.iter()).fold(0.0, |sum, f| {
+            sum + f64::from(f.weight + f.polar) * f.target.error(p, s, &f.own)
+        })
+    }
+
+    /// The pull of the several maps.
+    pub fn pull_to_parts(&self, p: &mut Process, s: &Shape, d: &mut [Four]) -> Result<(), Stop> {
+        for f in &self.parts {
+            f.target.pull(p, s, &f.own, f.weight, None, d)?;
+        }
+        if self.parts.iter().all(|f| f.polar == 0.0) {
+            return Ok(());
+        }
+        // (one vector takes the place of every pull: FS-1767)
+        let mut turn = [0f32; 3];
+        for f in self.parts.iter().filter(|f| f.polar != 0.0) {
+            let sums = f.target.turns(p, s, &f.own);
+            for (t, sum) in turn.iter_mut().zip(sums) {
+                *t = (f64::from(*t) - f64::from(f.polar) * sum) as f32;
+            }
+        }
+        let n = (0..s.vertices()).filter(|&v| !s.is_ripped(v)).count() as f32;
+        let [a, b, c] = turn.map(|t| 100.0 * (t / n));
+        for (v, d) in d.iter_mut().enumerate() {
+            if !s.is_ripped(v) {
+                *d = [a, b, c, 0.0];
+            }
+        }
+        Ok(())
+    }
 }
 
 /// How much less a vertex's distances weigh and how much more its fit, and its parts of the two errors as they were last worked out.
@@ -209,6 +255,9 @@ impl Inflation {
         {
             e.correlation = f.target.error(p, &self.shape, &f.own);
         }
+        if let Some(f) = &self.fitting {
+            e.fields = f.error_of_parts(p, &self.shape);
+        }
         if let Some(f) = &mut self.fitting
             && let Some(u) = &mut f.uneven
         {
@@ -241,9 +290,10 @@ impl Inflation {
         let f = |v: f64| text("%f", v);
         let mut t = format!("logSSE:{call} \n");
         if self.weights.distance != 0.0 {
-            let has = s.distance.has(s.in_file_order().next().unwrap_or(0));
-            t += &format!(" dist_avail:{}\n", f(f64::from(u8::from(has))));
             let first = s.in_file_order().next().unwrap_or(0);
+            // (a ripped vertex has its list, of zeros)
+            let has = s.distance.has(first) || s.is_ripped(first) && s.distance.values().is_some();
+            t += &format!(" dist_avail:{}\n", f(f64::from(u8::from(has))));
             for i in s.rings.places(first, s.rings.used(first)) {
                 let of = |d: &larmorx_fs_surf::shape::Distances| match d.values() {
                     Some(v) if d.has(first) => f(v[i].into()),
@@ -277,6 +327,7 @@ impl Inflation {
             "sse_curv",
             "sse_corr",
             "sse_sphere",
+            "sse_vectorCorrelationError",
         ];
         for ((l, e), name) in e.parts(&self.weights).into_iter().zip(names) {
             if l * e != 0.0 {

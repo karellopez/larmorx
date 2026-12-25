@@ -12546,6 +12546,34 @@ def _(ctx: Context) -> dict[str, Any]:
     ], _CORTEX_HIDDEN)  # fmt: skip
 
 
+@case(
+    "py.freesurfer.cortex",
+    covers=("lx.freesurfer.mri_segreg", "lx.freesurfer.bbregister", "lx.freesurfer.tkregister2_cmdl"),
+)  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer``'s functions that register a volume to the cortex: a volume in memory, on two threads, the registrations."""
+    _cortex(ctx.dir)
+    mov = (ctx.dir / "mov.mgh").read_bytes()
+    shape = struct.unpack(">3i", mov[4:16])
+    data = np.frombuffer(mov, ">f4", int(np.prod(shape)), 284).reshape(shape, order="F")
+    affine = np.diag([-3.0, 3, 3, 1])
+    affine[:3, 3] = -affine[:3, :3] @ (np.array(shape) / 2)
+    volume = (np.asarray(data, np.float32), affine)
+    quick: dict[str, Any] = {"nmax": 1, "tol": 1e-3, "tol1d": 1e-2}
+    more: dict[str, Any] = {"subjects_dir": ctx.dir, "n_threads": 2, "implementation": "clean-room"}
+    one = lx.freesurfer.mri_segreg(volume, regheader="s", brute=(-1, 1, 1), **quick, **more)
+    whole = lx.freesurfer.bbregister(volume, "s", t2=True, init_header=True, **quick, **more)
+    turned = lx.freesurfer.tkregister2_cmdl(
+        volume, subject="s", regheader=True, rotate=(1, 2, 3), fsl_matrix=True, **more
+    )
+    return {
+        "mri_segreg": one.output.matrix,
+        "bbregister": whole.output.matrix,
+        "tkregister2_cmdl": turned.output.matrix,
+        "fsl": turned.fsl_matrix,
+    }
+
+
 def _fs_grid(path: Path, data: np.ndarray, kind: int, size: float) -> None:
     """``data`` as an MGH file of coronal slices around the origin, voxels of ``size`` mm."""
     head = struct.pack(">7ih15f", 1, *data.shape, 1, kind, 0, 1, *(size,) * 3, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)  # fmt: skip

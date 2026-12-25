@@ -173,8 +173,8 @@ faces; the vertex normals are not turned. It shows in §4's face term.
    nor marked (a ripped vertex keeps the normal it had: a defect vertex the **sphere's**, step 5's), the brain volume sampled (trilinear) at the original position plus and minus half the normal (in
    `double`): `val2` the inner (white) value, `val2bak` the outer (gray) one, `val` their mean; each of the three
    fields median filtered twice (`specs/freesurfer-surfio.md`'s median filters). Defects unripped.
-10. The original positions averaged twice (each vertex with its unripped neighbours) and kept as the original
-    positions; the unsmoothed ones current again. Neighbourhoods of size 2 (§88). The principal-curvature
+10. The original positions become the temporary ones (the inflated ones are gone from here on), then they are averaged twice (each vertex with its
+    unripped neighbours) and kept as the original positions; the unsmoothed ones current again. Neighbourhoods of size 2 (§88). The principal-curvature
     distributions (two 100-bin histograms and a 100 x 100 `float` image: `specs/freesurfer-surfio.md` §126.4) and the normal-dot
     distribution (100 bins: §126.3 there). The first are fitted on the unsmoothed positions **with the normals of step 9**, the defect vertices' being the sphere's,
     and count every vertex, defects included; the second computes its own normals on the smoothed positions.
@@ -190,8 +190,10 @@ faces; the vertex normals are not turned. It shows in §4's face term.
 
 1. **First form of the corrected surface.** Marks cleared; each defect's vertices marked. A new surface with room for
    the input's vertex count plus 10 and twice its faces, its count first the input's; its RAS flag, hemisphere, volume
-   geometry, statuses copied, its type triangles. On the temporary positions (metric properties computed): each
-   unmarked vertex in order copied (current, original, temporary, canonical positions; normal; the values `val`,
+   geometry, statuses copied, its type triangles. On the temporary positions, which are the original
+   ones without smoothing (§3 step 10 put them there; metric properties computed): each
+   unmarked vertex in order copied (current, original, temporary, canonical positions; the normal, **of these positions**, which a vertex keeps
+   until a patch gives it a new one: §4c 3 begins with it when nothing was smoothed; the values `val`,
    `val2`, `valbak`, `val2bak`, `imag_val`, curvatures, `stat`, `mean`, `mean_imag`, `std_error`, `H`, `K`, `k1`,
    `k2`); then every defect vertex (in the greedy search only the kept ones) the same, without neighbours (a discarded
    one ripped outside the greedy search); the vertex count becomes the number copied; each face without a marked
@@ -206,10 +208,11 @@ faces; the vertex normals are not turned. It shows in §4's face term.
    vertices: the quadratic-curvature term (the mean over the vertices of the `float` log of the curvature image at
    each vertex's `(k1, k2)` bin: `(int)((k - start) / size)` clamped), the normal-dot term (for each vertex the mean over
    its 1-hop neighbours of the `float` log of the normal-dot histogram's count at `nint((dot - bins[0]) / bin_size)`
-   (`double`; the dot of the offset and the normal, all three terms: not §126.3's), clamped; then the mean over vertices), the face term (each face's centroid of original positions (`float`)
+   (the dot, the difference and the quotient in `double`; the dot of the offset and the normal, all three terms: not §126.3's), clamped; then the mean over vertices), the face term (each face's centroid of original positions (`float`)
    moved half a millimetre in and out along its cached normal, turned where it points to the origin (§3's beginning: inside and outside change places there); the volume sampled at both; the joint histogram sampled
-   (trilinear) at (inner, outer); the mean `log` (`double`) over the faces, divided in `float`), the vertex term (the
-   same at each vertex's original position and normal, the mean in `double`). Reports, `%2.4f`: `      -face
+   (trilinear) at (inner, outer); the sum of the `log`s (`double`) over the faces, rounded to `float`, then divided by the count in `float`), the vertex term (the
+   same at each vertex's original position and normal, the mean in `double`). The vertex term, the normal-dot term and the curvature term are each
+   the `double` sum over the count, then rounded to `float`; so are a patch's (§4c 6). Reports, `%2.4f`: `      -face
    loglikelihood: <f>  (<f/2>)`, `      -vertex     loglikelihood: <v>  (<v/2>)`, `      -normal dot loglikelihood:
    <c>  (<c>)`, `      -quad curv  loglikelihood: <q>  (<q/2>)`, `      Total Loglikelihood : <f+v+c+q in float>`.
 5. Per defect (only `-correct_defect`'s when given), before its retessellation: with all defects marked, the **white,
@@ -228,14 +231,15 @@ faces; the vertex normals are not turned. It shows in §4's face term.
    that corner's two edges, each edge made unit, the product **not**: so a face counts by the sine of its angle there; then
    normalized: `specs/freesurfer-surfio.md` §97, "Vertex normals of a set"; `float`), normalized (a
    `float` length, below `FLT_EPSILON`: 1); the cost: the volume sampled half a millimetre outside and inside along that
-   normal at both end points and at 9 points along the edge (`d` = 0.1, 0.2, ... while `d <= 0.9`, in `double`), the
+   normal at both end points and at 9 points along the edge (`d` = 0.1, 0.2, ... while `d <= 0.9`, each the previous plus 0.1, in `double`; the
+   point `a + d (b - a)`, the difference in `float`, the rest in `double`), the
    absolute differences from the pair's mean outer value (`val2bak`) and inner value (`val2`) summed (`double`), divided by 22
    and kept in `float`. **A defect vertex's `val2` and `val2bak` are 0** (nothing sets them: §3 step 9 passes over the defects), so
    between two of them the cost is the mean intensity itself and between one of them and the border half the border's
    value counts (§5: FS-1755).
    An edge already in the corrected surface is "in the tessellation"; an edge not in the input surface costs 100 more;
    an input edge not in the corrected surface is "original". Then every edge crossing (§36) an earlier edge "in the
-   tessellation" is removed; the table sorted by cost, ties by the first vertex (glibc's `qsort` with a comparator that
+   tessellation" is removed; the table sorted by cost, ties by the first vertex's number **on the corrected surface** (glibc's `qsort` with a comparator that
    never answers equal: `larmorx_core::glibc_qsort`); the "original" edges listed with their places.
 
 ## 4b. The fixer, part 3: the genetic search's start and a patch's retessellation (`-ga`)
@@ -278,8 +282,8 @@ faces; the vertex normals are not turned. It shows in §4's face term.
    the other edges at its two ends (first end first, each once) that hold no edge it crosses and do not list it as
    crossing; none: a new cluster (the first emptied one below the count of clusters, else the next); one: that one;
    more: the smaller of the first two (only those two are compared, so the first is kept unless the second is
-   strictly smaller), then each other one merged into it unless one holds an edge the other's edges cross (a merge
-   empties the other and lowers the count). The clusters are then sorted by size, largest first (adjacent swaps while
+   strictly smaller): the edge joins it first, then each other one, in the order found, is merged into it unless one holds an edge the other's
+   edges cross, the new edge's now among them (a merge empties the other and lowers the count). The clusters are then sorted by size, largest first (adjacent swaps while
    a smaller precedes a larger); from the fourth on a cluster of fewer than 5 edges, and every cluster from the
    eleventh, is dissolved; each unclustered edge joins, pass after pass until none does, the smallest cluster among the
    edges at its two ends (the first found among equals). With `DIAG_VERBOSE`: `Edge Clustering: <n> segments were found
@@ -311,7 +315,8 @@ faces; the vertex normals are not turned. It shows in §4's face term.
    default), a grid filter decides which edges are tested at all, and its arithmetic decides the result: the edges are
    collected per vertex (the kept defect vertices, then the hull's) and neighbour place (a new pass of the same patch starts over; after an added edge only the
    new places are added), each pair once. At the first query of a pass the projection is fixed: axis `c` the
-   normalized `float` sum of all edges' end positions (canonical, `sqrtf`, a length of 0 taken as 1), axis `a`
+   normalized `float` sum of all edges' end positions (canonical; an edge's two ends added to each other first, then to the sum; `sqrtf`, a length of 0
+   taken as 1; here and below an axis is normalized by multiplying it with `(float)(1 / length)`, the quotient in `double`), axis `a`
    `(cy, -cx, 0)` when `|cx| >= |cz|`, else `(cz, 0, -cx)` when `|cx| >= |cy|` and `|cz| >= |cy|`, else `(0, cz, -cy)`,
    normalized; `b = a x c` normalized; a point projects to `w = (b.p)/(c.p)`, `h = (a.p)/(c.p)` (`float`; when `c.p <=
    0.1` the program prints `Large defect found - not a problem, but a curiousity` once per run on standard output). The
@@ -319,7 +324,8 @@ faces; the vertex normals are not turned. It shows in §4's face term.
    their `h` values (each range widened by a quarter on both sides; an empty range made 1 wide; scale `16 / (max -
    min)`), a value's cell `(int)((value - min) * scale)`. Each edge is put, when its edges are dispersed (at the next
    query after it was added), in every cell of the box between its ends' cells, or in a 257th cell when an end falls
-   outside the grid, with its ends' `(w, h)` kept. A query edge: the cells of the box between its ends' cells (every
+   outside the grid, with its ends' `(w, h)` kept, from the end with the lower number on the corrected surface to the other; a query edge runs from
+   its first to its second vertex as the table has them. A query edge: the cells of the box between its ends' cells (every
    cell when an end is outside), column by column, then the 257th cell; each listed edge once per query; edges
    sharing a vertex skipped. In the box's cells (not the 257th, nor when the query left the grid) a `float` test first:
    with `a = dw1`, `b = w2 - w3`, `c = dh1`, `d = h2 - h3`, `e = w2 - w0`, `f = h2 - h0`, `D = ad - bc`: when `|D| >
@@ -371,11 +377,13 @@ defect vertices its edges reach), "kept" a defect vertex not discarded. All arit
      in its `curv`; their mean and variance divided by the **patch's** vertex count (inside and border); the inside
      vertices more than one standard deviation (`sqrtf`) from the mean get 25 rounds of type 1's move.
    - Every type but 0 ends with the normals recomputed.
-3. **Matching** (40 rounds, step 0.5, `double`): each inside vertex `p` with normal `n` and neighbour mean `m`
+3. **Matching** (40 rounds, step 0.5, `double`; the first round takes each vertex's normal as it is: the smoothing's last, or without smoothing the
+   one of §4 step 1, the original surface's as read; with neither, the terms take that one too): each inside vertex `p` with normal `n` and neighbour mean `m`
    (`double` sums, times `1 / count`): the brain volume sampled (trilinear, surface RAS to voxel) at `p - n/2`
    (white), `p` (mid) and `p + n/2` (gray); `g = (white - gray) (mid - mean)`, `mean` the defect's white and gray means'
    average (`float`), clamped to ±0.2; the new position `p + 0.5 (0.5 (m - p) + g n)`. All moved after the round, then
-   the patch's face normals (the faces found at the first round) and vertex normals.
+   the face normals of every face of every patch vertex, border vertices included, and the normals of **all** patch vertices, inside and border, anew
+   (seen in a copy of the program that takes them once more after the last round: 1,000 patches, none differs).
 4. **Displacement**: each kept defect vertex's distance from `f` to its new original position (`sqrtf` of the
    `float` sum of squares), its `curvbak`.
 5. The patch's face normals again (as in 2).
@@ -387,7 +395,7 @@ defect vertices its edges reach), "kept" a defect vertex not discarded. All arit
      at their centroids along their face normals), summed in `double`.
    - Volume (below, 7.).
    - Curvature: each patch vertex's tangent plane (`e1` = normal x (1, 0, 0), or x (0, 1, 0) when the first's
-     squared length is below `FLT_EPSILON`, normalized by `sqrtf`; `e2` = normal x `e1` normalized; a length below
+     squared length is below `FLT_EPSILON`; `e2` = normal x `e1` **before `e1` is given length one**; then both are, each by its own `sqrtf` length; a length below
      `FLT_EPSILON` prints `first tangent vector of length zero at vertex <v>` / `second ...` and uses 1); for every
      neighbour within its neighbourhood (`vtotal`) the original offset `y` gives `u = e1 . y`, `v = e2 . y` (`float`,
      widened), the row `(u², 2uv, v²)` (as `float`) and the height `n . y`; `height / (u² + v²)` (when that is not
@@ -408,12 +416,15 @@ defect vertices its edges reach), "kept" a defect vertex not discarded. All arit
    - `n_f` the face normal, `ei = x(i+1) - xi`, `ni = n_f x ei`, `vali = vi . ni`; all three 0 or more: the
      distance is `n_f . ((v0 + v1 + v2) * 0.3333333)`; else for each edge `i` with `vali <= 0`: `t = vi . ei`; `t < 0`:
      the squared distance `|vi|²` signed by the corner's pseudo-normal (the sum of its faces' normals weighted by
-     their angles there, `acosf` of the clamped cosine) dotted with `vi`; `t < |ei|²`: `max(0, |vi|² - t² / |ei|²)`
+     their angles there: `acosf` of the cosine cut to **0..1**, so an obtuse corner weighs as a right one; the cosine the `float` dot product of the
+     two sides, to the next corner and to the previous one, over the first's `sqrtf` length, then over the second's) dotted with `vi`; `t < |ei|²`: `max(0, |vi|² - t² / |ei|²)`
      signed by (n_f + the other face on that edge's normal) . `vi`; else the next corner's as the first case; the
      first such edge sets the candidate, a later one replaces it only when strictly nearer. The candidate updates the
      voxel when `1.01 d² >= squared` and `sqrtf(squared) <= |d|`; the distance's sign is that of the signing dot (0 or
      less: negative), and the update takes the smaller magnitude, the positive one on a tie (the inside case updates
-     with the same rule). Voxels start at 1000 (reached by no face). The result is the same for any order of faces.
+     with the same rule). Voxels start at 1000 (reached by no face). The result is the same for any order of faces, but where a
+     face has no direction (its corners on a line: the normal `(0, 0, 0)`): all three `vali` are 0, so every voxel looked at for it gets the
+     distance 0, and which are looked at hangs on the quick skip and so on the faces met before (they come in the order of their numbers).
    - Then over the voxels at least 3 from each face of the volume (slices, rows, columns) whose byte is not 0 and
      whose distance is not 1000: the largest magnitude `D`; a distance above 0.5 adds the gray term (§4b 5) to a sum
      that starts at the defect's gray mean log-likelihood with count 1; below -0.5 the white term likewise; each sum
@@ -439,8 +450,9 @@ limit, `T` the generation limit `-niters`, -1 by default). Fitnesses are `double
    defect vertices' states are recorded as the best, the defect's initial terms are patch 0's (face, vertex,
    curvature, quadratic curvature, volume terms), with `-verbose_low` `initial defect` (or, without initial
    selection, `defect <n>: initial fitness = <%2.4e>, nvertices=<n>, nedges=<n>, max patches=<M>` with `n` the
-   search's count of searched defects minus 1) and the patch's statistics (6); the best fitness is patch 0's. A later
-   patch with a fitness above the best becomes the best (its order and the vertex states recorded; above the default
+   search's count of searched defects minus 1) and the patch's statistics (6); the best fitness is patch 0's. Above the default verbose mode, after the last first patch: `Initial population for
+   defect <n>:` and `best fitness at <i>: <%2.4f> (<mean %2.4f> +- <sd %2.4f>)` (`i` the best's place, the first of equals; a negative variance 0 here).
+   A later patch with a fitness above the best becomes the best (its order and the vertex states recorded; above the default
    verbose mode `new optimal fitness found at <i>: <%2.4f>`; with `-verbose_low` its statistics).
 2. **Mutation** at rate `r`: for each place of the order a draw in `[0, 1)`; below `r` the edge there is swapped with
    the edge at a place drawn as `(int)draw(0, nedges - 0.1)` (with `-edge_table`, an edge whose crossing list is
@@ -460,9 +472,10 @@ limit, `T` the generation limit `-niters`, -1 by default). Fitnesses are `double
      of the list is filled by draws `p` in `[0, 1)`, each taking the first selected rank whose cumulative `exp(f / w)
      / N` (not relative to the best: FS-1564) exceeds `p`, else the last selected.
    - Crossovers: for each parent `p1` of the list, a second parent drawn from the list as `(int)draw(0, crossovers -
-     0.001)` until it differs (FS-1566 when none can); the child's order: a draw below 0.5 picks `p1` to start, then
-     each place takes the next edge not yet taken from the current parent, which alternates after every further edge
-     (the second parent while it has edges left after the first, else the first); the child is scored; above the best
+     0.001)` until it differs (FS-1566 when none can); the child's order: a draw below 0.5 picks `p1` to start (else the other); the
+     places are filled in turns: one edge of the starting parent, then two of the other, two of the first, two of the other and so on, each the next
+     edge of that parent's order not yet taken; a turn that finds none is over and the next begins (from `p1` always to the other while that has edges
+     left, else back); the child is scored; above the best
      it becomes the best (`CROSSOVER (<rank 1> x <rank 2>): new optimal fitness found at <place>: <%2.4e>`; the run's
      crossover count grows), else it is mutated (rate 0.1) and scored again, and above the best it becomes the best
      (`CROSSOVER (<r1> x <r2>) & MUTATION: ...`; both run counts grow).
@@ -474,7 +487,7 @@ limit, `T` the generation limit `-niters`, -1 by default). Fitnesses are `double
      noted with the best fitness; `NEXT` (5) generations later the search ends; a better best than the noted one
      notes the generation again; the unchanged count drops by 5; then (`-verbose_low`: `Deleting worst vertices : `)
      20 % of the defect's kept vertices are discarded (6) (`<n> vertices have been deleted`); none ends the search;
-     the run's elimination count grows. Otherwise from the 10th generation on, every third, 10 % (`Worst vertex has
+     the run's elimination count grows. Otherwise after the 13th, 16th, 19th, ... generation (counted from 0: 12, 15, 18), 10 % (`Worst vertex has
      been deleted` / `Worst <n> vertices have been deleted (corresponds to ~1%)`).
 4. **The patch kept**: the best order and vertex states are taken back (each kept vertex unripped, each discarded one
    ripped); the patch is scored again (the defect's fitness; `Warning - incorrect dp selected!!!!(<%f> >= <%f> ) ` when
@@ -487,22 +500,24 @@ limit, `T` the generation limit `-niters`, -1 by default). Fitnesses are `double
 5. Per defect, after its retessellation (outside the greedy search): `After retessellation of defect <i> (v0=<first
    vertex>), euler #=<x> (<v>,<e>,<f>) : difference with theory (<t>) = <t - x> ` on standard error, counting the
    corrected surface's faces, its vertices neither ripped nor without neighbours, half their neighbour counts as
-   edges; `t = 3 + defect number - defects`. With `-correct_defect <n>`, only defect `n`, then `TERMINATING PROGRAM
-   AFTER CORRECTED DEFECT` on standard error and status 252 (the bad-parameter error code -4).
+   edges; `t = 3 + defect number - defects`. With `-correct_defect <n>`, only defect `n`, then on standard error `error: TERMINATING PROGRAM
+   AFTER CORRECTED DEFECT` and a line of one blank (FreeSurfer's error printer, `errno`'s message first when one is left over, as `error: No such file or
+   directory`) and status 252 (the bad-parameter error code -4), though nothing failed.
 6. The statistics line (`-verbose_low`): `X=<inside + faces - edges> (v=<inside>,e=<edges>,f=<faces>): <n> vertices
    were discarded` and `fll=<%2.4f> (<change>), vll=... ,cll=... ,qcll=... umll=...` (each term and its change from
    the initial patch's, in `float`). Discarding (`p` the fraction): each kept vertex no patch used is discarded first
    (ripped with the run's elimination count as a byte); with fewer than 10 kept vertices the step reports 0 (FS-1567);
-   else a run-long threshold (4 at the start) halves (for both fractions), and up to `max(1, (int)(p * kept))` vertices
+   else a run-long threshold (a `float`, 4 at the start) halves (for both fractions; 0 after some 150 times), and up to `max(1, (int)(p * kept))` vertices
    of largest positive running fitness are discarded one by one, stopping early once more than half are done and the
-   worst vertex's place in the defect is below the threshold (FS-1568).
+   worst vertex's place in the defect's whole list of vertices (from 0, the discarded ones counted) is below the threshold (FS-1568).
 
 ## 4e. The end of the fixer and of the program (`-ga`)
 
 On standard error unless said: the face lists checked (`mrisCheckSurface: ...` for a face missing from a corner's
 list); `computing original vertex metric properties...`; the metric properties on the original positions; `storing
 new metric properties...`; `computing tessellation statistics...` and the tessellation statistics (`vertex spacing
-...`, `face area ...`); every vertex marked except the defects' vertices and borders; `performing soap bubble on
+...`, then `face area -nan +- -nan (1000.00-->-1.00)`: FreeSurfer has no area of the original surface for the corrected one here, so every
+run says so, both times: FS-2208); every vertex marked except the defects' vertices and borders; `performing soap bubble on
 retessellated vertices for <nsmooth> iterations...` (`-ga`: 0) and the soap bubble; the result saved as the original
 positions; the statistics again; `tessellation finished, orienting corrected surface...`; `<m> mutations (<%2.1f>%),
 <c> crossovers (<%2.1f>%), <k> vertices were eliminated` (the percentages in `float`; without any mutation or crossover
@@ -510,11 +525,17 @@ only `<k> vertices were eliminated`; `k` the eliminated vertices of the patches 
 representation...`, the surface rebuilt without ripped vertices and faces (`<n> vertices and <n> faces have been
 removed from triangulation`). Then the program: the intersections removed (by default; `-int` keeps them), **but from the current positions, which are not
 those written** (§5: FS-1756: its lines end with `terminating search with 0 intersecting`, the file holds its crossing faces, and `-int`
-gives the same file: observed), `after
+gives the same file: observed): they are the temporary ones, outside the patches the original surface's as read and never smoothed, inside them the
+places of the last matching round, `after
 topology correction, eno=<x> (nv=<n>, nf=<n>, ne=<n>, g=<(2 - x) / 2>)`, the white-matter volume's geometry, with
-`-wi` the inflated positions written to `<hemi>.<inflated name><suffix>` first, then `writing corrected surface to
-<sdir>/<subject>/<surf dir>/<hemi>.<out name><suffix>...` and the file (original positions); the orientation changes
-(`<%2.3f> % of the vertices (<n> vertices) exhibit an orientation change`); on standard output `topology fixing took
+`-wi` the temporary positions, which are not the inflated ones (FS-2206), written to `<hemi>.<inflated name><suffix>` first, then `writing corrected surface to
+<sdir>/<subject>/<surf dir>/<hemi>.<out name><suffix>...` and the file (original positions); the orientation changes of the surface written
+(an empty line, `<%2.3f> % of the vertices (<n> vertices) exhibit an orientation change`): over every vertex and each of its neighbours, the edges with
+exactly two faces (two other neighbours that make a face with both ends) that both faces run through in the **same** direction, which two faces turned
+the same way never do; so an edge counts twice, once from each end, and `n` is that count, not one of vertices; its share is of the vertex count
+(`double`). Each prints an empty line and `defective orientation at vertex <a>(<b>) with faces <f> and <g>` before; an edge of another number of faces `edge
+(<a><--><b>) has one single face <f> !`, `... has no face !` or `... has too many faces (at least : <f> <g>) !`; a vertex without neighbours or faces `vertex <a>
+without neighbors ! ` or `... without faces ! `. On a corrected surface the count is 0: §4b 10 turns the patches' faces; on standard output `topology fixing took
 <%2.1f> minutes`, `FSRUNTIME@ mris_fix_topology <hemi> <%7.4f> hours <threads> threads`, `#VMPC# mris_fix_topology
 VmPeak  <kB>`; status 0.
 
@@ -678,7 +699,10 @@ FreeSurfer writes past its lists; larmorx: the lists grow, both modes), FS-1563 
 smoothing: kept), FS-1564 (the remaining parents' weights not relative to the best: kept), FS-1565 (a rank never given:
 larmorx reads the first patch, both modes), FS-1566 (no second parent: FreeSurfer loops forever; larmorx: an error),
 FS-1567 (the elimination's count of unused vertices: kept), FS-1568 (the elimination's early end by place: kept),
-FS-1756 (the crossing faces taken out of positions that are not written: by default out of the written ones; `reproduce`: FreeSurfer's file), FS-1755 (the edge table's cost knows no intensity for a defect vertex: kept, both modes), FS-1569 (more than 1,000 patches: FreeSurfer writes past its room; larmorx's grows), FS-1570 (a negative patch count:
+FS-1756 (the crossing faces taken out of positions that are not written: by default out of the written ones; `reproduce`: FreeSurfer's file), FS-2207 (the volume term's corner weights take an obtuse corner for a right one, §4c 7: kept in both modes until its effect is measured, rule D), FS-2208 (the two
+`face area` lines without numbers: the face areas' mean, spread, least and largest by default; `reproduce` FreeSurfer's line), FS-2209 (`-correct_defect`
+ends with status 252 though it did what it was asked: the same words and status 0 by default; `reproduce` 252), FS-2206 (`-wi` writes the original surface's positions as read, the patches' matched ones inside them, under the inflated surface's name: by
+default the kept vertices' inflated positions, noted; `reproduce` FreeSurfer's), FS-1755 (the edge table's cost knows no intensity for a defect vertex: kept, both modes), FS-1569 (more than 1,000 patches: FreeSurfer writes past its room; larmorx's grows), FS-1570 (a negative patch count:
 an error), FS-1571 (a condition message of 256 to 1,023 bytes, as when a long folder's existing file is identified:
 FreeSurfer aborts, `reproduce` too (status 134); by default larmorx keeps 256 bytes), FS-1572 (the random search without iterations: FreeSurfer crashes; larmorx:
 an error), FS-1573 (`-variable 1`: a walk before the start of a neighbour list; larmorx skips those places), FS-1574

@@ -35,7 +35,7 @@ the `double` functions. An annotation is red + 256 green + 65536 blue.
 | `-sdir <dir>` | the subjects' folder | `using <dir> as subjects directory` |
 | `-aseg <volume>` | the segmentation of §5 | `using <volume> aseg volume to correct midline`; not read: ErrorExit(-5, `mris_ca_label: could not open <volume>`) |
 | `-surf_dir <name>` | the folder of the surface (`surf`) | `using <name> instead of surf for subdirectory search` |
-| `-minarea <x>` | the islands' share (0.1), 0 to 1 | `setting minimum area threshold for connectivity to <%2.2f>`; outside: ErrorExit(-4, `mris_ca_label: MIN_AREA_PCT must be in [0,1]\n`) |
+| `-minarea <x>` | the islands' share (0.1), 0 to 1 | `setting minimum area threshold for connectivity to <%2.2f>`; outside, after that line: ErrorExit(-4, `mris_ca_label: MIN_AREA_PCT must be in [0,1]\n`) |
 | `-orig <name>` | the surface read (`smoothwm`) | `using <name> as original surface` |
 | `-long` | relabel what `-r` read | `will refine the initial labeling read-in from -R ` |
 | `-novar` | every covariance the identity | `setting all covariance matrices to the identity...` |
@@ -51,9 +51,18 @@ the `double` functions. An annotation is red + 256 green + 65536 blue.
 
    (`-f...`: any option whose first letter is that one and that no name above matches.) Anything else:
    `unknown option <argument>` on standard error, status 1. Without a seed the random numbers come from
-   the clock (FS-04: by default from a fixed seed). An option without its value: FS-1689.
+   the clock (FS-04: by default from a fixed seed). An option without its value, as the last word (FS-1689): `-surf_dir`, `-orig`, `-r` and `-p` say `(null)` in their message,
+   and the help follows, status 1; `-sdir`, `-aseg`, `-minarea`, `-nbrs`, `-seed`, `-f`, `-l`, `-t` crash (status 139). `-nbrs 0`: a failed assertion of the
+   neighbourhood's own setting (FS-1689's kind). `-l` with a label that does not read: `error: Invalid argument` twice when nothing went to standard error before (`specs/freesurfer-io.md`'s `errno`).
 3. Without `-sdir`, `SUBJECTS_DIR` must be set: ErrorExit(-4, `mris_ca_label: SUBJECTS_DIR not defined in
    environment`). Then fewer than five arguments: the help, status 1.
+4. The run, in this order: two version lines (`<version>`, then the same after two blanks; flushed); the atlas
+   and its repair (§2); the surface, its table and its directions (§3.1, §3.2), the inputs (§3.3); `-novar`'s identity
+   (each class's covariance, repaired or not; its determinant is 1 then); the sphere (§3.4); §4 to §6, or §7.1 with `-r`;
+   the mode filter (§7.2, with `-r` too), the cortex label (§7.3), the file (§7.4).
+
+**The official program is never run with `-v`** (it can print the licence file): what this text says of it is from the
+source and is compared with nothing.
 
 ## 2. The atlas file (`.gcs`)
 
@@ -81,13 +90,17 @@ number: `GCSAread(<file>): file magic #<x> != GCSA_MAGIC (ababcdcd)`; both then 
 times N exceeds 2.5 K, or when the count is 0 and its determinant above 1. With at least one: the
 mean variance s_i of each input over those classes (`average std = `, each root as `%2.1f `, `  using min
 determinant for regularization = <%2.3f>`); the bound B is the product of the s_i over 100^N; without
-one B is 1e-7 and FreeSurfer ends in an error (FS-1684). Then each class whose determinant is not above 0 or
+one B is 1e-7 and FreeSurfer ends in an error (FS-1684). Then, node by node and class by class, each class whose determinant is not above 0 or
 that has no inverse has s_i added to its i-th variance ("singular"), or, when it is ill-conditioned (count
 times N below 2 K and determinant below 0.1; or determinant below B and count below 4 K),
 likewise ("ill-conditioned"). One still at 1e-7 or below, or without an inverse: `warning:
 regularization of node (<node>) label <name> failed`, the name from the program's annotation table (which
 loads the default table: FS-978's setting). At the end `<a> singular and <b> ill-conditioned covariance
-matrices regularized`.
+matrices regularized`. `-novar`'s identity comes after all this, so these lines are the file's own. Without a well-trained class the program ends at a matrix
+without an inverse (`error: MatrixInverse: NULL input matrix!` and an empty line, status 252: FS-1684). **Whose inverse (FS-1684)**: larmorx asks by default whether the class itself has one;
+FreeSurfer (`reproduce`) asks it for every class of **the last well trained class of the file**, as that class stands at the moment: once the walk has come to it and made it usable, its new covariance is asked for the classes after it (so a file whose last well trained class has no inverse counts every class up to and including it as
+singular, those after it by their own determinants: "590 singular and 1 ill-conditioned" for 591 and 0 **(observed)**). By default an atlas without a well trained class goes on: B is 1e-7, every s_i is 0, so nothing is added; the notice tells it. A file cut before a matrix's size: `error: MatrixAsciiReadFrom: could not scanf parms`,
+then a crash (FS-1682).
 
 ## 3. The surface and its inputs
 
@@ -116,11 +129,12 @@ matrices regularized`.
 ## 4. Each vertex alone
 
 `labeling surface...`. For each vertex, over its prior node's labels in their order, with the class of that
-label at its class node: d = (m - x)' S^-1 (m - x) in `float` (x the inputs, m and S the class's), L =
+label at its class node: d = (m - x) . (S^-1 (m - x)), each sum from 0 in `float` (x the inputs, m and S the class's), L =
 exp(-0.5 d) / sqrt(det S), and p = prior times L. The label is the one of the largest p (the first of equals).
 A label without a class there is passed over after `GCSANclassify: could not find GCS for node <k>!` on standard
-error (k its place). A label is -1 when none is left. The three probabilities `-p` writes (a `float` volume of
-one voxel per vertex, 3 frames): p over the sum of p, L over the sum of L, and the prior, of the label taken
+error (k its place; an error of FreeSurfer's C-style form: `error: <errno's text>`, then `error: <the text>`: the first one shows what the surface's reading left, `No such file or directory`,
+a later one `Numerical result out of range` once a density has underflowed to 0). The label is -1 when none is left. The three probabilities `-p` writes (a `float` volume of
+one voxel per vertex, 3 frames; the sums over the labels that have a class): p over the sum of p, L over the sum of L, and the prior, of the label taken
 (a sum of 0 taken as 10e10).
 
 `-v`: per label `#@# vno=<v> n=<k> annot=<label> in=<x1> mu=<m1>; cvar=<S11>;  d=<m1 - x1>; det=<det>; proj=<d>;
@@ -136,7 +150,7 @@ after this and each later step, `vertex <v>: label <name>`.
    those that changed in the last pass and their neighbours; a vertex whose prior node has one label or none
    is only counted. A vertex takes the label with the largest likelihood among its present one first, then its
    prior node's in their order (a later one only when larger). The likelihood of a label is the sum, over the
-   vertex and then each of its neighbours, of
+   vertex and then each of its neighbours (here and in §6 the first ring, whatever `-nbrs` says; the mode filter of §7.2 takes `-nbrs` rings), of
 
    -0.5 d - 0.5 log(det S) + sum over that vertex's neighbours of log q + log(prior),
 
@@ -152,12 +166,13 @@ after this and each later step, `vertex <v>: label <name>`.
    In the corpus callosum (251 to 255) the vertex gets the colour table's `corpuscallosum`, or `Medial_wall`
    when there is none; in a lateral ventricle (4, 5, 43, 44), the thalamus (10, 49) or a caudate (11, 50)
    `Medial_wall`, or `unknown`; elsewhere a vertex labelled `corpuscallosum` gets §4's label without that one.
-   `<n> labels changed using aseg`. Without a colour table: FS-1686.
+   `<n> labels changed using aseg`. Without a colour table: FS-1686. **A vertex outside the volume** (`-orig` with another surface, a volume of another size): FreeSurfer reads
+   memory there, two runs of one call give other counts (33 and 45, **observed**: FS-340); larmorx takes it as in no structure, in both modes, noted.
 
 ## 6. The small islands
 
 Up to six times, while a vertex changes: the connected pieces of one annotation (vertices with annotation 0
-left out), each from the first vertex not yet in one, in vertex order. The pieces are taken **annotation by annotation**, in the
+left out, and only those: the vertices without a label, annotation -1, are a region like any other, make pieces, and may be what a small island's vertex takes), each from the first vertex not yet in one, in vertex order. The pieces are taken **annotation by annotation**, in the
 order of each annotation's first piece, a piece counted under the annotation **its first vertex has at that moment** (an earlier
 piece's change may have given it another). Of one annotation's pieces those whose area
 (the sum in `double` of their vertices' areas **on the surface of §3.1 as it was read**, not on the sphere) is below `-minarea` (as a `float`) times that of the
@@ -169,7 +184,9 @@ changes nothing. A vertex changes once in a round, whatever pieces it is in. FS-
 ## 7. The end
 
 1. With `-r`, §4 to §6 are left out: the annotation is read (a name without a folder in the subject's
-   `label` folder; FS-1692), and with `-long` relabelled by §5.2 and §6.
+   `label` folder; FS-1692), and with `-long` relabelled by the passes of §5.2 and by §6 (no line `relabeling using gibbs priors...`, nothing of §5.3).
+   A colour table in the annotation's file replaces the atlas's from there on: it names the three regions of §7.3 and is written with the output, but the mode filter still
+   counts by the program's own annotation table, the atlas's (FS-978: annotations it does not hold count for nothing, and most become 0).
 2. The mode filter, `-f` passes: every vertex takes the annotation most frequent among its neighbours within
    the neighbourhood (`-nbrs` hops) and itself, its own at a tie, then the lower index; an annotation the table
    does not hold counts for nothing (0 when nothing counts); the table's first entry (index 0: `unknown` in recon-all's atlases) is never
@@ -189,7 +206,7 @@ changes nothing. A vertex changes once in a round, whatever pieces it is in. FS-
 ## 8. `-ml-annot <gcs> <order> <annot>`
 
 Fewer than three values: `ERROR: -ml-annot requires 3 args: gcs icoorder outannot`, status 1. `ML Label: <gcs> <order>
-<annot>`; the icosahedron of that order at radius 100; `Reading gcsa from $FREESURFER_HOME/average/<gcs>`; `Building most
+<annot>`; the icosahedron of that order at radius 100 (`   Reading icosahedron <file>`, three blanks before it; without its file: `ICOreadOverAlloc(<file>): could not open file` as an error, `ERROR: ReadIcoByOrder: failed reading icosahedron file` on standard error, status 1); `Reading gcsa from $FREESURFER_HOME/average/<gcs>` and the atlas's own lines of §2; `Building most
 likely labels`: each vertex the label of the largest prior at its prior node (the first of equals);
 `Filtering labels`: two passes of §7.2; the annotation written; status 0. FreeSurfer always ends in a failed
 assertion at the third step (FS-1681).
@@ -198,7 +215,7 @@ assertion at the third step (FS-1681).
 
 FS-1681 (`-ml-annot`), FS-1682 to FS-1684, FS-1686, FS-1687 (the atlas file), FS-1685 (the islands' whole numbers),
 FS-1688, FS-1696 (the sphere), FS-1689 to FS-1695 (the command line and the files), FS-1697 (`-v`), and the
-library's FS-978 and FS-979 (the mode filter's table), FS-04 (no seed). Each with its `reproduce` switch as
+library's FS-978 and FS-979 (the mode filter's table), FS-04 (no seed), FS-340 (a vertex outside the aseg). Each with its `reproduce` switch as
 `crates/larmorx-core/src/defects.rs` says.
 
 ## 10. Validation plan (for the clean room)

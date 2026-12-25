@@ -1209,7 +1209,9 @@ Where two NaNs meet in an operation below, the result keeps the first operand's 
   after hist: src_min = <g>, src_max = <g> (f_low = <g>, f_high = <g>)` (`ERROR_BADPARM`), `NULL`. The
   destination range: bytes [0, 255], shorts [-32768, 32767], unsigned shorts [0, 65535], ints and longs
   their limits as `float`s, floats [0, 0]; `scale = (dmax - dmin) / (max - min)` (1 when equal); each
-  voxel `((v - min) * scale) + dmin` in `float`, stored by `MRIsetVoxVal`.
+  voxel `((v - min) * scale) + dmin` in `float`, stored by `MRIsetVoxVal`. **A colour volume** (one whole number a voxel, red + 256 green +
+  65536 blue) has no line among the kept types: to floats with `no_scale` 0 its range becomes [0, 0], so every voxel is 0; to ints and longs the colours' numbers are spread over
+  the type's whole range (FS-1199: `mri_convert -odt float photo.jpg o.mgz`, status 0, no message). By default the numbers are kept, as from ints, noted; `reproduce` FreeSurfer's.
 - **`MRISeqchangeType(vol, ...)`**: `MRIchangeType` of the volume seen as one frame of `depth x nframes`
   slices (its extent restored afterwards), the result given back the depth and frames, its voxel counts
   per volume and in total for them, and new frame records (each with a zero 4 x 4 `m_ras2vox`); a
@@ -2824,7 +2826,9 @@ its voxels are read or written: FS-58.
   `MRIdilateLabelUchar` of the ints reads their rows as bytes).
 - `MRIopenN(src, dst, order)`: `order` erosions (the first into a new volume, the others in place), then `order`
   dilations (`MRIdilate`, the first into `dst`, the others in place); an `order` below 1 still makes one of each.
-  `MRIopen`: one erosion, one dilation; `MRIclose`: one dilation, one erosion (**(observed)**: `vmorph`; `vrules22`,
+  `MRIopen`: one erosion, one dilation; `MRIclose`: one dilation, one erosion. The dilation writes a destination that is given
+  only within its box (the source's voxels above 0, grown by one), so `MRIopen(m, m)` and `MRIopenN(m, m, n)` leave what `m` held outside it
+  (FS-338, for the programs that open a mask in place) (**(observed)**: `vmorph`; `vrules22`,
   orders 0, -1 and 2).
 - `MRIdilate6(src, dst)`: clone without `dst`; check (src, dst); frame 0 in one pass (in place, voxels already written
   are read): from -1e10 (`float`), the largest of the voxel's three z neighbours (z-1, z, z+1), its two y neighbours,
@@ -5110,7 +5114,7 @@ unexplained difference in either mode (logs `oracles/logs/fs-volume-probe-r23-fi
 | FS-1233 | 59 | FS-886 | 63 | FS-887 | 63 |
 | FS-888 | 65 | FS-891 | 65 | FS-892 | 65 |
 | FS-893 | 65 | FS-954 | 67 | FS-955 | 67 |
-| FS-956 | 67 | FS-957 | 67 | | |
+| FS-956 | 67 | FS-957 | 67 | FS-1199 | 25 |
 
 Others' defects these parts meet: FS-12 (`nint`, `specs/freesurfer-core.md`), FS-52 (§35's second volumes), FS-53 and FS-58
 (`specs/freesurfer-mri.md`; FS-252, its header copy without cached matrices, in part 4), FS-47 and

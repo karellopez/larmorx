@@ -67,8 +67,10 @@ at the same position, read as the source's type:
 - `uchar`: clipped **only above**, at 255; then `nint(val)` converted to `uchar` modulo 256 (a negative
   result wraps: -3 is stored as 253).
 
-Any other source type: the error `MRIvalScale: unsupported type <type>` (`ERROR_UNSUPPORTED`) and the
-destination returned as it is (the fresh clone when none was given). Returns the destination. The source
+Any other source type: the error `MRIvalScale: unsupported type <type>` (`ERROR_UNSUPPORTED`; the program goes on) and the
+destination returned as it is: the image unscaled where it is scaled in place, zeros where none was given. So a
+registration with `iscale` of two images of 32-bit integers that need no reslice works on unscaled images, and an
+intensity-only one on zeros (FS-1848, §17). Returns the destination. The source
 may be the destination (every voxel is read before it is written). A destination of another type or
 extent than the source is written as the source's type with the source's extent (no caller gives one).
 
@@ -236,6 +238,9 @@ by it.
   diagonal matrix of `1 / w` for each non-zero `w`; the products of §1), or `a` when `b` is empty; `t =
   +0 + d(0, 3)^2 + d(1, 3)^2 + d(2, 3)^2` (in order); `rd` the log norm below of `d`; the result `rd rd +
   t`. When the SVD did not converge, VNL's warning first and FS-968 (§5).
+- `AffineTransDistSq` of two `float` matrices (`mri_robust_template`'s `tp <i> distance`, radius 100): the same steps on
+  `float` matrices: the difference stored as `float`, each `d(i, 3) d(i, 3)` a `float` product then widened into `t`, `d^T d`
+  the `float` matrix product (`specs/freesurfer-maths.md`), its diagonal widened into `tr`; the result as above in `double`.
 - `getFrobeniusDiff(m1, m2)`: `|m1 - m2|_F`.
 - `RotMatrixLogNorm(m)`: `det` VNL's 4 x 4 determinant (`larmorx_core::vnl_fixed::determinant`); when
   `|det - 1| > 0.001`, `There is streching! det: <det>` on standard error (`%g`, 6 digits), nothing else
@@ -502,6 +507,14 @@ noted where they differ), `sqrt` IEEE.
 - **The product** `q * r` (Hamilton's, `q` on the left): `a = ((qa ra - qb rb) - qc rc) - qd rd`, `b =
   ((qa rb + qb ra) + qc rd) - qd rc`, `c = ((qa rc - qb rd) + qc ra) + qd rb`, `d = ((qa rd + qb rc) - qc
   rb) + qd ra`; of norm 1 when both are.
+- **From a rotation matrix** `m` (3 x 3; not checked): with `tr = (m00 + m11) + m22` above 0.00001: `s = 0.5 / sqrt(tr + 1)`, `a =
+  0.25 / s`, `b = (m21 - m12) s`, `c = (m02 - m20) s`, `d = (m10 - m01) s`. Else by the largest diagonal entry (`m00` when above both
+  others, else `m11` when above `m22`, else `m22`), for `m00`: `s = 2 sqrt(((1 + m00) - m11) - m22)`, `a = (m21 - m12) / s`, `b = 0.25 s`,
+  `c = (m01 + m10) / s`, `d = (m02 + m20) / s`; for `m11`: `s = 2 sqrt(((1 + m11) - m00) - m22)`, `a = (m02 - m20) / s`, `b = (m01 + m10)
+  / s`, `c = 0.25 s`, `d = (m12 + m21) / s`; for `m22`: `s = 2 sqrt(((1 + m22) - m00) - m11)`, `a = (m10 - m01) / s`, `b = (m02 + m20) /
+  s`, `c = (m12 + m21) / s`, `d = 0.25 s`. Taken to be of norm 1.
+- **To a rotation vector**: `r = 1 / sqrt((b b + c c) + d d)`, the axis `(b r, c r, d r)` ((0, 0, 0) when one of them is NaN: no
+  rotation), then each times the angle `2 acos(a / sqrt(((a a + b b) + c c) + d d))` (`acos` correctly rounded).
 - **The rotation matrix** (row by row): of the quaternion divided by its norm `sqrt(((a a + b b) + c c) +
   d d)` unless it is of norm 1; with `qij` the products (`q11 = a a`, `q12 = a b`, `q13 = a c`, `q14 = a
   d`, `q22 = b b`, `q23 = b c`, `q24 = b d`, `q33 = c c`, `q34 = c d`, `q44 = d d`): `((q11 + q22) - q33)
@@ -724,11 +737,12 @@ rounded in both modes. Prints go to standard output unless said otherwise; numbe
    axis): `  Registration::reorientSource: reorder not clear, solving conflict ...`, the transform printed
    (`v2v = [ ...` in VNL's long format, a blank line after), then: if x wants 2 and y wants 1, z keeps 3;
    else if x wants 3 and z wants 1, y keeps 2; else if y wants 3 and z wants 2, x keeps 1; else all three
-   keep their places (each signed by its diagonal entry). Then `   Reordering axes in mov to better fit
+   keep their places (each signed by its diagonal entry). Then (after a conflict solved to 1, 2, 3 too: the image is then
+   reordered onto itself and counts as resampled) `   Reordering axes in mov to better fit
    dst... ( <x> <y> <z> )`, the source reordered (`MRIreorder`), `resample` set, `Rsrc` multiplied on the
    right by the voxel transform from the reordered source to the old one, and ` Determinant after swap :
    <det>` of the new source-to-target transform (`Minit` resampled, or the images' own). A negative
-   determinant with `symmetry`: `ERROR: vox2vox det: <det> < 0`, the matrix (`v2v`), three lines
+   determinant with `symmetry`: `ERROR: vox2vox det: <det> < 0`, the matrix (`v2v`, a blank line after), three lines
    (`       Symmetry does not work with flipped volumes.`, `       Make sure volumes are in same voxel
    orientation.`, `       Or run with --nosym flag.`) and status 1.
 4. **The isotropic size**: each image's smallest absolute voxel side (the depth's only when deeper than
@@ -757,7 +771,9 @@ rounded in both modes. Prints go to standard output unless said otherwise; numbe
    `makeIsotropic: MRIresample did not return MRI` on standard error and status 1. Otherwise
    `makeIsotropic WARNING: not different enough, won't reslice!` on standard error, the resampling matrix
    the identity. `Rsrc` (`Rtrg`) is multiplied on the right by it; the result replaces the image.
-6. **The background**: each image's suspected background (§2.8); where it is not its outside value:
+6. **The background**: each image's outside value is 0 here, whatever the given image's was: FreeSurfer's copies of an image
+   (step 2, the reslice, every pyramid) do not take it over, so `--whitebgmov` and `--whitebgdst` change nothing at all
+   (FS-1843, §17). Each image's suspected background (§2.8); where it is not its outside value:
    `    - WARNING: src mri outside_val = <outside>  but suspected background: <bg>` and `               If
    background is black or darkgray, ignore this. If white, pass --whitebgmov` (`trg`, `--whitebgdst`).
 7. The pyramids and centroids are dropped; the model is chosen (§12) for 2-D when either input is one
@@ -783,9 +799,14 @@ verbosity 2 as `        Centroid S: <x>, <y>, <z>` and `        Centroid T: ...`
   difference ( <360 acos(|d|) / pi> ) in column <c>, skipping pre-orientation` and orientation is given
   up; negative: the source's axis negated (`       --- flipping column <c+1> ` at verbosity 2). If still
   on: `     -- using orientation info`, the transform's translation minus the source centroid, then
-  `(E_T E_S^-1) M` with the axes as 4 x 4 blocks, then plus the target centroid.
+  `(E_T E_S^-1) M` with the axes as the upper blocks of 4 x 4 identities (the inverse the fixed 4 x 4 matrix's closed form, not
+  the 3 x 3 block's: the last digit of some results depends on it), then plus the target centroid. An odd number of negated
+  axes makes the transform a reflection: FS-2205 (§17).
 - else (or when orientation was given up): `     -- using translation info` and the identity with the
   translation `centroid_T - centroid_S`.
+
+Orientation given up stays given up for this registration: when the initial transform is found again (the multiresolution
+registration after §16.6's search) nothing is tried and no line on orientation is printed, the translation is taken.
 
 ### 16.3 The pyramids
 
@@ -814,7 +835,8 @@ and an initial intensity scale (when 1, `iscaleinit`), with `T` `float` unless `
    registration's settings now (its `iscalefinal` stays this one) and the `float` SVD.
 2. Up to `nmax` iterations while not converged: verbosity >= 1 ` Iteration(f): <i>` (`d` for `double`); at
    verbosity 1 with subsampling where the image's width and height are above it and its depth above it or
-   1: ` (subsample <n>) `; verbosity 2 a blank line.
+   1: ` (subsample <n>) ` after that line's newline and without one of its own, so that it stands at the start of the next
+   line printed; verbosity 2 a blank line.
    - **The half-way space**: intensity only: both maps the identity, the source scaled by
      `sqrt(iscalefinal)` and the target by its inverse (`MRIvalscale`, into the images of the previous
      iteration when there are some); symmetric: `mh = sqrt(M)` (§4.6), checked (below), `mhi = mh M^-1`,
@@ -836,7 +858,9 @@ and an initial intensity scale (when 1, `iscaleinit`), with `T` `float` unless `
    - The step (§13) of the two mapped images; its weight checks kept. Verbosity 2: `   - compute new
      registration`, `   - recieved matrix update `, the update (`Mupdate`), `   - store old transform`, the
      old one (`Mold`), after the update `   - updated full transform` and `Mnew`.
-   - The new transform: symmetric `(mhi^-1 U) mh` (the update `U`), else `U M`. With `iscale`: the log
+   - The new transform: symmetric `(mhi^-1 U) mh` (the update `U`), else `U M`. Intensity only: `U` is the identity and with
+     symmetry both maps are too, so the first iteration replaces the initial transform by the identity (of the resliced
+     images' voxels: they are compared voxel by voxel, wherever their headers lay them; FS-1846); without symmetry `M` stays. With `iscale`: the log
      scale minus the step's intensity parameter, `iscalefinal = exp(log scale)`, `idiff` its absolute
      value, verbosity >= 1 `     -- intensity log diff: abs(<p>) ` followed by ` <= 0.001  :-)` when
      `idiff <= 0.001`.
@@ -849,8 +873,11 @@ and an initial intensity scale (when 1, `iscaleinit`), with `T` `float` unless `
      `iscale`).
 3. After the loop: converged when the change is at most `epsit`. The robust cost keeps a copy of the
    step's weights (half-way space); then the weights in the target's space: a `float` image of the level
-   target's extent and header, outside value 1, the half-way weights mapped by `mhi^-1` (symmetric and not
-   intensity only) or copied. Verbosity 2: `     -- adjusting half-way maps `. The half-way maps:
+   target's extent and header, the half-way weights mapped by `mhi^-1` (symmetric and not
+   intensity only) or copied; a voxel that falls outside the half-way weights gets 0 (their copy has the outside value 0), while the
+   new image's own outside value is 1: what lies outside of *it* counts as 1 when it is resampled later (`--halfweights`).
+   This image is also the geometry of the half-way space in the results (`specs/mri_robust_register.md` §3, 8): the target's
+   header with the extent both images have (with symmetry it is one). Verbosity 2: `     -- adjusting half-way maps `. The half-way maps:
    `mov2weights = sqrt(M)`, `dst2weights = sqrt(M) M^-1`. `Mfinal = M`.
 
 ### 16.5 The multiresolution registration (`computeMultiresRegistration(stopres, n, epsit)`)
@@ -861,7 +888,7 @@ transform:`, the matrix (`Ti`), `   - initial iscale:  Ii =<s>`. The translation
 times (verbosity 2: `   - initial adjusted:`, `Tia`). Fewer levels than `stopres + 1`: `Input images have
 insufficient resoltuion.` (`ERROR_BADFILE`). From the coarsest level down to `stopres`: verbosity >= 1 a
 blank line and `Resolution: <r>  S( <w> <h> <d> )  T( <w> <h> <d> )`; verbosity 2 `- compute new
-iterative registration`; at the finest level with `highit` 0: `  skipping (highit == 0) ...` and the loop
+iterative registration`; at the finest level with `highit` 0: `  skipping (highit == 0) ...` (at every verbosity) and the loop
 ends; with `highit` above 0 the finest level runs `highit` iterations, every other `n`; §16.4 from the
 current transform and scale; verbosity 2 a blank line, ` current : Matrix: `, `Tc`, ` intens:  Ic = <s>` and
 ` equiv trans on highres: <tx> <ty> <tz>` (the translation doubled `r` times); above level 0 the
@@ -869,7 +896,8 @@ translation doubled; the result becomes the current transform (verbosity 2: a bl
 `Tcpost`, ` intens: Icpost = <s>`). After the loop the translation is doubled `stopres - 1` (0 when
 `stopres` is 0) plus `minsubdiv` times. Verbosity exactly 1: a blank line, `   - final transform: `, `Tf`,
 `   - final iscale:  If = <s>`. Not converged (the last level's) and verbosity >= 1: a blank line, a row of
-58 `*`, `*`, `* WARNING: Registration did not converge in <n> steps! `, `*          Problem might be ill
+58 `*`, `*`, `* WARNING: Registration did not converge in <n> steps! ` (`<n>` the count of the last level: `highit` when the finest level ran
+with it, else `n`), `*          Problem might be ill
 posed. `, `*          Please inspect output manually!`, `*`, the row of `*`. `Mfinal` and `iscalefinal`
 are the result. The iterative registration (`computeIterativeRegistration(n, epsit)`) is §16.4 on the
 full images from `Minit` resampled (or §16.2) and `iscaleinit`.
@@ -894,7 +922,9 @@ line, `Resolution: <r>`, ` gpS ( ... )`, ` gpT ( ... )`, then after it ` current
 = <s>`, ` equiv trans on highres: ...`), the translation doubled above level 0 and, at `stopres`, multiplied
 by 4 for each level from `stopres` down to 2 (verbosity 2: ` Matrix: `, `T`, ` Intensity:  I = <s>`). The
 last step's weight check above `wlimit` makes this saturation the minimum, else the maximum; a saturation
-below 6 with a check below 0.04 ends the search with both. The result: the maximum when its check is at
+below 6 with a check below 0.04 ends the search with both. FreeSurfer has no other end: a `wlimit` below 0 (no check is) doubles the saturation to
+infinity and goes on (FS-1842), and one of 1 or more (every check is at most 1) halves it to 0, takes 16 again and goes on (FS-2204),
+unless the images are alike enough for that last rule. The result: the maximum when its check is at
 most `wlimit`, else the minimum, printed as `   - final SAT: <sat> ( it: <k> , weight check <w> <= <wlimit>
 )`, and kept as the registration's saturation.
 
@@ -920,6 +950,22 @@ most `wlimit`, else the minimum, printed as `   - final SAT: <sat> ( it: <k> , w
   only, without symmetry, of images of different extents) reads past one of them; an error in both modes
   (`RegistrationStep::constructAb: the source (<w> x <h> x <d>, <n> frames, type <t>) and the target (...)
   differ (FreeSurfer reads past one of them here)`, status 1), noted.
+- **FS-1842** (hang; rule B): §16.6 with a `wlimit` below 0 never ends **(observed)**: 1,515 tries in 40 s, the saturation `inf`; an
+  error in both modes.
+- **FS-2204** (hang; rule B): §16.6 with a `wlimit` of 1 or more never ends unless the images are nearly alike **(observed)**: 16, 8,
+  ... 0, then 16 again; VNL's line on the rank at the small ones. An error in both modes, before the search
+  (`Registration::findSaturation: a weight limit of <wlimit> is never passed (FreeSurfer searches for ever here)`, status 1), for a
+  `wlimit` of 1 or more only once a saturation below 0.001 has been tried.
+- **FS-1843** (rule A): the white backgrounds change nothing (§16.1, 6) **(observed)**: every line but the options' own and every
+  output the same. By default the images' outside value stays their largest voxel through the copies, reslices and pyramids.
+- **FS-1846** (rule A): an intensity-only registration compares voxel by voxel (§16.4). Images on grids that differ (extent, voxel
+  size, place) are compared at places that do not belong together, and with symmetry the transform between them is lost: the result's
+  is the identity of the resliced voxels. By default the images are compared where the initial transform lays them and it stays.
+- **FS-1848** (rule A): images of 32-bit integers (or another type §2.1 does not know) are not scaled. By default they are, rounded and kept within the type's range.
+- **FS-2205** (rule A): `--initorient` with one or three negated axes (§16.2; two images turned by about 100 degrees against each
+  other) begins from a reflection, whose square root does not exist: §4.6's step 4 ends the program after the first level (status 1),
+  with `--nosym` too, since the half-way maps take the root at the end of every level **(observed)**. By default the axis whose
+  dot product is the smallest in absolute value is negated once more, which gives a rotation; `reproduce` FreeSurfer's end.
 - The weight check before the first step is never written (memory contents): it is only read after one
   (every path runs at least one step before reading it).
 

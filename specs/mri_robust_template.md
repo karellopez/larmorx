@@ -46,11 +46,11 @@ empty line). An **error** is FreeSurfer's error message; `ErrorExit(code)` ends 
      `--transonly: Using only translation!`; `--iscaleonly` (sets `--iscale`, clears `--transonly` and
      `--affine`): `--iscaleonly: Computing only global scaling!`; `--nomulti`: `--nomulti: process highest
      resolution only!`; `--leastsquares`, `-l`: `--leastsquares: Using standard least squares
-     (non-robust)!`
+     (non-robust)!` (the registrations stay robust all the same: FS-1845)
    - `--maxit <n>`: `--maxit: Performing maximal <n> iterations on each resolution.` (the global
      iterations' count, default 5; `-1` means 6); `--highit <n>`: `--highit: Performing maximal <n>
      iterations on highest resolution`; `--epsit <x>`: `--epsit: Stop iterations when change is less
-     than <x> . ` (the global iterations' threshold, default -1: 0.03); `--pairmaxit <n>`:
+     than <x> . ` (the global iterations' threshold; 0 or below, the default -1 among them: 0.03); `--pairmaxit <n>`:
      `--pairmaxit: Performing maximal <n> iterations on each resolution for individual pairwise
      registrations.` (default 5); `--pairepsit <x>`: `--pairepsit: Stop individual pairwise iterations
      when change is less than <x> . ` (default 0.01)
@@ -72,7 +72,8 @@ empty line). An **error** is FreeSurfer's error message; `ErrorExit(code)` ends 
      random target, §3)
    - `--oneminusw`: `--oneminusw: Will output 1-weights (zero=outlier), as in earlier versions!` (the
      weights are written as they are; without it as `1 - w`)
-   - `--seed <n>`: `--seed: Will use random seed <s>` (`<s>` the number as an unsigned 32-bit integer)
+   - `--seed <n>`: `--seed: Will use random seed <s>` (`<s>` the number as an unsigned 32-bit integer; 0 is no seed: the images'
+     own is taken, §3)
    - `--cras`: `--cras: Will center template at avgerage CRAS!`
    - `--help`, `--usage`, `-h`, `-u`: the help, status 0.
    - `--res-thresh <x>`: `--res-thresh: Voxsize threshold <x>` (`<x>` as a single-precision number);
@@ -100,7 +101,8 @@ empty line). An **error** is FreeSurfer's error message; `ErrorExit(code)` ends 
    more than one frame: `MultiRegistration::loadMovables: only pass single frame MRI <name>.`,
    `ERROR_NOFILE`); with `--masks`: `masking source frame <i> ...` (`<i>` from 0), the mask read (not
    read: `... could not open mask volume <name>.`; more than one frame: `... only pass single frame mask
-   <name>.`, both `ERROR_NOFILE`) and the input's voxels where the mask is not above 0 set to 0; then
+   <name>.`, both `ERROR_NOFILE`) and the input's voxels where the mask is not above 0 (0.4 is above) set to 0, voxel by voxel by their places in the two files
+   (a mask on another grid: FS-1844); then
    `converting source '<name>' to bspline ...` and the input's cubic B-spline coefficients
    (`specs/freesurfer-bspline.md`: `MRItoBSpline degree 3`). Then each input's voxel sizes against the
    first's: a difference above `--res-thresh` (single precision, default 0.01) in any axis gives on
@@ -129,7 +131,7 @@ empty line). An **error** is FreeSurfer's error message; `ErrorExit(code)` ends 
 
 ## 3. The initial target
 
-Without `--inittp` (or a negative one) and without `--ixforms`: the seed is `--seed`'s, or the images'
+Without `--inittp` (or a negative one) and without `--ixforms`: the seed is `--seed`'s when it is not 0, or the images'
 (the absolute values of each input's voxels on the three axes through its centre voxel, `(width / 2,
 height / 2, depth / 2)`, up to 19 voxels each way, the centre itself six times, summed in double; 0
 prints `WARNING: image seed is zero, are images really empty at center?`, otherwise the sum is
@@ -162,7 +164,8 @@ FS-1097.
    finest level; 5 iterations, 0.01. Its final voxel transform and intensity factor; its centroid
    mapped into the target, plus (for the first registration only) the target's centroid: summed over
    the registrations into the centroid.
-3. The sum divided by the number of inputs (times `1 / n`). For each registration that did not
+3. The sum divided by the number of inputs (times `1 / n`), its fourth coordinate too: the centroid is `(x, y, z, w)` with `w` a
+   little off 1 when images were resliced (`float` matrices), and it is never divided by it. For each registration that did not
    converge: `* WARNING: TP <j> to <t> did not converge !! `.
 4. Each input's transform: voxel to voxel onto the target's geometry (the target's own the identity),
    its intensity factor.
@@ -173,9 +176,9 @@ FS-1097.
    identity of the target) of their rotations: `Input rotation's max deviation from rotation is: <d>`
    (the largest Frobenius norm of `R R^T - I`); above `--frobnorm-thresh` (default 0.0001) on standard
    error ` MyMatrix::RotationMean input(s) not rotation`, on standard output ` The threshold is: <x>.
-   This can be adjusted using --frobnorm-thresh <>.`, status 1. The mean rotation: the mean of the
-   rotation vectors (each matrix's quaternion, its rotation axis times its angle `2 acos(a / |q|)`)
-   made a rotation again. The template's geometry: isotropic voxels of the largest of the inputs'
+   This can be adjusted using --frobnorm-thresh <>.`, status 1. The mean rotation: each matrix's quaternion and its
+   rotation vector (`specs/freesurfer-robust.md` §11), summed in the order of the registrations (the target's identity first, in
+   `double` from 0), each sum divided by the number of inputs, and the rotation matrix of the quaternion of that vector (§11). The template's geometry: isotropic voxels of the largest of the inputs'
    smallest sides; each side the largest over the inputs of `ceil(extent in mm / size - 0.0001)`; 2-D
    and 3-D inputs together: on standard error ` ERROR (createTemplateGeo) : mixing 2d and 3d input
    images not possible!`, status 1; the direction cosines the first input's when all agree within 1e-9,
@@ -183,31 +186,48 @@ FS-1097.
    axes reordered and flipped to the first's and the mean made a rotation by the polar decomposition
    (a reordering that is no permutation: `WARNING: reorder not clear ...`, the matrix, ` xd: <x> yd:
    <y> zd: <z>` and, for a negative determinant, `ERROR: vox2vox det: <d> < 0` and two lines, status
-   1); the centre the mean of the inputs' centres, or (without `--cras`) the centroid of §4.2 mapped to
-   RAS and by the mean transform. Then for each input: `  computing mean coord of TP <j> ( <name> ) `,
+   1); the centre the mean of the inputs' centres, or (without `--cras`) `Mm (V c)` of §4.2's centroid `c` with its fourth
+   coordinate as it is, `V` the target's voxel-to-RAS matrix (`float`, widened) and `Mm` the mean transform (4 x 4 products in
+   `double`; the first three coordinates). Then for each input: `  computing mean coord of TP <j> ( <name> ) `,
    the mean transform times its RAS transform made a rotation again (the polar decomposition: a
    reflection is the error `Internal Error:  produced reflection.`; a scale above 0.0001 prints on
    standard error `Internal Error for tp <j-1> -> template`, ` Rotation should not scale ( <x> )`,
    ` Debug Info: `, the matrices `A`, `R`, `S`, ` Make sure input voxel sizes are identical for all
    images!` and the error `Internal Error: Rotation should not scale.`, both `ERROR_OUT_OF_BOUNDS`),
-   `   mapping back to rot, err = <x>`, its transform onto the template's geometry, voxel to voxel.
+   `   mapping back to rot, err = <x>` (`|S - I|_F` of that decomposition), its transform onto the template's geometry, voxel to voxel.
 
 ### 4.3 The global iterations
 `Computing first template`; without transforms (the initial target 0): ` MultiRegistration::
 initialAverageSet `, `    -- aligning image centroids (translation)` (each input's centroid in RAS,
-their mean, a template of the first input's geometry centred there, each input's translation onto
-it; with `--iscaleonly` `    -- averaging without alignment (iscale only)`: the identity onto the
-first) and the template (§4.5); otherwise the template from the transforms. Then while the iteration
+their mean `m`, a template of the first input's geometry whose centre is `V m`, `V` the **first input's voxel-to-RAS matrix**,
+as if `m` were a voxel (FS-1840: some 200 mm from the heads **(observed)**), each input's translation from its centroid onto that
+centre; with `--iscaleonly` `    -- averaging without alignment (iscale only)`: the identity onto the
+first) and the template (§4.5); otherwise the template from the transforms. A `--maxit` of 0 ends here, without ` DONE :
+computeTemplate `; one below 0 goes on to that line (`-1` means 6, §1). Then every input's transform is made RAS to RAS, its source
+geometry the input's and its target geometry the template's where they differ (`specs/freesurfer-volume.md`'s source-and-destination
+update with its notice, `INFO: dst volume info differs from the one stored in lta.  gets modified now.` on standard error and, on
+standard output, the new geometry, then the old one; the template's file name in them is the debug folder's name (FS-1098) and `template-it0.mgz`: `./template-it0.mgz` for a
+template name without a folder), and voxel to voxel again. Then while the iteration
 count is below `--maxit` and the largest change above `--epsit`: the header (`=====...` lines and
-`Working on global iteration : <k>`; without initial transforms the first iteration runs four times,
-coarser: `  noxformits = <m>`), each input `Working on TP <i>`, its registration onto the template from
-its current transform and intensity (` - running multi-resolutional registration on TP <i>...`, or `
+`Working on global iteration : <k>`), in iterations 1 and 2 `  noxformits = <m>` (see below), each input `Working on TP <i>`, its registration
+onto the template from its current transform and intensity (set up before the transform is given to it: whether the input's axes are
+reordered, §16.1 of `specs/freesurfer-robust.md`, and the determinant printed then are the two headers' own) (` - running multi-resolutional registration on TP <i>...`, or `
 - running high-res registration on TP <i>...` with `--nomulti` or `--iscaleonly`), `   *** WARNING: TP
 <i> to template did not converge ***`, `   tp <i> distance: <d>` (the RMS distance of the old and new
 RAS transforms for a radius of 100 mm), ` - mapping tp <i> to template (cubic bspline) ...` (or
-`...`), ` - adjusting intensity of mapped tp <i> by <s>`, ` - backup weights tp <i> ...` (with
+`...`), (the mapped image is made after the
+template: its type, which is the first input's, its extent and its header, field of view included, where §4.5's keeps the input's
+type and takes the input's header with the target's geometry) ` - adjusting intensity of mapped tp <i> by <s>`, ` - backup weights tp <i> ...` (with
 `--weights`), `Finished TP : <i>` and a line of `=`; then `Global Iteration <k> Distances: `, the
 distances, `Maxchange: <m>`; `Computing new template <k>`; at the end ` DONE : computeTemplate `.
+
+**`noxformits`.** With transforms (from `--ixforms` or §4.2) the line stands in iteration 1 (`3`) and iteration 2 (`1`) and changes nothing.
+Without them (the initial target 0), as long as the largest change does not end the loop, iteration 1 runs three times (`3`, `2`, `1`), its registrations only to the pyramids' level 3,
+and iteration 2 once (`1`) to level 2; from iteration 3 on they run to the finest. The count goes back after the first two of the three:
+they print `Working on global iteration : 1`, then `Global Iteration 0 Distances: ` and `Computing new template 0`; the third prints 1.
+They do not count towards `--maxit`. With `--iscaleonly` the three passes run too, on the full images. Level 3 needs four levels: fewer
+than 136 voxels on the shortest side (after the reslice) end with `error: Input images have insufficient resoltuion.`, status 251
+**(observed)**: 134 ends, 136 runs.
 
 ### 4.4 The affine mean space
 `--affine` without `--fixtp`: §4.2's step 6 with the linear maps (each other input's RAS transform
@@ -288,15 +308,20 @@ G's recoveries included; `abs`, `sqrt` and `log` of a complex number the project
 mapped by its transform onto its target's geometry (cubic B-spline coefficients, the input's type;
 `--finalnearest`: nearest neighbour), its pulse parameters copied, scaled by its intensity factor
 (§4.2's or the iterations'); `--iscaleonly`: `creating intitial template (iscale only)` and each input
-only scaled. Then the average (§4.6) and `       -- Template : (<x>, <y>, <z>)mm and (<w>, <h>, <d>)
+only scaled (images on grids that differ are then averaged voxel by voxel, FS-1846). Then the average (§4.6) and `       -- Template : (<x>, <y>, <z>)mm and (<w>, <h>, <d>)
 voxels.` (`%g`).
 
 ### 4.6 The averages
 `--average 0`: `    using mean` (the running mean, voxel by voxel, in double, stored as the first
-image's type); `1`: ` using median ` (the median of the images' values at each voxel; for an even count
+image's type: after image `i`, from 0, `(m i + v) / (i + 1)`; every image counts one on in the header's degrees of freedom, in every average the
+program takes: 3 inputs without iterations 3, with `--inittp 0 --maxit 2` 15. An image of another extent than the mean's, with
+`--iscaleonly` only: `error: MRIaverage: incompatible volume dimensions`, the mean is lost and the next image begins a new one with its own
+divisor, `v / (i + 1)`; when it is the last image, FreeSurfer crashes (status 139): FS-1846); `1`: ` using median ` (the median of the images' values at each voxel; for an even count
 the mean of the two middle values in single precision); `2`: `    using tukey biweight` (each voxel's
-robust location; FS-1065); `3`: `    using tukey biweight (alltoghether)` (one robust regression of every
-voxel at once; FS-1095); another: on standard error ` averageSet  method <m> unknown`, status 1.
+robust location; FS-1065: a crash but where a voxel's values are equal within some 1e-6); `3`: `    using tukey biweight (alltoghether)` (one
+robust regression of every voxel at once: `specs/freesurfer-robust.md` §10's robust solution with `A` in `float`, without
+`setFloatSvd`, verbosity 1, 1.4826; for the voxel of place `k` (x fastest, z slowest) and image `i` row `k n + i` holds 1 in column `k`, `b` the image's
+value; FS-1095, FS-1841); another: on standard error ` averageSet  method <m> unknown`, status 1.
 
 ## 5. The outputs
 `Writing final template: <name>` and the template written (a write that fails prints FreeSurfer's
@@ -305,10 +330,11 @@ for each input on standard error ` MultiRegistration::averageConformSet not impl
 template of the inputs mapped trilinearly into the template's space, written. `Writing final transforms
 (warps etc.)...`; `--lta`: each transform RAS to RAS (voxel to voxel with `--vox2vox`), its file names
 the template's and the input's, written as an LTA, ` Determinant( lta[ <i> ]) : <d>` and an empty line
-(the voxel transform's determinant; with `--affine` also ` Decompose into Rot * Shear * Scale : `, an
+(the voxel transform's determinant; with `--affine`, `--transonly` given or not, also ` Decompose into Rot * Shear * Scale : `, an
 empty line and the matrices `Rot`, `Shear`, `Scale`); `--mapmov`: the mapped inputs (one name: `
 Writing single output (4D volume) ...` and one 4-D image, FS-1090); `--mapmovhdr`: each input with its
-voxel-to-RAS matrix moved by its transform (a write that fails: `ERROR: Can't write <name>` and the
+voxel-to-RAS matrix moved by its transform (made RAS to RAS from what `--lta` left: `--lta` changes the transforms themselves, not a copy, so that
+with `--vox2vox` they have been to voxels and back, rounded to `float` each time) (a write that fails: `ERROR: Can't write <name>` and the
 rest skipped); `--iscaleout`: each intensity factor as C++ prints it, no newline; `--weights` (not with
 `--leastsquares`): the global iterations' weights in the template's space (as `1 - w` unless
 `--oneminusw`), ` No weights constructed, skipping output of weights` without iterations. Then
@@ -352,13 +378,23 @@ FS-1080 (a missing argument: a crash; error by default), FS-1081 (threads: the o
 (fewer masks: an error in both modes), FS-1085 and FS-1086 (a 4-D input's masks: errors by default),
 FS-1087, FS-1088, FS-1089 (`--ixforms`: an unread file, a morph, too few for a 4-D input), FS-1090 (the
 4-D `--mapmov`: the template's header by default), FS-1091 (`--conform`: kept), FS-1092 (`--inittp`
-past the inputs: an error), FS-1093 (no transforms: an error), FS-1094 (weights with `--leastsquares`:
-none kept), FS-1095 (`--average 3` above 2,048 voxels: an error), FS-1096 (a failed write: status 1
+past the inputs: an error; never give FreeSurfer's program a number far beyond them: it prints the memory behind its list of names
+without end, 11.7 GB in some minutes; one past the last crashes), FS-1093 (no transforms: an error), FS-1094 (weights with `--leastsquares`:
+none kept), FS-1095 (`--average 3` above 2,048 voxels: an error), FS-1841 (`--average 3`; rule A): two faults. The saturation is `--sat`'s as given: with `--satit`, or without
+either, it is -1, every weight is 0 and the template is 0 at every voxel, after VNL's line that the matrix is rank-deficient
+**(observed)**. With a `--sat` above 0 the weights begin from the images' values themselves, not from their distances to a mean: a voxel whose
+values lie beyond the saturation in every image (brighter than `sat` times the scale of all values; every voxel for a small `sat`)
+leaves its column empty, the solve stops there (`rank-deficient by <j>`) and the voxels before it keep numbers that are no solution
+**(observed)**; without such a voxel the template is the robust mean, within about 0.1 of the mean on three images 0 to 3 apart. By default the robust mean the
+option names, for images of any size; `reproduce` §10's solution as it is (0 everywhere only where the first sentence holds), FS-1096 (a failed write: status 1
 by default), FS-1097 (a 4-D input's random target: frame 1, kept), FS-1098 (the debug folder: the
 template's folder by default), FS-1099 (a nonpositive real eigenvalue in the affine mean space: status 1
 by default), FS-1100 (the logarithm's coupling equations: correct by default), FS-1311 (the
 exponential's numbers from memory FreeSurfer does not own: the method's in both modes, noted),
-FS-1312 (the logarithm's imaginary bound: `sqrt(2^-52)` by default). Each text is in
+FS-1312 (the logarithm's imaginary bound: `sqrt(2^-52)` by default), FS-1840 (`--inittp 0`: the template's place; by default the mean
+of the centroids), FS-1844 (`--masks` on another grid than its image: the mask read by the image's voxel places, past its end whatever the
+memory holds; by default laid where its voxels are), FS-1845 (`--leastsquares`: the registrations are robust all the same; by default
+least squares), and the library's FS-1842, FS-1846, FS-1848, FS-2204 (`specs/freesurfer-robust.md` §17). Each text is in
 `larmorx_core::defects`.
 
 ## 9. Validation plan (for the clean room)
@@ -376,3 +412,25 @@ FS-1312 (the logarithm's imaginary bound: `sqrt(2^-52)` by default). Each text i
   compared with the official code case by case (fs-robust's probe, `--family logm`).
 - fMRIPrep's recorded calls (ds004173's three T1w, ds005454's two) and recon-all's motion correction on
   them, and sMRIPrep's longitudinal call, byte for byte.
+
+## 10. The calls that matter, and the way through the texts for each (the spec writer, relay 52, 2026-12-25)
+
+| who calls it | the call |
+|---|---|
+| recon-all's `-motioncor` with two or more T1w runs | `--mov <runs> --average 1 --template rawavg.mgz --satit --inittp 1 --fixtp --noit --iscale --iscaleout <one a run> --subsample 200 --lta <one a run>` |
+| sMRIPrep (fMRIPrep with two or more T1w or T2w images) | `--satit --inittp 1 --iscale --subsample 200 --fixtp --noit --lta <...> --mov <...> --template <...>` (the order is nipype's); with `--longitudinal` without `--fixtp --noit` |
+| recon-all `-base`, the registration | `--mov <each time point's norm.mgz> --lta <...> --template norm_template.mgz --average 1 --sat 4.685` |
+| recon-all `-base`, the averages | `--mov <each orig.mgz> --average 1 --ixforms <the LTAs above> --noit --template orig.mgz`; `--mov <each brainmask.mgz> --average 0 --ixforms <...> --noit --finalnearest --template brainmask_template.mgz` |
+
+**The first two** (one registration a run onto the first run, in its space): §1; §2 items 1, 2; §4.1; §4.2 items 1 to 5; §4.5; §4.6 (`1`, the median); §5. Not needed: §3 (the target is given), §4.2 item 6, §4.3, §4.4, §6. Each registration is
+`specs/freesurfer-robust.md` §16: §16.1 (images of one type keep it: bytes and shorts are not made floats; the axes, the isotropic size and the common extent), §16.2 (the centroids alone: §3.1), §16.3, §16.6 (the search of the saturation, by §16.4 on the coarser levels), §16.5, with §16.4's symmetric half-way space
+(§4.6's square root, whose Schur form §4.5 is), the change by §4.4's two distances, §13's step (§2.3 to §2.6; the subsampling above 200 on every axis), §12's rigid model and §10's robust solver with §9's statistics; `--iscale` adds the last parameter. Its printed lines: `specs/mri_robust_register.md` §2's conventions, verbosity 0 in
+`--satit` and in the registrations here, so of §16 only what is said to print whatever the verbosity.
+
+**`-base`, two time points**: the same registration with the saturation given (no §16.6, no `--iscale`), but the target is drawn: §3 with the images' own seed (`specs/glibc-random.md`), then **§4.2 item 6**, the rigid mean space, then §4.5 and the median. Three or more time points: §4.3 after it, with the weights nowhere asked for.
+**The averages** are §2 item 5, §4.1's first line without any registration, §4.5 and §4.6 (`--finalnearest`: the nearest voxel).
+
+**Never reached by these calls**: `--affine` (§4.4 with its logarithm and exponential), `--average 2` and `3`, `--weights`, `--conform`, `--mapmovhdr`, 4-D inputs; in `specs/mri_robust_register.md` the entropy images (§2.1) and Powell's registrations (§2.2, §2.3), which only that program has: `bbregister --init-rr` asks for `--cost NMI --nosym`, recon-all and fMRIPrep for nothing of it.
+
+**Bits that need the texts' own rules, not the obvious ones** (each named where it stands; gathered here since every one moves a transform's last digits, and with them the LTA's text): the correctly rounded `acos`, `cabs` and `csqrt` are the project's in both modes, so FreeSurfer's own program is compared with those preloaded (§9); the
+`float` SVD of §13's step; the 101 fixed numbers of §2.3 (robust) in place of a random generator; the sums' order in §13 (columns, rows and slices as written there); the products of the fixed 4 x 4 matrices start from the first term, those of the resampling and half-way matrices from +0 (§16); the B-spline reslice of §16.1 item 5 and §4.5.

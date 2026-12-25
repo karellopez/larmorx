@@ -57,27 +57,37 @@ Values: a number is read as C's `atoi` or `atof` reads it. Labels outside 0 to 2
 - Per hemisphere asked for, left first: `Loading <dir>/<subject>/surf/<hemi>.<white name>`, the surface read;
   the same for the pial one. When the determinant of the **white** surface's own voxel-to-RAS matrix (its volume
   geometry; the default geometry's when it has none) is above 0: `INFO: <hemi> surf vg vox2ras determinant is > 0
-  so reversing face order`, and both surfaces' faces are turned round.
+  so reversing face order`, and both surfaces' faces are turned round: the first and the last corner of each face change
+  places, the middle one stays (it shows in `--edit_aseg`, whose fillings begin at a face's first corner).
 - `Loading <dir>/<subject>/mri/<aseg name>.mgz`, the volume read: it gives the voxel grid and the outputs'
   header; its values matter for §6 only.
 - What cannot be read: after the reader's own messages, on standard error ` Exception caught while processing
   input files ` and a line that says what (`failed to read left white surface <path>`, `... left pial ...`, `... right
   ...`, `failed to read template mri <path>`; FreeSurfer prints `std::exception`: FS-1905), status 1.
+- The library's own messages name the program `(null)`.
 
 ## 3. A voxel's distance and side
 
 Each surface's vertices are taken to the volume's voxels: the tkregister RAS of the file to scanner RAS with the
-surface's own volume geometry when it is valid, else with the volume's; then to the volume's voxels. A voxel's
-place is its index (its centre).
+surface's own volume geometry when it is valid, else with the volume's; then to the volume's voxels: one `float` matrix (the volume's
+RAS-to-voxel matrix times the other) times `(x, y, z, 1)` (`specs/freesurfer-io.md` §87's `float` product), each coordinate kept as a
+`float`. A voxel's place is its index (its centre). All that follows is in `double` on these `float`s.
 
 **Distance.** The distance in voxel units from the voxel's centre to the nearest point of any face, stored as a
-`float`; a voxel farther than the limit from every face has the limit itself.
+`float`; a voxel farther than the limit from every face has the limit itself. The squared distance is Eberly's (*Distance between point
+and triangle in 3D*: the quadratic in the two edge parameters from the face's first corner, its seven regions), 0 when it comes out below 0, then
+the square root; a face counts when its distance is below the `float` stored so far. **(observed)**: a program written from this gives FreeSurfer's
+`float` on every one of 134 million voxels of two heads.
+A limit of 2^31 or more, or `inf`: no voxel is ever compared with a face, every one stays at the limit and is outside, the masks are empty,
+status 0 (FS-2430). A limit of some hundred voxels takes FreeSurfer hours (every face visits every voxel).
 
 **Side.** Inside is positive, outside negative. The side is that of the first face met on a segment that
 starts at the voxel's centre and goes through the centre of the surface's **first face** (in the file's order), as
 far again beyond it: met from inside (against the face's outward side), the voxel is inside. "First face" stands
-for the first one whose plane the segment is not parallel to (the unit normal times the segment at least
-1e-6). A voxel outside the box of all vertices is outside. Only crossings strictly inside a face count, and one
+for the first one whose plane the segment is not parallel to (the unit normal times the segment, not divided by its length, at least
+1e-6 in absolute value); a face within 1e-6 of parallel is not crossed either. A crossing is at `t = (n . (p1 - voxel)) / (n . segment)`, `n` the
+unit normal and `p1` the face's first corner, for `t` from 0 to 1; the first is that of the smallest `t` above 0; the place in the face is judged
+in the two axes left when the one along which the normal is largest is dropped, by the signs of the three part areas. A voxel outside the box of all vertices is outside. Only crossings strictly inside a face count, and one
 at the voxel's centre itself does not.
 
 **Which voxels are tested.** The answer of a tested voxel is given to all voxels it can reach by steps
@@ -91,7 +101,9 @@ first test decides for its group; the replica keeps this order.
 FreeSurfer finds the crossings with a tree of oriented boxes (12 levels). The tree only saves time; it decides
 no side. When a node's faces have together no area (< 1.19e-7), which only happens on small surfaces with
 faces without area: `error: triangle face defined by vertices <a>, <b>, and <c> has no area!` (the node's
-last face; FS-1910), status 1. A clean room without that tree need not have this end.
+last face; FS-1910), status 1. **(observed)**, of surfaces with two such faces: 13 of 14 with 80 to 1,280 faces ended so, 1 of 6 with 5,120, none of 7
+with 20,480; which of the two is named depends on the tree. A clean room without that tree need not have this end: it labels the voxels
+(FS-2431).
 
 Messages: `Computing surface distance serially`, or with `--parallel` `Computing surface distance in parallel (<n>
 threads)`, n the count of surfaces (4, or 2 with one hemisphere); then per surface, in the order lh white, lh
@@ -131,7 +143,9 @@ slowest and z fastest:
   hemisphere's cortex, unless one of the 27 voxels around it (as changed so far; at the volume's faces the edge
   voxel stands for those outside) is a hippocampus, an amygdala, a ventral diencephalon, the brain stem, a
   lateral or inferior lateral ventricle, a thalamus, a choroid plexus or a part of the corpus callosum (17, 53, 18, 54,
-  28, 60, 16, 4, 43, 5, 44, 10, 49, 31, 63, 251 to 255);
+  28, 60, 16, 4, 43, 5, 44, 10, 49, 31, 63, 251 to 255). In a volume with fractions the voxel's own label is rounded (`nint`: 2.5 is cortex), its
+  neighbours' lose their fraction (3.5 is none of these); the voxel is written even when it is this hemisphere's cortex already (41.75
+  becomes 42);
 - elsewhere: this hemisphere's cortex becomes its white matter inside the white surface, else 0.
 
 `writing output to <dir>/<subject>/mri/aseg.ribbon.mgz` (always this name), the volume in its own type with the

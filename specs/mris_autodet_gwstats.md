@@ -95,6 +95,8 @@ a left surface `Reading in lhsurf <name>` and the read (hemisphere code 1); with
 
 ## 5. The statistics
 
+The lines the library shows only with a diagnostic setting (`show`) are always shown here, and in `mris_place_surface` too, whatever the environment says: `border white: ...` and `border gray ...` on standard error (`specs/freesurfer-filter.md`) **(observed)**.
+
 Printed in order (values: `float` unless said; `%g`, `%f` as named):
 
 1. `Auto detecting stats`.

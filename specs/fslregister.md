@@ -43,6 +43,9 @@ first (without it the first run is left out, said on standard error) and FLIRT's
 
 ## 2. `fslregister`: the steps
 
+Below, `<moving>` is `<tmp>/movvol.fslregister.nii`, `<ref>` is `<tmp>/refvol.fslregister.nii` (the copies FSL's programs work on) and `<reference>` the file in the subject's `mri`; `<m>0` is the name `<m>` with a `0` after it. The printed
+command lines name FreeSurfer's own copies, `flirt.fsl` and `bet.fsl` (the reference's: `bet`; with `--betfunc`: `betfunc <moving> <moving>`), whatever program is started.
+
 The temporary folder is `<folder of the volume>/tmp.fslregister.<process>`. The log is `<r>.fslregister.log` (an older one becomes
 `.old`): an empty line, `Log file is <log>`, an empty line on standard output; `Logfile for fslregister` in the log alone; to the log the
 date, the arguments, the version, the machine's name, `uname -a`, `nIters <n>`. FSL's programs run with `FSLOUTPUTTYPE=NIFTI`.
@@ -54,14 +57,15 @@ date, the arguments, the version, the machine's name, `uname -a`, `nIters <n>`. 
    (or `--mid-frame`; this one's failure: status 2). Before each a line of 38 dashes and the folder.
 3. `Mov determinant is <mri_info --det>`. Above 0 and not `--no-allow-swap`: `Swapping dims for pos det`; `fslswapdim <moving> -x y z <moving>`,
    `fslorient -swaporient <moving>`, `tkregister2_cmdl --mov <v> --targ <moving> --regheader --reg <tmp>/swapreg.dat` (their command lines are not printed).
-4. BET, each step after the date and the folder: `bet <moving> <moving> -f <f>` (`ERROR: bet mov`), `bet <reference> <reference> -f .1` (`ERROR: bet ref`). FS-2236.
+4. BET, each step after the date and the folder: `bet <moving> <moving> -f <f>` (`ERROR: bet mov`), `bet <ref> <ref> -f .1` (`ERROR: bet ref`). FS-2236.
 5. A `<r>` that is there is renamed `<r>.<yymmddHHMM>`.
-6. FLIRT's start: `tkregister2_cmdl --mov <moving> --reg <tmp>/reg0.<process>.dat --targ <name> --fstarg --regheader --fslregout <m>0 --s <s> --noedit`.
-7. `flirt -ref <reference> -in <moving> -bins <n> -cost <c> -dof <n> -searchrx -<a> <a> -searchry -<a> <a> -searchrz -<a> <a> -verbose <n>`, twice: with
+6. FLIRT's start: `tkregister2_cmdl --mov <moving> --reg <tmp>/reg0.<process>.dat --targ <name> --fstarg --regheader --fslregout <m>0 --s <s> --noedit` (the folder before it, no date; a failure: `ERROR: tkregister2_cmdl` on standard output alone). `<start>` below is `<m>0`, or `--initfslmat`'s
+   matrix (this step then left out), or nothing (`--noinitxfm`).
+7. `flirt.fsl -ref <ref> -in <moving> -bins <n> -cost <c> -dof <n> -searchrx -<a> <a> -searchry -<a> <a> -searchrz -<a> <a> -verbose <n>`, twice: with
    `-omat <tmp>/fslmat0.trans.mat -schedule <translations> -init <start>`, then with `-omat <m> -init <the first's> -schedule <search>` (and `-o
    <tmp>/outvol.fslregister.nii` for `--out`). `--niters`: `Iteration <k>` and the second again with a second `-init <m>`. Each after the date and the
-   folder; `ERROR: flirt`.
-8. `--out`: `mri_convert`. `tkregister2_cmdl --s <s> --mov <v, or the turned-over one> --targ <name> --fstarg --reg <r> --fslreg <m> --noedit`; turned over:
+   folder; `ERROR: flirt`. With `--no-trans` only the second run, from `<start>`; without a start a run has no `-init`; with `--no-new-schedule` the second has no `-schedule`.
+8. `--out <v>`: `mri_convert <tmp>/outvol.fslregister.nii <v>`, after the date and the folder (`ERROR: mri_convert of output volume`). `tkregister2_cmdl --s <s> --mov <v, or the turned-over one> --targ <name> --fstarg --reg <r> --fslreg <m> --noedit`; turned over:
    `mri_matrix_multiply -im <tmp>/swapreg.dat -im <r> -om <r>`.
 9. A left-right reversal: an empty line, `WARNING: possible left-right reversal` (to the log), an empty line. FS-2234: larmorx's default warns when the
    matrix's first number is below 0 for a volume of a negative determinant, or above 0 for one of a positive determinant.
@@ -73,7 +77,7 @@ date, the arguments, the version, the machine's name, `uname -a`, `nIters <n>`. 
 ## 3. `mni152reg`
 
 `mni152reg --s <s> [--1 | --2] [--sym] [--o <r>] [--save-vol] [--debug]`. Without arguments the usage, status 1; an argument that holds `-help`: the usage, the version, the
-help, status 1; one that holds `-version`: `mni152reg 8.2.0`, status 0 (FS-1274). Status 1: `ERROR: must spec subject`; `ERROR: cannot find <s>`; `ERROR: cannot find
+help, status 1; one that holds `-version`: `mni152reg 8.2.0`, status 0 (FS-1274). A value missing: `ERROR: flag <flag> requires one argument`; unknown: `ERROR: Flag <flag> unrecognized.` and the arguments; both status 1, as is a program that fails. Status 1: `ERROR: must spec subject`; `ERROR: cannot find <s>`; `ERROR: cannot find
 $FSLDIR/data/standard/MNI152_T1_<1|2>mm_brain[_symmetric].nii.gz` (2 mm unless `--1`); tcsh's `FSLDIR: Undefined variable.`.
 
 The result `<r>` is `mri/transforms/reg.mni152.<1|2>mm[.sym].dat` of the subject, with `.lta` in the place of `.dat` its LTA and `scripts/mni152reg.log` the log; with `--o <r>`

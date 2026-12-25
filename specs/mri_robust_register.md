@@ -52,7 +52,8 @@ message first when it is not 0); `ErrorExit(code)` ends with `code`'s status (`E
    - `MAXIT` `<n>`: `--maxit: Performing maximal <n> iterations on each resolution`; `HIGHIT` `<n>`:
      `--highit: Performing maximal <n> iterations on highest resolution`; `EPSIT` `<x>`: `--epsit:
      Stop iterations when change is less than <x> . `; `NOMULTI`: `--nomulti: Will work on highest
-     resolution only (nomulti)!`; `MAXSIZE` `<n>`: `--maxsize: Largest dimension < <n> . `; `MINSIZE`
+     resolution only (nomulti)!`; `MAXSIZE` `<n>`: `--maxsize: Largest dimension < <n> . ` (only -1 is no limit: 0 is a limit like another, never reached, so that the pyramid begins at
+     its coarsest level); `MINSIZE`
      `<n>`: `--minsize: Smallest dimension > <n> . `; `SAT` `<x>`: `--sat: Using saturation <x> in
      M-estimator!`; `WLIMIT` `<x>`: `--wlimit: Using wlimit in satit <x>`; `SUBSAMPLE` `<n>`:
      `--subsample: Will subsample if size is larger than <n> on all axes!` (`<n>` at least 0) or
@@ -114,7 +115,7 @@ image (radius <r> ) ... (can take 1-2 min)`, the mask passed to it, not applied)
 seconds.` (the seconds from the clock, rounded to the nearest whole second). Otherwise the mask
 applied (voxels where the mask is 0 set to 0). The same for the target (`reading target
 '<dst>'...`, `MRI target`, `reading target mask`, `Converting dst to sobel magnitute image ...`,
-`Converting dst to entropy image ...`, `--entdst`; no time line for the target).
+`Converting dst to entropy image (radius <r> ) ... (can take 1-2 min)`, `--entdst`; no time line for the target).
 
 ### 2.1 The entropy images (`--cost ROBENT`; `--entradius`, `--entball`, `--entcorrection`)
 
@@ -138,7 +139,8 @@ The radius `r` (`--entradius`, 5 by default), the ball (`--entball`), the correc
    outermost, `x` innermost: with `s2 = (2 sigma) sigma`, `zs = (z - r)^2 / s2` (as `zs = z - r`, then
    `zs * zs / s2`), likewise `ys`, `xs`, the weight `exp((-xs - ys) - zs)`, their sum added in that
    order, then each weight divided by the sum. FS-1074: a cube of a negative count of weights (`r` below
-   0 in 3-D) or of `2^31` or more (as `int`) ends here; in 2-D a negative `r` gives a valid count
+   0 in 3-D, or a radius whose count wraps below 0 as an `int`) aborts here (134), one whose count wraps to a number above 0
+   (`--entradius 1024`) writes past its weights (139); in 2-D a negative `r` gives a valid count
    (`ssize^2`) and an image of zeros (step 7 finds no voxel of the box) in FreeSurfer.
 6. The result: a `float` image with the source's header (the image before step 4). `xmax = width - r -
    1`, `ymax`, `zmax` likewise; with the correction each one less; in 2-D `zmax = 0`. Printed:
@@ -195,7 +197,7 @@ An empty line. `--uchar`: for each image `       -- changing data type from <typ
 and the image changed to bytes as FreeSurfer's change of type does with the histogram's 0 and 0.999
 (`specs/freesurfer-volume.md`; no result: `ERROR: MRISeqchangeType in MyMRI::setTypeUCHAR`, status
 1). The white backgrounds: the image's outside value becomes its largest voxel (frame 0, compared as
-`float`s). Then the registration's images are set (`specs/freesurfer-robust.md` §16.1; types kept
+`float`s), which FreeSurfer then loses (FS-1843: the options change nothing; `specs/freesurfer-robust.md` §16.1, 6). Then the registration's images are set (`specs/freesurfer-robust.md` §16.1; types kept
 unless `--floattype`), and: with `--satit`, the saturation search (§16.6) and the multiresolution
 registration; with `--nomulti`, the iterations on the full images; otherwise the multiresolution
 registration (`--maxit`, `--epsit`).
@@ -220,7 +222,8 @@ At each level of the multiresolution registration (or once on the full images wi
    §2.1's scaling); each keeps its image's outside value.
 3. The start: the level's transform passed in (verbose 2: `     initial M passed ... `), else the
    initial transform (`--ixform`, resampled; `     initial M from resample ... `), else §16's initial
-   alignment of the two byte images (`     initialize transform M ... `). The intensity's start: the
+   alignment of the two byte images (`     initialize transform M ... `; only `--nomulti` comes here: the multiresolution
+   registration finds the start once, from its resliced images, and passes it on). The intensity's start: the
    level's scale when it is not 1, else `--iscalein`'s; its natural log `s0`. Verbose 2: `   - initial
    iscale: <i>`, `   - initial transform:` and the matrix as C++ prints a VNL fixed matrix (each row's
    four numbers separated by one blank, one row per line) and an empty line.
@@ -235,7 +238,8 @@ At each level of the multiresolution registration (or once on the full images wi
    otherwise `msi = M^-1`, `mti = I`. The source is sampled at `msi * (x, y, z)` and the target at
    `mti * (x, y, z)` (trilinear, frames by number; outside the volume -1, which skips the pair) for the
    target's voxels from 0 below `extent - d + 1` in steps of `d` (the subsampling, 1 or 2), each frame,
-   in slice, row, column order; every sum in that order from 0:
+   in slice, row, column order; every sum in that order from 0. Each coordinate is `m0 x + (m1 y + (m2 z + m3))`, the slice's term
+   first (§2.3's joint histogram alone sums from the left):
    - `LS`: `sum ((si vs) - (sii vt))^2` with `si = sqrt(exp(s))`, `sii = 1 / si` (both 1 without the
      intensity scale);
    - `SAD`: `sum |(si vs) - (sii vt)|`;
@@ -246,22 +250,22 @@ At each level of the multiresolution registration (or once on the full images wi
      own extents (voxel `(i, j, k)` the sample at the map times `(i d, j d, k d)`, stored as `float`),
      each frame's mean over its voxels that are not -1; then over the target grid's voxels and frames
      where neither is -1: `-|sum ds dt| / (sqrt(sum ds^2) sqrt(sum dt^2))`, `ds = vs - mean_s`, `dt = vt
-     - mean_t` (a source grid smaller than the target's is read as the volume reader reads outside a
-     volume);
+     - mean_t` (with `--nosym` on images of different extents the source's grid is another one than the target's and is read by the
+     target's places in it: FS-1847);
    - `LNCC`: both resampled at every voxel as for `NCC`; for the block centres `(x, y, z)` from 2 below
      `extent - 7` in steps of 5 on each axis of the target, each frame: the 5 x 5 x 5 block's means,
      then `|sum (vt - mt)(vs - ms)| / (sqrt(sum (vt - mt)^2) sqrt(sum (vs - ms)^2))` added to a total;
      a block holding a -1 in either image ends that centre (its later frames too), a block of no
-     variance in either adds nothing; the cost is `-total / count` (the count of blocks added; 0
-     blocks give NaN). A NaN total prints `d is nan <dd> <svar> <tvar>` and ends (status 1).
+     variance in either adds nothing; the cost is `-total / count` (the count of blocks added; no
+     block: a NaN without the sign bit, printed `nan`). A NaN total prints `d is nan <dd> <svar> <tvar>` and ends (status 1).
 7. ` - initial cost: <c>` (with three leading blanks, C++), ` START POWELL`, then Powell's method
    (`specs/freesurfer-maths.md`'s `fs_powell`, its lines: `fs_powell::minimize`, `  nparams <n>`,
    `  maxfev 2000`, `  ftol   <ftol %f>`, `  linmin_xtol_   0.000100`, one `  powell nthiter <i>:
    fret = <f %f>` per iteration) along the model's initial steps (`specs/freesurfer-robust.md` §15) and
    0.02 for the intensity's log, the parameters in `double` (no conversion to `float`). An error inside
    a cost (a matrix square root's internal error, `specs/freesurfer-robust.md` §4.4) ends the program at
-   once (nothing more printed). Powell's other returns: ` iter: <n>`, ` final e = <e>` with 14
-   significant digits, which stays the precision of every later number the program prints with C++
+   once (nothing more printed). Powell's other returns: ` iter: <n>`, ` final e = <e>` (Powell's end value: the lowest of all the values its evaluations met, the line searches' among them, not
+   the cost of the parameters printed below) with 14 significant digits, which stays the precision of every later number the program prints with C++
    (the final determinant and scale, later levels' lines), `p = [ <the parameters in long format> ]`
    and an empty line.
 8. The result: `M = (mh2 * T(p)) * mh1` with symmetry (verbose 2: `     -- adjusting half-way maps `;
@@ -298,7 +302,7 @@ in its place among Powell's lines (step 7).
    The voxel indices `0..n` are ordered by their keys, largest first, by C++'s `std::sort` of
    libstdc++ (GCC's introsort, comparing `key_i > key_j`; equal keys end where its sequence of moves
    puts them, which this cost depends on; `larmorx_core::stdsort::sort_by` gives it). Over the ordered
-   voxels the cumulative sums `A_i` of `a` and `B_i` of `b` (from 0, in that order), then the maximum
+   voxels the cumulative sums `A_i` of the **keys** (`a + sign b`, not of `a`) and `B_i` of `b` (from 0, in that order), then the maximum
    of `(A_i^2 + B_i^2) / ((i + 1) ((n - 1) - i))` over `i` from 0 below `n - 1` starting from 0 (a
    value not above the current maximum, a NaN among them, leaves it); the cost is `-max * n`.
 2. The others build a joint histogram of 256 x 256 bins (row: the source's bin, column: the
@@ -386,7 +390,8 @@ it aborts as FS-1070 describes for a missing name (§5: the same handling).
    With a pyramid of one level (an image of 16 to 31 voxels along its smallest axis) there is no
    second level: FS-1076 (§5).
 4. ` Transformed , now registering ...`; the robust registration with an intensity scale and no
-   geometric transform (the model of `--iscaleonly`), verbose level 2, of `S` onto `T`: §2 from
+   geometric transform (the model of `--iscaleonly`), verbose level 2 (so with §13's lines of the step, `   - checking A and b for nan ...  DONE` on one line and `   - compute robust
+   estimate ( sat <x> )...` followed on its line by the solver's), of `S` onto `T` (the images as written, noise and scale included): §2 from
    `setSourceAndTarget` with the images' types not kept (both made `float`), then the
    multi-resolution registration with at most 5 iterations per level and the tolerance 0.01; then
    status 0 (no results printed or written).
@@ -404,7 +409,9 @@ it aborts as FS-1070 describes for a missing name (§5: the same handling).
    saving RAS2RAS...`: the voxel transform, as `float`s, made RAS to RAS between the kept images) or
    voxel to voxel (`--vox2vox`: `saving VOX2VOX...`), the kept images' geometries as its source and
    destination, written by the LTA writer (by the name's extension: `.xfm`, `.dat`, ...; its messages
-   if it cannot write; the program goes on).
+   if it cannot write; the program goes on). `--iscaleonly` without `--lta` comes here with an empty name: `writing output
+   transformation to  ...`, the writer's failure (`error: No such file or directory`, `error: LTAwrite(): can't create file `), status 0
+   at the end.
 3. With the intensity scale, a scale above 0 and `--iscaleout`: the file holds the scale as C++
    prints it (no newline); a file that cannot be created is skipped (its `errno` stays for later
    messages).
@@ -421,8 +428,8 @@ it aborts as FS-1070 describes for a missing name (§5: the same handling).
    `  freeview -v <dst> <mapmovhdr>`.
 7. `--weights`: with weights (the robust cost): an empty line, `Writing out Weights ...`, the weights
    (in the target's space, `float`) written as `1 - w` (`w * -1 + 1` in `float`), or as they are with
-   `--oneminusw`; `... overlay the weights:` and `  freeview -v <dst> <mapmov> <weights>:colormap=heat`
-   (or with the `--mapmovhdr` name; neither: nothing). Without: `Warning: no weights could be created!
+   `--oneminusw`; `... overlay the weights:` (always) and `  freeview -v <dst> <mapmov> <weights>:colormap=heat`
+   (or with the `--mapmovhdr` name; neither given: no such line). Without: `Warning: no weights could be created!
    Maybe you ran with --leastsquares??`.
 8. Any half-way output: an empty line; without symmetry `ERROR: no half way space created (symmetry
    was switched off)!`; without weights `ERROR: no half way space created (not implemented for this
@@ -506,7 +513,10 @@ one-thread order (the slices, rows and columns in order), which gives the one-th
   storage (little-endian voxels of the image's type, the row's first `w/3` bytes), so the first
   voxels of each such row change and the pattern's voxels do not. By default the values are the
   voxels' (of any type); `reproduce` writes the bytes; noted.
-- The library's: FS-1063, FS-1073 (double precision with the intensity scale; and every Powell
+- **FS-1847** (memory; rule A): `--cost NCC` and `LNCC` with `--nosym` on images of different extents (§2.2, 6): the resampled source is
+  read by the target's places in memory order: other rows' voxels, and memory past its end. By default both images are taken at the
+  target's places.
+- The library's: FS-1842, FS-1843, FS-1846, FS-1848, FS-2204, FS-2205 (`specs/freesurfer-robust.md` §17), FS-1063, FS-1073 (double precision with the intensity scale; and every Powell
   cost with the intensity scale, whose parameters always hold one more than the model's: for the
   same models as there, FS-1073, the model's first two parameters FreeSurfer's allocator's words
   with `reproduce`, the parameters by default; for the others, FS-1063, the parameters in both
@@ -541,6 +551,9 @@ relative to the working folder as the name is, unless stated.
 
 ### 6.2 The multiresolution registration
 
+0. While the initial transform is found, with `--initorient`, after the lines on negated axes and before `     -- using orientation
+   info`: an empty line, ` evecs S: `, the source's axes after the negations as C++ prints a VNL fixed matrix and an empty line; an
+   empty line, ` evecs T: `, the target's and an empty line (from the source: never compared, §7).
 1. After the initial transform is found (before the pyramids): ` Debug: writing inital MOV resampled
    to DST ...` (sic), the initial transform in VNL's long format as `Minit` and an empty line; the
    (resliced) source mapped onto a copy of the (resliced) target's grid and type by that transform

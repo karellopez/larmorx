@@ -1,0 +1,66 @@
+fsr-checkxopts: FreeSurfer 8.2.0's answers (compare.py --program fsr-checkxopts --table)
+
+## none
+$ fsr-checkxopts
+status 0
+
+## missing
+$ fsr-checkxopts x
+status 1
+| ERROR: cannot find x
+
+## empty
+$ fsr-checkxopts x
+status 0
+
+## good
+$ fsr-checkxopts x
+status 0
+
+## twice
+$ fsr-checkxopts x
+status 1
+| ERROR: multiple occurrences of a command in expert options file x
+
+## twice-with-comment
+$ fsr-checkxopts x
+status 0
+
+## one-blank-line
+$ fsr-checkxopts x
+status 0
+
+## two-blank-lines
+$ fsr-checkxopts x
+status 1
+| ERROR: multiple occurrences of a command in expert options file x
+
+## line-of-blanks
+$ fsr-checkxopts x
+status 1
+| ERROR: multiple occurrences of a command in expert options file x
+
+## capitals
+$ fsr-checkxopts x
+status 0
+
+## tabs
+$ fsr-checkxopts x
+status 1
+| ERROR: multiple occurrences of a command in expert options file x
+
+## no-new-line
+$ fsr-checkxopts x
+status 1
+| ERROR: multiple occurrences of a command in expert options file x
+
+## second-name
+$ fsr-checkxopts x y
+status 0
+
+## folder
+$ fsr-checkxopts d
+status 0
+standard error:
+| grep: d: Is a directory
+| grep: d: Is a directory

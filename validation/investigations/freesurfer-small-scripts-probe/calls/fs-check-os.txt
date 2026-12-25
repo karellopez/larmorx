@@ -1,0 +1,170 @@
+fs-check-os: FreeSurfer 8.2.0's answers (compare.py --program fs-check-os --table)
+
+## none
+$ fs-check-os
+status 1
+|
+| fs-check-os (checks against SUBJECTS_DIR/fs-allowed-os.txt)
+|  --check : do the check
+|  --get : get the current OS string (removes spaces and parentheses)
+|  --v : turn on verbosity
+|  --no-check : setenv FS_CHECK_OS 0
+|  --sd SUBJECTS_DIR
+|  --debug
+|  --help
+|
+
+## help
+$ fs-check-os --help
+status 1
+|
+| fs-check-os (checks against SUBJECTS_DIR/fs-allowed-os.txt)
+|  --check : do the check
+|  --get : get the current OS string (removes spaces and parentheses)
+|  --v : turn on verbosity
+|  --no-check : setenv FS_CHECK_OS 0
+|  --sd SUBJECTS_DIR
+|  --debug
+|  --help
+|
+| $Id$
+|
+|
+| fs-check-os - this checks the operating system against any OS listed
+| in $SUBJECTS_DIR/fs-allowed-os.txt using fs-check-os --get
+|
+| The OS string is created from the PRETTY_NAME as found in /etc/os-release.
+| Any spaces in PRETTY_NAME are replaced with dashes and any parantheses are removed. <
+| Eg, PRETTY_NAME="Rocky Linux 9.6 (Blue Onyx)" will become Rocky-Linux-9.6-Blue-Onyx
+|
+| It will exit with 1 if the following criteria are met:
+| 1. env var FS_CHECK_OS is unset or set to 1
+| 2. the file fs-allowed-os.txt exists
+| 3. the current OS (fs-check-os --get) is NOT found in fs-allowed-os.txt
+| Otherwise, it will exit with 0
+|
+| Verbosity: --v will turn on verbosity so that it explains the reasons
+| it is exiting with a certain status. When using this script, it could
+| be run without --v and, if it exists with 1, then run it again with
+| --v to get the reasoning.
+|
+| To create a fs-allowed-os.txt, go to a computer with an allowable OS,
+| cd $SUBJECTS_DIR, and run
+|   fs-check-os --get > fs-allowed-os.txt
+| Note if fs-allowed-os.txt already exists, this command will overwrite it.
+|
+| If there are multiple allowable OSs, then go to each computer, <
+| cd $SUBJECTS_DIR, and run
+|   fs-check-os --get >> fs-allowed-os.txt
+|
+| Note that the double right arrow will append to the file (or create it
+| if it does not exit).
+|
+
+## version
+$ fs-check-os --version
+status 0
+| $Id$
+
+## get
+$ fs-check-os --get
+status 0
+| <this system>
+
+## get-then-unknown
+$ fs-check-os --get --x
+status 0
+| <this system>
+
+## unknown
+$ fs-check-os --x y
+status 1
+| ERROR: Flag --x unrecognized.
+| --x y
+
+## sd-last
+$ fs-check-os --sd
+status 1
+| ERROR: flag --sd requires one argument
+
+## no-subjects-folder
+$ (without SUBJECTS_DIR) fs-check-os --check
+status 1
+| ERROR: SUBJETS_DIR not defined
+
+## no-list
+$ fs-check-os --check
+status 0
+
+## no-list-verbose
+$ fs-check-os --check --v
+status 0
+| Exiting with 0 because @DIR@/fs-allowed-os.txt does not exist
+
+## empty-list
+$ fs-check-os --check --v
+status 1
+| Current OS is <this system>
+| Allowable OSs are:
+| Exiting with 1 because could not find a match to <this system>
+
+## other
+$ fs-check-os --check
+status 1
+
+## other-verbose
+$ fs-check-os --v --check
+status 1
+| Current OS is <this system>
+| Allowable OSs are:
+| Rocky-Linux-9.6-Blue-Onyx
+| Exiting with 1 because could not find a match to <this system>
+
+## this
+$ fs-check-os --check
+status 0
+
+## this-verbose
+$ fs-check-os --check --v
+status 0
+| Current OS is <this system>
+| Allowable OSs are:
+| Rocky-Linux-9.6-Blue-Onyx
+| <this system>
+| Exiting with 0 because found a match to <this system>
+
+## sd
+$ fs-check-os --check --sd @DIR@/other
+status 1
+
+## no-check
+$ fs-check-os --no-check --v
+status 0
+| Exiting with 0 because FS_CHECK_OS is 0
+
+## variable-0
+$ FS_CHECK_OS=0 fs-check-os --v
+status 0
+| Exiting with 0 because FS_CHECK_OS is 0
+
+## variable-1
+$ FS_CHECK_OS=1 fs-check-os --v
+status 1
+| Current OS is <this system>
+| Allowable OSs are:
+| x
+| Exiting with 1 because could not find a match to <this system>
+
+## variable-0-check
+$ FS_CHECK_OS=0 fs-check-os --check --v
+status 1
+| Current OS is <this system>
+| Allowable OSs are:
+| x
+| Exiting with 1 because could not find a match to <this system>
+
+## variable-unset
+$ fs-check-os --v
+status 1
+standard error:
+| setenv: Too many arguments.

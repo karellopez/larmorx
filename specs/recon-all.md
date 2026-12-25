@@ -82,21 +82,15 @@ records are made).
 
 ## 5. The helpers
 
-- `UpdateNeeded <target> <source> ...`: `1` when the target is missing or older than a source, else `0`; a missing source
-  met before a newer one: `1`, status 1.
-- `fsr-checkxopts <file>`: status 1 for a missing file, or when two lines start with the same word; a line with `#` counts for
-  nothing.
-- `fs-check-version --o <answer> [--s <subject>]`: `1` or `0` into the answer file. The subject's build stamp is made when it is
-  missing. `REQUIRE_FS_MATCH`: not set or 0, every version; 1, the subject's must be this one; 2, the same unless
-  `$SUBJECTS_DIR/fs-allowed-versions.txt` exists; a list with `:`, or that file, must hold both.
+Each has its own section in `specs/freesurfer-small-scripts.md`, every message included; here only what recon-all needs of them.
+
+- `UpdateNeeded <target> <source> ...`: `1` when the target is missing or older than a source, else `0`; a missing source met before a newer one: `1`, status 1.
+- `fsr-checkxopts <file>`: status 1 for a missing file, or when two lines start with the same word; a line with `#` counts for nothing. `fsr-getxopts`: `specs/fsr-getxopts.md`.
+- `fs-check-version --o <answer> [--s <subject>]`: `1` or `0` into the answer file. The subject's build stamp is made when it is missing. `REQUIRE_FS_MATCH`: not set or 0, every version; 1, the subject's must be this one; 2, the same unless `$SUBJECTS_DIR/fs-allowed-versions.txt` exists; a list with `:`, or that file, must hold both.
 - `fs-check-os --check`: status 1 when `$SUBJECTS_DIR/fs-allowed-os.txt` exists and does not hold this system's name (`--get`).
-- `rca-config <file> <updated> <unknown> <arguments>` and `rca-config2csh <updated>`: the parameters. A flag counts by its full
-  name (or `-flag=value`); a value may not start with a dash unless it is a negative number or holds a blank.
-- `mri_seg_diff --seg1 <a> --seg2 <b> --diff <d>`: `b`'s label where the two differ, 256 elsewhere (32-bit whole numbers, `b`'s
-  grid); no file when they are equal, unless `--diff-force`. `--seg <a> --diff-in <d> --merged <m>`: `a`, with `d` where it is
-  not 256. The first frame counts. Options without regard to case: `--debug`, `--checkopts` (checks and ends, status 0),
-  `--nocheckopts`, `--help` and `--version` (status 1). An unknown option: status 255; a missing or contradictory one, an unreadable
-  volume, `SUBJECTS_DIR` not set: status 1.
+- `rca-config <file> <updated> <unknown> <arguments>` and `rca-config2csh <updated>`: the parameters. A flag counts by its full name (or `-flag=value`); a value may not start with a dash unless it is a negative number or holds a blank.
+- `csvprint`: the intracranial volume from `mri_synthseg`'s table.
+- `mri_seg_diff --seg1 <a> --seg2 <b> --diff <d>`: `b`'s label where the two differ, 256 elsewhere; no file when they are equal. `--seg <a> --diff-in <d> --merged <m>`: `a`, with `d` where it is not 256.
 
 ## 6. The error exit
 
@@ -205,7 +199,8 @@ ended, and one that fails stops recon-all then.
 ## 9a. The longitudinal stream
 
 A **base** is an unbiased average of a person's time points; a time point is then run again from it, as the subject `<tp>.long.<base>`. Both start with a script of their own, whose lines and commands go
-to standard output, the log and the list of commands, and into `scripts/rca-base-init.log` (this name for both).
+to standard output, the log and the list of commands, and into `scripts/rca-base-init.log` (this name for both). The scripts whole, every option,
+message and file: `specs/freesurfer-small-scripts.md`, sections 2 to 7.
 
 **`-base <base> -tp <tp1> -tp <tp2> ...`**, before `-motioncor` (which does nothing then; `-nobase-init` leaves this out): title `Longitudinal Base Subject Creation`, `rca-base-init -base <base> -tp ... -log -cf -sf <x>`. In the base's folder:
 

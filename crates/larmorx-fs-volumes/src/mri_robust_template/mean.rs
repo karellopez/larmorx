@@ -266,8 +266,13 @@ pub(super) fn of_coordinates(p: &mut Process, m: &M4, from: &Mri, to: &Mri) -> R
 
 /// Where a point of an image's voxels goes.
 pub(super) fn point(p: &mut Process, m: &M4, image: &Mri, at: [f64; 3]) -> Result<[f64; 3], Stop> {
-    let to_ras = of_matrix(&p.extract_i_to_r(&image.geom)?);
     let [x, y, z] = at;
-    let [x, y, z, _] = applied(m, &applied(&to_ras, &[x, y, z, 1.0]));
+    placed(p, m, image, [x, y, z, 1.0])
+}
+
+/// ... of a point with a fourth coordinate of its own.
+pub(super) fn placed(p: &mut Process, m: &M4, image: &Mri, at: [f64; 4]) -> Result<[f64; 3], Stop> {
+    let to_ras = of_matrix(&p.extract_i_to_r(&image.geom)?);
+    let [x, y, z, _] = applied(m, &applied(&to_ras, &at));
     Ok([x, y, z])
 }

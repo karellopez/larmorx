@@ -82,7 +82,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         inputs: Vec::new(),
         maps: Vec::new(),
         ratios: Vec::new(),
-        centroid: [0.0; 3],
+        centroid: [0.0; 4],
         least: o.least_squares && !p.mode().reproduce(),
         mapped: Vec::new(),
         weights: Vec::new(),
@@ -135,8 +135,9 @@ struct Work<'a> {
     /// Each input's transform into the template's space, between their voxels.
     maps: Vec<Lta>,
     ratios: Vec<f64>,
-    /// The middle of the heads in the initial target's voxels.
-    centroid: [f64; 3],
+    /// The middle of the heads in the initial target's voxels, with the fourth coordinate that single precision
+    /// leaves a little off 1.
+    centroid: [f64; 4],
     /// The registrations by least squares.
     least: bool,
     /// The inputs in the template's space.
@@ -197,7 +198,9 @@ impl Work<'_> {
         } else {
             let made = self.iterate(p)?;
             if o.nearest {
-                self.template(p, true)?
+                let mut last = self.template(p, true)?;
+                self.counted(&mut last, made.dof);
+                last
             } else {
                 made
             }
@@ -643,7 +646,7 @@ impl Work<'_> {
         let mut order: Vec<usize> = (0..n).collect();
         order.swap(0, target);
         let mut maps = vec![IDENTITY; n];
-        let mut sum = [0f64; 3];
+        let mut sum = [0f64; 4];
         let mut lost = Vec::new();
         for &j in &order[1..] {
             let (a, b) = (j + 1, target + 1);
@@ -679,9 +682,9 @@ impl Work<'_> {
             images.result(p, &found.transform);
             let [_, own, moved] = images.centroids(&m);
             if j == order[1] {
-                (0..3).for_each(|k| sum[k] += own[k]);
+                (0..4).for_each(|k| sum[k] += own[k]);
             }
-            (0..3).for_each(|k| sum[k] += moved[k]);
+            (0..4).for_each(|k| sum[k] += moved[k]);
             maps[j] = m;
             self.ratios[j] = found.ratio;
             if !found.converged {
@@ -725,7 +728,7 @@ impl Work<'_> {
         if !o.centres {
             // (its first voxel is 1: observed, the template lies one voxel further)
             let at = self.centroid;
-            let c = mean::point(p, &mean, &onto, at)?;
+            let c = mean::placed(p, &mean, &onto, at)?;
             grid.geom.c = c.map(|v| v as f32);
             p.reinit_cache(&mut grid.geom)?;
         }
@@ -764,7 +767,7 @@ impl Work<'_> {
             let mut to = if o.intensity_only {
                 self.inputs[i].image.clone()
             } else {
-                self.moved(p, i, nearest)?
+                self.moved(p, i, nearest, None)?
             };
             if o.intensity {
                 scale(p, &mut to, self.ratios[i], 0.0, self.threads)?;
@@ -778,11 +781,18 @@ impl Work<'_> {
     }
 
     /// An input in the space its transform leads to.
-    fn moved(&mut self, p: &mut Process, i: usize, nearest: bool) -> Result<Mri, Stop> {
+    /// `like`: the template whose header the image takes on (else its own).
+    fn moved(
+        &mut self,
+        p: &mut Process,
+        i: usize,
+        nearest: bool,
+        like: Option<&Mri>,
+    ) -> Result<Mri, Stop> {
         let threads = self.threads;
         let input = &mut self.inputs[i];
         let map = &mut self.maps[i];
-        let mut to = grid_of(p, map, &input.image)?;
+        let mut to = grid_of(p, map, &input.image, like.unwrap_or(&input.image))?;
         if nearest {
             regrid::by_array(
                 p,
@@ -821,6 +831,13 @@ impl Work<'_> {
             &format!("       -- Template : ({sizes})mm and ({w}, {h}, {d}) voxels."),
         );
         Ok(to)
+    }
+
+    /// The mean counts its images on from the average before it.
+    fn counted(&self, template: &mut Mri, before: i32) {
+        if self.o.average == 0 {
+            template.dof += before - self.mapped[0].dof;
+        }
     }
 
     /// What the names of the files beside the template begin with.
@@ -946,7 +963,7 @@ impl Work<'_> {
                     p,
                     &format!(" - mapping tp {} to template (cubic bspline) ...", i + 1),
                 );
-                let mut to = self.moved(p, i, false)?;
+                let mut to = self.moved(p, i, false, Some(&template))?;
                 if o.intensity {
                     let ratio = self.ratios[i];
                     say(
@@ -981,10 +998,7 @@ impl Work<'_> {
             say(p, &format!("\nComputing new template {count}"));
             let before = template.dof;
             template = self.averaged(p, &self.mapped)?;
-            if o.average == 0 {
-                // (the mean counts on from the last one's)
-                template.dof += before - self.mapped[0].dof;
-            }
+            self.counted(&mut template, before);
         }
         say(p, " DONE : computeTemplate ");
         Ok(template)
@@ -1053,7 +1067,10 @@ impl Work<'_> {
             let mut mapped = Vec::new();
             for i in 0..self.inputs.len() {
                 let map = &mut self.maps[i];
-                let mut to = grid_of(p, map, &self.inputs[i].image)?;
+                let mut to = {
+                    let image = &self.inputs[i].image;
+                    grid_of(p, map, image, image)?
+                };
                 let m = &mut self.inputs[i].image;
                 regrid::by_array(
                     p,
@@ -1274,10 +1291,10 @@ fn array(p: &mut Process, m: &M4, from: &Mri, to: &Mri) -> Result<Lta, Stop> {
 }
 
 /// An empty volume of an image's type on the grid that a transform leads to.
-fn grid_of(p: &mut Process, map: &Lta, image: &Mri) -> Result<Mri, Stop> {
+fn grid_of(p: &mut Process, map: &Lta, image: &Mri, like: &Mri) -> Result<Mri, Stop> {
     let g = map.xforms[0].dst.clone();
     let mut to = p.mri_alloc_sequence(g.width, g.height, g.depth, image.kind, image.nframes)?;
-    p.mri_copy_header(image, Some(&mut to))?;
+    p.mri_copy_header(like, Some(&mut to))?;
     p.use_vol_geom(&g, &mut to)?;
     Ok(to)
 }

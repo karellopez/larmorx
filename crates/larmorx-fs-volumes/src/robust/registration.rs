@@ -7,7 +7,7 @@ use std::cell::Cell;
 
 use larmorx_core::defects::{FS_1063, FS_1068, FS_1069, FS_1073, FS_1842, FS_1846};
 use larmorx_core::math::{Libm, acos};
-use larmorx_core::vnl_fixed::{det4, inverse3};
+use larmorx_core::vnl_fixed::det4;
 use larmorx_core::vnl_matrix::matlab_print_long;
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::mri::{Mri, types};
@@ -294,10 +294,8 @@ pub fn prepare(
         }
         changed = true;
         back[0] = product(&back[0], &between(p, &turned, source)?);
-        let now = match guess {
-            Some(m) => product(&product(&inverse(&back[1]), m), &back[0]),
-            None => between(p, &turned, target)?,
-        };
+        // (the images' own, whatever is known of the transform)
+        let now = between(p, &turned, target)?;
         let det = det4(&now);
         say(p, &format!(" Determinant after swap : {}", short(det)));
         if o.symmetric && det < 0.0 {
@@ -718,7 +716,7 @@ impl Images {
             m[k][3] = -s[k];
             m[k][k] = 1.0;
         }
-        let mut m = fixed(&fixed(&four(to), &four(inverse3(&from))), &m);
+        let mut m = fixed(&fixed(&four(to), &inverse(&four(from))), &m);
         for k in 0..3 {
             m[k][3] += t[k];
         }

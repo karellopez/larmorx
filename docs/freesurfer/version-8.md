@@ -29,7 +29,7 @@ six recorded heads, 4 threads on the main machine, beside other work.
 | Network | File | Weights used | Shape | Work | FreeSurfer's time and peak memory |
 |---|---|---|---|---|---|
 | SynthStrip | `synthstrip.1.pt`, 31 MB (two thirds is the training's own state) | 2.6 million, 10 MB | U-Net, 7 levels, 16 to 64 features, 3x3x3, leaky ReLU | 0.6 x 10^12 (192 x 256 x 192) | 13 to 25 s |
-| SynthSeg | `synthseg_2.0.h5`, 53 MB | 13.2 million | U-Net, 5 levels, 24 to 384 features, ELU, batch normalisation, softmax over 33 labels; run twice (the head and its mirror image) | 2 x 1.3 x 10^12 (192 x 224 x 192) | 66 to 85 s |
+| SynthSeg | `synthseg_2.0.h5`, 53 MB | 13.2 million | U-Net, 5 levels, 24 to 384 features, ELU, batch normalisation, softmax over 33 labels; run twice (the head and its mirror image) | 2 x 1.3 x 10^12 (192 x 224 x 192) | 66 to 85 s; about 23 GiB |
 | ScLimbic's three | 3.3 MB each | 0.8 million each | the same net with 3 levels | 0.05 to 0.5 x 10^12 | not timed |
 | SynthMorph affine (and rigid) | 51 MB each | 12.8 million | 9 convolutions of 256 features at half size, the centres of 64 feature maps, a weighted least-squares fit | 2 x 0.5 x 10^12 | within `rca-talairach`'s 14 to 20 s; 10.8 GiB |
 | SynthMorph deformable | `synthmorph.deform.3.h5`, **3,509 MB** | 877 million, but **26.6 million (106 MB) for one value of `-r`** (below) | U-Net, 5 levels of 256 features at half size, run in both directions; the field integrated in 7 steps | 2 x 20 x 10^12 | most of `fs-synthmorph-reg`'s 281 to 384 s; 19.5 GiB |
@@ -46,12 +46,12 @@ the file (named by the file's SHA-256 and the value of `-r`), and never load 3.5
   of warps and the integration by squaring. No training, no gradients, no graph: each network is a plain Rust function.
 - **Readers of weights:** Keras' HDF5 through `larmorx-hdf5` (to check: every file's layout); PyTorch's archive with a reader of our own that takes names, shapes and
   numbers and refuses everything else, so that no pickled code can ever run.
-- **An engine of our own** rather than `tract` or `burn`: so few layers, control of memory, and one answer for any number of threads and any processor (hard rule 5), which
-  neither promises. The kernel is one loop over 3x3x3 blocks, through `larmorx_core::wide` (the same bits in every width).
+- **An engine of our own** rather than `tract` or `burn`: so few layers, control of memory, and one answer for any number of threads and any processor (hard rule 5; whether
+  either gives that is to be read in their documentation when the step begins: not looked up for this note). The kernel is one loop over 3x3x3 blocks, through `larmorx_core::wide` (the same bits in every width).
 - **Memory is the hard part.** A map of 256 features at half size is 2 GiB, and SynthMorph's upper levels join two. TensorFlow holds them whole. Going
   through the upper levels in slabs, a few planes at a time through several layers, holds one full map and thin slabs of the others: aim at 6 GiB or less.
 - **Around the networks** the programs use SciPy (labelled regions, distance transform, Gaussian filter, linear interpolation), numpy's percentiles and FreeSurfer's Python package `surfa` (MIT:
-  conforming, resampling, warps' files). `larmorx-ndimage` has most of the first; `surfa`'s part is new, about 1,000 lines.
+  conforming, resampling, warps' files). `larmorx-ndimage` has most of the first; what they use of `surfa`'s 11,000 lines (volumes, their geometry, affine transforms, warps, the largest region) is new.
 
 ## How a result is judged
 
@@ -61,7 +61,7 @@ FreeSurfer's own bits are one machine's. First, therefore, **FreeSurfer's own sp
 end (thickness, volumes). The replica takes sums in the order the layer is written; each layer is also checked alone against the installed TensorFlow and PyTorch.
 The steps around the networks (conforming, resampling, the largest region, the files) are compared byte for byte, with the network's output taken from FreeSurfer's.
 
-The clean rooms: the same networks' weights, the published descriptions (every one of these networks has a paper), an engine built for speed (fewer multiplications by
+The clean rooms: the same networks' weights, the published descriptions (SynthStrip, SynthSeg, SynthMorph, ScLimbic and JOSA have papers; for the three small structures' networks one is still to be found), an engine built for speed (fewer multiplications by
 Winograd's method, half-size numbers where the spread allows it, the slabs above).
 
 ## Licences

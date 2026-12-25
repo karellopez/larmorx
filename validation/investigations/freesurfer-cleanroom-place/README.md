@@ -10,6 +10,8 @@ placements and 60 maps); this folder holds what the recorded heads do not meet.
   exit status is compared.
 - **`golden.py`**: the golden cases of `tests/place_golden.rs` (a head made of whole numbers inside the test) beside FreeSurfer's program.
 
+- **`logged.py`**: every call of a program that recon-all's log of a recorded run holds, beside the recording: for the runs the rule's tool does not know
+  (a longitudinal time point, the template it is made from).
 - **`real.py`**: the options recon-all does not give, on one recorded head (a copy), FreeSurfer's program beside a candidate: every line, every file.
   Several options a call, so that each that reads a whole volume or surface has met a real one.
 
@@ -42,3 +44,7 @@ The candidate program is `../freesurfer-cleanroom-surfaces/candidate`.
   of `mris_autodet_gwstats`).
 - 2026-12-25, `real.py`, the options no pipeline gives: `subject`, `shrink`, `cover`, `points`, `darkest`, `weights` equal, every line, coordinate and file.
   FreeSurfer's seconds, a first estimate on a busy machine, one thread: 169 to 695; the clean room's on two: 7 to 34.
+- 2026-12-25 (relay 4), `real.py --only refine` starting from recon-all's pial surface, where the vertices move: at first 186 of 56,998 targets were others (the lines of
+  the vertices that stay leave their values too); equal since.
+- 2026-12-25, `logged.py`: ds000114's two time points, their template and the longitudinal time point (`--blend-surf`, `--max-cbv-dist 3.5`): 64 of 64 calls of
+  `mris_place_surface` and 8 of 8 of `mris_autodet_gwstats` equal, every line and file.

@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use larmorx_core::defects::FS_1552;
 use larmorx_core::wide::{self, Kernel};
-use larmorx_fs_core::Process;
+use larmorx_fs_core::{Process, sse};
 use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::{each, pieces};
 
@@ -952,7 +952,7 @@ fn in_steps<T: Voxel>(
 
 /// A share in percent, in single precision (observed: 129,974 of 172,151 are printed as 76).
 fn percent(part: usize, whole: usize) -> f64 {
-    f64::from(100.0 * part as f32 / whole as f32)
+    f64::from(sse::div32(100.0 * part as f32, whole as f32))
 }
 
 /// The lines about the targets found.
@@ -1010,8 +1010,8 @@ fn tell(
     p.put_out(
         format!(
             "mean border={}, {missing} ({never}) missing vertices, mean dist {} [{inner} (%{inner_share})->{outer} (%{outer_share}))]\n%{} local maxima, %{} large gradients and %{} min vals, {ignored} gradients ignored\nnFirstPeakD1 {}\n",
-            one(value / all as f64),
-            one(distance / (all as f64 - missing as f64)),
+            one(sse::div64(value, all as f64)),
+            one(sse::div64(distance, all as f64 - missing as f64)),
             share(peaks),
             share(slopes),
             share(smallest),
@@ -1033,8 +1033,12 @@ pub(crate) fn tell_expansion(p: &mut Process, s: &Shape, targets: &[Target]) {
             n += 1;
         }
     }
-    let mean = sum / n as f32;
-    let spread = (squares / n as f32 - mean * mean).sqrt();
+    // (none at all: numbers that are none, with x86-64's sign)
+    let mean = sse::div32(sum, n as f32);
+    let spread = sse::sqrt32(sse::sub32(
+        sse::div32(squares, n as f32),
+        sse::mul32(mean, mean),
+    ));
     p.put_out(
         format!(
             "mean absolute distance = {} +- {}\n",

@@ -1,0 +1,29 @@
+# freesurfer-cleanroom-measures
+
+The tools of the eighth FreeSurfer clean-room chain (`crates/larmorx-fs-measures`: `mris_volmask`, `mri_label2label`, ...). FreeSurfer's programs run
+as black boxes, through the oracle-output cache or beside the candidate; none is ever given an option of debugging or of a watched voxel or vertex, which
+would print the licence file (`fs.refuse`).
+
+| File | What it does |
+|---|---|
+| `candidate/` | the crate's programs as a program of its own: `fs-measures-candidate <program> <arguments>`, the defects' mode from `LARMORX_UPSTREAM_DEFECTS`, the threads from `OMP_NUM_THREADS`. Its own workspace; build it with `CARGO_TARGET_DIR=<worktree>/target cargo build --release` |
+| `lines.py` | a parity suite's lines (`larmorx_validation/parity/freesurfer_volmask.py`, `freesurfer_label2label.py`) with the candidate in place of the installed package, group by group, and seeded ones |
+| `replay.py` | recon-all's recorded calls of a program on every recorded head, run again by the candidate and compared with FreeSurfer's files |
+| `fs.py` | the official programs through the oracle-output cache; refuses the words above |
+
+```bash
+export LD_LIBRARY_PATH=:/usr/local/cuda-5.0/lib64 PYTHONPATH=<worktree>/python:<worktree>/validation/src LARMORX_WORKSPACE=<workspace>
+scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurfer-cleanroom-measures/lines.py freesurfer_volmask --candidate <program> --seeded 40
+scripts/orchestration/boxed.sh 8 python validation/investigations/freesurfer-cleanroom-measures/replay.py mris_volmask --candidate <program>
+```
+
+**What black-box runs told of `mris_volmask`** (not in its specification; 2026-12-25). The squared distance of a voxel from a face is Eberly's polynomial
+(double precision, nothing below 0) on vertices kept as `float` in voxels: 3,255 of 3,255 voxels within 0.01 of a surface equal, where the nearest point's
+own distance misses up to 57 of 100. A crossing is found by the unit normal, then in the two axes that the plane leans to least (Badouel 1990), a face
+within 1e-6 of parallel left out: 19,043 of 19,043 voxels within 1e-5 of a surface have FreeSurfer's side. A face turned round has its first and last
+corner changed. `--edit_aseg` rounds a voxel's own label and cuts its neighbours'. A limit of 2^31 voxels or more leaves every voxel at the limit; below it, a
+limit of some hundred voxels takes FreeSurfer hours. A small surface with a face whose corners coincide mostly ends its run (up to 5,120 faces, not always).
+
+**And of `mri_label2label`**: the registration spheres are scaled around the middle of the box around them, not around the origin; the inferior horns count as lateral
+ventricles in `--label-cortex`, white-matter hypointensities (77) not as lesions; `--srcmask ... curv` looks under `(null)//surf/` (the subject's name is empty);
+`--baryfill` with a step of 0 or less works as with 0.1.

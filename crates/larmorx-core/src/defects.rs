@@ -4977,6 +4977,12 @@ defects! {
         "mri_coreg --ras2ras writes the matrix between the two volumes' voxels into a file that says it is one between scanner coordinates (and makes --regdat's from it): a wrong registration; larmorx writes the matrix between scanner coordinates";
     FS_1840 = "FS-1840", "FreeSurfer", true,
         "mri_robust_template --inittp 0 without --ixforms puts its first template where the first input's voxel-to-scanner matrix leads the mean of the inputs' centroids, which are places in the scanner already: the template and its transforms lie some 200 mm away from the heads; larmorx puts it at the mean of the centroids";
+    FS_1841 = "FS-1841", "FreeSurfer", true,
+        "mri_robust_template --average 3 (one robust regression of all voxels) never fills its system: the template is 0 at every voxel, after VNL's line that the matrix is rank-deficient; larmorx computes the robust mean that the option names, for images of any size";
+    FS_1842 = "FS-1842", "FreeSurfer", true,
+        "mri_robust_register --satit with a --wlimit below 0 looks for a saturation that leaves out less than nothing of the images, doubling it without end; an error in both modes";
+    FS_1843 = "FS-1843", "FreeSurfer", true,
+        "mri_robust_register --whitebgmov and --whitebgdst do not reach the registration: the images that are registered go on in black outside their field of view all the same (only the resampled outputs go on in white); larmorx registers them with the white background too";
     FS_2194 = "FS-2194", "FreeSurfer", true,
         "mri_vol2vol --soap with --inv smooths the moving volume, of which it has read the header alone, and crashes (status 139); larmorx ends with an error";
     FS_1648 = "FS-1648", "FreeSurfer", true,

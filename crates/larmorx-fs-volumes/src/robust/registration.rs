@@ -5,7 +5,7 @@
 
 use std::cell::Cell;
 
-use larmorx_core::defects::{FS_1063, FS_1068, FS_1069, FS_1073};
+use larmorx_core::defects::{FS_1063, FS_1068, FS_1069, FS_1073, FS_1842, FS_1843};
 use larmorx_core::math::{Libm, acos};
 use larmorx_core::vnl_fixed::{det4, inverse3};
 use larmorx_core::vnl_matrix::matlab_print_long;
@@ -47,6 +47,7 @@ pub enum Wanted {
     Check,
     /// Each voxel's weight in it.
     Weights,
+    Both,
 }
 
 /// How the numbers of standard output are printed: C++'s stream keeps what Powell's method has set.
@@ -178,6 +179,8 @@ pub struct Images {
     /// The levels below the finest one, for each image.
     levels: Option<Pyramid>,
     centres: Option<[[f64; 3]; 2]>,
+    /// The last step of the search for the saturation, where no other follows it.
+    searched: Option<Found>,
 }
 
 struct Pyramid {
@@ -252,6 +255,8 @@ pub fn prepare(
         );
     }
     let keep = keep && source.kind == target.kind;
+    // (a plane may become a volume on the common grid; its transform stays one of the plane)
+    let flat = source.geom.depth == 1 || target.geom.depth == 1;
     if told {
         let how = if keep {
             "keeping type "
@@ -365,6 +370,18 @@ pub fn prepare(
         }
         on_grid.push(new);
     }
+    if p.mode().reproduce() {
+        // (a copy of an image loses what says how it goes on outside)
+        for (new, old) in on_grid.iter_mut().zip([source, target]) {
+            if old.outside_val != 0.0 {
+                p.note(
+                    &FS_1843,
+                    "FreeSurfer's black background in the registration",
+                );
+            }
+            new.outside_val = 0.0;
+        }
+    }
     let [source, target]: [Mri; 2] = on_grid.try_into().map_err(|_| Stop::Exit(1))?;
     for (m, short_name, option) in [(&source, "src", "mov"), (&target, "trg", "dst")] {
         let suspected = background(p, m, o.threads)?;
@@ -385,7 +402,6 @@ pub fn prepare(
             );
         }
     }
-    let flat = source.geom.depth == 1 || target.geom.depth == 1;
     if o.shape == Shape::Nothing && !o.intensity {
         p.error_exit(
             codes::BAD_PARM,
@@ -403,6 +419,7 @@ pub fn prepare(
         flat,
         levels: None,
         centres: None,
+        searched: None,
     })
 }
 
@@ -561,6 +578,7 @@ pub(super) fn first_guess(
         flat: false,
         levels: None,
         centres: None,
+        searched: None,
     };
     images.guess(p, None, o)
 }
@@ -747,7 +765,7 @@ impl Images {
             most += 1;
         }
         let mut skipped = 0;
-        if o.largest > 0 {
+        if o.largest >= 0 {
             let mut side = used.iter().copied().max().unwrap_or(0);
             while side >= o.largest && skipped < most {
                 side /= 2;
@@ -860,19 +878,29 @@ fn show(p: &mut Process, title: &str, m: &M4, name: &str) {
     p.put_out(long(m, name).as_bytes());
 }
 
+/// How the images of every level are registered.
+#[derive(Clone, Copy)]
+pub struct Way<'a> {
+    pub o: &'a Options,
+    /// No transform was given: the square root of a rotation has to be a rotation.
+    pub rigid: bool,
+    /// One of the images is a plane.
+    pub flat: bool,
+}
+
 /// One registration at a level (§16.4) by iterations of the linear step.
 pub fn iterate(
     p: &mut Process,
     [source, target]: [&mut Mri; 2],
     (first, ratio): (&M4, f64),
     (most, tolerance): (i32, f64),
-    (o, rigid_check): (&Options, bool),
+    way: Way,
     wanted: Wanted,
 ) -> Result<Found, Stop> {
+    let Way { o, rigid, flat } = way;
     let libm = Libm::quiet(p.mode());
     let g = &source.geom;
     let extent = [g.width, g.height, g.depth];
-    let flat = g.depth == 1 || target.geom.depth == 1;
     let settings = o.settings(flat);
     let threads = o.threads;
     let mut ratio = ratio;
@@ -893,10 +921,10 @@ pub fn iterate(
         if o.verbose >= 1 {
             let letter = if o.double { 'd' } else { 'f' };
             p.put_out(format!(" Iteration({letter}): {i}").as_bytes());
+            p.put_out(b"\n");
             if o.verbose == 1 && settings.subsamples(extent) {
                 p.put_out(format!(" (subsample {}) ", o.subsample).as_bytes());
             }
-            p.put_out(b"\n");
         }
         if o.verbose > 1 {
             say(p, "");
@@ -919,7 +947,7 @@ pub fn iterate(
                 say(p, "   - resampling MOV and DST (sqrt)");
             }
             by = half(p, &m)?;
-            checked(p, &by, o, rigid_check)?;
+            checked(p, &by, o, rigid)?;
             back = fixed(&by, &inverse(&m));
             // (the source's extent under the target's header)
             let grid = grid_of(p, source, target)?;
@@ -1036,6 +1064,10 @@ pub fn iterate(
             Wanted::Transform => {}
             Wanted::Check => check = rest.checks(p)[0],
             Wanted::Weights => weights = Some((rest.image(p, s)?, back)),
+            Wanted::Both => {
+                check = rest.checks(p)[0];
+                weights = Some((rest.image(p, s)?, back));
+            }
         }
     }
     Ok(Found {
@@ -1172,6 +1204,12 @@ pub fn multiresolution(
         grid: None,
     };
     let mut at = levels as i32;
+    let mut steps = most;
+    let way = Way {
+        o,
+        rigid: known.0.is_none(),
+        flat: images.flat,
+    };
     for r in (finest..levels).rev() {
         at = r as i32;
         if told {
@@ -1194,17 +1232,11 @@ pub fn multiresolution(
         } else {
             most
         };
+        steps = count;
         let last = r == finest || (r == 1 && o.highest == 0);
         let wanted = if last { wanted } else { Wanted::Transform };
         let start = (&now, found.ratio);
-        found = level(
-            p,
-            images.level(r),
-            start,
-            (count, tolerance),
-            (o, known.0.is_none()),
-            wanted,
-        )?;
+        found = level(p, images.level(r), start, (count, tolerance), way, wanted)?;
         let m = found.transform;
         if o.verbose > 1 {
             show(p, "\n current : Matrix: ", &m, "Tc");
@@ -1235,7 +1267,7 @@ pub fn multiresolution(
             "",
             &stars,
             "*",
-            &format!("* WARNING: Registration did not converge in {most} steps! "),
+            &format!("* WARNING: Registration did not converge in {steps} steps! "),
             "*          Problem might be ill posed. ",
             "*          Please inspect output manually!",
             "*",
@@ -1244,6 +1276,11 @@ pub fn multiresolution(
         say(p, &text.join("\n"));
     }
     found.transform = now;
+    if found.halves.is_none()
+        && let Some(last) = images.searched.take()
+    {
+        (found.halves, found.weights) = (last.halves, last.weights);
+    }
     Ok(found)
 }
 
@@ -1253,15 +1290,15 @@ fn level(
     images: [&mut Mri; 2],
     start: (&M4, f64),
     count: (i32, f64),
-    (o, rigid_check): (&Options, bool),
+    way: Way,
     wanted: Wanted,
 ) -> Result<Found, Stop> {
-    match o.cost {
+    match way.o.cost {
         Cost::Powell(measure) => {
             let start = (Start::Known(start.0), start.1);
-            super::powell::register(p, images, start, measure, o)
+            super::powell::register(p, images, start, measure, (way.o, way.flat))
         }
-        _ => iterate(p, images, start, count, (o, rigid_check), wanted),
+        _ => iterate(p, images, start, count, way, wanted),
     }
 }
 
@@ -1279,18 +1316,17 @@ pub fn single(
             .0
             .map_or(Start::Found, |m| Start::Given(images.on_grid(m)));
         let both = [&mut images.source, &mut images.target];
-        return super::powell::register(p, both, (start, known.1), measure, o);
+        let flat = images.flat;
+        return super::powell::register(p, both, (start, known.1), measure, (o, flat));
     }
     let first = images.guess(p, known.0, o)?;
+    let way = Way {
+        o,
+        rigid: known.0.is_none(),
+        flat: images.flat,
+    };
     let [s, t] = [&mut images.source, &mut images.target];
-    level(
-        p,
-        [s, t],
-        (&first, known.1),
-        count,
-        (o, known.0.is_none()),
-        wanted,
-    )
+    level(p, [s, t], (&first, known.1), count, way, wanted)
 }
 
 /// `findSaturation()`: the saturation that leaves out no more of the images than the limit.
@@ -1316,7 +1352,7 @@ pub fn saturation(
         }
     }
     let [[w, h, d], [u, v, x]] = images.extents(finest);
-    if w < 32 || h < 32 || (d < 32 && d != 1) {
+    if w < 32 || h < 32 || d < 32 {
         let row = format!(" {}", "=".repeat(72));
         let text = [
             "",
@@ -1344,6 +1380,13 @@ pub fn saturation(
         show(p, "   - initial adjusted:", &start, "Tia");
     }
     say(p, "   - running loop to estimate saturation parameter:");
+    if o.limit < 0.0 {
+        p.note(&FS_1842, "an error");
+        let what = "Registration::findSaturation: a weight limit below 0 is met by no saturation (FreeSurfer never ends here)";
+        return Err(end(p, what));
+    }
+    // (the finest level is skipped later on, and there is no other)
+    let alone = levels == 1 && o.highest == 0;
     let mut quiet = o.clone();
     if quiet.verbose == 1 {
         quiet.verbose = 0;
@@ -1393,11 +1436,15 @@ pub fn saturation(
                 );
             }
             let (count, wanted) = if r == finest {
-                (1, Wanted::Check)
+                (1, if alone { Wanted::Both } else { Wanted::Check })
             } else {
                 (3, Wanted::Transform)
             };
-            let way = (&quiet, known.0.is_none());
+            let way = Way {
+                o: &quiet,
+                rigid: known.0.is_none(),
+                flat: images.flat,
+            };
             let found = iterate(
                 p,
                 images.level(r),
@@ -1407,6 +1454,9 @@ pub fn saturation(
                 wanted,
             )?;
             (now, ratio, check) = (found.transform, found.ratio, found.check);
+            if alone {
+                images.searched = Some(found);
+            }
             if o.verbose > 1 {
                 show(p, " current Matrix: ", &now, "Tc");
                 say(p, &format!(" intens: Ic = {}", short(ratio)));
@@ -1465,7 +1515,7 @@ impl Images {
             p,
             "Adjusting final transform due to initial resampling (voxel or size changes) ...",
         );
-        product(&product(&self.back[1], m), &inverse(&self.back[0]))
+        product(&self.back[1], &product(m, &inverse(&self.back[0])))
     }
 
     /// The maps of the images as they were given into the space half-way.

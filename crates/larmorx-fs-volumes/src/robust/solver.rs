@@ -23,7 +23,8 @@ use larmorx_core::vnl_svd_f32::vnl_svd_f32_full;
 const NORMAL: f64 = 1.4826;
 /// The most steps of the reweighting.
 const STEPS: usize = 20;
-const QR: &str = "/home/rd521/4.13.2_ubuntu20/itk/4.13.2/src/ITK/Modules/ThirdParty/VNL/src/vxl/core/vnl/algo/vnl_qr.hxx: vnl_qr<T>::solve() : matrix is rank-deficient by ";
+/// VNL's line about a matrix without its full rank, before the column.
+pub const RANK_DEFICIENT: &str = "/home/rd521/4.13.2_ubuntu20/itk/4.13.2/src/ITK/Modules/ThirdParty/VNL/src/vxl/core/vnl/algo/vnl_qr.hxx: vnl_qr<T>::solve() : matrix is rank-deficient by ";
 
 /// A system `A q = b`, its rows in slabs one after the other: `columns` numbers of `A`, then that of `b`.
 pub struct System<T, const L: usize> {
@@ -448,7 +449,7 @@ pub fn robust<T: Real, const L: usize>(
             least_squares(&mut weighted, c)
         };
         if stopped > 0 {
-            complain(p, &format!("{QR}{stopped}"));
+            complain(p, &format!("{RANK_DEFICIENT}{stopped}"));
         }
         q = found.iter().map(|&v| T::of(f64::from(v))).collect();
         let mut by = [T::ZERO; L];

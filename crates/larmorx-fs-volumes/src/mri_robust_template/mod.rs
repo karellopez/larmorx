@@ -280,7 +280,7 @@ impl Work<'_> {
             );
             complain(p, "  Currently not supported, maybe first make conform?");
             let (a, b) = (text(own, ", "), text(first, ", "));
-            complain(p, &format!("  Debug info: size({i}) = {a} size(0) = {b}"));
+            complain(p, &format!("  Debug info: size({i}) = {a}   size(0) = {b}"));
             let what: &[&[u8]] = &[
                 b"MultiRegistration::loadMovables: voxel size is different ",
                 &self.inputs[i].name,

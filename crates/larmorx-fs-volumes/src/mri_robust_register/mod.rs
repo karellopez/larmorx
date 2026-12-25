@@ -9,7 +9,7 @@ mod options;
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1071, FS_1072, FS_1075};
+use larmorx_core::defects::{FS_1071, FS_1072, FS_1075, FS_1843};
 use larmorx_core::vnl_fixed::det4;
 use larmorx_core::vnl_matrix::{matlab_print_long, matlab_print_long_diag};
 use larmorx_fs_core::io::cstream::CFile;
@@ -30,7 +30,6 @@ use crate::regrid;
 use crate::robust::entropy::{self, Boxes};
 use crate::robust::images::scale;
 use crate::robust::matrices::{M4, block, long, of_matrix, polar2, say, short, to_matrix};
-use crate::robust::models::Shape;
 use crate::robust::powell::Measure;
 use crate::robust::registration::{
     self, Cost, Found, Images, Wanted, multiresolution, prepare, saturation, single,
@@ -293,9 +292,15 @@ fn run(p: &mut Process, o: &Options, start: Instant) -> Result<i32, Stop> {
             }
         }
         if o.white[k] {
-            let from = input.other.get_or_insert_with(|| input.kept.clone());
-            let largest = largest(p, from)?;
-            from.outside_val = f64::from(largest);
+            let from = input.other.as_ref().unwrap_or(&input.kept);
+            let largest = f64::from(largest(p, from)?);
+            input.kept.outside_val = largest;
+            if let Some(other) = &mut input.other {
+                other.outside_val = largest;
+            }
+            if !p.mode().reproduce() {
+                p.note(&FS_1843, "the white background in the registration too");
+            }
         }
     }
     let keep = !o.floats && !matches!(o.way, Way::Powell(_));
@@ -410,16 +415,22 @@ pub(crate) fn resampled(
     let mut to = p.mri_alloc(g.width, g.height, g.depth, m.kind, 1, true)?;
     p.mri_copy_header(grid, Some(&mut to))?;
     let threads = thread_count(p.env.get("OMP_NUM_THREADS")).min(128);
-    regrid::by_array(
-        p,
-        m,
-        Some(&mut to),
-        lta,
-        sample_type::CUBIC_BSPLINE,
-        threads,
-    )?;
+    let how = sample_type::CUBIC_BSPLINE;
+    regrid::by_array(p, m, Some(&mut to), lta, how, threads)?;
     p.copy_pulse_parameters(m, &mut to);
     Ok(to)
+}
+
+/// ... and on the grid that the transform itself leads to.
+fn led(p: &mut Process, m: &mut Mri, lta: &mut Lta) -> Result<Mri, Stop> {
+    let threads = thread_count(p.env.get("OMP_NUM_THREADS")).min(128);
+    match regrid::by_array(p, m, None, lta, sample_type::CUBIC_BSPLINE, threads)? {
+        VolOut::New(mut to) => {
+            p.copy_pulse_parameters(m, &mut to);
+            Ok(to)
+        }
+        _ => Err(Stop::Exit(1)),
+    }
 }
 
 /// `1 - w` for every weight.
@@ -454,7 +465,7 @@ fn results(
     let m = images.result(p, &found.transform);
     p.put_out(long(&m, "M").as_bytes());
     say(p, &format!(" Determinant : {}\n", s.number(det4(&m))));
-    if matches!(s.shape, Shape::Affine | Shape::Isoscale) {
+    if o.affine || o.isoscale {
         decomposed(p, &m)?;
     }
     if o.intensity {
@@ -465,7 +476,9 @@ fn results(
     }
     say(p, "");
     let mut lta = array(p, &m, [source, target], o.voxels)?;
-    if let Some(name) = &o.lta {
+    {
+        // (without one: to no name)
+        let name = &name(&o.lta);
         put(p, &[b"writing output transformation to ", name, b" ...\n"]);
         if name.len() >= 1024 {
             let reproduce = p.mode().reproduce();
@@ -553,8 +566,8 @@ fn results(
                 turned(p, &mut w, threads)?;
             }
             p.write_named(&mut w, name)?;
+            say(p, "... overlay the weights:");
             if let Some(image) = o.mapped.as_ref().or(o.moved.as_ref()) {
-                say(p, "... overlay the weights:");
                 put(
                     p,
                     &[
@@ -636,7 +649,7 @@ fn half_way(
         if let Some(name) = &o.halves[k] {
             let word = ["movable", "destination"][k];
             say(p, &format!(" creating half-way {word} ..."));
-            let mut to = resampled(p, m, grid, &mut by[k])?;
+            let mut to = led(p, m, &mut by[k])?;
             p.write_named(&mut to, name)?;
         }
     }
@@ -644,7 +657,7 @@ fn half_way(
         if let Some(w) = on_target {
             say(p, " saving half-way weights ...");
             let mut w = w.clone();
-            let mut to = resampled(p, &mut w, grid, &mut by[1])?;
+            let mut to = led(p, &mut w, &mut by[1])?;
             if !o.kept {
                 turned(p, &mut to, s.threads)?;
             }

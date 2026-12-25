@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The template's voxels out of the inputs' (`specs/mri_robust_template.md` §4.6).
 
-use larmorx_core::defects::FS_1095;
+use larmorx_core::defects::{FS_1095, FS_1841};
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::{Process, Stop};
 
 use crate::robust::matrices::{complain, end, say};
-use crate::robust::solver::location;
-use crate::voxels::{Reading, Values, encode, like, store};
+use crate::robust::select::deviation;
+use crate::robust::solver::{RANK_DEFICIENT, location};
+use crate::voxels::{Reading, Values, encode, in_pieces, like, store};
 
 /// The voxels of a piece of the work.
 const PIECE: usize = 1 << 12;
@@ -83,13 +84,104 @@ pub(super) fn average(
                 p.mri_set_vox_val(&mut to, x, y, z, 0, v, 0)?;
             }
         }
+        _ if p.mode().reproduce() => {
+            // (FreeSurfer's system holds zeros only, and so does its solution)
+            let count = to.vox_per_vol;
+            if count > 2048 {
+                p.note(&FS_1095, "an error");
+                let what = format!(
+                    "mri_robust_template: --average 3 of {count} voxels (FreeSurfer's matrix fits in no memory)"
+                );
+                return Err(end(p, &what));
+            }
+            p.note(&FS_1841, "FreeSurfer's template of zeros");
+            complain(p, &format!("{RANK_DEFICIENT}{count}"));
+        }
         _ => {
-            p.note(&FS_1095, "an error");
-            let what = "mri_robust_template: --average 3 is not there yet";
-            return Err(end(p, what));
+            p.note(&FS_1841, "the robust mean of all voxels");
+            together(p, &mut to, &from, saturation, threads)?;
         }
     }
     Ok(to)
+}
+
+/// One robust regression for every voxel of the template: the residuals of all voxels say together how large
+/// an outlier's is.
+fn together(
+    p: &mut Process,
+    to: &mut Mri,
+    from: &[Reading],
+    saturation: f64,
+    threads: usize,
+) -> Result<(), Stop> {
+    let limit = if saturation > 0.0 { saturation } else { 4.685 };
+    let (n, count) = (from.len(), to.vox_per_vol as usize);
+    let mut values = vec![0f32; n * count];
+    for (from, values) in from.iter().zip(values.chunks_exact_mut(count)) {
+        in_pieces(threads, values, |k, piece| from.read(k, piece));
+    }
+    let mut residuals = values.clone();
+    let mut best = vec![0f32; count];
+    let mut last = f64::INFINITY;
+    for _ in 0..20 {
+        let sigma = f64::from(deviation(&residuals, 1.4826, threads));
+        let weight = |r: f32| {
+            let part = f64::from(r) / sigma / limit;
+            let root = if part.abs() >= 1.0 {
+                0.0
+            } else {
+                1.0 - part * part
+            };
+            if sigma < 2e-12 { 1.0 } else { root * root }
+        };
+        let mut next = best.clone();
+        let (mut errors, mut weights) = (0f64, 0f64);
+        for (k, next) in next.iter_mut().enumerate() {
+            let (mut sum, mut all) = (0f64, 0f64);
+            for i in 0..n {
+                let w = weight(residuals[i * count + k]);
+                sum += w * f64::from(values[i * count + k]);
+                all += w;
+            }
+            // (a voxel whose every value is an outlier stays as it was)
+            if all > 0.0 {
+                *next = (sum / all) as f32;
+            }
+            for i in 0..n {
+                let w = weight(residuals[i * count + k]);
+                let r = f64::from(values[i * count + k] - *next);
+                errors += r * r * w;
+                weights += w;
+            }
+        }
+        let error = errors / weights;
+        if error > last {
+            break;
+        }
+        best = next;
+        for (r, v) in residuals
+            .chunks_exact_mut(count)
+            .zip(values.chunks_exact(count))
+        {
+            for ((r, v), b) in r.iter_mut().zip(v).zip(&best) {
+                *r = v - b;
+            }
+        }
+        if error >= last || !(error > 2e-12) {
+            break;
+        }
+        last = error;
+    }
+    store(
+        p,
+        to,
+        0,
+        (threads, PIECE),
+        || (),
+        |(), k, piece| {
+            piece.copy_from_slice(&best[k..k + piece.len()]);
+        },
+    )
 }
 
 /// A number as a volume's voxel keeps it.

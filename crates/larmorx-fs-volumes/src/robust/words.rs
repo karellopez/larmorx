@@ -80,6 +80,11 @@ impl<'a> Words<'a> {
         Stop::Exit(1)
     }
 
+    /// A name that FreeSurfer copies letter by letter.
+    pub fn copied(&mut self, p: &mut Process) -> Result<Vec<u8>, Stop> {
+        Ok(self.read(p)?.to_vec())
+    }
+
     pub fn integer(&mut self, p: &mut Process) -> Result<i32, Stop> {
         Ok(atoi(self.read(p)?))
     }

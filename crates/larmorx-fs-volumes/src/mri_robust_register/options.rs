@@ -587,7 +587,9 @@ pub(super) fn check(p: &mut Process, o: &Options) -> Result<(), Stop> {
         return Err(refused(p, true, "Please specify --lta !  "));
     }
     let robust = !matches!(o.way, Way::Powell(_));
-    if robust && !o.search && o.saturation <= 0.0 && !o.least_squares {
+    // (a NaN is not above 0)
+    let given = o.search || o.saturation > 0.0 || o.least_squares;
+    if robust && !given {
         let what = "Please specify either --satit or --sat <float> !  ";
         return Err(refused(p, true, what));
     }

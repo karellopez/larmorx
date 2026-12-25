@@ -74,7 +74,7 @@ pub fn register(
     [source, target]: [&mut Mri; 2],
     (first, ratio): (Start, f64),
     measure: Measure,
-    o: &Options,
+    (o, flat): (&Options, bool),
 ) -> Result<Found, Stop> {
     say(p, "RegPowell::computeIterativeRegistrationFull");
     say(p, &format!(" sym: {}", u8::from(o.symmetric)));
@@ -120,7 +120,6 @@ pub fn register(
     } else {
         [IDENTITY, *first]
     };
-    let flat = source.geom.depth == 1;
     let model = o.model(flat);
     let mut q = model.identity();
     if o.intensity {

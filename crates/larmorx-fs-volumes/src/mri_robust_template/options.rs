@@ -145,7 +145,10 @@ fn one(p: &mut Process, o: &mut Options, word: &[u8], w: &mut Words) -> Result<b
             for name in &o.moving[before..] {
                 told(p, "--mov: Using ", name, " as movable/source volume.");
             }
-            say(p, &format!("    Total: {} input volumes", o.moving.len()));
+            say(
+                p,
+                &format!("    Total: {} input volumes", o.moving.len() - before),
+            );
         }
         b"TEMPLATE" => {
             o.template = w.name(p)?;
@@ -324,7 +327,7 @@ fn one(p: &mut Process, o: &mut Options, word: &[u8], w: &mut Words) -> Result<b
             return Ok(false);
         }
         b"CONFORM" => {
-            o.conform = Some(w.name(p)?);
+            o.conform = Some(w.copied(p)?);
             say(
                 p,
                 "--conform: Will output conform template (256^3 and 1mm voxels)!",

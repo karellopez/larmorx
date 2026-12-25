@@ -620,6 +620,10 @@ fn in_precision<T: Kept, const L: usize>(
     if told {
         say(p, "   - constructAb: ");
     }
+    if s.model.shape == Shape::Isoscale && !s.model.flat {
+        let what = " Isoscale in 3D not implemented yet, use ridig or affine";
+        return Err(end(p, what));
+    }
     let g = &from.geom;
     let extent = [g.width, g.height, g.depth];
     if (extent[2] == 1) != (to.geom.depth == 1) {

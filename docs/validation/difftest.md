@@ -242,7 +242,11 @@ differences, all but the last kind corrected: the qform of a grid whose axes lea
 and one that it reads, the side of a voxel nearest to a vertex whose triangles have no area, the distance of a single good
 neighbour with corrected areas, the last places of a sum over a voxel's points, and `-linear` where two ways along the
 surface cost exactly the same. 174 calls named a defect that changed no number of the output (WB-40, WB-11): a defect is
-now named only where an answer changes. TRIAL2
+now named only where an answer changes.
+The second one (seed 20261225b, with the corrected program: 47,353 calls) found seven more, one or two of a kind: a vertex
+exactly as far as the limit allows, the corner of a triangle that counts as a half-line, a warning of the splines in a
+volume of one slice, a text that begins with `]]>`, a triangle so thin that its own distance is off, and one exact tie of
+`-linear`, which is all that is left: with the program as it stands every other case of both trials agrees.
 
 ## Memory and time limits; heavy cases
 

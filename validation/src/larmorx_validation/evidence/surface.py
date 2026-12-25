@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A worked example on a surface: one mesh (its faces, the shapes it can be drawn on, the values it
 can be painted with), one panel per program's run with the coordinates it wrote, and the maps of the
-comparisons (one value a vertex). The site's surface viewer (``static/js/surface.js``) draws them in
+comparisons (one value a vertex). The site's surface viewer (``static/js/surface-example.js``) draws them in
 WebGL, every panel turned together; the still pictures here are the same views without JavaScript.
 
 What an example of this kind holds beside the volume examples' parts (:mod:`example`):

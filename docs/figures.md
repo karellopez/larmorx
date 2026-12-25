@@ -157,7 +157,7 @@ evidence").
 
 A program of the cortex's surfaces (`mris_sphere`'s page is the model, `evidence/freesurfer_mris_sphere.py`; the
 pilot of FreeSurfer's pages, 2026-12-24) has examples of its own kind, made with `evidence/surface.py`: one mesh, one
-panel a run, one map a comparison. The site draws them with `static/js/surface.js` (WebGL, every panel turned together;
+panel a run, one map a comparison. The site draws them with `static/js/surface-example.js` (WebGL, every panel turned together;
 a page asks for it with `surface: true` in its front matter).
 
 - `Surface(ctx, "lh", faces)`, then `shape(id, label, xyz)` for each surface the panels can be drawn on (`None`: each

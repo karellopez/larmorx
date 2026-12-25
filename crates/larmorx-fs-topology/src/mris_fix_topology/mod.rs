@@ -409,7 +409,13 @@ fn end(
     p.put_err(b"computing original vertex metric properties...\nstoring new metric properties...\ncomputing tessellation statistics...\n");
     let spacing = c.spacing();
     p.put_err(spacing.as_bytes());
-    p.put_err(format!("performing soap bubble on retessellated vertices for {} iterations...\n", o.smooth_after).as_bytes());
+    p.put_err(
+        format!(
+            "performing soap bubble on retessellated vertices for {} iterations...\n",
+            o.smooth_after
+        )
+        .as_bytes(),
+    );
     p.put_err(spacing.as_bytes());
     p.put_err(b"tessellation finished, orienting corrected surface...\n");
     let (m, x, k) = (run.mutations, run.crossovers, run.eliminated);
@@ -428,7 +434,9 @@ fn end(
     }
     p.put_err(b"building final representation...\n");
     let gone = c.renumber();
-    p.put_err(format!("{gone} vertices and 0 faces have been removed from triangulation\n").as_bytes());
+    p.put_err(
+        format!("{gone} vertices and 0 faces have been removed from triangulation\n").as_bytes(),
+    );
     let mesh = Arc::new(Mesh::new(c.original.len(), std::mem::take(&mut c.faces)));
     if o.uncross {
         let mut s = Shape::new(mesh.clone(), c.current, threads);
@@ -445,10 +453,18 @@ fn end(
     write::mris_write(p, &out, &file)?;
     p.put_err(b"\n0.000 % of the vertices (0 vertices) exhibit an orientation change\n");
     let seconds = started.elapsed().as_secs_f64();
-    p.put_out(format!("topology fixing took {} minutes\n", text("%2.1f", seconds / 60.0)).as_bytes());
+    p.put_out(
+        format!(
+            "topology fixing took {} minutes\n",
+            text("%2.1f", seconds / 60.0)
+        )
+        .as_bytes(),
+    );
     let hours = text("%7.4f", seconds / 3600.0);
     let side = String::from_utf8_lossy(&f.hemisphere);
-    p.put_out(format!("FSRUNTIME@ mris_fix_topology {side} {hours} hours {threads} threads\n").as_bytes());
+    p.put_out(
+        format!("FSRUNTIME@ mris_fix_topology {side} {hours} hours {threads} threads\n").as_bytes(),
+    );
     let peak = p.vm_peak();
     p.put_out(format!("#VMPC# mris_fix_topology VmPeak  {peak}\n").as_bytes());
     Ok(0)

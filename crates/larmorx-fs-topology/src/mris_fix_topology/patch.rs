@@ -220,7 +220,8 @@ impl Patch {
                 middle[2] * along[0] - along[2] * middle[0],
                 middle[0] * along[1] - along[0] * middle[1],
             ];
-            let from = |p: &Four| -> [f64; 3] { std::array::from_fn(|a| f64::from(p[a]) - middle[a]) };
+            let from =
+                |p: &Four| -> [f64; 3] { std::array::from_fn(|a| f64::from(p[a]) - middle[a]) };
             (middle, n, dot(from(q[i]), n))
         });
         t.iter().any(|&v| {

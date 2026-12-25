@@ -61,7 +61,10 @@ pub(crate) fn face_normal(q: [&Four; 3]) -> Four {
 
 impl Lay {
     pub fn new(b: &Bench) -> Lay {
-        let face = b.faces.iter().map(|t| face_normal(t.map(|v| &b.at[v as usize])));
+        let face = b
+            .faces
+            .iter()
+            .map(|t| face_normal(t.map(|v| &b.at[v as usize])));
         Lay {
             at: b.at.clone(),
             face: face.collect(),
@@ -96,8 +99,11 @@ impl Lay {
     pub fn measure_faces(&mut self, p: &Patch) {
         self.face.truncate(self.given);
         let at = &self.at;
-        self.face
-            .extend(p.faces.iter().map(|t| face_normal(t.map(|v| &at[v as usize]))));
+        self.face.extend(
+            p.faces
+                .iter()
+                .map(|t| face_normal(t.map(|v| &at[v as usize]))),
+        );
     }
 
     /// The patch's own vertices put back where the bench has them, smoothed and fitted.
@@ -212,9 +218,7 @@ impl Lay {
                 let to = |by: f64| std::array::from_fn(|k| q[k] + by * n[k]);
                 let (white, mid, gray) = (image.at(to(-0.5)), image.at(to(0.0)), image.at(to(0.5)));
                 let g = ((white - gray) * (mid - middle)).clamp(-0.2, 0.2);
-                let to = |k: usize| {
-                    (q[k] + 0.5 * (0.5 * (m[k] * by - q[k]) + g * n[k])) as f32
-                };
+                let to = |k: usize| (q[k] + 0.5 * (0.5 * (m[k] * by - q[k]) + g * n[k])) as f32;
                 [to(0), to(1), to(2), 0.0]
             });
             self.measure(b, p);

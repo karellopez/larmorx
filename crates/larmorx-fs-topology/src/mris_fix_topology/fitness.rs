@@ -159,7 +159,10 @@ fn curvatures(p: &mut Process, patch: &Patch, lay: &Lay, v: usize) -> Result<[f3
             low = low.min(k);
             high = high.max(k);
         }
-        sums.add([(u * u) as f32, (2.0 * u * v) as f32, (v * v) as f32], height);
+        sums.add(
+            [(u * u) as f32, (2.0 * u * v) as f32, (v * v) as f32],
+            height,
+        );
     }
     sums.solve(p, high, low)
 }

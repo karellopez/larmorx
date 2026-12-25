@@ -96,7 +96,9 @@ fn cost(image: &Image, a: &End, b: &End) -> f32 {
 /// The defect's list of vertices, of the given surface: the kept ones, then its border.
 pub(crate) fn vertices(d: &Defect) -> Vec<u32> {
     let kept = d.vertices.iter().zip(&d.kept).filter(|(_, k)| **k);
-    kept.map(|(v, _)| *v).chain(d.border.iter().copied()).collect()
+    kept.map(|(v, _)| *v)
+        .chain(d.border.iter().copied())
+        .collect()
 }
 
 /// The defect's possible edges, the likeliest first.
@@ -167,9 +169,7 @@ pub(crate) fn edges(
             *to = there
                 .iter()
                 .take_while(|(k, ..)| *k < first + j)
-                .any(|(_, ends, o)| {
-                    !ends.iter().any(|v| e.ends.contains(v)) && o.crosses(&own)
-                });
+                .any(|(_, ends, o)| !ends.iter().any(|v| e.ends.contains(v)) && o.crosses(&own));
         }
     });
     let mut gone = gone.into_iter();

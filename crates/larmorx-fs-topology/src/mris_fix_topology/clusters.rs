@@ -68,7 +68,10 @@ pub(crate) fn clusters(p: &mut Process, b: &Bench) -> Vec<Vec<u32>> {
         }
     }
     if (0..b.patch).any(|v| at_vertex[v].len() > 25 + b.near[v].len()) {
-        p.note(&FS_1562, "a vertex with more edges than FreeSurfer has room for");
+        p.note(
+            &FS_1562,
+            "a vertex with more edges than FreeSurfer has room for",
+        );
     }
     const NONE: usize = usize::MAX;
     let mut of = vec![NONE; n];
@@ -194,7 +197,12 @@ pub(crate) fn mutate(order: &mut [u32], g: &mut Draws) {
 }
 
 /// The order of the first patches' number `i`.
-pub(crate) fn first_order(i: usize, edges: usize, clusters: &[Vec<u32>], g: &mut Draws) -> Vec<u32> {
+pub(crate) fn first_order(
+    i: usize,
+    edges: usize,
+    clusters: &[Vec<u32>],
+    g: &mut Draws,
+) -> Vec<u32> {
     let mut order: Vec<u32> = (0..edges as u32).collect();
     if i == 0 {
         return order;

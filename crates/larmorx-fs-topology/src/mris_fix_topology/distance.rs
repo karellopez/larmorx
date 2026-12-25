@@ -98,7 +98,11 @@ fn angle(q: [&Four; 3], k: usize, glibc: bool) -> f32 {
     let b = less(three(q[(k + 2) % 3]), o);
     // (by one length after the other: observed where the directions cancel)
     let c = (dot(a, b) / dot(a, a).sqrt() / dot(b, b).sqrt()).clamp(0.0, 1.0);
-    if glibc { math::acosf_glibc(c) } else { math::acosf(c) }
+    if glibc {
+        math::acosf_glibc(c)
+    } else {
+        math::acosf(c)
+    }
 }
 
 /// The distances of a row of voxels to a facet, joined with those they have.
@@ -189,8 +193,12 @@ impl Kernel for Rows<'_> {
 /// A face without a direction, its corners on one line: FreeSurfer takes every voxel it looks at for one on the face. It looks at those
 /// that such a face could be nearer to than what they have, so the faces' order counts here: the surface's.
 fn flatten(keys: &mut [u32], size: [usize; 3], places: &[Vec<f32>; 3], span: Span, q: [Point; 3]) {
-    let c: Point = std::array::from_fn(|k| (0.33 * f64::from((q[0][k] + q[1][k]) + q[2][k])) as f32);
-    let far = q.map(|q| dot(less(c, q), less(c, q))).into_iter().fold(0f32, f32::max);
+    let c: Point =
+        std::array::from_fn(|k| (0.33 * f64::from((q[0][k] + q[1][k]) + q[2][k])) as f32);
+    let far = q
+        .map(|q| dot(less(c, q), less(c, q)))
+        .into_iter()
+        .fold(0f32, f32::max);
     let reach = (1.01 * f64::from(far.sqrt())) as f32;
     for z in span.low[2]..=span.high[2] {
         for y in span.low[1]..=span.high[1] {
@@ -297,18 +305,22 @@ impl Volume {
                 .into_iter()
                 .zip(pieces(&mut v.gray, row))
                 .zip(pieces(&mut seen, row));
-            each(threads, jobs.collect(), |(((first, white), (_, gray)), (_, seen))| {
-                let r = first / row;
-                let (y, z) = (r % size[1], r / size[1]);
-                for x in 0..row {
-                    let i = image.at([places[0][x], places[1][y], places[2][z]].map(f64::from));
-                    // (stored as a byte, whole numbers only: FS-1530)
-                    seen[x] = i as i32 as u8 != 0;
-                    let bin = |v: f64| nearest(v).clamp(0, 255) as usize;
-                    white[x] = around.white[bin(i.min(around.means[0].into()))];
-                    gray[x] = around.gray[bin(i.max(around.means[1].into()))];
-                }
-            });
+            each(
+                threads,
+                jobs.collect(),
+                |(((first, white), (_, gray)), (_, seen))| {
+                    let r = first / row;
+                    let (y, z) = (r % size[1], r / size[1]);
+                    for x in 0..row {
+                        let i = image.at([places[0][x], places[1][y], places[2][z]].map(f64::from));
+                        // (stored as a byte, whole numbers only: FS-1530)
+                        seen[x] = i as i32 as u8 != 0;
+                        let bin = |v: f64| nearest(v).clamp(0, 255) as usize;
+                        white[x] = around.white[bin(i.min(around.means[0].into()))];
+                        gray[x] = around.gray[bin(i.max(around.means[1].into()))];
+                    }
+                },
+            );
         }
         for z in 3..size[2].saturating_sub(3) {
             for y in 3..size[1] - 3 {
@@ -359,13 +371,17 @@ impl Volume {
         };
         let near: Vec<(u32, Span)> = {
             let mut found: Vec<Vec<(u32, Span)>> = vec![Vec::new(); c.faces.len().div_ceil(8192)];
-            each(threads, found.iter_mut().enumerate().collect(), |(k, to)| {
-                for f in k * 8192..((k + 1) * 8192).min(c.faces.len()) {
-                    if let Some(s) = self.span(&c.faces[f].map(|v| three(q(v)))) {
-                        to.push((f as u32, s));
+            each(
+                threads,
+                found.iter_mut().enumerate().collect(),
+                |(k, to)| {
+                    for f in k * 8192..((k + 1) * 8192).min(c.faces.len()) {
+                        if let Some(s) = self.span(&c.faces[f].map(|v| three(q(v)))) {
+                            to.push((f as u32, s));
+                        }
                     }
-                }
-            });
+                },
+            );
             found.concat()
         };
         let mut fixed = std::mem::take(&mut self.fixed);
@@ -453,9 +469,8 @@ impl Volume {
                 n,
                 corner: t.map(|v| field.pseudo[v as usize]),
                 edge: std::array::from_fn(|k| {
-                    let other = known[k].or_else(|| {
-                        beside(f, t[k], t[(k + 1) % 3]).map(|g| three(&lay.face[g]))
-                    });
+                    let other = known[k]
+                        .or_else(|| beside(f, t[k], t[(k + 1) % 3]).map(|g| three(&lay.face[g])));
                     plus(n, other.unwrap_or(n))
                 }),
             };

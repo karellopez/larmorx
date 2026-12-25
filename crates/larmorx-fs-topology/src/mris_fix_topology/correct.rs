@@ -3,8 +3,8 @@
 
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::{Shape, Surface};
 use larmorx_fs_surf::shape::set;
+use larmorx_fs_surf::{Shape, Surface};
 
 use super::bench::Bench;
 use super::corrected::Corrected;
@@ -54,7 +54,15 @@ pub(crate) fn correct(
         )?;
         let list = table::vertices(d);
         let kept = list.len() - d.border.len();
-        let edges = table::edges(mesh, &c, &list, &l.original, &l.intensities, image, s.threads);
+        let edges = table::edges(
+            mesh,
+            &c,
+            &list,
+            &l.original,
+            &l.intensities,
+            image,
+            s.threads,
+        );
         let here = |v: &u32| c.place_of[*v as usize];
         let list: Vec<u32> = list.iter().map(here).collect();
         let hull: Vec<u32> = d.hull.iter().map(here).collect();
@@ -93,8 +101,20 @@ pub(crate) fn correct(
         if let (Some(s), Some(v)) = (&saver, &volume) {
             s.volumes(p, v)?;
         }
-        let places = (0..d.kept.len() as u32).filter(|&k| d.kept[k as usize]).collect();
-        let best = Search::new(p, &mut run, o, &b, &judge, saver.as_ref(), places, s.threads).run(i)?;
+        let places = (0..d.kept.len() as u32)
+            .filter(|&k| d.kept[k as usize])
+            .collect();
+        let best = Search::new(
+            p,
+            &mut run,
+            o,
+            &b,
+            &judge,
+            saver.as_ref(),
+            places,
+            s.threads,
+        )
+        .run(i)?;
         // the best made once more, for good
         let mut room = Room::new(p, &b, volume.as_ref());
         let last = judge.score(&mut room, &b, &best.order, &best.gone)?;
@@ -106,7 +126,10 @@ pub(crate) fn correct(
         p.put_err(format!("After retessellation of defect {i} (v0={first}), euler #={x} ({v},{e},{f}) : difference with theory ({t}) = {} \n", t - x).as_bytes());
         p.flush();
         if o.only >= 0 {
-            p.error_exit(codes::BAD_PARM, b"TERMINATING PROGRAM AFTER CORRECTED DEFECT\n \n")?;
+            p.error_exit(
+                codes::BAD_PARM,
+                b"TERMINATING PROGRAM AFTER CORRECTED DEFECT\n \n",
+            )?;
             return Err(Stop::Exit(252));
         }
     }

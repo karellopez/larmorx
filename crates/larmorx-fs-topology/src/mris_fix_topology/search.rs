@@ -28,8 +28,9 @@ pub(crate) struct Run {
     pub eliminated: usize,
     /// The terms of the present defect's first patch.
     first: Fitness,
-    /// The place in a defect below which its worst vertex ends an elimination.
-    threshold: f64,
+    /// The place in a defect below which its worst vertex ends an elimination: halved each time, and 0 after 151 times (a
+    /// single-precision number: observed).
+    threshold: f32,
 }
 
 impl Run {
@@ -113,11 +114,20 @@ impl Limits {
 
 /// The line about a vertex without a direction.
 fn tell_flat(p: &mut Process, v: u32, faces: u32) {
-    p.put_err(format!("normal vector of length zero at vertex {v} with {faces} faces\n").as_bytes());
+    p.put_err(
+        format!("normal vector of length zero at vertex {v} with {faces} faces\n").as_bytes(),
+    );
 }
 
 /// The lines about the patch that is kept.
-pub(crate) fn tell_last(p: &mut Process, o: &Options, room: &Room, best: &Best, f: &Fitness, run: &Run) {
+pub(crate) fn tell_last(
+    p: &mut Process,
+    o: &Options,
+    room: &Room,
+    best: &Best,
+    f: &Fitness,
+    run: &Run,
+) {
     if o.verbose < 2 {
         return;
     }
@@ -211,32 +221,39 @@ impl<'a> Search<'a> {
         let next = std::sync::atomic::AtomicUsize::new(0);
         let slots: Vec<std::sync::Mutex<&mut Result<Judged, Stop>>> =
             out.iter_mut().map(std::sync::Mutex::new).collect();
-        each(many, self.rooms[..many].iter_mut().collect(), |room: &mut Room| {
-            loop {
-                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let Some(order) = orders.get(i) else {
-                    break;
-                };
-                let judged = judge.score(room, b, order, gone).map(|fitness| {
-                    let inside = &room.patch.inside;
-                    let left = gone.iter().filter(|g| !**g).count();
-                    Judged {
-                        fitness,
-                        moved: inside.iter().map(|&v| (v, room.moved[v as usize])).collect(),
-                        counts: [
-                            inside.len(),
-                            room.patch.taken.len(),
-                            room.patch.faces.len(),
-                            left - inside.len(),
-                        ],
-                        flat: std::mem::take(&mut room.lay.flat),
+        each(
+            many,
+            self.rooms[..many].iter_mut().collect(),
+            |room: &mut Room| {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(order) = orders.get(i) else {
+                        break;
+                    };
+                    let judged = judge.score(room, b, order, gone).map(|fitness| {
+                        let inside = &room.patch.inside;
+                        let left = gone.iter().filter(|g| !**g).count();
+                        Judged {
+                            fitness,
+                            moved: inside
+                                .iter()
+                                .map(|&v| (v, room.moved[v as usize]))
+                                .collect(),
+                            counts: [
+                                inside.len(),
+                                room.patch.taken.len(),
+                                room.patch.faces.len(),
+                                left - inside.len(),
+                            ],
+                            flat: std::mem::take(&mut room.lay.flat),
+                        }
+                    });
+                    if let Ok(mut to) = slots[i].lock() {
+                        **to = judged;
                     }
-                });
-                if let Ok(mut to) = slots[i].lock() {
-                    **to = judged;
                 }
-            }
-        });
+            },
+        );
         drop(slots);
         out.into_iter().collect()
     }
@@ -352,9 +369,12 @@ impl<'a> Search<'a> {
             at[rank] = i;
         }
         if at.contains(&usize::MAX) {
-            self.p.note(&FS_1565, "a rank no patch was given: the first patch");
+            self.p
+                .note(&FS_1565, "a rank no patch was given: the first patch");
         }
-        at.into_iter().map(|i| if i == usize::MAX { 0 } else { i }).collect()
+        at.into_iter()
+            .map(|i| if i == usize::MAX { 0 } else { i })
+            .collect()
     }
 
     /// The mean of a generation's fitnesses and how far they are spread.
@@ -366,9 +386,21 @@ impl<'a> Search<'a> {
     }
 
     /// The parents of a generation's children, by their ranks.
-    fn parents(&mut self, all: &[Candidate], rank: &[usize], chosen: usize, children: usize) -> Vec<usize> {
+    fn parents(
+        &mut self,
+        all: &[Candidate],
+        rank: &[usize],
+        chosen: usize,
+        children: usize,
+    ) -> Vec<usize> {
         let glibc = self.p.mode().reproduce();
-        let exp = |x: f64| if glibc { math::exp_glibc(x) } else { math::exp(x) };
+        let exp = |x: f64| {
+            if glibc {
+                math::exp_glibc(x)
+            } else {
+                math::exp(x)
+            }
+        };
         let f = |r: usize| all[rank[r.min(rank.len() - 1)]].fitness;
         let best = f(0);
         let mut w = best - f(chosen - 1);
@@ -411,7 +443,13 @@ impl<'a> Search<'a> {
         let replaced = tenth(m).min(m - elite.min(m));
         let children = m.saturating_sub(elite + replaced);
         let [mean, sd] = Search::spread(&all);
-        let place = (0..m).fold(0, |b, i| if all[i].fitness > all[b].fitness { i } else { b });
+        let place = (0..m).fold(0, |b, i| {
+            if all[i].fitness > all[b].fitness {
+                i
+            } else {
+                b
+            }
+        });
         let t = format!(
             "Initial population for defect {number}:\nbest fitness at {place}: {} ({} +- {})\n",
             text("%2.4f", all[place].fitness),
@@ -445,7 +483,13 @@ impl<'a> Search<'a> {
             self.cross(&all, &rank, &parents, &mut next)?;
             all = next;
             g += 1;
-            let place = (0..m).fold(0, |b, i| if all[i].fitness >= all[b].fitness { i } else { b });
+            let place = (0..m).fold(0, |b, i| {
+                if all[i].fitness >= all[b].fitness {
+                    i
+                } else {
+                    b
+                }
+            });
             let top = all[place].fitness;
             let [mean, sd] = Search::spread(&all);
             let e = |v: f64| text("%2.4e", v);
@@ -486,7 +530,9 @@ impl<'a> Search<'a> {
                     0 => {}
                     1 => self.say("Worst vertex has been deleted\n"),
                     n => {
-                        self.say(&format!("Worst {n} vertices have been deleted (corresponds to ~1%)\n"));
+                        self.say(&format!(
+                            "Worst {n} vertices have been deleted (corresponds to ~1%)\n"
+                        ));
                     }
                 }
             }
@@ -504,7 +550,10 @@ impl<'a> Search<'a> {
     ) -> Result<(), Stop> {
         let children = parents.len();
         if children > 0 && parents.iter().all(|r| *r == parents[0]) {
-            self.p.note(&FS_1566, "no second parent: an error (FreeSurfer looks for one for ever)");
+            self.p.note(
+                &FS_1566,
+                "no second parent: an error (FreeSurfer looks for one for ever)",
+            );
             self.p.error_exit(
                 codes::BAD_PARM,
                 b"mris_fix_topology: every parent of a generation is the same patch, so none has a second one (-patches 3 or more)",
@@ -564,7 +613,11 @@ impl<'a> Search<'a> {
                         let orders: Vec<&[u32]> = (from..to)
                             .map(|k| {
                                 let d = &ahead[k / 2];
-                                if k % 2 == 0 { &d.order[..] } else { &d.mutated[..] }
+                                if k % 2 == 0 {
+                                    &d.order[..]
+                                } else {
+                                    &d.mutated[..]
+                                }
                             })
                             .collect();
                         judged.extend(s.score(&orders)?);
@@ -628,7 +681,7 @@ impl<'a> Search<'a> {
             let Some(v) = worst else {
                 break;
             };
-            if 2 * n > most && f64::from(self.places[v]) < self.run.threshold {
+            if 2 * n > most && (self.places[v] as f32) < self.run.threshold {
                 break;
             }
             self.gone[v] = true;

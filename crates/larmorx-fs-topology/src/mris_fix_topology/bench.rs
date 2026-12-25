@@ -37,7 +37,12 @@ fn dot(a: &[f32; 3], b: &Four) -> f32 {
 /// An axis made unit.
 fn unit(a: [f32; 3]) -> [f32; 3] {
     let l = ((a[0] * a[0] + a[1] * a[1]) + a[2] * a[2]).sqrt();
-    if l == 0.0 { a } else { a.map(|c| c / l) }
+    if l == 0.0 {
+        return a;
+    }
+    // (by the length's inverse: observed)
+    let s = 1.0 / l;
+    a.map(|c| c * s)
 }
 
 const CELLS: i32 = 16;
@@ -45,10 +50,11 @@ const CELLS: i32 = 16;
 impl Frame {
     /// In the middle of the edges `list`, given by their ends' places.
     fn new(list: &[[Four; 2]]) -> Frame {
+        // (an edge's two ends are added to each other first: observed)
         let mut c = [0f32; 3];
-        for q in list.iter().flatten() {
+        for [p, q] in list {
             for k in 0..3 {
-                c[k] += q[k];
+                c[k] += p[k] + q[k];
             }
         }
         let c = unit(c);
@@ -87,7 +93,10 @@ impl Frame {
         }
         // (the columns' cells are cut by the rows' range, and the rows' by the columns': FreeSurfer's)
         f.low = [low[1], low[0]];
-        f.scale = [CELLS as f32 / (high[1] - low[1]), CELLS as f32 / (high[0] - low[0])];
+        f.scale = [
+            CELLS as f32 / (high[1] - low[1]),
+            CELLS as f32 / (high[0] - low[0]),
+        ];
         f
     }
 
@@ -158,8 +167,9 @@ fn may_cross(e: &Flat, q: &Flat) -> bool {
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Line {
     ends: [u32; 2],
-    rises: bool,
+    /// As it is when it asks, and as it stands in the grid: from the end of the lesser number (observed).
     flat: Flat,
+    kept: Flat,
     arc: Arc,
 }
 
@@ -178,12 +188,7 @@ impl Line {
         {
             return false;
         }
-        static H: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-        let h = *H.get_or_init(|| std::env::var("LX_V").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
-        let turn = |f: &Flat, on: bool| if on { Flat { w: [f.w[1], f.w[0]], h: [f.h[1], f.h[0]], ..*f } } else { *f };
-        let (x, y) = (turn(&e.flat, if h & 8 != 0 { e.rises } else if h & 16 != 0 { !e.rises } else { h & 1 != 0 }), turn(&self.flat, if h & 32 != 0 { self.rises } else if h & 64 != 0 { !self.rises } else { h & 2 != 0 }));
-        let (x, y) = if h & 4 != 0 { (y, x) } else { (x, y) };
-        if !(e.flat.out || self.flat.out) && !may_cross(&x, &y) {
+        if !(e.flat.out || self.flat.out) && !may_cross(&e.kept, &self.flat) {
             return false;
         }
         self.arc.crosses(&e.arc)
@@ -252,7 +257,11 @@ impl Bench {
         let mut near = Vec::with_capacity(listed);
         for i in 0..listed {
             let of = &c.near[global[i] as usize];
-            near.push(of.iter().map(|&w| number(w, &mut global)).collect::<Vec<u32>>());
+            near.push(
+                of.iter()
+                    .map(|&w| number(w, &mut global))
+                    .collect::<Vec<u32>>(),
+            );
         }
         let mut faces = Vec::new();
         let mut face_number = Vec::new();
@@ -286,17 +295,20 @@ impl Bench {
         let frame = Frame::new(&fixed.iter().map(ends).collect::<Vec<_>>());
         let line = |e: &[u32; 2]| {
             let [a, b] = e.map(|v| &sphere[v as usize]);
+            let rises = global[e[0] as usize] < global[e[1] as usize];
             Line {
                 ends: *e,
-                rises: global[e[0] as usize] < global[e[1] as usize],
                 flat: frame.flat([a, b]),
+                kept: frame.flat(if rises { [a, b] } else { [b, a] }),
                 arc: Arc::new(a, b),
             }
         };
         let fixed: Vec<Line> = fixed.iter().map(line).collect();
         let mut lines = vec![Line::default(); edges.len()];
         let mut barred = vec![false; edges.len()];
-        let jobs = pieces(&mut lines, 1024).into_iter().zip(pieces(&mut barred, 1024));
+        let jobs = pieces(&mut lines, 1024)
+            .into_iter()
+            .zip(pieces(&mut barred, 1024));
         each(threads, jobs.collect(), |((first, to), (_, barred))| {
             for (i, (to, barred)) in to.iter_mut().zip(barred).enumerate() {
                 let e = &edges[first + i];

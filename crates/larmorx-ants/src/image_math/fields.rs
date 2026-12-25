@@ -299,29 +299,58 @@ fn kinematic_in<const D: usize>(
     let grid = space::<D>(&field.image.geometry)?;
     let n = field.voxels();
     let elements = D * (D + 1) / 2;
-    let tensors: Vec<Vec<f32>> = larmorx_core::parallel::with_threads(n_threads, || {
-        (0..n)
-            .into_par_iter()
-            .with_min_len(1 << 10)
-            .map(|v| {
-                let m = if mode.fix() {
-                    strain_tensor(&gradient(field, &grid, v), strain)
-                } else {
-                    ants_strain_tensor(&ants_gradient(field, &grid, v), strain, D)
-                };
-                let mut t = Vec::with_capacity(elements);
-                for i in 0..D {
-                    t.extend_from_slice(&m[i * D + i..(i + 1) * D]);
-                }
-                t
-            })
-            .collect()
-    })?;
-    let mut out = Vec::with_capacity(n * elements);
-    for e in 0..elements {
-        out.extend(tensors.iter().map(|t| t[e]));
+    by_voxel(n, elements, n_threads, |v, out| {
+        let m = if mode.fix() {
+            strain_tensor(&gradient(field, &grid, v), strain)
+        } else {
+            ants_strain_tensor(&ants_gradient(field, &grid, v), strain, D)
+        };
+        let mut at = 0;
+        for i in 0..D {
+            let row = &m[i * D + i..(i + 1) * D];
+            out[at..at + row.len()].copy_from_slice(row);
+            at += row.len();
+        }
+    })
+}
+
+/// Calls `f(voxel, its values)` for each of `n` voxels and gathers `values` values each, one component after the other.
+pub(super) fn by_voxel<T: Copy + Default + Send + Sync>(
+    n: usize,
+    values: usize,
+    n_threads: usize,
+    f: impl Fn(usize, &mut [T]) + Sync,
+) -> Result<Vec<T>, FilterError> {
+    const BLOCK: usize = 1 << 12;
+    let mut data = vec![T::default(); n * values];
+    if n == 0 {
+        return Ok(data);
     }
-    Ok(out)
+    larmorx_core::parallel::with_threads(n_threads, || {
+        let mut planes: Vec<_> = data.chunks_mut(n).map(|p| p.chunks_mut(BLOCK)).collect();
+        let blocks: Vec<Vec<&mut [T]>> = (0..n.div_ceil(BLOCK))
+            .map(|_| {
+                planes
+                    .iter_mut()
+                    .map(|p| p.next().expect("equal planes"))
+                    .collect()
+            })
+            .collect();
+        blocks
+            .into_par_iter()
+            .enumerate()
+            .for_each(|(b, mut block)| {
+                let mut out = vec![T::default(); values];
+                for k in 0..block[0].len() {
+                    out.fill(T::default());
+                    f(b * BLOCK + k, &mut out);
+                    for (plane, v) in block.iter_mut().zip(&out) {
+                        plane[k] = *v;
+                    }
+                }
+            });
+    })?;
+    Ok(data)
 }
 
 /// `EvaluateDeformationGradientTensorAtIndex`: row `i` the derivatives of the vector along the

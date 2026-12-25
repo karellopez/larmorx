@@ -6,6 +6,8 @@
 //! A tensor is its upper triangle row by row (`xx, xy, xz, yy, yz, zz`) in single precision; an
 //! image of tensors holds one element after the other ([`Field`] of 6 components).
 
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_core::eigen_sym::self_adjoint_eigen_3;
 use larmorx_core::vnl_eigen::symmetric_eigensystem;
@@ -267,48 +269,78 @@ pub enum Frame {
 /// tensors do not change at all, where the elements xz and yz change their signs.
 ///
 /// **ANTS-222** (`ValidTensor`). ANTs never fills the matrix of the eigenvalues: every tensor is 0.
+///
+/// Returns the tensors, and whether ANTs' differ from the corrected ones.
 pub fn reframed(
     field: &Field,
     frame: Frame,
     mode: UpstreamDefects,
     n_threads: usize,
-) -> Result<Vec<f32>, FilterError> {
-    let turned = |t: &Tensor| -> Tensor {
+) -> Result<(Vec<f32>, bool), FilterError> {
+    let turned = |t: &Tensor, mode: UpstreamDefects| {
         if mode.reproduce() {
-            return ants_reframed(t, frame);
+            ants_reframed(t, frame)
+        } else {
+            right_reframed(t, frame)
         }
-        if !finite(t) {
-            return [0.0; TENSOR];
-        }
-        let (e, v) = eigen(t);
-        let turn = |k: usize| -> [f64; 3] {
-            let x: [f64; 3] = std::array::from_fn(|i| v[i][k]);
-            match frame {
-                Frame::Same => x,
-                Frame::Physical(m) | Frame::Local(m) => {
-                    std::array::from_fn(|i| (0..3).map(|j| m[i][j] * x[j]).sum())
-                }
-            }
-        };
-        let axes = [turn(0), turn(1), turn(2)];
-        let element = |i: usize, j: usize| {
-            (0..3)
-                .map(|k| e[k].abs() * axes[k][i] * axes[k][j])
-                .sum::<f64>() as f32
-        };
-        [
-            element(0, 0),
-            element(0, 1),
-            element(0, 2),
-            element(1, 1),
-            element(1, 2),
-            element(2, 2),
-        ]
     };
-    each(field, TENSOR, n_threads, |t, out: &mut [f32], _| {
-        out.copy_from_slice(&turned(t));
-    })
-    .map(|c| c.data)
+    let other = if mode.fix() {
+        UpstreamDefects::Reproduce
+    } else {
+        UpstreamDefects::Fix
+    };
+    let far = |a: f32, b: f32| (a - b).abs() > 1.0e-4 * (a.abs() + b.abs());
+    // The columns and the rows of a matrix along the image's own axes are the same.
+    let differs = AtomicBool::new(false);
+    let compared = match frame {
+        Frame::Same => true,
+        Frame::Physical(m) | Frame::Local(m) => {
+            (0..3).any(|i| (0..3).any(|j| m[i][j] != f64::from(u8::from(i == j))))
+        }
+    };
+    let computed = each(field, TENSOR, n_threads, |t, out: &mut [f32], _| {
+        let own = turned(t, mode);
+        // Once one tensor differs, the others need no second look.
+        if compared && !differs.load(Relaxed) {
+            let theirs = turned(t, other);
+            if own.iter().zip(&theirs).any(|(&a, &b)| far(a, b)) {
+                differs.store(true, Relaxed);
+            }
+        }
+        out.copy_from_slice(&own);
+    })?;
+    Ok((computed.data, differs.into_inner()))
+}
+
+/// The tensor with its eigenvalues' absolute values, its eigenvectors turned.
+fn right_reframed(t: &Tensor, frame: Frame) -> Tensor {
+    if !finite(t) {
+        return [0.0; TENSOR];
+    }
+    let (e, v) = eigen(t);
+    let turn = |k: usize| -> [f64; 3] {
+        let x: [f64; 3] = std::array::from_fn(|i| v[i][k]);
+        match frame {
+            Frame::Same => x,
+            Frame::Physical(m) | Frame::Local(m) => {
+                std::array::from_fn(|i| (0..3).map(|j| m[i][j] * x[j]).sum())
+            }
+        }
+    };
+    let axes = [turn(0), turn(1), turn(2)];
+    let element = |i: usize, j: usize| {
+        (0..3)
+            .map(|k| e[k].abs() * axes[k][i] * axes[k][j])
+            .sum::<f64>() as f32
+    };
+    [
+        element(0, 0),
+        element(0, 1),
+        element(0, 2),
+        element(1, 1),
+        element(1, 2),
+        element(2, 2),
+    ]
 }
 
 /// ANTs' arithmetic, in single precision.
@@ -503,15 +535,15 @@ mod tests {
         let d = [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]];
         let t = [2.0, 0.25, 0.5, 1.5, 0.125, 1.0];
         let f = field(&[t]);
-        let out = reframed(&f, Frame::Physical(d), FIX, 1).unwrap();
+        let out = reframed(&f, Frame::Physical(d), FIX, 1).unwrap().0;
         let expected = [2.0, 0.25, -0.5, 1.5, -0.125, 1.0];
         for (a, b) in out.iter().zip(expected) {
             assert!((a - b).abs() < 1e-6, "{out:?}");
         }
-        let ants = reframed(&f, Frame::Physical(d), REPRODUCE, 1).unwrap();
+        let ants = reframed(&f, Frame::Physical(d), REPRODUCE, 1).unwrap().0;
         assert!((ants[2] - 0.5).abs() < 1e-6); // ANTS-221
-        assert_eq!(reframed(&f, Frame::Same, REPRODUCE, 1).unwrap(), [0.0; 6]); // ANTS-222
-        let valid = reframed(&f, Frame::Same, FIX, 1).unwrap();
+        assert_eq!(reframed(&f, Frame::Same, REPRODUCE, 1).unwrap().0, [0.0; 6]); // ANTS-222
+        let valid = reframed(&f, Frame::Same, FIX, 1).unwrap().0;
         assert!(valid.iter().zip(t).all(|(a, b)| (a - b).abs() < 1e-6));
     }
 }

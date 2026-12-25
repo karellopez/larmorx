@@ -135,21 +135,14 @@ pub fn convolve(
         });
     }
     let divisor = compensated_sum(kernel.iter().map(|&v| f64::from(v)));
-    if normalize && divisor == 0.0 {
+    if normalize && almost_equal_f64(divisor, 0.0) {
         return Err(FilterError::invalid(
             "The constant value used as denominator should not be set to zero",
         ));
     }
     let value = |v: f32| {
         let v = f64::from(v);
-        if !normalize {
-            v
-        } else if almost_equal_f64(divisor, 0.0) {
-            // `Functor::Div`.
-            f64::MAX
-        } else {
-            v / divisor
-        }
+        if normalize { v / divisor } else { v }
     };
     // Flipped along every axis, then a plane of zeros before the first of each even axis.
     let radius: Vec<usize> = kernel_size.iter().map(|n| n / 2).collect();

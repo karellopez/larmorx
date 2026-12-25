@@ -1426,6 +1426,15 @@ MORE_CASES = [
     ("ImageMath", "2 {out}/o.jp2 Byte {wavelets}"),
     ("ImageMath", "2 {out}/o.nii.gz m {wavelets} 2"),
     ("ImageMath", "3 {out}/o.nii.gz m {minc} 2"),
+    # ImageMath's fronts, filters, vectors and tensors (2026-12-25).
+    ("ImageMath", "3 {out}/o.nii.gz PropagateLabelsThroughMask {mask} {mask} 20"),
+    ("ImageMath", "3 {out}/o.nii.gz Canny {fixed} 1.5 1 5"),
+    ("ImageMath", "3 {out}/o.nii.gz PeronaMalik {fixed} 3"),
+    ("ImageMath", "3 {out}/o.nii.gz PoissonDiffusion {fixed} {mask} 1 1 5"),
+    ("ImageMath", "3 {out}/o.nii.gz vm {warp} {warp}"),
+    ("ImageMath", "3 {out}/o.nii.gz KinematicTensor {warp} l"),
+    ("ImageMath", "3 {out}/o.nii.gz TensorToPhysicalSpace {tensors}"),
+    ("ImageMath", "3 {out}/o.nii.gz SmoothTensorImage {tensors} 2"),
 ]
 
 

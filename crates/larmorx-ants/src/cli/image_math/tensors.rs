@@ -517,7 +517,7 @@ fn run_reframe(ctx: &mut Context<'_>) -> Result<(), OpError> {
         _ => Frame::Same,
     };
     let mode = ctx.notices.mode();
-    let out = tensors::reframed(&field, frame, mode, ctx.n_threads)?;
+    let (out, differs) = tensors::reframed(&field, frame, mode, ctx.n_threads)?;
     let (defect, fixed, kept) = if frame == Frame::Same {
         (
             &defects::ANTS_222,
@@ -531,18 +531,7 @@ fn run_reframe(ctx: &mut Context<'_>) -> Result<(), OpError> {
             "the tensors' columns are turned for their eigenvectors, as in ANTs",
         )
     };
-    let other = tensors::reframed(
-        &field,
-        frame,
-        if mode.fix() {
-            larmorx_core::UpstreamDefects::Reproduce
-        } else {
-            larmorx_core::UpstreamDefects::Fix
-        },
-        ctx.n_threads,
-    )?;
-    let far = |a: f32, b: f32| (a - b).abs() > 1.0e-4 * (a.abs() + b.abs());
-    if out.iter().zip(&other).any(|(&a, &b)| far(a, b)) {
+    if differs {
         ctx.notices
             .add(defect, if mode.fix() { fixed } else { kept });
     }

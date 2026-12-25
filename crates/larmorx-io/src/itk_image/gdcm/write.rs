@@ -168,29 +168,41 @@ fn decimal(value: f64) -> String {
     sign.to_owned() + &body.unwrap_or_else(|own| own)
 }
 
-/// The identifier of kind `which` of an image: a UUID (version 8: a hash) under the standard's root for them, 2.25.
-fn identifier(which: u8, image: &Image<'_>) -> String {
+/// The identifiers of an image, its study, its series and its place: UUIDs (version 8: a hash) under the standard's root for
+/// them, 2.25.
+fn identifiers(image: &Image<'_>) -> [String; 4] {
     const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
-    let mut h: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
-    let mut eat = |bytes: &[u8]| {
-        for b in bytes {
-            h = (h ^ u128::from(*b)).wrapping_mul(PRIME);
-        }
+    let start: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
+    let eat = |h: u128, bytes: &[u8]| {
+        bytes
+            .iter()
+            .fold(h, |h, b| (h ^ u128::from(*b)).wrapping_mul(PRIME))
     };
     let g = image.geometry;
-    eat(&[which, image.components as u8, image.component.size() as u8]);
-    g.size.iter().for_each(|n| eat(&(*n as u64).to_le_bytes()));
-    g.spacing
+    let mut h = eat(
+        start,
+        &[image.components as u8, image.component.size() as u8],
+    );
+    for n in &g.size {
+        h = eat(h, &(*n as u64).to_le_bytes());
+    }
+    for v in g
+        .spacing
         .iter()
         .chain(&g.origin)
-        .for_each(|v| eat(&v.to_le_bytes()));
-    g.direction
-        .iter()
-        .flatten()
-        .for_each(|v| eat(&v.to_le_bytes()));
-    eat(image.data);
-    h = h & !(0xf << 76) & !(0x3 << 62) | 0x8 << 76 | 0x2 << 62;
-    format!("2.25.{h}")
+        .chain(g.direction.iter().flatten())
+    {
+        h = eat(h, &v.to_le_bytes());
+    }
+    // The voxels in pieces, whose order counts.
+    let pieces: Vec<u128> = (image.data.par_chunks(1 << 16).map(|p| eat(start, p))).collect();
+    for p in pieces {
+        h = eat(h, &p.to_le_bytes());
+    }
+    [0u8, 1, 2, 3].map(|which| {
+        let h = eat(h, &[which]) & !(0xf << 76) & !(0x3 << 62) | 0x8 << 76 | 0x2 << 62;
+        format!("2.25.{h}")
+    })
 }
 
 /// Where the frames of a picture lie.
@@ -362,7 +374,7 @@ pub(in super::super) fn write(name: &str, image: &Image<'_>, notices: &mut Notic
         (true, false, 8) => format!("{SECONDARY_CAPTURE}.2"),
         (true, false, _) => format!("{SECONDARY_CAPTURE}.3"),
     };
-    let [instance, study, series, frame] = [0, 1, 2, 3].map(|k| identifier(k, image));
+    let [instance, study, series, frame] = identifiers(image);
 
     let shape = Shape {
         size: (w, h),

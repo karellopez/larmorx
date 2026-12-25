@@ -12421,6 +12421,73 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"file": file.data, "given": given.data, "said": said}
 
 
+def _cortex(folder: Path) -> None:
+    """A subject ``s`` of two octahedra with thickness, cortex labels, regions and an anatomical volume, and a functional volume
+    around them (``mov.mgh``), a shift map (``map.mgh``) and a registration to begin with (``start.dat``)."""
+    rng = np.random.default_rng(77)
+    n = 9
+    for d in ("surf", "label", "mri"):
+        (folder / "s" / d).mkdir(parents=True, exist_ok=True)
+    for hemi, away in (("lh", -14), ("rh", 14)):
+        number: dict[tuple[int, int, int], int] = {}
+        faces = []
+        for side in itertools.product((1, -1), repeat=3):
+            of = lambda i, j, s=side, number=number: number.setdefault((s[0] * i, s[1] * j, s[2] * (n - i - j)), len(number))  # noqa: E731  # fmt: skip
+            for i, j in itertools.product(range(n), repeat=2):
+                if i + j < n:
+                    new = [(of(i, j), of(i + 1, j), of(i, j + 1))]
+                    new += [(of(i + 1, j), of(i + 1, j + 1), of(i, j + 1))] if i + j < n - 1 else []
+                    faces += [(a, c, b) if side[0] * side[1] * side[2] < 0 else (a, b, c) for a, b, c in new]  # fmt: skip
+        at = np.array(list(number)) + (away, 0, 0) + rng.integers(-2, 3, (len(number), 3)) / 8
+        count = struct.pack(">2i", len(at), len(faces))
+        surface = b"\xff\xff\xfemade\n\n" + count + at.astype(">f4").tobytes()
+        (folder / f"s/surf/{hemi}.white").write_bytes(surface + np.array(faces, ">i4").tobytes())
+        thick = (rng.integers(32, 65, len(at)) / 16).astype(">f4").tobytes()
+        values = b"\xff\xff\xff" + count + struct.pack(">i", 1) + thick
+        (folder / f"s/surf/{hemi}.thickness").write_bytes(values)
+        kept = [v for v in range(len(at)) if v % 9 != 4]
+        text = f"#!ascii label , from subject s\n{len(kept)}\n" + "".join(f"{v} 0 0 0 0\n" for v in kept)  # fmt: skip
+        (folder / f"s/label/{hemi}.cortex.label").write_bytes(text.encode())
+        colours = {"cuneus": (220, 20, 100), "fusiform": (180, 220, 140)}
+        code = [r + (g << 8) + (b << 16) for r, g, b in colours.values()]
+        table = (
+            struct.pack(">3i", 1, -2, 2) + struct.pack(">i", 5) + b"made\0" + struct.pack(">i", 2)
+        )
+        for k, (name, rgb) in enumerate(colours.items()):
+            table += struct.pack(">2i", k, len(name) + 1) + name.encode() + b"\0" + struct.pack(">4i", *rgb, 0)  # fmt: skip
+        entries = np.array([(v, code[v % 3 == 0]) for v in range(len(at))], ">i4").tobytes()
+        (folder / f"s/label/{hemi}.aparc.annot").write_bytes(struct.pack(">i", len(at)) + entries + table)  # fmt: skip
+    _fs_grid(folder / "s/mri/orig.mgz", np.zeros((24, 24, 24), np.float32), 3, 2.0)
+    raw = folder / "s/mri/orig.mgz"
+    raw.write_bytes(gzip.compress(raw.read_bytes(), mtime=0))
+    shape = (22, 12, 12)
+    # (twice the places in mm, so that they are whole)
+    x, y, z = np.meshgrid(*[3 * (2 * np.arange(k) - k) for k in shape], indexing="ij")
+    far = np.minimum(abs(-x + 28), abs(-x - 28)) + abs(z) + abs(-y)
+    tissue = np.select([far < 18, far < 24, far < 36], [80, 100, 125], 0)
+    noise = np.where(tissue, rng.integers(-24, 25, shape), 0) / 8
+    _fs_grid(folder / "mov.mgh", (tissue + noise).astype(np.float32), 3, 3.0)
+    _fs_grid(folder / "map.mgh", (rng.integers(-3, 9, shape) / 8).astype(np.float32), 3, 3.0)
+    start = "s\n3\n3\n0.15\n1 0 0 1.25\n0 1 0 -0.5\n0 0 1 0.75\n0 0 0 1\nround\n"
+    (folder / "start.dat").write_bytes(start.encode())
+
+
+@case("cli.freesurfer.mri_segreg", covers=("cli:freesurfer mri_segreg",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_segreg``: bbregister's kind of call, a transform file (FS-2024), a mask, the other ways to read
+    the volume, a shift map, twelve parameters, the values per vertex, messages."""
+    _cortex(ctx.dir)
+    given = "--sd . --mov mov.mgh --out-reg out.dat"
+    short = "--nmax 1 --tol1d 1e-2"
+    hide = "cd |sysname|hostname|machine|user|SynthSeed|OptimizationTime|Search time|# created by"
+    return _fs_lines(ctx, "mri_segreg", [
+        f"{given} --init-reg start.dat --brute -2 2 2 --subsamp-brute 5 --tol 1e-4 --tol1d 1e-3 --mincost out.min --param out.par --rms out.rms --cur-reg out.cur",
+        f"--sd . --mov mov.mgh --out-reg out.lta --regheader s {short} --surf-con out.con --o out.moved.mgh", f"!{given} --regheader s --mask --interp nearest {short} --dof 12",
+        f"{given} --regheader s --interp cubic --nsub 20 {short}", f"{given} --regheader s --interp sinc --nsub 40 {short} --rh-only", f"{given} --regheader s --vsm map.mgh -2 {short} --lh-only",
+        "", "--version", "--mov", "--foo", f"{given}", f"{given} --regheader none", f"{given} --regheader s --nsub 0",
+    ], hide)  # fmt: skip
+
+
 def _fs_grid(path: Path, data: np.ndarray, kind: int, size: float) -> None:
     """``data`` as an MGH file of coronal slices around the origin, voxels of ``size`` mm."""
     head = struct.pack(">7ih15f", 1, *data.shape, 1, kind, 0, 1, *(size,) * 3, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)  # fmt: skip

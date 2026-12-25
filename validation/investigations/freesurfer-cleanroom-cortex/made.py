@@ -70,19 +70,35 @@ def main(folder, level=4):
             "voxelsize": [2.0, 2.0, 2.0], "xras": [-1.0, 0.0, 0.0], "yras": [0.0, 0.0, -1.0], "zras": [0.0, 1.0, 0.0], "cras": [3.0, -4.0, 5.0],
         }  # fmt: skip
         info["head"] = np.array([2, 0, 20], np.int32)
-        nib.freesurfer.write_geometry(s / "surf" / f"{h}.white", at, faces, "made by larmorx", volume_info=info)
-        nib.freesurfer.write_geometry(folder / f"{h}.elsewhere", at * 1.02, faces, "made by larmorx", volume_info=info)
-        nib.freesurfer.write_morph_data(s / "surf" / f"{h}.thickness", (2.5 + r.normal(0, 0.5, n)).astype(np.float32))
-        region = (np.arctan2(unit[:, 1], unit[:, 2]) / (2 * np.pi) * len(REGIONS)).astype(int) % len(REGIONS)
+        nib.freesurfer.write_geometry(
+            s / "surf" / f"{h}.white", at, faces, "made by larmorx", volume_info=info
+        )
+        nib.freesurfer.write_geometry(
+            folder / f"{h}.elsewhere", at * 1.02, faces, "made by larmorx", volume_info=info
+        )
+        nib.freesurfer.write_morph_data(
+            s / "surf" / f"{h}.thickness", (2.5 + r.normal(0, 0.5, n)).astype(np.float32)
+        )
+        region = (np.arctan2(unit[:, 1], unit[:, 2]) / (2 * np.pi) * len(REGIONS)).astype(
+            int
+        ) % len(REGIONS)
         table = np.array([[17 * i, 255 - 10 * i, 7 * i + 1, 0, 0] for i in range(len(REGIONS))])
         table[:, 4] = table[:, 0] + (table[:, 1] << 8) + (table[:, 2] << 16)
         nib.freesurfer.write_annot(s / "label" / f"{h}.aparc.annot", region, table, REGIONS)
         cortex = np.flatnonzero(unit[:, 0] * (1 if h == "rh" else -1) > -0.7)
         label(s / "label" / f"{h}.cortex.label", cortex, at)
         label(folder / f"{h}.part.label", cortex[::3], at)
-        nib.save(nib.MGHImage((r.random(n) > 0.3).astype(np.float32)[:, None, None], np.eye(4)), folder / f"{h}.mask.mgz")
-        nib.save(nib.MGHImage(r.normal(10, 3, n).astype(np.float32)[:, None, None], np.eye(4)), folder / f"{h}.con.mgz")
-        nib.save(nib.MGHImage(np.ones((n // 2, 1, 1), np.float32), np.eye(4)), folder / f"{h}.short.mgz")
+        nib.save(
+            nib.MGHImage((r.random(n) > 0.3).astype(np.float32)[:, None, None], np.eye(4)),
+            folder / f"{h}.mask.mgz",
+        )
+        nib.save(
+            nib.MGHImage(r.normal(10, 3, n).astype(np.float32)[:, None, None], np.eye(4)),
+            folder / f"{h}.con.mgz",
+        )
+        nib.save(
+            nib.MGHImage(np.ones((n // 2, 1, 1), np.float32), np.eye(4)), folder / f"{h}.short.mgz"
+        )
     # the functional volumes: the distance to the nearest surface point says the tissue
     turn = np.array([[0.995, -0.0998, 0.0], [0.0998, 0.995, 0.0], [0, 0, 1.0]])
     shape = (44, 44, 30)
@@ -92,13 +108,17 @@ def main(folder, level=4):
     ijk = np.stack(np.meshgrid(*map(np.arange, shape), indexing="ij"), -1).reshape(-1, 3)
     ras = ijk @ a[:3, :3].T + a[:3, 3] - (3, -4, 5)
     depth = np.full(len(ras), -99.0)
-    for h, at in places.items():
+    for at in places.values():
         c = at.mean(0)
         for k in range(0, len(ras), 4000):
             d = ras[k : k + 4000, None] - at[None]
             i = (d**2).sum(-1).argmin(1)
-            sign = np.sign(np.linalg.norm(at[i] - c, axis=1) - np.linalg.norm(ras[k : k + 4000] - c, axis=1))
-            depth[k : k + 4000] = np.maximum(depth[k : k + 4000], sign * np.sqrt((d**2).sum(-1).min(1)))
+            sign = np.sign(
+                np.linalg.norm(at[i] - c, axis=1) - np.linalg.norm(ras[k : k + 4000] - c, axis=1)
+            )
+            depth[k : k + 4000] = np.maximum(
+                depth[k : k + 4000], sign * np.sqrt((d**2).sum(-1).min(1))
+            )
     inside = 1 / (1 + np.exp(-depth / 1.2))
     cortex = 1 / (1 + np.exp(-(depth + 3) / 1.2))
     for name, w, c in (("bold", 70.0, 130.0), ("t1", 140.0, 90.0)):
@@ -106,7 +126,9 @@ def main(folder, level=4):
         v = np.where(cortex > 0.02, v, 0).reshape(shape).astype(np.float32)
         nib.save(nib.MGHImage(v, a), folder / f"{name}.mgz")
         if name == "bold":
-            four = np.stack([v * (1 + 0.1 * k) + r.normal(0, 1, shape) * (v != 0) for k in range(4)], -1).astype(np.float32)
+            four = np.stack(
+                [v * (1 + 0.1 * k) + r.normal(0, 1, shape) * (v != 0) for k in range(4)], -1
+            ).astype(np.float32)
             nib.save(nib.MGHImage(four, a), folder / "four.mgz")
             nib.save(nib.MGHImage(np.round(v - 60).astype(np.int16), a), folder / "short.mgz")
             nib.save(nib.Nifti1Image(np.round(v).astype(np.uint8), a), folder / "bold.nii.gz")
@@ -118,7 +140,9 @@ def main(folder, level=4):
 
 def label(name, vertices, at):
     lines = [f"#!ascii label  , from subject s1 vox2ras=TkReg\n{len(vertices)}\n"]
-    lines += [f"{v}  {at[v][0]:.3f}  {at[v][1]:.3f}  {at[v][2]:.3f} 0.0000000000\n" for v in vertices]
+    lines += [
+        f"{v}  {at[v][0]:.3f}  {at[v][1]:.3f}  {at[v][2]:.3f} 0.0000000000\n" for v in vertices
+    ]
     Path(name).write_text("".join(lines))
 
 

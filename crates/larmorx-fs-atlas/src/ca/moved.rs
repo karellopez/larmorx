@@ -14,6 +14,7 @@ use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::{Process, Stop};
 use rayon::prelude::*;
 
+use super::ventricles::Shapes;
 use crate::em::affine::single;
 use crate::em::cli::Rows;
 use crate::em::cli::f as number;
@@ -113,6 +114,8 @@ pub struct Moved<'a> {
     labels: Vec<u16>,
     /// The image's voxels to themselves, with the last bits of its geometry's product.
     start: Matrix,
+    /// The expanded ventricles' own start (`-bigventricles`).
+    pub ventricles: Option<Shapes<'a>>,
 }
 
 impl<'a> Moved<'a> {
@@ -181,6 +184,7 @@ impl<'a> Moved<'a> {
             values: vec![0.0; region.len()],
             labels: vec![0; region.len()],
             start: start.unwrap_or_else(|| matrix(&single::IDENTITY)),
+            ventricles: None,
         }
     }
 
@@ -522,6 +526,14 @@ impl<'a> Moved<'a> {
         let start = self.start.clone();
         let mut m = match label {
             3 | 42 => start.clone(),
+            4 | 43 if let Some(shapes) = &self.ventricles => {
+                let mut whole = vec![0.0; self.image.data.len()];
+                for (o, &v) in values.iter().enumerate() {
+                    whole[self.region.whole(o, self.image.dims)] = v;
+                }
+                let own = shapes.start(p, label, &whole, self.image, &rows(&start))?;
+                self.search(p, &values, &matrix(&own))?
+            }
             _ => self.search(p, &values, &start)?,
         };
         let mut size = p.matrix_determinant(&m);

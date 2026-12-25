@@ -250,6 +250,8 @@ def run_options(case: Case, checks: CheckList) -> None:
             if why and mode == "fix":
                 ends = ENDS.get(name, 0)
                 checks(f"fix: exit status {ends}", code == ends, detail=f"{code}: {err[-200:]}")
+                checks("fix: what is corrected is told", freesurfer_words.explained(err, why),
+                       detail=", ".join(freesurfer_words.told(err)))  # fmt: skip
                 continue
             off = small.differences(a, b, corrected=mode == "fix")
             checks(

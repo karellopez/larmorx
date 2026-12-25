@@ -144,7 +144,7 @@ fn translations(range: (f64, f64), steps: i32) -> Vec<f64> {
 
 /// The candidates of one scan: every pair of scales and turns with every translation, the scales
 /// outermost.
-struct Candidates {
+pub(crate) struct Candidates {
     scales: Vec<Rows>,
     turns: Vec<Rows>,
     moves: Vec<[f64; 3]>,
@@ -153,7 +153,7 @@ struct Candidates {
 }
 
 impl Candidates {
-    fn new(r: &Ranges, origin: [f64; 3]) -> Candidates {
+    pub(crate) fn new(r: &Ranges, origin: [f64; 3]) -> Candidates {
         let scale = values(r.scale.0, r.scale.1, r.scale_steps);
         // (one step of angles is no turn)
         let angle = if r.angle_steps > 1 {
@@ -174,12 +174,12 @@ impl Candidates {
         }
     }
 
-    fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.scales.len() * self.turns.len() * self.moves.len()
     }
 
     /// The transform of candidate `o` before `l`.
-    fn transform(&self, o: usize, l: &Rows) -> Rows {
+    pub(crate) fn transform(&self, o: usize, l: &Rows) -> Rows {
         let (pair, k) = (o / self.moves.len(), o % self.moves.len());
         let (s, t) = (pair / self.turns.len(), pair % self.turns.len());
         let turned = single::mul(&single::mul(&self.scales[s], &self.turns[t]), l);

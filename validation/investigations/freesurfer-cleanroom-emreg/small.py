@@ -571,6 +571,7 @@ MASKS = (
 
 
 def masked(text: str) -> str:
+    text = freesurfer_words.untold(text)
     for a, b in MASKS:
         text = re.sub(a, b, text)
     return text
@@ -668,6 +669,8 @@ def case(name: str, root: Path, candidate: str, threads: int, show: int) -> tupl
     text = [
         f"{name}: status {a['status']}, {'same' if not off else 'DIFFERENT: ' + ', '.join(off)}"
     ]
+    if ids := freesurfer_words.told(p.stderr):
+        text[0] += f" (told: {', '.join(ids)})"
     for k in off if show else ():
         lines = difflib.unified_diff(
             a.get(k, "(none)").splitlines(), b.get(k, "(none)").splitlines(), "FreeSurfer", "candidate", lineterm="", n=0

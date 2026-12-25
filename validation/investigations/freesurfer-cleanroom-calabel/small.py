@@ -531,7 +531,7 @@ MASKS = (
 
 def masked(text: str, d: Path) -> str:
     # (FreeSurfer writes a NUL byte after an error's text: FS-01)
-    text = text.replace(str(d), "<folder>").replace("\0", "")
+    text = freesurfer_words.untold(text).replace(str(d), "<folder>").replace("\0", "")
     for a, b in MASKS:
         text = re.sub(a, b, text)
     return text
@@ -650,6 +650,8 @@ def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
     same_until_crash(a, b)
     off = [k for k in {**a, **b} if a.get(k) != b.get(k)]
     text = f"{name}: status {a['status']}, {'same' if not off else 'DIFFERENT: ' + ', '.join(off)}"
+    if ids := freesurfer_words.told(p.stderr):
+        text += f" (told: {', '.join(ids)})"
     for k in off if args.show else ():
         text += f"\n    {k}: {difference(a.get(k), b.get(k))}"
     return not off, text

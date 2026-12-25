@@ -199,10 +199,6 @@ pub fn likeliest_volume(p: &mut Process, atlas: &Atlas, input: &Mri) -> Result<M
         );
         return Err(fatal(p, codes::BAD_PARM, text.as_bytes()));
     }
-    p.note(
-        &FS_2192,
-        "the most likely image: 0 where the atlas has no class of the likeliest label",
-    );
     Ok(image_of(p, atlas, input, model::likeliest_mean_at)?)
 }
 
@@ -230,12 +226,16 @@ fn image_of(
     let mut bytes = Vec::with_capacity(out.voxels.as_ref().map_or(0, Vec::len));
     // (FS-2192: where the atlas has no value FreeSurfer leaves the input's)
     let kept = p.mode().reproduce().then(|| intensity::values(input));
+    let given = input.voxels.as_deref().unwrap_or(&[]);
+    let wide = given.len() / (extent.iter().product::<usize>() * atlas.ninputs).max(1);
+    let mut lost = false;
     for k in 0..atlas.ninputs {
         for z in 0..extent[2] {
             for y in 0..extent[1] {
                 for x in 0..extent[0] {
                     let own = || {
                         let o = ((k * extent[2] + z) * extent[1] + y) * extent[0] + x;
+                        lost = lost || given[o * wide..][..wide].iter().any(|&b| b != 0);
                         kept.as_ref().map_or(0.0, |v| v[o])
                     };
                     let at = [points[0][x], points[1][y], points[2][z]];
@@ -244,6 +244,12 @@ fn image_of(
                 }
             }
         }
+    }
+    if lost {
+        p.note(
+            &FS_2192,
+            "the most likely image: 0 where the atlas has no class of the likeliest label",
+        );
     }
     out.voxels = Some(bytes);
     Ok(out)

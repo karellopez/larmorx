@@ -17,6 +17,7 @@
 //! - [`more`]: what the rarer options add (§5);
 //! - [`moved`]: the renormalisation's structures under a linear transform (§4.5's last sentence);
 //! - [`order`]: the random orders of the visits (§4.12);
+//! - [`ventricles`]: the expanded ventricles' own start before that (§5.18);
 //! - [`sequence`]: the atlas scaled by the image's histograms (§5.17);
 //! - [`wmsa`]: `-wmsa`, the hypointensities found once more (§5.9);
 //! - [`program`]: the run and its messages in order (§6.1).
@@ -43,6 +44,7 @@ pub mod program;
 pub mod sequence;
 pub mod table;
 pub mod unlikely;
+pub mod ventricles;
 pub mod wmsa;
 
 pub use program::{Options, run};

@@ -85,16 +85,23 @@ pub fn run(
     out: Box<dyn Write + Send>,
     err: Box<dyn Write + Send>,
 ) -> i32 {
-    let start = Instant::now();
     let env_copy = env.clone();
     let mut p = Process::new(env, opts.mode, out, err);
     p.progname = b"mri_ca_register".to_vec();
+    let status = whole(&mut p, argv, &env_copy, opts);
+    crate::told(&mut p);
+    status
+}
+
+/// The whole program: its exit status.
+fn whole(p: &mut Process, argv: &[Vec<u8>], env: &Environment, opts: &RunOptions) -> i32 {
+    let start = Instant::now();
     let (removed, left) = p.handle_version_option(argv, b"mri_ca_register");
     if removed > 0 && left.len() <= 1 {
         p.flush();
         return 0;
     }
-    let s = match cli::parse(&mut p, &left, &opts.place) {
+    let s = match cli::parse(p, &left, &opts.place) {
         Parsed::Exit(status) => {
             p.flush();
             return status;
@@ -107,9 +114,9 @@ pub fn run(
         Parsed::Done(s) => s,
     };
     if let Some((m, inv)) = &s.invert_and_save {
-        let threads = thread_count(opts, &s, &env_copy);
+        let threads = thread_count(opts, &s, env);
         let status = larmorx_core::parallel::with_threads(threads, || {
-            crate::invert::invert_and_save(&mut p, m, inv, &opts.place)
+            crate::invert::invert_and_save(p, m, inv, &opts.place)
         })
         .unwrap_or(1);
         p.flush();
@@ -125,10 +132,9 @@ pub fn run(
         p.put_err(format!("mri_ca_register: -{o} is not supported yet\n").as_bytes());
         return 1;
     }
-    let threads = thread_count(opts, &s, &env_copy);
-    let status = larmorx_core::parallel::with_threads(threads, || {
-        register(&mut p, &s, opts, threads, start)
-    });
+    let threads = thread_count(opts, &s, env);
+    let status =
+        larmorx_core::parallel::with_threads(threads, || register(p, &s, opts, threads, start));
     let status = status.unwrap_or(1);
     p.flush();
     status

@@ -155,9 +155,7 @@ pub fn run(
     if status == CRASHED {
         buffer.lose();
     }
-    p.flush();
-    let notices = p.take_notices();
-    notices.print(p.err());
+    crate::told(&mut p);
     status
 }
 

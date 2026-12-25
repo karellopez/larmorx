@@ -39,6 +39,8 @@ pub struct Gaussians {
     spread: Vec<f32>,
     /// The covariance's determinant.
     pub det: Vec<f32>,
+    /// Whether a covariance has anything beside its variances (FS-1450 loses half of that).
+    beside: bool,
 }
 
 impl Gaussians {
@@ -51,27 +53,32 @@ impl Gaussians {
                 mean: samples.mean.clone(),
                 spread: samples.variance.clone(),
                 det: samples.variance.clone(),
+                beside: false,
             };
         }
         let half = n * (n + 1) / 2;
         let (mut spread, mut det) = (Vec::new(), Vec::new());
+        let mut beside = false;
         for tri in samples.covariances.chunks(half) {
             let m = matrix(tri, n, !reproduce);
             let (d, inverse) = determinant_and_inverse(&m, n);
             det.push(d);
             spread.extend(inverse);
+            let whole = matrix(tri, n, true);
+            beside |= (0..n).any(|r| (0..n).any(|c| r != c && whole[r * n + c] != 0.0));
         }
         Gaussians {
             n,
             mean: samples.means.clone(),
             spread,
             det,
+            beside,
         }
     }
 
     /// The defect's notice for several inputs.
     pub fn note(&self, p: &mut Process) {
-        if self.n > 1 {
+        if self.beside {
             p.note(
                 &FS_1450,
                 "the whole covariances of a multispectral atlas's samples",

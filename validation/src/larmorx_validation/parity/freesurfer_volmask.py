@@ -12,7 +12,7 @@ heads. ``--verbose`` is never given (the official program's licence check could 
 from __future__ import annotations
 
 import os
-import re
+import shlex
 import shutil
 from pathlib import Path
 
@@ -20,6 +20,7 @@ import nibabel as nb
 import numpy as np
 
 from larmorx_validation.difftest import probes
+from larmorx_validation.freesurfer_unit import freesurfer_env
 from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
 from larmorx_validation.parity.freesurfer_lines import Lines, folder
@@ -29,7 +30,7 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 SUITE = "freesurfer-volmask"
 PROGRAM = "mris_volmask"
 #: The end FreeSurfer's tree of boxes comes to at some faces without area (the specification leaves it out).
-KEPT = ("FS-2431",)
+ENDS = ("FS-2431",)
 
 
 def probe():
@@ -138,7 +139,12 @@ def run_head(head: Path, threads: str, checks: CheckList) -> None:
                     (at.where / "subj" / name).parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(head / name, at.where / "subj" / name)
             line = f"--aseg_name aseg.presurf {LABELS} --save_ribbon --parallel subj"
-            env = {"OMP_NUM_THREADS": threads, "SUBJECTS_DIR": str(at.where)}
+            home = freesurfer_env()["FREESURFER_HOME"]
+            env = {
+                "OMP_NUM_THREADS": threads,
+                "SUBJECTS_DIR": str(at.where),
+                "FREESURFER_HOME": home,
+            }
             (code, _, err), _ = larmorx(PROGRAM, line.split(), at.where, env, mode)
             wrong = [] if code == 0 else [f"status {code}: {err[-300:]}"]
             for name in LEFT if code == 0 else ():
@@ -149,16 +155,20 @@ def run_head(head: Path, threads: str, checks: CheckList) -> None:
         checks(f"recon-all's call, {mode}", not wrong, detail="; ".join(wrong)[:900])
 
 
-LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "kept": KEPT})
+def _here(line: str) -> str:
+    """A line with the folder's subject, and FreeSurfer's folder for its colour table."""
+    home = freesurfer_env().get("FREESURFER_HOME", "")
+    return f"FREESURFER_HOME={shlex.quote(home)} SUBJECTS_DIR=. {line}"
 
 
-def _line(line: str) -> str:
-    return line if re.match(r"[A-Z_]+=", line) else f"SUBJECTS_DIR=. {line}"
+def _drawn(rng: np.random.Generator, where: Path) -> str:
+    return _here(draw(rng, where))
 
 
-for _name, (_what, _lines) in LINES.items():
-    LINES[_name] = (_what, [_line(x) for x in _lines])
-LINES["messages"][1].append("subj")  # without the variable
+#: The lines as they run; one without the subjects' folder.
+CALLED = {k: (what, [_here(x) for x in lines]) for k, (what, lines) in LINES.items()}
+CALLED["messages"][1].append(_here("subj").replace(" SUBJECTS_DIR=.", ""))
+LINES_OF = Lines(PROGRAM, fill, CALLED, RANDOM, _drawn, {"mask": mask, "memory": ENDS})
 
 
 def run_case(case: Case, checks: CheckList) -> None:
@@ -198,7 +208,7 @@ def suite() -> Suite:
         notes="The clean room was written from `specs/mris_volmask.md` and runs of FreeSurfer's program. Never run here: `--verbose`. Not compared: a small surface with a face whose "
         "corners coincide, at which FreeSurfer's tree of boxes mostly ends the run (FS-2431, which the specification leaves out).",
         highlights=lambda results: [
-            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of surface and failure), seeded heads with seeded options, "
+            f"**Compared:** {sum(len(v) for _, v in CALLED.values())} chosen lines (every option, kind of surface and failure), seeded heads with seeded options, "
             "and recon-all's call on the recorded heads, on 1 to 8 threads: exit status, both streams and every file written, the distances to the last bit.",
         ],
     )  # fmt: skip

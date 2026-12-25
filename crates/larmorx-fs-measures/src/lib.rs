@@ -9,11 +9,15 @@
 //!
 //! | Program | Spec | Module |
 //! |---|---|---|
+//! | `mri_label2label` | `specs/mri_label2label.md` | [`mri_label2label`] |
 //! | `mris_volmask` | `specs/mris_volmask.md` | [`mris_volmask`] |
 #![forbid(unsafe_code)]
 
 mod held;
+pub mod mri_label2label;
 pub mod mris_volmask;
+mod nearest;
+mod on_surface;
 
 use std::io::Write;
 
@@ -25,7 +29,10 @@ use larmorx_fs_core::{Environment, Process, Stop};
 pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 
 /// The programs, by FreeSurfer's names.
-pub const PROGRAMS: &[(&str, Body)] = &[("mris_volmask", mris_volmask::program)];
+pub const PROGRAMS: &[(&str, Body)] = &[
+    ("mri_label2label", mri_label2label::program),
+    ("mris_volmask", mris_volmask::program),
+];
 
 /// Runs the program `name` with FreeSurfer's arguments: its exit status, `None` for a program this crate does not have. The
 /// notices of the defects met are written on standard error at the end.

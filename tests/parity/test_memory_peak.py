@@ -6874,6 +6874,39 @@ def test_mris_inflate_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, 
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+@pytest.mark.parametrize("threads", [1, 8])
+def test_mris_volmask_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, threads):
+    """FreeSurfer's ``mris_volmask`` against its clean room through the Python entry point (2026-12-25): recon-all's call on two closed
+    surfaces a hemisphere of 40,000 vertices (rings) in a volume of 256³ bytes."""
+    inflate = pytest.importorskip("larmorx_validation.parity.freesurfer_inflate")
+    info = pytest.importorskip("larmorx_validation.parity.freesurfer_mri_info")
+    if why := inflate.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    n, m = 200, 200
+    i, j = (a.ravel() for a in np.meshgrid(np.arange(n), np.arange(m), indexing="ij"))
+    a, b = 2 * np.pi * i / n, 2 * np.pi * j / m
+    p, q, s, t = (((i + x) % n) * m + (j + y) % m for x, y in ((0, 0), (1, 0), (1, 1), (0, 1)))
+    faces = np.concatenate([np.stack([p, q, s], 1), np.stack([p, s, t], 1)])
+    for d in ("surf", "mri"):
+        (tmp_path / "sub" / d).mkdir(parents=True)
+    for hemi, side in (("lh", -60), ("rh", 60)):
+        for name, thick in (("white", 15), ("pial", 18)):
+            r = 35 + thick * np.cos(b)
+            at = np.stack([side + r * np.cos(a), r * np.sin(a), thick * np.sin(b)], 1)
+            (tmp_path / f"sub/surf/{hemi}.{name}").write_bytes(inflate.surface(at, faces, 1.0))
+    data = np.random.default_rng(1).integers(0, 200, (256, 256, 256), dtype=np.uint8)
+    info.mgh.write(tmp_path / "sub/mri/aseg.mgz", info.mgh.mgh(data, kind=info.mgh.UCHAR))
+    call = ["mris_volmask", "--sd", ".", "--save_ribbon", "--parallel", "sub"]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "--n-threads", str(threads), "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"mris_volmask ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 #: ``mris_ca_label`` (queue item 3.5-17, track G's relay 3): recon-all's cortical parcellation (Desikan-Killiany,
 #: left hemisphere) on ds000005 sub-01 (classic), one thread; the annotation compared with FreeSurfer's
 #: (``reproduce``).

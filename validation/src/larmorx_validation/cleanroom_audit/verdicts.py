@@ -67,6 +67,7 @@ CLEANROOM_PATHS = (
     "crates/larmorx-fs-core",
     "crates/larmorx-fs-atlas",
     "crates/larmorx-fs-classic",
+    "crates/larmorx-fs-cortex",
     "crates/larmorx-fs-surf",
     "crates/larmorx-fs-surfaces",
     "crates/larmorx-fs-volumes",
@@ -134,6 +135,10 @@ TOOL_NAMES = {
         "fs-talairach",
     ): "FreeSurfer's talairach_avi and the 4dfp programs it runs (larmorx-fs-classic)",
     ("FreeSurfer", "fs-volumes"): "FreeSurfer's volume programs (larmorx-fs-volumes)",
+    (
+        "FreeSurfer",
+        "fs-cortex",
+    ): "FreeSurfer's programs between images and the cortex (larmorx-fs-cortex)",
     ("FreeSurfer", "fs-surf"): "FreeSurfer's surfaces and their files (larmorx-fs-surf)",
     ("FreeSurfer", "fs-surfaces"): "FreeSurfer's surface programs (larmorx-fs-surfaces)",
     ("Workbench", "commands"): "Connectome Workbench's wb_command (larmorx-workbench)",
@@ -180,6 +185,8 @@ def tool_of(rel: str) -> tuple[str, str] | None:
         return ("FreeSurfer", "mri_ca_register")
     if rel == "crates/larmorx-fs-classic" or rel.startswith("crates/larmorx-fs-classic/"):
         return ("FreeSurfer", "fs-talairach")
+    if rel == "crates/larmorx-fs-cortex" or rel.startswith("crates/larmorx-fs-cortex/"):
+        return ("FreeSurfer", "fs-cortex")
     if rel == "crates/larmorx-fs-surf" or rel.startswith("crates/larmorx-fs-surf/"):
         return ("FreeSurfer", "fs-surf")
     if rel == "crates/larmorx-fs-surfaces" or rel.startswith("crates/larmorx-fs-surfaces/"):

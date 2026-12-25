@@ -1,0 +1,90 @@
+# The clean rooms between images and the cortex, compared with FreeSurfer 8.2.0
+
+`larmorx-fs-cortex` ([`crates/larmorx-fs-cortex/`](../../../crates/larmorx-fs-cortex/PROVENANCE.md)): `mri_segreg`, `tkregister2_cmdl` and
+`bbregister`, each written from its specification ([`mri_segreg`](../../../specs/mri_segreg.md), [`tkregister2_cmdl`](../../../specs/tkregister2_cmdl.md),
+[`bbregister`](../../../specs/bbregister.md)) alone, beside FreeSurfer's programs as black boxes.
+
+- `golden.py`: the golden cases of `crates/larmorx-fs-cortex/tests/segreg.rs` beside FreeSurfer's program.
+- `heads.py`: `bbregister`'s two calls of `mri_segreg` on five real heads (four functional reference images of fMRIPrep's runs, one
+  T2-weighted image): `make` copies the heads and runs FreeSurfer's `bbregister` once on each, `compare` runs both calls again by a candidate
+  (every file and every printed line), `speed` runs the second call by both programs in turns; `whole-make` and `whole` do the same with whole runs of
+  `bbregister`, as fMRIPrep and sMRIPrep call it.
+- `lines.py`: the lines of a suite of these programs, or lines given, FreeSurfer's program beside a candidate, every difference shown.
+- `formulas.py`: `tkregister2_cmdl`'s registrations by default beside the specification's formulas in double precision.
+- `made.py`: the suite's made subject (`larmorx_validation.parity.freesurfer_segreg.fill`) with 2,562 vertices a hemisphere: for questions asked
+  by hand, which FreeSurfer's program answers in a second.
+- The open probe of the specification, [`../freesurfer-mri-segreg-probe/`](../freesurfer-mri-segreg-probe/README.md), holds the options, messages
+  and failures, and calls drawn at random.
+
+`crates/larmorx-fs-cortex/examples/program.rs` runs the crate's programs without the rest of larmorx.
+
+```sh
+cargo build --release -p larmorx-fs-cortex --example program
+C='env LARMORX_UPSTREAM_DEFECTS={mode} OMP_NUM_THREADS=1 <target>/release/examples/program mri_segreg'
+export PYTHONPATH=python:validation/src LARMORX_WORKSPACE=<workspace>
+B="scripts/orchestration/boxed.sh 8 python -P validation/investigations"
+$B/freesurfer-mri-segreg-probe/compare.py --random 300 --candidate "$C"
+$B/freesurfer-cleanroom-cortex/heads.py make                       # once
+$B/freesurfer-cleanroom-cortex/heads.py compare --candidate '<target>/release/examples/program mri_segreg'
+$B/freesurfer-cleanroom-cortex/heads.py speed --threads 1,4,8 --candidate '<target>/release/examples/program mri_segreg'
+FS_CORTEX_GOLDEN_DUMP=<folder> cargo test --release -p larmorx-fs-cortex --test segreg golden && $B/freesurfer-cleanroom-cortex/golden.py <folder>
+```
+
+## `mri_segreg` (2026-12-25): equal
+
+| what | cases | the same |
+|---|---|---|
+| bbregister's two calls on the five real heads, at 1 and at 4 threads: every file, every printed line | 20 | 20 |
+| the open probe: every option, message and failure on its made subject, `bbregister`'s calls on a recorded head, 300 calls drawn at random | 582 | 582 with `reproduce`; by default 348 the same, 234 with the defect named |
+| the suite `freesurfer-segreg` ([record](../../../docs/validation/freesurfer-segreg.md)): chosen and drawn lines, the real heads | the record's | the record's |
+| the golden cases | 7 | 7 |
+
+**First timings** (2026-12-25, a busy machine: load about 45 on 32 threads; the whole second call of `bbregister`, start-up included; both
+programs in turns; FreeSurfer runs it on one thread):
+
+| head | FreeSurfer, 1 thread | clean room, 1 thread | 4 threads | 8 threads |
+|---|---|---|---|---|
+| sub-01 (functional) | 23.8 s | 2.5 s | 1.4 s | 1.4 s |
+| sub-02 (functional) | 23.0 s | 2.4 s | 1.7 s | 1.4 s |
+| sub-16 (functional, 160 x 160 x 96) | 32.0 s | 2.8 s | 1.3 s | 1.1 s |
+| sub-RS001 (functional) | 25.2 s | 2.6 s | 1.8 s | 1.7 s |
+| sub-CTS203 (T2-weighted, 224 x 256 x 256) | 59.1 s | 15.1 s | 4.8 s | 3.5 s |
+
+An evaluation of the cost reads the volume at two points of each of some 230,000 vertices. Sixteen vertices go side by side from the matrix to
+glibc's `tanh`; the sum of the costs runs over the vertices one after the other, as FreeSurfer's, because its last bits steer Powell's search.
+What was tried for the reading, an evaluation in the program (first figures, one thread, the same busy machine):
+
+| the eight voxels around a point | functional image (64 x 64 x 34) | T2-weighted image (224 x 256 x 256) |
+|---|---|---|
+| kept beside each vertex, read again when it changes cell | 4.2 to 5.1 ms | 3.3 to 4.6 ms, 11 ms in the search, whose steps change the cells |
+| each voxel's cell of eight kept (32 bytes a voxel) | 2.9 to 3.5 ms | 10 ms |
+| read where they stand, two at a time (kept) | 3 to 4 ms | 5 to 13 ms, by what the other jobs leave of the memory |
+| the same, the volume in tiles of 4 x 2 x 2 voxels (`tried/tiles.patch`) | the same | the same |
+| the same, the vertices of a piece sorted by their places (`tried/sorted-vertices.patch`) | the same | the same |
+| the same, the volume in memory pages of 2 MiB (kept, relay 2) | the same | 17 % less time on one thread, 40 % on four (each program four times, in turns) |
+| the same, the voxels of eight packs read before their sums (`tried/eight-packs.patch`) | the same | the same |
+
+## `tkregister2_cmdl` (2026-12-25): equal
+
+Every source of a registration with every form it is written in, on three kinds of targets, every option, message and failure: 230 chosen lines and
+300 drawn ones (`lines.py freesurfer_tkregister2 --groups all --random 300`), all FreeSurfer's with `reproduce`. Which product of matrices is made first shows in
+the last digits; the orders were found by comparing (the comments in the code say them). By default the registrations are the formulas' of the
+specification within 0.0002 mm (`formulas.py`: 7 sources, 4 targets, 2 moving volumes, 4 forms).
+
+## `bbregister` (2026-12-25): equal
+
+133 chosen lines and 100 drawn ones on the made subject; the two streams go into one pipe there, so the order in which FreeSurfer's programs flush them
+is compared too. Whole runs on real heads (`heads.py whole`), every file, the log and every line, on one, four and eight threads. First timings (load about
+24 on 32 threads; seconds):
+
+| run | FreeSurfer, 1 thread | clean room, 1 thread | 4 threads | 8 threads |
+|---|---|---|---|---|
+| sub-01, functional, begun with `mri_coreg` | 86.6 | 2.9 | 1.5 | 1.3 |
+| sub-02, functional, begun with the scanner's coordinates, 9 parameters | 40.0 | 2.1 | 1.2 | 0.8 |
+| sub-16, functional, begun with an array | 33.1 | 1.9 | 1.0 | 0.8 |
+| sub-CTS203, T2-weighted, begun with `mri_coreg` | 152.6 | 7.8 | 3.2 | 2.1 |
+
+On the same threads (`--threads`, which FreeSurfer's script gives to `mri_coreg` alone; load 29 to 37): sub-01 begun with `mri_coreg` 59.8 s and 2.2 s on four threads, 55.1 and
+1.8 s on eight; sub-CTS203's T2-weighted image 87.1 and 4.1 s on four, 77.2 and 10.7 s on eight (this image waits for the memory when others use it: 2.1 s in a calmer
+moment). 1,929 cases drawn at random (`difftest --tools freesurfer-bbregister-clean-room,freesurfer-mri-segreg-clean-room,freesurfer-tkregister2-clean-room`, half
+an hour): no difference.

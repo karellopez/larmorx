@@ -7025,6 +7025,40 @@ def test_mris_sphere_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, o
         assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+#: The cortex's clean rooms (crate larmorx-fs-cortex, 2026-12-25): bbregister's second call of mri_segreg and a whole bbregister
+#: begun with mri_coreg on a real head with fMRIPrep's functional reference image, and the smallest of its steps.
+FS_CORTEX_CLEAN_ROOMS = [
+    ("mri_segreg", "--mov {mov} --regheader sub-01 --out-reg out.dat --brute -0.1 0.1 0.1 --nmax 1 --tol1d 1e-2", 1),
+    ("mri_segreg", "--mov {mov} --regheader sub-01 --out-reg out.dat --brute -0.1 0.1 0.1 --nmax 1 --tol1d 1e-2", 4),
+    ("bbregister", "--s sub-01 --mov {mov} --bold --reg out.dat --lta out.lta --nmax 1 --tol 1e-2 --tol1d 1e-1", 1),
+    ("bbregister", "--s sub-01 --mov {mov} --bold --reg out.dat --lta out.lta --nmax 1 --tol 1e-2 --tol1d 1e-1", 4),
+    ("tkregister2_cmdl", "--s sub-01 --mov {mov} --regheader --reg out.dat --ltaout out.lta", 1),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("program", "line", "threads"), FS_CORTEX_CLEAN_ROOMS)
+def test_freesurfer_cortex_clean_rooms_need_no_more_memory_than_freesurfer(
+    tmp_path, program, line, threads
+):
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_segreg")
+    heads = suite.ROOT / "heads"
+    if why := suite.available():
+        pytest.skip(why)
+    if not (heads / "sub-01").is_dir():
+        pytest.skip("the heads of freesurfer-cleanroom-cortex/heads.py were not made")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    call = [program, *line.format(mov=heads / "sub-01" / "mov.nii.gz").split()]
+    more = {"SUBJECTS_DIR": str(heads), "FS_OMP_NUM_THREADS": str(threads)}
+    more["OMP_NUM_THREADS"] = str(threads)
+    code, theirs, _ = _original_peak_of(call, tmp_path, **more)
+    cmd = [sys.executable, "-m", "larmorx", "--implementation", "clean-room", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ) | more, tmp_path, theirs, lambda: None)  # fmt: skip
+    assert code == mine_code == 0
+    print(f"{program} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 #: ``mris_ca_label`` (queue item 3.5-17, track G's relay 3): recon-all's cortical parcellation (Desikan-Killiany,
 #: left hemisphere) on ds000005 sub-01 (classic), one thread; the annotation compared with FreeSurfer's
 #: (``reproduce``).

@@ -42,7 +42,8 @@ def _table_options(spec: str) -> set[str]:
             dashed = [w for w in words if w.startswith("-")]
             for word in dashed or words:
                 if re.fullmatch(r"-*[A-Za-z0-9?][\w+.?-]*", word):
-                    out.add(_bare(word))
+                    # (`--tril...`: every option that begins so)
+                    out.add(_bare(word).rstrip("."))
     return out
 
 

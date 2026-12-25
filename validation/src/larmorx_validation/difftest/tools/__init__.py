@@ -83,6 +83,10 @@ TOOLS: dict[str, tuple[str, str]] = {
     "freesurfer-talairach-afd": ("freesurfer_probes", "TALAIRACH_AFD"),
     "freesurfer-mri-matrix-multiply": ("freesurfer_probes", "MRI_MATRIX_MULTIPLY"),
     "freesurfer-avi-qa": ("freesurfer_probes", "AVI_QA"),
+    # the clean rooms of the programs between images and the cortex
+    "freesurfer-mri-segreg-clean-room": ("freesurfer_cortex", "SEGREG"),
+    "freesurfer-bbregister-clean-room": ("freesurfer_cortex", "BBREGISTER"),
+    "freesurfer-tkregister2-clean-room": ("freesurfer_cortex", "TKREGISTER2"),
     # Connectome Workbench's wb_command, by the lines its suites draw (tools/workbench.py)
     "workbench-metric-mask": ("workbench", "METRIC_MASK"),
     "workbench-metric-fill-holes": ("workbench", "METRIC_FILL_HOLES"),

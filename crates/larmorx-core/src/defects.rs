@@ -5365,6 +5365,16 @@ defects! {
         "FreeSurfer's own reading of a DICOM file without its image orientation: the directions of the columns and rows are those of the file read before it (with -dicomread0 memory never written: 0 in both modes); corrected: 0";
     FS_1914 = "FS-1914", "FreeSurfer", true,
         "a surface registration with a vertex no vertex of the other surface is near (farther than 10000 from all, or not a number): FreeSurfer writes before its tables; larmorx ends with an error in both modes, noted";
+    FS_2350 = "FS-2350", "FreeSurfer", true,
+        "mri_segreg --label with a vertex the surface does not have (a label of one hemisphere, which FreeSurfer applies to both): FreeSurfer writes past its memory and goes on, or crashes; larmorx leaves such a vertex out in both modes, noted";
+    FS_2351 = "FS-2351", "FreeSurfer", true,
+        "mri_segreg --mask with an annotation that has no colour table (a file cut short): FreeSurfer crashes; larmorx ends with an error by default (rule B), noted (reproduce: the crash's exit status, 139)";
+    FS_2352 = "FS-2352", "FreeSurfer", true,
+        "bbregister --feat asks for FSL's first registration but leaves the default way on: FreeSurfer runs fslregister (which needs FSL) and then the default's program, whose registration replaces the other; larmorx leaves fslregister out in both modes, noted: the same registration, without fslregister's lines";
+    FS_2353 = "FS-2353", "FreeSurfer", true,
+        "bbregister --target-volume with --fslmat: FreeSurfer makes FSL's matrix for the subject's orig.mgz, not for the volume the registration is to (another matrix wherever the two grids differ, and an error where the subject has none); larmorx makes it for the volume given by default (rule A), noted; reproduce: FreeSurfer's matrix";
+    FS_2354 = "FS-2354", "FreeSurfer", true,
+        "tkregister2_cmdl --fslregout and --fsl (and bbregister --fslmat, after all its work) end with an error where FSLOUTPUTTYPE is not set, that is without FSL; larmorx takes FSL's own default, NIFTI_GZ, noted; reproduce: FreeSurfer's error, status 1";
     DCM_01 = "DCM-01", "dcm2niix", true,
         "dcm2niix takes RF spoiling (0018,9016 = RF) for RF and gradient spoiling, which its sidecar then tells; corrected: RF is RF (reproduce: both)";
     DCM_02 = "DCM-02", "dcm2niix", true,

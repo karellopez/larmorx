@@ -15,9 +15,22 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_segreg.md`](../../specs/mri_segreg.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-segreg.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-segreg.md).
+
+It has **a clean room** too (`crates/larmorx-fs-cortex`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_segreg.md`](../../specs/mri_segreg.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-cortex/PROVENANCE.md); [the record](../validation/freesurfer-segreg.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its files and lines are FreeSurfer's: every number of `bbregister`'s two calls on five real heads (four functional images, a T2-weighted
+one), and of every option; by default it differs only where a defect below is corrected. The files are the same for any number of threads.
+
+**Speed.** FreeSurfer reads the volume at two points of every vertex some 500 times, one point after another. Here sixteen vertices go side
+by side from the registration to the cost; their costs are added in FreeSurfer's order, because the last bits of the sum steer the search.
+`bbregister`'s second call on a functional image, a first estimate on a busy machine, whole program: 2.4 to 2.8 s on one thread, 1.3 to
+1.8 on four, 1.1 to 1.7 on eight (FreeSurfer, which has one thread: 23 to 32 s); on a T2-weighted image of 224 x 256 x 256 voxels 15,
+4.8 and 3.5 s (FreeSurfer: 59). It holds 40 to 200 MiB (FreeSurfer: 600 to 800).
 
 ## Python
 
@@ -141,7 +154,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--help`, `--version` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -169,5 +182,8 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2051**: mri_segreg when no vertex of the surfaces has a value in the volume (zeros, surfaces outside it): FreeSurfer writes the registration it began with and ends with status 0; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's result.
 - **FS-2052**: mri_segreg --preopt-dim with a parameter the registration does not have: FreeSurfer searches nothing, or writes outside its table; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's search.
 - **FS-2053**: mri_segreg --label or --surf as the last word, without its value: FreeSurfer crashes, or looks for the surface (null); larmorx says what is missing by default, noted; reproduce: FreeSurfer's end.
+- **FS-2024**: mri_segreg --out-reg with an .lta: FreeSurfer writes the anatomical volume as the transform's source and the registered volume as its destination, the wrong way round for a registration of tkregister's type, so a program that reads the file mirrors the image; larmorx writes them the right way round by default (rule A), noted; reproduce: FreeSurfer's order.
+- **FS-2350**: mri_segreg --label with a vertex the surface does not have (a label of one hemisphere, which FreeSurfer applies to both): FreeSurfer writes past its memory and goes on, or crashes; larmorx leaves such a vertex out in both modes, noted.
+- **FS-2351**: mri_segreg --mask with an annotation that has no colour table (a file cut short): FreeSurfer crashes; larmorx ends with an error by default (rule B), noted (reproduce: the crash's exit status, 139).
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

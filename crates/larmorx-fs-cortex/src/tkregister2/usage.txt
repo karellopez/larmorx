@@ -1,0 +1,65 @@
+
+
+   --help : usage and documentation
+
+   --mov  movable volume  <fmt> 
+   --targ target volume <fmt>
+   --fstarg : target is relative to subjectid/mri
+   --reg  register.dat : input/output registration file
+   --check-reg : only check, no --reg needed
+   --regheader : compute regstration from headers
+   --regheader-center : same as --regheader but aligns volume centers
+   --fsl-targ : use FSLDIR/data/standard/avg152T1.nii.gz
+   --fsl-targ-lr : use FSLDIR/data/standard/avg152T1_LR-marked.nii.gz
+   --gca subject : check linear GCA registration  
+   --gca-skull subject : check linear 'with skull' GCA registration  
+   --no-zero-cras : do not zero target cras (done with --fstal)
+   --movbright  f : brightness of movable volume
+   --no-inorm  : turn off intensity normalization
+   --fmov fmov : set mov brightness 
+   --fmov-targ : apply fmov brightness to the target
+   --plane  orient  : startup view plane <cor>, sag, ax
+   --slice  sliceno : startup slice number
+   --volview volid  : startup with targ or mov
+   --fov FOV  : window FOV in mm (default is 256)
+   --movscale scale : scale size of mov by scale
+   --surf surfname : display surface as an overlay 
+   --surf-rgb R G B : set surface color (0-255) 
+   --lh-only : only load/display left hemi 
+   --rh-only : only load/display right hemi 
+   --fstal : set mov to be tal and reg to be taliarach.xfm  
+   --talxfmname talxfmname : set mov to be tal and reg to be talxfmname  
+   --ixfm file : MNI-style inverse registration input matrix
+   --xfm file : MNI-style registration input matrix
+   --xfmout file : MNI-style registration output matrix
+   --fsl file : FSL-style registration input matrix
+   --fslregout file : FSL-Style registration output matrix
+   --freeview file : FreeView registration output matrix
+   --vox2vox file : vox2vox matrix in ascii
+   --lta ltafile : Linear Transform Array
+   --lta-inv ltafile : Read in LTA and invert
+   --ltaout ltaoutfile : Output a Linear Transform Array
+   --ltaout-inv : invert transform in ltaoutfile
+   --feat featdir : check example_func2standard registration
+   --fsfeat featdir : check reg/freesurfer/register.dat registration
+   --identity : use identity as registration matrix
+   --s subjectid : set subject id 
+   --sd dir : use dir as SUBJECTS_DIR
+   --nofix : don't fix old tkregister matrices
+   --float2int code : spec old tkregister float2int
+   --title title : set window title
+   --tag : tag mov vol near the col/row origin
+   --mov-orientation ostring : supply orientation string for mov
+   --targ-orientation ostring : supply orientation string for targ
+   --int intvol intreg : use registration from intermediate volume 
+   --2 : double window size 
+   --size scale : scale window by scale (eg, 0.5, 1.5) 
+   --det  detfile : save determinant of reg mat here
+   --aseg : load aseg (hit 'd' to toggle)
+   --aparc+aseg : load aparc+aseg (hit 'c' to toggle)
+   --wmparc : load wmparc (hit 'c' to toggle)
+   --gdiagno n : set debug level
+   --trans Tx Ty Tz : translation (mm) to apply to reg matrix
+   --rot   Ax Ay Az : rotation angles (deg) to apply to reg matrix
+   --conf-targ : conform target (assumes reg computed to conf target, eg, GCA)
+

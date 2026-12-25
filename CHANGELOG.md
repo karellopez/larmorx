@@ -183,6 +183,12 @@ The changes on `main` since 0.1.0rc1, for the next release.
   of the program that measures a segmentation (`aseg.stats`, `wmparc.stats`) and of the one that stacks volumes and
   reduces their frames, with FreeSurfer's results, every digit. recon-all's `wmparc.stats` takes a third of a second
   instead of minutes. Surfaces (`--annot`, `--slabel`) are not there yet.
+- **FreeSurfer's `mri_segreg`** (`larmorx freesurfer mri_segreg`, `lx.freesurfer.mri_segreg`): a clean room of the program that registers
+  a volume by the contrast across the white surface (`bbregister` runs it twice): FreeSurfer's numbers, about ten times faster on one thread.
+- **FreeSurfer's `bbregister`** (`larmorx freesurfer bbregister`, `lx.freesurfer.bbregister`): a clean room of the script fMRIPrep registers every
+  functional series with: FreeSurfer's files, log and lines, the steps as functions of one program, about thirty times faster on one thread.
+- **FreeSurfer's `tkregister2_cmdl`** (`larmorx freesurfer tkregister2_cmdl`, `lx.freesurfer.tkregister2_cmdl`): a clean room under Apache-2.0 (FreeSurfer's
+  own is for non-commercial use): registrations read, made and written in FreeSurfer's, FSL's and MNI's forms.
 - **FreeSurfer's `mris_inflate`** (`larmorx freesurfer mris_inflate`, `lx.freesurfer.mris_inflate`): the first clean room
   of a surface program: the inflated surface and the sulcal depth, every coordinate and depth FreeSurfer's, in about a
   second a hemisphere instead of half a minute on the same busy machine; every surface format FreeSurfer reads and writes

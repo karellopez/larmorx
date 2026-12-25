@@ -468,12 +468,13 @@ pub const REPLICAS: &[Replica] = &[
     freesurfer("mri_fuse_segmentations"),
     freesurfer("mri_map_cpdat"),
     freesurfer("mri_fwhm"),
-    // tkregister2_cmdl is not FreeSurfer's own: CorTechs Labs' terms, its own package.
+    // tkregister2_cmdl is not FreeSurfer's own: CorTechs Labs' terms, its own package; its clean room is in
+    // larmorx-fs-cortex.
     Replica {
         family: "freesurfer",
         tool: "tkregister2_cmdl",
         location: Location::Program(&LARMORX_NC_TKREGISTER2),
-        original: false,
+        original: true,
     },
     // Connectome Workbench 2.2.1's wb_command (2026-12-23, in larmorx-gpl), and its clean room
     // (`larmorx_workbench::cli`, written from specs/wb-*.md, 2026-12-24); the commands each has are

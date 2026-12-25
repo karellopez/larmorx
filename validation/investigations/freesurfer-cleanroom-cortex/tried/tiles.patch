@@ -1,0 +1,244 @@
+--- crates/larmorx-fs-cortex/src/mri_segreg/image.rs	2026-12-25 04:48:36.946775589 +0100
++++ tried/image.tiles	2026-12-25 04:47:06.704967698 +0100
+@@ -14,6 +14,9 @@
+ 
+ pub(crate) struct Image {
+     data: Vec<f32>,
++    /// A large volume lies in tiles of 4 x 2 x 2 voxels, each 64 bytes, the size a processor reads from memory at once: the eight
++    /// voxels around a point and those of its neighbours are then mostly in the same few of them. A small one lies in rows.
++    tiles: bool,
+     /// The voxels of a row and of a slice of `data`.
+     row: usize,
+     slice: usize,
+@@ -23,6 +26,9 @@
+     exact: Option<Vec<f64>>,
+ }
+ 
++/// The voxels above which a volume lies in tiles: 4 MiB, more than a processor core keeps near.
++const LARGE: usize = 1 << 20;
++
+ /// A voxel type's numbers as floats.
+ fn floats(kind: i32, bytes: &[u8]) -> Vec<f32> {
+     match kind {
+@@ -51,24 +57,46 @@
+         let exact =
+             (m.kind == types::INT).then(|| each(bytes, |b| f64::from(i32::from_le_bytes(b))));
+         let exact = exact.filter(|e| e.iter().zip(&from).any(|(e, f)| *e != f64::from(*f)));
+-        let (row, slice) = (nx + 1, (nx + 1) * (ny + 1));
+-        let mut data = Vec::new();
++        let tiles = nx * ny * nz > LARGE;
++        // (of tiles: the numbers from one tile to the next in row and in slice)
++        let (row, slice) = if tiles {
++            let row = 16 * (nx + 1).div_ceil(4);
++            (row, row * (ny + 1).div_ceil(2))
++        } else {
++            (nx + 1, (nx + 1) * (ny + 1))
++        };
++        let mut image = Image {
++            data: Vec::new(),
++            tiles,
++            row,
++            slice,
++            extent,
++            exact,
++        };
+         if from.len() == nx * ny * nz && !from.is_empty() {
+-            data.reserve_exact(slice * (nz + 1));
++            let slices = if tiles { (nz + 1).div_ceil(2) } else { nz + 1 };
++            image.data = vec![0.0; slice * slices];
+             for z in 0..=nz {
+                 for y in 0..=ny {
+                     let at = nx * (y.min(ny - 1) + ny * z.min(nz - 1));
+-                    data.extend_from_slice(&from[at..at + nx]);
+-                    data.push(from[at + nx - 1]);
++                    for (x, &v) in from[at..at + nx].iter().chain([&from[at + nx - 1]]).enumerate() {
++                        let to = image.place([x, y, z]);
++                        image.data[to] = v;
++                    }
+                 }
+             }
+         }
+-        Image {
+-            data,
+-            row,
+-            slice,
+-            extent,
+-            exact,
++        image
++    }
++
++    /// Where a voxel lies.
++    #[inline]
++    fn place(&self, [x, y, z]: [usize; 3]) -> usize {
++        if self.tiles {
++            let tile = 16 * (x >> 2) + self.row * (y >> 1) + self.slice * (z >> 1);
++            tile + (x & 3) + 4 * (y & 1) + 8 * (z & 1)
++        } else {
++            x + self.row * y + self.slice * z
+         }
+     }
+ 
+@@ -80,7 +108,7 @@
+     /// The voxel `at` (inside the volume).
+     #[inline]
+     pub fn voxel(&self, at: [usize; 3]) -> f32 {
+-        self.data[at[0] + self.row * at[1] + self.slice * at[2]]
++        self.data[self.place(at)]
+     }
+ 
+     /// The voxel nearest to a place (halves away from 0), when it is inside.
+@@ -108,9 +136,9 @@
+         let [x, y, z] = [0, 1, 2].map(|k| f64::from(at[k].max(0.0) - low[k]));
+         let [i, j, k] = low.map(|c| c as usize);
+         let v = match &self.exact {
+-            None => self
+-                .corners(i + self.row * j + self.slice * k)
+-                .map(f64::from),
++            None => std::array::from_fn(|c| {
++                f64::from(self.voxel([i + (c >> 2), j + (c >> 1 & 1), k + (c & 1)]))
++            }),
+             Some(v) => {
+                 let [nx, ny, nz] = self.extent;
+                 std::array::from_fn(|c| {
+@@ -122,13 +150,6 @@
+         };
+         f64::from(blend([x, y, z], v) as f32)
+     }
+-
+-    /// The eight voxels of the cell that begins at `base`: slices fastest, then rows, then columns.
+-    #[inline]
+-    fn corners(&self, base: usize) -> [f32; 8] {
+-        let (r, s) = (self.row, self.slice);
+-        [0, s, r, r + s, 1, 1 + s, 1 + r, 1 + r + s].map(|k| self.data[base + k])
+-    }
+ }
+ 
+ #[inline(always)]
+@@ -154,10 +175,10 @@
+     to
+ }
+ 
+-/// Sixteen trilinear values, each a `float`. Each pair is the two voxels of a row and slice that differ in column: FreeSurfer adds
+-/// the lower columns' voxels first, then the upper ones'.
++/// Sixteen trilinear values, each a `float`: `voxel` gives a corner's for a point, the corners in the order FreeSurfer adds them in
++/// (slices fastest, then rows, then columns).
+ #[inline(always)]
+-fn blended(part: &[Lane; 3], pairs: &[[u64; LANES]; 4]) -> [f64; LANES] {
++fn blended(part: &[Lane; 3], voxel: impl Fn(usize, usize) -> f32) -> [f64; LANES] {
+     let mut share = [[[0f64; LANES]; 2]; 3];
+     for k in 0..3 {
+         for i in 0..LANES {
+@@ -168,12 +189,14 @@
+     }
+     let [xs, ys, zs] = &share;
+     let mut sum = [0f64; LANES];
+-    for k in 0..8 {
+-        let (x, y, z) = (&xs[k >> 2], &ys[k >> 1 & 1], &zs[k & 1]);
+-        let (pair, shift) = (&pairs[k & 3], 32 * (k >> 2));
++    for corner in 0..8 {
++        let (x, y, z) = (
++            &xs[corner >> 2],
++            &ys[corner >> 1 & 1],
++            &zs[corner & 1],
++        );
+         for i in 0..LANES {
+-            let v = f32::from_bits((pair[i] >> shift) as u32);
+-            sum[i] += x[i] * y[i] * z[i] * f64::from(v);
++            sum[i] += x[i] * y[i] * z[i] * f64::from(voxel(corner, i));
+         }
+     }
+     for s in &mut sum {
+@@ -201,15 +224,14 @@
+         c
+     }
+ 
+-    /// Sixteen points moved by `m`: whether each is inside (all bits), its cell and its place in it.
++    /// Sixteen points moved by `m`: whether each is inside (all bits), the lowest voxel of its cell and its place in the cell.
+     #[inline(always)]
+-    fn placed(&self, m: &Rows, at: &[Lane; 3]) -> ([u32; LANES], [u32; LANES], [Lane; 3]) {
+-        let strides = [1, self.row as u32, self.slice as u32];
++    fn placed(&self, m: &Rows, at: &[Lane; 3]) -> ([u32; LANES], [[u32; LANES]; 3], [Lane; 3]) {
+         let mut part = [[0f32; LANES]; 3];
+         let mut inside = [u32::MAX; LANES];
+-        let mut cell = [0u32; LANES];
++        let mut low = [[0u32; LANES]; 3];
+         for k in 0..3 {
+-            let (m, stride) = (&m[k], strides[k]);
++            let m = &m[k];
+             let end = self.extent[k] as f32 - 0.5;
+             for i in 0..LANES {
+                 let c = m[0] * at[0][i] + m[1] * at[1][i] + m[2] * at[2][i] + m[3];
+@@ -218,29 +240,57 @@
+                 // (outside: a cell that is there)
+                 let c = if c > 0.0 { c } else { 0.0 };
+                 let c = if c < end { c } else { 0.0 };
+-                let low = c.floor();
+-                part[k][i] = c - low;
+-                cell[i] = cell[i].wrapping_add(stride.wrapping_mul(whole(low)));
++                let below = c.floor();
++                part[k][i] = c - below;
++                low[k][i] = whole(below);
+             }
+         }
+-        (inside, cell, part)
++        (inside, low, part)
+     }
+ 
+-    /// The trilinear values at sixteen points moved by `m` (0 where the nearest voxel is outside), as [`Image::linear`]'s. The
+-    /// voxels are read two at a time (neighbours in a row), the only step that is not made of vectors.
++    /// The trilinear values at sixteen points moved by `m` (0 where the nearest voxel is outside), as [`Image::linear`]'s. Reading the
++    /// voxels is the only step that is not made of vectors: of a volume in rows two at a time.
+     #[inline(always)]
+     pub fn linear_pack(&self, m: &Rows, at: &[Lane; 3]) -> [f64; LANES] {
+-        let (inside, cell, part) = self.placed(m, at);
+-        let mut pairs = [[0u64; LANES]; 4];
+-        let from = [0, self.slice, self.row, self.row + self.slice];
+-        for i in 0..LANES {
+-            for j in 0..4 {
+-                let k = cell[i] as usize + from[j];
+-                let v = &self.data[k..k + 2];
+-                pairs[j][i] = u64::from(v[0].to_bits()) | u64::from(v[1].to_bits()) << 32;
++        let (inside, [x, y, z], part) = self.placed(m, at);
++        let (row, slice) = (self.row as u32, self.slice as u32);
++        let to = if self.tiles {
++            // each axis' share of a voxel's place, of the lower and of the upper neighbour
++            let mut of = [[[0u32; LANES]; 2]; 3];
++            for up in 0..2 {
++                for i in 0..LANES {
++                    let [x, y, z] = [x[i], y[i], z[i]].map(|c| c + up as u32);
++                    of[0][up][i] = ((x >> 2) << 4) | (x & 3);
++                    of[1][up][i] = row.wrapping_mul(y >> 1) + ((y & 1) << 2);
++                    of[2][up][i] = slice.wrapping_mul(z >> 1) + ((z & 1) << 3);
++                }
+             }
+-        }
+-        let to = blended(&part, &pairs);
++            let mut v = [[0f32; LANES]; 8];
++            for i in 0..LANES {
++                for corner in 0..8 {
++                    let [x, y, z] = [of[0][corner >> 2][i], of[1][corner >> 1 & 1][i], of[2][corner & 1][i]];
++                    v[corner][i] = self.data[(x + y + z) as usize];
++                }
++            }
++            blended(&part, |corner, i| v[corner][i])
++        } else {
++            let mut cell = [0u32; LANES];
++            for i in 0..LANES {
++                cell[i] = x[i] + row.wrapping_mul(y[i]) + slice.wrapping_mul(z[i]);
++            }
++            let mut pairs = [[0u64; LANES]; 4];
++            let from = [0, self.slice, self.row, self.row + self.slice];
++            for i in 0..LANES {
++                for j in 0..4 {
++                    let k = cell[i] as usize + from[j];
++                    let v = &self.data[k..k + 2];
++                    pairs[j][i] = u64::from(v[0].to_bits()) | u64::from(v[1].to_bits()) << 32;
++                }
++            }
++            blended(&part, |corner, i| {
++                f32::from_bits((pairs[corner & 3][i] >> (32 * (corner >> 2))) as u32)
++            })
++        };
+         within(&inside, to)
+     }
+ 

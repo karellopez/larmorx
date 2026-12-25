@@ -224,6 +224,8 @@ impl<'a> Found<'a> {
             offset: match offset.map(|v| (v, to_i64(v))) {
                 None => 0,
                 Some((_, Some(n))) => n,
+                // (nobody asks for it where the numbers are in the file itself)
+                Some(_) if encoding != Encoding::External => 0,
                 Some((v, None)) => return invalid(format!("File Offset is not an integer ({v})")),
             },
             metadata: Metadata::default(),
@@ -693,6 +695,11 @@ fn binary(
             ));
         }
         // (more letters are left alone: Workbench decodes them past the end of its memory, WB-09)
+        if !letters.sound() {
+            return invalid(format!(
+                "Decoding of Base64 Binary data failed. Decoded 0 bytes but should be {n} bytes."
+            ));
+        }
         return Ok(());
     }
     let mut zip = Decompress::new(true);
@@ -718,7 +725,12 @@ fn binary(
         done += made;
         used += taken;
         match status {
-            Ok(Status::StreamEnd) if done == n => return Ok(()),
+            Ok(Status::StreamEnd) if done == n => {
+                if letters.sound() {
+                    return Ok(());
+                }
+                break;
+            }
             Ok(Status::Ok | Status::BufError) if done <= n && (made > 0 || taken > 0) => {}
             _ => break,
         }

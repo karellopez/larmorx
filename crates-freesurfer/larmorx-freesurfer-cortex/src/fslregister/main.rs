@@ -30,7 +30,7 @@ use larmorx_freesurfer_volumes::seg2cc::main::debug_line;
 
 use super::fsl;
 use crate::bbregister::main::{Cmd, ended, piped, stem2fname, with, words};
-use crate::scripts::{sources, value};
+use crate::scripts::value;
 
 /// The script's name.
 pub const NAME: &str = "fslregister";
@@ -75,12 +75,9 @@ fn asks_for(sh: &mut Sh, args: &[String], option: &str) -> bool {
 }
 
 /// The installation the script starts with (`source $FREESURFER_HOME/sources.csh`): FreeSurfer stops without one; by default
-/// (FS-2023) it is only where FSL's schedules are looked for first.
+/// (FS-2023) none is asked for ([`Sh::home`]): `None` where there is none.
 pub(crate) fn installation(sh: &mut Sh) -> Flow<Option<String>> {
-    if sh.reproduce() {
-        return sources(sh).map(Some);
-    }
-    Ok(sh.var("FREESURFER_HOME").filter(|h| !h.is_empty()))
+    Ok(Some(sh.home(true)?).filter(|h| !h.is_empty()))
 }
 
 #[derive(Clone, Debug)]

@@ -21,7 +21,8 @@ from freesurfer_inputs import (  # noqa: F401  (make: the calls' inputs)
 #: Programs a call of which takes FreeSurfer many minutes on a whole head: no new call is made there.
 LONG = frozenset(
     ("mri_ca_register", "mri_ca_label", "mri_em_register", "mris_sphere", "mris_register", "mris_fix_topology",
-     "mris_topo_fixer", "mris_place_surface", "mris_expand", "mris_ca_label", "mris_remesh"),
+     "mris_topo_fixer", "mris_place_surface", "mris_expand", "mris_ca_label", "mris_remesh",
+     "bbregister", "fslregister", "mni152reg"),
 )  # fmt: skip
 
 #: Every replica, in recon-all's order (the scripts' helpers and what fMRIPrep and sMRIPrep call last).

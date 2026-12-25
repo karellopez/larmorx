@@ -586,6 +586,29 @@ pub fn run_case(
     text
 }
 
+/// The default's texts of `--s subj` with and without `FREESURFER_HOME` (FS-2023), without the lines that
+/// hold the script's own name (its folder's with it) and the log's digest.
+pub fn with_and_without_installation() -> [String; 2] {
+    let root = tempfile::tempdir().expect("a folder");
+    write_inputs(&root.path().join("in"));
+    let inputs = input_digests(&root.path().join("in"));
+    let run = |without: bool| {
+        let k = cases()
+            .iter()
+            .position(|c| {
+                c.args == ["--s", "subj"]
+                    && c.env.len() == usize::from(without)
+                    && c.env.iter().all(|e| e.0 == "FREESURFER_HOME")
+            })
+            .expect("the case");
+        let text = run_case(root.path(), &inputs, k, UpstreamDefects::Fix, 1);
+        let own = |l: &&str| l.contains("defect2seg --s subj") || l.contains(".log text ");
+        let rest: Vec<&str> = text.lines().filter(|l| !own(l)).collect();
+        rest.join("\n")
+    };
+    [run(false), run(true)]
+}
+
 /// The digest of every case's canonical text with `mode` on `threads` threads.
 pub fn cases_digest(mode: UpstreamDefects, threads: usize) -> String {
     let root = tempfile::tempdir().expect("a folder");

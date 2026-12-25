@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_surf2surf and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_surf2surf"
+title = "values of one surface on another's vertices"
+does = "Takes values that belong to the vertices of one subject's surface to the vertices of another's, by the two spheres that recon-all registered."
+about = """
+Each target vertex gets the value of the source vertex nearest to it on the registered spheres; source vertices that are nearest to none
+are averaged in (`nnfr`). The values can be smoothed or masked on the way. They may also be what a surface itself holds: its
+positions, its normals, or an annotation.
+
+`bbregister` measures with it how far two registrations move the white surface apart."""
+spec = "specs/mri_surf2surf.md"
+records = ["freesurfer-mri-surf2surf"]
+returns = "One value a vertex (`output`): an array `(vertices,)`, or `(vertices, frames)`. A surface (`sval_xyz` with `tval_xyz`) or an annotation (`sval_annot`) needs a name for `output`."
+subjects = true
+example = """
+r = lx.freesurfer.mri_surf2surf(srcsubject="sub-01", trgsubject="fsaverage", hemisphere="lh",
+                                sval="lh.thickness.mgh", fwhm=10, cortex=True, subjects_dir="derivatives/freesurfer")
+r.output                                                               # the thickness on fsaverage's vertices
+lx.freesurfer.mri_surf2surf(srcsubject="fsaverage", trgsubject="sub-01", hemisphere="lh", sval_annot="aparc.annot",
+                            output="lh.from-fsaverage.annot", subjects_dir="derivatives/freesurfer")
+"""
+
+[options]
+"--srcsubject" = { is = "str: The subject the values are of, or `ico` for an icosahedron.", place = true }
+"--trgsubject" = { is = "str: The subject whose vertices get them, or `ico`.", place = true }
+"--hemi" = { is = "str: The hemisphere.", name = "hemisphere", choices = ["lh", "rh"], place = true }
+"--tval, --trgsurfval, --trgval, --o" = { is = "overlay: The values on the target.", name = "output", out = true, main = true }
+"--sval, --srcsurfval" = "overlay: The values: a volume with a voxel a vertex, a file of one value a vertex with `sfmt`, or an array."
+"--sfmt, --srcfmt, --src_type" = "str: That file's format, when its name does not say it: `curv` for `lh.thickness` and its like, which is then looked for in the subject's folder too."
+"--sval-xyz" = "str: Takes the positions of this surface of the source subject (`white`)."
+"--sval-tal-xyz" = "str: The same in Talairach space."
+"--sval-nxyz" = "str: Takes that surface's normals."
+"--sval-area" = "str: Takes the area at each vertex."
+"--sval-rip" = "str: Takes the marks of vertices that are cut away."
+"--sval-annot" = "annotation: Takes an annotation, by its name in the subject's folder (`aparc.annot`) or as a file: the nearest vertex's region."
+"--tval-xyz" = "volume: Writes the positions as a surface, with this volume's geometry."
+"--s" = { is = "str: One subject for both.", name = "subject" }
+"--srchemi" = "str: The source's hemisphere, when it is another."
+"--trghemi" = "str: The target's."
+"--srcicoorder" = "int: The order of the source's icosahedron."
+"--trgicoorder" = "int: The order of the target's."
+"--surfreg" = "str: The registered spheres' name (`sphere.reg`)."
+"--srcsurfreg" = "str: The source's, when it is another."
+"--trgsurfreg" = "str: The target's."
+"--dual-hemi" = "flag: The source's sphere is the one registered across the hemispheres (`lh.rh.sphere.reg`)."
+"--projfrac" = "str float: Moves the positions along the normals by a part of the thickness: its name, and the part."
+"--projabs" = "str float: Moves them by a distance: a name that is not read, and mm."
+"--reg" = "file*: A registration that the positions are taken through, and the volume it is of where the file does not name it."
+"--reg-inv" = "file: The same, the other way round."
+"--reg-inv-lrrev" = "file: The same with left and right exchanged."
+"--mul" = "float: Every value times this number."
+"--div" = "float: Every value divided by it."
+"--synth" = "flag: Noise instead of the values."
+"--seed" = "int: The seed of that noise."
+"--ones" = "flag: 1 instead of every value."
+"--norm-var" = "flag: Divides the noise by its standard deviation after the smoothing."
+"--fwhm-src" = "float: Smooths on the source's surface, by so many mm."
+"--fwhm, --fwhm-trg" = "float: Smooths on the target's surface, by so many mm."
+"--nsmooth-in" = "int: Smooths on the source's surface by averaging neighbours so many times."
+"--nsmooth-out, --nsmooth" = "int: The same on the target's."
+"--label-src" = "label: Only the vertices of this label of the source count."
+"--label-trg" = "label: 0 outside this label of the target."
+"--label-invert" = "flag: The vertices outside those labels instead."
+"--cortex" = { is = "flag: The labels of the cortex, for both.", off = "--no-cortex" }
+"--prune" = { is = "flag: Leaves vertices that are 0 in the source out of the smoothing.", off = "--no-prune" }
+"--prune_thr" = "float: What counts as 0 for that."
+"--mapmethod" = { is = "str: Whether every vertex of the source counts (`nnfr`, it does) or each target takes its nearest alone (`nnf`).", choices = ["nnfr", "nnf"] }
+"--jac" = "flag: Shares each value over the vertices it goes to, so that the sum stays (for areas and volumes)."
+"--hash, --usehash" = { is = "flag: Finds the nearest vertices with a table (it does).", off = "--nohash" }
+"--new" = { is = "flag: The newer program for the mapping (it is).", off = "--old" }
+"--srchits" = "file: How many target vertices each source vertex gave its value to, as a paint file; with `new=False`."
+"--srcdist" = "file: How far the nearest vertex was, for the source's vertices, as a paint file; with `new=False`."
+"--trghits" = "file: How many source vertices each target vertex got a value from, as a paint file; with `new=False`."
+"--trgdist" = { is = "overlay: How far the nearest vertex was, for the target's vertices; with `new=False`.", out = true }
+"--vtxmap" = { is = "text: Each target vertex and the source vertex it got its value from, as text; with `new=False`.", out = true }
+"--tfmt, --trgfmt, --trg_type" = "str: The output's format, when its name does not say it (`curv`: one value a vertex, into the subject's folder)."
+"--frame" = "int: One frame of the values alone."
+"--reshape" = { is = "flag: Gives the output several columns and slices, for formats that hold no long rows.", off = "--noreshape" }
+"--reshape-factor" = "int: About so many slices (6)."
+"--reshape3d" = "flag: The shape 42 x 47 x 83, for the 163842 vertices of `fsaverage`."
+"--split" = "flag: Each frame into a file of its own (`<output>0000.<ending>` and on), and no `output`."
+"--no-rev-face-order" = "flag: Does not turn the triangles when positions go through a transform that exchanges left and right."
+
+[left_out]
+"--sd" = "`subjects_dir`"
+"--h" = "`hemisphere`"
+"--dontusehash" = "`hash=False`"
+"--conv" = "another way to smooth, by the program that nothing calls: use the command line"
+"--rms, --rms-mask, --reg-diff" = "measure how far a registration moves a surface, another use of the program: `bbregister` has the number, the command line the rest"
+"--patch" = "a patch cut out of a surface, another use of the program: use the command line"
+"--proj-norm, --proj-surf" = "programs of their own: use the command line"
+"--srcdump, --trgdump, --cavtx" = "text for the program's authors"
+"--usediff, --nousediff" = "read, and without an effect"
+"--help, --version" = "FreeSurfer's texts"

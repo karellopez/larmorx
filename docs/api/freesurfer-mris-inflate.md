@@ -29,8 +29,8 @@ that stay in the processor's own memory. A hemisphere of 123,000 vertices, a fir
 program: 0.8 s on one thread, 0.4 on four, 0.3 on eight (FreeSurfer: about 6, 3.8 and 3.4 s). It holds about 70 MiB
 (FreeSurfer: 184).
 
-Not in the clean room yet: `-w` (an error and exit status 1), the lines of `-v` (it says so), and surfaces in the quadrangle,
-GIFTI, VTK and text formats, which it refuses.
+It reads and writes surfaces in FreeSurfer's binary triangles and quadrangles, GIFTI, VTK, text (`.asc`), `.geo`, `.tri` and
+`.ico` and STL. Not in the clean room yet: the snapshots of `-explode` (an error says so).
 
 ## Python
 
@@ -45,8 +45,9 @@ r.output.vertices.shape, r.sulcal_depth.shape
 ```
 
 Volumes are files (`.mgz`, `.mgh` and NIfTI are read as they are) or images in memory, surfaces files or `lx.freesurfer.Surface`, values
-of vertices files or arrays, transforms files or 4 × 4 matrices between scanner coordinates. To follow FreeSurfer's own chain of files to
-the last bit, give files: an image in memory does not hold everything that a file's header does.
+of vertices files or arrays, transforms files or 4 × 4 matrices between scanner coordinates. `lx.load` and `lx.save` read and write
+`.mgz` and `.mgh` too. To follow FreeSurfer's own chain of files to the last bit, give files: an image in memory does not hold everything
+that a file's header does.
 
 It returns a `MrisInflateResult`: an output that was given a name is its file's `Path`, one that was not is read into memory.
 

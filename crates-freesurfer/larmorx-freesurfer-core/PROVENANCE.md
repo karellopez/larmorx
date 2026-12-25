@@ -68,7 +68,8 @@ P-06), translated here from FreeSurfer's copy as part of `utils.cpp`; the placem
 Devillard's own code in the main package (the permissive track, from its own upstream), which this
 translation may then be checked against or replaced by. `OpenRan1`
 calls VXL's `vnl_random` (TP-01, BSD-3-Clause), which this crate does not contain: it reaches the
-main package's port (`larmorx_core::vnl_random`, queue item 3.1-04) through `random::Ran1Source`.
+main package's port (`larmorx_core::vnl_random`, queue item 3.1-04) through `random::Ran1Source`
+(relay 82 of track D: `fill_unit` and `OpenRan1::draw_many`, many draws at once, the same numbers).
 
 `utils.cpp`'s `DListStats` (lines 1832-1865) is in `utils` (`dlist_stats`, its sums in x87 `long
 double` through `larmorx_core::x87::F80`); `OpenRan1` draws from `larmorx_core::vnl_random` by

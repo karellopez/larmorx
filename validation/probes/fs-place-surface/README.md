@@ -27,7 +27,7 @@ licence file.
   (`STEP-PASS`).
 - `prog.py --defects <larmorx-freesurfer>`: 35 calls that crash the official program or make it use memory never written
   (`DEFECTS-PASS`).
-- `heads.py`: every recorded call of recon-all (72 placements, 120 maps; six heads, both streams) replayed with the port through
+- `heads.py`: every recorded call of recon-all (six heads in both streams, and one with a T2w image: 80 placements, 130 maps) replayed with the port through
   `freesurfer-replay`, the files and a placement's standard output (`HEADS-PASS`).
 - `real_head.py`: one recorded placement with other options, FreeSurfer's program and the port in turn.
 - `again.py`: calls compared before on a real head, made again with another build of the port, against FreeSurfer's digests from those logs.
@@ -53,5 +53,5 @@ scripts/orchestration/boxed.sh 12 python -P validation/probes/fs-place-surface/h
 scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/flair_hang.py 20   # FS-1876
 ```
 
-The steps of a run: `python -m larmorx_validation freesurfer-replay steps <run>` (the first six `mris_place_surface` steps
-are the placements, the other ten the map modes).
+The steps of a run: `python -m larmorx_validation freesurfer-replay steps <run>` (the `mris_place_surface` steps with
+`--curv-map`, `--area-map` or `--thickness` are the map modes, the others the placements).

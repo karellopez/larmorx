@@ -5,6 +5,7 @@
 //! Sixty steps of the same few loops. [`Inflation`] is the program as the specification words it, term by term, for every option;
 //! `fast` makes recon-all's calls: the same numbers from one loop over sixteen vertices side by side.
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use larmorx_core::defects::FS_629;
@@ -13,17 +14,21 @@ use larmorx_fs_core::volume::talairach::transform_with_matrix;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
 use larmorx_fs_surf::threads::team;
-use larmorx_fs_surf::{Hemisphere, Surface, kind, names, read, terms, values, write};
+use larmorx_fs_surf::{Hemisphere, Mesh, Surface, kind, names, read, terms, values, write};
 
 mod explode;
 mod fast;
 mod inflation;
 mod line;
+mod log;
 mod options;
 mod sphere;
+mod watch;
 
 use inflation::Inflation;
-use options::{Options, parse, text};
+use log::Records;
+pub(crate) use options::text;
+use options::{Options, parse};
 
 const PROGRAM: &str = "mris_inflate";
 const HELP: &[u8] = include_bytes!("help.txt");
@@ -43,13 +48,6 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_out(HELP);
         return Ok(1);
     };
-    // (their names, `-name`, and the log are all that is left out of the options)
-    if o.snapshots {
-        return Err(Inflation::not_yet(p, "the snapshots and the log of -w"));
-    }
-    if p.gdiag_no >= 0 {
-        p.put_err(b"larmorx: the lines about the vertex of -v are not written yet\n");
-    }
     if !o.save_sulc {
         p.put_out(b"Not saving sulc\n");
     }
@@ -65,10 +63,6 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.error_exit(codes::NO_FILE, &t)?;
         return Ok(1);
     };
-    if surface.kind != kind::TRIANGLE {
-        // (FreeSurfer first takes a quadrangle file's diagonal links away)
-        return Err(Inflation::not_yet(p, "surfaces of quadrangles"));
-    }
     match o.side {
         Some(0) => surface.hemisphere = Hemisphere::Left,
         Some(_) => surface.hemisphere = Hemisphere::Right,
@@ -82,7 +76,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     surface.commands.push(command);
 
-    let ordinary = plan(p, &o, steps).and_then(|plan| {
+    let whole = surface.kind != kind::QUADRANGLE && surface.ripped.is_none();
+    let ordinary = plan(p, &o, steps).filter(|_| whole).and_then(|plan| {
         let at = fours(&surface.position);
         team(threads, || {
             fast::inflate(&surface.mesh, &at, &plan, threads)
@@ -103,17 +98,30 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             to_talairach(p, &surface, &mut shape)?;
         }
         tell_size(p, shape.mean_radius(), shape.totals.area);
-        let mut run = Inflation::new(shape, &o, steps);
+        let mut run = Inflation::new(p, shape, &o, steps);
+        run.records = o
+            .every
+            .map(|every| Records::new(&o, every, &surface, input, output));
+        run.quadrangles = surface.kind == kind::QUADRANGLE;
         run.prepare(p)?;
         if o.weights.sphere.abs() < f64::from(f32::EPSILON) || o.explode.is_some() {
             run.inflate(p)?;
         } else {
             run.make_sphere(p)?;
         }
+        if run.done > 0 && o.weights.sphere.abs() < f64::from(f32::EPSILON) {
+            forget_faces(&mut surface);
+        }
         (run.shape, run.depth, None)
     };
 
     p.put_err(&[b"writing inflated surface to ", &output[..], b"\n"].concat());
+    surface.face_normal = (!o.rescale).then(|| {
+        // (nothing measures the surface again)
+        surface.position = columns(&shape.at);
+        surface.face_normal = None;
+        surface.face_normals()
+    });
     shape.move_centre([0.0; 3]);
     if o.rescale {
         match &mut patches {
@@ -133,6 +141,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     drop(patches);
     surface.position = columns(&shape.at);
+    surface.centre = shape.bounds.centre;
     write::mris_write(p, &surface, output)?;
     if !o.millimetres {
         terms::zero_mean(p, &shape, &mut depth);
@@ -149,6 +158,18 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let minutes = started.elapsed().as_secs_f64() / 60.0;
     p.put_err(format!("inflation took {} minutes\n", text("%2.1f", minutes)).as_bytes());
     Ok(0)
+}
+
+/// A step makes nothing of the faces that were taken out of the surface: three times vertex 0.
+fn forget_faces(surface: &mut Surface) {
+    let Some(r) = surface.ripped.as_ref().filter(|r| r.any()) else {
+        return;
+    };
+    let faces = surface.mesh.faces().iter().zip(&r.faces);
+    let left = faces
+        .map(|(f, &r)| if r == 0 { *f } else { [0; 3] })
+        .collect();
+    surface.mesh = Arc::new(Mesh::new(surface.mesh.vertices(), left));
 }
 
 /// The line about the surface's size.
@@ -181,7 +202,9 @@ fn plan(p: &Process, o: &Options, steps: i32) -> Option<fast::Plan> {
         && o.explode.is_none()
         && p.gdiag == 0
         && p.gdiag_no < 0
-        && !p.env.is_set("FREESURFER_logSSE");
+        && !["FREESURFER_logSSE", "VDIAG1", "VDIAG2"]
+            .iter()
+            .any(|name| p.env.is_set(name));
     ordinary.then_some(fast::Plan {
         distance: w.distance,
         spring: w.normalized_spring,

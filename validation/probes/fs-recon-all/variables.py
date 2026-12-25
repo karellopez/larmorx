@@ -131,6 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     n: Counter[str] = Counter()
     used: Counter[str] = Counter()
     compared = 0
+    each = []  # each case, for the completeness table (validation/investigations/completeness)
     h = Digests()
     for case, got in zip(cases, rows, strict=True):
         name = f"{case['k']} recon-all {' '.join(case['args'])}"
@@ -142,6 +143,16 @@ def main(argv: list[str] | None = None) -> int:
         for mode in ("reproduce", "fix"):
             left = differences(off[0], got[mode][0])
             ids = got[mode][1]
+            if mode == "reproduce":
+                same = "UNMODELLED" if "UNMODELLED" in ids else "different" if left else "identical"
+                each.append(
+                    {
+                        "prog": "recon-all",
+                        "args": case["args"],
+                        "status": off[0].split("\n")[0],
+                        "reproduce": same,
+                    }
+                )
             if not left:
                 n[f"{mode}: identical"] += 1
             elif mode == "fix" and ids:
@@ -162,7 +173,13 @@ def main(argv: list[str] | None = None) -> int:
     for k, v in h.values().items():
         print(k, v)
     if a.json:
-        out = {"cases": len(rows), "counts": dict(n), "variables": compared, "defects": dict(used)}
+        out = {
+            "cases": len(rows),
+            "counts": dict(n),
+            "variables": compared,
+            "defects": dict(used),
+            "rows": each,
+        }
         a.json.write_text(json.dumps(out | h.values(), indent=1))
     return int(any("DIFFERENT" in k for k in n))
 

@@ -62,6 +62,10 @@ falls at least as fast as its argument rises, so a cosine more than 1e-5 above o
 whose cases are not compared), the 72 recorded steps in both modes, the golden cases of `mris_sphere`, `mris_inflate` and this
 program. FreeSurfer does not thread this step. The timings: `docs/validation/freesurfer-mris-curvature.md`.
 
+Relay 82 of track D (2026-12-24): `MRISsampleDistances` rewritten for ordinary surfaces (fs.surf's `sampfast.rs`; `freesurfer-surfio.md` §46):
+the sampling of ds000005's `lh.inflated` 31.3 s before, 7.4 / 3.7 / 3.8 s after at 1 / 4 / 8 threads (load about 50); the recorded call replayed at 4 threads in
+7.1 s against FreeSurfer's recorded 32.1.
+
 ## 5. Validation (relay 1, 2026-12-22)
 
 - Replays: the 72 recorded calls (18 runs, both hemispheres, both calls) REPRODUCED in `reproduce`.

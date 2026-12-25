@@ -12,13 +12,13 @@ use larmorx_core::cfmt::Streams;
 
 use super::msg::*;
 
-pub(super) const NATURAL_ORDER: [usize; 64] = [
+pub(crate) const NATURAL_ORDER: [usize; 64] = [
     0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
     13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59,
     52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
 ];
 
-pub(super) const STD_LUMINANCE_QUANT: [u32; 64] = [
+pub(crate) const STD_LUMINANCE_QUANT: [u32; 64] = [
     16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56,
     14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113,
     92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
@@ -137,7 +137,7 @@ fn emit_bits(dest: &mut Dest, st: &mut Bits, code: u32, size: i32) {
 }
 
 /// `jpeg_fdct_islow` (8 x 8 in place, `DCTELEM` = int).
-pub(super) fn fdct_islow(data: &mut [i32; 64]) {
+pub(crate) fn fdct_islow(data: &mut [i32; 64]) {
     const CONST_BITS: i64 = 13;
     const PASS1_BITS: i64 = 2;
     let descale = |x: i64, n: i64| (x + (1i64 << (n - 1))) >> n;

@@ -28,7 +28,8 @@ C prints for a missing string.
    again for each version option given (a version option that was last is read again: §1.4 prints
    the version and ends with status 1). By default each argument is read once, the version options
    left out.
-2. `FREESURFER_HOME` must be set: `ERROR: FREESURFER_HOME undefined.`, status 1.
+2. `FREESURFER_HOME` must be set: `ERROR: FREESURFER_HOME undefined.`, status 1. By default larmorx gives this
+   line only where a file of FreeSurfer's is read (`--tal`, `--mni152reg`; FS-2023).
 3. No argument: the usage (§1.5), status 1.
 4. The options, one after another; an option takes the words after it (whatever they are) as
    its values. Most names are compared whole in any case. Compared by their first characters, in
@@ -142,7 +143,8 @@ an `errno` set after it does.
 
 ## 3. The checks (after the options), in order
 
-1. `SUBJECTS_DIR` must be set: `ERROR: SUBJECTS_DIR undefined.`, status 1.
+1. `SUBJECTS_DIR` must be set: `ERROR: SUBJECTS_DIR undefined.`, status 1. By default only where a file of the
+   subject's is read (`--fstarg`, `--tal`, `--mni152reg`, `--cost`, the morphs by their names; FS-2023).
 2. No `--mov` (unless `--inv` with an LTA): `ERROR: No mov volume supplied.`, status 1.
 3. `--fstarg` with `--targ`: `ERROR: Do not specify a targ volume with --fstarg.`; `--tal` with
    `--targ`: `... with --tal.`; `--tal` with `--fstarg`: `ERROR: cannot specify a --tal and

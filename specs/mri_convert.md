@@ -256,8 +256,8 @@ Names separated by `,` are the same option. "Sets" names what the conversion lat
 | `--slice-crop` | `<n> <n>`, **read one by one** (below) | crop slices; start above stop | `ERROR: s_start > s_end` (standard error), status 1 |
 | `--devolvexfm` | `<name>` | the subject for devolving | |
 | `--upsample` | `<n>` | upsample by that factor | |
-| `-iis`, `-ijs`, `-iks`, `-ois`, `-ojs`, `-oks` (`--in_i_size`, ...) | `<f>` | an input or output voxel size | |
-| `-iid`, `-ijd`, `-ikd`, `-oid`, `-ojd`, `-okd` (`--in_i_direction`, ...) | 3 `<f>` | a direction (normalised, below) | |
+| `-iis`, `-ijs`, `-iks`, `-ois`, `-ojs`, `-oks` (`--in_i_size`, `--in_j_size`, `--in_k_size`, `--out_i_size`, `--out_j_size`, `--out_k_size`) | `<f>` | an input or output voxel size | |
+| `-iid`, `-ijd`, `-ikd`, `-oid`, `-ojd`, `-okd` (`--in_i_direction`, `--in_j_direction`, `--in_k_direction`, `--out_i_direction`, `--out_j_direction`, `--out_k_direction`) | 3 `<f>` | a direction (normalised, below) | |
 | `--ctab` | `<name>` | the colour table (`remove`: remove it) | |
 | `--no-ctab`, `--remove-ctab` | | the colour table name `remove` | |
 | `-io`, `--in_orientation`, `-oo`, `--out_orientation` | `<name>` | an orientation string, checked (`specs/freesurfer-volume.md`, the orientation string check) | a bad one: `ERROR: with in orientation string <s>` (or `ERROR: with out_orientation string <s>`), the check's text and a newline (standard output), status 1 |
@@ -429,9 +429,8 @@ implementers) compares the replica with FreeSurfer's code case by case: 1,000 ca
    only (of the forced format, or found from the name); else the volume, **its voxels that are not finite made 0** (`specs/freesurfer-io.md` §134, with its lines; not for a forced format, whose voxels stay as read) (of the forced format;
    `--nth_frame <n>`: frame n only; `--in_stats_table`: `Loading in stat table <name>`, the table
    of §1 and its volume, a failure `ERROR: loading y <name> as a stat table`, status 1). A DICOM
-   input: with `--no-dcm2niix`, FreeSurfer's own loaders (`specs/freesurfer-dicomread.md`); without it dcm2niix,
-   whose text is not written yet: until then a clear error, status 1, and the program is not called complete. No
-   volume: status 1.
+   file stands for its series, which can give several volumes: `specs/freesurfer-dicom-series.md`
+   (`--no-dcm2niix`: `specs/freesurfer-dicomread.md`). No volume: status 1.
 
 ### 4.2 The outline reader (part 3, 3.2-06)
 

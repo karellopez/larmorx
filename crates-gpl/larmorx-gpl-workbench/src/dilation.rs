@@ -5,12 +5,14 @@
 
 use std::collections::HashMap;
 
+use larmorx_core::defects::UpstreamDefects;
 use larmorx_core::math::Libm;
 use rayon::prelude::*;
 
 use crate::files::surface::SurfaceFile;
 use crate::geodesic::{Walker, Ways};
 use crate::maths::{Number, X86, least, most};
+use crate::quick::other_mode;
 use crate::resampling::{mean_edge, vertex_areas};
 
 /// How many vertices a thread takes at a time.
@@ -28,6 +30,7 @@ pub(crate) enum Method {
 }
 
 /// What a dilation is asked for.
+#[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
     pub surface: &'a SurfaceFile,
     pub distance: f32,
@@ -41,7 +44,7 @@ pub(crate) struct Request<'a> {
 }
 
 /// A dilation, ready for values.
-pub(crate) struct Dilation<'a> {
+struct Dilation<'a> {
     request: Request<'a>,
     ways: Ways,
     areas: Vec<f32>,
@@ -76,12 +79,35 @@ enum Source {
     Slope(Vec<(u32, f32)>, u32),
 }
 
+/// Columns with new values for their bad vertices, and at how many vertices WB-26 changes them.
+pub(crate) fn dilated(
+    request: Request<'_>,
+    mode: UpstreamDefects,
+    columns: &[&[f32]],
+    bad: &Bad<'_>,
+) -> (Vec<Vec<f32>>, usize) {
+    let dilation = Dilation::new(request, Libm::quiet(mode), mode);
+    let found = dilation.columns(columns, bad);
+    if !dilation.ways.is_doubtful() {
+        return (found, 0);
+    }
+    let other = Dilation::new(request, Libm::quiet(mode), other_mode(mode)).columns(columns, bad);
+    let vertices = found.first().map_or(0, Vec::len);
+    let differs = |v: &usize| {
+        let mut pairs = found.iter().zip(&other);
+        pairs.any(|(a, b)| a[*v].to_bits() != b[*v].to_bits())
+    };
+    let changed = (0..vertices).filter(differs).count();
+    (found, changed)
+}
+
 fn is_above(roi: Option<&[f32]>, v: usize) -> bool {
     roi.is_none_or(|roi| roi[v] > 0.0)
 }
 
 impl<'a> Dilation<'a> {
-    pub fn new(request: Request<'a>, libm: Libm) -> Dilation<'a> {
+    /// `mode` decides the ways along the surface, `libm` the powers.
+    fn new(request: Request<'a>, libm: Libm, mode: UpstreamDefects) -> Dilation<'a> {
         let Request {
             surface,
             distance,
@@ -99,7 +125,7 @@ impl<'a> Dilation<'a> {
             1.5
         };
         Dilation {
-            ways: Ways::new(surface, request.areas),
+            ways: Ways::new(surface, request.areas, mode),
             areas: request
                 .areas
                 .map_or_else(|| vertex_areas(surface), <[f32]>::to_vec),
@@ -200,7 +226,7 @@ impl<'a> Dilation<'a> {
 
     /// Columns with new values for their bad vertices. Columns with the same ones share the
     /// search.
-    pub fn columns(&self, columns: &[&[f32]], bad: &Bad<'_>) -> Vec<Vec<f32>> {
+    fn columns(&self, columns: &[&[f32]], bad: &Bad<'_>) -> Vec<Vec<f32>> {
         let above = |region: &[f32]| region.iter().map(|&v| v > 0.0).collect::<Vec<bool>>();
         let mut groups: Vec<(Vec<bool>, Vec<usize>)> = Vec::new();
         match bad {

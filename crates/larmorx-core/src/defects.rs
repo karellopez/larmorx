@@ -4191,6 +4191,10 @@ defects! {
         "mris_place_surface --mm-refine prints, for each volume, the two numbers before a list (the line ` ah <x> 0`): what the memory there holds, a number next to 0 that changes with what the program did before; larmorx prints the one the list's size gives, in both modes";
     FS_1881 = "FS-1881", "FreeSurfer", true,
         "mris_place_surface --mm-refine compares an intensity with the cortex around a vertex by exp(-d^2 / (2 s)), s the standard deviation where the variance belongs, so the likeness falls off much faster than the intensities' spread says; kept in both modes (its threshold, --mm-min-p-grey, was chosen with it)";
+    FS_1882 = "FS-1882", "FreeSurfer", true,
+        "mris_sphere -expand with -debug and then -w crashes (status 139): the expansion writes its status line into a log that is opened only later; larmorx writes no line there by default (reproduce: the crash), noted";
+    FS_1883 = "FS-1883", "FreeSurfer", true,
+        "mris_inflate whose inflated surface or sulcal depths cannot be written (a folder that is not there) prints the writers' messages, then its usual last lines, and ends with status 0: a script goes on without the file; larmorx prints the same lines and ends with status 1 by default (reproduce: status 0)";
     FS_2250 = "FS-2250", "FreeSurfer", true,
         "mris_place_surface --area-map ends with status 0 when its map cannot be written (--curv-map and --thickness end with 1); larmorx ends with status 1 by default (reproduce: 0)";
     FS_2251 = "FS-2251", "FreeSurfer", true,
@@ -5075,6 +5079,8 @@ defects! {
         "mris_register -addframe with a place the average brain's file does not hold (three frames a place) reads frames that are not there and crashes (a segmentation fault); larmorx ends with an error that names the place and status 1 by default (reproduce: FreeSurfer's end, status 139)";
     FS_2338 = "FS-2338", "FreeSurfer", true,
         "mris_register with two fields at one place of the average brain's file (-addframe 1 0 1 0 -overlay x 0: an overlay's places are counted from 0, whatever -addframe said) adds the two fields' numbers up in one map and compares both with it; larmorx keeps each field's own by default";
+    FS_2197 = "FS-2197", "FreeSurfer", true,
+        "mris_sphere and mris_register -adaptive judge a step by an energy that still has the areas of before the step, so a bad step is seldom undone and the step's length hardly changes; larmorx measures the moved surface first by default (reproduce: as FreeSurfer)";
     FS_1940 = "FS-1940", "FreeSurfer", true,
         "mris_label2annot aborts (checked buffers) for a file's name of 1,000 bytes or more, a hemisphere's name of 15 or more and a line of its report of 1,024 or more (a vertex of some 200 labels), skips a label file found through the colour table whose name is that long, and prints no working folder of 2,000 bytes or more; larmorx keeps the whole text by default (reproduce: the aborts)";
     FS_1941 = "FS-1941", "FreeSurfer", true,

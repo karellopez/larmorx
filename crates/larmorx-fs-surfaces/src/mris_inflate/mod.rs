@@ -8,7 +8,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use larmorx_core::defects::FS_629;
+use larmorx_core::defects::{FS_629, FS_1883};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::talairach::transform_with_matrix;
 use larmorx_fs_core::{Process, Stop};
@@ -143,12 +143,12 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     drop(patches);
     surface.position = columns(&shape.at);
     surface.centre = shape.bounds.centre;
-    write::mris_write(p, &surface, output)?;
+    let mut wrote = write::mris_write(p, &surface, output)?;
     if !o.millimetres {
         terms::zero_mean(p, &shape, &mut depth);
     }
     if o.save_sulc {
-        save_depth(p, &surface, &depth, &o, output)?;
+        wrote |= save_depth(p, &surface, &depth, &o, output)?;
     } else {
         p.put_out(b"Not saving sulc\n");
     }
@@ -158,7 +158,18 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     let minutes = started.elapsed().as_secs_f64() / 60.0;
     p.put_err(format!("inflation took {} minutes\n", text("%2.1f", minutes)).as_bytes());
-    Ok(0)
+    if wrote == 0 {
+        return Ok(0);
+    }
+    if p.mode().reproduce() {
+        p.note(&FS_1883, "status 0 though a file was not written");
+        return Ok(0);
+    }
+    p.note(
+        &FS_1883,
+        "status 1: a file could not be written (FreeSurfer ends with 0)",
+    );
+    Ok(1)
 }
 
 /// A step makes nothing of the faces that were taken out of the surface: three times vertex 0.
@@ -224,7 +235,7 @@ fn save_depth(
     depth: &[f32],
     o: &Options,
     output: &[u8],
-) -> Result<(), Stop> {
+) -> Result<i32, Stop> {
     let side: &[u8] = if surface.hemisphere == Hemisphere::Left {
         b"lh"
     } else {
@@ -233,8 +244,7 @@ fn save_depth(
     let name = [names::folder(output), b"/", side, b".", &o.sulc[..]].concat();
     let name = names::cut(p, name, "main", 245);
     p.put_err(&[b"writing sulcal depths to ", &name[..], b"\n"].concat());
-    values::write_values(p, surface, depth, &name)?;
-    Ok(())
+    values::write_values(p, surface, depth, &name)
 }
 
 /// `-T`: the vertices moved to Talairach space (`MRIStalairachTransform`), when the surface has a transform.

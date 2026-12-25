@@ -6,7 +6,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1534, FS_1536};
+use larmorx_core::defects::{FS_1534, FS_1536, FS_1882, FS_2197};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::areas::AreaWeights;
@@ -22,6 +22,12 @@ use crate::mris_inflate::text;
 /// `|v| < FLT_EPSILON`.
 pub(super) fn none(v: f64) -> bool {
     v.abs() < f64::from(f32::EPSILON)
+}
+
+/// `(x, y, z)`.
+fn point(a: [f64; 3]) -> String {
+    let [x, y, z] = a.map(|c| text("%2.3f", c));
+    format!("({x}, {y}, {z})")
 }
 
 /// `-expand` as FreeSurfer runs it (§3a, FS-1536): its steps are no number, so the program crashes at the inflation's first step or never
@@ -99,6 +105,16 @@ pub(super) fn inflate(
     run.weights.sharpness = 10.0;
     run.shape.save(p, set::CANONICAL)?;
     if i.expansion > 0.0 {
+        if o.shown && run.records.is_some() {
+            if p.mode().reproduce() {
+                p.note(&FS_1882, "FreeSurfer's crash");
+                return Err(Stop::Exit(139));
+            }
+            p.note(
+                &FS_1882,
+                "no line in a log that is not open yet (FreeSurfer crashes)",
+            );
+        }
         if p.mode().reproduce() {
             expand(p, i.averages)?;
         } else {
@@ -410,7 +426,21 @@ impl<'a> Unfolding<'a> {
         let before = self.run.energy(p)?;
         let kept = self.run.shape.at.clone();
         let made = self.by_momentum(p, d, averages);
-        if self.run.weights.distance != 0.0 || self.run.weights.spring != 0.0 {
+        if p.mode().fix() {
+            // (the distances are made with them: nothing to crash on)
+            p.note(
+                &FS_2197,
+                "a step judged by the moved surface's measures (FreeSurfer: by the areas before it)",
+            );
+            self.run.shape.measure_for_steps(p, true)?;
+        } else {
+            p.note(
+                &FS_2197,
+                "a step judged by the areas before it, as in FreeSurfer",
+            );
+        }
+        let crashes = self.run.weights.distance != 0.0 || self.run.weights.spring != 0.0;
+        if crashes {
             // (the step forgets the distances; the nonlinear term does without them)
             if p.mode().reproduce() {
                 p.note(&FS_1534, "FreeSurfer's crash");
@@ -420,7 +450,6 @@ impl<'a> Unfolding<'a> {
                 &FS_1534,
                 "the distances computed before they are asked for (FreeSurfer crashes)",
             );
-            self.run.shape.measure_distances(p)?;
         }
         let after = self.run.energy(p)?;
         if after > before {
@@ -793,6 +822,9 @@ impl<'a> Unfolding<'a> {
     pub fn smooth_folds(&mut self, p: &mut Process) -> Result<(), Stop> {
         const STEPS: i32 = 1000;
         let start = self.run.done;
+        if let Some(r) = &mut self.run.records {
+            r.open(p, false, "MRISremoveOverlapWithSmoothing", 0)?;
+        }
         let mut folded = self.run.shape.faces_inside_out();
         let peak = p.vm_peak();
         p.put_out(
@@ -803,6 +835,10 @@ impl<'a> Unfolding<'a> {
         let (mut fewest, mut found, mut widened) = (folded, 0, 0);
         let mut same = 0;
         while folded > 0 {
+            if t % 100 == 0 {
+                let step = text("%2.4f", dt);
+                self.log(&format!("{t:03}: dt={step}, {folded} negative triangles\n"));
+            }
             p.put_out(
                 format!(
                     "{t:03}: dt={}, {folded:3} negative triangles\n",
@@ -843,6 +879,9 @@ impl<'a> Unfolding<'a> {
         if folded > 0 {
             p.put_out(format!("{t:03}: {folded} negative triangles\n").as_bytes());
         }
+        if let Some(r) = &mut self.run.records {
+            r.close();
+        }
         self.run.done = t + start;
         Ok(())
     }
@@ -865,6 +904,7 @@ impl<'a> Unfolding<'a> {
                 .map(|v| marked[v] || s.rings.within(v, 1).iter().any(|&w| marked[w as usize]))
                 .collect();
         }
+        let watched = self.run.watch.of(s);
         let mut at = s.at.clone();
         for v in (0..n).filter(|&v| marked[v] && !s.is_ripped(v)) {
             let q = s.at[v].map(f64::from);
@@ -872,12 +912,21 @@ impl<'a> Unfolding<'a> {
             for &w in s.rings.within(v, 1) {
                 if !s.is_ripped(w as usize) {
                     let r = s.at[w as usize].map(f64::from);
-                    sum = std::array::from_fn(|k| sum[k] + (r[k] - q[k]));
+                    let off: [f64; 3] = std::array::from_fn(|k| r[k] - q[k]);
+                    sum = std::array::from_fn(|k| sum[k] + off[k]);
                     count += 1;
+                    if watched == Some(v) {
+                        let off = point(off);
+                        p.put_out(format!("v {v} --> {w} spring term:         {off}\n").as_bytes());
+                    }
                 }
             }
             if count > 0 {
                 sum = sum.map(|c| c / f64::from(count));
+            }
+            if watched == Some(v) {
+                let mean = point(sum);
+                p.put_out(format!("v {v} spring term:         {mean}\n").as_bytes());
             }
             let d = sum.map(|c| c as f32);
             for k in 0..3 {

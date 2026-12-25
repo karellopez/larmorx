@@ -104,7 +104,14 @@ BY_DEFAULT = {name: why for why, names in _WHY.items() for name in names}
 #: ... and both modes.
 ALWAYS = {
     **dict.fromkeys(
-        ("two-histogram", "two-flash", "two-flash-align", "two-tissue"),
+        (
+            "two-histogram",
+            "two-flash",
+            "two-flash-align",
+            "two-tissue",
+            "two-tissue-steps",
+            "two-flash-raw",
+        ),
         "FS-1721: the width of the second input's peak, which FreeSurfer sums over the memory beside its histogram",
     ),
     "not-an-atlas": "FS-339: a file that is no atlas ends the program with a message; FreeSurfer crashes after lines that depend on its bytes",

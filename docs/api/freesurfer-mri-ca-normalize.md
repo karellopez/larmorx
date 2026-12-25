@@ -27,6 +27,9 @@ real ones; by default it differs only where a defect below is corrected. The vol
 **Speed.** recon-all's step, whole program, first estimates on a busy machine: 5.2 s on one thread, 3.1 on four, 2.6 on eight.
 FreeSurfer's takes 36 s in recon-all's log, whatever the number of threads. It holds about 520 MiB (FreeSurfer: 690).
 
+By default larmorx's logarithms, exponentials and powers are rounded correctly; the C library's are not always, so the last digit of
+a printed number can differ from FreeSurfer's (GLIBC-07; `--upstream-defects reproduce` gives FreeSurfer's). No run tells of it.
+
 ## Python
 
 `lx.freesurfer.mri_ca_normalize(image, atlas, transform, output=None, *, mask=None, keep_edited=None, dilate=None, t2mask=None, amask=None, passes=None, prior=None, extra_norm=None, control_points=False, read_control_points=None, points_file=None, points_file_only=None, sigma=None, aseg=None, seg=None, long=None, lh=False, rh=False, nocerebellum=False, novar=False, renorm=None, example=None, flash=None, tr=None, te=None, alpha=None, samples=False, used_samples=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`

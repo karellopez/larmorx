@@ -246,6 +246,11 @@ ITK 4's threading.
   Every other image read as vectors is converted as a colour (ANTS-216): one value goes to three
   components, but to a colour with alpha for four, whose alpha is ITK's default; two values are gray and
   alpha, multiplied.
+- **Fields in two and four dimensions** (ITK-168). ITK turns a displacement field (intent 1006) between RAS+ and LPS+ with a
+  function for vectors of three components: it changes the sign of the first two of every three values of its buffer. Of a 2D field
+  the first vector is turned, of the second only y, of the third only x. Written again, the first two thirds of the stored values are
+  turned, which is x and a third of y. *Shown without larmorx:* a field of positive numbers read by `ExtractVectorComponent`. ANTs' own
+  fields carry the intent of plain vectors (1007) and are not concerned.
 - **`vmresample`** (ANTS-217): `VectorMath`'s branch tests for `mresample`, which its caller never
   gives it.
 - **`ReplicateDisplacement`** (10531; ANTS-218) and **`ITKTensorToFSL`** (ANTS-226) leave one number
@@ -283,7 +288,9 @@ vnl's symmetric eigensystem.
 
 - **The metrics** (12623) are `antsRegistration`'s at the identity, in double over float images. Mattes'
   bins are at least 5 whatever is asked for. A window of radius 0 has a variance of 0 up to rounding
-  (ANTS-232). The products of the local correlation are taken in the images' float before the sums.
+  (ANTS-232). The products of the local correlation are taken in the images' float before the sums. ITK computes the
+  second image's gradient when a metric starts, by a recursive Gaussian that needs four voxels along every axis: a slice or a thin
+  slab ends the program for a gradient the value does not use (ANTS-235).
 - **`ConvertImageSetToEigenvectors`** (11771; ANTS-231): the matrix is never sized. As its help
   describes: per label, the images' means and the eigenvectors of `X·Xᵀ + 0.001·I`
   (`GetCovMatEigenvectors`, which takes no mean away).

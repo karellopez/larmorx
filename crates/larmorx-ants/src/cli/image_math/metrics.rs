@@ -25,6 +25,9 @@ pub const OPERATIONS: &[Operation] = &[
 /// `ImageMath d out metric image1 image2 [radius | bins] [mask]`.
 ///
 /// **ANTS-229** (`Demons`): ANTs returns before it computes anything, and prints nothing.
+///
+/// **ANTS-235.** ITK's metrics compute the second image's gradient at their start, by a filter that needs four voxels along
+/// every axis: a slice, or a thin slab, ends the program, although the value does not use the gradient.
 fn run_metric(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let op = ctx.op().to_owned();
     let (fn1, fn2) = (ctx.required(4)?.to_owned(), ctx.required(5)?.to_owned());
@@ -89,6 +92,16 @@ fn run_metric(ctx: &mut Context<'_>) -> Result<(), OpError> {
     };
     let fixed = fixed.ok_or_else(|| missing(&fn1))?;
     let moving = moving.ok_or_else(|| missing(&fn2))?;
+    if metric != Metric::Demons && moving.size().iter().any(|&n| n < 4) {
+        let what = "an axis of the second image has fewer than 4 voxels";
+        if !ctx.fix() {
+            ctx.notices.add(&defects::ANTS_235, format!("{what}: an error, as in ANTs"));
+            return Err(OpError::crash(format!(
+                "larmorx: {op}: the number of pixels along a direction is less than 4 (ANTs aborts: ITK's metric computes a gradient, which nothing here uses)"
+            )));
+        }
+        ctx.notices.add(&defects::ANTS_235, format!("{what}: ANTs ends here, for a gradient the metric's value does not use"));
+    }
     let floor = IndexFloor::new(ctx.notices.mode());
     let (value, warnings) = image_metric(
         &fixed,

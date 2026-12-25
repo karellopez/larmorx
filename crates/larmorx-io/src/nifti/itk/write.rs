@@ -653,8 +653,9 @@ pub enum ItkComponents {
     SecondRankTensor,
     /// A vector image read with the intent `NIFTI_INTENT_DISPVECT` and written again with the
     /// dictionary it was read with: the intent is kept, and the vectors, which the reader turned
-    /// from RAS+ to LPS+, are turned back.
-    Displacement,
+    /// from RAS+ to LPS+, are turned back: x and y, or as ITK turns them (ITK-168), which in two and
+    /// four dimensions is the first two thirds of all values.
+    Displacement { as_itk: bool },
     /// Red, green and blue in unsigned bytes (`RGBPixel<unsigned char>`): `NIFTI_TYPE_RGB24`.
     Rgb,
 }
@@ -745,12 +746,17 @@ pub fn write_itk_components<T: Element>(
         return super::super::write_raw(path, &header, bytemuck::cast_slice(&interleaved), options);
     }
     let mut turned = Vec::new();
-    let data = if kind == ItkComponents::Displacement {
+    let data = if let ItkComponents::Displacement { as_itk } = kind {
         header.intent_code = INTENT_DISPVECT;
         turned.extend_from_slice(data);
         // `ConvertRASToFromLPS_XYZTC`: the first two thirds of the values, whatever the number of
         // components.
-        let values = &mut turned[..data.len() / 3 * 2];
+        let end = if as_itk {
+            data.len() / 3 * 2
+        } else {
+            data.len() / components * 2
+        };
+        let values = &mut turned[..end];
         match T::DATA_TYPE {
             DataType::F32 => {
                 for v in bytemuck::cast_slice_mut::<T, f32>(values) {

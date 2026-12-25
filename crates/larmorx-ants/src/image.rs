@@ -1321,7 +1321,7 @@ impl ImageStore for FileStore {
                 ItkComponents::Channels => PixelKind::VariableLengthVector,
                 ItkComponents::SymmetricMatrix => PixelKind::DiffusionTensor,
                 ItkComponents::SecondRankTensor => PixelKind::SymmetricTensor,
-                ItkComponents::Displacement => PixelKind::Vector,
+                ItkComponents::Displacement { .. } => PixelKind::Vector,
                 ItkComponents::Rgb => PixelKind::Rgb,
             };
             return write_image(

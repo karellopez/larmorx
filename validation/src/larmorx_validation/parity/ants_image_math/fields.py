@@ -65,6 +65,8 @@ for _n, _s, _d in (("", S3, 3), ("-2d", S2, 2), ("-4d", S4, 4)):
     _put(f"field-back{_n}", "The field before with the opposite sign, and a little noise.", functools.partial(lambda s: -_field(301, s) + 0.1 * _field(311, s), _s))  # fmt: skip
     _put(f"field-scalar{_n}", "A scalar image on the field's grid.", functools.partial(_smooth, 321, _s), intent=0)  # fmt: skip
 _put("field-displacement", "The field with the intent of a displacement field.", lambda: _field(301, S3), intent=DISPLACEMENT)  # fmt: skip
+_put("field-displacement-2d", "The same in 2D.", lambda: _field(301, S2), intent=DISPLACEMENT)
+_put("field-displacement-4d", "The same in 4D.", lambda: _field(301, S4), intent=DISPLACEMENT)
 _put("field-other", "Vectors on a larger grid.", lambda: _field(331, (14, 12, 9)))
 _put("field-smaller", "Vectors on a smaller grid.", lambda: _field(341, (7, 6, 5)))
 _put("field-two", "Two values per voxel in 3D.", lambda: _field(301, S3)[..., :2])
@@ -192,6 +194,18 @@ add(f"{C}/compose-one", C, "one image: a scalar image", "ComponentToVector", gen
 add(f"{C}/compose-sizes", C, "images of two sizes: an error, exit 1", "ComponentToVector", gen("field-scalar"), gen("tensor-mask-other"), expect="error")  # fmt: skip
 add(f"{C}/fuse", C, "a field from three images", "FuseNImagesIntoNDVectorField", gen("field-scalar"), gen("tensor-mask"), gen("element-xx"))  # fmt: skip
 add(f"{C}/fuse-two", C, "two images in 3D: ANTs crashes", "FuseNImagesIntoNDVectorField", gen("field-scalar"), gen("tensor-mask"), expect="error")  # fmt: skip
+
+
+def _check_turned(sign: float, args, outputs, _tmp):
+    """ITK-168: the component with the sign of its axis in LPS+."""
+    truth = _data(args[3])[..., int(args[4])].reshape(_data(outputs[0]).shape) * sign
+    return _close(_data(outputs[0]), truth, "the component", 1e-7)
+
+
+for dim, _signs in (("2", (-1, -1)), ("4", (-1, -1, 1, 1))):
+    for _k, _sign in enumerate(_signs):
+        add(f"{C}/displacement-{dim}d-{_k}", C, "a displacement field's component: ITK turns two of every three values (ITK-168)", "ExtractVectorComponent", gen(f"field-displacement-{dim}d"), str(_k), dim=dim, fix_expect=functools.partial(_check_turned, _sign))  # fmt: skip
+    add(f"{C}/spacing-displacement-{dim}d", C, "read and written with ITK's signs (ITK-168)", "SetTimeSpacingWarp", gen(f"field-displacement-{dim}d"), "3", dim=dim)  # fmt: skip
 add(f"{C}/spacing-displacement", C, "a displacement field keeps its intent and its RAS+ vectors", "SetTimeSpacingWarp", gen("field-displacement"), "3")  # fmt: skip
 add(f"{C}/spacing-default", C, "a spacing of 1", "SetTimeSpacingWarp", V)
 add(f"{C}/replicate-2d", C, "a 2D field three times (the new component is memory in ANTs, ANTS-218)", "ReplicateDisplacement", gen("field-2d"), "3", "2.5", "1", dim="2")  # fmt: skip

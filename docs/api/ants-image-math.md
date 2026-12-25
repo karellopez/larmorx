@@ -560,6 +560,8 @@ the entry wherever it changed the result, in both modes
 | ANTS-232 | `NeighborhoodCorrelation` with a radius of 0 prints rounding errors | an error |
 | ANTS-233 | `ConvertLandmarkFile`'s VTK files begin with `#vtk`, which no VTK program reads; 4D points are written wrongly | `# vtk`; all four coordinates, a point a line |
 | ANTS-234 | `MatchBlobs` writes its tables into the working folder under fixed names | beside the other outputs, after their prefix |
+| ANTS-235 | the metrics end the program when the second image has fewer than 4 voxels along an axis | the value, which does not need the gradient ANTs computes first |
+| ITK-168 | a displacement field with its own intent (1006) in 2D or 4D is read, and written, with the signs of two of every three values changed | x and y of every vector |
 | ITK-160 | the fronts of `PropagateLabelsThroughMask` and `FastMarchingExtension` never leave the image's border | they do |
 | ITK-161 | topology 2 takes separate parts of a region for one, which never merge | they merge |
 | ITK-162 | `FastMarchingExtension` never writes the values inside the label: memory (`reproduce`: 0) | their own values |

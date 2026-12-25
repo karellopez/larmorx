@@ -72,6 +72,7 @@ OTHER = AFFINE.copy()
 OTHER[:3, 3] += [4, -3, 2]
 _put("metric-other", "An image on another grid.", lambda: _image(505, (14, 13, 11)), affine=OTHER)
 _put("metric-flat", "A constant image.", lambda: np.full(S3, 3.0))
+_put("metric-thin", "Three slices.", lambda: _image(507, (13, 12, 3)))
 _put("metric-nothing", "Zeros.", lambda: np.zeros(S3))
 
 
@@ -106,6 +107,17 @@ for op, word in ((CC, "cc"), (NC, "nc"), (MI, "mattes")):
     metric(f"{word}-grids", "a moving image on another grid", op, A, G)
     metric(f"{word}-odd", "a NaN and an infinity", op, gen("metric-odd"), A)
     metric(f"{word}-real", "a real T1w and the template", op, T1_RAW, MNI_2MM, tier="standard")
+THIN = gen("metric-thin")
+for op, word in ((CC, "cc"), (NC, "nc"), (MI, "mattes")):
+    metric(
+        f"{word}-thin",
+        "a second image of three slices: ANTs aborts (ANTS-235)",
+        op,
+        A,
+        THIN,
+        expect="error",
+    )
+    metric(f"{word}-thin-first", "a first image of three slices", op, THIN, A)
 metric("cc-0", "windows of one voxel: rounding errors in ANTs (ANTS-232)", CC, A, B, "0")
 metric("cc-flat", "a constant image", CC, A, gen("metric-flat"))
 metric("nc-flat", "a constant image", NC, A, gen("metric-flat"))

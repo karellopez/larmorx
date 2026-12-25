@@ -181,19 +181,19 @@ impl ImageStore for MemoryStore {
 
 const INTENT_DISPVECT: i32 = 1006;
 
-/// The vectors of a displacement field between RAS+ (a file's) and LPS+ (ITK's): the first two
-/// thirds of the values with the other sign.
-fn turned_vectors(voxels: ItkVoxels) -> ItkVoxels {
-    fn turn<T: Copy + std::ops::Neg<Output = T>>(mut v: Vec<T>) -> Vec<T> {
-        let n = v.len() / 3 * 2;
+/// The vectors of a displacement field between RAS+ (a file's) and LPS+ (ITK's): x and y with the other sign. (What ITK
+/// makes of a file of two or four dimensions, ITK-168, concerns files only.)
+fn turned_vectors(voxels: ItkVoxels, components: usize) -> ItkVoxels {
+    fn turn<T: Copy + std::ops::Neg<Output = T>>(mut v: Vec<T>, components: usize) -> Vec<T> {
+        let n = v.len() / components.max(2) * 2;
         for x in &mut v[..n] {
             *x = -*x;
         }
         v
     }
     match voxels {
-        ItkVoxels::F32(v) => ItkVoxels::F32(turn(v)),
-        ItkVoxels::F64(v) => ItkVoxels::F64(turn(v)),
+        ItkVoxels::F32(v) => ItkVoxels::F32(turn(v, components)),
+        ItkVoxels::F64(v) => ItkVoxels::F64(turn(v, components)),
     }
 }
 
@@ -202,7 +202,7 @@ fn intent_of(kind: ItkComponents) -> i32 {
     match kind {
         ItkComponents::Vector | ItkComponents::Channels => 1007,
         ItkComponents::SymmetricMatrix | ItkComponents::SecondRankTensor => 1005,
-        ItkComponents::Displacement => INTENT_DISPVECT,
+        ItkComponents::Displacement { .. } => INTENT_DISPVECT,
         // `NIFTI_INTENT_RGB_VECTOR`: a NIfTI file of RGB24 has no components.
         ItkComponents::Rgb => 2003,
     }
@@ -234,7 +234,7 @@ fn itk_image_from_py(
         )
     };
     let voxels = if intent == INTENT_DISPVECT {
-        turned_vectors(voxels)
+        turned_vectors(voxels, shape.last().copied().unwrap_or(1))
     } else {
         voxels
     };
@@ -372,8 +372,8 @@ fn components_to_py<'py>(
         (0..components).collect()
     };
     let image = match (image, kind) {
-        (OutputImage::F32(mut i), ItkComponents::Displacement) => {
-            let n = i.data.len() / 3 * 2;
+        (OutputImage::F32(mut i), ItkComponents::Displacement { .. }) => {
+            let n = i.data.len() / components * 2;
             i.data[..n].iter_mut().for_each(|v| *v = -*v);
             OutputImage::F32(i)
         }

@@ -2002,8 +2002,8 @@ def _dicom(path: str, syntax: str, pixels: bytes, *, encapsulated: bool = False)
 
 @case("cli.ants.image_formats.more", covers=("cli:ants ImageMath",))
 def _(ctx: Context) -> dict[str, Any]:
-    """MINC and JPEG 2000 written and read back, DICOM read (plain and JPEG 2000), and a DICOM file's personal details in an
-    NRRD file: kept by default, taken out on request."""
+    """MINC and JPEG 2000 written and read back, DICOM read (plain and JPEG 2000) and written, and a DICOM file's personal
+    details in an NRRD file: kept by default, taken out on request."""
     out: dict[str, Any] = {}
     one = ("--n-threads", "1", "ants", "ImageMath")
     minc, again, back = ctx.out("a.mnc"), ctx.out("b.mnc"), ctx.out("minc.nii")
@@ -2046,6 +2046,16 @@ def _(ctx: Context) -> dict[str, Any]:
         head = Path(kept).read_bytes().split(b"\n\n")[0]
         assert (b"Nobody" in head) == (choice == "keep")
         out[f"DICOM's elements, {choice}"] = head
+    # Written: a volume, a slice of 16 bits and one of 32, and read back.
+    volume, back = ctx.out("volume.dcm"), ctx.out("volume.nii")
+    cli(*one, "3", volume, "Byte", ctx.file("anat.nii"))
+    out["DICOM written, a volume"] = File(volume)
+    cli(*one, "3", back, "m", volume, "1")
+    out["DICOM written, read back"] = Nifti(back)
+    for kind in ("3", "5"):
+        slice_ = ctx.out(f"slice{kind}.dcm")
+        cli(*one[:3], "ResampleImage", "2", flat, slice_, "24x20", "1", "1", kind)
+        out[f"DICOM written, a slice of type {kind}"] = File(slice_)
     return out
 
 

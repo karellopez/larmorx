@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 //! Writing DICOM: `GDCMImageIO::Write` over GDCM's `ImageWriter`, `PixmapWriter` and `ImageHelper`.
 //!
 //! One slice becomes a secondary capture, several a multi-frame one (gray bytes, gray words or colours), gray pictures in

@@ -458,7 +458,7 @@ fn run_set_time_spacing(ctx: &mut Context<'_>) -> Result<(), OpError> {
     check_spacing("SetTimeSpacingWarp", spacing)?;
     field.image.geometry.spacing[ctx.dim - 1] = spacing;
     let kind = if displacement {
-        ItkComponents::Displacement
+        ItkComponents::Displacement { as_itk: !ctx.fix() }
     } else {
         ItkComponents::Vector
     };

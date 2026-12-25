@@ -11,6 +11,7 @@ originals, what larmorx does with it, and how that is known. The pages are never
 | `completeness_probe.py` | runs of an original and of larmorx on the same small input, compared by the bytes they write |
 | `ants.py` | ANTs' 13 programs: `docs/completeness/ants.md` |
 | `image_math_operands.py` | a working command line for each ImageMath operation larmorx does not have yet |
+| `rarer_forms.py` | files in forms ITK's formats have and its own writers never use: colours, tiles, codecs, a cut file |
 | `place_surface.py` | FreeSurfer's `mris_place_surface`: `docs/completeness/freesurfer-mris-place-surface.md` (closed to FreeSurfer clean-room implementers: it reads FreeSurfer's source for the options' names) |
 
 ```bash

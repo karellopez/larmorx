@@ -80,6 +80,7 @@ BUILDER_MODULES = (
     "ants_image_math.fields",
     "ants_image_math.filters",
     "ants_image_math.features",
+    "ants_dicom_written",
 )
 
 

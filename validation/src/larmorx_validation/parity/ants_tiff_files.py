@@ -1,0 +1,226 @@
+# SPDX-License-Identifier: Apache-2.0
+"""TIFF files in the layouts, colours and codecs ITK's own writer never uses, written byte by byte (nothing but numpy, and
+Pillow for CCITT and JPEG): what ITK hands to libtiff's RGBA interface, and the same pictures in strips beside them."""
+
+from __future__ import annotations
+
+import io
+import struct
+import zlib
+from pathlib import Path
+
+import numpy as np
+
+TYPES = {"H": 3, "I": 4, "f": 11, "s": 2}
+
+
+def picture(shape: tuple[int, int] = (21, 35), seed: int = 5) -> np.ndarray:
+    """A smooth picture of 0 to 255 with some noise, as a float array."""
+    rng = np.random.default_rng(seed)
+    y, x = np.indices(shape)
+    a = 120 + 60 * ((x % 14) / 7 - 1) * ((y % 10) / 5 - 1) + rng.integers(-40, 40, shape)
+    return np.clip(a, 0, 255)
+
+
+def pack(a: np.ndarray, bits: int, order: str) -> np.ndarray:
+    """Rows of values as their bytes: values of fewer than 8 bits packed, the first highest."""
+    if bits >= 8:
+        kind = a.dtype.newbyteorder(order)
+        return np.ascontiguousarray(a.astype(kind)).view("u1").reshape(len(a), -1)
+    each = np.unpackbits(a.astype("u1")[..., None], axis=-1)[..., 8 - bits :]
+    return np.packbits(each.reshape(len(a), -1), axis=-1)
+
+
+def differences(rows: np.ndarray, samples: int) -> np.ndarray:
+    """The horizontal predictor on whole samples, rows of (columns * samples)."""
+    out = rows.copy()
+    out[:, samples:] = rows[:, samples:] - rows[:, :-samples]
+    return out
+
+
+def tiff(pages: list[dict]) -> bytes:
+    """A TIFF file. A page: ``data`` (rows, columns, samples), ``bits``, ``photometric``, and what
+    is not the default: ``tile`` (rows, columns), ``strip`` (rows), ``planar`` 2, ``codec`` 1, 5, 8,
+    ``predictor``, ``tags`` {tag: (type, values)}, ``order``, ``raw`` (the chunks as they are)."""
+    order = pages[0].get("order", "<")
+    out = bytearray(struct.pack(order + "2sHI", b"II" if order == "<" else b"MM", 42, 8))
+    at = 4
+    for page in pages:
+        a, bits = page["data"], page["bits"]
+        height, width, samples = a.shape
+        planes = [a] if page.get("planar", 1) == 1 else [a[..., k : k + 1] for k in range(samples)]
+        rows, columns = page.get("tile") or (page.get("strip", height), width)
+        chunks = page.get("raw")
+        if chunks is None:
+            chunks = []
+            for p in planes:
+                for top in range(0, height, rows):
+                    for left in range(0, width, columns):
+                        part = p[top : top + rows, left : left + columns]
+                        if "tile" in page:
+                            pad = (rows - part.shape[0], columns - part.shape[1])
+                            part = np.pad(part, ((0, pad[0]), (0, pad[1]), (0, 0)), mode="edge")
+                        flat = part.reshape(len(part), -1)
+                        if page.get("predictor", 1) == 2:
+                            flat = differences(flat, part.shape[2])
+                        if page.get("predictor", 1) == 3:
+                            # All highest bytes of a row first, then each byte less the one before.
+                            be = np.ascontiguousarray(flat.astype(">f4")).view("u1")
+                            be = be.reshape(len(flat), -1, 4).transpose(0, 2, 1)
+                            data = differences(be.reshape(len(flat), -1), part.shape[2])
+                        else:
+                            data = pack(flat, bits, order)
+                        data = data.tobytes()
+                        if page.get("codec", 1) == 8:
+                            data = zlib.compress(data, 6)
+                        chunks.append(data)
+        tags = {
+            256: ("I", [width]),
+            257: ("I", [height]),
+            258: ("H", [bits] * samples),
+            259: ("H", [page.get("codec", 1)]),
+            277: ("H", [samples]),
+            284: ("H", [page.get("planar", 1)]),
+        }
+        if page["photometric"] is not None:
+            tags[262] = ("H", [page["photometric"]])
+        if "predictor" in page:
+            tags[317] = ("H", [page["predictor"]])
+        offsets = []
+        for c in chunks:
+            offsets.append(len(out))
+            out += c + bytes(len(c) % 2)
+        if "tile" in page:
+            tags |= {322: ("I", [columns]), 323: ("I", [rows])}
+            tags |= {324: ("I", offsets), 325: ("I", [len(c) for c in chunks])}
+        else:
+            tags |= {278: ("I", [rows]), 273: ("I", offsets), 279: ("I", [len(c) for c in chunks])}
+        tags |= page.get("tags", {})
+        entries = b""
+        for tag, (kind, values) in sorted(tags.items()):
+            data = values if kind == "s" else struct.pack(f"{order}{len(values)}{kind}", *values)
+            if len(data) > 4:
+                where = len(out)
+                out += data + bytes(len(data) % 2)
+                data = struct.pack(order + "I", where)
+            entries += struct.pack(order + "HHI", tag, TYPES[kind], len(values)) + data.ljust(4, b"\0")
+        out[at : at + 4] = struct.pack(order + "I", len(out))
+        out += struct.pack(order + "H", len(tags)) + entries
+        at = len(out)
+        out += bytes(4)
+    return bytes(out)
+
+
+def files() -> dict[str, bytes]:
+    """Every file by its name."""
+    g = picture()
+    g8 = g.astype("u1")[..., None]
+    g16 = (g * 257 + np.arange(35) * 3 % 200).clip(0, 65535).astype("u2")[..., None]
+    f32 = (g / 7 - 9).astype("f4")[..., None]
+    rgb = np.stack([g, picture(seed=6), picture(seed=7)], -1).astype("u1")
+    rgb16 = rgb.astype("u2") * 251
+    alpha = np.concatenate([rgb, picture(seed=8).astype("u1")[..., None]], -1)
+    alpha16 = alpha.astype("u2") * 257
+    la = alpha[..., [0, 3]]
+    levels = {b: (g8 >> (8 - b)) for b in (1, 2, 4)}
+    colours = {
+        b: ("H", list(np.random.default_rng(b).integers(0, 65536, 3 << b))) for b in (1, 2, 4, 8)
+    }
+    old = ("H", list(np.random.default_rng(9).integers(0, 256, 3 << 8)))
+    tile = {"tile": (16, 16)}
+    extra = {k: {"tags": {338: ("H", [k])}} for k in (0, 1, 2)}
+    out: dict[str, list[dict]] = {}
+
+    def add(name: str, data: np.ndarray, bits: int, photometric: int | None, **kw) -> None:
+        out[name] = [{"data": data, "bits": bits, "photometric": photometric} | kw]
+
+    for name, kw in (
+        ("tiles", tile),
+        ("tiles-zip", tile | {"codec": 8}),
+        ("tiles-pred", tile | {"codec": 8, "predictor": 2}),
+        ("tiles-be", tile | {"order": ">"}),
+        ("tiles-wide", {"tile": (32, 48)}),
+    ):
+        add(f"g8-{name}", g8, 8, 1, **kw)
+        add(f"g16-{name}", g16, 16, 1, **kw)
+        add(f"rgb-{name}", rgb, 8, 2, **kw)
+        add(f"rgb16-{name}", rgb16, 16, 2, **kw)
+    add("g8-white-tiles", g8, 8, 0, **tile)
+    add("g16-white-tiles", g16, 16, 0, **tile)
+    add("f32-tiles", f32, 32, 1, **(tile | {"tags": {339: ("H", [3])}}))
+    add("u32-tiles", g16.astype("u4") * 7, 32, 1, **tile)
+    for name, kw in (("zip", {"codec": 8}), ("tiles", tile | {"codec": 8})):
+        add(f"f32-pred3-{name}", f32, 32, 1, **(kw | {"predictor": 3, "tags": {339: ("H", [3])}}))
+    add("pal8-tiles", g8, 8, 3, **(tile | {"tags": {320: colours[8]}}))
+    add("pal8-old", g8, 8, 3, **(tile | {"tags": {320: old}}))
+    add("pal8-extra-tiles", la, 8, 3, **(tile | {"tags": {320: colours[8], 338: ("H", [0])}}))
+    for b, a in levels.items():
+        for white in (0, 1):
+            add(f"g{b}-{white}", a, b, white, strip=5)
+        add(f"g{b}-tiles", a, b, 1, **tile)
+        add(f"pal{b}", a, b, 3, tags={320: colours[b]})
+        add(f"pal{b}-tiles", a, b, 3, **(tile | {"tags": {320: colours[b]}}))
+        add(f"rgb{b}", rgb >> (8 - b), b, 2)
+    for name, a, bits in (("rgb", rgb, 8), ("rgb16", rgb16, 16)):
+        add(f"{name}-planes", a, bits, 2, planar=2, strip=8)
+        add(f"{name}-planes-tiles", a, bits, 2, **(tile | {"planar": 2, "codec": 8}))
+    for k, kw in extra.items():
+        add(f"rgba{k}-tiles", alpha, 8, 2, **(tile | kw))
+        add(f"rgba{k}-planes", alpha, 8, 2, **({"planar": 2} | kw))
+        add(f"rgba16-{k}-tiles", alpha16, 16, 2, **(tile | kw))
+        add(f"rgba16-{k}-planes", alpha16, 16, 2, **({"planar": 2} | kw))
+        add(f"la{k}-tiles", la, 8, 1, **(tile | kw))
+        add(f"la{k}-planes", la, 8, 1, **({"planar": 2} | kw))
+    add("rgba-tiles", alpha, 8, 2, **tile)
+    for name, kw in (("strips", {"strip": 6}), ("tiles", tile), ("planes", {"planar": 2})):
+        add(f"cmyk-{name}", alpha, 8, 5, **kw)
+        add(f"ycc11-{name}", rgb, 8, 6, **(kw | {"tags": {530: ("H", [1, 1])}}))
+    add("cmyk16", alpha16, 16, 5)
+    add("ink", alpha, 8, 5, tags={332: ("H", [2])})
+    add("lab-strips", rgb, 8, 8, strip=4)
+    add("lab-white", rgb, 8, 8, **(tile | {"tags": {318: ("f", [0.3127, 0.329])}}))
+    add("mask", levels[1], 1, 4)
+    add("icclab", rgb, 8, 9)
+    add("no-colour", g8, 8, None)
+    add("no-colour-rgb", rgb, 8, None)
+    add("no-colour-2", la, 8, None)
+    for k in range(2, 9):
+        add(f"g8-turned{k}", g8, 8, 1, tags={274: ("H", [k])})
+        add(f"rgb-tiles-turned{k}", rgb, 8, 2, **(tile | {"tags": {274: ("H", [k])}}))
+    rng = np.random.default_rng(12)
+    for h, v in ((4, 4), (4, 2), (4, 1), (2, 2), (2, 1), (1, 2)):
+        for shape in ((20, 32), (21, 35), (20, 34)):
+            for name, area in (("strips", (shape[0], shape[1])), ("tiles", (16, 16))):
+                rows, columns = area
+                n = -(-columns // h) * (h * v + 2) * -(-rows // v)
+                count = -(-shape[0] // rows) * -(-shape[1] // columns)
+                kw = {"tile": area} if name == "tiles" else {}
+                raw = [rng.integers(0, 256, n).astype("u1").tobytes() for _ in range(count)]
+                add(f"ycc{h}{v}-{shape[0]}x{shape[1]}-{name}", np.zeros((*shape, 3), "u1"), 8, 6, raw=raw, tags={530: ("H", [h, v])}, **kw)  # fmt: skip
+    out["pages-tiles"] = [
+        {"data": np.roll(a, k, 0), "bits": 16, "photometric": 1} | tile
+        for k, a in enumerate((g16, g16 // 3, g16 // 5))
+    ]
+    out["pages-bits"] = [
+        {"data": np.roll(levels[1], k, 1), "bits": 1, "photometric": 1} for k in range(3)
+    ]
+    done = {f"{k}.tif": tiff(v) for k, v in out.items()}
+    from PIL import Image
+
+    bilevel = Image.fromarray(np.where(g > 120, 255, 0).astype("u1")).convert("1")
+    for codec in ("group3", "group4", "tiff_ccitt", "tiff_lzw", "packbits"):
+        for white in (0, 1):
+            buffer = io.BytesIO()
+            bilevel.save(buffer, "TIFF", compression=codec, tiffinfo={262: white})
+            done[f"{codec}-{white}.tif"] = buffer.getvalue()
+    return done
+
+
+def write(folder: Path) -> list[Path]:
+    """The files in a folder."""
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for name, data in files().items():
+        paths.append(folder / name)
+        paths[-1].write_bytes(data)
+    return paths

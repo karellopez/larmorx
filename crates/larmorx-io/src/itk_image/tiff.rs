@@ -4,12 +4,18 @@
 //!
 //! Written: little-endian files of one page for a 2D image and one for each slice of a 3D one,
 //! PackBits data in strips of about 1 MiB, the in-plane spacing as the resolution (the spacing
-//! across the slices has no place), the directories laid out as libtiff's. Read: strips of 8-,
-//! 16- and 32-bit samples side by side, plain, PackBits, LZW or Deflate, with a predictor; gray,
-//! RGB and palettes; TIFF of either byte order and BigTIFF. What ITK hands to libtiff's RGBA
-//! reader (tiles, separate planes, 1 to 4 bits, other colour spaces and codecs) is not
+//! across the slices has no place), the directories laid out as libtiff's. Read: samples of 8,
+//! 16 and 32 bits, gray, RGB and palettes, plain, PackBits, LZW, Deflate or one of libtiff's rarer
+//! codecs, with a predictor; TIFF of either byte order and BigTIFF; and through libtiff's RGBA
+//! interface ([`rgba`]) samples of 1 to 4 bits and the other colour spaces. JPEG inside TIFF is not
 //! supported yet.
 //!
+//! - **ITK-171.** ITK reads strips of pixels itself; pictures in tiles or separate planes, or turned
+//!   round, it hands to the RGBA interface, whatever their samples: 16-bit values lose their low byte
+//!   and every picture gets an alpha channel, 32-bit ones are refused. By default they are read as
+//!   the same picture in strips.
+//! - **ITK-172.** The interface looks for the rows of a tile cut off by the picture's right edge at
+//!   the wrong place when the picture is gray of 16 bits, or gray or a palette with further samples.
 //! - **ITK-140.** Pages of 32-bit integers are never read: the voxels are what the memory holds.
 //! - **ITK-141.** With thumbnails or masks among the pages, each page after one is put a page too
 //!   far, the last ones beyond the image.
@@ -19,10 +25,13 @@
 
 use std::borrow::Cow;
 use std::io::{Seek, SeekFrom, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use larmorx_core::cfmt::Silent;
 use larmorx_core::defects::{self, Notices};
 use rayon::prelude::*;
+
+mod rgba;
 
 use super::{
     Component, Dictionary, Format, Header, Image, Pixel, Result, Samples, failed, file_bytes,
@@ -97,7 +106,26 @@ impl Page {
     }
 }
 
+/// A field's numbers, whole or not, as the `float`s libtiff keeps.
+fn floats(field: &Field) -> Vec<f32> {
+    let one = |at: usize, size: usize| {
+        let part = Field {
+            tag: field.tag,
+            kind: field.kind,
+            count: 1,
+            bytes: field.bytes[at..at + size].to_vec(),
+        };
+        part.float().unwrap_or(0.0)
+    };
+    match field.kind {
+        5 | 10 | 12 => (0..field.bytes.len() / 8).map(|i| one(8 * i, 8)).collect(),
+        11 => (0..field.bytes.len() / 4).map(|i| one(4 * i, 4)).collect(),
+        _ => field.numbers().iter().map(|v| *v as f32).collect(),
+    }
+}
+
 struct File {
+    path: PathBuf,
     bytes: Vec<u8>,
     big_endian: bool,
     pages: Vec<Page>,
@@ -185,6 +213,7 @@ fn open(path: &Path, format: Format) -> Result<File> {
         return bad("no image in it");
     }
     Ok(File {
+        path: path.to_path_buf(),
         bytes,
         big_endian,
         pages,
@@ -206,6 +235,8 @@ enum Colours {
     /// A palette of grays, or of colours.
     PaletteGray,
     PaletteRgb,
+    /// What libtiff's RGBA interface makes of the page ([`rgba`]).
+    Interface,
 }
 
 struct Layout {
@@ -258,20 +289,14 @@ fn layout(path: &Path, f: &File, format: Format, notices: &mut Notices) -> Resul
             "Unable to read tiff file: Sorry, can not handle images with 64-bit samples",
         );
     }
-    if page.get(322).is_some() || page.get(323).is_some() {
-        return not_yet("tiles");
+    if matches!(compression, 7) {
+        return not_yet("JPEG inside");
     }
-    if !matches!(compression, 1 | 5 | 8 | 32773 | 32946) {
-        return not_yet(&format!("compression {compression}"));
-    }
-    if !matches!(bits, 8 | 16 | 32) {
-        return not_yet(&format!("{bits} bits per sample"));
-    }
-    if or(284, 1) != 1 && samples != 1 {
-        return not_yet("separate planes");
-    }
-    if !matches!(orientation, 1 | 4) {
-        return not_yet(&format!("orientation {orientation}"));
+    if !CODECS.contains(&compression) {
+        return failed(
+            format,
+            format!("TIFF CODEC of compression {compression} is not supported."),
+        );
     }
     let map: Vec<u16> = page
         .get(320)
@@ -288,10 +313,48 @@ fn layout(path: &Path, f: &File, format: Format, notices: &mut Notices) -> Resul
                 Colours::PaletteRgb
             }
         }
-        _ => return not_yet("these colours"),
+        _ => Colours::Interface,
+    };
+    // `TIFFReaderInternal::CanRead`.
+    let strips = page.get(322).is_none()
+        && (or(284, 1) == 1 || samples == 1)
+        && matches!(orientation, 1 | 4);
+    let own = matches!(bits, 8 | 16 | 32) && colours != Colours::Interface;
+    // How many of the interface's four values are kept.
+    let mut kept = 4;
+    let colours = if own && (strips || notices.fix()) {
+        if !strips {
+            notices.add(
+                &defects::ITK_171,
+                format!("'{}', in tiles or separate planes or turned round, is read like the same picture in strips; ITK reads 8-bit colours with an alpha channel, and refuses 32 bits", path.display()),
+            );
+        }
+        colours
+    } else {
+        let channels = match rgba::channels(page) {
+            Ok(n) => n,
+            Err(why) => return failed(format, format!("Unable to read tiff file: {why}")),
+        };
+        if own || channels < 4 {
+            let name = path.display();
+            notices.add(
+                &defects::ITK_171,
+                if notices.fix() {
+                    format!("'{name}' has no alpha channel, and gets none; ITK adds one of 255")
+                } else {
+                    format!("'{name}' is read as 8-bit colours with an alpha channel, as in ITK")
+                },
+            );
+        }
+        if notices.fix() {
+            kept = channels;
+        }
+        Colours::Interface
     };
     let palette = matches!(colours, Colours::PaletteGray | Colours::PaletteRgb);
-    let component = if palette {
+    let component = if colours == Colours::Interface {
+        Component::U8
+    } else if palette {
         if map.iter().any(|v| *v > 255) {
             Component::U16
         } else {
@@ -347,6 +410,11 @@ fn layout(path: &Path, f: &File, format: Format, notices: &mut Notices) -> Resul
         Colours::Gray | Colours::PaletteGray => (1, Pixel::Scalar),
         Colours::Rgb => (samples, Pixel::Rgb),
         Colours::PaletteRgb => (3, Pixel::Rgb),
+        Colours::Interface => match kept {
+            1 => (1, Pixel::Scalar),
+            3 => (3, Pixel::Rgb),
+            _ => (4, Pixel::Rgba),
+        },
     };
     let unit = match page.number(296) {
         Some(2) => 25.4,
@@ -399,6 +467,9 @@ pub(super) fn read(
     let l = layout(path, &f, format, notices)?;
     let h = l.header;
     let name = path.display();
+    if l.colours == Colours::Interface {
+        return read_rgba(&f, h, &l.slices, format, notices);
+    }
     if matches!(h.component, Component::U32 | Component::I32) {
         if notices.reproduce() {
             notices.add(
@@ -431,24 +502,23 @@ pub(super) fn read(
     let page_size = l.width * l.height * voxel_bytes;
     let n_colours = 1usize << l.bits.min(16);
     let reproduce = notices.reproduce();
-    let bottom_up = f.pages[0].number(274) == Some(4);
-    let pages: Vec<(&Page, &mut [u8])> = l
+    let (flip_x, flip_y) = rgba::flips(f.pages[0].number(274).unwrap_or(1));
+    let pages: Vec<(usize, &mut [u8])> = l
         .slices
         .iter()
-        .map(|&i| &f.pages[i])
+        .copied()
         .zip(out.bytes_mut().chunks_mut(page_size.max(1)))
         .collect();
     pages
         .into_par_iter()
         .map(|(page, out)| -> Result<()> {
-            let raw = strips(page, &f, row, l.height, l.samples, bytes).or_else(|why| {
+            let raw = rows(&f, page, row, l.height, l.samples, bytes).or_else(|why| {
                 failed(
                     format,
                     format!("Problem reading the rows of {name} ({why})"),
                 )
             })?;
             for (y, line) in raw.chunks_exact(row.max(1)).enumerate() {
-                let y = if bottom_up { l.height - 1 - y } else { y };
                 let out = &mut out[y * l.width * voxel_bytes..][..l.width * voxel_bytes];
                 match l.colours {
                     Colours::Rgb => out.copy_from_slice(line),
@@ -464,6 +534,7 @@ pub(super) fn read(
                         let n = out.len();
                         out.copy_from_slice(&line[..n]);
                     }
+                    Colours::Interface => unreachable!("read by the interface"),
                     Colours::PaletteGray | Colours::PaletteRgb => {
                         let size = h.component.size();
                         for (o, v) in out
@@ -483,43 +554,218 @@ pub(super) fn read(
                     }
                 }
             }
+            flip(out, l.width, l.height, voxel_bytes, flip_x, flip_y);
             Ok(())
         })
         .collect::<Result<Vec<()>>>()?;
     Ok((h, out))
 }
 
-/// The rows of a page, unpacked, in the machine's byte order.
-fn strips(
-    page: &Page,
+/// The pages as libtiff's RGBA interface gives them.
+fn read_rgba(
     f: &File,
-    row: usize,
+    h: Header,
+    slices: &[usize],
+    format: Format,
+    notices: &mut Notices,
+) -> Result<(Header, Samples)> {
+    let pixels = h.size[0] * h.size[1];
+    let page_size = (pixels * h.components).max(1);
+    let mut out = Samples::zeros(h.component, h.values());
+    let mut sheared = 0;
+    for (&page, out) in slices.iter().zip(out.bytes_mut().chunks_mut(page_size)) {
+        let read = rgba::read(f, page, notices.reproduce());
+        let Some(read) = read.ok().filter(|r| r.pixels.len() == pixels * 4) else {
+            return failed(format, "Cannot read TIFF image as a TIFF RGBA image");
+        };
+        let pixels = read.pixels.chunks_exact(4);
+        for (o, v) in out.chunks_exact_mut(h.components).zip(pixels) {
+            o.copy_from_slice(&v[..h.components]);
+        }
+        sheared += read.sheared;
+    }
+    if sheared > 0 {
+        let name = f.path.display();
+        notices.add(
+            &defects::ITK_172,
+            if notices.fix() {
+                format!("the tiles at the right edge of '{name}' are read row by row; libtiff looks for {sheared} of their pixels at a wrong place")
+            } else {
+                format!("{sheared} pixels of the tiles at the right edge of '{name}' come from a wrong place, as in libtiff")
+            },
+        );
+    }
+    Ok((h, out))
+}
+
+/// Turns the rows of a picture round (`x`), and their order (`y`).
+fn flip(data: &mut [u8], width: usize, height: usize, pixel: usize, x: bool, y: bool) {
+    let row = width * pixel;
+    if row == 0 {
+        return;
+    }
+    if y {
+        for i in 0..height / 2 {
+            let (a, b) = data.split_at_mut((height - 1 - i) * row);
+            a[i * row..][..row].swap_with_slice(&mut b[..row]);
+        }
+    }
+    if x {
+        for line in data.chunks_exact_mut(row) {
+            for i in 0..width / 2 {
+                for k in 0..pixel {
+                    line.swap(i * pixel + k, (width - 1 - i) * pixel + k);
+                }
+            }
+        }
+    }
+}
+
+/// The compressions ITK's build of libtiff reads: none, CCITT's, LZW, Deflate, PackBits, and the
+/// codecs of NeXT, ThunderScan, PixarLog and SGILog ([`crate::tiff`] decodes CCITT's and these).
+const CODECS: [u64; 15] = [
+    1, 2, 3, 4, 5, 8, 32766, 32771, 32773, 32809, 32909, 32946, 34676, 34677, 7,
+];
+
+/// How a page's samples are cut into tiles or strips.
+#[derive(Clone, Copy)]
+struct Plan {
+    width: usize,
     height: usize,
-    samples: usize,
-    bytes: usize,
-) -> std::result::Result<Vec<u8>, String> {
-    let offsets = page.get(273).ok_or("no strips")?.numbers();
-    let counts = page.get(279).map(Field::numbers).unwrap_or_default();
-    let per_strip = page
-        .number(278)
-        .map_or(height, |r| (r as usize).clamp(1, height.max(1)));
-    let compression = page.number(259).unwrap_or(1);
-    let predictor = page.number(317).unwrap_or(1);
-    let reversed = page.number(266) == Some(2);
-    let mut out = vec![0u8; row * height];
-    for (i, out) in out.chunks_mut((row * per_strip).max(1)).enumerate() {
-        let from = *offsets.get(i).ok_or("a strip is missing")? as usize;
-        let length = counts.get(i).map_or(out.len(), |c| *c as usize);
-        let end = from.saturating_add(length).min(f.bytes.len());
-        let mut data = f
+    /// A tile's columns and rows; a strip's are the picture's columns and its own rows.
+    columns: usize,
+    rows: usize,
+    tiled: bool,
+    separate: bool,
+    /// The bytes of a chunk's row, and the samples from one pixel to the next in it.
+    row_bytes: usize,
+    stride: usize,
+    bits: usize,
+    /// Luma samples for each pair of chroma samples, where they are packed in blocks.
+    subsampling: Option<(usize, usize)>,
+}
+
+/// Reads the tiles or strips of one page, unpacked, in the machine's byte order.
+struct Reader<'a> {
+    f: &'a File,
+    page: &'a Page,
+    number: usize,
+    plan: Plan,
+    offsets: Vec<u64>,
+    counts: Vec<u64>,
+    /// The page opened again for the codecs of [`crate::tiff`].
+    codec: Option<Box<crate::tiff::Tiff>>,
+}
+
+impl<'a> Reader<'a> {
+    fn new(f: &'a File, number: usize) -> std::result::Result<Reader<'a>, String> {
+        let page = &f.pages[number];
+        let or = |tag: u16, default: u64| page.number(tag).unwrap_or(default) as usize;
+        let (width, height) = (or(256, 0), or(257, 0));
+        let (samples, separate) = (or(277, 1), or(284, 1) == 2);
+        let compression = or(259, 1);
+        let light = matches!(compression, 34676 | 34677);
+        let bits = if light { 8 } else { or(258, 1) };
+        let tiled = page.get(322).is_some();
+        let (columns, rows) = if tiled {
+            (or(322, 0), or(323, 0))
+        } else {
+            (width, or(278, height as u64).clamp(1, height.max(1)))
+        };
+        if columns == 0 || rows == 0 {
+            return Err("no size of a tile".into());
+        }
+        let stride = if separate { 1 } else { samples };
+        let ycbcr = page.number(262) == Some(6) && !separate && samples == 3;
+        let subsampling = page.get(530).map(Field::numbers).unwrap_or_default();
+        let subsampling = match subsampling[..] {
+            [h, v, ..] => (h as usize, v as usize),
+            _ => (2, 2),
+        };
+        if ycbcr && (subsampling.0 == 0 || subsampling.1 == 0) {
+            return Err("Invalid YCbCr subsampling".into());
+        }
+        Ok(Reader {
+            f,
+            page,
+            number,
+            plan: Plan {
+                width,
+                height,
+                columns,
+                rows,
+                tiled,
+                separate,
+                row_bytes: (columns * stride * bits).div_ceil(8),
+                stride,
+                bits,
+                subsampling: (ycbcr && subsampling != (1, 1)).then_some(subsampling),
+            },
+            offsets: page
+                .get(if tiled { 324 } else { 273 })
+                .or_else(|| page.get(273))
+                .ok_or("no strips")?
+                .numbers(),
+            counts: page
+                .get(if tiled { 325 } else { 279 })
+                .or_else(|| page.get(279))
+                .map(Field::numbers)
+                .unwrap_or_default(),
+            codec: None,
+        })
+    }
+
+    /// The chunk that holds the picture's pixel at (`left`, `top`) in a plane. With `reproduce`, a
+    /// strip of blocks of luma and chroma ends where libtiff's length of a row, cut to whole bytes,
+    /// ends it.
+    fn chunk(
+        &mut self,
+        left: usize,
+        top: usize,
+        plane: usize,
+        out: &mut Vec<u8>,
+        reproduce: bool,
+    ) -> std::result::Result<(), String> {
+        let p = self.plan;
+        let across = p.width.div_ceil(p.columns);
+        let down = p.height.div_ceil(p.rows);
+        let plane = if p.separate { plane } else { 0 };
+        let i = plane * across * down + top / p.rows * across + left / p.columns;
+        let rows = if p.tiled {
+            p.rows
+        } else {
+            p.rows.min(p.height - top)
+        };
+        let mut row_bytes = p.row_bytes;
+        let mut size = row_bytes * rows;
+        if let Some((h, v)) = p.subsampling {
+            row_bytes = p.columns.div_ceil(h) * (h * v + 2);
+            size = row_bytes * rows.div_ceil(v);
+        }
+        out.clear();
+        out.resize(size, 0);
+        let mut wanted = size;
+        if let (Some((_, v)), false, true) = (p.subsampling, p.tiled, reproduce) {
+            wanted = size.min(rows.next_multiple_of(v) * (row_bytes / v));
+        }
+        let compression = self.page.number(259).unwrap_or(1);
+        if !matches!(compression, 1 | 5 | 8 | 32773 | 32946) {
+            return self.by_codec(left, top, plane, rows, out);
+        }
+        let from = *self.offsets.get(i).ok_or("a strip is missing")? as usize;
+        let length = self.counts.get(i).map_or(size, |c| *c as usize);
+        let end = from.saturating_add(length).min(self.f.bytes.len());
+        let mut data = self
+            .f
             .bytes
             .get(from..end)
             .ok_or("a strip lies outside the file")?;
         let turned: Vec<u8>;
-        if reversed {
+        if self.page.number(266) == Some(2) {
             turned = data.iter().map(|b| b.reverse_bits()).collect();
             data = &turned;
         }
+        let out = &mut out[..wanted];
         match compression {
             1 => {
                 if data.len() < out.len() {
@@ -531,18 +777,144 @@ fn strips(
             5 => lzw(data, out)?,
             _ => super::meta::inflate(data, out).map_err(|e| e.to_string())?,
         }
-        if f.big_endian {
+        let predictor = if compression == 32773 || compression == 1 {
+            1
+        } else {
+            self.page.number(317).unwrap_or(1)
+        };
+        let bytes = p.bits / 8;
+        if self.f.big_endian && predictor != 3 && bytes > 1 {
             swap_elements(out, bytes);
         }
         match predictor {
             1 => {}
-            2 => out
-                .chunks_exact_mut(row.max(1))
-                .for_each(|r| add_left(r, samples, bytes)),
-            _ => return Err(format!("predictor {predictor} is not supported yet")),
+            2 if matches!(bytes, 1 | 2 | 4) => out
+                .chunks_exact_mut(row_bytes.max(1))
+                .for_each(|r| add_left(r, p.stride, bytes)),
+            2 => {
+                return Err(format!(
+                    "Horizontal differencing \"Predictor\" not supported with {}-bit samples",
+                    p.bits
+                ));
+            }
+            3 if self.page.number(339) == Some(3) => out
+                .chunks_exact_mut(row_bytes.max(1))
+                .for_each(|r| add_planes(r, p.stride, bytes)),
+            _ => return Err(format!("\"Predictor\" value {predictor} not supported")),
+        }
+        Ok(())
+    }
+
+    /// A chunk through [`crate::tiff`]'s codecs.
+    fn by_codec(
+        &mut self,
+        left: usize,
+        top: usize,
+        plane: usize,
+        rows: usize,
+        out: &mut [u8],
+    ) -> std::result::Result<(), String> {
+        use crate::tiff::{Options, SetValue, Tiff, tag};
+        let s = &mut Silent;
+        let codec = |u: crate::tiff::Unported| u.to_string();
+        if self.codec.is_none() {
+            let name = self.f.path.to_str().ok_or("a name that is not UTF-8")?;
+            let mut t = Tiff::open(name, "r", Options::default(), s)
+                .map_err(codec)?
+                .ok_or("libtiff's older reader does not open it")?;
+            if self.number > 0 && !t.set_directory(self.number as u16, s).map_err(codec)? {
+                return Err("a page is missing".into());
+            }
+            if matches!(self.page.number(259), Some(34676 | 34677)) {
+                // `SGILOGDATAFMT_8BIT`.
+                t.set_field(tag::SGILOGDATAFMT, SetValue::Int(3), s)
+                    .map_err(codec)?;
+            }
+            self.codec = Some(Box::new(t));
+        }
+        let t = self.codec.as_mut().expect("just opened");
+        let (plane, top) = (plane as u16, top as u32);
+        if self.plan.tiled {
+            let read = t.read_tile(out, left as u32, top, 0, plane, s);
+            return match read.map_err(codec)? {
+                -1 => Err("a tile cannot be read".into()),
+                _ => Ok(()),
+            };
+        }
+        let row = out.len() / rows.max(1);
+        for (y, line) in out.chunks_exact_mut(row.max(1)).enumerate() {
+            let read = t.read_scanline(line, top + y as u32, plane, s);
+            if read.map_err(codec)? <= 0 {
+                return Err("a row cannot be read".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The rows of a page, unpacked, in the machine's byte order, a pixel's samples side by side.
+fn rows(
+    f: &File,
+    page: usize,
+    row: usize,
+    height: usize,
+    samples: usize,
+    bytes: usize,
+) -> std::result::Result<Vec<u8>, String> {
+    let mut reader = Reader::new(f, page)?;
+    let p = reader.plan;
+    let mut out = vec![0u8; row * height];
+    if p.width * samples * bytes != row || p.height < height {
+        return Err("a page of another size".into());
+    }
+    let whole = !p.tiled && (!p.separate || samples == 1);
+    let (planes, pixel) = if p.separate {
+        (samples, bytes)
+    } else {
+        (1, samples * bytes)
+    };
+    let mut chunk = Vec::new();
+    for top in (0..height).step_by(p.rows) {
+        for left in (0..p.width).step_by(p.columns) {
+            for plane in 0..planes {
+                reader.chunk(left, top, plane, &mut chunk, false)?;
+                if whole {
+                    let n = chunk.len().min(row * (height - top));
+                    out[top * row..][..n].copy_from_slice(&chunk[..n]);
+                    continue;
+                }
+                let columns = p.columns.min(p.width - left);
+                for (y, line) in chunk.chunks_exact(p.row_bytes).enumerate() {
+                    let Some(to) = out.get_mut((top + y) * row..(top + y + 1) * row) else {
+                        break;
+                    };
+                    let to = to[left * samples * bytes + plane * bytes..]
+                        .chunks_mut(samples * bytes)
+                        .take(columns);
+                    for (o, v) in to.zip(line.chunks_exact(pixel)) {
+                        o[..pixel].copy_from_slice(v);
+                    }
+                }
+            }
         }
     }
     Ok(out)
+}
+
+/// The floating point predictor (`fpAcc`): the row's bytes, each the difference from the one a pixel's
+/// samples before it, hold all highest bytes first, then the next ones.
+fn add_planes(row: &mut [u8], samples: usize, bytes: usize) {
+    for at in samples..row.len() {
+        row[at] = row[at].wrapping_add(row[at - samples]);
+    }
+    let planes = row.to_vec();
+    let n = row.len() / bytes;
+    for (i, o) in row.chunks_exact_mut(bytes).enumerate() {
+        for (k, o) in o.iter_mut().enumerate() {
+            // Little-endian values.
+            *o = planes[(bytes - 1 - k) * n + i];
+        }
+    }
 }
 
 /// The horizontal predictor: each sample is the difference from the one before it.

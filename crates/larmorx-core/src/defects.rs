@@ -1381,6 +1381,10 @@ defects! {
         "the grayscale dilation, erosion, opening and closing with a radius of 0, and in four dimensions with any, give values of another place in the first plane of an image one voxel wide, and on one of two voxels in another axis than the first and last";
     ITK_170 = "ITK-170", "ITK", true,
         "NaN in a four-dimensional image, or with a radius of 0, makes the grayscale dilation, erosion, opening and closing count wrong: values that are nowhere in the ball";
+    ITK_171 = "ITK-171", "ITK", true,
+        "a TIFF picture in tiles, in separate planes or stored turned round is read as 8-bit colours with an alpha channel, whatever its samples: 16-bit values lose their low byte, 32-bit ones are refused; and one of 1 to 4 bits, or of another colour space, gets an alpha channel of 255, by which its gray value is multiplied";
+    ITK_172 = "ITK-172", "ITK", true,
+        "a TIFF picture in tiles that its right edge cuts off has the pixels of those tiles from a wrong place when it is gray of 16 bits, or gray or a palette with further samples (libtiff's RGBA interface)";
     ITK_167 = "ITK-167", "ITK", true,
         "a slice of 32-bit integers written as DICOM cannot be read again ('Failed to change to Implicit Transfer Syntax'), and its unsigned values are half their range off, its signed ones beyond 2^25 without their highest bits";
     FS_01 = "FS-01", "FreeSurfer", true,

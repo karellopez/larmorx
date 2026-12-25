@@ -25,7 +25,7 @@ several threads.
   (`normalization_spread.py`). fMRIPrep's two recordings of one participant are 0.07 to 0.19 mm apart.
 - **How far the whole chain ends from fMRIPrep depends first on the head, then on what larmorprepx corrects.** The table below has the normalisation of eight participants. With everything reproduced, so that each ANTs program gives ANTs' own one-thread result, it ends 0.10 to 0.36 mm from
   fMRIPrep's: fMRIPrep on one thread would itself be that far from its recording. The corrections and the clean rooms add 0.03 to 0.13 mm in five of the seven participants that have both, nothing in one, and take 0.15 away in one. With the defaults four of the eight (two children, a stroke,
-  ds001600: 0.30 to 0.44 mm) are further away than the 0.07 to 0.19 mm between fMRIPrep's two recordings of a participant, on 4 and 6 threads, which show a part of its spread only.
+  ds001600: 0.30 to 0.44 mm) are further away than the 0.07 to 0.19 mm between fMRIPrep's two recordings of a participant, on 4 and on 6 or 8 threads, which show a part of its spread only.
 - **Neither is the better fit.** Laid on the template by each way, fMRIPrep's own T1w fits it equally well: the registration's own measure (the local correlation squared, 0.59 to 0.81) differs by -0.002 to +0.0025, in both directions
   (`fit_check.py`, five participants). The registration ends elsewhere in a flat valley.
 - **No single step brings the distance.** ds000228 (a child of 3.5 years on an adults' template), taken apart (`normalization_spread.py`): fMRIPrep's own images with `reproduce` 0.08 mm, with the affine start corrected (ITK-21) 0.14; larmorprepx's T1w with fMRIPrep's mask
@@ -40,8 +40,8 @@ several threads.
 
 - **On fMRIPrep's input every step but two is exact**: the dummy scans, the motion reference, every volume's motion (the same text, digit for digit), slice timing, the mask made from fMRIPrep's corrected image, and the
   registration to the T1w (the same text). The registration runs larmorprepx's own schedule for `flirt`, written from larmorx's specification (`bbr_schedule.py`), so no file of FSL's is needed.
-- **The two others are ANTs'.** The bias field differs in N4's last bit where glibc's logarithm is not exactly rounded; larmorx equals ANTs run with exactly rounded maths. The template's brain on the reference comes from a registration on several threads: in one run ANTs on one thread
-  finds another start than on six.
+- **The two others are ANTs'.** The bias field differs in N4's last bit where glibc's logarithm is not exactly rounded; larmorx equals ANTs run with exactly rounded maths. The template's brain on the reference comes from a registration on several threads: in the run furthest away (r = 0.93)
+  ANTs itself on 6 threads gives fMRIPrep's record, and on one thread another start.
 - **In 3 of the 26 functional runs on record the template's brain lies beside the head**, and fMRIPrep does not notice (PIPE-101, [the finding](../findings/fmriprep-functional.md)): N4 fits the bias field in the wrong place. The final mask hardly suffers. larmorprepx asks the image itself and uses its own crude mask then.
 - **With the defaults** (FSL's programs from the clean rooms) head motion differs by 0.02 to 0.03 mm on a head's outside on average, and the mask is the same from the same image. The chain from the raw run, on fMRIPrep's anatomy (six runs of three participants): with everything
   reproduced the motion is exact, the masks overlap at Dice 0.988 to 1.000, and the way to the T1w differs by 0.05 to 0.23 mm on a head's outside; with the defaults 0.979 to 0.997 and 0.16 to 0.45 mm, the furthest where fMRIPrep's own first step went astray. fMRIPrep's two recordings of a run have masks of

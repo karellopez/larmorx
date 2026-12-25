@@ -98,7 +98,8 @@ short, for Windows' limit on paths.
 
 `--n-threads` is the number of processors for everything together, `--mem` the memory. Within a participant the stages follow each other and each
 takes every thread; larmorx's tools scale inside one call. Runs and participants side by side come with the functional part: a small scheduler with
-those two numbers as its budget, each stage declaring its peak memory (measured, a multiple of its input's voxels).
+those two numbers as its budget, each stage declaring its peak memory (measured, a multiple of its input's voxels). For the anatomy
+`anatomy.memory` says it (2.4 GB for a head of 12.6 million voxels), and the command warns when `--mem` gives less.
 
 ## The command
 

@@ -218,7 +218,7 @@ impl<T: Voxel> Grid<T> {
     }
 
     #[inline(always)]
-    fn voxel(&self, [x, y, z]: [usize; 3]) -> T {
+    pub fn voxel(&self, [x, y, z]: [usize; 3]) -> T {
         self.voxels[(z * self.size[1] + y) * self.size[0] + x]
     }
 

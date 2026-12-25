@@ -20,8 +20,20 @@ pub(crate) struct Distances {
     pub way: Way,
 }
 
+/// What a place outside a map samples as, mm.
+const FAR: f64 = 100.0;
+
 impl Distances {
-    /// The distance at a point; 0 outside the map.
+    fn new(p: &mut Process, surface: &VolGeom, map: &Mri) -> Result<Distances, Stop> {
+        let mut grid = Grid::new(p, map, |v| v)?;
+        grid.outside = FAR;
+        Ok(Distances {
+            way: Way::new(p, surface, map)?,
+            grid,
+        })
+    }
+
+    /// The distance at a point; far outside of everything where the map ends.
     #[inline(always)]
     pub fn at(&self, q: [f64; 3]) -> f64 {
         self.grid.at(self.way.of(q))
@@ -54,10 +66,7 @@ pub(crate) fn from_label(
     let VolOut::New(map) = p.mri_distance_transform(m, Dst::New, label, most, SIGNED, None)? else {
         return Err(Stop::Exit(1));
     };
-    Ok(Distances {
-        way: Way::new(p, surface, &map)?,
-        grid: Grid::new(p, &map, |v| v)?,
-    })
+    Distances::new(p, surface, &map)
 }
 
 /// The distances to a surface on a grid of `resolution` mm with `margin` voxels around it.

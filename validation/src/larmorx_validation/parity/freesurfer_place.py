@@ -34,7 +34,7 @@ PROGRAM = "mris_place_surface"
 #: lies past a volume's end, a volume that was let go of (mostly a crash, once an error's message), vertex -1.
 MEMORY = ("FS-167", "FS-22", "FS-1552", "FS-1865", "FS-1873", "FS-1874", "FS-2254")
 #: Those that larmorx names and keeps in both modes.
-KEPT = ("FS-1862", "FS-1867", "FS-1869", "FS-1874", "FS-2254")
+KEPT = ("FS-1862", "FS-1867", "FS-1869", "FS-1874", "FS-2195")
 #: What a line holds that is the run's own, not the answer's.
 OWN = (
     (r"host=\S*,", "host=*,"),
@@ -105,6 +105,9 @@ HEADS: dict[str, dict] = {
         "axes": OBLIQUE,
         "seed": 233492953,
     },
+    # (the search on a second volume passes the volumes' ends)
+    "end": {"size": 18, "steps": 3, "second": True},
+    "ends": {"size": 17, "steps": 3, "second": True, "folds": 0.2, "axes": OBLIQUE, "voxel": 1.2},
     "beyond": {
         "size": 32,
         "steps": 4,
@@ -203,7 +206,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "--pin-medial-wall", "--pin-medial-wall none.label", *(f"{e} --pin-medial-wall {f}".strip() for e in ("", "SUBJECTS_DIR=.") for f in ("./none.label", "a/label/lh.cortex", "bad/text")), f"{on('a', 'first')} --checkopts", f"{on('a', 'first')} --CheckOpts --nocheckopts --nothing", f"{on('a', 'pial')} --checkopts", less(on("a", "pial", "--checkopts"), "--white-surf"), less(on("a", "pial", "--checkopts"), "--repulse-surf"),
         "--rip-projection 1 2", "--fill-lat-vents 1 2", "--blend-surf 1", "--sd /nowhere", "--supiters 2", "--max_reductions 1", "--stop x", "--no-rip-bg-no-annot", "--no-rip-bg-lof --no-rip-wmsa --no-rip-lesion --rip-freeze --no-pin-medial-wall", "--white_border_hi 5 --pial_inside_hi x", "--white-border-low 5", "--intensity x --curv x --tspring x",
         "--intensity 0.3 --CURV 2 --tspring x --nspring 1e-3 --repulse 2 --surf-repulse 3 --white --checkopts --i a --o b", "--outvol-only"]),
-    "first": ("the first placement on every kind of head", [on(h, "first", OUTS if h in "ab" else "") for h in HEADS if h not in ("named", "two", "small", "edge", "verge", "ball", "dense", "grey", "close", "still", "beyond")]),
+    "first": ("the first placement on every kind of head", [on(h, "first", OUTS if h in "ab" else "") for h in HEADS if h not in ("named", "two", "small", "edge", "verge", "ball", "dense", "grey", "close", "still", "beyond", "end", "ends")]),
     "second": ("the second placement, with labels, the basal ganglia and a surface to look from", [on(h, "second", OUTS if h in "ab" else "") for h in ("a", "b", "crushed", "oblique")]),
     "pial": ("the pial placement", [on(h, "pial", OUTS if h in "ab" else "") for h in ("a", "b", "crushed", "fine", "coarse", "float")]),
     "weights": ("other weights, averages, distances and smoothing", [
@@ -249,6 +252,10 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(on(h, "pial", f"--mmvol {h}/mri/{v}.mgz {v} --target lh.target") for h in ("small", "two") for v in ("T2",)), on("small", "pial", "--mmvol small/mri/T2.mgz t2 --mm_min_inside 90 --mm_max_inside 250 --mm_min_outside 140 --mm_max_outside 290 --outvol out.mgz"),
         on("small", "pial", "--nspring 0.7 --mmvol small/mri/T2.mgz T2 --curv 0.9 --n_averages 3 --repulse 0.5 --surf-repulse 2 --location 0.3"), less(on("small", "pial", "--mmvol small/mri/T2.mgz T2"), "--rip-label"), on("small", "pial", "--location 0.3"), on("small", "first", "--location 0.2 --intensity 0"),
         on("small", "first", "--mmvol small/mri/T2.mgz T2"), on("small", "pial", "--mmvol none.mgz T2"), "--mmvol x T3", "--mmvol x", less(on("small", "pial", "--mmvol small/mri/T2.mgz T2"), "--wm")]),
+    "ends": ("the search on a second volume past the volumes' ends", [
+        on(h, "pial", f"--mmvol {h}/mri/{k}.mgz {k} {m} --target lh.target".replace("  ", " ")) for h in ("end", "ends") for k in ("T2", "FLAIR") for m in ("", "--mm_min_inside 60 --mm_max_inside 280 --mm_min_outside 0 --mm_max_outside 290", "--n_averages 2 --location 0.9", "--intensity 0.2")
+        # (these two ask past the last voxel of all: FreeSurfer's memory)
+        if (h, k, m[:14]) not in (("ends", "T2", "--mm_min_insid"), ("ends", "T2", "--intensity 0."))]),
     "subject": ("a subject's files by their names (--s), and the statistics made from them", [
         *(f"SUBJECTS_DIR=. --s a lh {names} out {m}" for names, m in (
             ("orig", "--white"), ("orig", "--white --adgws-out x.dat"), ("orig", "--white --white_border_hi 90 --white_border_low 70 --adgws-out x.dat"), ("orig", "--white --white_border_low_factor 0.8"), ("orig", "--white --nsmooth 3"), ("orig", "--white --nsmooth 3 --smooth-after-rip"),

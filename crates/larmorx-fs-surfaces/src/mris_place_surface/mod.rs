@@ -10,7 +10,8 @@
 use std::time::Instant;
 
 use larmorx_core::defects::{
-    FS_1479, FS_1556, FS_1558, FS_1559, FS_1560, FS_1865, FS_1866, FS_2252, FS_2255, FS_2258,
+    FS_1479, FS_1556, FS_1558, FS_1559, FS_1560, FS_1865, FS_1866, FS_2195, FS_2252, FS_2255,
+    FS_2258,
 };
 use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::files::{file_exists, has_folder, path_of};
@@ -396,6 +397,9 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         say(p, &[b"Reading in multimodal volume ", name]);
         let volume = needed(p.mri_read_whole(name)?)?;
         p.put_out(b"Using multi modal weights \n");
+        if o.weights.intensity.is_some_and(|w| w > 0.0) {
+            p.note(&FS_2195, "one volume pulled towards the other's values");
+        }
         if let Some(brain) = whole {
             let (labels, g) = (labels.as_ref(), &surface.geometry);
             run.second = Some(Second::new(

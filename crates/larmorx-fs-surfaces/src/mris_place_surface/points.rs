@@ -4,7 +4,7 @@
 //! part, and the holes between them when asked.
 
 use larmorx_core::cscan::{sscanf_f64, sscanf_i32};
-use larmorx_core::defects::{FS_1870, FS_1871, FS_1872, FS_1873, FS_2256};
+use larmorx_core::defects::{FS_1870, FS_1871, FS_1872, FS_1873, FS_2196, FS_2256};
 use larmorx_core::json::{Dialect, Error, Value, parse};
 use larmorx_core::math;
 use larmorx_fs_core::files::path_of;
@@ -439,7 +439,14 @@ impl Points {
             if crashes && self.exact {
                 return Err(Stop::Exit(SEGMENTATION_FAULT));
             }
-            good &= std::fs::write(path_of(name), self.ways(s, surface)).is_ok();
+            let how = if self.exact {
+                "FreeSurfer's file"
+            } else {
+                "a file every reader places alike"
+            };
+            p.note(&FS_2196, how);
+            let ways = self.ways(p, s, surface)?;
+            good &= std::fs::write(path_of(name), ways).is_ok();
         }
         if let Some(name) = &files.patch {
             good &= std::fs::write(path_of(name), self.patch(s)).is_ok();
@@ -448,7 +455,7 @@ impl Points {
     }
 
     /// A TrackVis file: a line of ten points from each vertex to its place.
-    fn ways(&self, s: &Shape, g: &VolGeom) -> Vec<u8> {
+    fn ways(&self, p: &mut Process, s: &Shape, g: &VolGeom) -> Result<Vec<u8>, Stop> {
         const HEADER: usize = 1000;
         const PLACES: i32 = 10;
         let mut b = vec![0u8; HEADER];
@@ -460,26 +467,57 @@ impl Points {
         }
         b[36..38].copy_from_slice(&1i16.to_le_bytes());
         b[38..47].copy_from_slice(b"intensity");
-        b[948..951].copy_from_slice(b"LAS");
         b[988..992].copy_from_slice(&(self.last.len() as i32).to_le_bytes());
-        // (the version and the header's size stay 0, as FreeSurfer leaves them)
+        if self.exact {
+            // (no matrix; the version and the header's size stay 0, as FreeSurfer leaves them)
+            b[948..951].copy_from_slice(b"LAS");
+        } else {
+            let to_scanner = p.vox2ras_scanner(g, 0, true)?;
+            for r in 0..4 {
+                for c in 0..4 {
+                    let at = 440 + 4 * (4 * r + c);
+                    let v = to_scanner.at(r as i32 + 1, c as i32 + 1);
+                    b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+                }
+            }
+            // (a surface's geometry says "valid", not that its directions are good)
+            let good = VolGeom {
+                ras_good_flag: 1,
+                ..g.clone()
+            };
+            p.dircos_to_orientation_string(&good, &mut b[948..952]);
+            b[992..996].copy_from_slice(&2i32.to_le_bytes());
+            b[996..].copy_from_slice(&(HEADER as i32).to_le_bytes());
+        }
         let centre = g.c;
+        // a place of the surface in its volume's voxels: the columns run to the left, the rows down, the slices forward
+        let half = [g.width, g.height, g.depth].map(|n| f64::from(n) / 2.0);
+        let voxel = |x: &[f64; 3]| {
+            let [i, j, k] = sizes.map(f64::from);
+            [half[0] - x[0] / i, half[1] - x[2] / j, half[2] + x[1] / k]
+        };
         for d in &self.last {
             b.extend_from_slice(&PLACES.to_le_bytes());
             let from = &s.at[d.vertex as usize];
             for i in 0..PLACES {
-                for k in 0..3 {
+                let x: [f64; 3] = std::array::from_fn(|k| {
                     let a = f64::from(from[k]);
-                    let x = a + f64::from(i) * (d.to[k] - a) / f64::from(PLACES - 1);
+                    a + f64::from(i) * (d.to[k] - a) / f64::from(PLACES - 1)
+                });
+                let q = if self.exact {
                     // (the places as voxels' numbers although they are millimetres: FreeSurfer's, to the last digit)
-                    let q = f64::from((x + f64::from(centre[k])) as f32) + 0.5;
-                    let q = q * f64::from(sizes[k]);
+                    [0, 1, 2].map(|k| f64::from((x[k] + f64::from(centre[k])) as f32))
+                } else {
+                    voxel(&x)
+                };
+                for k in 0..3 {
+                    let q = (q[k] + 0.5) * f64::from(sizes[k]);
                     b.extend_from_slice(&(q as f32).to_le_bytes());
                 }
                 b.extend_from_slice(&0f32.to_le_bytes());
             }
         }
-        b
+        Ok(b)
     }
 
     /// The vertices pulled and those fewer than three links away, as a patch of the surface.

@@ -11,6 +11,8 @@ larmorx-core.workspace = true
 # FreeSurfer's core services, mathematics, volumes and files, and its surfaces (other clean rooms of FreeSurfer)
 larmorx-fs-core.workspace = true
 larmorx-fs-surf.workspace = true
+# its volume programs, which bbregister runs (another clean room of FreeSurfer)
+larmorx-fs-volumes.workspace = true
 rayon.workspace = true
 
 [dev-dependencies]

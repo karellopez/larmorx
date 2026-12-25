@@ -9,11 +9,13 @@
 //! | Program | Spec | Module |
 //! |---|---|---|
 //! | `mri_segreg` | `specs/mri_segreg.md` | [`mri_segreg`] |
+//! | `tkregister2_cmdl` | `specs/tkregister2_cmdl.md` | [`tkregister2`] |
 #![forbid(unsafe_code)]
 
 mod files;
 pub mod mri_segreg;
 mod streams;
+pub mod tkregister2;
 
 use std::io::Write;
 
@@ -31,7 +33,10 @@ const ABORTED: i32 = 134;
 pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 
 /// The programs, by FreeSurfer's names.
-pub const PROGRAMS: &[(&str, Body)] = &[("mri_segreg", mri_segreg::program)];
+pub const PROGRAMS: &[(&str, Body)] = &[
+    ("mri_segreg", mri_segreg::program),
+    ("tkregister2_cmdl", tkregister2::program),
+];
 
 /// Runs the program `name` with FreeSurfer's arguments: its exit status, `None` for a program this crate does not have. The
 /// notices of the defects met are written on standard error at the end.

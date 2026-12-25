@@ -5,7 +5,7 @@
 
 use std::cell::Cell;
 
-use larmorx_core::defects::{FS_1063, FS_1068, FS_1069, FS_1073, FS_1842};
+use larmorx_core::defects::{FS_1063, FS_1068, FS_1069, FS_1073, FS_1842, FS_1846};
 use larmorx_core::math::{Libm, acos};
 use larmorx_core::vnl_fixed::{det4, inverse3};
 use larmorx_core::vnl_matrix::matlab_print_long;
@@ -18,7 +18,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use crate::formats::AnyFormat;
 
-use super::images::{background, covering, halved, kept_header as header, mapped, scale};
+use super::images::{background, covering, halved, kept_header as header, mapped, scale, scaled};
 use super::matrices::{
     IDENTITY, M4, affine_distance_squared, applied, block, complain, end, fixed, half, inverse,
     long, of_matrix, polar, polar2, product, rigid_distance_squared, say, short, to_matrix, to_vnl,
@@ -181,6 +181,8 @@ pub struct Images {
     centres: Option<[[f64; 3]; 2]>,
     /// The last step of the search for the saturation, where no other follows it.
     searched: Option<Found>,
+    /// Their principal axes are too far from each other to start from.
+    unlike: bool,
 }
 
 struct Pyramid {
@@ -275,9 +277,8 @@ pub fn prepare(
         Some(m) => *m,
         None => between(p, source, target)?,
     };
-    let order = axes(p, &v2v)?;
     let mut first = None;
-    if order != [1, 2, 3] {
+    if let Some(order) = axes(p, &v2v)? {
         let [x, y, z] = order;
         say(
             p,
@@ -414,11 +415,12 @@ pub fn prepare(
         levels: None,
         centres: None,
         searched: None,
+        unlike: false,
     })
 }
 
 /// Which axis of the target each axis of the source follows best (from 1, below 0 backwards).
-fn axes(p: &mut Process, m: &M4) -> Result<[i32; 3], Stop> {
+fn axes(p: &mut Process, m: &M4) -> Result<Option<[i32; 3]>, Stop> {
     let signed = |r: usize, c: usize| {
         let place = r as i32 + 1;
         if m[r][c] < 0.0 { -place } else { place }
@@ -435,7 +437,8 @@ fn axes(p: &mut Process, m: &M4) -> Result<[i32; 3], Stop> {
         signed(r, c)
     });
     let [x, y, z] = to.map(i32::abs);
-    if x * y * z != 6 {
+    let clear = x * y * z == 6;
+    if !clear {
         say(
             p,
             "  Registration::reorientSource: reorder not clear, solving conflict ...",
@@ -452,7 +455,7 @@ fn axes(p: &mut Process, m: &M4) -> Result<[i32; 3], Stop> {
             to = [0, 1, 2].map(keep);
         }
     }
-    Ok(to)
+    Ok((!clear || to != [1, 2, 3]).then_some(to))
 }
 
 /// Whether an image has to be made anew to be of floats (unless its type stays) and on the grid.
@@ -573,6 +576,7 @@ pub(super) fn first_guess(
         levels: None,
         centres: None,
         searched: None,
+        unlike: false,
     };
     images.guess(p, None, o)
 }
@@ -651,10 +655,11 @@ impl Images {
         for k in 0..3 {
             m[k][3] = t[k] - s[k];
         }
-        if o.axes {
+        if o.axes && !self.unlike {
             if let Some(turned) = self.turned(p, m, o)? {
                 return Ok(turned);
             }
+            self.unlike = true;
         }
         if told {
             say(p, "     -- using translation info");
@@ -910,6 +915,18 @@ pub fn iterate(
     let mut last: Option<Rest> = None;
     let mut i = 0;
     let mut converged = false;
+    // images on two grids whose intensities alone are compared
+    let mut apart = o.intensity_only && m != IDENTITY;
+    if apart {
+        let reproduce = p.mode().reproduce();
+        let how = if reproduce {
+            "voxel by voxel"
+        } else {
+            "the images where they lie"
+        };
+        p.note(&FS_1846, how);
+        apart = !reproduce;
+    }
     while !converged && i < most {
         i += 1;
         if o.verbose >= 1 {
@@ -927,7 +944,7 @@ pub fn iterate(
         // both images in one space
         let mut by = IDENTITY;
         let [s, t] = std::mem::take(&mut halves);
-        let [mut s, mut t] = if o.intensity_only {
+        let [mut s, mut t] = if o.intensity_only && !apart {
             if o.verbose > 1 {
                 say(
                     p,
@@ -967,10 +984,17 @@ pub fn iterate(
                     &format!("   - adjusting intensity ( {} ) ", short(ratio)),
                 );
             }
-            if o.symmetric || o.intensity_only {
+            if o.symmetric || (o.intensity_only && !apart) {
                 let root = ratio.sqrt();
-                scale(p, &mut s, root, 0.0, threads)?;
-                scale(p, &mut t, 1.0 / root, 0.0, threads)?;
+                let to = if o.intensity_only && !apart {
+                    scaled
+                } else {
+                    |p: &mut Process, m: &mut Mri, s: f64, threads: usize| {
+                        scale(p, m, s, 0.0, threads)
+                    }
+                };
+                to(p, &mut s, root, threads)?;
+                to(p, &mut t, 1.0 / root, threads)?;
             } else {
                 scale(p, &mut s, ratio, 0.0, threads)?;
             }
@@ -990,7 +1014,9 @@ pub fn iterate(
             show(p, "   - store old transform", &m, "Mold");
         }
         let old = m;
-        m = if o.symmetric && !o.intensity_only {
+        m = if apart {
+            old
+        } else if o.symmetric {
             fixed(&fixed(&inverse(&back), &u), &by)
         } else {
             fixed(&u, &m)
@@ -1507,7 +1533,7 @@ impl Images {
             p,
             "Adjusting final transform due to initial resampling (voxel or size changes) ...",
         );
-        product(&self.back[1], &product(m, &inverse(&self.back[0])))
+        product(&product(&self.back[1], m), &inverse(&self.back[0]))
     }
 
     /// The maps of the images as they were given into the space half-way.
@@ -1540,21 +1566,17 @@ impl Images {
 }
 
 /// The weights of the half-way space on the target's grid.
-pub fn weights_on_target(
-    p: &mut Process,
-    found: &Found,
-    target: &Mri,
-    o: &Options,
-) -> Result<Option<Mri>, Stop> {
+pub fn weights_on_target(p: &mut Process, found: &Found, o: &Options) -> Result<Option<Mri>, Stop> {
     let Some((weights, back)) = &found.weights else {
         return Ok(None);
     };
     if !o.symmetric || o.intensity_only {
         return Ok(Some(weights.clone()));
     }
-    let g = &target.geom;
+    // (that level's target has the grid of the space half-way)
+    let g = &weights.geom;
     let mut to = p.mri_alloc_sequence(g.width, g.height, g.depth, types::FLOAT, 1)?;
-    p.mri_copy_header(target, Some(&mut to))?;
+    p.mri_copy_header(weights, Some(&mut to))?;
     to.kind = types::FLOAT;
     to.outside_val = 1.0;
     let mut from = weights.clone();

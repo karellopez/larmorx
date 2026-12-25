@@ -562,7 +562,7 @@ fn results(
         look(p, name);
     }
     let on_target = match &found.weights {
-        Some(_) => weights_on_target(p, found, &images.target, s)?,
+        Some(_) => weights_on_target(p, found, s)?,
         None => None,
     };
     if let Some(name) = &o.weights {

@@ -2,7 +2,7 @@
 //! What the registration does with whole images (`specs/freesurfer-robust.md` §2): scaling, halving,
 //! the suspected background, the grid that covers an image, the map of an image onto a grid.
 
-use larmorx_core::defects::FS_12;
+use larmorx_core::defects::{FS_12, FS_1848};
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
@@ -23,7 +23,16 @@ pub fn scale(p: &mut Process, m: &mut Mri, s: f64, b: f64, threads: usize) -> Re
     let kind = m.kind;
     let (size, count) = (m.bytes_per_vox as usize, m.vox_total as usize);
     let known = [types::FLOAT, types::SHORT, types::USHRT, types::UCHAR];
-    if !known.contains(&kind) {
+    let wide = kind == types::INT;
+    if wide {
+        let how = if p.mode().reproduce() {
+            "not scaled"
+        } else {
+            "scaled"
+        };
+        p.note(&FS_1848, how);
+    }
+    if !known.contains(&kind) && !(wide && !p.mode().reproduce()) {
         p.error_printf(
             codes::UNSUPPORTED,
             format!("MRIvalScale: unsupported type {kind}").as_bytes(),
@@ -37,6 +46,7 @@ pub fn scale(p: &mut Process, m: &mut Mri, s: f64, b: f64, threads: usize) -> Re
     else {
         return Ok(());
     };
+    let b0 = b;
     let value = |v: f32| (f64::from((f64::from(v) - b) as f32) * s) as f32;
     // `nint`; a number that no `int` holds
     let whole = |v: f32| {
@@ -66,6 +76,12 @@ pub fn scale(p: &mut Process, m: &mut Mri, s: f64, b: f64, threads: usize) -> Re
                 *b = (whole(v) as i16).to_le_bytes();
             }
         }
+        types::INT => {
+            for b in piece.as_chunks_mut::<4>().0 {
+                let v = (f64::from(i32::from_le_bytes(*b)) - b0) * s;
+                *b = (v.round() as i32).to_le_bytes();
+            }
+        }
         types::USHRT => {
             for b in piece.as_chunks_mut::<2>().0 {
                 let v = clip(value(f32::from(u16::from_le_bytes(*b))), 0.0, 65535.0);
@@ -88,6 +104,18 @@ pub fn scale(p: &mut Process, m: &mut Mri, s: f64, b: f64, threads: usize) -> Re
     });
     if odd.into_inner() {
         p.note(&FS_12, "a scaled voxel outside the range of integers");
+    }
+    Ok(())
+}
+
+/// ... into an image of its own: one of a type that is not scaled is an image of zeros (FS-1848).
+pub fn scaled(p: &mut Process, m: &mut Mri, s: f64, threads: usize) -> Result<(), Stop> {
+    scale(p, m, s, 0.0, threads)?;
+    if m.kind == types::INT
+        && p.mode().reproduce()
+        && let Some(v) = m.voxels.as_deref_mut()
+    {
+        v.fill(0);
     }
     Ok(())
 }

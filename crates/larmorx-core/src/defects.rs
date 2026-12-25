@@ -4987,6 +4987,12 @@ defects! {
         "mri_robust_template --masks takes a mask on another grid than its image by its voxels' numbers in the file (and, past the mask's end, whatever the memory holds) instead of laying it where its voxels are";
     FS_1845 = "FS-1845", "FreeSurfer", true,
         "mri_robust_template --leastsquares says that it uses least squares and registers robustly all the same; by default the registrations are least squares";
+    FS_1846 = "FS-1846", "FreeSurfer", true,
+        "mri_robust_register and mri_robust_template --iscaleonly on images whose grids differ compare them voxel by voxel, not where they lie, and lose the transform between them; by default they are compared where they lie, and the transform stays";
+    FS_1847 = "FS-1847", "FreeSurfer", true,
+        "mri_robust_register --cost NCC and --cost LNCC with --nosym on two images of different extents take the moving image on a grid of its own size and read it by the reference's voxel places: voxels of other rows, and memory past its end; by default both images are taken at the same places";
+    FS_1848 = "FS-1848", "FreeSurfer", true,
+        "mri_robust_register and mri_robust_template with an intensity scale on images of 32-bit integers do not scale them (MRIvalScale: unsupported type 1): the factor that is found is wrong, and with --iscaleonly the images compared are zeros; by default they are scaled";
     FS_2194 = "FS-2194", "FreeSurfer", true,
         "mri_vol2vol --soap with --inv smooths the moving volume, of which it has read the header alone, and crashes (status 139); larmorx ends with an error";
     FS_1648 = "FS-1648", "FreeSurfer", true,

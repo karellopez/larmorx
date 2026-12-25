@@ -920,6 +920,7 @@ impl Work<'_> {
                 let start = (Some(&known), self.ratios[i]);
                 let (images, found, s) =
                     self.register(p, pair, start, limits, |p| say(p, &line), wanted)?;
+                let m = images.result(p, &found.transform);
                 if !found.converged {
                     say(
                         p,
@@ -929,7 +930,6 @@ impl Work<'_> {
                         ),
                     );
                 }
-                let m = images.result(p, &found.transform);
                 self.ratios[i] = found.ratio;
                 let image = &self.inputs[i].image;
                 let mut old = array(p, &known, image, &template)?;
@@ -962,7 +962,7 @@ impl Work<'_> {
                 self.mapped[i] = to;
                 if !o.weights.is_empty() {
                     say(p, &format!(" - backup weights tp {} ...", i + 1));
-                    match weights_on_target(p, &found, &template, &s)? {
+                    match weights_on_target(p, &found, &s)? {
                         Some(w) => self.weights.push(w),
                         None => p.note(&FS_1094, "no weights"),
                     }
@@ -1091,7 +1091,7 @@ impl Work<'_> {
                 p,
                 &format!(" Determinant( lta[ {i} ]) : {}\n", short(det4(&m))),
             );
-            if o.shape() == Shape::Affine {
+            if o.affine {
                 decomposed(p, &m)?;
             }
         }

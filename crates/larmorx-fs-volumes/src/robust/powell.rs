@@ -6,7 +6,7 @@
 //! A measure is a sum over the target's voxels (or over the bins they fall into), in their order: the
 //! images are sampled a row at a time, on all threads, and the sum goes over the samples in one order.
 
-use larmorx_core::defects::FS_1336;
+use larmorx_core::defects::{FS_1336, FS_1847};
 use larmorx_core::math::Libm;
 use larmorx_core::stdsort::sort_by;
 use larmorx_core::vnl_matrix::matlab_print_long_vector;
@@ -384,7 +384,7 @@ impl Pair<'_> {
             Measure::LeastSquares | Measure::Absolute | Measure::Biweight => {
                 self.differences(measure, maps, log)
             }
-            Measure::Correlation => self.correlation(maps),
+            Measure::Correlation => self.correlation(p, maps),
             Measure::Local => self.local(p, maps),
             Measure::Segments => self.segments(p, maps),
             _ => self.histogram(p, measure, maps),
@@ -439,9 +439,48 @@ impl Pair<'_> {
         Ok(to)
     }
 
-    fn correlation(&self, maps: &[M4; 2]) -> Result<f64, Stop> {
+    /// Both images on the target's walk, and their means. FreeSurfer takes each image on a grid of its own
+    /// size and reads the source's by the target's places (FS-1847).
+    fn sampled(&self, p: &mut Process, maps: &[M4; 2]) -> Result<([Vec<f32>; 2], [f64; 2]), Stop> {
         let all = self.floats(maps, [-1.0; 2])?;
-        let means = all.each_ref().map(|v| mean(v));
+        let target = mean(&all[1]);
+        let own = Pair {
+            target: self.source,
+            libm: Libm::quiet(p.mode()),
+            ..*self
+        };
+        let (n, of) = (self.counts(), own.counts());
+        if n == of {
+            let source = mean(&all[0]);
+            return Ok((all, [source, target]));
+        }
+        let reproduce = p.mode().reproduce();
+        let how = if reproduce {
+            "the source's voxels by the target's places"
+        } else {
+            "both images at the same places"
+        };
+        p.note(&FS_1847, how);
+        if !reproduce {
+            let source = mean(&all[0]);
+            return Ok((all, [source, target]));
+        }
+        let [_, t] = all;
+        let [_, source] = own.floats(&[maps[0]; 2], [-1.0; 2])?;
+        let middle = mean(&source);
+        let mut s = Vec::with_capacity(t.len());
+        for z in 0..n[2] {
+            for y in 0..n[1] {
+                let row = of[0] * (y + of[1] * z);
+                // (past the source's last voxel FreeSurfer reads whatever is there)
+                s.extend((row..row + n[0]).map(|k| source.get(k).copied().unwrap_or(0.0)));
+            }
+        }
+        Ok(([s, t], [middle, target]))
+    }
+
+    fn correlation(&self, p: &mut Process, maps: &[M4; 2]) -> Result<f64, Stop> {
+        let (all, means) = self.sampled(p, maps)?;
         let (mut both, mut s2, mut t2) = (0f64, 0f64, 0f64);
         for (s, t) in all[0].iter().zip(&all[1]) {
             if *s == -1.0 || *t == -1.0 {
@@ -462,7 +501,7 @@ impl Pair<'_> {
             libm: Libm::quiet(p.mode()),
             ..*self
         };
-        let [s, t] = one.floats(maps, [-1.0; 2])?;
+        let ([s, t], _) = one.sampled(p, maps)?;
         let [w, h, d] = one.counts();
         const SIDE: usize = 5;
         let centres = |n: usize| (2..(n as i64 - 7).max(2) as usize).step_by(SIDE);

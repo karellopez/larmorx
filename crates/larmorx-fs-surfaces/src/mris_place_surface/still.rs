@@ -149,9 +149,14 @@ impl Segmentation {
         self.near_other_side.nearest(q) != 0
     }
 
-    /// The label nearest to a point.
+    /// The label nearest to a point; none beyond the volume (observed: a surface at a volume's end).
     fn at(&self, q: [f64; 3]) -> i32 {
-        self.grid.nearest(self.way.of(q)) as i32
+        let q = self.way.of(q);
+        if self.grid.holds(q) {
+            self.grid.nearest(q) as i32
+        } else {
+            0
+        }
     }
 
     /// The axis a label's border faces around a point, when it faces one more than the others.

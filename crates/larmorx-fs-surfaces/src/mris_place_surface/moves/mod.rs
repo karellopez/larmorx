@@ -581,7 +581,6 @@ impl Places {
 /// Everything a turn looks at.
 struct Turn<'a> {
     near: &'a Layout,
-    threads: usize,
     places: &'a Places,
     step: &'a [Four],
     ahead: &'a Ahead,
@@ -910,96 +909,6 @@ impl Turn<'_> {
         found
     }
 
-    /// What the vertices between the parts will do if those before them do what is expected of them: `guess`, where each comes to lie;
-    /// `None` where only its turn can tell.
-    fn ahead_of_time(&self, list: &[u32], guess: &[Four], found: &mut [Option<bool>]) {
-        let faces = self.near.faces();
-        each(self.threads, pieces(found, 512), |(first, found)| {
-            for (found, &v) in found.iter_mut().zip(&list[first..]) {
-                let i = v as usize;
-                if self.open[i] || self.tight[i] {
-                    *found = (!self.tight[i]).then_some(false);
-                    continue;
-                }
-                let own = self.tries.turn[i];
-                let at = |w: u32| {
-                    let turn = self.tries.turn[w as usize];
-                    if turn >= self.border && turn < own {
-                        let g = &guess[w as usize];
-                        [g[0], g[1], g[2]]
-                    } else {
-                        self.places.get(w)
-                    }
-                };
-                let (p, o) = (self.places.get(v), &self.step[i]);
-                let q = [p[0] + o[0], p[1] + o[1], p[2] + o[2]];
-                let place = |w: u32| if w == v { q } else { at(w) }.map(f64::from);
-                let shrinks = self.near.star(v).iter().any(|c| {
-                    let f = c.face();
-                    !self.kept[f] && !self.tiny[f] && is_tiny(&faces[f].map(place))
-                });
-                let unseen = Cell::new(false);
-                *found = (!shrinks)
-                    .then(|| self.meets_ahead(v, q, &at, &unseen))
-                    .filter(|_| !unseen.get());
-            }
-        });
-    }
-
-    /// Moves the vertices between the parts, one after the other: each does what was found ahead of time unless one it looks at did
-    /// something else.
-    fn border(&self, list: &[u32], refused: &[bool], shrunk: &mut Shrunk, made: &mut Vec<Made>) {
-        made.reserve(list.len());
-        if self.threads <= 1 {
-            made.extend(list.iter().map(|&v| self.take(v, shrunk)));
-            return;
-        }
-        // (a vertex that a face held back at the last step is held back again more often than not)
-        let mut guess = vec![[0f32; 4]; self.step.len()];
-        for &v in list {
-            let (p, o) = (self.places.get(v), &self.step[v as usize]);
-            guess[v as usize] = if refused[v as usize] && !self.open[v as usize] {
-                [p[0], p[1], p[2], 0.0]
-            } else {
-                [p[0] + o[0], p[1] + o[1], p[2] + o[2], 0.0]
-            };
-        }
-        let mut found = vec![None; list.len()];
-        self.ahead_of_time(list, &guess, &mut found);
-        let mut stale = vec![false; self.step.len()];
-        for (&v, found) in list.iter().zip(&found) {
-            let i = v as usize;
-            let p = self.places.get(v);
-            let done = match found {
-                Some(blocked) if !stale[i] && self.is_alone(v, &p, shrunk) => {
-                    let o = &self.step[i];
-                    if *blocked {
-                        ([0.0; 3], true)
-                    } else {
-                        self.places.set(v, [p[0] + o[0], p[1] + o[1], p[2] + o[2]]);
-                        ([o[0], o[1], o[2]], false)
-                    }
-                }
-                _ => self.take(v, shrunk),
-            };
-            made.push(done);
-            let (now, g) = (self.places.get(v), &guess[i]);
-            if (0..3).any(|k| now[k].to_bits() != g[k].to_bits()) {
-                // (all that look at this vertex)
-                for &w in self.near.around(i) {
-                    stale[w as usize] = true;
-                }
-                for c in self.near.star(v) {
-                    for &g in self.ahead.of(c.face()) {
-                        for &w in &self.near.faces()[g as usize] {
-                            stale[w as usize] = true;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     /// Whether no face that lost its area in this step may come near those of vertex `v`, at `p`.
     #[inline(always)]
     fn is_alone(&self, v: u32, p: &[f32; 3], shrunk: &Shrunk) -> bool {
@@ -1023,7 +932,6 @@ pub(crate) fn step(
     let near = &tries.layout;
     let at = near.arranged(&s.at);
     let step = steps(&near.arranged(pull), dt, threads);
-    let held = near.arranged(refused);
     let mut ways = vec![Bounds::NONE; step.len()];
     each(threads, pieces(&mut ways, 8192), |(first, to)| {
         for (i, to) in to.iter_mut().enumerate() {
@@ -1126,7 +1034,6 @@ pub(crate) fn step(
     let reach = longest + 1.0;
     let turn = Turn {
         near,
-        threads,
         places: &places,
         step: &step,
         ahead: &ahead,
@@ -1161,8 +1068,9 @@ pub(crate) fn step(
             made_border[0].1.add(f, b, reach);
         }
     }
-    let (made_there, shrunk) = &mut made_border[0];
-    turn.border(&border[0], &held, shrunk, made_there);
+    // (these one after the other. Tried, and slower on four and on eight threads: what each would do looked up ahead of its turn, on threads,
+    // and done again where a vertex it looks at did something else: too many do)
+    run(&border[0], &mut made_border[0]);
     // T:mv-turns
     if is_away.into_inner() {
         tries.away = true;

@@ -1041,13 +1041,13 @@ judgement = "the implementer's own work: every access of this agent was read by 
 
 [[edit]]
 agent = "orchestrator"
-commit = "5c3415e6b"
-what = "the orchestrator's own merge of the library clean room's branch (relay 12: mris_sphere) into main: both sides had changed crates/larmorx-fs-surfaces/PROVENANCE.md (what is left out) and the orchestrator put mris_sphere's new sentence before mris_place_surface's; three files of larmorx-fs-surf Git joined by itself; a surface that a test had left in the crate's folder (`rot`) was taken out"
-judgement = "a merge resolution without a line of its own: of the 214 clean-room files the commit changes against a parent, every line of the result stands in one of its two parents (compared line by line, 2026-12-25); no algorithmic content. The orchestrator has seen restricted material and writes no clean-room code"
+commit = "9dd0da2dc"
+what = "the orchestrator took the library clean room's relay 12 (mris_sphere; agent and commits: this audit has each step, on the relay's own branch, local) into main as ONE commit: eight of its steps held a test's output, committed by mistake, that named the computer it was made on, so the steps are not published. Both sides had changed crates/larmorx-fs-surfaces/PROVENANCE.md (what is left out) and the orchestrator put mris_sphere's new sentence before mris_place_surface's; three files of larmorx-fs-surf Git joined by itself; the test's output was taken out"
+judgement = "a merge resolution without a line of its own: of the 214 clean-room files the commit changes, every line of the result stands in main before it or in the relay's last commit (compared line by line, 2026-12-25; the tree is the merge's, byte for byte); no algorithmic content. The orchestrator has seen restricted material and writes no clean-room code"
 
 [[edit]]
 agent = "orchestrator"
-commit = "7624604ab"
+commit = "6d52e9d62"
 what = "the orchestrator's own merge of the fifth clean-room chain's branch (relay 2: mris_place_surface) into main; the one clean-room file that both sides had changed is crates/larmorx-fs-surfaces/PROVENANCE.md, which Git joined by itself"
 judgement = "a merge without a line of its own: of the 250 clean-room files the commit changes against a parent, every line of the result stands in one of its two parents (compared line by line, 2026-12-25). The orchestrator has seen restricted material and writes no clean-room code"
 

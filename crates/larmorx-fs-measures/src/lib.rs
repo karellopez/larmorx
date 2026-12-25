@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+//! FreeSurfer 8.2.0's programs that turn the finished surfaces into what people publish, clean rooms: the cortical ribbon, the labels,
+//! the tables of areas and thicknesses.
+//!
+//! Each program is a module written from its spec (`specs/<program>.md`) and from black-box runs of the official program, on the
+//! surfaces of [`larmorx_fs_surf`] and the services of [`larmorx_fs_core`]. [`PROGRAMS`] lists them, [`run`] runs one with
+//! FreeSurfer's arguments: a program is a function of a [`Process`] (its streams, environment and defects' mode) and its arguments,
+//! and ends with an exit status.
+//!
+//! | Program | Spec | Module |
+//! |---|---|---|
+//! | `mris_volmask` | `specs/mris_volmask.md` | [`mris_volmask`] |
+#![forbid(unsafe_code)]
+
+mod held;
+pub mod mris_volmask;
+
+use std::io::Write;
+
+use larmorx_core::defects::UpstreamDefects;
+use larmorx_fs_core::romp::thread_count;
+use larmorx_fs_core::{Environment, Process, Stop};
+
+/// A program's body: its arguments, the program's name first, to its exit status (or the call that ended it).
+pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
+
+/// The programs, by FreeSurfer's names.
+pub const PROGRAMS: &[(&str, Body)] = &[("mris_volmask", mris_volmask::program)];
+
+/// Runs the program `name` with FreeSurfer's arguments: its exit status, `None` for a program this crate does not have. The
+/// notices of the defects met are written on standard error at the end.
+pub fn run(
+    name: &str,
+    args: &[Vec<u8>],
+    env: Environment,
+    mode: UpstreamDefects,
+    out: Box<dyn Write + Send>,
+    err: Box<dyn Write + Send>,
+) -> Option<i32> {
+    let (_, body) = PROGRAMS.iter().find(|(n, _)| *n == name)?;
+    let mut argv = vec![name.as_bytes().to_vec()];
+    argv.extend_from_slice(args);
+    let mut process = Process::new(env, mode, out, err);
+    process.progname = argv[0].clone();
+    process.set_io_threads(thread_count(process.env.get("OMP_NUM_THREADS")));
+    let status = body(&mut process, &argv).unwrap_or_else(Stop::status);
+    let notices = process.take_notices();
+    notices.print(process.err());
+    process.flush();
+    Some(status)
+}

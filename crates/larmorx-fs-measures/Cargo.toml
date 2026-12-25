@@ -1,0 +1,17 @@
+[package]
+name = "larmorx-fs-measures"
+description = "Clean-room implementations of the FreeSurfer 8.2.0 programs that turn finished surfaces into the cortical ribbon, labels and tables (mris_volmask, mri_label2label, ...), each written from its behaviour spec in specs/ and black-box runs of the official program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+larmorx-core.workspace = true
+# FreeSurfer's core services, mathematics and files, and its surfaces (clean rooms too)
+larmorx-fs-core.workspace = true
+larmorx-fs-surf.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+tempfile.workspace = true

@@ -5191,6 +5191,16 @@ defects! {
         "mri_vol2surf keeps the first kind of points along the normal once another one follows: --projdist and then --projfrac takes the part of the thickness for millimetres, --projdist-max or --projfrac-max and then -avg or a single point gives the largest value; corrected: the last option's kind (reproduce: the first's)";
     FS_2356 = "FS-2356", "FreeSurfer", true,
         "mri_vol2surf --projfrac-avg and its like add the step in single precision and stop once the sum passes the end: from 0 to 1 by 0.1 the point at 1 is left out (by 0.2 it is there); corrected: the last point is the end of the range where the steps lead to it (reproduce: left out)";
+    FS_2357 = "FS-2357", "FreeSurfer", true,
+        "mri_vol2surf --projopt fits the first frame alone: a volume of several frames gives one, and --frame with a later one ends with an error after all the work; corrected: every frame, or the one asked for (reproduce: FreeSurfer's)";
+    FS_2358 = "FS-2358", "FreeSurfer", true,
+        "mri_vol2surf --profile, --v2slabel, --vol2surf, --norm-pointset and --closest-vertex with a word that is no number where one must stand go on with what their memory held (a distance of 1e-310, a coordinate system of 32690); larmorx ends with an error in both modes, noted";
+    FS_2359 = "FS-2359", "FreeSurfer", true,
+        "mri_vol2surf --profile and --v2slabel with a range that holds no point (its first distance above its last) sample nothing and write a volume without frames, or 0 at every vertex, with status 0; corrected: an error (status 1)";
+    FS_2360 = "FS-2360", "FreeSurfer", true,
+        "mri_vol2surf --vol2surf with a kind of projection other than 0 and 1 samples the surface itself, whatever distance is given, status 0; corrected: an error (status 1)";
+    FS_2361 = "FS-2361", "FreeSurfer", true,
+        "mri_vol2surf --profile with a sigma of 0 or more takes the derivative per voxel along the normal and divides it by the columns' size: wrong per millimetre where the voxels are not cubes; corrected: by the length each normal has in voxels (the same where the voxels are cubes)";
     DCM_01 = "DCM-01", "dcm2niix", true,
         "dcm2niix takes RF spoiling (0018,9016 = RF) for RF and gradient spoiling, which its sidecar then tells; corrected: RF is RF (reproduce: both)";
     DCM_02 = "DCM-02", "dcm2niix", true,

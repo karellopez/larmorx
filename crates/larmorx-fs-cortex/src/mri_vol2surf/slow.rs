@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The volume read by `sinc` and by cubic B-splines, a point and a frame at a time.
 
-use std::sync::Mutex;
-
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::sse::{add32, mul64, narrow, widen};
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::threads::each;
+
+use crate::apart::each_apart;
 
 use super::options::Interpolation;
 use super::sample::{Gather, Wanted};
@@ -29,11 +28,14 @@ pub(crate) fn values(
     to: &mut [u8],
     threads: usize,
 ) -> Result<(), Stop> {
-    let mut quiet = Process::silent(p.env.clone(), p.mode());
-    let spline = match how {
-        Interpolation::Cubic => Some(quiet.mri_to_bspline(volume, None, 3)?),
-        _ => None,
-    };
+    // (the caller says what FreeSurfer says of it)
+    let mut spline = None;
+    if how == Interpolation::Cubic {
+        each_apart(p, 1, vec![&mut spline], |quiet, spline| {
+            *spline = Some(quiet.mri_to_bspline(volume, None, 3)?);
+            Ok(())
+        })?;
+    }
     let n = w.vertices;
     let to = to.as_chunks_mut::<4>().0;
     let jobs: Vec<_> = (to.chunks_mut(n.max(1)).enumerate())
@@ -42,11 +44,8 @@ pub(crate) fn values(
             pieces.map(move |(k, piece)| (f, k * PIECE, piece))
         })
         .collect();
-    let stopped = Mutex::new(None);
     let part = 1.0 / w.steps as f64;
-    let (env, mode) = (&p.env, p.mode());
-    each(threads, jobs, |(f, first, piece)| {
-        let mut quiet = Process::silent(env.clone(), mode);
+    each_apart(p, threads, jobs, |quiet, (f, first, piece)| {
         let f = if first_only { 0 } else { f as i32 };
         let mut one = |s: usize, v: usize| -> Result<f32, Stop> {
             if !w.places[s * n + v].inside() {
@@ -68,14 +67,7 @@ pub(crate) fn values(
         for (k, x) in piece.iter_mut().enumerate() {
             let mut sum = 0f32;
             for s in 0..w.steps {
-                let new = match one(s, first + k) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        let mut stopped = stopped.lock().unwrap_or_else(|e| e.into_inner());
-                        *stopped = Some(e);
-                        return;
-                    }
-                };
+                let new = one(s, first + k)?;
                 sum = match (s, w.gather) {
                     (0, _) => new,
                     (_, Gather::Mean) => add32(new, sum),
@@ -88,9 +80,6 @@ pub(crate) fn values(
             }
             *x = sum.to_le_bytes();
         }
-    });
-    match stopped.into_inner().unwrap_or_else(|e| e.into_inner()) {
-        Some(e) => Err(e),
-        None => Ok(()),
-    }
+        Ok(())
+    })
 }

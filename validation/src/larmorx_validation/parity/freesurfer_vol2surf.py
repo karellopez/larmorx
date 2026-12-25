@@ -111,6 +111,9 @@ def fill(folder: Path) -> None:
     nib.save(nib.MGHImage(shift, a), folder / "vsm.mgz")
     nib.save(nib.MGHImage(shift[1:], a), folder / "vsm-other.mgz")
     registrations(folder)
+    segments = r.integers(0, 6, (18, 16, 14))
+    segments[segments < 3] = 0
+    nib.save(nib.MGHImage((7 * segments).astype(np.int32), affine((18, 16, 14))), folder / "seg.mgz")
     # (FreeSurfer's folder by a short name: larmorx reads its icosahedra there)
     if home := freesurfer_env().get("FREESURFER_HOME"):
         (folder / "home").symlink_to(home)
@@ -138,6 +141,11 @@ def volumes(folder: Path, r: np.random.Generator, shape: tuple[int, int, int], e
     parts /= np.maximum(parts.sum(-1, keepdims=True), 1e-3)
     for k, name in enumerate(("gm", "wm", "csf")):
         nib.save(nib.MGHImage(parts[..., k], a), folder / f"pv{end}.{name}.mgz")
+    # (little grey matter, no fluid; nothing but white matter)
+    few = np.where(r.random(shape) < 0.05, parts[..., 0], 0).astype(np.float32)
+    for name, bare in (("few", few), ("bare", 0 * few)):
+        for k, v in (("gm", bare), ("wm", 1 - bare), ("csf", 0 * bare)):
+            nib.save(nib.MGHImage(v, a), folder / f"{name}{end}.{k}.mgz")
 
 
 def volume_text(image: nib.MGHImage, name: str) -> str:
@@ -208,6 +216,7 @@ OUT = "--o out.mgh"
 F, G = (f"--mov {v}.mgz --regheader s1 --hemi lh {OUT}" for v in "fg")
 S2 = f"--mov g.mgz --regheader s2 --hemi rh {OUT}"
 AVG, MAX = "--projfrac-avg 0 1 0.2", "--projfrac-max 0 1 0.2"
+W, T = "s1/surf/lh.white", "s1/surf/lh.thickness"
 WAYS = ("nearest", "trilinear", "sinc", "cubic")
 
 
@@ -251,6 +260,20 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
         f"{F} --trgsubject s2 --srchits hits", f"{F} --trgsubject s2 --srchits hits.mgh", f"{F} --trgsubject ico --icoorder 3 --mapmethod nnf --srchits hits.w", f"{F} --srchits hits", f"{F} --trgsubject s2 --srchits nowhere/hits", f"{F} --trgsubject s2 --trghits hits", f"{F} --trghits hits",
         *(f"{o} --surf-fwhm {k}" for o in (F, G, S2, f"{F} --trgsubject s2", f"{G} --interp trilinear {AVG}") for k in (4, 9.5)), f"{G} --surf-fwhm 1", f"{G} --surf-fwhm 0", f"{G} --surf-fwhm -4", f"{G} --surf-fwhm x", f"{G} --surf-fwhm 8 --inflated", f"{G} --surf-fwhm 8 --trgsubject ico --icoorder 3", f"{G} --surf-fwhm 8 --cortex",
         f"{F} --cortex", f"{F} --mask s1/label/lh.cortex.label", f"{F} --mask s1/label/lh.cortex", f"{F} --trgsubject s2 --cortex", f"{F} --trgsubject ico --icoorder 3 --cortex", f"{F} --trgsubject s2 --mask s2/label/lh.cortex.label --scale 0.3", f"{F} --mask missing.label", f"{F} --cortex --mask missing.label", f"{S2} --mask over.label", f"{F} --mask over.label", f"{F} --cortex --trgsubject missing", f"{G} --scale -1.7 --frame 1")),
+    "optimal": ("the grey matter by least squares: every subject, options that go with it, volumes that lack something", lines(
+        *(f"--mov {v}-all.mgz --regheader {s} --hemi {h} {OUT} --projopt pv-all" for v in ("g", "one") for s in ("s1", "s2") for h in ("lh", "rh")), *(f"--mov g-all.mgz --regheader {s} --hemi lh {OUT} --projopt {w}-all" for s in ("s1", "s2") for w in ("few", "bare")), f"{G} --projopt pv", f"--mov g-all.mgz --regheader s1 --hemi lh {OUT} --projopt missing", f"--mov g-all.mgz --regheader s2 --hemi lh {OUT} --projopt pv", f"--mov g-all.mgz --regheader s2 --hemi lh {OUT} --projopt pv-all --thickness depth --frame 2 --nvox n --srchit h.mgh",
+        f"--mov g-all.mgz --regheader s2 --hemi lh --o out.nii.gz --projopt pv-all --projfrac-avg 0 1 0.5 --interp trilinear --trgsubject s1 --scale 0.5 --surf-fwhm 5 --cortex", f"--mov g-all.mgz --regheader s2 --hemi lh {OUT} --projopt pv-all --thickness missing")),
+    "alone": ("the programs of their own: --closest-vertex, --norm-pointset, --profile, --vol2surf, --v2slabel", lines(
+        *(f"--closest-vertex {c}" for c in (f"1 2 3 1 nofile {W} nofile", f"1 2 3 2 nofile {W} out.cv", f"1 2 3 1 to-orig.lta {W} out.cv", f"1 2 3 2 to-orig.lta {W} out.cv", f"1 2 3 1 to-f.lta {W} out.cv", f"1 2 3 2 to-f.lta {W} out.cv", f"1 2 3 2 voxels.lta {W} out.cv", f"1 2 3 2 away.lta {W} out.cv", f"1 2 3 1 round.dat {W} nofile", f"1 2 3 3 nofile {W} out.cv", f"1 2 3 1 missing.lta missing nofile", "1 2 3 1 nofile missing nofile",
+          f"1 2 3 1 nofile {W} nowhere/out.cv", f"1 2 3 1 nofile {W} nofile more words", "5000 -3000 1000 2 nofile s1/surf/lh.sphere.reg nofile", f"50000 -30000 10000 2 nofile {W} out.cv", "0 0 0 2 nofile s1/surf/lh.sphere.reg out.cv", f"a b c d nofile {W} nofile", "1", "", "1 2 3 1 nofile x")),
+        *(f"--norm-pointset {c}" for c in (f"{W} 5 2 0.5 out.set", f"{W} 5 1 0.3 out.set", "s2/surf/rh.sphere.reg 141 150 100.5 out.set", f"{W} 5 1 1 nowhere/out.set", "missing 5 1 1 out.set", f"{W} 5 -1 1 out.set", f"{W} 5000 1 1 out.set", f"{W} -1 1 1 out.set", f"{W} 5 0 1 out.set", f"{W} x 1 1 out.set", f"{W}", "")),
+        *(f"--profile {c}" for c in (f"{W} f.mgz 2 1 -1 nearest out.mgh", f"{W} g.mgz 2 0.3 -1 trilinear out.mgh", f"{W} g-all.mgz 2 1 1 trilinear out.mgh", f"{W} g-all.mgz 2 1 0 nearest out.mgh", f"{W} g.mgz 2 0.5 2.5 cubic out.mgh", f"{W} g.mgz 2 1 -1 cubic out.mgh", f"{W} g.mgz 2 1 -1 sinc out.mgh", f"{W} g.mgz 2 0 -1 tli out.nii.gz", f"{W} g.mgz 0.7 0.1 -1 nearest out.gii", f"{W} g.mgz 0 1 -1 nearest out.mgh", f"{W} g.mgz -1 1 -1 nearest out.mgh",
+          f"{W} g.mgz 2 1 1 foo out.mgh", "missing g.mgz 2 1 1 nearest out.mgh", f"{W} missing.mgz 2 1 1 nearest out.mgh", f"{W} g.mgz 2 1 1 nearest nowhere/out.mgh", f"{W} tagged.mgz 1 0.5 -1 trilinear out.mgh", f"{W} g.mgz x 1 1 nearest out.mgh", f"{W}")),
+        *(f"--vol2surf {c}" for c in (f"g.mgz {W} 0 1 ignore regheader novsm 1 out.mgh", f"f.mgz {W} 1 0.5 {T} to-orig.lta vsm.mgz 0 out.mgh", f"g.mgz {W} 1 0.5 thickness to-f.lta novsm 5 out.mgh", f"g.mgz {W} 1 0.5 missing regheader novsm 5 out.mgh", f"g.mgz {W} 0 0 x away.lta novsm 1 out.mgh", f"g.mgz {W} 0 0 x missing.lta novsm 1 out.mgh", f"missing.mgz {W} 0 0 x regheader novsm 1 out.mgh", "g.mgz missing 0 0 x regheader novsm 1 out.mgh",
+          f"g.mgz {W} 0 0 x regheader missing.mgz 1 out.mgh", f"g.mgz {W} 0 0 x regheader novsm 7 out.mgh", f"g.mgz {W} 2 1 x regheader novsm 1 out.mgh", f"g.mgz {W} 0 0 x regheader novsm 1 nowhere/out.mgh", f"g.mgz {W} 0 0 x round.dat novsm 2 out.mgh", f"g.mgz {W} 0 0 x regheader novsm 2 out.mgh", f"one.mgz {W} 0 -1 x regheader novsm 2 out.nii.gz", f"tagged.mgz {W} 0 -1 x regheader novsm 1 out.mgh", f"i.mgz {W} 0 -1 x regheader novsm 1 out.mgh", f"u.mgz {W} 0 -1 x voxels.lta novsm 0 out.gii",
+          f"g.mgz {W} 0 0 x regheader vsm-other.mgz 1 out.mgh", f"g.mgz {W} 0 x x regheader novsm 1 out.mgh", f"g.mgz {W} 0 0 x")), f"--vsm-pedir 1 --vsm-reg vsm.lta --vol2surf g.mgz {W} 0 0.5 x regheader vsm.mgz 1 out.mgh", f"--vsm-pedir -3 --vol2surf g.mgz {W} 0 0.5 x regheader vsm.mgz 5 out.mgh", f"--vsm-pedir 7 --vol2surf g.mgz {W} 0 0 x regheader vsm.mgz 1 out.mgh", f"--mov x --bogus --vol2surf g.mgz {W} 0 0 x regheader novsm 1 out.mgh",
+        *(f"--v2slabel {c}" for c in (f"seg.mgz {W} 1 2 0.5 ignore out.mgh ignore", f"seg.mgz {W} 1 2 0.5 {T} out.mgh out.p.mgh", f"seg.mgz {W} 1 2 0.5 ignore out.label ignore", f"seg.mgz {W} 1 2 0.5 ignore out.nii.gz ignore", f"missing.mgz {W} 1 2 0.5 ignore out.mgh ignore", "seg.mgz missing 1 2 0.5 ignore out.mgh ignore", f"seg.mgz {W} 1 2 0.5 missing.mgh out.mgh ignore", f"seg.mgz {W} 1 2 0.5 ignore nowhere/out.mgh ignore", f"seg.mgz {W} 1 2 0.5 ignore out.mgh nowhere/x.mgh",
+          f"seg.mgz {W} -1 2 0.5 ignore out.mgh out.p.mgh", f"seg.mgz {W} 1 -2 0.5 ignore out.mgh ignore", f"seg.mgz {W} 3 1 0.1 ignore out.mgh ignore", f"u.mgz {W} 1 1 0.1 ignore out.mgh ignore", f"seg.mgz {W} x 1 0.1 ignore out.mgh ignore", "1 2", "")))),
     "outputs": ("the outputs: formats, paint files, shapes, the voxels hit, what cannot be written", lines(
         *(f"--mov {v} --regheader s1 --hemi lh --o {o}" for v in ("f.mgz", "one.mgz") for o in ("out.mgz", "out.nii", "out.nii.gz", "out.gii", "out.img", "out --out_type paint", "out --out_type w", "out.mgh --out_type paint", "lh.out --ofmt w --frame 1", "out.curv", "out.w", "out --out_type gii", "out.mgz --out_type nii", "nowhere/out.mgh", "nowhere/out.gii", "nowhere/out.w --out_type w")), f"{F} --out_type w --scale 0.001 --frame 2", f"--mov f.mgz --regheader s1 --hemi lh --o out.w --out_type w --float2int floor --trans 500 0 0", f"{G} --trans 500 0 0 --interp trilinear {AVG}",
         *(f"{G} {o}" for o in ("--reshape", "--rf 3", "--rf 6", "--rf 4", "--rf 0", "--rf -1", "--rf 100", "--rf 642", "--rf 3 --noreshape", "--rft 3 --reshape", "--rft 1 --reshape", "--rft 300 --reshape", "--rft 0 --reshape", "--rft 7", "--reshape --trgsubject s2", "--reshape --trgsubject ico --icoorder 2", "--reshape --trgsubject ico --icoorder 2 --rf 9", "--reshape --trgsubject ico --icoorder 0", "--reshape3d", "--reshape3d --trgsubject s2", "--rf 2 --out_type w")), "--mov g.mgz --regheader s1 --hemi lh --o out.nii.gz --reshape", "--mov g.mgz --regheader s1 --hemi lh --o out.gii --reshape",
@@ -282,7 +305,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 LINES = Lines(
     PROGRAM, fill, GROUPS, {"smoke": (40, 1), "standard": (400, 2)}, draw,
-    {"mask": mask},
+    {"mask": mask, "memory": ("FS-1992", "FS-2358", "FS-1989", "FS-441")},
 )  # fmt: skip
 
 

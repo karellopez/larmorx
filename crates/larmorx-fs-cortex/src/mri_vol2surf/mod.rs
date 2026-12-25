@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `mri_vol2surf` (`specs/mri_vol2surf.md`): a volume's values at the vertices of a surface.
 //!
-//! [`program`] follows FreeSurfer's steps (§2). [`options`] reads the command line; [`sample`] finds where the vertices' points fall and
-//! reads every frame there; [`slow`] reads by sinc and by B-splines; [`optimal`] is `--projopt`; [`alone`] holds the programs of
+//! [`program`] follows FreeSurfer's steps (§2). [`options`] reads the command line; [`reading`] and [`sample`] find where the vertices' points
+//! fall and read every frame there; [`slow`] reads by sinc and by B-splines; [`optimal`] is `--projopt`; [`alone`] holds the programs of
 //! their own (§5). The way to another subject's vertices ([`crate::mapping`]) and the smoothing on a surface ([`crate::blur`]) are the
 //! crate's.
 
 mod alone;
 mod optimal;
 mod options;
+mod reading;
 mod sample;
 mod slow;
 
 use larmorx_core::defects::{
-    Defect, FS_1978, FS_1979, FS_1980, FS_1982, FS_1983, FS_1984, FS_1987, FS_1993,
+    Defect, FS_1978, FS_1980, FS_1982, FS_1983, FS_1984, FS_1987, FS_1993,
 };
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::labels::label::Label;
-use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::mri::{ColorTable, Lta, Mri, types};
@@ -43,7 +43,8 @@ use crate::streams::spoken;
 use crate::{blur, paint};
 
 use options::{Interpolation, Name, Options, format_of, parse, points};
-use sample::{Gather, Place, Rounding, Rows, Voxels, Wanted};
+use reading::{How, Source, differs, row_like, rows};
+use sample::{Gather, Place, Rounding, Voxels};
 
 const PROGRAM: &str = "mri_vol2surf";
 /// The end of FreeSurfer's program by a crash.
@@ -324,9 +325,8 @@ impl Run<'_> {
                 let Some(m) = m else {
                     return Err(refuse(self.p, &[b"ERROR: could not read ", name]));
                 };
-                let differs = |k: &usize| m.geom.extent(*k) != volume.geom.extent(*k);
-                if let Some(k) = (0..3).find(differs) {
-                    let text = format!("ERROR: vsm dimension mismatch {}", k + 1);
+                if let Some(k) = differs(&volume, &m) {
+                    let text = format!("ERROR: vsm dimension mismatch {k}");
                     return Err(refuse(self.p, &[text.as_bytes()]));
                 }
                 Some(m)
@@ -347,11 +347,16 @@ impl Run<'_> {
         self.p
             .put_out(b"Mapping Source Volume onto Source Subject Surface\n");
         let mut values = if let Some(stem) = &o.fractions {
-            let g = &ground;
-            let thickness = g.thickness.as_deref().unwrap_or_default();
-            let (surface, normal) = (&g.surface, &g.normal);
-            let m = self.rows(&volume, &registration)?;
-            optimal::values(self.p, stem, &volume, surface, normal, thickness, &m)?
+            let m = rows(self.p, &volume, &registration)?;
+            let skin = optimal::Skin {
+                surface: &ground.surface,
+                normal: &ground.normal,
+                thickness: ground.thickness.as_deref().unwrap_or_default(),
+            };
+            let values = optimal::values(self.p, stem, &volume, &skin, &m, self.threads)?;
+            self.p.put_out(b"Done mapping volume to surface\n");
+            self.hits(&volume, &[], 0, 1)?;
+            values
         } else {
             self.sampled(&volume, map, &registration, rounding, &ground)?
         };
@@ -372,6 +377,13 @@ impl Run<'_> {
             for x in v.as_chunks_mut::<4>().0 {
                 *x = narrow(mul64(widen(f32::from_le_bytes(*x)), s)).to_le_bytes();
             }
+        }
+        if o.fractions.is_some()
+            && o.frame >= values.nframes
+            && o.frame > 0
+            && self.p.mode().reproduce()
+        {
+            return Err(refuse(self.p, &[b"ERROR: fMRIframe: frame >= nframes"]));
         }
         if let Some((label, name)) = label {
             self.masked(&mut values, &label, &name)?;
@@ -462,6 +474,10 @@ impl Run<'_> {
             return Err(Stop::Exit(1));
         }
         if m.nframes < 2 || o.frame < 0 || !o.frame_given {
+            return Ok(m);
+        }
+        if o.fractions.is_some() && self.p.mode().reproduce() {
+            // (its fit takes the first frame)
             return Ok(m);
         }
         if o.frame == 0 && told(self.p, &FS_1980, "every frame", "the first frame alone") {
@@ -729,19 +745,6 @@ impl Run<'_> {
         })
     }
 
-    /// From the surface's coordinates to voxels: `inverse(T) R`.
-    fn rows(&mut self, volume: &Mri, r: &Matrix) -> Result<Rows, Stop> {
-        let t = self.p.vox2ras_tkreg(&volume.geom)?;
-        let to_voxels = match self.p.matrix_inverse(Some(&t), None)? {
-            Returned::New(m) => m,
-            _ => return Err(Stop::Exit(1)),
-        };
-        let m = product(&to_voxels, r);
-        Ok(std::array::from_fn(|r| {
-            std::array::from_fn(|c| m.at(r as i32 + 1, c as i32 + 1))
-        }))
-    }
-
     /// The values of the vertices' points (step 6), one row of vertices a frame.
     fn sampled(
         &mut self,
@@ -758,143 +761,51 @@ impl Run<'_> {
             &[b"Projecting ", &text[0], b" ", &text[1], b" ", &text[2]],
         );
         let steps = points(self.p, &o.along)?;
-        let interpolation = Interpolation::of(&o.interpolation).unwrap_or(Interpolation::Nearest);
         let taken_for_other = options::mistaken(self.p, o) && self.p.mode().reproduce();
-        let distance = o.along.distance != taken_for_other;
-        let n = g.surface.position.len();
+        let how = How {
+            points: &steps,
+            distance: o.along.distance != taken_for_other,
+            gather: if o.along.largest {
+                Gather::Largest
+            } else {
+                Gather::Mean
+            },
+            interpolation: Interpolation::of(&o.interpolation).unwrap_or(Interpolation::Nearest),
+            rounding,
+            new_way: o.new_way,
+            axis: o.shift_axis,
+            then: o.shift_reg.as_ref(),
+            threads: self.threads,
+        };
         for (k, at) in steps.iter().enumerate() {
             let line = format!("{:2} ", k + 1).into_bytes();
             let at = number(f64::from(*at));
             say(self.p, &[&line, &at, b" ", &text[0], b" ", &text[1]]);
-            let way: &[u8] = if o.new_way {
-                b"using new"
-            } else {
-                b"using old"
-            };
-            say(self.p, &[way]);
-            if o.new_way {
-                if o.shift_reg.is_some() {
-                    self.p.put_out(b"using vsmreg\n");
-                }
-                if k == 0 {
-                    // (what ends the first reading)
-                    self.map_checked()?;
-                }
-                if interpolation == Interpolation::Cubic {
-                    self.p.put_out(b"MRItoBSpline degree 3\n");
-                }
+            if !o.new_way {
+                self.p.put_out(b"using old\n");
+                continue;
+            }
+            self.p.put_out(b"using new\n");
+            if o.shift_reg.is_some() {
+                self.p.put_out(b"using vsmreg\n");
+            }
+            how.checked(self.p, volume, map.as_ref())?;
+            if how.interpolation == Interpolation::Cubic {
+                self.p.put_out(b"MRItoBSpline degree 3\n");
             }
         }
-        let rounding = if o.new_way { Rounding::Round } else { rounding };
-        let m = self.rows(volume, registration)?;
-        let extent = [0, 1, 2].map(|k| volume.geom.extent(k).max(0) as usize);
-        let shift = match map {
-            None => None,
-            Some(map) => {
-                let then = match &o.shift_reg {
-                    None => None,
-                    Some(lta) => {
-                        let mut lta = lta.clone();
-                        self.p
-                            .lta_change_type(&mut lta, lta_type::LINEAR_VOX_TO_VOX)?;
-                        lta.xforms.first().and_then(|t| t.m_l.clone())
-                    }
-                };
-                Some(crate::mri_segreg::Shift::new(&map, o.shift_axis, then))
-            }
+        let source = Source {
+            volume,
+            map: map.as_ref(),
+            registration,
+            surface: &g.surface,
+            normal: &g.normal,
+            thickness: g.thickness.as_deref(),
         };
-        let image = shift.as_ref().map(|_| extent);
-        let (at, normal) = (&g.surface.position, &g.normal[..]);
-        let thickness = g.thickness.as_deref();
-        let position = |s: usize, v: usize| {
-            let d = match (distance, thickness) {
-                (true, _) => steps[s],
-                (false, Some(t)) => steps[s] * t[v],
-                (false, None) => 0.0,
-            };
-            sample::moved(&m, sample::along(at, normal, v, d))
-        };
-        let places = sample::places(n, steps.len(), self.threads, |s, v| {
-            let mut c = position(s, v);
-            if let (Some(shift), Some(extent)) = (&shift, image) {
-                match shift.moved(extent, c) {
-                    Some(to) => c = to,
-                    None => return Place::OUTSIDE,
-                }
-            }
-            sample::place(extent, rounding, c)
-        });
-        let mut to = self.row_like(volume, n as i32, volume.nframes)?;
-        let gather = if o.along.largest {
-            Gather::Largest
-        } else {
-            Gather::Mean
-        };
-        let voxels = Voxels {
-            extent,
-            frames: volume.nframes.max(0) as usize,
-            kind: volume.kind,
-            bytes: volume.voxels.as_deref().unwrap_or_default(),
-        };
-        let wanted = Wanted {
-            places: &places,
-            vertices: n,
-            steps: steps.len(),
-            trilinear: interpolation == Interpolation::Trilinear,
-            gather,
-        };
-        let bytes = to.voxels.as_deref_mut().unwrap_or_default();
-        match interpolation {
-            Interpolation::Nearest | Interpolation::Trilinear => {
-                wanted.values(&voxels, bytes, self.threads);
-            }
-            Interpolation::Cubic
-                if !o.new_way
-                    && told(
-                        self.p,
-                        &FS_1979,
-                        "0 at every vertex",
-                        "cubic B-splines, as with --use-new",
-                    ) => {}
-            how => {
-                let first_only = how == Interpolation::Sinc
-                    && volume.nframes > 1
-                    && told(
-                        self.p,
-                        &FS_1978,
-                        "every frame with the first one's values",
-                        "each frame sampled",
-                    );
-                let at = |s: usize, v: usize| position(s, v);
-                let shifted = |c: [f32; 3]| match (&shift, image) {
-                    (Some(s), Some(e)) => s.moved(e, c),
-                    _ => Some(c),
-                };
-                slow::values(
-                    self.p,
-                    volume,
-                    how,
-                    &wanted,
-                    &|s, v| shifted(at(s, v)),
-                    first_only,
-                    bytes,
-                    self.threads,
-                )?;
-            }
-        }
+        let (to, places) = how.read(self.p, &source)?;
         self.p.put_out(b"Done mapping volume to surface\n");
-        self.hits(volume, &places, n, steps.len())?;
+        self.hits(volume, &places, g.surface.position.len(), steps.len())?;
         Ok(to)
-    }
-
-    /// What ends the first reading by a shift map: an axis there is not.
-    fn map_checked(&mut self) -> Result<(), Stop> {
-        let axis = self.o.shift_axis;
-        if self.o.shift_map.is_none() || (1..=3).contains(&axis.unsigned_abs()) {
-            return Ok(());
-        }
-        let text = format!("ERROR: MRIvol2surfVSM: pedir={axis}, must be +/-1, +/-2, +/-3");
-        Err(refuse(self.p, &[text.as_bytes()]))
     }
 
     /// The voxels that vertices fell in (step 7): their count, `--srchit`, `--nvox`.
@@ -915,7 +826,6 @@ impl Run<'_> {
         }
         let mut from = (steps - 1) * n;
         if steps > 1
-            && o.fractions.is_none()
             && !told(
                 self.p,
                 &FS_1982,
@@ -925,7 +835,7 @@ impl Run<'_> {
         {
             from = 0;
         }
-        let mut of = self.row_like_volume(volume)?;
+        let mut of = self.like(volume, 1)?;
         let bytes = of.voxels.as_deref_mut().unwrap_or_default();
         let list = bytes.as_chunks_mut::<4>().0;
         let mut count = 0;
@@ -946,19 +856,6 @@ impl Run<'_> {
             self.p.write_volume(&mut of, name, kind)?;
         }
         Ok(())
-    }
-
-    /// One frame in the source's shape, zeros.
-    fn row_like_volume(&mut self, volume: &Mri) -> Result<Mri, Stop> {
-        self.like(volume, 1)
-    }
-
-    /// `n` columns of `float`s with the source's header, voxels of 1 mm.
-    fn row_like(&mut self, volume: &Mri, n: i32, frames: i32) -> Result<Mri, Stop> {
-        let mut to = self.p.mri_alloc_sequence(n, 1, 1, types::FLOAT, frames)?;
-        self.p.mri_copy_header(volume, Some(&mut to))?;
-        (to.geom.xsize, to.geom.ysize, to.geom.zsize) = (1.0, 1.0, 1.0);
-        Ok(to)
     }
 
     /// The registered sphere of a subject.
@@ -1050,7 +947,7 @@ impl Run<'_> {
         }
         self.p
             .put_out(format!("Surf2Surf: Dividing by number of hits ({m})\n").as_bytes());
-        let mut to = self.row_like(values, m as i32, values.nframes)?;
+        let mut to = row_like(self.p, values, m as i32, values.nframes)?;
         map.apply(
             values.voxels.as_deref().unwrap_or_default(),
             to.voxels.as_deref_mut().unwrap_or_default(),

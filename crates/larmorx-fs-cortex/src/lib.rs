@@ -14,6 +14,7 @@
 //! | `tkregister2_cmdl` | `specs/tkregister2_cmdl.md` | [`tkregister2`] |
 #![forbid(unsafe_code)]
 
+mod apart;
 pub mod bbregister;
 mod blur;
 mod files;

@@ -2,7 +2,7 @@
 //! `mri_vol2surf`'s command line (spec §1): the options, what they set, what they refuse at once.
 
 use larmorx_core::cscan::{sscanf_f32, sscanf_f64, sscanf_i32};
-use larmorx_core::defects::{FS_1981, FS_1985, FS_1986, FS_2355};
+use larmorx_core::defects::{FS_1981, FS_1985, FS_1986, FS_2355, FS_2356};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::io::format::ftype;
 use larmorx_fs_core::mri::Lta;
@@ -607,6 +607,13 @@ pub(crate) fn points(p: &mut Process, a: &Along) -> Result<Vec<f32>, Stop> {
             return refuse(p);
         }
         at = next;
+    }
+    // (the sum passed the end by its rounding alone: the last point is the end of the range)
+    if to.len() > 1
+        && f64::from(at - a.to) < 1e-3 * f64::from(a.step)
+        && !told(p, &FS_2356, "without the last point", "with the last point")
+    {
+        to.push(a.to);
     }
     Ok(to)
 }

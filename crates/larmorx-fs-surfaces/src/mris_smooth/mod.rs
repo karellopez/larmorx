@@ -14,7 +14,7 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
 use larmorx_fs_surf::threads::{filled, team};
-use larmorx_fs_surf::{Hemisphere, Surface, kind, read, values, write};
+use larmorx_fs_surf::{Hemisphere, Surface, kind, names, read, values, write};
 
 use crate::mris_curvature::fit::curvatures;
 use crate::mris_curvature::lists::Lists;
@@ -310,10 +310,7 @@ fn smooth(
     let side = side_of(&surface);
     let curvature = named(p, side, &o.curvature, 348);
     if o.write {
-        let folder = match output.iter().rposition(|&b| b == b'/') {
-            Some(i) => &output[..i],
-            None => b".",
-        };
+        let folder = names::folder(output);
         let write = |p: &mut Process, what: &str, file: &[u8], of: &[f32]| {
             let parts = [
                 b"writing smoothed ",

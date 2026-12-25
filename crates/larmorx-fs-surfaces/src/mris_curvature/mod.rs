@@ -15,7 +15,7 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::{Four, Shape, fours};
 use larmorx_fs_surf::threads::{filled, team};
-use larmorx_fs_surf::{Surface, positions, read, values};
+use larmorx_fs_surf::{Surface, names, positions, read, values};
 
 use fit::Curvatures;
 use lists::{Lists, Refused};
@@ -57,11 +57,8 @@ fn curvature(p: &mut Process, o: &Options, name: &[u8], threads: usize) -> Resul
         p.put_err(b"main: Truncation on line 125\n");
         name = &name[..ROOM - 1];
     }
-    let cut = name.iter().rposition(|&b| b == b'/');
-    let (folder, last) = match cut {
-        Some(i) => (&name[..i], &name[i + 1..]),
-        None => (&b"."[..], name),
-    };
+    // (at the system's own separator too)
+    let (folder, last) = (names::folder(name), names::last_part(name));
     let Some(dot) = last.iter().position(|&b| b == b'.') else {
         // (FreeSurfer's message holds memory)
         p.note(&FS_1605, "the name told");

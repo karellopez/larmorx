@@ -4,6 +4,7 @@
 use larmorx_core::defects::{FS_1689, FS_1695};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::clib;
+use larmorx_fs_core::files::has_folder;
 use larmorx_fs_core::labels::label::Label;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -254,7 +255,12 @@ fn option(
                 return Ok(());
             }
             b'T' => {
-                let table = file_name(&one, place);
+                // (a name without a folder is one of FreeSurfer's own tables, in its home)
+                let table = if has_folder(&one) {
+                    file_name(&one, place)
+                } else {
+                    one.clone()
+                };
                 if p.read_named_annotation_table(&table) != 0 {
                     let text = with(
                         "mris_ca_label: could not read annotation file ",

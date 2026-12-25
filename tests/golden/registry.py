@@ -11801,7 +11801,8 @@ def _(ctx: Context) -> dict[str, Any]:
     """More of its options: the cortex's edges and the ventricles' with the atlas smoothed; the brightness by
     structures moved with an affine, by the head's own histograms and by a list of other subjects'; the
     hypointensities found once more, on an atlas that knows their side; the input weighted by its second
-    derivative; the aqueduct in labels of a brain stem."""
+    derivative; the aqueduct in labels of a brain stem; cortex well inside a surface; the temporal lobe's own
+    atlas."""
     head, _ = _cal_files(ctx.dir)
     # the affine: the head's voxels to the atlas's, moved by whole voxels
     lta = "type = 0\nnxforms = 1\nmean = 0 0 0\nsigma = 1\n1 4 4\n1 0 0 1\n0 1 0 -1\n0 0 1 0\n0 0 0 1\n"
@@ -11841,6 +11842,13 @@ def _(ctx: Context) -> dict[str, Any]:
     stem = np.where((x - 16) ** 2 * 3 + (y - 9) ** 2 + (z - 15) ** 2 < 9, 14, stem)
     _car_mgh(ctx.dir / "stem.mgh", stem.astype(np.uint8))
     _car_mgh(ctx.dir / "light.mgh", np.where((x + 2 * y + z) % 3 == 0, 1, 40).astype(np.uint8))
+    # a surface around each half of the head
+    for side, middle in (("lh", 23), ("rh", 9)):
+        at, faces = _fs_octahedron(6, middle)
+        # (in the volume's own millimetres: x against the columns, y along the slices, z against the rows)
+        place = np.stack([at[:, 0] * 1.3 + 16 - middle, at[:, 1] * 2, at[:, 2] * 2], axis=1)
+        body = np.array([len(at), len(faces)], ">i4").tobytes() + place.astype(">f4").tobytes()
+        (ctx.dir / f"{side}.in").write_bytes(b"\xff\xff\xfecreated by larmorx\n\n" + body + faces.astype(">i4").tobytes())  # fmt: skip
     call = ["-relabel_unlikely", "5", ".3", "-prior", "0.5", "-align"]
     edges = [
         "-e",
@@ -11864,6 +11872,8 @@ def _(ctx: Context) -> dict[str, Any]:
         ("dark", ["-wmsa", "dark.mgh", "head.m3z", "sides.gca", "e.mgh"]),
         ("weighted", ["-f", *tail, "none.mgh"]),
         ("aqueduct", ["-sa-aqueduct", "stem.mgh", "light.mgh", "f.mgh"]),
+        ("surfaces", ["-wmsa", "-surf", ".", "in", "dark.mgh", "head.m3z", "sides.gca", "g.mgh"]),
+        ("lobe", ["-tl", "atlas.gca", *tail, "h.mgh"]),
     ]  # fmt: skip
     return _cal_runs(ctx, runs)
 

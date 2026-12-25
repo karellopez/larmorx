@@ -87,6 +87,8 @@ _WHY = {
     "FS-1354, FS-1355: a label the list has not keeps its means, the first subject counts": ("histo-norm", "histo-norm-align"),
     "FS-1352: every label of the atlas is looked at; FreeSurfer crashes without a label above 100": ("iterate-crash", "iterate-float"),
     "FS-1438: the aqueduct is not continued to a ventricle that is not there; FreeSurfer crashes": ("alone-aqueduct",),
+    "FS-608: a surface outside the volume named as the reason; FreeSurfer says that it could not allocate memory": (
+        "wmsa-surf-off",),
     "FS-1440: the temporal lobe's step is done; FreeSurfer always crashes in it": ("temporal-lobe",),
     "FS-1804: the distance inside the atlas's own ventricle counts; FreeSurfer multiplies it by a number it never sets": (
         "affine-align-ventricles",),

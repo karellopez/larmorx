@@ -507,3 +507,116 @@ fn search(
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_fs_core::Environment;
+    use sha2::{Digest, Sha256};
+
+    const N: usize = 10;
+
+    /// A dark box in tissue, and the atlas's ventricle, smaller and beside it: what was told and the transform.
+    fn once(threads: usize, mode: UpstreamDefects) -> String {
+        let dims = [N; 3];
+        let inside = |o: usize, lo: [usize; 3], hi: [usize; 3]| {
+            let q = at(o, dims);
+            (0..3).all(|a| lo[a] <= q[a] && q[a] < hi[a])
+        };
+        let count = N * N * N;
+        let data = (0..count)
+            .map(|o| {
+                let noise = (o * 7 + o / 5) % 9;
+                let dark = inside(o, [2, 3, 2], [7, 8, 8]);
+                (if dark { 20 + noise } else { 90 + noise }) as f32
+            })
+            .collect();
+        let s: Vec<f32> = (0..count)
+            .map(|o| {
+                if inside(o, [2, 2, 3], [7, 7, 8]) {
+                    24.0
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let image = Image::new(dims, [1.0; 3], data);
+        let folder = std::env::temp_dir().join(format!(
+            "larmorx-ventricles-{}-{threads}-{}",
+            std::process::id(),
+            mode.reproduce()
+        ));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let told = Shared::default();
+        let mut p = Process::new(
+            Environment::default(),
+            mode,
+            Box::new(told.clone()),
+            Box::new(std::io::sink()),
+        );
+        let n = N as i32;
+        let like = (p.mri_alloc_sequence(n, n, n, types::UCHAR, 1)).expect("a volume");
+        let (place, laid) = (Place(Some(folder.clone())), Mutex::default());
+        let shapes = Shapes {
+            like: &like,
+            place: &place,
+            command: None,
+            laid: &laid,
+        };
+        let m = larmorx_core::parallel::with_threads(threads, || {
+            let g = core(&s, dims, 2);
+            let mut v = core(&s, dims, 1);
+            grow(&mut v, &image, true);
+            let far_g = (shapes.distances(&mut p, &g, ["gv.mgz", "gvd.mgz"])).expect("distances");
+            let far_v = (shapes.distances(&mut p, &v, ["v.mgz", "vd.mgz"])).expect("distances");
+            let of = |is: &[bool]| -> Vec<usize> { (0..is.len()).filter(|&o| is[o]).collect() };
+            let own = f32::from(u8::from(!mode.reproduce()));
+            let both = [of(&g), of(&v)];
+            let m = lay(
+                &mut p,
+                &both,
+                [&far_g, &far_v],
+                own,
+                dims,
+                &single::IDENTITY,
+            );
+            // (the program's own ranges hold eight times as many transforms)
+            let ranges = Ranges {
+                scale: (0.8, 1.2),
+                angle: (-0.2, 0.2),
+                shift: (-2.0, 2.0),
+                scale_steps: 2,
+                angle_steps: 3,
+                shift_steps: 3,
+            };
+            search(&mut p, &s, &image, &m.expect("a transform"), ranges, 1)
+        })
+        .expect("threads");
+        p.flush();
+        assert!(folder.join("vd.mgz").is_file());
+        let _ = std::fs::remove_dir_all(&folder);
+        let mut h = Sha256::new();
+        h.update(told.take());
+        for v in m.iter().flatten() {
+            h.update(v.to_bits().to_le_bytes());
+        }
+        h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    #[test]
+    fn the_start_is_the_same_everywhere() {
+        let want = [
+            "f54d78fdbebe9a1aa411bdbc9b730a4286f7caba60c8476e84e5fba5b84f201b",
+            "5cb1cbdb70521b47a74c9f7cdd06c75f3998061966a587f76e72094b0efa998f",
+        ];
+        for (mode, want) in [UpstreamDefects::Fix, UpstreamDefects::Reproduce]
+            .into_iter()
+            .zip(want)
+        {
+            for threads in [1, 3] {
+                assert_eq!(once(threads, mode), want, "{threads} threads, {mode:?}");
+            }
+        }
+    }
+}

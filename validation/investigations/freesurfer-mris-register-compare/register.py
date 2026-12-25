@@ -53,6 +53,9 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "freesurfer-mris-sphere-compare"))
 
+sys.path.insert(0, str(HERE.parent / "freesurfer-mris-inflate-compare"))
+
+import inflate as inf  # noqa: E402
 import sphere as sp  # noqa: E402
 from compare import HEADS, fs_home, official_env, ws  # noqa: E402
 from larmorx_validation import oracle_cache  # noqa: E402
@@ -659,6 +662,12 @@ def trial(args: argparse.Namespace) -> int:
     ok &= sp.verdict(
         whole, "the same faces in the same order", all(r["same_faces"] for _, _, r in rows), ""
     )
+    if args.rule > 1:  # item 1 whole
+        far = [f"{s} {g}: {r['sphere']['radius']}" for s, g, r in rows if any(abs(x - 100) > 0.001 for x in r["sphere"]["radius"])]  # fmt: skip
+        ok &= sp.verdict(whole, "every vertex at 100 mm within 0.001", not far, ", ".join(far[:3]))
+        for what, of in (("the file's other contents are FreeSurfer's", other_contents), ("the same kinds of lines", lambda *a: forms_text(*a).replace("the same", ""))):  # fmt: skip
+            other = [f"{s} {g}: {t}" for s, g, _ in rows if (t := of(*s.split(" "), f"cand-{args.tag}-{g}", g))]  # fmt: skip
+            ok &= sp.verdict(whole, what, not other, f"{len(other)} runs, " + "; ".join(other[:3]) if other else "")  # fmt: skip
     for name, better, own in names():
         q, per = limit_of(name, better, own), {}
         for s, _, r in rows:
@@ -739,9 +748,25 @@ def line_forms(text: str) -> list[str]:
         form = sp.NUMBER.sub(
             "<n>", re.sub(r"(from|surface) \S+\.\.\.", r"\1 <name>...", line.rstrip())
         )
-        if not FREE_LINES.match(form):
+        if not FREE_LINES.match(form) and not form.startswith("larmorx: "):
             out.append(form)
     return out
+
+
+def other_contents(head: str, hemi: str, variant: str, against: str) -> str:
+    """What a run's file holds otherwise than another's besides the coordinates: the counts, the faces, the tags, the command
+    lines (the program's name, the time and the thread count aside)."""
+    p, q = (
+        inf.parts(subject(head, v, hemi) / "surf" / f"{hemi}.sphere.reg")
+        for v in (against, variant)
+    )
+    for x in (p, q):
+        x["command lines"] = [
+            re.sub(r"-threads \d+", "", line) for line in x.get("command lines", [])
+        ]  # type: ignore[attr-defined]
+    return ", ".join(
+        sorted(k for k in p.keys() | q.keys() if k != "coordinates" and p.get(k) != q.get(k))
+    )
 
 
 def forms_text(head: str, hemi: str, variant: str, against: str, show_: int = 0) -> str:

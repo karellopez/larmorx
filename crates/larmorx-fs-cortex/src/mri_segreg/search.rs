@@ -209,12 +209,13 @@ impl<'a> Search<'a> {
         } else {
             p.note(&FS_2050, "the shifts alone searched for --brute_trans");
         }
-        let one = p.nint((turns.to - turns.from) / turns.step) + 1;
+        // (the count shown is of steps that need not be whole)
+        let one = (turns.to - turns.from) / turns.step + 1.0;
         let head = text()
             .words(b"Brute force preopt ")
             .numbers(b"%g ", &[turns.from, turns.to])
             .numbers(b"%g, ", &[turns.step])
-            .words(format!("n = {}\n", f64::from(one).powi(6)));
+            .words(format!("n = {}\n", one.powi(6) as i32));
         p.put_out(b"\n------------------------------------\n");
         p.put_out(&head.0);
         sum.write(b"\n");

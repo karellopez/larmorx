@@ -816,7 +816,7 @@ Control values: `CONTROL_NONE` 0, `CONTROL_MARKED` 1, `CONTROL_TMP` 2, `CONTROL_
   byte above) is 0: the layers stop after one that gives no value, also when a voxel marked `CONTROL_TMP` from the start was in it, or when nothing is
   left. At the end the control volume's `CONTROL_TMP` voxels become `CONTROL_NONE`.
 - **The soap bubble** (`MRIsoapBubble(src, ctrl, dst, niter, min_change)`, the destination may be
-  the source): no iteration copies the source. A missing destination is a copy of the source; a given one is worked on
+  the source): a count of 0 copies the source (a count below 0 does not: the first phase below is made, and no pass). A missing destination is a copy of the source; a given one is worked on
   as it is (the source's values are then not read: only its extent); a
   work copy of the destination is made before anything else.
   - *Float* (the control volume must be byte: `mriSoapBubbleFloat: ctrl must be UCHAR`): the box of

@@ -23,7 +23,7 @@ use sha2::{Digest, Sha256};
 const N: usize = 240;
 const SKIPPED: usize = 45;
 const OFFICIAL_SHA256: &str = "1050c4115159938a5d9a24b8d700b6fa7a53e19c9c50253732aa1490ac2c28f3";
-const FIX_SHA256: &str = "d6da3d35803366f75891fbe6038cdec1e3cf5f97ecb2e03086a81268a79d6588";
+const FIX_SHA256: &str = "e87fda3caef7082f22c5596c1b47b47846011111ed06f5997001464b91a453ef";
 
 fn hash(mode: UpstreamDefects) -> (usize, String) {
     let mut h = Sha256::new();
@@ -51,4 +51,29 @@ fn reproduce_gives_the_official_outputs() {
 #[test]
 fn the_default_is_the_same_on_every_platform() {
     assert_eq!(hash(Fix).1, FIX_SHA256);
+}
+
+/// `DCM2NIIXFSWRAPPER_DEBUG=yes` adds lines about the first gradients and changes nothing else (from the
+/// specification: no official program is run with a debug setting).
+#[test]
+fn the_debug_variable_only_adds_lines() {
+    let mut added = 0;
+    for k in (0..N).step_by(cases::CALLS.len()) {
+        let mut case = cases::case(k);
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (plain, _) = cases::run(&case, Fix, dir.path());
+        case.call
+            .insert(0, "DCM2NIIXFSWRAPPER_DEBUG=yes".to_owned());
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (told, _) = cases::run(&case, Fix, dir.path());
+        // (a line's end is `<a>` there)
+        let mut plain = plain.split("<a>").peekable();
+        for line in told.split("<a>") {
+            if plain.next_if_eq(&line).is_none() {
+                added += 1;
+            }
+        }
+        assert_eq!(plain.next(), None, "case {k}");
+    }
+    assert!(added > 0);
 }

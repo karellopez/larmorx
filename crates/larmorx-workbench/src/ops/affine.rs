@@ -10,7 +10,7 @@ use crate::surface::Surface;
 
 /// Where a volume's voxels are: from their indices to millimetres, and to FLIRT's coordinates.
 #[derive(Clone, Copy, Debug)]
-pub struct Grid {
+pub struct Spaces {
     pub world: Matrix,
     pub flirt: Matrix,
 }
@@ -43,7 +43,7 @@ pub fn parse(text: &[u8], name: &str, report: &mut Report) -> Result<Matrix, Fai
 }
 
 /// FLIRT's matrix from `source` to `target` as one from millimetres to millimetres.
-pub fn of_flirt(flirt: &Matrix, source: &Grid, target: &Grid) -> Matrix {
+pub fn of_flirt(flirt: &Matrix, source: &Spaces, target: &Spaces) -> Matrix {
     let mut m = product(&target.world, &inverse(&target.flirt));
     for next in [flirt, &source.flirt, &inverse(&source.world)] {
         m = product(&m, next);
@@ -77,7 +77,7 @@ mod tests {
         parse(b"1 0 0 5\n0 1 0 6\n0 0 1 7\n0 0 0 2\n", "a", &mut report).unwrap();
         assert_eq!(report.messages.len(), 1);
         assert!(parse(b"1 0 0 5\n0 1 0 6\n0 0 1", "a", &mut report).is_err());
-        let g = Grid {
+        let g = Spaces {
             world: of_rows([
                 [-2.0, 0.0, 0.0, 90.0],
                 [0.0, 2.0, 0.0, -80.0],

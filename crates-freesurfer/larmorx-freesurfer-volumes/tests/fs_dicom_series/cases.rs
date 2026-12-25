@@ -15,6 +15,8 @@ use larmorx_freesurfer_volumes::{mri_convert, mri_info};
 
 use super::series;
 
+/// Never a debug or diagnostic setting: the official programs run these calls, and print the licence file with one.
+///
 /// `@` is the DICOM file, `@1` the same with no other file beside it; `NAME=value` before the program
 /// sets a variable.
 pub const CALLS: [&str; 24] = [
@@ -102,6 +104,9 @@ fn fnv(b: &[u8]) -> u64 {
 
 /// An MGH volume without the command lines it keeps.
 fn volume(data: &[u8]) -> Vec<u8> {
+    if data.len() < 284 {
+        return data.to_vec(); // (a crash left it)
+    }
     let int = |at: usize| i32::from_be_bytes(data[at..at + 4].try_into().expect("4 bytes"));
     let size = match int(20) {
         0 => 1,

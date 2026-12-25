@@ -5266,16 +5266,16 @@ ends; by default every vertex is reported. A ripped vertex skipped. Otherwise: i
 set to its largest neighbourhood (an assertion that it is above 0, line 3604); the surface's size
 `nsize` that one (the first vertex's; another size ends the program: `MRISsampleDistances: different
 vertexs had different nsizeMax`); its neighbour list and distance arrays given room for `capacity` =
-its count in use + the counts summed, the new places 0 (**FS-976**, class a: counts summing below 0,
-or a capacity above 32,767, make FreeSurfer read and write outside the list; both modes stop with
-`MRISsampleDistances: cannot sample ...`, `ERROR_BADPARM`, noted). The walk: the vertex marked 1;
+its count in use + the counts summed, the new places 0 (**FS-976**, class a: counts summing below 0
+make FreeSurfer read and write outside the list, and so would more than 32,767 neighbours **stored** for one vertex, the most its count can hold; both modes stop with
+`MRISsampleDistances: cannot sample ...`, `ERROR_BADPARM`, noted. The room alone is no danger: counts far above what the rings hold are answered, `samplec 4 0 0 0 0 40000` like a count of the whole ring (**observed**)). The walk: the vertex marked 1;
 ring `r` from 1 to `m`: every vertex not ripped and not marked among the 1-hop neighbours of the
 ring before's (in order) marked `r` and appended (more than 20,000 walked end the program:
 `MRISsampleDistances: too many neighbors`); then each ring vertex's `d`: the smallest, over its
 neighbours not ripped of a mark other than 0 and `r`, of their straight distance (`float`; beyond ring
 1 divided by 1.09, or 1.2071068 on a quadrangle surface) plus their `d`, from 1,000,000; rings 1 and 2
 then the straight distance to the vertex instead; a `d` of 500,000 or more prints `***** WARNING -
-surface distance not found at vno <v>, vall[<n>] = <w> (vnb[<n>] = <u> ******` (no newline) and
+surface distance not found at vno <v>, vall[<n>] = <w> (vnb[<n>] = <u> ******` (no newline; `<n>` the place in the walk, the vertex itself at place 0; `<u>` the vertex of the ring before from which `<w>` was reached) and
 ends with status 1; the `VDIAG` pair prints `vn <w> is <d> mm from v <v> at ring <r>` (`%2.3f`).
 Then, in place, each ring vertex's `d` the smaller of it and, over its neighbours of mark `r`, their
 `d` plus their straight distance (divided as before). A ring asked for (count above 0) with no more
@@ -5284,20 +5284,20 @@ an assertion, line 3844): **also a ring the list holds already**, whose vertices
 asked for: `mris_curvature -distances 10 10`; **(observed)**); else `count` vertices drawn: an index `nint(randomNumber(0, found - 1))`
 (drawn again while it names one taken), kept unless its angle with one taken from this ring
 (`Vector3Angle` of the two vertices' `float` offsets from the vertex, as a `float`) is below
-`0.9 * 2 pi / count` (as a `float`; the offsets current positions, `Vector3Angle` `specs/freesurfer-maths.md` §8.5's). Every kept index counts as a try, the one that is
-taken too; when the tries for one of the `count` vertices pass `found`, the angle is multiplied by 0.75 (`float`) and the tries start again from 0 (they also do for the next vertex; the
+`0.9 * 2 pi / count` (as a `float`; the offsets current positions, `Vector3Angle` `specs/freesurfer-maths.md` §8.5's). Every index drawn (but one already taken) counts as a try, **the one that is
+taken too: its own try can shrink the angle for the next vertex**; when the tries for one of the `count` vertices pass `found`, the angle is multiplied by 0.75 (`float`) and the tries start again from 0 (they also do for the next vertex; the
 angle stays small for the rest of the ring), and an angle below `FLT_EPSILON` then keeps the draw (the room: line 3889). With `Gdiag_no` the vertex and the
 verbose bit: `v<n>` (the walk's count and vertices) and `vn<n>` (the neighbours in use) written in
 the work folder, every vertex's `curv` its `d` and §122's `MRISwriteCurvature` of `lh.dist`
 (`rh.dist`). The walked vertices' marks and `d` 0. **140.2** Then each vertex's immediate neighbours
 (its first `v3num`, `v2num` or `vnum` by its largest size) take their straight distances as original
-distances; `vtotalsMightBeTooBig` 1; for each pair (a vertex not ripped and each of its neighbours in
+distances, but for a neighbour that is ripped, which keeps the original distance it had (0 where there was none); `vtotalsMightBeTooBig` 1; for each pair (a vertex not ripped and each of its neighbours in
 use not ripped, the first place of the vertex in that one's list) both original distances their mean
 (`(a + b) * 0.5`, `float`, the neighbour's first). On standard error, for each original distance not
 below 1e-15 in size (NaN counts as not zero) at a vertex other than 0 before any such: `first zero
 distance at v <v>, n <n> (vn = <w>)` (FreeSurfer's wording), and the zero ones: `zero distance at v
-<v>, n <n> (vn = <w>)` for the first 49, `further zeroes elided` at the 50th, then `Of <n> neighbours,
-<k> are at distance zero`. With `Gdiag_no` (0 or more): `v<n>.log` with `<i>: <neighbour>, <distance>`
+<v>, n <n> (vn = <w>)` for the first 49, `further zeroes elided` at the 50th, then, only when there is a zero one, `Of <n> neighbours,
+<k> are at distance zero`. Current distances that had been freed are there again afterwards for the neighbours the vertex already had, with their old numbers, and 0 for the added places (**observed**). With `Gdiag_no` (0 or more): `v<n>.log` with `<i>: <neighbour>, <distance>`
 (`%f`) per neighbour in use (**FS-977**, class a: a `Gdiag_no` beyond the vertices, or a ripped one
 without original distances, is read outside; the second is FreeSurfer's crash (signal 11), as
 `reproduce` ends; otherwise both modes skip the log, noted). `avg_nbrs` the neighbours in use summed

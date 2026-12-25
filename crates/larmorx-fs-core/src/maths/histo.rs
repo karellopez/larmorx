@@ -5,7 +5,9 @@
 // C's comparisons, NaN included: a negated comparison is FreeSurfer's test, not a style choice.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
-use larmorx_core::defects::{FS_18, FS_19, FS_20, FS_21, FS_22, FS_23, FS_24, FS_50, FS_51};
+use larmorx_core::defects::{
+    FS_18, FS_19, FS_20, FS_21, FS_22, FS_23, FS_24, FS_50, FS_51, FS_1721,
+};
 
 use super::Output;
 use super::Returned;
@@ -1937,6 +1939,14 @@ impl Process {
         if hi - lo < 12 {
             hi += (12 - (hi - lo)) / 2;
             lo -= (12 - (hi - lo)) / 2;
+            lo = lo.max(0);
+            hi = hi.min(n - 1);
+        }
+        if lo < 0 || hi >= n {
+            self.note(
+                &FS_1721,
+                "the fit's window reached past the histogram: it ends with it",
+            );
             lo = lo.max(0);
             hi = hi.min(n - 1);
         }

@@ -1,0 +1,65 @@
+{
+ "defect": null,
+ "description": "random testing: reproduce: FreeSurfer's, reproduce: exit status",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: exit status: exit 139 vs 1; reproduce: FreeSurfer's: ",
+  "n": 4962,
+  "seed": "20261228",
+  "shrink_moves": [
+   "tool move 2",
+   "tool move 3",
+   "tool move 3",
+   "tool move 4"
+  ],
+  "signature": [
+   "reproduce: FreeSurfer's",
+   "reproduce: exit status"
+  ]
+ },
+ "id": "the-information-of-a-series-without-an-image",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 539723678
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "--dcm2niix-opts",
+     "zz=1,b=i,x=i,p=n",
+     "--in_info",
+     "-ro",
+     "in/this.dcm",
+     "o.mgz"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 4962,
+  "options": [
+   "--dcm2niix-no-ForceStackSameSeries",
+   "--dcm2niix-opts",
+   "--first-dicom",
+   "--in_info",
+   "-oc",
+   "-ro",
+   "-zgez"
+  ],
+  "seed": "20261228",
+  "tool": "freesurfer-mri-convert-dicom"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-probes",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-convert-dicom"
+}

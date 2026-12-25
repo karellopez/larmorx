@@ -451,6 +451,14 @@ defects! {
         "nipypecli run gives an input of a compound trait (traits.Either) the argparse type of the input before it in name order, a variable left from the loop's previous iteration (CompCor's num_components reads text, so a number of components is refused; save_pre_filter and save_metadata read a float, so a file name or True is refused), and cannot build the parser of an interface whose first input is compound (UnboundLocalError: niworkflows' TSV2JSON) or that has a list of compound items (AttributeError: niworkflows' DictMerge, fMRIPrep's FMRISummary)";
     PIPE_82 = "PIPE-82", "nipype command line", true,
         "nipypecli run reads an input's text by the type of its default value, not by its trait: a float input whose default is an integer reads only integers (CompCor's high_pass_cutoff, FramewiseDisplacement's radius), and the texts of a tuple (aCompCorMasks' bold_zooms, RegridToZooms' zooms, the plots' figsize), an optional dictionary or an enumeration's values that are not text (CompCor's pre_filter False, GenerateSamplingReference's xform_code) reach the trait unconverted and are refused whatever is given; a list of booleans reads every text but the empty one as true";
+    PIPE_91 = "PIPE-91", "niworkflows create_cfm", true,
+        "the lesion mask is subtracted from a mask of ones in the lesion mask's own type, so in an unsigned type a lesion marked with a value above 1 (255, or a label) wraps to a large number and the registration to the template uses the lesion it was told to leave out";
+    PIPE_92 = "PIPE-92", "niworkflows Conform", true,
+        "when the matrix grows, the image's origin is moved by a whole number of millimetres in proportion to its own scanner coordinates: with voxels that are not 1 mm or an oblique image that is no whole number of voxels, so the image is interpolated for nothing; an image whose origin has a positive coordinate loses its first slices, and one far from 0 lies outside its new grid (nilearn's BoundingBoxError)";
+    PIPE_93 = "PIPE-93", "niworkflows init_n4_only_wf", true,
+        "the brain mask of an image that comes without its skull is every voxel above 2, whatever the image's units: empty for an image scaled to 0-1";
+    PIPE_94 = "PIPE-94", "sMRIPrep _bids_relative", true,
+        "the RawSources of the brain mask's JSON file are the raw images' absolute paths on the computer that ran the pipeline: the function builds the relative ones and returns its input";
     PD_01 = "PD-01", "pandas read_csv", true,
         "the default float parser (precise_xstrtod) keeps at most 17 digit characters, the leading zeros of 0.00... included, accumulates them in a double and divides by one power of ten, so most values to_csv writes (their shortest repr, up to 17 significant digits) are read back as another double, one or more units in the last place off";
     PD_02 = "PD-02", "pandas to_json", true,
@@ -609,6 +617,10 @@ defects! {
         "a triangle whose corners lie on one line can get an inside from the rounding of single precision: it then counts as a half-plane, and points far from it get its distance, side or weights";
     WB_26 = "WB-26", "wb_command", true,
         "distances along a surface from a vertex that lies on the line of the edge across from it, straight over that edge, count only their part along the edge: the vertex beyond it seems nearer than it is";
+    WB_27 = "WB-27", "wb_command", true,
+        "-metric-dilate -linear takes the mean length of the surface's edges for the ways along a line: one edge without a length (a vertex without a place, an area below 0 or that is no number) leaves every cost without a number, and which vertices hide others is then the order of a heap, all over the surface";
+    WB_40 = "WB-40", "wb_command", true,
+        "voxels that -create-signed-distance-volume itself counts as not computed (0 in -roi-out) keep what a step of its approximation offered them, often with the other side's sign, instead of the fill value: one voxel in six when the approximate limit is close to the exact one";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,
@@ -1289,6 +1301,32 @@ defects! {
         "the voxel sizes in the notes of a BioRad stack are looked for inside the voxels, and dropped when the note of another variable follows them";
     ITK_146 = "ITK-146", "ITK", true,
         "a volume written as a PNG file, or a series as an LSM file, keeps its first slice only, and nothing says so";
+    ITK_147 = "ITK-147", "ITK", true,
+        "JPEG 2000 files laid out otherwise than ITK's own are misread or refused: one whose image does not start at the first point of its grid, or has fewer samples than points, is read as large as the grid (the other pixels are whatever the memory holds); one with tiles in several parts crashes the program; one with a precinct without code-blocks, or its packet headers in the main header, is refused; and writing a picture of one row or column crashes the program";
+    ITK_148 = "ITK-148", "ITK", true,
+        "a DICOM file that ends within its pixels, or holds fewer than its size needs, is read without a word: the missing voxels are 0 or what the memory holds";
+    ITK_149 = "ITK-149", "ITK", true,
+        "a DICOM file of signed values whose intercept makes all of them positive is refused: 'Pixel type larger than output type'";
+    ITK_150 = "ITK-150", "ITK", true,
+        "a DICOM file whose darkest value is highest (MONOCHROME1), in 12 or 32 bits, gives what was in the memory";
+    ITK_151 = "ITK-151", "ITK", true,
+        "signed values of a DICOM file that take 12 bits lose their sign: 4096 is added to the negative ones";
+    ITK_152 = "ITK-152", "ITK", true,
+        "in a DICOM image of single bits whose voxels do not fill whole bytes, the last ones are what the memory holds";
+    ITK_153 = "ITK-153", "ITK", true,
+        "a DICOM file whose 32-bit pixels use fewer bits, or whose 12-bit pixels end with a byte that makes their number even, is refused: 'Failed to get the buffer!'";
+    ITK_154 = "ITK-154", "ITK", true,
+        "the colours of a DICOM file written as run lengths in two bytes a sample are other colours: their bytes are mixed";
+    ITK_155 = "ITK-155", "ITK", true,
+        "a DICOM file whose JPEG frames stand in several fragments, as the standard allows, is refused: 'Failed to change to Implicit Transfer Syntax'";
+    ITK_156 = "ITK-156", "ITK", true,
+        "the time points of a MINC file are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes; a file with a single time point (or component) is refused after a read past the end of an array";
+    ITK_157 = "ITK-157", "ITK", true,
+        "a MINC file in the format of HDF5 1.10 or later is refused: 'Could not open file'";
+    ITK_158 = "ITK-158", "ITK", true,
+        "any file beside one named visu_pars, a NIfTI image too, is read as the raw voxels of Bruker's 2dseq; a Bruker image of one dimension is read without its slope and offset; and an image of Bruker's crashes the writer of MetaImage files, at an empty list among its parameters";
+    ITK_159 = "ITK-159", "ITK", true,
+        "signed samples of a JPEG 2000 file are read as unsigned ones, and the bytes of colours of 16 bits are mixed; an image of any other type than unsigned 8-bit or 16-bit integers, or a picture of a few pixels whose code is longer than its samples, is written as a file without a picture";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,
@@ -2418,7 +2456,7 @@ defects! {
     FS_1295 = "FS-1295", "FreeSurfer", true,
         "mri_fill -D (the cutting planes' statistics appended to cc.log and pons.log in the working folder) crashes when such a file cannot be opened: larmorx ends with an error, exit status 1";
     FS_1296 = "FS-1296", "FreeSurfer", true,
-        "mri_fill never ends on some settings: -T 27 or more (the hole filling fills holes with 0 again and again), equal fill values for the two hemispheres when they overlap, or a fill value that does not change a voxel stored as a byte (256, or below 5) where degenerate locations are filled: larmorx ends with an error in both modes";
+        "mri_fill never ends on some settings: -T 27 or more (the hole filling fills holes with 0 again and again), equal fill values for the two hemispheres when they overlap (or two that differ by 1: the voxels of both get the value between them), or a fill value that does not change a voxel stored as a byte (256, or below 5) where degenerate locations are filled: larmorx ends with an error in both modes";
     FS_1297 = "FS-1297", "FreeSurfer", true,
         "mri_fill without a segmentation looks for voxels joined diagonally along x and y only: its test along z compares each voxel with itself; larmorx tests along z too by default (measured on five heads: 3 of 237 holes fewer in the surfaces made of the fill, none more; reproduce: FreeSurfer's fill), noted";
     FS_1298 = "FS-1298", "FreeSurfer", true,
@@ -4151,6 +4189,16 @@ defects! {
         "mris_place_surface --mm-refine prints, for each volume, the two numbers before a list (the line ` ah <x> 0`): what the memory there holds, a number next to 0 that changes with what the program did before; larmorx prints the one the list's size gives, in both modes";
     FS_1881 = "FS-1881", "FreeSurfer", true,
         "mris_place_surface --mm-refine compares an intensity with the cortex around a vertex by exp(-d^2 / (2 s)), s the standard deviation where the variance belongs, so the likeness falls off much faster than the intensities' spread says; kept in both modes (its threshold, --mm-min-p-grey, was chosen with it)";
+    FS_2250 = "FS-2250", "FreeSurfer", true,
+        "mris_place_surface --area-map ends with status 0 when its map cannot be written (--curv-map and --thickness end with 1); larmorx ends with status 1 by default (reproduce: 0)";
+    FS_2251 = "FS-2251", "FreeSurfer", true,
+        "mris_place_surface --rip-overlay does not check that the overlay holds a value for every vertex: a smaller one is read past its end (memory); larmorx ends with an error, in both modes, noted";
+    FS_2252 = "FS-2252", "FreeSurfer", true,
+        "mris_place_surface --spring_nzr crashes (status 139) before the first scale when no edge has all four corners free (every vertex frozen, on a small surface); larmorx takes the mean length of all edges for the resting one by default (reproduce: status 139)";
+    FS_2253 = "FS-2253", "FreeSurfer", true,
+        "mris_place_surface --rip-label takes the vertices of faces that still cross for vertices of the label when the input surface's crossings could not all be removed: outside the label they stay free (for the first scale with --rip-midline of a white surface, for all of them otherwise); larmorx freezes them by default";
+    FS_2254 = "FS-2254", "FreeSurfer", true,
+        "mris_place_surface --mmvol: where the search from a vertex passes the end of the volume, FreeSurfer's answer hangs on what lies in memory there (on a made head it changes with the length of an output file's name); larmorx takes the intensity 0 and the label of the volume's last voxel, in both modes, noted";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,
@@ -4438,15 +4486,15 @@ defects! {
     FS_2109 = "FS-2109", "FreeSurfer", true,
         "mri_convert --dcm2niix-singlefile ignores every other option of dcm2niix without a word (--dcm2niix-opts, --dcm2niix-outdir, -dcm2niix-createBIDS, --dcm2niix-no-ForceStackSameSeries, --dcm2niix-info-dump); larmorx follows them by default (reproduce: ignored), noted";
     FS_2110 = "FS-2110", "FreeSurfer", true,
-        "a DICOM file whose series gives no image ends every program with status 1 and no error message; larmorx says that no image could be made from it (reproduce: no message), noted";
+        "a DICOM file whose series gives no image ends every program with status 1 and no error message (mri_convert --in_info -ro, where the converter ended well: a crash, status 139); larmorx says that no image could be made from it, status 1 (reproduce: FreeSurfer's end), noted";
     FS_2111 = "FS-2111", "FreeSurfer", true,
         "mri_convert --dcm2niix-info-dump of a DICOM series that gives no image crashes (status 139) and leaves an empty file; larmorx ends with an error, status 1 (reproduce: status 139), noted";
     FS_2112 = "FS-2112", "FreeSurfer", true,
         "mri_convert --first-dicom ends with 'ERROR: there is no first dicom file', status 1, for every DICOM file: the default reader never tells the first file; larmorx writes it by default (reproduce: the error), noted";
-    FS_2113 = "FS-2113", "FreeSurfer", false,
-        "mri_convert's options for FreeSurfer's older DICOM loaders (-dicomread0, -dicomread2, --sdcmlist, --auto-slice-res, --swap-slice-res, ...) do nothing without --no-dcm2niix, and nothing says so; kept in both modes, noted";
+    FS_2113 = "FS-2113", "FreeSurfer", true,
+        "mri_convert's options for FreeSurfer's older DICOM loaders (-dicomread0, -dicomread2, --sdcmlist, --auto-slice-res, --swap-slice-res, ...) do nothing without --no-dcm2niix, and nothing says so: with --sdcmlist the whole folder's series is read, not the files of the list; larmorx reads the files of the list by default (reproduce: the folder's), the other options are kept in both modes, noted";
     FS_2114 = "FS-2114", "FreeSurfer", true,
-        "mri_convert --dcm2niix-dicom-flist with a list whose name does not end in .txt ends with 'Unable to find any DICOM images in <list>'; larmorx says that the name must end in .txt (reproduce: FreeSurfer's message), noted";
+        "mri_convert --dcm2niix-dicom-flist with a list whose name does not end in .txt ends with 'Unable to find any DICOM images in <list>'; larmorx reads the list whatever its name by default (reproduce: FreeSurfer's message), noted";
     FS_2115 = "FS-2115", "FreeSurfer", false,
         "the name of a DICOM folder, or a value of --dcm2niix-opts, of 512 bytes or more is written past its room (memory corruption); larmorx takes it whole in both modes, noted";
     FS_2116 = "FS-2116", "FreeSurfer", true,
@@ -4467,6 +4515,10 @@ defects! {
         "a DICOM series with fewer scale factors of MGH's scanners than slices (files without one, or files that hold a volume each): the slices past the last factor are divided by memory contents; larmorx gives every slice its own file's factor by default (reproduce: 1 there), noted";
     FS_2124 = "FS-2124", "FreeSurfer", true,
         "a NIfTI image (or a DICOM series) whose sform has other voxel sizes than its pixdim, as a sheared or scaled one has: FreeSurfer warns ('voxels sizes are inconsistent') and takes the directions of the one with the sizes of the other, so the voxels lie elsewhere than the sform says; larmorx takes the sform's own sizes by default (reproduce: pixdim's), noted";
+    FS_2125 = "FS-2125", "FreeSurfer", true,
+        "FreeSurfer's own reading of a DICOM series (mri_convert --no-dcm2niix) sorts two files of one place and number by their acquisition time, but reads the series time (0008,0031) for it: the same for both, or, where the file has none, memory never set; corrected: the acquisition time (0008,0032)";
+    FS_2126 = "FS-2126", "FreeSurfer", false,
+        "FreeSurfer's oldest reading of a DICOM series (mri_convert --no-dcm2niix -dicomread0) of a first file without its place (0020,0032), or with fewer than three numbers in it: the volume's centre is computed from memory never set; larmorx takes 0 for each number the file does not tell in both modes, noted";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,
@@ -4999,10 +5051,16 @@ defects! {
         "mri_convert --downsample with a factor that does not divide the volume's extent reads voxels past the volume's end (a crash, or nothing seen: the values are not used); larmorx does not read them";
     FS_1745 = "FS-1745", "FreeSurfer", true,
         "mri_convert --like without a transform puts the input where its file says it lies: what the command line says of the input's voxel sizes, directions and centre (-iis, -iid, -io, -ic, -dic, --left-right-reverse, ...) is not seen; larmorx uses it";
+    FS_1746 = "FS-1746", "FreeSurfer", true,
+        "mri_normalize -surface with -r writes its control points and its bias field over the two volumes that -r names to be read; larmorx leaves them as they are";
+    FS_1747 = "FS-1747", "FreeSurfer", true,
+        "mri_vol2vol --crop, or --soap, with --disp and no --o writes to no name and crashes (status 139) after its work; corrected: ERROR: No output volume supplied., status 1, before it";
     FS_1648 = "FS-1648", "FreeSurfer", true,
         "mris_label2annot takes a label's vertex number equal to the surface's number of vertices (one past the last) for a vertex and writes outside its memory (an abort, or what it holds of the first vertex changed, as its memory falls); larmorx ends with the program's own message for a vertex out of range and status 1 by default (reproduce: the point left out)";
     FS_1649 = "FS-1649", "FreeSurfer", true,
         "mris_label2annot with more than 1,000 label files writes over its own settings (the 1,001st label is read as the subjects folder, the next two as the hemisphere and the subject) and fails; larmorx reads every label by default (reproduce: FreeSurfer's failure)";
+    FS_1721 = "FS-1721", "FreeSurfer", true,
+        "HISTOrobustGaussianFit of a histogram with bins of size 1 whose peak lies nearer to an end than the fit's window reaches takes in bins that are not there: the width found depends on what the memory beside the histogram holds (0.1 to 1.4 in two runs of one call, or a crash); larmorx's window ends with the histogram, in both modes";
     FS_1751 = "FS-1751", "FreeSurfer", true,
         "mris_sphere whose output surface cannot be written (a folder that is not there) prints the writer's messages, then its usual last lines (mris_sphere done), and ends with status 0: a script goes on without the file; larmorx prints the same lines and ends with status 1 by default (reproduce: status 0)";
     FS_1940 = "FS-1940", "FreeSurfer", true,
@@ -5395,6 +5453,14 @@ defects! {
         "dcm2niix leaves the quotes out of the first line of --xml, which is no XML then; larmorx writes them";
     DCM_99 = "DCM-99", "dcm2niix", true,
         "dcm2niix built with GCC, the usual compiler on Linux, writes MGH files with the lowest byte of every number first, where the format wants the highest: FreeSurfer cannot read them; larmorx writes the format's order on every platform";
+    DCM_100 = "DCM-100", "dcm2niix", true,
+        "dcm2niix takes every byte of a text for a letter of ISO 8859-1 in a file's name: a letter in UTF-8 becomes two or more others; larmorx writes one plain letter for each, and _ for one that has none";
+    DCM_101 = "DCM-101", "dcm2niix", true,
+        "dcm2niix writes O for the letters U with an accent and _ for a sharp s in a file's name (Obersicht for the German word for an overview); larmorx writes U and ss";
+    DCM_102 = "DCM-102", "dcm2niix", true,
+        "dcm2niix estimates a gantry's tilt from the first and the last file of a series: with files in another order, or slices that run down the bed, the angle is another one (152.5 degrees for -27.5) and its image is set straight by it; larmorx takes the slice farthest from the first, whichever way they run";
+    DCM_103 = "DCM-103", "dcm2niix", true,
+        "dcm2niix keeps 32 bits of a series' number that is filled up with zeros in a file's name (-f %5s): 2614947004 becomes -1680020292, where %s gives it whole; larmorx writes it whole";
 }
 
 /// The register entry with ID `id`.

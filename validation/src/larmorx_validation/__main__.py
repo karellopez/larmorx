@@ -94,6 +94,8 @@ PARITY_MODULES = {
     "freesurfer-calc": "freesurfer_calc",
     "freesurfer-concat": "freesurfer_concat",
     "freesurfer-convert": "freesurfer_convert",
+    "freesurfer-rare-formats": "freesurfer_rare",
+    "freesurfer-vol2vol": "freesurfer_vol2vol",
     "freesurfer-edit-wm": "freesurfer_edit_wm",
     "freesurfer-cc": "freesurfer_cc",
     "freesurfer-fill": "freesurfer_fill",
@@ -103,7 +105,10 @@ PARITY_MODULES = {
     "freesurfer-probes": "freesurfer_probes",
     "freesurfer-segment": "freesurfer_segment",
     "freesurfer-inflate": "freesurfer_inflate",
+    "freesurfer-sphere": "freesurfer_sphere",
+    "freesurfer-place": "freesurfer_place",
     "freesurfer-segstats": "freesurfer_segstats",
+    "dcm2niix": "dcm2niix",
     "confounds-linalg": "confounds_linalg",
     "confounds-nipype": "confounds_nipype",
     "confounds-fmriprep": "confounds_fmriprep",
@@ -120,6 +125,12 @@ PARITY_MODULES = {
     "workbench-surface-resample": "workbench_surface_resample",
     "workbench-surface-sphere-project-unproject": "workbench_surface_sphere_project_unproject",
     "workbench-volume-to-surface-mapping": "workbench_volume_to_surface_mapping",
+    "workbench-create-signed-distance-volume-clean-room": "workbench_create_signed_distance_volume_clean_room",
+    "workbench-metric-dilate-clean-room": "workbench_metric_dilate_clean_room",
+    "workbench-metric-fill-holes-clean-room": "workbench_metric_fill_holes_clean_room",
+    "workbench-metric-remove-islands-clean-room": "workbench_metric_remove_islands_clean_room",
+    "workbench-surface-apply-warpfield-clean-room": "workbench_surface_apply_warpfield_clean_room",
+    "workbench-volume-to-surface-mapping-clean-room": "workbench_volume_to_surface_mapping_clean_room",
     "workbench-metric-mask-clean-room": "workbench_metric_mask_clean_room",
     "workbench-metric-resample-clean-room": "workbench_metric_resample_clean_room",
     "workbench-surface-affine-regression-clean-room": "workbench_surface_affine_regression_clean_room",
@@ -601,6 +612,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     add_arguments(st)
     st.set_defaults(func=cmd_pipeline_stages)
+    pr = sub.add_parser(
+        "prep",
+        help="compare larmorprepx with the recorded fMRIPrep runs, step by step, each step on "
+        "fMRIPrep's own input",
+    )
+    from larmorx_validation import prep
+
+    prep.add_arguments(pr)
+    pr.set_defaults(func=prep.cmd)
     fg = sub.add_parser(
         "figures",
         help="draw a tool's figures (records, benchmarks, real outputs) for the documentation site",

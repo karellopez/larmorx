@@ -2,7 +2,7 @@
 """``specs/freesurfer-mris-place-surface.md`` §9 to §12 and §14, the calls recon-all's three placements do not make: the model beside FreeSurfer
 8.2.0's own program (closed: README.md).
 
-    more.py --model <binary> --work <folder> [recorded limits flair edges points fit longitudinal sick peaks peak myelin]
+    more.py --model <binary> --work <folder> [recorded limits flair edges points fit longitudinal sick peaks peak myelin spring values shrink zero cover sign refine scanner]
 
 ``recorded``: the surfaces recon-all ``-T2pial`` left of ds000256-sub-CTS203, both hemispheres (the recordings are only read, a copy is
 worked on). The others run the official program through the oracle cache, on one hemisphere of that copy (``FLAIR.mgz`` and the points
@@ -37,7 +37,7 @@ HEAD = IN / "head"
 SICK = (
     IN / "sick"
 )  # the same with lesions and hypointensities in its segmentation, a label and a mask
-LINES = re.compile(r"^\d{3}: |^rms = |RMS incr|^mean border|maximum number|^#SI|intersect|^#@%|^#@#|surface locations|^\((?:box|region)|^Changed|^edge len")  # fmt: skip
+LINES = re.compile(r"^\d{3}: |^rms = |RMS incr|^mean border|maximum number|^#SI|intersect|^#@%|^#@#|surface locations|^\((?:box|region)|^Changed|^edge len|^Shrink |^MRISshrinkF|^iter = |^CBVplaceC")  # fmt: skip
 VOLATILE = (
     *careg.VOLATILE,
     r"\bt ?= ?[0-9.e+-]+",
@@ -92,6 +92,24 @@ def head() -> None:
     (HEAD / "points.json").write_text(json.dumps({"data_type": "fs_pointset", "points": given, "vox2ras": "tkreg", "version": 1}))  # fmt: skip
     lesions()
     (IN / "DONE").write_text("made by more.py\n")
+
+
+def scanner() -> None:
+    """The points in the scanner's coordinates."""
+    if (HEAD / "points-scanner.json").is_file():
+        return
+    q = np.array([x.split() for x in (HEAD / "points.txt").read_text().splitlines()], np.float32)
+    centre = place.surface(HEAD / "surf" / "rh.white.preaparc")[2][-3:]
+    q = [[float(c) for c in x] for x in (q + np.float32(centre)).astype(np.float32)]
+    given = [{"coordinates": dict(zip("xyz", x, strict=True)), "legacy_stat": 1} for x in q]
+    (HEAD / "points-scanner.txt").write_text(
+        "\n".join(" ".join(f"{c:.9g}" for c in x) for x in q) + "\n"
+    )
+    (HEAD / "points-scanner.json").write_text(
+        json.dumps(
+            {"data_type": "fs_pointset", "points": given, "vox2ras": "scanner_ras", "version": 1}
+        )
+    )
 
 
 def lesions() -> None:
@@ -160,11 +178,12 @@ def recorded_lines(hemi: str) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
-    ap.add_argument("cases", nargs="*", default=["recorded", "limits", "flair", "edges", "points", "fit", "longitudinal", "sick", "peaks", "peak", "myelin"])  # fmt: skip
+    ap.add_argument("cases", nargs="*", default=["recorded", "limits", "flair", "edges", "points", "fit", "longitudinal", "sick", "peaks", "peak", "myelin", "spring", "values", "shrink", "zero", "cover", "sign", "refine", "scanner"])  # fmt: skip
     ap.add_argument("--model", required=True)
     ap.add_argument("--work", required=True)
     args = ap.parse_args()
     head()
+    scanner()
     m, s = HEAD / "mri", HEAD / "surf"
     sharp = ["--spring_nzr", "200000", "--hinge", "100000"]
     fits = "fit=2 averages=0 intensity=0 surf_repulse=0 nspring=0 tspring=0 curv=0 location=0.4 hinge=50000 nzr=100000 repulse=2"  # fmt: skip
@@ -178,14 +197,24 @@ def main() -> int:
         "points": ("rh", "white", ["tps=0.5", "tps_hops=3", "tps_fill=1", "tps_by_angle=1", "tps_angle=60", "tps_by_distance=1", "tps_distance=0.5"],
                    ["--tps", "0.5", str(HEAD / "points.json"), "3", "1", "1", "60", "1", "0.5"]),
         "fit": ("rh", "white", fits.split(), []),
+        "scanner": ("rh", "white", ["tps=0.5", "tps_hops=2", "tps_scanner=1"], ["--tps", "0.5", str(HEAD / "points-scanner.json"), "2", "0", "0", "0", "0", "0"]),
         "longitudinal": ("rh", "pial.T1", ["cbv=3.5"], ["--max-cbv-dist", "3.5", "--blend-surf", ".25", str(s / "rh.pial.T2")]),
         "sick": ("rh", "white", [], ["--rip-wmsa", "--rip-lesion"]),
         "peaks": ("rh", "white", ["first_peak=3"], ["--first-peak-d1", "--first-peak-d2"]),
         "peak": ("rh", "pial.T1", ["first_peak=1"], ["--first-peak-d1"]),
+        "spring": ("rh", "white", ["spring=0.3"], ["--spring", "0.3"]),
+        "shrink": ("rh", "white", ["shrink=0.7"], ["--shrink", "0.7"]),
+        "zero": ("rh", "white", ["cbv_zero=1"], ["--cbv-zero"]),
+        "cover": ("rh", "pial.T1", ["cover=1"], ["--cover-seg", str(m / "aseg.presurf.mgz")]),
+        "refine": ("rh", "pial.T2", ["refine=1"], ["--mm-refine", "2", "T1", str(m / "brain.finalsurfs.mgz"), "T2", str(m / "T2.mgz")]),
+        "sign": ("rh", "white", ["neg=1"], ["--neg-sign", "--rip-projection", "-1", "3", "0.4"]),
+        "values": ("rh", "pial.T2", ["intensity=0.1"], ["--mmvol", str(m / "T2.mgz"), "T2", "--intensity", "0.1"]),
         "myelin": ("rh", "white", [], ["--alt-border-low", str(SICK / "label" / "rh.myelin.label"), "0.6", "--stopmask", str(SICK / "mri" / "stop.mgz")]),
     }  # fmt: skip
     extra = {
         "longitudinal": {"blend": (0.25, s / "rh.pial.T2")},
+        "zero": {"raw": True},
+        "sign": {"along": (-1, 3, 0.4)},
         "sick": {"numbers": (247, 77, 78, 79, 25, 57)},
         "myelin": {"low": (SICK / "label" / "rh.myelin.label", 0.6), "stop": SICK / "mri" / "stop.mgz"},
     }  # fmt: skip
@@ -195,7 +224,9 @@ def main() -> int:
             continue
         out, folder = Path(args.work) / name, SICK if name == "sick" else HEAD
         place.prep(argparse.Namespace(subject=str(folder), hemi=hemi, which=which, out=str(out), set=changed, more=extra.get(name, {})))  # fmt: skip
-        shutil.copyfile(HEAD / "points.txt", out / "points.txt")
+        shutil.copyfile(
+            HEAD / ("points-scanner.txt" if name == "scanner" else "points.txt"), out / "points.txt"
+        )
         env = {**os.environ, **careg.freesurfer_env(), "OMP_NUM_THREADS": "1"}
         run = subprocess.run([args.model, str(out)], capture_output=True, text=True, env=env)
         if run.returncode:
@@ -211,6 +242,13 @@ def main() -> int:
         a, b = lines(text), lines(run.stdout)
         wrong = sum(x != y for x, y in zip(a, b, strict=False)) + abs(len(a) - len(b))
         moved = int((p != q).any(1).sum())
+        if (
+            name == "refine"
+        ):  # the targets of the last scale, which FreeSurfer writes beside the surface
+            r = np.fromfile(out / "targ.f32", "<f4").reshape(-1, 3)
+            aims = int((place.surface(Path(f"{theirs}.target"))[0] != r).any(1).sum())
+            print(f"refine: {aims} targets differ")
+            moved += aims
         bad += bool(wrong or moved)
         print(f"{name} {hemi}: {len(p)} vertices, {moved} differ; {len(a)} lines, {wrong} differ", flush=True)  # fmt: skip
     print("ALL THE SAME" if not bad else f"{bad} CASES DIFFER")

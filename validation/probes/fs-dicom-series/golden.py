@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check import REPO, variables
+from check import REPO, refuse, variables
 from larmorx_validation import oracle_cache
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
 from larmorx_validation.oracle_cache.store import workspace
@@ -38,6 +38,7 @@ def main() -> int:
         for row in made.stdout.splitlines():
             k, *call = row.split("\t")
             more, call = variables(call)
+            refuse(more, call)
             env = {
                 "PATH": f"{home}:/usr/bin:/bin",
                 "LC_ALL": "C",

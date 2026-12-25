@@ -93,6 +93,7 @@ ECO_LIGHT = {
     "fsl": "#438c84",
     "freesurfer": "#9860f6",
     "workbench": "#d8489f",
+    "dcm2niix": "#b5484f",
     "larmorx": "#c76717",
 }
 ECO_DARK = {
@@ -101,6 +102,7 @@ ECO_DARK = {
     "fsl": "#86cfc6",
     "freesurfer": "#bba8ec",
     "workbench": "#eeaacd",
+    "dcm2niix": "#e9b0b3",
     "larmorx": "#f2b28a",
 }
 

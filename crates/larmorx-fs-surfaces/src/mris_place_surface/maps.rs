@@ -2,14 +2,16 @@
 //! The maps of finished surfaces (`specs/mris_place_surface.md` §2): the curvature, the vertices' areas, the thickness of the cortex.
 
 use larmorx_core::cscan::{sscanf_f64, sscanf_i32};
+use larmorx_core::defects::{FS_1554, FS_2250};
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::shape::{Four, Shape, fours};
+use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::{each, pieces};
-use larmorx_fs_surf::{Surface, positions, read, values};
+use larmorx_fs_surf::{Surface, read, values};
 
 use super::buckets::Buckets;
+use super::{needed, positions_of, refuse};
 
 /// A surface and its shape, or the program's end after the reader's message.
 fn open(p: &mut Process, name: &[u8], threads: usize) -> Result<(Surface, Shape), Stop> {
@@ -18,6 +20,26 @@ fn open(p: &mut Process, name: &[u8], threads: usize) -> Result<(Surface, Shape)
     };
     let shape = Shape::measured(p, &surface, threads)?;
     Ok((surface, shape))
+}
+
+/// A number FreeSurfer uses unset, 0, when it does not read (FS-1554).
+fn number<T: Default>(
+    p: &mut Process,
+    word: &[u8],
+    read: fn(&[u8]) -> Option<T>,
+) -> Result<T, Stop> {
+    match read(word) {
+        Some(v) => Ok(v),
+        None if p.mode().reproduce() => {
+            p.note(&FS_1554, "0");
+            Ok(T::default())
+        }
+        None => {
+            p.note(&FS_1554, "refused");
+            let word = String::from_utf8_lossy(word).into_owned();
+            Err(refuse(p, &format!("{word} is not a number")))
+        }
+    }
 }
 
 /// The map in its file, and the program's end.
@@ -37,7 +59,16 @@ pub(crate) fn area(p: &mut Process, args: &[Vec<u8>], threads: usize) -> Result<
         return usage(p, "--area surf out");
     };
     let (surface, shape) = open(p, surface, threads)?;
-    save(p, &surface, &shape.area, out)
+    let status = save(p, &surface, &shape.area, out)?;
+    // (FreeSurfer ends well whatever the writer says)
+    if status != 0 && p.mode().reproduce() {
+        p.note(&FS_2250, "status 0");
+        return Ok(0);
+    }
+    if status != 0 {
+        p.note(&FS_2250, "status 1");
+    }
+    Ok(status)
 }
 
 /// `--curv-map <surface> <nbrs> <averages> <out>`: the mean curvature, averaged over the first neighbours.
@@ -46,10 +77,10 @@ pub(crate) fn curvature(p: &mut Process, args: &[Vec<u8>], threads: usize) -> Re
         return usage(p, "--curv-map surf nbrs(2) curvature_avgs(10) out");
     };
     let hops = sscanf_i32(hops).unwrap_or(2);
-    let averages = sscanf_i32(averages).unwrap_or(10);
+    let averages = number(p, averages, sscanf_i32)?;
+    let (surface, mut shape) = open(p, name, threads)?;
     let told = String::from_utf8_lossy(name).into_owned();
     p.put_out(format!("insurf  {told}, nbrs {hops}, curvature_avgs {averages}\n").as_bytes());
-    let (surface, mut shape) = open(p, name, threads)?;
     if hops > 1 {
         shape.set_hops(p, hops)?;
     }
@@ -178,18 +209,12 @@ pub(crate) fn thickness(p: &mut Process, args: &[Vec<u8>], threads: usize) -> Re
             "--thickness white pial nbhd_size(20) maxthickness(5) out",
         );
     };
-    let rings = sscanf_i32(rings).unwrap_or(20);
-    let most = sscanf_f64(most).unwrap_or(5.0) as f32;
+    let rings = number(p, rings, sscanf_i32)?;
+    let most = number(p, most, sscanf_f64)? as f32;
     let (surface, mut shape) = open(p, white, threads)?;
     let inner = shape.at.clone();
-    let Some(outer) = positions::read_vertices_only(p, pial)? else {
-        return Ok(1);
-    };
-    if outer.len() != shape.vertices() {
-        p.put_out(b"ERROR: the surfaces have different numbers of vertices\n");
-        return Ok(1);
-    }
-    shape.place(fours(&outer));
+    let outer = needed(positions_of(p, &surface, pial)?)?;
+    shape.place(outer);
     shape.measure(p)?;
     let n = shape.vertices();
     // each vertex's two ways, and how many rings away the nearest vertex is

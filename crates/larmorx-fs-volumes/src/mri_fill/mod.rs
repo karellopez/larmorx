@@ -4,11 +4,13 @@
 //!
 //! [`program`] reads the command line ([`options`], §1), makes the Talairach volume (§2) and follows
 //! FreeSurfer's steps; [`planes`] holds the cutting planes (§3), [`sides`] the fill with a
-//! segmentation (§4.2), [`fills`] the fill without one (§4.3), [`alone`] the options that are
+//! segmentation (§4.2), [`flood`] the fill without one (§4.3), [`fills`] what
+//! it starts from, [`alone`] the options that are
 //! programs of their own.
 
 mod alone;
 mod fills;
+mod flood;
 pub(crate) mod moved;
 mod options;
 mod planes;
@@ -30,6 +32,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use crate::bits::{Bits, share};
 use crate::input::Reader;
+use crate::regrid;
 use crate::text::doubles;
 use moved::Moved;
 use options::{Options, PlaneSeed, Seed};
@@ -227,7 +230,7 @@ impl Job {
                 sides = Some(of);
                 filled
             }
-            None => fills::both(p, &self.o, &mut m, seeds)?,
+            None => flood::both(p, &self.o, &mut m, seeds)?,
         };
         drop(seg);
         self.after(p, &mut filled)?;
@@ -323,11 +326,20 @@ impl Job {
 
     /// §2.6: the volume in the Talairach space, 110 where it is white matter.
     fn fill_space(&mut self, p: &mut Process, m: &mut Mri) -> Result<(), Stop> {
+        let threads = self.threads;
         let s = self.space();
         s.moved = None;
-        p.mri_to_talairach_ex(m, Dst::Given(&mut s.volume), Some(&s.lta))?;
-        p.mri_binarize(&mut s.volume, Dst::Src, THRESHOLD, 0.0, WHITE)?;
-        Ok(())
+        let to = p.mtal_voxel_from_voxel(m, Some(&s.lta))?;
+        tell_matrix(p, "voxel to talairach voxel transform\n", to.as_ref());
+        regrid::moved(
+            p,
+            m,
+            &mut s.volume,
+            to.as_ref(),
+            sample_type::TRILINEAR,
+            threads,
+        )?;
+        threshold(&mut s.volume, THRESHOLD as u8, WHITE as u8)
     }
 
     /// The same for a segmentation's steps, which ask for few of its voxels: they are made then.
@@ -367,9 +379,17 @@ impl Job {
     fn back(&mut self, p: &mut Process, cut: &Mri, m: &Mri) -> Result<Mri, Stop> {
         let mut plane = m.clone();
         let mut cut = cut.clone();
-        let s = self.space();
-        p.mri_from_talairach_ex(&mut cut, Some(&mut plane), Some(&s.lta))?;
-        p.mri_binarize(&mut plane, Dst::Src, 1.0, 0.0, 1.0)?;
+        let to = p.mvoxel_from_tal_voxel(&plane, Some(&self.space().lta))?;
+        tell_matrix(p, "talairach voxel to voxel transform\n", to.as_ref());
+        regrid::moved(
+            p,
+            &mut cut,
+            &mut plane,
+            to.as_ref(),
+            sample_type::TRILINEAR,
+            self.threads,
+        )?;
+        threshold(&mut plane, 1, 1)?;
         Ok(plane)
     }
 
@@ -708,7 +728,9 @@ impl Job {
             p.put_err(
                 b"initial attempt at finding brainstem failed - initiating backup plan A....\n",
             );
-            self.fill_space(p, &mut masked)?;
+            // (FreeSurfer makes the same Talairach volume again)
+            let to = p.mtal_voxel_from_voxel(&masked, Some(&self.space().lta))?;
+            tell_matrix(p, "voxel to talairach voxel transform\n", to.as_ref());
             p.note(&FS_1294, "searched in the input's space, as FreeSurfer");
             world = fills::brainstem(p, &mut masked, column, true)?.unwrap_or(world);
             found = planes::find(p, &mut self.space().volume, world, which, false, stats)?;
@@ -881,6 +903,18 @@ fn between_whites(row: &[u8], to: &mut [u64], white: &mut [u64]) {
 }
 
 /// A transform between voxels as the resamplings print it.
+/// A volume of bytes made `value` from `least` on, and 0 below.
+fn threshold(m: &mut Mri, least: u8, value: u8) -> Result<(), Stop> {
+    if m.kind != types::UCHAR {
+        return Err(CRASHED);
+    }
+    let voxels = m.voxels.as_deref_mut().ok_or(CRASHED)?;
+    voxels
+        .iter_mut()
+        .for_each(|v| *v = if *v < least { 0 } else { value });
+    Ok(())
+}
+
 fn tell_matrix(p: &mut Process, what: &str, m: Option<&Matrix>) {
     p.put_err(what.as_bytes());
     p.matrix_print(Some(true), m, 5);

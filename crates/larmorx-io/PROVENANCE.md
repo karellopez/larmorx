@@ -428,7 +428,7 @@ coding, multi-scan and progressive decoding, block smoothing, `jmemnobs.c`'s mem
 
 Ported from ITK v5.4.5 (Apache-2.0) and the libraries it bundles, as ANTs 2.6.5's build has them. The
 comparisons are the parity suite `ants-image-formats` (`docs/validation/ants-image-formats.md`); what
-ITK does wrong is in `docs/findings/itk-image-formats.md` (ITK-126 to ITK-146).
+ITK does wrong is in `docs/findings/itk-image-formats.md` and `itk-dicom-study.md` (ITK-126 to ITK-159).
 
 | larmorx | Upstream | Licence |
 |---|---|---|
@@ -443,10 +443,36 @@ ITK does wrong is in `docs/findings/itk-image-formats.md` (ITK-126 to ITK-146).
 | `png.rs` | `itkPNGImageIO.cxx`; libpng 1.6.43 (`pngrtran.c`'s expansions, `pngwutil.c`'s filter heuristic, `pngset.c`, `png.c`'s number text) | Apache-2.0; libpng-2.0 (altered) |
 | `jpeg.rs` | `itkJPEGImageIO.cxx`; IJG's libjpeg 9f (`jcparam.c`'s progression, `jcphuff.c`, `jchuff.c`'s optimal tables, `jcmarker.c`), over `src/jpeg/` | Apache-2.0; IJG (altered) |
 | `tiff.rs` | `itkTIFFImageIO.cxx`, `itkTIFFReaderInternal.cxx`, `itkLSMImageIO.cxx`; libtiff 4.0.3 (`tif_dirwrite.c`'s layout, `tif_packbits.c`, `tif_lzw.c`, `tif_zip.c`, `tif_predict.c`) | Apache-2.0; libtiff (altered) |
+| `minc.rs` | `Modules/IO/MINC/src/itkMINCImageIO.cxx`; libminc 2.4.06 (`libsrc2/volume.c`, `dimension.c`, `hyper.c`, `grpattr.c`, `slice.c`, `valid.c`, `m2util.c`, `libcommon/restructure.c`), over `larmorx-hdf5` | Apache-2.0; MINC's permission |
+| `jpeg2000.rs` | `Modules/IO/JPEG2000/src/itkJPEG2000ImageIO.cxx`, over `src/jpeg2000/` | Apache-2.0 |
+| `ge.rs` | `Modules/IO/GE/src/itkGE4ImageIO.cxx`, `itkGE5ImageIO.cxx`, `Ge4xHdr.h`, `Ge5xHdr.h`, `Modules/IO/IPL/src/itkIPLCommonImageIO.cxx`, `itkIPLFileNameList.cxx` | Apache-2.0 |
+| `bruker.rs` | `Modules/IO/Bruker/src/itkBruker2dseqImageIO.cxx` | Apache-2.0 |
+| `gdcm/` | `Modules/IO/GDCM/src/itkGDCMImageIO.cxx`; GDCM 3.0 as ITK bundles it (the files are listed in `docs/findings/itk-dicom-study.md`); `gdcm/dictionary.rs` and `storage.rs` generated from `gdcmDefaultDicts.cxx` and `gdcmMediaStorage.cxx` | Apache-2.0; BSD-3-Clause |
+| `gdcm/jpeg.rs` | the lossless and the 12-bit sequential mode, written from ITU-T T.81 with IJG 6b's rounding of its inverse transform (`jidctint.c`) as GDCM's `gdcmjpeg` has it; the 8-bit modes are `src/jpeg/` | Apache-2.0; IJG (altered) |
+| `gdcm/person.rs` | the elements of `gdcmAnonymizer.cxx`'s list and of DICOM PS 3.15's basic profile | larmorx's own |
 | `nifti/itk/text.rs` | nifti_clib in ITK (`nifti1_io.c`: `nifti_image_to_ascii`, `escapize_string`, `nifti_mat44_inverse`, `nifti_mat44_to_orientation`) | public domain |
 | `../larmorx-hdf5/src/write` (`write_array`, integers) | HDF5 1.12.1, as that crate's `PROVENANCE.md` says | BSD-3-Clause |
 
 Deflate is zlib-rs's (through `flate2`), whose level 2 gives the bytes of ITK's zlib-ng on x86-64.
+
+## JPEG 2000 (`src/jpeg2000/`; the ANTs programs' track, 2026-12-24)
+
+Written from ISO/IEC 15444-1 and translated, modified, from OpenJPEG where the standard leaves a choice (BSD-2-Clause; its
+notice is in `NOTICE`). ITK v5.4.5 carries two versions: `Modules/ThirdParty/OpenJPEG` (a development version of 2008,
+`opj_version` "1.2.0"), for `.jp2` and `.j2k` files, and `Modules/ThirdParty/GDCM/src/gdcm/Utilities/gdcmopenjpeg`
+(2.3.0), for DICOM.
+
+| larmorx | OpenJPEG |
+|---|---|
+| `mq.rs`: `Decoder`, `Raw`, `Encoder`, `Contexts` | `mqc.c`, `raw.c` |
+| `block.rs`: `decode`, `encode`, `refines` | `t1.c` (`opj_t1_decode_cblk`, `t1_encode_cblk`, the contexts), `t1_generate_luts.c` (the distortion's sign), `tcd.c` (`tcd_makelayer`) |
+| `codestream.rs` | `j2k.c` (`opj_j2k_read_*`) |
+| `tile.rs`: `Component`, `Precinct`, `packet`, `order`, `decode` | `tcd.c` (`opj_tcd_init_tile`, `opj_tcd_dc_level_shift_decode`), `t2.c`, `pi.c`, `tgt.c`, `bio.c`, `mct.c` |
+| `wavelet.rs` | `dwt.c` |
+| `encode.rs` | `j2k.c`, `t2.c`, `tcd.c`, `jp2.c` (the default settings: one tile, one layer, 5-3) |
+| `mod.rs`: `codestream_of` | `jp2.c` |
+
+Part 2's transformations and a `.jp2` file's palette are not there.
 
 ## TIFF: libtiff 3.6.1's reader and writer (`src/tiff/`; FreeSurfer's foundations, track C relay 32, 2026-11-16)
 

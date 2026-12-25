@@ -3,6 +3,8 @@
 
 - :func:`mri_ca_label`: FreeSurfer 8.2.0's ``mri_ca_label``, every voxel of a head labelled with its
   brain structure: recon-all's subcortical labels.
+- :func:`mri_ca_normalize`: a head whose white matter is equally bright everywhere, by an atlas of the
+  brain: recon-all's step between ``mri_em_register`` and ``mri_ca_register``.
 - :func:`mri_ca_register`: FreeSurfer 8.2.0's ``mri_ca_register``, the nonlinear registration of a
   head to a labelled atlas, from which recon-all labels the subcortical structures.
 - :func:`mri_em_register`: FreeSurfer 8.2.0's ``mri_em_register``, the affine registration of a head
@@ -28,9 +30,10 @@
   variation of intensity (N4), and denoised.
 - :func:`lta_convert`: a linear transform from one program's file to another's.
 
-- :func:`mri_watershed`, :func:`mri_nu_correct_mni`, :func:`mris_inflate`, :func:`mri_coreg`,
-  :func:`mris_anatomical_stats`: a head without its skull, a head without its slow variation of
-  intensity, a surface inflated, two volumes registered, the cortex measured;
+- :func:`mri_watershed`, :func:`mri_nu_correct_mni`, :func:`mris_inflate`, :func:`mris_sphere`,
+  :func:`mri_coreg`, :func:`mris_anatomical_stats`: a head without its skull, a head without its slow
+  variation of intensity, a surface inflated, a surface spread over a sphere, two volumes
+  registered, the cortex measured;
   :func:`mri_convert`, :func:`mri_vol2vol`, :func:`bbregister`: a volume in another format or grid, on the
   grid of another one, registered to a subject by its white surface; :func:`mri_vol2surf`,
   :func:`mri_surf2surf`, :func:`mris_convert`: a volume read at a surface's vertices, values on another

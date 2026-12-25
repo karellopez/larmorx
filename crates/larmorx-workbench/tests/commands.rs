@@ -68,6 +68,7 @@ fn save_metric(columns: &[(&str, Vec<f32>)], to: &Path) {
         .iter()
         .map(|(name, values)| Column {
             name: (*name).to_owned(),
+            blank: false,
             palette: None,
             values: values.clone(),
         })
@@ -220,7 +221,7 @@ fn what_cannot_be_done_is_said() {
         ),
         (
             vec!["-metric-dilate", "a"],
-            "larmorx's clean room of wb_command does not have -metric-dilate yet.",
+            "surface is missing (No more parameters).",
         ),
         (
             vec!["-nosuch"],
@@ -257,7 +258,7 @@ fn texts_that_ask_for_no_file() {
         out
     };
     assert!(says(&[]).contains("-list-commands"));
-    assert!(says(&["-list-commands"]).lines().count() >= 7);
+    assert!(says(&["-list-commands"]).lines().count() >= 13);
     assert!(says(&["-metric-mask"]).contains("<metric-out>"));
     assert!(says(&["-metric-ma"]).starts_with("-metric-mask  "));
     assert!(
@@ -403,6 +404,303 @@ fn a_mesh_resampled_onto_itself_keeps_everything() {
     );
 }
 
+/// The ball's points brought nearer or farther.
+fn scaled(s: &Surface, by: f32) -> Surface {
+    Surface {
+        points: s.points.iter().map(|p| p.map(|x| x * by)).collect(),
+        ..s.clone()
+    }
+}
+
+/// 32 x 32 x 32 voxels of 8 mm with 0 mm between the middle ones, a frame for each function.
+fn save_volume(frames: &[&dyn Fn([f32; 3]) -> f32], to: &Path) {
+    let mut b = vec![0u8; 352];
+    b[..4].copy_from_slice(&348i32.to_le_bytes());
+    let dims = [4, 32, 32, 32, frames.len() as i16, 1, 1, 1];
+    for (k, d) in dims.iter().enumerate() {
+        b[40 + 2 * k..][..2].copy_from_slice(&d.to_le_bytes());
+    }
+    b[70..72].copy_from_slice(&16i16.to_le_bytes());
+    b[72..74].copy_from_slice(&32i16.to_le_bytes());
+    for (k, v) in [1.0f32, 8.0, 8.0, 8.0, 1.0].iter().enumerate() {
+        b[76 + 4 * k..][..4].copy_from_slice(&v.to_le_bytes());
+    }
+    b[108..112].copy_from_slice(&352f32.to_le_bytes());
+    b[112..116].copy_from_slice(&1f32.to_le_bytes());
+    b[254..256].copy_from_slice(&1i16.to_le_bytes());
+    for r in 0..3 {
+        let mut row = [0.0f32, 0.0, 0.0, -124.0];
+        row[r] = 8.0;
+        for (c, v) in row.iter().enumerate() {
+            b[280 + 16 * r + 4 * c..][..4].copy_from_slice(&v.to_le_bytes());
+        }
+    }
+    b[344..348].copy_from_slice(b"n+1\0");
+    for f in frames {
+        for i in 0..32 * 32 * 32 {
+            let at = [i % 32, i / 32 % 32, i / 1024].map(|v| v as f32 * 8.0 - 124.0);
+            b.extend(f(at).to_le_bytes());
+        }
+    }
+    std::fs::write(to, b).unwrap();
+}
+
+/// The values of a volume of 32 x 32 x 32 floats.
+fn floats(at: &Path) -> Vec<f32> {
+    let b = std::fs::read(at).unwrap();
+    let start = f32::from_le_bytes(b[108..112].try_into().unwrap()) as usize;
+    b[start..]
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
+        .collect()
+}
+
+fn words(line: &str) -> Vec<&str> {
+    line.split(' ').collect()
+}
+
+fn length(p: &[f32; 3]) -> f32 {
+    p.iter().map(|x| x * x).sum::<f32>().sqrt()
+}
+
+#[test]
+fn regions_lose_their_holes_and_islands() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path();
+    let s = ball(8);
+    save(&s, &at.join("s.surf.gii"));
+    let caps = |sign: f32| -> Vec<f32> {
+        let far = |p: &[f32; 3]| p[0].abs() > 90.0 || p[1] > 97.0;
+        let some = s.points.iter().map(|p| if far(p) { 1.0 } else { 0.0 });
+        some.map(|v| if sign > 0.0 { v } else { 1.0 - v }).collect()
+    };
+    save_metric(
+        &[("islands", caps(1.0)), ("holes", caps(-1.0))],
+        &at.join("r.func.gii"),
+    );
+    good(
+        at,
+        &words("-metric-remove-islands s.surf.gii r.func.gii one.func.gii"),
+    );
+    good(
+        at,
+        &words("-metric-fill-holes s.surf.gii r.func.gii full.func.gii"),
+    );
+    let (one, full) = (
+        metric(&at.join("one.func.gii")),
+        metric(&at.join("full.func.gii")),
+    );
+    let kept: Vec<usize> = (0..s.points.len())
+        .filter(|&v| one.columns[0].values[v] == 1.0)
+        .collect();
+    let side = s.points[kept[0]][0].signum();
+    assert!(kept.len() > 3 && kept.iter().all(|&v| s.points[v][0] * side > 90.0));
+    assert_eq!(one.columns[1].values, caps(-1.0));
+    // (the largest hole is the outside, and stays)
+    assert_eq!(full.columns[0].values, caps(1.0));
+    let left = full.columns[1].values.iter().filter(|&&v| v == 0.0).count();
+    assert_eq!(left, kept.len());
+}
+
+#[test]
+fn values_spread_into_what_has_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path();
+    let s = ball(12);
+    save(&s, &at.join("s.surf.gii"));
+    let missing = |p: &[f32; 3]| p[2] > 97.0;
+    let values: Vec<f32> = s
+        .points
+        .iter()
+        .map(|p| {
+            if missing(p) {
+                0.0
+            } else {
+                300.0 + p[0] + 2.0 * p[1]
+            }
+        })
+        .collect();
+    save_metric(&[("v", values.clone())], &at.join("v.func.gii"));
+    for (how, near) in [("", 45.0), (" -nearest", 60.0), (" -linear", 15.0)] {
+        good(
+            at,
+            &words(&format!(
+                "-metric-dilate v.func.gii s.surf.gii 40 o.func.gii{how}"
+            )),
+        );
+        let o = metric(&at.join("o.func.gii"));
+        for ((p, &a), &b) in s.points.iter().zip(&o.columns[0].values).zip(&values) {
+            if missing(p) {
+                let d = (a - 300.0 - p[0] - 2.0 * p[1]).abs();
+                assert!(d < near, "{how}: {p:?} {a}");
+            } else {
+                assert_eq!(a, b);
+            }
+        }
+    }
+    // nothing near enough: the neighbours alone are asked
+    good(
+        at,
+        &words("-metric-dilate v.func.gii s.surf.gii 0 o.func.gii -nearest"),
+    );
+    let o = metric(&at.join("o.func.gii"));
+    let top = s.points.iter().position(|p| p[2] > 99.99).unwrap();
+    assert_eq!(o.columns[0].values[top], 0.0);
+}
+
+#[test]
+fn a_field_moves_a_surface() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path();
+    let s = ball(5);
+    save(&s, &at.join("s.surf.gii"));
+    save_volume(
+        &[&|p| p[0] / 100.0, &|_| -2.0, &|p| p[1] / 50.0 + 1.0],
+        &at.join("w.nii"),
+    );
+    good(
+        at,
+        &words("-surface-apply-warpfield s.surf.gii w.nii o.surf.gii"),
+    );
+    for (p, q) in s.points.iter().zip(&surface(&at.join("o.surf.gii")).points) {
+        let there = [p[0] * 1.01, p[1] - 2.0, p[2] + p[1] / 50.0 + 1.0];
+        assert!(
+            (0..3).all(|k| (there[k] - q[k]).abs() < 1e-3),
+            "{p:?} {q:?}"
+        );
+    }
+    save(&scaled(&s, 1.3), &at.join("s.surf.gii"));
+    let (code, _, err) = wb(
+        at,
+        &words("-surface-apply-warpfield s.surf.gii w.nii o.surf.gii"),
+        UpstreamDefects::Fix,
+        2,
+    );
+    assert!(
+        code == FAILED && err.contains("exceeds the bounding box"),
+        "{err}"
+    );
+}
+
+#[test]
+fn distances_have_the_side_as_sign() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path();
+    save(&ball(20), &at.join("s.surf.gii"));
+    save_volume(&[&|_| 0.0], &at.join("grid.nii"));
+    for winding in ["EVEN_ODD", "NEGATIVE", "NONZERO", "NORMALS"] {
+        good(
+            at,
+            &words(&format!(
+                "-create-signed-distance-volume s.surf.gii grid.nii o.nii -exact-limit 15 -approx-limit 45 -fill-value 999 -roi-out r.nii -winding {winding}"
+            )),
+        );
+        let (o, roi) = (floats(&at.join("o.nii")), floats(&at.join("r.nii")));
+        for (i, (&d, &r)) in o.iter().zip(&roi).enumerate() {
+            let p = [i % 32, i / 32 % 32, i / 1024].map(|v| v as f32 * 8.0 - 124.0);
+            // (the triangles lie a little inside the ball)
+            let there = length(&p) - 100.0;
+            let near = if there.abs() < 15.0 { 0.5 } else { 3.0 };
+            if there.abs() < 38.0 {
+                assert!(
+                    (d - there).abs() < near && r == 1.0,
+                    "{winding} {p:?}: {d} {there}"
+                );
+            } else if there.abs() > 46.0 {
+                // (its value may be what a way offered it, as Workbench leaves it)
+                assert!(r == 0.0, "{winding} {p:?}: {d} {there}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_volume_is_mapped() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path();
+    let s = ball(9);
+    for (name, by) in [("in", 0.92), ("mid", 1.0), ("out", 1.08)] {
+        save(&scaled(&s, by), &at.join(format!("{name}.surf.gii")));
+    }
+    let ramp = |p: [f32; 3]| 500.0 + p[0] + 2.0 * p[1] - p[2];
+    save_volume(&[&ramp, &|_| 7.0], &at.join("v.nii"));
+    save_volume(
+        &[&|p| if p[0] > -60.0 { 1.0 } else { 0.0 }],
+        &at.join("roi.nii"),
+    );
+    save_metric(
+        &[("t", vec![16.0; s.points.len()])],
+        &at.join("t.shape.gii"),
+    );
+    let ribbon = "-ribbon-constrained in.surf.gii out.surf.gii";
+    for (how, near) in [
+        ("-trilinear", 0.01),
+        ("-cubic", 0.5),
+        ("-enclosing", 16.1),
+        (ribbon, 6.0),
+        (
+            &format!("{ribbon} -thin-columns -voxel-subdiv 4 -gaussian 0.5"),
+            6.0,
+        ),
+        (&format!("{ribbon} -interpolate TRILINEAR"), 6.0),
+        ("-myelin-style v.nii t.shape.gii 5", 12.0),
+    ] {
+        good(
+            at,
+            &words(&format!(
+                "-volume-to-surface-mapping v.nii mid.surf.gii o.func.gii {how}"
+            )),
+        );
+        let o = metric(&at.join("o.func.gii"));
+        assert_eq!(o.columns.len(), 2);
+        for (v, p) in s.points.iter().enumerate() {
+            let d = o.columns[0].values[v] - ramp(*p);
+            assert!(d.abs() < near, "{how}: {p:?} {d}");
+            assert!((o.columns[1].values[v] - 7.0).abs() < 1e-4, "{how}: {p:?}");
+        }
+    }
+    // a region, the vertices without voxels, one vertex's weights and all weights
+    good(
+        at,
+        &words(&format!(
+            "-volume-to-surface-mapping v.nii mid.surf.gii o.func.gii {ribbon} -volume-roi roi.nii -bad-vertices-out b.func.gii -output-weights 3 w.nii -output-weights-text w.txt"
+        )),
+    );
+    let (o, b) = (
+        metric(&at.join("o.func.gii")),
+        metric(&at.join("b.func.gii")),
+    );
+    let mut bad = 0;
+    for (v, p) in s.points.iter().enumerate() {
+        let is = b.columns[0].values[v] == 1.0;
+        bad += usize::from(is);
+        assert!(!is || p[0] < -40.0);
+        assert!(p[0] > -95.0 || is);
+        assert_eq!(o.columns[1].values[v] == 0.0, is);
+    }
+    assert!(bad > 0 && bad < s.points.len());
+    let text = std::fs::read_to_string(at.join("w.txt")).unwrap();
+    assert_eq!(text.lines().count(), s.points.len());
+    let third: Vec<f32> = text
+        .lines()
+        .nth(3)
+        .unwrap()
+        .split(',')
+        .map(|x| x.trim().parse().unwrap())
+        .collect();
+    let w = floats(&at.join("w.nii"));
+    assert_eq!(
+        (third[0], third[1] as usize),
+        (3.0, w.iter().filter(|&&x| x != 0.0).count())
+    );
+    for one in third[2..].as_chunks::<4>().0 {
+        let i = (one[2] as usize * 32 + one[1] as usize) * 32 + one[0] as usize;
+        assert!((w[i] - one[3]).abs() <= 1e-5 * one[3].abs());
+    }
+}
+
 /// The bytes of every output are the same on any number of threads.
 #[test]
 fn threads_change_nothing() {
@@ -423,22 +721,44 @@ fn threads_change_nothing() {
         .map(|(k, c)| (c, column(k)))
         .collect();
     save_metric(&columns, &at.join("v.func.gii"));
+    let ramp = |p: [f32; 3]| p[0] + 2.0 * p[1] - p[2];
+    save_volume(&[&ramp, &|p| p[0] * 0.01], &at.join("v.nii"));
+    for (name, by) in [("in", 0.92), ("out", 1.08)] {
+        save(&scaled(&coarse, by), &at.join(format!("{name}.surf.gii")));
+    }
     let lines = [
+        "-metric-dilate v.func.gii fine.surf.gii 9 o3.func.gii",
+        "-metric-dilate v.func.gii fine.surf.gii 9 o4.func.gii -linear -bad-vertex-roi v.func.gii",
+        "-metric-fill-holes fine.surf.gii v.func.gii o5.func.gii",
+        "-create-signed-distance-volume coarse.surf.gii v.nii o6.nii -approx-limit 60",
+        "-volume-to-surface-mapping v.nii coarse.surf.gii o7.func.gii -ribbon-constrained in.surf.gii out.surf.gii -dilate-missing 10",
         "-metric-resample v.func.gii fine.surf.gii coarse.surf.gii ADAP_BARY_AREA o.func.gii -area-surfs fine.surf.gii coarse.surf.gii",
         "-surface-resample fine.surf.gii fine.surf.gii coarse.surf.gii BARYCENTRIC o.surf.gii",
         "-surface-sphere-project-unproject fine.surf.gii coarse.surf.gii coarse.surf.gii o2.surf.gii",
     ];
+    let files =
+        "o.func.gii o.surf.gii o2.surf.gii o3.func.gii o4.func.gii o5.func.gii o6.nii o7.func.gii";
     let mut answers = Vec::new();
     for threads in [1, 5] {
         for line in lines {
             let words: Vec<&str> = line.split(' ').chain(["-disable-provenance"]).collect();
-            assert_eq!(wb(at, &words, UpstreamDefects::Fix, threads).0, 0);
+            assert_eq!(wb(at, &words, UpstreamDefects::Fix, threads).0, 0, "{line}");
         }
         answers.push(
-            ["o.func.gii", "o.surf.gii", "o2.surf.gii"].map(|f| std::fs::read(at.join(f)).unwrap()),
+            files
+                .split(' ')
+                .map(|f| std::fs::read(at.join(f)).unwrap())
+                .collect::<Vec<_>>(),
         );
     }
-    assert!(answers[0] == answers[1]);
+    for (k, f) in files.split(' ').enumerate() {
+        // (a volume's extension has the time)
+        let whole = |b: &[u8]| {
+            let start = f32::from_le_bytes(b[108..112].try_into().unwrap()) as usize;
+            b[if f.ends_with(".nii") { start } else { 0 }..].to_vec()
+        };
+        assert!(whole(&answers[0][k]) == whole(&answers[1][k]), "{f}");
+    }
 }
 
 /// Defects of the original are corrected and named, or reproduced and named.

@@ -4,6 +4,8 @@
 
 use std::collections::BTreeMap;
 
+use super::{Component, Samples};
+
 /// A value of the dictionary, by the C++ type ITK stores it as.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -26,6 +28,8 @@ pub enum Value {
     Lists(Vec<Vec<f64>>),
     /// `itk::Matrix<double, n, n>`, by rows.
     Matrix(Vec<Vec<f64>>),
+    /// `itk::Array<T>`.
+    Array(Samples),
     /// `itk::Matrix<float, 4, 4>` and any type no writer knows how to write.
     Other(&'static str),
 }
@@ -49,6 +53,18 @@ impl Value {
             Value::Doubles(_) => "St6vectorIdSaIdEE",
             Value::Lists(_) => "St6vectorIS_IdSaIdEESaIS1_EE",
             Value::Matrix(_) => "N3itk6MatrixE",
+            Value::Array(s) => match s.component() {
+                Component::U8 => "N3itk5ArrayIhEE",
+                Component::I8 => "N3itk5ArrayIcEE",
+                Component::U16 => "N3itk5ArrayItEE",
+                Component::I16 => "N3itk5ArrayIsEE",
+                Component::U32 => "N3itk5ArrayIjEE",
+                Component::I32 => "N3itk5ArrayIiEE",
+                Component::U64 => "N3itk5ArrayImEE",
+                Component::I64 => "N3itk5ArrayIlEE",
+                Component::F32 => "N3itk5ArrayIfEE",
+                Component::F64 => "N3itk5ArrayIdEE",
+            },
             Value::Other(name) => name,
         }
     }

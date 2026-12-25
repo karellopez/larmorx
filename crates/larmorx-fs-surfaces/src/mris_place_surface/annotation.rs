@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A parcellation: each vertex's region (`specs/freesurfer-surfio.md` §124.8, §124.9).
 
-use larmorx_fs_core::Process;
+use larmorx_core::defects::FS_355;
+use larmorx_fs_core::files::file_exists;
 use larmorx_fs_core::io::ctabbin::Stream;
 use larmorx_fs_core::io::{CFile, errno};
 use larmorx_fs_core::mri::ColorTable;
 use larmorx_fs_core::process::codes;
+use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::{Surface, names, read};
+
+use super::later;
+
+/// `errno` for a file that is not there.
+const NO_ENTRY: i32 = 2;
 
 /// The regions of a surface's vertices, by their colour's number.
 #[derive(Clone, Debug, Default)]
@@ -14,12 +22,79 @@ pub(crate) struct Annotation {
     pub table: Option<ColorTable>,
 }
 
+/// The file an annotation's name means for a surface (`specs/freesurfer-surfio.md` §81), and whether it is a GIFTI one.
+fn file_of(p: &mut Process, surface: &Surface, name: &[u8]) -> Result<(Vec<u8>, bool), Stop> {
+    let mut file = name.to_vec();
+    if !name.contains(&b'/') {
+        let last = names::last_part(name);
+        let side: &[u8] = if surface.hemisphere.code() == 0 {
+            b"lh"
+        } else {
+            b"rh"
+        };
+        // (FreeSurfer adds the side before a name that has it already)
+        let written = last.starts_with(b"lh") || last.starts_with(b"rh");
+        let has = if p.mode().reproduce() {
+            last.eq_ignore_ascii_case(side)
+        } else {
+            written
+        };
+        if written != has || (written && !p.mode().reproduce()) {
+            p.note(&FS_355, "the side of an annotation's name");
+        }
+        let side = if has {
+            Vec::new()
+        } else {
+            [side, b"."].concat()
+        };
+        file = [names::folder(&surface.name), b"/../label/", &side, last].concat();
+    }
+    if !file_exists(&file) {
+        let volume = [&file[..], b".mgz"].concat();
+        if file_exists(&volume) {
+            file = volume;
+        } else if file_exists(name) {
+            file = name.to_vec();
+        }
+    }
+    if file.ends_with(b".gii") {
+        return Ok((file, true));
+    }
+    if !file.ends_with(b".annot") {
+        let volumes: [&[u8]; 4] = [b".mgh", b".mgz", b".nii", b".nii.gz"];
+        if volumes.iter().any(|v| file.ends_with(v)) {
+            return Err(later(p, "an annotation in a volume"));
+        }
+        file.extend_from_slice(b".annot");
+    }
+    names::name_to_read(p, &file)
+}
+
 /// The number before a colour table in an annotation file.
 const TABLE: i32 = 1;
 
 impl Annotation {
-    /// Reads an annotation file for a surface of `vertices` vertices; `None` after its message.
-    pub fn read(p: &mut Process, name: &[u8], vertices: usize) -> Option<Annotation> {
+    /// Reads the annotation of a surface, or ends the program after the messages.
+    pub fn read(p: &mut Process, name: &[u8], surface: &Surface) -> Result<Annotation, Stop> {
+        let (file, gifti) = file_of(p, surface, name)?;
+        let read = if !gifti {
+            Annotation::from_file(p, &file, surface.mesh.vertices())
+        } else if file_exists(&file) {
+            return Err(later(p, "an annotation in a GIFTI file"));
+        } else {
+            read::mris_read(p, &file, true)?;
+            p.errno = NO_ENTRY;
+            None
+        };
+        read.ok_or_else(|| {
+            let m = [name, b": could not read annotation"].concat();
+            p.error_printf(codes::NO_FILE, &m);
+            Stop::Exit(255)
+        })
+    }
+
+    /// The file for a surface of `vertices` vertices; `None` after its message.
+    fn from_file(p: &mut Process, name: &[u8], vertices: usize) -> Option<Annotation> {
         let mut file = match CFile::open(name, b"r") {
             Ok(f) => f,
             Err(e) => {
@@ -66,6 +141,14 @@ impl Annotation {
             a.table = p.ctab_read_from_binary(Some(Stream::C(&mut file)));
         }
         Some(a)
+    }
+
+    /// The colours of the table's regions, as an annotation holds them.
+    pub fn colours(&self) -> Vec<i32> {
+        let entries = self.table.iter().flat_map(|t| t.entries.iter().flatten());
+        entries
+            .map(|e| e.rgbai[0] | (e.rgbai[1] << 8) | (e.rgbai[2] << 16))
+            .collect()
     }
 
     /// The numbers of the regions with these names.

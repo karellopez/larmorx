@@ -169,6 +169,28 @@ impl Term for Along {
     }
 }
 
+/// A vertex below its neighbours pushed out along its normal.
+struct Hollow {
+    weight: f64,
+}
+
+impl Term for Hollow {
+    #[inline(always)]
+    fn at<R: Real>(&self, s: &Shape, v: usize, d: Four) -> Four {
+        let (mut mean, count) = offsets::<R>(s, v);
+        if count > 0 {
+            mean = mean.map(|c| R::div(c, count as f32));
+        }
+        let n = three(&s.normal[v]);
+        let c = dot::<R>(mean, n);
+        let c = if c < 0.0 { 0.0 } else { c };
+        four(std::array::from_fn(|k| {
+            let t = R::wide(R::mul(c, n[k]));
+            R::narrow(R::add64(R::wide(d[k]), R::mul64(self.weight, t)))
+        }))
+    }
+}
+
 /// The pull towards a sphere of radius `radius` around `centre`.
 struct Sphere {
     weight: f64,
@@ -392,6 +414,13 @@ impl Shape {
         if !none(weight) {
             let tangential = true;
             self.term(steps, &Along { weight, tangential });
+        }
+    }
+
+    /// Hollows pushed out (`mrisComputeConvexityTerm`, `specs/mris_sphere.md` §3).
+    pub fn push_hollows(&self, steps: &mut [Four], weight: f64) {
+        if !none(weight) {
+            self.term(steps, &Hollow { weight });
         }
     }
 

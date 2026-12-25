@@ -31,6 +31,7 @@ dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0, read in its own release
 | DCM-60 | a Siemens CT series is cut where a slice lies nearer than the one before it | 5,978 | 0 | same | A |
 | DCM-61 | FreeSurfer's build: the endings of a multi-frame file's images add up (`_e1_e2`), and the first image's gradients pass to the others | 3,960, 8,868 | FreeSurfer's | same | A |
 | DCM-62 | a study's date or time that reads as `nan` (a damaged file): the file is not even like itself, an image is made of an empty list, and the program crashes (11 of 12 made-up series so changed; the twelfth, an XA scanner's, is grouped by its study) | 9,204, 10,060 | 0 | same | memory |
+| DCM-102 | a gantry's tilt is estimated from the first and the last file: with files in another order, or slices that run down the bed, it is another angle (152.5 degrees for -27.5) | 3,099 | 0 | same | A |
 
 (a) With their files listed by name, backwards and shuffled, the program gives other bytes for 6 images, and 15 names go to another image (`disk_order.py`): duplicates of one number and time, of which the first is kept, and the letters that keep equal names apart. larmorx's answer is the one by name.
 
@@ -110,3 +111,11 @@ Whole folders, from the files to uncompressed NIfTI on the disk, five rounds in 
 | `dcm_qa_ct` | 1.16 s | 1.00 s | 1.04 s | 109 / 107 |
 
 The program has one thread. Threads help larmorx little here: these sets are small, and writing the images, one after the other, takes most of the time. The first file of a series is read once (the program reads it twice), headers and voxels side by side, each file straight into its place.
+
+## Numbers that fit no whole number (random testing, 2026-12-24)
+
+C leaves open what a floating-point number becomes that is too large for an `int`; on x86 it is the least one, -2,147,483,648. The program meets that in damaged headers: a slice's thickness over a spacing of 0 (8,178), a place 1.5e19 mm away when slices are set at even distances (6,261: the count is negative and nothing is done), a tilt of 90 degrees (6,052: the header keeps 16 bits of the number of rows, which are the old ones). With `reproduce` larmorx has the same numbers; by default it says that such a tilted image cannot be kept (DCM-36), and the others are as in the program.
+
+**DCM-45 reaches the values too.** The scales of the folder's last file, a multi-frame one, are applied to a series whose files have scales of their own (Philips): in a made-up folder a value of 28,797.6 stayed 21,329. larmorx used each file's own from the start; since 2026-12-24 it says so.
+
+**DCM-77 without times at all.** Where every slice time is the same (0 to 0) the program calls them corrupted and writes none; larmorx then looks at the order Siemens' protocol tells, as for a mosaic without times, and gives those times, with a notice since 2026-12-24.

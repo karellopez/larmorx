@@ -172,6 +172,12 @@ impl Shape {
     /// `MRISprojectOntoSphere` (§152.2): every vertex there is moved along its ray to `radius` (0: 100), the surface a
     /// sphere from then on; one that was none is centred first.
     pub fn project_onto_sphere(&mut self, radius: f64) {
+        self.onto_sphere(radius);
+        self.orient();
+    }
+
+    /// The vertices alone: the faces keep their measures.
+    fn onto_sphere(&mut self, radius: f64) {
         let radius = if radius.abs() < f64::from(f32::EPSILON) {
             100.0
         } else {
@@ -211,7 +217,90 @@ impl Shape {
         if self.kind != form::PARAMETERIZED_SPHERE {
             self.kind = form::SPHERE;
         }
-        self.orient();
+    }
+
+    /// `mrisProjectSurface` (§154.3) of a sphere: every vertex back on it; any other kind stays as it is.
+    pub fn project_back(&mut self) {
+        if matches!(self.kind, form::SPHERE | form::PARAMETERIZED_SPHERE) {
+            self.project_onto_sphere(self.radius);
+        }
+    }
+
+    /// The same before measures: the faces' signs are left to them, unless somebody asks for the angles, whose signs only a projection
+    /// turns.
+    pub fn project_back_to_measure(&mut self) {
+        if self.angle.is_some() {
+            self.project_back();
+        } else if matches!(self.kind, form::SPHERE | form::PARAMETERIZED_SPHERE) {
+            self.onto_sphere(self.radius);
+        }
+    }
+
+    /// `MRISevertSurface` (§144.7): the inside out, every face's first two corners swapped.
+    pub fn evert(&mut self) {
+        let faces = self.mesh.faces().iter().enumerate();
+        let turned = faces
+            .map(|(f, &[a, b, c])| {
+                if self.is_face_ripped(f) {
+                    [a, b, c]
+                } else {
+                    [b, a, c]
+                }
+            })
+            .collect();
+        self.mesh = std::sync::Arc::new(self.mesh.with_corners(turned));
+    }
+
+    /// `MRISreverse` of x (§16), and every face's corners in the other order.
+    pub fn mirror(&mut self) {
+        self.forget_distances();
+        for q in &mut self.at {
+            q[0] = -q[0];
+        }
+        let faces = self.mesh.faces().iter().map(|&[a, b, c]| [c, b, a]);
+        self.mesh = std::sync::Arc::new(self.mesh.with_corners(faces.collect()));
+    }
+
+    /// `MRISdisturbVertices` (§45): every x and y (never z) moved by a random number up to `by`, and the measures.
+    pub fn disturb(&mut self, p: &mut Process, by: f64) -> Result<(), Stop> {
+        self.forget_distances();
+        let file: Vec<usize> = self.in_file_order().collect();
+        for v in file {
+            for k in 0..2 {
+                let r = p.random_number(-by, by)?;
+                let c = &mut self.at[v][k];
+                *c = E::narrow(E::add64(E::wide(*c), r));
+            }
+        }
+        self.measure(p)
+    }
+
+    /// `MRISreadOriginalProperties` (§124.7) once the file's positions are read: they become the original ones with their measures;
+    /// the surface as it was measured again, its area the original one.
+    pub fn take_original(&mut self, p: &mut Process, at: Vec<Four>) -> Result<(), Stop> {
+        let kind = self.kind;
+        let own = std::mem::replace(&mut self.at, at);
+        self.forget_distances();
+        self.sets.insert(set::TEMPORARY, own);
+        self.kind = form::PATCH;
+        self.set_original();
+        self.measure(p)?;
+        self.measure_triangles(p);
+        self.store();
+        self.kind = kind;
+        self.back(p, set::TEMPORARY)?;
+        self.measure(p)?;
+        self.measure_triangles(p);
+        self.totals.original_area = self.totals.area;
+        Ok(())
+    }
+
+    /// Every vertex's neighbours to three hops are from now on all it has in use (`mrisStoreVtotalInV3num`, §144.3).
+    pub fn take_all_as_near(&mut self) {
+        let rings = std::sync::Arc::make_mut(&mut self.rings);
+        for (c, used) in rings.count.iter_mut().zip(&rings.used) {
+            c[2] = c[usize::from((*used).max(1)) - 1];
+        }
     }
 
     /// `MRIScenterSphere` (§19): the sphere that fits the vertices best moved to the origin and scaled to 100 mm. FS-114: a
@@ -438,7 +527,7 @@ impl Shape {
                 let there = !self.ripped.as_ref().is_some_and(|r| r[v])
                     && !self.distance.without.as_ref().is_some_and(|w| w[v]);
                 if there {
-                    let places = self.rings.places(v, self.rings.known[v]);
+                    let places = self.rings.all_places(v);
                     to[places.clone()].copy_from_slice(&values[places]);
                     if let Some(w) = &mut without {
                         w[v] = false;
@@ -446,7 +535,6 @@ impl Shape {
                 }
             }
             self.original_distance.without = without.filter(|w| w.contains(&true));
-            self.original_distance.written = 3;
         }
         for f in 0..self.face.len() {
             if !self.is_face_ripped(f) {
@@ -481,11 +569,10 @@ impl Shape {
         {
             for v in 0..self.at.len() {
                 if !self.ripped.as_ref().is_some_and(|r| r[v]) {
-                    let places = self.rings.places(v, self.rings.known[v]);
+                    let places = self.rings.all_places(v);
                     to[places.clone()].copy_from_slice(&from[places]);
                 }
             }
-            self.distance.written = 3;
         }
         for f in 0..self.face.len() {
             if !self.is_face_ripped(f) {
@@ -503,7 +590,7 @@ impl Shape {
         };
         for v in 0..self.at.len() {
             if !self.ripped.as_ref().is_some_and(|r| r[v]) {
-                for d in &mut values[self.rings.places(v, self.rings.known[v])] {
+                for d in &mut values[self.rings.all_places(v)] {
                     *d = E::mul(*d, by);
                 }
             }

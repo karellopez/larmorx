@@ -56,8 +56,12 @@ def normals(p: np.ndarray, faces: np.ndarray) -> np.ndarray:
 
 def frozen(p: np.ndarray, faces: np.ndarray, seg: np.ndarray, to_voxel, names: list[bytes], annot: np.ndarray, still: np.ndarray, basal: bool, more: dict) -> tuple[int, int]:  # type: ignore[no-untyped-def]  # fmt: skip
     """The basal ganglia's vertices, then those at a voxel of 247 (options spec §4)."""
-    n = normals(p, faces)
-    near = np.stack([seg[tuple(to_voxel(p.astype(float) + d * n.astype(float)).T)] for d in np.arange(-2, 2.1, 0.5)])  # fmt: skip
+    n, (d, last, step) = normals(p, faces), more.get("along", (-2, 2, 0.5))
+    along = []
+    while d <= last:
+        along.append(d)
+        d += step
+    near = np.stack([seg[tuple(to_voxel(p.astype(float) + d * n.astype(float)).T)] for d in along])  # fmt: skip
     first = np.zeros(len(p), bool)
     if basal:
         regions = [names.index(r) for r in (b"medialorbitofrontal", b"rostralanteriorcingulate", b"insula")]  # fmt: skip
@@ -71,7 +75,8 @@ def frozen(p: np.ndarray, faces: np.ndarray, seg: np.ndarray, to_voxel, names: l
 
 def prep(args: argparse.Namespace) -> int:
     """``args.more``, recon-all's optional calls: ``restore`` (``--restore-255``), ``lof`` (``--rip-bg-lof``), ``numbers`` (the segmentation
-    numbers held still), ``blend`` (weight, surface), ``stop`` (``--stopmask``'s file), ``low`` (``--alt-border-low``'s label and factor)."""
+    numbers held still), ``blend`` (weight, surface), ``stop`` (``--stopmask``'s file), ``low`` (``--alt-border-low``'s label and factor),
+    ``raw`` (``--cbv-zero``: the volume as it was read), ``along`` (``--rip-projection``'s three numbers)."""
     more = getattr(args, "more", {})
     s, h, out = Path(args.subject), args.hemi, Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -87,6 +92,8 @@ def prep(args: argparse.Namespace) -> int:
     v = volumes.prepared(
         t1, wm, "pial" if pial else "white", float(stats["MID_GRAY"]), more.get("restore", False)
     )
+    if more.get("raw"):
+        v = {"out": t1, "targets": t1.astype(np.uint8), "moves": t1.astype(np.uint8)}
     for name in ("targets", "moves"):
         v[name].ravel(order="F").tofile(out / f"{name}.u8")
     seg.ravel(order="F").astype("<i4").tofile(out / "seg.i32")
@@ -106,7 +113,9 @@ def prep(args: argparse.Namespace) -> int:
     white.astype("<f4").tofile(out / "other.f32")
     if second:
         v["out"].ravel(order="F").tofile(out / "first.u8")
+        t1.astype(np.uint8).ravel(order="F").tofile(out / "raw.u8")
         (out / "second.mgz").write_bytes((s / "mri" / f"{args.which[5:]}.mgz").read_bytes())
+    (out / "first.mgz").write_bytes((s / "mri" / "brain.finalsurfs.mgz").read_bytes())
     still = np.zeros(len(p), bool)
     said = []
 
@@ -159,6 +168,8 @@ def prep(args: argparse.Namespace) -> int:
         "hinge",
         "nzr",
         "repulse",
+        "spring",
+        "intensity",
     )  # weights FreeSurfer keeps in single precision
     values |= {
         k: float(F(x)) if k in single else float(x) for k, x in (a.split("=") for a in args.set)

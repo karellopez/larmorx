@@ -107,8 +107,8 @@ impl ImageStore for MemoryStore {
     ) -> Result<ItkImage, ReadError> {
         match (self.inputs.get(name), self.aliases.get(name)) {
             (Some(image), _) => Ok(image.clone()),
-            (None, Some(path)) => FileStore.load(path, n_threads, notices),
-            (None, None) => FileStore.load(name, n_threads, notices),
+            (None, Some(path)) => FileStore::default().load(path, n_threads, notices),
+            (None, None) => FileStore::default().load(name, n_threads, notices),
         }
     }
 
@@ -123,7 +123,7 @@ impl ImageStore for MemoryStore {
             self.outputs.insert(name.to_owned(), image.clone());
             Ok(())
         } else {
-            FileStore.save(name, image, how, notices)
+            FileStore::default().save(name, image, how, notices)
         }
     }
 
@@ -143,13 +143,13 @@ impl ImageStore for MemoryStore {
             }
             Ok(())
         } else {
-            FileStore.save_components(name, image, components, kind, how, notices)
+            FileStore::default().save_components(name, image, components, kind, how, notices)
         }
     }
 
     fn load_text(&mut self, name: &str) -> Result<String, String> {
         let file = self.aliases.get(name).map_or(name, String::as_str);
-        FileStore.load_text(file)
+        FileStore::default().load_text(file)
     }
 
     fn save_text(&mut self, name: &str, text: &str) -> Result<(), String> {
@@ -157,7 +157,7 @@ impl ImageStore for MemoryStore {
             self.texts.insert(name.to_owned(), text.to_owned());
             Ok(())
         } else {
-            FileStore.save_text(name, text)
+            FileStore::default().save_text(name, text)
         }
     }
 }
@@ -521,7 +521,7 @@ fn ants_read_float<'py>(
     let image = py
         .detach(|| {
             larmorx_ants::image::read_with::<f32, _>(
-                &mut FileStore,
+                &mut FileStore::default(),
                 &name,
                 dim,
                 n_threads,

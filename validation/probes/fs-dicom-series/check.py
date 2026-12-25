@@ -248,8 +248,17 @@ def variables(call: list[str]) -> tuple[dict[str, str], list[str]]:
     return env, call
 
 
+def refuse(env: dict[str, str], call: list[str]) -> None:
+    """An official program with a debug or diagnostic setting prints the licence file: never started."""
+    words = [w for w in call[1:] if re.match(r"(?i)--?g?(debug|diag)", w) or w == "-v"]
+    names = [k for k in env if "DEBUG" in k.upper() or k.upper().startswith("DIAG")]
+    if words or names:
+        raise SystemExit(f"never given to an official program: {', '.join(words + names)}")
+
+
 def official(call: list[str], folder: Path, perturb: int = 0) -> Side:
     more, call = variables(call)
+    refuse(more, call)
     home = workspace() / FS_HOME / "bin"
     env = {
         "PATH": f"{home}:/usr/bin:/bin",

@@ -138,6 +138,10 @@ struct Reader<'p> {
     referenced_evidence: bool,
     /// Inside Philips' private per-frame sequence (2005,140f).
     private_frame: bool,
+    /// The original takes it for that sequence since its deep-learning element (DCM-16).
+    as_if_private: bool,
+    /// A percent sampling without a percent phase field of view behind it (DCM-04).
+    sampling_alone: bool,
     echo_sequence_depth: i32,
     series_uid_depth: i32,
 
@@ -269,6 +273,8 @@ impl<'p> Reader<'p> {
             original_attributes_depth: -1,
             referenced_evidence: false,
             private_frame: false,
+            as_if_private: false,
+            sampling_alone: false,
             echo_sequence_depth: -1,
             series_uid_depth: 65535,
             max_sar: f64::NEG_INFINITY,
@@ -344,6 +350,16 @@ impl<'p> Reader<'p> {
 
     fn fix(&self) -> bool {
         self.notices.fix()
+    }
+
+    /// An element that the private per-frame sequence would have changed.
+    fn deep_learning_frame(&mut self) {
+        if self.as_if_private {
+            self.notices.add(
+                &defects::DCM_16,
+                "the frames behind a deep-learning element (2005,1110)",
+            );
+        }
     }
 
     fn maker(&self) -> Manufacturer {
@@ -567,6 +583,7 @@ impl<'p> Reader<'p> {
             self.original_attributes_depth = -1;
         }
         self.private_frame = false;
+        self.as_if_private = false;
         self.referenced_evidence = false;
         self.depth = self.depth.max(0); // a faulty anonymisation
         self.end_frame()

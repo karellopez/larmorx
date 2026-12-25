@@ -1,0 +1,84 @@
+{
+ "defect": null,
+ "description": "a slice's thickness over a spacing of 0 is no factor of interpolation",
+ "expect": "pass",
+ "found": {
+  "detail": "status 1 | 8",
+  "n": 599,
+  "seed": "trial1",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: the call"
+  ]
+ },
+ "id": "spacing-of-zero",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "input": "file",
+   "kind": "told",
+   "output": "out",
+   "seed": 1512129818,
+   "settings": null,
+   "what": "call"
+  },
+  "features": {
+   "data": "told",
+   "extreme": false,
+   "input": "file",
+   "output": "out",
+   "what": "call"
+  },
+  "groups": [
+   {
+    "args": [
+     "--diffCyclingModeGE",
+     "1"
+    ],
+    "name": "--diffCyclingModeGE",
+    "optional": true
+   },
+   {
+    "args": [
+     "-p",
+     "n"
+    ],
+    "name": "-p",
+    "optional": true
+   },
+   {
+    "args": [
+     "--big-endian"
+    ],
+    "name": "--big-endian",
+    "optional": true
+   },
+   {
+    "args": [
+     "-w",
+     "j"
+    ],
+    "name": "-w",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 599,
+  "options": [
+   "--big-endian",
+   "--diffCyclingModeGE",
+   "-p",
+   "-w"
+  ],
+  "seed": "trial1",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

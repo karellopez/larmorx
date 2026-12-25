@@ -3,6 +3,7 @@
 """FreeSurfer's programs whose functions are written from their descriptions."""
 
 from larmorx.freesurfer._programs.bbregister import BbregisterResult, bbregister
+from larmorx.freesurfer._programs.mri_ca_normalize import MriCaNormalizeResult, mri_ca_normalize
 from larmorx.freesurfer._programs.mri_convert import MriConvertResult, mri_convert
 from larmorx.freesurfer._programs.mri_coreg import MriCoregResult, mri_coreg
 from larmorx.freesurfer._programs.mri_label2label import MriLabel2labelResult, mri_label2label
@@ -30,10 +31,16 @@ from larmorx.freesurfer._programs.mris_anatomical_stats import (
 )
 from larmorx.freesurfer._programs.mris_convert import MrisConvertResult, mris_convert
 from larmorx.freesurfer._programs.mris_inflate import MrisInflateResult, mris_inflate
+from larmorx.freesurfer._programs.mris_place_surface import (
+    MrisPlaceSurfaceResult,
+    mris_place_surface,
+)
+from larmorx.freesurfer._programs.mris_sphere import MrisSphereResult, mris_sphere
 from larmorx.freesurfer._programs.recon_all import ReconAllResult, recon_all
 
 __all__ = [
     "BbregisterResult",
+    "MriCaNormalizeResult",
     "MriConvertResult",
     "MriCoregResult",
     "MriLabel2labelResult",
@@ -49,8 +56,11 @@ __all__ = [
     "MrisAnatomicalStatsResult",
     "MrisConvertResult",
     "MrisInflateResult",
+    "MrisPlaceSurfaceResult",
+    "MrisSphereResult",
     "ReconAllResult",
     "bbregister",
+    "mri_ca_normalize",
     "mri_convert",
     "mri_coreg",
     "mri_label2label",
@@ -66,5 +76,7 @@ __all__ = [
     "mris_anatomical_stats",
     "mris_convert",
     "mris_inflate",
+    "mris_place_surface",
+    "mris_sphere",
     "recon_all",
 ]

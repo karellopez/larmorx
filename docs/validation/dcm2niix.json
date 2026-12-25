@@ -1,0 +1,1821 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "60403607ef5d",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "nibabel": "5.4.2",
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the program takes a folder's files as the disk lists them": 13896
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 13896,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "dcm2niix v1.0.20241211, built from its own release (scripts/build_dcm2niix_oracle.sh), run beside larmorx on the same folder",
+ "results": [
+  {
+   "case": "public-dcm_qa",
+   "category": "public",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "files": 808,
+    "files and lines": 0,
+    "images": 300,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 49.826,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_12bit",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 54,
+    "files and lines": 0,
+    "images": 18,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 3.369,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_agfa",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 30,
+    "files and lines": 0,
+    "images": 12,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 4.252,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_asl",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 190,
+    "files and lines": 0,
+    "images": 68,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 233.453,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_canon",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 286,
+    "files and lines": 0,
+    "images": 66,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 188.457,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_canon_61",
+   "category": "public",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "files": 0,
+    "files and lines": 0,
+    "images": 0,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 10.599,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_canon_enh",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 286,
+    "files and lines": 0,
+    "images": 66,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 84.914,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_cs_dl",
+   "category": "public",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "files": 0,
+    "files and lines": 0,
+    "images": 0,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 1.278,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_ct",
+   "category": "public",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 836,
+    "files and lines": 0,
+    "hang on memory it never set": 5,
+    "images": 339,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 842.521,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_decubitus",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 144,
+    "files and lines": 0,
+    "images": 48,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 116.33,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_decubitus_ge",
+   "category": "public",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "files": 0,
+    "files and lines": 0,
+    "images": 0,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 1.312,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_deident",
+   "category": "public",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 20,
+    "files and lines": 0,
+    "hang on memory it never set": 2,
+    "images": 8,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 43.278,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_dixon",
+   "category": "public",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "files": 0,
+    "files and lines": 0,
+    "images": 0,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 1.279,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_dti",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 2,
+    "files": 130,
+    "files and lines": 0,
+    "images": 30,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 58.119,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_enh",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 152,
+    "files and lines": 0,
+    "images": 48,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 37.82,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_enh_compressed",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "files": 0,
+    "files and lines": 0,
+    "images": 234,
+    "runs": 16,
+    "the program crashed": 10
+   },
+   "reason": "",
+   "seconds": 16.009,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_ep3d",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 182,
+    "files and lines": 0,
+    "images": 60,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 129.065,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_fmap",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 232,
+    "files and lines": 0,
+    "images": 74,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 28.271,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_frag",
+   "category": "public",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "files": 0,
+    "files and lines": 0,
+    "images": 0,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 2.981,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_ge",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 472,
+    "files and lines": 0,
+    "images": 176,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 191.045,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_jpg",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 30,
+    "files and lines": 0,
+    "images": 12,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 4.494,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_me",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 82,
+    "files and lines": 0,
+    "images": 26,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 9.652,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_mosaic",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 2,
+    "files": 144,
+    "files and lines": 0,
+    "images": 48,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 25.083,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_mprage",
+   "category": "public",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "files": 0,
+    "files and lines": 0,
+    "images": 0,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 1.037,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_mrs",
+   "category": "public",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "files": 0,
+    "files and lines": 0,
+    "images": 0,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 1.189,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_nih",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 126,
+    "files and lines": 0,
+    "images": 48,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 30.46,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_noRF",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 2,
+    "files": 54,
+    "files and lines": 0,
+    "images": 18,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 103.0,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_parametermap",
+   "category": "public",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 1,
+    "files": 132,
+    "files and lines": 0,
+    "hang on memory it never set": 1,
+    "images": 48,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 2.431,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_pdt2",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 32,
+    "files and lines": 0,
+    "images": 10,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 7.282,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_philips",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 126,
+    "files and lines": 0,
+    "images": 42,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 480.935,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_philips_asl",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 108,
+    "files and lines": 0,
+    "images": 36,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 281.666,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_philips_asl_enh",
+   "category": "public",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "files": 0,
+    "files and lines": 0,
+    "images": 0,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 1.321,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_philips_dwi",
+   "category": "public",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "files": 0,
+    "files and lines": 0,
+    "images": 0,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 1.917,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_philips_enh",
+   "category": "public",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "files": 0,
+    "files and lines": 0,
+    "images": 0,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 8.909,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_physio",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 128,
+    "files and lines": 0,
+    "images": 42,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 27.887,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_polar",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 108,
+    "files and lines": 0,
+    "images": 36,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 66.526,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_rgb",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 158,
+    "files and lines": 0,
+    "images": 69,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 2.236,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_sag",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 220,
+    "files and lines": 0,
+    "images": 66,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 173.153,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_seg",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 1,
+    "files": 256,
+    "files and lines": 0,
+    "images": 96,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 2.654,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_spec",
+   "category": "public",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "files": 0,
+    "files and lines": 0,
+    "images": 0,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 2.421,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_stc",
+   "category": "public",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 324,
+    "files and lines": 0,
+    "hang on memory it never set": 2,
+    "images": 108,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 149.902,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_table",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 520,
+    "files and lines": 0,
+    "images": 188,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 81.923,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_toshiba",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 130,
+    "files and lines": 0,
+    "images": 30,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 74.611,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_trt",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 234,
+    "files and lines": 0,
+    "images": 78,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 394.551,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_ts",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 2,
+    "files": 108,
+    "files and lines": 0,
+    "images": 36,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 5.415,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_uih",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 132,
+    "files and lines": 0,
+    "images": 40,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 384.2,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_xa30",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 366,
+    "files and lines": 0,
+    "images": 128,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 58.168,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_xa30i",
+   "category": "public",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "files": 0,
+    "files and lines": 0,
+    "images": 0,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 4.75,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_xa60",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 4,
+    "files": 368,
+    "files and lines": 0,
+    "images": 120,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 27.346,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_canon_61-unpacked",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 2,
+    "files": 506,
+    "files and lines": 0,
+    "images": 132,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 219.215,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_decubitus_ge-unpacked",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 2,
+    "files": 160,
+    "files and lines": 0,
+    "images": 64,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 219.627,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_dixon-unpacked",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 310,
+    "files and lines": 0,
+    "images": 108,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 104.598,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_philips_asl_enh-unpacked",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 234,
+    "files and lines": 0,
+    "images": 78,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 167.58,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_philips_dwi-unpacked",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 2,
+    "files": 46,
+    "files and lines": 0,
+    "images": 12,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 51.246,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_philips_enh-unpacked",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 346,
+    "files and lines": 0,
+    "images": 118,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 607.459,
+   "status": "pass"
+  },
+  {
+   "case": "public-dcm_qa_xa30i-unpacked",
+   "category": "public",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 5,
+    "files": 452,
+    "files and lines": 0,
+    "images": 164,
+    "runs": 16
+   },
+   "reason": "",
+   "seconds": 129.86,
+   "status": "pass"
+  },
+  {
+   "case": "made-1",
+   "category": "made",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 19,
+    "files": 200,
+    "files and lines": 0,
+    "runs": 50,
+    "the program crashed": 2
+   },
+   "reason": "",
+   "seconds": 19.896,
+   "status": "pass"
+  },
+  {
+   "case": "made-2",
+   "category": "made",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 19,
+    "files": 220,
+    "files and lines": 0,
+    "runs": 50,
+    "the program crashed": 2
+   },
+   "reason": "",
+   "seconds": 24.085,
+   "status": "pass"
+  },
+  {
+   "case": "command-1",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "same": 50
+   },
+   "reason": "",
+   "seconds": 10.192,
+   "status": "pass"
+  },
+  {
+   "case": "command-2",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "same": 50
+   },
+   "reason": "",
+   "seconds": 6.756,
+   "status": "pass"
+  },
+  {
+   "case": "function-smoke",
+   "category": "function",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "images": 64,
+    "runs": 30,
+    "the function and the command": 0
+   },
+   "reason": "",
+   "seconds": 0.459,
+   "status": "pass"
+  },
+  {
+   "case": "made-101",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 70,
+    "files": 734,
+    "files and lines": 0,
+    "hang on memory it never set": 3,
+    "runs": 200,
+    "the program crashed": 8
+   },
+   "reason": "",
+   "seconds": 48.948,
+   "status": "pass"
+  },
+  {
+   "case": "made-102",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 68,
+    "files": 739,
+    "files and lines": 0,
+    "hang on memory it never set": 4,
+    "runs": 200,
+    "the program crashed": 12
+   },
+   "reason": "",
+   "seconds": 35.109,
+   "status": "pass"
+  },
+  {
+   "case": "made-103",
+   "category": "made",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 64,
+    "files": 781,
+    "files and lines": 0,
+    "runs": 200,
+    "the program crashed": 8
+   },
+   "reason": "",
+   "seconds": 22.162,
+   "status": "pass"
+  },
+  {
+   "case": "made-104",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 72,
+    "files": 791,
+    "files and lines": 0,
+    "hang on memory it never set": 1,
+    "runs": 200,
+    "the program crashed": 6
+   },
+   "reason": "",
+   "seconds": 36.718,
+   "status": "pass"
+  },
+  {
+   "case": "made-105",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 67,
+    "files": 892,
+    "files and lines": 0,
+    "hang on memory it never set": 1,
+    "runs": 200,
+    "the program crashed": 14
+   },
+   "reason": "",
+   "seconds": 28.902,
+   "status": "pass"
+  },
+  {
+   "case": "made-106",
+   "category": "made",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 70,
+    "files": 648,
+    "files and lines": 0,
+    "runs": 200,
+    "the program crashed": 4
+   },
+   "reason": "",
+   "seconds": 29.473,
+   "status": "pass"
+  },
+  {
+   "case": "made-107",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 71,
+    "files": 751,
+    "files and lines": 0,
+    "hang on memory it never set": 2,
+    "runs": 200,
+    "the program crashed": 7
+   },
+   "reason": "",
+   "seconds": 40.406,
+   "status": "pass"
+  },
+  {
+   "case": "made-108",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 71,
+    "files": 909,
+    "files and lines": 0,
+    "hang on memory it never set": 6,
+    "runs": 200,
+    "the program crashed": 6
+   },
+   "reason": "",
+   "seconds": 39.137,
+   "status": "pass"
+  },
+  {
+   "case": "made-109",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 71,
+    "files": 863,
+    "files and lines": 0,
+    "hang on memory it never set": 3,
+    "runs": 200,
+    "the program crashed": 10
+   },
+   "reason": "",
+   "seconds": 35.908,
+   "status": "pass"
+  },
+  {
+   "case": "made-110",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 71,
+    "files": 739,
+    "files and lines": 0,
+    "hang on memory it never set": 3,
+    "runs": 200,
+    "the program crashed": 10
+   },
+   "reason": "",
+   "seconds": 40.816,
+   "status": "pass"
+  },
+  {
+   "case": "made-111",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 76,
+    "files": 841,
+    "files and lines": 0,
+    "hang on memory it never set": 1,
+    "runs": 200,
+    "the program crashed": 4
+   },
+   "reason": "",
+   "seconds": 39.802,
+   "status": "pass"
+  },
+  {
+   "case": "made-112",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 71,
+    "files": 712,
+    "files and lines": 0,
+    "hang on memory it never set": 1,
+    "runs": 200,
+    "the program crashed": 16
+   },
+   "reason": "",
+   "seconds": 35.747,
+   "status": "pass"
+  },
+  {
+   "case": "made-113",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 68,
+    "files": 720,
+    "files and lines": 0,
+    "hang on memory it never set": 1,
+    "runs": 200,
+    "the program crashed": 11
+   },
+   "reason": "",
+   "seconds": 38.019,
+   "status": "pass"
+  },
+  {
+   "case": "made-114",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 77,
+    "files": 819,
+    "files and lines": 0,
+    "hang on memory it never set": 5,
+    "runs": 200,
+    "the program crashed": 4
+   },
+   "reason": "",
+   "seconds": 36.138,
+   "status": "pass"
+  },
+  {
+   "case": "made-115",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 64,
+    "files": 646,
+    "files and lines": 0,
+    "hang on memory it never set": 3,
+    "runs": 200,
+    "the program crashed": 12
+   },
+   "reason": "",
+   "seconds": 36.235,
+   "status": "pass"
+  },
+  {
+   "case": "made-116",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 67,
+    "files": 749,
+    "files and lines": 0,
+    "hang on memory it never set": 5,
+    "runs": 200,
+    "the program crashed": 8
+   },
+   "reason": "",
+   "seconds": 39.952,
+   "status": "pass"
+  },
+  {
+   "case": "made-117",
+   "category": "made",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 77,
+    "files": 895,
+    "files and lines": 0,
+    "runs": 200,
+    "the program crashed": 8
+   },
+   "reason": "",
+   "seconds": 37.572,
+   "status": "pass"
+  },
+  {
+   "case": "made-118",
+   "category": "made",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "corrected": 69,
+    "files": 806,
+    "files and lines": 0,
+    "hang on memory it never set": 1,
+    "runs": 200,
+    "the program crashed": 10
+   },
+   "reason": "",
+   "seconds": 37.533,
+   "status": "pass"
+  },
+  {
+   "case": "command-101",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "never set": 36,
+    "same": 214
+   },
+   "reason": "",
+   "seconds": 26.012,
+   "status": "pass"
+  },
+  {
+   "case": "command-102",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "crashed": 1,
+    "same": 249
+   },
+   "reason": "",
+   "seconds": 25.542,
+   "status": "pass"
+  },
+  {
+   "case": "command-103",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "crashed": 25,
+    "same": 225
+   },
+   "reason": "",
+   "seconds": 24.693,
+   "status": "pass"
+  },
+  {
+   "case": "command-104",
+   "category": "command",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "crashed": 1,
+    "never set": 1,
+    "same": 248
+   },
+   "reason": "",
+   "seconds": 30.789,
+   "status": "pass"
+  },
+  {
+   "case": "command-105",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "same": 250
+   },
+   "reason": "",
+   "seconds": 27.474,
+   "status": "pass"
+  },
+  {
+   "case": "command-106",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "crashed": 45,
+    "same": 205
+   },
+   "reason": "",
+   "seconds": 29.463,
+   "status": "pass"
+  },
+  {
+   "case": "command-107",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "never set": 1,
+    "same": 249
+   },
+   "reason": "",
+   "seconds": 27.875,
+   "status": "pass"
+  },
+  {
+   "case": "command-108",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "crashed": 2,
+    "same": 248
+   },
+   "reason": "",
+   "seconds": 27.013,
+   "status": "pass"
+  },
+  {
+   "case": "command-109",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "same": 250
+   },
+   "reason": "",
+   "seconds": 28.257,
+   "status": "pass"
+  },
+  {
+   "case": "command-110",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "crashed": 19,
+    "same": 231
+   },
+   "reason": "",
+   "seconds": 26.416,
+   "status": "pass"
+  },
+  {
+   "case": "command-111",
+   "category": "command",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "crashed": 1,
+    "never set": 27,
+    "same": 222
+   },
+   "reason": "",
+   "seconds": 30.69,
+   "status": "pass"
+  },
+  {
+   "case": "command-112",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "never set": 1,
+    "same": 249
+   },
+   "reason": "",
+   "seconds": 31.879,
+   "status": "pass"
+  },
+  {
+   "case": "command-113",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "same": 250
+   },
+   "reason": "",
+   "seconds": 29.245,
+   "status": "pass"
+  },
+  {
+   "case": "command-114",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "crashed": 25,
+    "same": 225
+   },
+   "reason": "",
+   "seconds": 26.787,
+   "status": "pass"
+  },
+  {
+   "case": "command-115",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "same": 250
+   },
+   "reason": "",
+   "seconds": 29.621,
+   "status": "pass"
+  },
+  {
+   "case": "command-116",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "crashed": 1,
+    "same": 249
+   },
+   "reason": "",
+   "seconds": 28.791,
+   "status": "pass"
+  },
+  {
+   "case": "command-117",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "same": 250
+   },
+   "reason": "",
+   "seconds": 26.726,
+   "status": "pass"
+  },
+  {
+   "case": "command-118",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "never set": 1,
+    "same": 249
+   },
+   "reason": "",
+   "seconds": 30.446,
+   "status": "pass"
+  },
+  {
+   "case": "command-119",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "same": 250
+   },
+   "reason": "",
+   "seconds": 30.848,
+   "status": "pass"
+  },
+  {
+   "case": "command-120",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0,
+    "crashed": 31,
+    "same": 219
+   },
+   "reason": "",
+   "seconds": 28.945,
+   "status": "pass"
+  },
+  {
+   "case": "function-standard",
+   "category": "function",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "images": 284,
+    "runs": 120,
+    "the function and the command": 0
+   },
+   "reason": "",
+   "seconds": 2.242,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/empty-pixel-spacing",
+   "category": "difftest",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.898,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/empty-slice-orientation",
+   "category": "difftest",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.486,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/no-times-but-an-order",
+   "category": "difftest",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.515,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/rows-below-zero",
+   "category": "difftest",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.227,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/sampling-alone",
+   "category": "difftest",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.584,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/scales-of-another-file",
+   "category": "difftest",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.484,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/slice-times-in-seconds",
+   "category": "difftest",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.44,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/slices-far-away",
+   "category": "difftest",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.171,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/spacing-of-zero-damaged",
+   "category": "difftest",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.137,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/spacing-of-zero",
+   "category": "difftest",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.237,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/tilt-of-90-degrees",
+   "category": "difftest",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.142,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/tilt-of-files-in-no-order",
+   "category": "difftest",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.482,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/times-beyond-an-int",
+   "category": "difftest",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.577,
+   "status": "pass"
+  }
+ ],
+ "suite": "dcm2niix",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 113,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

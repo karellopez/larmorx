@@ -107,6 +107,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_pretess"),
     volumes("mri_segment"),
     volumes("mri_segstats"),
+    volumes("mri_vol2vol"),
     CleanRoom {
         tool: "mris_ca_label",
         no_replica: None,
@@ -116,6 +117,8 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     },
     volumes("mris_calc"),
     surfaces("mris_inflate"),
+    surfaces("mris_place_surface"),
+    surfaces("mris_sphere"),
     CleanRoom {
         tool: "talairach_avi",
         no_replica: Some(
@@ -181,6 +184,8 @@ pub const TOOLS: &[&str] = &[
     "mris_calc",
     "mris_convert",
     "mris_inflate",
+    "mris_place_surface",
+    "mris_sphere",
     "recon-all",
     "talairach_avi",
 ];
@@ -512,8 +517,9 @@ mod tests {
         assert!(no_replica("talairach_avi").is_some_and(|w| w.contains("4dfp")));
         assert!(no_replica("getfullpath").is_none());
         assert!(no_replica("nosuch").is_none());
-        // every program of the volumes' crate is a tool
-        for (name, _) in larmorx_fs_volumes::PROGRAMS {
+        // every program of the volumes' and the surfaces' crates is a tool
+        let volumes = larmorx_fs_volumes::PROGRAMS.iter().map(|p| p.0);
+        for name in volumes.chain(larmorx_fs_surfaces::PROGRAMS.iter().map(|p| p.0)) {
             assert!(clean_room(name).is_some(), "{name}");
         }
     }

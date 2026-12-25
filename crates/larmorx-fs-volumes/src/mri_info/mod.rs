@@ -26,6 +26,7 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::version::VERSION;
 use larmorx_fs_core::{Process, Stop};
 
+use crate::formats::AnyFormat;
 use crate::input::Reader;
 use answers::{Ask, Asked};
 pub use header::{Header, header};
@@ -208,7 +209,7 @@ fn input(
         let read = if o.asked.needs_voxels() {
             reader.read(p, name, kind)?
         } else {
-            p.mri_read_header(name, kind)?
+            p.read_header(name, kind)?
         };
         volume = Some(read.ok_or(Stop::Exit(1))?);
         if let Some(m) = volume.as_ref().filter(|m| m.intent == INTENT_WARP) {

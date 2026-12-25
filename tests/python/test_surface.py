@@ -304,3 +304,67 @@ def test_wrong_arguments_are_named(sphere, tmp_path):
         call(tmp_path / "none.surf.gii", m, (points, faces), m)
     with pytest.raises(ValueError, match="weights are not one number from 0 to 1"):
         call(*good, weight=np.full(len(m), 2.0))
+
+
+def test_a_lesions_mask_becomes_a_weight(sphere, tmp_path):
+    nib = pytest.importorskip("nibabel")
+    points, faces = sphere
+    white, pial = points * 60.0, points * 63.0
+    # the lesion: voxels of 2 mm above z = 40 mm, in an image whose middle lies elsewhere
+    middle = np.array([5.0, -10.0, 20.0])
+    affine = np.diag([2.0, 2.0, 2.0, 1.0])
+    affine[:3, 3] = middle - 70.0
+    k = np.arange(71)
+    data = np.zeros((71, 71, 71), np.uint8)
+    data[:, :, k * 2.0 - 70.0 > 40.0] = 3
+    nib.save(nib.Nifti1Image(data, affine), tmp_path / "lesion mask.nii.gz")
+    mask = tmp_path / "lesion mask.nii.gz"
+    there = [lx.surface.Surface(p + middle, faces) for p in (white, pial)]
+    bare = lx.surface.lesion_weight(mask, *there, margin=0)
+    assert set(np.unique(bare)) == {0.0, 1.0}
+    assert (bare[pial[:, 2] > 42.0] == 0).all() and (bare[pial[:, 2] < 38.0] == 1).all()
+    wide = lx.surface.lesion_weight((data, affine), *there, margin=12.0)
+    assert (wide <= bare).all() and (wide == 0).sum() > (bare == 0).sum()
+    assert np.array_equal(lx.surface.lesion_weight(mask, *there), bare)
+    # FreeSurfer's own files count from the middle of their volume and say where it lies
+    geometry = {
+        "head": [2, 0, 20],
+        "valid": "1  # volume info valid",
+        "filename": "../mri/orig.mgz",
+        "volume": [256, 256, 256],
+        "voxelsize": [1.0, 1.0, 1.0],
+        "xras": [-1.0, 0.0, 0.0],
+        "yras": [0.0, 0.0, -1.0],
+        "zras": [0.0, 1.0, 0.0],
+        "cras": list(middle),
+    }
+    for name, p in (("lh.white", white), ("lh.pial", pial)):
+        nib.freesurfer.write_geometry(tmp_path / name, p, faces, volume_info=geometry)
+    files = [tmp_path / "lh.white", str(tmp_path / "lh.pial")]
+    assert np.array_equal(lx.surface.lesion_weight(mask, *files, margin=0), bare)
+    # the command line hides the same places
+    lx.surface.Surface(points * 100.0, faces, "CortexLeft").save_sphere(tmp_path / "s.surf.gii")
+    fs = nib.freesurfer
+    fs.write_morph_data(tmp_path / "own.map", bumps(bent(points)))
+    fs.write_morph_data(tmp_path / "theirs.map", bumps(points))
+    argv = ["larmorx", "surface", "register", "--sphere", str(tmp_path / "s.surf.gii")]
+    argv += ["--map", str(tmp_path / "own.map"), "--reference-map", str(tmp_path / "theirs.map")]
+    argv += ["--reference-sphere", str(tmp_path / "s.surf.gii"), "--finest", "3"]
+    argv += ["--out", str(tmp_path / "o.surf.gii"), "--lesion", str(mask), "--lesion-margin=0"]
+    argv += ["--white", str(files[0]), "--pial", files[1]]
+    code, printed, err = _core.cli_main(argv)
+    assert (code, err) == (0, "")
+    assert f"left out for the lesion:        {int((bare == 0).sum())} of 642 vertices" in printed
+    own, theirs = (lx.surface.read_map(tmp_path / f"{n}.map") for n in ("own", "theirs"))
+    s = lx.surface.read_surface(tmp_path / "s.surf.gii")
+    done = lx.surface.register(s, own, s, theirs, weight=bare, finest=3)
+    moved = lx.surface.read_surface(tmp_path / "o.surf.gii").points
+    assert np.array_equal(moved, done.sphere.points.astype(np.float32).astype(float))
+    with pytest.raises(ValueError, match="every voxel is 0"):
+        lx.surface.lesion_weight((data * 0, affine), *there)
+    with pytest.raises(ValueError, match="more than one volume"):
+        lx.surface.lesion_weight((np.stack([data, data], -1), affine), *there)
+    lx.surface.Surface(points, faces).save_sphere(tmp_path / "x.surf.gii")
+    fs.write_geometry(tmp_path / "lh.bare", white, faces)
+    with pytest.raises(OSError, match="where in the scanner"):
+        lx.surface.lesion_weight(mask, tmp_path / "lh.bare", there[1])

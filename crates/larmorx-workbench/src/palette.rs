@@ -214,7 +214,8 @@ impl Palette {
         }
     }
 
-    fn parse(text: &str, said: &mut Vec<String>) -> Result<Palette, String> {
+    /// Reads one; what is only odd goes to `said`.
+    pub fn parse(text: &str, said: &mut Vec<String>) -> Result<Palette, String> {
         let mut p = Palette::default();
         let broken = |e: XmlError| e.to_string();
         let text = match document(text.as_bytes().to_vec()) {

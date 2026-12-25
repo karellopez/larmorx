@@ -90,7 +90,7 @@ The conditional parts for FreeSurfer (`USING_DCM2NIIXFSWRAPPER`) that the releas
 | `nii_saveDTI`, `geCorrectBvecs`, `siemensPhilipsCorrectBvecs` (272 to 448, 2,588 to 3,057) | `src/series/gradients.rs` |
 | `reorderVolumes`, `nii_mask12bit`, `nii_scale16bit*`, `nii_check16bitUnsigned`, `nii_saveNII3Dtilt*`, `adjustOriginForNegativeTilt`, `nii_saveNII3Deq`, `PhilipsPrecise`, `nii_saveCrop` (2,559, 5,808 to 5,976, 5,998 to 6,533) | `src/series/reshape.rs` |
 | `nii_setOrtho` and what it calls (`nii_ortho.cpp`) | `src/series/ortho.rs` |
-| `nii_createFilename`, `niiExists`, `niiDelete`, `cleanISO8859` (3,440 to 3,557, 3,663 to 4,151) | `src/series/name.rs` |
+| `nii_createFilename`, `niiExists`, `niiDelete`, `cleanISO8859` (3,440 to 3,557, 3,663 to 4,151) | `src/series/name.rs`, `letters.rs` |
 
 Not ported: `pigz_File`, `findpathof` and `readFindPigz` (the pigz they find is forgotten before it is used), `checkUpToDate` (it asks the internet), the settings in Windows' registry (a file there too); `xform_mat`, `maxCol`, `sign` and `set_nii_header` (compiled out in the original), the JasPer and TurboJPEG readers; sorting volumes by b-value (`isSortDTIbyBVal`: no argument reaches it), the parts for R (`USING_R`).
 

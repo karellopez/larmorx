@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from larmorx_validation.oracle_cache import core
 from larmorx_validation.parity import freesurfer_words as words
 
 INVESTIGATIONS = Path(__file__).resolve().parents[1] / "investigations"
@@ -24,6 +25,46 @@ def test_refused(word):
 def test_refused_variables(name):
     with pytest.raises(ValueError, match="licence"):
         words.refuse(["in.mgz"], {"PATH": "/usr/bin", name: "1"})
+
+
+@pytest.mark.parametrize(
+    "call", ["bin/mri_info --debug x.mgz", "bin/recon-all -s x -debug", "bin/mri_x x.mgz"]
+)
+def test_the_oracle_cache_starts_no_such_call(call, tmp_path):
+    """The one place every original program is started from: refused before it starts, also through a link."""
+    home = (
+        tmp_path
+        / "oracles"
+        / "freesurfer-8.2.0"
+        / "root"
+        / "usr"
+        / "local"
+        / "freesurfer"
+        / "8.2.0"
+    )
+    (home / "bin").mkdir(parents=True)
+    program, *rest = call.split()
+    started = home / program
+    started.write_text("#!/bin/sh\necho started\n")
+    started.chmod(0o755)
+    link = tmp_path / "link"
+    link.symlink_to(started)
+    env = {
+        "PATH": "/usr/bin:/bin",
+        **({"DIAG_NO": "2"} if not rest[1:] and "--debug" not in rest else {}),
+    }
+    for path in (started, link):
+        with pytest.raises(ValueError, match="licence"):
+            core._execute([str(path), *rest], env, tmp_path, 10)
+        assert (
+            "started"
+            in core._execute([str(path), "x.mgz"], {"PATH": "/usr/bin:/bin"}, tmp_path, 10).stdout
+        )
+    # another package's program keeps its own words
+    other = tmp_path / "bet"
+    other.write_text("#!/bin/sh\necho started\n")
+    other.chmod(0o755)
+    assert "started" in core._execute([str(other), "in", "-v"], env, tmp_path, 10).stdout
 
 
 def test_let_through():

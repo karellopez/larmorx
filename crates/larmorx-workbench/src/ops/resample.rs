@@ -13,6 +13,7 @@ use crate::palette::range;
 use crate::report::{Failure, Report};
 use crate::spheres::{NoSphere, check, scaled};
 use crate::surface::Surface;
+use crate::weights::Weights;
 
 /// How values go to the other mesh.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,81 +57,32 @@ impl Areas {
     }
 }
 
-/// A vertex and its weight.
-type Entry = (u32, f32);
-
-/// For each vertex of the new mesh, the vertices of the current one it gets its value from and their
-/// weights, one list behind the other.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Weights {
-    start: Vec<u32>,
-    entries: Vec<(u32, f32)>,
-}
-
-impl Weights {
-    fn of(&self, v: usize) -> &[(u32, f32)] {
-        &self.entries[self.start[v] as usize..self.start[v + 1] as usize]
-    }
-
-    fn rows(&self) -> usize {
-        self.start.len() - 1
-    }
-
-    /// Lists made by `row` for each vertex.
-    fn made(n: usize, row: impl Fn(usize, &mut Vec<(u32, f32)>) + Sync) -> Weights {
-        const SOME: usize = 1 << 12;
-        let parts: Vec<(Vec<u32>, Vec<Entry>)> = (0..n.div_ceil(SOME))
-            .into_par_iter()
-            .map(|k| {
-                let (mut ends, mut entries) =
-                    (Vec::with_capacity(SOME), Vec::with_capacity(4 * SOME));
-                for v in k * SOME..((k + 1) * SOME).min(n) {
-                    row(v, &mut entries);
-                    ends.push(entries.len() as u32);
-                }
-                (ends, entries)
-            })
-            .collect();
-        let mut out = Weights {
-            start: Vec::with_capacity(n + 1),
-            entries: Vec::with_capacity(parts.iter().map(|p| p.1.len()).sum()),
-        };
-        out.start.push(0);
-        for (ends, entries) in parts {
-            let base = out.entries.len() as u32;
-            out.start.extend(ends.into_iter().map(|e| base + e));
-            out.entries.extend(entries);
-        }
-        out
-    }
-
-    /// The sum of weight times value for each new vertex; `largest`: the value of the vertex with the
-    /// largest weight.
-    fn values(&self, from: &[f32], largest: bool) -> Vec<f32> {
-        (0..self.rows())
-            .into_par_iter()
-            .with_min_len(1 << 13)
-            .map(|v| {
-                let row = self.of(v);
-                if largest {
-                    // (weights that are no numbers are never the largest: no vertex, observed)
-                    let none = (u32::MAX, f32::NEG_INFINITY);
-                    let best = row.iter().fold(none, |a, &b| {
-                        if b.1 > a.1 || (b.1 == a.1 && b.0 < a.0) {
-                            b
-                        } else {
-                            a
-                        }
-                    });
-                    from.get(best.0 as usize).copied().unwrap_or(0.0)
-                } else {
-                    row.iter()
-                        .map(|&(i, w)| f64::from(from[i as usize]) * f64::from(w))
-                        .sum::<f64>() as f32
-                }
-            })
-            .collect()
-    }
+/// The sum of weight times value for each new vertex; `largest`: the value of the vertex with the largest
+/// weight.
+fn values(weights: &Weights, from: &[f32], largest: bool) -> Vec<f32> {
+    (0..weights.rows())
+        .into_par_iter()
+        .with_min_len(1 << 13)
+        .map(|v| {
+            let row = weights.of(v);
+            if largest {
+                // (weights that are no numbers are never the largest: no vertex, observed)
+                let none = (u32::MAX, f32::NEG_INFINITY);
+                let best = row.iter().fold(none, |a, &b| {
+                    if b.1 > a.1 || (b.1 == a.1 && b.0 < a.0) {
+                        b
+                    } else {
+                        a
+                    }
+                });
+                from.get(best.0 as usize).copied().unwrap_or(0.0)
+            } else {
+                row.iter()
+                    .map(|&(i, w)| f64::from(from[i as usize]) * f64::from(w))
+                    .sum::<f64>() as f32
+            }
+        })
+        .collect()
 }
 
 /// The weights between two meshes.
@@ -459,7 +411,7 @@ pub fn metric(
         let values = input
             .columns
             .par_iter()
-            .map(|c| w.values(&c.values, largest))
+            .map(|c| values(w, &c.values, largest))
             .collect();
         (
             values,
@@ -480,6 +432,7 @@ pub fn metric(
         .map(|(c, values)| Column {
             palette: Some(c.settings()),
             name: c.name,
+            blank: false,
             values,
         })
         .collect();
@@ -510,7 +463,7 @@ pub fn surface(input: &Surface, mut new: Surface, weights: &Made, report: &mut R
     let make = |w: &Weights| -> [Vec<f32>; 3] {
         std::array::from_fn(|k| {
             let from: Vec<f32> = input.points.iter().map(|p| p[k]).collect();
-            w.values(&from, false)
+            values(w, &from, false)
         })
     };
     let same = |a: &[Vec<f32>; 3], b: &[Vec<f32>; 3]| a.iter().zip(b).all(|(a, b)| alike(a, b));

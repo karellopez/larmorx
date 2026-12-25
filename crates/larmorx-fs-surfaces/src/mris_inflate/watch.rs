@@ -9,7 +9,7 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Shape;
 use larmorx_fs_surf::shape::{Distances, Four, set};
 
-use super::options::{RADIUS, text};
+use super::options::text;
 
 /// The vertices somebody looks at.
 #[derive(Clone, Debug, Default)]
@@ -185,7 +185,7 @@ impl Watch {
     }
 
     /// After the pull to the sphere.
-    pub fn sphere(&self, p: &mut Process, s: &Shape, d: &[Four], weight: f64) {
+    pub fn sphere(&self, p: &mut Process, s: &Shape, d: &[Four], weight: f64, radius: f32) {
         let Some(v) = self.of(s) else { return };
         if weight.abs() < f64::from(f32::EPSILON) {
             return;
@@ -199,8 +199,37 @@ impl Watch {
         let t = format!(
             "v {v} sphere    term: {}, r={}\n",
             point("%2.3f", three(&d[v])),
-            text("%2.2f", div32(sub32(RADIUS, r), RADIUS).into())
+            text("%2.2f", div32(sub32(radius, r), radius).into())
         );
+        p.put_out(t.as_bytes());
+    }
+
+    /// What pushes the vertex out of a hollow (`specs/mris_sphere.md` §3).
+    pub fn hollow(&self, p: &mut Process, s: &Shape, weight: f64) {
+        let Some(v) = self.of(s) else { return };
+        if weight.abs() < f64::from(f32::EPSILON) {
+            return;
+        }
+        let (sum, n) = s.offsets_around(v);
+        let mean = if n > 0 {
+            sum.map(|c| div32(c, n as f32))
+        } else {
+            sum
+        };
+        let normal = three(&s.normal[v]);
+        let c = dot(mean, normal);
+        let c = if c < 0.0 { 0.0 } else { c };
+        let part = normal.map(|n| mul64(weight, f64::from(mul32(c, n))) as f32);
+        let t = format!("v {v} convexity term: {}\n", point("%2.3f", part));
+        p.put_out(t.as_bytes());
+    }
+
+    /// Where the vertex is when an integration begins, and its `value` (§5).
+    pub fn begins(&self, p: &mut Process, s: &Shape, value: &[f32]) {
+        let Some(v) = self.of(s) else { return };
+        let [x, y, z] = three(&s.at[v]).map(|c| text("%2.3f", c.into()));
+        let value = text("%2.5f", value[v].into());
+        let t = format!("v {v} curvature = {value}, position = ({x},{y},{z})\n");
         p.put_out(t.as_bytes());
     }
 

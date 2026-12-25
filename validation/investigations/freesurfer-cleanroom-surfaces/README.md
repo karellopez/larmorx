@@ -9,6 +9,8 @@ black box.
   `LARMORX_UPSTREAM_DEFECTS`, the threads from `OMP_NUM_THREADS`: for the open tool of the program's spec and for timings, without larmorx's Python package.
 - `golden.py`: the golden cases of `crates/larmorx-fs-surfaces/tests/inflate.rs` beside FreeSurfer's program: 8 of 8 the same (every coordinate, face, depth and line).
   `golden.py --told`: the cases of `tests/inflate_told.rs` (`-v`, `-w`) beside a prebuilt program that makes the same calls of FreeSurfer's library: 6 of 6 the same.
+  `golden.py --sphere`: the cases of `tests/sphere_literal.rs` beside FreeSurfer's `mris_sphere`: 15 of the 15 with `reproduce` the same: status, lines, every energy, every coordinate.
+- `same_spheres.py`: whether another build of the program gives the spheres of a judged trial, every coordinate and face.
 - `sphere_energies.py`: two things FreeSurfer's `mris_sphere` does that no text said, found from the energies it prints (below).
 - `kernels/`: the loops tried for the pass over the neighbours, side by side, on data made up (below).
 
@@ -50,8 +52,21 @@ heads, both hemispheres, three seeds each; `sphere.py trial`), averages over the
 | quick (`-q -p 6 -a 128`) | the same vertex, mm: mean | 0.456 | 0.545 | 0.413 |
 | | the folded faces' overlap (Dice) | 0.883 | 0.862 | 0.882 |
 
-Every condition that reads the spheres alone holds, for every surface too. **Not run yet: what comes after the sphere** (the registration, the labels, the defects and the corrected surface: `--after`), so the program is
-not validated and no command of larmorx runs it.
+**The judged trial (2026-12-24): passed.** 72 of our spheres, each followed by FreeSurfer's own next programs (after the full call the registration to the average brain and the two parcellations, after the quick one the repair of the
+surface's holes): every condition of the rule holds, those on the spheres alone (above) and those on what comes after them:
+
+| call | what, averages over the surfaces | from larmorx's spheres to FreeSurfer's results | the limit | FreeSurfer to itself |
+|---|---|---|---|---|
+| full | the registered sphere, the same vertex, mm: mean; 95th percentile | 0.641; 1.808 | 0.780; 2.094 | 0.641; 1.707 |
+| | the parcellation `aparc`: vertices with the same label; Dice | 98.20 %; 0.9765 | 98.00 %; 0.9733 | 98.25 %; 0.9767 |
+| | the parcellation `aparc.a2009s`: vertices with the same label | 95.69 % | 95.26 % | 95.70 % |
+| | the correlation with the atlas less FreeSurfer's: depth; curvature | -0.0020; -0.0019 | -0.0042; -0.0046 | 0.0049; 0.0027 |
+| quick | the defects found (Dice) | 0.9510 | 0.9401 | 0.9515 |
+| | the repaired surface, mm | 0.0084 | 0.0101 | 0.0085 |
+
+No surface lies far off (the farthest 1.89 mm, limit 7.09; quick 0.81, limit 3.45). As the rule says, ds005454-sub-16's right hemisphere is left out of the averages after the registration, where FreeSurfer's own runs end in two places; our
+registered spheres there lie within 0.8 to 2.4 mm of one of its runs (limit 5). The program judged is the one delivered: built again from the final code, it gives the trial's 72 spheres vertex for vertex
+(`same_spheres.py`).
 
 Its short command lines (`sphere.py cli`, 25): the same status, files and lines, but FS-01's byte 0 by default and what FreeSurfer writes before it crashes.
 
@@ -64,7 +79,34 @@ Its short command lines (`sphere.py cli`, 25): the same status, files and lines,
 3. The pull loses its part along each vertex's own normal, not along the sphere's radius: in folds the two differ.
 4. One of ours: many averages computed as a polynomial of few must be nearly exact (1e-7), since the pulls at the end of a run are a few spikes; 2e-4 was too coarse.
 
-A few faces stay folded (0 to 8 a sphere): a pocket of faces behind an edge that two faces share twice cannot be unfolded on a sphere; FreeSurfer leaves such pockets, and more, as well.
+A few faces stay folded (none on 24 of the 36 full spheres, at most 23, in all 86 where FreeSurfer's 36 have 819): a pocket of faces behind an edge that two faces share twice cannot be unfolded on a sphere; FreeSurfer leaves such pockets, and more, as well.
+
+### Operation by operation: FreeSurfer's own sphere (2026-12-24)
+
+The program has a second way (`crates/larmorx-fs-surfaces/src/mris_sphere/literal.rs`): the options specification word by word, on the library's exact measures. Every option that recon-all does not give takes it, and so does any call with
+FreeSurfer's variable `FREESURFER_logSSE` set, which prints the energy of every surface tried (a full call of recon-all's looks at some 3,300). It gives **FreeSurfer's sphere bit for bit**:
+
+| what | cases | the same |
+|---|---|---|
+| recon-all's full call on one hemisphere of each of the six recorded heads (79,909 to 172,151 vertices), against the file recon-all kept | 6 | 6: every coordinate |
+| recon-all's quick call on one hemisphere of each | 6 | 6: every coordinate |
+| the parity suite's chosen lines (every option with a value, every flag, folded, inside-out, ring-shaped and quadrangle surfaces, transforms, failures), most with every energy it prints | 219 | all, but where FreeSurfer crashes or the default corrects a defect |
+| surfaces and options drawn by seed | 672 | 672 |
+
+What the comparison of energies found that no text said, or said otherwise:
+
+1. A draw of the distant neighbours that is taken counts as a try too: it can make the angle smaller for the next one. A neighbour that was taken out of the surface keeps the distance it had.
+2. The surface is scaled to 75 mm, and after the inflation, around the middle of its box, not around 0: the last bits of every place.
+3. `-d` moves x and y alone, never z.
+4. The first removal of folds makes at most 30 steps or as many as `-n` says, whichever is less; the nonlinear area weight is put back after it unless it was the one that removed them.
+5. The angles are never measured on the sphere: the term compares the original surface's angles with the **input** surface's, whose signs are turned at each projection where a face is folded.
+6. When the parabola has no lowest point (`singular matrix in quadratic form`), standing still is not among the choices: the best of the three steps is taken even when it raises the energy.
+7. The smoothing of the last folds counts its fifty steps without progress from the program's first step, so it widens at once when the first step does not help.
+8. The list `>>> dump of head zeroes` goes to standard error, each line with its count.
+9. With a nonlinear and a parallel area weight and no other, the nonlinear one takes the folds out.
+
+Its time (first estimates, one thread, a busy machine, load 45): the full call on ds005454-sub-16's right hemisphere 147 s; FreeSurfer's program took 522 to 1,027 s
+on one thread in four runs of that call with other seeds, at other hours.
 
 **Speed** (a first estimate: a busy machine, load 50): ds000005's right hemisphere, 123,000 vertices, the whole program, seconds:
 

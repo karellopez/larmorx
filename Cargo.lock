@@ -367,6 +367,7 @@ dependencies = [
  "larmorx-fs-core",
  "larmorx-fs-surf",
  "larmorx-image",
+ "larmorx-io",
  "rayon",
  "tempfile",
 ]
@@ -478,6 +479,7 @@ dependencies = [
  "larmorx-cli",
  "larmorx-confounds",
  "larmorx-core",
+ "larmorx-dcm2niix",
  "larmorx-fs-core",
  "larmorx-fsl",
  "larmorx-hdf5",
@@ -563,8 +565,10 @@ name = "larmorx-workbench"
 version = "0.1.0-rc.1"
 dependencies = [
  "bytemuck",
+ "crc32fast",
  "flate2",
  "larmorx-core",
+ "larmorx-fs-core",
  "rayon",
  "tempfile",
 ]

@@ -18,6 +18,7 @@ import argparse
 import concurrent.futures
 import random
 import re
+import shutil
 import struct
 import sys
 import tempfile
@@ -174,6 +175,22 @@ def alone(at: Path, name: str, data: bytes) -> Path:
     return folder
 
 
+def uneven() -> bytes:
+    """A Philips file of several frames that tells one location less than it has frames."""
+    for i in range(1000):
+        data, _ = made_voxels.made(i, 4711)
+        found = re.search(rb"\x28\x00\x08\x00IS(..)", data, re.S)
+        end = data.rfind(b"\xe0\x7f\x10\x00")
+        if syntax_of(data) == "1.2.840.10008.1.2.1" and found and end > 0:
+            n = struct.unpack("<H", found[1])[0]
+            frames = int(data[found.end() : found.end() + n].strip(b"\0 "))
+            if frames > 2:
+                maker = struct.pack("<HH2sH8s", 0x0008, 0x0070, b"LO", 8, b"Philips ")
+                locations = struct.pack("<HH2sHi", 0x2001, 0x1018, b"SL", 4, frames - 1)
+                return data[:end] + maker + locations + data[end:]
+    raise SystemExit("no file of several frames was made")
+
+
 def options_rows(at: Path, probe: Probe) -> list:
     """(section, item, where, runs) of the options, names, settings and exit statuses."""
     entries = tomllib.loads((TOOLS / "options.toml").read_text("utf-8"))
@@ -219,10 +236,28 @@ def options_rows(at: Path, probe: Probe) -> list:
     nothing = at / "nothing"
     nothing.mkdir()
     (nothing / "a.txt").write_text("no image")
+    silent, both = (
+        at / "silent",
+        at / "both",
+    )  # (a PAR file without its voxels; beside a good series)
+    silent.mkdir()
+    shutil.copy(next(p for p in data["par"][0].iterdir() if p.suffix == ".PAR"), silent)
+    shutil.copytree(one, both)
+    shutil.copy(next(silent.iterdir()), both)
+    closed = at / "closed"  # (a folder nobody may write to, or read)
+    shutil.copytree(one, closed / "series")
+    (closed / "series/no").mkdir()
+    (closed / "out").mkdir()
+    (closed / "out").chmod(0o555)
+    (closed / "series/no").chmod(0)
     statuses = {
-        0: ("done", ([*OUT], None, [one])), 1: ("an error", ([*OUT, "-s", "y", "-w", "0"], None, [data["par"][0], one])),
+        0: ("done", ([*OUT], None, [one])), 1: ("an error", ([*OUT], None, [silent])),
         2: ("no DICOM images found", ([*OUT], None, [nothing])), 3: ("the version was asked for", (["--version"], None, [])),
         5: ("no such folder", ([*OUT, "nowhere"], None, [])), 6: ("no such output folder", (["-o", "missing"], None, [one])),
+        7: ("an output folder that cannot be written", (["-o", str(closed / "out")], None, [one])),
+        8: ("some series converted, others not", ([*OUT], None, [both])),
+        9: ("files that cannot be renamed", (["-r", "y", "-f", "%s_%r", *OUT, str(closed / "series")], None, [])),
+        10: ("an image of incomplete volumes", ([*OUT, "-s", "y", str(alone(at, "uneven", uneven()) / "1.dcm")], None, [])),
     }  # fmt: skip
     for status, (meaning, run) in statuses.items():
         out.append(("exit statuses", f"`{status}`", meaning, [run]))
@@ -420,6 +455,12 @@ def main() -> int:
             states = list(
                 pool.map(lambda w: w[3] if isinstance(w[3], tuple) else probe(w[3]), wanted)
             )
+        for path in ("closed/out", "closed/series/no"):  # (so that they can be removed)
+            (at / path).chmod(0o755)
+    for (section, item, _, _), (_, detail) in zip(wanted, states, strict=True):
+        told = re.search(r"status (\d+)", detail)
+        if section == "exit statuses" and item != f"`{told[1] if told else 0}`":
+            raise SystemExit(f"the call for status {item} ends otherwise: {detail}")
     # (A status asked for is no failure.)
     meant = [w[0] == "exit statuses" or w[1] == "`--version`" for w in wanted]
     states = [
@@ -441,8 +482,7 @@ def main() -> int:
     ]
     notes = [
         "**Not here, and why:** `dcm2niibatch`, a second program that takes its jobs from a YAML file; exit statuses",
-        "7 to 10 (an output folder without permission, some series failed, `-r` stopped, missing volumes: the crate's",
-        "own tests and `docs/dcm2niix.md`'s comparisons meet them); FreeSurfer's switch, whose caller is",
+        "4 and 11, which the program names and never ends with; FreeSurfer's switch, whose caller is",
         "`mri_convert` (`docs/completeness/freesurfer.md`).",
     ]
     page = table.render("dcm2niix: what is complete and what is not", intro, rows, notes)

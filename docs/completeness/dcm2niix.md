@@ -30,12 +30,11 @@ file are the program's; *both fail*: likewise, and the program refuses the file.
 
 | Program | Items | Complete | Open | same | cases | both fail | dead | memory | empty | differs | refused | fails | missing | unproved | no case | on purpose |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| dcm2niix | 418 | 418 | 0 | 390 | 0 | 26 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
-| **all** | 418 | 418 | 0 | 390 | 0 | 26 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| dcm2niix | 422 | 422 | 0 | 394 | 0 | 26 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| **all** | 422 | 422 | 0 | 394 | 0 | 26 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
 
 **Not here, and why:** `dcm2niibatch`, a second program that takes its jobs from a YAML file; exit statuses
-7 to 10 (an output folder without permission, some series failed, `-r` stopped, missing volumes: the crate's
-own tests and `docs/dcm2niix.md`'s comparisons meet them); FreeSurfer's switch, whose caller is
+4 and 11, which the program names and never ends with; FreeSurfer's switch, whose caller is
 `mri_convert` (`docs/completeness/freesurfer.md`).
 
 ## dcm2niix
@@ -185,16 +184,20 @@ own tests and `docs/dcm2niix.md`'s comparisons meet them); FreeSurfer's switch, 
 | `filename=%s_own` | `-f` | same | 3 runs, status 0, 8 |
 | `filename=%f %p` | `-f` | same | 3 runs, status 0, 8 |
 
-### dcm2niix: exit statuses (6 of 6 complete)
+### dcm2niix: exit statuses (10 of 10 complete)
 
 | Item | In the original | larmorx | Detail |
 |---|---|---|---|
 | `0` | done | same | 1 run |
-| `1` | an error | same | 1 run |
+| `1` | an error | same | 1 run, status 1 |
 | `2` | no DICOM images found | same | 1 run, status 2 |
 | `3` | the version was asked for | same | 1 run, status 3 |
 | `5` | no such folder | same | 1 run, status 5 |
 | `6` | no such output folder | same | 1 run, status 6 |
+| `7` | an output folder that cannot be written | same | 1 run, status 7 |
+| `8` | some series converted, others not | same | 1 run, status 8 |
+| `9` | files that cannot be renamed | same | 1 run, status 9 |
+| `10` | an image of incomplete volumes | same | 1 run, status 10 |
 
 ### dcm2niix: inputs (7 of 7 complete)
 

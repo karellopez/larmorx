@@ -352,15 +352,15 @@ fn set(
     [white, grey]: [i32; 2],
 ) -> Result<(), Stop> {
     let [w, h, d] = cortex.dims;
-    let label = |p: &mut Process, seg: &Mri, [x, y, z]: [usize; 3]| -> Result<i32, Stop> {
-        // (rounded: 2.5 is cortex; observed)
-        let v = p.mri_get_vox_val(seg, x as i32, y as i32, z as i32, 0, 0)?;
-        Ok(p.nint(v.into()))
+    let value = |p: &mut Process, seg: &Mri, [x, y, z]: [usize; 3]| {
+        p.mri_get_vox_val(seg, x as i32, y as i32, z as i32, 0, 0)
     };
     for x in 0..w {
         for y in 0..h {
             for z in 0..d {
-                let before = label(p, seg, [x, y, z])?;
+                // (a voxel's own label is rounded, 2.5 is cortex; its neighbours' lose their fraction, 3.5 is no ventricle: observed)
+                let before = value(p, seg, [x, y, z])?;
+                let before = p.nint(before.into());
                 let after = if cortex.has(x, y, z) {
                     if !MATTER.as_flattened().contains(&before) {
                         continue;
@@ -370,7 +370,8 @@ fn set(
                     for x in around(x, w) {
                         for y in around(y, h) {
                             for z in around(z, d) {
-                                beside = beside || BESIDE.contains(&label(p, seg, [x, y, z])?);
+                                beside =
+                                    beside || BESIDE.contains(&(value(p, seg, [x, y, z])? as i32));
                             }
                         }
                     }

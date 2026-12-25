@@ -9,7 +9,8 @@
 use std::time::Instant;
 
 use larmorx_core::defects::{
-    Defect, FS_1698, FS_1699, FS_1900, FS_1901, FS_1905, FS_1906, FS_1907, FS_1908,
+    Defect, FS_1698, FS_1699, FS_1900, FS_1901, FS_1905, FS_1906, FS_1907, FS_1908, FS_2430,
+    FS_2431,
 };
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::io::ftype;
@@ -39,6 +40,10 @@ const HELP: &[u8] = include_bytes!("help.txt");
 const HEMISPHERES: [&str; 2] = ["lh", "rh"];
 const SIDES: [&str; 2] = ["left", "right"];
 const KINDS: [&str; 2] = ["white", "pial"];
+/// The largest distance from which FreeSurfer's voxels around a face are no numbers of 32 bits.
+const TOO_FAR: f64 = 2_147_483_648.0;
+/// The faces of a surface up to which FreeSurfer may end at one without area.
+const SMALL: usize = 8192;
 /// FreeSurfer's buffer for an output's name.
 const NAME: usize = 256;
 
@@ -372,6 +377,16 @@ fn label(
         b"Computing surface distance serially\n".to_vec()
     });
     let limit = o.limit as f32;
+    if o.limit >= TOO_FAR {
+        // (FreeSurfer's voxels around a face are counted in 32 bits; beyond them no voxel is near any face)
+        tell(
+            p,
+            &FS_2430,
+            "the distances measured",
+            "no distance measured",
+        );
+    }
+    let blind = o.limit >= TOO_FAR && p.mode().reproduce();
     let reproduce = p.mode().reproduce();
     let mut work = Vec::with_capacity(4);
     for h in 0..2 {
@@ -389,10 +404,18 @@ fn label(
         }
     }
     let measure = |w: &mut Work| {
-        let field = o
-            .save_distance
-            .then(|| near::distances(&w.placed, dims, limit, threads));
-        let (near, on) = near::near(&w.placed, dims, threads);
+        let field = o.save_distance.then(|| {
+            if blind {
+                vec![limit; dims[0] * dims[1] * dims[2]]
+            } else {
+                near::distances(&w.placed, dims, limit, threads)
+            }
+        });
+        let (near, on) = if blind {
+            (Bits::new(dims, false), Vec::new())
+        } else {
+            near::near(&w.placed, dims, threads)
+        };
         // (with a smaller limit no voxel is farther than 1)
         let near = if limit > 1.0 {
             near
@@ -420,6 +443,12 @@ fn label(
         let Some(Found { field, sides, on }) = w.found else {
             continue;
         };
+        if !blind && w.placed.faces.len() <= SMALL && w.placed.has_no_area() {
+            p.note(
+                &FS_2431,
+                "a face without area: the voxels labelled all the same",
+            );
+        }
         if sides.another {
             tell(p, &FS_1908, "the next face's crossing", "distance 0");
         }

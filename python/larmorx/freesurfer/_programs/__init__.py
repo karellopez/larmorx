@@ -30,6 +30,7 @@ from larmorx.freesurfer._programs.mris_anatomical_stats import (
 )
 from larmorx.freesurfer._programs.mris_convert import MrisConvertResult, mris_convert
 from larmorx.freesurfer._programs.mris_inflate import MrisInflateResult, mris_inflate
+from larmorx.freesurfer._programs.mris_volmask import MrisVolmaskResult, mris_volmask
 from larmorx.freesurfer._programs.recon_all import ReconAllResult, recon_all
 
 __all__ = [
@@ -49,6 +50,7 @@ __all__ = [
     "MrisAnatomicalStatsResult",
     "MrisConvertResult",
     "MrisInflateResult",
+    "MrisVolmaskResult",
     "ReconAllResult",
     "bbregister",
     "mri_convert",
@@ -66,5 +68,6 @@ __all__ = [
     "mris_anatomical_stats",
     "mris_convert",
     "mris_inflate",
+    "mris_volmask",
     "recon_all",
 ]

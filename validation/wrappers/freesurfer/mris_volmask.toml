@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_volmask and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_volmask"
+title = "the cortical ribbon as a volume"
+does = "Labels every voxel of a head by where its centre lies between the surfaces: in the white matter, in the cortex, or outside."
+about = """
+A voxel inside a hemisphere's white surface is white matter, one between the white and the pial surface cortex. recon-all writes
+`mri/ribbon.mgz` with it, and each hemisphere's ribbon alone; what measures the cortex in volumes starts there."""
+spec = "specs/mris_volmask.md"
+records = ["freesurfer-mris-volmask"]
+returns = "The files it wrote in the subject's `mri` folder: the mask (`ribbon`), and each hemisphere's ribbon with `save_ribbon` (`left_ribbon`, `right_ribbon`)."
+subjects = true
+example = """
+r = lx.freesurfer.mris_volmask("sub-01", aseg_name="aseg.presurf", save_ribbon=True, label_left_white=2, label_left_ribbon=3,
+                               label_right_white=41, label_right_ribbon=42, subjects_dir="derivatives/freesurfer")   # recon-all's call
+lx.load(r.ribbon).data
+"""
+
+[arguments]
+subject = "str: The subject: the name of its folder."
+
+[options]
+"--surf_white" = "str: The inner surfaces' name after `lh.` and `rh.` (`white`)."
+"--surf_pial" = "str: The outer surfaces' (`pial`)."
+"--aseg_name" = "str: The volume of the subject's `mri` folder that gives the grid of voxels, without `.mgz` (`aseg`)."
+"--out_root" = "str: The outputs' name (`ribbon`)."
+"--label_background" = "int: The label outside both hemispheres (0)."
+"--label_left_white" = "int: The left white matter's (20)."
+"--label_left_ribbon" = "int: The left cortex's (10)."
+"--label_right_white" = "int: The right white matter's (120)."
+"--label_right_ribbon" = "int: The right cortex's (110)."
+"--save_ribbon" = "flag: Also writes each hemisphere's ribbon: 1 in it, 0 elsewhere."
+"--save_distance" = "flag: Also writes each voxel's distance to each surface, in voxels, above 0 inside: `lh.dwhite.ribbon.mgz` and so on."
+"--cap_distance" = "float: The largest distance measured (3): a voxel farther away gets it."
+"--lh-only" = "flag: The left hemisphere alone."
+"--rh-only" = "flag: The right hemisphere alone."
+"--parallel" = "flag: Says that the surfaces are measured at once; `n_threads` gives the threads, with or without it."
+"--edit_aseg" = "flag: Writes no mask, but the segmentation with its cortex set from the surfaces: `aseg.ribbon.mgz`."
+
+[also]
+ribbon = { is = "file: The mask, in the subject's folder; `None` with `edit_aseg`.", path = "{subjects_dir}/{subject}/mri/{out_root|ribbon}.mgz" }
+left_ribbon = { is = "file: The left hemisphere's ribbon, with `save_ribbon`.", path = "{subjects_dir}/{subject}/mri/lh.{out_root|ribbon}.mgz" }
+right_ribbon = { is = "file: The right one's.", path = "{subjects_dir}/{subject}/mri/rh.{out_root|ribbon}.mgz" }
+
+[left_out]
+"--sd" = "`subjects_dir`"
+"--verbose" = "what the program says of itself while it runs"
+"--help, --usage, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-measures"
+record = "freesurfer-volmask"
+about = """
+Its files are FreeSurfer's: every voxel of recon-all's calls on the recorded heads, of the distances to the last bit, and of every option; by default it
+differs only where a defect below is corrected. The files are the same for any number of threads.
+
+**Speed.** FreeSurfer measures every voxel's distance to the surfaces and asks a tree of boxes for every crossing along a line, for some 45,000 voxels a
+surface. Here each face marks the voxels beside it, the others fall into groups with one answer each, and all lines go through one point, so the faces are
+sorted once by the direction they are seen in and a line meets some ten of them. A head of 688,000 faces in 16.7 million voxels, a first estimate on a busy
+machine, whole program: 1.0 s on one thread, 0.45 on four, 0.4 on eight (FreeSurfer: 126 s, 192 and 261 there). It holds 0.2 GB (FreeSurfer: 1.9)."""

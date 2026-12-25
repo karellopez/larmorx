@@ -34,6 +34,15 @@ impl Placed<'_> {
         order(self.faces[f], self.turned).map(|v| self.at[v as usize].map(f64::from))
     }
 
+    /// Whether a face has no area (less than 1.19e-7).
+    pub fn has_no_area(&self) -> bool {
+        (0..self.faces.len()).any(|f| {
+            let [a, b, c] = self.corners(f);
+            let n = cross(sub(b, a), sub(c, a));
+            dot(n, n).sqrt() < 2.0 * f64::from(f32::EPSILON)
+        })
+    }
+
     /// The box around all vertices: its low and high corners.
     pub fn bounds(&self) -> [[f64; 3]; 2] {
         let mut lo = [f32::INFINITY; 3];

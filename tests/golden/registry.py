@@ -12775,6 +12775,63 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"coordinates": memory.output.vertices, "faces": memory.output.faces, "sulc": memory.sulcal_depth, "again": lx.freesurfer.read_surface(again.output).vertices, "depth": kept, "kept": kept}  # fmt: skip
 
 
+def _two_hemispheres(folder: Path) -> None:
+    """A subject ``sub`` of two small hemispheres: their white and pial surfaces, others that cross (``cross``) and one whose first face is
+    flat, and a volume of 32 x 28 x 26 voxels with a segmentation."""
+    (folder / "sub/surf").mkdir(parents=True)
+    (folder / "sub/mri").mkdir()
+    at, faces = _fs_octahedron(6, 5)
+    head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(at), len(faces)], ">i4").tobytes()  # fmt: skip
+    for hemi, side in (("lh", -8), ("rh", 8)):
+        for name, size, shift in (("white", 0.875, 0), ("pial", 1.25, 0), ("cross", 1.5, side)):
+            moved = at * np.float32(size) + np.array([side - shift * 0.75, 0.5, -1.25], np.float32)
+            (folder / f"sub/surf/{hemi}.{name}").write_bytes(head + moved.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+    x, y, z = np.meshgrid(*[np.arange(n) for n in (32, 28, 26)], indexing="ij")
+    seg = ((x // 3 + y // 2 + z // 4) % 5).astype(np.uint8)
+    seg = np.array([2, 3, 41, 42, 17], np.uint8)[seg] * ((x + y + z) % 7 > 0)
+    _fs_grid(folder / "sub/mri/aseg.mgz", seg.astype(np.uint8), 0, 1)
+    raw = (folder / "sub/mri/aseg.mgz").read_bytes()
+    (folder / "sub/mri/aseg.mgz").write_bytes(gzip.compress(raw, mtime=0))
+    (folder / "FreeSurferColorLUT.txt").write_text("".join(f"{n} L{n} {n} 1 2 0\n" for n in (0, 2, 3, 41, 42)), newline="\n")  # fmt: skip
+
+
+@case("cli.freesurfer.mris_volmask", covers=("cli:freesurfer mris_volmask",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_volmask``: recon-all's call, the distances near and far, limits that measure nothing or are refused (FS-1903,
+    FS-2430), surfaces that cross, one hemisphere (FS-1698), the segmentation's cortex, messages."""
+    out: dict[str, Any] = {}
+    crossing = "--surf_white cross --surf_pial cross"
+    lines = [
+        "--label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub", "--save_distance sub", "--save_distance --cap_distance 9 --lh-only sub", "--save_distance --cap_distance 0.75 --rh-only sub",
+        "!--cap_distance 3e9 --save_ribbon sub", "!--cap_distance -1 sub", "--cap_distance -1 sub", f"{crossing} --save_distance --save_ribbon sub", "--edit_aseg sub", f"{crossing} --edit_aseg sub", "--label_background 4 sub", "!--label_background 4 sub",
+        "", "--zz", "--sd", "!--sd", "--label_left_white 300 sub", "--surf_pial none sub", "!--surf_pial none sub", "--out_root x sub", "--save_ribbon",
+    ]  # fmt: skip
+    with _fs_files(ctx) as masked:
+        _two_hemispheres(ctx.dir)
+        os.environ.update({"SUBJECTS_DIR": ".", "FREESURFER_HOME": "."})
+        for k, line in enumerate(lines):
+            globals_ = ["--n-threads", "2", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
+            words = line.lstrip("!").split()
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "mris_volmask", *words], [], None)  # fmt: skip
+            streams = [re.sub(r"took .*", "took", masked(s)) for s in streams]
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for path in sorted((ctx.dir / "sub/mri").glob("*")):
+                if path.name != "aseg.mgz":
+                    out[f"{k}:{path.name}"] = np.frombuffer(gzip.decompress(path.read_bytes()), np.uint8)  # fmt: skip
+                    path.unlink()
+    return out
+
+
+@case("py.freesurfer.mris_volmask", covers=("lx.freesurfer.mris_volmask",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_volmask`` of a subject's folder: the files it leaves there."""
+    _two_hemispheres(ctx.dir)
+    r = lx.freesurfer.mris_volmask("sub", save_ribbon=True, label_right_white=7, subjects_dir=ctx.dir, implementation="clean-room", n_threads=2)  # fmt: skip
+    names = {"ribbon": r.ribbon, "left": r.left_ribbon, "right": r.right_ribbon}
+    # (without a FreeSurfer the files have no colour table: the voxels alone)
+    return {k: np.asarray(lx.load(v).data) for k, v in names.items()}
+
+
 @case("cli.freesurfer.mri_binarize", covers=("cli:freesurfer mri_binarize",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_binarize`` (``--noverbose``: the report names the machine): ranges,

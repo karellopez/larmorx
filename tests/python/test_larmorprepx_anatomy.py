@@ -639,13 +639,33 @@ def test_lesion_marked_with_255(tmp_path):
 # -- which port runs -----------------------------------------------------------------------------
 
 
+@pytest.fixture
+def no_clean_room(monkeypatch):
+    """``mri_robust_template`` as if it had no clean room (it has one since 2026-12-25)."""
+    known = dict(tools._replica.registry())
+    key = ("freesurfer", "mri_robust_template")
+    known[key] = dataclasses.replace(known[key], original=False)
+    monkeypatch.setattr(tools._replica, "registry", lambda: known)
+    monkeypatch.setattr(tools, "_said", set())
+
+
 def test_clean_rooms_by_default(no_replica, tmp_path, templates, caplog):
     name, tool = tools.port("fsl", "fast", FIX)
     assert name == tool.port == "clean-room" and tool.package == "larmorx"
     replicas = dataclasses.replace(FIX, implementation="replica")
     with pytest.raises(tools.MissingToolError, match="fast"):
         tools.check([("fsl", "fast", "the tissues")], replicas)
-    # Several T1w images need a program without a clean room: said before anything runs
+    # Several T1w images: the clean room of FreeSurfer's program averages them
+    assert tools.port("freesurfer", "mri_robust_template", FIX)[0] == "clean-room"
+    needed = [("freesurfer", "mri_robust_template", "2 T1w images to average")]
+    tools.check(needed, FIX)
+    with pytest.raises(tools.MissingToolError, match="larmorx-freesurfer"):
+        tools.check(needed, replicas)
+
+
+def test_a_program_that_cannot_run_stops_before_any_work(
+    no_replica, no_clean_room, tmp_path, templates
+):
     paths = [_save(tmp_path / f"{i}.nii", np.ones((4, 4, 4), np.float32), np.eye(4)) for i in "ab"]
     work = Work(tmp_path / "work")
     with pytest.raises(tools.MissingToolError, match=r"mri_robust_template \(2 T1w images"):
@@ -653,7 +673,7 @@ def test_clean_rooms_by_default(no_replica, tmp_path, templates, caplog):
     assert not (tmp_path / "work").exists()
 
 
-def test_a_replica_that_must_run_is_said_once(monkeypatch, caplog):
+def test_a_replica_that_must_run_is_said_once(no_clean_room, monkeypatch, caplog):
     made = lx.Implementation("replica", "larmorx-freesurfer", "9.9", "LicenseRef-FreeSurfer")
 
     class Chosen:
@@ -661,12 +681,33 @@ def test_a_replica_that_must_run_is_said_once(monkeypatch, caplog):
             return made
 
     monkeypatch.setattr(tools._replica, "select", lambda *_: Chosen())
-    monkeypatch.setattr(tools, "_said", set())
     with caplog.at_level(logging.WARNING):
         for _ in range(2):
             name, tool = tools.port("freesurfer", "mri_robust_template", FIX)
     assert name == "replica" and tool.version == "9.9"
     assert sum("no clean room yet" in r.message for r in caplog.records) == 1
+
+
+def test_two_images_are_averaged_by_the_clean_room(no_replica, tmp_path):
+    """larmorprepx's own call of ``mri_robust_template``, whatever folder the process stands in."""
+    from larmorx.pipelines.larmorprepx.robust import robust_template
+
+    x, y, z = np.meshgrid(*[np.arange(32) - 15.5] * 3, indexing="ij")
+    head = 80 * (abs(x) + abs(y) * 0.8 + abs(z) * 0.9 < 11) + 40 * (
+        abs(x - 2) + abs(y) + abs(z) < 5
+    )
+    paths = [
+        _save(tmp_path / f"{i}.nii.gz", np.roll(head, 2 * i, 0).astype(np.float32), np.eye(4))
+        for i in range(2)
+    ]
+    out = tmp_path / "with blank"
+    out.mkdir()
+    average, matrices, tool = robust_template(paths, out, unbiased=False, settings=FIX)
+    assert tool.port == "clean-room" and average.parent == out
+    assert sorted(p.name for p in out.iterdir()) == ["robust.nii.gz"]
+    np.testing.assert_allclose(matrices[0], np.eye(4), atol=1e-6)
+    np.testing.assert_allclose(matrices[1], [[1, 0, 0, -2], *np.eye(4)[1:]], atol=0.05)
+    assert abs(np.asarray(lx.load(average).data) - head).max() < 8
 
 
 def test_read_lta(tmp_path):

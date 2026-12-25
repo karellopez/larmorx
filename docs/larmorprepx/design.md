@@ -48,7 +48,7 @@ one-thread result; fMRIPrep ran ANTs on 4 to 8 threads, where ANTs' own result c
 | Grid of the reference (`anat_ref_dimensions`) | smallest voxels, largest matrix; an image needing more than 3 x is dropped | `template_dimensions` | exact |
 | Denoise each T1w (`denoise`) | `DenoiseImage -n Rician` | `ants.denoise_image` | ANTs' threads (not reproducible run to run) |
 | Conform (`anat_conform`) | RAS, the reference's grid, cubic spline | `conform` | exact |
-| Average several T1w (`n4_correct`, `anat_merge`) | N4; `mri_robust_template --satit --iscale --fixtp --noit --inittp 1 --subsample 200` | `ants.n4_bias_field_correction`; FreeSurfer's replica | N4: ANTs' threads; the replica exact. No clean room yet. An image it turns away from the first stays where the scanner put it (PIPE-95) |
+| Average several T1w (`n4_correct`, `anat_merge`) | N4; `mri_robust_template --satit --iscale --fixtp --noit --inittp 1 --subsample 200` | `ants.n4_bias_field_correction`; FreeSurfer's clean room or replica | N4: ANTs' threads; the replica exact, the clean room as well with `reproduce`. An image it turns away from the first stays where the scanner put it (PIPE-95) |
 | Check the header (`anat_validate`) | niworkflows' `ValidateImage` | `niworkflows.validate_image` | exact |
 | Already without its skull? (`_is_skull_stripped`) | the image's six faces sum below 10 | `is_skull_stripped` | exact |
 | Brain extraction (`brain_extraction_wf`) | OASIS30ANTs: truncate, N4, antsAI, SyN on T1w and Laplacian, template mask, Atropos, morphology, N4 weighted by white matter | `extract_brain` | mask and labels exact from fMRIPrep's first N4 and registration; ANTs' threads in the two N4 and the SyN |
@@ -65,7 +65,7 @@ one-thread result; fMRIPrep ran ANTs on 4 to 8 threads, where ANTs' own result c
 | Slice timing (`bold_stc_wf`) | `3dTshift -ignore <dummies> -tzero <middle>` | `correct_slice_timing` | see there |
 | Coregistration reference and mask (`enhance_and_skullstrip_bold_wf`) | antsAI, affine, N4, `bet -f 0.2`, `3dUnifize`, `3dAutomask` | `coregistration_reference` | see there |
 | Field map on the run (`fmapreg_wf`, `unwarp_boldref`) | sdcflows' | `fieldmaps.bold_fit_fieldmap` | done |
-| BOLD to T1w (`bold_reg_wf`) | `mri_coreg`, then `flirt` with `bbr.sch`; the first kept when the second goes astray | `register_to_t1w` | see there; `mri_coreg` replica only: no clean room yet |
+| BOLD to T1w (`bold_reg_wf`) | `mri_coreg`, then `flirt` with `bbr.sch`; the first kept when the second goes astray | `register_to_t1w` | see there; `mri_coreg`: clean room or replica |
 | Resampling (`bold_anat_wf`, `bold_std_wf`) | one interpolation, cubic spline | `transforms.resample_series` | exact |
 | Multi-echo (`bold_t2s_wf`) | `t2smap` | `tedana.t2smap` | replica exact; clean room measured |
 | Confounds (`bold_confounds_wf`) | fMRIPrep's | `confounds.py` | done: exact |
@@ -77,8 +77,8 @@ The clean rooms, on every computer, whatever is installed (the user, 2026-12-24)
 (`larmorx-nc`, `larmorx-freesurfer`, `larmorx-gpl`). ANTs' tools, AFNI's and fMRIPrep's own steps have one port, in the main package.
 
 A program that has no clean room yet runs its replica and says so once. Without its package the pipeline stops before anything starts, and the
-message names what to install and which images ask for it. In the volume part there are two: `mri_robust_template` (only for a participant
-with several T1w images) and `mri_coreg` (every BOLD run). Both have their specification written.
+message names what to install and which images ask for it. **The volume part has none left** since 2026-12-25: `mri_robust_template` (a
+participant with several T1w images) and `mri_coreg` (every BOLD run) have their clean rooms.
 
 ## The cache, and starting again
 
@@ -142,6 +142,6 @@ fMRIPrep's.
 
 ## Decided by the user
 
-2026-12-24: the clean rooms run by default (above). The clean rooms of `mri_coreg` and `mri_robust_template` come next, and until they are there `larmorx-freesurfer`'s
-replicas run; the default seed is 0; OASIS30ANTs is the skull-strip template for every age, and the children of the recorded runs are
+2026-12-24: the clean rooms run by default (above). The clean rooms of `mri_coreg` and `mri_robust_template` came with the next batch (2026-12-25), so the volume part
+needs no other package; the default seed is 0; OASIS30ANTs is the skull-strip template for every age, and the children of the recorded runs are
 measured before another is offered. Nothing is open now.

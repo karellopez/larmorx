@@ -19,7 +19,7 @@ several threads.
 - **Everything that is not an ANTs program on several threads is exact**: the reference's grid and the conformed images, the average of several T1w images, the brain mask and Atropos' labels, FAST's
   tissues (the replica) and the outputs in the template's space. So are the derivatives written from fMRIPrep's own results: their names, data and headers (in the template's space `descrip` and four fields
   without a meaning there differ), and the fields of their JSON files (`validation/investigations/larmorprepx/derivatives_check.py`).
-- **`mri_robust_template`'s replica gives fMRIPrep's average and matrices bit for bit** from the images fMRIPrep gave it (`average_check.py`, both participants with several T1w images); in the tables the average
+- **`mri_robust_template`'s replica gives fMRIPrep's average and matrices bit for bit** from the images fMRIPrep gave it (`average_check.py`, both participants with several T1w images), and so does the clean room, the default (2026-12-25: every value; in one participant 20,392 zeros carry the other sign); in the tables the average
   starts one step earlier, at N4.
 - **On fMRIPrep's own input the registrations end next to fMRIPrep's**: the normalisation 0.01 to 0.14 mm away on average. ANTs is no nearer to itself: given the same images of ds004884-sub-M2079 and 3 threads instead of 6, its own `antsRegistration` ends 0.20 mm from fMRIPrep's record, larmorx 0.14
   (`normalization_spread.py`). fMRIPrep's two recordings of one participant are 0.07 to 0.19 mm apart.

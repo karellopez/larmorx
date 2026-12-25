@@ -231,7 +231,9 @@ def test_what_stops_a_run_before_any_work(tmp_path, capsys, no_replica):
     assert "no template MNI999" in stopped(2, *one, "--output-spaces", "MNI999")
     assert "OASIS30ANTs" in stopped(2, *one)
     assert "No such file" in stopped(2, *one, "--bids-filter-file", str(tmp_path / "no.json"))
-    assert "mri_robust_template (2 T1w images" in stopped(127, dataset=twice)
+    # (two T1w images need no other package since FreeSurfer's average has its clean room: 2026-12-25)
+    replica = ("--implementation", "replica")
+    assert "mri_robust_template (2 T1w images" in stopped(127, *replica, dataset=twice)
     assert "larmorx-nc" in stopped(127, *one, "--implementation", "replica")
 
     theirs = tmp_path / "fmriprep"

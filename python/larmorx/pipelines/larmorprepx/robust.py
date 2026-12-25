@@ -65,7 +65,8 @@ def _run(images: Sequence[Path], template: Path, words: Sequence[str], settings:
     _run.run(
         "mri_robust_template",
         [*args, *words],
-        cwd=os.fspath(template.parent),
+        # (every name is absolute; the clean room runs in this process, which has its own folder)
+        cwd=os.fspath(template.parent) if implementation == "replica" else None,
         implementation=implementation,
         n_threads=min(len(images), settings.n_threads),
         upstream_defects=settings.upstream_defects,

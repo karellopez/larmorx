@@ -3,6 +3,7 @@
 the images fMRIPrep gave it (its N4's outputs), against fMRIPrep's average and matrices.
 
     python average_check.py ds005454-sub-16 ds004173-sub-603309   # LARMORX_FREESURFER_BIN: the replica
+    python average_check.py --clean-room ds005454-sub-16 ...      # larmorprepx's default
 """
 
 import sys
@@ -19,12 +20,14 @@ from larmorx.pipelines.larmorprepx.robust import read_lta, robust_template
 from larmorx.pipelines.larmorprepx.settings import FMRIPREP_25_2_6, Settings
 
 warnings.simplefilter("ignore")
-settings = Settings("replica", "reproduce", n_threads=4, versions=FMRIPREP_25_2_6)
-for name in sys.argv[1:]:
+clean = "--clean-room" in sys.argv
+port, defects = ("clean-room", "fix") if clean else ("replica", "reproduce")
+settings = Settings(port, defects, n_threads=4, versions=FMRIPREP_25_2_6)
+for name in (a for a in sys.argv[1:] if not a.startswith("--")):
     run = Recorded(name)
     theirs = run.file(f"{TEMPLATE_WF}/anat_merge")
     with tempfile.TemporaryDirectory() as folder:
-        average, matrices, _ = robust_template(
+        average, matrices, tool = robust_template(
             run.outputs(f"{TEMPLATE_WF}/n4_correct", "output_image"),
             Path(folder),
             unbiased=False,
@@ -32,4 +35,4 @@ for name in sys.argv[1:]:
         )
         image = compare_files(next(theirs.glob("*_template.nii.gz")), average).summary()
     gaps = [np.abs(read_lta(theirs / f"tp{i}.lta") - m).max() for i, m in enumerate(matrices, 1)]
-    print(f"{name}: average {image}; matrices differ by {max(gaps):.3g}")
+    print(f"{name} ({tool.port}): average {image}; matrices differ by {max(gaps):.3g}")

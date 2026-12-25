@@ -13,6 +13,7 @@
   and on fsaverage's, of the reference image, and `pctsurfcon`'s two: every file and line (`compare`), times and memory (`speed`).
 - `lines.py`: the lines of a suite of these programs, or lines given, FreeSurfer's program beside a candidate, every difference shown.
 - `formulas.py`: `tkregister2_cmdl`'s registrations by default beside the specification's formulas in double precision.
+- `models.py`: three of `mri_vol2surf`'s rules in NumPy beside FreeSurfer's outputs (the averages on a surface, the voxels `--projopt` fits, `--profile`'s derivative): how they were found.
 - `made.py`: the suite's made subject (`larmorx_validation.parity.freesurfer_segreg.fill`) with 2,562 vertices a hemisphere: for questions asked
   by hand, which FreeSurfer's program answers in a second.
 - The open probe of the specification, [`../freesurfer-mri-segreg-probe/`](../freesurfer-mri-segreg-probe/README.md), holds the options, messages
@@ -93,7 +94,7 @@ an hour): no difference.
 
 ## `mri_vol2surf` (2026-12-25): equal
 
-466 chosen lines and some 2,000 drawn ones on two small made subjects, the 20 golden cases (`golden.py`), and 18 real calls on three heads at 1, 4 and 8
+470 chosen lines and some 4,000 drawn ones on two small made subjects, the 21 golden cases (`golden.py`), and 18 real calls on three heads at 1, 4 and 8
 threads (`samples.py compare`): with `reproduce` every file and line is FreeSurfer's, the bits of what is no number too; by default the same or the defect
 named. First timings (a busy machine, load 40 to 65 on 32 threads; whole runs, the reading and the writing of the files included; FreeSurfer's program works
 on one thread):

@@ -138,7 +138,12 @@ SEVERAL = (
     ("--mmvol r/mri/T2.mgz T2", 0.5),
     ("--mm-refine 2 T1 r/mri/brain.finalsurfs.mgz T2 r/mri/T2.mgz", 0.2),
     ("--mm-refine 1 FLAIR r/mri/FLAIR.mgz --mm-min-p-grey 8", 0.1),
-    ("--mm-refine 1 T2 r/mri/T2.mgz", 0.1),
+    ("--mm-refine 1 T2 r/mri/T2.mgz", 0.05),
+    # (a surface that begins 2 mm from the white one: only there do vertices move)
+    (
+        "--blend-surf -3 r/surf/lh.orig --mm-refine 2 T1 r/mri/brain.finalsurfs.mgz T2 r/mri/T2.mgz",
+        0.05,
+    ),
     ("--mm-refine 3 T1 r/mri/brain.finalsurfs.mgz T2 r/mri/T2.mgz FLAIR r/mri/FLAIR.mgz", 0.1),
 )
 
@@ -261,6 +266,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         on("a", "first", "--tps-targetpointset x.json"), "--tps 1 2 3", on("a", "first", "--tps 0.4 a/tkreg.json 2 0 0 0 0 0 --tps-mask no/x.mgz --location 0.2")]),
     "refine": ("the pial surface on several volumes (--mm-refine), and a second volume's weights without one", [
         *(on(h, "pial", f"--mm-refine {m} --target lh.target") for h in ("two", "small") for m in (f"2 T1 {h}/mri/brain.finalsurfs.mgz T2 {h}/mri/T2.mgz", f"1 FLAIR {h}/mri/FLAIR.mgz", f"1 t2 {h}/mri/T2.mgz --mm-min-p-grey 5", f"1 t1 {h}/mri/brain.finalsurfs.mgz", f"3 T1 {h}/mri/brain.finalsurfs.mgz T2 {h}/mri/T2.mgz FLAIR {h}/mri/FLAIR.mgz --mm-min-p-grey 40")),
+        *(on(h, "pial", f"--blend-surf -3 {h}/surf/lh.orig --mm-refine {m} --target lh.target") for h, m in (("edge", "1 T1 edge/mri/brain.finalsurfs.mgz"), *((h, f"2 T1 {h}/mri/brain.finalsurfs.mgz T2 {h}/mri/T2.mgz") for h in ("two", "small")))),
         on("two", "pial", "--mm-refine 1 T2 none.mgz"), on("two", "pial", "--mm-refine 1 T3 two/mri/T2.mgz"), on("two", "pial", "--mm-refine 2 T2 two/mri/T2.mgz"), on("two", "pial", "--mm-refine x T2 two/mri/T2.mgz"), on("two", "pial", "--mm-refine 0"), less(on("two", "pial", "--mm-refine 1 T2 two/mri/T2.mgz"), "--rip-label"),
         on("two", "pial", "--mm-refine 1 T2 two/mri/T2.mgz --mmvol two/mri/T2.mgz T2"), on("two", "first", "--mm-refine 1 T2 two/mri/T2.mgz"), on("two", "pial", "--mm-weights"), on("a", "first", "--mm-weights"), on("a", "second", "--mm-weights --n_averages 3 --nspring 0.6")]),
     "elsewhere": ("targets from elsewhere, large triangles, the longest way to a place", [

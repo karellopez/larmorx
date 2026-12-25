@@ -242,9 +242,15 @@ impl Refine {
     ) -> Result<(), Stop> {
         self.tell(p);
         let moving = self.moving(p, s, white);
-        let cortex = self.cortex(s, white, &moving);
-        let weights = Weights::new(p, SIGMA.into());
         let exact = p.mode().reproduce();
+        // (FreeSurfer reads the lines of the vertices that stay too, for the values they leave behind alone: observed on a whole surface)
+        let read = if exact {
+            (0..s.vertices() as u32).collect()
+        } else {
+            moving.clone()
+        };
+        let cortex = self.cortex(s, white, &read);
+        let weights = Weights::new(p, SIGMA.into());
         for (v, t) in targets.iter_mut().enumerate() {
             let [x, y, z, _] = s.at[v];
             *t = Target {
@@ -259,7 +265,7 @@ impl Refine {
         // the lines on threads, some thousand at a time; what is looked for along them in the vertices' order
         let mut left = Seen::NOTHING;
         let mut met = false;
-        for (some, cortex) in moving.chunks(8192).zip(cortex.chunks(8192)) {
+        for (some, cortex) in read.chunks(8192).zip(cortex.chunks(8192)) {
             let mut lines: Vec<Option<Line>> = Vec::new();
             lines.resize_with(some.len(), || None);
             let (this, shape) = (&*self, &*s);
@@ -280,6 +286,9 @@ impl Refine {
                 left.white[..n].copy_from_slice(&line.seen.white[..n]);
                 left.label[..n].copy_from_slice(&line.seen.label[..n]);
                 let v = v as usize;
+                if s.is_ripped(v) {
+                    continue;
+                }
                 let (place, further) = self.search(line, &left);
                 met |= further;
                 if let Some(i) = place {

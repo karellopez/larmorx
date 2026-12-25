@@ -3,13 +3,13 @@
 //! and what their own headers say.
 //!
 //! Translated, modified, from GDCM 3.0 as ITK 5.4.5 bundles it (`gdcmRLECodec`, `gdcmJPEGCodec`,
-//! `gdcmJPEG2000Codec`; Copyright (c) 2006-2016 Mathieu Malaterre, 1993-2005 CREATIS).
+//! `gdcmJPEG2000Codec`, `gdcmJPEGLSCodec`; Copyright (c) 2006-2016 Mathieu Malaterre, 1993-2005 CREATIS).
 
 use super::element::Fragments;
 use super::image::Image;
 use super::jpeg::Problem;
 use super::pixel::{Colour, Format, Scalar};
-use crate::jpeg2000;
+use crate::{jpeg_ls as charls, jpeg2000};
 
 /// Why the pixels of a file are not read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -296,6 +296,59 @@ pub(super) fn jpeg2000(image: &Image<'_>, stream: &Fragments<'_>, length: usize)
     Ok(out)
 }
 
-pub(super) fn jpeg_ls(_image: &Image<'_>, _stream: &Fragments<'_>, _length: usize) -> Decoded {
-    Err(Failure::NotYet("JPEG-LS"))
+/// `JPEGLSCodec::Decode`: one stream in all fragments of a single frame, or one in each fragment; and
+/// whether the frames of several hold each colour by itself.
+///
+/// **ITK-173.** Of a single frame GDCM puts the colours together, of several it does not. With `fix`
+/// it is done for each.
+pub(super) fn jpeg_ls(
+    image: &Image<'_>,
+    stream: &Fragments<'_>,
+    length: usize,
+) -> Result<(Vec<u8>, bool), Failure> {
+    const ROOM: usize = 1 << 34;
+    let decode = |data: &[u8]| charls::decode(data, ROOM).map_err(|_| Failure::Broken);
+    let together = |p: &charls::Picture| {
+        let wide = if p.bits > 8 { 2 } else { 1 };
+        let plane = p.values.len() / 3;
+        let mut out = Vec::with_capacity(p.values.len());
+        for at in (0..plane).step_by(wide) {
+            for k in 0..3 {
+                out.extend_from_slice(&p.values[k * plane + at..][..wide]);
+            }
+        }
+        out
+    };
+    let mut apart = false;
+    let mut out = if image.three {
+        if stream.parts.len() != image.dims[2] as usize {
+            return Err(Failure::Broken);
+        }
+        let mut all = Vec::with_capacity(length);
+        for part in parts(stream) {
+            let end = part.iter().rposition(|b| *b == 0xd9);
+            let p = decode(&part[..end.map_or(0, |e| e + 1)])?;
+            if p.planes && p.components == 3 {
+                apart = true;
+                if image.fix {
+                    all.extend(together(&p));
+                    continue;
+                }
+            }
+            all.extend(p.values);
+        }
+        all
+    } else {
+        let p = decode(&stream.joined())?;
+        if p.planes && p.components == 3 {
+            together(&p)
+        } else {
+            p.values
+        }
+    };
+    if out.len() < length {
+        return Err(Failure::Broken);
+    }
+    out.truncate(length);
+    Ok((out, apart))
 }

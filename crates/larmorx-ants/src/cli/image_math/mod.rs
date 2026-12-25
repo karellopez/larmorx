@@ -546,10 +546,15 @@ impl Context<'_> {
                     defects::ENV
                 )));
             }
-            self.notices.add(
-                &defects::ANTS_07,
-                format!("'{name}' is smaller than the first image and is read outside its voxels, as in ANTs; {beyond} of these reads lie beyond its memory: there 0, in ANTs whatever it finds"),
+            let detail = format!(
+                "'{name}' is smaller than the first image and is read outside its voxels, as in ANTs; {beyond} of these reads lie beyond its memory: there 0, in ANTs whatever it finds"
             );
+            // Of several images, one read beyond its memory is the one to tell of.
+            if beyond > 0 {
+                self.notices.replace(&defects::ANTS_07, detail);
+            } else {
+                self.notices.add(&defects::ANTS_07, detail);
+            }
         }
         Ok(Cow::Owned(values))
     }

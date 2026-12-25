@@ -1277,6 +1277,8 @@ defects! {
         "NeighborhoodCorrelation, NormalizedCorrelation and Mattes end the program when the second image has fewer than 4 voxels along an axis, for a gradient their value does not use";
     ANTS_236 = "ANTS-236", "ImageMath", true,
         "ClusterThresholdVariate removes no cluster at all when the mask's first voxel is below 0";
+    ANTS_237 = "ANTS-237", "ImageMath", true,
+        "ThreeTissueConfounds and CompCorrAuto write outside their histogram and die when a voxel's variance over time is beyond single precision";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,
@@ -1385,6 +1387,8 @@ defects! {
         "a TIFF picture in tiles, in separate planes or stored turned round is read as 8-bit colours with an alpha channel, whatever its samples: 16-bit values lose their low byte, 32-bit ones are refused; and one of 1 to 4 bits, or of another colour space, gets an alpha channel of 255, by which its gray value is multiplied";
     ITK_172 = "ITK-172", "ITK", true,
         "a TIFF picture in tiles that its right edge cuts off has the pixels of those tiles from a wrong place when it is gray of 16 bits, or gray or a palette with further samples (libtiff's RGBA interface)";
+    ITK_173 = "ITK-173", "ITK", true,
+        "a DICOM file of several colour frames in JPEG-LS whose colours follow each other has them taken for colours side by side: scrambled frames";
     ITK_167 = "ITK-167", "ITK", true,
         "a slice of 32-bit integers written as DICOM cannot be read again ('Failed to change to Implicit Transfer Syntax'), and its unsigned values are half their range off, its signed ones beyond 2^25 without their highest bits";
     FS_01 = "FS-01", "FreeSurfer", true,

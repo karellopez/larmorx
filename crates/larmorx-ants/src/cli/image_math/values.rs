@@ -288,7 +288,15 @@ fn run_correlation_update(ctx: &mut Context<'_>) -> Result<(), OpError> {
         ))
     })?;
     let image1: AntsImage<f32> = ctx.read(&fn1)?;
-    let image2: AntsImage<f32> = ctx.read(&fn2)?;
+    let Some(image2) = ctx.try_read::<f32>(&fn2)? else {
+        // ANTs never looks at the second image where the first has no voxel far enough inside.
+        if ctx.fix() || image1.size().iter().all(|&n| n >= 2 * radius + 2) {
+            return Err(super::null_image(&fn2));
+        }
+        let zeros = vec![0.0f32; image1.len()];
+        ctx.write(&output, image1.with_data(zeros))?;
+        return Ok(());
+    };
     let b = ctx.aligned(&fn2, &image2, image1.size())?;
     let data = values::correlation_update(&image1.data, &b, image1.size(), radius, ctx.n_threads)?;
     ctx.write(&output, image1.with_data(data))?;

@@ -12,6 +12,7 @@ use crate::image_math::{
     Normalization, TruncateOptions, normalize, replace_voxel_value, rescale, threshold_at_mean,
     truncate_image_intensity,
 };
+use crate::n4_bias_field_correction::congruent;
 
 const ALL: &[usize] = &[2, 3, 4];
 
@@ -85,6 +86,15 @@ fn run_truncate(ctx: &mut Context<'_>) -> Result<(), OpError> {
             m.size(),
             image.size()
         )));
+    }
+    // ITK's statistics refuse a mask elsewhere in space; an eighth argument has it moved there.
+    if let Some(m) = &mask
+        && ctx.arg(9).is_none()
+        && !congruent(&image.geometry, &m.geometry)
+    {
+        return Err(OpError::crash(
+            "larmorx: TruncateImageIntensity: Inputs do not occupy the same physical space! (the image and the mask; ANTs aborts here; one more argument after the mask skips the check)",
+        ));
     }
     let options = TruncateOptions {
         lower_quantile,

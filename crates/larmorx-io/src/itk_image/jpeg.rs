@@ -14,7 +14,7 @@ use larmorx_core::defects::{self, Notices};
 
 use super::{
     Component, Dictionary, Format, Header, Image, Pixel, Result, Samples, failed, file_bytes,
-    has_extension, write_file,
+    has_extension, unsupported, write_file,
 };
 use crate::jpeg as ijg;
 
@@ -34,7 +34,7 @@ fn options() -> ijg::Options {
     }
 }
 
-fn header_of(path: &Path, h: &ijg::Header) -> Result<Header> {
+fn header_of(h: &ijg::Header) -> Header {
     let components = match h.num_components {
         1 => 1,
         3 | 4 => 3,
@@ -59,7 +59,7 @@ fn header_of(path: &Path, h: &ijg::Header) -> Result<Header> {
     if unit > 0.0 && x > 0.0 && y > 0.0 {
         out.spacing = vec![unit / x, unit / y];
     }
-    Ok(out)
+    out
 }
 
 fn fatal<T>(path: &Path) -> Result<T> {
@@ -72,7 +72,7 @@ fn fatal<T>(path: &Path) -> Result<T> {
 pub(super) fn read_header(path: &Path) -> Result<Header> {
     let b = file_bytes(path, Format::Jpeg)?;
     match ijg::read_header(&b, &mut larmorx_core::cfmt::Silent, options()) {
-        Ok(h) => header_of(path, &h),
+        Ok(h) => Ok(header_of(&h)),
         Err(_) => fatal(path),
     }
 }

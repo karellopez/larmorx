@@ -321,10 +321,30 @@ Found by the clean room in FreeSurfer's own volumes after every step, on the six
 - **The morph's inverse** (§4.1, §5's `-invert-and-save`): `specs/freesurfer-mri-ca-register.md` §4.10, its order and its edge.
 - **A linear transform**: the atlas voxel in single precision, over the spacing, to the nearest whole number.
 
+### 4.14 Several inputs (MUST for bit-equal output; relay 52)
+
+An atlas of `n` inputs (`n` above 1; `wmsa_new_eesmith.gca`: 3) asks for `n` volumes, which become the frames of one volume of the **first one's** type and header (each later one by `specs/freesurfer-volume.md` §7's frame copy, so its values take the first one's type). A class has `n` means and the upper triangle of an `n` x `n` covariance, row by
+row. Everything of §4 and §5 holds with these:
+
+1. **The squared distance** `d` (§4.3): `x_i = m_i ⊖ v_i` (mean less value); `C` the full symmetric matrix. When `C` has no inverse (`specs/freesurfer-maths.md` §8.8: a closed-form determinant of 0) the program ends: `singular covariance matrix!`, status 252. Otherwise the inverse **used is another one**: the *SVD inverse* of §17.5 there, **which drops every singular value
+   below 1e-4 of the largest** (so an input whose variance is ten thousand times smaller than another's hardly counts). `y = C⁻¹ x` (float product, §8.1), `d` = the sum of `x_i ⊗ y_i` from 0 in single precision, then widened.
+2. **The determinant** (§4.3's `det C`, and wherever a variance stands alone below): §8.8's in single precision, widened. The log density is `-log(sqrt(det)) - 0.5 d` in double; the first labelling's sum as §4.13.
+3. **The density** (§4.8 step 1, §4.10's sureness, §5.15): `(1 / (pow(2 π, n / 2) x sqrt(det))) x exp(-0.5 d)` in double.
+4. **A Euclidean distance from a class's means** (§4.7, §5.6): the root (double, stored as a `float`) of the sum of `x_i ⊗ x_i` from 0 in single precision; §5.6's first part compares the sums without the root. §5.6's *1.5 deviations*: the root of 1's `d`. §5.7: the sum of `(v_i ⊖ m_i)²`, single precision, likewise.
+5. **The atlas before the labelling** (§4.2): the means of `-align`, `-regularize_mean`, `-example`, `-novar` input by input; `-regularize v`: the whole triangle times `(1 - v)`, `v` times input `i`'s pooled variance on the diagonal alone; the repair (item 6) adds input `i`'s to the diagonal alone, its bound the product of the `n` pooled variances over `10ⁿ`; both ask 2's
+   determinant. `average std` prints one number for each input.
+6. **The renormalisation** (§4.5): input after input as `specs/freesurfer-mri-ca-register.md` §4.9 item 2 says under *Several frames*, each with its own histograms, scales and class means; the file of intensities is written again for each input, so **the last one's stays**, and what `-align` combines from its two passes is likewise the last input's (FS-279 decides which means make the atlas's
+   histograms).
+7. **Printed or compared as one number**: §5.6's and §5.7's `+- %2.1f` is the root of the weighted mean of 2's determinants; their means are printed one `%2.1f ` an input. §5.8 (`-bigventricles`) and §5.10 (`-fcd`) look at the **first input alone**: its values, its means; FreeSurfer's deviation of a label in §5.8 is the root of the mean of the first *row's sum*
+   (the variance plus its covariances with the other inputs: FS-2198; by default the variance alone). With three inputs or more `-fcd` writes past two small tables of its own (FS-2199: the first input's means in both modes).
+8. The output's header is the first input's; `-write_likelihood`'s file has `n` frames, the first alone filled. `-normpd` stands where §4.2 item 5 names it, after `-RENORM` and before `-read_intensities`; it wants two inputs and changes the second's values.
+9. An atlas with gradient inputs (its flags): the values become real numbers, and frame after frame the x, y or z Sobel derivative (`specs/freesurfer-filter.md`) of each input, smoothed with a Gaussian of 1, follows the inputs; made after item 3 of §4.2.
+
 ## 5. The other options
 
 **5.0 Small facts (observed; relay 41 of the clean room, confirmed).**
 
+- An atlas file that is none (an MGH volume): after some lines `MRI::Shape::Shape()...` a crash, status 139 (FS-339; an error by default).
 - `-lh` sets the atlas's flag 64, `-rh` 32 (in the atlas `-save_gca` writes). `-lscale`: all of them at once, through the registration program's §4.9 step 11, the classes' order kept.
 - `-ri`: its lines come after the transform's, `average std = ...` after them. `-m`: `reading volume <f> for masking...` before it is read. `none` as the transform: no `reading transform from` line. `-tr`, `-te`, `-alpha` go into the output's header (the angle in radians).
 - `-r s`: the output is the given volume with the new labels: its header, not the input's, its type (bytes stay bytes), and no command line added (as any MGH volume that is read and written, the phase-encoding tag's text grows by its NUL byte); of `-e`, the pallidum's passes (§5.6) are not made, the cortex's are; `Reclassifying using Gibbs Priors` is not printed; no §4.6 after §4.10; `-regularize_mean` is applied.

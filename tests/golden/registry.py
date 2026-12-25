@@ -12791,7 +12791,7 @@ def _(ctx: Context) -> dict[str, Any]:
     labels = lx.freesurfer.mri_vol2vol(*ends, lta=ctx.dir / "t.lta", interp="nearest")
     turned = lx.freesurfer.mri_vol2vol((grid, affine), ctx.dir / "float.mgh", regheader=True, rot=(3, 4, 5), n_threads=2)  # fmt: skip
     filled = lx.freesurfer.mri_vol2vol((grid, affine), downsample=(2, 3, 1))
-    return {"labels": labels.data, "turned": turned.data, "filled": filled.data, "affine": filled.affine}  # fmt: skip
+    return {"labels": labels.output.data, "turned": turned.output.data, "filled": filled.output.data, "affine": filled.output.affine}  # fmt: skip
 
 
 @case("py.freesurfer.mri_coreg", covers=("lx.freesurfer.mri_coreg",))

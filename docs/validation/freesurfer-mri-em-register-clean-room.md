@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_em_register: the clean room
 
-**All cases agree.** 293 cases on the `standard` tier: 236 pass, 0 rejected by both, 57 expected divergences, 0 failures.
+**All cases agree.** 285 cases on the `standard` tier: 230 pass, 0 rejected by both, 55 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_em_register (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_em_register, on the same input (oracle cache)
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-em-register-clean-room --tier standard`
-- **Original programs:** 208 runs: 185 from the oracle cache, 23 run; cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-em-register-clean-room --tier standard`
+- **Original programs:** 200 runs: 177 from the oracle cache, 23 run; cache `<workspace>/oracles/cache`, mode `use`
 
 ## Thresholds
 
@@ -21,9 +21,9 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| command | 25 | 12 | 0 | 13 | 0 |
+| command | 23 | 11 | 0 | 12 | 0 |
 | head | 84 | 84 | 0 | 0 | 0 |
-| options | 183 | 139 | 0 | 44 | 0 |
+| options | 177 | 134 | 0 | 43 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
 
 ## Expected divergences
@@ -66,7 +66,6 @@
 | `options-w-negative` | FS-874: the TIFF images' sample format |
 | `options-w-insert` | FS-874: the TIFF images' sample format |
 | `options-w-t` | FS-874: the TIFF images' sample format |
-| `options-w-debug-voxel` | FS-874: the TIFF images' sample format |
 | `options-w-lh` | FS-874: the TIFF images' sample format |
 | `options-w-two` | FS-874: the TIFF images' sample format |
 | `options-w-cropped` | FS-874: the TIFF images' sample format |
@@ -85,14 +84,13 @@
 | `input-missing` | FS-01: no NUL byte after an error's text |
 | `mask-unreadable` | FS-01: no NUL byte after an error's text |
 | `two-inputs` | FS-01: no NUL byte after an error's text |
-| `diag-unmade` | FS-01: no NUL byte after an error's text |
 | `insert-21` | FS-01: no NUL byte after an error's text |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (9b89332f23ff) |
+| larmorx | 0.1.0rc1 (6a4b16e37ab8) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -214,7 +212,7 @@ A program-level clean room, which the specification's rule (`specs/freesurfer-mr
 | `options-spacing-16-default` | pass | 2/2 | `-steps 2 -spacing 16 h.mgh` |
 | `options-spacing-4` | pass | 2/2 | `-steps 3 -spacing 4 h.mgh` |
 | `options-spacing-2` | pass | 2/2 | `-steps 2 -spacing 2 h.mgh` |
-| `options-spacing-1` | expected-divergence | 2/2 | `-steps 2 -spacing 1 h.mgh` |
+| `options-spacing-1` | expected-divergence | 3/3 | `-steps 2 -spacing 1 h.mgh` |
 | `options-spacing-3` | pass | 2/2 | `-steps 2 -spacing 3 h.mgh` |
 | `options-spacing-5` | pass | 2/2 | `-steps 2 -spacing 5 -scales 2 g.mgh` |
 | `options-rigid` | pass | 2/2 | `-steps 3 -rigid h.mgh` |
@@ -241,17 +239,17 @@ A program-level clean room, which the specification's rule (`specs/freesurfer-mr
 | `options-nlarea` | pass | 2/2 | `-steps 2 -nscales 2 -nlarea 2 h.mgh` |
 | `options-intensity` | pass | 2/2 | `-steps 2 -nscales 2 -intensity 3 -skull h.mgh` |
 | `options-lh` | pass | 2/2 | `-steps 3 -lh h.mgh` |
-| `options-rh` | expected-divergence | 2/2 | `-steps 3 -rh h.mgh` |
+| `options-rh` | expected-divergence | 3/3 | `-steps 3 -rh h.mgh` |
 | `options-lh-skull` | pass | 2/2 | `-steps 3 -lh -skull g.mgh` |
 | `options-nocerebellum` | pass | 2/2 | `-steps 3 -nocerebellum h.mgh` |
 | `options-lscale` | pass | 2/2 | `-steps 3 -lscale 2 0.9 -lscale 3 1.3 h.mgh` |
 | `options-blur` | pass | 2/2 | `-steps 3 -b 1.5 h.mgh` |
 | `options-blur-float` | pass | 2/2 | `-steps 3 -b 0.8 f.mgh` |
-| `options-messages-only` | pass | 2/2 | `-steps 3 -dist 2 -center -noscale -transonly -num 2 -area 1 -nlarea 2 -levels 3 -intensity 2 -reduce 2 -debug_label 17… |
+| `options-messages-only` | pass | 2/2 | `-steps 3 -dist 2 -center -noscale -transonly -num 2 -area 1 -nlarea 2 -levels 3 -intensity 2 -reduce 2 -nomap -tr 20 -… |
 | `options-d` | pass | 2/2 | `-steps 2 -d 3.5 -2 1.25 h.mgh` |
 | `options-r` | pass | 2/2 | `-steps 2 -r 5 -7 11 h.mgh` |
-| `options-d-r-float` | expected-divergence | 2/2 | `-steps 2 -d 0 2.5 0 -r 0 6 0 f.mgh` |
-| `options-r-short` | expected-divergence | 2/2 | `-steps 2 -r 4 0 0 -b 0.7 s.mgh` |
+| `options-d-r-float` | expected-divergence | 3/3 | `-steps 2 -d 0 2.5 0 -r 0 6 0 f.mgh` |
+| `options-r-short` | expected-divergence | 3/3 | `-steps 2 -r 4 0 0 -b 0.7 s.mgh` |
 | `options-vent-spacing` | pass | 2/2 | `-steps 2 -vent_spacing 6 h.mgh` |
 | `options-bigvent` | pass | 2/2 | `-steps 2 -bigvent h.mgh` |
 | `options-vent-spacing-4` | pass | 2/2 | `-steps 2 -spacing 4 -vent_spacing 3 h.mgh` |
@@ -268,7 +266,7 @@ A program-level clean room, which the specification's rule (`specs/freesurfer-mr
 | `options-rigid-scales` | pass | 2/2 | `-steps 2 -scales 2 -rigid -skull g.mgh` |
 | `options-rigid-scales-1` | pass | 2/2 | `-steps 2 -rigid -skull g.mgh` |
 | `options-rigid-scales-3` | pass | 2/2 | `-steps 2 -scales 3 -rigid -skull g.mgh` |
-| `options-rigid-scales-4` | expected-divergence | 2/2 | `-steps 2 -scales 4 -rigid -skull g.mgh` |
+| `options-rigid-scales-4` | expected-divergence | 3/3 | `-steps 2 -scales 4 -rigid -skull g.mgh` |
 | `options-robust-g-3` | pass | 2/2 | `-steps 3 -robust g.mgh` |
 | `options-robust-rigid-h` | pass | 2/2 | `-steps 3 -robust -rigid h.mgh` |
 | `options-robust-rigid` | pass | 2/2 | `-steps 3 -rigid -robust g.mgh` |
@@ -278,7 +276,7 @@ A program-level clean room, which the specification's rule (`specs/freesurfer-mr
 | `options-xfm-upper` | pass | 2/2 | `-steps 2 x.mgh >o.XFM` |
 | `options-xfm-fsamples` | pass | 2/2 | `-steps 2 -fsamples fs.mgh h.mgh >o.xfm` |
 | `options-dat` | pass | 2/2 | `-steps 2 h.mgh >o.dat` |
-| `options-samples` | expected-divergence | 2/2 | `-steps 2 -samples cs.mgh h.mgh` |
+| `options-samples` | expected-divergence | 3/3 | `-steps 2 -samples cs.mgh h.mgh` |
 | `options-fsamples` | pass | 2/2 | `-steps 2 -fsamples fs.mgh h.mgh` |
 | `options-isamples-float` | pass | 2/2 | `-steps 2 -isamples fs.mgz f.mgh` |
 | `options-fsamples-cropped` | pass | 2/2 | `-steps 2 -skull -fsamples fs.mgh c.mgh` |
@@ -292,18 +290,18 @@ A program-level clean room, which the specification's rule (`specs/freesurfer-mr
 | `options-norm-f-missing` | pass | 2/2 | `-steps 2 -norm n.mgh -f none.dat h.mgh` |
 | `options-norm-short` | pass | 2/2 | `-steps 2 -norm n.mgh s.mgh` |
 | `options-norm-float` | pass | 2/2 | `-steps 2 -norm n.mgh f.mgh` |
-| `options-norm-odd` | expected-divergence | 2/2 | `-steps 2 -norm n.mgh c.mgh` |
+| `options-norm-odd` | expected-divergence | 3/3 | `-steps 2 -norm n.mgh c.mgh` |
 | `options-norm-none` | pass | 2/2 | `-steps 2 -norm n.mgh -p 0 h.mgh` |
 | `options-norm-none-alone` | pass | 2/2 | `-scales 0 -t t.lta -norm n.mgh -p 0 h.mgh` |
 | `options-norm-nowhere` | pass | 2/2 | `-steps 2 -norm no/n.mgh h.mgh` |
 | `options-nsamples-alone` | pass | 2/2 | `-steps 2 -nsamples ns.mgh h.mgh` |
 | `options-baby` | pass | 2/2 | `-steps 2 -baby h.mgh` |
-| `options-baby-two` | expected-divergence | 2/2 | `-steps 2 -baby h.mgh h2.mgh @v.gca` |
+| `options-baby-two` | expected-divergence | 3/3 | `-steps 2 -baby h.mgh h2.mgh @v.gca` |
 | `options-renorm` | pass | 2/2 | `-steps 2 -renorm r.txt h.mgh` |
-| `options-renormalize-bad` | expected-divergence | 2/2 | `-steps 2 -renormalize rbad.txt h.mgh` |
+| `options-renormalize-bad` | expected-divergence | 3/3 | `-steps 2 -renormalize rbad.txt h.mgh` |
 | `options-renorm-missing` | pass | 2/2 | `-steps 2 -renorm none.txt h.mgh` |
 | `options-example` | pass | 2/2 | `-steps 2 -example t1.mgh seg.mgh h.mgh` |
-| `options-example-few` | expected-divergence | 2/2 | `-steps 2 -example t1.mgh segi.mgh h.mgh` |
+| `options-example-few` | expected-divergence | 3/3 | `-steps 2 -example t1.mgh segi.mgh h.mgh` |
 | `options-example-missing` | pass | 2/2 | `-steps 2 -example none.mgh seg.mgh h.mgh` |
 | `options-example-no-seg` | pass | 2/2 | `-steps 2 -example t1.mgh none.mgh h.mgh` |
 | `options-insert` | pass | 2/2 | `-steps 2 -insert 77 140 30 30 30 2 h.mgh` |
@@ -312,69 +310,63 @@ A program-level clean room, which the specification's rule (`specs/freesurfer-mr
 | `options-insert-beside` | pass | 2/2 | `-steps 2 -insert 77 140 30 30 30 2 h.mgh @n.gca` |
 | `options-baby-lscale-renorm` | pass | 2/2 | `-steps 2 -baby -lscale 24 1.2 -renorm r.txt -example t1.mgh seg.mgh h.mgh` |
 | `options-amask` | pass | 2/2 | `-steps 2 -amask seg.mgh t2.mgh 100 h.mgh` |
-| `options-amask-float` | expected-divergence | 2/2 | `-steps 2 -mask m.mgh -amask seg.mgh t2f.mgh 60.5 f.mgh` |
-| `options-t2mask` | expected-divergence | 2/2 | `-steps 2 -t2mask t2.mgh 100 h.mgh` |
-| `options-t2mask-low` | expected-divergence | 2/2 | `-steps 2 -t2mask t2.mgh 3 h.mgh` |
-| `options-t2mask-missing` | expected-divergence | 2/2 | `-steps 2 -t2mask none.mgh 100 h.mgh` |
+| `options-amask-float` | expected-divergence | 3/3 | `-steps 2 -mask m.mgh -amask seg.mgh t2f.mgh 60.5 f.mgh` |
+| `options-t2mask` | expected-divergence | 3/3 | `-steps 2 -t2mask t2.mgh 100 h.mgh` |
+| `options-t2mask-low` | expected-divergence | 3/3 | `-steps 2 -t2mask t2.mgh 3 h.mgh` |
+| `options-t2mask-missing` | expected-divergence | 3/3 | `-steps 2 -t2mask none.mgh 100 h.mgh` |
 | `options-amask-missing` | pass | 2/2 | `-steps 2 -amask none.mgh t2.mgh 100 h.mgh` |
-| `options-two` | expected-divergence | 2/2 | `-steps 2 h.mgh h2.mgh @v.gca` |
-| `options-two-clamp` | expected-divergence | 2/2 | `-steps 2 -clamp 6 -skull h.mgh h2.mgh @v.gca` |
+| `options-two` | expected-divergence | 3/3 | `-steps 2 h.mgh h2.mgh @v.gca` |
+| `options-two-clamp` | expected-divergence | 3/3 | `-steps 2 -clamp 6 -skull h.mgh h2.mgh @v.gca` |
 | `options-two-novar` | pass | 2/2 | `-steps 2 -novar h2.mgh h.mgh @v.gca` |
-| `options-two-mask` | expected-divergence | 2/2 | `-steps 2 -mask m.mgh s.mgh h2.mgh @v.gca` |
+| `options-two-mask` | expected-divergence | 3/3 | `-steps 2 -mask m.mgh s.mgh h2.mgh @v.gca` |
 | `options-two-robust` | pass | 2/2 | `-steps 2 -robust h.mgh h2.mgh @v.gca` |
-| `options-two-files` | expected-divergence | 2/2 | `-steps 2 -fsamples fs.mgh -write_mean mean.mgh h.mgh h2.mgh @v.gca` |
-| `options-two-norm` | expected-divergence | 2/2 | `-steps 2 -norm n.mgh h.mgh h2.mgh @v.gca` |
+| `options-two-files` | expected-divergence | 3/3 | `-steps 2 -fsamples fs.mgh -write_mean mean.mgh h.mgh h2.mgh @v.gca` |
+| `options-two-norm` | expected-divergence | 3/3 | `-steps 2 -norm n.mgh h.mgh h2.mgh @v.gca` |
 | `options-two-for-one` | pass | 2/2 | `-steps 2 h.mgh h2.mgh` |
 | `options-one-for-two` | pass | 2/2 | `-steps 2 h.mgh @v.gca` |
-| `options-two-noiscale` | expected-divergence | 2/2 | `-steps 2 -noiscale h.mgh h2.mgh @v.gca` |
+| `options-two-noiscale` | expected-divergence | 3/3 | `-steps 2 -noiscale h.mgh h2.mgh @v.gca` |
 | `options-parameters` | pass | 2/2 | `-steps 2 e1.mgh @np.gca` |
 | `options-parameters-novar` | pass | 2/2 | `-steps 2 -novar e1.mgh @np.gca` |
-| `options-parameters-two` | expected-divergence | 2/2 | `-steps 2 e1.mgh e2.mgh @np.gca` |
-| `options-parameters-debug` | pass | 2/2 | `-steps 2 -flash -debug_voxel 5 6 7 -debug_label 2 e1.mgh @np.gca` |
-| `options-parameters-no-beside` | expected-divergence | 2/2 | `-steps 2 e1.mgh @p.gca` |
+| `options-parameters-two` | expected-divergence | 3/3 | `-steps 2 e1.mgh e2.mgh @np.gca` |
+| `options-parameters-flash` | pass | 2/2 | `-steps 2 -flash e1.mgh @np.gca` |
+| `options-parameters-no-beside` | expected-divergence | 3/3 | `-steps 2 e1.mgh @p.gca` |
 | `options-flash` | pass | 2/2 | `-steps 2 -flash h.mgh` |
 | `options-flash-atlas` | pass | 2/2 | `-steps 2 e1.mgh @nq.gca` |
-| `options-flash-atlas-two` | expected-divergence | 2/2 | `-steps 2 e1.mgh e2.mgh @nk.gca` |
+| `options-flash-atlas-two` | expected-divergence | 3/3 | `-steps 2 e1.mgh e2.mgh @nk.gca` |
 | `options-flash-atlas-two-to-one` | pass | 2/2 | `-steps 2 e1.mgh @nk.gca` |
 | `options-flash-atlas-novar` | pass | 2/2 | `-steps 2 -novar e1.mgh e2.mgh @nk.gca` |
-| `options-flash-atlas-nomap` | expected-divergence | 2/2 | `-steps 2 -nomap e1.mgh e2.mgh @k.gca` |
+| `options-flash-atlas-nomap` | expected-divergence | 3/3 | `-steps 2 -nomap e1.mgh e2.mgh @k.gca` |
 | `options-flash-atlas-tr` | pass | 2/2 | `-steps 2 -tr 30 -te 5 -alpha 20 e1.mgh @nq.gca` |
-| `options-flash-atlas-no-beside` | expected-divergence | 2/2 | `-steps 2 e1.mgh @q.gca` |
+| `options-flash-atlas-no-beside` | expected-divergence | 3/3 | `-steps 2 e1.mgh @q.gca` |
 | `options-flash-parms` | pass | 2/2 | `-steps 2 -flash_parms fp.txt e1.mgh` |
 | `options-flash-parms-bad` | pass | 2/2 | `-steps 2 -flash_parms fpbad.txt e1.mgh` |
 | `options-flash-parms-missing` | pass | 2/2 | `-steps 2 -flash_parms none.txt e1.mgh` |
-| `options-exvivo` | expected-divergence | 2/2 | `-steps 2 -exvivo h.mgh` |
+| `options-exvivo` | expected-divergence | 3/3 | `-steps 2 -exvivo h.mgh` |
 | `options-exvivo-alone` | pass | 2/2 | `-exvivo -scales 0 -t i.lta h.mgh @n.gca` |
-| `options-exvivo-aligned` | expected-divergence | 2/2 | `-steps 2 -nscales 1 -max_angle 2 -trans 1 -exvivo -t i.lta z.mgh @n.gca` |
-| `options-exvivo-aligned-t` | expected-divergence | 2/2 | `-steps 2 -max_scale 0.02 -max_angle 3 -trans 2 -exvivo -t i.lta -skull z.mgh` |
+| `options-exvivo-aligned` | expected-divergence | 3/3 | `-steps 2 -nscales 1 -max_angle 2 -trans 1 -exvivo -t i.lta z.mgh @n.gca` |
+| `options-exvivo-aligned-t` | expected-divergence | 3/3 | `-steps 2 -max_scale 0.02 -max_angle 3 -trans 2 -exvivo -t i.lta -skull z.mgh` |
 | `options-exvivo-insert` | pass | 2/2 | `-exvivo -scales 0 -t i.lta -insert 77 140 30 30 30 2 h.mgh @n.gca` |
-| `options-exvivo-two` | expected-divergence | 2/2 | `-exvivo -scales 0 -t i.lta h.mgh h2.mgh @v.gca` |
-| `options-exvivo-beside` | expected-divergence | 2/2 | `-steps 2 -exvivo h.mgh @n.gca` |
-| `options-exvivo-t` | expected-divergence | 2/2 | `-steps 2 -exvivo -t t.lta g.mgh` |
-| `options-w` | expected-divergence | 2/2 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 1 h.mgh` |
-| `options-w-3` | expected-divergence | 2/2 | `IMAGE_SIZE=100 -steps 2 -nscales 2 -w 3 -skull g.mgh` |
-| `options-w-negative` | expected-divergence | 2/2 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w -1 h.mgh` |
-| `options-w-insert` | expected-divergence | 2/2 | `-steps 2 -nscales 2 -w 2 -noiscale -insert 77 140 30 30 30 2 h.mgh` |
-| `options-w-t` | expected-divergence | 2/2 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 1 -t t.lta y.mgh` |
-| `options-w-debug-voxel` | expected-divergence | 2/2 | `IMAGE_SIZE=64 -scales 0 -w -100 -debug_voxel 10 20 30 -t t.lta h.mgh` |
-| `options-w-lh` | expected-divergence | 2/2 | `IMAGE_SIZE=64 -scales 0 -w -100 -lh -t t.lta h.mgh` |
-| `options-w-two` | expected-divergence | 2/2 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 1 h.mgh h2.mgh @v.gca` |
-| `options-w-cropped` | expected-divergence | 2/2 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 2 c.mgh` |
-| `options-w-long` | expected-divergence | 2/2 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 2 x.mgh` |
-| `options-debug-voxel-priors` | pass | 2/2 | `-scales 0 -debug_voxel 10 5 7 -lscale 3 2 h.mgh` |
-| `options-debug-voxel-priors-2` | pass | 2/2 | `-scales 0 -debug_voxel 11 10 8 -lscale 3 1.18 -lscale 24 0.2 h.mgh` |
-| `options-debug-voxel-outside` | pass | 2/2 | `-scales 0 -debug_voxel 30 5 7 -lscale 3 2 h.mgh` |
+| `options-exvivo-two` | expected-divergence | 3/3 | `-exvivo -scales 0 -t i.lta h.mgh h2.mgh @v.gca` |
+| `options-exvivo-beside` | expected-divergence | 3/3 | `-steps 2 -exvivo h.mgh @n.gca` |
+| `options-exvivo-t` | expected-divergence | 3/3 | `-steps 2 -exvivo -t t.lta g.mgh` |
+| `options-w` | expected-divergence | 3/3 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 1 h.mgh` |
+| `options-w-3` | expected-divergence | 3/3 | `IMAGE_SIZE=100 -steps 2 -nscales 2 -w 3 -skull g.mgh` |
+| `options-w-negative` | expected-divergence | 3/3 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w -1 h.mgh` |
+| `options-w-insert` | expected-divergence | 3/3 | `-steps 2 -nscales 2 -w 2 -noiscale -insert 77 140 30 30 30 2 h.mgh` |
+| `options-w-t` | expected-divergence | 3/3 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 1 -t t.lta y.mgh` |
+| `options-w-lh` | expected-divergence | 3/3 | `IMAGE_SIZE=64 -scales 0 -w -100 -lh -t t.lta h.mgh` |
+| `options-w-two` | expected-divergence | 3/3 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 1 h.mgh h2.mgh @v.gca` |
+| `options-w-cropped` | expected-divergence | 3/3 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 2 c.mgh` |
+| `options-w-long` | expected-divergence | 3/3 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 2 x.mgh` |
 | `options-atlas-table-1` | pass | 2/2 | `-scales 0 -t t.lta h.mgh @table1.gca` |
 | `options-atlas-table-2` | pass | 2/2 | `-exvivo -scales 0 -t i.lta h.mgh @table2.gca` |
 | `options-frames` | pass | 2/2 | `-steps 2 fr.mgh` |
 | `options-frames-files` | pass | 2/2 | `-steps 2 -b 0.5 -norm n.mgh -fsamples fs.mgh -write_mean mean.mgh fr.mgh` |
-| `options-frames-two` | expected-divergence | 1/2 | `-steps 2 -d 1 0 0 h.mgh fr.mgh @v.gca` |
+| `options-frames-two` | expected-divergence | 2/3 | `-steps 2 -d 1 0 0 h.mgh fr.mgh @v.gca` |
 | `options-atlas-gcz` | pass | 2/2 | `-scales 0 -t t.lta h.mgh @z.gcz` |
 | `options-name-99` | pass | 2/2 | `-scales 0 -t t.lta h.mgh >nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn… |
-| `options-name-100` | expected-divergence | 2/2 | `-scales 0 -t t.lta h.mgh >nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn… |
-| `options-contrast` | expected-divergence | 2/2 | `-contrast h.mgh` |
-| `options-debug-voxel` | pass | 2/2 | `-steps 2 -debug_voxel 5 6 7 h.mgh` |
-| `options-debug-voxel-lscale` | pass | 2/2 | `-steps 2 -debug_voxel 5 6 7 -lscale 4 3 -lscale 2 0.7 h.mgh` |
+| `options-name-100` | expected-divergence | 3/3 | `-scales 0 -t t.lta h.mgh >nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn… |
+| `options-contrast` | expected-divergence | 3/3 | `-contrast h.mgh` |
 | `no-arguments` | pass | 2/2 | specs/freesurfer-mri-em-register.md §6.7: no-arguments |
 | `two-arguments` | pass | 2/2 | specs/freesurfer-mri-em-register.md §6.7: two-arguments |
 | `help-letter` | pass | 2/2 | specs/freesurfer-mri-em-register.md §6.7: help-letter |
@@ -397,7 +389,5 @@ A program-level clean room, which the specification's rule (`specs/freesurfer-mr
 | `input-missing` | expected-divergence | 2/2 | specs/freesurfer-mri-em-register.md §6.7: input-missing |
 | `mask-unreadable` | expected-divergence | 2/2 | specs/freesurfer-mri-em-register.md §6.7: mask-unreadable |
 | `two-inputs` | expected-divergence | 2/2 | specs/freesurfer-mri-em-register.md §6.7: two-inputs |
-| `diag-unmade` | expected-divergence | 2/2 | specs/freesurfer-mri-em-register.md §6.7: diag-unmade |
 | `insert-21` | expected-divergence | 2/2 | specs/freesurfer-mri-em-register.md §6.7: insert-21 |
-| `options-only` | pass | 2/2 | specs/freesurfer-mri-em-register.md §6.7: options-only |
 | `threads` | pass | 5/5 | 1, 2, 3 and 8 threads; the Python function |

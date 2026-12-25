@@ -2,8 +2,7 @@
 //! `-tl`: the thin white matter of the temporal lobe, found with an atlas of its own (`specs/mri_ca_label.md` §5.5).
 //!
 //! FreeSurfer's program always crashes in this step (FS-1440), so nothing can be compared with it: this is the method its
-//! text describes. Where the text leaves something open: a column takes a pair only when its score is above 0; a closed gap
-//! lies halfway between its two sides.
+//! text describes. Each side has marks of its own.
 
 use rayon::prelude::*;
 
@@ -80,7 +79,8 @@ fn likeliest(f: &Field<'_>, o: usize) -> Option<u16> {
     best.1
 }
 
-/// The sheet of one hemisphere: each column's (x, z) pair of voxels, by the upper one's y.
+/// The sheet of one hemisphere: each column's (x, z) pair of voxels, by the upper one's y. `labels`: each voxel's of the
+/// lobe's own atlas.
 fn sheet(labels: &[u16], score: &[u8], dims: [usize; 3], white: u16) -> Vec<Option<usize>> {
     let [w, h, d] = dims;
     let mut pairs = vec![None; w * d];
@@ -143,6 +143,57 @@ fn sheet(labels: &[u16], score: &[u8], dims: [usize; 3], white: u16) -> Vec<Opti
     }
 }
 
+/// Every voxel of a volume in order (x, z, y), each looked at in place: how many `change` marked.
+fn sweep(
+    mark: &mut [u8],
+    dims: [usize; 3],
+    value: u8,
+    change: impl Fn(&[u8], [usize; 3], usize) -> bool,
+) -> usize {
+    let [w, h, d] = dims;
+    let mut n = 0;
+    for x in 0..w {
+        for z in 0..d {
+            for y in 0..h {
+                let o = (z * h + y) * w + x;
+                if mark[o] == 0 && change(mark, [x, y, z], o) {
+                    mark[o] = value;
+                    n += 1;
+                }
+            }
+        }
+    }
+    n
+}
+
+/// One hemisphere's sheet with its holes and steps closed.
+fn closed(pairs: &[Option<usize>], dims: [usize; 3]) -> Vec<u8> {
+    let [w, h, d] = dims;
+    let wh = w * h;
+    let mut mark = vec![0u8; wh * d];
+    for (column, y) in pairs.iter().enumerate() {
+        if let Some(y) = y {
+            let o = (column / w * h + y) * w + column % w;
+            (mark[o], mark[o + w]) = (SHEET, SHEET);
+        }
+    }
+    let hole = |m: &[u8], [x, _, z]: [usize; 3], o: usize| {
+        (x > 0 && x + 1 < w && m[o - 1] != 0 && m[o + 1] != 0)
+            || (z > 0 && z + 1 < d && m[o - wh] != 0 && m[o + wh] != 0)
+    };
+    while sweep(&mut mark, dims, SHEET, hole) > 0 {}
+    let step = |m: &[u8], [_, y, z]: [usize; 3], o: usize| {
+        if y == 0 || y + 1 == h {
+            return false;
+        }
+        // (one of the slices beside this one, at the height of `q`)
+        let aside = |q: usize| (z + 1 < d && m[q + wh] != 0) || (z > 0 && m[q - wh] != 0);
+        (m[o + w] != 0 && aside(o - w)) || (m[o - w] != 0 && aside(o + w))
+    };
+    while sweep(&mut mark, dims, SHEET, step) > 0 {}
+    mark
+}
+
 /// The step on both sides of `labels`: how many voxels changed.
 pub fn relabel(whole: &Field<'_>, lobe: &Field<'_>, labels: &mut [u16]) -> usize {
     let dims = whole.dims;
@@ -150,86 +201,48 @@ pub fn relabel(whole: &Field<'_>, lobe: &Field<'_>, labels: &mut [u16]) -> usize
     if h < 2 {
         return 0;
     }
-    let score: Vec<u8> = (0..labels.len())
+    let (own, score): (Vec<u16>, Vec<u8>) = (0..labels.len())
         .into_par_iter()
         .with_min_len(4096)
         .map(|o| {
-            sample(lobe, o).map_or(0, |l| {
+            sample(lobe, o).map_or((0, 0), |l| {
                 let log = lobe.own(o, l).log.max(-6.0);
-                (5100.0 * larmorx_core::math::exp_glibc(log))
-                    .min(255.0)
-                    .round() as u8
+                let score = (5100.0 * larmorx_core::math::exp_glibc(log)).min(255.0);
+                (l, score.round() as u8)
             })
         })
-        .collect();
+        .unzip();
     let before = labels.to_vec();
     for (white, cortex, hippocampus, ventricle) in [(2u16, 3u16, 17u16, 4u16), (41, 42, 53, 43)] {
-        let mut pairs = sheet(labels, &score, dims, white);
-        let of = |v: &[Option<usize>], x: usize, z: usize| v[z * w + x];
-        // gaps of one column
-        let open = pairs.clone();
-        for z in 0..d {
-            for x in 0..w {
-                if of(&open, x, z).is_some() {
-                    continue;
-                }
-                let across = (x > 0 && x + 1 < w)
-                    .then(|| of(&open, x - 1, z).zip(of(&open, x + 1, z)))
-                    .flatten();
-                let along = (z > 0 && z + 1 < d)
-                    .then(|| of(&open, x, z - 1).zip(of(&open, x, z + 1)))
-                    .flatten();
-                if let Some((a, b)) = across.or(along) {
-                    pairs[z * w + x] = Some(a.midpoint(b));
-                }
-            }
-        }
-        let mut mark = vec![0u8; labels.len()];
-        let mut found = Vec::new();
-        for z in 0..d {
-            for x in 0..w {
-                let Some(y) = of(&pairs, x, z) else { continue };
-                found.push([x, y, z]);
-                // (a step to the next slice is filled in this column)
-                let next = (z + 1 < d).then(|| of(&pairs, x, z + 1)).flatten();
-                let to = next.unwrap_or(y);
-                for y in y.min(to + 1)..=(y + 1).max(to) {
-                    mark[(z * h + y) * w + x] = SHEET;
-                }
-            }
-        }
+        let mut mark = closed(&sheet(&own, &score, dims, white), dims);
         for _ in 0..3 {
-            let more: Vec<usize> = (0..mark.len())
-                .into_par_iter()
-                .with_min_len(4096)
-                .filter(|&o| {
-                    mark[o] == 0
-                        && whole.beside_of(o).0.iter().any(|&q| mark[q] != 0)
-                        && matches!(likeliest(whole, o), Some(2 | 41))
-                })
-                .collect();
-            for o in more {
-                mark[o] = BESIDE;
-            }
+            let near = |m: &[u8], _: [usize; 3], o: usize| {
+                whole.beside_of(o).0.iter().any(|&q| m[q] != 0)
+                    && matches!(likeliest(whole, o), Some(2 | 41))
+            };
+            sweep(&mut mark, dims, BESIDE, near);
         }
-        for &[x, y, z] in &found {
-            let at = |y: usize| (z * h + y) * w + x;
-            for up in y.saturating_sub(REACH)..y {
-                let o = at(up);
-                if labels[o] == cortex && allows(whole, o, hippocampus) {
-                    labels[o] = hippocampus;
-                }
-            }
-            for down in y + 2..(y + 2 + REACH).min(h) {
-                let o = at(down);
-                if (labels[o] == hippocampus || labels[o] == ventricle) && allows(lobe, o, cortex) {
-                    labels[o] = cortex;
+        for x in 0..w {
+            for z in 0..d {
+                let at = |y: usize| (z * h + y) * w + x;
+                for y in (0..h).filter(|&y| mark[at(y)] == SHEET) {
+                    for o in (y.saturating_sub(REACH)..y).map(at) {
+                        if labels[o] == cortex && allows(whole, o, hippocampus) {
+                            labels[o] = hippocampus;
+                        }
+                    }
+                    for o in (y + 1..(y + 1 + REACH).min(h)).map(at) {
+                        let inner = labels[o] == hippocampus || labels[o] == ventricle;
+                        if inner && allows(lobe, o, cortex) {
+                            labels[o] = cortex;
+                        }
+                    }
                 }
             }
         }
-        for (o, _) in mark.iter().enumerate().filter(|(_, m)| **m == SHEET) {
-            if let Some(l) = sample(lobe, o) {
-                labels[o] = l;
+        for (o, _) in mark.iter().enumerate().filter(|(_, m)| **m != 0) {
+            if own[o] != 0 {
+                labels[o] = own[o];
             }
         }
     }

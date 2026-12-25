@@ -516,7 +516,10 @@ def attribute(
                 for t, k in lst:
                     # a command can run long before its commit (a build first): its output's
                     # hash is the check
-                    if -1800 <= t - cd <= 600 and re.search(rf"\b{h[:7]}\b", k.get("result", "")):
+                    # (this commit's own name, printed with seven characters or more: the
+                    # repository's names have nine; the user, 2026-12-25)
+                    names = re.findall(rf"\b{h[:7]}[0-9a-f]*\b", k.get("result", ""))
+                    if -1800 <= t - cd <= 600 and any(h.startswith(x) for x in names):
                         v = (t - cd, k)
                         cands.append((0, abs(t - cd), key, v))
             cands.sort(key=lambda x: (x[0], x[1]))

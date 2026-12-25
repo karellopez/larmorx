@@ -977,7 +977,8 @@ def test_a_late_print_of_a_hash_does_not_make_its_printer_the_maker():
     ]
     late = {"key": "s/main", "hash": h[:8], "ts": "2026-11-16T21:57:00Z", "line": 99999}
     got = vd.attribute(commits, [late], commands, {})[h]
-    assert (got["maker"], got["how"]) == ("s/agent-impl", "subject")
+    # (by the commit's own name in its command's output, eight characters: since 2026-12-25)
+    assert (got["maker"], got["how"]) == ("s/agent-impl", "printed")
     # the same print right after the commit: the command that carries the subject still names the
     # maker (the user, 2026-12-23)
     soon = dict(late, ts="2026-11-13T19:46:00Z")

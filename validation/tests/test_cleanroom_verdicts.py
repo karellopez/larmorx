@@ -278,7 +278,8 @@ def test_a_commit_made_by_a_script_of_the_agent(tmp_path):
     commands = vd.git_commands([maker, *others])
     assert [c["key"] for c in commands] == ["s/agent-maker"]
     got = vd.attribute(commits, [], commands, {})[h]
-    assert (got["maker"], got["how"], got["line"]) == ("s/agent-maker", "subject", 1)
+    # (by its nine-character name in the output, since 2026-12-25; before, by its title)
+    assert (got["maker"], got["how"], got["line"]) == ("s/agent-maker", "printed", 1)
     assert vd.attribute(commits, [], vd.git_commands(others), {})[h]["maker"] is None
 
 
@@ -295,6 +296,39 @@ def test_attribute_from_a_hash_in_the_commit_command_output():
     ]
     got = vd.attribute(commits, [], commands, {})
     assert got["e" * 40]["maker"] == "s/agent-r5"
+
+
+@pytest.mark.parametrize(
+    ("printed", "made"),
+    [
+        ("1f7c9c7", True),
+        ("1f7c9c7f9", True),
+        ("1f7c9c7f9" + "0" * 31, True),
+        ("1f7c9c7a1", False),  # another commit, the first seven characters the same
+        ("1f7c9c7f9" + "1" * 31, False),
+        ("1f7c9c", False),
+        ("a1f7c9c7f9", False),
+        ("1f7c9c7f9xyz", False),
+    ],
+)
+def test_attribute_from_a_hash_of_any_length_in_the_output(printed, made):
+    """git prints as many characters of a commit's name as the repository needs, nine in ours: a
+    merge whose own output held "1f7c9c7f9" had no maker, as only seven were looked for."""
+    h = "1f7c9c7f9" + "0" * 31
+    commits = {
+        h: {
+            "subject": "Two chains of the surfaces joined",
+            "commit_date": "2026-12-25T00:23:00+01:00",
+            "files": [],
+            "merge": True,
+        }
+    }
+    line = f"Auto-merging x\n{printed} joined\n"
+    commands = [
+        {"key": "agent-a", "ts": "2026-12-24T23:23:00Z", "command": "git merge b", "result": line}
+    ]
+    got = vd.attribute(commits, [], [{**c, "subject": None, "line": 1} for c in commands], {})[h]
+    assert (got["maker"], got["how"]) == (("agent-a", "printed") if made else (None, None))
 
 
 def test_attribute_by_subject_from_a_command_that_started_before_its_commit():

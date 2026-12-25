@@ -2994,3 +2994,13 @@ The user, asked what follows FreeSurfer's replicas on the way to fMRIPrep:
   the orchestrator now); ten new tests, seven of them for calls that prove nothing.
 - **The page stays open about who did the work**: AI agents (Claude Code), by their roles, the orchestrator's own edits included. That is apart from authorship: commits, pull requests and release notes never name an AI co-author
   (rule 9). From now on the orchestrator commits a merge that touches a clean room's crate in the call itself, not through a script.
+
+## 2026-12-25: a commit's name counts at any length in the clean-room audit; the evidence pages' form; old trials deleted (the user)
+Asked three questions, the user answered: "Yes to all".
+- **The audit.** It stopped batch 176 at one commit nobody had made, by its records: the fifth FreeSurfer clean-room chain's merge of the published main (1f7c9c7f9). The agent's own call had printed the commit's name, but the audit
+  looked for its first seven characters standing alone, and git prints nine in this repository. Now every printed name of seven characters or more counts, when the whole of it is the beginning of that commit's name (two commits with
+  the same first seven are not confused). Before and after, over the same records: 1,095 commits of clean-room code, one with another maker, that merge (nobody before, the chain's agent now); 57 more keep their maker and are found by
+  a stronger sign (the printed name in place of the title: 55) or say who else printed it (2); the orchestrator's six stay its own. Eight new tests, five of them for names that prove nothing; two older tests
+  expect the stronger sign.
+- **The evidence pages of the FreeSurfer programs** may be built in the form of the pilots (`mri_normalize`, `mris_sphere`, the surface registration of our own).
+- **4.5 GB of old trials** of the surface registration's bench were deleted (rows 1 and 2 of its list; every number of its tables stands in `validation/investigations/surface-registration/results/`).

@@ -12,3 +12,12 @@ runs cannot show.
 python -P conform_check.py original /tmp/x && python -P conform_check.py compare /tmp/x
 apptainer exec --cleanenv --contain --env OPENBLAS_CORETYPE=Haswell -B FOLDER:/export -B .:/code fmriprep-25.2.6.sif python /code/conform_check.py original /export/image
 ```
+
+- `normalization_spread.py`: which of its inputs moves a participant's normalisation: the registration run again with fMRIPrep's T1w and mask,
+  larmorprepx's, or one of each, by larmorx or by ANTs itself at a number of threads.
+- `bbr_schedule.py`: larmorprepx's schedule for the boundary-based registration (`data/bbr.sch`) is written from `specs/flirt.md`, whose words leave four
+  choices open. The 144 readings on three made-up heads, compared with FSL's own file by `flirt`'s matrix alone (the file is handed to `flirt`, never opened).
+  2026-12-25: one reading gives FSL's results to the last bit, and it is the one in use; the next is 0.035 away.
+- `stripped_check.py`: the stage for a T1w that comes without its skull against niworkflows' `init_n4_only_wf` in fMRIPrep's image, which no recorded run used.
+- `stage_memory.py`: the peak memory of each stage of the anatomy, and of the programs fMRIPrep ran on the same head.
+- `astray_check.py`: what becomes of ds005454-sub-16's two T1w images (PIPE-95).

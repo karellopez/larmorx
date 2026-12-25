@@ -430,7 +430,7 @@ impl Pair<'_> {
     fn floats(&self, maps: &[M4; 2], outside: [f64; 2]) -> Result<[Vec<f32>; 2], Stop> {
         let [w, h, d] = self.counts();
         let mut to = [0, 1].map(|_| Vec::with_capacity(w * h * d));
-        self.walk(maps, (outside, false), |_, samples| {
+        self.walk(maps, (outside, true), |_, samples| {
             for (to, v) in to.iter_mut().zip(samples) {
                 to.extend(v.iter().map(|&v| v as f32));
             }
@@ -544,6 +544,9 @@ impl Pair<'_> {
                     count += 1;
                 }
             }
+        }
+        if count == 0 {
+            return Ok(f64::NAN);
         }
         Ok(-total / count as f64)
     }
@@ -737,8 +740,8 @@ fn mean(v: &[f32]) -> f64 {
     sum / n as f64
 }
 
-/// Powell's method (`fs_powell`) along the parameters' first steps: how often it went round, and the last
-/// value.
+/// Powell's method (`fs_powell`) along the parameters' first steps: how often it went round, and the lowest
+/// value that a line's search met (its end is another point at times).
 fn minimize(
     p: &mut Process,
     look: &mut Look,
@@ -757,6 +760,7 @@ fn minimize(
         })
         .collect();
     let mut value = look.cost(p, q)?;
+    let mut lowest = value;
     let head = [
         b"fs_powell::minimize\n".to_vec(),
         format!("  nparams {n}\n  maxfev {MOST}\n").into_bytes(),
@@ -773,7 +777,7 @@ fn minimize(
         p.put_out(&doubles("fret = %f\n", &[value]));
         for (i, way) in ways.iter().enumerate() {
             let last = value;
-            value = line(p, look, q, way, LINE)?;
+            value = line(p, look, q, way, LINE, &mut lowest)?;
             if (last - value).abs() > most {
                 most = (last - value).abs();
                 best = i;
@@ -791,14 +795,14 @@ fn minimize(
             let t = 2.0 * (started - 2.0 * value + there) * square(started - value - most)
                 - most * square(started - there);
             if t < 0.0 {
-                value = line(p, look, q, &way, LINE)?;
+                value = line(p, look, q, &way, LINE, &mut lowest)?;
                 ways[best] = ways[n - 1].clone();
                 ways[n - 1] = way;
             }
         }
         count += 1;
     }
-    Ok((count, value))
+    Ok((count, lowest))
 }
 
 /// The least value along a line from `q`, which is moved there.
@@ -808,6 +812,7 @@ fn line(
     q: &mut [f64],
     way: &[f64],
     tolerance: f64,
+    lowest: &mut f64,
 ) -> Result<f64, Stop> {
     let mut stop = None;
     let start = q.to_vec();
@@ -818,7 +823,12 @@ fn line(
             }
             let there: Vec<f64> = start.iter().zip(way).map(|(q, w)| q + l[0] * w).collect();
             match look.cost(p, &there) {
-                Ok(v) => v,
+                Ok(v) => {
+                    if v < *lowest {
+                        *lowest = v;
+                    }
+                    v
+                }
                 Err(end) => {
                     stop = Some(end);
                     0.0

@@ -8,9 +8,8 @@ same, and balls, smooth and rough.
 
 What it showed (2026-12-25), by putting variants of the arithmetic beside the tables: the search takes the
 vertex with the least cost plus the straight way that is left; a step adds its length to the cost and then
-length * (f1 + f2) * 0.5 * (1 / m), in single precision; between equal ones the queue's own moves decide. Of
-9,000 pairs on grids, 17 of the 2,616 seen ones are left (0 on rough balls): ways whose costs are the same
-number.
+length * (0.5 / m) * (f1 + f2), in single precision; between equal ones the queue's own moves decide. Of
+187,336 pairs (25 meshes of each kind) 10 differ, all of them ways whose costs are the same number.
 
     python hidden.py <the official wb_command> <larmorx> [--meshes 25] [--seed 7] [--kind grid|ball|rough]
 """

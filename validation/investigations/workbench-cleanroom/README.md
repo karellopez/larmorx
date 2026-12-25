@@ -31,8 +31,11 @@ What `crates/larmorx-workbench` was built with, beside the suites and tools of `
 - `signs.py`: the sides that `-winding NORMALS` gives on small folded surfaces (2026-12-25: 0 of 1.2 million voxels wrong).
   Found with it: from a vertex the way to a triangle's centre meets others as seen along the axis it mostly goes along;
 - `ways.py`: the approximate distances where the order of the queue shows (2026-12-25: 465,000 voxels, 0 wrong);
-- `hidden.py`: which good vertices a bad one sees for `-metric-dilate -linear`, a whole table a run (2026-12-25: 9 of
-  4,116 differ, all where two ways cost the same number);
+- `hidden.py`: which good vertices a bad one sees for `-metric-dilate -linear`, a whole table a run (2026-12-25: 10 of
+  187,336 pairs differ, all where two ways cost the same number);
+- `areas.py`: a triangle's area and a vertex's, bit for bit, by the official program's `-surface-vertex-areas` (2026-12-25:
+  0 of 123,004 and 0 of 163,842 vertices of two head surfaces differ);
+- `qforms.py`: when a grid whose axes lean gets a qform (2026-12-25: 400 of 400 matrices as the rule says);
 - `points.py`: where the points stand that `-ribbon-constrained` divides a voxel into, bit for bit (2026-12-24: from the
   voxel's corner half of its three divided sides, then as many of each as the point's number: 0.9994 of 3,544 places, the
   rest within what the probe itself rounds; the nearest other rule 0.70);

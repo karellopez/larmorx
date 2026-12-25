@@ -640,7 +640,7 @@ impl Straight {
                 ..Reached::default()
             }
         };
-        let each = 1.0 / ground.corrected_edge;
+        let each = 0.5 / ground.corrected_edge;
         self.waiting.clear();
         self.known[from as usize] = reach(from);
         self.waiting
@@ -663,8 +663,7 @@ impl Straight {
                 } else if known.done {
                     continue;
                 }
-                let cost =
-                    (here.cost + length) + length * (here.beside + known.beside) * 0.5 * each;
+                let cost = (here.cost + length) + length * each * (here.beside + known.beside);
                 if first || cost < known.cost {
                     known.cost = cost;
                     known.passes = passes;

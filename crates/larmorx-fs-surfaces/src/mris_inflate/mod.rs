@@ -20,7 +20,7 @@ mod explode;
 mod fast;
 pub(crate) mod inflation;
 pub(crate) mod line;
-mod log;
+pub(crate) mod log;
 mod options;
 mod sphere;
 mod watch;
@@ -99,6 +99,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         }
         tell_size(p, shape.mean_radius(), shape.totals.area);
         let mut run = Inflation::new(p, shape, &o, steps);
+        run.side = surface.hemisphere;
         run.records = o
             .every
             .map(|every| Records::new(&o, every, &surface, input, output));

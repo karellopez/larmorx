@@ -2,6 +2,7 @@
 //! The inflation, term by term (`specs/mris_inflate.md` §2, §3): what every option asks for.
 
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::Hemisphere;
 use larmorx_fs_surf::energy::{Energy, Weights};
 use larmorx_fs_surf::map::Target;
 use larmorx_fs_surf::shape::{Four, Shape};
@@ -156,6 +157,8 @@ pub(crate) struct Inflation {
     /// Steps by line minimization; its last one turning no face over (`mris_register -topology`).
     pub line: bool,
     pub careful: bool,
+    /// What pushes every vertex outwards (`mris_sphere -expand`).
+    pub expansion: f64,
     /// The radius of the sphere wanted, mm.
     pub radius: f32,
     /// The vertices go back onto their sphere after every move.
@@ -175,6 +178,10 @@ pub(crate) struct Inflation {
     /// The lines about a vertex; the log and the snapshots.
     pub watch: Watch,
     pub records: Option<Records>,
+    /// The settings were told in full.
+    pub listed: bool,
+    /// The hemisphere, as the settings tell it.
+    pub side: Hemisphere,
 }
 
 /// A step's gradient: nothing yet.
@@ -187,6 +194,8 @@ impl Inflation {
         Inflation {
             watch: Watch::new(p, shape.vertices()),
             records: None,
+            listed: false,
+            side: Hemisphere::Left,
             depth: vec![0.0; shape.vertices()],
             moving: still(&shape),
             weights: o.weights,
@@ -199,6 +208,7 @@ impl Inflation {
             momentum: o.momentum,
             line: o.line,
             careful: false,
+            expansion: 0.0,
             radius: RADIUS,
             project: false,
             known: None,

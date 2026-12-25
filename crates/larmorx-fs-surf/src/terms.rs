@@ -424,6 +424,21 @@ impl Shape {
         }
     }
 
+    /// The same push outwards for every vertex, along its normal (`mris_sphere -expand`).
+    pub fn push_outwards(&self, steps: &mut [Four], weight: f64) {
+        if none(weight) {
+            return;
+        }
+        for (v, d) in steps.iter_mut().enumerate() {
+            if !self.is_ripped(v) {
+                for k in 0..3 {
+                    let by = E::mul64(weight, E::wide(self.normal[v][k]));
+                    d[k] = E::narrow(E::add64(E::wide(d[k]), by));
+                }
+            }
+        }
+    }
+
     /// The pull towards a sphere around the centre of the box (`mrisComputeSphereTerm`).
     pub fn pull_to_sphere(&mut self, steps: &mut [Four], weight: f64, radius: f32) {
         if none(weight) {

@@ -23,15 +23,17 @@ pub(super) const EXTENSIONS: [&str; 4] = [".jpg", ".JPG", ".jpeg", ".JPEG"];
 pub(super) fn can_read(path: &Path, name: &str, head: &[u8]) -> bool {
     has_extension(name, &EXTENSIONS, false)
         && head.starts_with(&[0xff, 0xd8])
-        && std::fs::read(path)
-            .is_ok_and(|b| ijg::read_header(&b, &mut larmorx_core::cfmt::Silent, options()).is_ok())
+        && std::fs::read(path).is_ok_and(|b| {
+            ijg::read_own_header(&b, &mut larmorx_core::cfmt::Silent, options()).is_ok()
+        })
 }
 
-fn options() -> ijg::Options {
-    ijg::Options {
+fn options() -> (ijg::Options, ijg::Reading) {
+    let reading = ijg::Reading {
         release: ijg::Release::R9f,
         ..Default::default()
-    }
+    };
+    (ijg::Options::default(), reading)
 }
 
 fn header_of(h: &ijg::Header) -> Header {
@@ -71,7 +73,7 @@ fn fatal<T>(path: &Path) -> Result<T> {
 
 pub(super) fn read_header(path: &Path) -> Result<Header> {
     let b = file_bytes(path, Format::Jpeg)?;
-    match ijg::read_header(&b, &mut larmorx_core::cfmt::Silent, options()) {
+    match ijg::read_own_header(&b, &mut larmorx_core::cfmt::Silent, options()) {
         Ok(h) => Ok(header_of(&h)),
         Err(_) => fatal(path),
     }

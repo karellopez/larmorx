@@ -229,11 +229,12 @@ fn arithmetic_coding() {
         let read = |release| {
             let (mut out, mut said) = (Vec::new(), Captured::default());
             let mut notices = Notices::new(UpstreamDefects::Fix);
-            let options = Options {
+            let reading = Reading {
                 release,
                 ..Default::default()
             };
-            let h = decode_own(&bytes, &mut said, options, &mut notices, &mut |row| {
+            let how = (Options::default(), reading);
+            let h = decode_own(&bytes, &mut said, how, &mut notices, &mut |row| {
                 out.extend_from_slice(row)
             });
             (h, out, said.text(Stream::Err))

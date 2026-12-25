@@ -125,6 +125,11 @@ pub struct Options {
     /// machine's memory as the caller models it: past it the decoder ends as IJG's memory manager
     /// does when `malloc` fails (`Insufficient memory (case 4)`). `None`: no limit.
     pub max_alloc: Option<u64>,
+}
+
+/// How [`decode_own`] and [`read_own_header`] take a file.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Reading {
     pub release: Release,
     /// `jpeg_color_space` as a program sets it after the header; [`ColorSpace::Unknown`]: the
     /// components are what they are (with [`decode_own`]).
@@ -243,6 +248,7 @@ struct D<'a, 's> {
     err: ErrMgr,
     streams: &'s mut dyn Streams,
     opts: Options,
+    reading: Reading,
     notices: Notices,
     // marker reader
     saw_soi: bool,
@@ -320,7 +326,7 @@ struct D<'a, 's> {
 type Blocks = [[i16; DCTSIZE2]];
 
 impl<'a, 's> D<'a, 's> {
-    fn new(data: &'a [u8], streams: &'s mut dyn Streams, opts: Options) -> Self {
+    fn new(data: &'a [u8], streams: &'s mut dyn Streams, opts: Options, reading: Reading) -> Self {
         D {
             src: Src {
                 data,
@@ -332,6 +338,7 @@ impl<'a, 's> D<'a, 's> {
             err: ErrMgr::default(),
             streams,
             opts,
+            reading,
             notices: Notices::new(opts.upstream_defects),
             saw_soi: false,
             saw_sof: false,
@@ -474,7 +481,7 @@ impl<'a, 's> D<'a, 's> {
         self.saw_adobe = false;
         self.adobe_transform = 0;
         self.saw_soi = true;
-        self.arithmetic = Box::default();
+        *self.arithmetic = Arithmetic::default();
         Ok(())
     }
 
@@ -765,7 +772,7 @@ impl<'a, 's> D<'a, 's> {
                     self.unread_marker = 0;
                     return Ok(Ret::ReachedEoi);
                 }
-                0xCC if self.opts.release == Release::R9f => self.get_dac()?,
+                0xCC if self.reading.release == Release::R9f => self.get_dac()?,
                 // DAC: arithmetic coding is not compiled (get_dac is skip_variable)
                 0xCC => self.skip_variable()?,
                 0xC4 => self.get_dht()?,
@@ -861,7 +868,7 @@ impl<'a, 's> D<'a, 's> {
             c.downsampled_width = div_round_up(w * c.h as u64, mh) as u32;
             c.downsampled_height = div_round_up(hh * c.v as u64, mv) as u32;
             c.quant = None;
-            if self.opts.release == Release::R9f {
+            if self.reading.release == Release::R9f {
                 c.block = (
                     scaled::block_size(c.h, self.max_h),
                     scaled::block_size(c.v, self.max_v),
@@ -1003,7 +1010,7 @@ impl<'a, 's> D<'a, 's> {
 
     /// `default_decompress_parms`'s colour space.
     fn default_decompress_parms(&mut self) {
-        if self.opts.release == Release::R9f {
+        if self.reading.release == Release::R9f {
             let ids: Vec<i32> = self.comps.iter().map(|c| c.id).collect();
             let known = match ids[..] {
                 [1, 2, 3] => Some(ColorSpace::YCbCr),
@@ -2096,7 +2103,16 @@ fn h2v2_fancy(in0: &[u8], in1: &[u8], dw: usize, out: &mut [u8]) {
 /// `jpeg_read_header(cinfo, TRUE)` on a file's bytes (`jpeg_stdio_src`), then
 /// `jpeg_destroy_decompress`: FreeSurfer's `JPEGReadHeader`.
 pub fn read_header(data: &[u8], streams: &mut dyn Streams, opts: Options) -> Result<Header, Fatal> {
-    let mut d = D::new(data, streams, opts);
+    read_own_header(data, streams, (opts, Reading::default()))
+}
+
+/// [`read_header`] as [`decode_own`] takes the file.
+pub fn read_own_header(
+    data: &[u8],
+    streams: &mut dyn Streams,
+    (opts, reading): (Options, Reading),
+) -> Result<Header, Fatal> {
+    let mut d = D::new(data, streams, opts, reading);
     d.read_header()?;
     Ok(d.header())
 }
@@ -2111,7 +2127,14 @@ pub fn decode_rgb(
     notices: &mut Notices,
     row: &mut dyn FnMut(&[u8]),
 ) -> Result<Header, Fatal> {
-    decode(data, streams, opts, notices, true, row)
+    decode(
+        data,
+        streams,
+        (opts, Reading::default()),
+        notices,
+        true,
+        row,
+    )
 }
 
 /// The decompressor with the output colours `jpeg_read_header` chose: gray for one component, RGB for
@@ -2119,22 +2142,22 @@ pub fn decode_rgb(
 pub fn decode_own(
     data: &[u8],
     streams: &mut dyn Streams,
-    opts: Options,
+    how: (Options, Reading),
     notices: &mut Notices,
     row: &mut dyn FnMut(&[u8]),
 ) -> Result<Header, Fatal> {
-    decode(data, streams, opts, notices, false, row)
+    decode(data, streams, how, notices, false, row)
 }
 
 fn decode(
     data: &[u8],
     streams: &mut dyn Streams,
-    opts: Options,
+    (opts, reading): (Options, Reading),
     notices: &mut Notices,
     rgb: bool,
     row: &mut dyn FnMut(&[u8]),
 ) -> Result<Header, Fatal> {
-    let mut d = D::new(data, streams, opts);
+    let mut d = D::new(data, streams, opts, reading);
     let r = decompress(&mut d, rgb, row);
     notices
         .extend(std::mem::replace(&mut d.notices, Notices::new(opts.upstream_defects)).into_vec());
@@ -2144,7 +2167,7 @@ fn decode(
 
 fn decompress(d: &mut D, rgb: bool, row: &mut dyn FnMut(&[u8])) -> Result<(), Fatal> {
     d.read_header()?;
-    if let Some(space) = d.opts.color_space {
+    if let Some(space) = d.reading.color_space {
         d.jpeg_color_space = space;
     }
     // jpeg_start_decompress -> master_selection (out_color_space JCS_RGB)
@@ -2163,7 +2186,7 @@ fn decompress(d: &mut D, rgb: bool, row: &mut dyn FnMut(&[u8])) -> Result<(), Fa
     if bad_space {
         return Err(d.fatal(JERR_BAD_J_COLORSPACE, &[]));
     }
-    let release = d.opts.release;
+    let release = d.reading.release;
     let ycc = |wide| Box::new(YccTables::new(release, wide));
     let convert = match d.jpeg_color_space {
         ColorSpace::YCbCr => Convert::Ycc(ycc(false)),

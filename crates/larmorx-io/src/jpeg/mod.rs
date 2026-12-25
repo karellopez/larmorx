@@ -50,7 +50,10 @@ mod scaled;
 #[cfg(test)]
 mod tests;
 
-pub use decode::{ColorSpace, Header, Options, Release, decode_own, decode_rgb, read_header};
+pub use decode::{
+    ColorSpace, Header, Options, Reading, Release, decode_own, decode_rgb, read_header,
+    read_own_header,
+};
 pub use encode::encode_gray;
 pub(crate) use encode::{NATURAL_ORDER, STD_LUMINANCE_QUANT, fdct_islow};
 pub use msg::Fatal;

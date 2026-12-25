@@ -970,7 +970,7 @@ impl<'a> Reader<'a> {
     /// A JPEG stream, its tables perhaps kept once for all (`JPEGTables`): the components as they are,
     /// but luma and chroma side by side as red, green and blue.
     fn jpeg(&self, data: &[u8], out: &mut [u8]) -> std::result::Result<(), String> {
-        use crate::jpeg::{ColorSpace, Options, Release, decode_own};
+        use crate::jpeg::{ColorSpace, Options, Reading, Release, decode_own};
         let mut whole = Vec::new();
         if let Some(tables) = self.page.get(347).map(|t| t.bytes.as_slice()) {
             // The tables without their end, the picture without its beginning.
@@ -978,19 +978,19 @@ impl<'a> Reader<'a> {
             whole.extend_from_slice(data.strip_prefix(&[0xff, 0xd8]).unwrap_or(data));
         }
         let colours = self.page.number(262) == Some(6) && !self.plan.separate;
-        let options = Options {
+        let reading = Reading {
             release: Release::R9f,
             color_space: Some(if colours {
                 ColorSpace::YCbCr
             } else {
                 ColorSpace::Unknown
             }),
-            ..Default::default()
         };
+        let how = (Options::default(), reading);
         let mut notices = Notices::new(defects::UpstreamDefects::Fix);
         let (mut lines, mut fits) = (out.chunks_exact_mut(self.plan.row_bytes.max(1)), true);
         let data = if whole.is_empty() { data } else { &whole };
-        decode_own(data, &mut Silent, options, &mut notices, &mut |row| {
+        decode_own(data, &mut Silent, how, &mut notices, &mut |row| {
             if let Some(line) = lines.next() {
                 fits &= row.len() == line.len();
                 let n = row.len().min(line.len());

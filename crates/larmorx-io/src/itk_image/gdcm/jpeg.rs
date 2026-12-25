@@ -1138,8 +1138,6 @@ fn decode_eight_bits(data: &[u8], header: Header) -> Decoded<(Header, Vec<u16>)>
     let mut messages = Messages(false);
     let mut out = Vec::with_capacity(header.width * header.height * header.samples);
     let options = crate::jpeg::Options {
-        release: Default::default(),
-        color_space: None,
         upstream_defects: UpstreamDefects::Reproduce,
         max_alloc: None,
     };

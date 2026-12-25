@@ -108,26 +108,40 @@ def _motion(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str
 # -- slice timing -------------------------------------------------------------------------------
 
 
-def _slices_recorded(run: Recorded, b: str) -> dict[str, Any]:
+def _echoes(run: Recorded, b: str) -> list[str]:
+    """The folders of each echo's nodes below ``bold_native_wf`` (one, empty, for a single echo; none
+    for a run without slice times)."""
     if not list(run.subject.glob(STC.format(b))):
-        return {}
-    return {"slice timing": run.output(f"{STC.format(b)}/copy_xform")}
+        return []
+    found = sorted(p.name for p in run.subject.glob(f"{STC.format(b)}/_echoidx_*"))
+    return [f"/{name}" for name in found] or [""]
+
+
+def _slices_recorded(run: Recorded, b: str) -> dict[str, Any]:
+    return {
+        "slice timing" if not e else f"slice timing, echo {i}": run.output(
+            f"{STC.format(b)}{e}/copy_xform"
+        )
+        for i, e in enumerate(_echoes(run, b), 1)
+    }
 
 
 def _slices(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str, Any]:
-    if not list(run.subject.glob(STC.format(b))):
-        return {}
-    node = run.node(f"{STC.format(b)}/slice_timing_correction")
-    made = bold.correct_slice_timing(
-        run.output(f"bold_{b}_wf/bold_native_wf/validate_bold"),
-        ast.literal_eval(node.inputs["slice_timing"]),
-        float(node.inputs["tr"].removesuffix("s")),
-        direction=node.inputs["slice_encoding_direction"],
-        dummy_scans=int(node.inputs["ignore"]),
-        out_dir=folder,
-        settings=settings,
-    )
-    return {"slice timing": made}
+    out = {}
+    for i, e in enumerate(_echoes(run, b), 1):
+        node = run.node(f"{STC.format(b)}{e}/slice_timing_correction")
+        place = folder / str(i)
+        place.mkdir()
+        out["slice timing" if not e else f"slice timing, echo {i}"] = bold.correct_slice_timing(
+            run.output(f"bold_{b}_wf/bold_native_wf{e}/validate_bold"),
+            ast.literal_eval(node.inputs["slice_timing"]),
+            float(node.inputs["tr"].removesuffix("s")),
+            direction=node.inputs["slice_encoding_direction"],
+            dummy_scans=int(node.inputs["ignore"]),
+            out_dir=place,
+            settings=settings,
+        )
+    return out
 
 
 # -- the coregistration reference ---------------------------------------------------------------

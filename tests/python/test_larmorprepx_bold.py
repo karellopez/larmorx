@@ -123,6 +123,30 @@ def test_slice_timing(tmp_path, out):
     np.testing.assert_allclose(fixed[..., 2:-2], expected[..., 2:-2], atol=8)
 
 
+def test_a_series_stored_with_a_scale(tmp_path, out):
+    """PIPE-100: fMRIPrep rounds it to integers a second time."""
+    values = np.random.default_rng(0).integers(1000, 2000, (4, 4, 4, 16)).astype(np.int16)
+    path = tmp_path / "scaled.nii.gz"
+    plain = Image(np.asfortranarray(values), AFFINE)
+    lx.save(plain, path)
+    import gzip
+
+    raw = bytearray(gzip.decompress(path.read_bytes()))
+    raw[112:116] = np.float32(47.5).tobytes()  # scl_slope
+    path.write_bytes(gzip.compress(bytes(raw), mtime=0))
+    times = [0.0, 0.5, 1.0, 1.5]
+    results = {}
+    for settings in (FIX, REPRODUCE):
+        with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-100"):
+            made = bold.correct_slice_timing(path, times, 2.0, out_dir=out, settings=settings)
+        stored = lx.load(made)
+        results[settings.upstream_defects] = (stored.header.data_dtype, np.asarray(stored.data))
+    (kind, ours), (theirs_kind, theirs) = results["fix"], results["reproduce"]
+    assert kind == np.float32 and theirs_kind == np.int16
+    gap = np.abs(ours.astype(float) - theirs).max()
+    assert 0 < gap < 1
+
+
 def _templates(folder: Path):
     root = folder / "tpl-MNI152NLin2009cAsym"
     name = "tpl-MNI152NLin2009cAsym_res-0"

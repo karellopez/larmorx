@@ -135,7 +135,7 @@ def _functional(rows: Sequence[Mapping[str, Any]]) -> list[str]:
         for row in rows:
             same = row["mode"] == mode and (row["step"] == "bold-chain") == chain
             if same and row["verdict"] != "FAILED":
-                name = row["result"].split(": ")[-1]
+                name = row["result"].split(": ")[-1].split(", echo")[0]
                 found.setdefault(name, {})[f"{row['run']} {row['result']}"] = row
         if not found:
             continue

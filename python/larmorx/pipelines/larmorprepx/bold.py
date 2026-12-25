@@ -17,6 +17,12 @@ Ported from fMRIPrep 25.2.6 (Apache-2.0, the NiPreps developers): ``workflows/bo
 1.15.4's ``func/util.py`` (``init_enhance_and_skullstrip_bold_wf``), ``utils/images.py``
 (``dseg_label``) and ``interfaces/itk.py`` (``MCFLIRT2ITK``); nipype 1.12.0's
 ``algorithms/rapidart.py`` (``_calc_norm_affine``).
+
+Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
+
+- PIPE-100: after ``3dTshift`` niworkflows' ``CopyXForm`` writes the series again in the raw file's type. A
+  series stored as integers with a scale is so rounded a second time, to other steps. Here the values
+  stay as ``3dTshift`` gives them (float32).
 """
 
 from __future__ import annotations
@@ -28,7 +34,7 @@ from pathlib import Path
 
 import numpy as np
 
-from larmorx import _nipype, afni, ants, fsl
+from larmorx import _defects, _nipype, afni, ants, fsl
 from larmorx.image import Image
 from larmorx.pipelines.larmorprepx._images import data_path, read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
@@ -166,8 +172,20 @@ def correct_slice_timing(
     shifted = afni.tshift(
         bold, slice_times=times, tr=tr, tzero=zero, ignore=dummy_scans, **settings.tool
     )
+    like = read(bold)
+    values = np.asarray(shifted.data)
+    kind = np.float32 if values.dtype == np.float64 else values.dtype
+    stored = like.header.data_dtype if like.header is not None else kind
+    if values.dtype.kind == "f" and np.dtype(stored).kind in "iu":
+        detail = f"{Path(bold).name} is stored as {np.dtype(stored)} with a scale: "
+        if settings.reproduce:
+            kind = stored
+            detail += "the corrected series is rounded to such integers again"
+        else:
+            detail += "the corrected series is kept as float32 (fMRIPrep rounds it again)"
+        _defects.warn([("PIPE-100", "niworkflows CopyXForm", settings.upstream_defects, detail)])
     path = Path(out_dir) / "bold.nii.gz"
-    return write_like(shifted, read(bold), path, n_threads=settings.n_threads)
+    return write_like(shifted, like, path, dtype=kind, n_threads=settings.n_threads)
 
 
 # ------------------------------------------------------------------------------------------------

@@ -50,6 +50,8 @@ impl Run {
 pub(crate) struct Best {
     pub order: Vec<u32>,
     pub gone: Vec<bool>,
+    /// How far each of the defect's vertices moved on average, over all patches of the search.
+    pub moved: Vec<f32>,
 }
 
 /// An order and how likely its patch is.
@@ -207,6 +209,7 @@ impl<'a> Search<'a> {
             best: Best {
                 order: Vec::new(),
                 gone: Vec::new(),
+                moved: Vec::new(),
             },
             best_fitness: f64::NEG_INFINITY,
         }
@@ -293,6 +296,7 @@ impl<'a> Search<'a> {
         self.best = Best {
             order: order.to_vec(),
             gone: self.gone.clone(),
+            moved: Vec::new(),
         };
         self.say(what);
         self.tell(j);
@@ -333,6 +337,7 @@ impl<'a> Search<'a> {
                     self.best = Best {
                         order: order.clone(),
                         gone: self.gone.clone(),
+                        moved: Vec::new(),
                     };
                 }
             } else {
@@ -537,6 +542,7 @@ impl<'a> Search<'a> {
                 }
             }
         }
+        self.best.moved = self.uses.iter().map(|u| u.mean).collect();
         Ok(self.best)
     }
 

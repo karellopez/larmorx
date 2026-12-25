@@ -115,6 +115,16 @@ pub(crate) fn correct(
             s.threads,
         )
         .run(i)?;
+        if let Some(s) = &saver {
+            let mut map = vec![0f32; mesh.vertices()];
+            let places = d.vertices.iter().zip(&d.kept).filter(|(_, k)| **k);
+            for (((&v, _), &m), &gone) in places.zip(&best.moved).zip(&best.gone) {
+                if !gone {
+                    map[v as usize] = m;
+                }
+            }
+            s.fitness(p, &map)?;
+        }
         // the best made once more, for good
         let mut room = Room::new(p, &b, volume.as_ref());
         let last = judge.score(&mut room, &b, &best.order, &best.gone)?;

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::{Four, columns};
-use larmorx_fs_surf::{Mesh, Surface, write};
+use larmorx_fs_surf::{Mesh, Surface, values, write};
 
 use super::bench::Bench;
 use super::corrected::Corrected;
@@ -58,6 +58,13 @@ impl Saver<'_> {
             s.commands.clear();
             write::mris_write(p, &s, &self.name(&format!("{name}{end}")))?;
         }
+        Ok(())
+    }
+
+    /// The vertices' running fitness, a number per vertex of the given surface.
+    pub fn fitness(&self, p: &mut Process, map: &[f32]) -> Result<(), Stop> {
+        let name = self.name(&format!("rh.rp_fitness_{}", self.defect));
+        values::write_values(p, self.given, map, &name)?;
         Ok(())
     }
 

@@ -305,6 +305,7 @@ dependencies = [
  "flate2",
  "larmorx-core",
  "larmorx-fs-core",
+ "larmorx-fs-surf",
  "larmorx-io",
  "rayon",
  "sha2",

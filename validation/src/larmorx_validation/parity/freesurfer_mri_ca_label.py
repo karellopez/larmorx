@@ -87,8 +87,7 @@ _WHY = {
     "FS-1354, FS-1355: a label the list has not keeps its means, the first subject counts": ("histo-norm", "histo-norm-align"),
     "FS-1352: every label of the atlas is looked at; FreeSurfer crashes without a label above 100": ("iterate-crash", "iterate-float"),
     "FS-1438: the aqueduct is not continued to a ventricle that is not there; FreeSurfer crashes": ("alone-aqueduct",),
-    "FS-1440: FreeSurfer always crashes in the step; larmorx's own step is still to come (an error)": (
-        "temporal-lobe", "temporal-lobe-missing"),
+    "FS-1440: the temporal lobe's step is done; FreeSurfer always crashes in it": ("temporal-lobe",),
     "FS-1804: the distance inside the atlas's own ventricle counts; FreeSurfer multiplies it by a number it never sets": (
         "affine-align-ventricles",),
     "FS-291: an input that is not of bytes is refused; FreeSurfer reads it as bytes": ("letter-f-float", "letter-f-short"),
@@ -97,9 +96,6 @@ BY_DEFAULT = {name: why for why, names in _WHY.items() for name in names}
 #: ... and both modes.
 ALWAYS = {
     "not-an-atlas": "a file that is no atlas ends the program with a message; FreeSurfer crashes",
-}
-#: What larmorx does not do yet.
-NOT_YET = {
 }
 
 
@@ -242,8 +238,6 @@ def run_morphs(case: Case, checks: CheckList) -> None:
 
 def run_options(case: Case, checks: CheckList) -> None:
     tool, small, name = _tool(), _small(), case.payload
-    if name in NOT_YET:
-        raise Outcome(SKIPPED, NOT_YET[name])
     # (one folder for all: the volumes keep the command line and the names in it)
     folder = work() / "options" / name
     argv = small.CASES[name].split()

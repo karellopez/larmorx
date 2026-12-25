@@ -6,7 +6,7 @@ use std::io::Write;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_332, FS_500, FS_1426, FS_2191, UpstreamDefects};
+use larmorx_core::defects::{FS_332, FS_500, FS_1426, FS_1440, FS_2191, UpstreamDefects};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -24,7 +24,10 @@ use super::sequence::{self, By, Forth};
 use super::table::{Form, Table, forms};
 use super::unlikely::Unlikely;
 use super::ventricles::Shapes;
-use super::{acquisition, aqueduct, edits, gaussian, insert, laplacian, map, model, pieces, wmsa};
+use super::{
+    acquisition, aqueduct, edits, gaussian, insert, interior, laplacian, lobe, map, model, pieces,
+    wmsa,
+};
 use crate::cli::From;
 use crate::diag::Marks;
 use crate::em::cli::f;
@@ -1020,10 +1023,27 @@ fn label_with(
         marks.mark("grey and white matter");
         of.output.snapshot(p, s, &labels, "_cortex.mgz")?;
         if let Some(name) = &s.temporal_lobe {
-            // (reached in `reproduce` alone: where FreeSurfer crashes, FS-1440)
-            read_atlas(p, name, place, "could not read temporal lobe GCA file ")?;
-            p.flush();
-            return Err(End::Status(139));
+            let mut own = read_atlas(p, name, place, "could not read temporal lobe GCA file ")?;
+            p.note(
+                &FS_1440,
+                "-tl: the temporal lobe's thin white matter labelled with its own atlas (FreeSurfer crashes)",
+            );
+            if p.mode().reproduce() {
+                p.flush();
+                return Err(End::Status(139));
+            }
+            if s.by_histograms.is_some() {
+                lobe::take_means(&mut own, &of.atlas);
+            }
+            // (the transform was read and told of before)
+            let mut quiet = Process::silent(p.env.clone(), p.mode());
+            let transform = &s.names[s.names.len() - 3];
+            let point =
+                place_in_atlas(&mut quiet, transform, place, &own, field.dims, false)?.point;
+            let (table, densities) = (Table::new(&own), forms(&own));
+            let field_of_lobe = field_of(&own, &table, &densities, &of.image, &point);
+            let n = lobe::relabel(&field, &field_of_lobe, &mut labels);
+            line(p, format!("{n} voxels of the temporal lobe changed."));
         }
         if s.hippocampus {
             let n = edits::hippocampus(&field, &mut labels);
@@ -1090,6 +1110,16 @@ fn label_with(
         marks.mark("small pieces");
     }
     if s.hypointensities {
+        if let Some([folder, name]) = &s.surfaces {
+            interior::cortex_inside(
+                p,
+                &field,
+                &mut labels,
+                &of.output.like,
+                [folder, name],
+                place,
+            )?;
+        }
         wmsa::relabel(p, &field, &mut labels, &of.weights)?;
         marks.mark("hypointensities");
     }

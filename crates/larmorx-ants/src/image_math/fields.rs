@@ -511,6 +511,7 @@ fn strain_tensor<const D: usize>(f: &[[f64; D]; D], strain: Strain) -> Vec<f32> 
 }
 
 #[cfg(test)]
+#[allow(clippy::needless_range_loop)]
 mod tests {
     use super::*;
     use crate::image_math::grids::default_geometry;

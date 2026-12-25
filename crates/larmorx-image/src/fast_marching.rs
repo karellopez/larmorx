@@ -26,6 +26,9 @@
 //!   separate fronts are taken for one and never merge: the check is nearly the strict one.
 //!   Corrected, trial voxels have their components and every voxel joins its alive neighbours'.
 
+// The loops over the axes index several arrays of one entry an axis.
+#![allow(clippy::needless_range_loop)]
+
 use crate::FilterError;
 use crate::itk_math::almost_equal_f64;
 use crate::volume::strides;

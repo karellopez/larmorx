@@ -260,11 +260,11 @@ impl Decoding {
 
     fn significance(&mut self, source: &mut impl Symbols, value: i32) {
         stripes!(self.state, x, top, {
-            let mut p = self.state.at(x, top);
-            if !self.state.any(p, AROUND) {
+            let start = self.state.at(x, top);
+            if !self.state.any(start, AROUND) {
                 continue;
             }
-            for y in top..(top + 4).min(self.state.h) {
+            for (p, y) in (start..).zip(top..(top + 4).min(self.state.h)) {
                 let f = self.state.flags[p];
                 if f & SIGNIFICANT == 0 && f & AROUND != 0 {
                     let k = self.state.zero_context(p);
@@ -275,18 +275,17 @@ impl Decoding {
                     }
                     self.state.flags[p] |= VISITED;
                 }
-                p += 1;
             }
         });
     }
 
     fn refinement(&mut self, source: &mut impl Symbols, half: i32) {
         stripes!(self.state, x, top, {
-            let mut p = self.state.at(x, top);
-            if !self.state.any(p, SIGNIFICANT) {
+            let start = self.state.at(x, top);
+            if !self.state.any(start, SIGNIFICANT) {
                 continue;
             }
-            for y in top..(top + 4).min(self.state.h) {
+            for (p, y) in (start..).zip(top..(top + 4).min(self.state.h)) {
                 if self.state.flags[p] & (SIGNIFICANT | VISITED) == SIGNIFICANT {
                     let k = self.state.refinement_context(p);
                     let bit = source.symbol(&mut self.contexts, k);
@@ -294,7 +293,6 @@ impl Decoding {
                     *v += if bit ^ (*v < 0) { half } else { -half };
                     self.state.flags[p] |= REFINED;
                 }
-                p += 1;
             }
         });
     }

@@ -8,6 +8,9 @@
 //! ITK computes the flow between two neighbours twice, once from each side, with the same
 //! operands: here once. The flows stay in double, as ITK's.
 
+// The loops over the axes index several arrays of one entry an axis.
+#![allow(clippy::needless_range_loop)]
+
 use larmorx_core::{math, parallel};
 use rayon::prelude::*;
 

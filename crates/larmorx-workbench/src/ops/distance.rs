@@ -650,9 +650,11 @@ fn steps(shape: &Shape, neighbourhood: i32) -> Vec<Step> {
                     continue;
                 }
                 let by = [x, y, z];
-                let mm: [f64; 3] =
-                    std::array::from_fn(|r| (0..3).map(|c| shape.steps[c][r] * by[c] as f64).sum());
-                let length = length(mm);
+                let m = |r: usize, c: usize| shape.steps[c][r] as f32;
+                let f = by.map(|b| b as f32);
+                let mm: [f32; 3] =
+                    std::array::from_fn(|r| m(r, 0) * f[0] + m(r, 1) * f[1] + m(r, 2) * f[2]);
+                let length = f64::from((mm[0] * mm[0] + mm[1] * mm[1] + mm[2] * mm[2]).sqrt());
                 out.push(Step {
                     by,
                     length: length as f32,

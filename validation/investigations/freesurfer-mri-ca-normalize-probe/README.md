@@ -99,3 +99,6 @@ box, 2026-12-14 (log `oracles/logs/freesurfer-canorm-open-probe-r63c.log`):
 - The first run (the replica before 068265c5) found two differences: `-lh -rh` ended the replica with a panic (status
   101; FreeSurfer reads before an empty histogram's bins and ends with status 0: now FS-22, counted) and a head case
   served another spelling's cache entry (now `FS_PROBE_ARGS`).
+- `spacings.py <folder> [seeds]` (2026-12-25): FS-1462 by itself: atlases with prior points 2 or 4 and nodes 4 or 8 voxels apart, each small head as it is
+  (smallest value 1) and with one voxel of 0. FreeSurfer crashes by chance on the first kind (`double free or corruption`, status 134: 2 of 4 heads with the
+  widest atlas) and never on the second. (A build of the program that checks every address names one bad write, the histogram's count past its end.)

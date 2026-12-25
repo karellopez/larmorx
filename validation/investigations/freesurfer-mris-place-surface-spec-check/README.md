@@ -9,6 +9,7 @@
 - `library.hpp`: what the second contrast and the point set need of FreeSurfer's library, called by name (the filled interior and the distance maps, a label's histogram and its fit, the nearest vertex, the connected groups); their texts are elsewhere and have their own checks.
 - `check.py`: all 36 recorded placements: every coordinate, and the lines with numbers; `--v8`: the 36 of version 8's stream (`--restore-255`, the basal ganglia everywhere and with a fourth region); `--long`: the six of a longitudinal time point.
 - `ends.py`: small made heads whose surface touches the volume's end, with a T2 (`--heads 24`, twenty seconds each).
+- `track_places.py`: where viewers put the lines of `--tps-vector`'s file, FreeSurfer's and the default one (FS-2196).
 - `more.py`: a T2 (recon-all's own `-T2pial` run, both hemispheres), other limits, a FLAIR made from the T1, the edges' forces, a point set with rings, holes and prunings, `--fit`, and what recon-all adds to its calls when asked (`--blend-surf` and `--max-cbv-dist`, lesions, the first peaks, high myelin and a stop mask), and the options no pipeline gives (`--spring`, `--intensity` with a T2, `--shrink`, `--cbv-zero`, `--cover-seg`, `--neg-sign`, `--rip-projection`, `--mm-refine`): the model beside the official program (through the oracle cache; the inputs in `oracles/inputs/fs-place-surface-more/`).
 
 ```sh

@@ -152,6 +152,10 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
 - **FS-332**: `-insert-wm-bet-putctx`. FreeSurfer's output loses its colour table and its command lines
   after an error message. Here it keeps them.
 - **FS-01**: FreeSurfer writes a zero byte after the text of an error. Here there is none.
+- **FS-2190**: `-gsmooth`. FreeSurfer's smoothed atlas forgets how many voxels taught each point, so a label the point does
+  not list can hardly be chosen there. Here the counts are smoothed too.
+- **FS-2191**: `-wmsa_probs`. FreeSurfer's image holds the prior of one hypointensity class. Here it is the sum of them all.
+- **FS-2192**: `-mri`. Where the atlas has no class FreeSurfer's image keeps the input's own values. Here it is 0 there.
 
 A file that is no atlas ends the command with a message. FreeSurfer's program crashes on some of them.
 

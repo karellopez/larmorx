@@ -59,7 +59,7 @@ NOT_COMPARABLE = frozenset({"FS-53", "FS-1201", "FS-1206"})
 POLICY = oracle_cache.Policy(
     threads=1, family="freesurfer", formats="freesurfer", volatile=(r"TimeStamp: \S+",)
 )
-STAMP = re.compile(r"TimeStamp: \S+")
+STAMP = re.compile(r"(TimeStamp|PlatformVersion): \S+")
 TIMING = re.compile(r"^(corpus callosum segmentation took) .* minutes$", re.M)
 PEAK = re.compile(r"^#VMPC# mri_cc VmPeak .*$", re.M)
 #: Never a diagnostic setting on the official program: its licence check prints the licence file
@@ -435,7 +435,7 @@ def cases() -> list[Case]:
 def mask(text: str, port: bool, folder: Path) -> str:
     """The messages without what differs between the sides: the time (``--all-info``'s report
     and the timing line), the peak memory, the case's folder, the candidate's notices."""
-    text = STAMP.sub("TimeStamp: <time>", text)
+    text = STAMP.sub(r"\1: <now>", text)
     text = TIMING.sub(r"\1 <time> minutes", text)
     text = PEAK.sub("#VMPC# mri_cc VmPeak <peak>", text)
     text = text.replace(str(folder), "<folder>")

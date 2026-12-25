@@ -56,7 +56,7 @@ POLICY = oracle_cache.Policy(
     formats="freesurfer",
     volatile=(r"TimeStamp: \S+", r"took \d+ minutes and \d+ seconds"),
 )
-STAMP = re.compile(r"TimeStamp: \S+")
+STAMP = re.compile(r"(TimeStamp|PlatformVersion): \S+")
 TOOK = re.compile(r"took \d+ minutes and \d+ seconds")
 
 
@@ -276,7 +276,7 @@ def mask(text: str, port: bool, folder: Path) -> str:
     """The messages without what differs between the sides: the timing line's figures, the
     time, the case's folder (messages that name a file by its absolute name), the candidate's
     notices."""
-    text = TOOK.sub("took <m> minutes and <s> seconds", STAMP.sub("TimeStamp: <time>", text))
+    text = TOOK.sub("took <m> minutes and <s> seconds", STAMP.sub(r"\1: <now>", text))
     text = text.replace(str(folder), "<folder>")
     if port:
         text = "".join(x for x in text.splitlines(True) if not x.startswith("larmorx: "))

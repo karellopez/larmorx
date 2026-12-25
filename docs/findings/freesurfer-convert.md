@@ -280,3 +280,16 @@ same count since this relay; `freesurfer-io.md` Part 43), so neither side gains 
 changes) beside the recording's own times (FreeSurfer at four threads inside recon-all, another session): not a fair
 figure; the table above is. What is left of the gap: the output's deflate (the zlib port)
 and the conformed volume's sampling and type change (fs.volume): track C's.
+
+## Part 5: `--like` and the swap tables (relay 87; found by the spec writer)
+
+- **FS-1743** (a crash). Both `--like` paths (`mri_convert.cpp` 3164-3190 with a transform, 3290-3345 without) allocate the output with `MRIalloc`, one frame, and
+  resample every frame of the input into it: the later ones are written past the volume's end (139 on a volume of 13 x 12 x 11 x 3). Rule A: as many frames as the
+  input; each is, bit for bit, what that frame gives alone.
+- **FS-1745** (a wrong result). Without a transform the input's place is taken from the voxel-to-scanner matrix it was given when it was read (`mri->i_to_r__`), which the
+  options that change the header afterwards (`-iis`, `-iid`, `-ic`, `-io`, `--left-right-reverse`) do not renew. Rule A: the matrix of the header as it stands. A volume told
+  its centre by `-ic` then gives the voxels that the same volume with that centre in its file gives. The notice comes only where the two matrices differ.
+- **FS-2193** (a crash, or a silent other result). `MatrixReadTxt`'s null result is kept: without the first table the built-in swap of `--left-right-swap-label` runs (its test is
+  `lhswap == NULL`), without the second `MRIlrswapSeg` reads it (139). Rule B: `ERROR: --left-right-swap-label-table: cannot read <name>`, status 1.
+- Checks: `validation/probes/fs-convert/decided.py`, 21 calls of three programs: `reproduce` FreeSurfer's in all.
+- `MRIreadEx` of a frame below -1 (**FS-1489**; no program asks for one): `mri_read(): frame (<n>) is less than zero`, no volume, in both modes.

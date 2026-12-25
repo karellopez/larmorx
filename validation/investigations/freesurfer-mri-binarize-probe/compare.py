@@ -58,7 +58,7 @@ POLICY = oracle_cache.Policy(
 #: The report's working folder, which differs between the sides.
 CWD = re.compile(r"(?m)^cwd .*$")
 #: ``--all-info``'s time of the run (UTC, to the second).
-STAMP = re.compile(r"TimeStamp: \S+")
+STAMP = re.compile(r"(TimeStamp|PlatformVersion): \S+")
 
 
 def head(rng: np.random.Generator, shape: tuple[int, int, int]) -> np.ndarray:
@@ -352,7 +352,7 @@ def cases(f: dict[str, Path], fs_home: Path) -> list[list[str]]:
 
 
 def mask(text: str, port: bool) -> str:
-    text = STAMP.sub("TimeStamp: <time>", CWD.sub("cwd <cwd>", text))
+    text = STAMP.sub(r"\1: <now>", CWD.sub("cwd <cwd>", text))
     if port:
         text = "".join(x for x in text.splitlines(True) if not x.startswith("larmorx: "))
     return text

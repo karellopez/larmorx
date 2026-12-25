@@ -59,7 +59,7 @@ POLICY = oracle_cache.Policy(
     formats="freesurfer",
     volatile=(r"TimeStamp: \S+",),
 )
-STAMP = re.compile(r"TimeStamp: \S+")
+STAMP = re.compile(r"(TimeStamp|PlatformVersion): \S+")
 N = 32
 
 
@@ -523,7 +523,7 @@ def cases(f: dict[str, Path]) -> list[list[str]]:
 def mask(text: str, port: bool, folder: Path) -> str:
     """The messages without what differs between the sides: the time, the case's folder
     (messages that name a file by its absolute name), the candidate's notices."""
-    text = STAMP.sub("TimeStamp: <time>", text)
+    text = STAMP.sub(r"\1: <now>", text)
     text = text.replace(str(folder), "<folder>")
     if port:
         text = "".join(x for x in text.splitlines(True) if not x.startswith("larmorx: "))

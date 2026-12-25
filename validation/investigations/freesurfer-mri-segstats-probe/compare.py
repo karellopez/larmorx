@@ -57,7 +57,7 @@ POLICY = oracle_cache.Policy(
     threads=1, family="freesurfer", formats="freesurfer", volatile=(r"TimeStamp: \S+",)
 )
 #: ``--all-info``'s time of the run (UTC, to the second).
-STAMP = re.compile(r"TimeStamp: \S+")
+STAMP = re.compile(r"(TimeStamp|PlatformVersion): \S+")
 
 
 def segmentation(rng: np.random.Generator, shape: tuple[int, int, int]) -> np.ndarray:
@@ -459,7 +459,7 @@ def cases(f: dict[str, Path], fs_home: Path) -> list[tuple[list[str], dict[str, 
 
 def mask(text: str, port: bool, folder: Path) -> str:
     # a relative name the program makes absolute names the side's own folder
-    text = STAMP.sub("TimeStamp: <time>", text).replace(str(folder), "<folder>")
+    text = STAMP.sub(r"\1: <now>", text).replace(str(folder), "<folder>")
     if port:
         text = "".join(x for x in text.splitlines(True) if not x.startswith("larmorx: "))
     return text

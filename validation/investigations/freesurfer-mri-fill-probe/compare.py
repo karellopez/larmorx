@@ -71,6 +71,8 @@ POLICY = oracle_cache.Policy(
     formats="freesurfer",
     volatile=(r"TimeStamp: \S+", r"filling took \S+ minutes"),
 )
+#: Why a case in a folder that cannot be written is never served from the cache.
+LOCKED = "a folder that cannot be written: the cache's key does not hold it"
 STAMP = re.compile(r"(TimeStamp|PlatformVersion): \S+")
 TOOK = re.compile(r"filling took \S+ minutes")
 #: Never a diagnostic setting on the official program (an option or the variables).
@@ -898,7 +900,7 @@ def run_case(
                 env=e,
                 cwd=d,
                 outputs=[d],
-                policy=POLICY,
+                policy=POLICY.but_never(LOCKED if case.readonly else ""),
                 timeout=900,
                 runner=runner,
                 inputs=given,

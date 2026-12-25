@@ -14,18 +14,12 @@ pub(crate) type Lane = [f32; LANES];
 
 pub(crate) struct Image {
     data: Vec<f32>,
-    /// Of a small volume, each voxel's cell: its eight voxels in FreeSurfer's order, two in a number. Vertices share cells, so
-    /// reading them there touches less memory than keeping eight voxels beside every vertex.
-    cells: Vec<[u64; 4]>,
     /// The voxels of a row and of a slice of `data`.
     row: usize,
     slice: usize,
     /// Its own extent.
     pub extent: [usize; 3],
 }
-
-/// The voxels of a volume whose cells are kept (32 bytes each: 32 MiB at most).
-const SMALL: usize = 1 << 20;
 
 /// A voxel type's numbers as floats.
 fn floats(kind: i32, bytes: &[u8]) -> Vec<f32> {
@@ -63,37 +57,12 @@ impl Image {
                 }
             }
         }
-        let mut image = Image {
+        Image {
             data,
-            cells: Vec::new(),
             row,
             slice,
             extent,
-        };
-        if nx * ny * nz <= SMALL && !image.data.is_empty() {
-            image.make_cells();
         }
-        image
-    }
-
-    fn make_cells(&mut self) {
-        let [nx, ny, nz] = self.extent;
-        let pair = |v: [f32; 2]| u64::from(v[0].to_bits()) | u64::from(v[1].to_bits()) << 32;
-        self.cells = vec![[0; 4]; self.slice * nz];
-        for z in 0..nz {
-            for y in 0..ny {
-                for x in 0..nx {
-                    let k = x + self.row * y + self.slice * z;
-                    let v = self.corners(k);
-                    self.cells[k] = [0, 2, 4, 6].map(|j| pair([v[j], v[j + 1]]));
-                }
-            }
-        }
-    }
-
-    /// Whether the volume is read cell by cell, so that nothing is kept beside the vertices.
-    pub fn is_small(&self) -> bool {
-        !self.cells.is_empty()
     }
 
     /// The voxel `at` (inside the volume).
@@ -161,11 +130,10 @@ fn within(inside: &[u32; LANES], mut to: [f64; LANES]) -> [f64; LANES] {
     to
 }
 
-/// Sixteen trilinear values, each a `float`: `pair` gives the two voxels of a column and row that differ in slice (the pairs in
-/// FreeSurfer's order) for a point.
+/// Sixteen trilinear values, each a `float`. Each pair is the two voxels of a row and slice that differ in column: FreeSurfer adds
+/// the lower columns' voxels first, then the upper ones'.
 #[inline(always)]
-fn blended(part: &[Lane; 3], pair: impl Fn(usize, usize) -> [f32; 2]) -> [f64; LANES] {
-    // each axis' share of the lower and of the upper neighbour
+fn blended(part: &[Lane; 3], pairs: &[[u64; LANES]; 4]) -> [f64; LANES] {
     let mut share = [[[0f64; LANES]; 2]; 3];
     for k in 0..3 {
         for i in 0..LANES {
@@ -176,35 +144,18 @@ fn blended(part: &[Lane; 3], pair: impl Fn(usize, usize) -> [f32; 2]) -> [f64; L
     }
     let [xs, ys, zs] = &share;
     let mut sum = [0f64; LANES];
-    for k in 0..4 {
-        let (x, y) = (&xs[k >> 1], &ys[k & 1]);
+    for k in 0..8 {
+        let (x, y, z) = (&xs[k >> 2], &ys[k >> 1 & 1], &zs[k & 1]);
+        let (pair, shift) = (&pairs[k & 3], 32 * (k >> 2));
         for i in 0..LANES {
-            let [a, b] = pair(k, i).map(f64::from);
-            let xy = x[i] * y[i];
-            sum[i] = sum[i] + xy * zs[0][i] * a + xy * zs[1][i] * b;
+            let v = f32::from_bits((pair[i] >> shift) as u32);
+            sum[i] += x[i] * y[i] * z[i] * f64::from(v);
         }
     }
     for s in &mut sum {
         *s = f64::from(*s as f32);
     }
     sum
-}
-
-/// The voxels around sixteen points: each point's cell and its eight voxels, kept from one position to the next (a point
-/// rarely leaves its cell between two steps of a line search, and the volume is then not read again).
-#[derive(Clone)]
-pub(crate) struct Around {
-    cell: [u32; LANES],
-    voxels: [Lane; 8],
-}
-
-impl Default for Around {
-    fn default() -> Around {
-        Around {
-            cell: [u32::MAX; LANES],
-            voxels: [[0.0; LANES]; 8],
-        }
-    }
 }
 
 /// A whole number below 2^23 given as a float, from its bits.
@@ -251,53 +202,22 @@ impl Image {
         (inside, cell, part)
     }
 
-    /// The trilinear values at sixteen points moved by `m` (0 where the nearest voxel is outside), as [`Image::linear`]'s, of a
-    /// volume whose cells are kept.
+    /// The trilinear values at sixteen points moved by `m` (0 where the nearest voxel is outside), as [`Image::linear`]'s. The
+    /// voxels are read two at a time (neighbours in a row), the only step that is not made of vectors.
     #[inline(always)]
-    pub fn linear_small(&self, m: &Rows, at: &[Lane; 3]) -> [f64; LANES] {
+    pub fn linear_pack(&self, m: &Rows, at: &[Lane; 3]) -> [f64; LANES] {
         let (inside, cell, part) = self.placed(m, at);
         let mut pairs = [[0u64; LANES]; 4];
+        let from = [0, self.slice, self.row, self.row + self.slice];
         for i in 0..LANES {
-            let c = &self.cells[cell[i] as usize];
             for j in 0..4 {
-                pairs[j][i] = c[j];
+                let k = cell[i] as usize + from[j];
+                let v = &self.data[k..k + 2];
+                pairs[j][i] = u64::from(v[0].to_bits()) | u64::from(v[1].to_bits()) << 32;
             }
         }
-        let to = blended(&part, |pair, i| {
-            let v = pairs[pair][i];
-            [f32::from_bits(v as u32), f32::from_bits((v >> 32) as u32)]
-        });
+        let to = blended(&part, &pairs);
         within(&inside, to)
-    }
-
-    /// The same of a large volume: only the points that changed cell make it be read.
-    #[inline(always)]
-    pub fn linear_large(&self, m: &Rows, at: &[Lane; 3], around: &mut Around) -> [f64; LANES] {
-        let (inside, cell, part) = self.placed(m, at);
-        let mut new = 0;
-        for i in 0..LANES {
-            new |= inside[i] & (cell[i] ^ around.cell[i]);
-        }
-        if new != 0 {
-            self.fetch(&cell, &inside, around);
-        }
-        let v = &around.voxels;
-        let to = blended(&part, |pair, i| [v[2 * pair][i], v[2 * pair + 1][i]]);
-        within(&inside, to)
-    }
-
-    /// The voxels of the points that changed cell.
-    #[inline(never)]
-    fn fetch(&self, cell: &[u32; LANES], inside: &[u32; LANES], around: &mut Around) {
-        for i in 0..LANES {
-            if inside[i] != 0 && cell[i] != around.cell[i] {
-                around.cell[i] = cell[i];
-                let v = self.corners(cell[i] as usize);
-                for k in 0..8 {
-                    around.voxels[k][i] = v[k];
-                }
-            }
-        }
     }
 
     /// The nearest voxels' values at sixteen points moved by `m` (0 outside).

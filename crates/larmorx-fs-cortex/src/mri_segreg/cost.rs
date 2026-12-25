@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The cost of a position (spec §5).
 //!
-//! The vertices that count stand in packs of sixteen, in the surfaces' order, each pack with its own points and the voxels around
-//! them. A pack's values, contrasts and costs are computed side by side; the sums run over the vertices one after the other, as
+//! The vertices that count stand in packs of sixteen, in the surfaces' order, each pack with its own points. A pack's values, contrasts and costs are computed side by side; the sums run over the vertices one after the other, as
 //! FreeSurfer's do, because their last bits steer Powell's search. On several threads the packs are shared out in pieces and the
 //! calling thread adds the pieces up in their order, working on others while it waits.
 
@@ -12,7 +11,7 @@ use std::sync::{Mutex, PoisonError};
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::numbers::sum2stddev;
 
-use super::image::{Around, Image, Lane, Rows};
+use super::image::{Image, Lane, Rows};
 use super::tanh::{LANES, tanh};
 
 /// The cost's form (§5).
@@ -231,22 +230,18 @@ pub(crate) struct Own {
 #[derive(Clone)]
 pub(crate) struct Vertices {
     packs: Vec<Pack>,
-    /// The voxels around each pack's points, for a volume whose cells are not kept.
-    around: Vec<[Around; 2]>,
     target: Vec<f32>,
-    len: usize,
 }
 
 /// A piece of the vertices.
 struct Piece<'a> {
     packs: &'a [Pack],
-    around: &'a mut [[Around; 2]],
     target: &'a [f32],
 }
 
 /// A piece's values read at one position, and what follows from them.
 struct Work<'a, 'b> {
-    piece: &'a mut Piece<'b>,
+    piece: &'a Piece<'b>,
     setting: &'a Setting<'a>,
     m: &'a Rows,
     to: &'a mut Given,
@@ -267,20 +262,12 @@ impl Kernel for Work<'_, '_> {
                     *to = s.image.nearest_pack(m, &p.cortex);
                 }
             }
-            Reading::Linear if s.image.is_small() => {
+            Reading::Linear => {
                 for (p, to) in packs.iter().zip(&mut to.white) {
-                    *to = s.image.linear_small(m, &p.white);
+                    *to = s.image.linear_pack(m, &p.white);
                 }
                 for (p, to) in packs.iter().zip(&mut to.cortex) {
-                    *to = s.image.linear_small(m, &p.cortex);
-                }
-            }
-            Reading::Linear => {
-                for ((p, a), to) in packs.iter().zip(&mut *self.piece.around).zip(&mut to.white) {
-                    *to = s.image.linear_large(m, &p.white, &mut a[0]);
-                }
-                for ((p, a), to) in packs.iter().zip(&mut *self.piece.around).zip(&mut to.cortex) {
-                    *to = s.image.linear_large(m, &p.cortex, &mut a[1]);
+                    *to = s.image.linear_pack(m, &p.cortex);
                 }
             }
         }
@@ -296,38 +283,28 @@ struct Shared<'a> {
 }
 
 impl Vertices {
-    /// `v` for a volume.
-    pub fn new(v: &[Vertex], image: &Image) -> Vertices {
-        let packs: Vec<Pack> = v.chunks(LANES).map(Pack::new).collect();
-        let kept = if image.is_small() { 0 } else { packs.len() };
+    pub fn new(v: &[Vertex]) -> Vertices {
         Vertices {
-            around: vec![Default::default(); kept],
+            packs: v.chunks(LANES).map(Pack::new).collect(),
             target: v.iter().map(|v| v.target).collect(),
-            len: v.len(),
-            packs,
         }
     }
 
-    fn pieces(&mut self) -> impl Iterator<Item = Piece<'_>> {
-        let mut around = self.around.chunks_mut(PIECE);
-        let packs = self.packs.chunks(PIECE).zip(self.target.chunks(MANY));
-        packs.map(move |(packs, target)| Piece {
-            packs,
-            around: around.next().unwrap_or_default(),
-            target,
-        })
+    fn pieces(&self) -> impl Iterator<Item = Piece<'_>> {
+        let both = self.packs.chunks(PIECE).zip(self.target.chunks(MANY));
+        both.map(|(packs, target)| Piece { packs, target })
     }
 
     /// The mean cost at a position (`m` from the surfaces' coordinates to voxels). On more threads than one, inside a team of them
     /// ([`larmorx_fs_surf::threads::team`]).
-    pub fn mean_cost(&mut self, setting: &Setting, m: &Rows, threads: usize) -> Mean {
+    pub fn mean_cost(&self, setting: &Setting, m: &Rows, threads: usize) -> Mean {
         let (mut sum, mut count) = (0.0, 0);
         if threads <= 1 || self.packs.len() <= PIECE {
             let mut to = Given::EMPTY;
-            for mut piece in self.pieces() {
+            for piece in self.pieces() {
                 let n = piece.target.len();
                 count += wide::run(Work {
-                    piece: &mut piece,
+                    piece: &piece,
                     setting,
                     m,
                     to: &mut to,
@@ -392,17 +369,17 @@ impl Vertices {
 
     /// Everything about a position; each vertex's own values go to `own` in the vertices' order (`None`: it does not count).
     pub fn measures(
-        &mut self,
+        &self,
         setting: &Setting,
         m: &Rows,
         mut own: impl FnMut(Option<Own>),
     ) -> Measures {
         let mut sums = Sums::default();
         let mut to = Given::EMPTY;
-        for mut piece in self.pieces() {
+        for piece in self.pieces() {
             let n = piece.target.len();
             wide::run(Work {
-                piece: &mut piece,
+                piece: &piece,
                 setting,
                 m,
                 to: &mut to,
@@ -414,7 +391,7 @@ impl Vertices {
 
     /// The same with the values read by `read`, for the readings that are not computed side by side.
     pub fn measures_read<E>(
-        &mut self,
+        &self,
         setting: &Setting,
         m: &Rows,
         mut read: impl FnMut([f32; 3]) -> Result<f64, E>,
@@ -516,7 +493,7 @@ mod speed {
             let rows: Rows = [[1.0, 0.0, 0.0, 0.01], [0.0, 1.0, 0.0, 0.02], [0.0, 0.0, 1.0, 0.0]];
             let mut other = rows;
             other[0][3] = 3.0;
-            let (mut all, mut few) = (Vertices::new(&v, &image), Vertices::new(&v[..MANY], &image));
+            let (all, few) = (Vertices::new(&v), Vertices::new(&v[..MANY]));
             for w in wide::widths() {
                 wide::limit(w);
                 let mut time = |name: &str, f: &mut dyn FnMut() -> f64| {

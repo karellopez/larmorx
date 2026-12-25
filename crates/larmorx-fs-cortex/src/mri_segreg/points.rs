@@ -12,7 +12,6 @@ use larmorx_fs_surf::{Shape, Surface, read};
 
 use super::annotation::Annotation;
 use super::cost::{Vertex, Vertices};
-use super::image::Image;
 use super::options::{Options, Reach, lossy};
 
 /// The regions `--mask` leaves out: where an echo-planar image is distorted, and what is no cortex.
@@ -51,7 +50,6 @@ impl Side {
 pub(crate) fn chosen(
     sides: &[Side; 2],
     every: usize,
-    image: &Image,
 ) -> (Vertices, Vec<(u8, u32)>) {
     let mut list = Vec::new();
     let mut places = Vec::new();
@@ -63,7 +61,7 @@ pub(crate) fn chosen(
             }
         }
     }
-    (Vertices::new(&list, image), places)
+    (Vertices::new(&list), places)
 }
 
 /// `<subjects>/<subject>/<rest>`.

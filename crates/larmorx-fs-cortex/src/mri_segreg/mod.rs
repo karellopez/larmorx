@@ -363,13 +363,13 @@ impl<'a> Run<'a> {
     fn profile(&mut self, r: &mut Ready) -> Result<i32, Stop> {
         let every = self.o.every;
         self.say(&format!("Profiling over 100 iterations, nsubsamp = {every}\n"));
-        let (mut v, _) = chosen(&r.sides, every.max(1) as usize, &r.ground.image);
+        let (v, _) = chosen(&r.sides, every.max(1) as usize);
         r.ground.checked(self.p)?;
         let begun = std::time::Instant::now();
         for _ in 0..100 {
             let threads = self.threads;
             self.p.put_out(&r.ground.said());
-            r.ground.mean_cost(self.p, &mut v, &r.ground.start, threads)?;
+            r.ground.mean_cost(self.p, &v, &r.ground.start, threads)?;
         }
         let time = begun.elapsed().as_secs_f64();
         let t = text()
@@ -386,8 +386,8 @@ impl<'a> Run<'a> {
         };
         r.ground.checked(self.p)?;
         self.p.put_out(&r.ground.said());
-        let (mut v, places) = chosen(&r.sides, 1, &r.ground.image);
-        let (costs, _) = self.per_vertex(r, &mut v, &places, &r.ground.start)?;
+        let (v, places) = chosen(&r.sides, 1);
+        let (costs, _) = self.per_vertex(r, &v, &places, &r.ground.start)?;
         for k in 0..2 {
             if self.o.sides[k] {
                 save_values(self.p, stem, k, "init cost", &r.ground.volume, &costs[k])?;
@@ -402,7 +402,7 @@ impl<'a> Run<'a> {
     fn per_vertex(
         &mut self,
         r: &Ready,
-        v: &mut Vertices,
+        v: &Vertices,
         places: &[(u8, u32)],
         at: &Matrix,
     ) -> Result<([Vec<f32>; 2], [Vec<f32>; 2]), Stop> {
@@ -449,7 +449,7 @@ impl<'a> Run<'a> {
             return Ok(0);
         }
         let every = o.every.max(1) as usize;
-        let (vertices, places) = chosen(&r.sides, every, &r.ground.image);
+        let (vertices, places) = chosen(&r.sides, every);
         let mut s = Search::new(&r.ground, vertices, self.threads);
         let start = r.ground.start.clone();
         let relative = s.relative(self.p, &start)?;
@@ -496,11 +496,10 @@ impl<'a> Run<'a> {
         let best = r.ground.registration(self.p, &at)?;
         let last_relative = s.relative(self.p, &best)?;
         self.p.put_out(&r.ground.said());
-        let mut v = s.vertices.clone();
         let last = s.measures(self.p, &best)?;
         let wants = o.cost_stem.is_some() || o.contrast_stem.is_some();
         let mut values = if wants || o.difference_stem.is_some() {
-            Some(self.per_vertex(r, &mut v, &places, &best)?)
+            Some(self.per_vertex(r, &s.vertices, &places, &best)?)
         } else {
             None
         };

@@ -42,7 +42,7 @@ impl<'a> Search<'a> {
     }
 
     pub fn measures(&mut self, p: &mut Process, at: &Matrix) -> Result<Measures, Stop> {
-        self.ground.measures(p, &mut self.vertices, at, |_| {})
+        self.ground.measures(p, &self.vertices, at, |_| {})
     }
 
     /// The mean costs of several positions, each on one thread, in their order.
@@ -54,9 +54,8 @@ impl<'a> Search<'a> {
     ) -> Result<Vec<Mean>, Stop> {
         let g = self.ground;
         if !g.quick() {
-            let mut v = vertices.clone();
             let mut quiet = Process::silent(p.env.clone(), p.mode());
-            let one = |m| g.mean_cost(&mut quiet, &mut v, m, 1);
+            let one = |m| g.mean_cost(&mut quiet, vertices, m, 1);
             return at.iter().map(one).collect();
         }
         let mut to = vec![
@@ -68,9 +67,8 @@ impl<'a> Search<'a> {
         ];
         let size = at.len().div_ceil(self.threads.max(1) * 4).max(1);
         each(self.threads, pieces(&mut to, size), |(first, to)| {
-            let mut v = vertices.clone();
             for (k, to) in to.iter_mut().enumerate() {
-                *to = v.mean_cost(&g.setting(), &g.rows(&at[first + k]), 1);
+                *to = vertices.mean_cost(&g.setting(), &g.rows(&at[first + k]), 1);
             }
         });
         Ok(to)
@@ -179,7 +177,7 @@ impl<'a> Search<'a> {
 
     fn cost(&mut self, p: &mut Process, m: &Matrix) -> Result<Mean, Stop> {
         let threads = self.threads;
-        self.ground.mean_cost(p, &mut self.vertices, m, threads)
+        self.ground.mean_cost(p, &self.vertices, m, threads)
     }
 
     /// `--brute`: six parameters over a grid.
@@ -231,7 +229,7 @@ impl<'a> Search<'a> {
             }
             q
         };
-        let (vertices, _) = chosen(sides, o.grid_every.max(1) as usize, &self.ground.image);
+        let (vertices, _) = chosen(sides, o.grid_every.max(1) as usize);
         let mut lowest = f64::INFINITY;
         let mut best = *at;
         let said = self.ground.said();
@@ -266,6 +264,8 @@ impl<'a> Search<'a> {
             }
         }
         *at = best;
+        // (FreeSurfer evaluates the best place once more)
+        p.put_out(&said);
         let t = text()
             .words(b"Brute Force --------------------------\n")
             .numbers(b"Min cost was %lf\n", &[lowest])
@@ -324,7 +324,7 @@ impl<'a> Search<'a> {
         let mut lowest = f64::INFINITY;
         let mut stop = None;
         let (ground, threads) = (self.ground, self.threads);
-        let vertices = &mut self.vertices;
+        let vertices = &self.vertices;
         let start = *at;
         let status = team(threads, || {
             let mut lowest_cost = 0f32;

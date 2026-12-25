@@ -170,7 +170,7 @@ impl Ground {
     pub fn mean_cost(
         &self,
         p: &mut Process,
-        v: &mut Vertices,
+        v: &Vertices,
         registration: &Matrix,
         threads: usize,
     ) -> Result<Mean, Stop> {
@@ -189,7 +189,7 @@ impl Ground {
     pub fn measures(
         &self,
         p: &mut Process,
-        v: &mut Vertices,
+        v: &Vertices,
         registration: &Matrix,
         own: impl FnMut(Option<Own>),
     ) -> Result<Measures, Stop> {

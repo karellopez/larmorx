@@ -4983,6 +4983,10 @@ defects! {
         "mri_robust_register --satit with a --wlimit below 0 looks for a saturation that leaves out less than nothing of the images, doubling it without end; an error in both modes";
     FS_1843 = "FS-1843", "FreeSurfer", true,
         "mri_robust_register --whitebgmov and --whitebgdst do not reach the registration: the images that are registered go on in black outside their field of view all the same (only the resampled outputs go on in white); larmorx registers them with the white background too";
+    FS_1844 = "FS-1844", "FreeSurfer", true,
+        "mri_robust_template --masks takes a mask on another grid than its image by its voxels' numbers in the file (and, past the mask's end, whatever the memory holds) instead of laying it where its voxels are";
+    FS_1845 = "FS-1845", "FreeSurfer", true,
+        "mri_robust_template --leastsquares says that it uses least squares and registers robustly all the same; by default the registrations are least squares";
     FS_2194 = "FS-2194", "FreeSurfer", true,
         "mri_vol2vol --soap with --inv smooths the moving volume, of which it has read the header alone, and crashes (status 139); larmorx ends with an error";
     FS_1648 = "FS-1648", "FreeSurfer", true,

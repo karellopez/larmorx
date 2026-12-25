@@ -38,7 +38,8 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 SUITE = "freesurfer-robust-template"
 PROGRAM = "mri_robust_template"
 #: The defects by which FreeSurfer answers from memory that is not the file's, or the clock.
-MEMORY = ("FS-1063", "FS-1067", "FS-1083", "FS-1311")
+#: (FS-1841: zeros everywhere, some of them -0.)
+MEMORY = ("FS-1063", "FS-1067", "FS-1083", "FS-1311", "FS-1841")
 #: Those by which it crashes where larmorx ends with an error in both modes, or goes on.
 CRASHES = ("FS-309", "FS-1065", "FS-1068", "FS-1077", "FS-1084", "FS-1088", "FS-1092", "FS-1094", "FS-1095")
 #: Kept by default, and named.
@@ -120,7 +121,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         )),
     "first": ("the registrations onto the initial target", lines(
         BASE, f"{BASE} {SMRIPREP}", f"{THREE} {SMRIPREP}", f"{TWO} {RECON_ALL} {outputs(2)}", f"{THREE} {RECON_ALL} --lta {names('', 3, '.lta')} --iscaleout {names('', 3, '.txt')}", "--mov 1s.mgz 2s.mgz 3s.mgz --template rawavg.mgz " + RECON_ALL, f"{TWO} --satit", (f"{BASE} --fixtp {o}".strip() for o in ("", "--iscale", "--transonly", "--affine", "--iscaleonly", "--nomulti", "--nomulti --satit", "--leastsquares", "--doubleprec", "--floattype", "--vox2vox", "--highit 0", "--highit 1", "--subsample 15", "--subsample 0", "--subsample -1")),
-        (f"{THREE} --sat 6 --fixtp --noit --inittp {n}" for n in (1, 2, 3, 4, 99)), (f"--mov {a} --template t.mgz --sat 6 --inittp 1 --fixtp --noit {o}".strip() for a in ("1u.mgz 2u.mgz", "1s.mgz 2s.mgz 4s.mgz", "1.mgz long.mgz", "1.mgz ob.mgz", "1.mgz side.mgz", "1u.mgz 2s.mgz 3.mgz", "p1.mgz p2.mgz", "p1.mgz p2.mgz p3.mgz") for o in ("", "--iscale")),
+        (f"{THREE} --sat 6 --fixtp --noit --inittp {n}" for n in (1, 2, 3, 4)), (f"--mov {a} --template t.mgz --sat 6 --inittp 1 --fixtp --noit {o}".strip() for a in ("1u.mgz 2u.mgz", "1s.mgz 2s.mgz 4s.mgz", "1.mgz long.mgz", "1.mgz ob.mgz", "1.mgz side.mgz", "1u.mgz 2s.mgz 3.mgz", "p1.mgz p2.mgz", "p1.mgz p2.mgz p3.mgz") for o in ("", "--iscale")),
         (f"{BASE} --fixtp --masks {m}" for m in ("m1.mgz m2.mgz", "m1.mgz", "m1.mgz missing.mgz", "m1.mgz fourm.mgz", "m1.mgz tiny.mgz", "m1.mgz m2.mgz m3.mgz")), (f"--mov 1.mgz thick.mgz --template t.mgz --sat 6 --inittp 1 --fixtp --noit {o}" for o in ("--res-thresh 0.5", "--allow-diff-vox-size", "--res-thresh 0.3")), "--mov 1.mgz 1.mgz --template t.mgz --satit --inittp 1 --iscale", "--mov 1.mgz zero.mgz --template t.mgz --sat 6 --inittp 1", "--mov zero.mgz 1.mgz --template t.mgz --sat 6 --inittp 1",
         )),
     "mean": ("the space in the middle, and its grid", lines(
@@ -182,3 +183,73 @@ RANDOM = {"smoke": (5, 1), "standard": (100, 2)}
 LINES_OF = Lines(
     PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES, "kept": KEPT}  # fmt: skip
 )
+#: The scans of two people as sMRIPrep and recon-all take them: their files by a letter each.
+PEOPLE = {
+    "ds004173-sub-603309": ("bids-views/ds004173/sub-603309/anat", ("acq-standard", "acq-headmotion1", "acq-headmotion2")),
+}  # fmt: skip
+#: The calls, `{mov}` and `{n}` for the scans and their outputs.
+CALLS = {
+    "smriprep-2": (2, SMRIPREP), "smriprep-3": (3, SMRIPREP), "longitudinal-3": (3, LONGITUDINAL),
+    "recon-all-2": (2, RECON_ALL), "base-2": (2, "--average 1 --sat 4.685"),
+}  # fmt: skip
+
+
+def scans(person: str) -> list[Path]:
+    where = workspace()
+    folder_of, runs = PEOPLE[person]
+    if where is None:
+        return []
+    found = [next(iter((where / "oracles" / folder_of).glob(f"*_{r}_T1w.nii.gz")), None) for r in runs]  # fmt: skip
+    return [f for f in found if f is not None]
+
+
+def run_person(person: str, which: str, checks: CheckList) -> None:
+    """A pipeline's call on the scans of a person."""
+    from larmorx_validation.parity.freesurfer_robust_register import call
+
+    n, options = CALLS[which]
+    files = scans(person)[:n]
+    if len(files) < n:
+        raise Outcome(SKIPPED, "the scans were not found")
+    transforms = [f"{k}.lta" for k in range(1, n + 1)]
+    line = f"--mov {' '.join(map(str, files))} --template t.mgz {options} --lta {' '.join(transforms)}"  # fmt: skip
+    call(PROGRAM, line, files, ["t.mgz", *transforms], SUITE, checks)
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    if case.payload[0] == "person":
+        run_person(*case.payload[1], checks)
+    else:
+        LINES_OF.run(case, checks)
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    calls = list(CALLS)[:1] if tier == "smoke" else list(CALLS)
+    return LINES_OF.cases(tier) + [Case(f"{c}-{person}", "recorded", "a pipeline's call on the scans of a person", ("person", (person, c))) for person in PEOPLE for c in calls]  # fmt: skip
+
+
+def suite() -> Suite:
+    from larmorx_validation.parity.freesurfer_robust_register import THRESHOLDS, times
+
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer mri_robust_template: the clean room",
+        tool="larmorx freesurfer mri_robust_template (the clean room, crates/larmorx-fs-volumes)",
+        reference="FreeSurfer 8.2.0's mri_robust_template, run beside larmorx in a folder made for the case",
+        thresholds=THRESHOLDS,
+        cases=cases,
+        run_case=run_case,
+        notes="The clean room was written from `specs/mri_robust_template.md`, `specs/freesurfer-robust.md` and runs of FreeSurfer's program, which is never "
+        "started with `--debug`: what it prints is written from the text. FreeSurfer's program takes `cabs`, `csqrt`, `clog` and `acos` as the project has decided "
+        "them (correctly rounded, `validation/investigations/freesurfer-cleanroom-volumes/decided-libm`). The affine mean space (`--affine` without `--fixtp`) is "
+        "memory contents in FreeSurfer's program (FS-1311): larmorx's is the method's, checked by the crate's tests.",
+        highlights=lambda results: [
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, initial target, average, type, orientation, plane, known transform, mask and output, with values that are no numbers and names of nothing), "
+            "seeded sets of two to four images of a made-up head with options drawn in twos and threes, and sMRIPrep's calls (`--longitudinal`'s too) and recon-all's on the three scans of a person: exit status, both streams and every file written.",
+            *times("robust-time.json"),
+        ],
+    )

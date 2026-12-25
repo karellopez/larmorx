@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use larmorx_core::defects::{
     FS_1082, FS_1083, FS_1084, FS_1085, FS_1086, FS_1087, FS_1088, FS_1089, FS_1090, FS_1091,
-    FS_1092, FS_1093, FS_1094, FS_1096, FS_1097, FS_1840,
+    FS_1092, FS_1093, FS_1094, FS_1096, FS_1097, FS_1840, FS_1844, FS_1845,
 };
 use larmorx_core::glibc_random::GlibcRandom;
 use larmorx_core::math::Libm;
@@ -23,7 +23,7 @@ use larmorx_fs_core::bspline::BSpline;
 use larmorx_fs_core::io::cstream::CFile;
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::mri::lta::lta_type;
-use larmorx_fs_core::mri::{Lta, Mri};
+use larmorx_fs_core::mri::{Lta, Mri, VolGeom, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::volume::ltaread::FileSystem;
@@ -47,9 +47,13 @@ use crate::robust::registration::{
 };
 use crate::robust::words::{minutes, shorts};
 use crate::spline;
+use crate::voxels::like;
 use options::Options;
 
 const PROGRAM: &str = "mri_robust_template";
+
+/// How far the grids of two images may lie apart and be one.
+const TOLERANCE: f64 = 10e-4;
 
 /// The command line.
 pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
@@ -79,6 +83,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         maps: Vec::new(),
         ratios: Vec::new(),
         centroid: [0.0; 3],
+        least: o.least_squares && !p.mode().reproduce(),
         mapped: Vec::new(),
         weights: Vec::new(),
     };
@@ -132,6 +137,8 @@ struct Work<'a> {
     ratios: Vec<f64>,
     /// The middle of the heads in the initial target's voxels.
     centroid: [f64; 3],
+    /// The registrations by least squares.
+    least: bool,
     /// The inputs in the template's space.
     mapped: Vec<Mri>,
     weights: Vec<Mri>,
@@ -145,6 +152,14 @@ impl Work<'_> {
         }
         if o.intensity_only {
             say(p, "Setting iscaleonly ...");
+        }
+        if o.least_squares {
+            let how = if self.least {
+                "the registrations by least squares"
+            } else {
+                "robust registrations all the same"
+            };
+            p.note(&FS_1845, how);
         }
         if o.moving.len() > 1 {
             self.load(p)?;
@@ -431,7 +446,7 @@ impl Work<'_> {
                         end.as_bytes(),
                         b" geometry, use lta with valid geometry ( ",
                         name,
-                        b" )\n",
+                        b" )",
                     ];
                     return Err(fatal(p, codes::BAD_FILE, what));
                 }
@@ -467,7 +482,7 @@ impl Work<'_> {
                     let what: &[&[u8]] = &[
                         b"MultiRegistration::loadIntensities no such file ( ",
                         name,
-                        b" )\n",
+                        b" )",
                     ];
                     return Err(fatal(p, codes::BAD_FILE, what));
                 }
@@ -479,8 +494,9 @@ impl Work<'_> {
     /// The initial target drawn by the C library's random numbers (§3), from 1.
     fn drawn(&mut self, p: &mut Process) -> Result<i32, Stop> {
         let seed = match self.o.seed {
-            Some(seed) => seed,
-            None => self.seed(p)?,
+            // (0 is no seed)
+            Some(seed) if seed != 0 => seed,
+            _ => self.seed(p)?,
         };
         let mut random = GlibcRandom::new();
         random.seed(seed);
@@ -565,7 +581,7 @@ impl Work<'_> {
             intensity: o.intensity,
             intensity_only: o.intensity_only,
             double: o.double,
-            cost: if o.least_squares {
+            cost: if self.least {
                 Cost::LeastSquares
             } else {
                 Cost::Robust
@@ -597,7 +613,7 @@ impl Work<'_> {
             s.saturation = saturation(p, &mut images, known, &s)?;
         }
         said(p);
-        let found = if o.whole_only {
+        let found = if o.whole_only || o.intensity_only {
             single(p, &mut images, known, count, &s, wanted)?
         } else {
             multiresolution(
@@ -755,7 +771,10 @@ impl Work<'_> {
             }
             self.mapped.push(to);
         }
-        self.averaged(p)
+        let mapped = std::mem::take(&mut self.mapped);
+        let to = self.averaged(p, &mapped)?;
+        self.mapped = mapped;
+        Ok(to)
     }
 
     /// An input in the space its transform leads to.
@@ -790,14 +809,10 @@ impl Work<'_> {
         Ok(to)
     }
 
-    fn averaged(&mut self, p: &mut Process) -> Result<Mri, Stop> {
-        let to = average::average(
-            p,
-            &self.mapped,
-            self.o.average,
-            self.o.saturation,
-            self.threads,
-        )?;
+    /// An average of the inputs in the template's space.
+    fn averaged(&self, p: &mut Process, images: &[Mri]) -> Result<Mri, Stop> {
+        let o = self.o;
+        let to = average::average(p, images, o.average, o.saturation, self.threads)?;
         let g = &to.geom;
         let sizes = shorts(&[g.xsize, g.ysize, g.zsize].map(f64::from), ", ");
         let (w, h, d) = (g.width, g.height, g.depth);
@@ -806,6 +821,30 @@ impl Work<'_> {
             &format!("       -- Template : ({sizes})mm and ({w}, {h}, {d}) voxels."),
         );
         Ok(to)
+    }
+
+    /// What the names of the files beside the template begin with.
+    fn folder(&self, p: &mut Process) -> Vec<u8> {
+        let name = &self.o.template;
+        let Some(end) = name.iter().rposition(|&b| b == b'/') else {
+            return b"./".to_vec();
+        };
+        let whole = name[..=end].to_vec();
+        if p.mode().reproduce() {
+            return whole[..end.saturating_sub(1)].to_vec();
+        }
+        whole
+    }
+
+    /// The transforms' space is the template's.
+    fn onto(&mut self, p: &mut Process, template: &mut Mri) -> Result<(), Stop> {
+        let mut name = self.folder(p);
+        name.extend_from_slice(b"template-it0.mgz");
+        template.geom.fname = name;
+        for map in &mut self.maps {
+            p.lta_modify_src_dst_geom(map, None, Some(template), TOLERANCE)?;
+        }
+        Ok(())
     }
 
     /// The inputs registered onto their template, and the template made again (§4.3).
@@ -820,9 +859,10 @@ impl Work<'_> {
             self.by_centres(p)?;
         }
         let mut template = self.template(p, false)?;
-        if most <= 0 {
+        if most == 0 {
             return Ok(template);
         }
+        self.onto(p, &mut template)?;
         let wanted = if o.weights.is_empty() || o.least_squares {
             Wanted::Transform
         } else {
@@ -944,7 +984,12 @@ impl Work<'_> {
                 .fold(0f64, |a, &b| if b > a { b } else { a });
             say(p, &format!("Maxchange: {}", short(change)));
             say(p, &format!("\nComputing new template {count}"));
-            template = self.averaged(p)?;
+            let before = template.dof;
+            template = self.averaged(p, &self.mapped)?;
+            if o.average == 0 {
+                // (the mean counts on from the last one's)
+                template.dof += before - self.mapped[0].dof;
+            }
         }
         say(p, " DONE : computeTemplate ");
         Ok(template)
@@ -1025,14 +1070,15 @@ impl Work<'_> {
                 )?;
                 mapped.push(to);
             }
-            let mut to = average::average(p, &mapped, o.average, o.saturation, self.threads)?;
+            let mut to = self.averaged(p, &mapped)?;
             whole &= p.write_named(&mut to, name)? == 0;
         }
         say(p, "Writing final transforms (warps etc.)...");
         for (i, name) in o.transforms.iter().enumerate() {
-            let Some(map) = self.maps.get_mut(i) else {
+            let Some(map) = self.maps.get(i) else {
                 break;
             };
+            let map = &mut map.clone();
             if let Some(one) = map.xforms.first_mut() {
                 one.src.fname.clone_from(&self.inputs[i].name);
                 one.dst.fname.clone_from(&o.template);
@@ -1139,12 +1185,66 @@ fn header(p: &mut Process, m: &Mri) -> Result<Mri, Stop> {
     made(p.mri_copy_header(m, None)?).ok_or(Stop::Exit(1))
 }
 
-/// An image where its mask is above 0.
-fn masked(p: &mut Process, mut m: Mri, mut mask: Mri) -> Result<Mri, Stop> {
-    match p.mri_mask(&mut m, &mut mask, Dst::New, 0, 0.0)? {
-        VolOut::New(m) => Ok(m),
-        _ => Ok(m),
+/// An image where its mask is above 0. A mask on another grid is laid where its voxels are; FreeSurfer takes it
+/// by its voxels' numbers (FS-1844).
+fn masked(p: &mut Process, mut m: Mri, mask: Mri) -> Result<Mri, Stop> {
+    let (g, own) = (&m.geom, &mask.geom);
+    let size = [g.width, g.height, g.depth];
+    let same = size == [own.width, own.height, own.depth];
+    let mut grids = [VolGeom::default(), VolGeom::default()];
+    p.get_vol_geom(&m.geom, &mut grids[0]);
+    p.get_vol_geom(&mask.geom, &mut grids[1]);
+    let other = p.vg_is_not_equal_thresh(&grids[0], &grids[1], 1e-4) != 0;
+    if other {
+        let how = if p.mode().reproduce() {
+            "by its voxels' numbers"
+        } else {
+            "where its voxels are"
+        };
+        p.note(&FS_1844, how);
     }
+    if other && !p.mode().reproduce() {
+        let mut on = like(p, &mask, types::UCHAR, 1)?;
+        on.geom = mask.geom.clone();
+        for z in 0..own_size(&mask)[2] {
+            for y in 0..own_size(&mask)[1] {
+                for x in 0..own_size(&mask)[0] {
+                    let v = p.mri_get_vox_val(&mask, x, y, z, 0, 0)?;
+                    p.mri_set_vox_val(&mut on, x, y, z, 0, f32::from(u8::from(v > 0.0)), 0)?;
+                }
+            }
+        }
+        return match p.mri_mask(&mut m, &mut on, Dst::New, 0, 0.0)? {
+            VolOut::New(m) => Ok(m),
+            _ => Ok(m),
+        };
+    }
+    let [w, h, d] = own_size(&mask);
+    for z in 0..size[2] {
+        for y in 0..size[1] {
+            for x in 0..size[0] {
+                let at = if same {
+                    Some([x, y, z])
+                } else {
+                    // (past its end FreeSurfer reads whatever is there: nothing of the image stays)
+                    let at = x + w * (y + h * z);
+                    (at < w * h * d).then(|| [at % w, at / w % h, at / w / h])
+                };
+                let v = match at {
+                    Some([x, y, z]) => p.mri_get_vox_val(&mask, x, y, z, 0, 0)?,
+                    None => 0.0,
+                };
+                if v <= 0.0 {
+                    p.mri_set_vox_val(&mut m, x, y, z, 0, 0.0, 0)?;
+                }
+            }
+        }
+    }
+    Ok(m)
+}
+
+fn own_size(m: &Mri) -> [i32; 3] {
+    [m.geom.width, m.geom.height, m.geom.depth]
 }
 
 fn one_frame(p: &mut Process, m: &mut Mri, f: i32) -> Result<Mri, Stop> {

@@ -1222,9 +1222,7 @@ pub fn multiresolution(
             say(p, "- compute new iterative registration");
         }
         if r == 0 && o.highest == 0 {
-            if told {
-                say(p, "  skipping (highit == 0) ...");
-            }
+            say(p, "  skipping (highit == 0) ...");
             break;
         }
         let count = if r == 0 && o.highest > 0 {

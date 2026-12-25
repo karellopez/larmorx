@@ -222,3 +222,111 @@ RANDOM = {"smoke": (8, 1), "standard": (150, 2)}
 LINES_OF = Lines(
     PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES}
 )
+#: The recorded heads: each one's T1 as recon-all made it onto its scan, as fMRIPrep registers them.
+HEADS = ("ds000005-sub-01-classic", "ds004173-sub-603309-classic", "ds005003-sub-RS001-classic", "ds000228-sub-pixar008-classic", "ds002422-sub-02-classic", "ds005454-sub-16-classic")  # fmt: skip
+
+
+def call(program: str, line: str, inputs: list[Path], outputs: list[str], suite: str, checks: CheckList, seconds: int = 3600) -> None:  # fmt: skip
+    """A call on whole heads by FreeSurfer's program (its answer kept in the oracle-output cache) and by larmorx in
+    both modes, on one thread and on four: every line and every file."""
+    home = freesurfer_env()
+    env = {"PATH": f"{home['FREESURFER_HOME']}/bin:/usr/bin:/bin", "LC_ALL": "C", "FS_DISABLE_LANG": "1", "OMP_NUM_THREADS": "1", "SUBJECTS_DIR": ".", **home}  # fmt: skip
+    if decided():
+        env["LD_PRELOAD"] = decided()
+    volatile = (r"(took) \d+ (minutes and) \d+ (seconds)",)
+    policy = oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer", volatile=volatile)  # fmt: skip
+    with folder(lambda where: None) as at:
+        done = oracle_cache.run([program, *line.split()], env=env, cwd=at.where, outputs=outputs, policy=policy, timeout=seconds, runner=suite, inputs=inputs)  # fmt: skip
+        theirs = [mask(b.decode("utf-8", "replace")) for b in (done.stdout_bytes, done.stderr_bytes)]  # fmt: skip
+        files = at.written()
+        checks("FreeSurfer's exit status", done.returncode == 0, value=done.returncode)
+        for mode, threads in (("reproduce", 1), ("fix", 4)):
+            mine = {"OMP_NUM_THREADS": str(threads), "SUBJECTS_DIR": ".", "FREESURFER_HOME": home["FREESURFER_HOME"]}  # fmt: skip
+            (code, out, err), named = larmorx(program, line.split(), at.where, mine, mode)
+            ours = at.written()
+            said = ", ".join(sorted(set(ids(named))))
+            pairs = zip(mask(out).splitlines(), theirs[0].splitlines(), strict=False)
+            part = next((f"{a!r} / {b!r}" for a, b in pairs if a != b), "")
+            same = code == 0 and mask(out) == theirs[0] and err == theirs[1]
+            checks(f"{mode}, {threads} threads: every line", same, detail=part or said)
+            for name in outputs:
+                a, b = (undated(v.get(name, b"")) for v in (ours, files))
+                checks(f"{mode}, {threads} threads: {name}, every byte", bool(b) and a == b)
+
+
+def run_head(recording: str, checks: CheckList) -> None:
+    """fMRIPrep's call: the head's `T1.mgz` onto its scan."""
+    head = subject_of(recording)
+    if head is None:
+        raise Outcome(SKIPPED, "the recorded head was not found")
+    moving, target = head / "mri" / "T1.mgz", head / "mri" / "rawavg.mgz"
+    line = f"--satit --iscale --mov {moving} --dst {target} --lta o.lta"
+    call(PROGRAM, line, [moving, target], ["o.lta"], SUITE, checks)
+
+
+def times(results: str) -> list[str]:
+    """The lines of a record on the time of the calls (``robust_time.py``'s results)."""
+    import json
+
+    from larmorx_validation.parity.freesurfer_lines import TIMES
+
+    path = TIMES.with_name(results)
+    if not path.exists():
+        return []
+    found = json.loads(path.read_text(encoding="utf-8"))
+    out = ["", "**Time** in seconds, the program's start, reading and writing included, each program on the same count of threads "
+           f"(a first estimate: the machine's load was {found['load']:.0f}):", "", "| Call | Threads | FreeSurfer | larmorx | |", "|---|---|---|---|---|"]  # fmt: skip
+    for what, row in found["calls"].items():
+        for threads, t in row["threads"].items():
+            a, b = (t[who][0] / 1000 for who in ("freesurfer", "larmorx"))
+            out.append(f"| {what} | {threads} | {a:.1f} | {b:.1f} | {a / b:.1f} times faster |")
+    return out
+
+
+#: What the suites of the two programs ask.
+THRESHOLDS = [
+    (
+        "exit status, standard output, standard error, the files written",
+        "identical with `reproduce`",
+    ),
+    (
+        "the default",
+        "identical but for FS-01's byte 0, or the spec's answer with the defect named",
+    ),
+]
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    if case.payload[0] == "head":
+        run_head(case.payload[1], checks)
+    else:
+        LINES_OF.run(case, checks)
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    heads = HEADS[:1] if tier == "smoke" else HEADS
+    return LINES_OF.cases(tier) + [Case(f"head-{h}", "recorded", "fMRIPrep's call on a recorded head", ("head", h)) for h in heads]  # fmt: skip
+
+
+def suite() -> Suite:
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer mri_robust_register: the clean room",
+        tool="larmorx freesurfer mri_robust_register (the clean room, crates/larmorx-fs-volumes)",
+        reference="FreeSurfer 8.2.0's mri_robust_register, run beside larmorx in a folder made for the case",
+        thresholds=THRESHOLDS,
+        cases=cases,
+        run_case=run_case,
+        notes="The clean room was written from `specs/mri_robust_register.md`, `specs/freesurfer-robust.md` and runs of FreeSurfer's program, which is never "
+        "started with `--debug` or `--verbose`: what they print is written from the text (`--verbose 2`'s lines are those of `--test`, which is compared). "
+        "FreeSurfer's program takes `cabs`, `csqrt`, `clog` and `acos` as the project has decided them (correctly rounded, `validation/investigations/freesurfer-cleanroom-volumes/decided-libm`).",
+        highlights=lambda results: [
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, model, measure, type, orientation, plane, level of the pyramids, known transform, mask and output, with values that are no numbers and names of nothing), "
+            "seeded pairs of images of a made-up head with options drawn in twos and threes, and fMRIPrep's call on six recorded heads: exit status, both streams (every iteration's change among them) and every file written.",
+            *times("robust-time.json"),
+        ],
+    )

@@ -51,7 +51,9 @@ fn turn_of(m: &M3) -> [f64; 3] {
     if size == 0.0 {
         return [0.0; 3];
     }
-    axis.map(|v| v * angle / size)
+    // (the axis made one of length 1 first)
+    let by = 1.0 / size;
+    axis.map(|v| v * by * angle)
 }
 
 /// The mean of the inputs' maps from the target to each of them (the target's own is no map).

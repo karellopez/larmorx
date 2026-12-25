@@ -27,7 +27,6 @@ from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity import freesurfer_words
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
 from larmorx_validation.parity.freesurfer_lines import (
-    PENDING,
     Files,
     Folder,
     compare,
@@ -188,21 +187,6 @@ def allowed(line: str) -> str:
     return line
 
 
-def pending(line: str, at: Work) -> str:
-    """What larmorx says that it cannot do yet, where the script's way to MNI's program meets it: the MINC files that
-    ``mri_convert``'s clean room does not write."""
-    r = run(PROGRAM, line, at, streams)
-    m = PENDING.search(r.reproduce[0][1])
-    return m.group() if m and r.reproduce[0][0] == r.theirs[0][0] else ""
-
-
-def around() -> dict[str, str]:
-    """What the script reads of its environment, for both programs: FreeSurfer's folder (FS-2023) and a path with ``bc``
-    (FS-1343)."""
-    home = freesurfer_env()["FREESURFER_HOME"]
-    return {"FREESURFER_HOME": home, "PATH": f"{home}/bin:/usr/bin:/bin"}
-
-
 def last_bits(line: str, at: Work) -> bool:
     """Whether the default's answer differs from FreeSurfer's in numbers alone: its logarithms and exponentials are
     rounded correctly, and N4, which repeats itself 200 times, can show the last bit on a volume of few voxels (the filter
@@ -220,9 +204,6 @@ def compared(lines: Iterable[str], at: Work, how: Counter[str]) -> list[str]:
     wrong = []
     for line in lines:
         asked = f"{before} {allowed(line)}"
-        if "--ants-n" not in line and (m := pending(asked, at)):
-            how[m] += 1
-            continue
         problem, answer = compare(PROGRAM, asked, at, mask=streams, memory=MEMORY)
         if problem.startswith("default: ") and last_bits(asked, at):
             problem, answer = (

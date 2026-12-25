@@ -1005,7 +1005,7 @@ id = "freesurfer-mri-nu-correct-clean-room"
 title = "FreeSurfer's mri_nu_correct.mni (a head without its slow variation of intensity)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_nu_correct.mni", "lx.freesurfer.mri_nu_correct_mni"]
-how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/mri_nu_correct.mni.md` with ANTs' N4; MNI's own `nu_correct`, which FreeSurfer 8.2.0 does not bring, needs the MINC files that `mri_convert`'s clean room does not write yet; the replica in `larmorx-freesurfer`, not released yet; FS-1343, FS-1344 and FS-2233 corrected by default)"
+how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/mri_nu_correct.mni.md`; without `--ants-n4` it runs MNI's own `nu_correct`, which FreeSurfer 8.2.0 does not bring; the replica in `larmorx-freesurfer`, not released yet; FS-1343, FS-1344 and FS-2233 corrected by default)"
 validation = "[{freesurfer-mri-nu-correct-clean-room.pass} of {freesurfer-mri-nu-correct-clean-room.compared}](record:freesurfer-mri-nu-correct-clean-room) cases: the same exit status, output, messages, log and files with `reproduce`; by default the same, or the defect named; recon-all's calls on the recorded heads"
 
 [[record]]

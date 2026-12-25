@@ -200,8 +200,10 @@ fn curvature_pairs(k: &[[f32; 2]]) -> Pairs {
     let mut each_one = [0, 1].map(|a| {
         let mut h = Histogram::new(BINS as i32);
         h.bin_size = size[a];
-        for b in 0..BINS {
-            h.bins[b] = low[a] + size[a] * b as f32;
+        // (each bin from the one before: observed)
+        h.bins[0] = low[a];
+        for b in 1..BINS {
+            h.bins[b] = h.bins[b - 1] + size[a];
         }
         h
     });

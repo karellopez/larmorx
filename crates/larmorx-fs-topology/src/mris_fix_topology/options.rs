@@ -60,6 +60,8 @@ pub(crate) struct Options {
     pub only: i32,
     pub write_inflated: bool,
     pub divide: bool,
+    /// The folder a defect's files go to, and which defect's (below 0: every one's).
+    pub save: Option<(Vec<u8>, i32)>,
     /// The first option given that this program does not do yet.
     pub missing: Option<String>,
 }
@@ -100,6 +102,7 @@ impl Default for Options {
             only: -1,
             write_inflated: false,
             divide: true,
+            save: None,
             missing: None,
         }
     }
@@ -351,13 +354,13 @@ pub(crate) fn parse<'a>(
             "save" => {
                 let folder = w.name(p)?;
                 let n = w.int(p)?;
-                missing(&mut o);
                 said = [b"save results in folder ", &folder[..], b" for "].concat();
                 said.extend(if n >= 0 {
                     format!("the patch {n}").into_bytes()
                 } else {
                     b"all patches".to_vec()
                 });
+                o.save = Some((folder, n));
             }
             "genetic" => {
                 o.search = Search::Genetic;

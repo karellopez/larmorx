@@ -107,7 +107,7 @@ pub(crate) fn tell_statistics(
         }
     });
     let count = (0..faces.len()).filter(|&f| taken(f)).count();
-    let f = (face.iter().sum::<f64>() / count as f64) as f32;
+    let f = face.iter().sum::<f64>() as f32 / count as f32;
     let [q, c, v] = [0, 1, 2].map(|k| (vertex.iter().map(|t| t[k]).sum::<f64>() / n) as f32);
     let four = |v: f32| text("%2.4f", v.into());
     let t = [

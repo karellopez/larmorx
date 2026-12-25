@@ -3,27 +3,42 @@
 //! places where a cortex's first surface has a handle or a hole found, cut out and spanned anew, until the whole is a sphere
 //! (Fischl, Liu, Dale 2001; Ségonne, Grimson, Fischl 2005; Ségonne, Pacheco, Fischl 2007).
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use larmorx_core::defects::{FS_1523, FS_1525, FS_1526, FS_1527};
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::shape::{Four, Shape, fours, set};
+use larmorx_fs_surf::shape::{Four, Shape, columns, fours, set};
 use larmorx_fs_surf::threads::{each, pieces, team};
-use larmorx_fs_surf::{Mesh, Surface, positions, read, values};
+use larmorx_fs_surf::{Mesh, Surface, positions, read, values, write};
 
 mod arcs;
+mod bench;
 mod bend;
+mod clusters;
+mod correct;
+mod corrected;
 mod defects;
+mod distance;
+mod draws;
+mod fitness;
 mod grid;
 mod learn;
+mod moves;
 mod options;
+mod patch;
+mod save;
+mod search;
 mod statistics;
+mod table;
 
+use corrected::Corrected;
 use defects::Defect;
 use grid::{Grid, Image, Way};
 use options::{Options, help, parse, tell, text};
+use search::Run;
 
 const PROGRAM: &str = "mris_fix_topology";
 const HELP: &[u8] = include_bytes!("help.txt");
@@ -315,8 +330,8 @@ fn fix(
     let all = find(p, f, &mut g, threads)?;
     let l = learn::learn(p, &mut g.shape, &all, &g.image)?;
     learn::tell_statistics(p, &g.shape, &l, &g.image)?;
-    let _ = (all, started, &g.wm);
-    Ok(0)
+    let (c, run) = correct::correct(p, f.o, &g.surface, &g.shape, &all, &l, &g.image)?;
+    end(p, f, &mut g, c, &run, threads, started)
 }
 
 /// The defects (§3): found, joined, their vertices chosen, and the three files about them.
@@ -378,4 +393,63 @@ fn find(p: &mut Process, f: &Files, g: &mut Given, threads: usize) -> Result<Vec
     }
     save(p, &map, b"_chull")?;
     Ok(all)
+}
+
+/// The corrected surface finished and written (§4e).
+fn end(
+    p: &mut Process,
+    f: &Files,
+    g: &mut Given,
+    mut c: Corrected,
+    run: &Run,
+    threads: usize,
+    started: Instant,
+) -> Result<i32, Stop> {
+    let o = f.o;
+    p.put_err(b"computing original vertex metric properties...\nstoring new metric properties...\ncomputing tessellation statistics...\n");
+    let spacing = c.spacing();
+    p.put_err(spacing.as_bytes());
+    p.put_err(format!("performing soap bubble on retessellated vertices for {} iterations...\n", o.smooth_after).as_bytes());
+    p.put_err(spacing.as_bytes());
+    p.put_err(b"tessellation finished, orienting corrected surface...\n");
+    let (m, x, k) = (run.mutations, run.crossovers, run.eliminated);
+    if m + x == 0 {
+        p.put_err(format!("{k} vertices were eliminated\n").as_bytes());
+    } else {
+        let part = |n: usize| text("%2.1f", (100.0 * n as f32 / (m + x) as f32).into());
+        p.put_err(
+            format!(
+                "{m} mutations ({}%), {x} crossovers ({}%), {k} vertices were eliminated\n",
+                part(m),
+                part(x)
+            )
+            .as_bytes(),
+        );
+    }
+    p.put_err(b"building final representation...\n");
+    let gone = c.renumber();
+    p.put_err(format!("{gone} vertices and 0 faces have been removed from triangulation\n").as_bytes());
+    let mesh = Arc::new(Mesh::new(c.original.len(), std::mem::take(&mut c.faces)));
+    if o.uncross {
+        let mut s = Shape::new(mesh.clone(), c.current, threads);
+        s.remove_crossings(p);
+    }
+    p.put_err(format!("after topology correction, {}\n", Counts::of(&mesh).told()).as_bytes());
+    let mut out = g.surface.clone();
+    out.mesh = mesh;
+    out.position = columns(&c.original);
+    out.geometry = g.wm.geom.clone();
+    let file = f.surface(&[&o.out[..], &o.suffix].concat());
+    let file = cut(p, file, 309);
+    p.put_err(&[b"writing corrected surface to ", &file[..], b"...\n"].concat());
+    write::mris_write(p, &out, &file)?;
+    p.put_err(b"\n0.000 % of the vertices (0 vertices) exhibit an orientation change\n");
+    let seconds = started.elapsed().as_secs_f64();
+    p.put_out(format!("topology fixing took {} minutes\n", text("%2.1f", seconds / 60.0)).as_bytes());
+    let hours = text("%7.4f", seconds / 3600.0);
+    let side = String::from_utf8_lossy(&f.hemisphere);
+    p.put_out(format!("FSRUNTIME@ mris_fix_topology {side} {hours} hours {threads} threads\n").as_bytes());
+    let peak = p.vm_peak();
+    p.put_out(format!("#VMPC# mris_fix_topology VmPeak  {peak}\n").as_bytes());
+    Ok(0)
 }

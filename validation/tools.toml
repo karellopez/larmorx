@@ -1078,7 +1078,7 @@ id = "freesurfer-register"
 title = "FreeSurfer's mris_register (a cortical surface's sphere laid on the average brain's folds)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mris_register"]
-how = "clean room, `experimental` (2026-12-25: recon-all's call on a way of its own, as near to FreeSurfer's registered spheres as FreeSurfer's own runs are to each other when a last bit of the input changes (84 runs, every condition of the judged trial), 7 to 46 s on one thread; with `reproduce` and for every other option operation by operation, FreeSurfer's own numbers; not yet `-L`, `-annot` and `-w`; the replica in `larmorx-freesurfer`, not released yet; FS-1581 to FS-1584, FS-1586, FS-1587, FS-1589, FS-1590, FS-1752, FS-1760 to FS-1766, FS-1768, FS-2197, FS-2335 to FS-2338 corrected by default)"
+how = "clean room, `experimental` (2026-12-25: recon-all's call on a way of its own, as near to FreeSurfer's registered spheres as FreeSurfer's own runs are to each other when a last bit of the input changes (84 runs, every condition of the judged trial), 7 to 46 s on one thread; with `reproduce` and for every other option operation by operation, FreeSurfer's own numbers; not yet `-L`, `-annot` and `-w`; the replica in `larmorx-freesurfer`, not released yet; FS-1581 to FS-1584, FS-1586, FS-1587, FS-1589, FS-1590, FS-1752, FS-1760 to FS-1766, FS-1768, FS-2197, FS-2335 to FS-2339 corrected by default)"
 validation = "[{freesurfer-register.pass} of {freesurfer-register.compared}](record:freesurfer-register) cases: every option it has with the same exit status, output (every energy), messages and sphere with `reproduce`, by default the same or the defect named; recon-all's call on the recorded heads bit for bit with `reproduce`, and near by default"
 
 [[record]]

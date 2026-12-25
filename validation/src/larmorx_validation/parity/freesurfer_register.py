@@ -149,12 +149,12 @@ LINES: dict[str, tuple[str, list[str]]] = {
     "options": ("every option with a value, every energy told", [told_all(f"{SHORT} -{o} {v} {A}") for o, given in VALUES.items() for v in given]),
     "flags": ("the options without a value, and several together", [told_all(f"{x} {A}") for x in (
         "-curv", *(f"{SHORT} {o}" for o in ("-nocurv", "-norot", "-nosulc", "-median", "-nonorm", "-reverse", "-lm", "-search", "-m 0.5", "-noinflated", "-init")), "-n 1 -a 256 -inflated", "-n 1 -a 1024 -inflated -norot",
-        f"{SHORT} -spring 0.2 -parea 0.3 -nlarea 0.4 -corr 2 -dist 3 -area 0.5", f"{SHORT} -rotate 5 5 5 -reverse -median -norot", f"{SHORT} -search -sigma 1 -nocurv", f"{SHORT} -m 0.4 -dt 0.3 -spring 0.1", f"{SHORT} -lap 2 -norot", f"{SHORT} -vsmooth -norot", f"{SHORT} -vsmooth -norot -corr 3 -dist 2", f"{SHORT} -nonmax", f"{SHORT} -c sulc", f"{SHORT} -c none", "-n 1 -a 1 -multi_scale 1")]),
+        f"{SHORT} -spring 0.2 -parea 0.3 -nlarea 0.4 -corr 2 -dist 3 -area 0.5", f"{SHORT} -rotate 5 5 5 -reverse -median -norot", f"{SHORT} -search -sigma 1 -nocurv", f"{SHORT} -m 0.4 -dt 0.3 -spring 0.1", f"{SHORT} -lap 2 -norot", f"{SHORT} -vsmooth -norot", f"{SHORT} -vsmooth -norot -corr 3 -dist 2", f"{SHORT} -nonmax", f"{SHORT} -c sulc", f"{SHORT} -c none", "-n 1 -a 1 -multi_scale 1")] + [told_all(f"{x} {d}") for x in ("-n 1 -a 0 -nosulc -nocurv", "-n 1 -a 0 -nosulc -nocurv -corr 0", "-n 1 -a 0 -nsurfaces 1", "-n 0", "-n 0 -norot -trinarize 0.3 -nonmax", f"{SHORT} -trinarize 0.3 -nonmax") for d in (A, F)]),
     "subject": ("another subject's sphere as the target", [told_all(x) for x in (
         *(f"{SHORT} -1 {o} a/lh.sphere b/lh.sphere lh.o" for o in ("", "-s 0.25", "-surf2 white -nonmax", "-curv2 sulc", "-curv0 none", "-curv1 none", "-surf2 none")), f"{SHORT} -1 -nocurv a/lh.sphere r/rh.sphere lh.o",
         "-1 a/lh.sphere none lh.o", "-1 a/lh.sphere b/lh.none lh.o")]),
     "label": ("a label's vertices alone", [told_all(f"{x} {A}") for x in (
-        *(f"{SHORT} -keep-label a/lh.keep.label {o}" for o in ("", "-median", "-nonmax -nocurv", "-lap 0.5", "-search", "-jacobian jac")), "-keep-label a/lh.odd.label", "-keep-label none")]),
+        *(f"{SHORT} -keep-label a/lh.keep.label {o}" for o in ("", "-median", "-nonmax -nocurv", "-lap 0.5", "-search", "-jacobian jac", "-trinarize 0.4 -nonmax")), "-keep-label a/lh.odd.label", "-keep-label none")]),
     "surfaces": ("recon-all's call on every kind of sphere, and other maps", [told_all(x) for x in (
         f"-curv -threads 1 {F}", f"-curv -threads 1 {R}", f"{SHORT} e/lh.sphere m.mgh lh.o", "-n 3 -a 16 b/lh.sphere m.mgz lh.o", "-n 5 -a 64 f/lh.sphere m.mgz lh.o", f"-n 4 -a 1 {F}", f"{SHORT} -nosulc {F}", f"{SHORT} -remove_negative 0 {F}")]),
     "transform": ("the rotation of a transform first (-reg)", [
@@ -183,6 +183,8 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     words = ["-n", str(rng.integers(1, 5)), "-a", str(rng.choice([0, 1, 3, 16, 70]))]
     if rng.random() < 0.15:
         # (without the distances' weight: FreeSurfer's program ends with it, FS-1763)
+        # (a sphere off its centre ends it too, FS-1764: most of them even)
+        subject(rng, where / "a", int(rng.choice([1, 2])), float(rng.choice([0, 0, 0, 0, 4])))
         more(rng, where)
         mgh.write(where / "m4.mgh", atlas(rng, 32, 4))
         fields = rng.permutation([1, 3, 4, 8])[: rng.integers(1, 4)]

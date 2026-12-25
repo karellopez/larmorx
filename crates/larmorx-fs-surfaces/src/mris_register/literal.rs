@@ -5,7 +5,9 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1581, FS_1586, FS_1587, FS_1590, FS_1760, FS_1761, FS_1762};
+use larmorx_core::defects::{
+    FS_1581, FS_1586, FS_1587, FS_1590, FS_1760, FS_1761, FS_1762, FS_2339,
+};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::energy::Weights;
@@ -298,9 +300,6 @@ impl<'a> Registration<'a> {
         let mean = s.mean_neighbours;
         s.reset_hops(p, 1)?;
         self.reach(p, &mut s)?;
-        if !p.env.is_set("MRIS_REGISTER_NEW_BEHAVIOR") {
-            s.mean_neighbours = mean;
-        }
         p.put_err(first_settings(p, &self.steps, &o.weights, s.hops, self.extra).as_bytes());
         let first = if o.no_depth {
             p.put_err(b"will not use the sulcal depth map\nwill not rigidly align the surface\n");
@@ -317,6 +316,10 @@ impl<'a> Registration<'a> {
         if !o.bend {
             // (without the depth there is nothing left)
             last = last.min(if o.no_depth { 1 } else { first });
+        }
+        // (without a feature nothing divides the distances' pull but the ring that is in use)
+        if first <= last && !p.env.is_set("MRIS_REGISTER_NEW_BEHAVIOR") {
+            s.mean_neighbours = mean;
         }
         let steps = self.steps.clone();
         let mut u = Unfolding::new(Inflation::on_the_way(p, s), &steps, self.surface.hemisphere);
@@ -379,7 +382,17 @@ impl<'a> Registration<'a> {
                 break;
             }
         }
-        if o.steps > 0 && u.run.shape.faces_inside_out() > 0 {
+        if u.run.shape.faces_inside_out() > 0 {
+            if u.run.fitting.is_none() && u.run.weights.correlation != 0.0 {
+                if p.mode().reproduce() {
+                    p.note(&FS_2339, "FreeSurfer's crash");
+                    return Err(Stop::Exit(139));
+                }
+                p.note(
+                    &FS_2339,
+                    "the folds taken out without a map (FreeSurfer crashes)",
+                );
+            }
             let w = &mut u.run.weights;
             u.run.tolerance *= 0.1;
             w.nonlinear_area *= 100.0;
@@ -448,14 +461,16 @@ impl<'a> Registration<'a> {
             };
             let mut v = u.arranged(&v);
             norm(p, &u.run.shape, &self.o, &mut v);
-            let t = self.o.threshold;
-            if t > 0.0 {
-                for x in &mut v {
-                    *x = f32::from(i8::from(*x > t) - i8::from(*x < -t));
-                }
-            }
             if self.o.nonmax {
                 v = suppressed(p, &mut u.run.shape, &v);
+            }
+            let t = self.o.threshold;
+            if t > 0.0 {
+                for (i, x) in v.iter_mut().enumerate() {
+                    if !u.run.shape.is_ripped(i) {
+                        *x = f32::from(i8::from(*x > t) - i8::from(*x < -t));
+                    }
+                }
             }
             return Ok(Some(v));
         }

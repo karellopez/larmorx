@@ -42,6 +42,18 @@ pub struct Stored {
     pub range: Option<(f64, f64)>,
 }
 
+impl Stored {
+    /// Whether two values are written as different ones.
+    pub fn apart(self, a: f32, b: f32, fix: bool) -> bool {
+        let written = |v: f32| {
+            let mut out = Vec::new();
+            numbers(&[v], self, scale(self).2, fix, &mut out);
+            out
+        };
+        a.to_bits() != b.to_bits() && written(a) != written(b)
+    }
+}
+
 /// Slope and intercept, in double precision as Workbench has them (observed: a value that falls between two
 /// whole numbers tells).
 #[derive(Clone, Copy)]

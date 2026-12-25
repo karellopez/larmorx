@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use larmorx_core::defects;
-use larmorx_core::math::pow;
+use larmorx_core::math::{Libm, pow};
 use rayon::prelude::*;
 
 use crate::geodesic::{Around, Edges, NONE, Steps, nearest};
@@ -95,7 +95,8 @@ pub fn dilate(
         groups[g].1.push(i);
     }
     let fix = report.fix();
-    let ground = Ground::new(surface, how);
+    let libm = Libm::quiet(report.notices.mode());
+    let ground = Ground::new(surface, how, &libm);
     // as Workbench has them: steps over edges that lie on a line (WB-26), then edges without a length too
     // (WB-27, which only the straight ways of `-linear` ask about)
     let (flat, broken) = (
@@ -247,10 +248,11 @@ struct Ground<'a> {
     corrected: bool,
     /// Straight ways are what the order of a list leaves (WB-27).
     listed: bool,
+    libm: &'a Libm,
 }
 
 impl<'a> Ground<'a> {
-    fn new(surface: &'a Surface, how: &Dilation) -> Ground<'a> {
+    fn new(surface: &'a Surface, how: &Dilation, libm: &'a Libm) -> Ground<'a> {
         let points = &surface.points;
         let own = areas(surface);
         let given = how.areas.map(|a| a.first().unwrap_or_default());
@@ -265,6 +267,7 @@ impl<'a> Ground<'a> {
             steps,
             corrected: given.is_some(),
             listed: false,
+            libm,
         };
         out.corrected_edge = out.steps.mean_edge(|length| !length.is_nan());
         if let Some(given) = given {
@@ -309,7 +312,7 @@ impl<'a> Ground<'a> {
                     let mut beside: Vec<(u32, f32)> = self.steps.edges(v as usize).to_vec();
                     beside.retain(|b| good[b.0 as usize]);
                     let farthest = beside.iter().fold(0.0f32, |a, b| a.max(b.1));
-                    if beside.len() > 1 {
+                    if !beside.is_empty() {
                         around.within(v, farthest, |to, far| {
                             if let Some(b) = beside.iter_mut().find(|b| b.0 == to) {
                                 b.1 = far;
@@ -354,12 +357,19 @@ impl<'a> Ground<'a> {
                         if source == NONE {
                             return;
                         }
+                        let mut own = None;
                         around.within(bad[i], reach.of(d), |to, far| {
                             if good[to as usize] {
-                                let away = (f64::from(far) / f64::from(d)).max(0.9);
-                                let weight = f64::from(self.areas[to as usize])
-                                    / power(away, f64::from(exponent));
-                                row.push((to, weight as f32));
+                                // (the nearest one's distance as this search adds it up)
+                                let d = *own.get_or_insert(if (far - d).abs() <= 1e-5 * d {
+                                    far
+                                } else {
+                                    d
+                                });
+                                let away = (far / d).max(0.9);
+                                let weight =
+                                    self.areas[to as usize] / self.libm.powf(away, exponent);
+                                row.push((to, weight));
                             }
                         });
                     },
@@ -531,16 +541,6 @@ impl Reach {
         let far = self.times.map_or(self.most, |t| t * d);
         let far = if far > self.most { self.most } else { far };
         if far < self.least { self.least } else { far }
-    }
-}
-
-/// `x` to the power `e`.
-fn power(x: f64, e: f64) -> f64 {
-    if e == 6.0 {
-        let c = x * x * x;
-        c * c
-    } else {
-        pow(x, e)
     }
 }
 

@@ -83,12 +83,17 @@ const FINAL: u8 = 3;
 /// The same, one that was not looked at.
 const FAR: u8 = 4;
 
+/// Tells whether two answers of a voxel, each a value and whether it is known, are different ones for whoever
+/// asks: a volume of whole numbers has the same for many. Only then is a defect named.
+pub type Apart<'a> = dyn Fn((f32, bool), (f32, bool)) -> bool + Sync + 'a;
+
 /// Works them out; `fill`: the value of the other voxels.
 pub fn signed_distances(
     surface: &Surface,
     grid: &Grid,
     limits: &Limits,
     fill: f32,
+    apart: &Apart,
     report: &mut Report,
 ) -> Result<Distances, Failure> {
     if limits.exact <= 0.0 {
@@ -131,7 +136,7 @@ pub fn signed_distances(
             && (flat != Flat::Edges || !passes(&shape, limits, &mut values, &mut state))
         {
             let left = ways(&shape, limits, &list, &mut values, &mut state);
-            leftovers(left, &mut values, &state, fill, report);
+            leftovers(left, &mut values, &state, fill, apart, report);
         }
         if let Some(normals) = &asked.normals {
             normals.say(report);
@@ -160,11 +165,13 @@ pub fn signed_distances(
     let differ = |(a, b): (&f32, &f32)| {
         a != b && !(a.is_nan() && b.is_nan()) && !((a - b).abs() <= 1e-6 * a.abs())
     };
-    let changed = out
-        .values
-        .par_iter()
-        .zip(&other.values)
-        .filter(|&(a, b)| differ((a, b)))
+    let changed = (0..out.values.len())
+        .into_par_iter()
+        .filter(|&i| {
+            let (a, b) = (out.values[i], other.values[i]);
+            let known = (out.known[i], other.known[i]);
+            (differ((&a, &b)) || known.0 != known.1) && apart((a, known.0), (b, known.1))
+        })
         .count();
     if changed > 0 {
         let detail = format!("{changed} voxels have other distances");
@@ -399,7 +406,8 @@ impl<'a> Normals<'a> {
     }
 
     /// The side at a vertex: by the triangle there whose normal is most nearly parallel to the line from its
-    /// centre to the point, or by the first one that this line meets. None where no triangle has an area.
+    /// centre to the point, or by the first one that this line meets. None where no triangle there has an area
+    /// and the line meets none.
     fn at_vertex(&self, p: [f32; 3], v: i32, tree: &Nearest) -> Option<f64> {
         let product = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         let mut best: Option<(f32, u32, [f32; 3])> = None;
@@ -416,8 +424,9 @@ impl<'a> Normals<'a> {
                 best = Some((along, t, centre));
             }
         }
-        let (_, own, centre) = best?;
-        let first = tree.first_met(p, centre, &self.faces).unwrap_or(own);
+        // (without any the way goes to 0, 0, 0, a centre that was never set (observed); what it meets counts)
+        let (own, centre) = best.map_or((None, [0.0; 3]), |b| (Some(b.1), b.2));
+        let first = tree.first_met(p, centre, &self.faces).or(own)?;
         let line = minus(p.map(f64::from), centre.map(f64::from));
         let side = dot(line, self.normal(first));
         // (here, and not on a face or an edge, 0 and no number are inside)
@@ -842,6 +851,7 @@ fn leftovers(
     values: &mut [f32],
     state: &[u8],
     fill: f32,
+    apart: &Apart,
     report: &mut Report,
 ) {
     let mut changed = 0;
@@ -854,7 +864,7 @@ fn leftovers(
     for (i, _) in left {
         let v = &mut values[i as usize];
         if state[i as usize] < EXACT && v.to_bits() != fill.to_bits() {
-            changed += 1;
+            changed += usize::from(apart((*v, false), (fill, false)));
             if report.fix() {
                 *v = fill;
             }

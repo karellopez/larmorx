@@ -90,6 +90,34 @@ TOOLS: dict[str, tuple[str, str]] = {
     "workbench-surface-modify-sphere": ("workbench", "SURFACE_MODIFY_SPHERE"),
     "workbench-surface-resample": ("workbench", "SURFACE_RESAMPLE"),
     "workbench-surface-sphere-project-unproject": ("workbench", "SURFACE_SPHERE_PROJECT_UNPROJECT"),
+    "workbench-metric-mask-clean-room": ("workbench_clean_room", "METRIC_MASK"),
+    "workbench-metric-fill-holes-clean-room": ("workbench_clean_room", "METRIC_FILL_HOLES"),
+    "workbench-metric-remove-islands-clean-room": ("workbench_clean_room", "METRIC_REMOVE_ISLANDS"),
+    "workbench-metric-resample-clean-room": ("workbench_clean_room", "METRIC_RESAMPLE"),
+    "workbench-metric-dilate-clean-room": ("workbench_clean_room", "METRIC_DILATE"),
+    "workbench-volume-to-surface-mapping-clean-room": (
+        "workbench_clean_room",
+        "VOLUME_TO_SURFACE_MAPPING",
+    ),
+    "workbench-create-signed-distance-volume-clean-room": (
+        "workbench_clean_room",
+        "CREATE_SIGNED_DISTANCE_VOLUME",
+    ),
+    "workbench-surface-affine-regression-clean-room": (
+        "workbench_clean_room",
+        "SURFACE_AFFINE_REGRESSION",
+    ),
+    "workbench-surface-apply-affine-clean-room": ("workbench_clean_room", "SURFACE_APPLY_AFFINE"),
+    "workbench-surface-apply-warpfield-clean-room": (
+        "workbench_clean_room",
+        "SURFACE_APPLY_WARPFIELD",
+    ),
+    "workbench-surface-modify-sphere-clean-room": ("workbench_clean_room", "SURFACE_MODIFY_SPHERE"),
+    "workbench-surface-resample-clean-room": ("workbench_clean_room", "SURFACE_RESAMPLE"),
+    "workbench-surface-sphere-project-unproject-clean-room": (
+        "workbench_clean_room",
+        "SURFACE_SPHERE_PROJECT_UNPROJECT",
+    ),
 }
 
 #: Tools that test the harness itself: run only when named, never part of ``all``.

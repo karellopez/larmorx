@@ -5,8 +5,8 @@
 //! What a vertex takes from which voxel is worked out once, for all maps; the maps then go through these
 //! weights several at a time.
 
-use larmorx_core::defects;
-use larmorx_core::math::exp;
+use larmorx_core::defects::{self, UpstreamDefects};
+use larmorx_core::math::{Libm, exp};
 use rayon::prelude::*;
 
 use crate::matrix::inverse;
@@ -329,7 +329,12 @@ fn ribbon(
     let region = how.region.map(|(r, weighted)| (r.frame(0), weighted));
     let bell = match how.gaussian {
         None => None,
-        Some(scale) => Some(Bell::new(surface, how, scale, grid, report)?),
+        Some(scale) => Some(Bell::new(how, scale, Libm::quiet(report.notices.mode()))?),
+    };
+    // (at points the distances are those of the points)
+    let distances = match &bell {
+        Some(bell) if how.at_points.is_none() => Some(bell.distances(surface, grid, report)?),
+        _ => None,
     };
     let back = inverse(&grid.matrix);
     if let Some(v) = (0..n)
@@ -422,14 +427,34 @@ fn ribbon(
                 if let Some((values, true)) = region {
                     w *= values[at];
                 }
-                if let Some(bell) = &bell {
-                    w *= bell.weight(v, bell.distances[at]);
+                if let (Some(bell), Some(d)) = (&bell, &distances) {
+                    w *= bell.weight(v, d.values[at]);
                 }
                 // (a voxel that counts 0 is one of them all the same: one that is no number spoils the mean)
                 row.push((at as u32, w));
             }
         },
     );
+    if let (Some(bell), Some(d)) = (&bell, &distances)
+        && let Some(others) = &d.others
+    {
+        // a weight counts as another one when the vertex's sum can tell
+        let changed = (0..n).into_par_iter().filter(|&v| {
+            let all: f32 = weights.of(v).iter().map(|e| e.1).sum();
+            weights.of(v).iter().any(|&(at, w)| {
+                let own = bell.weight(v, d.values[at as usize]);
+                let other = bell.weight(v, others[at as usize]);
+                own.to_bits() != other.to_bits()
+                    && !((other - own).abs() * if own > 0.0 { w / own } else { 1.0 } <= 1e-7 * all)
+            })
+        });
+        let changed = changed.count();
+        if changed > 0 {
+            for &defect in &d.causes {
+                report.defect(defect, format!("{changed} vertices"));
+            }
+        }
+    }
     let bad = (0..n)
         .into_par_iter()
         .map(|v| weights.of(v).iter().map(|e| e.1).sum::<f32>() == 0.0)
@@ -453,18 +478,21 @@ const MOST: f32 = 2_147_483_000.0;
 struct Bell {
     /// Each vertex's width.
     widths: Vec<f32>,
-    /// Of the voxels' middles from the surface.
-    distances: Vec<f32>,
+    /// Three times the largest one.
+    far: f32,
+    libm: Libm,
+}
+
+/// The distances of the voxels' middles from the surface.
+struct Middles {
+    values: Vec<f32>,
+    /// Those of the other mode, where a defect makes a difference between the two.
+    others: Option<Vec<f32>>,
+    causes: Vec<&'static defects::Defect>,
 }
 
 impl Bell {
-    fn new(
-        surface: &Surface,
-        how: &Between,
-        scale: f32,
-        grid: &Grid,
-        report: &mut Report,
-    ) -> Result<Bell, Failure> {
+    fn new(how: &Between, scale: f32, libm: Libm) -> Result<Bell, Failure> {
         let widths: Vec<f32> = how
             .inner
             .points
@@ -479,20 +507,67 @@ impl Bell {
             .iter()
             .fold(0.0f32, |a, &b| if b > a { b } else { a });
         let far = 3.0 * largest;
+        if far <= 0.0 {
+            return Err(Failure::new("exact limit must be positive"));
+        }
+        Ok(Bell { widths, far, libm })
+    }
+
+    fn distances(
+        &self,
+        surface: &Surface,
+        grid: &Grid,
+        report: &mut Report,
+    ) -> Result<Middles, Failure> {
         let limits = Limits {
-            exact: far,
+            exact: self.far,
             ..Limits::default()
         };
-        let distances = signed_distances(surface, grid, &limits, far, report)?;
-        Ok(Bell {
-            widths,
-            distances: distances.values,
+        let made = |mode: UpstreamDefects| {
+            let mut quiet = Report::new(mode);
+            let d = signed_distances(
+                surface,
+                grid,
+                &limits,
+                self.far,
+                &|a, b| a.0 != b.0,
+                &mut quiet,
+            );
+            d.map(|d| (d.values, quiet))
+        };
+        let mode = report.notices.mode();
+        let (values, notices) = made(mode)?;
+        let mut causes = Vec::new();
+        for notice in notices.notices.as_slice() {
+            // (that one is a crash, whatever the values)
+            if notice.defect.id == defects::WB_19.id {
+                report.defect(notice.defect, notice.detail.as_str());
+            } else {
+                causes.push(notice.defect);
+            }
+        }
+        let others = if causes.is_empty() {
+            None
+        } else {
+            Some(
+                made(if report.fix() {
+                    UpstreamDefects::Reproduce
+                } else {
+                    UpstreamDefects::Fix
+                })?
+                .0,
+            )
+        };
+        Ok(Middles {
+            values,
+            others,
+            causes,
         })
     }
 
     fn weight(&self, v: usize, distance: f32) -> f32 {
-        let x = f64::from(distance / self.widths[v]);
-        exp(-(x * x) / 2.0) as f32
+        let x = distance / self.widths[v];
+        self.libm.expf(-(x * x) / 2.0)
     }
 }
 
@@ -549,31 +624,60 @@ fn at_points(
         weights.iter_mut().zip(there).for_each(|(w, r)| *w *= r);
     }
     if let Some(bell) = bell {
-        let flat = if report.fix() {
-            Flat::Edges
-        } else {
-            Flat::AsFound
+        let bells = |tree: &Nearest| -> (Vec<f32>, [usize; 2]) {
+            let spots = tree.all(&points);
+            let one = |v: usize| {
+                let mine = start[v] as usize..start[v + 1] as usize;
+                spots[mine].iter().map(move |s| bell.weight(v, s.distance))
+            };
+            ((0..n).flat_map(one).collect(), tree.beyond(&spots))
         };
-        let tree = Nearest::new(&surface.points, &surface.triangles, flat);
-        let spots = tree.all(&points);
-        for v in 0..n {
-            for i in start[v] as usize..start[v + 1] as usize {
-                weights[i] *= bell.weight(v, spots[i].distance);
+        let tree = Nearest::new(&surface.points, &surface.triangles, Flat::Edges);
+        if tree.crowded() {
+            report.defect(
+                &defects::WB_19,
+                "a surface has 50 or more triangles at one place",
+            );
+        }
+        let mut own = bells(&tree).0;
+        if tree.odd() {
+            // triangles without an inside that Workbench takes for something else
+            let tree = Nearest::new(&surface.points, &surface.triangles, Flat::AsFound);
+            let (other, beyond) = bells(&tree);
+            let changed = (0..n).filter(|&v| {
+                let mine = start[v] as usize..start[v + 1] as usize;
+                let differ = |i: usize| weights[i] != 0.0 && (own[i] - other[i]).abs() > 1e-6;
+                mine.into_iter().any(differ)
+            });
+            let changed = changed.count();
+            for (defect, there) in [&defects::WB_11, &defects::WB_25].into_iter().zip(beyond) {
+                if changed > 0 && there > 0 {
+                    report.defect(defect, format!("{changed} vertices"));
+                }
+            }
+            if !report.fix() {
+                own = other;
             }
         }
+        weights.iter_mut().zip(own).for_each(|(w, b)| *w *= b);
     }
     let range = |v: usize| start[v] as usize..start[v + 1] as usize;
-    let sums: Vec<f32> = (0..n)
+    let sums: Vec<f64> = (0..n)
         .into_par_iter()
-        .map(|v| weights[range(v)].iter().sum())
+        .map(|v| weights[range(v)].iter().map(|&w| f64::from(w)).sum())
         .collect();
     // (some frames at a time: the values at the points are held for each)
     let mut values = Vec::with_capacity(frames.len());
     for some in frames.chunks(rayon::current_num_threads().max(1)) {
         for at in sampled(volume, some, &points, method, report) {
             let one = (0..n).into_par_iter().with_min_len(1 << 10).map(|v| {
-                let sum: f32 = range(v).map(|i| at[i] * weights[i]).sum();
-                if sums[v] > 0.0 { sum / sums[v] } else { 0.0 }
+                // (products in single precision, sums in double)
+                let sum: f64 = range(v).map(|i| f64::from(at[i] * weights[i])).sum();
+                if sums[v] > 0.0 {
+                    (sum / sums[v]) as f32
+                } else {
+                    0.0
+                }
             });
             values.push(one.collect());
         }

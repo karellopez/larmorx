@@ -6,6 +6,7 @@ use larmorx_core::defects::{FS_1549, FS_1550};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::Shape;
+use larmorx_fs_surf::threads::filled;
 
 use super::annotation::Annotation;
 use super::grid::{Grid, Voxel, Way};
@@ -201,6 +202,12 @@ fn free(s: &Shape) -> impl Iterator<Item = usize> + '_ {
     (0..s.vertices()).filter(|&v| !s.is_ripped(v))
 }
 
+/// Those of them that `test` finds, each by itself.
+fn those(s: &Shape, test: impl Fn(usize) -> bool + Sync) -> Vec<usize> {
+    let found = filled(s.threads, s.vertices(), |v| !s.is_ripped(v) && test(v));
+    (0..found.len()).filter(|&v| found[v]).collect()
+}
+
 /// Where the line through a vertex along its normal is looked at, mm: from, to, a step.
 fn depths([from, to, step]: [f64; 3]) -> Vec<f64> {
     let next = |d: &f64| Some(d + step).filter(|d| *d <= to);
@@ -241,18 +248,14 @@ pub(crate) fn beside_basal_ganglia(
         near = Some((&regions.of, regions.named(&names)));
     }
     let depths = depths(o.depths);
-    let found: Vec<usize> = free(s)
-        .filter(|&v| {
-            near.as_ref()
-                .is_none_or(|(of, names)| names.contains(&of[v]))
-        })
-        .filter(|&v| {
-            let along = line(s, v);
-            depths
+    let found = those(s, |v| {
+        let along = line(s, v);
+        near.as_ref()
+            .is_none_or(|(of, names)| names.contains(&of[v]))
+            && depths
                 .iter()
                 .any(|&d| tissue::is_basal_ganglia(seg.at(along(d))))
-        })
-        .collect();
+    });
     p.put_out(format!("{head} ripped {}\n", found.len()).as_bytes());
     Ok(found)
 }
@@ -271,12 +274,10 @@ pub(crate) fn at_labels(
         format!("Starting MRISripSegs() d = ({from} {to} {step}) segnos: {names}\n").as_bytes(),
     );
     let depths = depths(along);
-    let found: Vec<usize> = free(s)
-        .filter(|&v| {
-            let along = line(s, v);
-            depths.iter().any(|&d| labels.contains(&seg.at(along(d))))
-        })
-        .collect();
+    let found = those(s, |v| {
+        let along = line(s, v);
+        depths.iter().any(|&d| labels.contains(&seg.at(along(d))))
+    });
     p.put_out(format!("MRISripSegs(): {from} {to} {step} ripped {}\n", found.len()).as_bytes());
     found
 }
@@ -380,11 +381,14 @@ impl Midline {
         }
         let known = place.regions.map(|a| Known::new(p, a));
         let mut marked: Vec<bool> = (0..n).map(|v| s.is_ripped(v)).collect();
-        for v in 0..n {
-            if marked[v] || known.as_ref().is_some_and(|k| k.is_entorhinal(v)) {
+        let met = filled(s.threads, n, |v| {
+            let passed = s.is_ripped(v) || known.as_ref().is_some_and(|k| k.is_entorhinal(v));
+            (!passed).then(|| beside(s, v, place))
+        });
+        for (v, met) in met.into_iter().enumerate() {
+            let Some((taken, seen, lesion)) = met else {
                 continue;
-            }
-            let (taken, seen, lesion) = beside(s, v, place);
+            };
             marked[v] = taken || seen;
             self.lesion[v] = lesion;
             if marked[v] {
@@ -397,17 +401,17 @@ impl Midline {
         }
         // small gaps closed: three times wider, three times narrower
         for grow in [true, true, true, false, false, false] {
-            let was = marked.clone();
-            for v in 0..n {
-                if !s.is_ripped(v) {
-                    let mut all = s.rings.within(v, 1).iter().map(|&w| was[w as usize]);
-                    marked[v] = if grow {
-                        was[v] || all.any(|m| m)
-                    } else {
-                        was[v] && all.all(|m| m)
-                    };
+            let was = std::mem::take(&mut marked);
+            marked = filled(s.threads, n, |v| {
+                let mut all = s.rings.within(v, 1).iter().map(|&w| was[w as usize]);
+                if s.is_ripped(v) {
+                    was[v]
+                } else if grow {
+                    was[v] || all.any(|m| m)
+                } else {
+                    was[v] && all.all(|m| m)
                 }
-            }
+            });
         }
         // small groups let go
         let mut seen = vec![false; n];

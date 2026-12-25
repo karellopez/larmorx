@@ -190,10 +190,26 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     p.put_out(b"\n\n");
     let threads = o.threads(p);
+    // (one team of threads for all of it: there are many short loops)
+    team(threads, || {
+        placed(p, &o, kind, (input, output), cover, threads, started)
+    })
+}
+
+/// The placement of a surface, its options checked.
+fn placed(
+    p: &mut Process,
+    o: &Options,
+    kind: Kind,
+    (input, output): (&[u8], &[u8]),
+    cover: Option<Mri>,
+    threads: usize,
+    started: Instant,
+) -> Result<i32, Stop> {
     let stats = if o.stats.read {
         o.stats
     } else {
-        detected(p, &o, threads)?
+        detected(p, o, threads)?
     };
     let Some(volume) = &o.volume else {
         p.note(
@@ -313,7 +329,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let asked = prepare::Asked {
         kind,
         stats: &stats,
-        options: &o,
+        options: o,
         segmentation: labels.as_ref(),
         whole: beside || (o.midline && kind == Kind::Pial),
     };
@@ -351,14 +367,14 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     // the vertices that stay
     let side = o.side.unwrap_or_else(|| surface.hemisphere.code());
     let mut run = Placement {
-        o: &o,
+        o,
         kind,
         side,
         stats: &stats,
         targets: vec![Target::NONE; s.vertices()],
         refused: vec![false; s.vertices()],
         made: vec![[0.0; 4]; s.vertices()],
-        freeze: Freeze::new(&o, kind, side, regions, marked),
+        freeze: Freeze::new(o, kind, side, regions, marked),
         second: None,
         refine: None,
         points: None,
@@ -487,10 +503,10 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         );
         run.low = Some((within(&label, n), low));
     }
-    team(threads, || match &volumes {
+    match &volumes {
         Volumes::Bytes(v) => run.place(p, &mut s, v, &terms),
         Volumes::Numbers(v) => run.place(p, &mut s, v, &terms),
-    })?;
+    }?;
 
     if let Some(label) = &o.pinned {
         p.put_out(b"Pinning medial wall to white surface\n");

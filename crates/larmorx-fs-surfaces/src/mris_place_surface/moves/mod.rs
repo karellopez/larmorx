@@ -1586,7 +1586,7 @@ mod tests {
                 blocked += refused.iter().filter(|r| **r).count();
                 moved += pulled.iter().filter(|d| d[0] != 0.0).count();
             }
-            for threads in [1, 3] {
+            for threads in [1, 3, 8] {
                 let mut s = start.clone();
                 s.threads = threads;
                 let (mut pulled, mut refused) = (pull.clone(), vec![false; pull.len()]);

@@ -5207,6 +5207,8 @@ defects! {
         "mri_vol2surf --srchit, --nvox, --srchits and --trghits whose file cannot be written say so and end with status 0; corrected: status 1, once the output is written";
     FS_2364 = "FS-2364", "FreeSurfer", true,
         "mri_vol2surf --closest-vertex with a surface that holds no volume's geometry ends with the library's error (status 252) even for a point in the surface's own coordinates, which need none; corrected: the vertex is found (a point in scanner coordinates: an error, status 1)";
+    FS_2365 = "FS-2365", "FreeSurfer", true,
+        "mri_vol2surf --mask or --cortex with a paint file on another subject's vertices looks the label up on the subject's own surface too and says ERROR when that one has fewer vertices (the values are right, status 0); corrected: nothing said";
     DCM_01 = "DCM-01", "dcm2niix", true,
         "dcm2niix takes RF spoiling (0018,9016 = RF) for RF and gradient spoiling, which its sidecar then tells; corrected: RF is RF (reproduce: both)";
     DCM_02 = "DCM-02", "dcm2niix", true,

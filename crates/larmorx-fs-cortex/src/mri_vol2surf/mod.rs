@@ -15,6 +15,7 @@ mod slow;
 
 use larmorx_core::defects::{
     Defect, FS_1978, FS_1980, FS_1982, FS_1983, FS_1984, FS_1987, FS_1993, FS_2362, FS_2363,
+    FS_2365,
 };
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::path_of;
@@ -362,6 +363,7 @@ impl Run<'_> {
             self.sampled(&volume, map, &registration, rounding, &ground)?
         };
         drop(volume);
+        let own = ground.surface.position.len();
         let mut on = Some(ground.surface);
         if let Some(target) = o.target.as_ref().filter(|t| **t != subject) {
             values = self.mapped(&subject, target, &values)?;
@@ -386,6 +388,19 @@ impl Run<'_> {
         }
         if let Some((label, name)) = label {
             self.masked(&mut values, &label, &name)?;
+            // (for a paint file FreeSurfer looks the label up once more, on the subject's own surface: only its message shows)
+            let outside = |v: i32| v >= own as i32;
+            let first = label
+                .points()
+                .iter()
+                .map(|point| point.vno)
+                .find(|&v| outside(v));
+            if let (PAINT, Some(v)) = (self.formats.out, first) {
+                let corrected = "nothing is said of the subject's own surface";
+                if told(self.p, &FS_2365, "FreeSurfer's message", corrected) {
+                    self.p.put_out(&too_far(v, own));
+                }
+            }
         }
         self.written(values)
     }
@@ -600,6 +615,10 @@ impl Run<'_> {
                         b")",
                     ];
                     say(self.p, &text);
+                    if o.fix {
+                        let text = b"ERROR: cannot fix tkreg matrix with resolution inconsistency";
+                        return Err(refuse(self.p, &[text]));
+                    }
                 }
             }
         }
@@ -1101,11 +1120,7 @@ impl Run<'_> {
             }
             let what = format!("vertex {} of {n}", point.vno);
             self.p.note(&FS_1993, what);
-            let text = format!(
-                "ERROR: LabelMarkSurface: label point {} exceeds nvertices {n}\n",
-                point.vno
-            );
-            self.p.put_out(text.as_bytes());
+            self.p.put_out(&too_far(point.vno, n));
             if self.p.mode().reproduce() {
                 break;
             }
@@ -1211,6 +1226,11 @@ impl Run<'_> {
         }
         Ok(values)
     }
+}
+
+/// The library's line about a label's vertex that a surface of `n` does not have.
+fn too_far(vertex: i32, n: usize) -> Vec<u8> {
+    format!("ERROR: LabelMarkSurface: label point {vertex} exceeds nvertices {n}\n").into_bytes()
 }
 
 /// The lines FreeSurfer writes while it compares every vertex: each hundredth's number, ten a line.

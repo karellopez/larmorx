@@ -50,7 +50,12 @@ $ UpdateNeeded t b a
 status 1
 | 1
 
-## folder-source
+## folder-same-time
+$ UpdateNeeded t d
+status 0
+| 0
+
+## folder-newer
 $ UpdateNeeded t d
 status 0
 | 1

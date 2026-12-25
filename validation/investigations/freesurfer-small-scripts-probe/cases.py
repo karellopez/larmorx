@@ -69,8 +69,8 @@ class Call:
             at.write_text(text, encoding="utf-8")
         if self.more is not None:
             self.more(d)
-        for p in d.rglob("*"):
-            if p.is_file():
+        for p in sorted(d.rglob("*"), reverse=True):
+            if not p.is_symlink():
                 t = NOW - 60 * self.older.get(str(p.relative_to(d)), 0)
                 os.utime(p, (t, t))
 
@@ -90,7 +90,8 @@ UPDATE = [
     C("missing-source", ["t", "a", "b"], {"t": "t", "a": "a"}, {"a": 1}),
     C("newer-before-missing", ["t", "a", "b"], {"t": "t", "a": "a"}, {"t": 1}),
     C("missing-before-newer", ["t", "b", "a"], {"t": "t", "a": "a"}, {"t": 1}),
-    C("folder-source", ["t", "d"], {"t": "t", "d/x": "x"}),
+    C("folder-same-time", ["t", "d"], {"t": "t", "d/x": "x"}),
+    C("folder-newer", ["t", "d"], {"t": "t", "d/x": "x"}, {"t": 1, "d/x": 2}),
 ]
 
 XOPTS = [
@@ -317,6 +318,10 @@ VERSION = [
     C("require-match", ["--o", "a", "--require-match", "--s", "bert"], DIFFERENT),
     C("no-require-match", ["--o", "a", "--no-require-match", "--s", "bert"], DIFFERENT, env={"REQUIRE_FS_MATCH": "1"}),
     C("test", ["--test"]),
+    C("rule-word-notset", ["--o", "a", "--s", "bert"], SUBJECT, env={"REQUIRE_FS_MATCH": "NotSet"}),
+    C("rule-word-notset-list", ["--o", "a"], {"fs-allowed-versions.txt": STAMP + "\n"}, env={"REQUIRE_FS_MATCH": "NotSet"}),
+    C("rule-empty", ["--o", "a", "--s", "bert"], SUBJECT, env={"REQUIRE_FS_MATCH": ""}),
+    C("rule-empty-list", ["--o", "a"], {"fs-allowed-versions.txt": ""}),
     *(
         C(
             f"rule-{r}-{f}-{s}",
@@ -664,6 +669,112 @@ SEG_DIFF = [
     V("cannot-write", "--seg1", "a.mgz", "--seg2", "b.mgz", "--diff", "none/d.mgz"),
     V("unknown-format", "--seg1", "a.mgz", "--seg2", "b.mgz", "--diff", "d.xyz"),
 ]  # fmt: skip
+
+SHAPE = (44, 48, 46)
+
+
+def transform_file(d: Path, name: str, source: str, target: str, shift: Sequence[float]) -> None:
+    """A transform's file (``.lta``, voxel to voxel) between two of the heads' volumes: a small shift."""
+    geometry = "".join(
+        f"{which} volume info\nvalid = 1  # volume info valid\nfilename = {at}\n"
+        f"volume = {SHAPE[0]} {SHAPE[1]} {SHAPE[2]}\nvoxelsize = 4.0 4.0 4.0\n"
+        "xras   = -1.0 0.0 0.0\nyras   = 0.0 0.0 -1.0\nzras   = 0.0 1.0 0.0\ncras   = 0.0 0.0 0.0\n"
+        for which, at in (("src", d / source), ("dst", d / target))
+    )
+    rows = "".join(
+        " ".join(f"{1.0 if i == j else 0.0:.15e}" for j in range(3)) + f" {shift[i]:.15e}\n"
+        for i in range(3)
+    )
+    (d / name).parent.mkdir(parents=True, exist_ok=True)
+    (d / name).write_text(
+        "type      = 0 # LINEAR_VOX_TO_VOX\nnxforms   = 1\nmean      = 0.0 0.0 0.0\nsigma     = 1.0\n1 4 4\n"
+        + rows
+        + "0.0 0.0 0.0 1.0\n"
+        + geometry
+        + "subject \nfscale 0.000000\n",
+        encoding="utf-8",
+    )
+
+
+def heads(d: Path) -> None:
+    """Three time points of a small made head (voxels of 4 mm, moved a little from one to the next) with the volumes the
+    scripts read, a base ``b`` of the first two, and the second time point's two runs."""
+    import nibabel as nib
+    import numpy as np
+
+    affine = np.array([[-4.0, 0, 0, 88], [0, 0, 4, -92], [0, -4, 0, 96], [0, 0, 0, 1]])
+    grid = np.stack(
+        np.meshgrid(*(np.arange(n, dtype=float) for n in SHAPE), indexing="ij"), axis=-1
+    )
+
+    def head(shift, turn: float):
+        c, s = np.cos(turn), np.sin(turn)
+        q = grid - np.array(SHAPE) / 2 - np.array(shift)
+        q = np.stack(
+            [c * q[..., 0] - s * q[..., 1], s * q[..., 0] + c * q[..., 1], q[..., 2]], axis=-1
+        )
+        r = np.sqrt((q[..., 0] / 15) ** 2 + (q[..., 1] / 18) ** 2 + (q[..., 2] / 16) ** 2)
+        white = 110 * np.exp(-((r / 0.7) ** 4))
+        gray = 70 * np.exp(-(((r - 0.85) / 0.12) ** 2))
+        folds = (
+            12
+            * np.sin(q[..., 0] / 2.1)
+            * np.cos(q[..., 1] / 2.7 + 0.4)
+            * np.sin(q[..., 2] / 2.4 + 1)
+            * (r < 1)
+        )
+        nose = 60 * np.exp(
+            -(((q[..., 0] - 3) / 3) ** 2 + ((q[..., 1] + 19) / 3) ** 2 + ((q[..., 2] - 4) / 3) ** 2)
+        )
+        return np.clip(white + gray + folds + nose, 0, 255), r < 1
+
+    moves = {"one": ((0.0, 0.0, 0.0), 0.0), "two": ((0.7, -0.5, 0.3), 0.03), "three": ((-0.6, 0.4, 0.8), -0.04), "b": ((0.3, -0.2, 0.1), 0.01)}  # fmt: skip
+    for name, (shift, turn) in moves.items():
+        image, brain = head(shift, turn)
+        whole = np.rint(image).astype(np.uint8)
+        inside = np.where(brain, whole, 0).astype(np.uint8)
+        (d / name / "mri/orig").mkdir(parents=True)
+        for file, data in (
+            ("rawavg", image.astype(np.float32)),
+            ("orig", whole),
+            ("T1", whole),
+            ("norm", inside),
+            ("brainmask", inside),
+            ("aseg", np.where(brain, 2, 0).astype(np.uint8)),
+            ("orig/001", image.astype(np.float32)),
+        ):
+            nib.save(nib.MGHImage(data, affine), d / name / "mri" / f"{file}.mgz")
+    second = np.roll(head(*moves["two"])[0], 1, axis=2) * 1.1
+    nib.save(nib.MGHImage(second.astype(np.float32), affine), d / "two/mri/orig/002.mgz")
+    for run, shift, scale in (("001", (0, 0, 0), "1.0"), ("002", (0, 0, -1), "0.909090909")):
+        transform_file(
+            d, f"two/mri/orig/{run}.lta", f"two/mri/orig/{run}.mgz", "two/mri/rawavg.mgz", shift
+        )
+        (d / f"two/mri/orig/{run}-iscale.txt").write_text(f"{scale}\n", encoding="utf-8")
+    for name, shift in (("one", (0.3, -0.2, 0.1)), ("two", (-0.4, 0.3, -0.2))):
+        transform_file(
+            d, f"b/mri/transforms/{name}_to_b.lta", f"{name}/mri/norm.mgz", "b/mri/norm.mgz", shift
+        )
+    (d / "b/base-tps").write_text("one\ntwo\n", encoding="utf-8")
+
+
+def H(name: str, *words: str) -> Call:
+    """A call of FreeSurfer's own programs on the made heads."""
+    return Call(name, words, more=heads)
+
+
+UPRIGHT += [H("real", "two/mri/norm.mgz", "up/norm.mgz", "up/norm.lta")]
+BASE += [
+    H("real-one-point", "-base", "new", "-tp", "two"),
+    H("real-two-points", "-base", "new", "-tp", "one", "-tp", "two"),
+    H("real-affine", "-base-affine", "new", "-tp", "one", "-tp", "two", "-tp", "three"),
+]
+LONGMC += [
+    H("real-one-run", "-long", "one", "b"),
+    H("real-two-runs", "-long", "two", "b"),
+    H("real-conf2hires", "-long", "one", "b", "-conf2hires"),
+]
+ADD += [H("real", "b", "three")]
 
 #: Every program's calls.
 CALLS: dict[str, list[Call]] = {

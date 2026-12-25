@@ -26,7 +26,6 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "validation" / "src")]
 
 import cases as calls  # noqa: E402
-
 from larmorx_validation.freesurfer import blackbox  # noqa: E402
 from larmorx_validation.freesurfer.blackbox import Case, Probe  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME  # noqa: E402
@@ -54,6 +53,9 @@ MASKS = [
     (r"(?m)^@#@FS(TIME|LOADPOST) .*$", r"<fs_time: \1>"),
     (r"(?m)^(Longmc-Run-Time-\w+) .*$", r"\1 <n>"),
     (r"(?m)^(hostname|user|sysname|machine)( +)\S+$", r"\1\2<\1>"),
+    (r"(?m)\btook \d+ minutes? and \d+ seconds?", "took <time>"),
+    (r"(?m)^(SynthSeed +)\d+$", r"\1<n>"),
+    (r"(?m)^# created by .*$", "# created by <user> on <date>"),
     (r"tmp\.make_upright\.\d+", "tmp.make_upright.<n>"),
     (r"fs-check-version-test-\d+", "fs-check-version-test-<n>"),
     (r"/tmp/tmp\.\w{6}(\.dat)?", r"/tmp/tmp.<6>\1"),
@@ -157,11 +159,18 @@ def table(program: str, only: list[str]) -> int:
         if call.memory:
             out += ["(what it writes depends on memory it does not own)", ""]
             continue
-        out += shown(probe.mask(o), "") if o else []
-        out += ["standard error:", *shown(probe.mask(e), "")] if e else []
+        real = call.name.startswith("real")
+        if real:
+            out.append("(the programs' own lines are left out)")
+        else:
+            out += shown(probe.mask(o), "") if o else []
+            out += ["standard error:", *shown(probe.mask(e), "")] if e else []
         if files:
             out.append("files:")
             for name, path in sorted(files.items()):
+                if real and name.endswith((".log", ".cmd")):
+                    out.append(f"  {name}")
+                    continue
                 out += one_file(name, path, probe.mask)
         out.append("")
         for kept in root.glob("out-*"):

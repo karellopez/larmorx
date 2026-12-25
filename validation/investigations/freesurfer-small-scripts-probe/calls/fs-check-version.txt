@@ -347,6 +347,109 @@ status 0
 | fs-check-version Done
 | Found 0 errors
 
+## rule-word-notset
+$ REQUIRE_FS_MATCH=NotSet fs-check-version --o a --s bert
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/fs-check-version --o a --s bert
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| $Id$
+| <uname -a>
+| pid <n>
+| Current FS Version freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| Subject does not have a bstampfile, copying @FS@/build-stamp.txt
+| Subject FS Version: freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| <date>
+| ERROR: fs-check-version should never get here
+| FREESURFER_HOME @FS@
+| SUBJECTS_DIR @DIR@
+|   fs-check-verion --o a --s bert
+|   subject bert
+|   REQ = NotSet
+|   fsav @DIR@/fs-allowed-versions.txt
+|   fsav does not exist
+files:
+  bert/scripts/build-stamp.txt:
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+
+## rule-word-notset-list
+$ REQUIRE_FS_MATCH=NotSet fs-check-version --o a
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/fs-check-version --o a
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| $Id$
+| <uname -a>
+| pid <n>
+| Current FS Version freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| FSAV freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| found a match with current FS version in REQUIRE_FS_MATCH
+| found a match with both current and subject
+| #@#% fs-check-version match = 1
+| fs-check-version Done
+files:
+  a:
+  | 1
+
+## rule-empty
+$ REQUIRE_FS_MATCH= fs-check-version --o a --s bert
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/fs-check-version --o a --s bert
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| $Id$
+| <uname -a>
+| pid <n>
+| Current FS Version freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| Subject does not have a bstampfile, copying @FS@/build-stamp.txt
+| Subject FS Version: freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| ERROR: could not find a match for current version in REQUIRE_FS_MATCH
+| ss 1 bert 1 freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| ERROR: ---could not find a match for bert subject version freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45 in REQUIRE_FS_MATCH
+|   Options are:
+| #@#% fs-check-version match = 0
+| fs-check-version Done
+files:
+  a:
+  | 0
+  bert/scripts/build-stamp.txt:
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+
+## rule-empty-list
+$ fs-check-version --o a
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/fs-check-version --o a
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| $Id$
+| <uname -a>
+| pid <n>
+| Current FS Version freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| FSAV
+| ERROR: could not find a match for current version in fsav
+|   Options are:
+| #@#% fs-check-version match = 0
+| fs-check-version Done
+files:
+  a:
+  | 0
+
 ## rule-unset-nolist-none
 $ (without REQUIRE_FS_MATCH) fs-check-version --o a
 status 0

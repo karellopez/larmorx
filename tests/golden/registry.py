@@ -38,6 +38,7 @@ import itertools
 import json
 import math
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -785,6 +786,29 @@ def expand(outputs: dict[str, Any]) -> dict[str, np.ndarray | bytes]:
         else:
             out[name] = np.asarray(value, dtype=np.float64)
     return out
+
+
+#: What only the system a case runs on can say: its name, its release.
+_SYSTEM = re.compile(
+    rb"(?<![\w./-])(?:Linux|Darwin|Windows_NT)(?![\w./-])|" + re.escape(platform.release().encode())
+)
+
+
+def names_the_system(outputs: dict[str, Any]) -> list[str]:
+    """The outputs whose text names the system it runs on, each with its line: no other platform can
+    give them (2026-12-25: `bbregister` printed ``Linux``, and GitHub's macOS and Windows runs failed)."""
+    found = []
+    for name, value in outputs.items():
+        if isinstance(value, str):
+            text = value.encode()
+        elif isinstance(value, np.ndarray) and value.dtype == np.uint8:
+            text = value.tobytes()
+        else:
+            text = value if isinstance(value, bytes) else b""
+        if m := _SYSTEM.search(text):
+            begin = text.rfind(b"\n", 0, m.start()) + 1
+            found.append(f"{name}: {text[begin:][:100].splitlines()[0].decode('latin-1')}")
+    return found
 
 
 def canonical_bytes(a: np.ndarray) -> bytes:
@@ -12783,7 +12807,9 @@ def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> 
             b = b.replace(name.encode() + os.sep.encode(), b"<dir>/").replace(
                 name.encode(), b"<dir>"
             )
-        return re.sub(rf"(?m)^({hide}).*$".encode(), rb"\1 *", b) if hide else b
+        b = re.sub(rf"(?m)^({hide}).*$".encode(), rb"\1 *", b) if hide else b
+        # (`uname`'s line begins with the system's name)
+        return re.sub(rb"(?m)^(Linux|Darwin|Windows_NT)  \*$", b"<system> *", b)
 
     with _fs_files(ctx):
         _fs_inputs(ctx.dir)

@@ -31,8 +31,8 @@ PROGRAM = "mris_place_surface"
 #: The defects by which FreeSurfer answers from memory that is not the case's: numbers a file ends before, a histogram read
 #: outside its bins, what an earlier vertex left behind a search's last place, the
 #: number before a list (on one head it hangs on the length of an output's name), what
-#: lies past a volume's end, a volume that was let go of (mostly a crash, once an error's message).
-MEMORY = ("FS-167", "FS-22", "FS-1552", "FS-1865", "FS-1874", "FS-2254")
+#: lies past a volume's end, a volume that was let go of (mostly a crash, once an error's message), vertex -1.
+MEMORY = ("FS-167", "FS-22", "FS-1552", "FS-1865", "FS-1873", "FS-1874", "FS-2254")
 #: Those that larmorx names and keeps in both modes.
 KEPT = ("FS-1862", "FS-1867", "FS-1869", "FS-1874", "FS-2254")
 #: What a line holds that is the run's own, not the answer's.
@@ -96,6 +96,24 @@ HEADS: dict[str, dict] = {
     "close": {"size": 28, "steps": 4, "folds": 0.2, "voxel": 2.0, "close": True, "seed": 68988257},
     "grey": {"size": 32, "steps": 4, "seed": 1302017618},
     "edge": {"size": 28, "steps": 4, "noise": 0.9, "folds": 0.22, "voxel": 0.7, "seed": 243342031},
+    # (the points' pull adds up on vertices that stay; a surface that comes to the volume's end, where there are no labels)
+    "still": {
+        "size": 28,
+        "steps": 5,
+        "noise": 0.8,
+        "folds": 0.0718997288561216,
+        "axes": OBLIQUE,
+        "seed": 233492953,
+    },
+    "beyond": {
+        "size": 32,
+        "steps": 4,
+        "noise": 0.05,
+        "folds": 0.15328946545238634,
+        "crush": True,
+        "regions": True,
+        "seed": 326002716,
+    },
 }
 BASE = "--adgws-in {h}/surf/autodet.gw.stats.lh.dat --threads 1 --invol {h}/mri/brain.finalsurfs.mgz --lh"
 FULL = f"{BASE} --seg {{h}}/mri/aseg.presurf.mgz --wm {{h}}/mri/wm.mgz"
@@ -180,7 +198,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "--pin-medial-wall", "--pin-medial-wall none.label", *(f"{e} --pin-medial-wall {f}".strip() for e in ("", "SUBJECTS_DIR=.") for f in ("./none.label", "a/label/lh.cortex", "bad/text")), f"{on('a', 'first')} --checkopts", f"{on('a', 'first')} --CheckOpts --nocheckopts --nothing", f"{on('a', 'pial')} --checkopts", less(on("a", "pial", "--checkopts"), "--white-surf"), less(on("a", "pial", "--checkopts"), "--repulse-surf"),
         "--rip-projection 1 2", "--fill-lat-vents 1 2", "--blend-surf 1", "--sd /nowhere", "--supiters 2", "--max_reductions 1", "--stop x", "--no-rip-bg-no-annot", "--no-rip-bg-lof --no-rip-wmsa --no-rip-lesion --rip-freeze --no-pin-medial-wall", "--white_border_hi 5 --pial_inside_hi x", "--white-border-low 5", "--intensity x --curv x --tspring x",
         "--intensity 0.3 --CURV 2 --tspring x --nspring 1e-3 --repulse 2 --surf-repulse 3 --white --checkopts --i a --o b", "--outvol-only"]),
-    "first": ("the first placement on every kind of head", [on(h, "first", OUTS if h in "ab" else "") for h in HEADS if h not in ("named", "two", "small", "edge", "verge", "ball", "dense", "grey", "close")]),
+    "first": ("the first placement on every kind of head", [on(h, "first", OUTS if h in "ab" else "") for h in HEADS if h not in ("named", "two", "small", "edge", "verge", "ball", "dense", "grey", "close", "still", "beyond")]),
     "second": ("the second placement, with labels, the basal ganglia and a surface to look from", [on(h, "second", OUTS if h in "ab" else "") for h in ("a", "b", "crushed", "oblique")]),
     "pial": ("the pial placement", [on(h, "pial", OUTS if h in "ab" else "") for h in ("a", "b", "crushed", "fine", "coarse", "float")]),
     "weights": ("other weights, averages, distances and smoothing", [
@@ -239,13 +257,14 @@ LINES: dict[str, tuple[str, list[str]]] = {
             for h, f, w in (("a", "tkreg", "1 0 0 0 0 0"), ("a", "scanner_ras", "2 1 1 30 1 0.2"), ("coarse", "scanner_ras", "2 0 0 0 0 0"), ("oblique", "scanner_ras", "3 1 0 0 0 0"), ("a", "tkreg", "3 1 1 60 0 0"))),
         on("a", "pial", "--tps 0.3 a/tkreg.json 2 1 0 0 1 0.5 --tps-targetpointset x.json"), on("named", "second", "--tps 2 named/tkreg.json 2 1 0 0 0 0"), on("a", "first", "--tps x a/tkreg.json y z q r s t --tps-targetpointset x.json"), on("a", "first", "--tps 0 a/tkreg.json 2 0 0 0 0 0 --tps-targetpointset x.json --tps-mask x.mgz"),
         on("a", "first", "--tps 0.5 a/tkreg.json 2 0 0 0 0 0 --tps-vector x.trk"), on("a", "first", "--tps -1 a/tkreg.json 2 0 0 0 0 0"), on("a", "first", "--tps 0.5 a/tkreg.json 0 0 0 0 0 0"), *(on("a", "first", f"--tps 0.5 {f} 2 0 0 0 0 0") for f in ("bad/none.json", "bad/number.json", "bad/text.json", "bad/list.json", "bad/half.json", "none.json")),
+        "SUBJECTS_DIR=. --threads 1 --s still lh orig out --white --nsmooth 5 --tspring 1.262 --blend-surf 0.670 still/surf/lh.white0 --rip-midline --no-intensity-proc --alt-border-low still/label/lh.cortex.label 0.944 --mm-weights --tps 0.276 still/tkreg.json 4 0 0 45.291 1 0.360 --tps-targetpointset x.json",
         on("a", "first", "--tps-targetpointset x.json"), "--tps 1 2 3", on("a", "first", "--tps 0.4 a/tkreg.json 2 0 0 0 0 0 --tps-mask no/x.mgz --location 0.2")]),
     "refine": ("the pial surface on several volumes (--mm-refine), and a second volume's weights without one", [
         *(on(h, "pial", f"--mm-refine {m} --target lh.target") for h in ("two", "small") for m in (f"2 T1 {h}/mri/brain.finalsurfs.mgz T2 {h}/mri/T2.mgz", f"1 FLAIR {h}/mri/FLAIR.mgz", f"1 t2 {h}/mri/T2.mgz --mm-min-p-grey 5", f"1 t1 {h}/mri/brain.finalsurfs.mgz", f"3 T1 {h}/mri/brain.finalsurfs.mgz T2 {h}/mri/T2.mgz FLAIR {h}/mri/FLAIR.mgz --mm-min-p-grey 40")),
         on("two", "pial", "--mm-refine 1 T2 none.mgz"), on("two", "pial", "--mm-refine 1 T3 two/mri/T2.mgz"), on("two", "pial", "--mm-refine 2 T2 two/mri/T2.mgz"), on("two", "pial", "--mm-refine x T2 two/mri/T2.mgz"), on("two", "pial", "--mm-refine 0"), less(on("two", "pial", "--mm-refine 1 T2 two/mri/T2.mgz"), "--rip-label"),
         on("two", "pial", "--mm-refine 1 T2 two/mri/T2.mgz --mmvol two/mri/T2.mgz T2"), on("two", "first", "--mm-refine 1 T2 two/mri/T2.mgz"), on("two", "pial", "--mm-weights"), on("a", "first", "--mm-weights"), on("a", "second", "--mm-weights --n_averages 3 --nspring 0.6")]),
     "elsewhere": ("targets from elsewhere, large triangles, the longest way to a place", [
-        *(on(h, w, "--cbv-zero") for h, w in (("a", "pial"), ("a", "first"), ("b", "second"), ("coarse", "first"))), on("a", "first", "--cbv-zero --no-cbv-zero"), on("a", "first", "--cbv-zero --outvol out.mgz"), *(on(h, "pial", f"--cover-seg {h}/mri/aseg.presurf.mgz") for h in ("a", "b", "coarse")), on("a", "first", "--cover-seg a/mri/aseg.presurf.mgz"),
+        *(on(h, w, "--cbv-zero") for h, w in (("a", "pial"), ("a", "first"), ("b", "second"), ("coarse", "first"))), on("a", "first", "--cbv-zero --no-cbv-zero"), on("a", "first", "--cbv-zero --outvol out.mgz"), *(on("beyond", "first", f"--curv 0.930 --cbv-zero{m}") for m in ("", " --rip-projection 2 2 1")), on("two", "pial", "--shrink 0.5 --mm-refine 1 T2 two/mri/T2.mgz"), *(on(h, "pial", f"--cover-seg {h}/mri/aseg.presurf.mgz") for h in ("a", "b", "coarse")), on("a", "first", "--cover-seg a/mri/aseg.presurf.mgz"),
         on("b", "pial", "--cover_seg b/mri/aseg.presurf.mgz --rip-midline --pial_border_hi 20 --pial_border_low -20 --pial_inside_hi 30 --pial_outside_low -10 --pial_outside_hi 40"), on("a", "first", "--cover-seg none.mgz"),
         *(on(h, w, f"--shrink {z}") for h, w, z in (("a", "first", 0.5), ("a", "pial", 0.4), ("b", "first", 1.2), ("crushed", "first", 0.3), ("b", "second", 9), ("a", "first", "x"), ("a", "first", -2))), on("a", "first", "--shrink 0.2 --n_averages 1"),
         *(on("a", "first", f"--location-mov-len {v} --location 0.3") for v in (0.1, 0.25, "x")), *(on("a", "first", f"--{o}") for o in ("location-mov-len", "shrink", "mm-min-p-grey", "n_averages", "subiters", "mm-refine"))]),

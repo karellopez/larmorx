@@ -5,7 +5,7 @@
 //! In memory everything of a kind lies in one list: the classes of a node, the regions of a place, what was seen beside
 //! them. Each class keeps its covariance's inverse and determinant, which FreeSurfer makes again for every likelihood.
 
-use larmorx_core::defects::{FS_1682, FS_1683, FS_1684};
+use larmorx_core::defects::{FS_1682, FS_1683, FS_1684, FS_1686};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::io::CFile;
 use larmorx_fs_core::io::ctabbin::Stream;
@@ -210,6 +210,10 @@ impl Gcs {
             if i32::from_be_bytes(four) == TABLE {
                 p.put_out(b"reading color table from GCSA file....\n");
                 let table = p.ctab_read_from_binary(Some(Stream::C(&mut fp)));
+                if table.is_none() {
+                    let text = format!("GCSAread({shown}): the colour table cannot be read");
+                    return Err(refused(p, &FS_1686, codes::BAD_FILE, &text));
+                }
                 a.table = table.filter(|t| !t.entries.is_empty() && !t.fname.is_empty());
             }
         }
@@ -373,8 +377,9 @@ impl Gcs {
                 b"MatrixInverse: NULL input matrix!\n",
             ));
         }
-        let shared = match last {
-            Some(c) if reproduce => Some(self.has_inverse(p, c)?),
+        // (FreeSurfer's test looks at one class's covariance for all of them)
+        let theirs = match last {
+            Some(c) => Some(self.has_inverse(p, c)?),
             _ => None,
         };
         let (mut singular, mut ill) = (0, 0);
@@ -382,7 +387,13 @@ impl Gcs {
             for c in self.classes(node) {
                 let (det, train) = (f64::from(determinant[c]), f64::from(self.class_train[c]));
                 let own = det > 0.0 && self.has_inverse(p, c)?;
-                let solid = shared.unwrap_or(own);
+                if det > 0.0 && theirs.is_some_and(|t| t != own) {
+                    p.note(
+                        &FS_1684,
+                        "each class's own covariance tested for an inverse",
+                    );
+                }
+                let solid = theirs.filter(|_| reproduce).unwrap_or(own);
                 let weak =
                     (train * (n as f64) < 2.0 * k && det < 0.1) || (det < bound && train < 4.0 * k);
                 if det <= 0.0 || !solid {

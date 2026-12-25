@@ -44,8 +44,10 @@ pub struct Alone {
     pub region: i32,
     /// The three numbers of `-p`.
     pub share: [f32; 3],
-    /// Whether a region of its place has no class: which ones.
+    /// How many regions of its place have no class.
     pub without: u32,
+    /// Whether a density is 0.
+    pub nowhere: bool,
 }
 
 impl<'a> Laid<'a> {
@@ -149,6 +151,7 @@ impl<'a> Laid<'a> {
             region: NOTHING,
             share: [0.0; 3],
             without: 0,
+            nowhere: false,
         };
         let (mut most, mut all, mut densities, mut own) = (0f64, 0f64, 0f64, 0f64);
         for e in self.atlas.regions(self.place[v] as usize) {
@@ -162,6 +165,7 @@ impl<'a> Laid<'a> {
             }
             let c = c as usize;
             let density = exp_glibc(-0.5 * f64::from(self.far(x, c))) / self.root[c];
+            best.nowhere |= density == 0.0;
             let p = f64::from(self.atlas.prior[e]) * density;
             all += p;
             densities += density;
@@ -177,13 +181,21 @@ impl<'a> Laid<'a> {
         best
     }
 
-    /// The places of the regions without a class at vertex `v` (for the messages).
-    pub fn lacking(&self, v: usize, without: &[i32]) -> Vec<usize> {
+    /// What the classifier meets at vertex `v` that its messages show: the place of a region without a class, or
+    /// `None` for a density of 0 (which leaves `errno` behind).
+    pub fn met(&self, v: usize, without: &[i32]) -> Vec<Option<usize>> {
         let regions = self.atlas.regions(self.place[v] as usize);
         let first = regions.start;
+        let x = self.inputs(v);
         regions
-            .filter(|&e| self.class[e] == NONE && !without.contains(&self.atlas.region[e]))
-            .map(|e| e - first)
+            .filter(|&e| !without.contains(&self.atlas.region[e]))
+            .filter_map(|e| match self.class[e] {
+                NONE => Some(Some(e - first)),
+                c => {
+                    let far = f64::from(self.far(x, c as usize));
+                    (exp_glibc(-0.5 * far) == 0.0).then_some(None)
+                }
+            })
             .collect()
     }
 

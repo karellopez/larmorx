@@ -38,6 +38,9 @@ pub const NAME: &[u8] = b"mris_ca_label";
 pub const CRASHED: i32 = 139;
 const HELP: &str = include_str!("help.txt");
 
+/// `ERANGE`.
+const OUT_OF_RANGE: i32 = 34;
+
 /// The structures of the aseg that are no cortex (§5.3).
 const CALLOSUM: std::ops::RangeInclusive<i32> = 251..=255;
 const MIDLINE: [i32; 8] = [4, 5, 43, 44, 10, 49, 11, 50];
@@ -237,7 +240,11 @@ const OUTSIDE: [&[u8]; 3] = [b"Medial_wall", b"unknown", b"corpuscallosum"];
 
 /// The regions of vertex `v`'s place that have no class there, each told as FreeSurfer's classifier meets it.
 fn tell_lacking(p: &mut Process, laid: &Laid<'_>, v: usize, without: &[i32]) {
-    for k in laid.lacking(v, without) {
+    for met in laid.met(v, without) {
+        let Some(k) = met else {
+            p.errno = OUT_OF_RANGE;
+            continue;
+        };
         let text = format!("GCSANclassify: could not find GCS for node {k}!");
         p.error_printf(codes::BAD_PARM, text.as_bytes());
     }
@@ -637,7 +644,11 @@ fn label(
             .with_min_len(2048)
             .map(|v| laid.alone(v, &[]))
             .collect();
-        for (v, _) in alone.iter().enumerate().filter(|(_, a)| a.without > 0) {
+        for (v, _) in alone
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.without > 0 || a.nowhere)
+        {
             tell_lacking(p, &laid, v, &[]);
         }
         p.flush();

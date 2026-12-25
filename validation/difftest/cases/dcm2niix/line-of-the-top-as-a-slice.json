@@ -1,0 +1,58 @@
+{
+ "defect": "DCM-113",
+ "description": "a line of a PAR file's top that has lost its point is a slice, put by the counts read by then, noted (DCM-113)",
+ "expect": "pass",
+ "found": {
+  "detail": "found 7 but expected 8 slices | found 6",
+  "n": 13050,
+  "seed": "20261226",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: the call"
+  ]
+ },
+ "id": "line-of-the-top-as-a-slice",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "input": "folder",
+   "kind": "foreign",
+   "output": "out",
+   "seed": 278719851,
+   "settings": null,
+   "what": "call"
+  },
+  "features": {
+   "data": "foreign",
+   "extreme": false,
+   "input": "folder",
+   "output": "out",
+   "what": "call"
+  },
+  "groups": [
+   {
+    "args": [
+     "-s",
+     "Y"
+    ],
+    "name": "-s",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 13050,
+  "options": [
+   "-s"
+  ],
+  "seed": "20261226",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

@@ -1,0 +1,98 @@
+{
+ "defect": "DCM-113",
+ "description": "the same in a version 3 file, whose image larmorx saves by default",
+ "expect": "pass",
+ "found": {
+  "detail": "a line about the number of volumes",
+  "n": 18290,
+  "seed": "20261226",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: files and lines"
+  ]
+ },
+ "id": "line-of-the-top-as-a-slice-old",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "kind": "foreign",
+   "seed": 365019981,
+   "what": "conversion"
+  },
+  "features": {
+   "data": "foreign",
+   "extreme": false,
+   "what": "conversion"
+  },
+  "groups": [
+   {
+    "args": [
+     "-m",
+     "y"
+    ],
+    "name": "-m",
+    "optional": true
+   },
+   {
+    "args": [
+     "-b",
+     "o"
+    ],
+    "name": "-b",
+    "optional": true
+   },
+   {
+    "args": [
+     "-t",
+     "y"
+    ],
+    "name": "-t",
+    "optional": true
+   },
+   {
+    "args": [
+     "-z",
+     "y"
+    ],
+    "name": "-z",
+    "optional": true
+   },
+   {
+    "args": [
+     "-i",
+     "y"
+    ],
+    "name": "-i",
+    "optional": true
+   },
+   {
+    "args": [
+     "-ba",
+     "n"
+    ],
+    "name": "-ba",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 18290,
+  "options": [
+   "-b",
+   "-ba",
+   "-i",
+   "-m",
+   "-t",
+   "-z"
+  ],
+  "seed": "20261226",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

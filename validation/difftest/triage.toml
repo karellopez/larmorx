@@ -4610,6 +4610,16 @@ implementation = "replica"
 signature = ["reproduce: the call", "fix, without a notice"]
 status = "harness"
 explanation = "First trials: the masks of larmorx's own words lacked the NRRD header, the text of `-t` and the files of a BIDS data set; a line that hangs on memory the program never set came out alike in the first two runs and not in the third: a difference is now asked of up to three more runs."
+
+[[difference]]
+tool = "dcm2niix"
+implementation = "replica"
+signature = ["reproduce: files and lines"]
+status = "fixed"
+defect = "DCM-129"
+explanation = "The trial of 2026-12-25 (seed 20261226: 24,245 cases, 7 differences). A list of an ECAT file's frames 4 GiB behind its place, which the program finds with its 32 bits: behind it DCM-129, files larger than 2 GiB. A damaged line of a PAR file's top taken for a slice, put where the counts read by then say (DCM-113). A PAR file given by its name keeps the pattern's own `.dcm`. b-values of 1e23, where one more is the same number, which marks the measured volumes as computed. Times left by the series before (DCM-69 names them). The seventh, a warning about volumes without weighting in a damaged GE series, hangs on the program's memory."
+link = "validation/difftest/cases/dcm2niix/list-of-frames-far-behind.json"
+
 # ------------------------------------------------- Connectome Workbench's wb_command (2026-12-24)
 
 [[difference]]

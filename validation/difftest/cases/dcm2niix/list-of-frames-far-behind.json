@@ -1,0 +1,97 @@
+{
+ "defect": "DCM-129",
+ "description": "a damaged ECAT file whose next list of frames lies 4 GiB behind its place: 32 bits find it all the same, noted (DCM-129)",
+ "expect": "pass",
+ "found": {
+  "detail": "an error of the list's header for the scales' one",
+  "n": 3981,
+  "seed": "20261226",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: files and lines"
+  ]
+ },
+ "id": "list-of-frames-far-behind",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "kind": "foreign",
+   "seed": 551214039,
+   "what": "conversion"
+  },
+  "features": {
+   "data": "foreign",
+   "extreme": false,
+   "what": "conversion"
+  },
+  "groups": [
+   {
+    "args": [
+     "-t",
+     "y"
+    ],
+    "name": "-t",
+    "optional": true
+   },
+   {
+    "args": [
+     "-w",
+     "0"
+    ],
+    "name": "-w",
+    "optional": true
+   },
+   {
+    "args": [
+     "-a",
+     "y"
+    ],
+    "name": "-a",
+    "optional": true
+   },
+   {
+    "args": [
+     "-e",
+     "y"
+    ],
+    "name": "-e",
+    "optional": true
+   },
+   {
+    "args": [
+     "--terse"
+    ],
+    "name": "--terse",
+    "optional": true
+   },
+   {
+    "args": [
+     "-v",
+     "1"
+    ],
+    "name": "-v",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 3981,
+  "options": [
+   "--terse",
+   "-a",
+   "-e",
+   "-t",
+   "-v",
+   "-w"
+  ],
+  "seed": "20261226",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

@@ -5418,7 +5418,7 @@ defects! {
     DCM_112 = "DCM-112", "dcm2niix", true,
         "dcm2niix puts every kind of image it has no name for into the place of the real ones: with two of them (T1 and T2 maps) in a PAR file nothing is converted; larmorx makes an image of each kind";
     DCM_113 = "DCM-113", "dcm2niix", true,
-        "dcm2niix never ends on a PAR file with a line that begins with a zero byte, crashes on one that tells no number of volumes, and takes a version without its V from the PAR file before it; larmorx reads on, in both modes, noted";
+        "dcm2niix never ends on a PAR file with a line that begins with a zero byte, crashes on one that tells no number of volumes, takes a version without its V from the PAR file before it, and a line of the file's top that has lost its point for a slice; larmorx reads on, in both modes, and by default leaves that line out, noted";
     DCM_114 = "DCM-114", "dcm2niix", true,
         "dcm2niix forgets --ignore_trigger_times for a PAR/REC file: the volumes of different trigger times become images of their own; larmorx joins them as asked";
     DCM_115 = "DCM-115", "dcm2niix", true,

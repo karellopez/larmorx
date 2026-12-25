@@ -197,6 +197,15 @@ pub(super) fn find(
             ]);
         }
     }
+    // The original marks a computed volume by a b-value of one more than the greatest, and so, among
+    // values too large for one more to change them, every volume of the greatest.
+    let mark = max + 1.0;
+    let part = |i: usize| 0.5 * i as f64 / v.len() as f64;
+    let mut marked: Vec<bool> = v
+        .iter()
+        .enumerate()
+        .map(|(i, x)| (f64::from(x[0]) + part(i)) as f32 >= mark)
+        .collect();
     // Which volumes are computed.
     let mut computed = vec![false; v.len()];
     let mut undirected_ge = 0;
@@ -210,6 +219,9 @@ pub(super) fn find(
             }
         }
         *computed |= maker == Manufacturer::Philips && undirected(x);
+    }
+    for (marked, computed) in marked.iter_mut().zip(&computed) {
+        *marked |= computed;
     }
     let mut n = computed.iter().filter(|&&c| c).count();
     let isotropic = n == v.len() || undirected_ge == v.len();
@@ -233,7 +245,7 @@ pub(super) fn find(
     let mut order: Vec<usize> = (0..v.len()).collect();
     if n > 0 {
         // The measured volumes come first; what stands behind them is told below by exchange.
-        let measured = (0..v.len()).filter(|&i| !computed[i]);
+        let measured = (0..v.len()).filter(|&i| !marked[i]);
         for (to, from) in order.iter_mut().zip(measured) {
             *to = from;
         }

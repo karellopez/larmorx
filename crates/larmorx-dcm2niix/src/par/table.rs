@@ -8,7 +8,7 @@ use larmorx_core::cfmt;
 use larmorx_core::defects;
 
 use super::Reader;
-use super::text::{Counts, Row, Scan};
+use super::text::{Counts, Row, Scan, Shape};
 use crate::code::Manufacturer;
 use crate::csa::whole;
 use crate::header::MAX_FRAMES;
@@ -182,12 +182,13 @@ impl Reader<'_> {
         let (at, mut told) = self.volume(t, row);
         let (rank, kind) = self.kind(t, row);
         told[0] = rank;
-        let at = rank.min(4).wrapping_mul(t.scan.volumes).wrapping_add(at);
+        let shape = self.shape_of(t, row);
+        let at = rank.min(4).wrapping_mul(shape.volumes).wrapping_add(at);
         let mut place = (told, 0);
         if !fix {
             place = counted(at);
             if at >= MAX_FRAMES as i32 {
-                let all = t.d.xyz_dim[3].wrapping_mul(t.scan.volumes);
+                let all = shape.slices.wrapping_mul(shape.volumes);
                 self.log.error(text![
                     "Use dicm2nii or increase kMaxDTI4D (currently ",
                     MAX_FRAMES,
@@ -195,7 +196,7 @@ impl Reader<'_> {
                     all.wrapping_mul(4),
                     "\n"
                 ]);
-                self.shape("label", &t.counts, t.d.xyz_dim[3]);
+                self.shape("label", &shape.counts, shape.slices);
                 return None;
             }
         }
@@ -234,7 +235,7 @@ impl Reader<'_> {
             if at >= 0 {
                 t.volumes.insert(place, its);
             }
-            let at = at.wrapping_mul(t.d.xyz_dim[3]).wrapping_add(slice);
+            let at = at.wrapping_mul(shape.slices).wrapping_add(slice);
             t.most = t.most.max(at);
             if (1..MAX_FRAMES as i32).contains(&at) && n < MAX_FRAMES {
                 t.placed.insert((counted(0), at), n);
@@ -242,6 +243,15 @@ impl Reader<'_> {
         }
         t.scales.push([row.slope, row.intercept, row.scale]);
         Some(())
+    }
+
+    /// The scan's shape: the original takes what the file has told up to the row.
+    fn shape_of(&self, t: &Table, row: &Row) -> Shape {
+        if self.notices.fix() {
+            t.scan.shape()
+        } else {
+            row.shape
+        }
     }
 
     /// `--ignore_trigger_times`, which the original forgets here.
@@ -308,7 +318,7 @@ impl Reader<'_> {
     fn volume(&mut self, t: &mut Table, row: &Row) -> (i32, [i32; 10]) {
         let int = |v: f32| whole(f64::from(v));
         let from_1 = |v: f32| int(v).wrapping_sub(1);
-        let counts = &t.counts;
+        let counts = &self.shape_of(t, row).counts;
         // Version 4.0 and before tell no directions, so 0 says nothing there.
         let directed = t.scan.version > 40 || self.notices.reproduce();
         let computed = directed

@@ -178,6 +178,27 @@ pub(super) struct Row {
     /// Along RL, AP and FH.
     pub direction: [f32; 3],
     pub label: f32,
+    /// What the file had told of the scan's shape by then.
+    pub shape: Shape,
+}
+
+/// The counts of the file's top.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Shape {
+    pub counts: Counts,
+    pub slices: i32,
+    /// Volumes of one kind; 0 before the rows' heading.
+    pub volumes: i32,
+}
+
+impl Scan {
+    pub fn shape(&self) -> Shape {
+        Shape {
+            counts: self.counts,
+            slices: self.header.xyz_dim[3],
+            volumes: self.volumes,
+        }
+    }
 }
 
 /// A line's words.
@@ -280,6 +301,7 @@ impl Row {
             gradient: at(42),
             direction: [at(47), at(45), at(46)],
             label: at(48),
+            shape: scan.shape(),
         }
     }
 }
@@ -320,7 +342,20 @@ impl Reader<'_> {
                     self.notices
                         .add(&defects::DCM_113, "a line without letters in a PAR file");
                 }
-                Some(b'#') => self.comment(&line[1..], &mut scan)?,
+                Some(b'#') => {
+                    let begun = scan.volumes != 0;
+                    self.comment(&line[1..], &mut scan)?;
+                    if !begun && scan.volumes != 0 && !rows.is_empty() {
+                        // A damaged line of the top, which has lost its point.
+                        self.notices.add(
+                            &defects::DCM_113,
+                            "a line of a PAR file's top that reads as a slice",
+                        );
+                        if self.notices.fix() {
+                            rows.clear();
+                        }
+                    }
+                }
                 Some(b'.') => self.told(&line[1..], &mut scan, &mut texts),
                 Some(_) if line.len() < 24 => {}
                 Some(_) => {

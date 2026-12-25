@@ -13072,7 +13072,7 @@ def _element(group: int, element: int, vr: str, value: Any) -> bytes:
     return head + struct.pack("<H", len(data)) + data
 
 
-def _dicom(path: Path, elements: dict[tuple[int, int], tuple[str, Any]]) -> None:
+def _scanned(path: Path, elements: dict[tuple[int, int], tuple[str, Any]]) -> None:
     """A DICOM file (part 10) of these elements."""
     meta = _element(2, 2, "UI", "1.2.840.10008.5.1.4.1.1.4") + _element(2, 3, "UI", "1.2.3.4")
     meta += _element(2, 16, "UI", "1.2.840.10008.1.2.1")
@@ -13135,7 +13135,7 @@ def dicom_folder(root: Path) -> Path:
             (0x18, 0x20): ("CS", "EP"),
             (0x7FE0, 0x10): ("OW", voxels[:, n].tobytes()),
         }
-        _dicom(folder / f"{(7 * n) % 12:02d}.dcm", its)
+        _scanned(folder / f"{(7 * n) % 12:02d}.dcm", its)
     directions = [(0.0, 0.0, 0.0), (0.6, 0.8, 0.0), (0.0, -0.6, 0.8), (1.0, 0.0, 0.0)]
     for n in range(12):
         volume, z = divmod(n, 3)
@@ -13148,7 +13148,7 @@ def dicom_folder(root: Path) -> Path:
         }
         if volume:
             its[0x19, 0x100E] = ("FD", directions[volume])
-        _dicom(folder / "more" / f"d{n:02d}", its)
+        _scanned(folder / "more" / f"d{n:02d}", its)
     its = common(9, 1, "colour", 0) | {
         (0x28, 2): ("US", 3),
         (0x28, 4): ("CS", "RGB"),
@@ -13158,7 +13158,7 @@ def dicom_folder(root: Path) -> Path:
         (0x28, 0x102): ("US", 7),
         (0x7FE0, 0x10): ("OW", ints(1213, (144,), 0, 256).astype(np.uint8).tobytes()),
     }
-    _dicom(folder / "more" / "colour.dcm", its)
+    _scanned(folder / "more" / "colour.dcm", its)
     return folder
 
 

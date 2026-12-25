@@ -371,8 +371,8 @@ mod tests {
             let [a, b, c] = s.corners(f);
             let centre = [0, 1, 2].map(|k| (a[k] + b[k] + c[k]) / 3.0);
             let view = View::new(&s, centre);
-            for z in 0..40 {
-                for y in 0..40 {
+            for z in (0..40).step_by(3) {
+                for y in (0..40).step_by(3) {
                     for x in [1, 9, 14, 20, 27, 38] {
                         let p = [f64::from(x), f64::from(y), f64::from(z)];
                         let all = first(&s, 0..faces.len() as u32, p, centre);

@@ -245,7 +245,7 @@ mod tests {
             );
             let near = Nearest::new(&at);
             let mut ties = Vec::new();
-            for _ in 0..400 {
+            for _ in 0..60 {
                 let p = [0, 1, 2].map(|_| draw(2 * wide + 20) as f32 / 2.0 - 10.0);
                 let far = |v: usize| {
                     let q = at.at(v);

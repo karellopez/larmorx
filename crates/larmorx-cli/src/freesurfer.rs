@@ -121,11 +121,14 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_segstats"),
     volumes("mri_vol2vol"),
     volumes("mris_calc"),
+    surfaces("mris_autodet_gwstats"),
+    surfaces("mris_curvature"),
     surfaces("mris_inflate"),
     surfaces("mris_place_surface"),
     surfaces("mris_register"),
     surfaces("mris_sphere"),
     cortex("tkregister2_cmdl"),
+    surfaces("mris_smooth"),
     CleanRoom {
         tool: "talairach_avi",
         no_replica: Some(

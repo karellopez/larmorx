@@ -8,14 +8,16 @@ use larmorx_core::defects::{FS_910, FS_1861, FS_1862};
 use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::{Four, Shape};
+use larmorx_fs_surf::threads::filled;
 
 use super::edges::Edges;
 use super::grid::Voxel;
-use super::moves::{self, Tries};
+use super::moves::{self, Layout, Tries};
 use super::packs::Packs;
+use super::points::Points;
 use super::pull::{Errors, Field, Other, Sources, Stand, Terms, errors, pull};
 use super::targets::Target;
-use super::text;
+use super::{refuse, text};
 
 /// The first step's length, and how often it is halved before the scale is done.
 const FIRST: f64 = 0.5;
@@ -86,17 +88,29 @@ fn tell_halving(p: &mut Process, (now, last): (&Errors, &Errors), times: i32, dt
     );
 }
 
+/// What the scales of one surface share.
+#[derive(Default)]
+pub(crate) struct Held {
+    pub skin: Option<Patches>,
+    pub layout: Layout,
+}
+
 /// The free vertices' normals and the surface's area where it is now: all that a step needs of FreeSurfer's metric properties.
-fn measure(p: &mut Process, s: &mut Shape, skin: &mut Option<Patches>) -> Result<(), Stop> {
+fn measure(p: &mut Process, s: &mut Shape, skin: Option<&mut Patches>) -> Result<(), Stop> {
     if let Some(skin) = skin {
-        let at = skin.arrangement.order.arranged(&s.at);
-        let mut normal = vec![[0f32; 4]; at.len()];
+        let order = skin.arrangement.order.clone();
+        let (n, old_of) = (s.vertices(), order.old_of());
+        let at = filled(s.threads, n, |v| s.at[old_of[v] as usize]);
+        let mut normal = vec![[0f32; 4]; n];
         if let Some(area) = skin.measure(&at, &mut normal, s.threads) {
-            for (n, &v) in normal.iter().zip(skin.arrangement.order.old_of()) {
-                if !s.is_ripped(v as usize) {
-                    s.normal[v as usize] = *n;
+            let new_of = order.new_of();
+            s.normal = filled(s.threads, n, |v| {
+                if s.is_ripped(v) {
+                    s.normal[v]
+                } else {
+                    normal[new_of[v] as usize]
                 }
-            }
+            });
             s.totals.area = area;
             return Ok(());
         }
@@ -120,7 +134,8 @@ pub(crate) fn position<T: Voxel>(
     made: &mut [Four],
     side: i32,
     count: &mut i32,
-    skin: &mut Option<Patches>,
+    held: &mut Held,
+    mut points: Option<&mut Points>,
 ) -> Result<Vec<Four>, Stop> {
     let started = Instant::now();
     let host = larmorx_fs_core::system::host_name().unwrap_or_default();
@@ -135,7 +150,7 @@ pub(crate) fn position<T: Voxel>(
     p.put_out(format!("Entering MRISpositionSurface()\n  max_mm = 0.3\n  MAX_REDUCTIONS = 2, REDUCTION_PCT = 0.5\n  parms->check_tol = {shorten}, niterations = {steps}\n").as_bytes());
     p.put_out(
         format!(
-            "tol={}, sigma={}, host={}, nav={}, nbrs={}{}{}{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
+            "tol={}, sigma={}, host={}, nav={}, nbrs={}{}{}{}{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
             text("%2.1e", TOLERANCE),
             text("%2.1f", scale.sigma),
             String::from_utf8_lossy(&host[..host.len().min(5)]),
@@ -149,24 +164,40 @@ pub(crate) fn position<T: Voxel>(
             weight("intensity", terms.intensity),
             weight("location", terms.location),
             weight("curv", terms.curvature),
+            weight(
+                "targetpointset",
+                points.as_ref().map_or(0.0, |q| q.weight())
+            ),
         )
         .as_bytes(),
     );
     if scale.first {
         p.put_out(settings(side, s.hops, scale.steps).as_bytes());
     }
+    // (places that are no numbers would never be done with)
+    if s.at.iter().any(|q| q[..3].iter().any(|c| !c.is_finite())) {
+        return Err(refuse(p, "a vertex of the surface has no place"));
+    }
     s.measure(p)?;
     let first_area = s.totals.area;
     let packs = Packs::new(s);
-    let rings = skin
-        .as_ref()
+    let rings = (held.skin.as_ref())
         .filter(|_| scale.averages > 0)
         .and_then(|skin| {
             let order = skin.arrangement.order.clone();
             Packs::first_rings(s, &order).map(|packs| (order, packs))
         });
     let mut stand = Stand::default();
-    let mut last = errors(s, &packs, field, terms, targets, first_area, &mut stand);
+    let measured =
+        |p: &mut Process, s: &Shape, stand: &mut Stand, points: &mut Option<&mut Points>| {
+            let mut e = errors(s, &packs, field, terms, targets, first_area, stand);
+            if let Some(points) = points {
+                points.map(p, s)?;
+                e.sum += points.missed(s);
+            }
+            Ok::<Errors, Stop>(e)
+        };
+    let mut last = measured(p, s, &mut stand, &mut points)?;
     let numbers = |e: &Errors| {
         (
             text("%2.1f", f64::from(e.sum as f32)),
@@ -177,10 +208,19 @@ pub(crate) fn position<T: Voxel>(
     p.put_out(format!("000: dt: 0.0000, sse={sse}, rms={rms}\n").as_bytes());
     let mut dt = FIRST;
     let mut halvings = 0;
-    let mut tries = Tries::new(field.across, p.mode().reproduce());
+    let mut tries = Tries::new(
+        field.across,
+        p.mode().reproduce(),
+        std::mem::take(&mut held.layout),
+        s,
+    );
     for _ in 0..scale.steps {
         *count += 1;
         // T:other
+        if let Some(points) = &mut points {
+            points.map(p, s)?;
+            points.pull(s, true, made);
+        }
         let mut pulls = pull(
             p,
             s,
@@ -198,6 +238,7 @@ pub(crate) fn position<T: Voxel>(
                 averages: scale.averages,
                 edges,
                 step: *count - 1,
+                points: points.as_deref(),
             },
         )?;
         // T:pull
@@ -214,9 +255,9 @@ pub(crate) fn position<T: Voxel>(
             // T:other
             moves::step(s, &mut tries, &mut pulls, refused, dt as f32);
             // T:moves
-            measure(p, s, skin)?;
+            measure(p, s, held.skin.as_mut())?;
             // T:measure
-            let now = errors(s, &packs, field, terms, targets, first_area, &mut stand);
+            let now = measured(p, s, &mut stand, &mut points)?;
             // T:errors
             let used = dt;
             if terms.location != 0.0 {
@@ -254,7 +295,7 @@ pub(crate) fn position<T: Voxel>(
             }
             p.put_out(b"   RMS increased, rejecting step\n");
             tries.take_back(s);
-            measure(p, s, skin)?;
+            measure(p, s, held.skin.as_mut())?;
             if halvings >= HALVINGS {
                 break (now, used);
             }
@@ -314,5 +355,7 @@ pub(crate) fn position<T: Voxel>(
             "a face passed through another that lay where a rejected try had not put it: kept in both modes",
         );
     }
-    Ok(tries.into_start())
+    let (start, layout) = tries.into_start();
+    held.layout = layout;
+    Ok(start)
 }

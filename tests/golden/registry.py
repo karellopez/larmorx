@@ -13831,7 +13831,8 @@ def _place_head(where: Path) -> None:
 @case("cli.freesurfer.mris_place_surface", covers=("cli:freesurfer mris_place_surface",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mris_place_surface``: the white surface, the pial one, their vertices that stay and
-    their targets, the pial one on a T2 volume, the first fall of the intensities, the edges' forces; the maps; messages."""
+    their targets, the pial one on a T2 volume and on two at once, the first fall of the intensities, the edges' forces, large
+    triangles, points, a segmentation to lie around, the darkest places, a subject's files; the maps; messages."""
     out: dict[str, Any] = {}
     same = "--adgws-in stats.dat --lh --invol brain.mgh --wm wm.mgh --seg aseg.mgh --o lh.out"
     pial = f"{same} --i lh.outer --pial --repulse-surf lh.outer --white-surf lh.outer --rip-label lh.cortex.label --pin-medial-wall lh.cortex.label"
@@ -13840,15 +13841,25 @@ def _(ctx: Context) -> dict[str, Any]:
         "--curv-map lh.orig 2 3 lh.out", "--area-map lh.orig lh.out", "--thickness lh.orig lh.outer 4 2 lh.out", "--zzz", "--white --i lh.orig", "--nsmooth",
         f"{pial} --mmvol t2.mgh T2 --mm_max_inside 130 --local-max out.mgh", f"{same} --i lh.orig --white --n_averages 1 --first-peak-d1 --first-peak-d2 --hinge 50 --spring_nzr 20 --stopmask wm.mgh --local-max out.mgh",
         "--fit lh.orig brain.mgh lh.outer 0.3 100 50 1 1 lh.out",
+        f"{pial} --white-surf lh.orig --mm-refine 2 T1 brain.mgh T2 t2.mgh --n_averages 2 --target out.mgh", f"{same} --i lh.orig --white --n_averages 1 --shrink 0.4 --tps 0.6 points.json 2 1 1 70 1 0.2 --tps-mask out.mgh", f"{pial} --cover-seg aseg.mgh --n_averages 2", f"{same} --i lh.orig --white --cbv-zero --n_averages 1",
+        "--s head lh orig x --white --n_averages 1 --involname brain.mgh --segvolname aseg.mgh --adgws-out out.mgh",
     ]  # fmt: skip
     own = r"(?m)^(cd |setenv |mris_place_surface --).*\n|(VMPeak|VmPeak|host=|finished in|positioning took|#ET#|vno start| t=|\bt = ).*"
     with _fs_files(ctx):
         _place_head(ctx.dir)
+        # points the surface shall pass through, and the head as a subject's folder
+        near = [{"coordinates": {"x": 6, "y": 4 + k % 3, "z": k - 2}} for k in range(5)]
+        (ctx.dir / "points.json").write_bytes(json.dumps({"points": near, "vox2ras": "tkreg"}).encode())  # fmt: skip
+        for folder, name, of in (("surf", "lh.orig", "lh.orig"), ("mri", "brain.mgh", "brain.mgh"), ("mri", "aseg.mgh", "aseg.mgh"), ("mri", "brain.finalsurfs.mgz", "brain.mgh"), ("mri", "wm.mgz", "wm.mgh")):  # fmt: skip
+            to = ctx.dir / "head" / folder / name
+            to.parent.mkdir(parents=True, exist_ok=True)
+            b = (ctx.dir / of).read_bytes()
+            to.write_bytes(gzip.compress(b, mtime=0) if name.endswith("gz") else b)
         os.environ["SUBJECTS_DIR"] = "."
         for k, line in enumerate(lines):
             code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", "mris_place_surface", *line.split()], [], None)  # fmt: skip
             out.update(_status_outputs(f"{k}", (code, *(re.sub(own, r"\2", s) for s in streams))))
-            for f in ("lh.out", "out.mgh"):
+            for f in ("lh.out", "out.mgh", "head/surf/lh.x"):
                 path = ctx.dir / f
                 if path.is_file():
                     b = path.read_bytes()
@@ -13858,6 +13869,84 @@ def _(ctx: Context) -> dict[str, Any]:
                         b = b[at : at + 8 + 12 * int(np.frombuffer(b, ">i4", 2, at).sum())]
                     out[f"{k}:{f}"] = np.frombuffer(b, np.uint8)
                     path.unlink()
+    return out
+
+
+@case("cli.freesurfer.mris_autodet_gwstats", covers=("cli:freesurfer mris_autodet_gwstats",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_autodet_gwstats``: the intensities around one surface and around two, limits given, messages."""
+    out: dict[str, Any] = {}
+    same = "--o stats.out --i brain.mgh --wm wm.mgh"
+    lines = [f"{same} --surf lh.orig", f"{same} --surfs lh.orig lh.outer -wlo 75 --max_csf 5", f"{same} --surf none", "--zzz", "--o x --i brain.mgh"]  # fmt: skip
+    own = r"(?m)^(cd |setenv |mris_autodet_gwstats --).*\n|(VmPeak).*"
+    with _fs_files(ctx):
+        _place_head(ctx.dir)
+        for k, line in enumerate(lines):
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", "mris_autodet_gwstats", *line.split()], [], None)  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, *(re.sub(own, r"\2", s) for s in streams))))
+            path = ctx.dir / "stats.out"
+            if path.is_file():
+                out[f"{k}:stats.out"] = np.frombuffer(path.read_bytes(), np.uint8)
+                path.unlink()
+    return out
+
+
+@case("cli.freesurfer.mris_curvature", covers=("cli:freesurfer mris_curvature",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_curvature``: recon-all's two calls, every other map, the median, a volume, neighbours by the
+    distance on a sphere, messages (FS-1608, FS-2261)."""
+    out: dict[str, Any] = {}
+    lines = [
+        "-w lh.a", "-seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 lh.a", "-diff -ratio -contrast -neg -max -min -stretch -suffix .s -nbrs 3 lh.a", "-distance 9.5 -w -n -median lh.a",
+        "-mgz -thresh 0.8 -w lh.a", "-distance 3 -w lh.alone", "-a", "-w lh.none", "-zzz lh.a", "-seed 7 -distances 100 2 lh.a",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        at, faces = _fs_octahedron(9, 5)
+        for name, x in (("lh.a", at), ("lh.alone", at), ("lh.smoothwm", at * np.float32(0.875)), ("lh.sphere", _fs_octahedron(9, 6)[0] * 2)):  # fmt: skip
+            if name == "lh.sphere":
+                (ctx.dir / "other").mkdir()
+            head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(x), len(faces)], ">i4").tobytes()  # fmt: skip
+            (ctx.dir / name).write_bytes(head + x.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+        (ctx.dir / "lh.alone").rename(ctx.dir / "other" / "lh.alone")
+        given = {p.name for p in ctx.dir.iterdir()}
+        for k, line in enumerate(lines):
+            words = line.replace("lh.alone", "other/lh.alone").split()
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "3", "freesurfer", "mris_curvature", *words], [], None)  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for path in sorted(p for p in ctx.dir.iterdir() if p.name not in given):
+                b = path.read_bytes()
+                # (a volume's tags hold the call and the machine's name)
+                b = gzip.decompress(b)[: 284 + 4 * len(at)] if path.suffix == ".mgz" else b
+                out[f"{k}:{path.name}"] = np.frombuffer(b, np.uint8)
+                path.unlink()
+    return out
+
+
+@case("cli.freesurfer.mris_smooth", covers=("cli:freesurfer mris_smooth",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_smooth``: recon-all's two calls, the maps and their names, the rescaling, the vertices that bend most
+    alone (``-gt``) and drawn to their neighbours (``-g``), messages (FS-1137, FS-1138)."""
+    out: dict[str, Any] = {}
+    lines = [
+        "-nw -seed 1234 lh.a lh.out", "-n 3 -nw -seed 1234 lh.a lh.out", "-n 2 -a 3 -normalize -r -c bend -b size lh.a lh.out", "-gt 0.8 -p 2 -d 1 lh.a lh.out",
+        "-g 5 4 -m 0.5 -n 1 -nw lh.a lh.out", "-g 5 3 -n 1 -nw lh.a lh.out", "-n 1 -nbrs 1 lh.a lh.out", "-n 3 lh.a", "-n", "-nw lh.none lh.out", "-zzz lh.a lh.out",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        at, faces = _fs_octahedron(9, 5)
+        head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(at), len(faces)], ">i4").tobytes()  # fmt: skip
+        (ctx.dir / "lh.a").write_bytes(head + at.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+        given = {p.name for p in ctx.dir.iterdir()}
+        for k, line in enumerate(lines):
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "3", "freesurfer", "mris_smooth", *line.split()], [], None)  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for path in sorted(p for p in ctx.dir.iterdir() if p.name not in given):
+                b = path.read_bytes()
+                if path.name == "lh.out":
+                    # (the creator's line names the user and the hour, the tags the machine)
+                    at_ = b.index(b"\n\n") + 2
+                    b = b[at_ : at_ + 8 + 12 * int(sum(np.frombuffer(b, ">i4", 2, at_)))]
+                out[f"{k}:{path.name}"] = np.frombuffer(b, np.uint8)
+                path.unlink()
     return out
 
 

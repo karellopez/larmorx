@@ -4261,7 +4261,7 @@ defects! {
         "mris_inflate whose inflated surface or sulcal depths cannot be written (a folder that is not there) prints the writers' messages, then its usual last lines, and ends with status 0: a script goes on without the file; larmorx prints the same lines and ends with status 1 by default (reproduce: status 0)";
     FS_1884 = "FS-1884", "FreeSurfer", true,
         "mris_smooth whose smoothed surface, curvature or area cannot be written (a folder that is not there) prints the writers' messages and ends with status 0: a script goes on without the file; larmorx prints the same lines and ends with status 1 by default (reproduce: status 0)";
-    FS_2195 = "FS-2195", "FreeSurfer", true,
+    FS_2195 = "FS-2195", "FreeSurfer", false,
         "mris_place_surface --mmvol with --intensity above 0 takes the vertices' target values from the second volume and pulls the first volume's intensities towards them: one image against the other's values; kept in both modes, noted (recon-all gives the weight 0 with a second volume)";
     FS_2250 = "FS-2250", "FreeSurfer", true,
         "mris_place_surface --area-map ends with status 0 when its map cannot be written (--curv-map and --thickness end with 1); larmorx ends with status 1 by default (reproduce: 0)";
@@ -4272,7 +4272,23 @@ defects! {
     FS_2253 = "FS-2253", "FreeSurfer", true,
         "mris_place_surface --rip-label takes the vertices of faces that still cross for vertices of the label when the input surface's crossings could not all be removed: outside the label they stay free (for the first scale with --rip-midline of a white surface, for all of them otherwise); larmorx freezes them by default";
     FS_2254 = "FS-2254", "FreeSurfer", true,
-        "mris_place_surface --mmvol: where the search from a vertex passes the end of the volume, FreeSurfer's answer hangs on what lies in memory there (on a made head it changes with the length of an output file's name); larmorx takes the intensity 0 and the label of the volume's last voxel, in both modes, noted";
+        "mris_place_surface --mmvol: where the search from a vertex passes the end of the volume, FreeSurfer reads the label of another voxel (past a row's end the next row's first), and past the last voxel of all what lies in memory; larmorx finds no label there by default (reproduce: FreeSurfer's voxel, 0 past the last), noted";
+    FS_2196 = "FS-2196", "FreeSurfer", true,
+        "mris_place_surface --tps-vector writes scanner millimetres where a TrackVis file holds voxels, and a header without a matrix, version and size: other readers refuse the file, and with voxels other than 1 mm the lines stand beside the surface; larmorx writes a file of version 2 that every reader places alike by default (reproduce: FreeSurfer's bytes), noted";
+    FS_2255 = "FS-2255", "FreeSurfer", true,
+        "mris_place_surface without --adgws-in detects the intensities' statistics after its options are read, so the limits given one by one (--white_border_hi and the nine others) are lost without a word; larmorx keeps the given ones by default (reproduce: lost), noted";
+    FS_2256 = "FS-2256", "FreeSurfer", true,
+        "mris_place_surface --tps crashes (status 139) with 0 rings or fewer around the vertices nearest to a point; larmorx pulls those vertices alone by default (reproduce: status 139), noted";
+    FS_2257 = "FS-2257", "FreeSurfer", true,
+        "mris_place_surface --shrink with a limit so near the faces' mean area that they cannot all lie below it (0 deviations) shrinks one face after another and never ends; larmorx stops after 1,000 times as many as the surface has faces, in both modes, noted";
+    FS_2258 = "FS-2258", "FreeSurfer", true,
+        "mris_place_surface --s takes the subject's own intensity volume, white matter, segmentation and parcellation in place of those --invol, --wm, --seg and --aparc name, without a word, but for the surface of --rip-surf, which gets the parcellation --aparc names or none; larmorx uses the files given by default, the subject's own where none is, for both surfaces (reproduce: FreeSurfer's), noted";
+    FS_2259 = "FS-2259", "FreeSurfer", true,
+        "mris_place_surface --shrink with every face beside a frozen vertex (--mm-refine freezes them all where the surface lies on the white one) takes the mean area of no face, 0, for its limit, draws the whole surface to points and crashes (status 139); larmorx shrinks nothing by default (reproduce: status 139), noted";
+    FS_2260 = "FS-2260", "FreeSurfer", true,
+        "mris_curvature -stretch without the smoothwm surface beside the input crashes (status 139) after the reader's messages; larmorx ends with status 1 there by default (reproduce: status 139)";
+    FS_2261 = "FS-2261", "FreeSurfer", true,
+        "mris_curvature -distance without the sphere beside the input goes on: every vertex lies at the origin, is moved a little for want of a normal, and the neighbours are those that chance puts near; larmorx ends with the message for a sphere that does not read and its status by default (reproduce: FreeSurfer's neighbours)";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,

@@ -74,11 +74,13 @@ const LINES: [(&str, Held, f64); 40] = [
 
 /// Where a number stands in the file.
 pub(crate) mod at {
+    pub const SIDE: usize = 0;
     pub const WHITE: usize = 1;
     pub const PIAL: usize = 6;
     pub const MIDDLE_GRAY: usize = 19;
     pub const WHITE_MEAN: usize = 24;
     pub const GRAY_MEAN: usize = 27;
+    pub const MOST_FLUID: usize = 37;
 }
 
 /// The ten limits an option sets, by the options' names, in the file's order from [`at::WHITE`] on.
@@ -99,8 +101,10 @@ pub(crate) const GIVEN: [&str; 10] = [
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Stats {
     pub numbers: [f64; 40],
-    /// A file was read.
+    /// A file was read, or the numbers were made.
     pub read: bool,
+    /// They were made here, from the image.
+    pub detected: bool,
 }
 
 impl Default for Stats {
@@ -108,6 +112,7 @@ impl Default for Stats {
         Stats {
             numbers: LINES.map(|(_, _, v)| v),
             read: false,
+            detected: false,
         }
     }
 }
@@ -235,6 +240,14 @@ impl Stats {
     /// whether another gave that intensity (FS-1555: FreeSurfer uses the factor, 1 when not given, whatever else it was told).
     pub fn white(&self, p: &mut Process, factor: Option<f64>, given: bool) -> Limits {
         let mut l = self.limits(at::WHITE);
+        if self.detected {
+            if p.mode().reproduce() {
+                p.note(&FS_1555, "0 in place of the intensity detected");
+                l.border_low = 0.0;
+                return l;
+            }
+            p.note(&FS_1555, "the intensity detected is used (FreeSurfer: 0)");
+        }
         let f = factor.unwrap_or(1.0);
         let mixed = self.between(f);
         // (the file holds six decimals of what FreeSurfer reads as a single-precision mean)

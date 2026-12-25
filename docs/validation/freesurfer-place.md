@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mris_place_surface: the clean room
 
-**All cases agree.** 34 cases on the `standard` tier: 34 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 39 cases on the `standard` tier: 39 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_place_surface (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_place_surface, run beside larmorx in a folder made for the case; recon-all's own files and log
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-place --tier standard`
-- **Original programs:** 452 runs: 0 from the oracle cache, 452 run (452 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-place --tier standard`
+- **Original programs:** 581 runs: 0 from the oracle cache, 581 run (581 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 288 chosen lines on 21 made heads (voxels of 0.7 to 2 mm, oblique volumes, volumes of whole and of real numbers, surfaces that cross themselves), seeded heads with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
+**Compared:** 419 chosen lines on 25 made heads (voxels of 0.7 to 2 mm, oblique volumes, volumes of whole and of real numbers, surfaces that cross themselves), seeded heads with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
 
 ## Thresholds
 
@@ -22,7 +22,7 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| lines | 19 | 19 | 0 | 0 | 0 |
+| lines | 24 | 24 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
 | recorded | 13 | 13 | 0 | 0 | 0 |
 
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (71da57fefec0) |
+| larmorx | 0.1.0rc1 (964121e624fc) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -62,6 +62,11 @@ The clean room was written from `specs/freesurfer-mris-place-surface.md`, `specs
 | `forces` | pass | 2/2 | springs of other kinds, and hinges between faces |
 | `fit` | pass | 2/2 | a surface moved by its edges' forces alone |
 | `contrast` | pass | 2/2 | the pial surface on a T2 or a FLAIR volume |
+| `ends` | pass | 2/2 | the search on a second volume past the volumes' ends |
+| `subject` | pass | 2/2 | a subject's files by their names (--s), and the statistics made from them |
+| `points` | pass | 2/2 | points the surface shall pass through (--tps) |
+| `refine` | pass | 2/2 | the pial surface on several volumes (--mm-refine), and a second volume's weights without one |
+| `elsewhere` | pass | 2/2 | targets from elsewhere, large triangles, the longest way to a place |
 | `maps` | pass | 2/2 | the curvature, areas and thickness of finished surfaces |
 | `files` | pass | 2/2 | names, and what cannot be read or written |
 | `random-smoke` | pass | 2/2 | 12 lines drawn with volumes made for them |

@@ -1147,6 +1147,7 @@ def surface_lesion_weight(
     white: tuple[np.ndarray, np.ndarray],
     pial: tuple[np.ndarray, np.ndarray],
     margin: float,
+    n_threads: int,
 ) -> np.ndarray:
     """:func:`larmorx.surface.lesion_weight` on arrays (the mask's voxels, the first index fastest)."""
 

@@ -12,7 +12,7 @@ people who were never used to choose its two prices.
   ([the bench](../../validation/investigations/surface-registration/README.md), with that first table).
   Two groups came afterwards, each chosen by a rule and written down before anything of them was downloaded. The default's prices were
   never touched. *Gentle*'s price of shape was raised once, from 0.4 to 0.45 (2026-12-24), because the largest changes of shape
-  lay a little above MSM's; again on the six heads alone. Every number here was measured anew but *gentle*'s part of the table of wrong ends, which is still the first price's.
+  lay a little above MSM's; again on the six heads alone. Every number here was measured anew.
   - *Forty people* of 21 public datasets of OpenNeuro, with OpenNeuro's own FreeSurfer results: of each kind (children, a
     teenager, adults, people over 60, 1.5 T and 7 T scanners, brain tumours) the first by number
     (`new_heads.json` beside the bench, with each file's checksum).
@@ -113,16 +113,41 @@ Three measurements; in the first two the right answer is known, because the same
   a little better. After FreeSurfer's registration it lies 0.37 mm farther away than after larmorx's without any weight.
 - *The surface itself changed.* Eight hemispheres got a lesion in their smoothed white surface, 20 or 40 mm wide, its folds gone, sunk in or bulging out;
   FreeSurfer 8.2.0's own programs then made the sulcal depth and the sphere from it, as in recon-all. The cortex in the first 10 mm around it lands 5.3 mm from its
-  place after larmorx and 5.0 mm with the weight (nearer in seven of eight, 0.24 ± 0.22 mm); after *gentle* 5.9 and 5.3 mm (in all eight, 0.60 ± 0.19 mm). Most of the
+  place after larmorx and 5.0 mm with the weight (nearer in seven of eight, 0.24 ± 0.22 mm); after *gentle* 5.9 and 5.3 mm (in all eight, 0.60 ± 0.19 mm).
+  After MSM as fMRIPrep runs it, it lands 6.4 mm away, and its own weight for the lesion changes nothing (6.5 mm); after FreeSurfer's registration 6.5 mm.
+  With the weight larmorx is nearer than MSM in all eight (by 1.4 ± 0.5 mm; *gentle* 1.1 ± 0.3 mm), and nearer than FreeSurfer's in six of eight, but by an uncertain amount (1.4 ± 1.0 mm):
+  FreeSurfer's registration is the best on some lesions and far off on others (3.6 to 12.9 mm). Beyond 40 mm from the lesion larmorx and FreeSurfer move the cortex by 0.7 to 0.9 mm, MSM by 1.5 mm.
+  Most of the
   error is the sphere's, not the folds': FreeSurfer's sphere is out of shape around a hole. The lesioned head's folds on the
-  healthy head's sphere cost 2.5 mm, the healthy folds on the lesioned head's sphere 4.4 mm. One cavity of 40 mm ends 14 mm off with every setting tried.
-  FreeSurfer's registration has run on two of the eight so far (4.4 mm there, larmorx 4.5 and with the weight 4.8), MSM on none yet.
+  healthy head's sphere cost 2.5 mm, the healthy folds on the lesioned head's sphere 4.4 mm. One cavity of 40 mm ends 13 to 14 mm off after every one of the three.
 
 So the weight helps, most where the map is wrong and least where the surface itself is. It cannot give back the shape the sphere has lost. The soft hole is a choice between
 the two: as stiff as elsewhere it would be better by 0.3 mm where the map alone is wrong and worse by 0.2 mm (*gentle* 0.4 mm) where the surface changed.
 
+**Memory and time.** On the bench's twelve hemispheres (80,000 to 172,000 vertices) larmorx needs 114 to 151 MB at most, whatever the number of
+threads, and 307 to 330 MB with the finest mesh of all; MSM, on two hemispheres of 122,000 vertices, 696 and 698 MB. A hemisphere takes larmorx 2.2 to 3.9 s on one thread and 1.3 to 2.4 s on four (a first estimate on a very busy machine, files
+read and written), MSM 26 to 43 minutes. `tests/parity/test_surface_register.py` holds the memory on a made surface of 262,000 vertices, and one answer for 1, 2, 4 and 8
+threads; a call stays in the threads it was given (`tests/parity/test_thread_pools.py`).
+
+**Random testing.** There is no original to agree with, so a drawn case is judged by what must hold whatever is drawn
+(`validation/src/larmorx_validation/difftest/tools/surface_register.py`): a known answer found again, nothing turned over, the numbers reported against
+numpy's own, one answer for every thread count, for another order of the vertices, another gain of the map and another position of the sphere; files and
+the command line against the Python function; a lesion's weight against numpy's own look into the mask; and thirty-eight kinds of wrong input.
+Three trials on 2026-12-25 (`oracles/difftest/2026-12-25-surface-register`, `-2` and `-3`; a little over an hour together) ran 12,059 cases. In 44 a check failed: 21 by the comparison's own mistakes, 23 by larmorx's, all mended the same day and run
+again with the final build:
+
+- *A text-encoded GIFTI file read wrongly* (20 cases). Where a piece of the file ends right behind the minus sign at the beginning of a line, gifticlib, whose reader
+  larmorx translates, writes that line's number over the one before it, and every later number stands one place too early. The registration reads such a file in one piece now. (Compressed files, as fMRIPrep, Workbench and
+  the HCP pipelines write them, were never touched.)
+- *A map of noise without a warning* (1 case). Every start of the search had come to one place, and the ambiguity was then given as 0. It is taken against maps that do not agree at all now. On no real head was there only one place (860 runs).
+- *An agreement of 1.0000000000000022* (2 cases).
+
+Trying wrong input by hand and testing the threads had found more before the trials, mended too: a map with one value everywhere came back with an agreement of 10¹³⁴ (it is refused now), a
+triangle that names a vertex twice kept the last pass busy for minutes, a surface that is no sphere or is mirrored was moved with a misleading warning, a voxel that is
+"not a number" counted as lesion, and two small steps ran outside the call's own threads. No real head's result changed by any of this (twenty-eight registrations, six heads and two with lesions, both distortions: the same bits).
+
 **What is not shown.** No hand-drawn parcels exist here that did not begin from FreeSurfer's. MSM ran on seventeen of the ninety people
-(six of the forty's table, five more who saw the film, six of the fifty). Ninety people are not every scanner, age or illness; no infant is among them.
+(six of the forty's table, five more who saw the film, six of the fifty) and on the eight lesions. Ninety people are not every scanner, age or illness; no infant is among them.
 
 ## Results
 
@@ -581,11 +606,11 @@ The same among the twelve adults alone:
 | larmorx | the map's sign turned | 0.50 / 0.56 / 0.63 | 0.90 / 0.98 / 1.00 | 80 of 80 |
 | larmorx | smooth noise for a map | 0.33 / 0.48 / 0.55 | 0.84 / 0.97 / 1.00 | 80 of 80 |
 | larmorx, gentle | laid rightly | 0.73 / 0.84 / 0.90 | 0.17 / 0.29 / 0.70 | 1 of 80 |
-| larmorx, gentle | from the best place elsewhere | 0.37 / 0.45 / 0.52 |  |  |
-| larmorx, gentle | from the second one | 0.36 / 0.46 / 0.51 |  |  |
-| larmorx, gentle | the other half of the brain | 0.40 / 0.48 / 0.59 | 0.82 / 0.96 / 1.00 | 80 of 80 |
-| larmorx, gentle | the map's sign turned | 0.34 / 0.41 / 0.50 | 0.92 / 0.98 / 1.00 | 80 of 80 |
-| larmorx, gentle | smooth noise for a map | 0.23 / 0.34 / 0.41 | 0.88 / 0.97 / 1.00 | 80 of 80 |
+| larmorx, gentle | from the best place elsewhere | 0.36 / 0.44 / 0.51 |  |  |
+| larmorx, gentle | from the second one | 0.35 / 0.45 / 0.50 |  |  |
+| larmorx, gentle | the other half of the brain | 0.39 / 0.47 / 0.59 | 0.82 / 0.96 / 1.00 | 80 of 80 |
+| larmorx, gentle | the map's sign turned | 0.33 / 0.40 / 0.49 | 0.92 / 0.98 / 1.00 | 80 of 80 |
+| larmorx, gentle | smooth noise for a map | 0.22 / 0.33 / 0.40 | 0.88 / 0.97 / 1.00 | 80 of 80 |
 
 ### A lesion: the map alone changed, on a hundred hemispheres
 
@@ -631,19 +656,9 @@ How far the cortex around the patch lands from where the same program lays it wi
 
 | mm on the sphere | lesions | 0 to 10 mm from it | 10 to 20 mm | 20 to 40 mm | farther | 95 % of the first 20 mm below |
 | --- | --- | --- | --- | --- | --- | --- |
-| FreeSurfer 8.2.0 | 2 | 4.36 | 2.75 | 1.49 | 0.50 | 8.91 |
-| larmorx, gentle | 2 | 5.20 | 2.92 | 1.57 | 0.38 | 9.91 |
-| larmorx, gentle, with the lesion's weight | 2 | 4.98 | 2.88 | 1.57 | 0.37 | 9.19 |
-| larmorx | 2 | 4.45 | 2.33 | 1.12 | 0.29 | 8.57 |
-| larmorx with the lesion's weight | 2 | 4.82 | 2.64 | 1.30 | 0.30 | 8.49 |
-| the same, the hole as stiff as elsewhere | 2 | 5.20 | 2.77 | 1.30 | 0.30 | 9.81 |
-| an experiment: the price from the cortex's own measure, with the weight | 2 | 3.41 | 2.17 | 1.11 | 0.25 | 6.19 |
-
-All of them, whichever program ran on them:
-
-| mm on the sphere | lesions | 0 to 10 mm from it | 10 to 20 mm | 20 to 40 mm | farther | 95 % of the first 20 mm below |
-| --- | --- | --- | --- | --- | --- | --- |
-| FreeSurfer 8.2.0 | 2 | 4.36 | 2.75 | 1.49 | 0.50 | 8.91 |
+| FreeSurfer 8.2.0 | 8 | 6.47 | 4.11 | 2.15 | 0.74 | 13.46 |
+| MSM (fMRIPrep's) | 8 | 6.40 | 4.23 | 2.92 | 1.49 | 11.00 |
+| MSM with the lesion's weight | 8 | 6.52 | 4.35 | 2.97 | 1.47 | 11.19 |
 | larmorx, gentle | 8 | 5.92 | 3.77 | 2.45 | 0.73 | 10.78 |
 | larmorx, gentle, with the lesion's weight | 8 | 5.31 | 3.35 | 2.21 | 0.71 | 9.35 |
 | larmorx | 8 | 5.26 | 3.35 | 2.40 | 0.85 | 11.08 |
@@ -653,16 +668,16 @@ All of them, whichever program ran on them:
 
 Lesion by lesion, the first 10 mm around it:
 
-| head | lesion | FreeSurfer 8.2.0 | larmorx, gentle | larmorx, gentle, with the lesion's weight | larmorx | larmorx with the lesion's weight | the same, the hole as stiff as elsewhere | an experiment: the price from the cortex's own measure, with the weight |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ds000005 L | cavity, 40 mm | 5.07 | 6.41 | 6.32 | 5.18 | 6.17 | 6.84 | 4.86 |
-| ds000005 R | swelling, 20 mm | 3.64 | 3.98 | 3.64 | 3.72 | 3.46 | 3.57 | 1.96 |
-| ds000228 L | swelling, 40 mm |  | 5.92 | 4.37 | 3.29 | 2.55 | 3.43 | 0.96 |
-| ds000228 R | cavity, 20 mm |  | 3.44 | 3.36 | 3.34 | 3.25 | 3.23 | 5.54 |
-| ds002422 L | cavity, 20 mm |  | 2.47 | 2.38 | 2.47 | 2.46 | 2.28 | 1.78 |
-| ds002422 R | swelling, 40 mm |  | 7.40 | 6.43 | 6.22 | 5.73 | 6.21 | 3.06 |
-| ds004173 L | swelling, 20 mm |  | 4.06 | 3.19 | 3.75 | 2.58 | 2.73 | 4.42 |
-| ds004173 R | cavity, 40 mm |  | 13.65 | 12.81 | 14.11 | 13.95 | 13.43 | 14.34 |
+| head | lesion | FreeSurfer 8.2.0 | MSM (fMRIPrep's) | MSM with the lesion's weight | larmorx, gentle | larmorx, gentle, with the lesion's weight | larmorx | larmorx with the lesion's weight | the same, the hole as stiff as elsewhere | an experiment: the price from the cortex's own measure, with the weight |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ds000005 L | cavity, 40 mm | 5.07 | 6.76 | 6.92 | 6.41 | 6.32 | 5.18 | 6.17 | 6.84 | 4.86 |
+| ds000005 R | swelling, 20 mm | 3.64 | 3.83 | 4.15 | 3.98 | 3.64 | 3.72 | 3.46 | 3.57 | 1.96 |
+| ds000228 L | swelling, 40 mm | 3.91 | 6.95 | 7.27 | 5.92 | 4.37 | 3.29 | 2.55 | 3.43 | 0.96 |
+| ds000228 R | cavity, 20 mm | 5.10 | 3.80 | 3.77 | 3.44 | 3.36 | 3.34 | 3.25 | 3.23 | 5.54 |
+| ds002422 L | cavity, 20 mm | 9.98 | 3.66 | 3.91 | 2.47 | 2.38 | 2.47 | 2.46 | 2.28 | 1.78 |
+| ds002422 R | swelling, 40 mm | 6.92 | 8.17 | 8.11 | 7.40 | 6.43 | 6.22 | 5.73 | 6.21 | 3.06 |
+| ds004173 L | swelling, 20 mm | 4.29 | 3.84 | 4.20 | 4.06 | 3.19 | 3.75 | 2.58 | 2.73 | 4.42 |
+| ds004173 R | cavity, 40 mm | 12.87 | 14.19 | 13.79 | 13.65 | 12.81 | 14.11 | 13.95 | 13.43 | 14.34 |
 
 Which of the two does the harm:
 

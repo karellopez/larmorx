@@ -269,7 +269,8 @@ impl<'a> Energy<'a> {
             });
             let fit = Self::fit(map, read);
             parts.maps += map.importance * fit.maps;
-            parts.correlations.push(fit.correlation);
+            // (two equal maps may end a rounding beyond 1)
+            parts.correlations.push(fit.correlation.clamp(-1.0, 1.0));
         }
         parts
     }

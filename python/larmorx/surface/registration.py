@@ -84,7 +84,7 @@ class SurfaceRegistration:
         Each map's correlation with the standard's at the end.
     ambiguity
         How little the place found stands out: the misfit there over the lowest one elsewhere on the
-        sphere, on a coarse mesh. In every head measured 0.70 or less (nearly always below 0.45)
+        sphere (or, where every start came to this one place, over that of maps that do not agree), on a coarse mesh. In every head measured 0.70 or less (nearly always below 0.45)
         where the cortex was laid rightly, 0.81 or more where a wrong map or the other half of
         the brain was given; a warning comes above 0.75 (``nan`` without a search for the rotation).
     area_mean, area_95
@@ -141,14 +141,16 @@ def read_map(path: str | os.PathLike[str]) -> np.ndarray:
     return _core.surface_read_map(Path(path))
 
 
-def lesion_weight(mask: Any, white: Any, pial: Any, *, margin: float = 0.0) -> np.ndarray:
+def lesion_weight(
+    mask: Any, white: Any, pial: Any, *, margin: float = 0.0, n_threads: int = 1
+) -> np.ndarray:
     """How much each vertex counts beside a lesion: what :func:`register` takes as ``weight``.
 
     Parameters
     ----------
     mask
-        The lesion on the person's image: a path, an image, or ``(array, affine)``; the voxels that are
-        not 0.
+        The lesion on the person's image: a path, an image, or ``(array, affine)``; the voxels that hold
+        a number other than 0.
     white, pial
         The person's white and pial surfaces of one half of the brain, on the sphere's own mesh:
         paths of FreeSurfer's own files (``lh.white``; they hold where in the scanner they lie) or of
@@ -156,22 +158,34 @@ def lesion_weight(mask: Any, white: Any, pial: Any, *, margin: float = 0.0) -> n
     margin
         How far around the lesion the cortex counts nothing either, in mm along the surface (default 0: the mask
         as it was drawn).
+    n_threads
+        Worker threads (0 = all logical CPUs). The result does not depend on it.
 
     Returns
     -------
     numpy.ndarray
         One number a vertex: 0 where the cortex between the two surfaces meets the lesion, or lies within
-        ``margin`` of such a place; 1 elsewhere.
+        ``margin`` of such a place; 1 elsewhere, so 1 everywhere when the lesion lies in the other half of the brain.
     """
     image = as_image(mask)
     data = np.asarray(image.data)
     shape = data.shape + (1,) * (3 - data.ndim)
     if any(n != 1 for n in shape[3:]):
         raise ValueError("the lesion's mask has more than one volume")
+    if np.iscomplexobj(data):
+        raise ValueError("the lesion's mask: complex numbers are no mask")
     surfaces = [_arrays(_as_surface(s, _core.surface_read_anatomy)) for s in (white, pial)]
-    lesion = np.ascontiguousarray((data != 0).ravel(order="F"))
+    # (what is not a number is not the lesion: some programs write it outside of the brain)
+    lesion = np.ascontiguousarray(((data < 0) | (data > 0)).ravel(order="F"))
     affine = np.asarray(image.affine, dtype=np.float64)
-    return _core.surface_lesion_weight(lesion, shape[:3], affine, *surfaces, float(margin))
+    threads = _threads(n_threads)
+    return _core.surface_lesion_weight(lesion, shape[:3], affine, *surfaces, float(margin), threads)
+
+
+def _threads(n: int) -> int:
+    if int(n) < 0:
+        raise ValueError(f"n_threads is 0 (all logical CPUs) or more, not {n}")
+    return int(n)
 
 
 def _as_surface(value: Any, read=_core.surface_read) -> Surface:
@@ -320,7 +334,7 @@ def register(
         prices,
         int(finest),
         bool(rotation),
-        int(n_threads),
+        _threads(n_threads),
     )
     lines = out.pop("warnings").splitlines()
     if strict and lines:

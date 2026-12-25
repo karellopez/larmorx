@@ -23,7 +23,8 @@ The changes on `main` since 0.1.0rc1, for the next release.
   triangle turned over where the surface is a sphere. The sphere may arrive in any position; FreeSurfer's own
   files are read as they are; `--reference fsLR` fetches the standard once; a map or a half of the brain that
   does not fit is said (`--strict`: refused). A lesion's mask on the person's image takes the cortex it touches out of the fit
-  (`lx.surface.lesion_weight`, `--lesion`). *Experimental*; what was measured beside FreeSurfer's
+  (`lx.surface.lesion_weight`, `--lesion`). A surface that is no sphere, a map that says nothing and other wrong input are refused
+  in words. *Experimental*; what was measured beside FreeSurfer's
   registration and MSM: [docs/validation/surface-register.md](docs/validation/surface-register.md).
 
 - **ANTs' programs on ITK's image formats**: every program reads and writes MetaImage, NRRD, HDF5, MINC, MGH, VTK, GIPL, MRC,

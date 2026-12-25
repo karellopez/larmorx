@@ -4725,3 +4725,34 @@ signature = ["the answer"]
 status = "fixed"
 explanation = "Seven trials, some 5,400 made heads (the last one, 620 with every option drawn, without a difference), and the made heads with dense or touching vertices beside them. Each difference is corrected and a line of the suite (`parity/freesurfer_place.py`): the springs' weights are never above 1; where the segmentation is asked; crossings left by the removal (FS-2253); FS-910 in the errors; a surface drawn to one point; the verge of the moves' parts, which grows with the voxels; the numbers of the midline's groups, and the volume a pial surface's search looks at; the last step of a vertex that becomes still, which counts in the order of the moves; and a walk without an end along a plane between voxels. Two answers hang on what lies in FreeSurfer's memory (FS-1874, FS-2254)."
 link = "validation/difftest/cases/freesurfer-place/drawn-to-a-point.json"
+[[difference]]
+tool = "surface-register"
+implementation = "own"
+signature = ["the surface read", "refused only what is damaged"]
+status = "fixed"
+explanation = "First trial 2026-12-25 (20 of 7,356 cases, all with text-encoded GIFTI files): gifticlib, whose reader larmorx translates, writes a number over the one before it where a piece of the file ends right behind the minus sign at the beginning of a line; every later number then stands one place too early. The registration reads such files in one piece now (`no_number_of_a_text_file_is_lost`)."
+link = "docs/validation/surface-register.md"
+
+[[difference]]
+tool = "surface-register"
+implementation = "own"
+signature = ["agreement within -N and N"]
+status = "fixed"
+explanation = "Two equal maps agreed by 1.0000000000000022: a rounding beyond 1, cut now."
+link = "docs/validation/surface-register.md"
+
+[[difference]]
+tool = "surface-register"
+implementation = "own"
+signature = ["warned of"]
+status = "fixed"
+explanation = "Second trial 2026-12-25 (1 of 2,752 cases): a map of noise passed without a warning, because every start of the search had come to one place and the ambiguity was then taken as 0. It is taken against maps that do not agree at all now (0.76 there, and a warning). No real head was touched: in 860 runs another place was always found. (The first trial's one case was the comparison's: a drawn map that looked like its own negative once turned.)"
+link = "docs/validation/surface-register.md"
+
+[[difference]]
+tool = "surface-register"
+implementation = "own"
+signature = ["exception", "nearer to the truth", "another gain and offset"]
+status = "harness"
+explanation = "The comparison's own mistakes: triangles taken away past the list's end; a price of 5 leaves little but a turn, and the best one for the map is not the best one for the places; without a price nothing holds a vertex along a line of one height; vertices that arrive pressed over others are laid out anew, not at their own places."
+link = "docs/validation/difftest.md"

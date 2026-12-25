@@ -492,10 +492,10 @@ How far a map on fsLR moves when the sphere it came by was laid on this standard
 | --- | --- | --- | --- |
 | FreeSurfer's `mris_register` (its recordings) | 513 | 281 |  |
 | MSM (it has one thread) | 1852 |  |  |
-| larmorx, the whole program with its files | 1.79 | 1.02 | 0.94 |
-| larmorx, the registration alone | 1.14 | 0.45 | 0.36 |
+| larmorx, the whole program with its files | 2.67 | 1.66 | 1.76 |
+| larmorx, the registration alone | 1.79 | 0.90 | 0.82 |
 
-Seconds a hemisphere, means. First estimates: the machine (32 logical processors) had a load of 35 from other jobs.
+Seconds a hemisphere, means. First estimates: the machine (32 logical processors) had a load of 46 from other jobs.
 
 <!-- end of the tables -->
 
@@ -520,6 +520,7 @@ python -P measure.py rotation freesurfer msm gentle ours price-* --distance msm 
 python -P measure.py rotation freesurfer gentle ours --save-as {}-v8 --heads ds000005-v8 ...
 python -P again.py rotation freesurfer msm gentle ours    # the same person twice
 python -P timing.py                       # seconds at 1, 4 and 8 threads
+python -P memory.py                       # the most memory; --msm beside a running originals.py msm
 # the forty new people (new_heads.json holds the choice, made before the download, and the checksums)
 python -P new_heads.py fetch              # OpenNeuro's own FreeSurfer results, about 3.3 GB
 python -P prepare.py new                  # the bench's inputs; removes what was fetched but the BOLD series
@@ -557,6 +558,8 @@ python -P arriving.py turned              # spheres turned at random before the 
 python -P arriving.py wrong               # what a wrong end looks like
 python -P tables.py                       # results/, this page's and the record's tables; --check compares them
 python -P picture.py                      # a picture a hemisphere, outside git
+python -m larmorx_validation evidence surface-register --site <site>    # the documentation site's page, on a surface to turn
+python -m larmorx_validation difftest --tools surface-register --budget 0.5   # random testing: what must hold for any input
 ```
 
 `results/combined-drawn.json` is an earlier form of the standard of our own, from thirty-eight of the forty new people.

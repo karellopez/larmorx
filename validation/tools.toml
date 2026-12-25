@@ -29,7 +29,7 @@ title = "Surface registration (in MSM's place)"
 eco = "larmorx"
 use = ["larmorx surface register", "lx.surface.register"]
 how = "LARMORX's own"
-validation = "[measured beside FreeSurfer's registration and MSM](record:surface-register) on ninety people never used to choose its prices, fifty of them with parcels drawn by hand; `experimental`"
+validation = "[measured beside FreeSurfer's registration and MSM](record:surface-register) on ninety people never used to choose its prices, fifty of them with parcels drawn by hand, on real tumours and on eight lesions whose right answer is known; random testing of what must hold for any input; `experimental`"
 
 [[tool]]
 id = "dcm2niix"

@@ -2769,7 +2769,9 @@ results and `cbrtf_glibc`'s alike.
   engine and the program are written; 36 spheres of each of recon-all's two calls lie as near to FreeSurfer's as its seeds do to each other
   ([numbers](../validation/investigations/freesurfer-cleanroom-surfaces/README.md)). The judged trial of 72 runs with
   what comes after the sphere passed on 2026-12-24 (every condition), and `mris_sphere` is a command of larmorx with its suite and record; every option but
-  `-w`, `-debug` and `-expand` gives FreeSurfer's sphere bit for bit. Next: `mris_register` (the first page of its design is in the chain's NOTES).
+  `-w`, `-debug` and `-expand` gives FreeSurfer's sphere bit for bit. `mris_register` followed on 2026-12-25: recon-all's call in 7 to 46 s, thirteen of its judged trial's
+  fourteen conditions (the fourteenth waits for a decision: HANDOFF 514), every other option but seven bit for bit. Next: those seven (`-L`, `-annot`, `-addframe`,
+  `-overlay`, `-distance`, `-reg`, `-w`), `mris_sphere`'s `-expand`, `-w` and `-debug`.
 
 ## Deferred (decide later)
 

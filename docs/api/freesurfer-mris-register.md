@@ -15,9 +15,36 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mris_register.md`](../../specs/mris_register.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-register.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-register.md).
+
+It has **a clean room** too (`crates/larmorx-fs-surfaces`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mris_register.md`](../../specs/mris_register.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-surfaces/PROVENANCE.md); [the record](../validation/freesurfer-register.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+FreeSurfer's registered sphere changes when a last bit of its input does: the same vertex then lies 0.29 mm away, on average. For
+recon-all's call the clean room registers the sphere in its own, faster way, judged against that spread by a rule fixed before it was
+written: 84 spheres of six heads, each followed by FreeSurfer's own next programs.
+
+| | larmorx's to FreeSurfer's | FreeSurfer's to itself |
+|---|---|---|
+| the same vertex on the two spheres | 0.28 mm | 0.29 mm |
+| vertices with the same label of `aparc`; of `aparc.a2009s` | 98.9 %; 97.0 % | 98.9 %; 97.0 % |
+| the correlation with the atlas's sulcal depth, less FreeSurfer's | -0.0006 | 0.0001 |
+
+Every condition on these averages holds. One condition does not: on one hemisphere, where FreeSurfer's own runs end in either of two
+places, no sphere may fit the atlas less well than FreeSurfer's worst of eleven runs (0.614), and two of our seven do (0.612, 0.610);
+on average ours have 0.620 there and FreeSurfer's 0.625. The sphere is the same for any number of threads, and on every system.
+
+**With `upstream_defects="reproduce"`** recon-all's call gives FreeSurfer's own registered sphere, bit for bit.
+
+**Every other option** is worked out operation by operation as FreeSurfer does, and gives FreeSurfer's sphere bit for bit; by default
+it differs only where a defect below is corrected. Three exceptions: `scales` above 1 and `neighbors` above 3 rings draw their
+neighbours by the clock in FreeSurfer, and `keep_topology` agrees to a ten-millionth of the error it lowers.
+
+**Speed**, first estimates on a busy machine, whole program, one thread on both sides, the six heads' hemispheres: 7 to 46 s, half of
+them within 14 s (FreeSurfer 234 to 1,044 s). FreeSurfer's exact sphere: 147 to 207 s. Memory: 77 to 153 MiB.
 
 ## Python
 
@@ -126,7 +153,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-v`, `-w` | | A vertex to report on, and snapshots while the program runs. |
 | `--help`, `--usage`, `-?`, `-h`, `-u`, `--version`, `-vector` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -163,6 +190,9 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2020**: mris_register -L with a name its classifier does not have: the error names the classifier's file instead of the name; larmorx names both by default; reproduce: FreeSurfer's message.
 - **FS-2021**: mris_register -L with a classifier that has no colour table: FreeSurfer prints two errors and goes on with the label numbered 0, whatever name was given; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's registration.
 - **FS-2022**: mris_register -L with a label that holds a vertex the surface does not have (or one far from the classifier's sphere): FreeSurfer reads outside its tables; larmorx ends with an error that names the vertex by default (rule B), noted; reproduce: a crash's status, 139.
+- **FS-1752**: mris_register whose curvature file cannot be read (?h.sulc missing) says so, writes no surface and ends with status 0: a script goes on without the registration; larmorx prints the same message and ends with status 1 by default (reproduce: status 0).
+- **FS-2335**: mris_register -sreg with a file that cannot be read ends without a message of its own, writes no surface and ends with status 0; larmorx names the file and ends with status 1 by default (reproduce: status 0).
+- **FS-2336**: mris_register with a template that is neither a TIFF nor a volume says 'hips is not supported', goes on without a map and crashes (a segmentation fault); larmorx ends with an error that names the template by default (reproduce: status 139).
 - **FS-2137**: rca-surfreg with the v8 options and their file missing gives the message 'ERROR: cannot find ...' to mris_register as its next arguments, which then fails on a surface or an atlas named so; corrected: the message, status 1.
 - **FS-2138**: rca-surfreg puts the options an expert-options file gives mris_register after the sphere's name, where mris_register takes the first for the atlas (could not open template file -..., status 1): no such file has ever an effect; corrected: before the names.
 

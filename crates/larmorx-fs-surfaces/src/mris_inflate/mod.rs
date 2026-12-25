@@ -19,7 +19,7 @@ use larmorx_fs_surf::{Hemisphere, Mesh, Surface, kind, names, read, terms, value
 mod explode;
 mod fast;
 pub(crate) mod inflation;
-mod line;
+pub(crate) mod line;
 mod log;
 mod options;
 mod sphere;

@@ -13876,12 +13876,13 @@ def _(ctx: Context) -> dict[str, Any]:
 @case("cli.freesurfer.mris_sphere", covers=("cli:freesurfer mris_sphere",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mris_sphere``: recon-all's two calls, the same operation by operation (every energy told), other steps and
-    terms, a mirror and a radius, messages."""
+    terms, a mirror and a radius, messages, recon-all's calls with ``reproduce``."""
     out: dict[str, Any] = {}
     energies = "FREESURFER_logSSE"
     lines = [
         "-seed 1234 lh.a lh.out", "-q -p 6 -a 128 -seed 1234 lh.a lh.out", "+-seed 1 -a 4 lh.b lh.out", "+-q -seed 1 -a 4 -in 20 lh.b lh.out", "-seed 1 -lm -n 2 -a 1 lh.b lh.out", "-seed 1 -m 0.5 -n 2 -a 1 -curv 0.2 -parea 0.1 -angle 0.1 lh.b lh.out",
         "-seed 1 -n 1 -a 0 -left-right-reverse -radius 60 -no-vol-geom lh.b lh.out", "-seed 1 -a 0 -n 1 -nldist 0.5 lh.b lh.out", "", "-zzz", "-a", "!-a", "-w 3 lh.b lh.out", "lh.none lh.out",
+        "!-seed 1234 -a 16 lh.a lh.out", "!-q -p 6 -a 16 -seed 1234 lh.a lh.out",
     ]  # fmt: skip
     with _fs_files(ctx):
         for seed, name in enumerate(("lh.a", "lh.b", "lh.smoothwm"), 2):
@@ -13906,6 +13907,76 @@ def _(ctx: Context) -> dict[str, Any]:
                 out[f"{k}:sphere"] = np.frombuffer(b[at : at + int(many)], np.uint8)
                 path.unlink()
     return out
+
+
+def _fs_registration(where: Path, n: int, cols: int) -> None:
+    """What ``mris_register`` reads: a sphere of ``4 n n + 2`` vertices, its folded surface, its depth and a curvature, a map of ``cols``
+    columns for three features; whole numbers and square roots only."""
+    at, faces = _fs_octahedron(n, 1)
+    wave = lambda x, every: np.abs(4 * ((x % every) / every) - 2) - 1  # noqa: E731
+    size = np.sqrt((at.astype(np.float64) ** 2).sum(1, keepdims=True))
+    folds = wave(np.rint(2 * at[:, 0] + 3 * at[:, 1] - at[:, 2]), 2 * n)
+    head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(at), len(faces)], ">i4").tobytes()  # fmt: skip
+    for name, r in (("lh.sphere", 100), ("lh.smoothwm", (40 + 8 * folds)[:, None])):
+        (where / name).write_bytes(head + (at / size * r).astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+    for name, v in (("lh.sulc", 3 * folds + 0.25), ("lh.inflated.H", 0.1 * wave(np.rint(at[:, 1] * 3), 9))):  # fmt: skip
+        head = b"\xff\xff\xff" + np.array([len(at), len(faces), 1], ">i4").tobytes()
+        (where / name).write_bytes(head + v.astype(">f4").tobytes())
+    v, u = np.meshgrid(np.arange(2 * cols), np.arange(cols), indexing="ij")
+    every = cols // 2
+    maps = []
+    for k in range(0, 9, 3):
+        mean = wave(2 * u + 3 * v + 5 * k, 4 * every) + 0.5 * wave(v - 3 * u, 2 * every)
+        maps += [mean, 0.6 + 0.4 * wave(u + v + k, every), np.full_like(mean, 40)]
+    size = np.array([1, cols, 2 * cols, 9, 1, 3, 0], ">i4").tobytes().ljust(284, b"\0")
+    (where / "map.mgh").write_bytes(size + np.stack(maps).astype(">f4").tobytes())
+
+
+@case("cli.freesurfer.mris_register", covers=("cli:freesurfer mris_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_register``: recon-all's call on a map of the atlas's size, and operation by operation on a small one (every
+    energy told), other features, steps and searches, a jacobian, messages; the same with ``reproduce``."""
+    out: dict[str, Any] = {}
+    energies = "FREESURFER_logSSE"
+    files, small = "lh.sphere large/map.mgh lh.out", "lh.sphere map.mgh lh.out"
+    lines = [
+        f"-curv {files}", f"-n 3 -a 64 -norot -nocurv {files}", f"+-n 2 -a 4 {small}", f"!+-n 1 -a 16 -median -norot {small}", f"+-n 1 -a 256 -inflated -jacobian lh.jac {small}", f"-n 1 -a 4 -search -reverse -nocurv {small}",
+        f"-n 1 -a 4 -m 0.5 -spring 0.2 -corr 2 -sigma 2 -nosulc -norot {small}", "", "-zzz", "-a", "!-a", "-vector", f"-overlay x 1 {small}", f"-curv1 none {small}", f"!-curv1 none {small}", f"-sreg none {small}", f"lh.none {small}",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        (ctx.dir / "large").mkdir()
+        _fs_registration(ctx.dir / "large", 6, 256)
+        _fs_registration(ctx.dir, 5, 32)
+        for k, line in enumerate(lines):
+            globals_ = ["--n-threads", "2", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
+            words = line.lstrip("!+").split()
+            os.environ.pop(energies, None)
+            if "+" in line[:2]:
+                os.environ[energies] = "1"
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "mris_register", *words], [], None)  # fmt: skip
+            hidden = r"(?m)VmPeak +\d+|took .*|FSRUNTIME@.*|^cwd .*$|starting=.*|done +[\d.]+ min"
+            streams = [re.sub(hidden, "", s) for s in streams]
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for name in ("lh.out", "lh.jac"):
+                path = ctx.dir / name
+                if path.is_file():
+                    b = path.read_bytes()
+                    at = b.index(b"\n\n") + 2 if name == "lh.out" else 0
+                    many = 8 + 12 * sum(np.frombuffer(b, ">i4", 2, at)) if at else len(b)
+                    out[f"{k}:{name}"] = np.frombuffer(b[at : at + int(many)], np.uint8)
+                    path.unlink()
+    return out
+
+
+@case("py.freesurfer.mris_register", covers=("lx.freesurfer.mris_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_register`` of a sphere's file, its result in memory and in a file."""
+    _fs_registration(ctx.dir, 5, 32)
+    room: dict[str, Any] = {"implementation": "clean-room"}
+    given = (ctx.dir / "lh.sphere", ctx.dir / "map.mgh")
+    memory = lx.freesurfer.mris_register(*given, averages=4, steps=2, n_threads=2, **room)
+    again = lx.freesurfer.mris_register(*given, ctx.dir / "lh.reg", averages=1, steps=1, curv=False, sigmas=[3, 1], jacobian=ctx.dir / "lh.jac", n_threads=3, **room)  # fmt: skip
+    return {"coordinates": memory.output.vertices, "faces": memory.output.faces, "again": lx.freesurfer.read_surface(again.output).vertices, "jacobian": lx.freesurfer.read_values(again.jacobian)}  # fmt: skip
 
 
 @case("py.freesurfer.mris_inflate", covers=("lx.freesurfer.mris_inflate",))

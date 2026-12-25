@@ -1,0 +1,281 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Parity of ``mris_register`` (the clean room of crate larmorx-fs-surfaces, written from ``specs/freesurfer-mris-register.md`` and
+``specs/mris_register.md``) with FreeSurfer 8.2.0's program, which is run, never opened.
+
+The program has two ways. With ``reproduce``, and for every option recon-all does not give, it works operation by operation and gives
+FreeSurfer's own sphere, bit for bit: those lines are compared whole, each run in a folder of small spheres and a small map made for it
+(:mod:`~larmorx_validation.parity.freesurfer_lines`), most with every energy the program computes (``FREESURFER_logSSE``). By default
+recon-all's call takes a faster way, whose registered spheres lie as near to FreeSurfer's as FreeSurfer's own do to each other when a last
+bit of the input changes: judged by the 84 runs of ``validation/investigations/freesurfer-mris-register-compare``; here on the recorded
+heads, against the spheres recon-all kept. No option that sets a diagnostic level (``-v``, ``-w``): FreeSurfer's licence check could then
+print the licence file.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+from pathlib import Path
+
+import numpy as np
+
+from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity.freesurfer_file_names import available, larmorx
+from larmorx_validation.parity.freesurfer_inflate import sphere, surface, told
+from larmorx_validation.parity.freesurfer_lines import Lines, folder
+from larmorx_validation.parity.freesurfer_make_uchar import mgh
+from larmorx_validation.parity.freesurfer_mri_info import recorded
+from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
+
+SUITE = "freesurfer-register"
+PROGRAM = "mris_register"
+MEMORY = ("FS-121", "FS-167")
+
+
+def mask(text: str) -> str:
+    """The times, the memory, the folder and the time stamps hidden."""
+    text = re.sub(r"TimeStamp: [\d/:-]+-GMT", "TimeStamp: *", text)
+    text = re.sub(r"(?m)^cwd .*$", "cwd *", text)
+    text = re.sub(r"took [\d.]+ hours|VmPeak +\d+|starting= *[\d.]+ min|done +[\d.]+ min", "*", text)  # fmt: skip
+    text = re.sub(r"(?m)^\S+( supposed to be reproducible)", r"*\1", text)
+    return re.sub(r"(FSRUNTIME@ mris_register) +\S+", r"\1 *", text)
+
+
+# ---------------------------------------------------------------- spheres and maps made for the lines
+
+
+def values(v: np.ndarray, faces: int) -> bytes:
+    """A number a vertex as FreeSurfer's binary file."""
+    head = np.array([len(v), faces, 1], ">i4").tobytes()
+    return b"\xff\xff\xff" + head + np.asarray(v, ">f4").tobytes()
+
+
+def subject(rng: np.random.Generator, where: Path, times: int, noise: float, side: str = "lh", turned: bool = False) -> None:  # fmt: skip
+    """A folded surface, its sphere with the vertices ``noise`` mm from their places (above 6 some faces are turned over), its depth."""
+    where.mkdir(exist_ok=True)
+    p, f = sphere(times)
+    folds = np.sin(p @ rng.normal(size=(3, 3)) * 3).sum(1) / 3
+    white = p * (40 * (1 + 0.35 * folds))[:, None] + rng.normal(size=p.shape) * 0.2
+    s = p * 100 + rng.normal(size=p.shape) * noise
+    s *= 100 / np.linalg.norm(s, axis=1, keepdims=True)
+    if turned:
+        s, white = s * [-1, 1, 1], white * [-1, 1, 1]
+    for name, at in (("smoothwm", white), ("sphere", s), ("white", white * 0.98)):
+        (where / f"{side}.{name}").write_bytes(surface(at, f))
+    depth = folds * 5 + rng.normal(size=len(p))
+    (where / f"{side}.sulc").write_bytes(values(depth, len(f)))
+    (where / f"{side}.inflated.H").write_bytes(values(np.cos(folds * 4) * 0.1, len(f)))
+
+
+def atlas(rng: np.random.Generator, cols: int) -> bytes:
+    """Three features' maps as a volume: the mean, the variance and the count of each."""
+    v, u = np.meshgrid(
+        np.arange(2 * cols) * np.pi / cols, np.arange(cols) * np.pi / cols, indexing="ij"
+    )
+    maps = []
+    for _ in range(3):
+        a, b, c = rng.normal(size=3)
+        maps.append(a * np.cos(u) + b * np.sin(u) * np.cos(v) + c * np.sin(u) ** 2 * np.sin(2 * v))
+        maps += [0.4 + 0.3 * np.cos(u) ** 2, np.full_like(u, 40.0)]
+    return mgh.mgh(np.stack(maps, 0).transpose(2, 1, 0).astype(np.float32), kind=mgh.FLOAT)
+
+
+def fill(where: Path) -> None:
+    rng = np.random.default_rng(5)
+    for name, times, noise in (("a", 2, 1.5), ("f", 2, 9.0), ("b", 3, 1.0)):
+        subject(rng, where / name, times, noise)
+    subject(rng, where / "r", 2, 1.5, "rh")
+    subject(rng, where / "e", 2, 1.5, turned=True)
+    shutil.copytree(where / "a", where / "n")
+    (where / "n" / "lh.sulc").unlink()
+    kept = [v for v, z in enumerate(sphere(2)[0][:, 2]) if z > -0.6]
+    head = f"#!ascii label  , from subject x vox2ras=TkReg\n{len(kept)}\n"
+    (where / "a" / "lh.keep.label").write_text(head + "".join(f"{v}  0.000  0.000  0.000 0.0000000000\n" for v in kept))  # fmt: skip
+    (where / "a" / "lh.odd.label").write_text(head.replace(str(len(kept)), "1") + "9999  0.000  0.000  0.000 0.0000000000\n")  # fmt: skip
+    mgh.write(where / "m.mgh", atlas(rng, 32))
+    mgh.write(where / "m.mgz", atlas(rng, 48))
+
+
+def told_all(words: str) -> str:
+    """A line that prints every energy."""
+    return f"FREESURFER_logSSE=1 {words}"
+
+
+A, F, R = "a/lh.sphere m.mgh lh.o", "f/lh.sphere m.mgh lh.o", "r/rh.sphere m.mgh rh.o"
+SHORT = "-n 2 -a 4"
+#: Options with a value, each on a short call.
+VALUES = {
+    "dist": ("3", "0", "x"), "area": ("0.5",), "parea": ("0.3", "0"), "nlarea": ("0.4", "0"), "spring": ("0.2",), "corr": ("2", "0"), "trinarize": ("0.5",), "min_degrees": ("2",), "max_degrees": ("16",), "nangles": ("4", "6"), "sigma": ("3", "2 -sigma 1"),
+    "nsurfaces": ("1", "2", "3"), "curv0": ("sulc",), "curv1": ("inflated.H",), "sulc": ("inflated.H",), "curv2": ("sulc",), "surf2": ("white",), "infname": ("inflated -a 256",), "dt": ("0.2",), "dt_inc": ("1.2",), "dt_dec": ("0.4",), "error_ratio": ("1.5",),
+    "remove_negative": ("0", "1"), "sreg": ("smoothwm",), "nbrs": ("2", "3"), "tol": ("0.01", "50"), "o": ("white",), "p": ("2",), "s": ("0.8",), "e": ("5",), "ocorr": ("2",), "threads": ("3",), "vnum": ("3 2",), "rusage": ("use.txt",), "jacobian": ("jac",), "rotate": ("10 -20 30",),
+    "a": ("0", "17", "x"), "n": ("0", "1", "x"),
+}  # fmt: skip
+LINES: dict[str, tuple[str, list[str]]] = {
+    "messages": ("the command line: the help, versions, unknown options, missing names and values", [
+        "", "a/lh.sphere m.mgh", "--help", "-help", "-usage", "-h", "-u", "-?", "--version", "--all-info", "-vector", "-zzz", f"-zzz {A}", f"-tol x {A}", "-tol", "-a", "-vnum 7", "-rotate 1 2", "-sreg", f"- {A}", " ".join(["-sigma 1"] * 11) + f" {A}"]),
+    "failures": ("files that are not there or are something else", [
+        "a/none m.mgh lh.o", "a/lh.sulc m.mgh lh.o", "a/lh.sphere none.mgh lh.o", "a/lh.sphere none.tif lh.o", "n/lh.sphere m.mgh lh.o", f"-o none {A}", f"-curv1 none {A}", f"-curv1 smoothwm {A}", f"-sreg none {A}", f"{SHORT} -canon lh.sphere {A}"]),
+    "options": ("every option with a value, every energy told", [told_all(f"{SHORT} -{o} {v} {A}") for o, given in VALUES.items() for v in given]),
+    "flags": ("the options without a value, and several together", [told_all(f"{x} {A}") for x in (
+        "-curv", *(f"{SHORT} {o}" for o in ("-nocurv", "-norot", "-nosulc", "-median", "-nonorm", "-reverse", "-lm", "-search", "-m 0.5", "-noinflated", "-init")), "-n 1 -a 256 -inflated", "-n 1 -a 1024 -inflated -norot",
+        f"{SHORT} -spring 0.2 -parea 0.3 -nlarea 0.4 -corr 2 -dist 3 -area 0.5", f"{SHORT} -rotate 5 5 5 -reverse -median -norot", f"{SHORT} -search -sigma 1 -nocurv", f"{SHORT} -m 0.4 -dt 0.3 -spring 0.1", f"{SHORT} -lap 2 -norot", f"{SHORT} -vsmooth -norot", f"{SHORT} -vsmooth -norot -corr 3 -dist 2", f"{SHORT} -nonmax", f"{SHORT} -c sulc", f"{SHORT} -c none", "-n 1 -a 1 -multi_scale 1")]),
+    "subject": ("another subject's sphere as the target", [told_all(x) for x in (
+        *(f"{SHORT} -1 {o} a/lh.sphere b/lh.sphere lh.o" for o in ("", "-s 0.25", "-surf2 white -nonmax", "-curv2 sulc", "-curv0 none", "-curv1 none", "-surf2 none")), f"{SHORT} -1 -nocurv a/lh.sphere r/rh.sphere lh.o",
+        "-1 a/lh.sphere none lh.o", "-1 a/lh.sphere b/lh.none lh.o")]),
+    "label": ("a label's vertices alone", [told_all(f"{x} {A}") for x in (
+        *(f"{SHORT} -keep-label a/lh.keep.label {o}" for o in ("", "-median", "-nonmax -nocurv", "-lap 0.5", "-search", "-jacobian jac")), "-keep-label a/lh.odd.label", "-keep-label none")]),
+    "surfaces": ("recon-all's call on every kind of sphere, and other maps", [told_all(x) for x in (
+        f"-curv -threads 1 {F}", f"-curv -threads 1 {R}", f"{SHORT} e/lh.sphere m.mgh lh.o", "-n 3 -a 16 b/lh.sphere m.mgz lh.o", "-n 5 -a 64 f/lh.sphere m.mgz lh.o", f"-n 4 -a 1 {F}", f"{SHORT} -nosulc {F}", f"{SHORT} -remove_negative 0 {F}")]),
+    "unasked": ("the exact way without an energy told: it then works out only what a step needs", [
+        f"{SHORT} {o} {d}" for o in ("-median", "-dist 3", "-spring 0.2", "-m 0.5", "-search", "-corr 2 -area 0.3", "-rotate 1 2 3") for d in (A, F)]),
+    "files": ("names, and what cannot be written", [f"-n 0 -norot {x}" for x in (
+        "a/lh.sphere m.mgh a/out", "r/rh.sphere m.mgh rh.x.y", "a/lh.sphere m.mgh no/lh.o", "a/lh.sphere m.mgh lh.o.gii", "./a/lh.sphere ./m.mgh ./lh.o", "-jacobian no/jac a/lh.sphere m.mgh lh.o", "a/lh.sphere m.mgh lh.o more")]),
+}  # fmt: skip
+#: Seeded subjects of each tier, each with one line: their count and seed.
+RANDOM = {"smoke": (6, 1), "standard": (150, 2)}
+
+
+def draw(rng: np.random.Generator, where: Path) -> str:
+    """A subject and a map in the folder, and a line with them."""
+    subject(rng, where / "a", int(rng.choice([1, 2])), float(rng.choice([0, 1, 4, 10])))
+    mgh.write(where / "m.mgh", atlas(rng, int(rng.choice([16, 32, 40]))))
+    words = ["-n", str(rng.integers(1, 5)), "-a", str(rng.choice([0, 1, 3, 16, 70]))]
+    ways = {"-dist": (0, 8), "-area": (0, 1), "-parea": (0, 1), "-nlarea": (0, 2), "-spring": (0, 0.5), "-corr": (0, 3), "-trinarize": (0.1, 1), "-tol": (0.01, 5), "-sigma": (0.3, 5), "-min_degrees": (1, 3), "-m": (0, 1)}  # fmt: skip
+    if rng.random() < 0.8:
+        for name in rng.choice(list(ways), size=rng.integers(1, 4), replace=False):
+            words += [str(name), f"{rng.uniform(*ways[name]):.3f}"]
+    if rng.random() < 0.25:
+        words += ["-lap", f"{rng.uniform(0, 3):.3f}"]
+    if rng.random() < 0.15:
+        words += ["-vsmooth", "-norot"]
+    flags = (("-nonmax", 0.1), ("-norot", 0.2), ("-nocurv", 0.3), ("-median", 0.1), ("-search", 0.1), ("-reverse", 0.1), ("-nosulc", 0.1))  # fmt: skip
+    words += [w for w, p in flags if rng.random() < p]
+    return told_all(" ".join([*words, "a/lh.sphere", "m.mgh", "lh.o"]))
+
+
+# ---------------------------------------------------------------- recon-all's call
+
+#: How far a registered sphere may lie from FreeSurfer's (mm on average over the vertices): twice the farthest of FreeSurfer's own runs with a
+#: last bit of the sphere changed; 5 mm where it ends in one of two places (the specification's §6.3, items 4 and 5).
+FAR, FAR_TWO = 2.89, 5.0
+TWO = "ds005454-sub-16-classic/rh"
+
+
+def folding_atlas(side: str) -> Path:
+    home = workspace() / "oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0"
+    return home / f"average/{side}.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif"
+
+
+def head_call(
+    head: Path, side: str, threads: int, where: Path, mode: str
+) -> tuple[Path, list[str]]:
+    """larmorx's registered sphere of a recorded head, in a folder of its own, and what went wrong."""
+    for d in ("surf", "scripts"):
+        (where / d).mkdir(exist_ok=True)
+    for name in ("sphere", "smoothwm", "sulc"):
+        shutil.copyfile(head / "surf" / f"{side}.{name}", where / "surf" / f"{side}.{name}")
+    words = ["-curv", "-threads", str(threads), f"../surf/{side}.sphere", str(folding_atlas(side)), f"../surf/{side}.sphere.reg"]  # fmt: skip
+    env = {"OMP_NUM_THREADS": str(threads)}
+    (code, _, err), _ = larmorx(PROGRAM, words, where / "scripts", env, mode)
+    return where / "surf" / f"{side}.sphere.reg", [] if code == 0 else [f"status {code}: {err[-300:]}"]  # fmt: skip
+
+
+def run_exact(head: Path, side: str, threads: int, checks: CheckList) -> None:
+    """recon-all's call with ``reproduce``: the file it kept, every coordinate and face."""
+    with folder(lambda where: None) as at:
+        mine, wrong = head_call(head, side, threads, at.where, "reproduce")
+        if not wrong and told(mine.read_bytes()) != told((head / "surf" / mine.name).read_bytes()):
+            wrong = [f"{mine.name} differs"]
+    checks(f"{side}, bit for bit", not wrong, detail="; ".join(wrong)[:900])
+
+
+def run_near(head: Path, side: str, threads: int, checks: CheckList) -> None:
+    """recon-all's call as larmorx makes it by default: how far from the sphere it kept."""
+    import nibabel.freesurfer as nf
+
+    with folder(lambda where: None) as at:
+        mine, wrong = head_call(head, side, threads, at.where, "fix")
+        checks(f"{side} ends", not wrong, detail="; ".join(wrong)[:900])
+        if wrong:
+            return
+        (x, f), (y, g) = nf.read_geometry(mine), nf.read_geometry(head / "surf" / mine.name)
+    checks(f"{side}: the same faces", bool((f == g).all()))
+    u, v = (a / np.linalg.norm(a, axis=1, keepdims=True) for a in (x, y))
+    far = float(np.arccos(np.clip((u * v).sum(1), -1, 1)).mean() * 100)
+    most = FAR_TWO if f"{head.parent.parent.name}/{side}" == TWO else FAR
+    checks(f"{side}: mean distance along the sphere", far <= most, metric="mm", value=far, threshold=most)  # fmt: skip
+    turned = [int(((np.cross(p[:, 0], p[:, 1]) * p[:, 2]).sum(1) < 0).sum()) for p in (x[f], y[f])]
+    checks(f"{side}: folded faces left", turned[0] <= turned[1], metric="faces", value=turned[0], threshold=turned[1])  # fmt: skip
+
+
+LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY})
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    if case.payload[0] in ("exact", "near"):
+        what, head, *more = case.payload
+        (run_exact if what == "exact" else run_near)(Path(head), *more, checks)
+    else:
+        LINES_OF.run(case, checks)
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    heads = [h for h in recorded() if (h / "surf" / "rh.sphere.reg").is_file()]
+    heads = [h for h in heads if folding_atlas("rh").is_file()]
+    # (the smallest first)
+    heads.sort(key=lambda h: (h / "surf" / "rh.sphere").stat().st_size)
+    out, seen = LINES_OF.cases(tier), set()
+    for k, h in enumerate(heads[: 1 if tier == "smoke" else None]):
+        name = h.parent.parent.name
+        for side in ("lh",) if tier == "smoke" else ("lh", "rh"):
+            what = "recon-all's call on a recorded head"
+            out.append(Case(f"near-{name}-{side}", "recorded", what, ("near", os.fspath(h), side, 4)))  # fmt: skip
+        # (operation by operation, minutes a hemisphere: one run of each subject)
+        subject = "-".join(name.split("-")[:3])
+        if tier != "smoke" and subject not in seen:
+            seen.add(subject)
+            what, side = "recon-all's call on a recorded head, with reproduce", ("rh", "lh")[k % 2]
+            out.append(Case(f"exact-{name}", "recorded", what, ("exact", os.fspath(h), side, 4)))
+    return out
+
+
+def suite() -> Suite:
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer mris_register: the clean room",
+        tool="larmorx freesurfer mris_register (the clean room, crates/larmorx-fs-surfaces)",
+        reference="FreeSurfer 8.2.0's mris_register, run beside larmorx in a folder made for the case; recon-all's own files",
+        thresholds=[
+            (
+                "every option, on the exact way: exit status, standard output (every energy), standard error, the files written",
+                "identical with `reproduce`",
+            ),
+            (
+                "the default",
+                "identical but for FS-01's byte 0, or the spec's answer with the defect named",
+            ),
+            (
+                "recon-all's call with `reproduce`",
+                "every coordinate and face of the spheres it kept",
+            ),
+            (
+                "recon-all's call by default",
+                "the same faces; on average no farther from FreeSurfer's sphere than twice the farthest of its own runs with a last bit of the input changed "
+                "(2.89 mm; 5 mm on the one hemisphere where FreeSurfer's runs end in two places); no more folded faces. The judgement of the whole is the 84-run "
+                "trial of `validation/investigations/freesurfer-mris-register-compare`",
+            ),
+        ],
+        cases=cases,
+        run_case=run_case,
+        notes="The clean room was written from `specs/freesurfer-mris-register.md`, `specs/mris_register.md` and runs of FreeSurfer's program. Never run here: `-v` and `-w` "
+        "(FreeSurfer's licence check could print the licence file), and `-inflated` or `-infname` with averages that are no power of four times 256 (FreeSurfer's never ends).",
+        highlights=lambda results: [
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option the clean room has, kinds of sphere and failures), seeded subjects, maps and options, "
+            "every energy the program computes among them, and recon-all's call on the recorded heads.",
+        ],
+    )

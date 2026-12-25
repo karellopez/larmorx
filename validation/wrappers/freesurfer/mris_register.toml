@@ -97,3 +97,31 @@ output = { is = "surface: The registered sphere.", out = true, main = true }
 "-p, -rusage" = "read, and without an effect on anything"
 "-v, -w" = "a vertex to report on, and snapshots while the program runs"
 "--help, --usage, -?, -h, -u, --version, -vector" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-surfaces"
+record = "freesurfer-register"
+about = """
+FreeSurfer's registered sphere changes when a last bit of its input does: the same vertex then lies 0.29 mm away, on average. For
+recon-all's call the clean room registers the sphere in its own, faster way, judged against that spread by a rule fixed before it was
+written: 84 spheres of six heads, each followed by FreeSurfer's own next programs.
+
+| | larmorx's to FreeSurfer's | FreeSurfer's to itself |
+|---|---|---|
+| the same vertex on the two spheres | 0.28 mm | 0.29 mm |
+| vertices with the same label of `aparc`; of `aparc.a2009s` | 98.9 %; 97.0 % | 98.9 %; 97.0 % |
+| the correlation with the atlas's sulcal depth, less FreeSurfer's | -0.0006 | 0.0001 |
+
+Every condition on these averages holds. One condition does not: on one hemisphere, where FreeSurfer's own runs end in either of two
+places, no sphere may fit the atlas less well than FreeSurfer's worst of eleven runs (0.614), and two of our seven do (0.612, 0.610);
+on average ours have 0.620 there and FreeSurfer's 0.625. The sphere is the same for any number of threads, and on every system.
+
+**With `upstream_defects="reproduce"`** recon-all's call gives FreeSurfer's own registered sphere, bit for bit.
+
+**Every other option** is worked out operation by operation as FreeSurfer does, and gives FreeSurfer's sphere bit for bit; by default
+it differs only where a defect below is corrected. Three exceptions: `scales` above 1 and `neighbors` above 3 rings draw their
+neighbours by the clock in FreeSurfer, and `keep_topology` agrees to a ten-millionth of the error it lowers.
+
+**Speed**, first estimates on a busy machine, whole program, one thread on both sides, the six heads' hemispheres: 7 to 46 s, half of
+them within 14 s (FreeSurfer 234 to 1,044 s). FreeSurfer's exact sphere: 147 to 207 s. Memory: 77 to 153 MiB.
+"""

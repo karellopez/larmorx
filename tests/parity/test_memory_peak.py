@@ -7059,6 +7059,38 @@ def test_freesurfer_cortex_clean_rooms_need_no_more_memory_than_freesurfer(
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+#: ``mris_register``'s clean room (2026-12-25): one step for each number of averages, one feature (the lists it keeps are the same for
+#: recon-all's call; FreeSurfer's program needs two minutes for it).
+MRIS_REGISTER_CLEAN_CASES = ["-nocurv -n 1 -a 4 -norot"]
+
+
+@pytest.mark.parametrize("options", MRIS_REGISTER_CLEAN_CASES)
+def test_mris_register_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, options):
+    """FreeSurfer's ``mris_register`` on one thread against its clean room through the Python entry point, on a recorded
+    hemisphere (the smallest) and FreeSurfer's atlas: on eight threads, and operation by operation on one."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_register")
+    if why := suite.available():
+        pytest.skip(why)
+    heads = [h for h in suite.recorded() if (h / "surf" / "rh.sphere").is_file()]
+    if not heads or not Path("/usr/bin/time").is_file():
+        pytest.skip("a recorded head or /usr/bin/time was not found")
+    head = min(heads, key=lambda h: (h / "surf" / "rh.sphere").stat().st_size)
+    for name in ("sphere", "smoothwm", "sulc"):
+        shutil.copyfile(head / "surf" / f"rh.{name}", tmp_path / f"rh.{name}")
+    words = [*options.split(), "rh.sphere", str(suite.folding_atlas("rh")), "rh.out"]
+    code, theirs, _ = _original_peak_of(["mris_register", "-threads", "1", *words], tmp_path)
+    assert code == 0
+    for threads, variables in ((8, {}), (1, {"FREESURFER_logSSE": "1"})):
+        cmd = [sys.executable, "-m", "larmorx", "freesurfer", "mris_register", "-threads", str(threads), *words]  # fmt: skip
+        env = {**os.environ, **variables}
+        mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
+        assert mine_code == 0
+        print(
+            f"mris_register {options} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+        )
+        assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 #: ``mris_ca_label`` (queue item 3.5-17, track G's relay 3): recon-all's cortical parcellation (Desikan-Killiany,
 #: left hemisphere) on ds000005 sub-01 (classic), one thread; the annotation compared with FreeSurfer's
 #: (``reproduce``).

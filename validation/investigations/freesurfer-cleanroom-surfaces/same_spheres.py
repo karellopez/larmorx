@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Are the spheres of a judged trial (``freesurfer-mris-sphere-compare/sphere.py trial --tag <tag>``) those of another build of the program?
+"""Are the spheres of a judged trial (``freesurfer-mris-sphere-compare/sphere.py trial --tag <tag>``, or ``freesurfer-mris-register-compare/
+register.py trial --tag <tag>``) those of another build of the program?
 
-    python -P same_spheres.py --tag <tag> --candidate "<program> mris_sphere" [--jobs 4]
+    python -P same_spheres.py --tag <tag> --candidate "<program> mris_sphere" [--jobs 4] [--call quick|full]
+    python -P same_spheres.py --tag <tag> --candidate "<program> mris_register" [--jobs 4]
 
 Every run of the trial is made again from a copy of its input, with its own words (its ``run.log``), on one thread, and its sphere
 compared with the trial's: every coordinate and every face."""
@@ -25,7 +27,8 @@ from larmorx_validation.oracle_cache.store import workspace
 
 def same(run: Path, candidate: list[str], scratch: Path) -> bool:
     log = (run / "run.log").read_text(encoding="utf-8", errors="replace")
-    words = re.search(r"== mris_sphere \(candidate: .*? mris_sphere (.*)\)", log)
+    program = candidate[-1]
+    words = re.search(rf"== {program} \(candidate: .*? {program} (.*)\)", log)
     assert words is not None, run
     args = shlex.split(words.group(1))
     kept = next(run.glob("sub-*")) / "surf"
@@ -34,8 +37,9 @@ def same(run: Path, candidate: list[str], scratch: Path) -> bool:
         (here / "surf").mkdir()
         (here / "scripts").mkdir()
         out = Path(args[-1]).name
+        given = Path(args[-2]).name if program == "mris_sphere" else out[:2] + ".sphere"
         for f in kept.glob(out[:2] + ".*"):
-            if f.name in (Path(args[-2]).name, out[:2] + ".smoothwm"):
+            if f.name in (given, out[:2] + ".smoothwm", out[:2] + ".sulc"):
                 shutil.copy(f, here / "surf")
         env = {**os.environ, "OMP_NUM_THREADS": "1"}
         r = subprocess.run([*candidate, *args], cwd=here / "scripts", env=env, capture_output=True)
@@ -50,9 +54,16 @@ def main() -> None:
     ap.add_argument("--tag", required=True)
     ap.add_argument("--candidate", required=True)
     ap.add_argument("--jobs", type=int, default=1)
+    ap.add_argument(
+        "--call", choices=("quick", "full"), help="mris_sphere's runs of this call only"
+    )
     a = ap.parse_args()
-    root = workspace() / "oracles" / "inputs" / "fs-sphere-compare"
-    runs = sorted(p.parent for p in root.glob(f"*/cand-{a.tag}-*/*/DONE-sphere"))
+    sphere = a.candidate.split()[-1] == "mris_sphere"
+    root = workspace() / "oracles" / "inputs" / f"fs-{'sphere' if sphere else 'register'}-compare"
+    done = "DONE-sphere" if sphere else "DONE"
+    runs = sorted(p.parent for p in root.glob(f"*/cand-{a.tag}-*/*/{done}"))
+    if a.call:
+        runs = [r for r in runs if a.call in r.name or f"-{a.call}" in r.parent.name]
     with (
         tempfile.TemporaryDirectory() as t,
         ThreadPoolExecutor(a.jobs) as pool,

@@ -123,6 +123,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mris_calc"),
     surfaces("mris_inflate"),
     surfaces("mris_place_surface"),
+    surfaces("mris_register"),
     surfaces("mris_sphere"),
     cortex("tkregister2_cmdl"),
     CleanRoom {
@@ -551,9 +552,10 @@ mod tests {
         assert!(no_replica("talairach_avi").is_some_and(|w| w.contains("4dfp")));
         assert!(no_replica("getfullpath").is_none());
         assert!(no_replica("nosuch").is_none());
-        // every program of the volumes' and the surfaces' crates is a tool
+        // every program of the volumes' and the surfaces' crates is a tool (`mris_place_surface` once all its options are there)
         let volumes = larmorx_fs_volumes::PROGRAMS.iter().map(|p| p.0);
-        for name in volumes.chain(larmorx_fs_surfaces::PROGRAMS.iter().map(|p| p.0)) {
+        let surfaces = larmorx_fs_surfaces::PROGRAMS.iter().map(|p| p.0);
+        for name in volumes.chain(surfaces.filter(|name| *name != "mris_place_surface")) {
             assert!(clean_room(name).is_some(), "{name}");
         }
     }

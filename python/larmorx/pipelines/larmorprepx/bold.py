@@ -35,6 +35,7 @@ from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import BoldTemplate
 from larmorx.pipelines.larmorprepx.tools import Tool, own, port
 from larmorx.pipelines.larmorprepx.work import stage
+from larmorx.transforms._linalg import inv, matmul
 
 __all__ = [
     "BoldBrain",
@@ -129,9 +130,11 @@ def head_motion(bold: Path, reference: Path, *, out_dir: Path, settings: Setting
         bold, reference=reference, resample=False, implementation=implementation, **settings.tool
     )
     path = Path(out_dir) / "motion.txt"
-    text = "\n".join(_itk_linear_text(m, i) for i, m in enumerate(found.affines))
+    grid = read(reference)
+    ways = [_from_fsl(m, grid, grid) for m in found.matrices]
+    text = "\n".join(_itk_linear_text(m, i) for i, m in enumerate(ways))
     path.write_text(text, encoding="utf-8", newline="\n")
-    return HeadMotion(path, len(found.affines), (tool,))
+    return HeadMotion(path, len(ways), (tool,))
 
 
 # ------------------------------------------------------------------------------------------------
@@ -343,7 +346,7 @@ def register_to_t1w(
         implementation=implementation,
         upstream_defects=settings.upstream_defects,
     ).matrix
-    chosen, method, tools, distance = first, "mri_coreg", (coreg,), None
+    way, method, tools, distance = inv(first), "mri_coreg", (coreg,), None
     if boundary is not False:
         white = np.asarray(read(segmentation).data).astype(np.int16) == 2
         implementation, flirt = port("fsl", "flirt", settings)
@@ -360,16 +363,13 @@ def register_to_t1w(
             implementation=implementation,
             **run,
         )
-        moving, target = _fsl_grid(read(reference)), _fsl_grid(head)
-        refined = np.linalg.inv(target) @ second.matrix @ moving
-        started = np.linalg.inv(target) @ np.loadtxt(start) @ moving
-        distance = _displacement(np.linalg.inv(started), np.linalg.inv(refined))
+        way = _from_fsl(np.loadtxt(start), read(reference), head)
+        refined = _from_fsl(second.matrix, read(reference), head)
+        distance = _displacement(way, refined)
         if boundary or distance <= FAR:
-            chosen, method, tools = refined, "flirt", (coreg, flirt)
-        else:
-            chosen = started
+            way, method, tools = refined, "flirt", (coreg, flirt)
     path = out / "to_t1w.txt"
-    path.write_text(_itk_linear_text(np.linalg.inv(chosen)), encoding="utf-8", newline="\n")
+    path.write_text(_itk_linear_text(way), encoding="utf-8", newline="\n")
     for f in out.iterdir():
         if f != path:
             f.unlink()
@@ -378,13 +378,27 @@ def register_to_t1w(
 
 def _fsl_grid(image: Image) -> np.ndarray:
     """The matrix from scanner coordinates to FSL's millimetres (voxels times their size, the first
-    axis turned round in an image whose axes are right-handed)."""
-    zooms = np.asarray(image.header.zooms[:3], dtype=np.float64)
-    scale = np.diag([*zooms, 1.0])
-    if np.linalg.det(np.asarray(image.affine)[:3, :3]) > 0:
-        scale[0, 0] *= -1
-        scale[0, 3] = (image.shape[0] - 1) * zooms[0]
-    return scale @ np.linalg.inv(image.affine)
+    axis turned round in an image whose axes are right-handed), as nitransforms computes it."""
+    from larmorx.sdcflows.pepolar import _fsl_aff_adapt
+
+    affine = np.asarray(image.affine, dtype=np.float64)
+    turned, scaled = _fsl_aff_adapt(affine, image.shape)
+    return matmul(matmul(turned, scaled), inv(affine))
+
+
+def _from_fsl(matrix: np.ndarray, moving: Image, target: Image) -> np.ndarray:
+    """An FSL matrix from ``moving`` to ``target`` as the way of the target's points to the moving
+    image's in scanner coordinates (nitransforms' ``FSLLinearTransform.to_ras``, its products in their
+    order: the last digit written depends on it)."""
+    from larmorx.sdcflows.pepolar import _fsl_aff_adapt
+
+    affine = np.asarray(moving.affine, dtype=np.float64)
+    turned, scaled = _fsl_aff_adapt(affine, moving.shape)
+    post = matmul(affine, inv(matmul(turned, scaled)))
+    back = np.swapaxes(inv(np.asarray(matrix, dtype=np.float64).T), 0, 1)
+    way = np.array(matmul(matmul(post, back), _fsl_grid(target)))
+    way[3] = (0, 0, 0, 1)
+    return way
 
 
 def _displacement(a: np.ndarray, b: np.ndarray) -> float:

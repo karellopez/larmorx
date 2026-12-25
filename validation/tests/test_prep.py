@@ -103,3 +103,22 @@ def test_steps_have_their_own_names():
     names = [s.name for s in STEPS]
     assert len(set(names)) == len(names)
     assert [s.name for s in STEPS if not s.functional][-1] == "chain"
+
+
+def test_the_functional_runs_have_their_own_tables(tmp_path):
+    base = {"step": "bold-motion", "text": "x", "larmorx": "c0ffee"}
+    near = {"mean_mm": 0.01, "p95_mm": 0.02}
+    rows = [
+        {**base, "run": "a", "mode": m, "result": f"task_{r}: motion", "verdict": v, "numbers": n}
+        for m, r, v, n in (
+            ("replica reproduce", 1, "exact", {}),
+            ("replica reproduce", 2, "within", near),
+            ("clean-room fix", 1, "within", near),
+        )
+    ]
+    file = tmp_path / "rows.jsonl"
+    file.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    text = write([file], tmp_path / "out").read_text()
+    assert "| motion | 2 | 1 | 0.01 mm (95 %: 0.02) (a task_2) |" in text
+    assert "| a task_2 | motion | 0.01 mm (95 %: 0.02) |" in text
+    assert "The same, larmorprepx's defaults" in text and "anatomy" not in text

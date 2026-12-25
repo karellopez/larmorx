@@ -3,16 +3,34 @@
 # Refuses a commit that adds this computer's name or its account's name to a file, a binary one included:
 # FreeSurfer writes both into the tags of its volumes and surfaces, and a test's output committed by
 # mistake would publish them (2026-12-25). The names are asked for when it runs, never written here.
-# Installed into each repository's .git/hooks by install.sh; it covers the worktrees too. A merge
-# is not looked at (its commits were, one by one). Never bypass it with --no-verify.
+# Installed into each repository's .git/hooks by install.sh; it covers the worktrees too. Of a merge
+# the files are looked at that are in none of its parents as they stand (the parents' commits were
+# looked at one by one): batch 177's first merge took a test's output along, found before the push.
+# Never bypass it with --no-verify.
 machine=$(uname -n)
 account=$(id -un)
-[ -f "$(git rev-parse --git-path MERGE_HEAD)" ] && exit 0
-found=$(git diff --cached --no-renames --text --unified=0 --diff-filter=ACMT 2>/dev/null | LC_ALL=C awk \
-  -v machine="$machine" -v account="$account" '
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+changed() { git -c core.quotePath=false diff --cached --no-renames --name-only --diff-filter=ACMT "$1"; }
+merge=$(git rev-parse --git-path MERGE_HEAD)
+only=
+: > "$work/own"
+if [ -f "$merge" ]; then
+  only=1
+  changed HEAD > "$work/own" || exit 1
+  for parent in $(cat "$merge"); do
+    changed "$parent" > "$work/theirs" || exit 1
+    awk -v first="$work/theirs" 'BEGIN { while ((getline f < first) > 0) t[f] = 1 } $0 in t' "$work/own" > "$work/both"
+    mv "$work/both" "$work/own"
+  done
+  [ -s "$work/own" ] || exit 0
+fi
+found=$(git -c core.quotePath=false diff --cached --no-renames --text --unified=0 --diff-filter=ACMT 2>/dev/null | LC_ALL=C awk \
+  -v machine="$machine" -v account="$account" -v only="$only" -v own="$work/own" '
+  BEGIN { while ((getline f < own) > 0) mine[f] = 1 }
   function letter(c) { return c ~ /[A-Za-z0-9_-]/ }
-  /^\+\+\+ / { file = substr($0, 7); next }
-  /^\+/ {
+  /^\+\+\+ / { file = substr($0, 7); sub(/\t$/, "", file); next }  # (a name with a blank ends with a tab)
+  /^\+/ && (!only || file in mine) {
     bad = length(machine) > 4 && index($0, machine) > 0
     if (!bad && length(account) > 3) {
       n = split("/home/" account "|/Users/" account "|User: " account "|user " account, way, "|")

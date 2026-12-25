@@ -221,3 +221,10 @@ opened is skipped silently (`if (fp)`).
   130 + 9, `fix` 85 + 45; the heads 10/10 in both modes; memory 134.8 / 133.8 MiB against
   FreeSurfer's 139.0 (recon-all's call), 330.4 / 330.2 against 346.0 (`-seg`); 0 different, 0
   unexplained.
+
+## The relabelling's speed (relay 84 of track D, 2026-12-25)
+FreeSurfer's Gaussian border classifier (`MRIreclassify`) looks at the 2,197 voxels around each of some 400,000 undecided ones, and again at four sizes where
+it is not sure, on one thread; only the few that lie on the labels' border count. The replica did the same: 11 of the 31 seconds of recon-all's call on ds000005. It passes over a row
+of the window without border voxels now, eight voxels at a time, and shares the slices among its threads: 2.0 s at 4 threads (first estimates, busy machine). The means' sums are
+whole numbers below 2^24, exact in `float` in any order; the white squares' sum is not, so it is still added voxel by voxel in FreeSurfer's order: the same volume. What is left at 4
+threads (17 s): the thin strands (7), the planes of least variance (4).

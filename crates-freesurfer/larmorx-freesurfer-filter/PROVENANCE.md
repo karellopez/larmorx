@@ -115,3 +115,5 @@ surface variant) are not here: they need `MRISbinarizeVolume` (3.1-51's leftover
   `MRImaskedGaussianSmooth` with `mri.h`'s mixture (FS-2076, FS-2231).
 - Relay 82 of track D (speed; the same bits): `norm::mri_build_voronoi_diagram` grows a `float` diagram with `grow_float` (larmorx's own
   arrangement: each voxel of a layer adds to its neighbours' sums, by slices on threads; `tests/voronoi_growth.rs`).
+- Relay 84 of track D (speed and memory; the same bits; larmorx's own arrangement): `classify::Plain` relabels volumes of bytes on threads, a slice at a time, passing over the
+  empty rows of a window (`tests/reclassify_threads.rs`: against the walk voxel by voxel); the Voronoi diagram of a `short` or byte volume reads its first frontier off the marks.

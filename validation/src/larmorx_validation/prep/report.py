@@ -117,6 +117,32 @@ def _furthest(found: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> list[str]
     return lines
 
 
+def _ways(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The normalisation of every participant whose chain was run: mm from fMRIPrep's transform (mean),
+    beside the distance between fMRIPrep's two recordings."""
+    columns = {OWN: "", ALONE: "", THEIRS: "", DEFAULT: ""}
+    found: dict[str, dict[str, str]] = {}
+    for row in rows:
+        if row["result"] == "from_template" and (column := _column(row)) in columns:
+            text = f"{row['numbers']['mean_mm']:.2f}"
+            if row.get("second_numbers") and column in (THEIRS, DEFAULT):
+                text += f" [{row['second_numbers']['mean_mm']:.2f}]"
+            found.setdefault(row["run"], {})[column] = text
+            if row.get("own_numbers"):
+                found[row["run"]].setdefault(OWN, f"{row['own_numbers']['mean_mm']:.2f}")
+    chains = {k: v for k, v in found.items() if {THEIRS, DEFAULT} & set(v)}
+    if not chains:
+        return []
+    lines = ["### The normalisation of every participant, mm from fMRIPrep's", ""]
+    lines += [
+        "| Participant | " + " | ".join(HEADERS[c] for c in columns) + " |",
+        "|---|" + "---:|" * 4,
+    ]
+    for run in sorted(chains):
+        lines.append(f"| {run} | " + " | ".join(chains[run].get(c, "") for c in columns) + " |")
+    return [*lines, ""]
+
+
 def _functional(rows: Sequence[Mapping[str, Any]]) -> list[str]:
     """The functional runs, once as fMRIPrep does it and once with larmorprepx's defaults: every run
     of every participant in one line a result, and the ones that are not exact by name."""
@@ -159,7 +185,9 @@ def write(files: Sequence[Path], folder: Path) -> Path:
     """``comparison.md`` and its numbers (``.json``) in ``folder``."""
     every = [json.loads(line) for f in files for line in Path(f).read_text("utf-8").splitlines()]
     functional = [r for r in every if r["step"].startswith("bold-")]
-    rows = [r for r in every if not r["step"].startswith("bold-")]
+    if dirty := {r["larmorx"] for r in every if str(r.get("larmorx", "")).endswith("-dirty")}:
+        raise SystemExit(f"rows of a tree with changes that were not committed: {sorted(dirty)}")
+    rows = [r for r in every if not r["step"].startswith("bold-") and r["verdict"] != "FAILED"]
     cells: dict[str, dict[str, dict[str, str]]] = {}
     for row in rows:
         column = _column(row)
@@ -167,7 +195,7 @@ def write(files: Sequence[Path], folder: Path) -> Path:
         if column == ALONE and row["step"] == "brain":
             continue
         cells.setdefault(row["run"], {}).setdefault(_name(row), {})[column] = short(row)
-    lines = _summary(rows) + _functional(functional)
+    lines = _summary(rows) + _ways(rows) + _functional(functional)
     for run in sorted(cells):
         if not {THEIRS, DEFAULT, OWN} & {c for v in cells[run].values() for c in v}:
             continue

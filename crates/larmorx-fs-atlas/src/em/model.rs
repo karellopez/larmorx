@@ -76,7 +76,7 @@ fn repair_covariances(atlas: &mut Atlas) -> [String; 2] {
         }
         let mut k = 0;
         for (r, m) in means.iter().enumerate() {
-            tri[k] += *m as f32;
+            tri[k] = (f64::from(tri[k]) + m) as f32;
             k += n - r;
         }
     }

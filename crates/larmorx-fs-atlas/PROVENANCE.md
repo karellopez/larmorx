@@ -149,6 +149,7 @@ oracle-output cache.
 | the hypointensities found once more (`ca/wmsa.rs`), the aqueduct (`ca/aqueduct.rs`), the input weighted by its second derivative (`ca/laplacian.rs`) | §5.9, §5.14, §5.2 | 43 |
 | the expanded ventricles' own start: every voxel's part of a cost sixteen at a time, one alignment for the two renormalisations (`ca/ventricles.rs`; FREE) | §5.18 | 45 |
 | cortex well inside a surface (`ca/interior.rs`: the surface's interior and the distances from it), the temporal lobe's thin white matter (`ca/lobe.rs`; compared with nothing: FreeSurfer crashes) | §5.9, §5.5; `specs/freesurfer-filter.md` §33, `specs/freesurfer-surfio.md` §118, §154.7 | 45 |
+| atlases of several images: their volumes, the derivatives, the densities, `-normpd` (`ca/several.rs`); a voxel that holds two labels (`ca/field.rs`) | §4.14, §5.3, §5.16; `specs/freesurfer-maths.md` §8.8, §17.5, `specs/freesurfer-filter.md` §9, §13 | 46 |
 | the atlas's brightness by example, list and FLASH equation, the input scaled (`mri_em_register`'s `em/change.rs`, `em/flash.rs`, `em/intensity.rs`), its histogram matched, resampled (the library's `volume/`) | §4.2 | 42 |
 
 Observed in FreeSurfer's runs, where the spec does not say it (HANDOFF 282 to 300): the means' smoothing and their
@@ -161,6 +162,11 @@ the first pass's order shows its last bit; with `-r` the output has the header o
 voxel's likelihood is `-log10` of its density in its own node's class, a density below 1e-15 taken as 1e-10; the shares are
 single-precision numbers divided by their sum in double; the peak a too bright pallidum or putamen is rescaled from is a
 single-precision number.
+
+And of several images (HANDOFF-r46, from runs on the small atlases of `small.py`): images of bytes lose the structures of the second one
+and the later ones (FS-341); with an affine every input's search looks at the first image, a voxel counted once for each input whose
+own volume holds it, the scales and the hippocampus's rule in the input's own volume alone; a label's peak stays from one input to the
+next; the hippocampus's density is a single-precision number; `-histo-norm` gives every input the first one's scales.
 
 ## `mri_ca_normalize` (`src/canorm/`)
 

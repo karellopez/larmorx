@@ -1655,6 +1655,10 @@ defects! {
         "mri_ca_label given a file that is no atlas in the atlas's place (another volume, a text) takes its first numbers for an atlas of an old layout without prior points, and crashes in its own first steps; larmorx says that the file holds no prior points and ends with FreeSurfer's message for an atlas it cannot read, noted; reproduce: the crash's status, 139 (what FreeSurfer prints before it depends on the file's bytes)";
     FS_340 = "FS-340", "FreeSurfer", true,
         "mris_ca_label -aseg with a surface that reaches outside the segmentation's volume: the vertices outside it take their structure from memory the volume does not own (two runs of one call label some of them differently); larmorx takes them as part of no structure, in both modes, noted";
+    FS_341 = "FS-341", "FreeSurfer", true,
+        "renormalising an atlas of several inputs by structure alignment (mri_ca_label -align) with images of bytes: the structures of the second input and of the later ones are eroded away whole (the erosion of a volume of bytes writes its first frame alone), so none of their labels is ever fitted to the image";
+    FS_342 = "FS-342", "FreeSurfer", true,
+        "an atlas of several images with their derivatives (its flags 2, 4 and 8) crashes mri_ca_label where the derivatives are made (one image's derivatives are)";
     FS_167 = "FS-167", "FreeSurfer", true,
         "the binary readers of one number (fread1, fread2, freadLong, freadFloat, and znzread1, znzreadShort, znzreadInt, znzreadLong, znzreadFloat, znzreadDouble) at the end of a file return a number whose missing bytes are memory contents; freadLong, znzreadInt, znzreadFloat, znzreadLong and znzreadDouble keep there, within one reading function, bytes of the numbers read just before them, as freadInt does (FS-49): a tag's length cut by the end of a C stream or of a compressed or plain volume file, a binary colour table's numbers in such a file, and the numbers of the tags after a volume's data";
     FS_168 = "FS-168", "FreeSurfer", true,
@@ -3309,6 +3313,10 @@ defects! {
         "the image of the hypointensities' priors (mri_ca_label -wmsa_probs) holds the prior of the last hypointensity class of a voxel's node alone, not the sum over them";
     FS_2192 = "FS-2192", "FreeSurfer", true,
         "the most likely image under an atlas (mri_ca_label -mri) keeps the input's own values where the atlas has no class of the place's likeliest label (after -lh and -rh), and at a place without labels; corrected: 0";
+    FS_2198 = "FS-2198", "FreeSurfer", true,
+        "growing the ventricles with an atlas of several inputs (mri_ca_label -bigventricles) takes for a label's deviation the root of the mean of its first covariance row's sum: the first input's variance plus its covariances with the other inputs";
+    FS_2199 = "FS-2199", "FreeSurfer", true,
+        "looking for focal dysplasias with an atlas of three inputs or more (mri_ca_label -fcd) writes the third input's means and the later ones' past two tables of its own";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,

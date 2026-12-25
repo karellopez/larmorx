@@ -13386,8 +13386,9 @@ def _(ctx: Context) -> dict[str, Any]:
     energies = "FREESURFER_logSSE"
     lines = [
         "-seed 1234 lh.a lh.out", "-q -p 6 -a 128 -seed 1234 lh.a lh.out", "+-seed 1 -a 4 lh.b lh.out", "+-q -seed 1 -a 4 -in 20 lh.b lh.out", "-seed 1 -lm -n 2 -a 1 lh.b lh.out", "-seed 1 -m 0.5 -n 2 -a 1 -curv 0.2 -parea 0.1 -angle 0.1 lh.b lh.out",
-        "-seed 1 -n 1 -a 0 -left-right-reverse -radius 60 -no-vol-geom lh.b lh.out", "-seed 1 -a 0 -n 1 -nldist 0.5 lh.b lh.out", "", "-zzz", "-a", "!-a", "-w 3 lh.b lh.out", "lh.none lh.out",
+        "-seed 1 -n 1 -a 0 -left-right-reverse -radius 60 -no-vol-geom lh.b lh.out", "-seed 1 -a 0 -n 1 -nldist 0.5 lh.b lh.out", "", "-zzz", "-a", "!-a", "-w 3 -seed 1 -q -in 4 -n 1 -a 0 lh.b lh.out", "lh.none lh.out",
         "!-seed 1234 -a 16 lh.a lh.out", "!-q -p 6 -a 16 -seed 1234 lh.a lh.out",
+        "-debug -v 20 -seed 1 -a 0 -n 1 lh.b lh.out", "-expand 0.3 -q -seed 1 -in 2 -n 1 -a 0 lh.b lh.out",
     ]  # fmt: skip
     with _fs_files(ctx):
         for seed, name in enumerate(("lh.a", "lh.b", "lh.smoothwm"), 2):
@@ -13411,6 +13412,10 @@ def _(ctx: Context) -> dict[str, Any]:
                 many = 8 + 12 * sum(np.frombuffer(b, ">i4", 2, at))
                 out[f"{k}:sphere"] = np.frombuffer(b[at : at + int(many)], np.uint8)
                 path.unlink()
+            log = ctx.dir / "lh.out.out"
+            if log.is_file():
+                out[f"{k}:log"] = np.frombuffer(re.sub(r"took .*", "", log.read_text()).encode(), np.uint8)  # fmt: skip
+                log.unlink()
     return out
 
 
@@ -13435,6 +13440,10 @@ def _fs_registration(where: Path, n: int, cols: int) -> None:
         maps += [mean, 0.6 + 0.4 * wave(u + v + k, every), np.full_like(mean, 40)]
     size = np.array([1, cols, 2 * cols, 9, 1, 3, 0], ">i4").tobytes().ljust(284, b"\0")
     (where / "map.mgh").write_bytes(size + np.stack(maps).astype(">f4").tobytes())
+    # (a quarter of a turn, with a shift and a scale)
+    rows = "0 -1.25 0 3\n1.25 0 0 -4\n0 0 1.25 5\n0 0 0 1\n"
+    ends = "".join(f"{w} volume info\nvalid = 1  # volume info valid\nfilename = {w}.mgz\nvolume = 64 64 64\nvoxelsize = 1 1 1\nxras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = {c} 2 3\n" for w, c in (("src", 1), ("dst", 4)))  # fmt: skip
+    (where / "turn.lta").write_text(f"type      = 1\nnxforms   = 1\nmean      = 0 0 0\nsigma     = 10000\n1 4 4\n{rows}{ends}subject none\n", newline="\n")  # fmt: skip
 
 
 @case("cli.freesurfer.mris_register", covers=("cli:freesurfer mris_register",))
@@ -13447,6 +13456,7 @@ def _(ctx: Context) -> dict[str, Any]:
     lines = [
         f"-curv {files}", f"-n 3 -a 64 -norot -nocurv {files}", f"+-n 2 -a 4 {small}", f"!+-n 1 -a 16 -median -norot {small}", f"+-n 1 -a 256 -inflated -jacobian lh.jac {small}", f"-n 1 -a 4 -search -reverse -nocurv {small}",
         f"-n 1 -a 4 -m 0.5 -spring 0.2 -corr 2 -sigma 2 -nosulc -norot {small}", "", "-zzz", "-a", "!-a", "-vector", f"-overlay x 1 {small}", f"-curv1 none {small}", f"!-curv1 none {small}", f"-sreg none {small}", f"lh.none {small}",
+        f"-n 1 -a 1 -norot -reg turn.lta {small}", f"+-n 1 -a 1 -norot -addframe 1 2 1 0 -addframe 2 0 1 0 {small}", f"!-n 1 -a 1 -dist 0 -addframe 1 1 1 0 {small}", f"+-n 1 -a 1 -dist 0 -sigma 2 -init -nangles 2 -min_degrees 8 -addframe 1 1 1 0.2 {small}",
     ]  # fmt: skip
     with _fs_files(ctx):
         (ctx.dir / "large").mkdir()

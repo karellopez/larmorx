@@ -40,12 +40,19 @@ fn move_through(p: &mut Process, surface: &mut Surface, lta: &mut Lta) -> Result
     let own = surface.geometry.clone();
     let [source, destination] = ends(lta);
     let differs = |p: &mut Process, a: &VolGeom| p.vg_is_not_equal_thresh(&own, a, NEAR);
+    if p.vg_is_not_equal_thresh(&source, &destination, NEAR) == 0
+        && lta.xforms[0].m_l.as_ref().is_some_and(|m| !is_identity(m))
+    {
+        p.put_out(b"\nINFO: MRISltaMultiply(): LTA src and dst vg's are the same and reg is not identity.\n  Make sure you have the direction correct!\n\n");
+    }
+    let mut from = 0;
     if own.valid == 0 {
         p.put_out(
             b"WARNING: source surface vg is not valid, assuming direction of transform is right\n",
         );
     } else {
-        let [from, to] = [differs(p, &source), differs(p, &destination)];
+        from = differs(p, &source);
+        let to = differs(p, &destination);
         if from != 0 && to != 0 {
             p.put_out(b"vg surf ------------------------\n");
             p.vg_print(&own, false);
@@ -58,14 +65,10 @@ fn move_through(p: &mut Process, surface: &mut Surface, lta: &mut Lta) -> Result
             );
             return Ok(false);
         }
-        if from != 0 {
-            p.put_out(b"MRISltaMultiply(): inverting LTA\n");
-            p.lta_invert(lta, LtaInto::Itself)?;
-        } else if p.vg_is_not_equal_thresh(&source, &destination, NEAR) == 0
-            && lta.xforms[0].m_l.as_ref().is_some_and(|m| !is_identity(m))
-        {
-            p.put_out(b"\nINFO: MRISltaMultiply(): LTA src and dst vg's are the same and reg is not identity.\n  Make sure you have the direction correct!\n\n");
-        }
+    }
+    if from != 0 {
+        p.put_out(b"MRISltaMultiply(): inverting LTA\n");
+        p.lta_invert(lta, LtaInto::Itself)?;
     }
     // (tkregister's matrix leads from the destination to the source; a rotation's determinant is never negative)
     let m = p

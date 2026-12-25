@@ -99,12 +99,32 @@ def _images(name: str, a: Path, b: Path) -> Difference:
     return Difference(exact, exact or (within and d.affine_diff < 1e-4), text, d.to_dict())
 
 
+def _linear_files(a: Path, b: Path) -> Difference:
+    """Text files of rigid transforms, one or one a volume: the same text, or how far apart they
+    move six points on the outside of a head."""
+    if a.read_bytes() == b.read_bytes():
+        return Difference(True, True, "the same text")
+    from larmorx.transforms.chain import _parse_itk_text
+
+    x, y = (np.stack([t.to_ras() for t in _parse_itk_text(f.read_text("utf-8"))]) for f in (a, b))
+    if x.shape != y.shape:
+        return Difference(False, False, f"{len(x)} transforms against {len(y)}")
+    points = np.vstack([np.hstack([np.diag([70, 70, 75]), np.diag([-70, -110, -45])]), np.ones(6)])
+    d = np.sqrt((((x - y) @ points)[:, :3] ** 2).sum(axis=1)).max(axis=1)
+    mean, p95, largest = float(d.mean()), float(np.percentile(d, 95)), float(d.max())
+    text = f"a head's outside moves {mean:.3g} mm (95 %: {p95:.3g}, most: {largest:.3g})"
+    numbers = {"transforms": len(d), "mean_mm": mean, "p95_mm": p95, "max_mm": largest}
+    return Difference(False, mean <= POINTS[0] and p95 <= POINTS[1], text, numbers)
+
+
 def compare(name: str, recorded: Any, ours: Any) -> Difference:
     """The difference between a recorded result and ours."""
     if isinstance(recorded, Transform):
         return _transforms(recorded, ours)
     if isinstance(recorded, Path) and recorded.suffix in (".nii", ".gz"):
         return _images(name, recorded, ours)
+    if isinstance(recorded, Path) and recorded.suffix in (".txt", ".tfm"):
+        return _linear_files(recorded, ours)
     if isinstance(recorded, Path):
         a, b = recorded.read_bytes(), ours.read_bytes()
         return Difference(a == b, a == b, "the same text" if a == b else "the text differs")

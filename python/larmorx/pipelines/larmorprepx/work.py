@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import shutil
+import time
 import types
 import typing
 import uuid
@@ -29,7 +30,7 @@ from typing import Any, TypeVar
 
 from larmorx.pipelines.larmorprepx.settings import Settings
 
-__all__ = ["Work", "file_digest", "stage"]
+__all__ = ["Done", "Work", "file_digest", "stage"]
 
 T = TypeVar("T")
 RESULT = "result.json"
@@ -120,14 +121,25 @@ def _from_json(value: Any, kind: Any, folder: Path) -> Any:
     return value
 
 
+@dataclasses.dataclass(frozen=True)
+class Done:
+    """A stage of a run: its ``name``, the ``folder`` of its result, whether that was ``read`` (a
+    run before this one made it), and the ``seconds`` it took to make."""
+
+    name: str
+    folder: Path
+    read: bool
+    seconds: float
+
+
 class Work:
     """A working folder. ``reuse=False`` runs every stage again."""
 
     def __init__(self, folder: str | os.PathLike[str], *, reuse: bool = True) -> None:
         self.folder = Path(folder).absolute()
         self.reuse = reuse
-        #: The stages of this run, in order: (name, folder, whether it was read).
-        self.history: list[tuple[str, Path, bool]] = []
+        #: The stages of this run, in order.
+        self.history: list[Done] = []
 
     def key(self, function: Callable[..., Any], args: tuple, kwargs: Mapping[str, Any]) -> str:
         """The key of a call (64 hexadecimal digits; a folder's name has the first 12)."""
@@ -152,16 +164,18 @@ class Work:
         if self.reuse and record.is_file():
             stored = json.loads(record.read_text(encoding="utf-8"))
             if stored["key"] == key:
-                _LOGGER.info("%s: read from %s", name, folder)
-                self.history.append((name, folder, True))
+                _LOGGER.info("%s: there already (%s)", name, folder.name)
+                self.history.append(Done(name, folder, True, stored.get("seconds", 0.0)))
                 return _from_json(stored["result"], kind, folder)
         self.folder.mkdir(parents=True, exist_ok=True)
         partial = self.folder / f"{name}-{key[:12]}.{uuid.uuid4().hex[:6]}"
         partial.mkdir()
         try:
-            _LOGGER.info("%s: running", name)
+            _LOGGER.info("%s ...", name)
+            start = time.perf_counter()
             result = function(*args, out_dir=partial, **kwargs)
-            stored = {"key": key, "result": _to_json(result, partial)}
+            seconds = round(time.perf_counter() - start, 1)
+            stored = {"key": key, "seconds": seconds, "result": _to_json(result, partial)}
             (partial / RESULT).write_text(
                 json.dumps(stored, indent=1) + "\n", encoding="utf-8", newline="\n"
             )
@@ -171,5 +185,6 @@ class Work:
         except BaseException:
             shutil.rmtree(partial, ignore_errors=True)
             raise
-        self.history.append((name, folder, False))
+        _LOGGER.info("%s: %.0f s", name, seconds)
+        self.history.append(Done(name, folder, False, seconds))
         return _from_json(stored["result"], kind, folder)

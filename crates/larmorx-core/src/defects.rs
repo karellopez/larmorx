@@ -459,6 +459,12 @@ defects! {
         "the brain mask of an image that comes without its skull is every voxel above 2, whatever the image's units: empty for an image scaled to 0-1";
     PIPE_94 = "PIPE-94", "sMRIPrep _bids_relative", true,
         "the RawSources of the brain mask's JSON file are the raw images' absolute paths on the computer that ran the pipeline: the function builds the relative ones and returns its input";
+    PIPE_95 = "PIPE-95", "sMRIPrep init_anat_template_wf", true,
+        "several T1w images are averaged as mri_robust_template registered them and nothing looks at the result: an image it turned away from the others (two versions of one MP2RAGE scan by 29 degrees) spoils the T1w reference and everything made from it, without a message";
+    PIPE_96 = "PIPE-96", "fMRIPrep _create_processing_groups", true,
+        "fMRIPrep 25.2 asks for the images of a participant's sessions (--track-sessions, its default), so an image that names no session, a T1w beside the sessions' folders for instance, is not found and the participant fails";
+    PIPE_98 = "PIPE-98", "fMRIPrep roi", true,
+        "any mask of the anat folder (*_roi) is taken for a lesion and left out of the registration to the template, whatever its label says it is; two masks stop the participant";
     PD_01 = "PD-01", "pandas read_csv", true,
         "the default float parser (precise_xstrtod) keeps at most 17 digit characters, the leading zeros of 0.00... included, accumulates them in a double and divides by one power of ten, so most values to_csv writes (their shortest repr, up to 17 significant digits) are read back as another double, one or more units in the last place off";
     PD_02 = "PD-02", "pandas to_json", true,

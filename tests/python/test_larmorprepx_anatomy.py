@@ -15,7 +15,7 @@ import pytest
 
 import larmorx as lx
 from larmorx.image import Image
-from larmorx.pipelines.larmorprepx import anatomy, brain, tools
+from larmorx.pipelines.larmorprepx import anatomy, brain, cli, tools
 from larmorx.pipelines.larmorprepx.anatomy import _without_lesion, fit_anatomy, standard_volumes
 from larmorx.pipelines.larmorprepx.conform import Grid, conform, template_dimensions
 from larmorx.pipelines.larmorprepx.derivatives import Derivatives
@@ -287,7 +287,7 @@ def test_whole_anatomy(tmp_path, templates):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", lx.UpstreamDefectWarning)
         made = fit_anatomy([raw], [space, space], templates, work, settings)
-        names = [name for name, _, read in work.history if not read]
+        names = [d.name for d in work.history if not d.read]
         assert names == ["reference", "brain", "tissues", "normalization"]
         assert not made.skull_stripped
         # The mask ends two voxels outside the grey matter, as fMRIPrep's morphology leaves it
@@ -314,7 +314,7 @@ def test_whole_anatomy(tmp_path, templates):
         # Nothing runs twice
         second = Work(tmp_path / "work")
         fit_anatomy([raw], [space], templates, second, settings)
-        assert all(read for _, _, read in second.history)
+        assert all(d.read for d in second.history)
     assert _dice(np.asarray(lx.load(volumes.mask).data) > 0, _head(seed=5)[1]) > 0.7
 
     written = {p.relative_to(folder / "sub-01" / "anat").as_posix() for p in folder.rglob("*.*")}
@@ -344,6 +344,47 @@ def test_whole_anatomy(tmp_path, templates):
     assert (tool["Name"], tool["Port"], tool["Package"]) == ("fast", "clean-room", "larmorx")
 
 
+def test_the_command(tmp_path, templates, capsys):
+    """BIDS in, derivatives out; one participant fails; started again, it goes on from its results."""
+    raw = tmp_path / "raw"
+    head, _, _ = _head(shift=(0.6, -0.8, 0.4), scale=1.04, seed=7)
+    for name, data in (("01", head), ("02", None), ("03", head[:, :, :1])):
+        path = raw / f"sub-{name}" / "anat" / f"sub-{name}_T1w.nii.gz"
+        path.parent.mkdir(parents=True)
+        if data is None:
+            path.with_name(f"sub-{name}_T2w.nii.gz").write_bytes(b"")
+        else:
+            _save(path, data, HEAD_AFFINE)
+    (raw / "sub-03/anat/sub-03_T1w.nii.gz").write_bytes(b"no image")
+    (raw / "dataset_description.json").write_text('{"Name": "x", "BIDSVersion": "1.9.0"}')
+    out, work = tmp_path / "out", tmp_path / "work"
+    line = [str(raw), str(out), "participant", "--anat-only", "--sloppy", "--n-threads", "4"]
+    line += ["-w", str(work), "--templates", str(templates.folder)]
+    line += ["--output-spaces", "MNI152NLin2009cAsym:res-2", "T1w"]
+    assert cli.main(line) == 1
+    said = capsys.readouterr().err
+    assert "sub-02 is left out: no T1w image" in said and "sub-03 failed" in said
+    assert "1 of 3 done" in said
+    names = {p.name for p in (out / "sub-01" / "anat").iterdir()}
+    assert len(names) == 28 and "sub-01_space-MNI152NLin2009cAsym_res-2_dseg.nii.gz" in names
+    assert (out / "dataset_description.json").is_file() and (out / ".bidsignore").is_file()
+    (log,) = (out / "sub-01" / "log").iterdir()
+    record = json.loads((log / "larmorprepx.json").read_text())
+    stages = ["reference", "brain", "tissues", "normalization", "standard"]
+    assert [s["Name"] for s in record["Stages"]] == stages and record["Error"] is None
+    assert record["Inputs"] == {"t1w": [str(Path("<dataset>/sub-01/anat/sub-01_T1w.nii.gz"))]}
+    (failed,) = (out / "sub-03" / "log").iterdir()
+    assert json.loads((failed / "larmorprepx.json").read_text())["Error"] is not None
+    # Nothing tells where on this computer the run was
+    for text in [*log.iterdir(), *failed.iterdir(), *(out / "sub-01" / "anat").glob("*.json")]:
+        assert str(tmp_path) not in text.read_text(encoding="utf-8"), text
+
+    before = {p: p.read_bytes() for p in (out / "sub-01" / "anat").iterdir()}
+    assert cli.main([*line, "--participant-label", "01"]) == 0
+    assert "normalization: there already" in capsys.readouterr().err
+    assert {p: p.read_bytes() for p in (out / "sub-01" / "anat").iterdir()} == before
+
+
 def test_image_without_its_skull(tmp_path):
     """PIPE-93: a brain scaled to 0-1 has nothing above 2."""
     head, inside, _ = _head(seed=3)
@@ -363,13 +404,69 @@ def test_a_registration_that_went_astray(tmp_path):
     head, _, _ = _head(seed=1)
     moved, _, _ = _head(shift=(2, 0, 0), seed=2)
     images = [_save(tmp_path / f"{i}.nii.gz", v, HEAD_AFFINE) for i, v in enumerate((head, moved))]
-    text = "#Insight Transform File V1.0\n#Transform 0\nTransform: AffineTransform_double_3_3\n"
-    text += "Parameters: 1 0 0 0 1 0 0 0 1 {} 0 0\nFixedParameters: 0 0 0\n"
-    # the second head lies 2 voxels to the right: 5 mm, -5 in ITK's coordinates
-    for shift, wrong in ((-ZOOM * 2, []), (ZOOM * 2, [1])):
-        path = tmp_path / "xfm.txt"
-        path.write_text(text.format(shift))
-        assert anatomy.astray(images, [path, path], FIX) == wrong
+    # the second head lies 2 voxels to the right: 5 mm
+    for shift, wrong in ((-ZOOM * 2, []), (ZOOM * 2, [1]), (0.0, [])):
+        back = np.eye(4)
+        back[0, 3] = shift
+        assert anatomy.astray(images, [np.eye(4), back], FIX) == wrong
+        # the same seen from a reference that is neither of them
+        middle = np.eye(4)
+        middle[:3, 3] = (1, 2, 3)
+        assert anatomy.astray(images, [middle, middle @ back], FIX) == wrong
+
+
+@pytest.mark.parametrize("longitudinal", (False, True))
+@pytest.mark.parametrize("mode", (FIX, REPRODUCE))
+def test_an_astray_image_stays_where_it_was(tmp_path, monkeypatch, longitudinal, mode):
+    """PIPE-95: what is averaged, and with which transforms (the program itself is not run)."""
+    from larmorx.pipelines.larmorprepx import robust
+
+    head, _, _ = _head(seed=1)
+    images = [
+        _save(tmp_path / f"conformed{i}.nii.gz", _head(seed=i)[0], HEAD_AFFINE) for i in (1, 2, 3)
+    ]
+    wrong, right, middle = np.eye(4), np.eye(4), np.eye(4)
+    wrong[:3, 3], right[:3, 3], middle[:3, 3] = (0, 25, 0), (0.1, 0, 0), (0, 0, 0.1)
+    calls = []
+
+    def program(images, template, words, settings):
+        calls.append((len(images), words))
+        lx.save(Image(np.asfortranarray(head), HEAD_AFFINE), template)
+        if "--lta" in words:
+            found = [np.eye(4), wrong, right] if len(images) == 3 else [middle, middle @ right]
+            for path, matrix in zip(words[words.index("--lta") + 1 :], found, strict=True):
+                robust.write_lta(matrix, lx.load(images[0]), lx.load(images[0]), Path(path))
+        else:
+            for path in words[words.index("--ixforms") + 1 : words.index("--iscalein")]:
+                calls.append(robust.read_lta(path))
+            scales = [float(Path(p).read_text()) for p in words[words.index("--iscalein") + 1 :]]
+            # each image's median in the head brought to the first one's (N4 left them apart)
+            levels = [np.asarray(lx.load(p).data) for p in images]
+            levels = [np.median(v[v > v.mean()]) for v in levels]
+            np.testing.assert_allclose(np.multiply(scales, levels), levels[0], rtol=1e-6)
+        return tools.Tool("mri_robust_template", "replica", "larmorx-freesurfer", "0")
+
+    monkeypatch.setattr(robust, "_run", program)
+    out = tmp_path / "out"
+    out.mkdir()
+    with pytest.warns(lx.UpstreamDefectWarning, match=r"PIPE-95.*1 of 3.*image 2\.nii"):
+        average, transforms, _ = anatomy._average(images, longitudinal, out, mode)
+    assert {p.name for p in out.iterdir()} == {average.name, *(t.name for t in transforms)}
+    start = middle if longitudinal else np.eye(4)
+    expected = [start, start, start @ right]
+    if mode is REPRODUCE:
+        assert len(calls) == 1
+        expected = [np.eye(4), wrong, right]
+    else:
+        assert [c[0] for c in calls if isinstance(c, tuple)] == [3, *([2] * longitudinal), 3]
+        for given, matrix in zip(
+            [c for c in calls if not isinstance(c, tuple)], expected, strict=True
+        ):
+            np.testing.assert_allclose(given, matrix)
+    for path, matrix in zip(transforms, expected, strict=True):
+        (t,) = lx.transforms.read(path)
+        shift = -np.linalg.inv(matrix)[:3, 3] * (1, 1, -1)
+        np.testing.assert_allclose(t.parameters[9:], shift, atol=1e-6)
 
 
 def test_lesion_marked_with_255(tmp_path):

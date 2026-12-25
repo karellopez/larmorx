@@ -1,0 +1,385 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A functional run made ready to be resampled: its reference, its head motion, its slices' times, its
+brain and its way to the T1w (docs/larmorprepx/design.md).
+
+Each stage can be called alone, in this order:
+
+1. :func:`motion_reference`: the volumes before the signal is steady, and one sharp volume.
+2. :func:`head_motion`: each volume's rigid transform to it.
+3. :func:`correct_slice_timing`: every slice at one time.
+4. :func:`coregistration_reference`: the reference without its bias field, and its brain mask.
+5. :func:`register_to_t1w`: the rigid way from the reference to the T1w.
+
+The field map's part, between 4 and 5, is :func:`.fieldmaps.bold_fit_fieldmap`.
+
+Ported from fMRIPrep 25.2.6 (Apache-2.0, the NiPreps developers): ``workflows/bold/reference.py``,
+``hmc.py``, ``stc.py`` and ``registration.py`` (``init_fsl_bbr_wf``, ``compare_xforms``); niworkflows
+1.15.4's ``func/util.py`` (``init_enhance_and_skullstrip_bold_wf``), ``utils/images.py``
+(``dseg_label``) and ``interfaces/itk.py`` (``MCFLIRT2ITK``); nipype 1.12.0's
+``algorithms/rapidart.py`` (``_calc_norm_affine``).
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import numpy as np
+
+from larmorx import _nipype, afni, ants, fsl
+from larmorx.image import Image
+from larmorx.pipelines.larmorprepx._images import data_path, read, write_like
+from larmorx.pipelines.larmorprepx.settings import Settings
+from larmorx.pipelines.larmorprepx.templates import BoldTemplate
+from larmorx.pipelines.larmorprepx.tools import Tool, own, port
+from larmorx.pipelines.larmorprepx.work import stage
+
+__all__ = [
+    "BoldBrain",
+    "Coregistration",
+    "HeadMotion",
+    "MotionReference",
+    "coregistration_reference",
+    "correct_slice_timing",
+    "head_motion",
+    "mask_reference",
+    "motion_reference",
+    "register_to_t1w",
+]
+
+
+# ------------------------------------------------------------------------------------------------
+# 1. The motion reference
+
+
+@dataclass(frozen=True)
+class MotionReference:
+    """``bold``: the run with its header checked (the raw file when nothing was wrong with it);
+    ``image``: one volume, the median of the volumes with the strongest contrast after they were
+    aligned; ``dummy_scans``: the volumes to leave out at the start (``detected``: the ones found, which
+    a number given by the user replaces)."""
+
+    bold: Path
+    image: Path
+    dummy_scans: int
+    detected: int
+    header_note: str | None = None
+    tools: tuple[Tool, ...] = ()
+
+
+@stage("boldref", version=1)
+def motion_reference(
+    bold: Path, dummy_scans: int | None = None, *, out_dir: Path, settings: Settings
+) -> MotionReference:
+    """fMRIPrep's ``init_raw_boldref_wf``: the first volumes, before the signal is steady, make the
+    best reference (they have the strongest contrast); without them, the last 20 of the first 40."""
+    from larmorx.niworkflows import nonsteady_states_detector, robust_average, validate_image
+
+    out, versions = Path(out_dir), settings.versions
+    checked = validate_image(bold, out_dir=out, **settings.tool)
+    (out / "report.html").unlink()
+    found = nonsteady_states_detector(bold, numpy_version=versions.numpy, **settings.tool)
+    average = robust_average(
+        checked.out_file,
+        found.t_mask,
+        out_dir=out / "average",
+        numpy_version=versions.numpy,
+        **settings.tool,
+    )
+    assert average.out_file is not None
+    image = write_like(read(average.out_file), read(average.out_file), out / "boldref.nii.gz")
+    for f in (out / "average").iterdir():
+        f.unlink()
+    (out / "average").rmdir()
+    return MotionReference(
+        bold=Path(checked.out_file),
+        image=image,
+        dummy_scans=found.n_dummy if dummy_scans is None else dummy_scans,
+        detected=found.n_dummy,
+        header_note=checked.warning,
+        tools=own("3dvolreg"),
+    )
+
+
+# ------------------------------------------------------------------------------------------------
+# 2. Head motion
+
+
+@dataclass(frozen=True)
+class HeadMotion:
+    """``transforms``: one rigid transform a volume, from the reference's points to the volume's
+    (an ITK text file)."""
+
+    transforms: Path
+    volumes: int
+    tools: tuple[Tool, ...] = ()
+
+
+@stage("motion", version=1)
+def head_motion(bold: Path, reference: Path, *, out_dir: Path, settings: Settings) -> HeadMotion:
+    """fMRIPrep's ``init_bold_hmc_wf``: FSL's ``mcflirt`` against the reference, before any other
+    change of the run."""
+    from larmorx.mri import hmc
+    from larmorx.transforms.chain import _itk_linear_text
+
+    implementation, tool = port("fsl", "mcflirt", settings)
+    found = hmc(
+        bold, reference=reference, resample=False, implementation=implementation, **settings.tool
+    )
+    path = Path(out_dir) / "motion.txt"
+    text = "\n".join(_itk_linear_text(m, i) for i, m in enumerate(found.affines))
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return HeadMotion(path, len(found.affines), (tool,))
+
+
+# ------------------------------------------------------------------------------------------------
+# 3. Slice timing
+
+
+@stage("slices", version=1)
+def correct_slice_timing(
+    bold: Path,
+    slice_times: Sequence[float],
+    tr: float,
+    *,
+    direction: str | None = None,
+    dummy_scans: int = 0,
+    reference: float = 0.5,
+    out_dir: Path,
+    settings: Settings,
+) -> Path:
+    """fMRIPrep's ``init_bold_stc_wf``: AFNI's ``3dTshift`` to one time of the acquisition
+    (``reference``: a part of it, 0.5 its middle). ``slice_times`` and ``direction`` are BIDS'
+    ``SliceTiming`` and ``SliceEncodingDirection``."""
+    times = [float(t) for t in slice_times]
+    first, last = min(times), max(times)
+    zero = float(np.round(first + reference * (last - first), 3))
+    if direction is not None and direction.endswith("-"):
+        times.reverse()
+    shifted = afni.tshift(
+        bold, slice_times=times, tr=tr, tzero=zero, ignore=dummy_scans, **settings.tool
+    )
+    path = Path(out_dir) / "bold.nii.gz"
+    return write_like(shifted, read(bold), path, n_threads=settings.n_threads)
+
+
+# ------------------------------------------------------------------------------------------------
+# 4. The coregistration reference
+
+
+@dataclass(frozen=True)
+class BoldBrain:
+    """``image``: the reference without its bias field; ``mask``: its brain (uint8)."""
+
+    image: Path
+    mask: Path
+    tools: tuple[Tool, ...] = ()
+
+
+@stage("boldmask", version=1)
+def coregistration_reference(
+    reference: Path, template: BoldTemplate, *, out_dir: Path, settings: Settings
+) -> BoldBrain:
+    """niworkflows' ``init_enhance_and_skullstrip_bold_wf``: the template's brain laid on the
+    reference by an affine registration says where N4 looks; then BET, and AFNI's ``3dAutomask`` on
+    the image with its contrast evened, and the voxels both take for brain."""
+    expected = _expected_brain(reference, template, Path(out_dir) / "registration", settings)
+    made = mask_reference(reference, expected, out_dir=out_dir, settings=settings)
+    return replace(made, tools=(*own("antsAI", "antsRegistration"), *made.tools))
+
+
+def mask_reference(
+    reference: Path, expected: Image, *, out_dir: Path, settings: Settings
+) -> BoldBrain:
+    """The bias field and the mask, from where the brain is ``expected`` (0 to 1).
+
+    niworkflows means N4 to work on an image shrunk by 2 and hands the number to nipype's node, not
+    to N4, which shrinks by its own 4 (PIPE-97: kept in both modes until it is measured)."""
+    from larmorx.niworkflows.morphology import image_binary_dilation
+
+    out, run = Path(out_dir), settings.tool
+    head = read(reference)
+    even = ants.n4_bias_field_correction(
+        reference,
+        weight=Image(expected.data, head.affine, head.header),
+        shrink_factor=4,
+        bspline_fitting=200,
+        rescale_intensities=True,
+        **run,
+    ).corrected
+    # nipype stores N4's result in the input's type (PIPE-16); larmorx keeps N4's values
+    kind = head.header.data_dtype if settings.reproduce and head.header else np.float32
+    image = write_like(even, head, out / "image.nii.gz", dtype=kind)
+
+    implementation, bet = port("fsl", "bet", settings)
+    brain = fsl.bet(image, frac=0.2, mask=True, implementation=implementation, **run)
+    assert brain.brain is not None and brain.mask is not None
+    inside = np.asarray(brain.mask.data) > 0
+    around = image_binary_dilation(inside, radius=6, **run) > 0
+    generous = Image(np.asarray(brain.brain.data) * around, head.affine, head.header)
+    flat = afni.unifize(generous, t2=True, clfrac=0.2, radius=18.3, percentiles=(65, 90), **run)
+    second = afni.automask(Image(flat.image.data, head.affine, head.header), dilate=1, **run)
+    both = (inside & (np.asarray(second.mask.data) > 0)).astype(np.uint8)
+    mask = write_like(both, head, out / "mask.nii.gz")
+    return BoldBrain(image, mask, (*own("N4BiasFieldCorrection", "3dUnifize", "3dAutomask"), bet))
+
+
+def _expected_brain(
+    reference: Path, template: BoldTemplate, folder: Path, settings: Settings
+) -> Image:
+    """The template's brain probability on the reference's grid."""
+    import shutil
+
+    from larmorx.transforms import itk
+
+    folder.mkdir()
+    run = settings.tool
+    # niworkflows starts with a rigid transform from 1.15.3 on
+    affine = settings.versions.niworkflows == "1.15.2"
+    start = ants.ai(
+        template.reference,
+        reference,
+        transform="Affine" if affine else "Rigid",
+        gradient_step=0.1,
+        metric="Mattes",
+        bins=32,
+        sampling="Regular",
+        sampling_percentage=0.2,
+        search_factor=20,
+        arc_fraction=0.12,
+        translation_search_grid=(40, (0, 40, 40)),
+        iterations=10,
+        convergence_threshold=1e-6,
+        convergence_window=10,
+        fixed_mask=template.mask,
+        random_seed=settings.ants_seed,
+        **run,
+    )
+    itk.write(folder / "start.mat", [start.transform])
+    command = _nipype.registration(
+        cwd=folder,
+        from_file=data_path("epi_atlasbased_brainmask.json"),
+        fixed_image=[os.fspath(template.reference)],
+        moving_image=[os.fspath(reference)],
+        initial_moving_transform=[os.fspath(folder / "start.mat")],
+    )
+    _nipype.run(command, ants_random_seed=settings.ants_seed, **run)
+    back = [Path(p) for p in command.outputs["reverse_transforms"]]
+    flags = list(command.outputs["reverse_invert_flags"])
+    laid = ants.apply_transforms(template.brain, reference, back, invert=flags, **run)
+    shutil.rmtree(folder)
+    return laid
+
+
+# ------------------------------------------------------------------------------------------------
+# 5. The registration to the T1w
+
+
+@dataclass(frozen=True)
+class Coregistration:
+    """``transform``: the way from the T1w's points to the reference's (an ITK text file, which moves
+    images from the reference to the T1w); ``method``: the program it comes from; ``distance``: how
+    far apart the two programs' results move the head (mm, at most): the first one's is kept when it is
+    more than 15."""
+
+    transform: Path
+    method: str
+    distance: float | None
+    tools: tuple[Tool, ...] = ()
+
+
+#: fMRIPrep's limit between a refinement and a registration that went astray (``compare_xforms``).
+FAR = 15.0
+
+
+@stage("coreg", version=1)
+def register_to_t1w(
+    reference: Path,
+    t1w: Path,
+    mask: Path,
+    segmentation: Path,
+    *,
+    dof: int = 6,
+    boundary: bool | None = None,
+    out_dir: Path,
+    settings: Settings,
+) -> Coregistration:
+    """fMRIPrep's ``init_fsl_bbr_wf``: FreeSurfer's ``mri_coreg``, then FSL's ``flirt`` on the
+    white matter's boundary. ``boundary``: ``None`` keeps the second result unless it lies far from
+    the first; ``True`` always, ``False`` never runs it."""
+    from larmorx import freesurfer
+    from larmorx.transforms.chain import _itk_linear_text
+
+    if dof not in (6, 9, 12):
+        raise ValueError(f"dof must be 6, 9 or 12, not {dof}")
+    out, run = Path(out_dir), settings.tool
+    head = read(t1w)
+    brain_data = np.asanyarray(head.data) * (np.asarray(read(mask).data) > 0.5)
+    brain = write_like(brain_data, head, out / "t1w_brain.nii.gz", dtype=head.header.data_dtype)
+    implementation, coreg = port("freesurfer", "mri_coreg", settings)
+    first = freesurfer.mri_coreg(
+        reference,
+        brain,
+        dof=dof,
+        separations=(4,),
+        ftol=1e-4,
+        linmintol=0.01,
+        implementation=implementation,
+        **run,
+    )
+    moving, target = _fsl_grid(read(reference)), _fsl_grid(head)
+    chosen, method, tools, distance = first.output.matrix, "mri_coreg", (coreg,), None
+    if boundary is not False:
+        # lta_convert's eight decimals: what flirt starts from in fMRIPrep
+        start = out / "start.mat"
+        rows = target @ first.output.matrix @ np.linalg.inv(moving)
+        text = "\n".join("".join(f"{v:13.8f} " for v in row) for row in rows)
+        start.write_text(text + "\n", encoding="utf-8", newline="\n")
+        white = np.asarray(read(segmentation).data).astype(np.int16) == 2
+        implementation, flirt = port("fsl", "flirt", settings)
+        second = fsl.flirt(
+            reference,
+            brain,
+            init=start,
+            dof=dof,
+            search_cost="bbr",
+            schedule=data_path("bbr.sch"),
+            wm_seg=write_like(white.astype(np.uint8), head, out / "white.nii.gz"),
+            base_scale=1,
+            out=False,
+            implementation=implementation,
+            **run,
+        )
+        refined = np.linalg.inv(target) @ second.matrix @ moving
+        started = np.linalg.inv(target) @ np.loadtxt(start) @ moving
+        distance = _displacement(np.linalg.inv(started), np.linalg.inv(refined))
+        if boundary or distance <= FAR:
+            chosen, method, tools = refined, "flirt", (coreg, flirt)
+        else:
+            chosen = started
+    path = out / "to_t1w.txt"
+    path.write_text(_itk_linear_text(np.linalg.inv(chosen)), encoding="utf-8", newline="\n")
+    for f in out.iterdir():
+        if f != path:
+            f.unlink()
+    return Coregistration(path, method, distance, tools)
+
+
+def _fsl_grid(image: Image) -> np.ndarray:
+    """The matrix from scanner coordinates to FSL's millimetres (voxels times their size, the first
+    axis turned round in an image whose axes are right-handed)."""
+    zooms = np.asarray(image.header.zooms[:3], dtype=np.float64)
+    scale = np.diag([*zooms, 1.0])
+    if np.linalg.det(np.asarray(image.affine)[:3, :3]) > 0:
+        scale[0, 0] *= -1
+        scale[0, 3] = (image.shape[0] - 1) * zooms[0]
+    return scale @ np.linalg.inv(image.affine)
+
+
+def _displacement(a: np.ndarray, b: np.ndarray) -> float:
+    """nipype's ``_calc_norm_affine``: how far apart two transforms move six points on the head's
+    outside (mm, the furthest)."""
+    points = np.vstack([np.hstack([np.diag([70, 70, 75]), np.diag([-70, -110, -45])]), np.ones(6)])
+    return float(np.sqrt((((b - a) @ points)[:3] ** 2).sum(axis=0)).max())

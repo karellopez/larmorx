@@ -20,6 +20,7 @@ from larmorx.pipelines.larmorprepx.conform import Grid, conform, template_dimens
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import Templates, parse_space
 from larmorx.pipelines.larmorprepx.work import Work
+from larmorx_validation.prep import bold_steps
 from larmorx_validation.prep.measure import Transform
 from larmorx_validation.prep.record import Recorded
 
@@ -43,6 +44,8 @@ class Step:
     ours: Callable[[Recorded, Settings, Path], Results]
     #: Whether the step runs a nonlinear registration (tens of minutes).
     long: bool = False
+    #: Whether the step is one of the functional runs'.
+    functional: bool = False
 
 
 def _templates(run: Recorded) -> Templates:
@@ -335,4 +338,8 @@ STEPS: tuple[Step, ...] = (
     Step("normalization", "the T1w to MNI152NLin2009cAsym, from the T1w and its mask", _normalization_recorded, _normalization, long=True),
     Step("standard", "the outputs at 2 mm in MNI152NLin2009cAsym, from the derivatives", _standard_recorded, _standard),
     Step("chain", "everything from the raw images, each stage on our own results", _chain_recorded, _chain, long=True),
+    *(
+        Step(name, covers, bold_steps._all(recorded), bold_steps._each(ours), long, functional=True)
+        for name, covers, recorded, ours, long in bold_steps.STEPS
+    ),
 )  # fmt: skip

@@ -85,20 +85,13 @@ def test_larmorprepx_prints_version():
     assert result.stdout == f"larmorprepx {VERSION}\n"
 
 
-def test_larmorprepx_explains_missing_prep_extra(monkeypatch, capsys):
-    monkeypatch.setattr(prep_cli, "PREP_MODULES", ("larmorx_no_such_module",))
-    assert prep_cli.main([]) == 1
-    assert 'pip install "larmorx[prep]"' in capsys.readouterr().err
-
-
-def test_larmorprepx_says_it_is_not_ready(capsys):
-    """A preview in 0.1 (only the field-map stages exist): it says so and exits with status 1."""
-    assert prep_cli.main([]) == 1
+def test_larmorprepx_says_what_it_does_not_do_yet(capsys):
+    """The functional part comes later: the command says so before it does anything."""
+    assert prep_cli.main([]) == 2
     err = capsys.readouterr().err
-    assert err.startswith(f"larmorprepx is not ready yet in larmorx {VERSION}: "), err
-    assert prep_cli.ROADMAP in err
+    assert "the anatomy only" in err and "--anat-only" in err and prep_cli.ROADMAP in err
     result = run_process(script("larmorprepx"), "--help")
-    assert result.returncode == 0 and "is not ready yet" in " ".join(result.stdout.split()), result
+    assert result.returncode == 0 and "the anatomy only" in " ".join(result.stdout.split()), result
 
 
 def test_prep_extra_matches_the_checked_modules():

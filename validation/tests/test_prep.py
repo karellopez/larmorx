@@ -101,4 +101,5 @@ def test_record(tmp_path):
 
 def test_steps_have_their_own_names():
     names = [s.name for s in STEPS]
-    assert len(set(names)) == len(names) and names[-1] == "chain"
+    assert len(set(names)) == len(names)
+    assert [s.name for s in STEPS if not s.functional][-1] == "chain"

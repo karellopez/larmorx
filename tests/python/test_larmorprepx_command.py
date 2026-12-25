@@ -1,0 +1,254 @@
+# SPDX-License-Identifier: Apache-2.0
+"""larmorprepx's command and what it reads of a dataset, without images: the words, the messages, the
+participants. The command on a made-up head is in test_larmorprepx_anatomy.py."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+import larmorx as lx
+from larmorx.pipelines.larmorprepx import cli, participants, run
+from larmorx.pipelines.larmorprepx.estimators import fmriprep_layout
+from larmorx.pipelines.larmorprepx.templates import Space, TemplateError, parse_spaces, templates_of
+
+
+def _dataset(folder: Path, *names: str) -> Path:
+    """A dataset of empty images."""
+    folder.mkdir(parents=True, exist_ok=True)
+    about = {
+        "Name": "made up",
+        "BIDSVersion": "1.9.0",
+        "DatasetDOI": "doi:10.1/x",
+        "License": "CC0",
+    }
+    (folder / "dataset_description.json").write_text(json.dumps(about))
+    for name in names:
+        path = folder / f"{name}.nii.gz"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"")
+    return folder
+
+
+def _templates(folder: Path) -> Path:
+    for name in (
+        "tpl-MNI152NLin2009cAsym/tpl-MNI152NLin2009cAsym_res-01_T1w",
+        "tpl-MNI152NLin2009cAsym/tpl-MNI152NLin2009cAsym_res-01_desc-brain_mask",
+        "tpl-MNIPediatricAsym/cohort-1/tpl-MNIPediatricAsym_cohort-1_res-1_T1w",
+        "tpl-MNIPediatricAsym/cohort-2/tpl-MNIPediatricAsym_cohort-2_res-1_T1w",
+    ):
+        path = folder / f"{name}.nii.gz"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x")
+    return folder
+
+
+# -- the participants ----------------------------------------------------------------------------
+
+
+def _names(group: participants.Group, kind: str = "t1w") -> list[str]:
+    return [p.name.removesuffix(".nii.gz") for p in group.images[kind]]
+
+
+def test_one_group_a_participant_or_a_session(tmp_path):
+    data = _dataset(
+        tmp_path / "d",
+        "sub-01/ses-a/anat/sub-01_ses-a_run-2_T1w",
+        "sub-01/ses-a/anat/sub-01_ses-a_run-1_T1w",
+        "sub-01/ses-a/anat/sub-01_ses-a_part-phase_T1w",
+        "sub-01/ses-a/anat/sub-01_ses-a_T2w",
+        "sub-01/ses-b/anat/sub-01_ses-b_T1w",
+        "sub-01/ses-b/func/sub-01_ses-b_task-rest_bold",
+        "sub-02/anat/sub-02_T1w",
+        "sub-02/anat/sub-02_label-lesion_roi",
+    )
+    layout = fmriprep_layout(data)
+    whole = participants.groups(layout, ["01", "02"])
+    assert [(g.name, g.sessions) for g in whole] == [("sub-01", ("a", "b")), ("sub-02", None)]
+    one, two = (participants.collect(layout, g) for g in whole)
+    assert _names(one) == ["sub-01_ses-a_run-1_T1w", "sub-01_ses-a_run-2_T1w", "sub-01_ses-b_T1w"]
+    assert _names(one, "t2w") == ["sub-01_ses-a_T2w"] and len(one.images["bold"]) == 1
+    assert one.lesion is None and two.lesion is not None
+
+    alone = participants.groups(layout, ["01", "02"], sessionwise=True)
+    assert [g.name for g in alone] == ["sub-01_ses-a", "sub-01_ses-b", "sub-02"]
+    assert _names(participants.collect(layout, alone[1], chosen=True)) == ["sub-01_ses-b_T1w"]
+
+    (chosen,) = participants.groups(layout, ["01"], sessions=["b"])
+    assert _names(participants.collect(layout, chosen, chosen=True)) == ["sub-01_ses-b_T1w"]
+    with pytest.raises(participants.ParticipantError, match="sub-02 has no session b"):
+        participants.groups(layout, ["02"], sessions=["b"])
+
+
+def test_a_t1w_beside_the_sessions(tmp_path):
+    """PIPE-96: fMRIPrep 25.2 finds no T1w here (collect_data asks for the sessions' images)."""
+    data = _dataset(
+        tmp_path / "d",
+        "sub-01/anat/sub-01_T1w",
+        "sub-01/ses-1/func/sub-01_ses-1_task-rest_bold",
+        "sub-01/ses-2/func/sub-01_ses-2_task-rest_bold",
+    )
+    layout = fmriprep_layout(data)
+    (group,) = participants.groups(layout, ["01"])
+    with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-96.*sub-01_T1w"):
+        found = participants.collect(layout, group)
+    assert _names(found) == ["sub-01_T1w"] and len(found.images["bold"]) == 2
+    with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-96"):
+        theirs = participants.collect(layout, group, upstream_defects="reproduce")
+    assert _names(theirs) == [] and len(theirs.images["bold"]) == 2
+
+
+def test_filters(tmp_path):
+    data = _dataset(
+        tmp_path / "d",
+        "sub-01/ses-1/anat/sub-01_ses-1_acq-high_T1w",
+        "sub-01/ses-1/anat/sub-01_ses-1_T1w",
+    )
+    layout = fmriprep_layout(data)
+    (group,) = participants.groups(layout, ["01"])
+
+    def chosen(text: str) -> participants.Group:
+        path = tmp_path / "filter.json"
+        path.write_text(text)
+        return participants.collect(layout, group, filters=participants.read_filters(path))
+
+    assert _names(chosen('{"t1w": {"acquisition": "high"}}')) == ["sub-01_ses-1_acq-high_T1w"]
+    assert _names(chosen('{"t1w": {"acquisition": null}}')) == ["sub-01_ses-1_T1w"]
+    assert _names(chosen('{"t1w": {"acquisition": "*"}}')) == ["sub-01_ses-1_acq-high_T1w"]
+    with pytest.raises(participants.ParticipantError, match="asks for session 9"):
+        chosen('{"t1w": {"session": "9"}}')
+    for wrong, message in (("{", "not valid JSON"), ("[1]", "one object"), ('{"t3w": {}}', "t3w")):
+        with pytest.raises(ValueError, match=message):
+            chosen(wrong)
+
+
+def test_only_a_lesion_is_a_lesion(tmp_path):
+    """PIPE-98: a mask of something else is not left out of the registration."""
+    masks = [f"sub-01/anat/sub-01_label-{label}_roi" for label in ("lesion", "hippocampus")]
+    masks += ["sub-02/anat/sub-02_label-hippocampus_roi", "sub-03/anat/sub-03_roi"]
+    masks += [f"sub-04/anat/sub-04_run-{i}_label-lesion_roi" for i in "12"]
+    layout = fmriprep_layout(_dataset(tmp_path / "d", *masks))
+
+    def found(label: str, mode: str = "fix") -> participants.Group:
+        (group,) = participants.groups(layout, [label])
+        return participants.collect(layout, group, upstream_defects=mode)
+
+    with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-98.*hippocampus.*not used"):
+        assert found("01").lesion.name == "sub-01_label-lesion_roi.nii.gz"
+    with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-98"):
+        assert found("02").lesion is None
+    with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-98.*taken for a lesion"):
+        assert found("02", "reproduce").lesion.name == "sub-02_label-hippocampus_roi.nii.gz"
+    assert found("03").lesion.name == "sub-03_roi.nii.gz"
+    with pytest.raises(participants.ParticipantError, match="2 lesion masks"):
+        _ = found("04").lesion
+
+
+# -- the output spaces ---------------------------------------------------------------------------
+
+
+def test_words_for_spaces(tmp_path):
+    assert parse_spaces("A:cohort-1:cohort-2:res-1:res-2") == [
+        Space("A", c, r) for c in "12" for r in "12"
+    ]
+    assert parse_spaces("A") == [Space("A")] and parse_spaces("T1w")[0].template == "T1w"
+    with pytest.raises(ValueError, match="takes no cohort"):
+        parse_spaces("func:res-2")
+    t = templates_of(_templates(tmp_path))
+    t.check(Space("MNIPediatricAsym", "2", "1"))
+    for space, message in (
+        (Space("MNIPediatricAsym"), "cohort-1 to cohort-2"),
+        (Space("MNIPediatricAsym", "7"), "no cohort 7: its cohorts are 1, 2"),
+        (Space("MNI152NLin2009cAsym", "1"), "it has no cohorts"),
+        (Space("MNI152NLin2009cAsym", None, "2mm"), "TemplateFlow's number"),
+        (Space("MNI999"), "no template MNI999"),
+    ):
+        with pytest.raises(TemplateError, match=message):
+            t.check(space)
+
+
+# -- the command ---------------------------------------------------------------------------------
+
+
+def test_fmripreps_command_line_is_understood():
+    """The words of the recorded runs, and an option of every kind."""
+    line = "/data /out participant --participant-label sub-02 01 -w /work --fs-license-file /l.txt "
+    line += "--skip-bids-validation --notrack --stop-on-first-crash --nprocs 6 --omp-nthreads 4 "
+    line += "--random-seed 0 --skull-strip-fixed-seed --output-spaces MNI152NLin2009cAsym:res-2 T1w func "
+    line += "--fs-no-reconall --anat-only --mem 16000 --ignore slicetiming fieldmaps --cifti-output"
+    args = cli.build_parser().parse_args(line.split())
+    assert args.no_meaning == [
+        "--fs-license-file", "--skip-bids-validation", "--notrack", "--skull-strip-fixed-seed",
+        "--fs-no-reconall",
+    ]  # fmt: skip
+    assert args.functional == ["--ignore", "--cifti-output"]
+    assert args.participant_label == ["02", "01"] and args.mem == 16
+    request = cli._request(args, [])
+    assert request.settings.n_threads == 4 and request.settings.random_seed == 0
+    assert request.spaces == (Space("MNI152NLin2009cAsym", None, "2"),)
+    assert request.skull_strip == "force" and request.reference == "first-lex"
+    # A second parser starts anew
+    again = cli.build_parser().parse_args(["d", "o", "participant"])
+    assert again.no_meaning == [] and again.functional == []
+
+
+@pytest.mark.parametrize(
+    ("words", "message"),
+    [
+        ([], "the anatomy only"),
+        (["--reports-only", "--anat-only"], "does not have --reports-only"),
+        (["--anat-only", "--mem", "much"], "no amount of memory"),
+        (["--anat-only", "--n-threads", "0"], "not 1 or more"),
+    ],
+)
+def test_words_it_refuses(tmp_path, capsys, words, message):
+    with pytest.raises(SystemExit) as stop:
+        cli.main([str(tmp_path / "d"), str(tmp_path / "o"), "participant", *words])
+    assert stop.value.code == 2 and message in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_what_stops_a_run_before_any_work(tmp_path, capsys, no_replica):
+    data = _dataset(tmp_path / "d", "sub-01/anat/sub-01_T1w", "sub-02/anat/sub-02_T2w")
+    twice = _dataset(tmp_path / "t", "sub-01/anat/sub-01_run-1_T1w", "sub-01/anat/sub-01_run-2_T1w")
+    templates = ["--templates", str(_templates(tmp_path / "templates"))]
+    out, work = tmp_path / "out", tmp_path / "work"
+
+    def stopped(code: int, *words: str, dataset: Path = data, output: Path = out) -> str:
+        line = [str(dataset), str(output), "participant", "--anat-only", "-w", str(work)]
+        assert cli.main([*line, *templates, *words]) == code
+        assert not out.exists() and not work.exists()
+        return capsys.readouterr().err
+
+    one = ("--participant-label", "01")
+    assert "is no BIDS dataset" in stopped(2, dataset=tmp_path)
+    assert "is the dataset itself" in stopped(2, output=data)
+    assert "inside the dataset" in stopped(2, "-w", str(data / "work"))
+    assert "no participant 7; it has 01, 02" in stopped(2, "--participant-label", "7")
+    assert "sub-02: no T1w image found" in stopped(2, "--participant-label", "02")
+    assert "no template MNI999" in stopped(2, *one, "--output-spaces", "MNI999")
+    assert "OASIS30ANTs" in stopped(2, *one)
+    assert "No such file" in stopped(2, *one, "--bids-filter-file", str(tmp_path / "no.json"))
+    assert "mri_robust_template (2 T1w images" in stopped(127, dataset=twice)
+    assert "larmorx-nc" in stopped(127, *one, "--implementation", "replica")
+
+    theirs = tmp_path / "fmriprep"
+    theirs.mkdir()
+    made = {"Name": "x", "GeneratedBy": [{"Name": "fMRIPrep", "Version": "25.2.6"}]}
+    (theirs / "dataset_description.json").write_text(json.dumps(made))
+    assert "holds the output of fMRIPrep 25.2.6" in stopped(2, *one, output=theirs)
+
+
+def test_the_output_folder_describes_itself(tmp_path):
+    data, out = _dataset(tmp_path / "raw data"), tmp_path / "derivatives" / "larmorprepx"
+    out.mkdir(parents=True)
+    args = cli.build_parser().parse_args([str(data), str(out), "participant", "--anat-only"])
+    run.describe(cli._request(args, []))
+    about = json.loads((out / "dataset_description.json").read_text())
+    assert about["GeneratedBy"][0]["Name"] == "larmorprepx" and about["License"] == "CC0"
+    assert about["SourceDatasets"] == [{"URL": "https://doi.org/10.1/x", "DOI": "10.1/x"}]
+    assert about["DatasetLinks"]["raw"] == "../../raw data"
+    assert "*.html" in (out / ".bidsignore").read_text().splitlines()
+    assert {p.name for p in out.iterdir()} == {"dataset_description.json", ".bidsignore"}

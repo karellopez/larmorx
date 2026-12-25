@@ -7,7 +7,8 @@
 - `place.py`: makes the folder of one placement from a recorded subject (read only), and compares the model's surface with the recorded one.
 - `place.cpp`: the placement: the still vertices, the targets, the movement, the removal of crossing faces; plain loops, one thread. It stops with a line after `##` where a case the text does not settle comes up (a vertex without a normal, fewer than five neighbours, a fit without an inverse, a step turned out of its cell).
 - `library.hpp`: what the second contrast and the point set need of FreeSurfer's library, called by name (the filled interior and the distance maps, a label's histogram and its fit, the nearest vertex, the connected groups); their texts are elsewhere and have their own checks.
-- `check.py`: all 36 recorded placements: every coordinate, and the lines with numbers; `--v8`: the 36 of version 8's stream (`--restore-255`, the basal ganglia everywhere and with a fourth region).
+- `check.py`: all 36 recorded placements: every coordinate, and the lines with numbers; `--v8`: the 36 of version 8's stream (`--restore-255`, the basal ganglia everywhere and with a fourth region); `--long`: the six of a longitudinal time point.
+- `ends.py`: small made heads whose surface touches the volume's end, with a T2 (`--heads 24`, twenty seconds each).
 - `more.py`: a T2 (recon-all's own `-T2pial` run, both hemispheres), other limits, a FLAIR made from the T1, the edges' forces, a point set with rings, holes and prunings, `--fit`, and what recon-all adds to its calls when asked (`--blend-surf` and `--max-cbv-dist`, lesions, the first peaks, high myelin and a stop mask), and the options no pipeline gives (`--spring`, `--intensity` with a T2, `--shrink`, `--cbv-zero`, `--cover-seg`, `--neg-sign`, `--rip-projection`, `--mm-refine`): the model beside the official program (through the oracle cache; the inputs in `oracles/inputs/fs-place-surface-more/`).
 
 ```sh
@@ -25,6 +26,13 @@ scripts/orchestration/boxed.sh 7 python -P $D/more.py --model $W/place --work $W
 **Relay 50 (2026-12-24), `more.py` and `check.py --v8`: 0 vertices and 0 lines differ in every case**; the table is the text's own (its §14).
 
 **Relay 51 (2026-12-24)**: `more.py spring values scanner shrink zero cover sign refine` and `flair` through the oracle cache: 0 vertices and 0 lines differ in every case (the text's §14); `check.py --which white.preaparc` on ds005454 and ds000005 again, since a vertex that has become still keeps its last step now (the text's §8.6): 0 differ.
+
+**Relay 52 (2026-12-25)**: 0 vertices and 0 lines differ in every case:
+
+- all 72 recorded placements again (`check.py` and `check.py --v8`, the model as relay 51 left it): 9,443,010 vertices, 7,080 lines;
+- `check.py --long`: the longitudinal time point of ds000114 (its own input surfaces, `--max-cbv-dist 3.5`, `--blend-surf .25`), six placements: 624,885 vertices, 452 lines;
+- `ends.py`: 24 small made heads whose surface touches the volume's end, with a T2. **The model of relay 51 was wrong on every one of them**: a place outside a map of distances samples as 100, not 0, and the segmentation's label there is not the last voxel's but the one FreeSurfer's memory holds at that count (past the last column the next row's first voxel). Only the targets on a second contrast read there;
+  with both corrected `more.py recorded flair refine` are the same as before. The last slice's end is left out: FreeSurfer reads past its memory (FS-2254).
 
 What the first versions of §9 to §13 did not have right, each found by a difference: the box of the bounding volume is that of the very positions it is made for (225 targets of 105,651); the springs' resting length is kept in single precision (0.15 mm at one vertex after a whole placement); the weights too (`--fit 0.4`: 5e-4 mm).
 

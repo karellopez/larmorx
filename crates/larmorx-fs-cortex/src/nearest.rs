@@ -292,6 +292,29 @@ mod tests {
         }
     }
 
+    /// Two spheres as large as `fsaverage`'s.
+    #[test]
+    #[ignore = "a timing"]
+    fn speed() {
+        let even = |n: usize| {
+            Columns::from_triples((0..n).map(|k| {
+                let z = 1.0 - 2.0 * (k as f64 + 0.5) / n as f64;
+                let (r, a) = ((1.0 - z * z).sqrt(), 2.399_963_229_728_653 * k as f64);
+                [r * a.cos(), r * a.sin(), z].map(|c| (100.0 * c) as f32)
+            }))
+        };
+        let (a, b) = (even(163_842), even(140_000));
+        for threads in [1, 4, 8] {
+            let begun = std::time::Instant::now();
+            let cells = Cells::new(&a).unwrap();
+            cells.nearest_to(&b, Search::Table, threads).unwrap();
+            println!(
+                "{threads} threads: {:.1} ms",
+                1e3 * begun.elapsed().as_secs_f64()
+            );
+        }
+    }
+
     #[test]
     fn far_away() {
         let a = Columns::from_triples([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]].into_iter());

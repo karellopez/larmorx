@@ -37,6 +37,19 @@ impl Default for RandomState {
     }
 }
 
+/// A stream of the numbers [`Process::random_number`] multiplies by a range: [`Process::numbers_ahead`].
+#[derive(Clone, Debug)]
+pub struct NumbersAhead {
+    generator: VnlRandom,
+}
+
+impl NumbersAhead {
+    /// The next numbers.
+    pub fn fill(&mut self, to: &mut [f32]) {
+        self.generator.fill_drand32_unit(to);
+    }
+}
+
 impl RandomState {
     /// The draw function (`OpenRan1(seed)`): reseeds for a seed other than the last one (its 64
     /// bits read as an unsigned number), then `drand64(0, 1)` rounded to float.
@@ -183,6 +196,18 @@ impl Process {
             self.error_printf(codes::BAD_PARM, m.as_bytes());
         }
         Ok(v)
+    }
+
+    /// The numbers between 0 and 1 that the next draws of this process turn into their results, for a program that draws very many and
+    /// then no others: they do not depend on what they are used for, so they can be made ahead.
+    pub fn numbers_ahead(&mut self) -> Result<NumbersAhead, Stop> {
+        self.seed_if_unseeded()?;
+        let r = &self.random;
+        let mut generator = r.generator.clone();
+        if r.seed != r.last_seed {
+            generator.reseed(r.seed as u64);
+        }
+        Ok(NumbersAhead { generator })
     }
 
     /// `compute_permutation(n)`: from the identity, each place in order swapped with the place

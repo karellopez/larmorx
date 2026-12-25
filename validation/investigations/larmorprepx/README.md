@@ -21,3 +21,7 @@ apptainer exec --cleanenv --contain --env OPENBLAS_CORETYPE=Haswell -B FOLDER:/e
 - `stripped_check.py`: the stage for a T1w that comes without its skull against niworkflows' `init_n4_only_wf` in fMRIPrep's image, which no recorded run used.
 - `stage_memory.py`: the peak memory of each stage of the anatomy, and of the programs fMRIPrep ran on the same head.
 - `astray_check.py`: what becomes of ds005454-sub-16's two T1w images (PIPE-95).
+- `expected_brain.py`: how often the template's brain that tells N4 where to look lies beside the functional head in fMRIPrep's recorded runs, and what it costs (PIPE-101:
+  3 of 26; docs/findings/fmriprep-functional.md).
+- `fit_check.py`: several ways of one participant to the template side by side: how well each fits it, by the registration's own measure.
+- `outputs_check.py`: an output folder of the `larmorprepx` command beside fMRIPrep's recorded one: the files, the images, the JSON fields.

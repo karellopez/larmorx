@@ -34,3 +34,6 @@ none in the other: *not examined*. In the other recorded participant with severa
 - **PIPE-94**: `RawSources` publishes the paths of the computer that ran the pipeline.
 - *No defect, but not what the options say:* nipype asks `antsAffineInitializer` for 10 iterations and ANTs always runs 20 (ANTS-54); larmorprepx asks for the 20 fMRIPrep gets.
 - *ANTs rewrites the denoised image's orientation* from its own rounded copy (about 5e-6 mm); larmorprepx keeps the raw image's header, and ANTs' with `reproduce`.
+- **PIPE-99**: the preprocessed T1w's JSON file says `"SkullStripped": false` whatever the image was. *Seen in the source* (`init_ds_template_wf`).
+- **PIPE-102**: `--skull-strip-t1w auto` asks only whether the image's six faces are empty. ds004884-sub-M2079's head is defaced and stands on a background of 0: `auto` would take it for a brain, though it shows 2.7 litres (every recorded brain mask holds 1.2 to 1.9, every
+  recorded head 2.7 to 7.6 above 2 % of its 99th percentile). *Verified* on the 18 recorded participants. larmorprepx also asks for no more than 2.2 litres; an infant's whole head may be smaller than that, and then `force` is the word to give.

@@ -66,8 +66,9 @@ POLICY = oracle_cache.Policy(
 )
 STAMP = re.compile(r"TimeStamp: \S+")
 TIMING = re.compile(r"^(auto filling took) .* minutes$", re.M)
-#: Never a diagnostic setting on the official program (an option or the variables).
-DIAG_ARG = re.compile(r"^--?diag", re.I)
+#: Never a diagnostic setting on the official program (an option or the variables), nor an option that names a
+#: voxel to watch (`-debug_voxel`; 2026-12-24: any option of debugging may print the licence file).
+DIAG_ARG = re.compile(r"^--?(diag|debug)", re.I)
 DIAG_ENV = re.compile(r"^(DIAG|diag)")
 N = 32
 #: The recorded heads (``oracles/freesurfer-8.2.0/runs/<run>/``) for ``--heads``.
@@ -474,7 +475,8 @@ def run_case(
                 env=e,
                 cwd=d,
                 outputs=[d],
-                policy=POLICY,
+                # nothing can be put back into a read-only folder: that case always runs
+                policy=POLICY.but_never("a read-only folder" if case.readonly else ""),
                 timeout=1800,
                 runner=runner,
                 inputs=given,
@@ -565,6 +567,12 @@ def run(
         todo += [(1000 + i, c, hsrc) for i, c in enumerate(hcases)]
     keep = {int(x) for x in only.split(",")} if only else None
     todo = [t for t in todo if keep is None or t[0] in keep]
+    watch = [i for i, c, _s in todo if any(DIAG_ARG.match(a) for a in c.args)]
+    if watch:  # their numbers stay theirs, so that a case is the same one in every log
+        print(
+            f"cases {', '.join(map(str, watch))}: an option of debugging, never given to the official program: left out"
+        )
+        todo = [t for t in todo if t[0] not in watch]
     ctx = fsfiles.Context(any_directory=True)
     verdicts: Counter = Counter()
     rows = []

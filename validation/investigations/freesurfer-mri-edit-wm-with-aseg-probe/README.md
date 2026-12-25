@@ -14,8 +14,8 @@ it checks is the spec's.
   through the oracle-output cache (`docs/validation/oracle-cache.md`; every file of the case's
   folder is an input of the key). **No case gives a diagnostic setting**: no argument starting with
   `-diag` or `--diag` and no `DIAG*`/`diag` variable (the official program's licence check prints
-  the licence file from a diagnostic level of 1); the probe refuses such a case. (`-debug_voxel`
-  only names a voxel the program reports on.)
+  the licence file from a diagnostic level of 1); the probe refuses such a case, and leaves out its four
+  with `-debug_voxel` (since 2026-12-25: no option of debugging goes to an official program).
 - The candidate: `--candidate '<command line>'`, the program to check, given the case's arguments
   after its own; `{mode}` in it becomes `reproduce` (FreeSurfer's results, which it must give) and
   then `fix` (the default, which may differ only where it prints a `larmorx: upstream defect`
@@ -47,7 +47,7 @@ with too few values (FS-1239); the runs: the defaults, recon-all's classic and v
 2 and 3 (a value that does not read, a missing volume), `-sa-fix-ento-wm` on the T1 and the white
 matter (a missing input, a missing folder), `-label-acj`, `-fix-acj`, `-sa-fix-acj`, `-fill-seg-wm`
 (and undone), `-keep-hailvcp` (positive and negative values: FS-1238), `-wmsa` (a missing file),
-`-debug_voxel` at two voxels; the segmentation as bytes and as `float` (recon-all's calls), the
+`-debug_voxel` at two voxels (left out); the segmentation as bytes and as `float` (recon-all's calls), the
 `float` T1, the smaller segmentation and T1, the head at the first slice, an `.nii` output.
 
 `--heads` adds 7 cases on recorded heads (`oracles/freesurfer-8.2.0/runs/ds000005-sub-01-classic`

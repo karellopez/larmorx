@@ -12,8 +12,10 @@ What an example of this kind holds beside the volume examples' parts (:mod:`exam
   each panel; ``range`` and ``palette``);
 - ``panels[].arrays``: ``position`` (x, y, z of every vertex, as the file stores them) and the panel's
   own paints; identical arrays are stored once (``same``);
-- ``diffs[].map``: a value a vertex (the distance along the sphere in millimetres after the best
-  rotation), its largest value and where.
+- ``outputs``: the files compared, each a ``position`` (coordinates) or a ``value`` (a number a vertex);
+- ``diffs[].maps``, an output each: a value a vertex (how far apart the two surfaces put it, on a sphere along
+  the sphere after the best rotation; or the two values' difference), its average, 95th percentile and
+  largest size and where that is.
 
 Coordinates are the files' own float32 values, so what the reader sees is exact."""
 
@@ -80,14 +82,19 @@ def picture(
     rot: np.ndarray,
     size: int = 480,
     ball: bool = False,
+    zoom: float = 1.0,
+    at: int | None = None,
 ) -> np.ndarray:
     """A still of a mesh (RGBA): orthographic, lit from the viewer, as the site's viewer draws it: every
     face sampled more finely than a pixel, the nearest sample of each pixel kept, at twice the
-    size and then halved."""
+    size and then halved. ``zoom`` and ``at``: nearer, the vertex ``at`` kept in the view."""
     n = 2 * size
     centre = (xyz.min(0) + xyz.max(0)) / 2.0
     p = (xyz - centre) @ rot.T
     half = 1.06 * float(np.abs(p[:, :2]).max())
+    if zoom > 1:
+        half = 1.06 * float(np.linalg.norm(p, axis=1).max()) / zoom
+        p = p - np.array([*p[at or 0, :2], 0.0]) * (1 - 1 / zoom)
     # a sphere is lit by its places (a folded face's own normal points inwards)
     light = np.clip((unit(xyz) if ball else normals(xyz, faces)) @ rot.T[:, 2], 0, 1)
     shade = (0.45 + 0.6 * light)[:, None] * colour
@@ -140,6 +147,11 @@ class Surface:
         self.values: dict[str, np.ndarray] = {}  # "panel:array", "shapes:<id>", "paints:<id>"
         self.panels: list[dict] = []
 
+    @property
+    def count(self) -> int:
+        """The mesh's vertices."""
+        return int(self.faces.max()) + 1
+
     def _store(self, key: str, a: np.ndarray) -> dict:
         """A new array's blob; one that a panel already holds is named (``same``)."""
         self.values[key] = a
@@ -153,8 +165,10 @@ class Surface:
                 return {"same": k, "dtype": core.dtype_code(a)}
         return core.blob(self.ctx, a.reshape(-1))
 
-    def shape(self, sid: str, label: str, xyz: np.ndarray | None) -> None:
-        d = {"id": sid, "label": label}
+    def shape(self, sid: str, label: str, xyz: np.ndarray | None, ball: bool = False) -> None:
+        """A surface the panels can be drawn on; ``None``: each panel's own coordinates (``ball``: a sphere,
+        lit by its places: a folded face's own normal points inwards)."""
+        d = {"id": sid, "label": label, **({"ball": True} if ball else {})}
         d |= {"own": True} if xyz is None else self._store(f"shapes:{sid}", xyz.astype("<f4"))
         self.shapes.append(d)
 
@@ -167,7 +181,11 @@ class Surface:
         palette: str,
         unit: str = "",
         note: str = "",
+        instead: str = "",
+        ends: tuple[str, str] | None = None,
     ) -> None:
+        """Values the panels can be painted with; ``None``: each panel's own (``instead``: the paint of a panel
+        that has none, an input's). ``ends``: words at the colour bar's two ends in place of its numbers."""
         d = {
             "id": pid,
             "label": label,
@@ -175,6 +193,8 @@ class Surface:
             "palette": palette,
             "unit": unit,
             "note": note,
+            **({"else": instead} if instead else {}),
+            **({"ends": list(ends)} if ends else {}),
         }
         d |= {"own": True} if value is None else self._store(f"paints:{pid}", value.astype("<f4"))
         self.paints.append(d)
@@ -198,7 +218,7 @@ class Surface:
         delta = np.diff(flat, prepend=0).astype("<i4")
         return {
             "hemisphere": self.hemisphere,
-            "vertices": len(self.values[next(k for k in self.values if k.startswith("shapes:"))]),
+            "vertices": self.count,
             "faces": len(self.faces),
             "mesh": {**core.blob(self.ctx, delta), "delta": True},
             "shapes": self.shapes,
@@ -213,17 +233,33 @@ class Surface:
         rot: np.ndarray,
         value: np.ndarray | None = None,
         rng: float = 0.0,
+        signed: bool = False,
+        zoom: float = 1.0,
+        at: int | None = None,
     ) -> str:
-        own = next(s for s in self.shapes if s["id"] == shape).get("own")
+        spec = next(s for s in self.shapes if s["id"] == shape)
+        own = spec.get("own")
         xyz = self.values[f"{pid}:position" if own else f"shapes:{shape}"].reshape(-1, 3)
         if value is None:
             p = next(x for x in self.paints if x["id"] == paint)
+            if p.get("own") and f"{pid}:{paint}" not in self.values:
+                p = next(x for x in self.paints if x["id"] == p["else"])
+                paint = p["id"]
             value = self.values[f"{pid}:{paint}" if p.get("own") else f"paints:{paint}"]
             colour = PALETTES[p["palette"]](value.astype(np.float64), p["range"])
         else:
-            colour = sequential(value.astype(np.float64), rng)
+            colour = (diverging if signed else sequential)(value.astype(np.float64), rng)
         return still(
-            self.ctx, picture(xyz.astype(np.float64), self.faces, colour, rot, ball=bool(own))
+            self.ctx,
+            picture(
+                xyz.astype(np.float64),
+                self.faces,
+                colour,
+                rot,
+                ball=bool(spec.get("ball")),
+                zoom=zoom,
+                at=at,
+            ),
         )
 
 
@@ -295,3 +331,59 @@ def summary(values: Iterable[float]) -> dict:
         "max": float(v.max()),
         "at": int(np.argmax(v)),
     }
+
+
+def in_folds(
+    xyz: np.ndarray, faces: np.ndarray, far: float = 40.0, step: float = 0.75
+) -> np.ndarray:
+    """The vertices that look onto another part of the same surface: going straight out from them, along the
+    surface's normal, one meets it again within ``far`` millimetres, turned the other way (the other bank
+    of a fold)."""
+    from scipy.spatial import cKDTree
+
+    x = xyz.astype(np.float64)
+    n = normals(xyz, faces)
+    tree = cKDTree(x)
+    out = np.zeros(len(x), dtype=bool)
+    going = np.arange(len(x))
+    for d in np.arange(2.0, far, step):  # the first 2 mm: the vertex's own neighbours
+        away, near = tree.query(x[going] + d * n[going], distance_upper_bound=step)
+        met = np.isfinite(away)
+        met[met] = (n[near[met]] * n[going[met]]).sum(1) < 0.2
+        out[going[met]] = True
+        going = going[~met]
+    return out
+
+
+def edges(faces: np.ndarray) -> np.ndarray:
+    """Each pair of neighbouring vertices, once."""
+    e = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    return np.unique(np.sort(e, axis=1), axis=0)
+
+
+def stretch(a: np.ndarray, b: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """How many times as far apart neighbouring vertices are on ``b`` as on ``a``, a number a pair."""
+    e = edges(faces)
+    la, lb = (np.linalg.norm(x[e[:, 0]].astype(np.float64) - x[e[:, 1]], axis=1) for x in (a, b))
+    return lb / np.maximum(la, 1e-9)
+
+
+def tilt(xyz: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """The average angle, in degrees, between the two faces at each side around a vertex: 0 on a plane."""
+    a, b, c = (xyz[faces[:, i]].astype(np.float64) for i in range(3))
+    n = np.cross(b - a, c - a)
+    n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+    sides = np.sort(
+        np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]).astype(np.int64),
+        axis=1,
+    )
+    key = sides[:, 0] * len(xyz) + sides[:, 1]
+    order = np.argsort(key, kind="stable")
+    face = np.tile(np.arange(len(faces)), 3)[order]
+    pair = np.flatnonzero(key[order][1:] == key[order][:-1])
+    f, g = face[pair], face[pair + 1]
+    angle = np.degrees(np.arccos(np.clip((n[f] * n[g]).sum(1), -1.0, 1.0)))
+    ends = sides[order][pair]
+    at = np.concatenate([ends[:, 0], ends[:, 1]])
+    total = np.bincount(at, np.concatenate([angle, angle]), minlength=len(xyz))
+    return (total / np.maximum(np.bincount(at, minlength=len(xyz)), 1)).astype("<f4")

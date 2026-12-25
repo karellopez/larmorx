@@ -1,16 +1,16 @@
 # Validation: FreeSurfer's `mris_inflate` (replica)
 
-Status `experimental`. Generated 2026-12-20 on Linux x86_64 from commit `ab9af4cc3ac9e916b691a2f7336d4e612d1443cc` with `validation/probes/fs-inflate/record.py` (queue item 3.4-16: the whole program, every path an option reaches: the inflation by momentum steps or by line minimization (`-lm`) with the curvature term (`-curv`), the inflation to a sphere (`-sphere` without `-explode`) and the exploding form (`-explode`, which stops at its first step as FreeSurfer 8.2.0 does, FS-1307).
+Status `experimental`. Generated 2026-12-25 on Linux x86_64 from commit `f1e7542e6` with `validation/probes/fs-inflate/record.py` (queue item 3.4-16: the whole program, every path an option reaches: the inflation by momentum steps or by line minimization (`-lm`) with the curvature term (`-curv`), the inflation to a sphere (`-sphere` without `-explode`) and the exploding form (`-explode`, which stops at its first step as FreeSurfer 8.2.0 does, FS-1307).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-topology (src/mris_inflate/) on larmorx-freesurfer-deform (the inflation by momentum steps or line minimization, the inflation to a sphere, the gradient terms, the tear, the SSE, the integration parameters and their log, the snapshots) and the surface functions of larmorx-freesurfer-surf (the read and write, the neighbourhood and its distances, the metric properties, the gradients' averaging, the RMS height above the tangent planes), the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_inflate ...`).
-- **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_inflate) and recon-all's recorded calls on the six FreeSurfer reference heads.
+- **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_inflate) and recon-all's recorded calls on 7 FreeSurfer reference heads.
 
 ## recon-all's recorded steps
 
-The replay tool (`larmorx_validation freesurfer-replay`): recon-all's four `mris_inflate` calls per run (`-no-save-sulc <hemi>.smoothwm.nofix <hemi>.inflated.nofix` and `<hemi>.smoothwm <hemi>.inflated`, both hemispheres; both streams), replayed with the port at one thread; the output surface (its command lines aside), the sulcal depth and the exit status compared:
+The replay tool (`larmorx_validation freesurfer-replay`): recon-all's four `mris_inflate` calls per run (`-no-save-sulc <hemi>.smoothwm.nofix <hemi>.inflated.nofix` and `<hemi>.smoothwm <hemi>.inflated`, both hemispheres; both streams), replayed with the port at 4 threads; the output surface (its command lines aside), the sulcal depth and the exit status compared:
 
-- `reproduce`: 48 of 48 steps reproduced on 12 runs.
-- `fix`: 48 of 48 steps reproduced on 12 runs.
+- `reproduce`: 52 of 52 steps reproduced on 13 runs.
+- `fix`: 52 of 52 steps reproduced on 13 runs.
 
 ## The whole program against the official one
 
@@ -26,16 +26,17 @@ The replay tool (`larmorx_validation freesurfer-replay`): recon-all's four `mris
 
 `tests/parity/test_memory_peak.py` (`MRIS_INFLATE_CASES`: recon-all's two calls on ds000005's left surfaces, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- `nofix` (reproduce): larmorx 185.6 MiB, FreeSurfer 183.8 MiB.
-- `nofix` (fix): larmorx 186.2 MiB, FreeSurfer 183.8 MiB.
-- `final` (reproduce): larmorx 186.4 MiB, FreeSurfer 183.9 MiB.
-- `final` (fix): larmorx 186.5 MiB, FreeSurfer 183.9 MiB.
+- `nofix` (reproduce): larmorx 178.2 MiB, FreeSurfer 184.2 MiB.
+- `nofix` (fix): larmorx 178.0 MiB, FreeSurfer 184.2 MiB.
+- `final` (reproduce): larmorx 180.4 MiB, FreeSurfer 185.3 MiB.
+- `final` (fix): larmorx 179.2 MiB, FreeSurfer 185.3 MiB.
 
 ## Speed
 
-`validation/probes/fs-speed/time_steps.py`: recon-all's calls, both programs alternating in one memory box, the same thread count on both sides (FreeSurfer's `OMP_NUM_THREADS`), the sum of the calls' medians in seconds (other agents ran beside them):
+`validation/probes/fs-speed/time_steps.py`: recon-all's calls, both programs alternating in one memory box, the same thread count on every side (FreeSurfer's `OMP_NUM_THREADS`), the medians in seconds a call (other work ran beside them: a first estimate):
 
-- ds000005-sub-01-classic: 1 thread: FreeSurfer 24.07 s, larmorx 20.51 s (5 runs each); 4 threads: FreeSurfer 15.27 s, larmorx 9.35 s (5 runs each); 8 threads: FreeSurfer 13.73 s, larmorx 8.05 s (5 runs each).
+- the first call, left, ds000005-sub-01: 1 thread: FreeSurfer 26.89 s, larmorx 18.66 s (2 runs each); 4 threads: FreeSurfer 15.26 s, larmorx 10.71 s (2 runs each); 8 threads: FreeSurfer 14.06 s, larmorx 9.78 s (2 runs each).
+- the full call, left, ds000005-sub-01: 1 thread: FreeSurfer 33.02 s, larmorx 22.83 s (2 runs each); 4 threads: FreeSurfer 23.39 s, larmorx 11.89 s (2 runs each); 8 threads: FreeSurfer 21.46 s, larmorx 12.1 s (2 runs each).
 
 ## Defects
 

@@ -1000,8 +1000,8 @@ fn label_with(
     if s.previous.is_none() {
         // labels unlikely at their place (§4.6; before §4.7 only after a renormalisation)
         if let Some(half) = half.filter(|_| s.align) {
-            let counts =
-                Unlikely::new(&field, &mut labels, &independent, least).call(half, &mut orders);
+            let counts = Unlikely::new(&field, &mut labels, &independent, (least, half))
+                .call(half, &mut orders);
             unlikely_lines(p, counts);
             marks.mark("unlikely labels");
         }
@@ -1074,7 +1074,7 @@ fn label_with(
         )?;
         if let Some(half) = half.filter(|_| s.previous.is_none()) {
             orders.forget();
-            let mut u = Unlikely::new(&field, &mut labels, &independent, least);
+            let mut u = Unlikely::new(&field, &mut labels, &independent, (least, half));
             for half in (1..=half).rev() {
                 let counts = u.call(half, &mut orders);
                 unlikely_lines(p, counts);

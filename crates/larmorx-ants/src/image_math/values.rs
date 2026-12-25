@@ -15,6 +15,7 @@ use larmorx_core::glibc_random::GlibcRandom;
 use larmorx_core::{math, parallel};
 use larmorx_image::discrete_gaussian::{DiscreteGaussianOptions, discrete_gaussian};
 use larmorx_image::intensity::rescale_intensity_u8;
+use larmorx_image::moving_histogram::{Kernel, Tally, lines_lose_their_place, walk};
 use larmorx_image::{FilterError, VolumeRef, strides, t_distribution};
 use rayon::prelude::*;
 
@@ -484,18 +485,18 @@ impl NeighborhoodStatistic {
 /// `std::map<float, size_t>`.
 #[derive(Default)]
 struct Counts {
-    values: Vec<(f32, u32)>,
-    total: usize,
+    values: Vec<(f32, u64)>,
+    total: u64,
     /// `−p · ln p` for `p = k / total`, by total and then by count: made when a total first
     /// comes, for boxes of at most [`Counts::TABLE`] voxels.
     entropy: Vec<Vec<f64>>,
 }
 
 impl Counts {
-    const TABLE: usize = 4096;
+    const TABLE: u64 = 4096;
 
     /// `−p · ln p` for a value that is there `k` times.
-    fn entropy_term(k: usize, total: usize) -> f64 {
+    fn entropy_term(k: u64, total: u64) -> f64 {
         let p = k as f64 / total as f64;
         -p * math::log(p)
     }
@@ -503,19 +504,21 @@ impl Counts {
     /// The entropy of the box, summed over its values in ascending order.
     fn entropy(&mut self) -> f64 {
         let total = self.total;
-        if total > Self::TABLE {
-            let term = |e: &(f32, u32)| Self::entropy_term(e.1 as usize, total);
+        // More of one value than there are: only where ITK has lost count (`Texture`).
+        let more = self.values.iter().any(|e| e.1 > total);
+        if total > Self::TABLE || more {
+            let term = |e: &(f32, u64)| Self::entropy_term(e.1, total);
             return self.values.iter().map(term).fold(0.0, |s, t| s + t);
         }
-        if self.entropy.len() <= total {
-            self.entropy.resize(total + 1, Vec::new());
+        if self.entropy.len() <= total as usize {
+            self.entropy.resize(total as usize + 1, Vec::new());
         }
-        let table = &mut self.entropy[total];
+        let table = &mut self.entropy[total as usize];
         if table.is_empty() {
             table.push(0.0);
             table.extend((1..=total).map(|k| Self::entropy_term(k, total)));
         }
-        let table = &self.entropy[total];
+        let table = &self.entropy[total as usize];
         self.values
             .iter()
             .fold(0.0, |s, &(_, k)| s + table[k as usize])
@@ -551,7 +554,7 @@ impl Counts {
         let (mut sum, mut sum2, mut sum3, mut sum4) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
         for &(v, k) in &self.values {
             let v = f64::from(v);
-            let mut t = v * f64::from(k);
+            let mut t = v * k as f64;
             sum += t;
             t *= v;
             sum2 += t;
@@ -563,7 +566,7 @@ impl Counts {
         let icount = 1.0 / self.total as f64;
         let mean = sum * icount;
         // `count − 1` is ITK's size_t: 0 for one voxel, so the variance is 0 / 0.
-        let variance = (sum2 - (sum * sum * icount)) / (self.total - 1) as f64;
+        let variance = (sum2 - (sum * sum * icount)) / self.total.wrapping_sub(1) as f64;
         let sigma = variance.sqrt();
         match which {
             S::Mean => mean,
@@ -585,12 +588,174 @@ impl Counts {
     }
 }
 
+/// `TextureHistogram` as ITK's moving histogram drives it where it goes wrong: a value that is not
+/// there is removed all the same.
+///
+/// `RemovePixel` does not look whether `std::map::find` found the value. The end of the map then
+/// stands for it, and the count "behind" it is, in memory, the histogram's own number of voxels,
+/// which so goes down twice. When that makes it 0, the map erases its own end: the program dies.
+#[derive(Clone, Default)]
+struct Texture {
+    values: Vec<(f32, u64)>,
+    /// `m_Count`.
+    count: u64,
+    dead: bool,
+}
+
+impl Texture {
+    /// `std::map::find`: the place of `v`, or of the first value for a NaN, which is neither less nor
+    /// greater than any; likewise a NaN that came first is found for every value.
+    fn find(&self, v: f32) -> Result<usize, usize> {
+        let before = |e: &(f32, u64)| e.0 < v;
+        let at = self.values.partition_point(before);
+        match self.values.get(at) {
+            Some(e) if !matches!(v.partial_cmp(&e.0), Some(std::cmp::Ordering::Less)) => Ok(at),
+            _ => Err(at),
+        }
+    }
+}
+
+impl Tally for Texture {
+    fn add(&mut self, value: f32) {
+        self.count = self.count.wrapping_add(1);
+        match self.find(value) {
+            Ok(at) => self.values[at].1 += 1,
+            Err(at) => self.values.insert(at, (value, 1)),
+        }
+    }
+
+    fn remove(&mut self, value: f32) {
+        match self.find(value) {
+            Ok(at) => {
+                self.values[at].1 -= 1;
+                if self.values[at].1 == 0 {
+                    self.values.remove(at);
+                }
+            }
+            Err(_) => {
+                self.count = self.count.wrapping_sub(1);
+                self.dead |= self.count == 0;
+            }
+        }
+        self.count = self.count.wrapping_sub(1);
+    }
+
+    fn dead(&self) -> bool {
+        self.dead
+    }
+}
+
+/// The result of [`neighborhood_statistic`].
+#[derive(Clone, Debug, Default)]
+pub struct NeighborhoodStatistics {
+    pub data: Vec<f32>,
+    /// The voxels where ANTs gives another value ([`UpstreamDefects::Reproduce`] gives it too), or
+    /// `None` where it dies instead, which nothing here reproduces.
+    pub differing: Option<usize>,
+    /// Why: the histogram of a wrong place on a thin image (ITK-169), or NaN (ITK-170).
+    pub lost_lines: bool,
+    pub nan: bool,
+}
+
 /// `NeighborhoodStats` (ANTs' `NeighborhoodFirstOrderStatisticsImageFilter`): `which` statistic
 /// of the voxels within `radius` of each voxel along every axis (a box), those outside the
 /// image left out. The variance of a single voxel is 0 / 0, NaN as in ANTs. Of `−0` and `+0`
-/// in one neighbourhood the minimum and maximum give `+0` (ITK: the one that entered its
-/// moving histogram first).
-pub fn neighborhood_statistic(
+/// in one neighbourhood the minimum and maximum give the one that entered ITK's moving histogram
+/// first.
+///
+/// On an image one voxel wide ITK's histogram belongs to another place
+/// ([`lines_lose_their_place`]), and it loses count of NaN. [`UpstreamDefects::Fix`]: the statistic
+/// of the box, NaN where the box holds one.
+pub fn neighborhood_statistics(
+    input: VolumeRef<'_, f32>,
+    which: NeighborhoodStatistic,
+    radius: usize,
+    n_threads: usize,
+    mode: UpstreamDefects,
+) -> Result<NeighborhoodStatistics, FilterError> {
+    use NeighborhoodStatistic as S;
+    let lost_lines = lines_lose_their_place(input.size);
+    let nan = input.data.iter().any(|v| v.is_nan());
+    let signed = matches!(which, S::Minimum | S::Maximum)
+        && input.data.iter().any(|v| *v == 0.0 && v.is_sign_negative());
+    if !(lost_lines || nan || signed) {
+        return Ok(NeighborhoodStatistics {
+            data: neighborhood_statistic(input, which, radius, n_threads)?,
+            differing: Some(0),
+            ..Default::default()
+        });
+    }
+    // No voxel is further away than the image is long.
+    let reach = radius.min(input.size.iter().copied().max().unwrap_or(0));
+    let kernel = Kernel::new(input.size.len(), reach, |_| true);
+    let mut counts = Counts::default();
+    let walked = walk(
+        input.data,
+        input.size,
+        &kernel,
+        None,
+        Texture::default(),
+        |t| {
+            // An empty map's last value is behind a null pointer.
+            t.dead |= t.values.is_empty();
+            if t.dead {
+                return 0.0;
+            }
+            counts.values.clone_from(&t.values);
+            counts.total = t.count;
+            counts.statistic(which) as f32
+        },
+    );
+    if !(lost_lines || nan) {
+        if let Some(data) = walked {
+            return Ok(NeighborhoodStatistics {
+                data,
+                differing: Some(0),
+                ..Default::default()
+            });
+        }
+        unreachable!("every value removed was there");
+    }
+    let mut fixed = if nan {
+        let whole: Vec<f32> = input
+            .data
+            .iter()
+            .map(|v| if v.is_nan() { 0.0 } else { *v })
+            .collect();
+        let whole = VolumeRef::new(&whole, input.size, input.spacing);
+        let mut fixed = neighborhood_statistic(whole, which, radius, n_threads)?;
+        let there: Vec<f32> = input.data.iter().map(|v| f32::from(v.is_nan())).collect();
+        let there = VolumeRef::new(&there, input.size, input.spacing);
+        let there = neighborhood_statistic(there, S::Maximum, radius, n_threads)?;
+        for (f, t) in fixed.iter_mut().zip(&there) {
+            if *t > 0.0 {
+                *f = f32::NAN;
+            }
+        }
+        fixed
+    } else {
+        neighborhood_statistic(input, which, radius, n_threads)?
+    };
+    let differing = walked.as_ref().map(|w| {
+        w.iter()
+            .zip(&fixed)
+            .filter(|(a, b)| a != b && !(a.is_nan() && b.is_nan()))
+            .count()
+    });
+    if let (Some(walked), false) = (walked, mode.fix()) {
+        fixed = walked;
+    }
+    Ok(NeighborhoodStatistics {
+        data: fixed,
+        differing,
+        lost_lines,
+        nan,
+    })
+}
+
+/// [`neighborhood_statistics`] of an image without NaN, computed row by row; of `−0` and `+0` the
+/// minimum and maximum give `+0`.
+fn neighborhood_statistic(
     input: VolumeRef<'_, f32>,
     which: NeighborhoodStatistic,
     radius: usize,

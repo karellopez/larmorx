@@ -7,7 +7,7 @@
 //! `itkSTAPLEImageFilter`; [`correlation_vote`]), the order of three tissues ([`tissue_order`],
 //! `Check3TissueLabeling`) and N4's weight mask of pure tissues ([`pure_tissue`]).
 
-use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::defects::{Notice, UpstreamDefects};
 use larmorx_core::{IndexFloor, math, parallel};
 use larmorx_image::FilterError;
 use larmorx_image::VolumeRef;
@@ -19,7 +19,7 @@ use larmorx_registration::Space;
 use larmorx_registration::interp::at_cindex_with;
 use rayon::prelude::*;
 
-use super::grids::grid;
+use super::grids::{gathered, grid, offsets_at};
 use super::morphology::{Morphology, morphological};
 
 const CHUNK: usize = 1 << 12;
@@ -379,13 +379,14 @@ fn roi_rows<const D: usize>(
 /// [`UpstreamDefects::Reproduce`] (ANTS-207): ANTs counts a border voxel for the label *minus* the
 /// smallest value in ITK's ball around it (faces and edges), so where two labels touch at the border it counts for
 /// another label; and it takes the voxel's size as its volume to the power 0.3333 whatever the
-/// image's dimensions.
+/// image's dimensions. The notices are the erosion's (ITK-169).
 pub fn thickness(
     labels: VolumeRef<'_, f32>,
     n_threads: usize,
     mode: UpstreamDefects,
-) -> Result<Vec<f32>, FilterError> {
-    let (eroded, _) = morphological(labels, Morphology::GrayscaleErode, 1, 1.0, n_threads, mode)?;
+) -> Result<(Vec<f32>, Vec<Notice>), FilterError> {
+    let (eroded, notices) =
+        morphological(labels, Morphology::GrayscaleErode, 1, 1.0, n_threads, mode)?;
     let largest = labels
         .data
         .iter()
@@ -427,7 +428,7 @@ pub fn thickness(
             }
         }
     }
-    Ok(labels
+    let data = labels
         .data
         .iter()
         .zip(&eroded)
@@ -442,7 +443,8 @@ pub fn thickness(
                 voxel
             }
         })
-        .collect())
+        .collect();
+    Ok((data, notices))
 }
 
 /// `LabelSurfaceArea`: for each voxel above 0.1, the sum of its neighbours' values within `radius`
@@ -719,8 +721,8 @@ pub fn enumerate_interfaces(labels: &[f32], size: &[usize], fraction: f32) -> In
 /// ([`UpstreamDefects::Reproduce`], ANTS-210).
 pub fn cluster_threshold(
     image: &[f32],
-    mask: &[f32],
     size: &[usize],
+    (mask, mask_size): (&[f32], &[usize]),
     smallest: u32,
     n_threads: usize,
     mode: UpstreamDefects,
@@ -740,18 +742,24 @@ pub fn cluster_threshold(
             cluster > smallest
         }
     };
-    Ok(image
-        .iter()
-        .zip(mask)
-        .zip(&cc.labels)
-        .map(|((&v, &m), &l)| {
+    let mut out = image.to_vec();
+    if mode.reproduce() && !mask.first().is_some_and(|&m| m >= 0.0) {
+        return Ok(out);
+    }
+    for (&m, at) in mask.iter().zip(offsets_at(size, mask_size)) {
+        if m > 0.0
+            && let Some(&l) = cc.labels.get(at)
+        {
             let cluster = match relabel.map[l as usize] {
                 0 => 0,
                 k => relabel.sizes[k as usize - 1],
             };
-            if m > 0.0 && !keeps(cluster) { 0.0 } else { v }
-        })
-        .collect())
+            if !keeps(cluster) {
+                out[at] = 0.0;
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// `STAPLEImageFilter` for one `label` of the segmentations `inputs` (Warfield et al. 2004): the
@@ -898,7 +906,12 @@ pub fn correlation_vote(
                         labels.iter().for_each(|l| votes[l[at] as usize] = 0.0);
                         best
                     };
-                    let ants = decide(&|image| ants_correlation(target, image, &hood, at)).1;
+                    let ants = decide(&|image| {
+                        let mut pairs = Vec::new();
+                        hood.visit(at, false, |_, to| pairs.push((target[to], image[to])));
+                        ants_correlation(pairs.into_iter())
+                    })
+                    .1;
                     let mut own = decide(&|image| correlation(target, image, &hood, at) as f32);
                     if own.0 == 0.0 {
                         own = winner;
@@ -911,6 +924,72 @@ pub fn correlation_vote(
     })?;
     let changed = voted.iter().filter(|v| v.1).count();
     Ok((voted.into_iter().map(|v| v.0).collect(), changed))
+}
+
+/// [`correlation_vote`] as ANTs does it with images of other sizes than the target's (ANTS-07): the
+/// voxels voted on are the first image's, a neighbour counts when it is one of the target's, and
+/// every image is read at the target's indices, 0 beyond its memory. `labels` are on the first
+/// image's grid.
+pub fn correlation_vote_apart(
+    (target, target_size): (&[f32], &[usize]),
+    images: &[(&[f32], &[usize])],
+    labels: &[&[i32]],
+    radius: usize,
+    n_threads: usize,
+) -> Result<Vec<i32>, FilterError> {
+    let size = images[0].1;
+    // The images as the target's voxels read them.
+    let images: Vec<Vec<f32>> = images
+        .iter()
+        .map(|(data, own)| gathered(data, own, target_size).0)
+        .collect();
+    let largest = labels.iter().flat_map(|l| l.iter().copied()).max();
+    let largest = largest.unwrap_or(0).max(0) as usize;
+    let r = radius as i64;
+    let strides = larmorx_image::strides(target_size);
+    Ok(parallel::with_threads(n_threads, || {
+        (0..labels[0].len())
+            .into_par_iter()
+            .with_min_len(16)
+            .map(|at| {
+                let elect = |weights: &[f32]| {
+                    let mut votes = vec![0.0f32; largest + 1];
+                    let mut best = (0.0f32, 0i32);
+                    for (l, w) in labels.iter().zip(weights) {
+                        let l = l[at];
+                        votes[l as usize] += w;
+                        if votes[l as usize] > best.0 {
+                            best = (votes[l as usize], l);
+                        }
+                    }
+                    best
+                };
+                let most = elect(&vec![1.0; labels.len()]);
+                if most.0 as usize == labels.len() {
+                    return most.1;
+                }
+                // The neighbours that are voxels of the target, the first axis fastest.
+                let (mut rest, mut near) = (at, vec![0usize]);
+                let mut lines = Vec::with_capacity(size.len());
+                for (&n, &t) in size.iter().zip(target_size) {
+                    let i = (rest % n) as i64;
+                    rest /= n;
+                    lines.push((i - r).max(0)..(i + r + 1).min(t as i64));
+                }
+                for (line, stride) in lines.into_iter().zip(&strides).rev() {
+                    near = near
+                        .iter()
+                        .flat_map(|&o| line.clone().map(move |i| o + i as usize * stride))
+                        .collect();
+                }
+                let weights: Vec<f32> = images
+                    .iter()
+                    .map(|image| ants_correlation(near.iter().map(|&o| (target[o], image[o]))))
+                    .collect();
+                elect(&weights).1
+            })
+            .collect()
+    })?)
 }
 
 /// The absolute correlation of two images in the part of a voxel's cube inside the image; 0 where
@@ -937,15 +1016,14 @@ fn correlation(a: &[f32], b: &[f32], hood: &Hood, at: usize) -> f64 {
 
 /// ANTs' own: in float, the means and variances updated voxel by voxel, the products summed from
 /// the second voxel on.
-fn ants_correlation(a: &[f32], b: &[f32], hood: &Hood, at: usize) -> f32 {
+fn ants_correlation(pairs: impl Iterator<Item = (f32, f32)>) -> f32 {
     let (mut k, mut product) = (0.0f32, 0.0f32);
     let (mut mean_a, mut var_a, mut mean_b, mut var_b) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
-    hood.visit(at, false, |_, to| {
-        let (x, y) = (a[to], b[to]);
+    for (x, y) in pairs {
         k += 1.0;
         if k == 1.0 {
             (mean_a, mean_b) = (x, y);
-            return;
+            continue;
         }
         let old = mean_a;
         mean_a += (x - mean_a) / k;
@@ -954,7 +1032,7 @@ fn ants_correlation(a: &[f32], b: &[f32], hood: &Hood, at: usize) -> f32 {
         mean_b += (y - mean_b) / k;
         var_b += (y - old) * (y - mean_b);
         product += x * y;
-    });
+    }
     var_a /= k - 1.0;
     var_b /= k - 1.0;
     ((product - k * mean_a * mean_b) / ((k - 1.0) * var_a.sqrt() * var_b.sqrt())).abs()

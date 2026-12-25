@@ -32,6 +32,8 @@ use larmorx_image::FilterError;
 use larmorx_image::itk_math::{almost_equal_f32, almost_equal_f64};
 use rayon::prelude::*;
 
+use super::grids::gathered;
+
 const CHUNK: usize = 1 << 16;
 
 /// A voxel-wise operation of `ImageMath<DIM>`.
@@ -208,27 +210,7 @@ pub fn operand_values(
              ANTs does)"
         )));
     }
-    let n: usize = first.iter().product();
-    let mut out = Vec::with_capacity(n);
-    let mut outside = 0;
-    for linear in 0..n {
-        let mut rest = linear;
-        let mut offset = 0;
-        let mut stride = 1;
-        for (axis, &extent) in first.iter().enumerate() {
-            offset += (rest % extent) * stride;
-            rest /= extent;
-            stride *= size[axis];
-        }
-        out.push(match data.get(offset) {
-            Some(&v) => v,
-            None => {
-                outside += 1;
-                0.0
-            }
-        });
-    }
-    Ok(Some((out, outside)))
+    Ok(Some(gathered(data, size, first)))
 }
 
 /// What [`arithmetic`] returns.
@@ -286,10 +268,8 @@ pub fn arithmetic(
                     &defects::ANTS_07,
                     format!(
                         "the second image ({bsize:?}) is smaller than the first ({size:?}) and is \
-                         read at the first image's indices as ANTs reads it; {outside} of {} \
-                         reads land beyond its voxels, where ANTs reads whatever memory follows: \
-                         here 0",
-                        a.len()
+                         read at the first image's indices as ANTs reads it; {outside} of these \
+                         reads lie beyond its memory: there 0, in ANTs whatever it finds"
                     ),
                 );
             }

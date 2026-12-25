@@ -236,8 +236,40 @@ fn run_neighborhood_stats(ctx: &mut Context<'_>) -> Result<(), OpError> {
             to_stderr: true,
         });
     };
-    let data = values::neighborhood_statistic(image.view(), statistic, radius, ctx.n_threads)?;
-    ctx.write(&output, image.derived(data))?;
+    let mode = ctx.notices.mode();
+    let result =
+        values::neighborhood_statistics(image.view(), statistic, radius, ctx.n_threads, mode)?;
+    for (there, defect, why) in [
+        (
+            result.lost_lines,
+            &defects::ITK_169,
+            "at the start of a line on an image this narrow",
+        ),
+        (result.nan, &defects::ITK_170, "after NaN"),
+    ] {
+        if !there || result.differing == Some(0) {
+            continue;
+        }
+        let Some(n) = result.differing else {
+            if mode.fix() {
+                ctx.notices.add(defect, format!("the statistic of each voxel's box; ITK's moving histogram takes away values it does not hold {why} and ends ANTs"));
+                continue;
+            }
+            return Err(OpError::crash(format!(
+                "larmorx: NeighborhoodStats: ITK's moving histogram takes away values it does not hold {why}, which ends ANTs: an error ({})",
+                defect.id
+            )));
+        };
+        ctx.notices.add(
+            defect,
+            if mode.fix() {
+                format!("{n} voxel(s) hold the statistic of their box; ITK's moving histogram gives that of another place {why}")
+            } else {
+                format!("{n} voxel(s) hold what ITK's moving histogram gives {why}, not the statistic of their box")
+            },
+        );
+    }
+    ctx.write(&output, image.derived(result.data))?;
     Ok(())
 }
 

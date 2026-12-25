@@ -1129,6 +1129,8 @@ defects! {
         "Gaussian interpolation given fewer sigmas than dimensions reads the missing sigmas past the end of their list: the result depends on memory the program never wrote";
     ANTS_162 = "ANTS-162", "ANTs", true,
         "N4BiasFieldCorrection's B-spline lattice and padding, and ResampleImage's and ResampleImageBySpacing's output grids, are sized from the image's physical extent with no check: a header in metres or micrometres, or a 4D image's time axis, can make a tiny input need more memory than any machine has, which fills the machine until the process is stopped";
+    ANTS_163 = "ANTS-163", "ImageMath", true,
+        "Normalize pairs the voxels of a mask on another grid with the image's in memory order, and reads outside the image when the mask is larger";
     ANTS_164 = "ANTS-164", "ImageMath", true,
         "MinMaxMean, Where, nvols and SetOrGetPixel's Get compute their answer and print nothing (their output lines are commented out), and exit 0";
     ANTS_165 = "ANTS-165", "ImageMath", true,
@@ -1273,6 +1275,8 @@ defects! {
         "MatchBlobs writes its two tables into the working folder under fixed names (temp_corrmat.csv, temp_distmat2.csv): two runs at once overwrite each other's";
     ANTS_235 = "ANTS-235", "ImageMath", true,
         "NeighborhoodCorrelation, NormalizedCorrelation and Mattes end the program when the second image has fewer than 4 voxels along an axis, for a gradient their value does not use";
+    ANTS_236 = "ANTS-236", "ImageMath", true,
+        "ClusterThresholdVariate removes no cluster at all when the mask's first voxel is below 0";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,
@@ -1373,6 +1377,10 @@ defects! {
         "a DICOM file of a few pixels, whose compressed code is longer than four bytes a pixel, or of one row or column, is refused ('Could not change the Transfer Syntax for Compression') or ends the program";
     ITK_168 = "ITK-168", "ITK", true,
         "a displacement field with the NIfTI intent for one (1006) in two or four dimensions is read, and written again, with the signs of two of every three values changed, as if each vector had three components: wrong displacements";
+    ITK_169 = "ITK-169", "ITK", true,
+        "the grayscale dilation, erosion, opening and closing with a radius of 0, and in four dimensions with any, give values of another place in the first plane of an image one voxel wide, and on one of two voxels in another axis than the first and last";
+    ITK_170 = "ITK-170", "ITK", true,
+        "NaN in a four-dimensional image, or with a radius of 0, makes the grayscale dilation, erosion, opening and closing count wrong: values that are nowhere in the ball";
     ITK_167 = "ITK-167", "ITK", true,
         "a slice of 32-bit integers written as DICOM cannot be read again ('Failed to change to Implicit Transfer Syntax'), and its unsigned values are half their range off, its signed ones beyond 2^25 without their highest bits";
     FS_01 = "FS-01", "FreeSurfer", true,

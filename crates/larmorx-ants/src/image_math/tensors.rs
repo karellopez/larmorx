@@ -270,6 +270,9 @@ pub enum Frame {
 ///
 /// **ANTS-222** (`ValidTensor`). ANTs never fills the matrix of the eigenvalues: every tensor is 0.
 ///
+/// Where the two agree (the image's own axes, or a direction that is its own transpose), both modes
+/// give ANTs' last digits.
+///
 /// Returns the tensors, and whether ANTs' differ from the corrected ones.
 pub fn reframed(
     field: &Field,
@@ -298,10 +301,15 @@ pub fn reframed(
             (0..3).any(|i| (0..3).any(|j| m[i][j] != f64::from(u8::from(i == j))))
         }
     };
+    let ants =
+        |t: &Tensor, out: &mut [f32], _: &mut _| out.copy_from_slice(&ants_reframed(t, frame));
+    if !compared {
+        return Ok((each(field, TENSOR, n_threads, ants)?.data, false));
+    }
     let computed = each(field, TENSOR, n_threads, |t, out: &mut [f32], _| {
         let own = turned(t, mode);
         // Once one tensor differs, the others need no second look.
-        if compared && !differs.load(Relaxed) {
+        if !differs.load(Relaxed) {
             let theirs = turned(t, other);
             if own.iter().zip(&theirs).any(|(&a, &b)| far(a, b)) {
                 differs.store(true, Relaxed);
@@ -309,6 +317,9 @@ pub fn reframed(
         }
         out.copy_from_slice(&own);
     })?;
+    if mode.fix() && !differs.load(Relaxed) {
+        return Ok((each(field, TENSOR, n_threads, ants)?.data, false));
+    }
     Ok((computed.data, differs.into_inner()))
 }
 

@@ -76,6 +76,7 @@ use larmorx_core::cli::Overrides;
 use larmorx_core::defects::{self, EXIT_BAD_MODE, Notices, UpstreamDefects};
 
 use crate::image::{AntsImage, ImageStore, OutputImage, Pixel, ReadError, read_with, write_with};
+use crate::image_math::grids::gathered;
 
 use super::cstd::{atof, stoi};
 
@@ -529,6 +530,7 @@ impl Context<'_> {
         if size == first {
             return Ok(Cow::Borrowed(&image.data));
         }
+        let (values, beyond) = gathered(&image.data, size, first);
         if size.iter().zip(first).any(|(s, f)| s < f) {
             if self.fix() {
                 self.notices.add(
@@ -546,21 +548,10 @@ impl Context<'_> {
             }
             self.notices.add(
                 &defects::ANTS_07,
-                format!("'{name}' is smaller than the first image and is read outside its voxels, as in ANTs (0 beyond its memory)"),
+                format!("'{name}' is smaller than the first image and is read outside its voxels, as in ANTs; {beyond} of these reads lie beyond its memory: there 0, in ANTs whatever it finds"),
             );
         }
-        let n: usize = first.iter().product();
-        let mut out = Vec::with_capacity(n);
-        for linear in 0..n {
-            let (mut rest, mut offset, mut stride) = (linear, 0, 1);
-            for (&extent, &own) in first.iter().zip(size) {
-                offset += (rest % extent) * stride;
-                rest /= extent;
-                stride *= own;
-            }
-            out.push(image.data.get(offset).copied().unwrap_or_default());
-        }
-        Ok(Cow::Owned(out))
+        Ok(Cow::Owned(values))
     }
 
     /// Writes `text` to the file `name`, as an operation with a `std::ofstream` does.

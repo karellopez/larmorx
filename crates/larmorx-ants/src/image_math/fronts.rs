@@ -8,6 +8,7 @@ use larmorx_image::fast_marching::{Front, Marching, TopologyCheck};
 use larmorx_image::itk_math::almost_equal_f64;
 use larmorx_image::{FilterError, VolumeRef};
 
+use super::grids::offsets_at;
 use crate::image::x86_to_i64;
 
 /// The label of a voxel the topology check refused.
@@ -156,6 +157,73 @@ fn propagate(
         out.border &= changed;
         out.components &= changed;
     }
+    Ok(out)
+}
+
+/// [`propagate_labels`] as ANTs does it with labels of another size than the mask's (ANTS-07): the
+/// fronts run through the mask's grid, from the labels' voxels whose indices are in it; mask and
+/// times are read, and the times written, at the labels' indices, a value beyond the mask's memory
+/// counting as outside the mask.
+pub fn propagate_apart(
+    speed: VolumeRef<'_, f32>,
+    labels: VolumeRef<'_, f32>,
+    operation: Propagation,
+    check: TopologyCheck,
+    stop: f32,
+) -> Result<Propagated, FilterError> {
+    let (threshold, rules) = match operation {
+        Propagation::Itk => (1.0e-9f32, Marching::Itk { fix: false }),
+        Propagation::Ants => (0.5, Marching::Ants),
+    };
+    let places: Vec<usize> = offsets_at(speed.size, labels.size).collect();
+    // The voxel's own place in the mask, when its index is one of the mask's.
+    let place = |v: usize| {
+        let mut rest = v;
+        let within = labels.size.iter().zip(speed.size).all(|(&n, &s)| {
+            let i = rest % n;
+            rest /= n;
+            i < s
+        });
+        within.then(|| places[v] as u32)
+    };
+    let inside = |v: usize| match speed.data.get(places[v]) {
+        Some(&s) => s.is_nan() || s >= threshold,
+        None => false,
+    };
+    let whole = |v: f32| x86_to_i64(f64::from(v)) as u32;
+    let reached = labels.data.iter().enumerate().filter(|&(v, _)| inside(v));
+    let largest = whole(reached.fold(0.0f32, |m, (_, &l)| if l > m { l } else { m }));
+    let mut out = Propagated {
+        labels: labels.data.to_vec(),
+        time: vec![1.0e9; speed.data.len()],
+        front: None,
+        border: false,
+        components: false,
+        refused: 0,
+    };
+    let mut front = Front::new(speed.size, speed.spacing, speed.data, rules, check)?;
+    for lab in 1..=largest {
+        let (mut trial, mut alive) = (Vec::new(), Vec::new());
+        for (v, &l) in labels.data.iter().enumerate() {
+            if whole(l) == lab && l > 0.0 {
+                let contour = on_contour(labels.data, labels.size, v, lab as f32);
+                let list = if contour { &mut trial } else { &mut alive };
+                list.extend(place(v));
+            }
+        }
+        front.run(&alive, &trial, stop)?;
+        for (v, &l) in labels.data.iter().enumerate() {
+            if !inside(v) {
+                out.labels[v] = 0.0;
+            } else if almost_equal_f64(f64::from(l), 0.0)
+                && front.time[places[v]] < out.time[places[v]]
+            {
+                out.time[places[v]] = front.time[places[v]];
+                out.labels[v] = lab as f32;
+            }
+        }
+    }
+    out.front = (largest > 0).then_some(front.label);
     Ok(out)
 }
 

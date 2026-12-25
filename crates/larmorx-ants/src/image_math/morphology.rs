@@ -11,9 +11,7 @@ use larmorx_core::parallel;
 use larmorx_image::components::{connected_components, relabel_components};
 use larmorx_image::itk_math::almost_equal_f32;
 use larmorx_image::morphology::{
-    binary_closing, binary_dilate, binary_erode, binary_opening, grayscale_closing,
-    grayscale_closing_owned, grayscale_dilate, grayscale_dilate_owned, grayscale_erode,
-    grayscale_erode_owned, grayscale_opening, grayscale_opening_owned,
+    GrayscaleFilter, binary_closing, binary_dilate, binary_erode, binary_opening, grayscale,
 };
 use larmorx_image::{FilterError, VolumeRef, strides};
 use larmorx_io::nifti::itk::ItkGeometry;
@@ -177,10 +175,19 @@ pub fn morphological(
         }
         Morphology::BinaryOpen => binary_opening(input, radius, value, 0.0, n_threads)?,
         Morphology::BinaryClose => binary_closing(input, radius, value, n_threads)?,
-        Morphology::GrayscaleErode => grayscale_erode(input, radius, n_threads)?,
-        Morphology::GrayscaleDilate => grayscale_dilate(input, radius, n_threads)?,
-        Morphology::GrayscaleOpen => grayscale_opening(input, radius, n_threads)?,
-        Morphology::GrayscaleClose => grayscale_closing(input, radius, n_threads)?,
+        Morphology::GrayscaleErode
+        | Morphology::GrayscaleDilate
+        | Morphology::GrayscaleOpen
+        | Morphology::GrayscaleClose => {
+            return grayscale_morphological_owned(
+                input.data.to_vec(),
+                input.size,
+                operation,
+                radius,
+                n_threads,
+                mode,
+            );
+        }
     };
     Ok((out, notices.into_vec()))
 }
@@ -188,22 +195,54 @@ pub fn morphological(
 /// A grayscale operation (`GD`, `GE`, `GO`, `GC`) of an image given whole: its buffer becomes
 /// the output, so the operation needs two images of memory, as ITK's filters (random testing,
 /// 2026-10-25: GE needed 2.4 times ANTs' peak). The same values as [`morphological`].
+///
+/// ITK's moving histogram, which it takes for radius 0 and in four dimensions, gives wrong values on
+/// images one voxel wide (ITK-169) and loses count of NaN (ITK-170): each named where the values are
+/// others than the extremes over the ball, which [`UpstreamDefects::Fix`] gives.
 pub fn grayscale_morphological_owned(
     data: Vec<f32>,
     size: &[usize],
     operation: Morphology,
     radius: usize,
     n_threads: usize,
-) -> Result<Vec<f32>, FilterError> {
-    match operation {
-        Morphology::GrayscaleErode => grayscale_erode_owned(data, size, radius, n_threads),
-        Morphology::GrayscaleDilate => grayscale_dilate_owned(data, size, radius, n_threads),
-        Morphology::GrayscaleOpen => grayscale_opening_owned(data, size, radius, n_threads),
-        Morphology::GrayscaleClose => grayscale_closing_owned(data, size, radius, n_threads),
-        _ => Err(FilterError::Invalid(
-            "a binary operation needs the input image after it".into(),
-        )),
+    mode: UpstreamDefects,
+) -> Result<(Vec<f32>, Vec<Notice>), FilterError> {
+    let filter = match operation {
+        Morphology::GrayscaleErode => GrayscaleFilter::Erode,
+        Morphology::GrayscaleDilate => GrayscaleFilter::Dilate,
+        Morphology::GrayscaleOpen => GrayscaleFilter::Open,
+        Morphology::GrayscaleClose => GrayscaleFilter::Close,
+        _ => {
+            return Err(FilterError::Invalid(
+                "a binary operation needs the input image after it".into(),
+            ));
+        }
+    };
+    let result = grayscale(data, size, filter, radius, n_threads, !mode.fix())?;
+    let mut notices = Notices::new(mode);
+    if result.differing > 0 {
+        let n = result.differing;
+        for (there, defect, why) in [
+            (
+                result.lost_lines,
+                &defects::ITK_169,
+                "at the start of a line on an image this narrow",
+            ),
+            (result.nan, &defects::ITK_170, "after NaN"),
+        ] {
+            if there {
+                notices.add(
+                    defect,
+                    if mode.fix() {
+                        format!("{n} voxel(s) hold the extreme value over the ball; ITK's moving histogram gives those of another place {why}")
+                    } else {
+                        format!("{n} voxel(s) hold what ITK's moving histogram gives {why}, not the extreme value over the ball")
+                    },
+                );
+            }
+        }
     }
+    Ok((result.data, notices.into_vec()))
 }
 
 /// The radius ANTs uses for ImageMath's float argument: `static_cast<unsigned long>(rad)`,

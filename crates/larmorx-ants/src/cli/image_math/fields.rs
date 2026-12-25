@@ -10,7 +10,7 @@ use larmorx_io::nifti::itk::{ItkComponents, ItkGeometry, ItkImage};
 use larmorx_registration::moments;
 
 use super::grids::check_spacing;
-use super::labels::same_size;
+use super::labels::other_size;
 use super::{Context, OpError, Operation, null_image};
 use crate::cli::cstd::from_string_f32;
 use crate::image::{
@@ -18,6 +18,7 @@ use crate::image::{
     converted, default_alpha, geometry_in, load_with, planes,
 };
 use crate::image_math::fields::{self, Field, Strain};
+use crate::image_math::grids::gathered;
 
 const ALL: &[usize] = &[2, 3, 4];
 
@@ -649,8 +650,11 @@ pub(super) fn fused(
     let size = images[0].size().to_vec();
     let mut data = Vec::with_capacity(images[0].len() * images.len());
     for (image, name) in images.iter().zip(names) {
-        same_size(ctx, name, image.size(), &size)?;
-        data.extend_from_slice(&image.data);
+        if other_size(ctx, name, image.size(), &size)? {
+            data.extend(gathered(&image.data, image.size(), &size).0);
+        } else {
+            data.extend_from_slice(&image.data);
+        }
     }
     Ok(Field {
         image: AntsImage {

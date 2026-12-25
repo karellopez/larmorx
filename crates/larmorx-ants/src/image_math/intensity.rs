@@ -171,7 +171,8 @@ pub enum Normalization<'a> {
     /// `Normalize img <non-zero number>`: divide by the mean of all voxels.
     Mean,
     /// `Normalize img mask`: divide by the mean of the voxels where the mask (read as float)
-    /// is not zero (within `FloatAlmostEqual`).
+    /// is not zero (within `FloatAlmostEqual`). A mask of fewer voxels ends the mean where it ends:
+    /// one of one volume gives the mean in the first volume of a series.
     MaskMean(&'a [f32]),
 }
 
@@ -192,7 +193,7 @@ pub fn normalize(
     };
     match mode {
         Normalization::MaskMean(mask) => {
-            if mask.len() != data.len() {
+            if mask.len() > data.len() {
                 return Err(FilterError::SizeMismatch {
                     what: "mask",
                     actual: mask.len(),

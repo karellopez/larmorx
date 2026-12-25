@@ -1521,6 +1521,11 @@ fn one_volume_out_of_several_scans() {
     // between the scans' places: they lie as far from one another as before
     let shifts = round.0.each_ref().map(|m| m[3]);
     assert!((shifts[2] - shifts[1] - 2.0).abs() < 0.1, "{shifts:?}");
+    // the volumes on the way beside the template, in the folder that its whole name says (on Windows with `\` alone)
+    let line = "--mov @0.mgh @1.mgh @2.mgh --template @t.mgh --sat 6 --inittp 1 --maxit 1 --debug";
+    let (status, out, err) = f.run("mri_robust_template", line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(!f.read("template-it0.mgz").is_empty(), "{out}");
     // no transforms from FreeSurfer's first place among the coordinates (FS-1840)
     let (status, _, err) = f.run(
         "mri_robust_template",

@@ -195,6 +195,32 @@ fn the_same_on_any_number_of_threads() {
     }
 }
 
+/// An annotation's whole name in the system's own form (on Windows with a drive and `\` alone): read there and written
+/// there, not in the subject's folder of labels.
+#[test]
+fn an_annotation_by_its_whole_name() {
+    let folder = tempfile::tempdir().expect("a folder");
+    head(folder.path());
+    let count = octahedron(9).0.len() as i32;
+    let mut b = count.to_be_bytes().to_vec();
+    for v in 0..count {
+        b.extend(v.to_be_bytes());
+        b.extend((1 + v % 7).to_be_bytes());
+    }
+    std::fs::write(folder.path().join("a.annot"), &b).expect("an annotation");
+    let part = std::path::MAIN_SEPARATOR;
+    let line = format!(
+        "mri_label2label --srcsubject sub --trgsubject sub --srclabel @/sub/label/lh.a.label --trglabel new --hemi lh --regmethod surface --direct @{part}a.annot @{part}b.annot"
+    );
+    for mode in [Fix, Reproduce] {
+        let (status, said, others) = run(folder.path(), &line, mode, 1);
+        assert_eq!((status, others.len()), (0, 0), "{said}");
+        let made = folder.path().join("b.annot");
+        assert!(std::fs::read(&made).expect("an annotation") == b, "{said}");
+        std::fs::remove_file(made).expect("an annotation");
+    }
+}
+
 #[test]
 fn a_folder_is_no_path_file() {
     // (FreeSurfer reads it forever: never compared)

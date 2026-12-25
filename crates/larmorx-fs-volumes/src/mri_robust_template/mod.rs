@@ -19,6 +19,7 @@ use larmorx_core::defects::{
 use larmorx_core::glibc_random::GlibcRandom;
 use larmorx_core::vnl_fixed::det4;
 use larmorx_fs_core::bspline::BSpline;
+use larmorx_fs_core::files::{has_folder, last_separator};
 use larmorx_fs_core::io::cstream::CFile;
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::mri::lta::lta_type;
@@ -822,7 +823,7 @@ impl Work<'_> {
 
     /// The name of a file beside the template.
     fn beside(&self, p: &mut Process, name: &str) -> Vec<u8> {
-        if self.o.template.contains(&b'/') {
+        if has_folder(&self.o.template) {
             let reproduce = p.mode().reproduce();
             let how = if reproduce {
                 "FreeSurfer's shorter name"
@@ -965,7 +966,7 @@ impl Work<'_> {
     /// What the names of the files beside the template begin with.
     fn folder(&self, p: &mut Process) -> Vec<u8> {
         let name = &self.o.template;
-        let Some(end) = name.iter().rposition(|&b| b == b'/') else {
+        let Some(end) = last_separator(name) else {
             return b"./".to_vec();
         };
         let whole = name[..=end].to_vec();

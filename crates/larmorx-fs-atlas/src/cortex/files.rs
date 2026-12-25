@@ -3,6 +3,7 @@
 //! curvature file read, an annotation read and written.
 
 use larmorx_core::defects::{FS_126, FS_136, FS_137, FS_355};
+use larmorx_fs_core::files::has_folder;
 use larmorx_fs_core::io::ctabbin::Stream;
 use larmorx_fs_core::io::{CFile, errno, ftype};
 use larmorx_fs_core::labels::ctabops::find_annotation;
@@ -46,10 +47,6 @@ fn side(s: &Surface) -> &'static [u8] {
         Hemisphere::Left => b"lh.",
         _ => b"rh.",
     }
-}
-
-fn has_folder(name: &[u8]) -> bool {
-    name.contains(&b'/')
 }
 
 fn long(p: &mut Process, name: &[u8]) {

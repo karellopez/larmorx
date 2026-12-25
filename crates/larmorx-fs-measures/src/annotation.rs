@@ -2,7 +2,7 @@
 //! Annotations: which region each vertex of a surface belongs to (`specs/freesurfer-surfio.md` §81, §124.8 to §124.11).
 
 use larmorx_core::defects::{FS_49, FS_355};
-use larmorx_fs_core::files::path_of;
+use larmorx_fs_core::files::{has_folder, path_of};
 use larmorx_fs_core::io::CFile;
 use larmorx_fs_core::io::ctabbin::Stream;
 use larmorx_fs_core::mri::ColorTable;
@@ -39,7 +39,7 @@ fn in_labels(s: &Surface, name: &[u8], begins: impl Fn(&[u8], &[u8]) -> bool) ->
 
 /// The file that a name to be read means (§81).
 fn to_read(p: &mut Process, s: &Surface, name: &[u8]) -> Vec<u8> {
-    let file = if name.contains(&b'/') {
+    let file = if has_folder(name) {
         name.to_vec()
     } else {
         let own = in_labels(s, name, |n, side| n.starts_with(side));
@@ -164,7 +164,7 @@ pub(crate) fn write(
     a: &Annotation,
     name: &[u8],
 ) -> Result<i32, Stop> {
-    let mut file = if name.contains(&b'/') {
+    let mut file = if has_folder(name) {
         name.to_vec()
     } else {
         in_labels(s, name, |n, side| n.starts_with(side))

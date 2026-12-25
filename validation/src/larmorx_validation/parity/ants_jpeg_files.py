@@ -409,11 +409,20 @@ def files() -> dict[str, bytes]:
     return {f"{k}.jpg": v for k, v in out.items()}
 
 
-def write(folder: Path) -> list[Path]:
+#: The file ITK refuses.
+REFUSED = ("wide-rgb",)
+
+
+def names() -> list[str]:
+    """Every file's name without its ending."""
+    return [n.removesuffix(".jpg") for n in files()]
+
+
+def write(folder: Path, prefix: str = "") -> list[Path]:
     """The files in a folder."""
     folder.mkdir(parents=True, exist_ok=True)
     paths = []
     for name, data in files().items():
-        paths.append(folder / name)
+        paths.append(folder / f"{prefix}{name}")
         paths[-1].write_bytes(data)
     return paths

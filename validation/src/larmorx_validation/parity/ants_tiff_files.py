@@ -244,11 +244,48 @@ def files() -> dict[str, bytes]:
     return done
 
 
-def write(folder: Path) -> list[Path]:
+#: The files ITK refuses, or its library dies of.
+REFUSED = (
+    "rgb1 rgb2 rgb4 cmyk16 ink mask icclab no-colour-2 f32-tiles u32-tiles f32-pred3-tiles "
+    "ycc42-20x34-tiles ycc41-21x35-tiles ycc41-20x34-tiles"
+).split()
+#: Those of whose pixels some come from the memory behind a tile, and the defect.
+MEMORY = {"ycc21-21x35-tiles": "ITK-172: the pixels past the last tile's end"}
+#: The gray ones that ITK reads as colours, and which picture they are.
+GRAY = {
+    **{f"g8-{k}": "g8" for k in ("tiles", "tiles-zip", "tiles-pred", "tiles-be", "tiles-wide")},
+    **{f"g16-{k}": "g16" for k in ("tiles", "tiles-zip", "tiles-pred", "tiles-be", "tiles-wide")},
+    **{k: "f32" for k in ("f32-tiles", "f32-pred3-tiles")},
+    "u32-tiles": "u32",
+    "g8-turned2": "g8 across",
+    "g8-turned3": "g8 across down",
+}
+
+
+def expected(name: str) -> np.ndarray:
+    """The values of one of :data:`GRAY`, first axis along the rows."""
+    kind, *turned = GRAY[name].split()
+    g = picture()
+    a = {
+        "g8": lambda: g.astype("u1"),
+        "g16": lambda: (g * 257 + np.arange(35) * 3 % 200).clip(0, 65535).astype("u2"),
+        "u32": lambda: (g * 257 + np.arange(35) * 3 % 200).clip(0, 65535).astype("u2").astype("u4") * 7,
+        "f32": lambda: (g / 7 - 9).astype("f4"),
+    }[kind]()  # fmt: skip
+    a = a[:, ::-1] if "across" in turned else a
+    return (a[::-1] if "down" in turned else a).T
+
+
+def names() -> list[str]:
+    """Every file's name without its ending."""
+    return [n.removesuffix(".tif") for n in files()]
+
+
+def write(folder: Path, prefix: str = "") -> list[Path]:
     """The files in a folder."""
     folder.mkdir(parents=True, exist_ok=True)
     paths = []
     for name, data in files().items():
-        paths.append(folder / name)
+        paths.append(folder / f"{prefix}{name}")
         paths[-1].write_bytes(data)
     return paths

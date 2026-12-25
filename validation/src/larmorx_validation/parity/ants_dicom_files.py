@@ -47,6 +47,8 @@ def _names(text: str) -> list[str]:
 
 #: The files of one value a voxel that ANTs reads.
 GREY = _names("""
+ls_12 ls_16 ls_8 ls_even ls_frames ls_near ls_noise ls_other_size ls_signed ls_split
+jpeg12_progressive jpeg12_progressive_noise jpeg12_progressive_restarts
 at_cr at_dx at_ge3d at_hardcopy at_none at_none_ot at_pet at_photo at_rtimage at_sc
 at_sc_scanned at_two at_us at_us_regions at_us_retired at_xa axes_long axes_none axes_oblique
 axes_rounded axes_skew axes_zero bare_explicit bare_implicit big bits bits_rest ct ct_signed cut
@@ -70,6 +72,7 @@ unknown_explicit unknown_sequence ushifted vr16 wrong_group_length
 
 #: The files of three or four values a voxel.
 COLOURS = _names("""
+ls_rgb0 ls_rgb0_frames ls_rgb1 ls_rgb1_frames ls_rgb2 ls_rgb2_frames
 argb ict ict_planar jpeg_lossy_rgb0 jpeg_lossy_rgb1 jpeg_lossy_rgb2 jpeg_lossy_ybr0
 jpeg_lossy_ybr1 jpeg_lossy_ybr2 jpeg_lossy_ybr4220 jpeg_lossy_ybr4221 jpeg_lossy_ybr4222
 jpeg_rgb jpeg_rgb_ids jpeg_rgb_scans jpeg_ybr no_colour_rgb palette palette16 palette8
@@ -79,6 +82,7 @@ ybr_planar
 
 #: The files ANTs refuses, or crashes on.
 REFUSED = _names("""
+ls_cut
 at_unknown at_waveform ct_positive cut_header i12_padded i24in32 jpeg_cut jpeg_frames_split
 jpeg_missing jpeg_split no_bits no_syntax nopreamble_explicit nopreamble_implicit rle_broken
 rle_missing u12_padded u24in32 u64

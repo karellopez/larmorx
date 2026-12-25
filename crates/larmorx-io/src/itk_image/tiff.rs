@@ -458,6 +458,16 @@ pub(super) fn read(
     let l = layout(path, &f, format, notices)?;
     let h = l.header;
     let name = path.display();
+    if l.slices.iter().any(|&i| left_alone(&f, &f.pages[i])) {
+        notices.add(
+            &defects::ITK_174,
+            if notices.fix() {
+                format!("the values of '{name}', one pixel wide, are read in their byte order; libtiff leaves their bytes turned round")
+            } else {
+                format!("the bytes of the values of '{name}', one pixel wide, stay turned round, as in libtiff")
+            },
+        );
+    }
     if l.colours == Colours::Interface {
         return read_rgba(&f, h, &l.slices, format, notices);
     }
@@ -503,12 +513,13 @@ pub(super) fn read(
     pages
         .into_par_iter()
         .map(|(page, out)| -> Result<()> {
-            let raw = rows(&f, page, row, l.height, l.samples, bytes).or_else(|why| {
-                failed(
-                    format,
-                    format!("Problem reading the rows of {name} ({why})"),
-                )
-            })?;
+            let raw =
+                rows(&f, page, row, (l.height, l.samples, bytes), reproduce).or_else(|why| {
+                    failed(
+                        format,
+                        format!("Problem reading the rows of {name} ({why})"),
+                    )
+                })?;
             for (y, line) in raw.chunks_exact(row.max(1)).enumerate() {
                 let out = &mut out[y * l.width * voxel_bytes..][..l.width * voxel_bytes];
                 match l.colours {
@@ -610,6 +621,17 @@ fn flip(data: &mut [u8], width: usize, height: usize, pixel: usize, x: bool, y: 
             }
         }
     }
+}
+
+/// **ITK-174.** libtiff 4.0.3 turns the bytes of big-endian values where it undoes the predictor, but
+/// only in rows of more than one pixel (`swabHorAcc16`, `swabHorAcc32`).
+fn left_alone(f: &File, page: &Page) -> bool {
+    f.big_endian
+        && page.number(317) == Some(2)
+        && page.number(256) == Some(1)
+        && page.get(322).is_none()
+        && matches!(page.number(258), Some(16 | 32))
+        && matches!(page.number(259), Some(5 | 8 | 32946))
 }
 
 /// The compressions ITK's build of libtiff reads: none, CCITT's, LZW, Deflate, PackBits, and the
@@ -776,7 +798,8 @@ impl<'a> Reader<'a> {
             self.page.number(317).unwrap_or(1)
         };
         let bytes = p.bits / 8;
-        if self.f.big_endian && predictor != 3 && bytes > 1 {
+        let left_alone = reproduce && left_alone(self.f, self.page);
+        if self.f.big_endian && predictor != 3 && bytes > 1 && !left_alone {
             swap_elements(out, bytes);
         }
         match predictor {
@@ -888,9 +911,8 @@ fn rows(
     f: &File,
     page: usize,
     row: usize,
-    height: usize,
-    samples: usize,
-    bytes: usize,
+    (height, samples, bytes): (usize, usize, usize),
+    reproduce: bool,
 ) -> std::result::Result<Vec<u8>, String> {
     let mut reader = Reader::new(f, page)?;
     let p = reader.plan;
@@ -908,7 +930,7 @@ fn rows(
     for top in (0..height).step_by(p.rows) {
         for left in (0..p.width).step_by(p.columns) {
             for plane in 0..planes {
-                reader.chunk(left, top, plane, &mut chunk, false)?;
+                reader.chunk(left, top, plane, &mut chunk, reproduce)?;
                 if whole {
                     let n = chunk.len().min(row * (height - top));
                     out[top * row..][..n].copy_from_slice(&chunk[..n]);

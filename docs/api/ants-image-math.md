@@ -226,6 +226,13 @@ against 0.55 s, `CorrelationVoting` 0.78 s and 0.39 s against 0.90 s and 0.94 s,
 masks 0.30 s and 0.16 s against 0.30 s and 0.33 s, `TimeSeriesInterpolationSubtraction` 5.8 s and
 2.4 s against 6.3 s and 3.4 s.
 
+Of 2026-12-25, processor time on one thread, on images of 176 × 208 × 176 voxels of a busy machine (first estimates; both
+programs' answers the same): `PropagateLabelsThroughMask` with two labels 4.3 s against 7.7 s for ANTs, `Canny` 0.9 s against
+1.6 s, `PeronaMalik` (5 iterations) 2.1 s against 3.3 s, `PoissonDiffusion` (10) 0.2 s against 0.9 s, `NeighborhoodCorrelation`
+(radius 3) 3.5 s against 19.7 s, `Mattes` 1.0 s against 1.6 s, `BlobDetector` 25 s against 57 s, `KinematicTensor` 1.1 s against
+1.8 s, `TensorFA` 4.4 s against 5.5 s, `SmoothTensorImage` 12.3 s against 14.9 s, `TensorToPhysicalSpace` 1.9 s against 2.7 s.
+None needs more memory than ANTs.
+
 ## Typed functions
 
 Each takes an image (path, `lx.Image`, nibabel image or `(array, affine)`), returns an

@@ -468,7 +468,7 @@ defects! {
     PIPE_99 = "PIPE-99", "sMRIPrep init_ds_template_wf", true,
         "the JSON file of the preprocessed T1w says \"SkullStripped\": false also for an image that came without its skull and was taken as it is";
     PIPE_100 = "PIPE-100", "niworkflows CopyXForm", true,
-        "the slice-timing corrected series is written again in the raw file's type, so a series stored as integers with a scale is rounded a second time, to other steps";
+        "the slice-timing corrected series is read and written again to fix its header, in the type of 3dTshift's file, so a series stored as integers with a scale is rounded a second time, to other steps";
     PIPE_101 = "PIPE-101", "niworkflows init_enhance_and_skullstrip_bold_wf", true,
         "the template's brain laid on the functional reference by an affine registration is N4's weight, and nothing looks whether it lies on the head: in images that cover a part of the head it often lies elsewhere, and the bias field is fitted there";
     PIPE_102 = "PIPE-102", "sMRIPrep _is_skull_stripped", true,

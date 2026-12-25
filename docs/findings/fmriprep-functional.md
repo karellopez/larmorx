@@ -9,9 +9,9 @@ defects have their rows in the [register](upstream-defects.md); the numbers are 
   both modes until its effect is measured.
 - **niworkflows 1.15.3 changed how the mask starts**: `antsAI` looks for a rigid transform instead of an affine one (its pull request 1064). larmorprepx follows the newest
   release, and 1.15.2 when it is compared with the recorded runs (`Versions.niworkflows`).
-- **PIPE-100**: after `3dTshift`, niworkflows' `CopyXForm` reads the series and writes it again in the raw file's type to fix its header. ds005040-sub-002's run is
+- **PIPE-100**: after `3dTshift`, niworkflows' `CopyXForm` reads the series and writes it again, in the type of `3dTshift`'s file, to fix its header. ds005040-sub-002's run is
   stored as int16 with a scale of 47.7: AFNI's file keeps that scale, `CopyXForm`'s has another (2.98 and an offset), so every value is rounded a second time (up to
-  1.48 in values near 97,600). *Verified*: larmorx's `3dTshift` equals AFNI's file bit for bit, and the second file with `reproduce`. larmorprepx keeps float32.
+  1.48 in values near 97,600). *Verified*: larmorx's `3dTshift` equals AFNI's file bit for bit, and the second file with `reproduce`. larmorprepx keeps float32. (A uint16 series, ds004958's, becomes float32 in `3dTshift` and is not rounded again.)
 - **The affine start of the mask depends on ANTs' threads.** For ds002422-sub-02's `task-arithm_run-01` `antsAI` finds another start on one thread than on six, and the template's
   brain on the reference differs (r = 0.93). *Verified*: ANTs itself on 6 threads gives fMRIPrep's record exactly. No defect of the port; larmorx's result is ANTs' on one thread, whatever its own thread count.
 - **N4's last bit.** The bias field differs from fMRIPrep's in some runs (at most 0.2 %) where glibc's `expf` or `logf` is not exactly rounded; larmorx equals ANTs run with exactly rounded

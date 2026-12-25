@@ -148,6 +148,24 @@ def test_a_series_stored_with_a_scale(tmp_path, out):
     assert 0 < gap < 1
 
 
+def test_a_series_of_unsigned_integers(tmp_path, out):
+    """ds004958: 3dTshift makes float32 of uint16, and nothing is rounded twice in either mode."""
+    values = np.random.default_rng(0).integers(1000, 60000, (4, 4, 4, 16)).astype(np.uint16)
+    path = tmp_path / "unsigned.nii.gz"
+    lx.save(Image(np.asfortranarray(values), AFFINE), path)
+    results = []
+    for settings in (FIX, REPRODUCE):
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            made = bold.correct_slice_timing(
+                path, [0.0, 0.5, 1.0, 1.5], 2.0, out_dir=out, settings=settings
+            )
+        assert not any("PIPE-100" in str(w.message) for w in said)
+        assert lx.load(made).header.data_dtype == np.float32
+        results.append(np.asarray(lx.load(made).data))
+    np.testing.assert_array_equal(*results)
+
+
 def _templates(folder: Path):
     root = folder / "tpl-MNI152NLin2009cAsym"
     name = "tpl-MNI152NLin2009cAsym_res-0"

@@ -20,9 +20,9 @@ Ported from fMRIPrep 25.2.6 (Apache-2.0, the NiPreps developers): ``workflows/bo
 
 Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 
-- PIPE-100: after ``3dTshift`` niworkflows' ``CopyXForm`` writes the series again in the raw file's type. A
-  series stored as integers with a scale is so rounded a second time, to other steps. Here the values
-  stay as ``3dTshift`` gives them (float32).
+- PIPE-100: niworkflows' ``CopyXForm`` reads ``3dTshift``'s file and writes it again in its type. A series
+  stored as integers with a scale is so rounded a second time, to other steps. Here the values stay as
+  ``3dTshift`` gives them (float32).
 - PIPE-101: niworkflows lays the template's brain on the functional reference to tell N4 where to look,
   and does not look whether it lies on the head: in images that cover a part of it, it often does not.
   Here a crude mask of the image itself (AFNI's ``3dAutomask``) is the judge, and takes its place when the
@@ -179,7 +179,8 @@ def correct_slice_timing(
     like = read(bold)
     values = np.asarray(shifted.data)
     kind = np.float32 if values.dtype == np.float64 else values.dtype
-    stored = like.header.data_dtype if like.header is not None else kind
+    # what 3dTshift's own file holds: integers with a scale where the raw file does, float32 for uint16
+    stored = shifted.header.data_dtype if shifted.header is not None else kind
     if values.dtype.kind == "f" and np.dtype(stored).kind in "iu":
         detail = f"{Path(bold).name} is stored as {np.dtype(stored)} with a scale: "
         if settings.reproduce:

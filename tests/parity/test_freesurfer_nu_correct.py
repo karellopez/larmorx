@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """``mri_nu_correct.mni``'s clean room (crate larmorx-fs-volumes) against
-FreeSurfer 8.2.0's program: the suite ``freesurfer-make-uchar``
+FreeSurfer 8.2.0's program: the suite ``freesurfer-mri-nu-correct-clean-room``
 (``validation/src/larmorx_validation/parity/freesurfer_nu_correct.py``)."""
 
 import os

@@ -17,6 +17,9 @@ const ZEROS: &str = "FS_ANTS_N4_REPLACE_ZEROS";
 /// The flag of `--mask`'s volume that N4 does not know (FS-2233).
 const UNKNOWN: &[u8] = b"-x";
 
+/// An option of MNI's N3: the script's flag, N3's own, the value given.
+type Passed = (&'static [u8], &'static [u8], Option<Vec<u8>>);
+
 /// What the command line asks for (§2).
 struct Settings {
     input: Option<Vec<u8>>,
@@ -31,7 +34,7 @@ struct Settings {
     threads: Option<Vec<u8>>,
     repetitions: Vec<u8>,
     /// MNI N3's own options, with their names there, in the script's order.
-    passed: [(&'static [u8], &'static [u8], Option<Vec<u8>>); 6],
+    passed: [Passed; 6],
     uchar: Option<Vec<u8>>,
     smallest: bool,
     float: bool,

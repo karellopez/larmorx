@@ -483,7 +483,7 @@ fn several_inputs_golden_and_threads() {
         let mut b = head.clone();
         for v in &mut b[284..284 + VOXELS] {
             let own = i32::from(*v);
-            let noise = draw.below(7) as i32 - 3;
+            let noise = draw.below(7) - 3;
             *v = match own {
                 0 => 0,
                 _ if bright => (own + 30 + noise).clamp(0, 255) as u8,

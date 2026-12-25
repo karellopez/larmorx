@@ -291,7 +291,10 @@ pub fn sampled(
                 let (c, odd) = coefficients(volume.frame(f), volume.grid.dims);
                 (places.values(&c, nothing), odd)
             } else {
-                (places.values(volume.frame(f), nothing), false)
+                // (with a single voxel along an axis there are no splines, but the look at the voxels)
+                let frame = volume.frame(f);
+                let odd = method == Method::Cubic && !frame.iter().all(|v| v.is_finite());
+                (places.values(frame, nothing), odd)
             }
         })
         .collect();

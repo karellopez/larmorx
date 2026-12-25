@@ -931,6 +931,11 @@ impl<'a> Nearest<'a> {
         best
     }
 
+    /// Whether a place is in a triangle's inside.
+    pub fn on_face(&self, s: &Spot) -> bool {
+        s.part == INSIDE
+    }
+
     /// The vertices of the part that a place is in, in their order.
     pub fn corners(&self, s: &Spot) -> [i32; 3] {
         let corners = self.triangles[s.triangle as usize];

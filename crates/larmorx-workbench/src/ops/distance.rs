@@ -366,8 +366,10 @@ impl<'a> Normals<'a> {
 
     /// The signed distance of `p`, whose nearest place is `s`.
     fn signed(&self, p: [f32; 3], s: &Spot, tree: &Nearest) -> f32 {
-        // (what counts as a half-line has a normal of 0, and every point is in front of it)
-        if s.distance.is_nan() || tree.half_line(s.triangle) {
+        // (what counts as a half-line has a normal of 0, and every point beside it is in front of it; at its
+        // corners the vertices tell)
+        let beside_line = tree.on_face(s) && tree.half_line(s.triangle);
+        if s.distance.is_nan() || beside_line {
             return s.distance;
         }
         let corners = self.triangles[s.triangle as usize];
@@ -484,7 +486,14 @@ fn exact(
     let near_enough = (second && asked.tree.opens()).then(|| {
         let mut marks = vec![UNSEEN; values.len()];
         let square = f64::from(limit).powi(2) + longest_side(surface) / 3.0;
-        near(surface, grid, shape, square.sqrt(), &mut marks);
+        // (nearer than that, not as near)
+        near(
+            surface,
+            grid,
+            shape,
+            square.sqrt() * (1.0 - 1e-9),
+            &mut marks,
+        );
         marks
     });
     let look = |some: &[u32], limit: f32, values: &mut [f32], state: &mut [u8]| {

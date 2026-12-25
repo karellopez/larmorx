@@ -139,8 +139,9 @@ impl<'a> Search<'a> {
             .numbers(b"%g\n", &[range.step]);
         both(p, sum, &head);
         let n = self.ground.parameters;
-        let which = usize::try_from(o.one_of).ok().filter(|_| o.one_of < n);
-        if which.is_none() {
+        // (past its parameters the registration does not change: reproduced, its value is shown all the same)
+        let which = usize::try_from(o.one_of).ok().filter(|&k| k < START.len());
+        if !(0..n).contains(&o.one_of) {
             let what = format!("--preopt-dim {} of {n} parameters", o.one_of);
             p.note(&FS_2052, what);
             if p.mode().fix() {

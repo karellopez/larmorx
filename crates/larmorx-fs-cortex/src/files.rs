@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The files of a subject that several of these programs read: a number per vertex and labels.
 
-use larmorx_fs_core::files::file_exists;
+use larmorx_fs_core::files::{file_exists, has_folder};
 use larmorx_fs_core::io::CFile;
 use larmorx_fs_core::labels::label::Label;
 use larmorx_fs_core::mri::Mri;
@@ -105,7 +105,7 @@ pub(crate) fn label(
     }
     let stem = name.strip_suffix(b".label").unwrap_or(name);
     let file = match (subject, p.env.get("SUBJECTS_DIR")) {
-        (Some(s), Some(d)) if !name.contains(&b'/') => {
+        (Some(s), Some(d)) if !has_folder(name) => {
             [d, b"/", s, b"/label/", stem, b".label"].concat()
         }
         _ if name.windows(6).any(|w| w == b".label") => name.to_vec(),

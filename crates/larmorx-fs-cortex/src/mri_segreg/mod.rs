@@ -111,6 +111,18 @@ struct Run<'a> {
     first_values: Option<[Vec<f32>; 2]>,
 }
 
+/// A number for every vertex of each hemisphere, 0 where it does not count.
+struct PerVertex {
+    cost: [Vec<f32>; 2],
+    contrast: [Vec<f32>; 2],
+}
+
+/// The hemispheres used, by their places.
+fn used(o: &Options) -> impl Iterator<Item = usize> + use<> {
+    let sides = o.sides;
+    (0..2).filter(move |&k| sides[k])
+}
+
 /// What the start-up leaves.
 struct Ready {
     ground: Ground,
@@ -438,51 +450,43 @@ impl<'a> Run<'a> {
         r.ground.checked(self.p)?;
         self.p.put_out(&r.ground.said());
         let (v, places) = chosen(&r.sides, 1);
-        let (costs, _) = self.per_vertex(r, &v, &places, &r.ground.start)?;
-        for k in 0..2 {
-            if self.o.sides[k] {
-                save_values(self.p, stem, k, "init cost", &r.ground.volume, &costs[k])?;
-            }
+        let first = self.per_vertex(r, &v, &places, &r.ground.start)?.cost;
+        for k in used(self.o) {
+            save_values(self.p, stem, k, "init cost", &r.ground.volume, &first[k])?;
         }
-        self.first_values = Some(costs);
+        self.first_values = Some(first);
         Ok(())
     }
 
     /// Each vertex's cost and contrast at a registration, 0 where it does not count.
-    #[allow(clippy::type_complexity)]
     fn per_vertex(
         &mut self,
         r: &Ready,
         v: &Vertices,
         places: &[(u8, u32)],
         at: &Matrix,
-    ) -> Result<([Vec<f32>; 2], [Vec<f32>; 2]), Stop> {
+    ) -> Result<PerVertex, Stop> {
         let zeros = || [0, 1].map(|k: usize| vec![0f32; r.sides[k].vertices.len()]);
-        let (mut costs, mut contrasts) = (zeros(), zeros());
+        let mut to = PerVertex {
+            cost: zeros(),
+            contrast: zeros(),
+        };
         let mut at_place = places.iter();
         r.ground.measures(self.p, v, at, |own| {
             if let (Some(&(h, i)), Some(own)) = (at_place.next(), own) {
-                costs[usize::from(h)][i as usize] = own.cost as f32;
-                contrasts[usize::from(h)][i as usize] = own.contrast as f32;
+                to.cost[usize::from(h)][i as usize] = own.cost as f32;
+                to.contrast[usize::from(h)][i as usize] = own.contrast as f32;
             }
         })?;
-        Ok((costs, contrasts))
+        Ok(to)
     }
 
     /// `--surf-cost`, `--surf-con`: the final values per vertex.
-    fn last_costs(
-        &mut self,
-        r: &Ready,
-        costs: &[Vec<f32>; 2],
-        contrasts: &[Vec<f32>; 2],
-    ) -> Result<(), Stop> {
-        for k in 0..2 {
-            if !self.o.sides[k] {
-                continue;
-            }
+    fn last_values(&mut self, r: &Ready, v: &PerVertex) -> Result<(), Stop> {
+        for k in used(self.o) {
             for (stem, what, v) in [
-                (&self.o.cost_stem, "cost", costs),
-                (&self.o.contrast_stem, "con", contrasts),
+                (&self.o.cost_stem, "cost", &v.cost),
+                (&self.o.contrast_stem, "con", &v.contrast),
             ] {
                 if let Some(stem) = stem {
                     save_values(self.p, stem, k, what, &r.ground.volume, &v[k])?;
@@ -558,17 +562,17 @@ impl<'a> Run<'a> {
         } else {
             None
         };
-        if let Some((c, _)) = &mut values {
-            self.left_over(c, &places);
+        if let Some(v) = &mut values {
+            self.left_over(&mut v.cost);
         }
-        if let Some((c, d)) = &values {
-            self.last_costs(r, c, d)?;
+        if let Some(v) = &values {
+            self.last_values(r, v)?;
         }
-        self.difference(r, values.as_ref().map(|v| &v.0))?;
+        self.difference(r, values.as_ref().map(|v| &v.cost))?;
         self.told(&found, &at, &last);
         self.p.put_out(&r.ground.said());
-        if let Some((c, d)) = &values {
-            self.last_costs(r, c, d)?;
+        if let Some(v) = &values {
+            self.last_values(r, v)?;
         }
         save(self.p, &o.lowest_file, line(&last))?;
         if o.parameters_file.is_some() {
@@ -618,19 +622,17 @@ impl<'a> Run<'a> {
             self.p.note(&FS_1933, "the difference without --surf-cost");
             zeros = self.p.mode().reproduce();
         }
-        for k in 0..2 {
-            if self.o.sides[k] {
-                let one = |(a, b): (&f32, &f32)| if zeros { 0.0 } else { a - b };
-                let d: Vec<f32> = costs[k].iter().zip(&first[k]).map(one).collect();
-                save_values(self.p, stem, k, "diff", &r.ground.volume, &d)?;
-            }
+        for k in used(self.o) {
+            let one = |(a, b): (&f32, &f32)| if zeros { 0.0 } else { a - b };
+            let d: Vec<f32> = costs[k].iter().zip(&first[k]).map(one).collect();
+            save_values(self.p, stem, k, "diff", &r.ground.volume, &d)?;
         }
         self.first_values = Some(first);
         Ok(())
     }
 
     /// FS-1934: with a subsampling FreeSurfer leaves the first costs at the vertices it does not evaluate at the end.
-    fn left_over(&mut self, costs: &mut [Vec<f32>; 2], places: &[(u8, u32)]) {
+    fn left_over(&mut self, costs: &mut [Vec<f32>; 2]) {
         let Some(first) = self.first_values.as_ref().filter(|_| self.o.every > 1) else {
             return;
         };
@@ -642,7 +644,6 @@ impl<'a> Run<'a> {
                 }
             }
         }
-        let _ = places;
         self.p
             .note(&FS_1934, "the vertices left out by the subsampling");
     }

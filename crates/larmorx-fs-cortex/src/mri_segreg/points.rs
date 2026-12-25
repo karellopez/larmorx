@@ -80,16 +80,12 @@ pub(crate) fn path(o: &Options, rest: &[&[u8]]) -> Vec<u8> {
 pub(crate) fn read(p: &mut Process, o: &Options) -> Result<[Side; 2], Stop> {
     let mut sides = [Side::none(), Side::none()];
     let mut names = Names::default();
-    for k in 0..2 {
-        if o.sides[k] {
-            sides[k] = side(p, o, k, &mut names)?;
-        }
+    for (k, s) in sides.iter_mut().enumerate().filter(|(k, _)| o.sides[*k]) {
+        *s = side(p, o, k, &mut names)?;
     }
     if o.cortex_label {
-        for k in 0..2 {
-            if o.sides[k] {
-                cortex(p, o, k, &mut sides[k])?;
-            }
+        for (k, s) in sides.iter_mut().enumerate().filter(|(k, _)| o.sides[*k]) {
+            cortex(p, o, k, s)?;
         }
     }
     Ok(sides)

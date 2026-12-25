@@ -524,7 +524,7 @@ mod speed {
             let (all, few) = (Vertices::new(&v), Vertices::new(&v[..MANY]));
             for w in wide::widths() {
                 wide::limit(w);
-                let mut time = |name: &str, f: &mut dyn FnMut() -> f64| {
+                let time = |name: &str, f: &mut dyn FnMut() -> f64| {
                     let mut best = f64::INFINITY;
                     let mut x = 0.0;
                     for _ in 0..30 {

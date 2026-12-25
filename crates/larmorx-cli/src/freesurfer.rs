@@ -58,6 +58,14 @@ const fn surfaces(tool: &'static str) -> CleanRoom {
     }
 }
 
+/// A program of `crates/larmorx-fs-cortex`, which needs no data.
+const fn cortex(tool: &'static str) -> CleanRoom {
+    CleanRoom {
+        run: cortex_program,
+        ..volumes(tool)
+    }
+}
+
 const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("AntsDenoiseImageFs"),
     volumes("AntsN4BiasFieldCorrectionFs"),
@@ -98,6 +106,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_normalize"),
     volumes("mri_pretess"),
     volumes("mri_segment"),
+    cortex("mri_segreg"),
     volumes("mri_segstats"),
     volumes("mris_calc"),
     surfaces("mris_inflate"),
@@ -154,6 +163,7 @@ pub const TOOLS: &[&str] = &[
     "mri_robust_register",
     "mri_robust_template",
     "mri_segment",
+    "mri_segreg",
     "mri_segstats",
     "mri_surf2surf",
     "mri_vol2surf",
@@ -343,6 +353,16 @@ fn surface_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err):
     }
     let args = bytes(run.args);
     larmorx_fs_surfaces::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
+}
+
+/// A program of `crates/larmorx-fs-cortex`: relative names start in this process's folder only.
+fn cortex_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err): Streams) -> i32 {
+    if run.dir.is_some() {
+        let _ = writeln!(err, "larmorx: {tool} runs in the current folder only");
+        return 1;
+    }
+    let args = bytes(run.args);
+    larmorx_fs_cortex::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
 }
 
 fn talairach_avi(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {

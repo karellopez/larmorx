@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The golden cases of ``crates/larmorx-fs-cortex/tests/segreg.rs`` beside FreeSurfer's ``mri_segreg``: the test writes each case's subject,
+volumes, words and answers into a folder, FreeSurfer's program (a black box) runs on the same files, and its status, every line and every
+file are compared (what the machine and the moment say aside).
+
+    FS_CORTEX_GOLDEN_DUMP=<folder> cargo test --release -p larmorx-fs-cortex --test segreg golden
+    PYTHONPATH=validation/src python -P golden.py <folder>
+"""
+
+from __future__ import annotations
+
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+from larmorx_validation.parity.freesurfer_file_names import official
+from larmorx_validation.parity.freesurfer_lines import capped
+
+OWN = ("cd ", "sysname ", "hostname ", "machine ", "user ", "SynthSeed ", "OptimizationTime ",
+       "Search time ", "# created by ", "larmorx: ")  # fmt: skip
+
+
+def numbers(line: str) -> list[str] | None:
+    words = line.split()
+    try:
+        [float(w) for w in words]
+    except ValueError:
+        return None
+    return words
+
+
+def steady(text: str) -> str:
+    """The test's ``steady``: the lines without what the machine, the moment and larmorx's notices say."""
+    to = []
+    for line in text.splitlines(True):
+        if line.startswith(OWN):
+            continue
+        words = numbers(line)
+        to.append(" ".join(words[:9]) + "\n" if words and len(words) == 10 else line)
+    return "".join(to)
+
+
+def main() -> int:
+    wrong = 0
+    for case in sorted(Path(sys.argv[1]).iterdir()):
+        words, status, out, err = (case / "said").read_bytes().decode().split("\n=====\n")
+        with tempfile.TemporaryDirectory() as folder:
+            at = Path(folder)
+            shutil.copytree(case, at, dirs_exist_ok=True)
+            shutil.rmtree(at / "mine")
+            (at / "o").mkdir()
+            line = ["--target-volume", "@/s/mri/orig.mgh", *words.split()]
+            line = [w.replace("@", folder) for w in line]
+            with capped():
+                code, *streams = official("mri_segreg", line, at, {"SUBJECTS_DIR": folder})
+            show = lambda t, folder=folder: steady(t.replace(folder, "@").replace("\0", ""))  # noqa: E731
+            theirs = {f.name: f.read_bytes() for f in (at / "o").iterdir()}
+        mine = {f.name: f.read_bytes() for f in (case / "mine").iterdir()}
+        bad = [n for n, a, b in (("output", streams[0], out), ("errors", streams[1], err)) if show(a) != b.replace("\0", "")]  # fmt: skip
+        bad += ["status"] if code != int(status) else []
+        bad += sorted(theirs.keys() ^ mine.keys())
+        for name in sorted(theirs.keys() & mine.keys()):
+            a = theirs[name] if name.endswith(".mgh") else show(theirs[name].decode()).encode()
+            bad += [name] if a != mine[name] else []
+        wrong += bool(bad)
+        print(case.name, repr(words), ", ".join(bad) or "the same")
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

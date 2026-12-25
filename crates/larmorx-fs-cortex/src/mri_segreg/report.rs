@@ -123,9 +123,14 @@ pub(crate) fn settings(p: &mut Process, o: &Options, argv: &[Vec<u8>], turns: [f
     }
     t = t.words(b"\n");
     let host = larmorx_fs_core::system::host_name().unwrap_or_default();
-    t = line(t, "sysname  ", b"Linux");
+    let system = match std::env::consts::OS {
+        "linux" => "Linux",
+        "macos" => "Darwin",
+        other => other,
+    };
+    t = line(t, "sysname  ", system.as_bytes());
     t = line(t, "hostname ", &host);
-    t = line(t, "machine  ", b"x86_64");
+    t = line(t, "machine  ", std::env::consts::ARCH.as_bytes());
     t = line(t, "user     ", &p.user_name());
     t = line(t, "movvol ", or_null(&o.mov));
     t = line(t, "regfile ", or_null(&o.start_name));

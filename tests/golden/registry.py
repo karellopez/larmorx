@@ -12826,9 +12826,9 @@ def _(ctx: Context) -> dict[str, Any]:
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mris_volmask`` of a subject's folder: the files it leaves there."""
     _two_hemispheres(ctx.dir)
-    r = lx.freesurfer.mris_volmask("sub", save_ribbon=True, label_right_white=7, subjects_dir=ctx.dir, implementation="clean-room", n_threads=2)  # fmt: skip
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": os.fspath(ctx.dir)}):
+        r = lx.freesurfer.mris_volmask("sub", save_ribbon=True, label_right_white=7, subjects_dir=ctx.dir, implementation="clean-room", n_threads=2)  # fmt: skip
     names = {"ribbon": r.ribbon, "left": r.left_ribbon, "right": r.right_ribbon}
-    # (without a FreeSurfer the files have no colour table: the voxels alone)
     return {k: np.asarray(lx.load(v).data) for k, v in names.items()}
 
 

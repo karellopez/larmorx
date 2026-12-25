@@ -41,7 +41,8 @@ impl<'a> Tree<'a> {
             a + b + c
         };
         // halves along the longest side of the faces' middles, down to the leaves
-        let mut parts = vec![0..faces.len()];
+        let mut parts = Vec::with_capacity(count);
+        parts.push(0..faces.len());
         while parts.len() < count {
             let mut next = Vec::with_capacity(2 * parts.len());
             for part in parts {

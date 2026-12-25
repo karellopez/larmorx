@@ -367,13 +367,13 @@ fn check(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
     if o.source.is_none() {
         return refuse(p, "no source subject specified");
     }
-    if o.source_label.is_none() && o.direct.is_none() {
+    if o.source_label.is_none() {
         return refuse(p, "A source label path must be supplied");
     }
     if o.target.is_none() {
         return refuse(p, "no target subject specified");
     }
-    if o.target_label.is_none() && o.direct.is_none() {
+    if o.target_label.is_none() {
         return refuse(p, "A target label path must be supplied");
     }
     let Some(method) = o.method else {

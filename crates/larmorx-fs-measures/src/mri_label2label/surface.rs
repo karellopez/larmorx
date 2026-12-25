@@ -8,7 +8,6 @@
 use std::collections::HashMap;
 
 use larmorx_core::defects::{FS_1453, FS_1456, FS_1457, FS_1460};
-use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::labels::{Label, LabelPoint};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::process::codes;
@@ -18,6 +17,7 @@ use larmorx_fs_surf::{Columns, Surface, read};
 
 use super::options::Options;
 use super::{g, mask, needed, text};
+use crate::annotation::{self, Annotation};
 use crate::nearest::Nearest;
 use crate::on_surface::{self, Around};
 
@@ -77,20 +77,23 @@ fn is_ico(subject: &Option<Vec<u8>>) -> bool {
     subject.as_deref() == Some(b"ico")
 }
 
-/// The source's registration surface as it is read, before it is rescaled; its file.
+/// The source's registration surface as it is read, before it is rescaled; `told`: with its line.
 fn source_registration(
     p: &mut Process,
     o: &Options,
     folder: &[u8],
-) -> Result<(Surface, Vec<u8>), Stop> {
+    told: bool,
+) -> Result<Surface, Stop> {
     let hemi = o.source_hemisphere.clone().unwrap_or_default();
     let name = o.source_registration.as_ref().unwrap_or(&o.registration);
     let file = o
         .source_registration_file
         .clone()
         .unwrap_or_else(|| in_subject(folder, &o.source, &[&hemi, b".", name]));
-    p.put_out(&[b"Reading source registration \n ", &file[..], b"\n"].concat());
-    Ok((needed(p, &file, false)?, file))
+    if told {
+        p.put_out(&[b"Reading source registration \n ", &file[..], b"\n"].concat());
+    }
+    needed(p, &file, false)
 }
 
 fn target_registration(p: &mut Process, o: &Options, folder: &[u8]) -> Result<Surface, Stop> {
@@ -297,7 +300,7 @@ pub(super) fn map(
     let from = if is_ico(&o.source) {
         icosahedron(p, o.source_order)?
     } else {
-        let (mut s, _) = source_registration(p, o, folder)?;
+        let mut s = source_registration(p, o, folder, true)?;
         let white = in_subject(folder, &o.source, &[&hemi, b".white"]);
         let n = s.position.len() as i32;
         let white = on_surface::positions_beside(p, &s, &white)?;
@@ -454,7 +457,7 @@ pub(super) fn map(
             p.put_out(b"Saving output statistic\n");
         }
         let Some(mut m) = on_surface::mask(p, &out, sphere.position.len(), o.out_statistic)? else {
-            return Err(crash_or(p, &FS_1460_TEXT));
+            return Err(crash_or(p, FS_1460_TEXT));
         };
         p.mri_write(&mut m, file, -1)?;
     }
@@ -654,12 +657,41 @@ fn paint(
 /// §5: an annotation taken from one surface to another.
 pub(super) fn direct(
     p: &mut Process,
-    _o: &Options,
-    _folder: &[u8],
-    _from: &[u8],
-    _to: &[u8],
+    o: &Options,
+    folder: &[u8],
+    from: &[u8],
+    to: &[u8],
 ) -> Result<i32, Stop> {
-    let _ = (codes::NONE, ftype::UNKNOWN);
-    p.put_err(b"mri_label2label: --direct is not in this clean room yet\n");
-    Ok(1)
+    p.put_out(b"Starting direct surface-based mapping\n");
+    let source = source_registration(p, o, folder, false)?;
+    let Some(a) = annotation::read(p, &source, from)? else {
+        let t = [super::PROGRAM, b": could not read annotation from ", from].concat();
+        p.error_exit(codes::NO_FILE, &t)?;
+        return Ok(1);
+    };
+    let target = target_registration(p, o, folder)?;
+    let t = format!(
+        "Building source registration hash (res={}).\n",
+        g(o.resolution.into())
+    );
+    p.put_out(t.as_bytes());
+    let near = Nearest::new(&source.position);
+    let mut ties = Vec::new();
+    let mut out = Annotation {
+        of: Vec::with_capacity(target.position.len()),
+        table: a.table,
+    };
+    for (v, q) in target.position.triples().enumerate() {
+        out.of
+            .push(match near.in_table(q, o.resolution, &mut ties) {
+                Some((u, _)) => a.of[u],
+                None => {
+                    p.put_out(format!("trg vertex {v} could not be mapped!\n").as_bytes());
+                    0
+                }
+            });
+    }
+    p.put_out(&[b"writing mapped annotation to ", to, b"\n"].concat());
+    annotation::write(p, &target, &out, to)?;
+    Ok(0)
 }

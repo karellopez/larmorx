@@ -13,6 +13,7 @@
 //! | `mris_volmask` | `specs/mris_volmask.md` | [`mris_volmask`] |
 #![forbid(unsafe_code)]
 
+mod annotation;
 mod bits;
 mod held;
 pub mod mri_label2label;

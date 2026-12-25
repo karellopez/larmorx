@@ -210,7 +210,7 @@ fn cortex(
         .unwrap_or(0);
     p.put_out(
         format!(
-            "\n Generating cortex label... RemoveHipAmgy={}\n NucAccIsMedialWall={accumbens}\n mris->useRealRAS={}\n",
+            " Generating cortex label... RemoveHipAmgy={}\n NucAccIsMedialWall={accumbens}\n mris->useRealRAS={}\n",
             i32::from(keep),
             s.real_ras
         )
@@ -347,7 +347,7 @@ fn cortex(
 }
 
 /// The connected pieces of the marked vertices, by their first vertex; each piece's vertices from the first on, a ring after the other.
-fn connected(mesh: &Mesh, marks: &[bool]) -> Vec<Vec<u32>> {
+pub(super) fn connected(mesh: &Mesh, marks: &[bool]) -> Vec<Vec<u32>> {
     let mut seen = vec![false; marks.len()];
     let mut out = Vec::new();
     for v in 0..marks.len() {

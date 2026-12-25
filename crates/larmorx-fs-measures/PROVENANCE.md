@@ -22,3 +22,7 @@ scratch folders. The inputs were:
 | Piece | Spec | Relay |
 |---|---|---|
 | `mris_volmask` (`mris_volmask/`; its help as the program prints it, `help.txt`): the voxels near a surface (`near.rs`), the sides by groups of voxels (`sides.rs`), the faces sorted by the direction they are seen in (`view.rs`), all larmorx's own design; `--edit_aseg` (`edit.rs`) | `specs/mris_volmask.md`; `specs/freesurfer-filter.md` §23, §33; `specs/freesurfer-io.md` §87; `specs/freesurfer-surfio.md` §118; `specs/freesurfer-core.md` §13 | 1 |
+| `mri_label2label` (`mri_label2label/`; its usage and help as the program prints them): the nearest vertex (`nearest.rs`, a grid of cubes that fit the surface), the reverse mapping's reach (`mri_label2label/surface.rs`), the cortex label on a bit volume (`mri_label2label/cortex.rs`, `bits.rs`), all larmorx's own design; annotations read and written (`annotation.rs`), labels on surfaces (`on_surface.rs`). Not finished: `--annot-fill-holes` | `specs/mri_label2label.md`; `specs/freesurfer-surfio.md` §81, §89, §90, §94, §122, §124.4 to §124.11, §128, §136, §148; `specs/freesurfer-io.md` §77, §78, §87 | 1 |
+
+Published methods used where black-box runs showed that they alone give FreeSurfer's last bits: D. Eberly, "Distance Between Point and Triangle in 3D"
+(Geometric Tools, 1999), for a voxel's distance; D. Badouel, "An Efficient Ray-Polygon Intersection" (Graphics Gems, 1990), for a crossing.

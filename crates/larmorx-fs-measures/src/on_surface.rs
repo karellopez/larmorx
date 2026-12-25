@@ -108,7 +108,9 @@ fn old_curvature(p: &mut Process, file: &[u8], n: usize) -> Result<Option<Vec<f3
     }
     Ok(Some(
         rest[..2 * n]
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| (f64::from(i16::from_be_bytes([b[0], b[1]])) / 100.0) as f32)
             .collect(),
     ))

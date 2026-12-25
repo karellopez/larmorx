@@ -4,12 +4,14 @@
 use larmorx_core::cscan::sscanf_f64;
 use larmorx_core::defects::{FS_1500, FS_1501, FS_1502};
 use larmorx_fs_core::labels::LabelPoint;
+use larmorx_fs_core::mri::types;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::read;
 
+use super::cortex::connected;
 use super::surface::crash_or;
 use super::{label_of, text};
-use crate::on_surface;
+use crate::{annotation, on_surface};
 
 /// `--surf-label2mask label surf mask`.
 pub(super) fn label_to_mask(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop> {
@@ -132,15 +134,57 @@ pub(super) fn fill_faces(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop>
     Ok(0)
 }
 
-/// `--annot-fill-holes surf annot out`.
-pub(super) fn fill_holes(p: &mut Process, _args: &[Vec<u8>]) -> Result<i32, Stop> {
-    later(p, "--annot-fill-holes")
-}
-
-fn later(p: &mut Process, option: &str) -> Result<i32, Stop> {
-    let t = format!(
-        "mri_label2label: {option} is not in this clean room yet; larmorx-freesurfer has it\n"
-    );
-    p.put_err(t.as_bytes());
-    Ok(1)
+/// `--annot-fill-holes surf annot out`: each region without the holes in it, as a volume of the regions' numbers.
+pub(super) fn fill_holes(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop> {
+    let [surface, name, out] = args else {
+        return Ok(1);
+    };
+    let Some(s) = read::mris_read(p, surface, true)? else {
+        return Ok(1);
+    };
+    let Some(a) = annotation::read(p, &s, name)? else {
+        return Ok(1);
+    };
+    let n = s.position.len();
+    // a region's number in the table; 0 without one
+    let number = |region: i32| {
+        a.table.as_ref().map_or(0, |t| {
+            let k = larmorx_fs_core::labels::ctabops::find_annotation(t, region);
+            k.max(0)
+        })
+    };
+    let mut numbers = std::collections::HashMap::new();
+    let of: Vec<i32> =
+        a.of.iter()
+            .map(|&r| *numbers.entry(r).or_insert_with(|| number(r)))
+            .collect();
+    let mut all = of.clone();
+    all.sort_unstable();
+    all.dedup();
+    p.put_out(format!("Found {} segids\n", all.len()).as_bytes());
+    let mut filled = vec![0i32; n];
+    for region in all {
+        let outside: Vec<bool> = of.iter().map(|&v| v != region).collect();
+        // the largest piece of what is outside stays outside; the others are holes
+        let pieces = connected(&s.mesh, &outside);
+        let mut most: Option<&Vec<u32>> = None;
+        for piece in &pieces {
+            if most.is_none_or(|m| piece.len() > m.len()) {
+                most = Some(piece);
+            }
+        }
+        let mut within = vec![true; n];
+        for &v in most.into_iter().flatten() {
+            within[v as usize] = false;
+        }
+        for (to, within) in filled.iter_mut().zip(within) {
+            if within {
+                *to = region;
+            }
+        }
+    }
+    let mut m = p.mri_alloc_sequence(n as i32, 1, 1, types::INT, 1)?;
+    m.voxels = Some(filled.iter().flat_map(|v| v.to_le_bytes()).collect());
+    m.ct = a.table;
+    p.mri_write(&mut m, out, -1)
 }

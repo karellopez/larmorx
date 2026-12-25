@@ -60,10 +60,10 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         Asked::Mapping(o) => o,
     };
     let folder = settings(p, &o)?;
+    let source = source_label(p, &o)?;
     if let Some([from, to]) = &o.direct {
         return surface::direct(p, &o, &folder, from, to);
     }
-    let source = source_label(p, &o)?;
     let mut target = match o.method {
         Some(Method::Volume) => volume::map(p, &o, &source)?,
         _ => surface::map(p, &o, &folder, source)?,

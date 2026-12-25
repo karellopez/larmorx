@@ -252,3 +252,7 @@ def test_the_output_folder_describes_itself(tmp_path):
     assert about["DatasetLinks"]["raw"] == "../../raw data"
     assert "*.html" in (out / ".bidsignore").read_text().splitlines()
     assert {p.name for p in out.iterdir()} == {"dataset_description.json", ".bidsignore"}
+    # Far apart, the way from one to the other would tell this computer's folders
+    far = tmp_path / "a" / "b" / "out"
+    assert run._link(tmp_path / "c" / "raw", far) is None
+    assert run._link(tmp_path / "a", far) == "../.."

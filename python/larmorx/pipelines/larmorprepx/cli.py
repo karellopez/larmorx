@@ -332,6 +332,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     screen = logging.StreamHandler(sys.stderr)
     screen.setLevel(logging.DEBUG if args.verbose else logging.INFO)
     screen.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%H:%M:%S"))
+    # The library's own messages (a type changed, a file named) are not for this screen
+    quiet, library = logging.NullHandler(), logging.getLogger("larmorx")
+    library.addHandler(quiet)
     level, propagate = log.level, log.propagate
     log.addHandler(screen)
     log.setLevel(logging.DEBUG)
@@ -343,6 +346,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 130
     finally:
         log.removeHandler(screen)
+        library.removeHandler(quiet)
         log.setLevel(level)
         log.propagate = propagate
 

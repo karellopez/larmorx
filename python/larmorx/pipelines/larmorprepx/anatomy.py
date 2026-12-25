@@ -532,7 +532,7 @@ def fit_anatomy(
     settings: Settings,
     *,
     lesion: str | os.PathLike[str] | None = None,
-    skull_strip: str = "auto",
+    skull_strip: str = "force",
     skull_strip_template: Space | None = None,
     longitudinal: bool = False,
 ) -> Anatomy:
@@ -540,7 +540,8 @@ def fit_anatomy(
 
     ``images``: the participant's T1w images. ``spaces``: the templates to register to (each
     once, whatever its resolutions). ``lesion``: a lesion mask (``*_label-lesion_roi``).
-    ``skull_strip``: ``"auto"`` (look at the images), ``"force"`` or ``"skip"``."""
+    ``skull_strip``: ``"force"`` (the heads have their skulls: fMRIPrep's default), ``"skip"`` (they are
+    brains already) or ``"auto"`` (look at the images)."""
     if skull_strip not in ("auto", "force", "skip"):
         raise ValueError(f"skull_strip must be 'auto', 'force' or 'skip', not {skull_strip!r}")
     paths = tuple(Path(i).absolute() for i in images)
@@ -553,7 +554,8 @@ def fit_anatomy(
 
     reference = work.run(anatomical_reference, paths, longitudinal=longitudinal, settings=settings)
     stripped = skull_strip == "skip" or (
-        skull_strip == "auto" and all(is_skull_stripped(p) for p in paths)
+        skull_strip == "auto"
+        and all(is_skull_stripped(p, settings.upstream_defects) for p in paths)
     )
     if stripped:
         brain = work.run(mask_stripped_brain, reference.image, settings=settings)

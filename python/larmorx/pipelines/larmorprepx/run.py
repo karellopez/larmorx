@@ -377,21 +377,22 @@ def describe(r: Request) -> None:
         about["SourceDatasets"] = [{"URL": f"https://doi.org/{address}", "DOI": address}]
     if licence := source.get("License"):
         about["License"] = licence
-    about["DatasetLinks"] = {
-        "raw": _link(r.dataset, r.output),
-        "templateflow": "https://github.com/templateflow/templateflow",
-    }
+    links = {"templateflow": "https://github.com/templateflow/templateflow"}
+    if raw := _link(r.dataset, r.output):
+        links["raw"] = raw
+    about["DatasetLinks"] = links
     _write(r.output / "dataset_description.json", about)
     ignore = r.output / ".bidsignore"
     ignore.write_text("\n".join(BIDSIGNORE) + "\n", encoding="utf-8", newline="\n")
 
 
-def _link(dataset: Path, output: Path) -> str:
-    """Where the raw dataset is, seen from the output folder."""
-    try:
-        return Path(os.path.relpath(dataset.resolve(), output.resolve())).as_posix()
-    except ValueError:  # another drive (Windows)
-        return dataset.resolve().as_uri()
+def _link(dataset: Path, output: Path) -> str | None:
+    """Where the raw dataset is, seen from the output folder, when the two lie side by side or one in the
+    other; ``None`` when the way would tell the folders of this computer."""
+    dataset, output = dataset.resolve(), output.resolve()
+    if not output.is_relative_to(dataset.parent):
+        return None
+    return Path(os.path.relpath(dataset, output)).as_posix()
 
 
 def _write(path: Path, value: Mapping[str, Any]) -> None:

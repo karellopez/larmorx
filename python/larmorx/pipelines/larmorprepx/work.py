@@ -8,7 +8,8 @@ is complete. The key is a hash of the name, the version, the contents of every i
 other arguments and :meth:`.settings.Settings.key`: never a path, never the thread count.
 
 A result is ``result.json`` beside the stage's files (no pickles): paths below the folder are
-stored relative to it. A stage works in a folder with a temporary name, renamed when it is
+stored relative to it. The notices of the stage's defects (``docs/api/upstream-defects.md``) are kept with it
+and given again whenever it is read, so every run knows what its results went through. A stage works in a folder with a temporary name, renamed when it is
 complete.
 """
 
@@ -24,10 +25,12 @@ import time
 import types
 import typing
 import uuid
+import warnings
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, TypeVar
 
+from larmorx import _defects
 from larmorx.pipelines.larmorprepx.settings import Settings
 
 __all__ = ["Done", "Work", "file_digest", "stage"]
@@ -132,6 +135,18 @@ class Done:
     seconds: float
 
 
+def _notices(caught: Sequence[warnings.WarningMessage]) -> list[list[str]]:
+    """The warnings of a stage given on to its caller; of the defects' notices each one's words."""
+    out: list[list[str]] = []
+    for w in caught:
+        warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+        if isinstance(m := w.message, _defects.UpstreamDefectWarning):
+            words = [m.entry, m.tool, m.mode, m.detail]
+            if words not in out:
+                out.append(words)
+    return out
+
+
 class Work:
     """A working folder. ``reuse=False`` runs every stage again."""
 
@@ -164,6 +179,7 @@ class Work:
         if self.reuse and record.is_file():
             stored = json.loads(record.read_text(encoding="utf-8"))
             if stored["key"] == key:
+                _defects.warn([tuple(n) for n in stored.get("notices", [])])
                 _LOGGER.info("%s: there already (%s)", name, folder.name)
                 self.history.append(Done(name, folder, True, stored.get("seconds", 0.0)))
                 return _from_json(stored["result"], kind, folder)
@@ -173,9 +189,16 @@ class Work:
         try:
             _LOGGER.info("%s ...", name)
             start = time.perf_counter()
-            result = function(*args, out_dir=partial, **kwargs)
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                result = function(*args, out_dir=partial, **kwargs)
             seconds = round(time.perf_counter() - start, 1)
-            stored = {"key": key, "seconds": seconds, "result": _to_json(result, partial)}
+            stored = {
+                "key": key,
+                "seconds": seconds,
+                "notices": _notices(caught),
+                "result": _to_json(result, partial),
+            }
             (partial / RESULT).write_text(
                 json.dumps(stored, indent=1) + "\n", encoding="utf-8", newline="\n"
             )

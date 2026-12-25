@@ -95,6 +95,25 @@ def test_work_runs_a_stage_once(tmp_path):
     assert work.run(add, a, b, settings=FIX).total == 7
 
 
+@stage("warns", version=1)
+def warns(a: Path, *, out_dir: Path, settings: Settings) -> Sum:
+    warnings.warn("something else", RuntimeWarning, stacklevel=1)
+    for _ in range(2):
+        lx._defects.warn([("PIPE-93", "a tool", "fix", "what it did")])
+    return Sum(1, a, ())
+
+
+def test_a_stage_that_is_read_says_again_what_was_corrected(tmp_path):
+    a = tmp_path / "a.txt"
+    a.write_text("1")
+    for times in ({"PIPE-93": 2, "else": 1}, {"PIPE-93": 1, "else": 0}):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            Work(tmp_path / "work").run(warns, a, settings=FIX)
+        said = [str(w.message) for w in caught]
+        assert {k: sum(k in text for text in said) for k in times} == times
+
+
 def test_work_leaves_nothing_of_a_failed_stage(tmp_path):
     a = tmp_path / "a.txt"
     a.write_text("-1")
@@ -344,6 +363,50 @@ def test_whole_anatomy(tmp_path, templates):
     assert (tool["Name"], tool["Port"], tool["Package"]) == ("fast", "clean-room", "larmorx")
 
 
+def _tilted(path: Path, data: np.ndarray) -> Path:
+    """A file whose axes are a little shorter than the voxel size its header names."""
+    tilt = np.array([[0.9954, 0.0, 0.0958], [0.0, 1.0, 0.0], [-0.0958, 0.0, 0.9954]])
+    affine = HEAD_AFFINE.copy()
+    affine[:3, :3] = tilt * ZOOM * np.array([1 - 4e-6, 1, 1])
+    affine[:3, 3] = affine[:3, :3] @ np.full(3, -(SIZE - 1) / 2)
+    _save(path, data, affine)
+    raw = bytearray(path.read_bytes())
+    raw[80:92] = np.full(3, ZOOM, np.float32).tobytes()  # pixdim
+    path.write_bytes(raw)
+    return path
+
+
+@pytest.mark.parametrize("stripped", (False, True))
+def test_a_head_whose_axes_are_rounded(tmp_path, templates, stripped):
+    """ds004884-sub-M2079: axes of 0.9999975 mm beside a header that says 1. ITK refuses two images whose
+    voxel sizes differ by a millionth."""
+    head, inside, _ = _head(shift=(0.6, -0.8, 0.4), seed=11)
+    path = _tilted(tmp_path / "head.nii", np.where(inside, head, 0) if stripped else head)
+    out = tmp_path / "out"
+    out.mkdir()
+    settings = dataclasses.replace(FIX, sloppy=True, n_threads=4)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", lx.UpstreamDefectWarning)
+        if stripped:
+            made = brain.mask_stripped_brain(path, out_dir=out, settings=settings)
+        else:
+            made = brain.extract_brain(path, templates.brain(), out_dir=out, settings=settings)
+    assert (np.asarray(lx.load(made.mask).data) > 0).any()
+
+
+def test_a_head_on_an_empty_background_is_no_brain(tmp_path):
+    """PIPE-102: ds004884-sub-M2079's defaced head (here a ball of 3 litres)."""
+    head, _, _ = _head(seed=3)
+    far = np.zeros_like(head)
+    x = np.indices(head.shape) - (SIZE - 1) / 2
+    whole = np.where((x**2).sum(axis=0) < 15**2, head, far)
+    path = _save(tmp_path / "defaced.nii.gz", whole, HEAD_AFFINE * np.array([2.4, 2.4, 2.4, 1]))
+    with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-102.*a head, not a brain"):
+        assert not brain.is_skull_stripped(path)
+    with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-102.*taken for a brain"):
+        assert brain.is_skull_stripped(path, "reproduce")
+
+
 def test_the_command(tmp_path, templates, capsys):
     """BIDS in, derivatives out; one participant fails; started again, it goes on from its results."""
     raw = tmp_path / "raw"
@@ -390,7 +453,9 @@ def test_the_command(tmp_path, templates, capsys):
 
     before = {p: p.read_bytes() for p in (out / "sub-01" / "anat").iterdir()}
     assert cli.main([*line, "--participant-label", "01"]) == 0
-    assert "normalization: there already" in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert "normalization: there already" in said and "ITK-50" in said
+    assert "Changing" not in said  # the data sink's own words
     assert {p: p.read_bytes() for p in (out / "sub-01" / "anat").iterdir()} == before
 
 

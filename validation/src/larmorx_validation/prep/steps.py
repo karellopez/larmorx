@@ -303,7 +303,9 @@ def _chain(run: Recorded, settings: Settings, folder: Path) -> Results:
     space = parse_space(SPACE)
     work = Work(folder)
     templates = _templates(run)
-    made = anatomy.fit_anatomy(run.t1w, [space], templates, work, settings, lesion=run.lesion)
+    made = anatomy.fit_anatomy(
+        run.t1w, [space], templates, work, settings, lesion=run.lesion, skull_strip="force"
+    )
     way = made.normalization(space)
     volumes = work.run(
         anatomy.standard_volumes,

@@ -12868,6 +12868,37 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+@case("cli.freesurfer.mris_curvature", covers=("cli:freesurfer mris_curvature",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_curvature``: recon-all's two calls, every other map, the median, a volume, neighbours by the
+    distance on a sphere, messages (FS-1608, FS-2261)."""
+    out: dict[str, Any] = {}
+    lines = [
+        "-w lh.a", "-seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 lh.a", "-diff -ratio -contrast -neg -max -min -stretch -suffix .s -nbrs 3 lh.a", "-distance 9.5 -w -n -median lh.a",
+        "-mgz -thresh 0.8 -w lh.a", "-distance 3 -w lh.alone", "-a", "-w lh.none", "-zzz lh.a", "-seed 7 -distances 100 2 lh.a",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        at, faces = _fs_octahedron(9, 5)
+        for name, x in (("lh.a", at), ("lh.alone", at), ("lh.smoothwm", at * np.float32(0.875)), ("lh.sphere", _fs_octahedron(9, 6)[0] * 2)):  # fmt: skip
+            if name == "lh.sphere":
+                (ctx.dir / "other").mkdir()
+            head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(x), len(faces)], ">i4").tobytes()  # fmt: skip
+            (ctx.dir / name).write_bytes(head + x.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+        (ctx.dir / "lh.alone").rename(ctx.dir / "other" / "lh.alone")
+        given = {p.name for p in ctx.dir.iterdir()}
+        for k, line in enumerate(lines):
+            words = line.replace("lh.alone", "other/lh.alone").split()
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "3", "freesurfer", "mris_curvature", *words], [], None)  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for path in sorted(p for p in ctx.dir.iterdir() if p.name not in given):
+                b = path.read_bytes()
+                # (a volume's tags hold the call and the machine's name)
+                b = gzip.decompress(b)[: 284 + 4 * len(at)] if path.suffix == ".mgz" else b
+                out[f"{k}:{path.name}"] = np.frombuffer(b, np.uint8)
+                path.unlink()
+    return out
+
+
 @case("py.freesurfer.mris_inflate", covers=("lx.freesurfer.mris_inflate",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mris_inflate`` of a surface in memory, and of a file to files."""

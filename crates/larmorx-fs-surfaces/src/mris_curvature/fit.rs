@@ -413,6 +413,8 @@ pub(crate) fn cut(p: &mut Process, s: &Shape, v: &mut [f32], share: f64) -> Resu
         there.iter().map(|&i| v[i]),
         &larmorx_core::defects::FS_364,
     )?;
+    // (the share in single precision here, unlike the principal curvatures': observed where a sum meets it exactly)
+    let share = f64::from(share as f32);
     let Some([low, high]) = limits(p, &mut h, share)? else {
         p.note(&larmorx_core::defects::FS_365, "nothing cut");
         return Ok(());

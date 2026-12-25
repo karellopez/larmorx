@@ -87,7 +87,7 @@ RANDOM = {"smoke": (12, 1), "standard": (250, 2)}
 #: What may stand in a line, each with its chance.
 CHOICES: tuple[tuple[str, float], ...] = (
     ("-w", 0.8), ("-n", 0.35), ("-median", 0.2), ("-a {0:6}", 0.35), ("-nbrs {1:3}", 0.35), ("-thresh {0.3:1.0}", 0.3), ("-thresh -1", 0.05), ("-mgz", 0.1), ("-suffix .s", 0.1),
-    ("-distances {1:11} {1:12}", 0.35), ("-distance {0.5:9.0}", 0.2), *((k, 0.12) for k in "-diff -ratio -contrast -neg -max -min".split()),
+    ("-distances {1:11} {1:12}", 0.35), ("-distance {0.5:9.0}", 0.2), *((k, 0.12) for k in ["-diff", "-ratio", "-contrast", "-neg", "-max", "-min"]),
 )  # fmt: skip
 
 

@@ -188,9 +188,16 @@ def speed_chart(rows: list[dict], program: str, note: str) -> dict | None:
             "the clean room is than FreeSurfer, both on four threads; without a clean room's time, the replica."}  # fmt: skip
 
 
-def heads_table(rep: dict, clean: dict | None, program: str, file: str, what: str) -> dict:
+def heads_table(
+    rep: dict,
+    clean: dict | None,
+    program: str,
+    file: str,
+    what: str,
+    every: str = "every call, both modes",
+) -> dict:
     """recon-all's calls on every recorded head: what the two records hold. ``file``: what a call writes, for the
-    columns' heads; ``what``: when a call counts, for the note. The rows stand behind one line when they all say the same."""
+    columns' heads; ``what``: when a call counts, for the note; ``every``: what the clean room's column says of a head whose case passes. The rows stand behind one line when they all say the same."""
     rows = []
     by = {r["case"]: r for r in clean["results"]} if clean else {}
     for run in sorted({s["run"] for s in rep["steps"]}):
@@ -209,7 +216,7 @@ def heads_table(rep: dict, clean: dict | None, program: str, file: str, what: st
         rows.append({"head": head_of(run), "sub": stream, "cells": [
             {"v": n["reproduce"], "fmt": "count"},
             {"text": f"{good['reproduce']} of {n['reproduce']}"}, {"text": f"{good['fix']} of {n['fix']}" if n["fix"] else "–"},
-            *([{"text": "every call, both modes" if c and c["status"] == "pass" else "not in its record yet"}] if clean else []),
+            *([{"text": every if c and c["status"] == "pass" else "not in its record yet"}] if clean else []),
         ], "verdict": "bit-identical" if good["reproduce"] == n["reproduce"] and good["fix"] == n["fix"] else "open"})  # fmt: skip
     cols = [{"label": "Head"}, {"label": "Calls", "num": True}, {"label": f"replica, reproduce: FreeSurfer's {file}"},
             {"label": f"replica, fix: FreeSurfer's {file}"}, *([{"label": f"clean room: FreeSurfer's {file}"}] if clean else [])]  # fmt: skip

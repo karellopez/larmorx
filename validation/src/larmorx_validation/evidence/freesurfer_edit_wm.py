@@ -154,7 +154,8 @@ def example(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str
         at.insert(s, k)
     default = {
         "output": out, "plane": plane, "voxel": at, "panels": ["brain", "wm", "fs", "replica-fix", "clean-fix"],
-        "diffs": ["fs-wm", "replica-fix-fs", "clean-fix-fs"], "compare": {"a": "wm", "b": "fs"},
+        "diffs": ["fs-wm", "replica-fix-fs", "clean-fix-fs"], "compare": {"a": "fs", "b": "replica-fix"} if at_correction else {"a": "wm", "b": "fs"},
+        **({"zoom": 5} if at_correction else {}),  # it is about a few voxels
     }  # fmt: skip
     caption = "the crosshair " + ("in the tumour." if through else "on a voxel that the default corrects (FS-1237)." if at_correction else "in a structure the program filled.")  # fmt: skip
     parts = common.finish(ctx, ex, diffs, outputs, default=default, window_panel="fs", input_windows={"brain": "zero"}, caption=caption)  # fmt: skip
@@ -166,7 +167,7 @@ def example(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str
     by = {x["id"]: x for x in diffs}
     ok = all(by[f"{p}-fs"]["verdict"] == "bit-identical" for p in ("replica", "clean"))
     n = fixed.get("replica-fix", 0)
-    tail = (f" By default both also correct a slip of FreeSurfer's (FS-1237), which moves {n} voxel{'' if n == 1 else 's'} here." if n else " The default gives the same here.")  # fmt: skip
+    tail = (f" By default both also correct a slip of FreeSurfer's (FS-1237), which changes {n} voxel{'' if n == 1 else 's'} here." if n else " The default gives the same here.")  # fmt: skip
     vers = [("replica", "reproduce"), ("clean", "reproduce")] if n else [("replica-fix", ""), ("clean-fix", "")]  # fmt: skip
     return {
         "id": ex_id, "title": title, "summary": summary,
@@ -207,7 +208,7 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
         example(ctx, "correct-ds000256", "ds000256-sub-CTS203-classic-t2pial", title="Where the default differs from FreeSurfer: a child's amygdala and hippocampus", view="slices", plane="coronal",
                 command=CLASSIC, sides=V8_SIDES, at_correction=True,
                 shows="FreeSurfer tidies the border of the hippocampus and the amygdala voxel by voxel, and one of its rules finds a gap on one side of a voxel but fills the other side, which is often full already: the gap stays.",
-                summary="The three slices go through one of these gaps, where the default's volume is white matter and FreeSurfer's is not. The difference panels show them: a few voxels, apricot."),
+                summary="The three slices go through one of these gaps, where the default's volume is white matter and FreeSurfer's is not. The view is enlarged; the difference panels show the voxels that the default fills."),
         example(ctx, "edit-ds005003", "ds005003-sub-RS001-classic", title="The call on a brain with a glioma", view="slices", plane="axial",
                 command=CLASSIC, sides=SIDES, through=(-24.4, 40.0, 45.0),
                 shows="The segmentation has no label for a tumour. It calls this one partly cortex, partly white matter with dark spots; the program fills what is called white matter and leaves the rest.",
@@ -230,5 +231,5 @@ def export(ctx: core.Context) -> dict:
         page.clean_cases(ctx, clean, CLEAN_RECORD, shown, "FreeSurfer's volumes of {head}, every voxel, in `reproduce`; in `fix` the same but for the voxels of FS-1237"),
     )  # fmt: skip
     heads = page.heads_table(rep, clean, PROGRAM, "volume", "One call a run in the classic stream, five in FreeSurfer 8's. A call counts when the volume it writes holds FreeSurfer's values and header, every byte but the command line the file "
-                             "keeps, and the exit status is the same. In `fix`, a call whose volume holds a corrected voxel (FS-1237) does not count.")  # fmt: skip
+                             "keeps, and the exit status is the same. In `fix`, a call whose volume holds a corrected voxel (FS-1237) does not count.", every="every call, with `reproduce`")  # fmt: skip
     return page.document(ctx, TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=exs, entries=entries, tables=[heads])  # fmt: skip

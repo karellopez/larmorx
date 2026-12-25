@@ -779,21 +779,18 @@
    "threads": {
     "1": {
      "runs": 2,
-     "official_s": 26.89,
-     "port_s": 18.66
+     "official_s": 40.62,
+     "port_s": 30.77,
+     "clean_s": 3.34
     },
     "4": {
      "runs": 2,
-     "official_s": 15.26,
-     "port_s": 10.71
-    },
-    "8": {
-     "runs": 2,
-     "official_s": 14.06,
-     "port_s": 9.78
+     "official_s": 15.66,
+     "port_s": 15.23,
+     "clean_s": 1.63
     }
    },
-   "clean_room": false,
+   "clean_room": true,
    "label": "the first call, left, ds000005-sub-01"
   },
   {
@@ -802,25 +799,62 @@
    "threads": {
     "1": {
      "runs": 2,
-     "official_s": 33.02,
-     "port_s": 22.83
+     "official_s": 39.05,
+     "port_s": 20.73,
+     "clean_s": 1.51
     },
     "4": {
      "runs": 2,
-     "official_s": 23.39,
-     "port_s": 11.89
-    },
-    "8": {
-     "runs": 2,
-     "official_s": 21.46,
-     "port_s": 12.1
+     "official_s": 37.52,
+     "port_s": 14.95,
+     "clean_s": 1.97
     }
    },
-   "clean_room": false,
+   "clean_room": true,
    "label": "the full call, left, ds000005-sub-01"
+  },
+  {
+   "head": "ds000228-sub-pixar008-classic",
+   "step": "0033-mris_inflate",
+   "threads": {
+    "1": {
+     "runs": 2,
+     "official_s": 24.3,
+     "port_s": 18.18,
+     "clean_s": 1.54
+    },
+    "4": {
+     "runs": 2,
+     "official_s": 24.08,
+     "port_s": 14.59,
+     "clean_s": 0.88
+    }
+   },
+   "clean_room": true,
+   "label": "the first call, left, ds000228-sub-pixar008"
+  },
+  {
+   "head": "ds000228-sub-pixar008-classic",
+   "step": "0054-mris_inflate",
+   "threads": {
+    "1": {
+     "runs": 2,
+     "official_s": 34.76,
+     "port_s": 19.98,
+     "clean_s": 1.35
+    },
+    "4": {
+     "runs": 2,
+     "official_s": 35.22,
+     "port_s": 30.66,
+     "clean_s": 4.93
+    }
+   },
+   "clean_room": true,
+   "label": "the full call, left, ds000228-sub-pixar008"
   }
  ],
- "speed_note": "FreeSurfer and the replica in turns, two rounds",
+ "speed_note": "FreeSurfer, the replica and the clean room in turns, two rounds, beside other work: a first estimate.",
  "cases": [
   {
    "id": "ds000005-sub-01-classic/0033-mris_inflate",
@@ -2123,5 +2157,5 @@
    "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification) or a name longer than a disk takes"
   }
  ],
- "memory_speed_measured": ""
+ "memory_speed_measured": "the times with the build of 547ea127f"
 }

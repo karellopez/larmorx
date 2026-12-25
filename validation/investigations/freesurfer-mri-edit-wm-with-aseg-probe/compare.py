@@ -65,6 +65,7 @@ POLICY = oracle_cache.Policy(
     threads=1, family="freesurfer", formats="freesurfer", volatile=(r"TimeStamp: \S+",)
 )
 STAMP = re.compile(r"TimeStamp: \S+")
+SYSTEM = re.compile(r"PlatformVersion: \S+")
 TIMING = re.compile(r"^(auto filling took) .* minutes$", re.M)
 #: Never a diagnostic setting on the official program (an option or the variables), nor an option that names a
 #: voxel to watch (`-debug_voxel`; 2026-12-24: any option of debugging may print the licence file).
@@ -402,6 +403,9 @@ def mask(text: str, port: bool, folder: Path) -> str:
     """The messages without what differs between the sides: the time (``--all-info``'s report
     and the timing line), the case's folder, the candidate's notices."""
     text = STAMP.sub("TimeStamp: <time>", text)
+    text = SYSTEM.sub(
+        "PlatformVersion: <kernel>", text
+    )  # a kept run may be older than the last update
     text = TIMING.sub(r"\1 <time> minutes", text)
     text = text.replace(str(folder), "<folder>")
     if port:

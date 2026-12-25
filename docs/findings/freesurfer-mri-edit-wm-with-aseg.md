@@ -62,8 +62,9 @@ voxels of FS-1237 (§3).
   border voxel by default; `Outside`: 0 and nowhere in both modes) and `ix` the tables (their end
   value past the margin).
 - **FS-1237** (c; rule A): pass 5's fourth block (`MRIvox(mri_wm, x+1, y+1, z) < MIN_WM_VAL`) sets
-  `xi = x-1` in its `else` branch (a copy of the third block's). By default `x + 1`. Reached on 9 of
-  the 12 recorded heads' main calls (1 to 10 voxels).
+  `xi = x-1` in its `else` branch (a copy of the third block's). By default `x + 1`. Reached by 10 of
+  the 13 recorded runs' main calls (relay 84, all measured): 7, 1, 2, 19, 10, 6, 7, 3, 8 and 5 voxels, all in or beside the
+  hippocampus and the amygdala; most on ds000256's child (19), none on the classic runs of ds000005, ds005003 and ds005454.
 - **FS-1238** (e; rule A): `keep-hailvcp` reads `argv[2]` and `argv[3]` with `sscanf` but returns
   `nargs = 0`.
 - **FS-1239** (a; rule B): `atoi(argv[2])`, `sscanf(argv[k], ...)`, `MRIread(argv[k])` and

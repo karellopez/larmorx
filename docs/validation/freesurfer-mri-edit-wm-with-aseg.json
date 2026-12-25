@@ -2,8 +2,8 @@
  "name": "freesurfer-mri-edit-wm-with-aseg",
  "tool": "mri_edit_wm_with_aseg (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "3cc0205e3bc5",
- "generated": "2026-11-24",
+ "larmorx_commit": "547ea127f",
+ "generated": "2026-12-25",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/mri_edit_wm_with_aseg/) on larmorx-freesurfer-volume (label copies, dilations, FixSubCortMassHA, MRIfixEntoWM, LabelAmygalaCortalJunction), the larmorx-freesurfer program",
  "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_edit_wm_with_aseg) and its recon-all runs' recorded mri_edit_wm_with_aseg steps (oracles/freesurfer-8.2.0/runs/)",
@@ -14,6 +14,7 @@
     "ds000005-sub-01-v8",
     "ds000228-sub-pixar008-classic",
     "ds000228-sub-pixar008-v8",
+    "ds000256-sub-CTS203-classic-t2pial",
     "ds002422-sub-02-classic",
     "ds002422-sub-02-v8",
     "ds004173-sub-603309-classic",
@@ -23,13 +24,13 @@
     "ds005454-sub-16-classic",
     "ds005454-sub-16-v8"
    ],
-   "steps": 36,
+   "steps": 37,
    "verdicts": {
-    "REPRODUCED": 36
+    "REPRODUCED": 37
    },
    "seconds": {
-    "recorded": 255.4,
-    "replayed": 241.3
+    "recorded": 288.8,
+    "replayed": 284.3
    }
   },
   "fix": {
@@ -38,6 +39,7 @@
     "ds000005-sub-01-v8",
     "ds000228-sub-pixar008-classic",
     "ds000228-sub-pixar008-v8",
+    "ds000256-sub-CTS203-classic-t2pial",
     "ds002422-sub-02-classic",
     "ds002422-sub-02-v8",
     "ds004173-sub-603309-classic",
@@ -47,84 +49,2763 @@
     "ds005454-sub-16-classic",
     "ds005454-sub-16-v8"
    ],
-   "steps": 36,
+   "steps": 37,
    "verdicts": {
     "REPRODUCED": 27,
-    "DIFFERS": 9
+    "DIFFERS": 10
    },
    "seconds": {
-    "recorded": 255.4,
-    "replayed": 246.3
+    "recorded": 288.8,
+    "replayed": 265.1
    }
   }
  },
  "program": [
   {
    "seed": 1,
-   "cases": 93,
+   "cases": 89,
    "verdicts": {
-    "identical": 91,
+    "identical": 87,
     "fix-identical": 22,
-    "fix-explained": 69,
+    "fix-explained": 65,
     "reproduce-skip": 2,
     "fix-skip": 2
    },
-   "heads": 0,
-   "heads_verdicts": {}
-  },
-  {
-   "seed": 2,
-   "cases": 93,
-   "verdicts": {
-    "identical": 91,
-    "fix-identical": 23,
-    "fix-explained": 68,
-    "reproduce-skip": 2,
-    "fix-skip": 2
-   },
-   "heads": 0,
-   "heads_verdicts": {}
-  },
-  {
-   "seed": 1,
-   "cases": 0,
-   "verdicts": {},
    "heads": 7,
    "heads_verdicts": {
     "identical": 7,
     "fix-identical": 3,
     "fix-explained": 4
    }
+  },
+  {
+   "seed": 2,
+   "cases": 89,
+   "verdicts": {
+    "identical": 87,
+    "fix-identical": 23,
+    "fix-explained": 64,
+    "reproduce-skip": 2,
+    "fix-skip": 2
+   },
+   "heads": 0,
+   "heads_verdicts": {}
   }
  ],
  "golden_sha256": {
   "reproduce": "edc6586833df4f36563a735d576040f1f25b041a4c3132b2cc5cd9a5130d56ef",
   "fix": "2731d00eaae2120fd385068587d8a6d7c01f98bafe63d61face3b2fd73e8d130"
  },
- "memory": [
+ "memory": [],
+ "steps": [
   {
-   "case": "mri_edit_wm_with_aseg classic",
+   "run": "ds000005-sub-01-classic",
+   "step": "0022-mri_edit_wm_with_aseg",
    "mode": "reproduce",
-   "larmorx_mib": 359.0,
-   "freesurfer_mib": 456.1
+   "verdict": "reproduced"
   },
   {
-   "case": "mri_edit_wm_with_aseg classic",
-   "mode": "fix",
-   "larmorx_mib": 359.1,
-   "freesurfer_mib": 456.1
-  },
-  {
-   "case": "mri_edit_wm_with_aseg v8",
+   "run": "ds000005-sub-01-v8",
+   "step": "0019-mri_edit_wm_with_aseg",
    "mode": "reproduce",
-   "larmorx_mib": 423.9,
-   "freesurfer_mib": 637.9
+   "verdict": "reproduced"
   },
   {
-   "case": "mri_edit_wm_with_aseg v8",
+   "run": "ds000005-sub-01-v8",
+   "step": "0020-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0023-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0025-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0026-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0022-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0019-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0020-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0023-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0025-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0026-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0023-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0022-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0019-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0020-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0023-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0025-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0026-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0022-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0019-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0020-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0023-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0025-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0026-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0022-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0019-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0020-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0023-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0025-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0026-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0022-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0019-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0020-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0023-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0025-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0026-mri_edit_wm_with_aseg",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0022-mri_edit_wm_with_aseg",
    "mode": "fix",
-   "larmorx_mib": 423.5,
-   "freesurfer_mib": 637.9
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0019-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0020-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0023-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "differs"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0025-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0026-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0022-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "differs"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0019-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0020-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0023-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "differs"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0025-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0026-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0023-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "differs"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0022-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "differs"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0019-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0020-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0023-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "differs"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0025-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0026-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0022-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "differs"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0019-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0020-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0023-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "differs"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0025-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0026-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0022-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0019-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0020-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0023-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "differs"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0025-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0026-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0022-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0019-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0020-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0023-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "differs"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0025-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0026-mri_edit_wm_with_aseg",
+   "mode": "fix",
+   "verdict": "reproduced"
   }
- ]
+ ],
+ "cases": [
+  {
+   "id": "ds000005-sub-01-classic/0022-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter corrected by the labels",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz wm.asegedit.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0019-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the entorhinal cortex's white matter in the image",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 2 255 255 brain.finalsurfs.mgz brain.finalsurfs.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0020-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the junction of amygdala and cortex in the image",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 brain.finalsurfs.mgz brain.finalsurfs.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0023-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the white matter corrected by the labels",
+   "command": "mri_edit_wm_with_aseg -keep-in -fix-ento-wm entowm.mgz 3 255 255 -fix-acj aseg.presurf.mgz 255 255 -fill-seg-wm -fix-scm-ha 1 wm.seg.mgz brain.mgz aseg.presurf.mgz wm.asegedit.mgz",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/2",
+   "reason": "the recorded file's values and header, every one, in `reproduce`; the default corrects FS-1237"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0025-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the entorhinal cortex's white matter in the final volume",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 3 255 255 wm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0026-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the junction of amygdala and cortex in the final volume",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 wm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0022-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter corrected by the labels",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz wm.asegedit.mgz",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/2",
+   "reason": "the recorded file's values and header, every one, in `reproduce`; the default corrects FS-1237"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0019-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the entorhinal cortex's white matter in the image",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 2 255 255 brain.finalsurfs.mgz brain.finalsurfs.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0020-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the junction of amygdala and cortex in the image",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 brain.finalsurfs.mgz brain.finalsurfs.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0023-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the white matter corrected by the labels",
+   "command": "mri_edit_wm_with_aseg -keep-in -fix-ento-wm entowm.mgz 3 255 255 -fix-acj aseg.presurf.mgz 255 255 -fill-seg-wm -fix-scm-ha 1 wm.seg.mgz brain.mgz aseg.presurf.mgz wm.asegedit.mgz",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/2",
+   "reason": "the recorded file's values and header, every one, in `reproduce`; the default corrects FS-1237"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0025-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the entorhinal cortex's white matter in the final volume",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 3 255 255 wm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0026-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the junction of amygdala and cortex in the final volume",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 wm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0023-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter corrected by the labels",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz wm.asegedit.mgz",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/2",
+   "reason": "the recorded file's values and header, every one, in `reproduce`; the default corrects FS-1237"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0022-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter corrected by the labels",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz wm.asegedit.mgz",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/2",
+   "reason": "the recorded file's values and header, every one, in `reproduce`; the default corrects FS-1237"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0019-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the entorhinal cortex's white matter in the image",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 2 255 255 brain.finalsurfs.mgz brain.finalsurfs.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0020-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the junction of amygdala and cortex in the image",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 brain.finalsurfs.mgz brain.finalsurfs.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0023-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the white matter corrected by the labels",
+   "command": "mri_edit_wm_with_aseg -keep-in -fix-ento-wm entowm.mgz 3 255 255 -fix-acj aseg.presurf.mgz 255 255 -fill-seg-wm -fix-scm-ha 1 wm.seg.mgz brain.mgz aseg.presurf.mgz wm.asegedit.mgz",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/2",
+   "reason": "the recorded file's values and header, every one, in `reproduce`; the default corrects FS-1237"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0025-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the entorhinal cortex's white matter in the final volume",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 3 255 255 wm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0026-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the junction of amygdala and cortex in the final volume",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 wm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0022-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter corrected by the labels",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz wm.asegedit.mgz",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/2",
+   "reason": "the recorded file's values and header, every one, in `reproduce`; the default corrects FS-1237"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0019-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the entorhinal cortex's white matter in the image",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 2 255 255 brain.finalsurfs.mgz brain.finalsurfs.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0020-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the junction of amygdala and cortex in the image",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 brain.finalsurfs.mgz brain.finalsurfs.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0023-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the white matter corrected by the labels",
+   "command": "mri_edit_wm_with_aseg -keep-in -fix-ento-wm entowm.mgz 3 255 255 -fix-acj aseg.presurf.mgz 255 255 -fill-seg-wm -fix-scm-ha 1 wm.seg.mgz brain.mgz aseg.presurf.mgz wm.asegedit.mgz",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/2",
+   "reason": "the recorded file's values and header, every one, in `reproduce`; the default corrects FS-1237"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0025-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the entorhinal cortex's white matter in the final volume",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 3 255 255 wm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0026-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the junction of amygdala and cortex in the final volume",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 wm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0022-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter corrected by the labels",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz wm.asegedit.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0019-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the entorhinal cortex's white matter in the image",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 2 255 255 brain.finalsurfs.mgz brain.finalsurfs.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0020-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the junction of amygdala and cortex in the image",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 brain.finalsurfs.mgz brain.finalsurfs.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0023-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the white matter corrected by the labels",
+   "command": "mri_edit_wm_with_aseg -keep-in -fix-ento-wm entowm.mgz 3 255 255 -fix-acj aseg.presurf.mgz 255 255 -fill-seg-wm -fix-scm-ha 1 wm.seg.mgz brain.mgz aseg.presurf.mgz wm.asegedit.mgz",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/2",
+   "reason": "the recorded file's values and header, every one, in `reproduce`; the default corrects FS-1237"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0025-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the entorhinal cortex's white matter in the final volume",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 3 255 255 wm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0026-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the junction of amygdala and cortex in the final volume",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 wm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0022-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter corrected by the labels",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz wm.asegedit.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0019-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the entorhinal cortex's white matter in the image",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 2 255 255 brain.finalsurfs.mgz brain.finalsurfs.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0020-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the junction of amygdala and cortex in the image",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 brain.finalsurfs.mgz brain.finalsurfs.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0023-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the white matter corrected by the labels",
+   "command": "mri_edit_wm_with_aseg -keep-in -fix-ento-wm entowm.mgz 3 255 255 -fix-acj aseg.presurf.mgz 255 255 -fill-seg-wm -fix-scm-ha 1 wm.seg.mgz brain.mgz aseg.presurf.mgz wm.asegedit.mgz",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/2",
+   "reason": "the recorded file's values and header, every one, in `reproduce`; the default corrects FS-1237"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0025-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the entorhinal cortex's white matter in the final volume",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 3 255 255 wm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0026-mri_edit_wm_with_aseg",
+   "category": "recon-all",
+   "description": "FreeSurfer 8's stream: the junction of amygdala and cortex in the final volume",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 wm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "options/1-000",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-001",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-002",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-003",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz extra.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-004",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg --help",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-005",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg --usage",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-006",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -help",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-007",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -u",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-008",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -?",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-009",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -h",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-010",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-011",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg --all-info",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-012",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -zzz wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-013",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg - wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-014",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -dilate wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-015",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -FILLVEN 0 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-016",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg missing.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-017",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz missing.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-018",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz missing.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-019",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm_float.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-020",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz nodir/out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1234, FS-1237, FS-1240"
+  },
+  {
+   "id": "options/1-021",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1234, FS-1237, FS-1240"
+  },
+  {
+   "id": "options/1-022",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fillven",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-023",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-024",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha-only",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-025",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha-only aseg.presurf.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-026",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha-only aseg.presurf.mgz wm.seg.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-027",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha-only aseg.presurf.mgz wm.seg.mgz 1",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-028",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-ento-wm",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-029",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-ento-wm entowm.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-030",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-ento-wm entowm.mgz 3 255",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-031",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 2 255 255",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-032",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 2 255 255 brain.finalsurfs.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-033",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -label-acj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-034",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -label-acj aseg.presurf.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-035",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-acj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-036",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-acj aseg.presurf.mgz 255",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-037",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-038",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 wm.seg.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-039",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -keep-hailvcp",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-040",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -keep-hailvcp 5",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/1-043",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -wmsa",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-044",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-045",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-046",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -keep-in -fix-ento-wm entowm.mgz 3 255 255 -fix-acj aseg.presurf.mgz 255 255 -fill-seg-wm -fix-scm-ha 1 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-04, FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-047",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -keep wm.seg.mgz brain.mgz aseg.presurf.mgz keep.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-048",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -keep wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-049",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -KEEP-IN -keep wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-050",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fcd wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-051",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -lh wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-052",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -rh wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-053",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -lh -rh wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-054",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fillven 0 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-055",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fillven 2 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-056",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha 0 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-057",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha 2 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-058",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha-only aseg.presurf.mgz wm.seg.mgz 1 o.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-059",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha-only aseg.presurf.mgz wm.seg.mgz 1 nodir/o.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-060",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-ento-wm entowm.mgz 3 255 255 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-061",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-ento-wm entowm.mgz 1 200 100 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-062",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-ento-wm entowm.mgz 2 abc 7 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-063",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-ento-wm missing.mgz 3 255 255 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-064",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 2 255 255 brain.finalsurfs.mgz o.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-065",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 3 255 127 wm.seg.mgz o.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-066",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 3 255 255 missing.mgz o.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-067",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 3 255 255 wm.seg.mgz nodir/o.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-068",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -label-acj aseg.presurf.mgz acj.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-069",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -label-acj missing.mgz acj.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-070",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-acj aseg.presurf.mgz 255 255 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-04, FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-071",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fix-acj aseg.presurf.mgz x 1e3 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-04, FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-072",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 brain.finalsurfs.mgz o.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-073",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 missing.mgz o.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-04"
+  },
+  {
+   "id": "options/1-074",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fill-seg-wm wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-075",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -fill-seg-wm -no-fill-seg-wm wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-076",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -keep-hailvcp 100 200 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237, FS-1238"
+  },
+  {
+   "id": "options/1-077",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -keep-hailvcp -5 -6 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237, FS-1238"
+  },
+  {
+   "id": "options/1-078",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -wmsa wmsa.mgz wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-079",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -wmsa missing.mgz wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-082",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1237"
+  },
+  {
+   "id": "options/1-083",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1237"
+  },
+  {
+   "id": "options/1-084",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -keep-in -fix-ento-wm entowm.mgz 3 255 255 -fix-acj aseg.presurf.mgz 255 255 -fill-seg-wm -fix-scm-ha 1 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-085",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-086",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -keep-in -fix-ento-wm entowm.mgz 3 255 255 -fix-acj aseg.presurf.mgz 255 255 -fill-seg-wm -fix-scm-ha 1 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-087",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain_float.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1234, FS-1237, FS-841"
+  },
+  {
+   "id": "options/1-088",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg_small.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-52, FS-53): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-089",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain_small.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1236): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-090",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-091",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-092",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz out.nii",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-1000",
+   "category": "options",
+   "description": "a recorded head (ds000005-sub-01-classic)",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg_u8.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1001",
+   "category": "options",
+   "description": "a recorded head (ds000005-sub-01-classic)",
+   "command": "mri_edit_wm_with_aseg -keep-in -fcd -lh wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1002",
+   "category": "options",
+   "description": "a recorded head (ds000005-sub-01-classic)",
+   "command": "mri_edit_wm_with_aseg -keep-in -fill-seg-wm -fillven 0 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1003",
+   "category": "options",
+   "description": "a recorded head (ds004173-sub-603309-v8)",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg_u8.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-1004",
+   "category": "options",
+   "description": "a recorded head (ds004173-sub-603309-v8)",
+   "command": "mri_edit_wm_with_aseg -keep-in -fcd -lh wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-1005",
+   "category": "options",
+   "description": "a recorded head (ds004173-sub-603309-v8)",
+   "command": "mri_edit_wm_with_aseg -keep-in -fill-seg-wm -fillven 0 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/1-1006",
+   "category": "options",
+   "description": "a recorded head (ds004173-sub-603309-v8)",
+   "command": "mri_edit_wm_with_aseg -keep-in -fix-ento-wm entowm.mgz 3 255 255 -fix-acj aseg.presurf.mgz 255 255 -fill-seg-wm -fix-scm-ha 1 wm.seg.mgz brain.mgz aseg_u8.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-04, FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-000",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-001",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-002",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-003",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz extra.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-004",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg --help",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-005",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg --usage",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-006",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -help",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-007",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -u",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-008",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -?",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-009",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -h",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-010",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-011",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg --all-info",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-012",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -zzz wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-013",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg - wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-014",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -dilate wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-015",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -FILLVEN 0 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-016",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg missing.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-017",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz missing.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-018",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz missing.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-019",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm_float.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-020",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz nodir/out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1234, FS-1237, FS-1240"
+  },
+  {
+   "id": "options/2-021",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1234, FS-1237, FS-1240"
+  },
+  {
+   "id": "options/2-022",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fillven",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-023",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-024",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha-only",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-025",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha-only aseg.presurf.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-026",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha-only aseg.presurf.mgz wm.seg.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-027",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha-only aseg.presurf.mgz wm.seg.mgz 1",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-028",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-ento-wm",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-029",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-ento-wm entowm.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-030",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-ento-wm entowm.mgz 3 255",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-031",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 2 255 255",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-032",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 2 255 255 brain.finalsurfs.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-033",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -label-acj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-034",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -label-acj aseg.presurf.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-035",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-acj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-036",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-acj aseg.presurf.mgz 255",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-037",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-038",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 wm.seg.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-039",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -keep-hailvcp",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-040",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -keep-hailvcp 5",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1239"
+  },
+  {
+   "id": "options/2-043",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -wmsa",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-044",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-045",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-046",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -keep-in -fix-ento-wm entowm.mgz 3 255 255 -fix-acj aseg.presurf.mgz 255 255 -fill-seg-wm -fix-scm-ha 1 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-047",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -keep wm.seg.mgz brain.mgz aseg.presurf.mgz keep.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-048",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -keep wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-049",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -KEEP-IN -keep wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-050",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fcd wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-051",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -lh wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-052",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -rh wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-053",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -lh -rh wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-054",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fillven 0 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-055",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fillven 2 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-056",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha 0 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-057",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha 2 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-058",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha-only aseg.presurf.mgz wm.seg.mgz 1 o.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-059",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-scm-ha-only aseg.presurf.mgz wm.seg.mgz 1 nodir/o.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-060",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-ento-wm entowm.mgz 3 255 255 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-061",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-ento-wm entowm.mgz 1 200 100 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-062",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-ento-wm entowm.mgz 2 abc 7 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-063",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-ento-wm missing.mgz 3 255 255 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-064",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 2 255 255 brain.finalsurfs.mgz o.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-065",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 3 255 127 wm.seg.mgz o.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-066",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 3 255 255 missing.mgz o.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-067",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 3 255 255 wm.seg.mgz nodir/o.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-068",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -label-acj aseg.presurf.mgz acj.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-069",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -label-acj missing.mgz acj.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-070",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-acj aseg.presurf.mgz 255 255 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-04, FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-071",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fix-acj aseg.presurf.mgz x 1e3 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-04, FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-072",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 brain.finalsurfs.mgz o.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-073",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 missing.mgz o.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-04"
+  },
+  {
+   "id": "options/2-074",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fill-seg-wm wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-075",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -fill-seg-wm -no-fill-seg-wm wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-076",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -keep-hailvcp 100 200 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237, FS-1238"
+  },
+  {
+   "id": "options/2-077",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -keep-hailvcp -5 -6 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237, FS-1238"
+  },
+  {
+   "id": "options/2-078",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -wmsa wmsa.mgz wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-079",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -wmsa missing.mgz wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-082",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1237"
+  },
+  {
+   "id": "options/2-083",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1237"
+  },
+  {
+   "id": "options/2-084",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -keep-in -fix-ento-wm entowm.mgz 3 255 255 -fix-acj aseg.presurf.mgz 255 255 -fill-seg-wm -fix-scm-ha 1 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-085",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-086",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -keep-in -fix-ento-wm entowm.mgz 3 255 255 -fix-acj aseg.presurf.mgz 255 255 -fill-seg-wm -fix-scm-ha 1 wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-087",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain_float.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1234, FS-1237, FS-841"
+  },
+  {
+   "id": "options/2-088",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg_small.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-52, FS-53): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-089",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain_small.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1236): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-090",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-091",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  },
+  {
+   "id": "options/2-092",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_edit_wm_with_aseg wm.seg.mgz brain.mgz aseg.presurf.mgz out.nii",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1234, FS-1237"
+  }
+ ],
+ "speed": [
+  {
+   "head": "ds000005-sub-01-classic",
+   "step": "0022-mri_edit_wm_with_aseg",
+   "threads": {
+    "1": {
+     "runs": 2,
+     "official_s": 28.11,
+     "port_s": 11.49,
+     "clean_s": 1.83
+    },
+    "4": {
+     "runs": 2,
+     "official_s": 40.02,
+     "port_s": 15.84,
+     "clean_s": 10.35
+    }
+   },
+   "clean_room": true,
+   "label": "the classic stream's call, ds000005-sub-01"
+  },
+  {
+   "head": "ds005454-sub-16-classic",
+   "step": "0022-mri_edit_wm_with_aseg",
+   "threads": {
+    "1": {
+     "runs": 2,
+     "official_s": 38.58,
+     "port_s": 12.71,
+     "clean_s": 0.99
+    },
+    "4": {
+     "runs": 2,
+     "official_s": 36.16,
+     "port_s": 14.85,
+     "clean_s": 0.73
+    }
+   },
+   "clean_room": true,
+   "label": "the classic stream's call, ds005454-sub-16"
+  }
+ ],
+ "speed_note": "FreeSurfer, the replica and the clean room in turns, beside other work (load 40 to 80): a first estimate."
 }

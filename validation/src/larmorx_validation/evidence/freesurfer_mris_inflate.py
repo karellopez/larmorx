@@ -63,8 +63,8 @@ def printed(ctx: core.Context, entry, sides, run: str, hemi: str, quick: bool) -
     return {
         "title": f"The surface gets smoother step by step, both ports against the original: {ORIGINAL}",
         "x_label": "step", "x": steps, "key": [{"label": s["label"], "mark": s["mark"]} for s in series],
-        "panels": [{"label": "how far the vertices lie above or below their neighbours' plane, relative to the distance between them (RMS)", "series": series}],
-        "note": f"What the programs print while they run: {rows['fs'][0][1]:g} at the start and {rows['fs'][-1][1]:g} after {steps[-1]} steps; the program would stop earlier at {rows['fs'][0][2]:g}. "
+        "panels": [{"label": "RMS height over the neighbours' plane", "series": series}],
+        "note": f"How far the vertices lie above or below the plane through their neighbours, relative to the distance between them, as the programs print it while they run: {rows['fs'][0][1]:g} at the start and {rows['fs'][-1][1]:g} after {steps[-1]} steps; the program would stop earlier at {rows['fs'][0][2]:g}. "
         + ("The three lines lie on each other: the ports print FreeSurfer's numbers." if same else "The lines differ."),
     }  # fmt: skip
 

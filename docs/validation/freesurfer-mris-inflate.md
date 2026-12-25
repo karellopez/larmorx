@@ -24,7 +24,7 @@ The replay tool (`larmorx_validation freesurfer-replay`): recon-all's four `mris
 
 ## Memory
 
-`tests/parity/test_memory_peak.py` (`MRIS_INFLATE_CASES`: recon-all's two calls on ds000005's left surfaces, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
+`tests/parity/test_memory_peak.py` (`MRIS_INFLATE_CASES`: recon-all's two calls on ds000005's left surfaces, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB); the times with the build of 547ea127f:
 
 - `nofix` (reproduce): larmorx 178.2 MiB, FreeSurfer 184.2 MiB.
 - `nofix` (fix): larmorx 178.0 MiB, FreeSurfer 184.2 MiB.
@@ -33,10 +33,12 @@ The replay tool (`larmorx_validation freesurfer-replay`): recon-all's four `mris
 
 ## Speed
 
-`validation/probes/fs-speed/time_steps.py`: recon-all's calls, both programs alternating in one memory box, the same thread count on every side (FreeSurfer's `OMP_NUM_THREADS`), the medians in seconds a call (other work ran beside them: a first estimate):
+`validation/probes/fs-speed/time_steps.py`: recon-all's calls, both programs alternating in one memory box, the same thread count on every side (FreeSurfer's `OMP_NUM_THREADS`), the medians in seconds a call (other work ran beside them: a first estimate); the times with the build of 547ea127f:
 
-- the first call, left, ds000005-sub-01: 1 thread: FreeSurfer 26.89 s, larmorx 18.66 s (2 runs each); 4 threads: FreeSurfer 15.26 s, larmorx 10.71 s (2 runs each); 8 threads: FreeSurfer 14.06 s, larmorx 9.78 s (2 runs each).
-- the full call, left, ds000005-sub-01: 1 thread: FreeSurfer 33.02 s, larmorx 22.83 s (2 runs each); 4 threads: FreeSurfer 23.39 s, larmorx 11.89 s (2 runs each); 8 threads: FreeSurfer 21.46 s, larmorx 12.1 s (2 runs each).
+- the first call, left, ds000005-sub-01: 1 thread: FreeSurfer 40.62 s, larmorx 30.77 s, the clean room 3.34 s (2 runs each); 4 threads: FreeSurfer 15.66 s, larmorx 15.23 s, the clean room 1.63 s (2 runs each).
+- the full call, left, ds000005-sub-01: 1 thread: FreeSurfer 39.05 s, larmorx 20.73 s, the clean room 1.51 s (2 runs each); 4 threads: FreeSurfer 37.52 s, larmorx 14.95 s, the clean room 1.97 s (2 runs each).
+- the first call, left, ds000228-sub-pixar008: 1 thread: FreeSurfer 24.3 s, larmorx 18.18 s, the clean room 1.54 s (2 runs each); 4 threads: FreeSurfer 24.08 s, larmorx 14.59 s, the clean room 0.88 s (2 runs each).
+- the full call, left, ds000228-sub-pixar008: 1 thread: FreeSurfer 34.76 s, larmorx 19.98 s, the clean room 1.35 s (2 runs each); 4 threads: FreeSurfer 35.22 s, larmorx 30.66 s, the clean room 4.93 s (2 runs each).
 
 ## Defects
 

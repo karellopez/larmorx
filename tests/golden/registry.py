@@ -12546,9 +12546,45 @@ def _(ctx: Context) -> dict[str, Any]:
     ], _CORTEX_HIDDEN)  # fmt: skip
 
 
+@case("cli.freesurfer.mri_vol2surf", covers=("cli:freesurfer mri_vol2surf",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_vol2surf``: fMRIPrep's kind of call on a series onto another subject's vertices, every way of reading, the shift
+    map, noise, smoothing on the surface, a label, a paint file, `--projopt`, the programs of their own, messages."""
+    _cortex(ctx.dir)
+    for d in ("surf", "label"):
+        (ctx.dir / "t" / d).mkdir(parents=True)
+    # (the left sphere: the left surface; the other subject's: the right one moved onto it)
+    left, right = ((ctx.dir / f"s/surf/{h}.white").read_bytes() for h in ("lh", "rh"))
+    (ctx.dir / "s/surf/lh.sphere.reg").write_bytes(left)
+    (ctx.dir / "t/surf/lh.white").write_bytes(right)
+    begin = right.index(b"\n\n") + 2
+    count = struct.unpack(">i", right[begin : begin + 4])[0]
+    at = np.frombuffer(right, ">f4", 3 * count, begin + 8).reshape(-1, 3) - (28, 0, 0)
+    moved = right[: begin + 8] + at.astype(">f4").tobytes() + right[begin + 8 + 12 * count :]
+    (ctx.dir / "t/surf/lh.sphere.reg").write_bytes(moved)
+    one = (ctx.dir / "mov.mgh").read_bytes()
+    voxels = np.frombuffer(one, ">f4", int(np.prod(struct.unpack(">3i", one[4:16]))), 284)
+    series = np.concatenate([np.roll(voxels, 7 * f) - 3 * f for f in range(18)]).astype(">f4")
+    (ctx.dir / "series.mgh").write_bytes(one[:16] + struct.pack(">i", 18) + one[20:284] + series.tobytes() + one[284 + voxels.nbytes :])  # fmt: skip
+    parts = {"gm": voxels >= 110, "wm": (voxels >= 10) & (voxels < 110), "csf": voxels < 10}
+    for name, part in parts.items():
+        some = (0.5 * part + (np.arange(len(voxels)) * 7 % 4) / 8).astype(">f4").tobytes()
+        (ctx.dir / f"p.{name}.mgz").write_bytes(one[:284] + some + one[284 + voxels.nbytes :])
+    given = "--sd . --hemi lh --ref orig.mgh"
+    still, whole = (f"{given} --reg start.dat --mov {v}.mgh" for v in ("mov", "series"))
+    return _fs_lines(ctx, "mri_vol2surf", [
+        f"{whole} --interp trilinear --projfrac-avg 0 1 0.2 --trgsubject t --srcsubject s --o out.mgh", f"!{whole} --projfrac-max 0 1 0.25 --use-new --o out.mgh --srchit out.h.mgh --nvox out.n", f"{whole} --interp cubic --projdist 0.5 --frame 3 --o out.mgh", f"{still} --interp sinc --float2int floor --o out.mgh",
+        f"{still} --vsm map.mgh -2 --interp trilinear --surf-fwhm 5 --cortex --scale 0.7 --o out.mgh", f"{still} --srcsynth 5 --rot 1 2 -3 --trans 1 0 -0.5 --out_type w --o out", f"{whole} --projopt p --reshape --rf 2 --o out.mgh", f"{still} --trgsubject t --mapmethod nnf --nohash --srchits out.hits --o out.mgh",
+        "--profile s/surf/lh.white mov.mgh 1 0.5 1 trilinear out.mgh", "--v2slabel mov.mgh s/surf/lh.white 1 1.5 0.5 s/surf/lh.thickness out.mgh out.p.mgh", "--norm-pointset s/surf/lh.white 7 1 0.25 out.set", "--closest-vertex -20 3.5 4 2 nofile s/surf/lh.white out.closest",
+        "", "--version", "--mov", "--foo", given, f"{given} --mov none.mgh --reg start.dat --o out.mgh", f"{still} --o out.mgh --trgsubject none", f"!{still} --o out.mgh --trgsubject t --trghits out.hits",
+    ])  # fmt: skip
+
+
 @case(
     "py.freesurfer.cortex",
-    covers=("lx.freesurfer.mri_segreg", "lx.freesurfer.bbregister", "lx.freesurfer.tkregister2_cmdl"),
+    covers=(
+        "lx.freesurfer.mri_segreg", "lx.freesurfer.bbregister", "lx.freesurfer.tkregister2_cmdl", "lx.freesurfer.mri_vol2surf",
+    ),
 )  # fmt: skip
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer``'s functions that register a volume to the cortex: a volume in memory, on two threads, the registrations."""
@@ -12566,7 +12602,17 @@ def _(ctx: Context) -> dict[str, Any]:
     turned = lx.freesurfer.tkregister2_cmdl(
         volume, subject="s", regheader=True, rotate=(1, 2, 3), fsl_matrix=True, **more
     )
+    values = lx.freesurfer.mri_vol2surf(
+        volume,
+        "lh",
+        regheader="s",
+        interp="trilinear",
+        projfrac_avg=(0, 1, 0.25),
+        cortex=True,
+        **more,
+    )
     return {
+        "mri_vol2surf": values.output,
         "mri_segreg": one.output.matrix,
         "bbregister": whole.output.matrix,
         "tkregister2_cmdl": turned.output.matrix,

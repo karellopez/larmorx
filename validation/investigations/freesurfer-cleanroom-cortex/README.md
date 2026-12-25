@@ -1,14 +1,16 @@
 # The clean rooms between images and the cortex, compared with FreeSurfer 8.2.0
 
-`larmorx-fs-cortex` ([`crates/larmorx-fs-cortex/`](../../../crates/larmorx-fs-cortex/PROVENANCE.md)): `mri_segreg`, `tkregister2_cmdl` and
-`bbregister`, each written from its specification ([`mri_segreg`](../../../specs/mri_segreg.md), [`tkregister2_cmdl`](../../../specs/tkregister2_cmdl.md),
-[`bbregister`](../../../specs/bbregister.md)) alone, beside FreeSurfer's programs as black boxes.
+`larmorx-fs-cortex` ([`crates/larmorx-fs-cortex/`](../../../crates/larmorx-fs-cortex/PROVENANCE.md)): `mri_segreg`, `tkregister2_cmdl`,
+`bbregister` and `mri_vol2surf`, each written from its specification ([`mri_segreg`](../../../specs/mri_segreg.md), [`tkregister2_cmdl`](../../../specs/tkregister2_cmdl.md),
+[`bbregister`](../../../specs/bbregister.md), [`mri_vol2surf`](../../../specs/mri_vol2surf.md)) alone, beside FreeSurfer's programs as black boxes.
 
-- `golden.py`: the golden cases of `crates/larmorx-fs-cortex/tests/segreg.rs` beside FreeSurfer's program.
+- `golden.py`: the golden cases of `crates/larmorx-fs-cortex/tests/segreg.rs` and `vol2surf.rs` beside FreeSurfer's programs.
 - `heads.py`: `bbregister`'s two calls of `mri_segreg` on five real heads (four functional reference images of fMRIPrep's runs, one
   T2-weighted image): `make` copies the heads and runs FreeSurfer's `bbregister` once on each, `compare` runs both calls again by a candidate
   (every file and every printed line), `speed` runs the second call by both programs in turns; `whole-make` and `whole` do the same with whole runs of
   `bbregister`, as fMRIPrep and sMRIPrep call it.
+- `samples.py`: `mri_vol2surf`'s real calls on three of these heads: fMRIPrep's of a whole functional series on the subject's own vertices, on fsaverage5's
+  and on fsaverage's, of the reference image, and `pctsurfcon`'s two: every file and line (`compare`), times and memory (`speed`).
 - `lines.py`: the lines of a suite of these programs, or lines given, FreeSurfer's program beside a candidate, every difference shown.
 - `formulas.py`: `tkregister2_cmdl`'s registrations by default beside the specification's formulas in double precision.
 - `made.py`: the suite's made subject (`larmorx_validation.parity.freesurfer_segreg.fill`) with 2,562 vertices a hemisphere: for questions asked
@@ -88,3 +90,24 @@ On the same threads (`--threads`, which FreeSurfer's script gives to `mri_coreg`
 1.8 s on eight; sub-CTS203's T2-weighted image 87.1 and 4.1 s on four, 77.2 and 10.7 s on eight (this image waits for the memory when others use it: 2.1 s in a calmer
 moment). 1,929 cases drawn at random (`difftest --tools freesurfer-bbregister-clean-room,freesurfer-mri-segreg-clean-room,freesurfer-tkregister2-clean-room`, half
 an hour): no difference.
+
+## `mri_vol2surf` (2026-12-25): equal
+
+466 chosen lines and some 2,000 drawn ones on two small made subjects, the 20 golden cases (`golden.py`), and 18 real calls on three heads at 1, 4 and 8
+threads (`samples.py compare`): with `reproduce` every file and line is FreeSurfer's, the bits of what is no number too; by default the same or the defect
+named. First timings (a busy machine, load 40 to 65 on 32 threads; whole runs, the reading and the writing of the files included; FreeSurfer's program works
+on one thread):
+
+| fMRIPrep's call | FreeSurfer | clean room, 1 thread | 4 threads | 8 threads | memory, FreeSurfer and clean room |
+|---|---|---|---|---|---|
+| sub-01, 240 volumes of 64 x 64 x 34 voxels, own vertices | 17 s | 2.8 s of the processor (4.8 s) | 1.1 s | 0.7 s | 497 and 305 MiB |
+| the same on fsaverage5's vertices | 10 to 15 s | 0.9 s | 0.4 s | 0.3 s | 567 and 303 MiB |
+| the same on fsaverage's | 23 s | 4.0 s | 1.3 s | 1.0 s | 880 and 306 MiB |
+| sub-16, 280 volumes of 160 x 160 x 96 voxels (2.5 GB), fsaverage5's | 33 s | 12.7 s | 9.2 s | 6.8 s | 2,980 and 2,861 MiB |
+| sub-01, the reference image, own vertices | 0.8 s | 0.17 s | 0.08 s | 0.08 s | 140 and 50 MiB |
+
+**The design.** The frames are the long side of a series: the voxels the cortex touches are gathered into a table in which a voxel's frames lie side by side, and
+a vertex's points are weighted sums of its rows, sixteen frames at a time; the volume is read once, from end to end. The values go straight to their
+places (FreeSurfer keeps each point's beside their sum). The compressed GIFTI file took most of what was left: every thread now takes a frame, and by default zlib-rs finds the
+same matches (level 2: files as large as zlib's level 6 makes them, 136.6 MB; level 1 158 MB in 0.7 s less). For the largest series the reading of the
+2.5 GB file is what is left.

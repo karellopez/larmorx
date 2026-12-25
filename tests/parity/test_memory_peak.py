@@ -6892,6 +6892,10 @@ FS_CORTEX_CLEAN_ROOMS = [
     ("bbregister", "--s sub-01 --mov {mov} --bold --reg out.dat --lta out.lta --nmax 1 --tol 1e-2 --tol1d 1e-1", 1),
     ("bbregister", "--s sub-01 --mov {mov} --bold --reg out.dat --lta out.lta --nmax 1 --tol 1e-2 --tol1d 1e-1", 4),
     ("tkregister2_cmdl", "--s sub-01 --mov {mov} --regheader --reg out.dat --ltaout out.lta", 1),
+    ("mri_vol2surf", "--mov {mov} --regheader sub-01 --hemi lh --interp trilinear --projfrac-avg 0 1 0.2 --o out.gii --out_type gii", 1),
+    ("mri_vol2surf", "--mov {mov} --regheader sub-01 --hemi lh --interp trilinear --projfrac-avg 0 1 0.2 --o out.gii --out_type gii", 4),
+    ("mri_vol2surf", "--mov {series} --regheader sub-01 --hemi rh --interp trilinear --projfrac-avg 0 1 0.2 --trgsubject fsaverage5 --o out.gii --out_type gii", 1),
+    ("mri_vol2surf", "--mov {series} --regheader sub-01 --hemi rh --interp trilinear --projfrac-avg 0 1 0.2 --trgsubject fsaverage5 --o out.gii --out_type gii", 4),
 ]  # fmt: skip
 
 
@@ -6907,7 +6911,12 @@ def test_freesurfer_cortex_clean_rooms_need_no_more_memory_than_freesurfer(
         pytest.skip("the heads of freesurfer-cleanroom-cortex/heads.py were not made")
     if not Path("/usr/bin/time").is_file():
         pytest.skip("/usr/bin/time was not found")
-    call = [program, *line.format(mov=heads / "sub-01" / "mov.nii.gz").split()]
+    from larmorx_validation.parity import freesurfer_vol2surf
+
+    series = suite.workspace() / freesurfer_vol2surf.SERIES
+    if "{series}" in line and not (series.is_file() and (heads / "fsaverage5").is_dir()):
+        pytest.skip("freesurfer-cleanroom-cortex/samples.py make was not run")
+    call = [program, *line.format(mov=heads / "sub-01" / "mov.nii.gz", series=series).split()]
     more = {"SUBJECTS_DIR": str(heads), "FS_OMP_NUM_THREADS": str(threads)}
     more["OMP_NUM_THREADS"] = str(threads)
     code, theirs, _ = _original_peak_of(call, tmp_path, **more)

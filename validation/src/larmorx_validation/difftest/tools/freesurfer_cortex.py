@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The clean rooms of ``crates/larmorx-fs-cortex`` under random testing: `mri_segreg`, `bbregister` and `tkregister2_cmdl`, by their
+"""The clean rooms of ``crates/larmorx-fs-cortex`` under random testing: `mri_segreg`, `bbregister`, `tkregister2_cmdl` and `mri_vol2surf`, by their
 implementers (FreeSurfer's programs are run, never opened).
 
 A case is a line of options as the program's suite draws them, in a folder made for the case from a seed: another moving volume (its
 grid's size, voxels, axes, turn and centre, its contrast, noise, frames and the type of its values), other registrations to begin with,
-and for `tkregister2_cmdl` other targets. The suite's own comparison decides
+for `tkregister2_cmdl` other targets, for `mri_vol2surf` volumes of any grid and type and another subject's sphere. The suite's own comparison decides
 (:func:`larmorx_validation.parity.freesurfer_lines.compare`): with ``reproduce`` everything as FreeSurfer's, by default the same
 or the defect named.
 """
@@ -118,6 +118,39 @@ def _headers(folder: Path, r: np.random.Generator) -> None:
         suite.write_lta(folder / name, folder / "mov.mgz", folder / "s2/mri/orig.mgz", kind)
 
 
+def _sampled(folder: Path, r: np.random.Generator) -> None:
+    """Other volumes for `mri_vol2surf`: another grid, now and then with numbers that are none, a map and registrations of its size; another
+    turn of the second subject's sphere."""
+    import nibabel as nib
+
+    suite = _suite("freesurfer_vol2surf")
+    shape, axes, size, shift = _grid(r)
+    a = np.eye(4)
+    a[:3, :3] = axes * size
+    a[:3, 3] = np.array((3, -4, 5)) + shift - a[:3, :3] @ (np.array(shape) / 2)
+    v = r.normal(r.uniform(-50, 300), r.uniform(1, 90), (*shape, 3)).astype(np.float32)
+    nib.save(nib.MGHImage(v, a), folder / "g.mgz")
+    nib.save(nib.MGHImage(v[..., 0], a), folder / "one.mgz")
+    for name in ("i", "u"):
+        kind = TYPES[str(r.choice(list(TYPES)))]
+        low = 0 if kind is np.uint8 else -30000
+        nib.save(nib.MGHImage(np.round(v).clip(low, 255 - low).astype(kind), a), folder / f"{name}.mgz")  # fmt: skip
+    nib.save(nib.Nifti1Image(np.round(v).clip(-30000, 30000).astype(np.int16), a), folder / "f.nii.gz")  # fmt: skip
+    odd = v.copy()
+    if r.random() < 0.5:
+        some = r.random(v.shape) < 0.01
+        odd[some] = r.choice(np.array([np.nan, np.inf, -np.inf], np.float32), some.sum())
+    nib.save(nib.MGHImage(odd, a), folder / "f.mgz")
+    # (a map with holes)
+    map_ = np.where(r.random(shape) < 0.02, 0, r.normal(0.4, 0.8, shape)).astype(np.float32)
+    nib.save(nib.MGHImage(map_, a), folder / "vsm.mgz")
+    suite.registrations(folder)
+    unit, faces = suite.ball(2)
+    for h in ("lh", "rh"):
+        at = 100 * unit @ suite.turned(tuple(r.uniform(-20, 20, 3)))
+        suite.surface(folder / f"s2/surf/{h}.sphere.reg", at, faces)
+
+
 def _tool(name: str, title: str, module: str, world, weight: float, timeout: float) -> Tool:
     def draw(d: gen.Draw) -> dict:
         seed = int(d.rng.integers(2**31))
@@ -131,7 +164,7 @@ def _tool(name: str, title: str, module: str, world, weight: float, timeout: flo
             if w.startswith("--"):
                 groups.append([])
             groups[-1].append(w)
-        kept = ("--mov", "--out-reg", "--reg", "--s", "--regheader", "--init-reg", "--bold", "--t1", "--targ")  # fmt: skip
+        kept = ("--mov", "--out-reg", "--reg", "--s", "--regheader", "--init-reg", "--bold", "--t1", "--targ", "--hemi", "--o")  # fmt: skip
         return {
             "groups": [(required if g[0] in kept else group)(g[0].lstrip("-"), *g) for g in groups],
             "options": [g[0] for g in groups],
@@ -156,7 +189,10 @@ def _tool(name: str, title: str, module: str, world, weight: float, timeout: flo
 
         env = suite.lines("")[0].strip()
         line = f"{env} {shlex.join(arguments(recipe))}"
-        with suite.subject(fill) as at:
+        if home := getattr(suite, "with_home", None):
+            line = home([line])[0]
+        maker = getattr(suite, "subject", None) or _suite("freesurfer_lines").folder
+        with maker(fill) as at:
             problem, how = compare(suite.PROGRAM, line, at, **suite.LINES.more)
         checks("as FreeSurfer's, or a defect named", not problem, metric="problem", value=int(bool(problem)), threshold=0, detail=problem[:1500])  # fmt: skip
         checks("how it compares", True, metric="how", value=how or problem[:80], threshold="reported")  # fmt: skip
@@ -171,9 +207,10 @@ def _tool(name: str, title: str, module: str, world, weight: float, timeout: flo
 
 
 def _suite_name(module: str) -> str:
-    return {"freesurfer_segreg": "freesurfer-segreg", "freesurfer_bbregister": "freesurfer-bbr", "freesurfer_tkregister2": "freesurfer-tkreg"}[module]  # fmt: skip
+    return {"freesurfer_segreg": "freesurfer-segreg", "freesurfer_bbregister": "freesurfer-bbr", "freesurfer_tkregister2": "freesurfer-tkreg", "freesurfer_vol2surf": "freesurfer-vol2surf"}[module]  # fmt: skip
 
 
 SEGREG = _tool("freesurfer-mri-segreg-clean-room", "mri_segreg (the clean room)", "freesurfer_segreg", _functional, 1.0, 600)  # fmt: skip
 BBREGISTER = _tool("freesurfer-bbregister-clean-room", "bbregister (the clean room)", "freesurfer_bbregister", _functional, 1.0, 900)  # fmt: skip
 TKREGISTER2 = _tool("freesurfer-tkregister2-clean-room", "tkregister2_cmdl (the clean room)", "freesurfer_tkregister2", _headers, 0.5, 300)  # fmt: skip
+VOL2SURF = _tool("freesurfer-mri-vol2surf-clean-room", "mri_vol2surf (the clean room)", "freesurfer_vol2surf", _sampled, 1.0, 300)  # fmt: skip

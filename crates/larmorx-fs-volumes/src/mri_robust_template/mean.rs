@@ -250,8 +250,7 @@ pub(super) fn rigid(p: &mut Process, m: &M4, j: usize) -> Result<M4, Stop> {
             b"Internal Error: Rotation should not scale.\n",
         )?;
     }
-    let err = r.sub(&a).fro_norm();
-    say(p, &format!("   mapping back to rot, err = {}", short(err)));
+    say(p, &format!("   mapping back to rot, err = {}", short(off)));
     Ok(whole(&three(&r), [m[0][3], m[1][3], m[2][3]]))
 }
 

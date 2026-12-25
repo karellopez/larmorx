@@ -154,7 +154,8 @@ impl Steps {
             None => length,
             Some((given, own)) => {
                 let (a, b) = (a as usize, b as usize);
-                length * (given[a].sqrt() + given[b].sqrt()) / (own[a].sqrt() + own[b].sqrt())
+                let scale = (given[a].sqrt() + given[b].sqrt()) / (own[a].sqrt() + own[b].sqrt());
+                length * scale
             }
         };
         let at = |v: u32| points[v as usize];

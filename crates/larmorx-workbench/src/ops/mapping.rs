@@ -6,7 +6,7 @@
 //! weights several at a time.
 
 use larmorx_core::defects::{self, UpstreamDefects};
-use larmorx_core::math::{Libm, exp};
+use larmorx_core::math::Libm;
 use rayon::prelude::*;
 
 use crate::matrix::inverse;
@@ -135,7 +135,7 @@ pub fn map(
                 }
             }
             let weights = cylinders(surface, region, thickness, sigma, loose, report);
-            (means(volume, &frames, &weights, true), " myelin style")
+            (in_double(volume, &frames, &weights), " myelin style")
         }
     };
     let names = maps.iter().flat_map(|&m| {
@@ -209,9 +209,8 @@ fn same_grid(volume: &Volume, region: Option<&Volume>) -> Result<(), Failure> {
 /// Frames that go through the weights together.
 const TOGETHER: usize = 16;
 
-/// Each vertex's weighted mean in each frame; 0 where the weights add up to 0. `sums`: the weights add up to
-/// 1 already.
-fn means(volume: &Volume, frames: &[usize], weights: &Weights, sums: bool) -> Vec<Vec<f32>> {
+/// Each vertex's weighted mean in each frame; 0 where the weights add up to 0.
+fn means(volume: &Volume, frames: &[usize], weights: &Weights) -> Vec<Vec<f32>> {
     let n = weights.rows();
     let mut out: Vec<Vec<f32>> = Vec::with_capacity(frames.len());
     let voxels = volume.grid.voxels();
@@ -227,13 +226,7 @@ fn means(volume: &Volume, frames: &[usize], weights: &Weights, sums: bool) -> Ve
                         sum += frame[i as usize] * w;
                         all += w;
                     }
-                    if all == 0.0 {
-                        0.0
-                    } else if sums {
-                        sum
-                    } else {
-                        sum / all
-                    }
+                    if all == 0.0 { 0.0 } else { sum / all }
                 });
                 out.push(one.collect());
             }
@@ -264,7 +257,7 @@ fn means(volume: &Volume, frames: &[usize], weights: &Weights, sums: bool) -> Ve
                 }
                 if all == 0.0 {
                     *row = [0.0; TOGETHER];
-                } else if !sums {
+                } else {
                     row.iter_mut().for_each(|r| *r /= all);
                 }
             });
@@ -275,6 +268,21 @@ fn means(volume: &Volume, frames: &[usize], weights: &Weights, sums: bool) -> Ve
         out.extend(columns);
     }
     out
+}
+
+/// Each vertex's mean in each frame with weights that add up to 1, its products added in double precision; 0
+/// without a voxel.
+fn in_double(volume: &Volume, frames: &[usize], weights: &Weights) -> Vec<Vec<f32>> {
+    let one = |&f: &usize| {
+        let frame = volume.frame(f);
+        let vertices = (0..weights.rows()).into_par_iter().with_min_len(1 << 10);
+        let mean = vertices.map(|v| {
+            let products = weights.of(v).iter().map(|&(i, w)| frame[i as usize] * w);
+            products.map(f64::from).sum::<f64>() as f32
+        });
+        mean.collect()
+    };
+    frames.par_iter().map(one).collect()
 }
 
 /// What the ribbon gives.
@@ -460,7 +468,7 @@ fn ribbon(
         .map(|v| weights.of(v).iter().map(|e| e.1).sum::<f32>() == 0.0)
         .collect();
     Ok(Found {
-        values: means(volume, frames, &weights, false),
+        values: means(volume, frames, &weights),
         bad,
         weights,
     })
@@ -731,7 +739,8 @@ fn cylinders(
         );
     }
     let fix = report.fix();
-    let falls = 1.0 / (2.0 * f64::from(sigma) * f64::from(sigma));
+    let falls = -1.0 / (2.0 * sigma * sigma);
+    let libm = Libm::quiet(report.notices.mode());
     Weights::made(surface.points.len(), |v, row| {
         let (p, (thick, far)) = (surface.points[v], reach(v));
         if empty[v] && !fix {
@@ -771,12 +780,14 @@ fn cylinders(
                             continue;
                         }
                     }
-                    row.push((at as u32, exp(-f64::from(square) * falls) as f32));
+                    row.push((at as u32, libm.expf(square * falls)));
                 }
             }
         }
-        let all: f32 = row[begin..].iter().map(|e| e.1).sum();
-        row[begin..].iter_mut().for_each(|e| e.1 /= all);
+        let all: f64 = row[begin..].iter().map(|e| f64::from(e.1)).sum();
+        for e in &mut row[begin..] {
+            e.1 = (f64::from(e.1) / all) as f32;
+        }
     })
 }
 

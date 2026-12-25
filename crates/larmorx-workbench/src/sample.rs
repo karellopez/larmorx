@@ -107,22 +107,37 @@ impl Places {
             }
             Method::Cubic => {
                 let at = [s.voxel % nx, s.voxel / nx % ny, s.voxel / plane];
-                let around =
-                    |c: usize, n: usize| [c.saturating_sub(1), c, c + 1, (c + 2).min(n - 1)];
-                let (i, j, k) = (around(at[0], nx), around(at[1], ny), around(at[2], nz));
-                let [x, y, z] = s.past.map(shares);
-                let mut sum = 0.0;
-                for (k, z) in k.iter().zip(z) {
-                    let mut sheet = 0.0;
-                    for (j, y) in j.iter().zip(y) {
-                        let row = &frame[k * plane + j * nx..][..nx];
-                        sheet += y
-                            * (row[i[0]] * x[0]
-                                + row[i[1]] * x[1]
-                                + row[i[2]] * x[2]
-                                + row[i[3]] * x[3]);
+                let ends = |c: usize, n: usize, t: f32| {
+                    // (a coefficient behind an end is the last one again: their shares are added first)
+                    let ([a, b, c_, d], mut from) = (shares(t), c);
+                    let mut w = [a, b, c_, d];
+                    if c == 0 {
+                        w = [a + b, c_, d, 0.0];
+                    } else {
+                        from = c - 1;
                     }
-                    sum += z * sheet;
+                    let behind = from + 4 - usize::from(c == 0) > n;
+                    if behind {
+                        let last = n - 1 - from;
+                        w[last] += w[last + 1];
+                        w[last + 1] = 0.0;
+                    }
+                    (from, (n - from).min(4 - usize::from(c == 0)), w)
+                };
+                let [x, y, z] = [
+                    ends(at[0], nx, s.past[0]),
+                    ends(at[1], ny, s.past[1]),
+                    ends(at[2], nz, s.past[2]),
+                ];
+                let mut sum = 0.0;
+                for (k, wz) in (z.0..z.0 + z.1).zip(z.2) {
+                    let mut sheet = 0.0;
+                    for (j, wy) in (y.0..y.0 + y.1).zip(y.2) {
+                        let row = &frame[k * plane + j * nx + x.0..][..x.1];
+                        let line: f32 = row.iter().zip(x.2).map(|(c, w)| c * w).sum();
+                        sheet += line * wy;
+                    }
+                    sum += sheet * wz;
                 }
                 sum
             }
@@ -162,12 +177,12 @@ fn spot(at: [f32; 3], dims: [usize; 3], method: Method) -> Spot {
 
 /// What the four coefficients around a place count, `t` behind the second one.
 fn shares(t: f32) -> [f32; 4] {
-    let u = 1.0 - t;
+    let (t2, t3) = (t * t, t * t * t);
     [
-        u * u * u / 6.0,
-        ((3.0 * t - 6.0) * t * t + 4.0) / 6.0,
-        ((3.0 * u - 6.0) * u * u + 4.0) / 6.0,
-        t * t * t / 6.0,
+        (-t3 + 3.0 * t2 - 3.0 * t + 1.0) / 6.0,
+        (3.0 * t3 - 6.0 * t2 + 4.0) / 6.0,
+        (-3.0 * t3 + 3.0 * t2 + 3.0 * t + 1.0) / 6.0,
+        t3 / 6.0,
     ]
 }
 

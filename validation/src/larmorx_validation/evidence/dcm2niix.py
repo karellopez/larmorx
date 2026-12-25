@@ -528,7 +528,10 @@ def _complete_table(ctx: core.Context) -> dict:
 
 CATEGORIES = {
     "public": "public validation sets",
-    "made": "made series and files",
+    "made": "made DICOM series",
+    "samples": "nibabel's PAR files",
+    "foreign": "made PAR/REC and ECAT 7 files",
+    "codecs": "made JPEG 2000 and JPEG-LS series",
     "command": "the command line",
     "function": "the Python function",
     "difftest": "random testing's permanent cases",

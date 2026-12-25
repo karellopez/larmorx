@@ -1,16 +1,19 @@
 # Parity: dcm2niix: DICOM files to images
 
-**All cases agree.** 113 cases on the `standard` tier: 113 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 133 cases on the `standard` tier: 133 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** `larmorx dcm2niix` and `lx.dcm2niix` (the port, crates/larmorx-dcm2niix)
-- **Reference:** dcm2niix v1.0.20241211, built from its own release (scripts/build_dcm2niix_oracle.sh), run beside larmorx on the same folder
+- **Reference:** dcm2niix v1.0.20241211, built from its own release with JPEG 2000 and JPEG-LS (scripts/build_dcm2niix_codecs_oracle.sh), run beside larmorx on the same folder
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity dcm2niix --tier standard`
-- **Original programs:** 13896 runs: 0 from the oracle cache, 13896 run (13896 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity dcm2niix --tier standard`
+- **Original programs:** 19716 runs: 0 from the oracle cache, 19716 run (19716 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**The public validation sets:** 896 runs, 9,762 files, 3,548 images, 10 the program crashed, 10 hang on memory it never set (`images`: of `lx.dcm2niix`, against the command's files); by default 165 runs differ, each with its defect named.
-**Folders of made series:** 3,700 runs, 14,455 files, 162 the program crashed, 40 hang on memory it never set; by default 1,302 runs differ, each with its defect named.
-**Calls with random arguments:** 5,100: 4,882 the same exit status, lines and files, 151 where the program crashes, 67 whose answer hangs on memory it never set.
+**The public validation sets:** 896 runs, 9,884 files, 3,752 images, 10 the program crashed, 10 hang on memory it never set (`images`: of `lx.dcm2niix`, against the command's files); by default 170 runs differ, each with its defect named.
+**Folders of made series:** 3,700 runs, 14,455 files, 162 the program crashed, 34 hang on memory it never set; by default 1,302 runs differ, each with its defect named.
+**nibabel's PAR files of Philips scanners:** 192 runs, 578 files; by default 1,841 slices, 1,841 slices at their place (each against its own line in the file).
+**Folders of made PAR/REC and ECAT 7 files:** 3,000 runs, 8,534 files, 176 the program crashed, 5 hang on memory it never set; by default 11,821 slices, 11,821 slices at their place, 3,193 frames (each against its own line in the file).
+**JPEG 2000 and JPEG-LS:** 630 runs, 1,054 files, 630 series with their own voxels.
+**Calls with random arguments:** 5,100: 4,883 the same exit status, lines and files, 151 where the program crashes, 66 whose answer hangs on memory it never set.
 
 ## Thresholds
 
@@ -24,17 +27,20 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
+| codecs | 5 | 5 | 0 | 0 | 0 |
 | command | 22 | 22 | 0 | 0 | 0 |
 | difftest | 13 | 13 | 0 | 0 | 0 |
+| foreign | 14 | 14 | 0 | 0 | 0 |
 | function | 2 | 2 | 0 | 0 | 0 |
 | made | 20 | 20 | 0 | 0 | 0 |
 | public | 56 | 56 | 0 | 0 | 0 |
+| samples | 1 | 1 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (60403607ef5d) |
+| larmorx | 0.1.0rc1 (a668da82c728) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -68,7 +74,7 @@ Counted apart, never as the same: runs in which the program crashes, and answers
 | `public-dcm_qa_enh_compressed` | pass | 5/5 | the public set dcm_qa_enh_compressed, 5 sets of options, both modes, and `lx.dcm2niix` |
 | `public-dcm_qa_ep3d` | pass | 5/5 | the public set dcm_qa_ep3d, 5 sets of options, both modes, and `lx.dcm2niix` |
 | `public-dcm_qa_fmap` | pass | 5/5 | the public set dcm_qa_fmap, 5 sets of options, both modes, and `lx.dcm2niix` |
-| `public-dcm_qa_frag` | pass | 4/4 | the public set dcm_qa_frag, 5 sets of options, both modes, and `lx.dcm2niix` |
+| `public-dcm_qa_frag` | pass | 5/5 | the public set dcm_qa_frag, 5 sets of options, both modes, and `lx.dcm2niix` |
 | `public-dcm_qa_ge` | pass | 5/5 | the public set dcm_qa_ge, 5 sets of options, both modes, and `lx.dcm2niix` |
 | `public-dcm_qa_jpg` | pass | 5/5 | the public set dcm_qa_jpg, 5 sets of options, both modes, and `lx.dcm2niix` |
 | `public-dcm_qa_me` | pass | 5/5 | the public set dcm_qa_me, 5 sets of options, both modes, and `lx.dcm2niix` |
@@ -106,10 +112,14 @@ Counted apart, never as the same: runs in which the program crashes, and answers
 | `public-dcm_qa_philips_dwi-unpacked` | pass | 5/5 | the public set dcm_qa_philips_dwi, unpacked, 5 sets of options, both modes, and `lx.dcm2niix` |
 | `public-dcm_qa_philips_enh-unpacked` | pass | 5/5 | the public set dcm_qa_philips_enh, unpacked, 5 sets of options, both modes, and `lx.dcm2niix` |
 | `public-dcm_qa_xa30i-unpacked` | pass | 5/5 | the public set dcm_qa_xa30i, unpacked, 5 sets of options, both modes, and `lx.dcm2niix` |
+| `samples-nibabel` | pass | 9/9 | nibabel's 32 PAR files, three sets of options, both modes, every slice's place |
 | `made-1` | pass | 5/5 | 25 folders of made series (seed 1), both modes |
 | `made-2` | pass | 5/5 | 25 folders of made series (seed 2), both modes |
 | `command-1` | pass | 2/2 | 50 calls with random arguments (seed 1) |
 | `command-2` | pass | 2/2 | 50 calls with random arguments (seed 2) |
+| `foreign-1` | pass | 11/11 | 30 folders of made PAR/REC and ECAT 7 files (seed 1), both modes, every slice's place |
+| `foreign-2` | pass | 12/12 | 30 folders of made PAR/REC and ECAT 7 files (seed 2), both modes, every slice's place |
+| `codecs-1` | pass | 6/6 | 30 made series in JPEG 2000 and JPEG-LS (seed 1), their voxels known |
 | `function-smoke` | pass | 3/3 | `lx.dcm2niix` on 5 folders of made series, three sets of options, both modes |
 | `made-101` | pass | 6/6 | 100 folders of made series (seed 101), both modes |
 | `made-102` | pass | 6/6 | 100 folders of made series (seed 102), both modes |
@@ -122,7 +132,7 @@ Counted apart, never as the same: runs in which the program crashes, and answers
 | `made-109` | pass | 6/6 | 100 folders of made series (seed 109), both modes |
 | `made-110` | pass | 6/6 | 100 folders of made series (seed 110), both modes |
 | `made-111` | pass | 6/6 | 100 folders of made series (seed 111), both modes |
-| `made-112` | pass | 6/6 | 100 folders of made series (seed 112), both modes |
+| `made-112` | pass | 5/5 | 100 folders of made series (seed 112), both modes |
 | `made-113` | pass | 6/6 | 100 folders of made series (seed 113), both modes |
 | `made-114` | pass | 6/6 | 100 folders of made series (seed 114), both modes |
 | `made-115` | pass | 6/6 | 100 folders of made series (seed 115), both modes |
@@ -135,7 +145,7 @@ Counted apart, never as the same: runs in which the program crashes, and answers
 | `command-104` | pass | 4/4 | 250 calls with random arguments (seed 104) |
 | `command-105` | pass | 2/2 | 250 calls with random arguments (seed 105) |
 | `command-106` | pass | 3/3 | 250 calls with random arguments (seed 106) |
-| `command-107` | pass | 3/3 | 250 calls with random arguments (seed 107) |
+| `command-107` | pass | 2/2 | 250 calls with random arguments (seed 107) |
 | `command-108` | pass | 3/3 | 250 calls with random arguments (seed 108) |
 | `command-109` | pass | 2/2 | 250 calls with random arguments (seed 109) |
 | `command-110` | pass | 3/3 | 250 calls with random arguments (seed 110) |
@@ -149,6 +159,22 @@ Counted apart, never as the same: runs in which the program crashes, and answers
 | `command-118` | pass | 3/3 | 250 calls with random arguments (seed 118) |
 | `command-119` | pass | 2/2 | 250 calls with random arguments (seed 119) |
 | `command-120` | pass | 3/3 | 250 calls with random arguments (seed 120) |
+| `foreign-101` | pass | 12/12 | 120 folders of made PAR/REC and ECAT 7 files (seed 101), both modes, every slice's place |
+| `foreign-102` | pass | 13/13 | 120 folders of made PAR/REC and ECAT 7 files (seed 102), both modes, every slice's place |
+| `foreign-103` | pass | 12/12 | 120 folders of made PAR/REC and ECAT 7 files (seed 103), both modes, every slice's place |
+| `foreign-104` | pass | 13/13 | 120 folders of made PAR/REC and ECAT 7 files (seed 104), both modes, every slice's place |
+| `foreign-105` | pass | 12/12 | 120 folders of made PAR/REC and ECAT 7 files (seed 105), both modes, every slice's place |
+| `foreign-106` | pass | 12/12 | 120 folders of made PAR/REC and ECAT 7 files (seed 106), both modes, every slice's place |
+| `foreign-107` | pass | 12/12 | 120 folders of made PAR/REC and ECAT 7 files (seed 107), both modes, every slice's place |
+| `foreign-108` | pass | 12/12 | 120 folders of made PAR/REC and ECAT 7 files (seed 108), both modes, every slice's place |
+| `foreign-109` | pass | 12/12 | 120 folders of made PAR/REC and ECAT 7 files (seed 109), both modes, every slice's place |
+| `foreign-110` | pass | 13/13 | 120 folders of made PAR/REC and ECAT 7 files (seed 110), both modes, every slice's place |
+| `foreign-111` | pass | 13/13 | 120 folders of made PAR/REC and ECAT 7 files (seed 111), both modes, every slice's place |
+| `foreign-112` | pass | 12/12 | 120 folders of made PAR/REC and ECAT 7 files (seed 112), both modes, every slice's place |
+| `codecs-101` | pass | 5/5 | 150 made series in JPEG 2000 and JPEG-LS (seed 101), their voxels known |
+| `codecs-102` | pass | 5/5 | 150 made series in JPEG 2000 and JPEG-LS (seed 102), their voxels known |
+| `codecs-103` | pass | 5/5 | 150 made series in JPEG 2000 and JPEG-LS (seed 103), their voxels known |
+| `codecs-104` | pass | 6/6 | 150 made series in JPEG 2000 and JPEG-LS (seed 104), their voxels known |
 | `function-standard` | pass | 3/3 | `lx.dcm2niix` on 20 folders of made series, three sets of options, both modes |
 | `difftest/empty-pixel-spacing` | pass | 2/2 | an empty pixel spacing is not told, noted (DCM-03) |
 | `difftest/empty-slice-orientation` | pass | 2/2 | an empty orientation of Philips' slices is not told, noted (DCM-03) |

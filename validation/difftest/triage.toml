@@ -4611,3 +4611,13 @@ status = "register"
 defect = "WB-25"
 explanation = "First trial 2026-12-24 (1 of 3,547 cases): the same triangle; the replica's fast index did not look far enough for it. A surface with such a triangle is searched as Workbench does, with `reproduce`."
 link = "validation/difftest/cases/workbench-metric-resample/inside-by-rounding.json"
+
+# ------------------------------------------------- FreeSurfer's mri_vol2surf, the clean room (2026-12-25)
+
+[[difference]]
+tool = "freesurfer-mri-vol2surf-clean-room"
+implementation = "clean-room"
+signature = ["as FreeSurfer's, or a defect named"]
+status = "fixed"
+explanation = "First trial 2026-12-25 (184 of 11,913 cases, three kinds, all larmorx's): `--fixtkreg` with a registration of another voxel size, which FreeSurfer refuses whatever `--float2int` says (179); its message about a label and a paint file on another subject's vertices (2; FS-2365, by default nothing said); a zero below 0, which FreeSurfer's sums over the source's vertices make one above 0 (3), and so do its sums over points of which one is outside the volume (found beside it)."
+link = "validation/src/larmorx_validation/parity/freesurfer_vol2surf.py (the groups registration, vertices, points)"

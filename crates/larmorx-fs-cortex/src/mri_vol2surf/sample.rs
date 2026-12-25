@@ -349,11 +349,15 @@ impl Kernel for Few<'_> {
             for step in 0..self.of.steps {
                 let p = &self.of.places[step * self.of.vertices + self.first + v];
                 if !p.is_read(self.of.trilinear) {
-                    // (0, which a largest value may still be)
-                    if step > 0 && self.of.gather == Gather::Largest {
-                        for f in 0..frames {
-                            let had = self.to[v * frames + f];
-                            self.to[v * frames + f] = if had < 0.0 { 0.0 } else { had };
+                    // (0: the largest value, it may be, and added it makes a zero below 0 one above)
+                    if step > 0 {
+                        let largest = self.of.gather == Gather::Largest;
+                        for had in &mut self.to[v * frames..][..frames] {
+                            *had = match largest {
+                                true if *had < 0.0 => 0.0,
+                                true => *had,
+                                false => *had + 0.0,
+                            };
                         }
                     }
                     continue;

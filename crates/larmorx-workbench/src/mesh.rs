@@ -57,41 +57,6 @@ impl Neighbours {
         }
     }
 
-    /// How many pairs of a vertex and a neighbour there are.
-    pub fn count(&self) -> usize {
-        self.vertices.len()
-    }
-
-    /// The same in Workbench's order, which decides where no length is known: first the neighbours with lower
-    /// numbers, then the others as the vertex's triangles name them, each from the vertex on.
-    pub fn as_named(&self, triangles: &[[i32; 3]]) -> Neighbours {
-        let mut out = self.clone();
-        let mut next: Vec<u32> = (0..self.start.len() - 1)
-            .map(|v| self.start[v] + self.of(v).partition_point(|&w| (w as usize) < v) as u32)
-            .collect();
-        let first = next.clone();
-        for t in triangles {
-            for k in 0..3 {
-                let v = t[k] as usize;
-                for w in [t[(k + 1) % 3], t[(k + 2) % 3]].map(|w| w as u32) {
-                    let named = first[v] as usize..next[v] as usize;
-                    if w as usize > v && !out.vertices[named].contains(&w) {
-                        out.vertices[next[v] as usize] = w;
-                        next[v] += 1;
-                    }
-                }
-            }
-        }
-        out
-    }
-
-    /// The place of the pair of `v` and its neighbour `w` among all pairs.
-    pub fn place(&self, v: u32, w: u32) -> usize {
-        let mine = self.of(v as usize);
-        let i = mine.iter().position(|&n| n == w);
-        self.start[v as usize] as usize + i.expect("a neighbour")
-    }
-
     /// The neighbours of a vertex.
     pub fn of(&self, v: usize) -> &[u32] {
         &self.vertices[self.start[v] as usize..self.start[v + 1] as usize]
@@ -158,15 +123,6 @@ pub fn mean_edge(points: &[[f32; 3]], triangles: &[[i32; 3]]) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn neighbours_as_the_triangles_name_them() {
-        let t = [[3, 4, 1], [2, 1, 3], [1, 0, 2]];
-        let n = Neighbours::new(5, &t).as_named(&t);
-        assert_eq!(n.of(1), [0, 3, 4, 2]);
-        assert_eq!(n.of(2), [0, 1, 3]);
-        assert_eq!(n.of(3), [1, 2, 4]);
-    }
 
     #[test]
     fn neighbours_once_each() {

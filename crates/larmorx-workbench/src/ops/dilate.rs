@@ -12,8 +12,8 @@ use larmorx_core::defects;
 use larmorx_core::math::pow;
 use rayon::prelude::*;
 
-use crate::geodesic::{Around, NONE, Steps, nearest};
-use crate::mesh::{Neighbours, areas};
+use crate::geodesic::{Around, Edges, NONE, Steps, nearest};
+use crate::mesh::areas;
 use crate::metric::Metric;
 use crate::queue::Queue;
 use crate::report::{Failure, Report};
@@ -95,11 +95,11 @@ pub fn dilate(
         groups[g].1.push(i);
     }
     let fix = report.fix();
-    let ground = Ground::new(surface, how, Kept::NONE);
+    let ground = Ground::new(surface, how);
     // as Workbench has them: steps over edges that lie on a line (WB-26), then edges without a length too
     // (WB-27, which only the straight ways of `-linear` ask about)
     let (flat, broken) = (
-        ground.steps.flat > 0,
+        ground.steps.others(),
         how.method == Method::Linear && ground.steps.broken(),
     );
     let mut as_found = Vec::new();
@@ -108,13 +108,10 @@ pub fn dilate(
             flat,
             broken: false,
         };
-        as_found.push((&defects::WB_26, Ground::new(surface, how, kept)));
+        as_found.push((&defects::WB_26, ground.as_found(kept)));
     }
     if broken {
-        as_found.push((
-            &defects::WB_27,
-            Ground::new(surface, how, Kept { flat, broken }),
-        ));
+        as_found.push((&defects::WB_27, ground.as_found(Kept { flat, broken })));
     }
     // (one region of bad vertices for all columns: their products are added in double precision)
     let one = how.bad.is_some() && !how.match_maps;
@@ -235,14 +232,8 @@ struct Kept {
     broken: bool,
 }
 
-impl Kept {
-    const NONE: Kept = Kept {
-        flat: false,
-        broken: false,
-    };
-}
-
 /// The surface that ways go along.
+#[derive(Clone)]
 struct Ground<'a> {
     points: &'a [[f32; 3]],
     steps: Steps,
@@ -259,50 +250,49 @@ struct Ground<'a> {
 }
 
 impl<'a> Ground<'a> {
-    fn new(surface: &'a Surface, how: &Dilation, kept: Kept) -> Ground<'a> {
+    fn new(surface: &'a Surface, how: &Dilation) -> Ground<'a> {
         let points = &surface.points;
         let own = areas(surface);
         let given = how.areas.map(|a| a.first().unwrap_or_default());
-        let edges = Neighbours::new(points.len(), &surface.triangles).as_named(&surface.triangles);
-        let steps = Steps::new(
+        let edges = Edges::new(points.len(), &surface.triangles);
+        let steps = Steps::new(points, &edges, given.map(|g| (g, &own[..])));
+        let mut out = Ground {
             points,
-            &surface.triangles,
-            &edges,
-            given.map(|g| (g, &own[..])),
-            kept.flat,
-        );
-        let own_steps;
-        let mut least = 1.0f32;
-        let plain = if given.is_some() {
-            own_steps = Steps::new(points, &surface.triangles, &edges, None, kept.flat);
-            least = f32::INFINITY;
+            edge: steps.mean_edge(f32::is_finite),
+            corrected_edge: 0.0,
+            least: 1.0,
+            areas: own,
+            steps,
+            corrected: given.is_some(),
+            listed: false,
+        };
+        out.corrected_edge = out.steps.mean_edge(|length| !length.is_nan());
+        if let Some(given) = given {
+            let plain = Steps::new(points, &edges, None);
+            out.edge = plain.mean_edge(f32::is_finite);
+            let mut least = f32::INFINITY;
             for v in 0..points.len() {
-                for (a, b) in steps.edges(v).iter().zip(own_steps.edges(v)) {
+                for (a, b) in out.steps.edges(v).iter().zip(plain.edges(v)) {
                     let ratio = a.1 / b.1;
                     if ratio < least {
                         least = ratio;
                     }
                 }
             }
-            if !least.is_finite() {
-                least = 0.0;
-            }
-            &own_steps
-        } else {
-            &steps
-        };
-        let edge = plain.mean_edge(f32::is_finite);
-        let corrected_edge = steps.mean_edge(|length| !length.is_nan());
-        Ground {
-            points,
-            steps,
-            areas: given.map_or(own, <[f32]>::to_vec),
-            edge,
-            corrected_edge,
-            least,
-            corrected: given.is_some(),
-            listed: kept.broken,
+            out.least = if least.is_finite() { least } else { 0.0 };
+            out.areas = given.to_vec();
         }
+        out
+    }
+
+    /// The same with what is kept of Workbench's own ways.
+    fn as_found(&self, kept: Kept) -> Ground<'a> {
+        let mut out = self.clone();
+        if kept.flat {
+            out.steps = self.steps.as_found();
+        }
+        out.listed = kept.broken;
+        out
     }
 
     /// The nearest good vertex of each bad one, and its distance.

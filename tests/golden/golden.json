@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "89a802e53943004e5aa31bd5069102b637004583", "date": "2026-12-24", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "0a5eabd4f6a09cdcbf057a2d1e95ad9f1de5868a", "date": "2026-12-25", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -1124,6 +1124,20 @@
    "reproduce/9_colour_A_.json": {"bytes": 656, "sha256": "3a9d6092cfb02c041154a19171539aa745ae2ad1551c9c54cfad4aa7eeee3b34"},
    "reproduce/9_colour_A_.nii.gz": {"bytes": 315, "sha256": "750f9891a3bfe946b6b4fbffbbf26c6ca034f4dba4d69debe9877ba792c98983"},
    "said": {"bytes": 508, "sha256": "93d8be58875ad2d6dedfcc3ce9f8bf975b0a06a326dc8fddac03e09d29b38aee"}
+  },
+  "cli.dcm2niix.other-files": {
+   "ecat-fix/1_.json": {"bytes": 367, "sha256": "4cedca156e261ffa0dbe5ea1afea48148e475329c5ac39ca01c02a05a49f51c3"},
+   "ecat-fix/1_.nii": {"bytes": 1072, "sha256": "950cc32f372eff26a7c836c45af6644affe515fb05b81ed06f97845baf2cb26e"},
+   "ecat-fix/said": {"bytes": 342, "sha256": "743dc7dc4aea83e5db2e68a4e32fb629d8cb1d06542ee67ae4295a3e73ca803e"},
+   "ecat-reproduce/1_.json": {"bytes": 294, "sha256": "38f3d2e4c683f2de99800d115470b9a9f5631b5fade8bb9cf6206737124e8e95"},
+   "ecat-reproduce/1_.nii": {"bytes": 1072, "sha256": "2d5c9ee17ea8772a28a1e1f4d074ce6077a6fe415da276469beee1e470baa41c"},
+   "ecat-reproduce/said": {"bytes": 376, "sha256": "a202ff2659774b4ee413f2f6c99b2678f6d08b97864e9cb5bdb9488ae5047a6e"},
+   "par-fix/4_EPIrest.json": {"bytes": 499, "sha256": "190e9d960944671137acddec7c53e5b2498eff761dc0e89290878ca612701648"},
+   "par-fix/4_EPIrest.nii": {"bytes": 832, "sha256": "8cd1193a357c106f86d68ae83f4cf02f4204ca2b4093693050b482adadb5ec7b"},
+   "par-fix/said": {"bytes": 622, "sha256": "f58edcc56cba0142dee2f3f10d025b5eb787af2805e55e9686d8b293ceb69557"},
+   "par-reproduce/4_EPIrest.json": {"bytes": 447, "sha256": "9c0f9650c452b67f95f513d3b0fe668cbd59b5b80b79dda8a592ad31eaf2de7c"},
+   "par-reproduce/4_EPIrest.nii": {"bytes": 832, "sha256": "7b9eea5374b4bd7bea38629216e6d4c56af5e81814db5b83b29a123d783a84eb"},
+   "par-reproduce/said": {"bytes": 647, "sha256": "de4561aa22256d21cad491965b56c50ea7c90a6568923989095cf33c64e2fd67"}
   },
   "cli.fetch": {
    "files": {"bytes": 23, "sha256": "7685b6780134a884bc239c749deaeef99abeabe6fbcee60a8ad6ad6b917a5d4c"},

@@ -24,6 +24,7 @@
 //! | `mri_make_uchar` | `specs/mri_make_uchar.md` | [`mri_make_uchar`] |
 //! | `mri_mask` | `specs/mri_mask.md` | [`mri_mask`] |
 //! | `mri_normalize` | `specs/mri_normalize.md` | [`mri_normalize`] |
+//! | `mri_nu_correct.mni` | `specs/mri_nu_correct.mni.md` | [`mri_nu_correct`] |
 //! | `mri_pretess` | `specs/mri_pretess.md` | [`mri_pretess`] |
 //! | `mri_segment` | `specs/mri_segment.md` | [`mri_segment`] |
 //! | `mri_segstats` | `specs/mri_segstats.md` | [`mri_segstats`] |
@@ -54,11 +55,13 @@ pub mod mri_info;
 pub mod mri_make_uchar;
 pub mod mri_mask;
 pub mod mri_normalize;
+pub mod mri_nu_correct;
 pub mod mri_pretess;
 pub mod mri_segment;
 pub mod mri_segstats;
 pub mod mris_calc;
 pub mod regrid;
+pub mod script;
 pub mod segmentation;
 pub mod series;
 pub mod surface;
@@ -95,6 +98,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_make_uchar", mri_make_uchar::program),
     ("mri_mask", mri_mask::program),
     ("mri_normalize", mri_normalize::program),
+    ("mri_nu_correct.mni", mri_nu_correct::program),
     ("mri_pretess", mri_pretess::program),
     ("mri_segment", mri_segment::program),
     ("mri_segstats", mri_segstats::program),

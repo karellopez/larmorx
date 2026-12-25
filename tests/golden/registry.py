@@ -11796,6 +11796,45 @@ def _(ctx: Context) -> dict[str, Any]:
     return _cal_runs(ctx, runs)
 
 
+def _cal_two(atlas: bytes) -> bytes:
+    """The atlas of :func:`_cal_files` for two images: the second one's means go down as the first one's go up."""
+    out, o = [atlas[:36], struct.pack(">i", 2), atlas[40:44]], 44
+    for _ in range(8**3):
+        out.append(atlas[o : o + 8])
+        (count,) = struct.unpack_from(">i", atlas, o)
+        o += 8
+        for _ in range(count):
+            label, mean, var = struct.unpack_from(">i2f", atlas, o)
+            o += 12
+            of = (mean, 230 - 1.5 * mean, var, -0.25 * var, 1.5 * var)
+            out.append(struct.pack(">i5f", label, *of))
+            for _ in range(6):
+                end = o + 4 + 8 * struct.unpack_from(">i", atlas, o)[0]
+                out.append(atlas[o:end])
+                o = end
+    return b"".join([*out, atlas[o:]])
+
+
+@case("cli.freesurfer.mri_ca_label.several", covers=("cli:freesurfer mri_ca_label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """An atlas of two images: its means fitted to both through a morph, the second image scaled; the same with an
+    affine; one image too few."""
+    head, _ = _cal_files(ctx.dir)
+    (ctx.dir / "two.gca").write_bytes(_cal_two((ctx.dir / "atlas.gca").read_bytes()))
+    x, y, z = np.indices((32, 32, 32))
+    other = np.where(head > 0, np.clip(230 - head.astype(int) * 3 // 2 + (x + 2 * y + z) % 7, 0, 255), 0)  # fmt: skip
+    _car_mgh(ctx.dir / "other.mgh", other.astype(np.uint8))
+    lta = "type = 0\nnxforms = 1\nmean = 0 0 0\nsigma = 1\n1 4 4\n1 0 0 1\n0 1 0 -1\n0 0 1 0\n0 0 0 1\n"
+    (ctx.dir / "head.lta").write_bytes(lta.encode())
+    call = ["-relabel_unlikely", "5", ".3", "-prior", "0.5", "-align"]
+    runs = [
+        ("morph", ["-normpd", "-write_likelihood", "l.mgz", *call, "head.mgh", "other.mgh", "head.m3z", "two.gca", "a.mgh"]),
+        ("affine", [*call, "head.mgh", "other.mgh", "head.lta", "two.gca", "b.mgh"]),
+        ("one", ["head.mgh", "head.m3z", "two.gca", "c.mgh"]),
+    ]  # fmt: skip
+    return _cal_runs(ctx, runs)
+
+
 @case("cli.freesurfer.mri_ca_label.more", covers=("cli:freesurfer mri_ca_label",))
 def _(ctx: Context) -> dict[str, Any]:
     """More of its options: the cortex's edges and the ventricles' with the atlas smoothed; the brightness by
@@ -12482,6 +12521,20 @@ def _(ctx: Context) -> dict[str, Any]:
     turned = lx.freesurfer.lta_convert(read.matrix, invert=True, **ends)
     texts = {name: path.read_text() for name, path in read.outputs.items()}
     return {"matrix": read.matrix, "inverse": turned.matrix, **texts}
+
+
+@case("cli.freesurfer.mri_nu_correct.mni", covers=("cli:freesurfer mri_nu_correct.mni",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_nu_correct.mni`` with ANTs' N4: recon-all's options on a small volume with its log, a mask
+    in both modes (FS-2233), zeros replaced, a volume of nothing (FS-1122), MNI's program that is not there, messages."""
+    # (no program of the system's is found: neither bc's name nor another one's answer may differ)
+    os.environ["PATH"] = os.fspath(ctx.dir / "one")
+    hide = r"(?:# )?(?:sysname|hostname|machine|user|cmdline) |#VMPC# |Linux |Darwin |Windows_NT |(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \w\w\w [ \d]\d "
+    call = "--o out.mgh --ants-n4 --cm --tmp work --cleanup --log out.log"
+    return _fs_lines(ctx, "mri_nu_correct.mni", [
+        f"--i float.mgh {call} --uchar t.xfm --n 2", f"--i float.mgh {call} --mask mask.mgz --mask-dilate 1 --no-rescale", f"!--i float.mgh {call} --mask mask.mgz", f"--i float.mgh {call} --ants-n4-replace-zeros --ants-no-char",
+        "--i float.mgh --o out.mgh --tmp work --cleanup --log out.log", f"--i none.mgh {call}", "--foo", "--i", "--version", "",
+    ], hide)  # fmt: skip
 
 
 @case("cli.freesurfer.mri_add_xform_to_header", covers=("cli:freesurfer mri_add_xform_to_header",))

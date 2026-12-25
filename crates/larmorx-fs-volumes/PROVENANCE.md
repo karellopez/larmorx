@@ -63,6 +63,7 @@ folders. The inputs were:
 | a segmentation's labels as small codes, FreeSurfer's order of a volume's voxels (`segmentation.rs`) | larmorx's own | 9 |
 | a surface file's vertices, faces and edges (`surface.rs`) | `specs/freesurfer-surfio.md` §60, §73 to §75, §85, §86, §92 (at 36b186863) | 9 |
 | sets of voxels, a bit each (`bits.rs`) | larmorx's own | 7, 8, 10 |
+| `mri_nu_correct.mni` (`mri_nu_correct.rs`; its help as the script prints it), the script around this crate's programs, and what tcsh's scripts do around theirs (`script.rs`): lines, logs, the two streams in one pipe, `bc`'s quotient (written by the second FreeSurfer clean-room chain, relay 46) | `specs/mri_nu_correct.mni.md`, `specs/seg2cc.md` §2, `specs/mergeseg.md` §2 | 46 (chain 2) |
 | the parser's numbers and lists (`argparse.rs`) | `specs/freesurfer-argparse.md` §2, §3 | 7 |
 
 The commands (`crates/larmorx-cli/src/freesurfer.rs`), their binding (`crates/larmorx-py/src/freesurfer.rs`) and the

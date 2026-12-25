@@ -45,3 +45,12 @@ def test_the_cases(tool, file, monkeypatch):
     assert calls and not {k for k, v in calls.items() if words.watching(v.split())}
     for other in ("small", "heads", "probe"):
         sys.modules.pop(other, None)
+
+
+def test_the_lines_of_mri_nu_correct():
+    from larmorx_validation.parity import freesurfer_nu_correct as suite
+
+    lines = [line for _, group in suite.LINES.values() for line in group]
+    assert lines and [suite.allowed(line) for line in lines] == lines
+    with pytest.raises(ValueError, match="licence"):
+        suite.allowed("--i in.mgz --o out.mgz --ants-n4 --debug")

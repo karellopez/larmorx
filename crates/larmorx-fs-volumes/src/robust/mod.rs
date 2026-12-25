@@ -20,3 +20,4 @@ pub mod registration;
 pub mod select;
 pub mod solver;
 pub mod step;
+pub mod words;

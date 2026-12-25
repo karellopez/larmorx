@@ -725,6 +725,8 @@ pub fn onto(
             how,
             sample_type::NEAREST | sample_type::TRILINEAR | HEAVIEST
         );
+    let spline = how == sample_type::CUBIC_BSPLINE && fill == 0.0;
+    let known = known || spline;
     let some = has_voxels(template);
     if told || !known || !some || !plain(m, threads) || m.geom.ras_good_flag == 0 {
         return p.mri_resample_fill(m, template, how, fill);
@@ -732,7 +734,11 @@ pub fn onto(
     let Some(by) = p.mri_get_resample_matrix(m, template)? else {
         return Ok(None);
     };
-    let taken = if voted { sample_type::NEAREST } else { how };
+    let taken = if voted || spline {
+        sample_type::NEAREST
+    } else {
+        how
+    };
     let Some(sampling) = Sampling::of(&by, m, taken, Border::Zeros) else {
         return p.mri_resample_fill(m, template, how, fill);
     };
@@ -744,6 +750,16 @@ pub fn onto(
     if voted {
         if !vote(p, m, template, &mut out, threads)? {
             return Ok(None);
+        }
+        lie(p, m, &by, &mut out)?;
+        return Ok(Some(out));
+    }
+    if spline {
+        let b = crate::spline::coefficients(p, m, threads)?;
+        if !crate::spline::sampled(&b, &mut out, &by, threads) {
+            let (done, ..) =
+                crate::transform::apart(p, |p| p.mri_resample_fill(m, template, how, fill));
+            return done;
         }
         lie(p, m, &by, &mut out)?;
         return Ok(Some(out));
@@ -792,6 +808,9 @@ pub fn moved(
     how: i32,
     threads: usize,
 ) -> Result<VolOut, Stop> {
+    if how == sample_type::CUBIC_BSPLINE && has_voxels(out) && m.outside_val.is_finite() {
+        return splined(p, m, out, by, threads);
+    }
     let known = matches!(how, sample_type::NEAREST | sample_type::TRILINEAR);
     let same = m.kind == out.kind && m.nframes == out.nframes;
     let same = same && has_voxels(out);
@@ -809,6 +828,34 @@ pub fn moved(
     }
     if !done {
         return p.mri_linear_transform_interp(m, Dst::Given(out), by, how);
+    }
+    if m.outside_val.abs() >= f64::from(f32::EPSILON) {
+        out.outside_val = m.outside_val;
+    }
+    out.geom.ras_good_flag = 1;
+    Ok(VolOut::Given)
+}
+
+/// [`moved`] by the source's cubic B-spline.
+fn splined(
+    p: &mut Process,
+    m: &mut Mri,
+    out: &mut Mri,
+    by: Option<&Matrix>,
+    threads: usize,
+) -> Result<VolOut, Stop> {
+    let Returned::New(back) = p.matrix_inverse(by, None)? else {
+        p.error_printf(codes::BAD_PARM, b"MRIlinearTransform: xform is singular");
+        return Ok(VolOut::Nothing);
+    };
+    let b = crate::spline::coefficients(p, m, threads)?;
+    if !crate::spline::sampled(&b, out, &back, threads) {
+        // (its line about the spline has been said)
+        let given = Dst::Given(out);
+        let (done, ..) = crate::transform::apart(p, |p| {
+            p.mri_linear_transform_interp(m, given, by, sample_type::CUBIC_BSPLINE)
+        });
+        return done;
     }
     if m.outside_val.abs() >= f64::from(f32::EPSILON) {
         out.outside_val = m.outside_val;
@@ -853,7 +900,10 @@ pub fn by_array(
     threads: usize,
 ) -> Result<VolOut, Stop> {
     let kinds = [lta_type::LINEAR_RAS_TO_RAS, lta_type::LINEAR_VOX_TO_VOX];
-    let known = matches!(how, sample_type::NEAREST | sample_type::TRILINEAR);
+    let known = matches!(
+        how,
+        sample_type::NEAREST | sample_type::TRILINEAR | sample_type::CUBIC_BSPLINE
+    );
     let [t] = &array.xforms[..] else {
         return p.lta_transform_interp(m, given, array, how);
     };

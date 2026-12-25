@@ -70,6 +70,7 @@ pub mod regrid;
 pub mod robust;
 pub mod segmentation;
 pub mod series;
+pub mod spline;
 pub mod surface;
 pub mod surface_move;
 pub mod surface_text;

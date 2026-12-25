@@ -26,6 +26,7 @@ use larmorx_fs_core::{Process, Stop};
 use crate::cxx::Stream;
 use crate::formats::AnyFormat;
 use crate::input::Reader;
+use crate::regrid;
 use crate::robust::images::scale;
 use crate::robust::matrices::{M4, block, long, of_matrix, polar2, say, short, to_matrix};
 use crate::robust::models::Shape;
@@ -33,10 +34,9 @@ use crate::robust::registration::{
     self, Cost, Found, Images, Wanted, multiresolution, prepare, saturation, single,
     weights_on_target,
 };
+use crate::robust::words::minutes;
 use crate::voxels::Reading;
 use options::{Options, Way};
-
-pub(crate) use options::{plain, subsampling};
 
 const PROGRAM: &str = "mri_robust_register";
 
@@ -312,10 +312,9 @@ fn run(p: &mut Process, o: &Options, start: Instant) -> Result<i32, Stop> {
         &found,
     )?;
     say(p, "");
-    let seconds = start.elapsed().as_secs_f64().round() as u64;
     let text = format!(
         "
-Registration took {} minutes and {} seconds.
+Registration took {}
 
  Thank you for using RobustRegister! 
  If you find it useful and use it for a publication, please cite: 
@@ -325,8 +324,7 @@ Registration took {} minutes and {} seconds.
  http://dx.doi.org/10.1016/j.neuroimage.2010.07.020
  http://reuter.mit.edu/papers/reuter-robreg10.pdf
 ",
-        seconds / 60,
-        seconds % 60
+        minutes(start)
     );
     say(p, &text);
     Ok(0)
@@ -382,7 +380,15 @@ pub(crate) fn resampled(
     let g = &grid.geom;
     let mut to = p.mri_alloc(g.width, g.height, g.depth, m.kind, 1, true)?;
     p.mri_copy_header(grid, Some(&mut to))?;
-    p.lta_transform_interp(m, Some(&mut to), lta, sample_type::CUBIC_BSPLINE)?;
+    let threads = thread_count(p.env.get("OMP_NUM_THREADS")).min(128);
+    regrid::by_array(
+        p,
+        m,
+        Some(&mut to),
+        lta,
+        sample_type::CUBIC_BSPLINE,
+        threads,
+    )?;
     p.copy_pulse_parameters(m, &mut to);
     Ok(to)
 }

@@ -2,7 +2,7 @@
 //! `mri_robust_register`'s command line (`specs/mri_robust_register.md` §1).
 
 use larmorx_core::defects::FS_1070;
-use larmorx_fs_core::clib::{atof, atoi};
+use larmorx_fs_core::clib::atoi;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 
@@ -10,6 +10,7 @@ use crate::robust::matrices::{say, short};
 use crate::robust::models::Shape;
 use crate::robust::powell::Measure;
 use crate::robust::registration::Cost;
+use crate::robust::words::{Words, plain, subsampling, told, upper};
 
 const HELP: &[u8] = include_bytes!("help.txt");
 
@@ -176,80 +177,10 @@ impl Options {
     }
 }
 
-/// The words after an option, one at a time.
-struct Words<'a> {
-    left: std::slice::Iter<'a, Vec<u8>>,
-    /// The option as it was given.
-    option: &'a [u8],
-}
-
-impl<'a> Words<'a> {
-    /// An argument that FreeSurfer keeps as it is: one that is missing (FS-1070).
-    fn name(&mut self, p: &mut Process) -> Result<Vec<u8>, Stop> {
-        if let Some(word) = self.left.next() {
-            return Ok(word.clone());
-        }
-        if p.mode().reproduce() {
-            p.note(&FS_1070, "FreeSurfer's abort");
-            p.put_err(b"terminate called after throwing an instance of 'std::logic_error'\n  what():  basic_string::_M_construct null not valid\n");
-            return Err(Stop::Exit(134));
-        }
-        Err(self.missing(p))
-    }
-
-    /// ... and one that it reads a number from.
-    fn number(&mut self, p: &mut Process) -> Result<&'a [u8], Stop> {
-        match self.left.next() {
-            Some(word) => Ok(word),
-            None => Err(self.missing(p)),
-        }
-    }
-
-    fn missing(&self, p: &mut Process) -> Stop {
-        p.note(&FS_1070, "an error");
-        let option = [
-            b"mri_robust_register: option ",
-            self.option,
-            b" needs an argument (FreeSurfer crashes here)\n",
-        ];
-        p.put_err(&option.concat());
-        Stop::Exit(1)
-    }
-
-    fn integer(&mut self, p: &mut Process) -> Result<i32, Stop> {
-        Ok(atoi(self.number(p)?))
-    }
-
-    fn real(&mut self, p: &mut Process) -> Result<f64, Stop> {
-        Ok(atof(self.number(p)?))
-    }
-}
-
-/// `<before><name><after>` and a newline.
-fn told(p: &mut Process, before: &str, name: &[u8], after: &str) {
-    p.put_out(&[before.as_bytes(), name, after.as_bytes(), b"\n"].concat());
-}
-
-/// `<option>` without its dashes, in upper case.
-pub(crate) fn plain(word: &[u8]) -> Vec<u8> {
-    let word = word.strip_prefix(b"-").unwrap_or(word);
-    word.strip_prefix(b"-").unwrap_or(word).to_ascii_uppercase()
-}
-
 pub(super) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> {
     let mut o = Options::default();
-    let mut words = Words {
-        left: args.iter(),
-        option: b"",
-    };
-    while let Some(word) = words
-        .left
-        .as_slice()
-        .first()
-        .filter(|w| w.starts_with(b"-"))
-    {
-        words.left.next();
-        words.option = word;
+    let mut words = Words::new(args, "mri_robust_register", &FS_1070);
+    while let Some(word) = words.option() {
         if !one(p, &mut o, word, &mut words)? {
             break;
         }
@@ -436,7 +367,7 @@ fn one(p: &mut Process, o: &mut Options, word: &[u8], w: &mut Words) -> Result<b
             );
         }
         b"SUBSAMPLE" => {
-            let Some(word) = w.left.next() else {
+            let Some(word) = w.next() else {
                 p.error_exit(
                     codes::BAD_PARM,
                     b"\nERROR: specify min side lenght to start subsampling, e.g. --subsample 200.\n",
@@ -619,23 +550,18 @@ fn one(p: &mut Process, o: &mut Options, word: &[u8], w: &mut Words) -> Result<b
             return Err(Stop::Exit(1));
         }
         _ => {
-            let dashes = word.iter().take(2).take_while(|&&b| b == b'-').count();
-            let whole = [&word[..dashes], &option].concat();
-            p.put_err(&[b"\n\nERROR: Option: ", &whole[..], b" unknown !! \n\n"].concat());
+            p.put_err(
+                &[
+                    b"\n\nERROR: Option: ",
+                    &upper(word)[..],
+                    b" unknown !! \n\n",
+                ]
+                .concat(),
+            );
             return Err(Stop::Exit(1));
         }
     }
     Ok(true)
-}
-
-/// The line of `--subsample`.
-pub(crate) fn subsampling(p: &mut Process, n: i32) {
-    let what = if n >= 0 {
-        format!("--subsample: Will subsample if size is larger than {n} on all axes!")
-    } else {
-        "--subsample -1: Will not subsample on any scale!".to_string()
-    };
-    say(p, &what);
 }
 
 /// The help, a message, and the end of the program.

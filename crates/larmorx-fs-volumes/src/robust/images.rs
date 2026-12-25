@@ -104,13 +104,9 @@ fn kernel(p: &mut Process, taps: &[f32]) -> Result<Mri, Stop> {
 /// The next level of a pyramid: blurred, then halved.
 pub fn halved(p: &mut Process, m: &mut Mri, threads: usize) -> Result<Mri, Stop> {
     let mut smooth = blurred(p, m, threads)?;
-    match p.mri_downsample2_bspline(&mut smooth, Dst::New)? {
-        VolOut::New(mut half) => {
-            half.outside_val = m.outside_val;
-            Ok(half)
-        }
-        _ => Err(Stop::Exit(1)),
-    }
+    let mut half = crate::spline::halved(p, &mut smooth, threads)?;
+    half.outside_val = m.outside_val;
+    Ok(half)
 }
 
 /// An image under the pyramid's blur.

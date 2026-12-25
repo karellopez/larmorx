@@ -496,7 +496,9 @@ fn resliced(
         );
     }
     say(p, "       -- Reslicing using cubic bspline ");
-    let Some(new) = p.mri_resample(&from, &grid, sample_type::CUBIC_BSPLINE)? else {
+    let Some(new) =
+        crate::regrid::onto(p, &from, &grid, sample_type::CUBIC_BSPLINE, 0.0, o.threads)?
+    else {
         return Err(end(p, "makeIsotropic: MRIresample did not return MRI"));
     };
     Ok((new, Some(of_matrix(&by))))

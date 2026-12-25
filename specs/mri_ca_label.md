@@ -383,13 +383,15 @@ labelling replaces this one. `-fwm`: all these voxels keep the labels they have 
 **5.5 `-tl f`.** After §4.7, with the atlas `f` of the temporal lobe (with `-renormalize_iter` or `-cross-sequence`, its classes first take the means
 of the whole atlas's classes at the same place). FreeSurfer's program always crashes here (FS-1440); this is what its source describes.
 Each voxel inside `f`'s prior grid with a known label takes part (*sample*), with the first known label of its point; its score is
-`min(255, 5100 exp(max(-6, log density + log prior)))` rounded to a byte, 0 elsewhere. For the left then the right side: the voxel of
-that side's white matter with the largest sum of its score and the one below's (y + 1) is the seed; the pair is marked; then, over a box
+`min(255, 5100 exp(max(-6, log density + log prior)))` rounded to a byte, 0 elsewhere. For the left then the right side: the sample **whose label of `f`** is
+that side's white matter (not the present labelling's) with the largest sum of its score and the one below's (y + 1) is the seed; the pair is marked; then, over a box
 around it that grows by one wherever a pair was marked at its border, each column of voxels (x, z) without a pair marks the pair with the
-largest sum, until none is added. Gaps of one voxel across x or z are closed; a step of the sheet along z is filled; three times, unmarked
-voxels beside a marked one whose likeliest class of the whole atlas (densities alone) is white matter are marked differently. Within 9
-voxels up from the sheet, cortex becomes hippocampus where the whole atlas allows it; within 9 down, hippocampus or lateral ventricle
-becomes cortex where `f` allows it. Last, marked samples take their labels of `f`.
+largest sum (the first of equals; only a sum above 0; the upper voxel of the pair an unmarked one), until none is added. Then, each until nothing changes, in place (x, z, y):
+an unmarked voxel whose two neighbours across x, or across z, **at its own height** are both marked is marked; an unmarked voxel with a marked one below it (y + 1) and a marked one above
+and to the side (y - 1, z + 1 or z - 1), or with a marked one above it and one below and to the side, is marked. Three times, in place, an unmarked
+voxel with a marked face neighbour whose likeliest class of the whole atlas (densities alone) is white matter is marked otherwise (*second mark*). Within 9
+voxels up from each voxel of the first mark, cortex becomes hippocampus where the whole atlas allows it; within 9 down, hippocampus or lateral ventricle
+becomes cortex where `f` allows it. Last, the samples with either mark take their labels of `f`.
 
 **5.6 `-e n`.** *Before §4.10* (after §4.8 and §4.9), one pass for the left and one for the right pallidum (13, 52), judged on the labels before the pass: a cerebral white matter voxel (2 or 41) that shares a face with a voxel of the pallidum, whose node has both classes (its own white
 matter label's and the pallidum's), whose value lies farther (squared Euclidean distance from the class's means) from its white matter than from the pallidum, and where the pallidum's prior at the node's own prior point (`specs/freesurfer-mri-ca-register.md` §3.3) is 0.01 or more, becomes pallidum. `%d labels changed to <pallidum>` counts the *faces*: a
@@ -701,8 +703,8 @@ the three passes of §4.10, the four windows of §4.6 and the last labels (819,2
 
 `-align` with a linear transform: `linear.cpp` there (`specs/freesurfer-mri-ca-register.md` §4.9a; with §5.18's start), FreeSurfer's lines.
 **The options** (relay 50): `options/check.py` there, models of §5.2, §5.3, §5.6, §5.7, §5.9, §5.14, §5.15 and §5.17 to §5.20 against FreeSurfer's own runs on small images of noise: 50 comparisons, every voxel, class mean and printed line equal.
-Not covered by a model: §5.4, §5.5, §5.8 (but §5.18), §5.10 to §5.13, §5.16, `-wmsa` with surfaces; of several inputs (§4.14) §5.8, §5.10, gradient inputs and the renormalisation's numbers. **Several inputs (relay 52)**: a model of §4.14 beside FreeSurfer's program on images of real numbers, atlases of two and of three inputs (one whose third variance is 1e-4 of the first's, one whose second is 400 times larger): the first labelling with §4.7
-(259,512 voxels, 2,420 of them changed by §4.7), the densities of `-write_likelihood` (262,144 numbers; with the plain inverse in place of the SVD's 1,491 to 20,741 of each 32,768 would differ), §5.6's cortex and §5.7's ventricles with their lines: 0 differ.
+Not covered by a model: §5.4, §5.5, §5.8 (but §5.18), §5.10 to §5.13, §5.16, `-wmsa` with surfaces; of several inputs (§4.14) §5.8, §5.10, gradient inputs and the renormalisation's numbers. **Several inputs (relay 52)**: a model of §4.14 beside FreeSurfer's program on images of real numbers, atlases of two and of three inputs (one whose third variance is about 1e-4 of the others', one whose second is 400 times larger): the first labelling with §4.7
+(259,512 voxels, 2,420 of them changed by §4.7), the densities of `-write_likelihood` (262,144 numbers; with the plain inverse in place of the SVD's 1,479 to 20,741 of each 32,768 would differ), §5.6's cortex and §5.7's ventricles with their lines: 0 differ.
 
 ## 8. The speed plan
 

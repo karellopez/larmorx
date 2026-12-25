@@ -2,14 +2,16 @@
 //! The program (`specs/mris_ca_label.md` §3 to §8): the files, the surface laid on the atlas, the steps and their
 //! messages in order.
 
+use std::collections::HashMap;
 use std::time::Instant;
 
 use larmorx_core::defects::{
-    Defect, FS_1681, FS_1685, FS_1686, FS_1687, FS_1688, FS_1691, FS_1692, FS_1693, FS_1694,
-    FS_1696, UpstreamDefects,
+    Defect, FS_978, FS_1681, FS_1685, FS_1686, FS_1687, FS_1688, FS_1691, FS_1692, FS_1693,
+    FS_1694, FS_1696, UpstreamDefects,
 };
-use larmorx_fs_core::mri::types;
+use larmorx_fs_core::labels::ctabops::rgb_to_annotation;
 use larmorx_fs_core::mri::volume::Mri;
+use larmorx_fs_core::mri::{ColorTable, types};
 use larmorx_fs_core::process::{BUILD_ROOT, codes};
 use larmorx_fs_core::{Environment, Process};
 use larmorx_fs_surf::columns::Columns;
@@ -225,9 +227,9 @@ struct Around<'a> {
     place: &'a Place,
 }
 
-/// A name's region in the atlas's table (-1 without one).
-fn region_named(p: &mut Process, a: &Gcs, name: &[u8]) -> i32 {
-    let Some(t) = &a.table else { return -1 };
+/// A name's region in a table (-1 without one).
+fn region_named(p: &mut Process, table: Option<&ColorTable>, name: &[u8]) -> i32 {
+    let Some(t) = table else { return -1 };
     let i = p.ctab_name_to_index(t, name);
     if i < 0 {
         return -1;
@@ -265,7 +267,7 @@ fn by_aseg(
         p.note(&FS_1686, text);
         return Ok(0);
     }
-    let [wall, unknown, callosum] = OUTSIDE.map(|n| region_named(p, laid.atlas, n));
+    let [wall, unknown, callosum] = OUTSIDE.map(|n| region_named(p, laid.atlas.table.as_ref(), n));
     let new: Vec<i32> = (0..labels.len())
         .into_par_iter()
         .with_min_len(4096)
@@ -310,7 +312,7 @@ fn snapshot(
     Ok(())
 }
 
-/// §5: the labels among their neighbours.
+/// §5: the labels among their neighbours, the midline by the aseg before and after.
 fn among_neighbours(
     p: &mut Process,
     s: &Settings,
@@ -318,11 +320,26 @@ fn among_neighbours(
     labels: &mut [i32],
     what: &Around<'_>,
 ) -> Result<(), End> {
-    let n = labels.len();
     if let Some(aseg) = &what.aseg {
         by_aseg(p, laid, labels, aseg)?;
     }
     p.put_out(b"relabeling using gibbs priors...\n");
+    passes(p, s, laid, labels, what)?;
+    if let Some(aseg) = &what.aseg {
+        by_aseg(p, laid, labels, aseg)?;
+    }
+    Ok(())
+}
+
+/// §5.2: the passes over the vertices until one changes nothing.
+fn passes(
+    p: &mut Process,
+    s: &Settings,
+    laid: &Laid<'_>,
+    labels: &mut [i32],
+    what: &Around<'_>,
+) -> Result<(), End> {
+    let n = labels.len();
     let every = s.snapshots.as_ref().filter(|(n, _)| *n != 0);
     let named = |prefix: &[u8], end: String| [prefix, end.as_bytes()].concat();
     if let Some((_, prefix)) = every {
@@ -373,9 +390,6 @@ fn among_neighbours(
             }
         }
     }
-    if let Some(aseg) = &what.aseg {
-        by_aseg(p, laid, labels, aseg)?;
-    }
     Ok(())
 }
 
@@ -409,9 +423,28 @@ fn mode_filter(p: &mut Process, a: &Annotation, labels: &mut [i32], rings: &Ring
         p.set_atable_from_ctable(a.table.as_ref());
     }
     p.annotation_to_index(0);
-    let table: std::collections::HashMap<i32, i32> = (p.annotation_table().iter().rev())
+    let theirs: HashMap<i32, i32> = (p.annotation_table().iter().rev())
         .map(|e| (e.annotation, e.index))
         .collect();
+    let table = match &a.table {
+        Some(t) => {
+            let own: HashMap<i32, i32> = (t.entries.iter().enumerate().rev())
+                .filter_map(|(k, e)| {
+                    let [r, g, b, _] = e.as_ref()?.rgbai;
+                    Some((rgb_to_annotation(r, g, b), k as i32))
+                })
+                .collect();
+            let other = |r: &i32| theirs.get(r) != own.get(r);
+            if labels.iter().any(other) {
+                p.note(
+                    &FS_978,
+                    "the regions counted by the surface's own colour table",
+                );
+            }
+            if p.mode().reproduce() { theirs } else { own }
+        }
+        None => theirs,
+    };
     let index = |r: i32| table.get(&r).copied().unwrap_or(-1);
     let most = labels.iter().map(|&l| index(l)).max().unwrap_or(-1).max(0);
     let (mut done, mut changed) = (0, 0);
@@ -433,13 +466,14 @@ fn by_cortex(
     p: &mut Process,
     s: &Settings,
     laid: &Laid<'_>,
+    table: Option<&ColorTable>,
     labels: &mut [i32],
 ) -> Result<(), End> {
     let Some(cortex) = &s.cortex else {
         return Ok(());
     };
     p.put_out(b"rationalizing unknown annotations with cortex label\n");
-    if laid.atlas.table.is_none() {
+    if table.is_none() {
         let text = "the atlas has no colour table: -l cannot find the names of what is no cortex";
         return Err(refused(p, &FS_1686, codes::BAD_PARM, text));
     }
@@ -452,7 +486,7 @@ fn by_cortex(
     }
     let mut out = Vec::new();
     for name in OUTSIDE {
-        let r = region_named(p, laid.atlas, name);
+        let r = region_named(p, table, name);
         if r >= 0 {
             p.put_out(&with("relabeling ", name, " label...\n"));
             out.push(r);
@@ -622,6 +656,10 @@ fn label(
     let n = shape.vertices();
     let mut labels = vec![0i32; n];
     let mut shares = None;
+    let mut out = Annotation {
+        of: Vec::new(),
+        table: atlas.table.clone(),
+    };
     if let Some(name) = &s.given {
         let (a, status) = Annotation::read(p, &surface, &beside(name, place))?;
         if status != 0 {
@@ -633,8 +671,10 @@ fn label(
             }
         }
         labels = a.of;
+        // (its own colours name the regions from here on)
+        out.table = a.table.or(out.table);
         if s.refine {
-            among_neighbours(p, s, &laid, &mut labels, &what)?;
+            passes(p, s, &laid, &mut labels, &what)?;
             small_islands(p, s, &laid, &mut labels, &shape.area);
         }
     } else {
@@ -664,13 +704,9 @@ fn label(
         let name = [prefix.as_slice(), b"_post.annot"].concat();
         snapshot(p, &atlas, &labels, &what, &name)?;
     }
-    let mut out = Annotation {
-        of: Vec::new(),
-        table: atlas.table.clone(),
-    };
     mode_filter(p, &out, &mut labels, &shape.rings, s.filter);
     marks.mark("the mode filter");
-    by_cortex(p, s, &laid, &mut labels)?;
+    by_cortex(p, s, &laid, out.table.as_ref(), &mut labels)?;
     out.of = labels;
     p.put_out(&with("writing output to ", output, "...\n"));
     if out.write(p, &surface, &beside(output, place))? != 0 {

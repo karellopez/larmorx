@@ -199,7 +199,9 @@ and §4.8 say so. The exponent is cut at ±400.
    0.01/μ, ...` below `12.2/μ` (`μ` the mean length of `g`); the last `t` whose energy is no higher than every one
    before (the present one included) is kept, `t / 2` and `3 t / 2` are tried, then the lowest point of the parabola
    through the three when it lies between `t / 10` and `10 t`; the best of all, "no movement" included, is taken
-   (FREE: any line search that lowers `E` as well);
+   (FREE: any line search that lowers `E` as well). **FreeSurfer fits that parabola in single precision** (`specs/mris_inflate.md` §4b, 5), so its lowest point is off by chance, long and short steps by turns. It is no accident to
+   be mended without looking: with an exact fit in its place step 3 of the full call ended a tenth worse in the areas (a clean room's measurement from FreeSurfer's own positions before that step, four seeds: area error 0.2520 FreeSurfer, 0.2555 with the fit in single precision, 0.2727 with an exact one: **observed**).
+   A search of its own is judged by the energy and the distortion it ends with;
 3. it ends when a step lowers the energy by less than `τ sqrt((c + 1) / 1024)` percent, after `T` steps, or without
    movement.
 

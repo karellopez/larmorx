@@ -79,7 +79,7 @@ the next argument starts with `-`, compared without case; a value missing: FS-15
 | `-vsmooth` | a smoothness that varies (§3c) | P `using space/time varying smoothness weighting` |
 | `-topology` | steps that turn no triangle over (§3c) | W `preserving the topology of positive area triangles` |
 | `-lap w` | the Laplacian's weight (§3c) | W `l_laplacian = %2.3f` |
-| `-w n` | the diagnostic show and write bits, a snapshot every n steps | W `using write iterations = %d` |
+| `-w n` | a log, files of the features and a snapshot every n steps (§6a) | W `using write iterations = %d` |
 | `-v n` | the diagnostic vertex | |
 | `-L label classes name` | a label held in place by a classifier (§3d); three values | the failures of §3d |
 
@@ -346,6 +346,38 @@ registration, recon-all's always, a first smoothing step that does not lower the
 <output>...`, writes it. `-jacobian`: each unripped vertex's area over its original area times (total area over original total
 area), float, as a curvature file. Prints `registration took %2.2f hours`, `#VMPC# mris_register VmPeak  <kB>`, `FSRUNTIME@ mris_register
 %7.4f hours <n> threads`, status 0.
+
+## 6a. The log and the snapshots (`-w n`)
+
+**From the source alone: no official program is run with this option (`specs/freesurfer-core.md` §19: it prints the licence file), so what follows is compared with nothing.** The registered surface is the same with it. `<S>` is the surface's folder and
+`/<lh|rh>.<base name>` (§2 item 1). Curvature files are written as `specs/freesurfer-surfio.md` §122 says; a name of 1,024 bytes or more is cut, told on standard error.
+
+**The log** `<lh|rh>.<base name>.out` in the current folder: new when no step was taken yet, else added to (`-multi_scale`'s later registrations); it cannot be opened: `mris_register: could not open log file <name>`, an error. In order: the settings (as §3 item 3 reports
+them; the 23 lines the first time); for each feature `using precomputed curvature from <file>` or `calculating curvature of <surface> surface`, and the settings again where §3 item 4b reports them; for each width an empty line, `correlating surfaces with with sigma=%2.2f` (sic); at the first width of the
+first features (the sulcal depth's and the inflated surface's; the white surface's with `-nosulc`) `writing target curvature, i=0, start_t=<steps so far>, sno=<k>, v0=(%2.1f, %2.1f, %2.1f)` (the canonical position of vertex 0); `finding optimal rigid alignment`, then `rotating brain by (%2.2f, %2.2f,
+%2.2f), final sse: %2.2f`; for each round of §3 item 4c the settings and `<nlarea|area|parea|spring>/<corr|dist> = %2.3f` (the first of each list whose weight is not FZERO); the status lines; before the round of §3 item 5 `removing remaining folds...` (with several fields an empty line and `Removing ...`); `registration took %2.2f hours`; then
+the last smoothing's lines (`specs/mris_sphere.md` §10), appended.
+
+**The status line**, before the first step (`000`) and after each one: `%3.3d: dt: %2.3f, sse: %2.1f (%2.3f, %2.1f, %2.3f, %2.3f), neg: %d (%%%2.2f:%%%2.2f), avgs: %d`: the step, its Δ, the whole energy, the root mean squares of the area error (over the unripped faces, the areas scaled by original over present total area), of the angle
+error in degrees, of the distance error (as `specs/mris_sphere.md` §11) and of the correlation error (with magnitudes for squares, over the unripped vertices), the negative faces and the two percentages of that section, the averages. To the log and to standard error. Without a correlation weight: that section's line.
+The rotation search's own `000` line (before it) goes to standard output and the log; with several fields each status line is followed on standard output by `  (<n>: %2.3f : %2.3f)` for each field with a weight (its error, the root of it over the count of unripped vertices) and a line end.
+
+**The files**:
+
+| name | when | what |
+|---|---|---|
+| `<S>.target<k>` | with the log's `writing target curvature` | the atlas's mean of feature k at the canonical positions, normalized |
+| `<S>.sno<k>_target_blur%2.2f` | each width | the atlas's mean **as it stands in the file**, not the blurred one, at the canonical positions, not normalized |
+| `<S>.sno<k>_blur%2.2f` | each width | the subject's feature as the correlation compares it |
+| `<S>.sno<k>.rotated` | after the search, n not 0 | the surface; prints `writing rigid aligned surface to <name>` |
+| `<S><step %4.4d>` | n above 0: before the first step (0), then at every step whose number n divides | the surface (`specs/mris_inflate.md` §7's names); the older search (§4c) one after each halving, numbered by the step count |
+
+**Also on standard output**: `reading precomputed curvature from <file>` or `calculating curvature of <surface> surface`; an empty line and `blurring surfaces with sigma=%2.2f...`, `done.`; `finding optimal rigid alignment`; `rotating brain by ..., final sse: ...`; `integrating with navgs=%d and tol=%2.3e` at each integration (the tolerance times
+`sqrt((A + 1) / 1024)`); the ratio's line; `writing <name>` and `done.` around a snapshot; an empty line, `Removing remaining folds...`; `registration took %2.2f hours`. The settings go to standard error before each round too.
+
+**With several fields** (§3b): `<S>.target` at the first width (every field's blurred mean goes into the surface's values, what is written is the curvature it holds), `<lh|rh>.target_<n>_<2 s, cut>` (`n` the count of all fields at the first width, of those with a weight at the later ones) and `<lh|rh>.source_<i>_<2 s, cut>` (`i` from 0 over those with a weight) in the current folder for each width (reported: `writing target curvature for field <n>`,
+`writing source curvature for field <i>`), the surface after the search as `rotated` in the current folder; the search prints `scanning %2.2f degree nbhd, min sse = %2.2f`, one line over itself (`\r(%+2.2f, %+2.2f, %+2.2f), min @ (%2.2f, %2.2f, %2.2f) = %2.1f   `) for each pair of the outer angles, and `min sse = %2.2f at (%2.2f, %2.2f, %2.2f)` where it turned the surface
+(the log: `rotating brain by (%2.2f, %2.2f, %2.2f), sse: %2.2f`).
 
 ## 7. Threads
 

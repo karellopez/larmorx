@@ -287,7 +287,7 @@ thousandths or not at all and says nothing about the step. By default the metric
 when `S1 / S0 > error_ratio`: with the show bit `sse increased by %2.0f%%, undoing time step...` (`(float)S1 / S0 ×
 100`), `dt` back to the base step when above it, the stored positions back and projected. Otherwise `dt = dt ×
 dt_increase`. The step's Δ is the momentum step's. The momentum step frees the current distances, so with a
-distance weight the second SSE reads distances that are gone: FreeSurfer crashes there (FS-1534; `-adaptive` without
+distance or spring weight the second SSE reads distances that are gone: FreeSurfer crashes there (FS-1534; `-adaptive` without
 `-q` always ends with status 139 after the unfolding's parameters).
 
 **An epoch** (`b` averages): the area weight in use is the nonlinear area's, else the area's, the parallel area's,
@@ -422,8 +422,8 @@ threads (OpenMP) change nothing in its outputs either: the recorded runs at 4 th
   Default: clamped to the range (NaN: 0) with a notice; `reproduce`: −2147483648.
 - **FS-1533** `-name` of 1,024 bytes or more: FreeSurfer aborts (`*** buffer overflow detected ***: terminated`,
   status 134). Default: the name taken whole; `reproduce`: the abort.
-- **FS-1534** an SSE with a distance (or nonlinear distance) weight while the current distances are freed (the
-  adaptive step's second SSE): FreeSurfer crashes (status 139; standard output not yet written out lost). Default: the
+- **FS-1534** an SSE with a distance **or a spring** weight (`-spring`: its energy is the sum of the squared distances) while the current distances are freed (the
+  adaptive step's second SSE): FreeSurfer crashes (status 139; standard output not yet written out lost). A nonlinear distance weight alone does not crash it (FS-1535: the energy it counts needs no distances); the default's, which does, has them made first too. Default: the
   distances computed first (as `FREESURFER_fix_mrisComputeDistanceError` set would), a notice; `reproduce`: 139.
 - **FS-2197** the adaptive step judges a step by the energy of the areas before it (§5). Default (rule A): the moved surface's; `reproduce`: as FreeSurfer.
 - **FS-1882** `-expand` with `-debug` and `-w`: a status line goes to a log that is not open yet: FreeSurfer crashes. Default: that line is left out; `reproduce`: status 139.

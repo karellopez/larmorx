@@ -64,7 +64,7 @@ after its first `-`, in this order (a value is the next argument):
 | `seed` | atol | the random seed (no output change) | reports `setting seed for random number generator to <atoi>` |
 | first letter `T` | | the surface moved to Talairach space before the inflation (nothing without a Talairach transform) | reports `applying talairach transform to brain before inflation` |
 | first letter `S` | weight (atof) | the spring weight | reports `l_spring = %2.3f` |
-| first letter `M` | atof | the momentum (default 0.9); the momentum integration (undoes an earlier `-lm`) | reports `momentum = %2.2f` |
+| first letter `M` | atof | the momentum (default 0.9); the momentum integration (undoes an earlier `-lm`) | reports `momentum = %2.2f` (the double: `-m 0.595` shows `0.59` here, `0.60` in `mris_sphere` and `mris_register`: **observed**) |
 | first letter `F` | atof | the target height (default 0.015) | reports `desired rms height = %2.9f` |
 | first letter `B` | atof | a base step scale (no effect on the momentum steps) | |
 | first letter `V` | atoi | the diagnostic vertex (§7) | |

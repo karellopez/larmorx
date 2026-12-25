@@ -200,7 +200,8 @@ pub struct Registration {
     pub searched: Searched,
     /// How little the place found stands out: the energy a movement on the search's mesh comes to
     /// there, over the lowest one of the places tried elsewhere (more than [`ELSEWHERE`] degrees
-    /// away). Near 0 nothing else comes close; near 1 the maps say no more for this place than for
+    /// away), or, where every start came to this one place, over that of maps that do not agree at
+    /// all. Near 0 nothing else comes close; near 1 the maps say no more for this place than for
     /// another. `None` without a search.
     pub ambiguity: Option<f64>,
     pub reports: Vec<Report>,
@@ -460,8 +461,16 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
         searched.tried.sort_by(|a, b| a.energy.total_cmp(&b.energy));
         rotation = searched.tried[0].rotation;
         let elsewhere = |t: &&Tried| !within(&t.rotation, &rotation, ELSEWHERE);
-        let other = searched.tried.iter().find(elsewhere);
-        ambiguity = Some(other.map_or(0.0, |t| (searched.tried[0].energy / t.energy).max(0.0)));
+        // (where every start came to one place: against maps that do not agree at all)
+        let asked = |&m: &usize| m == 0 || options.from.get(m).is_none_or(|&l| l <= how.level);
+        let much = |m: usize| options.importance.get(m).copied().unwrap_or(1.0);
+        let nothing = 0.5 * (0..maps.len()).filter(asked).map(much).sum::<f64>();
+        let other = searched
+            .tried
+            .iter()
+            .find(elsewhere)
+            .map_or(nothing, |t| t.energy);
+        ambiguity = Some((searched.tried[0].energy / other.max(1e-300)).max(0.0));
         rotated = rotation::refine(&ico, &c, &d, rotation, 0).1;
         ways = around(&ico, &rotation, &how.around)
             .iter()

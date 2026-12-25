@@ -45,7 +45,7 @@ Returns a `SurfaceRegistration`:
 | `agreement` | each map's correlation with the standard's at the end |
 | `agreement_rotated` | the first map's after the rotation alone |
 | `rotation` | the rotation, `(3, 3)` |
-| `ambiguity` | how little the place found stands out: the misfit there over the lowest one elsewhere on the sphere (more than 40 degrees away), on the search's mesh. 0: nothing else comes close; 1: another place fits as well. `nan` without a search |
+| `ambiguity` | how little the place found stands out: the misfit there over the lowest one elsewhere on the sphere (more than 40 degrees away; where every start comes to the one place, over that of maps that do not agree at all), on the search's mesh. 0: nothing else comes close; 1: another place fits as well. `nan` without a search |
 | `area_mean`, `area_95` | how much area changed: the logarithm to base 2 of each triangle's area ratio, without its sign (1: doubled or halved), its mean and the value 95 % of the surface stays below |
 | `shape_mean`, `shape_95` | the same for the shape: the larger of a triangle's two stretches over the smaller (1: twice) |
 | `turned_over_found`, `laid_out_anew`, `turned_over_left` | the last pass: the triangles it found turned over or pressed flat, the vertices it moved, the triangles still turned over |

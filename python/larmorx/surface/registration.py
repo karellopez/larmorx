@@ -84,7 +84,7 @@ class SurfaceRegistration:
         Each map's correlation with the standard's at the end.
     ambiguity
         How little the place found stands out: the misfit there over the lowest one elsewhere on the
-        sphere, on a coarse mesh. In every head measured 0.70 or less (nearly always below 0.45)
+        sphere (or, where every start came to this one place, over that of maps that do not agree), on a coarse mesh. In every head measured 0.70 or less (nearly always below 0.45)
         where the cortex was laid rightly, 0.81 or more where a wrong map or the other half of
         the brain was given; a warning comes above 0.75 (``nan`` without a search for the rotation).
     area_mean, area_95

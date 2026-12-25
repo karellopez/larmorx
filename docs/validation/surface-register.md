@@ -125,7 +125,7 @@ So the weight helps, most where the map is wrong and least where the surface its
 the two: as stiff as elsewhere it would be better by 0.3 mm where the map alone is wrong and worse by 0.2 mm (*gentle* 0.4 mm) where the surface changed.
 
 **Memory and time.** On the bench's twelve hemispheres (80,000 to 172,000 vertices) larmorx needs 114 to 151 MB at most, whatever the number of
-threads, and 307 to 330 MB with the finest mesh of all; MSM, on two hemispheres of 122,000 vertices, 696 and 698 MB. A hemisphere takes larmorx 1.6 to 2.6 s on one thread and 0.8 to 1.2 s on four (a busy machine, files
+threads, and 307 to 330 MB with the finest mesh of all; MSM, on two hemispheres of 122,000 vertices, 696 and 698 MB. A hemisphere takes larmorx 2.2 to 3.9 s on one thread and 1.3 to 2.4 s on four (a first estimate on a very busy machine, files
 read and written), MSM 26 to 43 minutes. `tests/parity/test_surface_register.py` holds the memory on a made surface of 262,000 vertices, and one answer for 1, 2, 4 and 8
 threads; a call stays in the threads it was given (`tests/parity/test_thread_pools.py`).
 

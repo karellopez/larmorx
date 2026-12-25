@@ -492,10 +492,10 @@ How far a map on fsLR moves when the sphere it came by was laid on this standard
 | --- | --- | --- | --- |
 | FreeSurfer's `mris_register` (its recordings) | 513 | 281 |  |
 | MSM (it has one thread) | 1852 |  |  |
-| larmorx, the whole program with its files | 1.79 | 1.02 | 0.94 |
-| larmorx, the registration alone | 1.14 | 0.45 | 0.36 |
+| larmorx, the whole program with its files | 2.67 | 1.66 | 1.76 |
+| larmorx, the registration alone | 1.79 | 0.90 | 0.82 |
 
-Seconds a hemisphere, means. First estimates: the machine (32 logical processors) had a load of 35 from other jobs.
+Seconds a hemisphere, means. First estimates: the machine (32 logical processors) had a load of 46 from other jobs.
 
 <!-- end of the tables -->
 

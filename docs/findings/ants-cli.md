@@ -86,6 +86,9 @@ gives different results on different hardware. *Verified* on x86-64: an `-u ucha
 `-u char` output both match the int32 wrap exactly, and neither matches saturation.
 *larmorx:* the CLI reproduces x86-64 on every platform. `lx.ants.apply_transforms(dtype=...)`
 saturates instead, which is safer, and says so.
+A file read as `unsigned int` (ResampleImage's pixel type 5) is converted four voxels at a time, in SSE2's signed
+conversion: 5·10⁹ becomes 0 there and 705032704 among the last one to three voxels of the image, which are converted one by
+one (*verified* on images of 14 to 812 voxels, 2026-12-25).
 
 **`-e 0` with a 4D file fails.** v2.6.5 (`antsApplyTransforms.cxx:355-375`) checks the file's number of dimensions against
 `-d` and exits ("Input image dimension does not match"). It also rejects non-scalar pixel

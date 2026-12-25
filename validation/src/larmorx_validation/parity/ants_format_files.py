@@ -543,9 +543,57 @@ def _hdf5(data: bytes) -> bytes:
     return "\n".join(out).encode()
 
 
+#: What GDCM makes anew in every DICOM file it writes: the length of the file's own group, the
+#: identifiers of the image, its study, its series and its place, the study's date and time.
+#: larmorx's identifiers follow from the image, and it leaves the date and the time empty.
+_ANEW = {
+    (0x0002, 0x0000),
+    (0x0002, 0x0003),
+    (0x0008, 0x0018),
+    (0x0008, 0x0020),
+    (0x0008, 0x0030),
+    (0x0020, 0x000D),
+    (0x0020, 0x000E),
+    (0x0020, 0x0052),
+}
+
+
+def _dicom(data: bytes) -> bytes:
+    """A DICOM file as a program of ITK's writes it, without the values made anew."""
+    out = [data[:132]]
+    at, explicit = 132, True
+    while at < len(data):
+        tag = struct.unpack_from("<HH", data, at)
+        if tag[0] != 2 and tag[0] < 0xFFFE:
+            explicit = b"1.2.840.10008.1.2\0" not in data[132:600]
+        begin = at
+        if tag[0] == 0xFFFE or not explicit:
+            (n,) = struct.unpack_from("<I", data, at + 4)
+            at += 8
+        elif data[at + 4 : at + 6] in (b"OB", b"OW", b"SQ", b"UN", b"UT"):
+            (n,) = struct.unpack_from("<I", data, at + 8)
+            at += 12
+        else:
+            (n,) = struct.unpack_from("<H", data, at + 6)
+            at += 8
+        if tag in _ANEW:
+            out.append(data[begin : begin + 4])
+            at += n
+            continue
+        # Sequences and their items are walked through; a frame is an item of the pixels.
+        frame = tag == (0xFFFE, 0xE000) and data[at : at + 4] == b"\xff\x4f\xff\x51"
+        if n != 0xFFFFFFFF and (tag != (0xFFFE, 0xE000) or frame):
+            at += n
+        out.append(data[begin:at])
+    return b"".join(out)
+
+
 def opened(name: str, data: bytes) -> bytes:
     """A file's bytes with its compressed parts opened (deflate's output depends on the library's
-    build, never what it holds); an HDF5 file as the list of what it holds."""
+    build, never what it holds); an HDF5 file as the list of what it holds; a DICOM file without
+    what is made anew in every run."""
+    if data[128:132] == b"DICM":
+        return _dicom(data)
     if data.startswith(b"\x89HDF\r\n\x1a\n"):
         return _hdf5(data)
     if data.startswith(b"\x1f\x8b"):

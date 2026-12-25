@@ -289,7 +289,41 @@ macro_rules! small_int_pixel {
 
 small_int_pixel!(u8, "unsigned char"; i8, "char"; i16, "short"; u16, "unsigned short");
 
-/// `unsigned int`: GCC converts through a 64-bit truncation and keeps the low 32 bits.
+/// A `static_cast` to `unsigned int` in ANTs' vector instructions (SSE2 has the signed conversion only: from 2³¹ on, the
+/// value less 2³¹ is converted and its highest bit turned).
+fn x86_vector_u32(v: f64) -> u32 {
+    let half = f64::from(1u32 << 31);
+    let signed = |v: f64| {
+        if v > -half - 1.0 && v < half {
+            v as i32
+        } else {
+            i32::MIN
+        }
+    };
+    if v >= half {
+        signed(v - half) as u32 ^ 1 << 31
+    } else {
+        signed(v) as u32
+    }
+}
+
+/// The voxels of a file as `unsigned int`: four at a time, and the last ones one by one.
+fn x86_u32_buffer<S: Copy + Sync>(v: &[S], to_f64: impl Fn(S) -> f64 + Sync) -> Vec<u32> {
+    let whole = v.len() / 4 * 4;
+    v.par_iter()
+        .with_min_len(1 << 16)
+        .enumerate()
+        .map(|(i, &x)| {
+            if i < whole {
+                x86_vector_u32(to_f64(x))
+            } else {
+                x86_to_i64(to_f64(x)) as u32
+            }
+        })
+        .collect()
+}
+
+/// `unsigned int`: GCC converts one value through a 64-bit truncation and keeps the low 32 bits.
 impl Pixel for u32 {
     const NAME: &'static str = "unsigned int";
     fn from_f32(v: f32) -> Self {
@@ -297,6 +331,12 @@ impl Pixel for u32 {
     }
     fn from_f64(v: f64) -> Self {
         x86_to_i64(v) as u32
+    }
+    fn from_f32_vec(v: Vec<f32>, count: usize) -> Vec<Self> {
+        x86_u32_buffer(&v[..count.min(v.len())], f64::from)
+    }
+    fn from_f64_vec(v: Vec<f64>, count: usize) -> Vec<Self> {
+        x86_u32_buffer(&v[..count.min(v.len())], |x| x)
     }
     fn from_f64_bounded(v: f64) -> Self {
         x86_to_i64(bounded(v, 0.0, f64::from(u32::MAX))) as u32
@@ -1694,6 +1734,13 @@ mod tests {
         assert_eq!((u, n), (vec![u32::MAX, 0, 7], 2));
         let (u, _) = convert_voxels::<u32>(big, 3, UpstreamDefects::Fix);
         assert_eq!(u, vec![0, u32::MAX, 7]);
+        // Four at a time ANTs' build converts otherwise than one by one.
+        let v = vec![5e9f32, -5.0, -3e9, 3e9, 5e9, -3e9];
+        let (u, n) = convert_voxels::<u32>(ItkVoxels::F32(v), 6, UpstreamDefects::Reproduce);
+        let one = |v: i64| v as u32;
+        let four = [0, one(-5), 1 << 31, one(3_000_000_000)];
+        assert_eq!((&u[..4], n), (&four[..], 5));
+        assert_eq!(u[4..], [one(5_000_000_000), one(-3_000_000_000)]);
         // Floating pixels are always defined.
         let (f, n) = convert_voxels::<f32>(ItkVoxels::F64(vec![1e300]), 1, UpstreamDefects::Fix);
         assert_eq!((f[0], n), (f32::INFINITY, 0));

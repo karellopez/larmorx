@@ -1363,6 +1363,14 @@ defects! {
         "ITK's fast marching extension never writes the values of the voxels behind the front, nor of those it does not reach: the inside of the label holds memory (FastMarchingExtension)";
     ITK_163 = "ITK-163", "ITK", true,
         "ITK's Laplacian sharpening divides 0 by 0 where the Laplacian is the same in every voxel: a constant image becomes NaN (ImageMath Sharpen)";
+    ITK_164 = "ITK-164", "ITK", true,
+        "a series written as DICOM becomes one volume whose frames are every n-th slice of the series, n the number of volumes, and its position along the third axis is 0";
+    ITK_165 = "ITK-165", "ITK", true,
+        "a volume whose axes are left-handed (every NIfTI file in LAS) is written as DICOM with the slices' positions running the other way: read back, the slices are mirrored in space";
+    ITK_166 = "ITK-166", "ITK", true,
+        "a DICOM file of a few pixels, whose compressed code is longer than four bytes a pixel, or of one row or column, is refused ('Could not change the Transfer Syntax for Compression') or ends the program";
+    ITK_167 = "ITK-167", "ITK", true,
+        "a slice of 32-bit integers written as DICOM cannot be read again ('Failed to change to Implicit Transfer Syntax'), and its unsigned values are half their range off, its signed ones beyond 2^25 without their highest bits";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,

@@ -11,7 +11,7 @@ mod tile;
 mod wavelet;
 
 pub use codestream::{Precision, Size, read_size};
-pub use encode::{Writer, boxed, encode, has_room, without_picture};
+pub use encode::{Shape, Writer, boxed, encode, has_room, without_picture};
 
 /// Why a file is refused, in OpenJPEG's words where it has some.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -211,12 +211,13 @@ mod tests {
         ] {
             for (bits, writer) in [(8, Writer::Itk), (16, Writer::Itk), (16, Writer::Gdcm)] {
                 let x = picture(w, h, bits);
-                let b = encode(&x, (w, h), bits, false, writer).unwrap();
+                let shape = Shape::gray((w, h), bits);
+                let b = encode(&x, shape, writer).unwrap();
                 let p = decode(&b).unwrap();
                 assert_eq!((p.planes[0].width, p.planes[0].height), (w, h));
                 assert_eq!(p.planes[0].values, x, "{w} by {h}, {bits} bits");
                 assert!(p.ended && !p.split && !p.packed);
-                let file = boxed(&b, (w, h), bits);
+                let file = boxed(&b, shape);
                 let (inside, boxes) = codestream_of(&file).unwrap();
                 assert_eq!(
                     (inside, boxes.colour, boxes.palette),
@@ -225,12 +226,59 @@ mod tests {
             }
         }
         let flat = vec![7; 40 * 30];
-        let b = encode(&flat, (40, 30), 8, false, Writer::Itk).unwrap();
+        let b = encode(&flat, Shape::gray((40, 30), 8), Writer::Itk).unwrap();
         assert_eq!(decode(&b).unwrap().planes[0].values, flat);
         let signed: Vec<i32> = picture(20, 9, 12).iter().map(|v| v - 2000).collect();
-        let b = encode(&signed, (20, 9), 16, true, Writer::Gdcm).unwrap();
+        let shape = Shape {
+            signed: true,
+            ..Shape::gray((20, 9), 16)
+        };
+        let b = encode(&signed, shape, Writer::Gdcm).unwrap();
         let p = decode(&b).unwrap();
         assert!(p.size.components[0].signed && p.planes[0].values == signed);
+    }
+
+    #[test]
+    fn colours_and_wide_samples() {
+        for writer in [Writer::Itk, Writer::Gdcm] {
+            let x = picture(3 * 45, 31, 8);
+            let shape = Shape {
+                components: 3,
+                ..Shape::gray((45, 31), 8)
+            };
+            let p = decode(&encode(&x, shape, writer).unwrap()).unwrap();
+            assert_eq!(p.planes.len(), 3);
+            for (c, plane) in p.planes.iter().enumerate() {
+                let own: Vec<i32> = x[c..].iter().step_by(3).copied().collect();
+                assert_eq!(plane.values, own);
+            }
+        }
+        // Of 32 bits OpenJPEG keeps 26.
+        let small: Vec<i32> = picture(20, 9, 16)
+            .iter()
+            .map(|v| v * 100 - 2_000_000)
+            .collect();
+        let shape = Shape {
+            signed: true,
+            ..Shape::gray((20, 9), 32)
+        };
+        let kept = |x: &[i32], shape| {
+            decode(&encode(x, shape, Writer::Gdcm).unwrap())
+                .unwrap()
+                .planes[0]
+                .values
+                == x
+        };
+        assert!(kept(&small, shape));
+        let large: Vec<i32> = small.iter().map(|v| v * 900).collect();
+        assert!(!kept(&large, shape));
+        assert!(!kept(
+            &small,
+            Shape {
+                signed: false,
+                ..shape
+            }
+        ));
     }
 
     #[test]
@@ -243,17 +291,20 @@ mod tests {
         };
         let noise: Vec<i32> = (0..64).map(|_| noise()).collect();
         for (samples, room) in [(noise, false), (vec![9; 64], true)] {
-            let s = encode(&samples, (8, 8), 8, false, Writer::Itk).expect("a stream");
-            assert_eq!(has_room(&s, (8, 8), 8, Writer::Itk), room);
+            let shape = Shape::gray((8, 8), 8);
+            let s = encode(&samples, shape, Writer::Itk)
+                .expect("a stream")
+                .stream;
+            assert_eq!(has_room(&s, shape, Writer::Itk), room);
         }
-        let empty = without_picture((4, 4), 0, Writer::Itk);
+        let empty = without_picture(Shape::gray((4, 4), 0), Writer::Itk);
         assert_eq!((empty.len(), empty[42]), (109, 0xff));
         assert!(decode(&empty).is_err());
     }
 
     #[test]
     fn broken_streams_do_no_harm() {
-        let whole = encode(&picture(37, 23, 8), (37, 23), 8, false, Writer::Itk).unwrap();
+        let whole = encode(&picture(37, 23, 8), Shape::gray((37, 23), 8), Writer::Itk).unwrap();
         for n in 0..whole.len() {
             let _ = decode(&whole[..n]);
         }

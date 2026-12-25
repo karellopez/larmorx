@@ -28,10 +28,14 @@ recon-all's calls (the classic stream's `-keep-in wm.seg.mgz brain.mgz aseg.pres
 
 `tests/parity/test_memory_peak.py` (`MRI_EDIT_WM_WITH_ASEG_CASES`: recon-all's classic and v8 calls on ds000005 sub-01's files, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
+- mri_edit_wm_with_aseg classic (reproduce): 362 MiB, FreeSurfer 456 MiB.
+- mri_edit_wm_with_aseg classic (fix): 362 MiB, FreeSurfer 456 MiB.
+- mri_edit_wm_with_aseg v8 (reproduce): 426 MiB, FreeSurfer 638 MiB.
+- mri_edit_wm_with_aseg v8 (fix): 427 MiB, FreeSurfer 638 MiB.
 
 ## Speed
 
 `validation/probes/fs-speed/time_steps.py`: recon-all's call, the programs in turns in one memory box, the same thread count on every side, the medians in seconds. FreeSurfer, the replica and the clean room in turns, beside other work (load 40 to 80): a first estimate.
 
-- the classic stream's call, ds000005-sub-01: 1 thread: FreeSurfer 28.11 s, larmorx 11.49 s, the clean room 1.83 s (2 runs each); 4 threads: FreeSurfer 40.02 s, larmorx 15.84 s, the clean room 10.35 s (2 runs each).
-- the classic stream's call, ds005454-sub-16: 1 thread: FreeSurfer 38.58 s, larmorx 12.71 s, the clean room 0.99 s (2 runs each); 4 threads: FreeSurfer 36.16 s, larmorx 14.85 s, the clean room 0.73 s (2 runs each).
+- the classic stream's call, ds000005-sub-01: 1 thread: FreeSurfer 24.6 s, larmorx 8.5 s, the clean room 0.36 s (5 runs each); 4 threads: FreeSurfer 22.79 s, larmorx 9.61 s, the clean room 0.32 s (5 runs each).
+- the classic stream's call, ds005454-sub-16: 1 thread: FreeSurfer 25.76 s, larmorx 9.12 s, the clean room 0.39 s (5 runs each); 4 threads: FreeSurfer 24.69 s, larmorx 8.62 s, the clean room 0.57 s (5 runs each).

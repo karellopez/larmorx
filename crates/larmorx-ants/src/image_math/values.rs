@@ -652,7 +652,7 @@ pub struct NeighborhoodStatistics {
     /// The voxels where ANTs gives another value ([`UpstreamDefects::Reproduce`] gives it too), or
     /// `None` where it dies instead, which nothing here reproduces.
     pub differing: Option<usize>,
-    /// Why: the histogram of a wrong place on a thin image (ITK-169), or NaN (ITK-170).
+    /// Why: the histogram of a wrong place on a thin image (ITK-95), or NaN (ITK-170).
     pub lost_lines: bool,
     pub nan: bool,
 }

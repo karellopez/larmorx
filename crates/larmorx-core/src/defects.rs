@@ -1075,6 +1075,8 @@ defects! {
         "with GrubbsRosner, whose output keeps growing (ANTS-94), Atropos weighs the samples beyond the masked voxels with weights it never sets (uninitialized memory): the class parameters depend on what the memory held";
     ITK_60 = "ITK-60", "ITK", true,
         "LandmarkBasedTransformInitializer's 2D rigid fit takes the angle -pi/2 whenever the landmarks' summed dot product is within 5e-5 of 0, whatever the sign of their cross product (a quarter turn the other way gives the opposite rotation)";
+    ITK_95 = "ITK-95", "ITK", true,
+        "the grayscale dilation, erosion, opening and closing with a radius of 0, and in four dimensions with any, give values of another place in the first plane of an image one voxel wide, and on one of two voxels in another axis than the first and last";
     ITK_96 = "ITK-96", "ITK", true,
         "the HDF5 transform writer (with compression) cannot write a transform without parameters (a chunk of 0 values): an IdentityTransform, or the inverse a displacement field without an inverse field gives, stops the file part-written with HDF5's error";
     ITK_97 = "ITK-97", "ITK", true,
@@ -1279,6 +1281,8 @@ defects! {
         "ClusterThresholdVariate removes no cluster at all when the mask's first voxel is below 0";
     ANTS_237 = "ANTS-237", "ImageMath", true,
         "ThreeTissueConfounds and CompCorrAuto write outside their histogram and die when a voxel's variance over time is beyond single precision";
+    ANTS_238 = "ANTS-238", "ImageMath", true,
+        "CorrelationUpdate writes zeros, and ends well, without having read its second image, where the first is too thin for its neighbourhoods";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,
@@ -1379,8 +1383,6 @@ defects! {
         "a DICOM file of a few pixels, whose compressed code is longer than four bytes a pixel, or of one row or column, is refused ('Could not change the Transfer Syntax for Compression') or ends the program";
     ITK_168 = "ITK-168", "ITK", true,
         "a displacement field with the NIfTI intent for one (1006) in two or four dimensions is read, and written again, with the signs of two of every three values changed, as if each vector had three components: wrong displacements";
-    ITK_169 = "ITK-169", "ITK", true,
-        "the grayscale dilation, erosion, opening and closing with a radius of 0, and in four dimensions with any, give values of another place in the first plane of an image one voxel wide, and on one of two voxels in another axis than the first and last";
     ITK_170 = "ITK-170", "ITK", true,
         "NaN in a four-dimensional image, or with a radius of 0, makes the grayscale dilation, erosion, opening and closing count wrong: values that are nowhere in the ball";
     ITK_171 = "ITK-171", "ITK", true,

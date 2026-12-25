@@ -1,0 +1,306 @@
+{
+ "defect": "ANTS-07",
+ "description": "ConvertImageSetToMatrix of series under a mask of one volume",
+ "expect": "pass",
+ "found": {
+  "detail": "both succeed: ANTs exit 0: ; larmorx exit 1: larmorx: upstream defect ANTS-07 (ImageMath, MultiplyImages) reproduced: '/tmp/lx-difftest-inputs_s43qvv7z/run/c98edff44cf9914a/a.nii' is [22, 19, 27, 4], the first image [22, 19, 27, 1]: an error; ANTs reads it at the other's indices, or outside its voxe",
+  "n": 2405,
+  "seed": "50505",
+  "shrink_moves": [],
+  "signature": [
+   "both succeed"
+  ]
+ },
+ "id": "matrix-series-under-a-volume",
+ "implementations": [
+  "port"
+ ],
+ "reason": "reproduce refused what ANTs answers",
+ "recipe": {
+  "extra": {},
+  "features": {
+   "axis0": 1.1,
+   "axis1": 1.1,
+   "axis2": 0.9,
+   "bias0": -0.0025,
+   "bias1": 0.0025,
+   "bias2": 0.0025,
+   "bias3": -0.005,
+   "centre0": 0.5,
+   "centre1": 4.5,
+   "centre2": -3.5,
+   "content": "ramp",
+   "dimension": 4,
+   "dtype": "int32",
+   "extreme": false,
+   "images": 2,
+   "labels": 1,
+   "noise": 0.0,
+   "operand on another grid": false,
+   "operation": "ConvertImageSetToMatrix",
+   "orientation": "plumb",
+   "origin0": -2.0,
+   "origin1": -4.25,
+   "origin2": -0.25,
+   "qfac": 1,
+   "qform_code": 1,
+   "ramp0": -1,
+   "ramp1": 1,
+   "ramp2": 2,
+   "range": "tiny",
+   "rows": "1",
+   "sform": "same",
+   "sform_code": 1,
+   "shape": "22x19x27x4",
+   "size": 14.5,
+   "spacing0": 0.8,
+   "spacing1": 1.5,
+   "spacing2": 2.5,
+   "suffix": ".nii.gz",
+   "tissues": "t2",
+   "tr": 0.8,
+   "tunits": "msec",
+   "units": "unknown"
+  },
+  "groups": [
+   {
+    "args": [
+     "4"
+    ],
+    "name": "dimension",
+    "optional": false
+   },
+   {
+    "args": [
+     "{out}"
+    ],
+    "name": "output",
+    "optional": false
+   },
+   {
+    "args": [
+     "ConvertImageSetToMatrix"
+    ],
+    "name": "operation",
+    "optional": false
+   },
+   {
+    "args": [
+     "1"
+    ],
+    "name": "rows",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:mask}"
+    ],
+    "name": "mask",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:a}"
+    ],
+    "name": "image",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:b}",
+     "{in:b}"
+    ],
+    "name": "operands",
+    "optional": false
+   }
+  ],
+  "inputs": {
+   "a": {
+    "content": {
+     "axes": [
+      0.8,
+      0.85,
+      1.0
+     ],
+     "bias": [
+      -0.0025,
+      0.0025,
+      0.0025,
+      -0.005
+     ],
+     "centre": [
+      2.5,
+      5.5,
+      6.0
+     ],
+     "noise": 0.0,
+     "seed": 21782313,
+     "size": 16.0,
+     "tissues": "t2",
+     "type": "head"
+    },
+    "dtype": "int8",
+    "geometry": {
+     "origin": [
+      -2.0,
+      -4.25,
+      -0.25
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "sform": "same",
+     "sform_code": 1,
+     "spacing": [
+      0.8,
+      0.8,
+      0.8
+     ],
+     "units": "unknown"
+    },
+    "scaling": null,
+    "shape": [
+     22,
+     19,
+     27,
+     4
+    ],
+    "suffix": ".nii",
+    "timing": {
+     "slice_code": 0,
+     "tr": 1.0,
+     "tunits": "sec"
+    },
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   },
+   "b": {
+    "content": {
+     "direction": [
+      -1,
+      1,
+      2
+     ],
+     "seed": 1341161854,
+     "type": "ramp"
+    },
+    "dtype": "int32",
+    "geometry": {
+     "origin": [
+      -2.0,
+      -4.25,
+      -0.25
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "sform": "same",
+     "sform_code": 1,
+     "spacing": [
+      0.8,
+      0.8,
+      0.8
+     ],
+     "units": "unknown"
+    },
+    "scaling": null,
+    "shape": [
+     22,
+     19,
+     27,
+     4
+    ],
+    "suffix": ".nii.gz",
+    "timing": {
+     "slice_code": 0,
+     "tr": 800.0,
+     "tunits": "msec"
+    },
+    "values": {
+     "offset": 0.0,
+     "scale": 1e-30
+    }
+   },
+   "mask": {
+    "binary": true,
+    "content": {
+     "axes": [
+      1.1,
+      1.1,
+      0.9
+     ],
+     "centre": [
+      0.5,
+      4.5,
+      -3.5
+     ],
+     "n": 1,
+     "seed": 533711182,
+     "size": 14.5,
+     "type": "labels"
+    },
+    "dtype": "uint8",
+    "geometry": {
+     "origin": [
+      -2.0,
+      -4.25,
+      -0.25
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "sform": "same",
+     "sform_code": 1,
+     "spacing": [
+      0.8,
+      0.8,
+      0.8
+     ],
+     "units": "unknown"
+    },
+    "scaling": null,
+    "shape": [
+     22,
+     19,
+     27
+    ],
+    "suffix": ".nii",
+    "values": {
+     "binarize": true,
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   }
+  },
+  "n": 2405,
+  "options": [
+   "ConvertImageSetToMatrix",
+   "ConvertImageSetToMatrix (2 operands)",
+   "dimension 4"
+  ],
+  "seed": "50505",
+  "tool": "ants-image-math"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "ants-image-math",
+ "tier": "smoke",
+ "tool": "ants-image-math"
+}

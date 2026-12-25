@@ -612,7 +612,7 @@ mod tests {
         // Offsets i + 2j: 0, 1, 2, 2, 3, 4 (the last beyond the 4 values).
         assert_eq!(out.data, [10.0, 40.0, 90.0, 120.0, 200.0, 0.0]);
         assert_eq!(ids(&out.notices), ["ANTS-07"]);
-        assert!(out.notices[0].detail.contains("1 of 6"));
+        assert!(out.notices[0].detail.contains("1 of these reads"));
     }
 
     #[test]

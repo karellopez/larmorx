@@ -921,19 +921,27 @@ def _newer(f: _Files) -> None:
     twelve = (smooth.astype("<u2") * 16 + noise % 16).astype("<u2")
     f.fragments("ls_8", image(None, **eight), [j.lossless(smooth[..., None], 8)], "jpegls")
     f.fragments("ls_noise", image(None, **eight), [j.lossless(noise[..., None], 8)], "jpegls")
-    f.fragments("ls_even", image(None, **eight), [j.lossless(smooth[..., None] // 100, 8)], "jpegls")
+    f.fragments(
+        "ls_even", image(None, **eight), [j.lossless(smooth[..., None] // 100, 8)], "jpegls"
+    )
     stream = j.lossless(twelve[..., None], 12)
     f.fragments("ls_12", image(None, **whole), [stream], "jpegls")
     f.fragments("ls_split", image(None, **whole), [stream[:60], stream[60:]], "jpegls")
     f.fragments("ls_cut", image(None, **whole), [stream[:-30]], "jpegls")
     f.fragments("ls_16", image(None, **size), [j.lossless(twelve[..., None] * 15, 16)], "jpegls")
-    f.fragments("ls_near", image(None, **eight), [j.lossless(smooth[..., None], 8, near=3)], "jpeglsnear")
+    f.fragments(
+        "ls_near", image(None, **eight), [j.lossless(smooth[..., None], 8, near=3)], "jpeglsnear"
+    )
     signed = ((twelve.astype("i4") - 2048) & 0xFFF)[..., None]
-    f.fragments("ls_signed", image(None, bits=(16, 12, 11, 1), **size), [j.lossless(signed, 12)], "jpegls")
+    f.fragments(
+        "ls_signed", image(None, bits=(16, 12, 11, 1), **size), [j.lossless(signed, 12)], "jpegls"
+    )
     colours = np.stack([smooth, smooth[::-1], smooth[:, ::-1]], -1)
     three = {"samples": 3, "colour": "RGB"} | eight
     for way in (0, 1, 2):
-        f.fragments(f"ls_rgb{way}", image(None, **three), [j.lossless(colours, 8, together=way)], "jpegls")
+        f.fragments(
+            f"ls_rgb{way}", image(None, **three), [j.lossless(colours, 8, together=way)], "jpegls"
+        )
         frames = [j.lossless(np.roll(colours, k, 0), 8, together=way) for k in range(2)]
         f.fragments(f"ls_rgb{way}_frames", image(None, frames=2, **three), frames, "jpegls")
     frames = [j.lossless(np.roll(twelve, k, 0)[..., None], 12) for k in range(3)]

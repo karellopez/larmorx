@@ -361,6 +361,14 @@ pub(super) fn channels(page: &Page) -> Result<usize, String> {
     })
 }
 
+/// Whether the interface's values are the file's own: colours of 8 bits with their alpha, multiplied
+/// by it already.
+pub(super) fn as_they_are(page: &Page) -> bool {
+    Picture::new(page).is_ok_and(|p| {
+        p.ink == Ink::Rgb && p.bits == 8 && p.samples == 4 && p.alpha == Alpha::Associated
+    })
+}
+
 /// A page read by the RGBA interface, top-left first.
 pub(super) struct Read {
     pub pixels: Vec<u8>,
@@ -655,5 +663,45 @@ impl Lab {
             *o = ((f64::from(self.curve[i]) + 0.5) as u32).min(255) as u8;
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neutral_colours_stay_neutral() {
+        let luma = Luma::new(
+            &[0.299, 0.587, 0.114],
+            &[0.0, 255.0, 128.0, 255.0, 128.0, 255.0],
+        );
+        assert_eq!(luma.rgb(100, 128, 128), [100, 100, 100, 255]);
+        let lab = Lab::new(&[0.345_7, 0.358_5]);
+        assert_eq!(lab.rgb(0, 0, 0)[..3], [0, 0, 0]);
+        assert!(lab.rgb(255, 0, 0)[1] > 250);
+    }
+
+    #[test]
+    fn blocks_of_chroma_cut_by_the_edge() {
+        // Two rows of a tile 4 wide, of which 3 columns are the picture's: blocks of 2 by 2.
+        let luma = Luma::new(
+            &[0.299, 0.587, 0.114],
+            &[0.0, 255.0, 128.0, 255.0, 128.0, 255.0],
+        );
+        let data = [10, 20, 30, 40, 128, 128, 50, 60, 70, 80, 128, 128];
+        let area = Area {
+            at: 0,
+            width: 3,
+            columns: 3,
+            rows: 2,
+            clipped: 1,
+        };
+        let got: Vec<u8> = subsampled(&luma, &data, (2, 2), &area, false)
+            .iter()
+            .map(|(_, v)| v[0])
+            .collect();
+        assert_eq!(got, [10, 20, 50, 30, 40, 70]);
+        assert!(endless((4, 1), 3, 5) && !endless((4, 1), 4, 5));
     }
 }

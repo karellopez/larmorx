@@ -197,7 +197,7 @@ pub fn morphological(
 /// 2026-10-25: GE needed 2.4 times ANTs' peak). The same values as [`morphological`].
 ///
 /// ITK's moving histogram, which it takes for radius 0 and in four dimensions, gives wrong values on
-/// images one voxel wide (ITK-169) and loses count of NaN (ITK-170): each named where the values are
+/// images one voxel wide (ITK-95) and loses count of NaN (ITK-170): each named where the values are
 /// others than the extremes over the ball, which [`UpstreamDefects::Fix`] gives.
 pub fn grayscale_morphological_owned(
     data: Vec<f32>,
@@ -225,7 +225,7 @@ pub fn grayscale_morphological_owned(
         for (there, defect, why) in [
             (
                 result.lost_lines,
-                &defects::ITK_169,
+                &defects::ITK_95,
                 "at the start of a line on an image this narrow",
             ),
             (result.nan, &defects::ITK_170, "after NaN"),
@@ -809,12 +809,11 @@ mod tests {
             notices[0].detail.contains("8 of those reads land outside"),
             "{notices:?}"
         );
-        // Where both decide alike, the outputs agree, but ANTs' reads outside its memory are
-        // still named.
+        // Where the hole is filled whatever the memory holds, nothing is named.
         let (a, _) = fill_holes(v, 0.5, 1, UpstreamDefects::Fix).unwrap();
         let (b, notices) = fill_holes(v, 0.5, 1, UpstreamDefects::Reproduce).unwrap();
         assert_eq!(a, b);
-        assert_eq!(notices.len(), 1);
+        assert!(notices.is_empty(), "{notices:?}");
         // A hole on the middle slice's x face reads only inside the memory (other rows):
         // named only where the decision changes.
         let mut data = vec![0.0f32; 7 * 7 * 3];

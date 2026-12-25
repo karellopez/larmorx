@@ -743,3 +743,29 @@ pub fn decode(data: &[u8], room: usize) -> Result<Picture> {
         planes: n > 1 && !several,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_of_nothing() {
+        // 16 by 4 pixels of 0: runs only, one bit for each (T.87's first lengths: 1, 1, 1, 1, 2, ...).
+        let mut data = vec![0xff, 0xd8, 0xff, 0xf7, 0, 11, 8, 0, 4, 0, 16, 1, 1, 0x11, 0];
+        data.extend([0xff, 0xda, 0, 8, 1, 1, 0, 0, 0, 0]);
+        // Row by row: 4 x 1 and 4 x 2 and 4; then 4 x 4; then 8 and 8; then 8 and 8.
+        let bits = 9 + 4 + 2 + 2;
+        let mut left = bits;
+        while left > 0 {
+            let n = left.min(if data.last() == Some(&0xff) { 7 } else { 8 });
+            let full = if data.last() == Some(&0xff) { 7 } else { 8 };
+            data.push((((1u16 << n) - 1) << (full - n)) as u8);
+            left -= n;
+        }
+        data.extend([0xff, 0xd9]);
+        let p = decode(&data, 1 << 20).unwrap();
+        assert_eq!((p.width, p.height, p.bits), (16, 4, 8));
+        assert!(p.values.iter().all(|v| *v == 0));
+        assert_eq!(decode(&data[..20], 1 << 20), Err(Failed::Header));
+    }
+}

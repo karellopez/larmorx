@@ -379,7 +379,7 @@ fn roi_rows<const D: usize>(
 /// [`UpstreamDefects::Reproduce`] (ANTS-207): ANTs counts a border voxel for the label *minus* the
 /// smallest value in ITK's ball around it (faces and edges), so where two labels touch at the border it counts for
 /// another label; and it takes the voxel's size as its volume to the power 0.3333 whatever the
-/// image's dimensions. The notices are the erosion's (ITK-169).
+/// image's dimensions. The notices are the erosion's (ITK-95).
 pub fn thickness(
     labels: VolumeRef<'_, f32>,
     n_threads: usize,
@@ -1145,7 +1145,7 @@ mod tests {
     fn thickness_counts_each_border_for_its_own_label() {
         let view = VolumeRef::new(&PAIR, &SIZE, &[2.0, 2.0]);
         // Every voxel of both labels touches the background: 2 · 4/4 · 2 mm.
-        let t = thickness(view, 1, Fix).unwrap();
+        let (t, _) = thickness(view, 1, Fix).unwrap();
         assert!(
             [7, 8, 9, 10].iter().all(|&v| (t[v] - 4.0).abs() < 1e-6),
             "{t:?}"
@@ -1153,6 +1153,29 @@ mod tests {
         assert_eq!(t[0], 0.0);
         let area = surface_area(view, 1, 2).unwrap();
         assert_eq!((area[7], area[0]), (4.0 * 4.0, 0.0));
+    }
+
+    #[test]
+    fn a_mask_whose_first_voxel_is_negative_removes_nothing_in_ants() {
+        let image = [0.0f32, 1.0, 0.0, 1.0, 1.0, 1.0];
+        let mask = [-1.0f32, 1.0, 1.0, 1.0, 1.0, 1.0];
+        let run = |mode| cluster_threshold(&image, &[6, 1], (&mask, &[6, 1]), 2, 1, mode).unwrap();
+        assert_eq!(run(Reproduce), image);
+        assert_eq!(run(Fix), [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn votes_with_a_target_of_another_size() {
+        // The labels disagree everywhere; only the target's two voxels have a neighbour to compare.
+        let target = [1.0f32, 5.0, 2.0];
+        let images = [[1.0f32, 5.0, 2.0, 0.0], [3.0, 3.0, 4.0, 0.0]];
+        let images: Vec<(&[f32], &[usize])> =
+            images.iter().map(|i| (&i[..], &[4usize][..])).collect();
+        let labels: [&[i32]; 2] = [&[1; 4], &[2; 4]];
+        let voted = correlation_vote_apart((&target, &[3]), &images, &labels, 1, 1).unwrap();
+        assert_eq!(voted.len(), 4);
+        // Behind the target's end only one neighbour is left: no correlation, no vote.
+        assert_eq!(voted[3], 0);
     }
 
     #[test]
@@ -1196,8 +1219,9 @@ mod tests {
         // Clusters of 3 and 1.
         let image = [1.0, 1.0, 1.0, 0.0, 5.0, 0.0];
         let all = [1.0f32; 6];
-        let run =
-            |smallest, mode| cluster_threshold(&image, &all, &[6, 1], smallest, 1, mode).unwrap();
+        let run = |smallest, mode| {
+            cluster_threshold(&image, &[6, 1], (&all, &[6, 1]), smallest, 1, mode).unwrap()
+        };
         assert_eq!(run(3, Fix), [1.0, 1.0, 1.0, 0.0, 0.0, 0.0]);
         assert_eq!(run(3, Reproduce), [0.0; 6]);
         // More than any cluster has: the largest stays in both.

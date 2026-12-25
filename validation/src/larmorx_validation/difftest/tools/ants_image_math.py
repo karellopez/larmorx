@@ -545,7 +545,8 @@ def case(recipe: dict, impl: str, **kw):
     operation = recipe["options"][0]
     if operation in PRINTS:
         kw |= {"outputs": (), "stdout": True}
-    if operation == "BlobDetector":
+    if operation in ("BlobDetector", "NeighborhoodStats", "GD", "GE", "GO", "GC"):
+        # (On a thin image the last five depend on how ITK cuts it among its threads: ITK-95.)
         kw["ants_threads"] = 1
     kw["silent_ok"] = SILENT.get(operation, ())
     if operation in TABLES:

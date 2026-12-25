@@ -466,15 +466,30 @@ def pictures() -> list[AntsCase]:
             if name in made.REFUSED:
                 kw["expect"] = "error"
             if kind == "tiff":
+                # The default reads some as gray or as they are, where ITK makes colours of them.
+                kw["one_mode"] = ("ITK-124", "ITK-142", "ITK-172")
                 if why := tiffs.MEMORY.get(name):
                     kw["undefined_values"] = why
                 if name in tiffs.GRAY:
                     kw["fix_expect"] = functools.partial(_as_made, name)
             what = f"{kind.upper()} file {name}"
             out.append(math(kind, name, f"{what}, doubled", dim, ".nii.gz", "m", image, "2", **kw))
-            gray = name in made.REFUSED or name in tiffs.MEMORY or name.startswith(("g", "f32", "u32", "pages"))  # fmt: skip
+            gray = name in made.REFUSED or name.startswith(("g", "f32", "u32", "pages"))
             if not gray:
-                args = ("-d", "2", "-e", "4", "-i", image, "-r", image, "-u", "float", "-o", "{out}")
+                args = (
+                    "-d",
+                    "2",
+                    "-e",
+                    "4",
+                    "-i",
+                    image,
+                    "-r",
+                    image,
+                    "-u",
+                    "float",
+                    "-o",
+                    "{out}",
+                )
                 channels = f"{what}, its colours as channels"
                 cid = f"{kind}/{name}-channels"
                 out.append(AntsCase(cid, kind, channels, "antsApplyTransforms", args, **kw))

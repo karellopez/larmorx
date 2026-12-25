@@ -149,7 +149,7 @@ def progressive12(x: np.ndarray, step: int = 7, restart: int = 0) -> bytes:
             values = [shifted(b[k], low) for k in range(first, last + 1)]
             new = [k for k, v in enumerate(values) if (abs(v) == 1 if high else v)]
             zeros, held = 0, []
-            for k, v in enumerate(values[: new[-1] + 1] if new else []):
+            for v in values[: new[-1] + 1] if new else []:
                 if v == 0:
                     zeros += 1
                     continue
@@ -163,7 +163,9 @@ def progressive12(x: np.ndarray, step: int = 7, restart: int = 0) -> bytes:
                     continue
                 ended()
                 n, more = _bits(v)
-                out.append(_FLAT[zeros << 4 | (1 if high else n)] + (str(int(v > 0)) if high else more))
+                out.append(
+                    _FLAT[zeros << 4 | (1 if high else n)] + (str(int(v > 0)) if high else more)
+                )
                 out.extend(held)
                 zeros, held = 0, []
             rest = values[new[-1] + 1 :] if new else values
@@ -196,7 +198,40 @@ def progressive12(x: np.ndarray, step: int = 7, restart: int = 0) -> bytes:
 class _Lossless:
     """The coder of JPEG-LS (T.87) for one scan; ``near``: how far a sample may be off."""
 
-    RUNS = (0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 9, 10, 11, 12, 13, 14, 15)
+    RUNS = (
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        1,
+        2,
+        2,
+        2,
+        2,
+        3,
+        3,
+        3,
+        3,
+        4,
+        4,
+        5,
+        5,
+        6,
+        6,
+        7,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+    )
 
     def __init__(self, bits: int, near: int, runs: int) -> None:
         self.most, self.near = (1 << bits) - 1, near
@@ -223,7 +258,9 @@ class _Lossless:
         if high < limit - self.width - 1:
             self.text.append("0" * high + "1" + (format(v & (1 << k) - 1, f"0{k}b") if k else ""))
         else:
-            self.text.append("0" * (limit - self.width - 1) + "1" + format(v - 1, f"0{self.width}b"))
+            self.text.append(
+                "0" * (limit - self.width - 1) + "1" + format(v - 1, f"0{self.width}b")
+            )
 
     def coded(self, x: int, expected: int, sign: int) -> tuple[int, int]:
         """The error as it is written, and the sample the reader makes of it."""

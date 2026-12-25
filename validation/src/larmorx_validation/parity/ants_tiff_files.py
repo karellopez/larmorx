@@ -103,7 +103,9 @@ def tiff(pages: list[dict]) -> bytes:
                 where = len(out)
                 out += data + bytes(len(data) % 2)
                 data = struct.pack(order + "I", where)
-            entries += struct.pack(order + "HHI", tag, TYPES[kind], len(values)) + data.ljust(4, b"\0")
+            entries += struct.pack(order + "HHI", tag, TYPES[kind], len(values)) + data.ljust(
+                4, b"\0"
+            )
         out[at : at + 4] = struct.pack(order + "I", len(out))
         out += struct.pack(order + "H", len(tags)) + entries
         at = len(out)
@@ -245,12 +247,27 @@ def files() -> dict[str, bytes]:
 
 
 #: The files ITK refuses, or its library dies of.
-REFUSED = (
-    "rgb1 rgb2 rgb4 cmyk16 ink mask icclab no-colour-2 f32-tiles u32-tiles f32-pred3-tiles "
-    "ycc42-20x34-tiles ycc41-21x35-tiles ycc41-20x34-tiles"
-).split()
+REFUSED = [
+    "rgb1",
+    "rgb2",
+    "rgb4",
+    "cmyk16",
+    "ink",
+    "mask",
+    "icclab",
+    "no-colour-2",
+    "f32-tiles",
+    "u32-tiles",
+    "f32-pred3-tiles",
+    "ycc42-20x34-tiles",
+    "ycc41-21x35-tiles",
+    "ycc41-20x34-tiles",
+]
 #: Those of whose pixels some come from the memory behind a tile, and the defect.
-MEMORY = {"ycc21-21x35-tiles": "ITK-172: the pixels past the last tile's end"}
+MEMORY = {
+    "ycc21-21x35-tiles": "ITK-172: the pixels past the last tile's end",
+    "ycc42-20x34-strips": "ITK-172: the last pixels, which libtiff never writes",
+}
 #: The gray ones that ITK reads as colours, and which picture they are.
 GRAY = {
     **{f"g8-{k}": "g8" for k in ("tiles", "tiles-zip", "tiles-pred", "tiles-be", "tiles-wide")},

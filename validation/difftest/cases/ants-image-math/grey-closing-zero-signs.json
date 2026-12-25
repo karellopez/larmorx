@@ -1,0 +1,148 @@
+{
+ "defect": null,
+ "description": "GC on zeros of both signs",
+ "expect": "pass",
+ "found": {
+  "detail": "values (bit-identical): 1 of 598 values differ; max |diff| 0 (0.0e+00 of max |ANTs|), at most 0 ulp",
+  "n": 8574,
+  "seed": "50505",
+  "shrink_moves": [],
+  "signature": [
+   "values (bit-identical)"
+  ]
+ },
+ "id": "grey-closing-zero-signs",
+ "implementations": [
+  "port"
+ ],
+ "reason": "the sign of a zero follows the order in which ITK's scan meets the zeros",
+ "recipe": {
+  "extra": {},
+  "features": {
+   "content": "sparse",
+   "dimension": 2,
+   "dtype": "float32",
+   "extreme": false,
+   "image dimension differs": false,
+   "labels for grey morphology": false,
+   "nx": 26,
+   "ny": 23,
+   "operation": "GC",
+   "orientation": "axes+oblique",
+   "origin0": 27.75,
+   "origin1": 11.5,
+   "origin2": 30.5,
+   "qfac": 1,
+   "qform_code": 1,
+   "radius": "3",
+   "range": "tiny",
+   "sform": "same",
+   "sform_code": 4,
+   "spacing0": 0.5,
+   "spacing1": 2.5,
+   "spacing2": 0.5,
+   "sparse": 0.001,
+   "specials": 3,
+   "suffix": ".nii.gz",
+   "units": "mm"
+  },
+  "groups": [
+   {
+    "args": [
+     "2"
+    ],
+    "name": "dimension",
+    "optional": false
+   },
+   {
+    "args": [
+     "{out}"
+    ],
+    "name": "output",
+    "optional": false
+   },
+   {
+    "args": [
+     "GC"
+    ],
+    "name": "operation",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:a}"
+    ],
+    "name": "image",
+    "optional": false
+   },
+   {
+    "args": [
+     "3"
+    ],
+    "name": "operands",
+    "optional": false
+   }
+  ],
+  "inputs": {
+   "a": {
+    "content": {
+     "fraction": 0.001,
+     "seed": 880610510,
+     "type": "sparse"
+    },
+    "dtype": "float32",
+    "geometry": {
+     "origin": [
+      27.75,
+      11.5,
+      30.5
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      0,
+      38,
+      36,
+      6
+     ],
+     "sform": "same",
+     "sform_code": 4,
+     "spacing": [
+      0.5,
+      2.5,
+      0.5
+     ],
+     "units": "mm"
+    },
+    "scaling": null,
+    "shape": [
+     26,
+     23
+    ],
+    "suffix": ".nii.gz",
+    "values": {
+     "offset": 0.0,
+     "scale": 1e-30,
+     "specials": [
+      "inf",
+      "-0",
+      "outlier"
+     ]
+    }
+   }
+  },
+  "n": 8574,
+  "options": [
+   "GC",
+   "GC (1 operands)",
+   "dimension 2"
+  ],
+  "seed": "50505",
+  "tool": "ants-image-math"
+ },
+ "rule": "",
+ "status": "fixed",
+ "suite": "ants-image-math",
+ "tier": "smoke",
+ "tool": "ants-image-math"
+}

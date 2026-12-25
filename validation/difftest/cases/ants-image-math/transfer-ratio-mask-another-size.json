@@ -1,0 +1,254 @@
+{
+ "defect": "ANTS-07",
+ "description": "MTR with a mask of another size",
+ "expect": "pass",
+ "found": {
+  "detail": "both succeed: ANTs exit 0: ; larmorx exit 1: larmorx: upstream defect ANTS-07 (ImageMath, MultiplyImages) reproduced: a mask on another grid is an error; ANTs reads and writes the images at its indices [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+  "n": 6619,
+  "seed": "50505",
+  "shrink_moves": [],
+  "signature": [
+   "both succeed"
+  ]
+ },
+ "id": "transfer-ratio-mask-another-size",
+ "implementations": [
+  "port"
+ ],
+ "reason": "reproduce refused what ANTs answers",
+ "recipe": {
+  "extra": {},
+  "features": {
+   "axis0": 1.05,
+   "axis1": 0.8,
+   "axis2": 1.2,
+   "blobs": 2,
+   "centre0": -0.5,
+   "centre1": -2.5,
+   "centre2": 0.5,
+   "content": "crop",
+   "corner0": 35,
+   "corner1": 35,
+   "corner2": 54,
+   "crop source": "templateflow/tpl-MNI152NLin2009cAsym/tpl-MNI152NLin2009cAsym_res-02_desc-fMRIPrep_boldref.nii.gz",
+   "crop stride": 1,
+   "dimension": 2,
+   "dtype": "float32",
+   "extreme": false,
+   "mask": true,
+   "operand on another grid": true,
+   "operation": "MTR",
+   "orientation": "axes+oblique",
+   "origin0": -38.75,
+   "origin1": 23.5,
+   "origin2": -20.5,
+   "qfac": 1,
+   "qform_code": 1,
+   "range": "plain",
+   "sform": "same",
+   "sform_code": 1,
+   "shape": "31x22x22",
+   "size": 22.5,
+   "spacing0": 1.0,
+   "spacing1": 3.0,
+   "spacing2": 3.0,
+   "suffix": ".nii",
+   "units": "mm"
+  },
+  "groups": [
+   {
+    "args": [
+     "3"
+    ],
+    "name": "dimension",
+    "optional": false
+   },
+   {
+    "args": [
+     "{out}"
+    ],
+    "name": "output",
+    "optional": false
+   },
+   {
+    "args": [
+     "MTR"
+    ],
+    "name": "operation",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:a}"
+    ],
+    "name": "image",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:b}",
+     "{in:mask}"
+    ],
+    "name": "operands",
+    "optional": false
+   }
+  ],
+  "inputs": {
+   "a": {
+    "content": {
+     "seed": 1662264475,
+     "type": "zeros"
+    },
+    "dtype": "uint16",
+    "geometry": {
+     "origin": [
+      35.0,
+      50.25,
+      40.25
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      15,
+      -9,
+      9,
+      15
+     ],
+     "sform": "same",
+     "sform_code": 3,
+     "spacing": [
+      0.8,
+      1.0,
+      1.0
+     ],
+     "units": "mm"
+    },
+    "scaling": null,
+    "shape": [
+     4,
+     9,
+     31
+    ],
+    "suffix": ".nii.gz",
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   },
+   "b": {
+    "content": {
+     "axes": [
+      1.05,
+      0.8,
+      1.2
+     ],
+     "centre": [
+      -0.5,
+      -2.5,
+      0.5
+     ],
+     "n": 2,
+     "seed": 2102258645,
+     "size": 22.5,
+     "type": "blobs"
+    },
+    "dtype": "float32",
+    "geometry": {
+     "origin": [
+      35.0,
+      50.25,
+      40.25
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      15,
+      -9,
+      9,
+      15
+     ],
+     "sform": "same",
+     "sform_code": 3,
+     "spacing": [
+      0.8,
+      1.0,
+      1.0
+     ],
+     "units": "mm"
+    },
+    "scaling": null,
+    "shape": [
+     4,
+     9,
+     31
+    ],
+    "suffix": ".nii.gz",
+    "values": {
+     "offset": 0.0,
+     "scale": 1e+30
+    }
+   },
+   "mask": {
+    "content": {
+     "corner": [
+      35,
+      35,
+      54
+     ],
+     "seed": 83673861,
+     "source": "templateflow/tpl-MNI152NLin2009cAsym/tpl-MNI152NLin2009cAsym_res-02_desc-fMRIPrep_boldref.nii.gz",
+     "stride": 1,
+     "type": "crop"
+    },
+    "dtype": "float32",
+    "geometry": {
+     "origin": [
+      -38.75,
+      23.5,
+      -20.5
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      25,
+      -15,
+      -23,
+      -25
+     ],
+     "sform": "same",
+     "sform_code": 1,
+     "spacing": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "units": "mm"
+    },
+    "scaling": null,
+    "shape": [
+     31,
+     22,
+     22
+    ],
+    "suffix": ".nii",
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   }
+  },
+  "n": 6619,
+  "options": [
+   "MTR",
+   "MTR (2 operands)",
+   "dimension 3"
+  ],
+  "seed": "50505",
+  "tool": "ants-image-math"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "ants-image-math",
+ "tier": "smoke",
+ "tool": "ants-image-math"
+}

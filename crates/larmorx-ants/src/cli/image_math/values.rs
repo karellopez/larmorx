@@ -242,7 +242,7 @@ fn run_neighborhood_stats(ctx: &mut Context<'_>) -> Result<(), OpError> {
     for (there, defect, why) in [
         (
             result.lost_lines,
-            &defects::ITK_169,
+            &defects::ITK_95,
             "at the start of a line on an image this narrow",
         ),
         (result.nan, &defects::ITK_170, "after NaN"),
@@ -290,7 +290,18 @@ fn run_correlation_update(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let image1: AntsImage<f32> = ctx.read(&fn1)?;
     let Some(image2) = ctx.try_read::<f32>(&fn2)? else {
         // ANTs never looks at the second image where the first has no voxel far enough inside.
-        if ctx.fix() || image1.size().iter().all(|&n| n >= 2 * radius + 2) {
+        if image1.size().iter().all(|&n| n >= 2 * radius + 2) {
+            return Err(super::null_image(&fn2));
+        }
+        ctx.notices.add(
+            &defects::ANTS_238,
+            if ctx.fix() {
+                "a second image that cannot be read is an error; ANTs goes on, as no voxel of the first is far enough inside to be compared"
+            } else {
+                "the second image cannot be read, and no voxel asks for it, as in ANTs"
+            },
+        );
+        if ctx.fix() {
             return Err(super::null_image(&fn2));
         }
         let zeros = vec![0.0f32; image1.len()];

@@ -314,7 +314,7 @@ fn layout(path: &Path, f: &File, format: Format, notices: &mut Notices) -> Resul
     // How many of the interface's four values are kept.
     let mut kept = 4;
     let colours = if own && (strips || notices.fix()) {
-        if !strips {
+        if !strips && !rgba::as_they_are(page) {
             notices.add(
                 &defects::ITK_171,
                 format!("'{}', in tiles or separate planes or turned round, is read like the same picture in strips; ITK reads 8-bit colours with an alpha channel, and refuses 32 bits", path.display()),
@@ -326,7 +326,7 @@ fn layout(path: &Path, f: &File, format: Format, notices: &mut Notices) -> Resul
             Ok(n) => n,
             Err(why) => return failed(format, format!("Unable to read tiff file: {why}")),
         };
-        if own || channels < 4 {
+        if own && !rgba::as_they_are(page) || channels < 4 {
             let name = path.display();
             notices.add(
                 &defects::ITK_171,
@@ -580,7 +580,7 @@ fn read_rgba(
         let Some(read) = read.ok().filter(|r| r.pixels.len() == pixels * 4) else {
             return failed(format, "Cannot read TIFF image as a TIFF RGBA image");
         };
-        let pixels = read.pixels.chunks_exact(4);
+        let pixels = read.pixels.as_chunks::<4>().0.iter();
         for (o, v) in out.chunks_exact_mut(h.components).zip(pixels) {
             o.copy_from_slice(&v[..h.components]);
         }
@@ -1424,4 +1424,31 @@ fn directory(at: usize, e: &[Entry]) -> (Vec<u8>, usize) {
     out.extend_from_slice(&[0; 4]);
     out.append(&mut tail);
     (out, next)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_floating_point_predictor() {
+        // 1.5 and -2.0 in one row: their highest bytes first, each less the byte before.
+        let bytes = [1.5f32, -2.0].map(f32::to_be_bytes);
+        let planes: Vec<u8> = (0..4).flat_map(|k| bytes.map(|b| b[k])).collect();
+        let mut row: Vec<u8> = (0..8)
+            .map(|i| planes[i].wrapping_sub(if i > 0 { planes[i - 1] } else { 0 }))
+            .collect();
+        add_planes(&mut row, 1, 4);
+        assert_eq!(row[..4], 1.5f32.to_le_bytes());
+        assert_eq!(row[4..], (-2.0f32).to_le_bytes());
+    }
+
+    #[test]
+    fn a_picture_turned_round() {
+        let mut p = [1, 2, 3, 4, 5, 6];
+        flip(&mut p, 3, 2, 1, true, false);
+        assert_eq!(p, [3, 2, 1, 6, 5, 4]);
+        flip(&mut p, 3, 2, 1, false, true);
+        assert_eq!(p, [6, 5, 4, 3, 2, 1]);
+    }
 }

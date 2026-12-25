@@ -493,7 +493,7 @@ fn run_cluster_threshold(ctx: &mut Context<'_>) -> Result<(), OpError> {
     };
     let mode = ctx.notices.mode();
     let data = run(mode)?;
-    let none = !(mask.data.first().copied().unwrap_or(0.0) >= 0.0);
+    let none = mask.data.first().is_some_and(|v| v.is_nan() || *v < 0.0);
     if data == run(other(mode))? {
     } else if none {
         ctx.notices.add(

@@ -2822,7 +2822,9 @@ its voxels are read or written: FS-58.
   `MRIdilateLabelUchar` of the ints reads their rows as bytes).
 - `MRIopenN(src, dst, order)`: `order` erosions (the first into a new volume, the others in place), then `order`
   dilations (`MRIdilate`, the first into `dst`, the others in place); an `order` below 1 still makes one of each.
-  `MRIopen`: one erosion, one dilation; `MRIclose`: one dilation, one erosion (**(observed)**: `vmorph`; `vrules22`,
+  `MRIopen`: one erosion, one dilation; `MRIclose`: one dilation, one erosion. The dilation writes a destination that is given
+  only within its box (the source's voxels above 0, grown by one), so `MRIopen(m, m)` and `MRIopenN(m, m, n)` leave what `m` held outside it
+  (FS-338, for the programs that open a mask in place) (**(observed)**: `vmorph`; `vrules22`,
   orders 0, -1 and 2).
 - `MRIdilate6(src, dst)`: clone without `dst`; check (src, dst); frame 0 in one pass (in place, voxels already written
   are read): from -1e10 (`float`), the largest of the voxel's three z neighbours (z-1, z, z+1), its two y neighbours,

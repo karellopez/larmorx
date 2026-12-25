@@ -726,7 +726,9 @@ impl Work<'_> {
                 m = mean::rigid(p, &m, i)?;
             }
             let kind = lta_type::LINEAR_RAS_TO_RAS;
-            self.maps[i] = array_of(p, &m, &self.inputs[i].image, &grid, kind)?;
+            let mut map = array_of(p, &m, &self.inputs[i].image, &grid, kind)?;
+            p.lta_change_type(&mut map, lta_type::LINEAR_VOX_TO_VOX)?;
+            self.maps[i] = map;
         }
         Ok(())
     }
@@ -819,6 +821,9 @@ impl Work<'_> {
             self.by_centres(p)?;
         }
         let mut template = self.template(p, false)?;
+        if most <= 0 {
+            return Ok(template);
+        }
         let wanted = if o.weights.is_empty() || o.least_squares {
             Wanted::Transform
         } else {
@@ -832,8 +837,8 @@ impl Work<'_> {
         let mut exact: Vec<M4> = Vec::new();
         let mut begun = 0;
         while count < most && change > tolerance {
-            // (without first transforms the first iteration is made three times, from coarser images to
-            // finer ones; the second still leaves out the finest)
+            // (without first transforms the first iteration is made three times on the coarsest of four
+            // levels, the second on the two coarsest)
             if coarser == 0 {
                 begun += 1;
                 coarser = [3, 1].get(begun - 1).copied().unwrap_or(0);
@@ -846,7 +851,7 @@ impl Work<'_> {
             if coarser > 0 {
                 say(p, &format!("  noxformits = {coarser}"));
                 if without {
-                    finest = coarser;
+                    finest = 4 - begun;
                     coarser -= 1;
                 } else {
                     coarser = 0;
@@ -1156,8 +1161,8 @@ fn matrix_of(lta: &Lta) -> M4 {
     m.map_or(IDENTITY, of_matrix)
 }
 
-/// A transform between two images as FreeSurfer's array: between their voxels, given so or between their
-/// coordinates (`kind`).
+/// A transform between two images as FreeSurfer's array, between their voxels or their coordinates
+/// (`kind`).
 fn array_of(p: &mut Process, m: &M4, from: &Mri, to: &Mri, kind: i32) -> Result<Lta, Stop> {
     let mut lta = p.lta_alloc(1, Some(from))?;
     lta.kind = kind;
@@ -1167,7 +1172,6 @@ fn array_of(p: &mut Process, m: &M4, from: &Mri, to: &Mri, kind: i32) -> Result<
         p.copy_vol_geom_from_mri(from, &mut one.src);
         p.copy_vol_geom_from_mri(to, &mut one.dst);
     }
-    p.lta_change_type(&mut lta, lta_type::LINEAR_VOX_TO_VOX)?;
     Ok(lta)
 }
 

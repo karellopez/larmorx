@@ -2183,6 +2183,50 @@ def test_mri_ca_normalize_clean_room_needs_no_more_memory_than_freesurfer(tmp_pa
     )
 
 
+def test_mri_nu_correct_clean_room_needs_no_more_memory_than_freesurfer(tmp_path):
+    """FreeSurfer's ``mri_nu_correct.mni`` on a recorded head as recon-all calls it for ``nu.mgz``, on one thread, against
+    its clean room through the Python entry point on eight (2026-12-25)."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_nu_correct")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    head = next(h for h in suite.recorded() if "ds000005-sub-01-classic/" in str(h))
+    argv = [
+        "--i",
+        "orig.mgz",
+        "--o",
+        "nu.mgz",
+        "--uchar",
+        "transforms/talairach.xfm",
+        "--n",
+        "2",
+        "--ants-n4",
+    ]
+
+    def fresh(d: Path):
+        def reset() -> None:
+            shutil.rmtree(d, ignore_errors=True)
+            (d / "transforms").mkdir(parents=True)
+            for name in ("orig.mgz", "transforms/talairach.xfm"):
+                shutil.copyfile(head / "mri" / name, d / name)
+
+        reset()
+        return reset
+
+    o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
+    fresh(o_dir)
+    code, fs_mib, _ = _original_peak_of([suite.PROGRAM, *argv], o_dir)
+    assert code == 0
+    cmd = [sys.executable, "-m", "larmorx", "--n-threads", "8", "freesurfer", suite.PROGRAM, *argv]
+    code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), l_dir, fs_mib, fresh(l_dir))
+    assert code == 0
+    print(f"mri_nu_correct.mni: larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+    assert mib <= allowance(fs_mib, entry), (
+        f"mri_nu_correct.mni: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB, the entry point {entry:.1f} MiB"
+    )
+
+
 @pytest.mark.parametrize("atlas", ["aparc", "aparc.a2009s"])
 def test_mris_ca_label_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, atlas):
     """FreeSurfer's ``mris_ca_label`` on a recorded head as recon-all calls it, on one thread, against its clean room

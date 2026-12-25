@@ -495,18 +495,24 @@ fn several_inputs_golden_and_threads() {
     let cases = [
         (
             "-relabel_unlikely 5 .2 -align -write_likelihood l.mgh h.mgh h2.mgh h.m3d 2.gca o.mgh",
-            "",
+            "89f71e7f84a88ef989ed6f1ec6caea71 e5a221615991db0dde7d2b5812b85e06 e2aec8effd67c2bfc5b060ebc9723b92 fc911b2ff3451ea05c92a903cfddb162",
         ),
         (
             "-normpd -cross-sequence-new -e 1 -expand -bigventricles h.mgh h2.mgh h.lta 2.gca o.mgh",
-            "",
+            "69e509add2f224eb81e95d6f59fe4537 e3b0c44298fc1c149afbf4c8996fb924 1bbb62e0ad1bf9e47bd57db75ab5b9f0",
         ),
         (
             "-relabel_unlikely 5 .2 -align h.mgh h2.mgh h.lta 2.gca o.mgh",
-            "",
+            "62a3f7fa640e67e76fbd515d8350e309 e5a221615991db0dde7d2b5812b85e06 15878d8e85f655f7bc875903bb00dd01",
         ),
-        ("-novar -fcd h.mgh h2.mgh h3.mgh h.m3d 3.gca o.mgh", ""),
-        ("-write_likelihood l.mgh h.mgh h.m3d s.gca o.mgh", ""),
+        (
+            "-novar -fcd h.mgh h2.mgh h3.mgh h.m3d 3.gca o.mgh",
+            "c091e1bba6af5b231c1901091cf75cc2 e3b0c44298fc1c149afbf4c8996fb924 caedb0246e691e881f4e033d9b84fc95",
+        ),
+        (
+            "-write_likelihood l.mgh h.mgh h.m3d s.gca o.mgh",
+            "71b3e71091ca50c090409b9f4d622e50 e3b0c44298fc1c149afbf4c8996fb924 ad452c52ab6229ba2fe24129694bd285 2815589c8766343cb029bdf6f6fa570e",
+        ),
     ];
     let mut wrong = Vec::new();
     for (args, want) in cases {

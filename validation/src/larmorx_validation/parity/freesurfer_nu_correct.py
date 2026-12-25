@@ -196,17 +196,25 @@ def pending(line: str, at: Work) -> str:
     return m.group() if m and r.reproduce[0][0] == r.theirs[0][0] else ""
 
 
+def around() -> dict[str, str]:
+    """What the script reads of its environment, for both programs: FreeSurfer's folder (FS-2023) and a path with ``bc``
+    (FS-1343)."""
+    home = freesurfer_env()["FREESURFER_HOME"]
+    return {"FREESURFER_HOME": home, "PATH": f"{home}/bin:/usr/bin:/bin"}
+
+
 def compared(lines: Iterable[str], at: Work, how: Counter[str]) -> list[str]:
-    """What is wrong with the lines, each with FreeSurfer's folder, which the script asks for (FS-2023)."""
-    home = f"FREESURFER_HOME={freesurfer_env()['FREESURFER_HOME']}"
-    asked = [f"{home} {allowed(line)}" for line in lines]
+    """What is wrong with the lines."""
+    before = " ".join(f"{k}={v}" for k, v in around().items())
     wrong = []
-    for line in asked:
-        if "--ants-n" not in line and (m := pending(line, at)):
+    for line in lines:
+        asked = f"{before} {allowed(line)}"
+        if "--ants-n" not in line and (m := pending(asked, at)):
             how[m] += 1
             continue
-        wrong += compare_lines(PROGRAM, [line], at, how, mask=streams, memory=MEMORY)
-    return [w.replace(home + " ", "").replace(home[16:], "$FREESURFER_HOME") for w in wrong]
+        wrong += compare_lines(PROGRAM, [asked], at, how, mask=streams, memory=MEMORY)
+    home = around()["FREESURFER_HOME"]
+    return [w.replace(before + " ", "").replace(home, "$FREESURFER_HOME") for w in wrong]
 
 
 def runs(lines: list[str] | Callable[[Work], list[str]], how: Counter[str]) -> list[str]:
@@ -253,8 +261,7 @@ def run_case(case: Case, checks: CheckList) -> None:
 def run_recorded(where: Path, checks: CheckList) -> None:
     """recon-all's own calls, against the volumes the recording kept (FreeSurfer ran N4 on one thread): every byte of
     header and voxels with ``reproduce``; by default, whose logarithms and exponentials are rounded correctly, a voxel
-    in some hundred thousand by 1 (``freesurfer-ants-n4``'s record says it of the filter)."""
-    home = freesurfer_env()["FREESURFER_HOME"]
+    in some hundred thousand by 1 in N4's result (``freesurfer-ants-n4``'s record says it of the filter), by 2 once scaled."""
     calls = logged_calls(where, PROGRAM)
     checks("recon-all's calls in the log", bool(calls), metric="calls", value=len(calls), threshold="reported")  # fmt: skip
     for words in calls:
@@ -266,7 +273,7 @@ def run_recorded(where: Path, checks: CheckList) -> None:
         for mode, threads in (("reproduce", 1), ("reproduce", 4), ("fix", 4)):
             folder = Path(tempfile.mkdtemp(prefix="lx-nu-"))
             try:
-                env = {"OMP_NUM_THREADS": str(threads), "FREESURFER_HOME": home}
+                env = {"OMP_NUM_THREADS": str(threads), **around()}
                 (code, _, _), _ = larmorx(PROGRAM, asked, folder, env, mode)
                 mine = np.frombuffer(gzip.decompress((folder / "out.mgz").read_bytes()), np.uint8) if code == 0 else kept[:0]  # fmt: skip
             finally:
@@ -278,7 +285,7 @@ def run_recorded(where: Path, checks: CheckList) -> None:
                 continue
             apart = np.abs(mine[284:n].astype(np.int16) - kept[284:n])
             count, most = int(np.count_nonzero(apart)), int(apart.max())
-            allowed = (0, 0) if mode == "reproduce" else (n // 100_000, 1)
+            allowed = (0, 0) if mode == "reproduce" else (n // 100_000, 2)
             checks(f"{told}: the recorded volume", count <= allowed[0] and most <= allowed[1], metric="voxels that differ",
                    value=count, threshold=allowed[0], detail=f"by {most} at most")  # fmt: skip
 
@@ -319,7 +326,7 @@ def suite() -> Suite:
         thresholds=[
             ("exit status, standard output, standard error, the log, the files written", "identical with `reproduce`"),
             ("the default", "identical but for FS-01's byte 0, or the spec's answer with the defect named"),
-            ("recon-all's calls", "the recorded volumes, every byte of header and voxels, with `reproduce`; by default 1 in 100,000 voxels by 1 at most"),
+            ("recon-all's calls", "the recorded volumes, every byte of header and voxels, with `reproduce`; by default 1 in 100,000 voxels by 2 at most"),
         ],
         cases=cases,
         run_case=run_case,

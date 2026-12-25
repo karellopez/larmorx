@@ -3123,6 +3123,8 @@ defects! {
         "mri_concat --f with a list file name of 2,009 bytes or more that opens (a name past its buffer of 2,000 bytes): the official build stops when the command line has been read (*** stack smashing detected ***: terminated, status 134); corrected: the whole name is used";
     FS_1198 = "FS-1198", "FreeSurfer", true,
         "mri_concat --f lists that bring the inputs past 400,000 are stored past the program's tables: it crashes (status 139); corrected: ERROR: ninputs > 400000, status 1, as for the command line's inputs";
+    FS_1199 = "FS-1199", "FreeSurfer", true,
+        "a colour image (a JPEG, TIFF or SGI picture) converted to float is 0 in every voxel, and to int or long its colours (red + 256 green + 65536 blue in one number) are scaled to the type's whole range; larmorx keeps the numbers by default, as FreeSurfer does with an int volume (reproduce: FreeSurfer's), noted";
     FS_1200 = "FS-1200", "FreeSurfer", true,
         "mri_concat --rms with an input whose header reads but whose voxels do not crashes (status 139) after the reader's messages; corrected: status 1";
     FS_1241 = "FS-1241", "FreeSurfer", true,

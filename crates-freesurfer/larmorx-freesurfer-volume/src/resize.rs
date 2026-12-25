@@ -28,7 +28,7 @@
 use std::io::Write;
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_316, FS_317, FS_318, FS_319, FS_961};
+use larmorx_core::defects::{FS_316, FS_317, FS_318, FS_319, FS_961, FS_1199};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_UNSUPPORTED, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix::{MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply};
@@ -40,8 +40,8 @@ use larmorx_freesurfer_core::utils::nint;
 use larmorx_freesurfer_mri::copy::mri_copy;
 pub use larmorx_freesurfer_mri::info::mri_limits;
 use larmorx_freesurfer_mri::mri::{
-    MRI_FLOAT, MRI_INT, MRI_LONG, MRI_SHORT, MRI_UCHAR, MRI_USHRT, Mri, MriFrame, MriRegion,
-    mri_alloc, mri_alloc_sequence, mri_copy_header,
+    MRI_FLOAT, MRI_INT, MRI_LONG, MRI_RGB, MRI_SHORT, MRI_UCHAR, MRI_USHRT, Mri, MriFrame,
+    MriRegion, mri_alloc, mri_alloc_sequence, mri_copy_header,
 };
 use larmorx_freesurfer_mri::vol_geom::{
     extract_i_to_r, p0_to_cras, reinit_cache, set_vox2ras_from_matrix, xfm_crs2xyz,
@@ -1055,7 +1055,8 @@ pub fn mri_mean_frame_thresh(
 /// above 1e-7 falls in the first fifth), the low end past `f_low` of the voxels, the high end
 /// before `1 - f_high` of the voxels not 0 (`fabs >= 1e-15`), `new = dest_min + scale (val - min)`
 /// in `float` with the type's range (0 to 0 for floats) over the robust range (1 when it is
-/// empty). A robust range whose low end is above its high end: `MRIchangeType(): after hist:
+/// empty). A colour image (`MRI_RGB`) as ints, longs or floats (FS-1199): FreeSurfer rescales it, to 0
+/// everywhere for floats; the values by default. A robust range whose low end is above its high end: `MRIchangeType(): after hist:
 /// src_min = <g>, src_max = <g> (f_low = <g>, f_high = <g>)` (`ERROR_BADPARM`) and `None`.
 #[allow(clippy::too_many_arguments)]
 pub fn mri_change_type(
@@ -1123,6 +1124,14 @@ fn change_type(
             None => {
                 mri_limits(g, err, src, &mut src_min, &mut src_max)?;
             }
+        }
+        // (FreeSurfer has no line for a colour image: its colours, one whole number a voxel, are scaled
+        // to the type's range, for floats 0 to 0)
+        let colours = st == MRI_RGB && to(&[MRI_INT, MRI_LONG, MRI_FLOAT]);
+        if colours && no_scale_option_flag <= 0 && (src_min != 0.0 || src_max != 0.0) {
+            g.notices
+                .add(&FS_1199, "a colour image as ints, longs or floats");
+            no_scale = g.notices.fix();
         }
         if no_scale_option_flag > 1 {
             no_scale = true;
@@ -1641,5 +1650,36 @@ mod change_type_tests {
             }
         }
         assert_eq!(checked, 2 * 4 * 8 * 4 * 3);
+    }
+
+    /// FS-1199: a colour image keeps its numbers as ints, longs and floats; `reproduce` scales them,
+    /// to 0 everywhere for floats.
+    #[test]
+    fn a_colour_image_keeps_its_numbers() {
+        for (mode, kept) in [
+            (UpstreamDefects::Fix, true),
+            (UpstreamDefects::Reproduce, false),
+        ] {
+            for dest in [MRI_FLOAT, MRI_INT, MRI_LONG] {
+                let mut g = Globals::new(mode);
+                let (mut o, mut e) = (Vec::new(), Vec::new());
+                let mut m = mri_alloc_sequence(&mut g, &mut o, &mut e, 3, 2, 1, MRI_RGB, 1)
+                    .expect("a volume");
+                let colour = |x: i32, y: i32| (10 * x + y + 1) as f32 * 65_793.0;
+                for (x, y) in [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)] {
+                    mri_set_vox_val(&mut g, &mut e, &mut m, x, y, 0, 0, colour(x, y), 0)
+                        .expect("a voxel");
+                }
+                let env = Environment::default();
+                let v = mri_change_type(&mut g, &mut o, &mut e, &env, &m, dest, 0.0, 0.999, 0)
+                    .expect("no end")
+                    .expect("a volume");
+                let got = mri_get_vox_val(&mut g, &mut e, &v, 2, 1, 0, 0, 0).expect("a voxel");
+                assert_eq!(got.to_bits() == colour(2, 1).to_bits(), kept, "{dest}");
+                assert_eq!(got == 0.0, !kept && dest == MRI_FLOAT, "{dest}");
+                assert!(format!("{:?}", g.notices).contains("FS-1199"));
+                assert_eq!(o.is_empty(), kept, "the histogram's line");
+            }
+        }
     }
 }

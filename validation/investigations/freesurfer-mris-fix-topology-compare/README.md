@@ -14,7 +14,7 @@ $B band --variants s1,s2 --who mine --write                                     
 # the judging rule (the spec's section 6): a candidate named "mine", its seeds 1 to 5 on the twelve hemispheres
 $B queue --variants s1,s2,s3,s4,s5 --who mine | while read a; do $B job $a --command '<command line>'; $B white $a [--later '<a command that takes a program's name and its arguments>']; done
 R="scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-mris-fix-topology-compare/rule.py"
-$R measure --who mine --file mine.json                                            # each run against FreeSurfer's seven (3 minutes a hemisphere)
+$R measure --who mine --file mine.json                                            # each run against FreeSurfer's seven (3 minutes a hemisphere); what must be FreeSurfer's own (the rule's (a))
 $R trial --who mine --file mine.json                                              # the rule, item by item
 $R limits; $R chance                                                              # FreeSurfer's own spread (spread.json), the limits; how often a program as good passes
 ```

@@ -126,7 +126,7 @@ As in the program, a computed-tomography series of a tilted gantry is not the sa
 
 - **DICOM**, with or without the preamble, in every transfer syntax dcm2niix's own releases decode: uncompressed (implicit, explicit, big endian), run lengths (DICOM's and Philips' own), lossy and lossless JPEG, JPEG-LS, JPEG 2000. Not: the whole file deflated, high-throughput JPEG 2000, video: the message names a program that unpacks them.
 - **Philips PAR/REC**, versions 3 to 4.2: name the folder, the `.PAR` or the `.REC` file. Every slice lies where its own line says, scans of part of a stack, surveys of several directions and release 11's coronal scans too; volumes have their repetition time; a series of several echoes, or of magnitude and phase, is an image of each (DCM-104 to 116: the program goes wrong there).
-- **ECAT 7** (`.v`, or any such file in a folder): the frames in the order of their numbers, each with its own scale, duration and beginning in the sidecar; the file's place in the scanner is not known, so the image is centred, as SPM begins (DCM-117 to 123).
+- **ECAT 7** (`.v`, or any such file in a folder): the frames in the order of their numbers, each with its own scale, duration and beginning in the sidecar; the file's place in the scanner is not known, so the image is centred, as SPM begins (DCM-117 to 123). Files larger than 2 GiB are read whole; dcm2niix refuses them (DCM-129).
 
 A volume with a scale of its own (Philips) is an image of its own, as in the program: `a`, `b`, ... behind the name.
 

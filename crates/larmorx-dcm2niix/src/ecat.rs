@@ -166,6 +166,20 @@ impl Reader<'_> {
         Some(out)
     }
 
+    /// Where the block before block `at` begins, `at` counted from 0. The original reckons with 32 bits:
+    /// `theirs`, another place from 2 GiB on.
+    fn place(&mut self, at: i32, theirs: i64) -> i64 {
+        let own = (i64::from(at) - 1) * BLOCK;
+        if own == theirs {
+            return own;
+        }
+        self.notices.add(
+            &defects::DCM_129,
+            "an ECAT file with a frame behind its first 2 GiB",
+        );
+        if self.fix { own } else { theirs }
+    }
+
     fn say(&mut self, what: &str) {
         self.log.out(text![what, "\n"]);
     }
@@ -194,7 +208,8 @@ impl Reader<'_> {
             return None;
         };
         let list = Bytes { data: list, big };
-        let at = i64::from(list.int(20).wrapping_mul(512)) - BLOCK;
+        let at = list.int(20);
+        let at = self.place(at, i64::from(at.wrapping_mul(512)) - BLOCK);
         let Some(first) = self.block(at, 512) else {
             self.say("Error reading ECAT file (image header)");
             return None;
@@ -263,7 +278,7 @@ impl Reader<'_> {
                     );
                     break;
                 }
-                let at = BLOCK * i64::from(next.wrapping_sub(1));
+                let at = self.place(next, i64::from(next.wrapping_sub(1).wrapping_mul(512)));
                 let Some(read) = self.block(at, 512) else {
                     self.say("Error reading ECAT file (yet another list header)");
                     return None;
@@ -276,7 +291,7 @@ impl Reader<'_> {
             }
             for k in 0..(used as usize).min(LISTED) {
                 let [id, at, _, status] = [0, 4, 8, 12].map(|i| list.int(16 + k * 16 + i));
-                let place = i64::from(at.wrapping_sub(1).wrapping_mul(512));
+                let place = self.place(at, i64::from(at.wrapping_sub(1).wrapping_mul(512)));
                 let Some(read) = self.block(place, 512) else {
                     self.say("Error reading ECAT file (yet another image header)");
                     return None;

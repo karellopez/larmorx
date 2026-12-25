@@ -413,6 +413,38 @@ fn frames_of_an_ecat_file() {
     }
 }
 
+/// A list 4 GiB behind its place in a damaged file: 32 bits, the program's, find it all the same (DCM-129).
+/// Files whose frames do lie behind 2 GiB: `validation/investigations/dcm2niix/large_ecat.py`.
+#[test]
+fn places_of_an_ecat_file_behind_2_gib() {
+    let pet = Pet {
+        frames: (1..=33).collect(),
+        deleted: None,
+        scales: true,
+        size: [4, 3, 2],
+        tilt: 0.0,
+    };
+    let mut file = pet.file(&mut Rng(9));
+    let next = i32::from_be_bytes(file[516..520].try_into().unwrap());
+    file[516..520].copy_from_slice(&(next + (1 << 23)).to_be_bytes());
+    for (mode, frames) in [
+        (UpstreamDefects::Reproduce, Some(33)),
+        (UpstreamDefects::Fix, None),
+    ] {
+        let mut options = Options::default();
+        options.prefs.defects = mode;
+        let (memory, done) = images(&[("p.v".into(), file.clone())], &options);
+        let first = memory.images.first();
+        assert_eq!(first.map(|s| s.image.header.dim[4]), frames);
+        assert!(ids(&done).contains(&"DCM-129"));
+        let printed = String::from_utf8_lossy(&done.messages.bytes(Stream::Out)).into_owned();
+        assert_eq!(
+            printed.contains("yet another list header"),
+            frames.is_none()
+        );
+    }
+}
+
 /// The first two: the program's own.
 const EXPECTED: &str = "\
 foreign 80 dd7768290d3ad0a1745e118b5b9af94c69febf5cd4a1585c5e66cd919cc97c61

@@ -18,6 +18,7 @@ The tools behind `docs/dcm2niix.md` and `crates/larmorx-dcm2niix/`. Nothing here
 | `made_foreign.py` | folders of made Philips PAR/REC and ECAT 7 files, every version, order, count and contradiction; `--clean` what a scanner writes, `--damaged` |
 | `check_foreign.py` | every slice of PAR/REC files at the place, and with the values, its own line tells (nibabel's formula), every frame of ECAT files as nibabel reads it; `--program` the same of dcm2niix |
 | `philips_centre.py` | which voxel Philips' software calls an image's centre, release by release (its DICOM files tell both), and one scan as PAR/REC, DICOM and NIfTI |
+| `large_ecat.py` | ECAT files whose last frames lie behind 2 GiB (DCM-129): dcm2niix, larmorx in both modes, nibabel |
 | `made_codecs.py` | small series in JPEG 2000 and JPEG-LS whose voxels are known; `--check`; `--fixtures` the codestreams of `crates/larmorx-dcm2niix/tests/codecs.rs` |
 | `compare_command.py` | the command, call by call: random arguments, right and wrong ones, with and without a settings file, in a folder of their own; the status, every line, every file left |
 | `check_python.py` | `lx.dcm2niix` against the command: the images in memory as `lx.load` and nibabel read the command's files, headers, gradients, sidecars; its own files byte for byte |

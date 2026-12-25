@@ -5449,6 +5449,8 @@ defects! {
         "dcm2niix -v 2 prints a GE scanner's protocol without its end (the text has none in the file): what memory held may follow it; larmorx prints the protocol alone, in both modes, noted";
     DCM_128 = "DCM-128", "dcm2niix", true,
         "dcm2niix given a PAR or REC file whose extension has large and small letters (x.Par, x.Rec) ends without an image, and without a word; larmorx finds both files";
+    DCM_129 = "DCM-129", "dcm2niix", true,
+        "dcm2niix looks for the frames of an ECAT 7 file that lie behind its first 2 GiB (a long dynamic scan) at another place, for it reckons with 32 bits: nothing is converted, or a frame has another one's scale and time; corrected: at their places";
 }
 
 /// The register entry with ID `id`.

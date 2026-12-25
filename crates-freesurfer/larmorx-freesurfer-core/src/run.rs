@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use larmorx_core::cli::Overrides;
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_core::math::{Rounding, rounding};
+use larmorx_core::personal::{self, PersonalDetails};
 
 /// What a program's replica runs with besides its original arguments.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -48,10 +49,10 @@ impl Settings {
     }
 
     /// [`Settings::of_process`] with larmorx's own options before the family (`given`): D13's
-    /// mode and `--rounding`, each from its option, else from the variable it replaces. The
-    /// rounding stays in [`Settings::env`] under its variable's name, where a program's globals
-    /// read it (`crate::globals::Globals::of`) and the programs a script runs get it with the
-    /// rest of its environment. The message of a variable that holds something else.
+    /// mode, `--rounding` and `--personal-details`, each from its option, else from the variable it
+    /// replaces. The last two stay in [`Settings::env`] under their variables' names, where a
+    /// program's globals read them (`crate::globals::Globals::of`) and the programs a script runs
+    /// get them with the rest of its environment. The message of a variable that holds something else.
     pub fn given(threads: usize, given: &Overrides) -> Result<Self, String> {
         let mode = given.upstream_defects().map_err(|e| e.to_string())?;
         let mut settings = Settings::of_process(threads, mode);
@@ -60,6 +61,11 @@ impl Settings {
         }
         let value = settings.env.get(rounding::ENV).map(OsString::as_os_str);
         Rounding::from_value(value).map_err(|e| e.to_string())?;
+        if let Some(p) = given.personal_details {
+            settings.env.set(personal::ENV, p.name());
+        }
+        let value = settings.env.get(personal::ENV).map(OsString::as_os_str);
+        PersonalDetails::from_value(value)?;
         Ok(settings)
     }
 }

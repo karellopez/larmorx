@@ -79,7 +79,7 @@ def places(told: dict, row: dict, size: tuple[int, int], mm: np.ndarray, step: n
         orient = max(KINDS, key=lambda k: abs((turn @ permutes[k])[:, 2] @ step))
     permute = permutes[orient]
     psl = turn @ permute @ np.diag([mm[0], mm[1], 1.0])
-    # (Half a voxel is dcm2niix's own guess for the older versions.)
+    # (Philips' older software means the voxel half a step beyond the middle: philips_centre.py.)
     whole = 1 if told["version"] > 4 else 0
     middle = np.array([(size[0] - whole) / 2, (size[1] - whole) / 2, 0])
     out = np.eye(4)

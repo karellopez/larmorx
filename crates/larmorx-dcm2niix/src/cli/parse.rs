@@ -9,7 +9,7 @@ use larmorx_core::defects::{self, Notices};
 use super::help;
 use super::settings;
 use super::{Call, Printer, Settings, VERSION_ASKED};
-use crate::series::{Conflict, Format, Search, Sidecar, Stack, VERSION, Which};
+use crate::series::{Conflict, Format, Search, Sidecar, Stack, VERSION, Which, personal};
 
 /// How a run without a conversion ends.
 type Ended = u8;
@@ -417,6 +417,19 @@ impl Parser<'_, '_> {
 
     fn end(self) -> Result<Option<String>, Ended> {
         let call = self.call;
+        if call.without_person {
+            let asked = personal(&call.options);
+            if !asked.is_empty() {
+                let mut asked = asked.join(", ");
+                if !self.named && asked.contains('%') && !call.options.rename {
+                    asked += &format!("; the names are those of {}", call.settings_file.display());
+                }
+                self.printer.fail(format!(
+                    "error: --personal-details remove: this call asks for what it takes out: {asked}\n"
+                ));
+                return Err(1);
+            }
+        }
         call.options.which = match self.series {
             None => Which::List,
             Some(all) if all.is_empty() => Which::All,

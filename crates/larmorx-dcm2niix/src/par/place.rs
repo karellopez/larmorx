@@ -78,7 +78,9 @@ impl Reader<'_> {
         };
         self.centre(d, axis);
         let n = [1, 2, 3].map(|i| d.xyz_dim[i] as f32);
-        // (Half a voxel is the original's guess for the older versions.)
+        // Philips' software before release 3 names the voxel half a step beyond the middle, and versions 3
+        // and 4.0 of the format are of that time (measured on DICOM files: philips_centre.py; the
+        // original calls it a guess).
         let whole = if version > 40 { 1.0 } else { 0.0 };
         let middle = [
             (n[0] - whole) / 2.0,

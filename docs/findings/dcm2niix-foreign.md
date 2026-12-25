@@ -50,12 +50,30 @@ Two older ones reach here too: DCM-26 (of several frames in JPEG 2000 or JPEG-LS
 
 - **A volume with a scale of its own is an image of its own.** `saveDcm2Nii` says that it is meant so; PAR files and Philips' multi-frame DICOM alike. nibabel's `phantom_varscale.PAR`, three dynamic scans, is three images.
 - The words of a name are joined without the blanks between them (`EPI_asc CLEAR`: `EPI_ascCLEAR`): files have been named so for years.
-- Versions 3 and 4.0 are placed half a voxel from 4.1 and 4.2 (`x/2`, not `(x - 1)/2`): the source says "guess". Nothing here tells which is right.
+- Versions 3 and 4.0 are placed half a voxel from 4.1 and 4.2 (`x/2`, not `(x - 1)/2`): the source says "guess". Philips' own DICOM files say that the guess is right: [below](#which-voxel-philips-calls-the-centre).
 - An aborted scan is refused (`acquisition aborted`), as nibabel does unless asked.
 - A kind of image without a name is called `_real`.
 - ECAT images are centred, as SPM begins; the file's own offsets and its matrix are not used (`Spatial transforms unknown`). A 16-bit file whose frames have scales of their own becomes floats; one of 8 or 32 bits is refused.
 - The scan's start, sex, weight and dose times of an ECAT file, and the flip angle, EPI factor and water-fat shift of a PAR file, are not told: nothing wrong is, either.
 - CharLS takes a file's largest sample only beside a reset value of its own, and wants no segment between two scans.
+
+## Which voxel Philips calls the centre
+
+A PAR file tells where an image lies by its centre (`Off Centre midslice`, `image offcentre`). dcm2niix takes this for the middle of the image in versions 4.1 and 4.2, and for the voxel half a step beyond it in both directions of the plane in versions 3 and 4.0; nibabel and dicm2nii take the middle for every version. No public scan exists as a real version 4.0 file (nibabel's `DTIv40.PAR` and `phantom_fake_v4.PAR` are version 4.2 files with columns taken away, one says so in its first lines), so the numbers of such a file must be judged by what Philips' software means with them. Its DICOM files tell: they hold the same centre as private elements, and beside it the centre of the first voxel, which the standard defines. Measured by `validation/investigations/dcm2niix/philips_centre.py` on every public Philips file at hand (dcm_qa_philips and its four sisters, GDCM's test data, nibabel's, nitest-balls1):
+
+| Philips' release | files | the centre told is |
+|---|---:|---|
+| 9.5.2, 10.4.1, 12.1.5 (Intera, 2003 to 2009) | 6 | half a voxel beyond the middle, in both directions |
+| 1.2.1, 1.2.2, 2.1.3 (2000 to 2009) | 3 | the same |
+| 2.5.3 (2008) | 2,040 | the same |
+| 3.2.2, 3.2.3 (2012, 2014) | 9 | the middle |
+| 5.1.1, 5.3.0, 5.7.1 | 4,849 | the middle |
+
+So the meaning changed between releases 2.5.3 and 3.2.2, in every file without an exception, and versions 3 and 4.0 of the PAR format belong to the software before it. Decision: **kept (rule C)**, in both modes: a version 3 or 4.0 file lies where the scanner's own DICOM would put it. The same scan as PAR/REC and DICOM (nitest-balls1, release 3.2.3, version 4.2, seven scans) agrees with the middle to 0.006 of a voxel.
+
+Two consequences:
+- **A version 4.1 or 4.2 file of a scanner before release 3 lies half a voxel (about 1 mm) from the scanner's DICOM**, in dcm2niix, nibabel, dicm2nii and larmorx: the file does not tell its scanner's release, so no reader can know.
+- **Philips' own export to NIfTI is half a voxel off its own DICOM** (nitest-balls1's six files, release 3.2.3): it is no reference for the place. This is the disagreement nibabel's test notes (`PHILIPS_AFFINE`).
 
 ## Where larmorx and the program still differ with `reproduce`
 

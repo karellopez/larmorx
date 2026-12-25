@@ -341,7 +341,8 @@ def dcm2niix(
     name
         The images' names: text with codes, ``%p`` protocol, ``%s`` series number, ``%d`` series
         description, ``%t`` time, ``%f`` the DICOM folder's name, ``%e`` echo, ... (``larmorx dcm2niix -h``
-        lists them); ``/`` makes folders. Letters with marks become plain ones.
+        lists them); ``/`` makes folders. Letters with marks become plain ones. For names without the
+        date of the examination leave ``%t`` out (``"%f_%p_%s"``).
     format
         The files' format: NIfTI, NRRD, FreeSurfer's MGH, JNIfTI as text or in binary form.
     compress

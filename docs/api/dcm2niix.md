@@ -71,8 +71,23 @@ It is a **replica** (`crates/larmorx-dcm2niix`: Apache-2.0 with dcm2niix's BSD-3
 | `--progress y`, `--version`, `--xml` | | progress lines; the version (status 3); a description for 3D Slicer |
 | `larmorx --n-threads N` | `n_threads` | threads that read and compress; the result is the same for any number |
 | `larmorx --upstream-defects reproduce` | `upstream_defects="reproduce"` | the program's own results, bit for bit |
+| `larmorx --personal-details remove` | | nothing of the person in names and files: [below](#personal-details) |
 
 **Exit status:** 0 done; 1 an error, or an option that is wrong; 2 no DICOM images found; 3 the version was asked for; 5 no such folder; 6 and 7 the output's folder is missing or cannot be written; 8 some series converted and some not; 9 `-r` could not go on; 10 volumes are incomplete.
+
+## Personal details
+
+A sidecar tells nothing of the person (`-ba y`, dcm2niix's own default): no name, number, birth date, sex, size, weight or age, no accession number, no UIDs, and of the examination the time but not the day. The **names** of the images are another matter: `%n` is the person's name, and the usual name (`%f_%p_%t_%s`) holds the date and time of the examination.
+
+```bash
+larmorx --personal-details remove dcm2niix -o nifti dicom      # nifti/dicom_T1w_3.nii, no date in it
+```
+
+With `remove` (or `LARMORX_PERSONAL_DETAILS=remove`) the images are called `%f_%p_%s`, and a call that asks for more of the person ends with status 1 and a sentence that says what it was: the codes `%n`, `%i`, `%g`, `%x`, `%w`, `%v`, `%j`, `%k`, `%o` and `%t` in `-f` or in your settings file, `-ba n`, `-t y` and `-r y` (copies of the DICOM files). `keep`, the default, changes nothing. In Python: `name="%f_%p_%s"`, or `output=None`, and leave `anonymous` and `person_text` as they are.
+
+**FreeSurfer's exact replicas take it too** (`larmorx --personal-details remove freesurfer mri_convert ...`): where they read a DICOM file they print its person's name and the day of the examination, and a log keeps them. `removed` stands there then, also in the file of `--dcm2niix-info-dump`, whose UIDs go as well, and `--dcm2niix-opts` cannot ask for more.
+
+This is no full anonymisation: a face stays in the voxels; free texts (comments, descriptions of the series), the scanner's and the hospital's names, and the names that files and folders have already (`%f`, `%b`) stay too.
 
 ## What the function gives
 

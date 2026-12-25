@@ -32,6 +32,7 @@ use larmorx_freesurfer_mri::mri::{
 use larmorx_freesurfer_mri::vol_geom::{p0_to_cras, reinit_cache};
 use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
 
+use super::detail;
 use super::dwi::dwi_params;
 use super::object::Reader;
 use super::siemens::{self, JPEG, RUN_LENGTHS, text};
@@ -941,6 +942,9 @@ fn read0(r: &mut Reader, file: &str) -> Result<Option<Mri>, Fatal> {
         made = Some(vol);
     }
     r.say(&format!("postread: nframes = {}", i.n_frames));
+    let details = r.g.personal_details;
+    i.patient = detail(&i.patient, details);
+    i.study_date = detail(&i.study_date, details);
     let t = report(&i, &present);
     let _ = r.out.write_all(t.as_bytes());
     Ok(made)

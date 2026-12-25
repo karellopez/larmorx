@@ -27,8 +27,10 @@ use larmorx_core::defects::{
     FS_2106, FS_2107, FS_2108, FS_2109, FS_2110, FS_2111, FS_2113, FS_2114, FS_2115, FS_2117,
     FS_2122, FS_2123,
 };
+use larmorx_core::personal::PersonalDetails;
 use larmorx_dcm2niix::series::{
-    Conflict, Converted, Folder, Gradients, Options, Output, Series, Sidecar, Stack, Which, convert,
+    Conflict, Converted, Folder, Gradients, Options, Output, Series, Sidecar, Stack, Which,
+    convert, personal,
 };
 use larmorx_dcm2niix::{
     DicomHeader, Image, Kind, Manufacturer, Messages, NiftiHeader, Prefs, Stream, is_dicom,
@@ -40,6 +42,7 @@ use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::utils::resolve;
 
 use super::object::Reader;
+use super::{REMOVED, detail};
 use crate::cfile::CFile;
 use crate::fio::{fio_dirname, fio_file_exists_readable};
 
@@ -360,6 +363,16 @@ impl Reader<'_, '_> {
         }
         let plain = set.single_file && self.g.notices.reproduce();
         let mut wanted = self.niix_wanted(&set, plain)?;
+        if self.g.personal_details == PersonalDetails::Remove {
+            let asked = personal(&wanted.options);
+            if !asked.is_empty() {
+                let asked = asked.join(", ");
+                self.report(&format!(
+                    "ERROR: --personal-details remove: this call asks for what it takes out: {asked}"
+                ));
+                return Err(Fatal::Exit(1));
+            }
+        }
 
         // The wrapper reads the file once by itself, for the number of its series.
         let quiet = Prefs {
@@ -611,7 +624,8 @@ impl Reader<'_, '_> {
             );
         }
         let file = shown.line(image.file.as_os_str().as_encoded_bytes());
-        fp.put_bytes(&information(d, &file, self.g.notices.fix()));
+        let details = self.g.personal_details;
+        fp.put_bytes(&information(d, &file, self.g.notices.fix(), details));
         if d.manufacturer != Manufacturer::Siemens {
             self.say(&format!("Not Siemens --{}--", maker(d.manufacturer)));
         } else if set.protocol {
@@ -620,9 +634,9 @@ impl Reader<'_, '_> {
                 self.say(&format!("ERROR: could not open dicom file {file}"));
                 return Err(Fatal::Exit(1));
             };
-            fp.put_bytes(&protocol(&bytes, false));
+            fp.put_bytes(&without_uids(protocol(&bytes, false), details));
             if set.protocol_alt {
-                fp.put_bytes(&protocol(&bytes, true));
+                fp.put_bytes(&without_uids(protocol(&bytes, true), details));
             }
         }
         fp.close();
@@ -674,8 +688,27 @@ fn maker(m: Manufacturer) -> &'static str {
     }
 }
 
-/// `seriesInfoDump`'s text.
-fn information(d: &DicomHeader, file: &[u8], fix: bool) -> Vec<u8> {
+/// A Siemens protocol's text; [`PersonalDetails::Remove`]: without the UIDs in it (`tReferenceImage0`,
+/// `tFrameOfReference`), which hold the examination's day.
+fn without_uids(text: Vec<u8>, details: PersonalDetails) -> Vec<u8> {
+    if details == PersonalDetails::Keep {
+        return text;
+    }
+    let is_uid = |v: &[u8]| {
+        v.iter().all(|b| b.is_ascii_digit() || *b == b'.')
+            && v.iter().filter(|&&b| b == b'.').count() > 3
+    };
+    let mut parts: Vec<&[u8]> = text.split(|&b| b == b'"').collect();
+    for part in &mut parts {
+        if is_uid(part) {
+            *part = REMOVED.as_bytes();
+        }
+    }
+    parts.join(&b'"')
+}
+
+/// `seriesInfoDump`'s text; what tells of the person as `details` says.
+fn information(d: &DicomHeader, file: &[u8], fix: bool, details: PersonalDetails) -> Vec<u8> {
     let f = |v: f32| cfmt::f(f64::from(v), 6).into_bytes();
     let whole = |v: i64| v.to_string().into_bytes();
     let list = |v: &[f32], show: &dyn Fn(f32) -> Vec<u8>| -> Vec<u8> {
@@ -697,10 +730,10 @@ fn information(d: &DicomHeader, file: &[u8], fix: bool) -> Vec<u8> {
         ("ScannerSerialNo", d.device_serial_number.as_bytes().into()),
         ("Institution", d.institution_name.as_bytes().into()),
         ("SeriesDescription", d.series_description.as_bytes().into()),
-        ("StudyUID", d.study_instance_uid.as_bytes().into()),
-        ("StudyDate", d.study_date.as_bytes().into()),
+        ("StudyUID", detail(d.study_instance_uid.as_bytes(), details)),
+        ("StudyDate", detail(d.study_date.as_bytes(), details)),
         ("StudyTime", d.study_time.as_bytes().into()),
-        ("PatientName", d.patient_name.as_bytes().into()),
+        ("PatientName", detail(d.patient_name.as_bytes(), details)),
         ("SeriesNo", whole(d.series_num)),
         ("ImageNo", whole(d.image_num.into())),
         ("AcquisitionType", kind.into()),

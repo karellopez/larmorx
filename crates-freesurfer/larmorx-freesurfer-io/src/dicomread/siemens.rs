@@ -20,6 +20,7 @@ use larmorx_core::cscan::{sscanf_f32, sscanf_f64, sscanf_i32};
 use larmorx_core::defects::{
     FS_2015, FS_2016, FS_2017, FS_2019, FS_2130, FS_2131, FS_2132, FS_2133, FS_2134,
 };
+use larmorx_core::personal::PersonalDetails;
 use larmorx_freesurfer_core::diag::BUILD_ROOT;
 use larmorx_freesurfer_core::fsenv::{BVEC_SPACE_SCANNER, BVEC_SPACE_VOXEL, fsenv_getenv};
 use larmorx_freesurfer_core::globals::Globals;
@@ -34,6 +35,7 @@ use larmorx_freesurfer_mri::mri::{
 };
 use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
 
+use super::detail;
 use super::dwi::dwi_params;
 use super::object::{Reader, c_text, scan_floats};
 use crate::colortab::ctab_read_ascii;
@@ -230,14 +232,15 @@ impl Loader {
             return Ok(Some(vol));
         }
 
-        let dump = dump_info(&sdfi);
+        let details = r.g.personal_details;
+        let dump = dump_info(&sdfi, details);
         let _ = r.out.write_all(dump.as_bytes());
         let expected = i64::from(nslices) * i64::from(nframes);
         if nlist as i64 > expected {
             r.report(&format!(
                 "ERROR: nlist ({nlist}) > nslices ({nslices}) x frames ({nframes})\nERROR: dump file list into fileinfo.txt.\nERROR: check for consistency"
             ));
-            let all: String = list.iter().map(dump_info).collect();
+            let all: String = list.iter().map(|i| dump_info(i, details)).collect();
             let _ = std::fs::write(resolve(r.dir, "./fileinfo.txt"), all);
             r.report("ERROR: set nlist = nslices*nframes.");
             nlist = expected.max(0) as usize;
@@ -892,7 +895,7 @@ fn assign_run_no2(r: &mut Reader, list: &mut [Info]) -> Result<(), Fatal> {
                     "WARNING: Run {} appears to be truncated\n  Files Found: {n}, Files Expected (lRep+1): {expected}",
                     nth + 1
                 ));
-                let t = dump_info(&list[first]);
+                let t = dump_info(&list[first], r.g.personal_details);
                 let _ = r.err.write_all(t.as_bytes());
                 if (n as i32) < expected {
                     list[first].error_flag = true;
@@ -1125,8 +1128,9 @@ fn numaris_version(r: &mut Reader, s: &[u8]) -> Option<(i32, i32, i32)> {
     Some((digit(0), digit(3), digit(4)))
 }
 
-/// `DumpSDCMFileInfo`.
-fn dump_info(i: &Info) -> String {
+/// `DumpSDCMFileInfo`; the person's name and the study's day as `details` says.
+fn dump_info(i: &Info, details: PersonalDetails) -> String {
+    let [patient, day] = [&i.patient, &i.study_date].map(|t| detail(t, details));
     let s = |b: &[u8]| text(b);
     let v = |x: &[f32; 3]| {
         x.iter()
@@ -1140,13 +1144,13 @@ fn dump_info(i: &Info) -> String {
     for (name, x) in [
         ("NumarisVer        ", &i.numaris_ver),
         ("ScannerModel      ", &i.scanner_model),
-        ("PatientName       ", &i.patient),
+        ("PatientName       ", &patient),
     ] {
         t += &format!("\t{name}{}\n", s(x));
     }
     t += "Date and time\n";
     for (name, x) in [
-        ("StudyDate         ", &i.study_date),
+        ("StudyDate         ", &day),
         ("StudyTime         ", &i.study_time),
         ("SeriesTime        ", &i.series_time),
         ("AcqTime           ", &i.acquisition_time),

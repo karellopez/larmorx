@@ -14,7 +14,10 @@
 //! file's own name.
 //!
 //! It is larmorx's option before the family (`--personal-details`) and the environment variable
-//! [`ENV`]. The ANTs programs take it.
+//! [`ENV`]. The programs that read DICOM files take it: the ANTs programs; `dcm2niix`, for which it
+//! means that nothing of the person stands in a name, a sidecar or another file it writes; and
+//! FreeSurfer's exact replicas, whose readers print the person's name and the examination's date and
+//! which make dcm2niix's files.
 
 use std::fmt;
 

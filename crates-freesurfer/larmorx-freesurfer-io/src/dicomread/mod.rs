@@ -21,3 +21,18 @@ pub mod generic;
 pub mod niix;
 pub mod object;
 pub mod siemens;
+
+use larmorx_core::personal::PersonalDetails;
+
+/// What stands in the place of a detail that was taken out.
+const REMOVED: &str = "removed";
+
+/// A text of the file that tells of the person, as `--personal-details` says ([`PersonalDetails`]):
+/// what a sidecar for others leaves out, the name, the examination's day, the UIDs.
+fn detail(text: &[u8], details: PersonalDetails) -> Vec<u8> {
+    if details == PersonalDetails::Remove && !text.is_empty() {
+        REMOVED.into()
+    } else {
+        text.to_vec()
+    }
+}

@@ -35,6 +35,7 @@ mod name;
 mod order;
 mod ortho;
 mod output;
+mod person;
 mod place;
 mod progress;
 mod protocol;
@@ -49,6 +50,7 @@ pub use gradients::Gradients;
 pub use image::VolumeTimes;
 pub use name::example;
 pub use output::{Folder, Memory, Output, Refused, Saved, Series};
+pub use person::{NAME_WITHOUT_DATE, personal};
 pub(crate) use sidecar::VERSION;
 
 use crate::{DicomHeader, Prefs};

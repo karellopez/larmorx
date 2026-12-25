@@ -44,7 +44,13 @@ impl Place {
 
     /// The command's answer; `IN` and `OUT` in its arguments stand for the folders.
     fn call(&self, mode: &str, args: &[&str]) -> Answer {
+        self.call_for(mode, "", args)
+    }
+
+    /// The same with `--personal-details`.
+    fn call_for(&self, mode: &str, details: &str, args: &[&str]) -> Answer {
         let vars = [
+            ("LARMORX_PERSONAL_DETAILS", details.to_owned()),
             ("HOME", self.at("home")),
             ("LARMORX_UPSTREAM_DEFECTS", mode.to_owned()),
             ("OMP_NUM_THREADS", "2".to_owned()),
@@ -64,7 +70,7 @@ impl Place {
         let text = |bytes| String::from_utf8(bytes).unwrap();
         // (The first line tells the version and the system.)
         let out = text(out);
-        let (_, out) = out.split_once('\n').unwrap();
+        let out = out.split_once('\n').map_or("", |(_, rest)| rest);
         Answer {
             status,
             out: out.to_owned(),
@@ -300,4 +306,81 @@ fn an_example_makes_no_folder() {
         answer.out
     );
     assert!(!Path::new("larmorx_example").exists());
+}
+
+/// `--personal-details remove`: no name, date or number of the person in the names and files; what asks for
+/// them is refused before a file is made. `keep` changes nothing.
+#[test]
+fn personal_details_are_removed() {
+    let place = Place::new();
+    let whole = ["-o", "OUT", "IN"];
+    for mode in BOTH {
+        let empty = |place: &Place| {
+            for name in place.images() {
+                std::fs::remove_file(Path::new(&place.at("out")).join(name)).unwrap();
+            }
+        };
+        let mut left = Vec::new();
+        for details in ["", "keep", "remove"] {
+            let answer = place.call_for(mode, details, &whole);
+            assert_eq!(answer.status, 0, "{}{}", answer.out, answer.err);
+            left.push(place.images());
+            for name in place.images().iter().filter(|n| n.ends_with(".json")) {
+                let sidecar = std::fs::read_to_string(Path::new(&place.at("out")).join(name));
+                let sidecar = sidecar.unwrap();
+                assert!(!sidecar.contains("PatientName") && !sidecar.contains("PatientID"));
+            }
+            empty(&place);
+        }
+        assert_eq!(left[0], left[1]);
+        // (the study's date and time)
+        let day = "_20240102101010";
+        assert!(left[0].iter().all(|name| name.contains(day)));
+        let without: Vec<String> = left[0].iter().map(|n| n.replace(day, "")).collect();
+        assert_eq!(left[2], without);
+        for (args, said) in [
+            (
+                &["-f", "%s_%N"][..],
+                "%N in the images' names (the person's name)",
+            ),
+            (
+                &["-f", "%p%i"],
+                "%i in the images' names (the person's number)",
+            ),
+            (&["-f", "%t"], "%t in the images' names"),
+            (&["-ba", "n"], "sidecars that are not anonymous (-ba n)"),
+            (&["-t", "y"], "text files with the person's name"),
+            (&["-r", "y"], "copies of the DICOM files"),
+        ] {
+            let answer = place.call_for(mode, "remove", &[args, &whole[..]].concat());
+            assert_eq!(answer.status, 1, "{args:?}");
+            assert!(answer.err.contains(said), "{}", answer.err);
+            assert_eq!(
+                answer
+                    .err
+                    .lines()
+                    .filter(|l| l.starts_with("error: "))
+                    .count(),
+                1
+            );
+            assert_eq!(place.images(), [""; 0]);
+        }
+        // The settings file's names too, and the sentence says where they come from.
+        let ini = Path::new(&place.at("home")).join(".dcm2nii.ini");
+        std::fs::write(&ini, "filename=%n_%s\n").unwrap();
+        let answer = place.call_for(mode, "remove", &whole);
+        assert_eq!(answer.status, 1);
+        assert!(answer.err.contains(".dcm2nii.ini"), "{}", answer.err);
+        let answer = place.call_for(mode, "remove", &["-f", "%s", "-o", "OUT", "IN"]);
+        assert_eq!(answer.status, 0, "{}", answer.err);
+        empty(&place);
+        std::fs::remove_file(ini).unwrap();
+    }
+    let answer = place.call_for("fix", "hide", &whole);
+    assert_eq!(answer.status, 1);
+    assert!(
+        answer.err.contains("LARMORX_PERSONAL_DETAILS must be"),
+        "{}",
+        answer.err
+    );
 }

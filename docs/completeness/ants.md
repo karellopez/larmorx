@@ -2,7 +2,7 @@
 
 Everything ANTs 2.6.5's programs do (on ITK 5.4.5), beside what larmorx does of it. Made by
 `validation/investigations/completeness/ants.py` from the originals' source, the parity
-suites' cases and runs of both programs; larmorx v0.1.0rc1-5154-g0522360f7. Not edited by hand.
+suites' cases and runs of both programs; larmorx v0.1.0rc1-5168-g99d6718cf-dirty. Not edited by hand.
 
 The image formats are those the oracle's build registers: BMP, BioRad, Bruker2dseq, GDCM, GE4, GE5, Gipl, HDF5, JPEG, JPEG2000, LSM, MGH, MINC, MRC, Meta, Nifti, Nrrd, PNG, Stimulate, TIFF, VTK.
 
@@ -27,7 +27,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 
 | Program | Items | Complete | Open | same | cases | both fail | dead | memory | empty | differs | refused | fails | missing | unproved | no case |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ImageMath | 736 | 722 | 14 | 282 | 357 | 0 | 75 | 8 | 0 | 0 | 14 | 0 | 0 | 0 | 0 |
+| ImageMath | 756 | 754 | 2 | 314 | 357 | 0 | 75 | 8 | 0 | 0 | 2 | 0 | 0 | 0 | 0 |
 | ThresholdImage | 183 | 183 | 0 | 128 | 12 | 0 | 39 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | MultiplyImages | 62 | 62 | 0 | 52 | 8 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | SmoothImage | 63 | 63 | 0 | 49 | 9 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -40,7 +40,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | antsAffineInitializer | 58 | 58 | 0 | 50 | 4 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | antsApplyTransforms | 159 | 159 | 0 | 56 | 86 | 0 | 17 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | antsRegistration | 168 | 168 | 0 | 49 | 114 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| **all** | 1914 | 1900 | 14 | 957 | 751 | 0 | 180 | 12 | 0 | 0 | 14 | 0 | 0 | 0 | 0 |
+| **all** | 1934 | 1932 | 2 | 989 | 751 | 0 | 180 | 12 | 0 | 0 | 2 | 0 | 0 | 0 | 0 |
 
 
 ## ImageMath
@@ -129,7 +129,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `MaurerDistance`, 4D | ImageMath_Templates.hxx:8838, GenerateMaurerDistanceImage, 42 lines | cases | 1 cases |
 | `Normalize`, 2D | ImageMath_Templates.hxx:9039, NormalizeImage, 107 lines | cases | 1 cases |
 | `Normalize`, 3D | ImageMath_Templates.hxx:9039, NormalizeImage, 107 lines | cases | 11 cases |
-| `Normalize`, 4D | ImageMath_Templates.hxx:9039, NormalizeImage, 107 lines | cases | 1 cases |
+| `Normalize`, 4D | ImageMath_Templates.hxx:9039, NormalizeImage, 107 lines | cases | 2 cases |
 | `Grad`, 2D | ImageMath_Templates.hxx:9180, GradientImage, 55 lines | cases | 1 cases |
 | `Grad`, 3D | ImageMath_Templates.hxx:9180, GradientImage, 55 lines | cases | 6 cases |
 | `Grad`, 4D | ImageMath_Templates.hxx:9180, GradientImage, 55 lines | cases | 1 cases |
@@ -161,7 +161,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `ClosestSimplifiedHeaderMatrix`, 3D | ImageMath_Templates.hxx:291, ClosestSimplifiedHeaderMatrix, 48 lines | cases | 4 cases |
 | `ClosestSimplifiedHeaderMatrix`, 4D | ImageMath_Templates.hxx:291, ClosestSimplifiedHeaderMatrix, 48 lines | cases | 1 cases |
 | `LabelStats`, 2D | ImageMath_Templates.hxx:10762, LabelStats, 155 lines | cases | 1 cases |
-| `LabelStats`, 3D | ImageMath_Templates.hxx:10762, LabelStats, 155 lines | cases | 5 cases |
+| `LabelStats`, 3D | ImageMath_Templates.hxx:10762, LabelStats, 155 lines | cases | 6 cases |
 | `LabelStats`, 4D | ImageMath_Templates.hxx:10762, LabelStats, 155 lines | cases | 1 cases |
 | `ROIStatistics`, 2D | ImageMath_Templates.hxx:11038, ROIStatistics, 350 lines | cases | 1 cases |
 | `ROIStatistics`, 3D | ImageMath_Templates.hxx:11038, ROIStatistics, 350 lines | cases | 5 cases |
@@ -227,7 +227,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `WindowImage`, 3D | ImageMath_Templates.hxx:1830, WindowImage, 38 lines | cases | 5 cases |
 | `WindowImage`, 4D | ImageMath_Templates.hxx:1830, WindowImage, 38 lines | cases | 1 cases |
 | `NeighborhoodStats`, 2D | ImageMath_Templates.hxx:1868, NeighborhoodStats, 87 lines | cases | 1 cases |
-| `NeighborhoodStats`, 3D | ImageMath_Templates.hxx:1868, NeighborhoodStats, 87 lines | cases | 21 cases |
+| `NeighborhoodStats`, 3D | ImageMath_Templates.hxx:1868, NeighborhoodStats, 87 lines | cases | 23 cases |
 | `NeighborhoodStats`, 4D | ImageMath_Templates.hxx:1868, NeighborhoodStats, 87 lines | cases | 1 cases |
 | `PadImage`, 2D | ImageMath_Templates.hxx:1955, PadImage, 102 lines | cases | 1 cases |
 | `PadImage`, 3D | ImageMath_Templates.hxx:1955, PadImage, 102 lines | cases | 112 cases |
@@ -278,11 +278,11 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `PValueImage`, 3D | ImageMath_Templates.hxx:11416, PValueImage, 59 lines | cases | 10 cases |
 | `PValueImage`, 4D | ImageMath_Templates.hxx:11416, PValueImage, 59 lines | cases | 1 cases |
 | `CorrelationUpdate`, 2D | ImageMath_Templates.hxx:12016, CorrelationUpdate, 82 lines | cases | 1 cases |
-| `CorrelationUpdate`, 3D | ImageMath_Templates.hxx:12016, CorrelationUpdate, 82 lines | cases | 5 cases |
+| `CorrelationUpdate`, 3D | ImageMath_Templates.hxx:12016, CorrelationUpdate, 82 lines | cases | 6 cases |
 | `CorrelationUpdate`, 4D | ImageMath_Templates.hxx:12016, CorrelationUpdate, 82 lines | cases | 1 cases |
 | `ConvertImageSetToMatrix`, 2D | ImageMath_Templates.hxx:11475, ConvertImageSetToMatrix, 199 lines | cases | 4 cases |
 | `ConvertImageSetToMatrix`, 3D | ImageMath_Templates.hxx:11475, ConvertImageSetToMatrix, 199 lines | cases | 5 cases |
-| `ConvertImageSetToMatrix`, 4D | ImageMath_Templates.hxx:11475, ConvertImageSetToMatrix, 199 lines | cases | 4 cases |
+| `ConvertImageSetToMatrix`, 4D | ImageMath_Templates.hxx:11475, ConvertImageSetToMatrix, 199 lines | cases | 5 cases |
 | `RandomlySampleImageSetToCSV`, 2D | ImageMath_Templates.hxx:11674, RandomlySampleImageSetToCSV, 97 lines | cases | 1 cases |
 | `RandomlySampleImageSetToCSV`, 3D | ImageMath_Templates.hxx:11674, RandomlySampleImageSetToCSV, 97 lines | cases | 1 cases |
 | `RandomlySampleImageSetToCSV`, 4D | ImageMath_Templates.hxx:11674, RandomlySampleImageSetToCSV, 97 lines | cases | 1 cases |
@@ -297,7 +297,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `ExtractContours`, 4D | ImageMath_Templates.hxx:8291, ExtractContours, 34 lines | cases | 1 cases |
 | `PropagateLabelsThroughMask`, 2D | ImageMath_Templates.hxx:8625, itkPropagateLabelsThroughMask, 176 lines | cases | 5 cases |
 | `PropagateLabelsThroughMask`, 3D | ImageMath_Templates.hxx:8625, itkPropagateLabelsThroughMask, 176 lines | cases | 10 cases |
-| `PropagateLabelsThroughMask`, 4D | ImageMath_Templates.hxx:8625, itkPropagateLabelsThroughMask, 176 lines | cases | 3 cases |
+| `PropagateLabelsThroughMask`, 4D | ImageMath_Templates.hxx:8625, itkPropagateLabelsThroughMask, 176 lines | cases | 4 cases |
 | `FastMarchingExtension`, 2D | ImageMath_Templates.hxx:8514, FastMarchingExtension, 111 lines | cases | 1 cases |
 | `FastMarchingExtension`, 3D | ImageMath_Templates.hxx:8514, FastMarchingExtension, 111 lines | cases | 3 cases |
 | `FastMarchingExtension`, 4D | ImageMath_Templates.hxx:8514, FastMarchingExtension, 111 lines | cases | 1 cases |
@@ -311,7 +311,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `ExtractSlice`, 3D | ImageMath_Templates.hxx:677, ExtractSlice, 80 lines | cases | 3 cases |
 | `ExtractSlice`, 4D | ImageMath_Templates.hxx:677, ExtractSlice, 80 lines | cases | 2 cases |
 | `ClusterThresholdVariate`, 2D | ImageMath_Templates.hxx:567, ClusterThresholdVariate, 110 lines | cases | 1 cases |
-| `ClusterThresholdVariate`, 3D | ImageMath_Templates.hxx:567, ClusterThresholdVariate, 110 lines | cases | 4 cases |
+| `ClusterThresholdVariate`, 3D | ImageMath_Templates.hxx:567, ClusterThresholdVariate, 110 lines | cases | 5 cases |
 | `ClusterThresholdVariate`, 4D | ImageMath_Templates.hxx:567, ClusterThresholdVariate, 110 lines | cases | 1 cases |
 | `MajorityVoting`, 2D | ImageMath_Templates.hxx:12098, MajorityVoting, 156 lines | cases | 1 cases |
 | `MajorityVoting`, 3D | ImageMath_Templates.hxx:12098, MajorityVoting, 156 lines | cases | 5 cases |
@@ -319,7 +319,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `MostLikely`, 2D | ImageMath_Templates.hxx:12254, MostLikely, 60 lines | cases | 1 cases |
 | `MostLikely`, 3D | ImageMath_Templates.hxx:12254, MostLikely, 60 lines | cases | 4 cases |
 | `MostLikely`, 4D | ImageMath_Templates.hxx:12254, MostLikely, 60 lines | cases | 1 cases |
-| `CorrelationVoting`, 2D | ImageMath_Templates.hxx:12456, CorrelationVoting, 167 lines | cases | 1 cases |
+| `CorrelationVoting`, 2D | ImageMath_Templates.hxx:12456, CorrelationVoting, 167 lines | cases | 2 cases |
 | `CorrelationVoting`, 3D | ImageMath_Templates.hxx:12456, CorrelationVoting, 167 lines | cases | 3 cases |
 | `CorrelationVoting`, 4D | ImageMath_Templates.hxx:12456, CorrelationVoting, 167 lines | cases | 1 cases |
 | `PearsonCorrelation`, 2D | ImageMath_Templates.hxx:12768, PearsonCorrelation, 69 lines | cases | 1 cases |
@@ -366,7 +366,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `Check3TissueLabeling`, 2D | ImageMath_Templates.hxx:13569, Check3TissueLabeling, 342 lines | cases | 1 cases |
 | `Check3TissueLabeling`, 3D | ImageMath_Templates.hxx:13569, Check3TissueLabeling, 342 lines | cases | 6 cases |
 | `oldPropagateLabelsThroughMask`, 2D | ImageMath_Templates.hxx:8336, PropagateLabelsThroughMask, 178 lines | cases | 5 cases |
-| `oldPropagateLabelsThroughMask`, 3D | ImageMath_Templates.hxx:8336, PropagateLabelsThroughMask, 178 lines | cases | 5 cases |
+| `oldPropagateLabelsThroughMask`, 3D | ImageMath_Templates.hxx:8336, PropagateLabelsThroughMask, 178 lines | cases | 6 cases |
 | `SetOrGetPixel`, 2D | ImageMath_Templates.hxx:1635, SetOrGetPixel, 109 lines | cases | 2 cases |
 | `SetOrGetPixel`, 3D | ImageMath_Templates.hxx:1635, SetOrGetPixel, 109 lines | cases | 4 cases |
 | `STAPLE`, 2D | ImageMath_Templates.hxx:12314, STAPLE, 63 lines | cases | 1 cases |
@@ -389,7 +389,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `ExtractComponentFrom3DTensor`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 6 cases |
 | `FSLTensorToITK`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 2 cases |
 | `ITKTensorToFSL`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
-| `MTR`, 3D | ImageMath_Templates.hxx:4193, MTR, 58 lines | cases | 2 cases |
+| `MTR`, 3D | ImageMath_Templates.hxx:4193, MTR, 58 lines | cases | 3 cases |
 | `SmoothTensorImage`, 3D | ImageMath_Templates.hxx:6011, SmoothTensorImage, 33 lines | cases | 3 cases |
 | `TensorAxialDiffusion`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
 | `TensorColor`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 5 cases |
@@ -401,7 +401,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `TensorMask`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
 | `TensorMeanDiffusion`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
 | `TensorRadialDiffusion`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
-| `TensorToLocalSpace`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
+| `TensorToLocalSpace`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 4 cases |
 | `TensorToPhysicalSpace`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
 | `TensorToVectorComponent`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 9 cases |
 | `TensorToVector`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 5 cases |
@@ -412,7 +412,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `nvols`, 4D | ImageMath_Templates.hxx:9146, PrintHeader, 34 lines | cases | 1 cases |
 | `SliceTimingCorrection`, 4D | ImageMath_Templates.hxx:2857, SliceTimingCorrection, 126 lines | dead | itkImageSource.hxx:266: its filter has no method for ITK 5's threads (ANTS-199); larmorx's default does it |
 | `SplitAlternatingTimeSeries`, 4D | ImageMath_Templates.hxx:2805, SplitAlternatingTimeSeries, 52 lines | dead | itkImageSource.hxx:266: its filter has no method for ITK 5's threads (ANTS-184); larmorx's default does it |
-| `ThreeTissueConfounds`, 4D | ImageMath_Templates.hxx:4546, ThreeTissueConfounds, 370 lines | cases | 2 cases |
+| `ThreeTissueConfounds`, 4D | ImageMath_Templates.hxx:4546, ThreeTissueConfounds, 370 lines | cases | 3 cases |
 | `TimeSeriesMask`, 4D | ImageMath_Templates.hxx:2349, TimeSeriesMask, 57 lines | cases | 3 cases |
 | `TimeSeriesAssemble`, 4D | ImageMath_Templates.hxx:2481, TimeSeriesAssemble, 86 lines | cases | 3 cases |
 | `TimeSeriesDisassemble`, 4D | ImageMath_Templates.hxx:2406, TimeSeriesDisassemble, 75 lines | cases | 2 cases |
@@ -787,29 +787,49 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | GE4 `a slice of Signa 4.x`, 3D | writes o.nii.gz | same |  |
 | GE5 `a slice of Signa 5.x`, 3D | writes o.nii.gz | same |  |
 
-### ImageMath: formats read, rarer forms (5 of 19 complete)
+### ImageMath: formats read, rarer forms (37 of 39 complete)
 
 | Item | In the original | larmorx | Detail |
 |---|---|---|---|
-| JPEG: colours, their colour at half the size | writes o.nii.gz | refused | larmorx: rgb420.jpg: rgb420.jpg: JPEG images of colours are not supported yet |
-| JPEG: colours at full size | writes o.nii.gz | refused | larmorx: rgb444.jpg: rgb444.jpg: JPEG images of colours are not supported yet |
-| JPEG: colours, progressive | writes o.nii.gz | refused | larmorx: rgb-progressive.jpg: rgb-progressive.jpg: JPEG images of colours are not supported yet |
-| JPEG: four inks | writes o.nii.gz | refused | larmorx: cmyk.jpg: cmyk.jpg: JPEG images of colours are not supported yet |
-| TIFF: tiles | writes o.nii.gz | refused | larmorx: tiles.tif: tiles.tif: TIFF images with tiles are not supported yet |
-| TIFF: tiles in Deflate | writes o.nii.gz | refused | larmorx: tiles-lzw.tif: tiles-lzw.tif: TIFF images with tiles are not supported yet |
-| TIFF: colours in separate planes | writes o.nii.gz | refused | larmorx: planes.tif: planes.tif: TIFF images with separate planes are not supported yet |
+| JPEG: colours, their colour at half the size | writes o.nii.gz | same |  |
+| JPEG: colours at full size | writes o.nii.gz | same |  |
+| JPEG: colours, progressive | writes o.nii.gz | same |  |
+| JPEG: four inks | writes o.nii.gz | same |  |
+| TIFF: tiles | writes o.nii.gz | same |  |
+| TIFF: tiles in Deflate | writes o.nii.gz | same |  |
+| TIFF: colours in separate planes | writes o.nii.gz | same |  |
 | TIFF: BigTIFF | writes o.nii.gz | same |  |
 | TIFF: colours of 16 bits | writes o.nii.gz | same |  |
 | TIFF: double precision | signal 11 | dead | tif_getimage.c:94: ITK refuses 64 bits a sample |
-| TIFF: one bit a pixel | writes o.nii.gz | refused | larmorx: bits.tif: bits.tif: TIFF images with 1 bits per sample are not supported yet |
-| TIFF: CCITT group 3 | writes o.nii.gz | refused | larmorx: group3.tif: group3.tif: TIFF images with compression 3 are not supported yet |
-| TIFF: CCITT group 4 | writes o.nii.gz | refused | larmorx: group4.tif: group4.tif: TIFF images with compression 4 are not supported yet |
-| TIFF: JPEG inside | writes o.nii.gz | refused | larmorx: jpeg-gray.tif: jpeg-gray.tif: TIFF images with compression 7 are not supported yet |
-| TIFF: colours as JPEG inside | writes o.nii.gz | refused | larmorx: jpeg-colours.tif: jpeg-colours.tif: TIFF images with compression 7 are not supported yet |
+| TIFF: one bit a pixel | writes o.nii.gz | same |  |
+| TIFF: CCITT group 3 | writes o.nii.gz | same |  |
+| TIFF: CCITT group 4 | writes o.nii.gz | same |  |
+| TIFF: JPEG inside | writes o.nii.gz | same |  |
+| TIFF: colours as JPEG inside | writes o.nii.gz | same |  |
 | TIFF: a palette | writes o.nii.gz | same |  |
 | Meta: a file cut short | signal 11 | dead | metaImage.cxx:3278: ITK refuses it, and ANTs goes on without an image |
-| GDCM: JPEG-LS | writes o.nii.gz | refused | larmorx: jpegls.dcm: 'jpegls.dcm': DICOM files with JPEG-LS pixels are not supported yet |
-| GDCM, 12-bit progressive JPEG | ITK reads it (gdcmjpeg's 12-bit library) | refused | by name; no file of it is at hand |
+| TIFF: CCITT group 3 of white on black | writes o.nii.gz | same |  |
+| TIFF: CCITT's run lengths | writes o.nii.gz | same |  |
+| TIFF: CCITT's run lengths in 16-bit words | writes o.nii.gz | same |  |
+| TIFF: two bits a pixel | writes o.nii.gz | same |  |
+| TIFF: a palette of 16 colours | writes o.nii.gz | same |  |
+| TIFF: four inks | writes o.nii.gz | same |  |
+| TIFF: L*a*b* | writes o.nii.gz | same |  |
+| TIFF: luma and chroma in blocks | writes o.nii.gz | same |  |
+| TIFF: LZW of before 1992 | writes o.nii.gz | same |  |
+| TIFF: PackBits from row to row | writes o.nii.gz | same |  |
+| TIFF: the floating point predictor | writes o.nii.gz | same |  |
+| TIFF: turned round | writes o.nii.gz | same |  |
+| TIFF: colours in planes of tiles | writes o.nii.gz | same |  |
+| TIFF: tiles as JPEG inside | writes o.nii.gz | same |  |
+| TIFF: strips without their lengths | writes o.nii.gz | same |  |
+| JPEG: arithmetic coding | writes o.nii.gz | same |  |
+| JPEG: arithmetic coding, progressive | writes o.nii.gz | same |  |
+| GDCM: JPEG-LS | writes o.nii.gz | same |  |
+| GDCM: JPEG-LS, nearly without loss | writes o.nii.gz | same |  |
+| GDCM: 12-bit progressive JPEG | writes o.nii.gz | same |  |
+| JPEG: blocks of other sizes than 8 by 8 (IJG's own extension since release 8, in no standard) | ITK reads it (libjpeg 9f) | refused | by name; only IJG's own cjpeg writes such files |
+| JPEG: the reversible colour transform (IJG's own extension since release 9) | ITK reads it (libjpeg 9f) | refused | by name; only IJG's own cjpeg writes such files |
 
 ## ThresholdImage
 
@@ -1940,27 +1960,27 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 
 | Item | In the original | larmorx | Detail |
 |---|---|---|---|
-| `-d --dimensionality 2` | antsApplyTransforms.cxx:1023 | cases | 80 cases |
-| `-d --dimensionality 3` | antsApplyTransforms.cxx:1023 | cases | 638 cases |
+| `-d --dimensionality 2` | antsApplyTransforms.cxx:1023 | cases | 243 cases |
+| `-d --dimensionality 3` | antsApplyTransforms.cxx:1023 | cases | 644 cases |
 | `-d --dimensionality 4` | antsApplyTransforms.cxx:1023 | cases | 45 cases |
 | `-e --input-image-type 0` | antsApplyTransforms.cxx:1041 | cases | 1 cases |
 | `-e --input-image-type 1` | antsApplyTransforms.cxx:1041 | cases | 12 cases |
 | `-e --input-image-type 2` | antsApplyTransforms.cxx:1041 | cases | 8 cases |
 | `-e --input-image-type 3` | antsApplyTransforms.cxx:1041 | cases | 20 cases |
-| `-e --input-image-type 4` | antsApplyTransforms.cxx:1041 | cases | 55 cases |
+| `-e --input-image-type 4` | antsApplyTransforms.cxx:1041 | cases | 224 cases |
 | `-e --input-image-type 5` | antsApplyTransforms.cxx:1041 | cases | 3 cases |
 | `-e --input-image-type 6` | antsApplyTransforms.cxx:1041 | cases | 8 cases |
-| `-e --input-image-type scalar` | antsApplyTransforms.cxx:1041 | cases | 115 cases |
-| `-e --input-image-type vector` | antsApplyTransforms.cxx:1041 | cases | 115 cases |
-| `-e --input-image-type tensor` | antsApplyTransforms.cxx:1041 | cases | 115 cases |
-| `-e --input-image-type time-series` | antsApplyTransforms.cxx:1041 | cases | 115 cases |
-| `-e --input-image-type multichannel` | antsApplyTransforms.cxx:1041 | cases | 115 cases |
-| `-e --input-image-type five-dimensional` | antsApplyTransforms.cxx:1041 | cases | 115 cases |
-| `-e --input-image-type physical-vector` | antsApplyTransforms.cxx:1041 | cases | 115 cases |
+| `-e --input-image-type scalar` | antsApplyTransforms.cxx:1041 | cases | 284 cases |
+| `-e --input-image-type vector` | antsApplyTransforms.cxx:1041 | cases | 284 cases |
+| `-e --input-image-type tensor` | antsApplyTransforms.cxx:1041 | cases | 284 cases |
+| `-e --input-image-type time-series` | antsApplyTransforms.cxx:1041 | cases | 284 cases |
+| `-e --input-image-type multichannel` | antsApplyTransforms.cxx:1041 | cases | 284 cases |
+| `-e --input-image-type five-dimensional` | antsApplyTransforms.cxx:1041 | cases | 284 cases |
+| `-e --input-image-type physical-vector` | antsApplyTransforms.cxx:1041 | cases | 284 cases |
 | `--time-index <timeIndex>` | antsApplyTransforms.cxx:1056 | cases | 3 cases |
-| `-i --input inputFileName` | antsApplyTransforms.cxx:1068 | cases | 906 cases |
-| `-r --reference-image imageFileName` | antsApplyTransforms.cxx:1081 | cases | 924 cases |
-| `-o --output warpedOutputFileName` | antsApplyTransforms.cxx:1101 | cases | 1021 cases |
+| `-i --input inputFileName` | antsApplyTransforms.cxx:1068 | cases | 1075 cases |
+| `-r --reference-image imageFileName` | antsApplyTransforms.cxx:1081 | cases | 1093 cases |
+| `-o --output warpedOutputFileName` | antsApplyTransforms.cxx:1101 | cases | 1190 cases |
 | `-o --output DisplacementField[compositeDFFileName]` | antsApplyTransforms.cxx:1101 | cases | 15 cases |
 | `-o --output CompositeTransform[compositeTransformFileName]` | antsApplyTransforms.cxx:1101 | cases | 57 cases |
 | `-o --output Linear[collapsedAffine.mat, invert=0]` | antsApplyTransforms.cxx:1101 | cases | 47 cases |
@@ -1979,7 +1999,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `-u --output-data-type uchar` | antsApplyTransforms.cxx:1148 | cases | 36 cases |
 | `-u --output-data-type short` | antsApplyTransforms.cxx:1148 | cases | 18 cases |
 | `-u --output-data-type int` | antsApplyTransforms.cxx:1148 | cases | 33 cases |
-| `-u --output-data-type float` | antsApplyTransforms.cxx:1148 | cases | 48 cases |
+| `-u --output-data-type float` | antsApplyTransforms.cxx:1148 | cases | 217 cases |
 | `-u --output-data-type double` | antsApplyTransforms.cxx:1148 | cases | 10 cases |
 | `-u --output-data-type default` | antsApplyTransforms.cxx:1148 | cases | 2 cases |
 | `-t --transform transformFileName` | antsApplyTransforms.cxx:1180 | cases | 735 cases |
@@ -2005,15 +2025,15 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `.hdf5` | antsApplyTransforms.cxx:722 | cases | 2 uses |
 | `.xfm` | antsApplyTransforms.cxx:723 | dead | antsApplyTransforms.cxx:723: it goes to a transform writer, and ITK's build has none for MINC's files |
 | `scalar` | antsApplyTransforms.cxx:1414 | cases | 62 uses |
-| `0` | antsApplyTransforms.cxx:1414 | cases | 683 uses |
+| `0` | antsApplyTransforms.cxx:1414 | cases | 687 uses |
 | `vector` | antsApplyTransforms.cxx:1418 | cases | 2 uses |
-| `1` | antsApplyTransforms.cxx:1418 | cases | 1149 uses |
+| `1` | antsApplyTransforms.cxx:1418 | cases | 1153 uses |
 | `tensor` | antsApplyTransforms.cxx:1422 | cases | 1 uses |
-| `2` | antsApplyTransforms.cxx:1422 | cases | 112 uses |
+| `2` | antsApplyTransforms.cxx:1422 | cases | 279 uses |
 | `time-series` | antsApplyTransforms.cxx:1426 | cases | 3 uses |
-| `3` | antsApplyTransforms.cxx:1426 | cases | 660 uses |
+| `3` | antsApplyTransforms.cxx:1426 | cases | 666 uses |
 | `multichannel` | antsApplyTransforms.cxx:1430 | cases | 1 uses |
-| `4` | antsApplyTransforms.cxx:1430 | cases | 205 uses |
+| `4` | antsApplyTransforms.cxx:1430 | cases | 374 uses |
 | `five-dimensional` | antsApplyTransforms.cxx:1434 | cases | 1 uses |
 | `5` | antsApplyTransforms.cxx:1434 | cases | 7 uses |
 | `physical-vector` | antsApplyTransforms.cxx:1438 | cases | 1 uses |
@@ -2022,7 +2042,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `uchar` | antsApplyTransforms.cxx:1479 | cases | 36 uses |
 | `short` | antsApplyTransforms.cxx:1481 | cases | 18 uses |
 | `int` | antsApplyTransforms.cxx:1483 | cases | 33 uses |
-| `float` | antsApplyTransforms.cxx:1485 | cases | 636 uses |
+| `float` | antsApplyTransforms.cxx:1485 | cases | 805 uses |
 | `double` | antsApplyTransforms.cxx:1487 | cases | 10 uses |
 | `nearestneighbor` | make_interpolator_snip.tmpl:24 | cases | 96 uses |
 | `bspline` | make_interpolator_snip.tmpl:30 | cases | 64 uses |
@@ -2226,7 +2246,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 ## Where larmorx's code answers "not supported"
 
 - `crates/larmorx-ants/src/cli/image_math/grids.rs:60`: larmorx: {op}: {kind} spacing is not supported and may result in undefined behavior. (ANTs aborts: ITK throws)
-- `crates/larmorx-ants/src/cli/image_math/mod.rs:723`: larmorx: ImageMath operation '{op}' is not supported yet (supported: {})
+- `crates/larmorx-ants/src/cli/image_math/mod.rs:719`: larmorx: ImageMath operation '{op}' is not supported yet (supported: {})
 - `crates/larmorx-ants/src/cli/image_math/morphology.rs:82`: larmorx: {}: a radius of {rad} is not supported ({what})
 - `crates/larmorx-ants/src/cli/registration.rs:395`: MINC transform files (--minc 1) are not supported yet
 - `crates/larmorx-ants/src/cli/registration.rs:2274`: MINC transform files (--minc 1) are not supported yet

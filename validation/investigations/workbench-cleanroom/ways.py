@@ -54,9 +54,7 @@ def main() -> None:
                 line = ["-create-signed-distance-volume", at / "s.surf.gii", at / "v.nii"]
                 line += [at / "o.nii", *options, "-fill-value", "999", "-roi-out", at / "r.nii"]
                 subprocess.run([*argv, *map(str, line)], capture_output=True, check=True)
-                found.append(
-                    (nb.load(at / "o.nii").get_fdata(), nb.load(at / "r.nii").get_fdata())
-                )
+                found.append((nb.load(at / "o.nii").get_fdata(), nb.load(at / "r.nii").get_fdata()))
             (a, r), (b, t) = found
             wrong = (np.abs(a - b) > 1e-4) | (r != t)
             count["voxels"] += a.size

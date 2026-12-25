@@ -26,9 +26,9 @@ def written(matrix: np.ndarray) -> bool:
     if np.linalg.det(axes) < 0:
         axes[:, 2] *= -1
     products = axes.T @ axes
-    return max(products[0, 1], products[0, 2], products[1, 2]) <= 1e-4 and np.linalg.det(
-        axes
-    ) >= 0.9
+    return (
+        max(products[0, 1], products[0, 2], products[1, 2]) <= 1e-4 and np.linalg.det(axes) >= 0.9
+    )
 
 
 def main() -> None:

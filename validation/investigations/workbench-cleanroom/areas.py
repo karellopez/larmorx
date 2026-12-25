@@ -66,7 +66,9 @@ def main() -> None:
             found = nb.load(at / "o.func.gii").darrays[0].data
             mine = areas(points, triangles)
             other = (found != mine) & ~(np.isnan(found) & np.isnan(mine))
-            print(f"{name}: {len(found)} vertices, {other.sum()} differ, {np.isnan(found).sum()} NaN")
+            print(
+                f"{name}: {len(found)} vertices, {other.sum()} differ, {np.isnan(found).sum()} NaN"
+            )
             if other.any():
                 print("   ", found[other][:5], mine[other][:5])
 

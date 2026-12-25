@@ -438,6 +438,7 @@ For the label's vertices `border_low` is `f × gray_mean + (1 - f) × white_mean
 | `--cover-seg` with the segmentation itself, pial (right) (§15.3) | 102,366 | 0 | 133 | 0 |
 | `--cbv-zero`, white (right) (§15.4) | 102,366 | 0 | 91 | 0 |
 | `--neg-sign --rip-projection -1 3 0.4`, white (right) (§15.5) | 102,366 | 0 | 45 | 0 |
+| 24 made heads whose surface touches the volume's last column, last row, first slice or a corner, `--mmvol` with a T2 (`ends.py`; §9.2; this row: relay 52) | 24,624 | 0 | 4,710 | 0 |
 
 The volumes version 8's stream leaves (`mrisps.wpa.mgz`, `mrisps.white.mgz`, six heads): 0 voxels differ. The five white surfaces of the made calls are not recon-all's own (8,732 to 94,649 vertices lie elsewhere): the options were at work.
 

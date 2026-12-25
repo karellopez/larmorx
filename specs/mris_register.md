@@ -88,7 +88,7 @@ smoothwm (computed)`: a surface's name where there is no file). Fewer than three
 the version, then two blanks and the version.
 
 **A last option without its value** does not always crash **(observed)**: `-sreg`, `-annot`, `-keep-label`, `-jacobian`, `-infname`, `-surf0` to `-surf2`, `-canon`, `-o`, `-rusage` and `-reg`
-print `(null)` in their message, then the help, status 1. `-surf0` to `-surf2` change those names in the messages and nothing else that a run showed.
+print `(null)` in their message, then the help, status 1. `-surf0` to `-surf2` name the surfaces of `-1`'s template (§2 item 4) and change nothing without it: the subject's own curvature is computed from `-o`'s surface (`-infname`'s for the first feature).
 
 **The settings' line** holds the flags as one number: `-topology` 8192, `-multi_scale` 32768 **(observed)**.
 

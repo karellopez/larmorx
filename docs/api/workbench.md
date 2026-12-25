@@ -41,11 +41,13 @@ works with `pip install larmorx` alone.
 The clean room is judged by value: the same exit status, messages, files and metadata, the same numbers where nothing is
 computed, and coordinates within 0.001 mm and values within a hundred-thousandth of their range elsewhere
 ([`specs/wb-command.md`](../../specs/wb-command.md), section 10). It passes on every chosen line of all thirteen commands and
-on the recorded heads. With `upstream_defects="reproduce"` it goes further than it is asked to: on lines drawn at random,
-eleven commands gave no number with another bit than Workbench's, and the other two (`-surface-sphere-project-unproject`,
-`-surface-apply-affine -flirt`) a last place now and then. What is left: `-metric-dilate -linear` on a mesh whose edges are
-all equally long, where two ways along the surface cost exactly the same (10 of 187,336 pairs of vertices). First estimates
-of its speed, on a busy computer: 3 to 15 times as fast as Workbench at the same number of threads.
+on the recorded heads. With `upstream_defects="reproduce"` it goes further than it is asked to: on a real hemisphere and a
+functional series none of some 60 million numbers that eighteen calls write has another bit than Workbench's, and on lines
+drawn at random eleven commands never gave one (`-surface-sphere-project-unproject` and `-surface-apply-affine -flirt` do now
+and then, in the last place). fMRIPrep's whole chain of these commands ends in the same numbers on three recorded heads, in
+both modes. What is left: `-metric-dilate -linear` on a mesh whose edges are all equally long, where two ways along the
+surface cost exactly the same (10 of 187,336 pairs of vertices). First estimates of its speed, on a busy computer: 3 to 15
+times as fast as Workbench at the same number of threads (the chain 8 times, on two), with less memory.
 
 The replica: with `upstream_defects="reproduce"` it gives Workbench's exit status, messages and files, byte for byte, on every case
 compared ([create-signed-distance-volume](../validation/workbench-create-signed-distance-volume.md),

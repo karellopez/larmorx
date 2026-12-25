@@ -246,7 +246,8 @@ now named only where an answer changes.
 The second one (seed 20261225b, with the corrected program: 47,353 calls) found seven more, one or two of a kind: a vertex
 exactly as far as the limit allows, the corner of a triangle that counts as a half-line, a warning of the splines in a
 volume of one slice, a text that begins with `]]>`, a triangle so thin that its own distance is off, and one exact tie of
-`-linear`, which is all that is left: with the program as it stands every other case of both trials agrees.
+`-linear`. With the program as it stands two cases are left, one of each trial, both such ties: two ways along the surface
+whose costs are the same number.
 
 ## Memory and time limits; heavy cases
 

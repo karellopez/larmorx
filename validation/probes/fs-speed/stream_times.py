@@ -53,6 +53,7 @@ def ported(binary: Path) -> set[str]:
 
 def measure(a: argparse.Namespace) -> None:
     from larmorx_validation.freesurfer import package, replay
+    from larmorx_validation.freesurfer.diagnostic import found
     from larmorx_validation.freesurfer.recording import Recording
     from larmorx_validation.oracle_cache.store import workspace
 
@@ -92,6 +93,8 @@ def measure(a: argparse.Namespace) -> None:
                 ]
                 # (a script leaves alone what is newer than its inputs: a fresh folder for each of its runs)
                 script = Path(official[0]).read_bytes()[:2] == b"#!"
+                # (no official program gets a diagnostic setting: its recorded seconds stand)
+                never = found(rb.argv[0], rb.argv[1:], rb.env)
                 fs, ours, codes = [], [], set()
                 for k in range(a.rounds):
                     if script and k:
@@ -99,7 +102,7 @@ def measure(a: argparse.Namespace) -> None:
                     code, s = seconds(port, rb, 3600)
                     ours.append(round(s, 2))
                     codes.add(code)
-                    if step.seconds <= a.long or s > 0.5 * step.seconds:
+                    if not never and (step.seconds <= a.long or s > 0.5 * step.seconds):
                         if script:
                             rb = again(replay, rec, step, dest, a.threads)
                         code, s = seconds(official, rb, 7200)

@@ -84,8 +84,8 @@ DCM2NIIXFSWRAPPER_DEBUG = { what = "FreeSurfer's build only: `yes` tells how the
 [build]
 USE_JNIFTI = { what = "JNIfTI and BJNIfTI (on)", state = "done" }
 BUILD_DCM2NIIXFSLIB = { what = "the library FreeSurfer uses", state = "done" }
-USE_JPEGLS = { what = "JPEG-LS voxels, with CharLS (off, as in FreeSurfer 8.2.0)", state = "open: part 9" }
-USE_OPENJPEG = { what = "JPEG 2000 voxels, with OpenJPEG (off, as in FreeSurfer 8.2.0)", state = "open: part 9" }
+USE_JPEGLS = { what = "JPEG-LS voxels, with CharLS (on in dcm2niix's own releases, off in FreeSurfer 8.2.0)", state = "done" }
+USE_OPENJPEG = { what = "JPEG 2000 voxels, with OpenJPEG (on in dcm2niix's own releases, off in FreeSurfer 8.2.0)", state = "done" }
 USE_JASPER = { what = "JPEG 2000 voxels, with JasPer (off)", state = "not needed: another library for the files OpenJPEG's option reads; no function is missing without it" }
 USE_TURBOJPEG = { what = "lossy JPEG voxels with libjpeg-turbo instead of the program's own decoder (off)", state = "not needed: another library for the files the program's own decoder reads, which is ported; no function is missing without it" }
 BATCH_VERSION = { what = "a second program, `dcm2niibatch`, that takes its jobs from a YAML file (off)", state = "another program: later, on its own" }

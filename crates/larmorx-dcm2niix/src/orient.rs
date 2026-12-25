@@ -9,7 +9,7 @@ use crate::code::{Manufacturer, Modality, SLICE_ORDER_UNKNOWN};
 use crate::matrix::{self as mat, Mat44};
 use crate::message::{Messages, text};
 use crate::nifti::{self, NiftiHeader};
-use crate::{DicomHeader, Prefs};
+use crate::{DicomHeader, Prefs, tags};
 
 /// The slices' direction of a mosaic whose third axis had to be turned: gradients follow it.
 pub const MOSAIC_NEGATIVE_DETERMINANT: i32 = 4;
@@ -233,7 +233,9 @@ pub fn complete_header(
     if d.modality == Modality::Mr {
         line = format!("TE={};", cfmt::g(f64::from(d.te), 2));
     }
-    line += &format!("Time={}", cfmt::f(d.acquisition_time, 3));
+    if !prefs.removes(tags::ACQUISITION_TIME) {
+        line += &format!("Time={}", cfmt::f(d.acquisition_time, 3));
+    }
     if d.csa.phase_encoding_direction_positive >= 0 {
         line += &format!(";phase={}", d.csa.phase_encoding_direction_positive);
     }
@@ -249,7 +251,8 @@ pub fn complete_header(
     let kept = line.len().min(79);
     h.descrip[..kept].copy_from_slice(&line.as_bytes()[..kept]);
     let comment = d.image_comments.as_bytes();
-    if !comment.is_empty() && h.aux_file[0] == 0 {
+    let kept = !prefs.removes(tags::IMAGE_COMMENTS);
+    if kept && !comment.is_empty() && h.aux_file[0] == 0 {
         h.aux_file = [0; 24];
         let kept = comment.len().min(23);
         h.aux_file[..kept].copy_from_slice(&comment[..kept]);

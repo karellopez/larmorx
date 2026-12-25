@@ -1,6 +1,6 @@
 # dcm2niix (`larmorx dcm2niix`, `lx.dcm2niix`)
 
-`larmorx dcm2niix` and `lx.dcm2niix` turn the scanner's files into NIfTI images with their BIDS sidecars and gradient tables. They are a replica of **dcm2niix** (Chris Rorden and others), the program most pipelines begin with, in the version v1.0.20241211 that FreeSurfer 8.2.0 carries.
+`larmorx dcm2niix` and `lx.dcm2niix` turn the scanner's files into NIfTI images with their BIDS sidecars and gradient tables: DICOM files, Philips' PAR/REC and ECAT 7 (emission images). They are a replica of **dcm2niix** (Chris Rorden and others), the program most pipelines begin with, in the version v1.0.20241211 that FreeSurfer 8.2.0 carries.
 
 **On the command line the options are dcm2niix's own, spelled as there.** Put `larmorx` in front of a command you know:
 
@@ -71,8 +71,30 @@ It is a **replica** (`crates/larmorx-dcm2niix`: Apache-2.0 with dcm2niix's BSD-3
 | `--progress y`, `--version`, `--xml` | | progress lines; the version (status 3); a description for 3D Slicer |
 | `larmorx --n-threads N` | `n_threads` | threads that read and compress; the result is the same for any number |
 | `larmorx --upstream-defects reproduce` | `upstream_defects="reproduce"` | the program's own results, bit for bit |
+| `larmorx --personal-details remove` | | nothing of the person in names and files: [below](#personal-details) |
 
 **Exit status:** 0 done; 1 an error, or an option that is wrong; 2 no DICOM images found; 3 the version was asked for; 5 no such folder; 6 and 7 the output's folder is missing or cannot be written; 8 some series converted and some not; 9 `-r` could not go on; 10 volumes are incomplete.
+
+## Personal details
+
+A sidecar does not name the person (`-ba y`, dcm2niix's own default): no name, number, birth date, sex, size, weight or age, no accession number, no UIDs, no day of the examination. It does name the institution, the scanner and its serial number, and the names of the images hold the date and time of the examination (`%t`).
+
+```bash
+larmorx --personal-details remove dcm2niix -o nifti dicom
+```
+
+This writes `nifti/dicom_T1w_3.nii`, without a date. **What `remove` (or `LARMORX_PERSONAL_DETAILS=remove`) takes out is one list for all of larmorx's programs**, that of the ANTs programs: DICOM's groups of the patient, the request and the visit; every name of a person, every date and time; institution, department, station, operators, serial numbers, numbers and UIDs of study, series and image; comments and descriptions, as DICOM's basic confidentiality profile (PS 3.15) lists them. It holds everywhere:
+
+- **the sidecar**: also without `InstitutionName`, `InstitutionAddress`, `InstitutionalDepartmentName`, `StationName`, `DeviceSerialNumber`, `AcquisitionTime`, `ProtocolName`, `StudyDescription`, `SeriesDescription`, `ProcedureStepDescription`, `ImageComments`;
+- **the image's header**: without the time in its description and the comment of the DICOM files (your own, `-c`, stays);
+- **what is printed**: with `-v 1` and `-v 2` too, `removed` stands for the value of every element of the list and of every private element, whose maker alone knows what is in it;
+- **the names**: the images are called `%f_%p_%s`, and a call that asks for more of the person ends with status 1 and a sentence that says what it was: `%n`, `%i`, `%g`, `%x`, `%w`, `%v`, `%j`, `%k`, `%o`, `%c` and `%t` in `-f` or in your settings file, `-ba n`, `-t y` and `-r y` (copies of the DICOM files). `%p`, `%d` and `%l`, the words the scanner's staff gave the protocol, the series and the step, may be in a name, because an image has to be called something.
+
+`keep`, the default, changes nothing. In Python: `name="%f_%p_%s"`, and leave `anonymous` and `person_text` as they are; for the whole list use the command.
+
+**FreeSurfer's exact replicas take it too** (`larmorx --personal-details remove freesurfer mri_convert ...`): where they read a DICOM file they print its person's name, the examination's day and more, and a log keeps them. By the same list `removed` stands there then, also in the file of `--dcm2niix-info-dump`, and `--dcm2niix-opts` cannot ask for more.
+
+**This is no full anonymisation**: a face stays in the voxels; a name typed into a free text stays where that text does (a protocol's or a series' name in the images' names, a scanner's own protocol in the sidecar's `WipMemBlock` or `PulseSequenceDetails`), and so do the names that files and folders have already (`%f`, `%b`).
 
 ## What the function gives
 
@@ -99,6 +121,7 @@ By default larmorx corrects what the program gets wrong and says so in a line (`
 - **Diffusion series** keep their gradients in every format, and point the right way in NRRD (DCM-84, 87).
 - **The slices of a tilted gantry**, uneven slices and series given in another order lie where the files say (DCM-42 to 62).
 - **Sidecars** are JSON whatever a text holds, with slice times to the microsecond and the right repetition time for 3D EPI (DCM-64 to 80).
+- **Philips PAR/REC and ECAT files**: places, times, names, see above.
 - **Names of files** have one plain letter for each marked one, whichever way the scanner writes them: `Schädel` gives `Schadel`, `Übersicht` `Ubersicht`, `Fuß` `Fuss`; a letter of another alphabet is a `_`, one for each. The program gives `SchA_del`, `A_bersicht` or `Obersicht`, and `Fu_` (DCM-100, 101).
 - **A wrong option ends the run** with status 1 and a message; the program goes on, or ends with 0 (DCM-96).
 
@@ -106,7 +129,13 @@ Different on purpose: `-u` does not ask the internet for a newer release; the se
 
 As in the program, a computed-tomography series of a tilted gantry is not the same to the last unit in every format: 1 voxel in 77,000 differs by one between NIfTI and NRRD or MGH, where the values' offset goes in before the slices are set straight, not after.
 
-**Not read yet:** JPEG 2000 and JPEG-LS voxels (this version of the program, as FreeSurfer builds it, does not either), Philips PAR/REC and ECAT 7 files.
+## Files it reads
+
+- **DICOM**, with or without the preamble, in every transfer syntax dcm2niix's own releases decode: uncompressed (implicit, explicit, big endian), run lengths (DICOM's and Philips' own), lossy and lossless JPEG, JPEG-LS, JPEG 2000. Not: the whole file deflated, high-throughput JPEG 2000, video: the message names a program that unpacks them.
+- **Philips PAR/REC**, versions 3 to 4.2: name the folder, the `.PAR` or the `.REC` file. Every slice lies where its own line says, scans of part of a stack, surveys of several directions and release 11's coronal scans too; volumes have their repetition time; a series of several echoes, or of magnitude and phase, is an image of each (DCM-104 to 116: the program goes wrong there).
+- **ECAT 7** (`.v`, or any such file in a folder): the frames in the order of their numbers, each with its own scale, duration and beginning in the sidecar; the file's place in the scanner is not known, so the image is centred, as SPM begins (DCM-117 to 123). Files larger than 2 GiB are read whole; dcm2niix refuses them (DCM-129).
+
+A volume with a scale of its own (Philips) is an image of its own, as in the program: `a`, `b`, ... behind the name.
 
 ## Rust
 

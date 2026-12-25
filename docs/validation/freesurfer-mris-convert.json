@@ -49,9 +49,9 @@
   "pass": true
  },
  "golden_sha256": {
-  "reproduce": "16e93dd8b32ee0ecbd61c67bd8115c70445f16d04044fe9f563b5c3526f159a9",
-  "fix": "cdc941feeeda6c5e6ae84aa327ac830b906268a3a90f652dabc3180915955ea9",
-  "official": "16e93dd8b32ee0ecbd61c67bd8115c70445f16d04044fe9f563b5c3526f159a9"
+  "reproduce": "9a5fe0c8379778135a3e330fa7521b968c1a1f6976c1599cf8e424e03a85da7e",
+  "fix": "36e2dc6921ac6030bf50e0d111e72084e38296240947fa28fe73b7baadc49c6d",
+  "official": "9a5fe0c8379778135a3e330fa7521b968c1a1f6976c1599cf8e424e03a85da7e"
  },
  "golden_cases": [
   {
@@ -381,7 +381,7 @@
   },
   {
    "case": 65,
-   "official_exit": 1,
+   "official_exit": 0,
    "verdict": "SAME"
   },
   {
@@ -391,7 +391,7 @@
   },
   {
    "case": 67,
-   "official_exit": 0,
+   "official_exit": 1,
    "verdict": "SAME"
   },
   {
@@ -426,12 +426,12 @@
   },
   {
    "case": 74,
-   "official_exit": 251,
+   "official_exit": 0,
    "verdict": "SAME"
   },
   {
    "case": 75,
-   "official_exit": 0,
+   "official_exit": 251,
    "verdict": "SAME"
   },
   {
@@ -446,7 +446,7 @@
   },
   {
    "case": 78,
-   "official_exit": 1,
+   "official_exit": 0,
    "verdict": "SAME"
   },
   {
@@ -456,7 +456,7 @@
   },
   {
    "case": 80,
-   "official_exit": 0,
+   "official_exit": 1,
    "verdict": "SAME"
   },
   {
@@ -486,12 +486,12 @@
   },
   {
    "case": 86,
-   "official_exit": 251,
+   "official_exit": 0,
    "verdict": "SAME"
   },
   {
    "case": 87,
-   "official_exit": 0,
+   "official_exit": 251,
    "verdict": "SAME"
   },
   {
@@ -501,7 +501,7 @@
   },
   {
    "case": 89,
-   "official_exit": 255,
+   "official_exit": 0,
    "verdict": "SAME"
   },
   {
@@ -516,7 +516,7 @@
   },
   {
    "case": 92,
-   "official_exit": 0,
+   "official_exit": 255,
    "verdict": "SAME"
   },
   {
@@ -551,12 +551,12 @@
   },
   {
    "case": 99,
-   "official_exit": 1,
+   "official_exit": 0,
    "verdict": "SAME"
   },
   {
    "case": 100,
-   "official_exit": 0,
+   "official_exit": 1,
    "verdict": "SAME"
   },
   {
@@ -566,17 +566,17 @@
   },
   {
    "case": 102,
-   "official_exit": 1,
-   "verdict": "SAME"
-  },
-  {
-   "case": 103,
    "official_exit": 0,
    "verdict": "SAME"
   },
   {
-   "case": 104,
+   "case": 103,
    "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 104,
+   "official_exit": 0,
    "verdict": "SAME"
   },
   {
@@ -606,12 +606,12 @@
   },
   {
    "case": 110,
-   "official_exit": 255,
+   "official_exit": 1,
    "verdict": "SAME"
   },
   {
    "case": 111,
-   "official_exit": 0,
+   "official_exit": 255,
    "verdict": "SAME"
   },
   {
@@ -626,17 +626,17 @@
   },
   {
    "case": 114,
-   "official_exit": 1,
+   "official_exit": 0,
    "verdict": "SAME"
   },
   {
    "case": 115,
-   "official_exit": 139,
+   "official_exit": 1,
    "verdict": "SAME"
   },
   {
    "case": 116,
-   "official_exit": 0,
+   "official_exit": 139,
    "verdict": "SAME"
   },
   {
@@ -646,7 +646,7 @@
   },
   {
    "case": 118,
-   "official_exit": 1,
+   "official_exit": 0,
    "verdict": "SAME"
   },
   {
@@ -676,12 +676,12 @@
   },
   {
    "case": 124,
-   "official_exit": 0,
+   "official_exit": 1,
    "verdict": "SAME"
   },
   {
    "case": 125,
-   "official_exit": 1,
+   "official_exit": 0,
    "verdict": "SAME"
   },
   {
@@ -711,12 +711,12 @@
   },
   {
    "case": 131,
-   "official_exit": 139,
+   "official_exit": 1,
    "verdict": "SAME"
   },
   {
    "case": 132,
-   "official_exit": 1,
+   "official_exit": 139,
    "verdict": "SAME"
   },
   {
@@ -741,7 +741,7 @@
   },
   {
    "case": 137,
-   "official_exit": 139,
+   "official_exit": 1,
    "verdict": "SAME"
   },
   {
@@ -761,7 +761,7 @@
   },
   {
    "case": 141,
-   "official_exit": 1,
+   "official_exit": 139,
    "verdict": "SAME"
   },
   {
@@ -776,17 +776,17 @@
   },
   {
    "case": 144,
-   "official_exit": 139,
-   "verdict": "SAME"
-  },
-  {
-   "case": 145,
    "official_exit": 1,
    "verdict": "SAME"
   },
   {
-   "case": 146,
+   "case": 145,
    "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 146,
+   "official_exit": 1,
    "verdict": "SAME"
   },
   {
@@ -811,12 +811,12 @@
   },
   {
    "case": 151,
-   "official_exit": 1,
+   "official_exit": 139,
    "verdict": "SAME"
   },
   {
    "case": 152,
-   "official_exit": 139,
+   "official_exit": 1,
    "verdict": "SAME"
   },
   {
@@ -831,6 +831,11 @@
   },
   {
    "case": 155,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 156,
    "official_exit": 1,
    "verdict": "SAME"
   }

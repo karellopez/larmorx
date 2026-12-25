@@ -23,6 +23,7 @@ use std::time::Instant;
 use larmorx_core::defects::{Notices, UpstreamDefects};
 use larmorx_core::drand48::Drand48;
 use larmorx_core::math::{Libm, Rounding, rounding};
+use larmorx_core::personal::{self, PersonalDetails};
 
 use crate::random::Random;
 use crate::run::Settings;
@@ -178,6 +179,9 @@ pub struct Globals {
     /// What `Rounding::Auto` means with `fix` in this program: the C library's own functions
     /// ([`Globals::of_original_rounding`]) instead of the exactly rounded ones.
     pub original_rounding_by_default: bool,
+    /// `--personal-details` for this run: whether what a DICOM file tells of a person is printed and
+    /// written ([`Globals::of`]).
+    pub personal_details: PersonalDetails,
 }
 
 /// The functions whose calls gcamorph.h counts, in the order `mri_ca_register` prints them.
@@ -432,6 +436,7 @@ impl Globals {
             notices: Notices::new(mode),
             rounding: Rounding::Auto,
             original_rounding_by_default: false,
+            personal_details: PersonalDetails::Keep,
         }
     }
 
@@ -440,7 +445,9 @@ impl Globals {
     /// line refuses another value before the program starts, here it counts as `auto`).
     pub fn of(settings: &Settings) -> Self {
         let rounding = settings.env.get(rounding::ENV).map(OsString::as_os_str);
+        let details = settings.env.get(personal::ENV).map(OsString::as_os_str);
         Globals {
+            personal_details: PersonalDetails::from_value(details).unwrap_or_default(),
             rounding: Rounding::from_value(rounding).unwrap_or_default(),
             ..Globals::new(settings.mode)
         }
@@ -462,6 +469,7 @@ impl Globals {
         Globals {
             rounding: self.rounding,
             original_rounding_by_default: self.original_rounding_by_default,
+            personal_details: self.personal_details,
             ..Globals::new(self.mode())
         }
     }

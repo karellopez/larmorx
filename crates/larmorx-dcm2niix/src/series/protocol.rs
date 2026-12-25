@@ -5,13 +5,14 @@
 
 use std::path::Path;
 
-use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::defects::{self, Notices, UpstreamDefects};
 use larmorx_core::miniz::{InflateStream, MZ_DEFAULT_WINDOW_BITS, MZ_STREAM_END, MZ_SYNC_FLUSH};
+use larmorx_core::personal::PersonalDetails;
 
-use crate::DicomHeader;
 use crate::message::{Messages, text};
 use crate::read::{atof, held};
 use crate::text::{ROOM_LARGE, Text};
+use crate::{DicomHeader, Prefs};
 
 /// A protocol's text.
 pub(super) struct Protocol {
@@ -206,7 +207,13 @@ pub(super) struct Ge {
 }
 
 /// The protocol of a GE file, where it can be read.
-pub(super) fn ge(path: &Path, d: &DicomHeader, verbose: i32, log: &mut Messages) -> Option<Ge> {
+pub(super) fn ge(
+    path: &Path,
+    d: &DicomHeader,
+    prefs: &Prefs,
+    log: &mut Messages,
+    notices: &mut Notices,
+) -> Option<Ge> {
     let [at, len] = [d.protocol_block_start_ge, d.protocol_block_length_ge];
     if at < 0 || len < 20 {
         return None;
@@ -262,7 +269,11 @@ pub(super) fn ge(path: &Path, d: &DicomHeader, verbose: i32, log: &mut Messages)
             out.group_delay = -1.0;
         }
     }
-    if verbose > 1 {
+    if prefs.verbose > 1 {
+        // (The original prints up to a zero byte, which the text need not hold.)
+        if !p.bytes.contains(&0) {
+            notices.add(&defects::DCM_127, "the protocol of a GE scanner, printed");
+        }
         log.out(text![
             "GE Protocol Block ",
             path.as_os_str().as_encoded_bytes(),
@@ -277,7 +288,12 @@ pub(super) fn ge(path: &Path, d: &DicomHeader, verbose: i32, log: &mut Messages)
             " SliceOrder ",
             out.slice_order,
             "\n",
-            &Text::from_c(&p.bytes),
+            // (The protocol is a private element.)
+            if prefs.details == PersonalDetails::Remove {
+                b"removed".to_vec()
+            } else {
+                Text::from_c(&p.bytes).as_bytes().to_vec()
+            },
             "\n"
         ]);
     }

@@ -21,3 +21,20 @@ pub mod generic;
 pub mod niix;
 pub mod object;
 pub mod siemens;
+
+use larmorx_core::personal::PersonalDetails;
+use larmorx_io::itk_image::identifies_person;
+
+/// What stands in the place of a detail that was taken out.
+const REMOVED: &str = "removed";
+
+/// The text of the element (`group`,`element`), as `--personal-details` says ([`PersonalDetails`]): what
+/// the one list of every program takes out ([`identifies_person`]) is not told.
+fn detail(text: &[u8], (group, element): (u16, u16), details: PersonalDetails) -> Vec<u8> {
+    let removes = details == PersonalDetails::Remove && identifies_person(group, element);
+    if removes && !text.is_empty() {
+        REMOVED.into()
+    } else {
+        text.to_vec()
+    }
+}

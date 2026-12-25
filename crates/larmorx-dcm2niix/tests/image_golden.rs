@@ -95,6 +95,7 @@ fn the_program_and_the_port_give_the_same_images() {
             verbose,
             freesurfer,
             defects: UpstreamDefects::Reproduce,
+            refuse_newer: true, // (as the harness is built)
             ..Prefs::default()
         };
         let (text, listed) = listing(folder.path(), &prefs, false);

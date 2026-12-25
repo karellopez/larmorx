@@ -213,6 +213,13 @@ impl Json<'_> {
         }
         let varies = times.reference.iter().take(volumes);
         let varies = varies.clone().any(|v| *v != times.reference[0]);
+        if told(&times.reference) && volumes > 1 && times.reference.len() < volumes {
+            // (The original compares with what the series before left behind.)
+            self.notices.add(
+                &defects::DCM_69,
+                "an image of more volumes than its files tell of",
+            );
+        }
         if told(&times.reference) && volumes > 1 && varies {
             self.of_volumes("FrameReferenceTime", &times.reference, volumes, ms);
         }

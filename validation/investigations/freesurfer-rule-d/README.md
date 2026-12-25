@@ -28,8 +28,8 @@ the programs with and without on the six recorded heads (classic stream; `result
 - **FS-572, FS-574** (`mri_segment` with a segmentation): recon-all's call gives none (the twelve recorded logs): kept.
 - **FS-990** (`mrisRemoveLink`): only a tearing surface reaches it; no recorded call tears one: kept.
 - **FS-1058, FS-1059** (outline files, `.otl`): no real file to be had: kept.
-- **FS-394** (statistics overlays in GIFTI): no recorded call reads one. What is wrong is plain (rule A), what a reader wants to find is not (one overlay a run of arrays, with a frame an array?): left to
-  the owner of the reader.
+- **FS-394** (statistics overlays in GIFTI): no recorded call reads one, and what is wrong is plain: rule A (2026-12-24). Corrected 2026-12-25: a run of arrays of one
+  kind is one overlay with a frame for each array, as FreeSurfer's own writer writes them (`validation/probes/fs-cortex/statistics_overlays.py`; FS-2145).
 - **FS-627** (`mris_fix_topology`'s normal-dot histogram): needs the correction of every defect again on twelve hemispheres and a measure of the
   corrected patches: not done yet.
 

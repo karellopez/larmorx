@@ -188,7 +188,9 @@ def main() -> int:
     ap.add_argument("--data", nargs="+", type=Path)
     ap.add_argument("--options", default="")
     ap.add_argument("--program", action="store_true")
-    ap.add_argument("--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211")
+    ap.add_argument(
+        "--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211-codecs"
+    )
     ap.add_argument("--port", type=Path, default=WORKTREE / "target/release/examples/convert")
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
     ap.add_argument("--jobs", type=int, default=3)

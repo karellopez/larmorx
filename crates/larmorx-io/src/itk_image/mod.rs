@@ -50,6 +50,7 @@ mod vtk;
 mod tests;
 
 pub use dictionary::{Dictionary, Value};
+pub use gdcm::person::{identifies_person, identifying_elements};
 
 /// An image format ITK has an image IO for, in ANTs 2.6.5's build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -7,7 +7,7 @@ use larmorx_core::defects::{self, Notices};
 use crate::text::{ROOM, ROOM_LARGE};
 
 /// The original's letter for each marked one of ISO 8859-1. (It makes an `O` of `Ü`.)
-pub(super) fn plain(b: u8) -> u8 {
+pub(crate) fn plain(b: u8) -> u8 {
     match b {
         192..=198 => b'A',
         199 => b'C',
@@ -94,7 +94,7 @@ pub(super) fn is_utf8(bytes: &[u8]) -> bool {
 /// letter for a marked one, `None` for what has none (`_` in the name, one for each). The text is
 /// UTF-8, or ISO 8859-1 where it cannot be; the original takes every byte for ISO 8859-1, with an `O`
 /// for `Ü` and nothing for `ß`: with `reproduce` the bytes as they are.
-pub(super) fn letters(bytes: &[u8], notices: &mut Notices, put: &mut dyn FnMut(Option<u8>)) {
+pub(crate) fn letters(bytes: &[u8], notices: &mut Notices, put: &mut dyn FnMut(Option<u8>)) {
     let mut raw = |bytes: &[u8]| bytes.iter().for_each(|&b| put(Some(b)));
     if bytes.is_ascii() {
         return raw(bytes);

@@ -1987,8 +1987,8 @@ defects! {
         "the GIFTI reader's shape overlays copy the array's Name metadata as 1,024 bytes: a name of 1,024 bytes or more is left without its end and read past";
     FS_393 = "FS-393", "FreeSurfer", true,
         "the colour table the GIFTI reader makes from a NIFTI_INTENT_RGB_VECTOR or RGBA_VECTOR array takes each colour's alpha from memory past the three components it stored (an undefined alpha)";
-    FS_394 = "FS-394", "FreeSurfer", false,
-        "the GIFTI reader's statistics overlays (data arrays of the other intents read as overlays) keep only the first array of each run of one intent, never add the last run to the overlay list, and write the third and later arrays of a run outside their one-frame volume: a file of statistics arrays gives no statistics overlay, or one with only its first array";
+    FS_394 = "FS-394", "FreeSurfer", true,
+        "the GIFTI reader's statistics overlays (data arrays of the other intents read as overlays) keep only the first array of each run of one intent, never add the last run to the overlay list, and write the third and later arrays of a run outside their one-frame volume: a file of statistics arrays gives no statistics overlay, or one with only its first array; corrected: an overlay for each run, with a frame for each array";
     FS_395 = "FS-395", "FreeSurfer", true,
         "the GIFTI readers (of surfaces, of volumes, and the count of a file's overlays) compare the file's Version with \"1\" without checking that the file gave one: a GIFTI file without a Version attribute crashes the program (gifticlib itself accepts it)";
     FS_396 = "FS-396", "FreeSurfer", true,
@@ -5403,6 +5403,8 @@ defects! {
         "mri_convert -dicomread0 on a folder of several studies: the file asked for is never found among them (its name is compared with one that has two slashes), so the first study is always read; corrected: the file's own";
     FS_2144 = "FS-2144", "FreeSurfer", true,
         "FreeSurfer's own reading of a DICOM file without its image orientation: the directions of the columns and rows are those of the file read before it (with -dicomread0 memory never written: 0 in both modes); corrected: 0";
+    FS_2145 = "FS-2145", "FreeSurfer", true,
+        "mris_convert --splitgifti writes each statistics overlay of a GIFTI file to <folder>/<the whole name of that file>.gii, one over the other, and without its values (the kind of statistics is not passed on); corrected: <folder>/<the file's name>.<kind>.gii (.<kind>-2.gii and on where a kind comes again), with every value and its kind";
     FS_1914 = "FS-1914", "FreeSurfer", true,
         "a surface registration with a vertex no vertex of the other surface is near (farther than 10000 from all, or not a number): FreeSurfer writes before its tables; larmorx ends with an error in both modes, noted";
     FS_2350 = "FS-2350", "FreeSurfer", true,
@@ -5625,6 +5627,58 @@ defects! {
         "dcm2niix estimates a gantry's tilt from the first and the last file of a series: with files in another order, or slices that run down the bed, the angle is another one (152.5 degrees for -27.5) and its image is set straight by it; larmorx takes the slice farthest from the first, whichever way they run";
     DCM_103 = "DCM-103", "dcm2niix", true,
         "dcm2niix keeps 32 bits of a series' number that is filled up with zeros in a file's name (-f %5s): 2614947004 becomes -1680020292, where %s gives it whole; larmorx writes it whole";
+    DCM_104 = "DCM-104", "dcm2niix", true,
+        "dcm2niix tells an image of several volumes from a Philips PAR/REC file no repetition time (it takes it from memory it never set: 0, as a rule), though it read or measured it; larmorx tells it";
+    DCM_105 = "DCM-105", "dcm2niix", true,
+        "dcm2niix keeps the scan's technique (FEEPI) as the patient's ID of a Philips PAR/REC file, in names (-f %i) and sidecars; larmorx keeps none: the file tells none";
+    DCM_106 = "DCM-106", "dcm2niix", true,
+        "dcm2niix keeps the first five words of a name in a PAR file, doubles the end of a word of 50 letters or more, and writes a name of more than 65 letters on into the texts behind it (the sequence's variant, the accession number); larmorx keeps every word, up to 65 letters, and leaves the others alone";
+    DCM_107 = "DCM-107", "dcm2niix", true,
+        "dcm2niix does not find the number of b-values in a PAR file of Philips' release 11, which spells it Diffusion with a capital letter: a diffusion scan's volumes all fall on one, and nothing is converted; larmorx reads both spellings";
+    DCM_108 = "DCM-108", "dcm2niix", true,
+        "dcm2niix gives two volumes of a PAR file one place when its count of them does not fit (several b-values in several dynamic scans, a diffusion scan of version 4.0 or before, several mixes, a number too small at the file's top): nothing is converted; larmorx orders volumes by all that their lines tell, and takes slices that come again for the next volume";
+    DCM_109 = "DCM-109", "dcm2niix", true,
+        "dcm2niix turns the image of a PAR file by the direction it tells for its slices even where they lie across it (coronal scans that Philips' release 11 calls transverse): every voxel but the middle at a wrong place; larmorx takes the direction the slices' own positions show";
+    DCM_110 = "DCM-110", "dcm2niix", true,
+        "dcm2niix puts the image of a PAR file around the centre of the scan's whole stack, though the file holds a part of its slices: moved by up to half the stack; larmorx puts every slice where its line tells";
+    DCM_111 = "DCM-111", "dcm2niix", true,
+        "dcm2niix makes one image of the stacks of several directions in a PAR file (a survey), as if all slices were parallel; larmorx makes an image of each stack";
+    DCM_112 = "DCM-112", "dcm2niix", true,
+        "dcm2niix puts every kind of image it has no name for into the place of the real ones: with two of them (T1 and T2 maps) in a PAR file nothing is converted; larmorx makes an image of each kind";
+    DCM_113 = "DCM-113", "dcm2niix", true,
+        "dcm2niix never ends on a PAR file with a line that begins with a zero byte, crashes on one that tells no number of volumes, takes a version without its V from the PAR file before it, and a line of the file's top that has lost its point for a slice; larmorx reads on, in both modes, and by default leaves that line out, noted";
+    DCM_114 = "DCM-114", "dcm2niix", true,
+        "dcm2niix forgets --ignore_trigger_times for a PAR/REC file: the volumes of different trigger times become images of their own; larmorx joins them as asked";
+    DCM_115 = "DCM-115", "dcm2niix", true,
+        "dcm2niix measures the distance and the direction of the slices of a PAR file from its first line, though another slice may come first (versions 3 and 4.0): a wrong or no thickness; larmorx measures from the first slice";
+    DCM_116 = "DCM-116", "dcm2niix", true,
+        "dcm2niix fills the volumes of a PAR file of a scan that was stopped with the slices of the next ones when all together make whole volumes: slices at wrong places; larmorx says that slices are missing";
+    DCM_117 = "DCM-117", "dcm2niix", true,
+        "dcm2niix never ends on an ECAT file whose last list of frames is full (31, 62, ... frames); larmorx stops at the last frame, in both modes";
+    DCM_118 = "DCM-118", "dcm2niix", true,
+        "dcm2niix takes the frames of an ECAT file as its list has them, the deleted ones too; larmorx takes them by their numbers and leaves the deleted ones out";
+    DCM_119 = "DCM-119", "dcm2niix", true,
+        "dcm2niix says nothing of an ECAT file that ends before its last frame: no image and no word; larmorx says so";
+    DCM_120 = "DCM-120", "dcm2niix", true,
+        "dcm2niix reads the gantry's tilt of an ECAT file with its bytes in the wrong order and warns of a number that is none; larmorx tells the right one";
+    DCM_121 = "DCM-121", "dcm2niix", true,
+        "dcm2niix converts every ECAT file it finds, also in a search alone (-q) and when other series are asked for (-n), and forgets the comment (-c), the file for each volume (-z 3) and what an NRRD file tells of the scanner; larmorx does as asked";
+    DCM_122 = "DCM-122", "dcm2niix", true,
+        "dcm2niix tells the mean time between the frames of an ECAT file as the duration of every one in its sidecar (from memory it never set), and not when they begin; larmorx tells each frame's own duration and beginning";
+    DCM_123 = "DCM-123", "dcm2niix", true,
+        "dcm2niix reads an accession number in the header of an ECAT file, which has none, and all that follows 16 bytes too late: the first half of the patient's name as that number, the second as the name, the study's description without its first 16 letters, another number as the dose; larmorx reads each at its place";
+    DCM_124 = "DCM-124", "dcm2niix", true,
+        "dcm2niix loses the images beyond the 26th of one name (a Philips series whose volumes have scales of their own makes one of each): it has the letters a to y for them, then an error; larmorx goes on with z, aa, ab";
+    DCM_125 = "DCM-125", "dcm2niix", true,
+        "dcm2niix refuses a compressed image that lies in several pieces of its file, as DICOM allows (JPEG, JPEG 2000, JPEG-LS); larmorx puts them together";
+    DCM_126 = "DCM-126", "dcm2niix", true,
+        "dcm2niix takes the values below 0 of a JPEG-LS image of 9 to 15 bits (but 12) for large ones: -1 in ten bits is 1023; larmorx gives them their sign";
+    DCM_127 = "DCM-127", "dcm2niix", true,
+        "dcm2niix -v 2 prints a GE scanner's protocol without its end (the text has none in the file): what memory held may follow it; larmorx prints the protocol alone, in both modes, noted";
+    DCM_128 = "DCM-128", "dcm2niix", true,
+        "dcm2niix given a PAR or REC file whose extension has large and small letters (x.Par, x.Rec) ends without an image, and without a word; larmorx finds both files";
+    DCM_129 = "DCM-129", "dcm2niix", true,
+        "dcm2niix looks for the frames of an ECAT 7 file that lie behind its first 2 GiB (a long dynamic scan) at another place, for it reckons with 32 bits: nothing is converted, or a frame has another one's scale and time; corrected: at their places";
 }
 
 /// The register entry with ID `id`.

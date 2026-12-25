@@ -37,7 +37,9 @@ def images(program: Path, files: list[Path], scratch: Path) -> dict[str, str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--data", nargs="+", type=Path)
-    ap.add_argument("--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211")
+    ap.add_argument(
+        "--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211-codecs"
+    )
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
     args = ap.parse_args()
     qa = WORKSPACE / "oracles/inputs/dcm2niix/qa"

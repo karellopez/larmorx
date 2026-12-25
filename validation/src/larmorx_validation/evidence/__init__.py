@@ -50,6 +50,7 @@ TOOLS: dict[str, str] = {
     # FreeSurfer's pages: the pilot of 2026-12-24
     "freesurfer-mri-normalize": "freesurfer_mri_normalize",
     "freesurfer-mris-sphere": "freesurfer_mris_sphere",
+    "dcm2niix": "dcm2niix",
 }
 
 

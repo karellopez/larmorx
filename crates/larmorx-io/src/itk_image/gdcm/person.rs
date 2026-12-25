@@ -5,7 +5,8 @@
 //! ITK keeps every public element of a DICOM file in the image's dictionary, and its writers of
 //! formats with room for one (NRRD, MetaImage, HDF5) write it. By default so does larmorx.
 //!
-//! What is taken out is said here and nowhere else: by the element's group ([`GROUPS`]), by its
+//! What is taken out is said here and nowhere else, for every program (dcm2niix's port and FreeSurfer's
+//! DICOM readers ask [`identifies_person`]): by the element's group ([`GROUPS`]), by its
 //! value representation in DICOM's dictionary ([`REPRESENTATIONS`]: names, dates, times, long
 //! texts), and one by one ([`ELEMENTS`]). Together they hold what DICOM's Basic Application Level
 //! Confidentiality Profile (PS 3.15, annex E) takes out, as GDCM's anonymizer lists it.
@@ -16,7 +17,7 @@
 //! into the file's name, is not found.
 
 use super::super::dictionary::Dictionary;
-use super::vr::{Tag, Vr, entry};
+use super::vr::{Tag, Vr, entry, public};
 
 /// Groups that speak of nothing else: the patient, the request of the study, the visit.
 const GROUPS: [u16; 3] = [0x0010, 0x0032, 0x0038];
@@ -25,7 +26,9 @@ const GROUPS: [u16; 3] = [0x0010, 0x0032, 0x0038];
 const REPRESENTATIONS: [Vr; 5] = [Vr::PN, Vr::DA, Vr::TM, Vr::DT, Vr::LT];
 
 /// The others, group and element as one number: places, numbers and identifiers.
-const ELEMENTS: [u32; 61] = [
+const ELEMENTS: [u32; 63] = [
+    0x0002_0003, // Media Storage SOP Instance UID (the image's, once more)
+    0x0002_0016, // Source Application Entity Title
     0x0008_0014, // Instance Creator UID
     0x0008_0018, // SOP Instance UID
     0x0008_0050, // Accession Number
@@ -130,10 +133,24 @@ fn identifies(key: &[u8]) -> bool {
     let Some((group, element)) = itk(key).or_else(|| minc(key)) else {
         return false;
     };
-    let tag = Tag(group, element);
+    identifies_person(group, element)
+}
+
+/// Whether a DICOM file's public element identifies a person: the list of
+/// `--personal-details remove` ([`larmorx_core::personal`]). Private elements are not looked up: what is
+/// in them, nobody but their maker knows.
+pub fn identifies_person(group: u16, element: u16) -> bool {
     GROUPS.contains(&group)
-        || REPRESENTATIONS.contains(&entry(tag).vr)
+        || REPRESENTATIONS.contains(&entry(Tag(group, element)).vr)
         || ELEMENTS.contains(&(u32::from(group) << 16 | u32::from(element)))
+}
+
+/// Every such element of DICOM's dictionary, with the letters of its value representation.
+pub fn identifying_elements() -> Vec<(u16, u16, &'static str)> {
+    // (behind the letters stands the number of the values)
+    let all = public().map(|(Tag(group, element), word)| (group, element, &word[..2]));
+    all.filter(|&(group, element, _)| identifies_person(group, element))
+        .collect()
 }
 
 /// The dictionary without the elements that identify a person; `None` where it has none.

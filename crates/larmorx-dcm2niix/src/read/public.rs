@@ -744,6 +744,9 @@ impl Reader<'_> {
             "1.2.840.10008.1.2.1" => return, // explicit, little endian: as the reader begins
             "1.2.840.10008.1.2.4.50" | "1.2.840.10008.1.2.4.51" => Compression::JpegLossy,
             "1.2.840.10008.1.2.4.57" | "1.2.840.10008.1.2.4.70" => Compression::JpegLossless,
+            "1.2.840.10008.1.2.4.80" | "1.2.840.10008.1.2.4.81" if self.prefs.newer_codecs() => {
+                Compression::JpegLs
+            }
             "1.2.840.10008.1.2.4.80" | "1.2.840.10008.1.2.4.81" => {
                 self.log.warning(text![
                     "Unsupported transfer syntax '",
@@ -758,7 +761,7 @@ impl Reader<'_> {
             | "1.2.840.10008.1.2.4.91"
             | "1.2.840.10008.1.2.4.201"
             | "1.2.840.10008.1.2.4.203"
-                if self.prefs.jpeg2000 =>
+                if self.prefs.newer_codecs() =>
             {
                 Compression::Jpeg2000
             }

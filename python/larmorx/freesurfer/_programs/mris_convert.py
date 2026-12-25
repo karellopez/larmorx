@@ -174,7 +174,8 @@ def mris_convert(
     combine
         ``--combinesurfs``. The output is the two surfaces as one.
     splitgifti
-        ``--splitgifti``. Each overlay of a GIFTI file into a file of its own.
+        ``--splitgifti``. Each overlay of a GIFTI file into a file of its own; statistics of one
+        kind that follow one another into one, ``<file>.<kind>.gii``.
     giftioutdir
         ``--giftioutdir``. The folder for those files.
     to_scanner

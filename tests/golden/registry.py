@@ -14627,7 +14627,7 @@ def _element(group: int, element: int, vr: str, value: Any) -> bytes:
     return head + struct.pack("<H", len(data)) + data
 
 
-def _dicom(path: Path, elements: dict[tuple[int, int], tuple[str, Any]]) -> None:
+def _scanned(path: Path, elements: dict[tuple[int, int], tuple[str, Any]]) -> None:
     """A DICOM file (part 10) of these elements."""
     meta = _element(2, 2, "UI", "1.2.840.10008.5.1.4.1.1.4") + _element(2, 3, "UI", "1.2.3.4")
     meta += _element(2, 16, "UI", "1.2.840.10008.1.2.1")
@@ -14690,7 +14690,7 @@ def dicom_folder(root: Path) -> Path:
             (0x18, 0x20): ("CS", "EP"),
             (0x7FE0, 0x10): ("OW", voxels[:, n].tobytes()),
         }
-        _dicom(folder / f"{(7 * n) % 12:02d}.dcm", its)
+        _scanned(folder / f"{(7 * n) % 12:02d}.dcm", its)
     directions = [(0.0, 0.0, 0.0), (0.6, 0.8, 0.0), (0.0, -0.6, 0.8), (1.0, 0.0, 0.0)]
     for n in range(12):
         volume, z = divmod(n, 3)
@@ -14703,7 +14703,7 @@ def dicom_folder(root: Path) -> Path:
         }
         if volume:
             its[0x19, 0x100E] = ("FD", directions[volume])
-        _dicom(folder / "more" / f"d{n:02d}", its)
+        _scanned(folder / "more" / f"d{n:02d}", its)
     its = common(9, 1, "colour", 0) | {
         (0x28, 2): ("US", 3),
         (0x28, 4): ("CS", "RGB"),
@@ -14713,7 +14713,7 @@ def dicom_folder(root: Path) -> Path:
         (0x28, 0x102): ("US", 7),
         (0x7FE0, 0x10): ("OW", ints(1213, (144,), 0, 256).astype(np.uint8).tobytes()),
     }
-    _dicom(folder / "more" / "colour.dcm", its)
+    _scanned(folder / "more" / "colour.dcm", its)
     return folder
 
 
@@ -14823,4 +14823,70 @@ def _(ctx: Context) -> dict[str, Any]:
             else:
                 os.environ[name] = value
     out["help"] = _dicom_help(said)
+    return out
+
+
+def _par_rec(folder: Path) -> None:
+    """A Philips scan of two volumes of four turned slices of 6 x 5 pixels, coronal ones called transverse."""
+    top = {
+        "Protocol name": "EPI rest", "Acquisition nr": 4, "Max. number of echoes": 1, "Max. number of slices/locations": 4,
+        "Max. number of dynamics": 2, "Repetition time [ms]": 2000.0,
+        "Angulation midslice(ap,fh,rl)[degr]": "3.00 -5.00 10.00", "Off Centre midslice(ap,fh,rl) [mm]": "4.0 -6.0 2.0",
+    }  # fmt: skip
+    text = "# CLINICAL TRYOUT   Research image export tool   V4.2\n"
+    text += (
+        "".join(f".    {k:<35}:   {v}\n" for k, v in top.items()) + "# === IMAGE INFORMATION ===\n"
+    )
+    # (The slices' middles, 3 mm apart along the third axis of a coronal slice turned so.)
+    middles = [(-0.41, -6.79, 1.61), (2.53, -6.26, 1.87), (5.47, -5.74, 2.13), (8.41, -5.21, 2.39)]
+    for n in range(8):
+        k, t = n % 4, n // 4
+        ap, fh, rl = middles[k]
+        text += (
+            f"{k + 1} 1 {t + 1} 1 0 1 {n} 16 100 6 5 0.0 1.5 0.01 1 2 3.00 -5.00 10.00 {ap} {fh} {rl} "
+            f"3.0 0.0 0 1 0 2 2.0 2.0 30.0 {2.0 * t} 0.0 0.0 1 90.0 0 0 0 1 0.0 1 1 8 0 0 0 0 1\n"
+        )
+    (folder / "scan.PAR").write_text(text, encoding="utf-8")
+    (folder / "scan.REC").write_bytes(ints(1301, (240,), 0, 4096).astype("<i2").tobytes())
+
+
+def _ecat(folder: Path) -> None:
+    """Three frames of an emission scan, 5 x 4 x 3 voxels, each with its scale and duration; the last comes
+    first in the file."""
+    out = bytearray(512 * 9)
+    for at, form, *values in [
+        (0, "14s32sHHH", b"MATRIX72v", b"phantom", 72, 962, 7),
+        (62, "I8sf32s", 1_400_000_000, b"F-18", 6586.2, b"FDG"),
+        (110, "f", 10.0),  # the tilt
+        (144, "f", 1.0),
+        (352, "4H", 3, 3, 1, 1),  # planes, frames
+        (512, "4i", 28, 2, 0, 3),
+    ]:
+        struct.pack_into(">" + form, out, at, *values)
+    voxels = ints(1302, (3, 60), -3000, 20000).astype(">i2")
+    for i, frame in enumerate((3, 1, 2)):
+        block = 3 + 2 * i
+        struct.pack_into(">4i", out, 528 + 16 * i, frame | 1 << 16 | 1 << 24, block, block + 1, 1)
+        sub = (6, 3, 5, 4, 3, 0.0, 0.0, 0.0, 1.0, 0.5 * frame, 0, 32767, 0.2, 0.2, 0.425)
+        struct.pack_into(">5h5f2h3f2i", out, 512 * (block - 1), *sub, 1000 * frame, 500 * frame)
+        data = voxels[i].tobytes()
+        out[512 * block : 512 * block + len(data)] = data
+    (folder / "pet.v").write_bytes(bytes(out))
+
+
+@case("cli.dcm2niix.other-files", covers=("cli:dcm2niix",))
+def _(ctx: Context) -> dict[str, Any]:
+    """Philips PAR/REC and ECAT 7 files, corrected and reproduced."""
+    out: dict[str, Any] = {}
+    for kind, make in {"par": _par_rec, "ecat": _ecat}.items():
+        folder = ctx.dir / kind
+        folder.mkdir()
+        make(folder)
+        for mode in ("fix", REPRODUCE):
+            into = ctx.dir / f"{kind}-{mode}"
+            into.mkdir()
+            said = cli("--n-threads", "1", "dcm2niix", "-f", "%s_%p", "-o", str(into), str(folder), upstream_defects=mode)  # fmt: skip
+            out[f"{kind}-{mode}/said"] = _dicom_text(said, ctx)
+            for name in files_under(str(into)).split("\n"):
+                out[f"{kind}-{mode}/{name}"] = _dicom_file(into / name)
     return out

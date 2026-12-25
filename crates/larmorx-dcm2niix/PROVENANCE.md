@@ -1,6 +1,6 @@
 # Provenance: larmorx-dcm2niix
 
-A port of **dcm2niix v1.0.20241211** (Chris Rorden and others; github.com/rordenlab/dcm2niix), from the project's own release: the tag's archive, SHA-256 `3c7643ac6a1cd9517209eb06f430ad5e2b39583e6a35364f015e5ec3380f9ee2`, kept read-only in the workspace (`tags/dcm2niix-v1.0.20241211`). The crate is `Apache-2.0 AND BSD-3-Clause AND MIT`; dcm2niix's, NanoJPEG's and cJSON's notices are in `NOTICE`.
+A port of **dcm2niix v1.0.20241211** (Chris Rorden and others; github.com/rordenlab/dcm2niix), from the project's own release: the tag's archive, SHA-256 `3c7643ac6a1cd9517209eb06f430ad5e2b39583e6a35364f015e5ec3380f9ee2`, kept read-only in the workspace (`tags/dcm2niix-v1.0.20241211`). The crate is `Apache-2.0 AND BSD-3-Clause AND MIT`; dcm2niix's, NanoJPEG's, cJSON's and CharLS's notices are in `NOTICE`.
 
 FreeSurfer 8.2.0 builds its own copy of the same version. That copy was compared with the release, not ported from: every line FreeSurfer changed or added carries FreeSurfer's licence and belongs in `crates-freesurfer/` (the list below).
 
@@ -10,17 +10,17 @@ FreeSurfer 8.2.0 builds its own copy of the same version. That copy was compared
 
 | File (`console/`) | Lines | Author and terms | Here |
 |---|---:|---|---|
-| `nii_dicom.cpp`, `nii_dicom.h` | 8,851 | dcm2niix's BSD-3-Clause (`license.txt` covers them); parts by Robert I. Reid (the diffusion bookkeeping, 2017) under the same terms | the header reader and one file's voxels are ported; Philips PAR files: part 8 |
+| `nii_dicom.cpp`, `nii_dicom.h` | 8,851 | dcm2niix's BSD-3-Clause (`license.txt` covers them); parts by Robert I. Reid (the diffusion bookkeeping, 2017) under the same terms | the header reader, one file's voxels and Philips' PAR files |
 | ... its CRC-32 (line 1,022) | 16 | Karl Malbrain's compact CRC-32, public domain (as in miniz) | `src/crc.rs` |
 | ... its byte swaps (lines 1,119 to 1,204) | 80 | dcm2niix's; the link is to a Stack Overflow question | not taken: Rust's own `from_be_bytes` |
-| `nii_dicom_batch.cpp`, `.h` | 10,693 | dcm2niix's BSD-3-Clause (`license.txt` covers them) | `src/series/`: whole, but for Philips PAR files (part 8) |
+| `nii_dicom_batch.cpp`, `.h` | 10,693 | dcm2niix's BSD-3-Clause (`license.txt` covers them) | `src/series/`: whole |
 | ... `memmem` (lines 494 to 545) | 52 | Pascal Gloor, 2005, BSD-3-Clause, only compiled on Windows and Solaris | not taken: `windows().position()` |
 | ... `TFloatSort` (line 3,207), the program's own path (10,314), ISO 8859-1 to UTF-8 (1,185) | 30 | short pieces that link to Stack Overflow answers (CC BY-SA) | not taken: the order of slices is a comparison of three values; the others written anew from what they do |
 | ... the MGH writer (line 4,466) | 103 | dcm2niix's own, from the format's public description ("FreeSurfer does not use a permissive license, so we must reverse engineer") | `src/series/files/mgh.rs`; what it corrects comes from the same public description |
 | ... the gradient vectors (line 382), gantry tilt (6,016) | 280 | dcm2niix's own; they name where the method was seen: M. Robson's `Dicom2Nifti111.m` (Oxford), two MATLAB File Exchange entries | `src/series/gradients.rs`, `src/series/reshape.rs`: from dcm2niix's code only; the corrected geometry from DICOM's own definitions |
 | `main_console.cpp` | 652 | dcm2niix's BSD-3-Clause (its header) | `src/cli/` |
 | `main_console_batch.cpp` | 130 | dcm2niix's, "yaml batch support by Benjamin Irving, 2016 - maintains copyright": no further terms | not planned |
-| `nii_ortho.cpp`, `nii_foreign.cpp`, `jpg_0XC3.cpp` and their headers, `print.h` | 1,541 | dcm2niix's BSD-3-Clause (`license.txt` covers them; `nii_foreign.cpp` says "BSD license") | `jpg_0XC3.cpp`: `src/voxels/lossless.rs`; `nii_ortho.cpp`: `src/series/ortho.rs`; `nii_foreign.cpp`: part 8; `print.h`'s streams are `src/message.rs` |
+| `nii_ortho.cpp`, `nii_foreign.cpp`, `jpg_0XC3.cpp` and their headers, `print.h` | 1,541 | dcm2niix's BSD-3-Clause (`license.txt` covers them; `nii_foreign.cpp` says "BSD license") | `jpg_0XC3.cpp`: `src/voxels/lossless.rs`; `nii_ortho.cpp`: `src/series/ortho.rs`; `nii_foreign.cpp`: `src/ecat.rs`, `src/series/foreign.rs`; `print.h`'s streams are `src/message.rs` |
 | `nifti1_io_core.cpp`, `.h`, `nifti1.h` | 2,549 | public domain (NIfTI's own notice, R. W. Cox; Rorden's additions "maintain the same license"); the eigenvectors: a port of JAMA (public domain) by Connelly Barnes | the header's fields: `src/nifti.rs`; the matrices: `src/matrix.rs`; the byte order: `src/series/files/mod.rs`; the eigenvectors: nothing that is reached asks for them |
 | `ujpeg.cpp`, `.h` | 1,066 | Martin J. Fiedler's NanoJPEG 1.3.5, MIT (its header) | `src/voxels/lossy.rs`, with its notice |
 | `miniz.c` | 4,925 | Rich Geldreich, public domain (the Unlicense) | the inflater and the deflater are in larmorx-core (`miniz.rs`, `miniz/deflate.rs`) |
@@ -28,7 +28,8 @@ FreeSurfer 8.2.0 builds its own copy of the same version. That copy was compared
 | `base64.cpp`, `.h` | 185 | Jouni Malinen, "the terms of the BSD license. See README" (hostap's: three clauses) | not taken: base 64 (RFC 4648) is a table of 64 letters, written anew |
 | `tinydir.h` | 403 | Cong Xu, BSD-2-Clause (its header) | not taken: Rust's own folders (the order in which `-r` takes the files, folders first, then by name, is told in its header's one comparison) |
 | `dcm2niix_fswrapper.cpp`, `.h` | 510 | in the release under its BSD-3-Clause; FreeSurfer's copy has changed it | not ported here: `crates-freesurfer/`, part 4 |
-| `charls/` | 4,702 | Team CharLS, BSD-3-Clause | not in FreeSurfer's build: part 9 |
+| `charls/` | 4,702 | CharLS, Copyright (c) 2007-2010, Jan de Vaan, BSD-3-Clause (its `License.txt`) | the decoder: `src/voxels/jpeg_ls.rs`, with its notice |
+| OpenJPEG (not in the release: its build fetches it) | | BSD-2-Clause | larmorx-io's JPEG 2000 decoder (`crates/larmorx-io/PROVENANCE.md`); how the program uses it (lines 66 to 274): `src/voxels/source.rs` |
 
 No file's terms are unclear for what is ported or planned.
 
@@ -67,11 +68,16 @@ The conditional parts for FreeSurfer (`USING_DCM2NIIXFSWRAPPER`) that the releas
 | `decode_JPEG_SOF_0XC3` (`jpg_0XC3.cpp`) | `src/voxels/lossless.rs` |
 | NanoJPEG (`ujpeg.cpp`, from line 246 on) | `src/voxels/lossy.rs` |
 | `nifti_dicom2mat`, `nifti_mat44_to_quatern`, `nifti_mat33_polar` and what they call (`nifti1_io_core.cpp`, 159 to 573) | `src/matrix.rs` |
+| `nii_readParRec`, `cleanStr`, `changeExt` (1,735 to 2,763) | `src/par/` (`text.rs` the lines, `table.rs` the slices' order, `place.rs` where the image lies) |
+| `imagetoimg`, `nii_loadImgCoreOpenJPEG`, `nii_loadImgJPEGLS` (66 to 274, 3,741) | `src/voxels/source.rs` |
+| `JpegStreamReader`, `JlsCodec`, `DecoderStrategy`, `JlsContext`, `CContextRunMode`, the traits and HP's colour transforms (`charls/`) | `src/voxels/jpeg_ls.rs` |
 | `nifti_quatern_to_mat44`, `nifti_vect33_norm`, `dotProduct` (`nifti1_io_core.cpp`, 193, 575) | `src/matrix.rs` |
 
 | From (`nii_dicom_batch.cpp`, lines) | To |
 |---|---|
 | `nii_loadDir`, `nii_loadDirCore`, `nii_loadDirOneDirAtATime`, `singleDICOM`, `searchDirForDICOM`, `getFileNameX` (9,354 to 9,439, 9,739 to 10,240) | `src/series/folder.rs` |
+| `convert_parRec` (9,482), `convert_foreign` (`nii_foreign.cpp`, 437) and their callers | `src/series/foreign.rs` |
+| `readEcat7` (`nii_foreign.cpp`, 62) | `src/ecat.rs` |
 | `isSameSet`, `TWarnings`, `compareTCRCsort` and the loops around them (9,112 to 9,341, 9,990 to 10,062) | `src/series/group.rs` |
 | `fillTDCMsort`, `compareTDCMsort`, `removeDuplicates*`, `ensureSequentialSlicePositions`, `swapDim3Dim4`, `intensityScaleVaries` (3,232 to 3,415, 9,054 to 9,110, 9,441 to 9,480) | `src/series/order.rs` |
 | `isSamePosition`, `intersliceDistance*`, `computeGantryTiltPrecise` (450 to 470, 3,059 to 3,205) | `src/series/place.rs` |

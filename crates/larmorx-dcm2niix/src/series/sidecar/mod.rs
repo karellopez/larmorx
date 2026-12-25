@@ -215,7 +215,7 @@ fn date_iso(date: i64) -> Option<String> {
 impl Sidecar<'_> {
     /// The sidecar's text.
     pub fn text(&self, log: &mut Messages, notices: &mut Notices) -> Vec<u8> {
-        let mut out = Json::new(log, notices);
+        let mut out = Json::new(&self.options.prefs, log, notices);
         let mut d = self.header.clone();
         self.scanner(&mut out, &d);
         if !self.options.anonymous {
@@ -553,7 +553,7 @@ impl Sidecar<'_> {
     pub fn line(&self, at: &Path, last: &Path) -> Vec<u8> {
         let (d, h) = (self.header, self.image);
         let made_by = if self.options.prefs.defects.reproduce() {
-            "  GCC14.3.0 x86-64".to_owned() // the original's build
+            self.options.prefs.build().to_owned()
         } else {
             format!(" (larmorx {})", env!("CARGO_PKG_VERSION"))
         };

@@ -44,6 +44,8 @@ import numpy as np
 
 WORKTREE = Path(__file__).resolve().parents[3]
 WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
+# The program with the decoders of its own releases (scripts/build_dcm2niix_codecs_oracle.sh).
+PROGRAM = WORKSPACE / "oracles/dcm2niix-1.0.20241211-codecs/bin/dcm2niix"
 # What a run prints of itself.
 OWN = re.compile(
     rb"(Conversion required) [\d.]+ seconds \([\d.]+ (for core code\)\.\n)"
@@ -55,6 +57,10 @@ OURS = re.compile(
     rb"larmorx \S+, a port of (Chris Rorden's dcm2niiX version v1\.0\.20241211) [^\n]*|larmorx (\(dcm2niix\))"
     rb"|(v1\.0\.20241211) \(larmorx [^)\n]*\)|larmorx \S+ \((dcm2niix v1\.0\.20241211)\)"
 )
+# How the program's build names itself behind its version.
+BUILD = re.compile(rb"  (?:\(JP2:OpenJPEG\) \(JP-LS:CharLS\) )?GCC14\.3\.0 x86-64")
+# How long a run may take, s: some made files keep the program going for ever (DCM-113, 117).
+PATIENCE = [1800.0]
 # How the program and larmorx are run (the parity suite puts the oracle cache's way in its place).
 START = subprocess.run
 
@@ -100,8 +106,10 @@ def run(
     out.mkdir(parents=True)
     command = [*command, "-o", str(out), str(folder)]
     try:
-        done = START(command, capture_output=True, env=env, timeout=1800)
+        done = START(command, capture_output=True, env=env, timeout=PATIENCE[0])
     except subprocess.TimeoutExpired:
+        return "no end", [], [], []
+    if done.returncode is None:  # (as the oracle cache tells it)
         return "no end", [], [], []
 
     def lines(text: bytes) -> list[bytes]:
@@ -117,7 +125,11 @@ def run(
 
 def said(text: bytes) -> bytes:
     """What larmorx says of itself by default, and the program of itself, alike."""
-    text = re.sub(rb"(dcm2niiX version v1\.0\.20241211)  \S+ \S+ \([^)\n]*\)", rb"\1", text)
+    text = re.sub(
+        rb"(dcm2niiX version v1\.0\.20241211) (?: \(JP2:OpenJPEG\) \(JP-LS:CharLS\))? *\S+ \S+ \([^)\n]*\)",
+        rb"\1",
+        text,
+    )
     return OURS.sub(lambda m: m[1] or m[3] or m[4] or b"dcm2niix", text)
 
 
@@ -135,7 +147,7 @@ def alike(a: Path, b: Path) -> bool:
         own = [
             re.sub(rb"^.*?/tmp\w+/(?:c\d/)?[abc]/", b"OUT/", whole(p.read_bytes())) for p in (a, b)
         ]
-        return own[0] == own[1] or own[0].replace(b"  GCC14.3.0 x86-64", b"") == said(own[1])
+        return own[0] == own[1] or BUILD.sub(b"", own[0]) == said(own[1])
     if a.suffix in (".nhdr", ".nrrd"):  # the first names the file with the voxels
         return whole(a.read_bytes()) == said(whole(b.read_bytes()))
     image = a.name.endswith((".nii", ".nii.gz"))
@@ -151,7 +163,8 @@ def unpacked(path: Path) -> bytes:
 def header(path: Path) -> tuple[bytes, bytes]:
     """An image: its header, where no number (``nan``) has no sign, and its voxels."""
     data = unpacked(path)
-    its = np.frombuffer(data[:352], "<f4").copy()
+    big = data[:4] == b"\0\0\x01\x5c"  # (--big-endian y)
+    its = np.frombuffer(data[:352], ">f4" if big else "<f4").copy()
     its[np.isnan(its)] = np.nan
     return its.tobytes(), data[352:]
 
@@ -163,6 +176,8 @@ UNSET = {
     "DCM-69": ["TagPlane", "DecayFactor", "FrameTimesStart", "FrameDuration", "FrameReferenceTime"],
     "DCM-73": ["ParallelReductionFactorOutOfPlane"],
     "DCM-80": ["NumberOfDiffusionT2GE"],
+    "DCM-104": ["RepetitionTime", "PhilipsRWVSlope", "PhilipsRWVIntercept"],
+    "DCM-122": ["FrameDuration", "RepetitionTime"],
 }
 
 
@@ -177,6 +192,13 @@ def never_set(a: bytes, b: bytes, noted: list[str]) -> bool:
     keys = [k for name, its in UNSET.items() if any(name in x for x in noted) for k in its]
     kept = [[e for e in entries(whole(t)) if not e[0].startswith(tuple(keys))] for t in (a, b)]
     return bool(keys) and kept[0] == kept[1]
+
+
+def hangs_on_memory(noted: str, given: list[str]) -> bool:
+    """Whether the program's whole answer hangs on memory it never set: a voxel's size (DCM-41), a PAR file's
+    version from the file before (DCM-113); the range of an image whose other frames are such memory, where
+    the voxels are stretched over their type's range (DCM-26 and ``-l``)."""
+    return "DCM-41" in noted or "DCM-113" in noted or ("DCM-26" in noted and "-l" in given)
 
 
 # A line whose test reads memory never set (DCM-21).
@@ -231,7 +253,7 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
         at = Path(scratch)
         if getattr(args, "listed", False):
             folder, given = listed(folder, at / "list.txt"), ["-s", "y", *given]
-        program = [str(args.oracle / "bin/dcm2niix"), "-b", "n", "-z", "n", *given]
+        program = [str(getattr(args, "program", PROGRAM)), "-b", "n", "-z", "n", *given]
         port, own = larmorx(args)
         theirs = run(program, folder, at / "a")
         ours = run([*port, "-b", "n", "-z", "n", *given], folder, at / "b", own=own)
@@ -244,6 +266,8 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
         different, unset = [], []
         if isinstance(theirs[0], int) and theirs[0] < 0:
             return len(made), [], [f"the program crashed ({theirs[0]})"], ours[3]
+        if theirs[0] == "no end" != ours[0]:
+            return len(made), [], ["the program crashed (it never ends)"], ours[3]
         other = [n for n in made if n in found and not alike(made[n], found[n])]
         if set(made) != set(found) or other or theirs[:3] != ours[:3]:
             # (What stands in memory never set is not the same every time: up to three more runs.)
@@ -267,6 +291,10 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
                 if any("DCM-21" in x for x in ours[3]):  # the order of the slices (slice_code)
                     same = same and not (a[:122] == b[:122] and a[123:] == b[123:])
                     same = same and ORDER_TOLD.sub(b"", a) != ORDER_TOLD.sub(b"", b)
+                if any("DCM-104" in x for x in ours[3]) and name.endswith((".nii", ".nii.gz")):
+                    same = same and not (
+                        a[:92] == b[:92] and a[96:] == b[96:]
+                    )  # (the volumes' step)
                 where = next(
                     (i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y),
                     min(len(a), len(b)),
@@ -282,7 +310,7 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
                     a, b = ([x for x in v[i] if x != ORDER] for v in (theirs, ours))
                     same = a != b
                 (different if same else unset).append(f"{what} {text}")
-        if any("DCM-41" in x for x in ours[3]):  # (a voxel's size from memory never set)
+        if hangs_on_memory(" ".join(ours[3]), given):
             different, unset = [], [*unset, *different]
         return len(made), different, unset, ours[3]
 
@@ -330,7 +358,8 @@ def freesurfer(folder: Path, options: str, args: argparse.Namespace) -> tuple:
             again = lines([str(home / "series_dump_fs_pattern"), *given], env)
             what = f"{path.relative_to(folder)} {first(theirs[1], ours[1])}"
             plain = theirs if not args.theirs else lines([str(home / "series_dump_fs"), *given])
-            (different if again[1] == plain[1] else unset).append(what)
+            memory = any(b"DCM-113" in x for x in ours[2])
+            (unset if again[1] != plain[1] or memory else different).append(what)
     return images, different, unset, noted
 
 
@@ -340,6 +369,7 @@ def main() -> int:
     ap.add_argument("--each", action="store_true", help="every folder that holds files")
     ap.add_argument("--options", action="append")
     ap.add_argument("--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211")
+    ap.add_argument("--program", type=Path, default=PROGRAM, help="dcm2niix itself")
     ap.add_argument("--port", type=Path, default=WORKTREE / "target/release/examples/convert")
     ap.add_argument("--command", help="larmorx's command, in place of --port's example")
     ap.add_argument("--fix", action="store_true")
@@ -355,9 +385,11 @@ def main() -> int:
     ap.add_argument(
         "--room", type=float, default=4, help="GB of outputs in the scratch folder at a time"
     )
+    ap.add_argument("--patience", type=float, default=PATIENCE[0], help="s a run may take")
     ap.add_argument("--show", type=int, default=6, help="differences to show of a folder")
     args = ap.parse_args()
     args.room = Room(int(args.room * 1e9))
+    PATIENCE[0] = args.patience
     qa = WORKSPACE / "oracles/inputs/dcm2niix/qa"
     data = args.data or sorted(p for p in qa.iterdir() if p.is_dir())
     if args.each:

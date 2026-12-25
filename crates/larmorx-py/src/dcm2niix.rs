@@ -62,6 +62,11 @@ impl Output for Collect {
         folder.map_or(Ok(()), |f| f.ready_to_read(input, log))
     }
 
+    fn path(&self, name: &str) -> PathBuf {
+        let folder = self.folder.as_ref();
+        folder.map_or_else(|| name.into(), |folder| folder.path(name))
+    }
+
     fn place(&mut self, name: &str, conflict: Conflict, log: &mut Messages) -> Option<PathBuf> {
         match &mut self.folder {
             Some(folder) => folder.place(name, conflict, log),

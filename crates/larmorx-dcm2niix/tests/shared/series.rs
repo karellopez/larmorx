@@ -431,6 +431,10 @@ fn tell(r: &mut Rng, maker: &str, files: &mut [File]) {
 }
 
 fn made(i: usize, told: bool) -> Vec<(String, Vec<u8>)> {
+    made_with(i, told, |_, _| ())
+}
+
+fn made_with(i: usize, told: bool, change: impl Fn(usize, &mut File)) -> Vec<(String, Vec<u8>)> {
     let r = &mut Rng(i as u64 * 6151 + 5);
     let study = Study {
         maker: r.pick(&[
@@ -457,6 +461,9 @@ fn made(i: usize, told: bool) -> Vec<(String, Vec<u8>)> {
         if told {
             tell(r, study.maker, &mut its);
         }
+        for (k, file) in its.iter_mut().enumerate() {
+            change(k, file);
+        }
         files.extend(its);
     }
     let mut names: Vec<usize> = (0..files.len()).collect();
@@ -472,4 +479,31 @@ fn made(i: usize, told: bool) -> Vec<(String, Vec<u8>)> {
             )
         })
         .collect()
+}
+
+/// An element that tells something of a person: group, element, representation, value.
+#[allow(dead_code)] // (one test's)
+pub type Detail = (u32, u32, [u8; 2], Vec<u8>);
+
+/// Folder `i`'s files with details in each of them: the sets take turns.
+#[allow(dead_code)] // (one test's)
+pub fn folder_of(i: usize, sets: &[&[Detail]]) -> Vec<(String, Vec<u8>)> {
+    made_with(i, true, |k, file| {
+        for (group, element, vr, value) in sets[k % sets.len()] {
+            file.set(*group, *element, vr, value);
+        }
+    })
+}
+
+/// A sequence's value: one item with the elements given.
+#[allow(dead_code)] // (one test's)
+pub fn item(elements: &[Detail]) -> Vec<u8> {
+    let mut inner = Vec::new();
+    for (group, element, vr, value) in elements {
+        inner.extend(PLAIN.element(tag(*group, *element), vr, value));
+    }
+    let mut out = tag(0xfffe, 0xe000).to_le_bytes().to_vec();
+    out.extend((inner.len() as u32).to_le_bytes());
+    out.extend(inner);
+    out
 }

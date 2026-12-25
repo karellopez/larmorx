@@ -553,7 +553,16 @@ fn wrong_options_are_usage_errors() {
         ),
         (
             vec!["--personal-details", "remove", "fsl", "bet"],
-            "--personal-details remove: only the ANTs programs have this choice",
+            "--personal-details remove: only the programs that read DICOM files have this choice",
+        ),
+        (
+            vec![
+                "--personal-details=remove",
+                "--implementation=clean-room",
+                "freesurfer",
+                "mri_info",
+            ],
+            "--personal-details remove: only the programs that read DICOM files have this choice",
         ),
         (
             vec!["ants", "--n-threads", "2", "SmoothImage"],
@@ -595,7 +604,7 @@ fn help_names_the_options_and_their_variables() {
         "  --implementation NAME    auto (default), replica or clean-room; replaces LARMORX_IMPLEMENTATION\n",
         "  --upstream-defects MODE  fix (default) or reproduce; replaces LARMORX_UPSTREAM_DEFECTS\n",
         "  --rounding MODE          auto (default), exact or original: FreeSurfer's exact replicas only\n",
-        "  --personal-details MODE  keep (default, as ANTs) or remove: the elements of a DICOM file that\n",
+        "  --personal-details MODE  keep (default, as the originals) or remove: the elements of a DICOM file that\n",
         "tedana\n  t2smap --n-threads",
     ] {
         assert!(help.contains(line), "{line:?} in\n{help}");

@@ -21,6 +21,9 @@ Every command inside a memory box (`scripts/orchestration/boxed.sh 8 ...`), with
 
 - **recon-all's 36 recorded calls** (six heads, two hemispheres, three atlases): every vertex, the colours and every line.
 - **`heads.py changed`**: 12 of 12 FreeSurfer's. **The probe**: every call, and sixty atlases drawn at random.
+- **Random testing** (`difftest`, three trials of 2026-12-25): the first some 700 calls showed two mistakes of the clean room, corrected
+  since, and FS-340 (a vertex outside the segmentation's volume reads memory: two runs of FreeSurfer's program differ); of the 1,360 calls
+  of the last none differs, 45 are undefined by FS-340.
 - By default a difference always names its defect. On recon-all's calls one can show: FS-1685 (the small islands' likelihoods cut to
   whole numbers) changed 0 to 6 vertices of some 120,000.
 - Peak memory 240 MB, FreeSurfer's 1,120 MB (recon-all's log).

@@ -4595,6 +4595,24 @@ status = "fixed"
 explanation = "First trials 2026-12-24 (seeds 20261224 and 20261225; 28 of about 6,700 calls), four mistakes of larmorx's, no defect of FreeSurfer's: with `-W` the control points of `-long` print a line for each structure's mask; with `-aseg` and `-seg` together FreeSurfer uses `-aseg`'s volume and never reads the other; an image whose white matter is too broad for a scale takes the bin nearest to the atlas's mode, not the mode itself (in mri_em_register and mri_ca_label too); and where that bin lies outside the histogram the program says a scale of infinity, then ends with its error. One call of each is kept."
 link = "validation/difftest/cases/freesurfer-mri-ca-normalize/"
 
+# ---------------------------------------------------------------- mris_ca_label, clean room (relay 45, 2026-12-25)
+
+[[difference]]
+tool = "freesurfer-mris-ca-label-clean-room"
+implementation = "clean-room"
+signature = ["reproduce: FreeSurfer's"]
+status = "fixed"
+explanation = "First trial 2026-12-25 (seed 20261225, some 700 calls): FreeSurfer's test for a covariance without an inverse looks at one class's covariance for all of them (FS-1684), and at its new one once that class has been made usable. And the vertices outside the segmentation's volume, where two runs of FreeSurfer's program differ: a new defect, FS-340 (memory). The third trial's 1,360 calls: none differs (45 undefined by it). One call is kept."
+link = "validation/difftest/cases/freesurfer-mris-ca-label-clean-room/covariances-as-they-change.json"
+
+[[difference]]
+tool = "freesurfer-mris-ca-label-clean-room"
+implementation = "clean-room"
+signature = ["fix, without a notice"]
+status = "fixed"
+explanation = "An atlas without a class of enough examples, which ends FreeSurfer's program with an error (FS-1684): larmorx went on without telling so. One call is kept."
+link = "validation/difftest/cases/freesurfer-mris-ca-label-clean-room/no-trained-class.json"
+
 # ------------------------------------------------- Connectome Workbench's wb_command (2026-12-24)
 
 [[difference]]

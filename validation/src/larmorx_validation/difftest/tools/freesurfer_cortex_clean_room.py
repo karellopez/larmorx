@@ -137,8 +137,8 @@ def _run(case, checks) -> None:
             elif off:
                 checks("fix, without a notice", False, detail="; ".join(off)[:600])
             elif set(notes) - {"FS-01", *case.payload.get("silent_ok", ())}:
-                # (one island's vertex judged otherwise can still end with FreeSurfer's label)
-                corrected = notes if set(notes) <= {"FS-01", "FS-1685"} else corrected
+                # (an island judged otherwise can still end with FreeSurfer's label, and its memory can hold a 0)
+                corrected = notes if set(notes) <= {"FS-01", "FS-1685", "FS-340"} else corrected
                 if not corrected:
                     checks("D13 fix pass", False, detail=f"{', '.join(notes)}: no values changed")
             shutil.rmtree(mine, ignore_errors=True)

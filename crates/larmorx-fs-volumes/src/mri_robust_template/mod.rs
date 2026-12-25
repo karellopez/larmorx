@@ -37,8 +37,7 @@ use crate::mri_robust_register::{decomposed, first_number, turned};
 use crate::regrid;
 use crate::robust::images::scale;
 use crate::robust::matrices::{
-    IDENTITY, M4, affine_distance_squared, complain, inverse, of_matrix, product, say, short,
-    to_matrix,
+    IDENTITY, M4, complain, inverse, of_matrix, product, say, short, to_matrix,
 };
 use crate::robust::models::Shape;
 use crate::robust::registration::{
@@ -954,7 +953,7 @@ impl Work<'_> {
                 p.lta_change_type(&mut old, lta_type::LINEAR_RAS_TO_RAS)?;
                 p.lta_change_type(&mut new, lta_type::LINEAR_RAS_TO_RAS)?;
                 let ends = [&old, &new].map(matrix_of);
-                let distance = affine_distance_squared(&ends[0], &ends[1], 100.0).sqrt();
+                let distance = apart(p, &ends)?;
                 self.maps[i] = new;
                 found_now.push(m);
                 distances.push(distance);
@@ -1264,6 +1263,29 @@ fn one_frame(p: &mut Process, m: &mut Mri, f: i32) -> Result<Mri, Stop> {
         VolOut::New(m) => Ok(m),
         _ => Err(Stop::Exit(1)),
     }
+}
+
+/// How far a transform moves the points of a ball of 100 mm from where another puts them, the root of the mean
+/// square: of matrices in single precision, their products too.
+fn apart(p: &mut Process, [a, b]: &[M4; 2]) -> Result<f64, Stop> {
+    let mut d: M4 = std::array::from_fn(|r| {
+        std::array::from_fn(|c| f64::from(a[r][c] as f32 - b[r][c] as f32))
+    });
+    let mut moved = 0f64;
+    for r in 0..3 {
+        let by = d[r][3] as f32;
+        moved += f64::from(by * by);
+        d[r][3] = 0.0;
+        d[3][r] = 0.0;
+    }
+    d[3][3] = 0.0;
+    let across: M4 = std::array::from_fn(|r| std::array::from_fn(|c| d[c][r]));
+    let square = p.matrix_multiply(Some(&to_matrix(&across)), Some(&to_matrix(&d)), None)?;
+    let turned = made(square).map_or(0.0, |m| {
+        let m = of_matrix(&m);
+        m[0][0] + m[1][1] + m[2][2]
+    });
+    Ok((0.2 * 100.0 * 100.0 * turned + moved).sqrt())
 }
 
 /// A transform's matrix.

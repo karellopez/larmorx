@@ -220,7 +220,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 RANDOM = {"smoke": (8, 1), "standard": (150, 2)}
 LINES_OF = Lines(
-    PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES}
+    PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES, "digits": True}
 )
 #: The recorded heads: each one's T1 as recon-all made it onto its scan, as fMRIPrep registers them.
 HEADS = ("ds000005-sub-01-classic", "ds004173-sub-603309-classic", "ds005003-sub-RS001-classic", "ds000228-sub-pixar008-classic", "ds002422-sub-02-classic", "ds005454-sub-16-classic")  # fmt: skip

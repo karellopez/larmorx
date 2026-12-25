@@ -186,7 +186,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 RANDOM = {"smoke": (5, 1), "standard": (100, 2)}
 LINES_OF = Lines(
-    PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES, "kept": KEPT}  # fmt: skip
+    PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES, "kept": KEPT, "digits": True}  # fmt: skip
 )
 #: The scans of two people as sMRIPrep and recon-all take them: their files by a letter each.
 PEOPLE = {

@@ -12810,6 +12810,88 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"memory": memory.output.matrix, "params": memory.params, "file": file.output.matrix}
 
 
+def _robust_inputs(folder: Path) -> None:
+    """A made-up head of ellipsoids at three places, as numbers, bytes and frames, its masks, two planes and
+    its transforms."""
+    _convert_inputs(folder)
+    rng = np.random.default_rng(16)
+    shape = (24, 26, 22)
+
+    def head(shift: tuple[int, int, int], noise: int = 3) -> np.ndarray:
+        x, y, z = (2 * i - n + 1 - s for i, n, s in zip(np.indices(shape), shape, shift, strict=True))
+        inside = lambda a, b, c, r: 9 * x**2 // a + 9 * y**2 // b + 9 * z**2 // c < r  # noqa: E731
+        v = 60 * inside(9, 10, 8, 380) + 45 * inside(8, 9, 9, 230) + ((x + 9) ** 2 + (y - 6) ** 2 + z**2 < 60) * 70
+        v = v - ((x - 7) ** 2 + (y + 5) ** 2 + (z - 4) ** 2 < 50) * 40
+        return v + (v > 0) * rng.integers(-noise, noise + 1, shape)
+
+    heads = [head(s) for s in ((0, 0, 0), (3, -2, 1), (-2, 1, 2))]
+    for k, v in enumerate(heads, 1):
+        _fs_volume(folder / f"h{k}.mgh", v.astype(np.float32) * (1 + k / 16), 3)
+        _fs_volume(folder / f"b{k}.mgh", v.clip(0, 255).astype(np.uint8), 0)
+    _fs_volume(folder / "m.mgh", (heads[0] > 30).astype(np.uint8), 0)
+    _fs_volume(folder / "four.mgh", np.stack(heads, axis=-1).astype(np.int16), 4)
+    for k, v in enumerate(heads[:2], 1):
+        plane = np.repeat(np.repeat(v[:, :, 11:12], 2, axis=0), 2, axis=1)[:40, :40]
+        _fs_volume(folder / f"p{k}.mgh", plane.astype(np.float32), 3)
+
+
+@case("cli.freesurfer.mri_robust_register", covers=("cli:freesurfer mri_robust_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_robust_register``: every model, the intensity's factor, the saturation
+    found, least squares, no half-way space, first transforms and turns, planes, masks, edges, every output,
+    each other measure, the entropy, the test mode, the defects FS-1073, FS-1076 and FS-1843, messages."""
+    _robust_inputs(ctx.dir)
+    pair = "--mov h2.mgh --dst h1.mgh --lta out.lta"
+    quick = f"{pair} --sat 6 --maxit 2"
+    ends = "--mapmov out.mgz --mapmovhdr outh.mgz --weights outw.mgz --halfmov outm.mgz --halfdst outd.mgz --halfweights outhw.mgz --halfmovlta outm.lta --halfdstlta outd.lta --iscaleout out.txt"
+    lines = [
+        f"{pair} --satit --iscale {ends}", f"{quick} --affine --iscale --floattype --oneminusw --vox2vox {ends}", f"{quick} --transonly --nosym --doubleprec", f"{quick} --leastsquares --subsample 15", f"{quick} --nomulti --initorient", f"{quick} --noinit --ixform t.lta", f"{quick} --iscaleonly", f"{quick} --sobel --uchar",
+        "--mov b2.mgh --dst b1.mgh --lta out.lta --sat 6 --whitebgmov --whitebgdst --mapmov out.mgz", "!--mov b2.mgh --dst b1.mgh --lta out.lta --sat 6 --whitebgmov --whitebgdst --mapmov out.mgz", f"{quick} --maskmov m.mgh --maskdst m.mgh --highit 1", "--mov p2.mgh --dst p1.mgh --lta out.lta --satit --iscale", "--mov p2.mgh --dst p1.mgh --lta out.lta --sat 6 --isoscale",
+        *(f"{quick} --cost {c} --highit 1 --powelltol 0.01" for c in ("NMI --nosym", "MI --transonly", "ECC --transonly", "NCC --transonly", "SCR --transonly", "LNCC --transonly", "TB --transonly", "SAD --transonly", "SB --transonly", "ROBENT --entradius 1 --entmov outem.mgz --entdst outed.mgz", "XYZ")),
+        "--mov h1.mgh --dst h2.mgh --test 3", "!--mov h1.mgh --dst h2.mgh --test 3", "", "--help", "--foo", "--mov", "--mov h1.mgh --dst none.mgh --lta out.lta --sat 6", pair, f"{pair} --satit --wlimit -1",
+    ]  # fmt: skip
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": "."}):
+        return _fs_lines(ctx, "mri_robust_register", lines, "# created by")
+
+
+@case("cli.freesurfer.mri_robust_template", covers=("cli:freesurfer mri_robust_template",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_robust_template``: a fixed and a mean space (rigid and affine), the rounds over
+    all inputs, a drawn first target, every average, transforms and factors given, a volume of frames, masks,
+    every output, the defects FS-1840, FS-1841, FS-1844 and FS-1845, messages."""
+    _robust_inputs(ctx.dir)
+    two = "--mov h1.mgh h2.mgh --template out.mgz --sat 6"
+    three = "--mov h1.mgh h2.mgh h3.mgh --template out.mgz"
+    ends = "--lta out1.lta out2.lta out3.lta --mapmov outm1.mgz outm2.mgz outm3.mgz --mapmovhdr outh1.mgz outh2.mgz outh3.mgz --iscaleout out1.txt out2.txt out3.txt --weights outw1.mgz outw2.mgz outw3.mgz"
+    given = "--ixforms t.lta t.lta t.lta --noit"
+    lines = [
+        f"{three} --satit --inittp 1 --iscale --fixtp --noit --subsample 200 {ends}", f"{three} --satit --inittp 1 --iscale --maxit 2 {ends}", f"{two} --average 1", f"{two} --inittp 2 --affine --lta out1.lta out2.lta", f"{three} --sat 6 --inittp 0 --maxit 1", f"!{three} --sat 6 --inittp 0 --maxit 1",
+        f"{two} --inittp 1 --leastsquares --cras --vox2vox --lta out1.lta out2.lta", f"!{two} --inittp 1 --leastsquares --cras --vox2vox --lta out1.lta out2.lta", f"{three} --sat 6 --inittp 1 --iscaleonly --maxit 1", f"{two} --inittp 1 --fixtp --masks m.mgh other.mgh", f"{two} --inittp 1 --transonly --finalnearest --average 0 --doubleprec",
+        f"{three} {given} --average 0 --iscale --iscalein out.none out.none out.none", *(f"{three} {given} --average {k}" for k in (0, 1, 7)), "--mov float.mgh float.mgh --template out.mgz --ixforms identity.nofile t.lta --noit --average 3", "!--mov float.mgh float.mgh --template out.mgz --ixforms identity.nofile t.lta --noit --average 3",
+        "--mov four.mgh --template out.mgz --sat 6 --inittp 1 --noit --mapmov outm.mgz", "!--mov four.mgh --template out.mgz --sat 6 --inittp 1 --noit --mapmov outm.mgz", "", "--foo", "--mov", "--mov h1.mgh h2.mgh --template out.mgz", f"{two} --inittp 5", f"{two} --lta out1.lta", "--mov h1.mgh float.mgh --template out.mgz --sat 6 --inittp 1",
+    ]  # fmt: skip
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": "."}):
+        return _fs_lines(ctx, "mri_robust_template", lines, "# created by")
+
+
+@case("py.freesurfer.mri_robust_register", covers=("lx.freesurfer.mri_robust_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_robust_register``: an image in memory onto a file, on two threads."""
+    _robust_inputs(ctx.dir)
+    moving = _fs_image(ctx.dir / "h2.mgh")
+    r = lx.freesurfer.mri_robust_register(moving, ctx.dir / "h1.mgh", satit=True, iscale=True, mapmov=True, n_threads=2)  # fmt: skip
+    return {"matrix": r.output.matrix, "mapped": r.mapmov.data}
+
+
+@case("py.freesurfer.mri_robust_template", covers=("lx.freesurfer.mri_robust_template",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_robust_template``: three files' template on two threads."""
+    _robust_inputs(ctx.dir)
+    heads = [ctx.dir / f"h{k}.mgh" for k in (1, 2, 3)]
+    r = lx.freesurfer.mri_robust_template(heads, satit=True, inittp=1, maxit=1, n_threads=2)
+    return {"template": r.output.data, "affine": r.output.affine}
+
+
 @case("cli.freesurfer.mri_pretess", covers=("cli:freesurfer mri_pretess",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_pretess``: white matter and a label, the corners left, the edits, the

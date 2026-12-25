@@ -94,6 +94,8 @@ PARITY_MODULES = {
     "freesurfer-rare-formats": "freesurfer_rare",
     "freesurfer-vol2vol": "freesurfer_vol2vol",
     "freesurfer-coreg": "freesurfer_coreg",
+    "freesurfer-robust-register": "freesurfer_robust_register",
+    "freesurfer-robust-template": "freesurfer_robust_template",
     "freesurfer-edit-wm": "freesurfer_edit_wm",
     "freesurfer-cc": "freesurfer_cc",
     "freesurfer-fill": "freesurfer_fill",

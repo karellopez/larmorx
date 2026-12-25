@@ -5,7 +5,7 @@
 use std::time::Instant;
 
 use larmorx_core::defects::{FS_910, FS_1861, FS_1862};
-use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::filled;
@@ -304,7 +304,8 @@ pub(crate) fn position<T: Voxel>(
         let (sse, rms) = numbers(&now);
         // (no share of an error that is no number: observed on a surface whose vertices all stay)
         let gain = if !last.rms.is_nan() {
-            let share = 100.0 * (last.rms - now.rms) / last.rms;
+            // (of no error at all a number that is none, with x86-64's sign)
+            let share = sse::div64(100.0 * (last.rms - now.rms), last.rms);
             format!(" ({}%)", text("%2.3f", share))
         } else {
             String::new()

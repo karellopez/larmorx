@@ -211,7 +211,14 @@ def heads_table(
         stream = (
             "FreeSurfer 8's stream"
             if run.endswith("-v8")
-            else "the classic stream" + (", with a T2" if "t2pial" in run else "")
+            else "the classic stream"
+            + (
+                ", with a T2"
+                if "t2pial" in run
+                else ", FreeSurfer at 1 thread"
+                if run.endswith("1thread")
+                else ""
+            )
         )
         rows.append({"head": head_of(run), "sub": stream, "cells": [
             {"v": n["reproduce"], "fmt": "count"},

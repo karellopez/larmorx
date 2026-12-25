@@ -137,9 +137,14 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     stamp = a.commit or commit()
     steps = steps_of(a.steps)
+    totals: dict[tuple[str, int], list[int]] = {}
+    for m in REPLAY.findall(a.replays.read_text(encoding="utf-8")):  # a line a batch of runs
+        t = totals.setdefault((m[0], int(m[1])), [0, 0])
+        t[0] += int(m[2])
+        t[1] += int(m[3])
     replays = [
-        {"mode": m[0], "threads": int(m[1]), "reproduced": int(m[2]), "skipped": int(m[3])}
-        for m in REPLAY.findall(a.replays.read_text(encoding="utf-8"))
+        {"mode": mode, "threads": n, "reproduced": done, "skipped": left}
+        for (mode, n), (done, left) in totals.items()
     ]
     real_text = a.real.read_text(encoding="utf-8")
     rows = REAL.findall(real_text)
@@ -237,7 +242,7 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "Every recorded call of recon-all (`mris_curvature -w -seed 1234 <hemi>.white.preaparc` and "
         "`mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 <hemi>.inflated`, both "
-        f"hemispheres, {len({s['run'] for s in steps})} runs: the classic and FreeSurfer 8's stream, recorded at 4 threads) "
+        f"hemispheres, {len({s['run'] for s in steps})} runs: the classic and FreeSurfer 8's stream, recorded at 4 threads, and the classic one again at one) "
         "replayed by the port in the subject "
         "folder as it was before the step (`larmorx_validation freesurfer-replay`), the two "
         "files compared with the recorded ones:",

@@ -7,10 +7,10 @@ Status `experimental`. Generated 2026-12-25 on Linux x86_64 from commit `f1e7542
 
 ## The recorded steps, replayed
 
-Every recorded call of recon-all (`mris_curvature -w -seed 1234 <hemi>.white.preaparc` and `mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 <hemi>.inflated`, both hemispheres, 13 runs: the classic and FreeSurfer 8's stream, recorded at 4 threads) replayed by the port in the subject folder as it was before the step (`larmorx_validation freesurfer-replay`), the two files compared with the recorded ones:
+Every recorded call of recon-all (`mris_curvature -w -seed 1234 <hemi>.white.preaparc` and `mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 <hemi>.inflated`, both hemispheres, 19 runs: the classic and FreeSurfer 8's stream, recorded at 4 threads, and the classic one again at one) replayed by the port in the subject folder as it was before the step (`larmorx_validation freesurfer-replay`), the two files compared with the recorded ones:
 
-- `reproduce`, the port at 4 threads: **52 reproduced** (skipped for disk space: 0).
-- `fix`, the port at 4 threads: **52 reproduced** (skipped for disk space: 0).
+- `reproduce`, the port at 4 threads: **76 reproduced** (skipped for disk space: 0).
+- `fix`, the port at 4 threads: **76 reproduced** (skipped for disk space: 0).
 
 ## The recorded calls, official against the port
 

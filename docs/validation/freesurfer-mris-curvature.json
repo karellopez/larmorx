@@ -11,13 +11,13 @@
   {
    "mode": "reproduce",
    "threads": 4,
-   "reproduced": 52,
+   "reproduced": 76,
    "skipped": 0
   },
   {
    "mode": "fix",
    "threads": 4,
-   "reproduced": 52,
+   "reproduced": 76,
    "skipped": 0
   }
  ],
@@ -581,6 +581,30 @@
  },
  "steps": [
   {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0056-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0057-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0058-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0059-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
    "run": "ds000005-sub-01-classic",
    "step": "0056-mris_curvature",
    "mode": "reproduce",
@@ -625,6 +649,30 @@
   {
    "run": "ds000005-sub-01-v8",
    "step": "0062-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0056-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0057-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0058-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0059-mris_curvature",
    "mode": "reproduce",
    "verdict": "reproduced"
   },
@@ -701,6 +749,30 @@
    "verdict": "reproduced"
   },
   {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0056-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0057-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0058-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0059-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
    "run": "ds002422-sub-02-classic",
    "step": "0056-mris_curvature",
    "mode": "reproduce",
@@ -749,6 +821,30 @@
    "verdict": "reproduced"
   },
   {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0056-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0057-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0058-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0059-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
    "run": "ds004173-sub-603309-classic",
    "step": "0056-mris_curvature",
    "mode": "reproduce",
@@ -797,6 +893,30 @@
    "verdict": "reproduced"
   },
   {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0056-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0057-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0058-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0059-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
    "run": "ds005003-sub-RS001-classic",
    "step": "0056-mris_curvature",
    "mode": "reproduce",
@@ -841,6 +961,30 @@
   {
    "run": "ds005003-sub-RS001-v8",
    "step": "0062-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0056-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0057-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0058-mris_curvature",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0059-mris_curvature",
    "mode": "reproduce",
    "verdict": "reproduced"
   },
@@ -893,6 +1037,30 @@
    "verdict": "reproduced"
   },
   {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0056-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0057-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0058-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0059-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
    "run": "ds000005-sub-01-classic",
    "step": "0056-mris_curvature",
    "mode": "fix",
@@ -937,6 +1105,30 @@
   {
    "run": "ds000005-sub-01-v8",
    "step": "0062-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0056-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0057-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0058-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0059-mris_curvature",
    "mode": "fix",
    "verdict": "reproduced"
   },
@@ -1013,6 +1205,30 @@
    "verdict": "reproduced"
   },
   {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0056-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0057-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0058-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0059-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
    "run": "ds002422-sub-02-classic",
    "step": "0056-mris_curvature",
    "mode": "fix",
@@ -1061,6 +1277,30 @@
    "verdict": "reproduced"
   },
   {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0056-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0057-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0058-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0059-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
    "run": "ds004173-sub-603309-classic",
    "step": "0056-mris_curvature",
    "mode": "fix",
@@ -1109,6 +1349,30 @@
    "verdict": "reproduced"
   },
   {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0056-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0057-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0058-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0059-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
    "run": "ds005003-sub-RS001-classic",
    "step": "0056-mris_curvature",
    "mode": "fix",
@@ -1153,6 +1417,30 @@
   {
    "run": "ds005003-sub-RS001-v8",
    "step": "0062-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0056-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0057-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0058-mris_curvature",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0059-mris_curvature",
    "mode": "fix",
    "verdict": "reproduced"
   },
@@ -1247,6 +1535,46 @@
    "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
   },
   {
+   "id": "ds000005-sub-01-classic-1thread/0056-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's first call: the white surface's curvatures",
+   "command": "mris_curvature -w -seed 1234 ?h.white.preaparc",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic-1thread/0057-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
+   "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic-1thread/0058-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's first call: the white surface's curvatures",
+   "command": "mris_curvature -w -seed 1234 ?h.white.preaparc",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic-1thread/0059-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
+   "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
    "id": "ds000005-sub-01-v8/0059-mris_curvature",
    "category": "recon-all",
    "description": "recon-all's first call: the white surface's curvatures",
@@ -1318,6 +1646,46 @@
   },
   {
    "id": "ds000228-sub-pixar008-classic/0059-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
+   "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic-1thread/0056-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's first call: the white surface's curvatures",
+   "command": "mris_curvature -w -seed 1234 ?h.white.preaparc",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic-1thread/0057-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
+   "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic-1thread/0058-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's first call: the white surface's curvatures",
+   "command": "mris_curvature -w -seed 1234 ?h.white.preaparc",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic-1thread/0059-mris_curvature",
    "category": "recon-all",
    "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
    "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
@@ -1447,6 +1815,46 @@
    "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
   },
   {
+   "id": "ds002422-sub-02-classic-1thread/0056-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's first call: the white surface's curvatures",
+   "command": "mris_curvature -w -seed 1234 ?h.white.preaparc",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic-1thread/0057-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
+   "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic-1thread/0058-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's first call: the white surface's curvatures",
+   "command": "mris_curvature -w -seed 1234 ?h.white.preaparc",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic-1thread/0059-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
+   "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
    "id": "ds002422-sub-02-v8/0059-mris_curvature",
    "category": "recon-all",
    "description": "recon-all's first call: the white surface's curvatures",
@@ -1518,6 +1926,46 @@
   },
   {
    "id": "ds004173-sub-603309-classic/0059-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
+   "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic-1thread/0056-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's first call: the white surface's curvatures",
+   "command": "mris_curvature -w -seed 1234 ?h.white.preaparc",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic-1thread/0057-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
+   "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic-1thread/0058-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's first call: the white surface's curvatures",
+   "command": "mris_curvature -w -seed 1234 ?h.white.preaparc",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic-1thread/0059-mris_curvature",
    "category": "recon-all",
    "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
    "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
@@ -1607,6 +2055,46 @@
    "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
   },
   {
+   "id": "ds005003-sub-RS001-classic-1thread/0056-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's first call: the white surface's curvatures",
+   "command": "mris_curvature -w -seed 1234 ?h.white.preaparc",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic-1thread/0057-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
+   "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic-1thread/0058-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's first call: the white surface's curvatures",
+   "command": "mris_curvature -w -seed 1234 ?h.white.preaparc",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic-1thread/0059-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
+   "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
    "id": "ds005003-sub-RS001-v8/0059-mris_curvature",
    "category": "recon-all",
    "description": "recon-all's first call: the white surface's curvatures",
@@ -1678,6 +2166,46 @@
   },
   {
    "id": "ds005454-sub-16-classic/0059-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
+   "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic-1thread/0056-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's first call: the white surface's curvatures",
+   "command": "mris_curvature -w -seed 1234 ?h.white.preaparc",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic-1thread/0057-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
+   "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic-1thread/0058-mris_curvature",
+   "category": "recon-all",
+   "description": "recon-all's first call: the white surface's curvatures",
+   "command": "mris_curvature -w -seed 1234 ?h.white.preaparc",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic-1thread/0059-mris_curvature",
    "category": "recon-all",
    "description": "recon-all's second call: the inflated surface's curvatures, comparable between people",
    "command": "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",

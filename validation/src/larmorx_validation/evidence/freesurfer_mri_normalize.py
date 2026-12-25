@@ -93,9 +93,7 @@ def _histogram(wm: np.ndarray, before: np.ndarray, after: dict[str, np.ndarray],
         "x_label": "intensity",
         "x": list(range(40, 181)),
         "key": [{"label": s["label"], "mark": s["mark"]} for s in series],
-        "panels": [
-            {"label": "% of the white matter at or below it", "series": series}
-        ],
+        "panels": [{"label": "% of the white matter at or below it", "series": series}],
         "note": f"{n:,} voxels labelled white matter in the finished head's `aseg.mgz`, {what}. The three "
         "lines after normalisation lie on each other: the outputs are the same values. The lines give the share of its voxels up to each intensity: the steeper around 110, the more alike the white matter is.",
     }

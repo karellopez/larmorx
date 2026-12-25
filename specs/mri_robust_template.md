@@ -376,3 +376,25 @@ FS-1312 (the logarithm's imaginary bound: `sqrt(2^-52)` by default). Each text i
   compared with the official code case by case (fs-robust's probe, `--family logm`).
 - fMRIPrep's recorded calls (ds004173's three T1w, ds005454's two) and recon-all's motion correction on
   them, and sMRIPrep's longitudinal call, byte for byte.
+
+## 10. The calls that matter, and the way through the texts for each (the spec writer, relay 52, 2026-12-25)
+
+| who calls it | the call |
+|---|---|
+| recon-all's `-motioncor` with two or more T1w runs | `--mov <runs> --average 1 --template rawavg.mgz --satit --inittp 1 --fixtp --noit --iscale --iscaleout <one a run> --subsample 200 --lta <one a run>` |
+| sMRIPrep (fMRIPrep with two or more T1w or T2w images) | `--satit --inittp 1 --iscale --subsample 200 --fixtp --noit --lta <...> --mov <...> --template <...>` (the order is nipype's); with `--longitudinal` without `--fixtp --noit` |
+| recon-all `-base`, the registration | `--mov <each time point's norm.mgz> --lta <...> --template norm_template.mgz --average 1 --sat 4.685` |
+| recon-all `-base`, the averages | `--mov <each orig.mgz> --average 1 --ixforms <the LTAs above> --noit --template orig.mgz`; `--mov <each brainmask.mgz> --average 0 --ixforms <...> --noit --finalnearest --template brainmask_template.mgz` |
+
+**The first two** (one registration a run onto the first run, in its space): §1; §2 items 1, 2; §4.1; §4.2 items 1 to 5; §4.5; §4.6 (`1`, the median); §5. Not needed: §3 (the target is given), §4.2 item 6, §4.3, §4.4, §6. Each registration is
+`specs/freesurfer-robust.md` §16: §16.1 (images of one type keep it: bytes and shorts are not made floats; the axes, the isotropic size and the common extent), §16.2 (the centroids alone: §3.1), §16.3, §16.6 (the search of the saturation, by §16.4 on the coarser levels), §16.5, with §16.4's symmetric half-way space
+(§4.6's square root, whose Schur form §4.5 is), the change by §4.4's two distances, §13's step (§2.3 to §2.6; the subsampling above 200 on every axis), §12's rigid model and §10's robust solver with §9's statistics; `--iscale` adds the last parameter. Its printed lines: `specs/mri_robust_register.md` §2's conventions, verbosity 0 in
+`--satit` and in the registrations here, so of §16 only what is said to print whatever the verbosity.
+
+**`-base`, two time points**: the same registration with the saturation given (no §16.6, no `--iscale`), but the target is drawn: §3 with the images' own seed (`specs/glibc-random.md`), then **§4.2 item 6**, the rigid mean space, then §4.5 and the median. Three or more time points: §4.3 after it, with the weights nowhere asked for.
+**The averages** are §2 item 5, §4.1's first line without any registration, §4.5 and §4.6 (`--finalnearest`: the nearest voxel).
+
+**Never reached by these calls**: `--affine` (§4.4 with its logarithm and exponential), `--average 2` and `3`, `--weights`, `--conform`, `--mapmovhdr`, 4-D inputs; in `specs/mri_robust_register.md` the entropy images (§2.1) and Powell's registrations (§2.2, §2.3), which only that program has: `bbregister --init-rr` asks for `--cost NMI --nosym`, recon-all and fMRIPrep for nothing of it.
+
+**Bits that need the texts' own rules, not the obvious ones** (each named where it stands; gathered here since every one moves a transform's last digits, and with them the LTA's text): the correctly rounded `acos`, `cabs` and `csqrt` are the project's in both modes, so FreeSurfer's own program is compared with those preloaded (§9); the
+`float` SVD of §13's step; the 101 fixed numbers of §2.3 (robust) in place of a random generator; the sums' order in §13 (columns, rows and slices as written there); the products of the fixed 4 x 4 matrices start from the first term, those of the resampling and half-way matrices from +0 (§16); the B-spline reslice of §16.1 item 5 and §4.5.

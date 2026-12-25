@@ -353,7 +353,7 @@ FS-1189, FS-1190 and FS-1193 139; FS-1192 may abort, 134).
 - **FS-1193**: `--cost` without a segmentation `$SUBJECTS_DIR/<subject>/mri/regseg` of any of the
   names §10.4 tries: FreeSurfer crashes (139); by default `ERROR: --cost: cannot find the
   segmentation <stem> (.nii, .nii.gz, .mgh, .mgz, ...)`, status 1.
-- **FS-1747**: `--crop` or `--soap` with `--disp` and no `--o`: the work done, then a crash (139) at the write of an output without a name. By default `ERROR: --crop and --soap need --o`, status 1, before the work.
+- **FS-1747**: `--crop` or `--soap` with `--disp` and no `--o`: the work done, then a crash (139) at the write of an output without a name. By default FreeSurfer's own `ERROR: No output volume supplied.`, status 1, before the work.
 - **FS-2194**: `--soap` with `--inv`: the moving volume is read as a header only and has no voxels: FreeSurfer crashes (139) **(observed)**. By default `ERROR: --soap smooths the moving volume and cannot go with --inv`, status 1; `reproduce`: 139.
 - **FS-482**, **FS-930**, **FS-931** (`specs/freesurfer-volume.md`, `specs/freesurfer-io.md` §157):
   in `--gcam`'s resampling the voxel shift a refused map type never wrote, and a sample that failed

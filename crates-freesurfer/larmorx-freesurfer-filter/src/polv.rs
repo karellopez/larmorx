@@ -1333,11 +1333,12 @@ impl PlaneCounts {
         }
         let on = m.chunk.as_deref()?;
         let n = NVERTICES * Self::PLANE;
-        let of = |a: usize, c: i32| &self.at[a][c as usize * n..(c as usize + 1) * n];
-        let planes = of(0, x)
-            .chunks_exact(Self::PLANE)
-            .zip(of(1, y).chunks_exact(Self::PLANE))
-            .zip(of(2, z).chunks_exact(Self::PLANE));
+        let of = |a: usize, c: i32| -> &[[i32; Self::PLANE]] {
+            self.at[a][c as usize * n..(c as usize + 1) * n]
+                .as_chunks()
+                .0
+        };
+        let planes = of(0, x).iter().zip(of(1, y)).zip(of(2, z));
         let (mut most, mut peak) = (0u32, 0usize);
         for (vertex, ((xs, ys), zs)) in planes.enumerate() {
             let num: u32 = xs

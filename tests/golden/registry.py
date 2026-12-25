@@ -1601,9 +1601,9 @@ IMAGE_MATH_MORE: dict[str, tuple[str, str, tuple[str, ...], tuple[str, ...] | No
         ("out.nii",),
     ),
     "oldPropagateLabelsThroughMask": (
-        "2",
+        "3",
         "out.nii",
-        ("plane_mask.nii", "blobs.nii", "100", "1"),
+        ("probability.nii", "labels.nii", "100", "1"),
         ("out.nii", "out_speed.nii", "out_label.nii"),
     ),
     "FastMarchingExtension": (
@@ -1665,7 +1665,7 @@ IMAGE_MATH_MORE: dict[str, tuple[str, str, tuple[str, ...], tuple[str, ...] | No
     "TensorEigenvalue": ("3", "out.nii", ("apply_tensors.nii", "1"), ("out.nii",)),
     "TensorToVector": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
     "TensorToVectorComponent": ("3", "out.nii", ("apply_tensors.nii", "1"), ("out.nii",)),
-    "TensorMask": ("3", "out.nii", ("apply_tensors.nii", "apply_tensors.nii"), ("out.nii",)),
+    "TensorMask": ("3", "out.nii", ("apply_tensors.nii", "apply_mask.nii", "1"), ("out.nii",)),
     "TensorToPhysicalSpace": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
     "TensorToLocalSpace": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
     "ValidTensor": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
@@ -2214,6 +2214,12 @@ def _components(seed: int, grid: tuple[int, ...], n: int, intent: int) -> lx.Ima
     return lx.Image(data, aff, header_for(data, aff, intent_code=intent))
 
 
+def _tensor_mask() -> lx.Image:
+    """Two of every three voxels of the tensors' grid."""
+    inside = np.indices(APPLY_SHAPE).sum(0) % 3 > 0
+    return lx.Image(inside.astype(np.float32), _tensor_image().affine)
+
+
 def _tensor_image() -> lx.Image:
     """Symmetric positive definite tensors ``A·Aᵀ + I`` over 4096 (``A`` integers), a background
     of zeros; the lower triangle row by row."""
@@ -2248,6 +2254,7 @@ _WRITERS.update(
         "apply_field.nii": lambda p: lx.save(_components(802, APPLY_SHAPE, 3, 1007), p),
         "apply_channels.nii": lambda p: lx.save(_components(803, APPLY_SHAPE, 4, 1007), p),
         "apply_tensors.nii": lambda p: lx.save(_tensor_image(), p),
+        "apply_mask.nii": lambda p: lx.save(_tensor_mask(), p),
         "apply_five.nii": lambda p: lx.save(_five_dimensional(), p),
         "apply_reference.nii": lambda p: lx.save(_apply_reference((11, 9, 8)), p),
         "apply_plane_vectors.nii": lambda p: lx.save(_components(804, SHAPE2, 2, 1007), p),

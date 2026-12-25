@@ -1871,6 +1871,29 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+@case("cli.ants.ImageMath.ComponentTo3DTensor", covers=("imagemath:ComponentTo3DTensor",))
+def _(ctx: Context) -> dict[str, Any]:
+    """Tensors from the images of their six elements, which another operation takes out."""
+    one = ("--n-threads", "1", "ants", "ImageMath", "3")
+    for e in ("xx", "xy", "xz", "yy", "yz", "zz"):
+        tensors = ctx.file("apply_tensors.nii")
+        cli(*one, ctx.out(f"t{e}.nii"), "ExtractComponentFrom3DTensor", tensors, e)
+    out = ctx.out("out.nii")
+    cli(*one, out, "ComponentTo3DTensor", ctx.out("t"), ".nii")
+    return {"out": Nifti(out)}
+
+
+@case(
+    "cli.ants.ImageMath.FastMarchingSegmentation.reproduce",
+    covers=("imagemath:FastMarchingSegmentation",),
+)
+def _(ctx: Context) -> dict[str, Any]:
+    """The operation ANTs has disabled: its text, without the output's name."""
+    args = ("3", ctx.out("none.nii"), "FastMarchingSegmentation", ctx.file("anat.nii"))
+    said = cli("--n-threads", "1", "ants", "ImageMath", *args, upstream_defects=REPRODUCE)
+    return {"stdout": said.replace(ctx.out("none.nii"), "none.nii")}
+
+
 @case("cli.ants.ImageMath.reproduce", covers=("cli:ants ImageMath",))
 def _(ctx: Context) -> dict[str, Any]:
     """``/``, ``total`` and ``mean`` with ANTs' defects reproduced (ANTS-08, ANTS-09): their

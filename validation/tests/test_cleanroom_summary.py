@@ -183,6 +183,29 @@ def test_agent_id():
     assert su.agent_id(f"{S1}/main") == "orchestrator"
 
 
+def test_a_name_says_who_before_its_code():
+    agent = {"agent": "a601", "description": "Clean room relay 46: mri_ca_label", "role": su.IMPL}
+    assert su.who(agent) == "clean-room implementer, “Clean room relay 46: mri_ca_label” (`a601`)"
+    assert su.who(agent, role=False) == "“Clean room relay 46: mri_ca_label” (`a601`)"
+    assert su.who({**agent, "role": "other"}).startswith("agent with another task, “")
+    main = {"agent": "orchestrator", "description": "ORCHESTRATOR", "role": "orchestrator"}
+    assert su.who(main) == "the orchestrator"
+    assert su.who({**main, "session": "b322ad6c"}) == "the orchestrator (session `b322ad6c`)"
+
+
+def test_a_merge_is_named_after_its_maker_and_still_judged(tmp_path):
+    d, j = _dossier(tmp_path, judged=True)
+    v = json.loads((d / "verdicts" / "verdicts.json").read_text(encoding="utf-8"))
+    h = "f" * 40
+    merge = {"hash": h, "commit_date": "2026-11-02T10:00:00+01:00", "files": [], "diff": ""}
+    v["merge_edits"].append(merge | {"lines_added": 1, "lines_removed": 0, "subject": "Merge"})
+    v["commits"][h] = {"maker": f"{S1}/agent-{A1}", "commit_date": merge["commit_date"]}
+    blocking, _ = su.gate(v, j)
+    assert len(blocking) == 1 and A1 in blocking[0] and "orchestrator" not in blocking[0]
+    j.edit[(A1, h[:9])] = {"what": "its own merge", "judgement": "no line of its own"}
+    assert su.gate(v, j) == ([], [])
+
+
 # --- a synthetic dossier --------------------------------------------------------------------------
 
 A1, A2, A3 = "a1aaaaaaaaaaaaaaa", "a2bbbbbbbbbbbbbbb", "a3ccccccccccccccc"

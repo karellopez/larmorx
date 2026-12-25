@@ -13,6 +13,7 @@
    "relevant_content_before": 17,
    "removed": null,
    "role": "replica author",
+   "session": "",
    "tools": [
     "larmorx-afni's shared code (datasets, FFT, messages, options)"
    ],
@@ -30,6 +31,7 @@
    "relevant_content_before": 128,
    "removed": 0,
    "role": "orchestrator",
+   "session": "d96e838f",
    "tools": [
     "3dTshift",
     "larmorx-afni's shared code (datasets, FFT, messages, options)"
@@ -48,6 +50,7 @@
    "relevant_content_before": 15,
    "removed": 0,
    "role": "integration",
+   "session": "",
    "tools": [
     "3dTshift"
    ],
@@ -65,6 +68,7 @@
    "relevant_content_before": 128,
    "removed": 1,
    "role": "orchestrator",
+   "session": "d96e838f",
    "tools": [
     "larmorx-afni's shared code (datasets, FFT, messages, options)"
    ],
@@ -82,6 +86,7 @@
    "relevant_content_before": 1,
    "removed": 5,
    "role": "orchestrator",
+   "session": "b322ad6c",
    "tools": [
     "larmorx-fsl's shared code (images, options, messages, data)"
    ],
@@ -89,16 +94,17 @@
   },
   {
    "added": 2,
-   "agent": "orchestrator",
+   "agent": "a8f037bd0d7f29445",
    "comments_or_blank": null,
    "commit": "b30db775f",
    "date": "2026-12-22",
-   "description": "ORCHESTRATOR",
+   "description": "Library clean room relay 6",
    "judged": true,
    "judgement": "a clean-room implementer's edit of its own crate; the orchestrator did not touch the file (judged from the commit, the audit's table and both transcripts, batch 169's fix, 2026-12-23)",
    "relevant_content_before": 1,
    "removed": 2,
-   "role": "orchestrator",
+   "role": "clean-room implementer",
+   "session": "",
    "tools": [
     "FreeSurfer's core services (larmorx-fs-core)"
    ],
@@ -116,6 +122,7 @@
    "relevant_content_before": 0,
    "removed": 1,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -133,6 +140,7 @@
    "relevant_content_before": 0,
    "removed": 130,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -150,6 +158,7 @@
    "relevant_content_before": 0,
    "removed": 54,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -167,6 +176,7 @@
    "relevant_content_before": 0,
    "removed": 15,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -184,6 +194,7 @@
    "relevant_content_before": 0,
    "removed": 0,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -201,6 +212,7 @@
    "relevant_content_before": 0,
    "removed": 46,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -218,6 +230,7 @@
    "relevant_content_before": 0,
    "removed": 15,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -235,6 +248,7 @@
    "relevant_content_before": 0,
    "removed": 32,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -252,6 +266,7 @@
    "relevant_content_before": 0,
    "removed": 1,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -269,6 +284,7 @@
    "relevant_content_before": 0,
    "removed": 163,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -286,6 +302,7 @@
    "relevant_content_before": 0,
    "removed": 3,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -303,6 +320,7 @@
    "relevant_content_before": 0,
    "removed": 1,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -320,6 +338,7 @@
    "relevant_content_before": 0,
    "removed": 125,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -337,6 +356,7 @@
    "relevant_content_before": 0,
    "removed": 20,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -354,6 +374,7 @@
    "relevant_content_before": 0,
    "removed": 3,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -371,6 +392,7 @@
    "relevant_content_before": 0,
    "removed": 17,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -388,6 +410,7 @@
    "relevant_content_before": 0,
    "removed": 45,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -405,6 +428,7 @@
    "relevant_content_before": 2,
    "removed": 8,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -422,6 +446,7 @@
    "relevant_content_before": 2,
    "removed": 4,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -439,10 +464,30 @@
    "relevant_content_before": 2,
    "removed": 14,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
    "what": "the crate's own author (relay 5 of the chain that writes larmorx's own surface registration): Surface registration: every part of a call in its own threads (the change of the triangles and a lesion's weight ran beside them); its memory and threads tested on a surface twice a head's"
+  },
+  {
+   "added": 17,
+   "agent": "ad76bd7fc8dd75924",
+   "comments_or_blank": null,
+   "commit": "6918bd76b",
+   "date": "2026-12-24",
+   "description": "Library clean room relay 13: mris_register",
+   "judged": true,
+   "judgement": "a clean-room implementer's merge of published work into its own branch; every line stands in one of its two parents (compared line by line, 2026-12-25); the orchestrator did not touch it",
+   "relevant_content_before": 1,
+   "removed": 4,
+   "role": "clean-room implementer",
+   "session": "",
+   "tools": [
+    "FreeSurfer's surface programs (larmorx-fs-surfaces)",
+    "FreeSurfer's surfaces and their files (larmorx-fs-surf)"
+   ],
+   "what": "the library clean room's own merge of main into its branch (its relay 13, agent ad76bd7fc8dd75924, transcript line 694, 2026-12-24T23:35:55Z: `git commit` in its own folder, the second of the commit's date, its hash printed on the next line), not the orchestrator's: the audit names the first session in which the hash appears"
   },
   {
    "added": null,
@@ -456,6 +501,7 @@
    "relevant_content_before": 1,
    "removed": null,
    "role": "orchestrator",
+   "session": "b322ad6c",
    "tools": [
     "FreeSurfer's surface programs (larmorx-fs-surfaces)",
     "larmorx-afni's shared code (datasets, FFT, messages, options)"
@@ -474,29 +520,12 @@
    "relevant_content_before": 1,
    "removed": 20,
    "role": "orchestrator",
+   "session": "b322ad6c",
    "tools": [
     "FreeSurfer's surface programs (larmorx-fs-surfaces)",
     "FreeSurfer's surfaces and their files (larmorx-fs-surf)"
    ],
    "what": "the orchestrator's own merge of the fifth clean-room chain's branch (relay 1: mris_place_surface) into main, which already held the third chain's (relay 11: mris_sphere): both had added a line at the same places of crates/larmorx-fs-surfaces/src/lib.rs (the table in its head, the module list, the list of programs) and of its PROVENANCE.md; the orchestrator put both chains' lines one after the other"
-  },
-  {
-   "added": 17,
-   "agent": "orchestrator",
-   "comments_or_blank": null,
-   "commit": "6918bd76b",
-   "date": "2026-12-24",
-   "description": "ORCHESTRATOR",
-   "judged": true,
-   "judgement": "a clean-room implementer's merge of published work into its own branch; every line stands in one of its two parents (compared line by line, 2026-12-25); the orchestrator did not touch it",
-   "relevant_content_before": 1,
-   "removed": 4,
-   "role": "orchestrator",
-   "tools": [
-    "FreeSurfer's surface programs (larmorx-fs-surfaces)",
-    "FreeSurfer's surfaces and their files (larmorx-fs-surf)"
-   ],
-   "what": "the library clean room's own merge of main into its branch (its relay 13, agent ad76bd7fc8dd75924, transcript line 694, 2026-12-24T23:35:55Z: `git commit` in its own folder, the second of the commit's date, its hash printed on the next line), not the orchestrator's: the audit names the first session in which the hash appears"
   },
   {
    "added": 8,
@@ -510,6 +539,7 @@
    "relevant_content_before": 1,
    "removed": 4,
    "role": "orchestrator",
+   "session": "b322ad6c",
    "tools": [
     "FreeSurfer's surface programs (larmorx-fs-surfaces)"
    ],
@@ -527,12 +557,50 @@
    "relevant_content_before": 899,
    "removed": 367,
    "role": "orchestrator",
+   "session": "b322ad6c",
    "tools": [
     "FreeSurfer's core services (larmorx-fs-core)",
     "FreeSurfer's surface programs (larmorx-fs-surfaces)",
     "FreeSurfer's surfaces and their files (larmorx-fs-surf)"
    ],
    "what": "the orchestrator took the library clean room's relay 12 (mris_sphere; agent and commits: this audit has each step, on the relay's own branch, local) into main as ONE commit: eight of its steps held a test's output, committed by mistake, that named the computer it was made on, so the steps are not published. Both sides had changed crates/larmorx-fs-surfaces/PROVENANCE.md (what is left out) and the orchestrator put mris_sphere's new sentence before mris_place_surface's; three files of larmorx-fs-surf Git joined by itself; the test's output was taken out"
+  },
+  {
+   "added": 6,
+   "agent": "a601192752648f99c",
+   "comments_or_blank": null,
+   "commit": "c0b254b87",
+   "date": "2026-12-25",
+   "description": "Clean room relay 46: mri_ca_label whole, mri_nu_correct.mni",
+   "judged": true,
+   "judgement": "a clean-room implementer's merge of published work into its own branch; the two clean-room files that differ from both parents hold no line that stands in neither (compared line by line, 2026-12-25); the orchestrator did not touch it",
+   "relevant_content_before": 1,
+   "removed": 3,
+   "role": "clean-room implementer",
+   "session": "",
+   "tools": [
+    "FreeSurfer's volume programs (larmorx-fs-volumes)"
+   ],
+   "what": "the second clean-room chain's own merge of main (batch 176) into its branch (its relay 46, agent a601192752648f99c, 2026-12-25T12:21:09Z: its call holds the commit's title, its output the hash), not the orchestrator's"
+  },
+  {
+   "added": 23,
+   "agent": "a67dc33f1caddf1a2",
+   "comments_or_blank": null,
+   "commit": "1f7c9c7f9",
+   "date": "2026-12-25",
+   "description": "Surface placement clean room relay 3: rest, speed",
+   "judged": true,
+   "judgement": "a clean-room implementer's merge of published work into its own branch; of the 157 clean-room files it changes against a parent, every line stands in one of its two parents (compared line by line, 2026-12-25); the orchestrator did not touch it",
+   "relevant_content_before": 1,
+   "removed": 7,
+   "role": "clean-room implementer",
+   "session": "",
+   "tools": [
+    "FreeSurfer's surface programs (larmorx-fs-surfaces)",
+    "FreeSurfer's surfaces and their files (larmorx-fs-surf)"
+   ],
+   "what": "the fifth clean-room chain's own merge of main (batch 175) into its branch (its relay 3, agent a67dc33f1caddf1a2, 2026-12-25T00:09:19Z: `git commit -q --no-edit` in its own folder, the second of the commit's date, its hash printed by the same call, transcript line 691), not the orchestrator's: the commit has Git's own message, which no call names"
   },
   {
    "added": null,
@@ -546,6 +614,7 @@
    "relevant_content_before": 1,
    "removed": null,
    "role": "other",
+   "session": "",
    "tools": [
     "FreeSurfer's surface programs (larmorx-fs-surfaces)"
    ],
@@ -563,6 +632,7 @@
    "relevant_content_before": 2,
    "removed": 3,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -580,6 +650,7 @@
    "relevant_content_before": 2,
    "removed": 2,
    "role": "other",
+   "session": "",
    "tools": [
     "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)"
    ],
@@ -597,30 +668,13 @@
    "relevant_content_before": 899,
    "removed": 151,
    "role": "orchestrator",
+   "session": "b322ad6c",
    "tools": [
     "FreeSurfer's core services (larmorx-fs-core)",
     "FreeSurfer's surface programs (larmorx-fs-surfaces)",
     "FreeSurfer's surfaces and their files (larmorx-fs-surf)"
    ],
    "what": "the orchestrator took the library clean room's relay 13 (mris_register, mris_sphere's last stage; its 33 commits: this audit has each step, on the relay's own branch, local) onto the published main as ONE commit, because that branch still held the eight steps of relay 12 with a file that named the computer it was made on; the lists of modules and programs that both sides had added to (outside the clean-room crates but for one PROVENANCE.md) hold both"
-  },
-  {
-   "added": 23,
-   "agent": "orchestrator",
-   "comments_or_blank": null,
-   "commit": "1f7c9c7f9",
-   "date": "2026-12-25",
-   "description": "ORCHESTRATOR",
-   "judged": true,
-   "judgement": "a clean-room implementer's merge of published work into its own branch; of the 157 clean-room files it changes against a parent, every line stands in one of its two parents (compared line by line, 2026-12-25); the orchestrator did not touch it",
-   "relevant_content_before": 1,
-   "removed": 7,
-   "role": "orchestrator",
-   "tools": [
-    "FreeSurfer's surface programs (larmorx-fs-surfaces)",
-    "FreeSurfer's surfaces and their files (larmorx-fs-surf)"
-   ],
-   "what": "the fifth clean-room chain's own merge of main (batch 175) into its branch (its relay 3, agent a67dc33f1caddf1a2, 2026-12-25T00:09:19Z: `git commit -q --no-edit` in its own folder, the second of the commit's date, its hash printed by the same call, transcript line 691), not the orchestrator's: the commit has Git's own message, which no call names"
   },
   {
    "added": 0,
@@ -634,6 +688,7 @@
    "relevant_content_before": 1,
    "removed": 0,
    "role": "orchestrator",
+   "session": "b322ad6c",
    "tools": [
     "FreeSurfer's surface programs (larmorx-fs-surfaces)"
    ],
@@ -651,6 +706,7 @@
    "relevant_content_before": 1,
    "removed": 3,
    "role": "orchestrator",
+   "session": "b322ad6c",
    "tools": [
     "FreeSurfer's mri_ca_register, a program-level clean room (larmorx-fs-atlas)",
     "FreeSurfer's surfaces and their files (larmorx-fs-surf)"
@@ -669,6 +725,7 @@
    "relevant_content_before": 1,
    "removed": 7,
    "role": "orchestrator",
+   "session": "b322ad6c",
    "tools": [
     "FreeSurfer's surface programs (larmorx-fs-surfaces)",
     "FreeSurfer's surfaces and their files (larmorx-fs-surf)"
@@ -687,28 +744,12 @@
    "relevant_content_before": 1,
    "removed": 7,
    "role": "orchestrator",
+   "session": "b322ad6c",
    "tools": [
     "FreeSurfer's surface programs (larmorx-fs-surfaces)",
     "FreeSurfer's surfaces and their files (larmorx-fs-surf)"
    ],
    "what": "the orchestrator's merge of the fifth clean-room chain's branch (relays 3 and 4: mris_place_surface whole, mris_autodet_gwstats, mris_curvature, mris_smooth) into main, which already held the third chain's (relay 13: mris_register) (its first form: before the push the orchestrator made its own unpublished commits of batch 177 anew without a file that named this computer (crates/larmorx-fs-surfaces/rot, a test's output lying in the folder: a made surface of 102 vertices, no code), the same texts, dates and trees but for that file; 7010f75d2 stands in its place)"
-  },
-  {
-   "added": 6,
-   "agent": "orchestrator",
-   "comments_or_blank": null,
-   "commit": "c0b254b87",
-   "date": "2026-12-25",
-   "description": "ORCHESTRATOR",
-   "judged": true,
-   "judgement": "a clean-room implementer's merge of published work into its own branch; the two clean-room files that differ from both parents hold no line that stands in neither (compared line by line, 2026-12-25); the orchestrator did not touch it",
-   "relevant_content_before": 1,
-   "removed": 3,
-   "role": "orchestrator",
-   "tools": [
-    "FreeSurfer's volume programs (larmorx-fs-volumes)"
-   ],
-   "what": "the second clean-room chain's own merge of main (batch 176) into its branch (its relay 46, agent a601192752648f99c, 2026-12-25T12:21:09Z: its call holds the commit's title, its output the hash), not the orchestrator's"
   },
   {
    "added": 304,
@@ -722,6 +763,7 @@
    "relevant_content_before": 1,
    "removed": 3,
    "role": "orchestrator",
+   "session": "b322ad6c",
    "tools": [
     "FreeSurfer's mri_ca_register, a program-level clean room (larmorx-fs-atlas)",
     "FreeSurfer's surfaces and their files (larmorx-fs-surf)"

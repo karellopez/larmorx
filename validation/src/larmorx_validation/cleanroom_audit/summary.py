@@ -87,6 +87,52 @@ def agent_id(key: str) -> str:
     return "orchestrator" if a == "main" else a.removeprefix("agent-")
 
 
+#: Who does what, in the page's words: (role, who it is, what it may read and write).
+WHO = (
+    (
+        "the orchestrator",
+        "the session that starts the agents, checks their work and joins it",
+        "reads upstream source to check; writes no clean-room code, only joins it",
+    ),
+    (
+        "clean-room implementer",
+        "an agent that writes a clean-room original",
+        "reads the specification, documentation, papers and the original program's output; never its source, nor a replica",
+    ),
+    (
+        "spec writer",
+        "an agent that describes what a program does",
+        "reads the source; writes behaviour and mathematics, never code",
+    ),
+    (
+        "replica author",
+        "an agent that translates the source faithfully",
+        "reads the source; never edits a clean-room original",
+    ),
+    (
+        "documentation, audit, integration",
+        "an agent with that task",
+        "as its brief says; never edits a clean-room original's algorithms",
+    ),
+    (
+        "agent with another task",
+        "every other agent (another program, a web page, a measurement)",
+        "the same",
+    ),
+)
+
+
+def who(item: dict, *, role: bool = True) -> str:
+    """Who an entry is about, for a reader: the role in words, the task the agent was started with, and last its
+    code, which names the file with its record. ``role=False`` where the text says the role already."""
+    if item["agent"] == "orchestrator":
+        code = item.get("session")
+        return "the orchestrator" + (f" (session `{code}`)" if code else "")
+    kind = {"other": "agent with another task"}.get(item.get("role", ""), item.get("role", ""))
+    start = f"{kind}, " if role and kind else ""
+    return f"{start}“{item['description']}” (`{item['agent']}`)"
+
+
 # --- times --------------------------------------------------------------------------------------
 
 
@@ -852,13 +898,17 @@ def _edits(v: dict, judgements: Judgements) -> list[dict]:
                         comments_or_blank=d["comments_or_blank"],
                     )
     for m in v["merge_edits"]:
-        k = ("orchestrator", m["hash"][:9])
+        # A merge with changes of its own needs a judgement whoever made it; it is named after its maker.
+        maker = (v["commits"].get(m["hash"]) or {}).get("maker") or "/main"
+        by = v["roles"].get(maker, {})
+        aid = agent_id(maker)
+        k = (aid, m["hash"][:9])
         it = items.setdefault(
             k,
             {
-                "agent": "orchestrator",
-                "description": "ORCHESTRATOR",
-                "role": "orchestrator",
+                "agent": aid,
+                "description": by.get("description", "ORCHESTRATOR"),
+                "role": by.get("role", "orchestrator"),
                 "commit": m["hash"][:9],
                 "date": _day(m["commit_date"]),
                 "tools": set(),
@@ -900,6 +950,7 @@ def _edits(v: dict, judgements: Judgements) -> list[dict]:
         out.append(
             {
                 **it,
+                "session": _session(v, it) if it["agent"] == "orchestrator" else "",
                 "tools": sorted(it["tools"]),
                 "judged": j is not None,
                 "what": (j or {}).get("what", ""),
@@ -907,6 +958,16 @@ def _edits(v: dict, judgements: Judgements) -> list[dict]:
             }
         )
     return out
+
+
+def _session(v: dict, item: dict) -> str:
+    """The orchestrator's session of an entry: the first eight characters of its record's name."""
+    maker = (
+        (v["commits"].get(_full(v, item["commit"])) or {}).get("maker") if item["commit"] else ""
+    )
+    if not maker:
+        maker = next((k for k, lst in v["orchestrator_edits"].items() if lst), "")
+    return maker.split("/")[0][:8]
 
 
 def _full(v: dict, short: str) -> str:
@@ -928,15 +989,14 @@ def gate(v: dict, judgements: Judgements) -> tuple[list[str], list[str]]:
             if not f["judged"]:
                 rules = ", ".join(f"{r} x{n}" for r, n in f["rules"])
                 blocking.append(
-                    f"{key}: implementer {f['agent']} ({f['description']}) line {f['line']},"
+                    f"{key}: clean-room implementer, {who(f)}, line {f['line']},"
                     f" {f['time']}: {rules} in {', '.join(f['files'])}"
                 )
     for e in _edits(v, judgements):
         if e["judged"]:
             continue
         what = (
-            f"{e['role']} {e['agent']} ({e['description']}) edited {', '.join(e['tools'])}"
-            f" (commit {e['commit'] or 'none'}, {e['date']})"
+            f"{who(e)} edited {', '.join(e['tools'])} (commit {e['commit'] or 'none'}, {e['date']})"
         )
         if e["relevant_content_before"] or e["role"] == "orchestrator":
             blocking.append(what + f" after {e['relevant_content_before']} restricted views")
@@ -948,7 +1008,7 @@ def gate(v: dict, judgements: Judgements) -> tuple[list[str], list[str]]:
         if not s["judged"]:
             rules = ", ".join(r for r, _ in s["rules"])
             to_judge.append(
-                f"slip: {s['agent']} ({s['description']}) line {s['line']}, {s['time']}: {rules}"
+                f"slip: clean-room implementer, {who(s)}, line {s['line']}, {s['time']}: {rules}"
                 f" in {', '.join(s['files'])}"
             )
     return blocking, to_judge
@@ -1139,6 +1199,7 @@ def render(facts: dict) -> str:
     w("")
 
     # The verdicts at a glance.
+    _render_who(facts, w)
     w("## The verdicts at a glance")
     w("")
     w(
@@ -1268,17 +1329,13 @@ def render(facts: dict) -> str:
     w(
         "The orchestrator reads upstream source to merge and verify; the rules allow it no edit of"
         " clean-room code beyond the mechanics of a merge. Every edit of clean-room code by an"
-        " agent that was not a clean-room implementer:"
+        " agent that was not a clean-room implementer, and every merge with changes of its own,"
+        " whoever made it:"
     )
     w("")
     w("| date | who | commit | original | change | judgement |")
     w("|---|---|---|---|---|---|")
     for e in facts["edits"]:
-        who = (
-            "the orchestrator"
-            if e["agent"] == "orchestrator"
-            else f"{e['role']} `{e['agent']}` ({e['description']})"
-        )
         change = e["what"] if e["judged"] else "**not yet judged**"
         if e["added"] is not None:
             change += f" (+{e['added']}/-{e['removed']} lines"
@@ -1288,7 +1345,7 @@ def render(facts: dict) -> str:
                 else ")"
             )
         w(
-            f"| {e['date']} | {who} | {e['commit'] or 'none'} | {', '.join(e['tools'])} | {change} |"
+            f"| {e['date']} | {who(e)} | {e['commit'] or 'none'} | {', '.join(e['tools'])} | {change} |"
             f" {e['judgement'] or '**not yet judged**'} |"
         )
     w("")
@@ -1307,7 +1364,7 @@ def render(facts: dict) -> str:
     w("|---|---|---|---|---|")
     for s in facts["slips"]:
         w(
-            f"| {s['time']} | `{s['agent']}` ({s['description']}), record line {s['line']} |"
+            f"| {s['time']} | {who(s, role=False)}, record line {s['line']} |"
             f" {s['kind']} | {DECLARED.get(s['declared'], s['declared'])} | {_item_text(s)} |"
         )
     so = ov["single_file_scopes"]
@@ -1395,6 +1452,28 @@ def _anchor(name: str) -> str:
     return a.replace(" ", "-")
 
 
+def _render_who(facts: dict, w) -> None:
+    """Who the page's names are, and how one is read, on the newest implementer of the records."""
+    w("## Who is who, and how a name is read")
+    w("")
+    w("| on this page | who it is | what it reads and writes |")
+    w("|---|---|---|")
+    for row in WHO:
+        w(f"| **{row[0]}** | {row[1]} | {row[2]} |")
+    w("")
+    agents = [a for t in facts["tools"] for a in t["implementers"]]
+    if agents:
+        newest = max(agents, key=lambda a: (a["last"], a["agent"]))
+        w(
+            f"No person's name is on this page: all of these are AI agents. For example: clean-room implementer, {who(newest)}."
+            " First what it is, then between the quotation marks the task it was started with, last its code. The code is"
+            " given by the system and is different for every agent; it is the name of the file with that agent's complete"
+            " record, so whoever checks an entry finds what the agent read and wrote. The orchestrator's code is its"
+            " session's. A *relay* is one agent of a chain: relay 5 goes on where relay 4 stopped, with its notes."
+        )
+        w("")
+
+
 def _render_tool(facts: dict, t: dict, w) -> None:
     w(f"### {t['name']}")
     w("")
@@ -1404,13 +1483,13 @@ def _render_tool(facts: dict, t: dict, w) -> None:
         f"- **Family:** {t['family']}. **Edited** from {t['first']} to {t['last']}; **commits:** {t['commits']} (by role: {by})."
     )
     impl = "; ".join(
-        f"`{a['agent']}` {a['description']} ({a['first']}{'' if a['first'] == a['last'] else ' to ' + a['last']}, {_plural(a['commits'], 'commit')})"
+        f"{who(a, role=False)}, {a['first']}{'' if a['first'] == a['last'] else ' to ' + a['last']}, {_plural(a['commits'], 'commit')}"
         for a in t["implementers"]
     )
     w(f"- **Clean-room implementers ({len(t['implementers'])}):** {impl}.")
     if t["other_roles"]:
         others = "; ".join(
-            f"{'the orchestrator' if o['agent'] == 'orchestrator' else o['role'] + ' `' + o['agent'] + '` (' + o['description'] + ')'}:"
+            f"{who(o)}:"
             f" {_plural(len(o['commits']), 'commit')} ({', '.join(o['commits']) or 'none'})"
             for o in t["other_roles"]
         )
@@ -1453,7 +1532,7 @@ def _render_tool(facts: dict, t: dict, w) -> None:
         w("")
         for f in t["findings"]:
             w(
-                f"- {f['time']}, `{f['agent']}` ({f['description']}), record line {f['line']},"
+                f"- {f['time']}, {who(f, role=False)}, record line {f['line']},"
                 f" {DECLARED.get(f['declared'], f['declared'])}: {_item_text(f)}."
             )
         w("")
@@ -1468,7 +1547,7 @@ def _render_tool(facts: dict, t: dict, w) -> None:
             f" {len(slips)} calls, {d} declared or covered by a declaration, {len(slips) - d} not:"
             + " "
             + "; ".join(
-                f"{s['time'][:10]} `{s['agent']}` line {s['line']} ({DECLARED.get(s['declared'], s['declared'])})"
+                f"{s['time'][:10]}, {who(s, role=False)}, line {s['line']} ({DECLARED.get(s['declared'], s['declared'])})"
                 for s in slips
             )
             + "."

@@ -757,7 +757,7 @@ what = "9 lines in the clean-room 3dTshift command line, after reading the GPL r
 judgement = "plumbing in larmorx's own words, nothing AFNI-derived; the only edit of clean-room code by an agent that had read a replica; the rule that such an agent never edits a clean-room crate was written later (2026-10-20)"
 
 [[edit]]
-agent = "orchestrator"
+agent = "a8f037bd0d7f29445"
 commit = "b30db775f"
 what = "not the orchestrator's: the library clean room's own implementer (relay 6, a8f037bd0d7f29445) joined its fix for Windows and macOS with its running work, in its own branch, and solved a two-line conflict in its own file (io/mriread.rs); the audit's table of commits names it as the maker, while the list of merges with lines of their own puts every one under the orchestrator"
 judgement = "a clean-room implementer's edit of its own crate; the orchestrator did not touch the file (judged from the commit, the audit's table and both transcripts, batch 169's fix, 2026-12-23)"
@@ -1190,7 +1190,7 @@ what = "the orchestrator's own merge of the fifth clean-room chain's branch (rel
 judgement = "a merge without a line of its own: of the 250 clean-room files the commit changes against a parent, every line of the result stands in one of its two parents (compared line by line, 2026-12-25). The orchestrator has seen restricted material and writes no clean-room code"
 
 [[edit]]
-agent = "orchestrator"
+agent = "ad76bd7fc8dd75924"
 commit = "6918bd76b"
 what = "the library clean room's own merge of main into its branch (its relay 13, agent ad76bd7fc8dd75924, transcript line 694, 2026-12-24T23:35:55Z: `git commit` in its own folder, the second of the commit's date, its hash printed on the next line), not the orchestrator's: the audit names the first session in which the hash appears"
 judgement = "a clean-room implementer's merge of published work into its own branch; every line stands in one of its two parents (compared line by line, 2026-12-25); the orchestrator did not touch it"
@@ -1214,7 +1214,7 @@ what = "the crate's own author (relay 5 of the chain that writes larmorx's own s
 judgement = "the implementer's own work: none of the agent's 118 calls until this audit names a closed place (MSM_HOCR's, newMSM's, FastPD's, ELC's or QPBO's source, FreeSurfer's source, a replica's crate or a finding written from a source), searched in every call's text by the orchestrator, and the audit's own scan found none; MSM ran as its authors' program only"
 
 [[edit]]
-agent = "orchestrator"
+agent = "a67dc33f1caddf1a2"
 commit = "1f7c9c7f9"
 what = "the fifth clean-room chain's own merge of main (batch 175) into its branch (its relay 3, agent a67dc33f1caddf1a2, 2026-12-25T00:09:19Z: `git commit -q --no-edit` in its own folder, the second of the commit's date, its hash printed by the same call, transcript line 691), not the orchestrator's: the commit has Git's own message, which no call names"
 judgement = "a clean-room implementer's merge of published work into its own branch; of the 157 clean-room files it changes against a parent, every line stands in one of its two parents (compared line by line, 2026-12-25); the orchestrator did not touch it"
@@ -1247,7 +1247,7 @@ nature = "a search for `larmorx-io` over every Cargo.toml of the repository, to 
 judgement = "a slip without effect: the line names an open crate and its folder; nothing of FreeSurfer or of a replica was shown (judged by the orchestrator, batch 176, 2026-12-25)"
 
 [[edit]]
-agent = "orchestrator"
+agent = "a601192752648f99c"
 commit = "c0b254b87"
 what = "the second clean-room chain's own merge of main (batch 176) into its branch (its relay 46, agent a601192752648f99c, 2026-12-25T12:21:09Z: its call holds the commit's title, its output the hash), not the orchestrator's"
 judgement = "a clean-room implementer's merge of published work into its own branch; the two clean-room files that differ from both parents hold no line that stands in neither (compared line by line, 2026-12-25); the orchestrator did not touch it"

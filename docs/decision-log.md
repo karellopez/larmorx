@@ -3013,3 +3013,8 @@ Asked three questions, the user answered: "Yes to all".
 - **The commit guard looks at merges.** The first merge of batch 177 took along a test's output lying in a folder, a surface whose tags name this computer; the guard let merges through. Found by the search for private words before the push: nothing was published; main's unpublished commits were made anew without the file (the same texts, dates and
   trees but for it). The guard now looks at the files of a merge that none of its parents holds, with tests.
 
+
+## 2026-12-25: names in the clean-room audit that a reader understands (the user)
+"We can put orchestrator and the code. The audits should be understandable for humans. If you just put a number without context, a reader wot understand." Every entry of the audit's page and of its check list says who it is in words, then the task, and last the code: *clean-room implementer, "Clean room relay 46: mri_ca_label whole, ..." (`a601192752648f99c`)*;
+the orchestrator with its session's code. The page begins with a table of who is who and how a name is read. A merge with changes of its own is named after the agent that made it: the check list called four of twelve "orchestrator" although the records name their agents. The strictness is the same: over the same records, without a judgement, the old and the new list
+stop at the same 87 and ask about the same 108 entries.

@@ -7,9 +7,10 @@ plain values by equality. The limits are PLAN.md §11.3's.
 
 from __future__ import annotations
 
+import gzip
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -80,7 +81,53 @@ def _transforms(a: Transform, b: Transform) -> Difference:
     )
 
 
+def _volumes(path: Path) -> Iterator[np.ndarray]:
+    """A series' volumes one by one (float64), its file read once from start to end."""
+    import nibabel as nb
+
+    header = nb.load(path).header
+    kind, shape = header.get_data_dtype(), header.get_data_shape()
+    slope, start = header.get_slope_inter()
+    size = int(np.prod(shape[:3])) * kind.itemsize
+    with (gzip.open if path.suffix == ".gz" else open)(path, "rb") as f:
+        f.read(int(header["vox_offset"]) or 352)
+        for _ in range(shape[3]):
+            values = np.frombuffer(f.read(size), kind).astype(np.float64)
+            yield values if slope is None else values * slope + (start or 0.0)
+
+
+def _series(a: Path, b: Path) -> Difference:
+    """Two series of volumes, without either in memory whole: how many values differ, the largest difference,
+    the correlation of all values."""
+    import nibabel as nb
+
+    x, y = nb.load(a), nb.load(b)
+    if x.shape != y.shape:
+        return Difference(False, False, f"the size {x.shape} against {y.shape}")
+    n = np.zeros(6)
+    differ, largest, count = 0, 0.0, 0
+    for p, q in zip(_volumes(a), _volumes(b), strict=True):
+        gap = np.abs(p - q)
+        differ += int(np.count_nonzero((gap != 0) & ~(np.isnan(p) & np.isnan(q))))
+        largest = max(largest, float(np.nanmax(gap)))
+        count += p.size
+        n += [p.sum(), q.sum(), p @ p, q @ q, p @ q, 0]
+    spread = (n[2] - n[0] ** 2 / count) * (n[3] - n[1] ** 2 / count)
+    r = float((n[4] - n[0] * n[1] / count) / np.sqrt(spread)) if spread > 0 else float(differ == 0)
+    affine = float(np.abs(x.affine - y.affine).max())
+    numbers = {"ncc": r, "n_diff": differ, "n": count, "max_abs": largest, "affine_diff": affine}
+    if differ == 0:
+        text = "every value" + (f"; the affines differ by {affine:.2g}" if affine else "")
+        return Difference(affine == 0, affine < 1e-4, text, numbers)
+    text = f"{differ:,} of {count:,} values differ, at most {largest:.3g}, r = 1 - {1 - r:.2g}"
+    return Difference(False, r >= NCC and affine < 1e-4, text, numbers)
+
+
 def _images(name: str, a: Path, b: Path) -> Difference:
+    import nibabel as nb
+
+    if len(nb.load(a).shape) > 3:
+        return _series(a, b)
     labels = name.endswith("mask") or name in ("labels", "segmentation")
     d = compare_files(a, b, "labels" if labels else None)
     text = d.summary()

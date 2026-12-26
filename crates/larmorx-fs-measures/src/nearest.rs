@@ -195,6 +195,12 @@ impl<'a> Nearest<'a> {
         }
         let square = self.search_within(p, limit, ties)?;
         let far = square.sqrt();
+        // FreeSurfer puts a vertex into a cube in single precision, so one beside a cube's wall may lie in the next, and it ends its search
+        // when the nearest vertex of the first eight cubes is not farther than half a side: seen only where a distance is that or a whole side
+        let close = |limit: f64| (far - limit).abs() < side * 1e-3;
+        if close(side / 2.0) || close(side) {
+            return self.cube_by_cube(p, side);
+        }
         if far > side {
             return None;
         }
@@ -239,6 +245,36 @@ impl<'a> Nearest<'a> {
             });
         }
         (best.1 != u32::MAX).then_some((best.1 as usize, best.0.sqrt()))
+    }
+
+    /// The table's search as FreeSurfer does it.
+    fn cube_by_cube(&self, p: [f64; 3], side: f64) -> Option<(usize, f32)> {
+        let c = self.cell(p);
+        let rings = (side * 1.01 * self.per).ceil() as i64 + 1;
+        // the best of the first eight cubes, and of all twenty-seven: the squared distance, the turn, the vertex
+        let mut best = [(f64::INFINITY, [0i64; 4], u32::MAX); 2];
+        for r in 0..=rings {
+            self.ring(c, r, |v, q| {
+                let d = [0, 1, 2].map(|k| f64::from(q[k]) - p[k]);
+                let d = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+                let turn = self.turn(v, p, side);
+                if turn[1..].iter().any(|t| t.abs() > 1) {
+                    return;
+                }
+                for b in best.iter_mut().skip(turn[0] as usize) {
+                    if d < b.0 || (d == b.0 && (turn, v) < (b.1, b.2)) {
+                        *b = (d, turn, v);
+                    }
+                }
+            });
+        }
+        let found = if best[0].0.sqrt() <= side / 2.0 {
+            best[0]
+        } else {
+            best[1]
+        };
+        let far = found.0.sqrt();
+        (found.2 != u32::MAX && far <= side).then_some((found.2 as usize, far as f32))
     }
 
     /// When the table's search comes to a vertex's cube: the eight cubes nearest to the point first, then the others around it.

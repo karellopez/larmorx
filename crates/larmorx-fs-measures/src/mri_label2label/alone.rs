@@ -8,7 +8,8 @@ use larmorx_core::defects::{FS_902, FS_1500, FS_1501, FS_1502, FS_2432};
 use larmorx_fs_core::labels::LabelPoint;
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::{Surface, read};
+use larmorx_fs_surf::Surface;
+use larmorx_fs_surf::read::mris_read;
 use larmorx_fs_volumes::formats::AnyFormat;
 
 use super::cortex::connected;
@@ -26,7 +27,7 @@ pub(super) fn label_to_mask(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, St
     let Some(label) = label_of(p, label)? else {
         return Ok(1);
     };
-    let Some(s) = read::mris_read(p, surface, true)? else {
+    let Some(s) = mris_read(p, surface, true)? else {
         return Ok(1);
     };
     let Some(mut m) = on_surface::mask(p, &label, s.position.len(), false)? else {
@@ -40,7 +41,7 @@ pub(super) fn fill_faces(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop>
     let [surface, label, delta, out] = args else {
         return Ok(1);
     };
-    let Some(s) = read::mris_read(p, surface, true)? else {
+    let Some(s) = mris_read(p, surface, true)? else {
         return Ok(1);
     };
     let Some(label) = label_of(p, label)? else {
@@ -143,7 +144,7 @@ pub(super) fn fill_holes(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop>
     let [surface, name, out] = args else {
         return Ok(1);
     };
-    let Some(s) = read::mris_read(p, surface, true)? else {
+    let Some(s) = mris_read(p, surface, true)? else {
         return Ok(1);
     };
     let Some(regions) = annotation::as_volume(p, name)? else {

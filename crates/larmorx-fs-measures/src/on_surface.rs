@@ -11,7 +11,8 @@ use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::VolOut;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::shape::Shape;
+use larmorx_fs_surf::read::read_shape;
+use larmorx_fs_surf::shape::{Shape, fours};
 use larmorx_fs_surf::{Columns, Mesh, Surface, names, positions};
 use larmorx_fs_volumes::formats::AnyFormat;
 
@@ -28,17 +29,64 @@ pub(crate) fn positions_beside(
     Ok((code == 0).then_some(other.position))
 }
 
+/// Whether FreeSurfer may have moved vertices of a surface as it read it: it moves one whose faces' normals add up to nothing (its faces flat, or
+/// back to back) by some thousandths of a millimetre, and the normals around it are then those of neither place. More surfaces are taken
+/// for such than are.
+fn moved(s: &Surface) -> bool {
+    let less = |a: [f32; 3], b: [f32; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let square = |a: [f32; 3]| a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
+    let mut sum = vec![[0f32; 4]; s.position.len()];
+    for f in s.mesh.faces() {
+        let [a, b, c] = f.map(|v| s.position.at(v as usize));
+        let (u, v) = (less(b, a), less(c, a));
+        let n = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+        // (a face lower than some hundredths of a millimetre may have been flat)
+        let edge = square(u).max(square(v)).max(square(less(c, b)));
+        let long = square(n);
+        let scale = if long > 4e-4 * edge {
+            1.0 / long.sqrt()
+        } else {
+            0.0
+        };
+        for &v in f {
+            let to = &mut sum[v as usize];
+            for k in 0..3 {
+                to[k] += n[k] * scale;
+            }
+            to[3] = 1.0;
+        }
+    }
+    sum.iter()
+        .any(|&[x, y, z, faces]| faces > 0.0 && square([x, y, z]) < 0.01)
+}
+
 /// The surface's normals and areas, as FreeSurfer has them once it has read it (the rings of neighbours, which cost more, left out).
 pub(crate) fn measured(p: &mut Process, s: &Surface, threads: usize) -> Result<Shape, Stop> {
+    if moved(s) {
+        // (the reader has said already what there is to say about the file)
+        let mut quiet = Process::silent(p.env.clone(), p.mode());
+        if let Some((_, shape)) = read_shape(&mut quiet, &s.name, true, threads)? {
+            return Ok(shape);
+        }
+    }
     let mut shape = Shape::of(s, threads);
     shape.measure(p)?;
     Ok(shape)
 }
 
 /// The vertices' unit normals.
-pub(crate) fn normals(p: &mut Process, s: &Surface) -> Result<Vec<[f32; 3]>, Stop> {
-    let threads = p.io_threads();
-    let shape = measured(p, s, threads)?;
+pub(crate) fn normals(p: &mut Process, s: &Surface, threads: usize) -> Result<Vec<[f32; 3]>, Stop> {
+    let shape = if moved(s) {
+        measured(p, s, threads)?
+    } else {
+        let mut shape = Shape::bare(s.mesh.clone(), fours(&s.position));
+        shape.measure_normals_alone(p);
+        shape
+    };
     Ok(shape.normal.iter().map(|n| [n[0], n[1], n[2]]).collect())
 }
 

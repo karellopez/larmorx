@@ -13,8 +13,9 @@ use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::labels::Label;
 use larmorx_fs_core::mri::{ColorTable, Mri, types};
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::Surface;
+use larmorx_fs_surf::read::mris_read;
 use larmorx_fs_surf::threads::each;
-use larmorx_fs_surf::{Surface, read};
 use larmorx_fs_volumes::formats::AnyFormat;
 
 use crate::annotation::{self, Annotation};
@@ -88,7 +89,7 @@ fn run(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop> {
     if let Some(m) = &o.onto {
         smaller(p, "volume of --src", m, &segmentation)?;
     }
-    let hemispheres = ready(p, &o, &sides)?;
+    let hemispheres = ready(p, &o, &sides, threads);
     let mut work = Work::new(p, &o, &segmentation, ribbon.as_ref(), hemispheres)?;
     if let Some(at) = o.voxel {
         let lines = work.one(at);
@@ -163,10 +164,14 @@ fn told(p: &mut Process, counts: &Counts) {
     }
 }
 
+type Normals = Vec<[f32; 3]>;
+
 /// One hemisphere's files, read.
 struct Side {
     white: Surface,
     pial: Surface,
+    /// Of the white and of the pial surface.
+    normals: [Normals; 2],
     mask: Label,
     annotation: Option<Annotation>,
 }
@@ -182,7 +187,8 @@ struct Given {
 /// A file of the run, read beside the others.
 enum Read {
     Volume(Option<Mri>),
-    Surface(Option<Surface>),
+    /// A surface and its vertices' normals.
+    Surface(Option<(Surface, Normals)>),
     Label(Option<Label>),
 }
 
@@ -196,6 +202,8 @@ enum Kind {
 
 struct Job {
     file: Vec<u8>,
+    /// A surface whose sides matter.
+    sided: bool,
     kind: Kind,
     run: Option<Apart>,
     read: Option<Result<Read, Stop>>,
@@ -209,7 +217,17 @@ impl Job {
         let (p, file) = (&mut run.process, &self.file);
         self.read = Some(match self.kind {
             Kind::Volume => p.read_volume(file, ftype::UNKNOWN, true).map(Read::Volume),
-            Kind::Surface => read::mris_read(p, file, true).map(Read::Surface),
+            Kind::Surface => mris_read(p, file, true).and_then(|s| {
+                let Some(s) = s else {
+                    return Ok(Read::Surface(None));
+                };
+                let normal = if self.sided {
+                    on_surface::normals(p, &s, 1)?
+                } else {
+                    Vec::new()
+                };
+                Ok(Read::Surface(Some((s, normal))))
+            }),
             Kind::Label => on_surface::label_of(p, file).map(Read::Label),
         });
     }
@@ -226,6 +244,7 @@ fn read_all(p: &mut Process, o: &mut Options, threads: usize) -> Result<Given, S
             files.push((side.mask.clone().unwrap_or_default(), Kind::Label));
         }
     }
+    let sided = o.task() != Task::Ribbon;
     let mut jobs: Vec<Job> = files
         .into_iter()
         .map(|(file, kind)| {
@@ -234,6 +253,7 @@ fn read_all(p: &mut Process, o: &mut Options, threads: usize) -> Result<Given, S
             let run = Some(run);
             Job {
                 file,
+                sided,
                 kind,
                 run,
                 read: None,
@@ -301,7 +321,8 @@ fn read_all(p: &mut Process, o: &mut Options, threads: usize) -> Result<Given, S
             Read::Surface(Some(s)) => Ok(s),
             _ => Err(Stop::Exit(1)),
         };
-        let (white, pial) = (surface(p)?, surface(p)?);
+        let ((white, inner), (pial, outer)) = (surface(p)?, surface(p)?);
+        let normals = [inner, outer];
         let Read::Label(Some(mask)) = next(p)? else {
             return Err(Stop::Exit(1));
         };
@@ -331,6 +352,7 @@ fn read_all(p: &mut Process, o: &mut Options, threads: usize) -> Result<Given, S
         sides[k] = Some(Side {
             white,
             pial,
+            normals,
             mask,
             annotation,
         });
@@ -425,29 +447,39 @@ fn ready<'a>(
     p: &mut Process,
     o: &Options,
     sides: &'a [Option<Side>; 2],
-) -> Result<[Option<Hemisphere<'a>>; 2], Stop> {
+    threads: usize,
+) -> [Option<Hemisphere<'a>>; 2] {
+    let white_alone = o.task() == Task::White;
+    let marked: Vec<Vec<bool>> = sides
+        .iter()
+        .map(|s| {
+            s.as_ref()
+                .map_or(Vec::new(), |s| marks(&s.mask, s.white.position.len()))
+        })
+        .collect();
+    let mut sheets = [const { None }; 4];
+    let jobs = sheets.iter_mut().enumerate().collect();
+    each(threads, jobs, |(k, to): (usize, &mut Option<Sheet<'a>>)| {
+        let (Some(side), pial) = (&sides[k / 2], k % 2 == 1) else {
+            return;
+        };
+        if pial && white_alone {
+            return;
+        }
+        let s = if pial { &side.pial } else { &side.white };
+        let kept = |v: usize| !o.rip || marked[k / 2].get(v) == Some(&true);
+        *to = Some(Sheet::new(s, kept, &side.normals[k % 2]));
+    });
     let mut out = [None, None];
-    let task = o.task();
+    let mut marked = marked.into_iter();
+    let mut sheets = sheets.into_iter();
     for (k, side) in sides.iter().enumerate() {
-        let Some(side) = side else {
+        let (Some(white), pial, Some(marked)) = (sheets.next(), sheets.next(), marked.next())
+        else {
             continue;
         };
-        let n = side.white.position.len();
-        let marked = marks(&side.mask, n);
-        let sheet = |p: &mut Process, s: &'a Surface| -> Result<Sheet<'a>, Stop> {
-            let normal = if task == Task::Ribbon {
-                Vec::new()
-            } else {
-                on_surface::normals(p, s)?
-            };
-            let kept = |v: usize| !o.rip || marked.get(v).copied().unwrap_or(false);
-            Ok(Sheet::new(s, kept, normal))
-        };
-        let white = sheet(p, &side.white)?;
-        let pial = if task == Task::White {
-            None
-        } else {
-            Some(sheet(p, &side.pial)?)
+        let (Some(side), Some(white)) = (side, white) else {
+            continue;
         };
         let place = match &side.annotation {
             Some(a) if a.table.is_some() => places(p, a),
@@ -455,15 +487,15 @@ fn ready<'a>(
         };
         out[k] = Some(Hemisphere {
             white,
-            pial,
+            pial: pial.flatten(),
             marked,
             place,
-            vertices: n,
+            vertices: side.white.position.len(),
             neighbours: side.white.mesh.neighbours(),
             offset: o.sides[k].offset,
         });
     }
-    Ok(out)
+    out
 }
 
 /// Each vertex's region by its place in the annotation's colour table (in FreeSurfer's own without one), -1 for a colour that is not there.

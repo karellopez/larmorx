@@ -5,23 +5,23 @@ use larmorx_core::defects::{FS_1949, FS_1954};
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::volume::cma::{is_cerebellar_gm, is_cerebral_wm, is_cortex, is_hypo};
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::Surface;
 use larmorx_fs_surf::mesh::Lists;
+use larmorx_fs_surf::{Columns, Surface};
 
 use super::options::{Options, Task};
 use crate::nearest::Nearest;
 
 /// A surface that voxels ask for their nearest vertex.
 pub(super) struct Sheet<'a> {
-    surface: &'a Surface,
+    at: &'a Columns,
     near: Nearest<'a>,
-    normal: Vec<[f32; 3]>,
+    normal: &'a [[f32; 3]],
 }
 
 impl<'a> Sheet<'a> {
-    pub fn new(s: &'a Surface, kept: impl Fn(usize) -> bool, normal: Vec<[f32; 3]>) -> Sheet<'a> {
+    pub fn new(s: &'a Surface, kept: impl Fn(usize) -> bool, normal: &'a [[f32; 3]]) -> Sheet<'a> {
         Sheet {
-            surface: s,
+            at: &s.position,
             near: Nearest::among(&s.position, kept),
             normal,
         }
@@ -356,26 +356,33 @@ impl<'a> Work<'a> {
         let Some(outside) = outside else {
             return (Some((v, far)), false);
         };
-        let wrong = |v: u32, way: [f64; 3]| {
-            let n = sheet.normal[v as usize].map(f64::from);
-            let dot = n[0] * way[0] + n[1] * way[1] + n[2] * way[2];
-            if outside { dot < 0.0 } else { dot > 0.0 }
+        let dot = |v: usize, way: [f64; 3]| {
+            let n = sheet.normal[v].map(f64::from);
+            n[0] * way[0] + n[1] * way[1] + n[2] * way[2]
         };
-        let q = sheet.surface.position.at(v).map(f64::from);
+        let wrong = |dot: f64| if outside { dot < 0.0 } else { dot > 0.0 };
+        let q = sheet.at.at(v).map(f64::from);
         let way = [0, 1, 2].map(|k| p[k] - q[k]);
-        let length = way[0] * way[0] + way[1] * way[1] * way[2] * way[2];
-        if !wrong(v as u32, way) {
+        // (the angle's sign is that of its sum: the way made one of length 1 first. FreeSurfer's length is another, 0 for a way along an
+        // axis but x, and it takes such a way for right)
+        let angle = |square: f64| {
+            let length = square.sqrt();
+            if length == 0.0 {
+                0.0
+            } else {
+                dot(v, way.map(|w| w / length))
+            }
+        };
+        let [x, y, z] = way.map(|w| w * w);
+        let (ours, theirs) = (wrong(angle(x + y + z)), wrong(angle(x + y * z)));
+        *along += u64::from(ours != theirs);
+        if !(if self.reproduce { theirs } else { ours }) {
             return (Some((v, far)), false);
         }
-        if length == 0.0 {
-            // (FreeSurfer's length of the way is 0 here, and its angle none)
-            *along += 1;
-            if self.reproduce {
-                return (Some((v, far)), false);
-            }
-        }
         // (a surface with no vertex on the right side is left out)
-        let other = sheet.near.first_right(p, |v, way| !wrong(v, way));
+        let other = sheet
+            .near
+            .first_right(p, |v, way| !wrong(dot(v as usize, way)));
         (other.map(|(v, far)| (v, far as f32)), true)
     }
 

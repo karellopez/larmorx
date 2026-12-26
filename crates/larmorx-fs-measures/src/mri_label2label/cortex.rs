@@ -14,8 +14,9 @@ use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::read::mris_read;
 use larmorx_fs_surf::shape::Shape;
-use larmorx_fs_surf::{Mesh, Surface, read};
+use larmorx_fs_surf::{Mesh, Surface};
 use larmorx_fs_volumes::formats::AnyFormat;
 
 use crate::bits::Bits;
@@ -176,7 +177,7 @@ pub(super) fn run(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_out(b"ERROR: when using --label-cortex, the usage is:\n  --label-cortex surf aseg KeepHipAmyg01 outlabel <entowm.mgz>\n");
         return Ok(1);
     };
-    let Some(s) = read::mris_read(p, surface, true)? else {
+    let Some(s) = mris_read(p, surface, true)? else {
         return Ok(1);
     };
     let Some(mut aseg) = p.read_volume(aseg, ftype::UNKNOWN, true)? else {

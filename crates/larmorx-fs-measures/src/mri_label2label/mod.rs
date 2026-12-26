@@ -12,7 +12,8 @@ use larmorx_fs_core::labels::{Label, label::coords};
 use larmorx_fs_core::mri::VolGeom;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::{Surface, read};
+use larmorx_fs_surf::Surface;
+use larmorx_fs_surf::read::mris_read;
 
 use crate::held::held;
 use crate::on_surface::label_of;
@@ -229,7 +230,7 @@ fn finish(p: &mut Process, o: &Options, target: &mut Label) -> Result<i32, Stop>
         return Ok(0);
     }
     if let Some(name) = &o.sample {
-        let Some(s) = read::mris_read(p, name, true)? else {
+        let Some(s) = mris_read(p, name, true)? else {
             if !path_of(name).exists() {
                 p.errno = ENOENT;
             }
@@ -277,7 +278,7 @@ fn finish(p: &mut Process, o: &Options, target: &mut Label) -> Result<i32, Stop>
 
 /// A surface that the program does not go on without.
 fn needed(p: &mut Process, file: &[u8], standard_output: bool) -> Result<Surface, Stop> {
-    if let Some(s) = read::mris_read(p, file, true)? {
+    if let Some(s) = mris_read(p, file, true)? {
         return Ok(s);
     }
     let t = [b"ERROR: could not read ", file, b"\n"].concat();

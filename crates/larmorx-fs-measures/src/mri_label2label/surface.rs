@@ -12,8 +12,9 @@ use larmorx_fs_core::labels::{Label, LabelPoint};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::read::mris_read;
 use larmorx_fs_surf::shape::{Shape, columns, fours};
-use larmorx_fs_surf::{Columns, Surface, read};
+use larmorx_fs_surf::{Columns, Surface};
 use larmorx_fs_volumes::formats::AnyFormat;
 
 use super::options::Options;
@@ -59,7 +60,7 @@ fn icosahedron(p: &mut Process, order: i32) -> Result<Surface, Stop> {
         .unwrap_or_default();
     let file = [&home[..], format!("/lib/bem/ic{order}.tri").as_bytes()].concat();
     p.put_out(&[b"   Reading icosahedron ", &file[..], b"\n"].concat());
-    let Some(mut s) = read::mris_read(p, &file, true)? else {
+    let Some(mut s) = mris_read(p, &file, true)? else {
         p.put_err(b"ERROR: ReadIcoByOrder: failed reading icosahedron file\n");
         p.put_out(b"ERROR reading icosahedron\n");
         return Err(Stop::Exit(1));
@@ -351,7 +352,7 @@ pub(super) fn map(
         fraction: None,
     };
     if o.fraction.is_some() || o.absolute.is_some() {
-        to.normals = Some(on_surface::normals(p, &target)?);
+        to.normals = Some(on_surface::normals(p, &target, p.io_threads())?);
     }
     if let Some(f) = o.fraction {
         let file = in_subject(folder, &o.source, &[&hemi, b".thickness"]);

@@ -70,6 +70,7 @@ pub mod mri_segstats;
 pub mod mri_vol2vol;
 pub mod mris_calc;
 pub mod regrid;
+pub mod removals;
 pub mod robust;
 pub mod segmentation;
 pub mod series;

@@ -5201,6 +5201,8 @@ defects! {
         "mri_robust_register and mri_robust_template with an intensity scale on images of 32-bit integers do not scale them (MRIvalScale: unsupported type 1): the factor that is found is wrong, and with --iscaleonly the images compared are zeros; by default they are scaled";
     FS_1849 = "FS-1849", "FreeSurfer", true,
         "mri_segstats --annot with a --segbase below 0 writes a colour table with negative numbers and cannot read it: a crash (status 139) while an entry's number stays above 0, else a message about a badly formed file; an error by default";
+    FS_1850 = "FS-1850", "FreeSurfer", true,
+        "mri_fill -topofix with intensities of another extent than the fill's reads them at the fill's voxels: other voxels' values, memory that is not the volume's, or a crash; an error in both modes";
     FS_1648 = "FS-1648", "FreeSurfer", true,
         "mris_label2annot takes a label's vertex number equal to the surface's number of vertices (one past the last) for a vertex and writes outside its memory (an abort, or what it holds of the first vertex changed, as its memory falls); larmorx ends with the program's own message for a vertex out of range and status 1 by default (reproduce: the point left out)";
     FS_1649 = "FS-1649", "FreeSurfer", true,

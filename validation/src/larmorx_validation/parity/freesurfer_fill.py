@@ -45,6 +45,7 @@ MEMORY = (
     "FS-1293",
     "FS-1300",
     "FS-1302",
+    "FS-1850",
 )
 
 
@@ -116,6 +117,10 @@ def fill(where: Path) -> None:
         "wm16.mgz": mgh.mgh(small, **BYTE, voxel=(1.6, 1.6, 1.6)), "aseg16.mgz": mgh.mgh(small_labels, **WHOLE, voxel=(1.6, 1.6, 1.6)), "centre.mgz": mgh.mgh(v, **BYTE, **two, centre=(2, -7, 5)), "axial.mgz": mgh.mgh(v, **BYTE, **turned), "asegaxial.mgz": mgh.mgh(labels, **WHOLE, **turned),
         "frames.mgz": mgh.mgh(np.stack([v, again], -1), **BYTE, **two), "zero.mgz": mgh.mgh(v * 0, **BYTE, **two), "manual.mgz": mgh.mgh(np.where(rng.random(shape) < 0.002, 9, v), **BYTE, **two), "cut.mgz": mgh.mgh(v)[:900], "text.mgz": b"hello\n",
     }  # fmt: skip
+    # intensities for `-topofix`
+    bright = np.where(v > 0, 110, 60) + rng.normal(size=shape) * 12
+    odd = np.where(rng.random(shape) < 0.03, np.nan, bright)
+    files |= {"again.mgz": mgh.mgh(again, **BYTE, **two), "norm.mgz": mgh.mgh(bright, **two), "norm8.mgz": mgh.mgh(np.rint(bright / 8), **BYTE, **two), "normodd.mgz": mgh.mgh(odd, **two), "norm16.mgz": mgh.mgh(rng.normal(size=(40, 40, 40)), voxel=(1.6, 1.6, 1.6))}  # fmt: skip
     # (a segmentation that names a transform, as recon-all's; t.xfm is written below)
     files["named.mgz"] = mgh.mgh(labels, **WHOLE, **two, tags=[mgh.tag(31, b"t.xfm\0")])
     files["wmnamed.mgz"] = mgh.mgh(v, **BYTE, **two, tags=[mgh.tag(31, b"t.xfm\0")])
@@ -137,6 +142,9 @@ ONE = "OMP_NUM_THREADS=1"
 A = "-segmentation aseg.mgz"
 V = "wm.mgz out.mgz"
 LINES: dict[str, tuple[str, list[str]]] = {
+    "topology": ("`-topofix`, and fill values that are equal or do not fit in a byte", [
+        f"{A} -topofix norm.mgz {V}", f"{A} -topofix norm8.mgz {V}", f"{A} -topofix wm.mgz {V}", f"{A} -topofix normodd.mgz {V}", f"FS_LEAVE_NANS=1 {A} -topofix normodd.mgz {V}", "-segmentation aseg16.mgz -topofix norm16.mgz wm16.mgz out.mgz", f"-topofix norm.mgz {V}", f"{A} -topofix norm.mgz -rval 127 -lval 127 {V}", f"{A} -topofix norm.mgz -rval 200 -lval 100 {V}", f"{A} -topofix norm.mgz -lval 300 {V}", f"{A} -topofix norm.mgz -rval 383 {V}", f"{A} -topofix missing.mgz {V}", f"{A} -topofix part.mgz {V}", f"{A} -topofix norm.mgz -auto-man wm.mgz manual.mgz nofile {V}", f"{A} -topofix norm.mgz -lhonly {V}", f"{A} -topofix norm.mgz -rhonly {V}", f"{A} -topofix text.mgz {V}", f"{A} -rval 383 {V}", f"{A} -lval 383 {V}", f"{A} -rval 127 -lval 127 {V}", f"{A} -lval 383 -rval 383 {V}", f"{A} -lval 300 {V}", f"{A} -rval 300 {V}", "-segmentation aseg16.mgz -rval 383 wm16.mgz out.mgz", "-segmentation aseg16.mgz -lval 383 wm16.mgz out.mgz", "-segmentation aseg16.mgz -lval 127 wm16.mgz out.mgz", f"{A} -rval 511 {V}", f"{A} -rval -1 {V}", f"{A} -lval 0 -rval 0 {V}",
+        *(f"-segmentation {s} -topofix {n} {o} {v} out.mgz" for s, n, v in (("aseg16.mgz", "norm16.mgz", "wm16.mgz"), ("aseg8.mgz", "norm8.mgz", "wm.mgz"), ("aseg.mgz", "norm.mgz", "again.mgz")) for o in ("-rval 90 -lval 90", "-rval 255 -lval 127", "-T 5"))]),
     "messages": ("the command line: the help, versions, unknown options and missing names", [
         "", "wm.mgz", "--help", "-help", "--usage", "-usage", "-?", "-h", "-U", "-Hello", "-usual", "-", "-zzz", "--x", "-xy", "--version", "-version", "--all-info", f"--version {A} {V}", f"{A} {V} more", f"{A} {V} --version", "-lhonly", "-RVAL 3 -lval 4", "-fillven 0 -fillven 2", "-ccmask -ccmask",
         "-debug_voxel 1 2 3", "-lh 1 2 3.55 -rh -1 -2 -3", "-LHV 1 2 3 -rhv 4 5 6", "-pv 1 2.5 3 -cv 4 5 6.4", "-p 1 2 3 -c 4 5 6", "-pons 1 2 3 -callosum 4 5 6", "-t 3 -t x", "-t 4x", "-l no/a.log", "-a no/a.log", "-a dir", "-atlas a b", "-topofix q -fillonly", "-findrhv -findlhv", "-no-auto-man", "-d", "-f 3"]),

@@ -8,11 +8,12 @@ seconds of FreeSurfer's own recorded run at the same thread count.
 import json
 import sys
 from collections import defaultdict
+from pathlib import Path
 
 for name in sys.argv[1:]:
     by: dict[str, list[float]] = defaultdict(lambda: [0, 0.0, 0.0])
     without: dict[str, float] = defaultdict(float)
-    for row in json.load(open(name, encoding="utf-8")):
+    for row in json.loads(Path(name).read_text(encoding="utf-8")):
         seconds = row["recorded"] or 0.0
         if row.get("port") and row.get("exit_ok"):
             b = by[row["program"]]

@@ -16,6 +16,7 @@ mod options;
 mod planes;
 mod sides;
 mod topology;
+mod ventricles;
 
 use std::time::Instant;
 
@@ -229,7 +230,7 @@ impl Job {
             None => flood::both(p, &self.o, &mut m, seeds)?,
         };
         drop(seg);
-        self.after(p, &mut filled)?;
+        self.after(p, &mut filled, seeds, world)?;
         if let Some(table) = self.o.table.take() {
             p.put_out(b"Embedding colortable\n");
             filled.ct = Some(table);
@@ -818,9 +819,15 @@ impl Job {
     }
 
     /// §4.4: what follows the fill.
-    fn after(&mut self, p: &mut Process, filled: &mut Mri) -> Result<(), Stop> {
+    fn after(
+        &mut self,
+        p: &mut Process,
+        filled: &mut Mri,
+        seeds: [[i32; 3]; 2],
+        world: [f64; 3],
+    ) -> Result<(), Stop> {
         if let Some(names) = self.o.atlas.take() {
-            return Err(alone::ventricles(p, &names));
+            ventricles::join(p, self, &names, filled, seeds, world)?;
         }
         if let Some(name) = self.o.fix.take() {
             let values = self.o.values;

@@ -9,8 +9,10 @@
 //! likelihoods use `expf` (glibc's with `reproduce`, GLIBC-07). FS-557 to FS-560.
 
 use std::io::Write;
+use std::sync::Mutex;
 
 use larmorx_core::defects::{FS_549, FS_557, FS_559, FS_560};
+use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::note_glibc07;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_VERBOSE, diag_show_pct_done};
 use larmorx_freesurfer_core::globals::Globals;
@@ -23,7 +25,7 @@ use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sqrt64, s
 use larmorx_freesurfer_core::utils::nint;
 use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::mri::{MAX_INDEX, MRI_UCHAR, Mri};
-use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
+use larmorx_freesurfer_mri::voxel::{PlainVoxels, mri_set_vox_val};
 use larmorx_freesurfer_volume::arith::{Pair, mri_clone, mri_val_range};
 
 use crate::mem;
@@ -331,7 +333,7 @@ pub fn mri_reclassify(
     for z in 0..d {
         for y in 0..h {
             for x in 0..w {
-                mri_set_vox_val(g, err, dm, x, y, z, 0, labels[i] as f32, 0)?;
+                mri_set_vox_val(g, err, dm, x, y, z, 0, labels.get(i) as f32, 0)?;
                 i += 1;
             }
         }
@@ -349,9 +351,40 @@ pub fn mri_reclassify(
     Ok(NO_ERROR)
 }
 
+/// Every voxel's label: bytes when the labels are bytes ([`MRI_WHITE`] and [`MRI_NOT_WHITE`] are, too), so that a
+/// head's take 16 MiB and not 64.
+enum Labels {
+    Bytes(Vec<u8>),
+    Ints(Vec<i32>),
+}
+
+impl Labels {
+    fn of(lab: &Mri, n: usize) -> Self {
+        if lab.mtype == MRI_UCHAR {
+            Self::Bytes(Vec::with_capacity(n))
+        } else {
+            Self::Ints(Vec::with_capacity(n))
+        }
+    }
+
+    fn push(&mut self, label: i32) {
+        match self {
+            Self::Bytes(v) => v.push(label as u8),
+            Self::Ints(v) => v.push(label),
+        }
+    }
+
+    fn get(&self, i: usize) -> i32 {
+        match self {
+            Self::Bytes(v) => i32::from(v[i]),
+            Self::Ints(v) => v[i],
+        }
+    }
+}
+
 /// `MRIreclassify`'s labels (in the source's voxel order) and its counts (tested, changed, searched
 /// at several scales).
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 fn reclassify_labels(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -361,11 +394,35 @@ fn reclassify_labels(
     wm_low: f32,
     gray_hi: f32,
     wsize: i32,
-) -> Result<(Vec<i32>, (i32, i32, i32)), Fatal> {
+) -> Result<(Labels, (i32, i32, i32)), Fatal> {
     let border = mri_mark_border_voxels(g, out, err, lab, None)?.unwrap_new();
+    if let Some(b) = Plain::of(src, lab, &border, wsize) {
+        for z in 0..src.vg.depth {
+            diag_show_pct_done(g, err, div(z as f32, (src.vg.depth - 1) as f32), 5);
+        }
+        let libm = g.libm();
+        let (labels, counts) = b.reclassify(&libm, g.threads, wm_low, gray_hi, wsize);
+        note_glibc07(g, &libm, "expf");
+        return Ok((Labels::Bytes(labels), counts));
+    }
+    reclassify_any(g, err, src, lab, &border, wm_low, gray_hi, wsize)
+}
+
+/// [`reclassify_labels`] of volumes of any type and layout, voxel by voxel.
+#[allow(clippy::too_many_arguments)]
+fn reclassify_any(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    src: &Mri,
+    lab: &Mri,
+    border: &Mri,
+    wm_low: f32,
+    gray_hi: f32,
+    wsize: i32,
+) -> Result<(Labels, (i32, i32, i32)), Fatal> {
     let (w, h, d) = (src.vg.width, src.vg.height, src.vg.depth);
     let (mut nmulti, mut ntested, mut nchanged) = (0i32, 0i32, 0i32);
-    let mut labels = Vec::with_capacity((w.max(0) * h.max(0) * d.max(0)) as usize);
+    let mut labels = Labels::of(lab, (w.max(0) * h.max(0) * d.max(0)) as usize);
     for z in 0..d {
         diag_show_pct_done(g, err, div(z as f32, (d - 1) as f32), 5);
         for y in 0..h {
@@ -377,7 +434,7 @@ fn reclassify_labels(
                 if (s as f32) > wm_low && (s as f32) < gray_hi {
                     ntested += 1;
                     let (mut new_label, pw, pg) =
-                        mri_border_classify_voxel(g, err, src, &border, wsize, x, y, z)?;
+                        mri_border_classify_voxel(g, err, src, border, wsize, x, y, z)?;
                     let mx = if pw > pg { pw } else { pg };
                     if f64::from(mx) < 0.7 {
                         nmulti += 1;
@@ -385,7 +442,7 @@ fn reclassify_labels(
                         let mut ws = 5;
                         while ws < 21 {
                             let (_, pw, pg) =
-                                mri_border_classify_voxel(g, err, src, &border, ws, x, y, z)?;
+                                mri_border_classify_voxel(g, err, src, border, ws, x, y, z)?;
                             gtotal = add(gtotal, pg);
                             wtotal = add(wtotal, pw);
                             ws += 4;
@@ -406,6 +463,191 @@ fn reclassify_labels(
         }
     }
     Ok((labels, (ntested, nchanged, nmulti)))
+}
+
+/// The image, its labels and their border, bytes laid out in one piece each: the relabelling on threads (a voxel's new
+/// label reads only the image and the border, which it does not write). Few voxels lie on the border, so a window's rows
+/// are passed over eight voxels at a time where they hold none. The sums are [`mri_border_classify_voxel`]'s: the
+/// means' are whole numbers below 2^24 (a window of at most 39 voxels), exact in `float`; the squares' are added in its order.
+struct Plain<'a> {
+    src: &'a [u8],
+    lab: &'a [u8],
+    border: &'a [u8],
+    extent: [usize; 3],
+}
+
+impl<'a> Plain<'a> {
+    fn of(src: &'a Mri, lab: &'a Mri, border: &'a Mri, wsize: i32) -> Option<Self> {
+        let size = |m: &Mri| (m.vg.width, m.vg.height, m.vg.depth);
+        let bytes = |m: &'a Mri| -> Option<&'a [u8]> {
+            PlainVoxels::of(m)?;
+            (m.mtype == MRI_UCHAR && size(m) == size(src)).then_some(())?;
+            m.chunk.as_deref()
+        };
+        // (the multiple scales go up to 17)
+        (1..=39).contains(&wsize).then_some(())?;
+        let (w, h, d) = size(src);
+        Some(Plain {
+            src: bytes(src)?,
+            lab: bytes(lab)?,
+            border: bytes(border)?,
+            extent: [w as usize, h as usize, d as usize],
+        })
+    }
+
+    /// [`mri_border_classify_voxel`] of the border labels.
+    fn classify(&self, libm: &Libm, wsize: i32, at: [usize; 3]) -> (i32, f32, f32) {
+        const WHITE: u8 = MRI_WHITE as u8;
+        const NOT_WHITE: u8 = MRI_NOT_WHITE as u8;
+        let [w, h, d] = self.extent;
+        let [x, y, z] = at;
+        let half = ((wsize - 1) / 2) as isize;
+        let clamp =
+            |i: usize, k: isize, n: usize| (i as isize + k).clamp(0, n as isize - 1) as usize;
+        let (mut nw, mut ng, mut white, mut gray) = (0u32, 0u32, 0u32, 0u32);
+        let mut wsq = 0.0f32;
+        let mut one = |mark: u8, val: u8| {
+            let v = u32::from(val);
+            if mark == NOT_WHITE {
+                ng += 1;
+                gray += v;
+            } else if mark == WHITE {
+                nw += 1;
+                white += v;
+                wsq = add((v * v) as f32, wsq);
+            }
+        };
+        let inside = x as isize >= half && x as isize + half < w as isize;
+        for zk in -half..=half {
+            let zi = clamp(z, zk, d);
+            for yk in -half..=half {
+                let row = (zi * h + clamp(y, yk, h)) * w;
+                let middle = zk == 0 && yk == 0;
+                if !inside || middle {
+                    for xk in -half..=half {
+                        if !(middle && xk == 0) {
+                            let i = row + clamp(x, xk, w);
+                            one(self.border[i], self.src[i]);
+                        }
+                    }
+                    continue;
+                }
+                let (a, b) = (row + x - half as usize, row + x + half as usize + 1);
+                let (marks, vals) = (&self.border[a..b], &self.src[a..b]);
+                for (m, v) in marks.chunks(8).zip(vals.chunks(8)) {
+                    if let Ok(e) = <[u8; 8]>::try_from(m)
+                        && u64::from_ne_bytes(e) == 0
+                    {
+                        continue;
+                    }
+                    for (&m, &v) in m.iter().zip(v) {
+                        one(m, v);
+                    }
+                }
+            }
+        }
+        let (mut wmean, mut gmean, mut wvar) = (1.0f32, 1.0f32, 1.0f32);
+        if nw != 0 {
+            wmean = div(white as f32, nw as f32);
+            wvar = sub(div(wsq, nw as f32), mul(wmean, wmean));
+        }
+        if ng != 0 {
+            gmean = div(gray as f32, ng as f32);
+        }
+        let two_var = add(wvar, wvar);
+        let val = f32::from(self.src[(z * h + y) * w + x]);
+        let like = |mean: f32| {
+            let dist = sub(val, mean);
+            libm.expf(div(-mul(dist, dist), two_var))
+        };
+        let (mut pw, mut pg) = (like(wmean), like(gmean));
+        let ptotal = add(pg, pw);
+        // !FZERO(ptotal): a NaN total divides too
+        if ptotal.abs().partial_cmp(&f32::EPSILON) != Some(std::cmp::Ordering::Less) {
+            pg = div(pg, ptotal);
+        }
+        pw = div(pw, ptotal);
+        (if pg > pw { MRI_NOT_WHITE } else { MRI_WHITE }, pw, pg)
+    }
+
+    /// A slice's new labels, into the labels as they were; its voxels tested, changed and searched at several scales.
+    fn slice(
+        &self,
+        libm: &Libm,
+        tested: &[bool; 256],
+        wsize: i32,
+        z: usize,
+        out: &mut [u8],
+    ) -> [i32; 3] {
+        let [w, h, _] = self.extent;
+        let mut n = [0i32; 3];
+        let first = z * w * h;
+        for (i, (&v, label)) in self.src[first..].iter().zip(out).enumerate() {
+            if !tested[usize::from(v)] {
+                continue;
+            }
+            n[0] += 1;
+            let at = [i % w, i / w, z];
+            let (mut new, pw, pg) = self.classify(libm, wsize, at);
+            let mx = if pw > pg { pw } else { pg };
+            if f64::from(mx) < 0.7 {
+                n[2] += 1;
+                let (mut gtotal, mut wtotal) = (0.0f32, 0.0f32);
+                for ws in [5, 9, 13, 17] {
+                    let (_, pw, pg) = self.classify(libm, ws, at);
+                    gtotal = add(gtotal, pg);
+                    wtotal = add(wtotal, pw);
+                }
+                new = if gtotal > wtotal {
+                    MRI_NOT_WHITE
+                } else {
+                    MRI_WHITE
+                };
+            }
+            n[1] += i32::from(new != i32::from(*label));
+            *label = new as u8;
+        }
+        n
+    }
+
+    fn reclassify(
+        &self,
+        libm: &Libm,
+        threads: usize,
+        low: f32,
+        high: f32,
+        wsize: i32,
+    ) -> (Vec<u8>, (i32, i32, i32)) {
+        let [w, h, d] = self.extent;
+        let mut labels = self.lab[..w * h * d].to_vec();
+        let tested: [bool; 256] = std::array::from_fn(|v| (v as f32) > low && (v as f32) < high);
+        let counts = {
+            let slices = Mutex::new(labels.chunks_exact_mut(w * h).enumerate());
+            let work = || {
+                let mut sum = [0i32; 3];
+                loop {
+                    // (its guard ends with the statement: a slice's work is done without it)
+                    let next = slices.lock().expect("no thread stops at a slice").next();
+                    let Some((z, out)) = next else {
+                        return sum;
+                    };
+                    let n = self.slice(libm, &tested, wsize, z, out);
+                    sum = std::array::from_fn(|k| sum[k].wrapping_add(n[k]));
+                }
+            };
+            std::thread::scope(|s| {
+                let others: Vec<_> = (1..threads.clamp(1, d)).map(|_| s.spawn(work)).collect();
+                let mut sum = work();
+                for t in others {
+                    let n = t.join().expect("a slice's work");
+                    sum = std::array::from_fn(|k| sum[k].wrapping_add(n[k]));
+                }
+                sum
+            })
+        };
+        let [ntested, nchanged, nmulti] = counts;
+        (labels, (ntested, nchanged, nmulti))
+    }
 }
 
 /// `MRIcomputeClassStatistics`'s results: the white and gray means and standard deviations.

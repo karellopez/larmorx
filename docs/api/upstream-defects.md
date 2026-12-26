@@ -565,7 +565,7 @@ nothing. Where one touched the result, the notice says so and promises no other 
 | FS-1125 | FreeSurfer `mris_calc` | `lx.freesurfer.mris_calc` | a label's vertex outside the values is written outside the program's mask | an error, exit status 10 |
 | FS-1126 | FreeSurfer `mris_calc` | `lx.freesurfer.mris_calc_stats` | past 16,777,216 values an index and the counts are rounded | exact |
 | FS-1236 | FreeSurfer `mri_edit_wm_with_aseg` | `lx.freesurfer.mri_edit_wm_with_aseg` | structures at the volume's border: it reads and writes outside the volume | 0 is read there, nothing written ([freesurfer-mri-edit-wm-with-aseg.md](freesurfer-mri-edit-wm-with-aseg.md)) |
-| FS-1237 | FreeSurfer `mri_edit_wm_with_aseg` | `lx.freesurfer.mri_edit_wm_with_aseg` | under the hippocampus one of four neighbours is mistaken for the one on the other side | the neighbour itself (1 to 10 voxels of a head) |
+| FS-1237 | FreeSurfer `mri_edit_wm_with_aseg` | `lx.freesurfer.mri_edit_wm_with_aseg` | under the hippocampus one of four neighbours is mistaken for the one on the other side | the neighbour itself (1 to 19 voxels of a head) |
 | FS-1238 | FreeSurfer `mri_edit_wm_with_aseg` | `lx.freesurfer.mri_edit_wm_with_aseg` | `-keep-hailvcp` does not take its two values from the command line | taken |
 | FS-1239 | FreeSurfer `mri_edit_wm_with_aseg` | `larmorx freesurfer mri_edit_wm_with_aseg` | an option without all its values crashes it | an error and the help, exit status 1 |
 | FS-1240 | FreeSurfer `mri_edit_wm_with_aseg` | `lx.freesurfer.mri_edit_wm_with_aseg` | an output that cannot be written: exit status 0 | exit status 1 |

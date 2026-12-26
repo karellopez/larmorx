@@ -85,12 +85,13 @@ def _volumes(path: Path) -> Iterator[np.ndarray]:
     """A series' volumes one by one (float64), its file read once from start to end."""
     import nibabel as nb
 
-    header = nb.load(path).header
+    image = nb.load(path)
+    header = image.header
     kind, shape = header.get_data_dtype(), header.get_data_shape()
     slope, start = header.get_slope_inter()
     size = int(np.prod(shape[:3])) * kind.itemsize
     with (gzip.open if path.suffix == ".gz" else open)(path, "rb") as f:
-        f.read(int(header["vox_offset"]) or 352)
+        f.read(image.dataobj.offset)
         for _ in range(shape[3]):
             values = np.frombuffer(f.read(size), kind).astype(np.float64)
             yield values if slope is None else values * slope + (start or 0.0)
@@ -190,6 +191,12 @@ def _tables(a: Path, b: Path) -> Difference:
     """Two tables of confounds: the same text, or how far the columns they share are apart."""
     if a.read_bytes() == b.read_bytes():
         return Difference(True, True, "the same text")
+    cells = []
+    for f in (a, b):
+        names, *lines = (line.split("\t") for line in f.read_text("utf-8").splitlines())
+        cells.append(dict(zip(names, zip(*lines, strict=True), strict=True)))
+    if cells[0] == cells[1]:  # fMRIPrep's order of the squares follows the process (PIPE-43)
+        return Difference(True, True, f"the same text in {len(cells[0])} columns, in another order")
     x, y = (np.genfromtxt(f, delimiter="\t", names=True, missing_values="n/a", deletechars="") for f in (a, b))  # fmt: skip
     shared = [c for c in x.dtype.names if c in y.dtype.names]
     extra = [f"{len(set(p.dtype.names) - set(shared))} {w}" for p, w in ((x, "only fMRIPrep's"), (y, "only ours"))]  # fmt: skip

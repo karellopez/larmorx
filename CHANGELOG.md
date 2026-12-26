@@ -164,6 +164,11 @@ The changes on `main` since 0.1.0rc1, for the next release.
   some twenty times faster than it was.
 - `mri_ca_label`, `mri_ca_register` and `mri_em_register` say at their end which of FreeSurfer's defects they met, where it changed
   something.
+- `mri_ca_label` takes atlases of several images (T1, T2, proton density, an image and its derivatives), with `-normpd`: with that every option
+  of the program is there.
+- **FreeSurfer's `mri_nu_correct.mni`** (`larmorx freesurfer mri_nu_correct.mni`): a head without its slow variation of intensity, the script
+  around ANTs' N4 in one process. recon-all's two calls byte for byte with `--upstream-defects reproduce`, in about five seconds on one
+  thread where FreeSurfer takes more than two minutes.
 - **Wide vectors chosen at run time** (`larmorx_core::wide`): a loop can run in a copy compiled for AVX2 or AVX-512 when
   the processor has them, with the same bits as the ordinary one. `mri_ca_register` uses it; the exponentials of
   `larmorx_core::math::exp_in_place` (FAST's too) run eight at a time with AVX-512.

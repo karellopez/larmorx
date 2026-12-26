@@ -484,6 +484,10 @@ nothing. Where one touched the result, the notice says so and promises no other 
 | FS-1473 | FreeSurfer `mri_ca_normalize` | `larmorx freesurfer mri_ca_normalize` | one output fewer than inputs: a crash after the first outputs | a message at once, exit status 1 |
 | FS-1476 | FreeSurfer `mri_ca_normalize` | `larmorx freesurfer mri_ca_normalize` | `-seg`, `-aseg` with a head of 32-bit integers: a crash | a message, exit status 1 |
 | FS-339 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | a file that is no atlas in the atlas's place: a crash | a message, exit status 255 |
+| FS-341 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-align` with several images of bytes: no structure of the second one or a later one is ever fitted | every image's are |
+| FS-342 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | an atlas of several images with their derivatives: a crash | the derivatives are made |
+| FS-2198 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-bigventricles` with several images: a label's deviation holds the first image's covariances with the others | its variance alone |
+| FS-2199 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-fcd` with three images or more: means written past two tables | the first image's means |
 | FS-1440 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-tl`, the temporal lobe's own atlas: always a crash | the step is done |
 | FS-1804 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-bigventricles -align` with a linear transform: distances multiplied by a number never set | they count |
 | FS-608 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-wmsa -surf` with a surface outside the volume: an end for want of memory | the message says why |

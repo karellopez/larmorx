@@ -5,7 +5,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use larmorx_core::defects::{FS_1427, FS_1428, FS_1431, FS_1432};
+use larmorx_core::defects::{FS_1427, FS_1428, FS_1431, FS_1432, FS_2198, FS_2199};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::volume::Mri;
@@ -32,7 +32,7 @@ pub fn likelihood(f: &Field<'_>, labels: &[u16]) -> Vec<f32> {
             let Some(class) = f.atlas.class_of(f.table.node[p as usize] as usize, l) else {
                 return 0.0;
             };
-            let density = f.forms[class].density(f64::from(f.image[o]));
+            let density = f.density(class, o);
             let density = if density < 1e-15 { 1e-10 } else { density };
             -larmorx_core::math::log10_glibc(density) as f32
         })
@@ -139,31 +139,69 @@ pub fn hypointensity_priors(f: &Field<'_>, last: bool) -> (Vec<f32>, bool) {
     (priors, apart.into_inner())
 }
 
-/// A label's mean and variance over the atlas, each class weighted by its label's prior at its node's own
-/// prior point (`priors`, [`crate::renorm::class_priors`]), times the node's training if `trained`.
-pub(super) fn label_mean(f: &Field<'_>, label: u16, priors: &[f32], trained: bool) -> (f64, f64) {
+/// A label over the atlas, each class weighted by its label's prior at its node's own prior point.
+#[derive(Clone, Debug)]
+pub(super) struct Over {
+    /// Its mean in every input.
+    pub means: Vec<f64>,
+    /// Its mean variance; of several inputs the mean of its classes' determinants.
+    pub spread: f64,
+    /// The mean covariance's upper triangle.
+    pub covariance: Vec<f64>,
+}
+
+impl Over {
+    /// The mean variance of the first input alone.
+    pub fn first(&self) -> f64 {
+        self.covariance[0]
+    }
+
+    /// The first input's variance with its covariances with the others added (FS-2198).
+    pub fn first_row(&self) -> f64 {
+        self.covariance[..self.means.len()].iter().sum()
+    }
+}
+
+/// [`Over`] of `label` (`priors`: [`crate::renorm::class_priors`]), times the node's training if `trained`.
+pub(super) fn over(f: &Field<'_>, label: u16, priors: &[f32], trained: bool) -> Over {
     let a = f.atlas;
-    let (mut sum, mut spread, mut weight) = (0f64, 0f64, 0f64);
-    for n in 0..a.nodes() {
-        for c in a.class_start[n] as usize..a.class_start[n + 1] as usize {
+    let (n, ncov) = (a.ninputs, a.ncov());
+    let mut weight = 0f64;
+    let mut out = Over {
+        means: vec![0.0; n],
+        spread: 0.0,
+        covariance: vec![0.0; ncov],
+    };
+    for node in 0..a.nodes() {
+        for c in a.class_start[node] as usize..a.class_start[node + 1] as usize {
             if a.class_label[c] == label {
                 let training = if trained {
-                    f64::from(a.node_total[n])
+                    f64::from(a.node_total[node])
                 } else {
                     1.0
                 };
                 let w = f64::from(priors[c]) * training;
-                sum += w * f64::from(a.class_mean[c]);
-                spread += w * f64::from(a.class_cov[c]);
+                for (s, &m) in out.means.iter_mut().zip(&a.class_mean[c * n..]) {
+                    *s += w * f64::from(m);
+                }
+                for (s, &v) in out.covariance.iter_mut().zip(&a.class_cov[c * ncov..]) {
+                    *s += w * f64::from(v);
+                }
+                out.spread += w * f64::from(crate::model::determinant(a, c));
                 weight += w;
             }
         }
     }
-    if weight > 0.0 {
-        (sum / weight, spread / weight)
-    } else {
-        (0.0, 0.0)
+    let all = out.means.iter_mut().chain(&mut out.covariance);
+    for v in all.chain([&mut out.spread]) {
+        *v = if weight > 0.0 { *v / weight } else { 0.0 };
     }
+    out
+}
+
+/// Every input's mean, each with a blank behind it.
+fn listed(means: &[f64]) -> String {
+    means.iter().map(|&m| number("%2.1f ", m)).collect()
 }
 
 /// §5.7: the left, then the right lateral ventricle grown in place into voxels nearer to its mean than
@@ -172,12 +210,13 @@ pub fn expand_ventricles(p: &mut Process, f: &Field<'_>, labels: &mut [u16], pri
     let [w, h, _] = f.dims;
     let step = [1usize, w, w * h];
     for own in [4u16, 43] {
-        let (mean, variance) = label_mean(f, own, priors, true);
+        let all = over(f, own, priors, true);
         let text = format!(
-            "ventricle intensity = {}  +- {}\n",
-            number("%2.1f", mean),
-            number("%2.1f", variance.sqrt())
+            "ventricle intensity = {} +- {}\n",
+            listed(&all.means),
+            number("%2.1f", all.spread.sqrt())
         );
+        let mean: Vec<f32> = all.means.iter().map(|&m| m as f32).collect();
         p.put_out(text.as_bytes());
         let mut changed = 0;
         if let Some([lo, hi]) = bounds(labels, own, f.dims) {
@@ -195,7 +234,7 @@ pub fn expand_ventricles(p: &mut Process, f: &Field<'_>, labels: &mut [u16], pri
                             let at = [x, y, z];
                             let o = (z * h + y) * w + x;
                             if labels[o] != own
-                                && ventricle_takes(f, labels, own, mean, o, at, step)
+                                && ventricle_takes(f, labels, own, &mean, o, at, step)
                             {
                                 labels[o] = own;
                                 n += 1;
@@ -231,17 +270,16 @@ fn ventricle_takes(
     f: &Field<'_>,
     labels: &[u16],
     own: u16,
-    mean: f64,
+    mean: &[f32],
     o: usize,
     at: [usize; 3],
     step: [usize; 3],
 ) -> bool {
-    let far = |m: f32| (f.image[o] - m) * (f.image[o] - m);
     let there = match f.class_at(o, labels[o]) {
         NO_CLASS => 10_000.0,
-        c => far(f.atlas.class_mean[c as usize]),
+        c => f.far_squared(f.means(c as usize), o),
     };
-    if 2.0 * far(mean as f32) >= there {
+    if 2.0 * f.far_squared(mean, o) >= there {
         return false;
     }
     let plane = |axis: usize, by: i64| {
@@ -449,7 +487,7 @@ pub fn pallidum(p: &mut Process, f: &Field<'_>, labels: &mut [u16]) {
                 }
                 let far = |l: u16| match f.class_at(o, l) {
                     NO_CLASS => None,
-                    c => Some((f.image[o] - f.atlas.class_mean[c as usize]).abs()),
+                    c => Some(f.far_squared(f.means(c as usize), o)),
                 };
                 let node = f.table.node[f.point[o] as usize] as usize;
                 let prior = f.atlas.prior_weight(first_point(f, node), own);
@@ -469,13 +507,10 @@ pub fn pallidum(p: &mut Process, f: &Field<'_>, labels: &mut [u16]) {
 
 /// §5.6, after the passes: voxels at the cortex's edges become the nearer of cortex and white matter.
 pub fn cortex_edges(p: &mut Process, f: &Field<'_>, labels: &mut [u16], priors: &[f32]) {
-    let [gray, white] = [3u16, 2].map(|l| label_mean(f, l, priors, true));
-    let shown = |v: (f64, f64)| {
-        format!(
-            "{} +- {}",
-            number("%2.1f", v.0),
-            number("%2.1f", v.1.sqrt())
-        )
+    let [gray, white] = [3u16, 2].map(|l| over(f, l, priors, true));
+    let shown = |v: Over| {
+        let spread = number("%2.1f", v.spread.sqrt());
+        format!("{}+- {spread}", listed(&v.means))
     };
     let text = format!(
         "cortex mean - gray {}, white {}\n",
@@ -563,10 +598,14 @@ fn edge(f: &Field<'_>, labels: &[u16], o: usize, reproduce: bool) -> Option<u16>
     if reproduce && own_missing.contains(&true) {
         held = labels[seven(f, o)[6]];
     }
-    let v = f.image[o];
-    let far = |class: u32| -> f64 { f64::from((v - f.atlas.class_mean[class as usize]).abs()) };
+    let far = |class: u32| -> f64 {
+        if f.inputs() == 1 {
+            return f64::from((f.image[o] - f.atlas.class_mean[class as usize]).abs());
+        }
+        f.far(class as usize, o)
+    };
     let near = |class: u32| -> f64 {
-        if class == NO_CLASS || f.forms[class as usize].squared(f64::from(v)).sqrt() > 1.5 {
+        if class == NO_CLASS || f.squared(class as usize, o).sqrt() > 1.5 {
             return 1e10;
         }
         far(class)
@@ -611,10 +650,23 @@ pub fn grow_ventricles(p: &mut Process, f: &Field<'_>, labels: &mut [u16], prior
     );
     p.put_out(text.as_bytes());
     let mut means = std::collections::HashMap::new();
+    let reproduce = p.mode().reproduce();
     for &l in labels.iter() {
-        means
-            .entry(l)
-            .or_insert_with(|| label_mean(f, l, priors, false));
+        means.entry(l).or_insert_with(|| {
+            let all = over(f, l, priors, false);
+            let variance = if reproduce {
+                all.first_row()
+            } else {
+                all.first()
+            };
+            (all.means[0], variance)
+        });
+    }
+    if f.inputs() > 1 {
+        p.note(
+            &FS_2198,
+            "-bigventricles: a label's deviation from its first input's variance alone",
+        );
     }
     let mut grown: Vec<bool> = labels.iter().map(|&l| is_ventricle(l)).collect();
     let mut last = 0;
@@ -672,7 +724,7 @@ pub fn grow_ventricles(p: &mut Process, f: &Field<'_>, labels: &mut [u16], prior
 /// dark as cortex too, until nothing changes.
 pub fn dysplasias(p: &mut Process, f: &Field<'_>, labels: &mut [u16], priors: &[f32]) {
     let both = |a: u16, b: u16| {
-        (label_mean(f, a, priors, false).0 + label_mean(f, b, priors, false).0) / 2.0
+        (over(f, a, priors, false).means[0] + over(f, b, priors, false).means[0]) / 2.0
     };
     let (white, gray) = (both(2, 41), both(3, 42));
     let text = format!(
@@ -690,6 +742,12 @@ pub fn dysplasias(p: &mut Process, f: &Field<'_>, labels: &mut [u16], priors: &[
         p.note(
             &FS_1428,
             "-fcd: white matter compared with its own side's cortex and white matter",
+        );
+    }
+    if f.inputs() > 2 {
+        p.note(
+            &FS_2199,
+            "-fcd with three inputs or more: the means of the first (FreeSurfer writes the others' past its tables)",
         );
     }
     // the label a voxel gets, if another
@@ -719,7 +777,7 @@ pub fn dysplasias(p: &mut Process, f: &Field<'_>, labels: &mut [u16], priors: &[
         } else {
             let mean = |l: u16, or: f64| match f.class_at(o, l) {
                 NO_CLASS => or,
-                c => f.forms[c as usize].mean,
+                c => f64::from(f.means(c as usize)[0]),
             };
             (mean(if left { 2 } else { 41 }, white), mean(own_gray, gray))
         };

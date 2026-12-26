@@ -15,7 +15,8 @@ use crate::mri_segreg::{Shift, product};
 
 use super::options::Interpolation;
 use super::sample::{self, Gather, Place, Rounding, Rows, Voxels, Wanted};
-use super::{refuse, slow, told};
+use super::slow;
+use crate::speech::{refuse, told};
 
 /// What is read, and where.
 pub(crate) struct Source<'a> {

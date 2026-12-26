@@ -31,7 +31,7 @@ use crate::nearest::{Cells, Search};
 use super::options::{Interpolation, Options};
 use super::reading::{How, Source};
 use super::sample::{self, Gather, Rounding};
-use super::{CRASHED, fail, number, refuse, say, told};
+use crate::speech::{CRASHED, fail, number, refuse, say, told};
 
 /// The vertices of a job.
 const PIECE: usize = 1024;

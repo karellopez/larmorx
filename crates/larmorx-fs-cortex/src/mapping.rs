@@ -63,13 +63,15 @@ impl Mapping {
         Ok(())
     }
 
-    /// The target's values: `source` and `to` hold a `float` a vertex, frame after frame.
-    pub fn apply(&self, source: &[u8], to: &mut [u8], threads: usize) {
+    /// The target's values: `source` and `to` hold a `float` a vertex, frame after frame. `shared`: how many target vertices took each
+    /// source vertex, whose values are then shared out among them, and what a target vertex gets is added and not averaged (the
+    /// frames' totals stay: areas, volumes).
+    pub fn apply(&self, source: &[u8], to: &mut [u8], shared: Option<&[u32]>, threads: usize) {
         let (n, m) = (self.source_hits.len(), self.from.len());
         let source = source.as_chunks::<4>().0;
         let to = to.as_chunks_mut::<4>().0;
         let several: Vec<(usize, f32)> = (self.target_hits.iter().enumerate())
-            .filter(|(_, h)| **h > 1)
+            .filter(|(_, h)| **h > 1 && shared.is_none())
             .map(|(t, &h)| (t, h as f32))
             .collect();
         let frames = source.chunks(n.max(1)).zip(to.chunks_mut(m.max(1)));
@@ -77,6 +79,12 @@ impl Mapping {
             for (x, &s) in to.iter_mut().zip(&self.from) {
                 // (added to 0, as FreeSurfer's sums begin: a 0 below 0 becomes one above)
                 *x = (0.0 + f32::from_le_bytes(source[s as usize])).to_le_bytes();
+            }
+            if let Some(hits) = shared {
+                for (x, &s) in to.iter_mut().zip(&self.from) {
+                    let part = f32::from_le_bytes(source[s as usize]) / hits[s as usize] as f32;
+                    *x = (0.0 + part).to_le_bytes();
+                }
             }
             for &[s, t] in &self.given {
                 let t = &mut to[t as usize];

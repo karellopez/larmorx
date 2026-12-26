@@ -14,8 +14,7 @@ mod sample;
 mod slow;
 
 use larmorx_core::defects::{
-    Defect, FS_1978, FS_1980, FS_1982, FS_1983, FS_1984, FS_1987, FS_1993, FS_2362, FS_2363,
-    FS_2365,
+    FS_1978, FS_1980, FS_1982, FS_1983, FS_1984, FS_1987, FS_1993, FS_2362, FS_2363, FS_2365,
 };
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::path_of;
@@ -40,50 +39,20 @@ use crate::files;
 use crate::mapping::{Mapping, counted};
 use crate::mri_segreg::product;
 use crate::nearest::{Cells, Search};
+use crate::speech::{CRASHED, fail, number, refuse, say, told};
 use crate::streams::spoken;
 use crate::{blur, gifti, paint};
 
 use options::{Interpolation, Name, Options, format_of, parse, points};
-use reading::{How, Source, differs, row_like, rows};
+pub(crate) use reading::row_like;
+use reading::{How, Source, differs, rows};
 use sample::{Gather, Place, Rounding, Voxels};
 
 const PROGRAM: &str = "mri_vol2surf";
-/// The end of FreeSurfer's program by a crash.
-const CRASHED: Stop = Stop::Exit(139);
 /// A format of a file that is no volume: the values of vertices alone.
 const PAINT: i32 = i32::MIN;
 /// `EINVAL`.
 const INVALID: i32 = 22;
-
-fn say(p: &mut Process, parts: &[&[u8]]) {
-    let mut line = parts.concat();
-    line.push(b'\n');
-    p.put_out(&line);
-}
-
-/// A line on standard output and the end of the program, status 1.
-fn refuse(p: &mut Process, parts: &[&[u8]]) -> Stop {
-    say(p, parts);
-    Stop::Exit(1)
-}
-
-/// The same on standard error.
-fn fail(p: &mut Process, parts: &[&[u8]]) -> Stop {
-    let mut line = parts.concat();
-    line.push(b'\n');
-    p.put_err(&line);
-    Stop::Exit(1)
-}
-
-fn told(p: &mut Process, defect: &'static Defect, reproduced: &str, corrected: &str) -> bool {
-    let reproduce = p.mode().reproduce();
-    p.note(defect, if reproduce { reproduced } else { corrected });
-    reproduce
-}
-
-fn number(v: f64) -> Vec<u8> {
-    sprintf_f64(b"%g", v)
-}
 
 /// The program.
 pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
@@ -1035,6 +1004,7 @@ impl Run<'_> {
         map.apply(
             values.voxels.as_deref().unwrap_or_default(),
             to.voxels.as_deref_mut().unwrap_or_default(),
+            None,
             self.threads,
         );
         let (once, never, others, mean) = counted(&map.source_hits);
@@ -1234,7 +1204,7 @@ fn too_far(vertex: i32, n: usize) -> Vec<u8> {
 }
 
 /// The lines FreeSurfer writes while it compares every vertex: each hundredth's number, ten a line.
-fn progress(n: usize) -> Vec<u8> {
+pub(crate) fn progress(n: usize) -> Vec<u8> {
     let mut to = Vec::new();
     for v in (0..n).step_by(100) {
         to.extend_from_slice(format!("{v:5} ").as_bytes());

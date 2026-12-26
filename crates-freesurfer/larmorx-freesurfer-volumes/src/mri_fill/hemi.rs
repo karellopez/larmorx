@@ -7,8 +7,8 @@
 //! `count_voxel_diagonals`, `count_diagonals`) and `fill_with_aseg`, recon-all's path.
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in `docs/findings/freesurfer-mri-fill.md`):
-//! FS-1291 and FS-1300 (voxels outside a volume), FS-1302 (a fill's seed outside the volume), FS-1296 (fills that never end: an error in both modes, rule
-//! B), FS-1297 (the diagonals' third derivative is always 0 in FreeSurfer; along z by default).
+//! FS-1291 and FS-1300 (voxels outside a volume), FS-1302 (a fill's seed outside the volume), FS-1296 (fills that never end, seen by their state coming back: an error in both modes,
+//! rule B), FS-1297 (the diagonals' third derivative is always 0 in FreeSurfer; along z by default).
 
 #![allow(non_upper_case_globals)]
 
@@ -56,7 +56,8 @@ fn verbose(g: &Globals) -> bool {
     g.gdiag & DIAG_VERBOSE != 0
 }
 
-/// FS-1296: a loop of FreeSurfer's that would never end on this input: an error in both modes.
+/// FS-1296: a loop of FreeSurfer's that would never end on this input, known by a state that came back (never by a
+/// setting alone): an error in both modes.
 fn hang(g: &mut Globals, r: &mut Run, what: &str) -> Result<(), Fatal> {
     g.notices.add(
         &FS_1296,
@@ -231,7 +232,10 @@ pub fn fill_brain(
 
 /// `fill_holes(mri_fill)`: sweeps over the inner voxels within 10 of the bounding box
 /// ([`find_bounding_box`]): a voxel of 0 whose 3 x 3 x 3 window (itself included) holds at most
-/// `neighbor_threshold` zeros takes the window's largest value; until a sweep fills none.
+/// `neighbor_threshold` zeros takes the window's largest value; until a sweep fills none. With a threshold of 27 or
+/// more a voxel among zeros alone is "filled" with 0 and counted: the sweeps go on while the values spread, a voxel or a
+/// row further each time, and end once no zero is left within the box. Only a sweep that counts voxels and changes none
+/// comes back for ever (FS-1296).
 pub fn fill_holes(
     g: &mut Globals,
     r: &mut Run,
@@ -250,7 +254,7 @@ pub fn fill_holes(
     );
     loop {
         let mut nfilled = 0;
-        let mut zero_fill = false;
+        let mut changed = false;
         {
             let Some((fb, row, slice)) = bytes_mut(fill) else {
                 return Ok(());
@@ -282,12 +286,11 @@ pub fn fill_holes(
                                 }
                             }
                             if cnt <= cntmax {
-                                if vmax == 0 {
-                                    zero_fill = true;
-                                }
+                                changed |= vmax != 0;
                                 fb[at(x, i, z)] = vmax;
                                 nfilled += 1;
-                                ntotal += 1;
+                                // counted again on every sweep: FreeSurfer's `int` may run over
+                                ntotal = ntotal.wrapping_add(1);
                             }
                         }
                         x += 1;
@@ -297,12 +300,13 @@ pub fn fill_holes(
                 z += 1;
             }
         }
-        if zero_fill {
-            // a hole "filled" with 0 is counted again on every sweep
+        if nfilled > 0 && !changed {
             hang(
                 g,
                 r,
-                &format!("the hole filling with a neighbour threshold of {cntmax} (27 or more)"),
+                &format!(
+                    "the hole filling with a neighbour threshold of {cntmax} (no voxel near its holes is on)"
+                ),
             )?;
         }
         if g.gdiag & DIAG_SHOW != 0 && verbose(g) {
@@ -734,6 +738,15 @@ fn count_voxel_diagonals(g: &mut Globals, m: &Mri, x0: i32, y0: i32, z0: i32) ->
     diagonals
 }
 
+/// The eight voxels of the block at `(x, y, z)`.
+fn block_values(g: &mut Globals, m: &Mri, x: i32, y: i32, z: i32) -> [u8; 8] {
+    let mut v = [0u8; 8];
+    for (k, b) in (0i32..8).zip(v.iter_mut()) {
+        *b = vox(g, m, x + (k & 1), y + ((k >> 1) & 1), z + (k >> 2));
+    }
+    v
+}
+
 /// `fillDiagonals(mri, fillval)`: each inner block (slices outermost) that is diagonal gets, while
 /// it stays so, one voxel set to `fillval`: of its candidates (derivative not 0), the last with the
 /// fewest diagonals once set (FreeSurfer sets each candidate to try it and resets it to 0 after);
@@ -752,10 +765,11 @@ fn fill_diagonals(g: &mut Globals, r: &mut Run, m: &mut Mri, fillval: i32) -> Re
                     break;
                 }
                 next = x + 1;
+                // the block's voxels before each try: nothing else changes here, so a state that comes back does so for
+                // ever (FS-1296)
+                let mut seen: Vec<[u8; 8]> = Vec::new();
                 while is_diagonal(g, m, x, y, z, &mut block) {
-                    let before: Vec<u8> = (0..8)
-                        .map(|k| vox(g, m, x + (k & 1), y + ((k >> 1) & 1), z + (k >> 2)))
-                        .collect();
+                    seen.push(block_values(g, m, x, y, z));
                     let mut min_diagonals = 10000;
                     let (mut mxk, mut myk, mut mzk) = (0, 0, 0);
                     for zk in 0..=1 {
@@ -787,15 +801,12 @@ fn fill_diagonals(g: &mut Globals, r: &mut Run, m: &mut Mri, fillval: i32) -> Re
                     }
                     set_vox(g, m, x + mxk, y + myk, z + mzk, fb);
                     nfilled += 1;
-                    let after: Vec<u8> = (0..8)
-                        .map(|k| vox(g, m, x + (k & 1), y + ((k >> 1) & 1), z + (k >> 2)))
-                        .collect();
-                    if before == after {
+                    if seen.contains(&block_values(g, m, x, y, z)) {
                         hang(
                             g,
                             r,
                             &format!(
-                                "the degenerate locations' filling with the value {fillval} (stored as {fb}: it does not change the block)"
+                                "the degenerate locations' filling with the value {fillval} (stored as {fb}: the block's voxels come back to what they were)"
                             ),
                         )?;
                     }
@@ -821,11 +832,34 @@ pub fn mri_fill_degenerate_locations(
             "mri_fill: the diagonal configurations are looked for along x and y only (FreeSurfer's z derivative subtracts a voxel from itself)",
         );
     }
+    // A value that a byte keeps, or whose byte stays on (5 or more), only ever adds voxels: the passes end. One whose
+    // byte is another value below 5 (256 to 260, -256 to -252, ...) is taken back when a neighbouring block is tried, so
+    // the passes may come back to a volume they had: looked for against a copy taken at passes 1, 2, 4, 8, ... (FS-1296)
+    let fb = fillval as u8;
+    let taken_back = i32::from(fb) != fillval && i32::from(fb) < WM_MIN_VAL;
+    let mut kept: Option<Vec<u8>> = None;
+    let (mut pass, mut next_copy) = (0u32, 1u32);
     loop {
         let n = fill_diagonals(g, r, m, fillval)?;
         let _ = writeln!(r.err, "{n} voxels filled");
         if n <= 0 {
             break;
+        }
+        if taken_back {
+            pass = pass.saturating_add(1);
+            if kept.is_some() && kept.as_deref() == m.chunk.as_deref() {
+                hang(
+                    g,
+                    r,
+                    &format!(
+                        "the degenerate locations' filling with the value {fillval} (stored as {fb}: its passes come back to the same volume)"
+                    ),
+                )?;
+            }
+            if pass == next_copy {
+                kept = m.chunk.as_deref().map(<[u8]>::to_vec);
+                next_copy = next_copy.saturating_mul(2);
+            }
         }
     }
     Ok(())

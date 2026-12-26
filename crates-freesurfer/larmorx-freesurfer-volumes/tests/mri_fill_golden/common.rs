@@ -32,9 +32,10 @@ pub const N: i32 = 32;
 /// negative, signalling) and values near 255, `-lhonly` without a segmentation (FS-1301: a crash), `-rval` without its value
 /// (FS-1292: a crash), an output into a missing folder (FS-1299); `-atlas` (the ventricles filled
 /// from an atlas) on the wide volumes ([`write_atlas`]), with its morph and with one whose file ends
-/// early (FS-2070).
+/// early (FS-2070); the hole filling with a threshold no window reaches (100, 27: it ends when the box is full), with
+/// fill values that a byte does not keep.
 pub fn cases() -> Vec<Vec<String>> {
-    let c: [&[&str]; 10] = [
+    let c: [&[&str]; 12] = [
         &[
             "-a",
             "cut.log",
@@ -77,6 +78,10 @@ pub fn cases() -> Vec<Vec<String>> {
             "wm_a.mgz",
             "out.mgz",
         ],
+        &["-T", "100", "wm.mgz", "out.mgz"],
+        &[
+            "-T", "27", "-lval", "258", "-rval", "512", "wm.mgz", "out.mgz",
+        ],
     ];
     c.iter()
         .map(|a| a.iter().map(|w| (*w).to_owned()).collect())
@@ -84,7 +89,7 @@ pub fn cases() -> Vec<Vec<String>> {
 }
 
 /// The files each case may write (compared by digest; the inputs written again before each case).
-pub const OUTPUTS: [&[&str]; 10] = [
+pub const OUTPUTS: [&[&str]; 12] = [
     &["out.mgz", "cut.log"],
     &["out.mgz", "cc.log"],
     &["out.mgz"],
@@ -95,6 +100,8 @@ pub const OUTPUTS: [&[&str]; 10] = [
     &[],
     VENTRICLES,
     VENTRICLES,
+    &["out.mgz"],
+    &["out.mgz"],
 ];
 
 /// What `-atlas` writes: the filled volume and, in the working folder, the ventricles' starts and the
@@ -108,7 +115,7 @@ const VENTRICLES: &[&str] = &[
 
 /// The variables each case adds: the `float` white matter's NaNs kept as they are
 /// (`FS_LEAVE_NANS`; without it the reader makes them 0); `-atlas`'s folders.
-pub const ENVS: [&[(&str, &str)]; 10] = [
+pub const ENVS: [&[(&str, &str)]; 12] = [
     &[],
     &[],
     &[],
@@ -119,6 +126,8 @@ pub const ENVS: [&[(&str, &str)]; 10] = [
     &[],
     FOLDERS,
     FOLDERS,
+    &[],
+    &[],
 ];
 const FOLDERS: &[(&str, &str)] = &[("FREESURFER_HOME", "home"), ("SUBJECTS_DIR", ".")];
 
@@ -405,6 +414,20 @@ pub fn seg_value(x: i32, y: i32, z: i32) -> u32 {
 /// The intensities: 50 more in the parts, multiples of 10 (many equal ones).
 pub fn norm_value(x: i32, y: i32, z: i32) -> u32 {
     (jitter(x, y + 1, z + 2, 12) * 10 + if part(x, y, z) != 0 { 50 } else { 0 }) as u32
+}
+
+/// `small.mgz` in `dir`: the white matter's every second voxel (16^3); its name.
+pub fn small_volume(dir: &Path) -> String {
+    let mut g = Globals::new(UpstreamDefects::Reproduce);
+    let (mut o, mut e) = io();
+    let mut m = frames(&mut g, MRI_UCHAR, [16; 3], 1, 4.0, |x, y, z, _| {
+        wm_value(2 * x, 2 * y, 2 * z)
+    });
+    let p = dir.join("small.mgz");
+    let name = p.to_str().expect("a UTF-8 name");
+    let env = Environment::default();
+    mri_write(&mut g, &mut o, &mut e, &env, None, &mut m, name, None, -1).expect("written");
+    "small.mgz".to_owned()
 }
 
 /// Writes the inputs into `dir` (the same bytes every time).

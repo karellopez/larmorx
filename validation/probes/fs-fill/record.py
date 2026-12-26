@@ -199,13 +199,13 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Golden cases",
         "",
-        "`crates-freesurfer/larmorx-freesurfer-volumes/tests/mri_fill_golden.rs`: ten "
+        "`crates-freesurfer/larmorx-freesurfer-volumes/tests/mri_fill_golden.rs`: twelve "
         "cases on 32^3 volumes of 2 mm made with integer arithmetic (recon-all's call with the "
         "log and a colour table, the fill without a segmentation with `-L`, `-topofix`, "
         "`-fillonly -rhv`, a `float` white matter with NaNs by their bits, `-lhonly` without a "
         "segmentation (FS-1301), `-rval` without its value (FS-1292), an output into a missing "
         "folder (FS-1299); `-atlas` on 56 x 24 x 24 volumes of 4 mm, with its morph and with one "
-        "cut short (FS-2070)), on every "
+        "cut short (FS-2070); the hole filling with `-T` 100 and 27 (FS-1296: it ends)), on every "
         f"platform: `reproduce` `{a.golden}`, the official program's value on the same inputs "
         f"(`prog.py --golden`); the default `{a.golden_fix}`.",
         "",

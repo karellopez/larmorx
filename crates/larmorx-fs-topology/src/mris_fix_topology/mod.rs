@@ -6,7 +6,9 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1523, FS_1525, FS_1526, FS_1527, FS_1756};
+use larmorx_core::defects::{
+    FS_1523, FS_1525, FS_1526, FS_1527, FS_1579, FS_1756, FS_2206, FS_2208,
+};
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
@@ -24,7 +26,10 @@ mod corrected;
 mod defects;
 mod distance;
 mod draws;
+mod faces;
+mod finish;
 mod fitness;
+mod greedy;
 mod grid;
 mod learn;
 mod moves;
@@ -38,7 +43,7 @@ mod table;
 use corrected::Corrected;
 use defects::Defect;
 use grid::{Grid, Image, Way};
-use options::{Options, help, parse, tell, text};
+use options::{Options, Search, help, parse, tell, text};
 use search::Run;
 
 const PROGRAM: &str = "mris_fix_topology";
@@ -73,11 +78,6 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_err(b"mris_fix_topology: the hemisphere is missing (<subject> <hemisphere>)\n");
         return Err(Stop::Exit(1));
     };
-    if let Some(what) = &o.missing {
-        let t = format!("mris_fix_topology: larmorx's clean room does not do {what} yet");
-        p.error_exit(codes::UNSUPPORTED, t.as_bytes())?;
-        return Ok(1);
-    }
     let Some(subjects) = o
         .subjects
         .clone()
@@ -329,10 +329,47 @@ fn fix(
     };
     p.put_err(b"using quasi-homeomorphic spherical map to tessellate cortical surface...\n");
     let all = find(p, f, &mut g, threads)?;
+    if f.o.diag_only {
+        return Ok(0);
+    }
+    let how = if p.env.get("USE_RANDOM_TOPOLOGY_CORRECTION").is_some() {
+        Search::Random
+    } else {
+        f.o.search
+    };
+    // (the whole defects' sampling: two voxels a millimetre where nothing is said)
     let l = learn::learn(p, &mut g.shape, &all, &g.image)?;
-    learn::tell_statistics(p, &g.shape, &l, &g.image)?;
-    let (c, run) = correct::correct(p, f.o, &g.surface, &g.shape, &all, &l, &g.image)?;
-    end(p, f, &mut g, c, &run, threads, started)
+    if f.o.search != Search::Greedy {
+        learn::tell_statistics(p, &g.shape, &l, &g.image)?;
+    }
+    if f.o.mappings && how != Search::Greedy && !all.is_empty() {
+        p.note(
+            &FS_1579,
+            "-mappings: an error (FreeSurfer ends with a crash)",
+        );
+        p.put_err(b"mris_fix_topology: -mappings is not possible: FreeSurfer's program ends with a crash there\n");
+        return Ok(if p.mode().reproduce() { 139 } else { 1 });
+    }
+    let (c, run) = {
+        let work = correct::Work {
+            o: f.o,
+            how,
+            given: &g.surface,
+            shape: &g.shape,
+            all: &all,
+            learnt: &l,
+            image: &g.image,
+        };
+        correct::correct(p, &work)?
+    };
+    let clock = Clock { started, threads };
+    end(p, f, &mut g, c, (&run, how, &all), &clock)
+}
+
+/// When the program began, and how many threads it has.
+struct Clock {
+    started: Instant,
+    threads: usize,
 }
 
 /// The defects (§3): found, joined, their vertices chosen, and the three files about them.
@@ -371,6 +408,15 @@ fn find(p: &mut Process, f: &Files, g: &mut Given, threads: usize) -> Result<Vec
     let pairs: usize = all.iter().map(|d| defects::coincident(d, &s.at)).sum();
     p.put_err(format!("{pairs} vertices coincident\n").as_bytes());
     let mut map = vec![0f32; mesh.vertices()];
+    if f.o.diag {
+        for d in &all {
+            for (&v, &kept) in d.vertices.iter().zip(&d.kept) {
+                map[v as usize] = if kept { 1.0 } else { -1.0 };
+            }
+        }
+        values::write_values(p, &g.surface, &map, b"defect_status")?;
+        map.fill(0.0);
+    }
     let number = |i: usize| (i + 1) as f32;
     let save = |p: &mut Process, map: &[f32], what: &[u8]| {
         let mut name = [&f.o.defect[..], what].concat();
@@ -423,23 +469,40 @@ fn end(
     f: &Files,
     g: &mut Given,
     mut c: Corrected,
-    run: &Run,
-    threads: usize,
-    started: Instant,
+    (run, how, all): (&Run, Search, &[Defect]),
+    clock: &Clock,
 ) -> Result<i32, Stop> {
-    let o = f.o;
+    let (o, threads) = (f.o, clock.threads);
     p.put_err(b"computing original vertex metric properties...\nstoring new metric properties...\ncomputing tessellation statistics...\n");
-    let spacing = c.spacing();
+    p.note(&FS_2208, "the lines about the faces' areas");
+    let areas = !p.mode().reproduce();
+    let spacing = c.spacing(areas);
     p.put_err(spacing.as_bytes());
+    let n = o.smooth_after;
     p.put_err(
-        format!(
-            "performing soap bubble on retessellated vertices for {} iterations...\n",
-            o.smooth_after
-        )
-        .as_bytes(),
+        format!("performing soap bubble on retessellated vertices for {n} iterations...\n")
+            .as_bytes(),
     );
-    p.put_err(spacing.as_bytes());
+    if n > 0 {
+        let mut free = vec![false; c.original.len()];
+        for &v in all.iter().flat_map(|d| d.vertices.iter().chain(&d.border)) {
+            if let Some(to) = free.get_mut(c.place_of[v as usize] as usize) {
+                *to = true;
+            }
+        }
+        finish::soap_bubble(p, &mut c, &free, n, o.watched);
+    }
+    p.put_err(c.spacing(areas).as_bytes());
     p.put_err(b"tessellation finished, orienting corrected surface...\n");
+    if how == Search::Greedy {
+        greedy::orient(p, &mut c);
+    }
+    if o.save.is_some() {
+        let turned = tell_turned(p, &c);
+        if turned.count > 0 {
+            save_turned(p, f, g, &c, all, &turned)?;
+        }
+    }
     let (m, x, k) = (run.mutations, run.crossovers, run.eliminated);
     if m + x == 0 {
         p.put_err(format!("{k} vertices were eliminated\n").as_bytes());
@@ -460,27 +523,36 @@ fn end(
     p.put_err(
         format!("{gone} vertices and 0 faces have been removed from triangulation\n").as_bytes(),
     );
-    let mesh = Arc::new(Mesh::new(c.original.len(), std::mem::take(&mut c.faces)));
+    let mesh = Arc::new(Mesh::new(c.original.len(), c.faces.clone()));
     if o.uncross && p.mode().reproduce() {
         p.note(
             &FS_1756,
             "the crossing faces taken out of positions that are not written",
         );
-        Shape::new(mesh.clone(), std::mem::take(&mut c.current), threads).remove_crossings(p);
+        let mut s = Shape::new(mesh.clone(), std::mem::take(&mut c.current), threads);
+        s.remove_crossings(p);
+        c.current = s.at;
     } else if o.uncross {
         uncross(p, &mesh, &mut c.original, outside, threads);
     }
     p.put_err(format!("after topology correction, {}\n", Counts::of(&mesh).told()).as_bytes());
     let mut out = g.surface.clone();
     out.mesh = mesh;
-    out.position = columns(&c.original);
+    if o.divide {
+        finish::divide_long_edges(p, &mut c)?;
+        out.mesh = Arc::new(Mesh::new(c.original.len(), c.faces.clone()));
+    }
     out.geometry = g.wm.geom.clone();
+    if o.write_inflated {
+        write_inflated(p, f, &mut out, &c)?;
+    }
+    out.position = columns(&c.original);
     let file = f.surface(&[&o.out[..], &o.suffix].concat());
     let file = cut(p, file, 309);
     p.put_err(&[b"writing corrected surface to ", &file[..], b"...\n"].concat());
     write::mris_write(p, &out, &file)?;
-    p.put_err(b"\n0.000 % of the vertices (0 vertices) exhibit an orientation change\n");
-    let seconds = started.elapsed().as_secs_f64();
+    tell_turned(p, &c);
+    let seconds = clock.started.elapsed().as_secs_f64();
     p.put_out(
         format!(
             "topology fixing took {} minutes\n",
@@ -496,4 +568,87 @@ fn end(
     let peak = p.vm_peak();
     p.put_out(format!("#VMPC# mris_fix_topology VmPeak  {peak}\n").as_bytes());
     Ok(0)
+}
+
+/// How many edges have two faces that do not look the same way, told.
+fn tell_turned(p: &mut Process, c: &Corrected) -> finish::Turned {
+    let turned = finish::turned(p, c);
+    let part = 100.0 * turned.count as f64 / c.near.len().max(1) as f64;
+    let (part, n) = (text("%2.3f", part), turned.count);
+    p.put_err(
+        format!("\n{part} % of the vertices ({n} vertices) exhibit an orientation change\n")
+            .as_bytes(),
+    );
+    turned
+}
+
+/// The files about faces that look the wrong way (`-save`; §4g step 6): where, on the given and on the corrected surface; the defects'
+/// borders; the corrected surface on the sphere.
+fn save_turned(
+    p: &mut Process,
+    f: &Files,
+    g: &Given,
+    c: &Corrected,
+    all: &[Defect],
+    turned: &finish::Turned,
+) -> Result<(), Stop> {
+    let Some((folder, _)) = &f.o.save else {
+        return Ok(());
+    };
+    let name = |n: &str| [&folder[..], b"/", n.as_bytes()].concat();
+    let at = |v: u32| turned.codes.get(c.place_of[v as usize] as usize);
+    let map: Vec<f32> = (0..c.given as u32)
+        .map(|v| at(v).copied().unwrap_or(0.0))
+        .collect();
+    values::write_values(p, &g.surface, &map, &name("orientation_changes"))?;
+    let mut s = g.surface.clone();
+    s.mesh = Arc::new(Mesh::new(c.original.len(), c.faces.clone()));
+    values::write_values(p, &s, &turned.codes, &name("orientation_changes2"))?;
+    let mut map = vec![0f32; c.original.len()];
+    for &v in all.iter().flat_map(|d| &d.border) {
+        if let Some(to) = map.get_mut(c.place_of[v as usize] as usize) {
+            *to = -1.0;
+        }
+    }
+    values::write_values(p, &s, &map, &name("borders"))?;
+    s.position = columns(&c.sphere);
+    write::mris_write(p, &s, &name("new_sphere"))?;
+    Ok(())
+}
+
+/// The corrected inflated surface (`-wi`): each vertex where the inflated surface has it. FreeSurfer writes the positions the crossings
+/// are looked for on, under the same name (FS-2206).
+fn write_inflated(
+    p: &mut Process,
+    f: &Files,
+    out: &mut Surface,
+    c: &Corrected,
+) -> Result<(), Stop> {
+    let o = f.o;
+    p.note(
+        &FS_2206,
+        "-wi: the positions under the inflated surface's name",
+    );
+    if p.mode().reproduce() {
+        out.position = columns(&c.current);
+    } else {
+        let mut other = Surface {
+            mesh: Arc::new(Mesh::new(c.given, Vec::new())),
+            ..out.clone()
+        };
+        if positions::read_vertex_positions(p, &mut other, &o.inflated)? != 0 {
+            return Ok(());
+        }
+        let at = fours(&other.position);
+        let middle = |[a, b]: [u32; 2]| -> Four {
+            let (a, b) = (at[a as usize], at[b as usize]);
+            std::array::from_fn(|k| (a[k] + b[k]) / 2.0)
+        };
+        out.position = columns(&c.was.iter().map(|&w| middle(w)).collect::<Vec<_>>());
+    }
+    let file = f.surface(&[&o.inflated[..], &o.suffix].concat());
+    let file = cut(p, file, 299);
+    p.put_err(&[b"writing corrected surface to ", &file[..], b"...\n"].concat());
+    write::mris_write(p, out, &file)?;
+    Ok(())
 }

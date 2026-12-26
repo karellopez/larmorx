@@ -257,6 +257,7 @@ dependencies = [
  "larmorx-fs-cortex",
  "larmorx-fs-measures",
  "larmorx-fs-surfaces",
+ "larmorx-fs-topology",
  "larmorx-fs-volumes",
  "larmorx-fsl",
  "larmorx-io",

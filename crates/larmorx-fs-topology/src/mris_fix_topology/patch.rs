@@ -4,10 +4,11 @@
 
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_surf::mesh::Corner;
-use larmorx_fs_surf::shape::Four;
 
 use super::bench::{Bench, Line};
 use super::corrected::corner;
+use super::faces::{Triangle, is_turned, looks_inwards};
+use super::table::Kind;
 
 /// How many crossed edges each possible edge remembers.
 const WITNESSES: usize = 4;
@@ -32,8 +33,8 @@ pub(crate) struct Patch {
     witness: Vec<[u32; WITNESSES]>,
     /// Vertices whose lists a patch has changed besides its own.
     touched: Vec<u32>,
-    /// More triangles than FreeSurfer has room for.
-    pub too_many: bool,
+    /// Whether an edge without a whole list of those that cross it was looked at after another was taken (FS-1576).
+    pub late: bool,
 }
 
 /// The first of sixteen or more edges' cells that share a column and a row with `q`, from the place `from`.
@@ -68,14 +69,6 @@ impl Kernel for Next<'_> {
     }
 }
 
-fn less(a: &Four, b: &Four) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]].map(f64::from)
-}
-
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2]
-}
-
 impl Patch {
     pub fn new(b: &Bench) -> Patch {
         Patch {
@@ -90,7 +83,7 @@ impl Patch {
             is_taken: vec![false; b.edges.len()],
             witness: vec![[NOBODY; WITNESSES]; b.edges.len()],
             touched: Vec::new(),
-            too_many: false,
+            late: false,
         }
     }
 
@@ -111,7 +104,6 @@ impl Patch {
         self.cells.clear();
         self.inside.clear();
         self.reached.fill(false);
-        self.too_many = false;
     }
 
     /// The patch of an order of the possible edges, without the defect's vertices that are `gone`.
@@ -120,12 +112,22 @@ impl Patch {
         let is_gone = |v: u32| (v as usize) < b.kept && gone[v as usize];
         for &e in order {
             let i = e as usize;
-            if b.barred[i] {
-                continue;
-            }
             let [v, w] = b.edges[i].ends;
-            if is_gone(v) || is_gone(w) || self.is_crossed(b, e) {
+            let list = b.crossing.as_ref().map(|c| &c[i]);
+            if let Some(list) = list.filter(|c| c.whole) {
+                let taken =
+                    |e: u32| self.is_taken[e as usize] || b.edges[e as usize].kind == Kind::There;
+                if b.edges[i].kind == Kind::There
+                    || is_gone(v)
+                    || is_gone(w)
+                    || list.is_crossed(taken)
+                {
+                    continue;
+                }
+            } else if b.barred[i] || is_gone(v) || is_gone(w) || self.is_crossed(b, e) {
                 continue;
+            } else if list.is_some() && !self.taken.is_empty() {
+                self.late = true;
             }
             self.is_taken[i] = true;
             self.taken.push(e);
@@ -211,36 +213,16 @@ impl Patch {
 
     /// Whether a neighbour of the three corners lies in their triangle on the sphere (`specs/freesurfer-surfio.md` §97).
     fn holds_another(&self, b: &Bench, t: [u32; 3]) -> bool {
-        let q = t.map(|v| &b.sphere[v as usize]);
-        let sides = [(0, 1, 2), (1, 2, 0), (2, 0, 1)].map(|(i, j, k)| {
-            let middle: [f64; 3] = std::array::from_fn(|a| f64::from((q[j][a] + q[k][a]) / 2.0));
-            let along = less(q[k], q[j]);
-            let n = [
-                middle[1] * along[2] - along[1] * middle[2],
-                middle[2] * along[0] - along[2] * middle[0],
-                middle[0] * along[1] - along[0] * middle[1],
-            ];
-            let from =
-                |p: &Four| -> [f64; 3] { std::array::from_fn(|a| f64::from(p[a]) - middle[a]) };
-            (middle, n, dot(from(q[i]), n))
-        });
+        let q = Triangle::new(t.map(|v| &b.sphere[v as usize]));
         t.iter().any(|&v| {
-            self.near[v as usize].iter().any(|&w| {
-                if t.contains(&w) {
-                    return false;
-                }
-                let p = &b.sphere[w as usize];
-                sides.iter().all(|(middle, n, sign)| {
-                    let d: [f64; 3] = std::array::from_fn(|a| f64::from(p[a]) - middle[a]);
-                    sign * dot(d, *n) >= 0.0
-                })
-            })
+            self.near[v as usize]
+                .iter()
+                .any(|&w| !t.contains(&w) && q.holds(&b.sphere[w as usize]))
         })
     }
 
     /// Every triangle the edges close.
     fn close(&mut self, b: &Bench) {
-        let room = (self.taken.len() + 101).saturating_sub(self.inside.len());
         let vertices: Vec<u32> = self.vertices(b).collect();
         for v in vertices {
             for i in 0..self.near[v as usize].len() {
@@ -268,7 +250,6 @@ impl Patch {
                 }
             }
         }
-        self.too_many = self.faces.len() > room;
     }
 
     fn add(&mut self, b: &Bench, t: [u32; 3]) {
@@ -286,21 +267,7 @@ impl Patch {
         // turned outwards, looked at from each corner
         for k in 0..3 {
             let t = self.faces[f - self.given];
-            let [q0, q, q1] = [(k + 2) % 3, k, (k + 1) % 3].map(|k| &b.sphere[t[k] as usize]);
-            let unit = |a: [f32; 3]| {
-                let l = ((a[0] * a[0] + a[1] * a[1]) + a[2] * a[2]).sqrt();
-                if l > 0.0 { a.map(|c| c / l) } else { a }
-            };
-            let less = |a: &Four, b: &Four| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-            let (x, y) = (unit(less(q, q0)), unit(less(q1, q)));
-            let n = [
-                x[1] * y[2] - y[1] * x[2],
-                x[2] * y[0] - y[2] * x[0],
-                x[0] * y[1] - y[0] * x[1],
-            ];
-            let c = t.map(|v| &b.sphere[v as usize]);
-            let c: [f32; 3] = std::array::from_fn(|a| ((c[1][a] + c[2][a]) / 2.0 + c[0][a]) / 2.0);
-            if (n[0] * c[0] + n[1] * c[1]) + n[2] * c[2] < 0.0 {
+            if looks_inwards(t.map(|v| &b.sphere[v as usize]), k) {
                 self.swap(f, (k + 2) % 3, (k + 1) % 3);
             }
         }
@@ -322,16 +289,7 @@ impl Patch {
     /// Every face of the patch turned so that it looks away from the sphere's middle.
     fn orient(&mut self, b: &Bench) {
         for f in 0..self.faces.len() {
-            let q = self.faces[f].map(|v| &b.sphere[v as usize]);
-            let less = |a: &Four, b: &Four| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-            let (x, y) = (less(q[1], q[0]), less(q[2], q[0]));
-            let n = [
-                x[1] * y[2] - x[2] * y[1],
-                x[2] * y[0] - x[0] * y[2],
-                x[0] * y[1] - x[1] * y[0],
-            ];
-            let c: [f32; 3] = std::array::from_fn(|a| (q[0][a] + q[1][a]) + q[2][a]);
-            if (n[0] * c[0] + n[1] * c[1]) + n[2] * c[2] < 0.0 {
+            if is_turned(self.faces[f].map(|v| &b.sphere[v as usize])) {
                 self.swap(self.given + f, 1, 2);
             }
         }

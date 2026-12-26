@@ -3,6 +3,7 @@
 //! side of it, by how it is curved and how its faces bend.
 
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::crossing::{corners, is_tiny, share_a_corner, triangles_meet};
 
 use super::bench::Bench;
 use super::bend::{Sums, across};
@@ -53,6 +54,25 @@ impl Room {
             process: Process::silent(larmorx_fs_core::Environment::default(), p.mode()),
             moved: vec![0.0; b.kept],
         }
+    }
+}
+
+impl Room {
+    /// How many of the patch's faces cross a later one of them that shares no corner with it.
+    pub fn crossing_faces(&self) -> usize {
+        let faces = &self.patch.faces;
+        let at: Vec<_> = faces.iter().map(|t| corners(&self.lay.at, t)).collect();
+        let whole: Vec<bool> = at.iter().map(|t| !is_tiny(t)).collect();
+        (0..faces.len())
+            .filter(|&i| {
+                whole[i]
+                    && (i + 1..faces.len()).any(|j| {
+                        whole[j]
+                            && !share_a_corner(&faces[i], &faces[j])
+                            && triangles_meet(&at[i], &at[j])
+                    })
+            })
+            .count()
     }
 }
 

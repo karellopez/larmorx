@@ -43,7 +43,7 @@ def _head(levels, seed: int = 0) -> np.ndarray:
     """Nested ellipsoids: scalp, skull, grey matter (two lumps of it in the white), white matter."""
     out = np.zeros(RADIUS.shape)
     for radius, value in zip((44, 38, 33, 22), levels, strict=True):
-        out[RADIUS < radius**2] = value
+        out[radius**2 > RADIUS] = value
     for x, y, z in ((17, 2, 8), (-13, 15, -7)):
         out[(X - x) ** 2 + (Y - y) ** 2 + (Z - z) ** 2 < 81] = levels[2]
     return (out + np.random.default_rng(seed).random(out.shape) * 8).astype(np.float32)
@@ -141,7 +141,7 @@ def test_what_cannot_be_processed(tmp_path, caplog):
     assert "sub-01_task-a_bold.nii.gz has 5 volumes" in caplog.text
     assert len(_plan(data, settings=dataclasses.replace(FIX, sloppy=True)).runs) == 2
     _save(func / "sub-01_task-c_bold.nii.gz", long, {})
-    with pytest.raises(participants.ParticipantError, match="task-c.*have no RepetitionTime"):
+    with pytest.raises(participants.ParticipantError, match=r"task-c.*have no RepetitionTime"):
         _plan(data)
 
 

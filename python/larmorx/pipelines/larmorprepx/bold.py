@@ -260,7 +260,9 @@ def _checked_brain(reference: Path, expected: Image, settings: Settings) -> Imag
     return expected
 
 
-def _without_bias(reference: Path, expected: Image, path: Path, settings: Settings) -> Path:
+def _without_bias(
+    reference: Path, expected: Image, path: Path, settings: Settings, *, shrink: int = 4
+) -> Path:
     """The reference corrected for its bias field, fitted where the brain is ``expected`` (0 to 1).
 
     niworkflows means N4 to work on an image shrunk by 2 and hands the number to nipype's node, not
@@ -272,7 +274,7 @@ def _without_bias(reference: Path, expected: Image, path: Path, settings: Settin
     even = ants.n4_bias_field_correction(
         reference,
         weight=where,
-        shrink_factor=4,
+        shrink_factor=shrink,
         bspline_fitting=200,
         rescale_intensities=True,
         **settings.tool,

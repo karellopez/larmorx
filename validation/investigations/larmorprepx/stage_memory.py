@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The peak memory of each stage of larmorprepx's anatomy, and of fMRIPrep's programs on the same head.
+"""The peak memory of each stage of larmorprepx, and of fMRIPrep's programs on the same head.
 
     python -P stage_memory.py ours RUN FOLDER [--threads 4]
+    python -P stage_memory.py runs RUN FOLDER [--threads 4] [--bold NAME ...]
     python -P stage_memory.py theirs RUN FOLDER [--threads 4] [--nodes denoise inu_n4 ...]
 
-``ours``: every stage in a process of its own (its peak, Python included). ``theirs``: the command
+``ours``: every stage of the anatomy in a process of its own (its peak, Python included). ``runs``: the same for the
+functional runs, on fMRIPrep's anatomy and field map, beside what ``functional.memory`` expects. ``theirs``: the command
 fMRIPrep recorded for a node, run again on the recorded inputs by the oracles' builds of ANTs and FSL.
 """
 
@@ -16,10 +18,12 @@ import sys
 import time
 from pathlib import Path
 
-from larmorx_validation.prep import steps
+from larmorx_validation.prep import series_steps, steps
 from larmorx_validation.prep.record import Recorded
 
-from larmorx.pipelines.larmorprepx import anatomy
+from larmorx.io import read_header
+from larmorx.pipelines.larmorprepx import anatomy, functional
+from larmorx.pipelines.larmorprepx.derivatives import Derivatives
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import parse_space
 from larmorx.pipelines.larmorprepx.work import Work
@@ -80,6 +84,26 @@ def ours(run: Recorded, folder: Path, threads: int) -> None:
     )
 
 
+def runs(run: Recorded, folder: Path, threads: int, names: list[str]) -> None:
+    settings, space = Settings(n_threads=threads), parse_space(steps.SPACE)
+    templates, made = steps._templates(run), series_steps._anatomy(run)
+    head = templates.head(space, 2)
+    target = functional.Target(space, head, made.normalization(space).to_template)
+    for name in names or run.bold_runs:
+        this = series_steps._bold_run(run, name)
+        shape = " x ".join(map(str, read_header(this.file).shape))
+        expected = functional.memory(this, [head.head])
+        print(
+            f"| **{name}** ({shape}, {len(this.echoes)} echo) | {expected} expected | |", flush=True
+        )
+        place = folder / name
+        out = Derivatives(place / "out", templates, settings, Path(run.run.mounts["/data"]))
+        functional.process_run(
+            this, made, series_steps._fieldmap(run, name), templates.bold(), out, Apart(place / "work"),
+            functional.Options(), settings, native=True, in_t1w=True, targets=[target],
+        )  # fmt: skip
+
+
 def theirs(run: Recorded, folder: Path, threads: int, nodes: list[str]) -> None:
     env = {
         **os.environ,
@@ -110,11 +134,12 @@ def main() -> None:
         Work(folder).run(function, *args, **kwargs)
         return
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("what", choices=("ours", "theirs"))
+    p.add_argument("what", choices=("ours", "runs", "theirs"))
     p.add_argument("run")
     p.add_argument("folder", type=Path)
     p.add_argument("--threads", type=int, default=4)
     p.add_argument("--nodes", nargs="+", default=list(NODES), choices=list(NODES))
+    p.add_argument("--bold", nargs="+", default=[], help="these functional runs (default: all)")
     a = p.parse_args()
     run, folder = Recorded(a.run), a.folder.absolute()
     print(
@@ -122,6 +147,8 @@ def main() -> None:
     )
     if a.what == "ours":
         ours(run, folder, a.threads)
+    elif a.what == "runs":
+        runs(run, folder, a.threads, a.bold)
     else:
         theirs(run, folder, a.threads, a.nodes)
 

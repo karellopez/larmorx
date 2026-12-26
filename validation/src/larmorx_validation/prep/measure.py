@@ -123,11 +123,31 @@ def _series(a: Path, b: Path) -> Difference:
     return Difference(False, r >= NCC and affine < 1e-4, text, numbers)
 
 
+def _decay(a: Path, b: Path) -> Difference:
+    """Two T2* maps (s): the voxels where both are below a second, which hold brain, and how many are not in
+    one of the two (fits that failed, whose values are any number)."""
+    x, y = (np.asarray(load(f)[0], dtype=np.float64) for f in (a, b))
+    if x.shape != y.shape:
+        return Difference(False, False, f"the size {x.shape} against {y.shape}")
+    good, failed = (x < 1) & (y < 1), (x < 1) != (y < 1)
+    differ = int(np.count_nonzero(x != y))
+    if not differ:
+        return Difference(True, True, "every value")
+    r = float(np.corrcoef(x[good], y[good])[0, 1])
+    much = int(np.count_nonzero(np.abs(x - y)[good] > 0.01 * np.maximum(x, y)[good]))
+    text = f"{differ:,} of {x.size:,} voxels differ, {much:,} by more than 1 %, {int(failed.sum()):,} fits failed in one; "
+    text += f"r = 1 - {1 - r:.2g} below 1 s"
+    numbers = {"ncc": r, "n_diff": differ, "more_than_1_percent": much, "failed": int(failed.sum())}
+    return Difference(False, r >= NCC, text, numbers)
+
+
 def _images(name: str, a: Path, b: Path) -> Difference:
     import nibabel as nb
 
     if len(nb.load(a).shape) > 3:
         return _series(a, b)
+    if "T2" in name:
+        return _decay(a, b)
     labels = name.endswith("mask") or name in ("labels", "segmentation")
     d = compare_files(a, b, "labels" if labels else None)
     text = d.summary()

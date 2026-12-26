@@ -152,7 +152,7 @@ def _functional(rows: Sequence[Mapping[str, Any]]) -> list[str]:
         (
             True,
             "replica reproduce",
-        ): "### The functional runs without a field map, the chain from the raw run",
+        ): "### The functional runs, the chain from the raw run to its files",
         (True, "clean-room fix"): "### The same chain, larmorprepx's defaults",
         (
             False,
@@ -181,13 +181,17 @@ def _functional(rows: Sequence[Mapping[str, Any]]) -> list[str]:
     return lines
 
 
+def _is_functional(row: Mapping[str, Any]) -> bool:
+    return row["step"].startswith("bold-") or row["step"] == "fieldmaps"
+
+
 def write(files: Sequence[Path], folder: Path) -> Path:
     """``comparison.md`` and its numbers (``.json``) in ``folder``."""
     every = [json.loads(line) for f in files for line in Path(f).read_text("utf-8").splitlines()]
-    functional = [r for r in every if r["step"].startswith("bold-") and r["verdict"] != "FAILED"]
+    functional = [r for r in every if _is_functional(r) and r["verdict"] != "FAILED"]
     if dirty := {r["larmorx"] for r in every if str(r.get("larmorx", "")).endswith("-dirty")}:
         raise SystemExit(f"rows of a tree with changes that were not committed: {sorted(dirty)}")
-    rows = [r for r in every if not r["step"].startswith("bold-") and r["verdict"] != "FAILED"]
+    rows = [r for r in every if not _is_functional(r) and r["verdict"] != "FAILED"]
     cells: dict[str, dict[str, dict[str, str]]] = {}
     for row in rows:
         column = _column(row)

@@ -1,10 +1,10 @@
 # The clean rooms between images and the cortex, compared with FreeSurfer 8.2.0
 
 `larmorx-fs-cortex` ([`crates/larmorx-fs-cortex/`](../../../crates/larmorx-fs-cortex/PROVENANCE.md)): `mri_segreg`, `tkregister2_cmdl`,
-`bbregister` and `mri_vol2surf`, each written from its specification ([`mri_segreg`](../../../specs/mri_segreg.md), [`tkregister2_cmdl`](../../../specs/tkregister2_cmdl.md),
-[`bbregister`](../../../specs/bbregister.md), [`mri_vol2surf`](../../../specs/mri_vol2surf.md)) alone, beside FreeSurfer's programs as black boxes.
+`bbregister`, `mri_vol2surf` and `mri_surf2surf`, each written from its specification ([`mri_segreg`](../../../specs/mri_segreg.md), [`tkregister2_cmdl`](../../../specs/tkregister2_cmdl.md),
+[`bbregister`](../../../specs/bbregister.md), [`mri_vol2surf`](../../../specs/mri_vol2surf.md), [`mri_surf2surf`](../../../specs/mri_surf2surf.md)) alone, beside FreeSurfer's programs as black boxes.
 
-- `golden.py`: the golden cases of `crates/larmorx-fs-cortex/tests/segreg.rs` and `vol2surf.rs` beside FreeSurfer's programs.
+- `golden.py`: the golden cases of `crates/larmorx-fs-cortex/tests/segreg.rs`, `vol2surf.rs` and `surf2surf.rs` beside FreeSurfer's programs.
 - `heads.py`: `bbregister`'s two calls of `mri_segreg` on five real heads (four functional reference images of fMRIPrep's runs, one
   T2-weighted image): `make` copies the heads and runs FreeSurfer's `bbregister` once on each, `compare` runs both calls again by a candidate
   (every file and every printed line), `speed` runs the second call by both programs in turns; `whole-make` and `whole` do the same with whole runs of
@@ -13,6 +13,7 @@
   and on fsaverage's, of the reference image, and `pctsurfcon`'s two: every file and line (`compare`), times and memory (`speed`).
 - `lines.py`: the lines of a suite of these programs, or lines given, FreeSurfer's program beside a candidate, every difference shown.
 - `formulas.py`: `tkregister2_cmdl`'s registrations by default beside the specification's formulas in double precision.
+- `gaussian.py`: `mri_surf2surf --conv`'s Gaussian in NumPy beside FreeSurfer's output, weight by weight: how its arithmetic and its order were found.
 - `models.py`: three of `mri_vol2surf`'s rules in NumPy beside FreeSurfer's outputs (the averages on a surface, the voxels `--projopt` fits, `--profile`'s derivative): how they were found.
 - `made.py`: the suite's made subject (`larmorx_validation.parity.freesurfer_segreg.fill`) with 2,562 vertices a hemisphere: for questions asked
   by hand, which FreeSurfer's program answers in a second.

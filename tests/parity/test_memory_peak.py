@@ -7161,6 +7161,10 @@ FS_CORTEX_CLEAN_ROOMS = [
     ("mri_vol2surf", "--mov {mov} --regheader sub-01 --hemi lh --interp trilinear --projfrac-avg 0 1 0.2 --o out.gii --out_type gii", 4),
     ("mri_vol2surf", "--mov {series} --regheader sub-01 --hemi rh --interp trilinear --projfrac-avg 0 1 0.2 --trgsubject fsaverage5 --o out.gii --out_type gii", 1),
     ("mri_vol2surf", "--mov {series} --regheader sub-01 --hemi rh --interp trilinear --projfrac-avg 0 1 0.2 --trgsubject fsaverage5 --o out.gii --out_type gii", 4),
+    ("mri_surf2surf", "--srcsubject sub-01 --trgsubject fsaverage --hemi lh --sval thickness --sfmt curv --tval out.mgh", 1),
+    ("mri_surf2surf", "--srcsubject sub-01 --trgsubject fsaverage --hemi lh --sval thickness --sfmt curv --tval out.mgh", 4),
+    ("mri_surf2surf", "--srcsubject sub-01 --trgsubject fsaverage5 --hemi lh --sval {mapped} --tval out.mgh --fwhm-src 5 --cortex", 1),
+    ("mri_surf2surf", "--srcsubject sub-01 --trgsubject fsaverage5 --hemi lh --sval {mapped} --tval out.mgh --fwhm-src 5 --cortex", 4),
 ]  # fmt: skip
 
 
@@ -7181,7 +7185,10 @@ def test_freesurfer_cortex_clean_rooms_need_no_more_memory_than_freesurfer(
     series = suite.workspace() / freesurfer_vol2surf.SERIES
     if "{series}" in line and not (series.is_file() and (heads / "fsaverage5").is_dir()):
         pytest.skip("freesurfer-cleanroom-cortex/samples.py make was not run")
-    call = [program, *line.format(mov=heads / "sub-01" / "mov.nii.gz", series=series).split()]
+    mapped = suite.ROOT / "series" / "sub-01.lh.mgh"
+    if "fsaverage" in line and not (mapped.is_file() and (heads / "fsaverage").is_dir()):
+        pytest.skip("freesurfer-cleanroom-cortex/samples.py make was not run")
+    call = [program, *line.format(mov=heads / "sub-01" / "mov.nii.gz", series=series, mapped=mapped).split()]  # fmt: skip
     more = {"SUBJECTS_DIR": str(heads), "FS_OMP_NUM_THREADS": str(threads)}
     more["OMP_NUM_THREADS"] = str(threads)
     code, theirs, _ = _original_peak_of(call, tmp_path, **more)

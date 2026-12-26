@@ -6,10 +6,10 @@ surface moved into a functional image's space, functional series on the cortex m
 
     python -P samples.py make                       # what the calls need beside heads.py's heads (copies, links): once
     python -P samples.py compare --candidate '...' [--threads 1,4] [--calls sub-01.own]   # every file and line
-    python -P samples.py speed --candidate '...' [--threads 1,4,8] [--rounds 1]           # both programs in turns, with their peaks
+    python -P samples.py speed --candidate '...' [--threads 1,4,8] [--rounds 1]           # both programs in turns on as many threads, with their peaks
 
-`<candidate>` is a command to which the program's arguments are added; its threads are `OMP_NUM_THREADS`. FreeSurfer's program runs on
-one thread.
+`<candidate>` is a command to which the program's arguments are added; its threads are `OMP_NUM_THREADS`. `compare` runs
+FreeSurfer's program on one thread.
 """
 
 from __future__ import annotations
@@ -165,7 +165,8 @@ def speed(
         best: dict[str, tuple[float, float]] = {}
         with tempfile.TemporaryDirectory() as made:
             for _ in range(rounds):
-                for who, c, n in [("FreeSurfer", [program], 1), *((f"{n}", command, n) for n in threads)]:  # fmt: skip
+                both = [("FreeSurfer", [program]), ("candidate", command)]
+                for who, c, n in [(f"{w} {n}", c, n) for w, c in both for n in threads]:
                     r = run(c, calls[name], n, Path(made) / re.sub(r"\W", "", who))
                     best[who] = min(best.get(who, (9e9, 0)), (r[3], r[4]))
         times = "; ".join(f"{who} {s:.2f} s ({m:.0f} MiB)" for who, (s, m) in best.items())

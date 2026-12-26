@@ -549,7 +549,7 @@ fn read_atlas(p: &mut Process, name: &[u8], place: &Place, what: &str) -> Result
 
 /// An atlas of tissue parameters or of FLASH images brought to the inputs' sequences, and the inputs scaled
 /// to it.
-fn to_the_inputs(
+pub(crate) fn to_the_inputs(
     p: &mut Process,
     mut atlas: Atlas,
     (input, sequences): (&mut Mri, &[flash::Sequence]),
@@ -749,7 +749,8 @@ fn label(
     }
     if s.by_subjects {
         let priors = renorm::class_priors(&atlas);
-        acquisition::normalize(p, &mut atlas, &output.like, &priors, place)?;
+        let files = (&b"ca_label"[..], place);
+        acquisition::normalize(p, &mut atlas, &output.like, &priors, files)?;
     }
     if s.linear_labels {
         p.errno = 0;

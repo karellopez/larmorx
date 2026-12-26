@@ -21,6 +21,11 @@ use crate::smooth::{Around, Fields, Sums};
 /// A node's position.
 pub type P3 = [f64; 3];
 
+/// A node on the grid's border, or one whose cells have no volume, in a morph that was given; and one without
+/// a place ([`Reg::given`]).
+pub const AREA_INVALID: u8 = 1;
+pub const PLACE_INVALID: u8 = 2;
+
 #[inline(always)]
 pub(crate) fn sub(a: P3, b: P3) -> P3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -110,6 +115,11 @@ pub struct Reg<'a> {
     /// The grid the morph was made with, and what the barrier measures against (from the two above).
     start: Start,
     originals: Originals,
+    /// The same for the barrier's energy and the count of folds, where some nodes have no part in them.
+    counted: Option<Originals>,
+    /// The nodes' validity where a morph was given: 0, [`AREA_INVALID`] or [`PLACE_INVALID`] (empty: every
+    /// node valid).
+    pub(crate) invalid: Vec<u8>,
     pub label: Vec<u16>,
     pub class: Vec<u32>,
     /// Unknown nodes (0, 190, 191, 255) whose 26 neighbours have their own label: left out of the
@@ -299,6 +309,8 @@ impl<'a> Reg<'a> {
             dims,
             start: Start::of(&pos, dims),
             originals: Originals::default(),
+            counted: None,
+            invalid: Vec::new(),
             orig: pos.clone(),
             pos,
             a1o: vec![f64::NAN; n],
@@ -340,6 +352,16 @@ impl<'a> Reg<'a> {
     fn list_likelihood(&mut self) {
         let plane = self.dims[1] * self.dims[2];
         self.likelihood = Nodes::new(plane, &self.skip, &self.label, &self.class, &self.gauss);
+    }
+
+    /// Other labels and classes for the nodes, and the classes' Gaussians.
+    pub(crate) fn relabel(&mut self, label: Vec<u16>, class: Vec<u32>, gauss: Gaussians) {
+        (self.label, self.class, self.gauss) = (label, class, gauss);
+        self.skip = self.zero_neighbourhoods();
+        for (s, &v) in self.skip.iter_mut().zip(&self.invalid) {
+            *s |= v == PLACE_INVALID;
+        }
+        self.list_likelihood();
     }
 
     /// Other Gaussians for the classes (the renormalised atlas's).
@@ -456,6 +478,53 @@ impl<'a> Reg<'a> {
             self.a2o[i] = b;
         }
         self.originals = Originals::new(&self.start, &self.orig, self.dims, &self.a1o, &self.a2o);
+    }
+
+    /// The registration of a morph that was given: where its nodes started, the volumes the barrier measures
+    /// against (one for every parallelepiped, or `None`: those of the nodes' starts) and the nodes that are
+    /// not valid. An area-invalid node has no part in the barrier's energy nor in the count of folds; it moves,
+    /// and its parallelepipeds push their other corners. One without a place has no part in anything.
+    pub(crate) fn given(&mut self, orig: Vec<P3>, volume: Option<f64>, invalid: Vec<u8>) {
+        let [_, ny, nz] = self.dims;
+        self.start = Start::of(&orig, self.dims);
+        self.orig = orig;
+        self.invalid = invalid;
+        self.original_volumes();
+        let placed = |i: usize| self.invalid[i] != PLACE_INVALID;
+        for i in 0..self.pos.len() {
+            let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+            // (a node has a volume where its three neighbours that way exist: all four must have a place)
+            let volume_of = |own: f64, back: bool| {
+                let to = |a: usize| {
+                    let mut q = [x, y, z];
+                    q[a] = if back { q[a] - 1 } else { q[a] + 1 };
+                    self.idx(q[0], q[1], q[2])
+                };
+                if own.is_nan() || !(placed(i) && (0..3).all(|a| placed(to(a)))) {
+                    f64::NAN
+                } else {
+                    volume.unwrap_or(own)
+                }
+            };
+            let both = (volume_of(self.a1o[i], false), volume_of(self.a2o[i], true));
+            (self.a1o[i], self.a2o[i]) = both;
+        }
+        self.originals = Originals::per_node(nz, &self.a1o, &self.a2o);
+        let less = |o: &[f64]| -> Vec<f64> {
+            let of = |(&v, &k): (&f64, &u8)| if k == 0 { v } else { f64::NAN };
+            o.iter().zip(&self.invalid).map(of).collect()
+        };
+        self.counted = Some(Originals::per_node(nz, &less(&self.a1o), &less(&self.a2o)));
+        for i in 0..self.pos.len() {
+            self.skip[i] |= self.invalid[i] == PLACE_INVALID;
+        }
+        self.list_likelihood();
+    }
+
+    /// Whether node `i` counts among the folded ones where its volumes say so.
+    #[inline]
+    pub(crate) fn counts(&self, i: usize) -> bool {
+        self.invalid.get(i).is_none_or(|&v| v == 0)
     }
 
     /// The barrier's table from the original volumes as they stand, whatever the grid.
@@ -691,7 +760,8 @@ impl<'a> Reg<'a> {
 
     /// Row `(x, y)`'s place and what its volumes are measured against.
     fn row(&self, x: usize, y: usize) -> Row<'_> {
-        self.originals.row(x, y, [self.dims[1], self.dims[2]])
+        let table = self.counted.as_ref().unwrap_or(&self.originals);
+        table.row(x, y, [self.dims[1], self.dims[2]])
     }
 
     /// §4.4.1's negative nodes at positions `p`: chunks of x-slabs on threads, a row at once.

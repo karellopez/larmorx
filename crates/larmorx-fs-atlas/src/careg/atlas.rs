@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The atlas before the registration, with every option that changes it, in FreeSurfer's order (its lines show it).
+
+use larmorx_core::defects::FS_1411;
+use larmorx_fs_core::Process;
+use larmorx_fs_core::mri::Mri;
+use larmorx_fs_core::process::codes;
+
+use crate::ca::program::to_the_inputs;
+use crate::ca::{acquisition, gaussian, several};
+use crate::cli::Settings;
+use crate::em::cli::Rows;
+use crate::em::program::{End, fatal, line, named};
+use crate::em::{change, flash};
+use crate::gca::Atlas;
+use crate::mgh::Place;
+use crate::{model, options, renorm};
+
+/// An atlas file read, its reader's lines and errors; `what` names it when it cannot be (then status 255).
+pub(crate) fn read(
+    p: &mut Process,
+    name: &[u8],
+    place: &Place,
+    closed: impl FnOnce(&mut Process) -> Vec<u8>,
+) -> Result<Atlas, End> {
+    let read = Atlas::read(name, place);
+    for t in read.iter().flat_map(|a| &a.said) {
+        line(p, t);
+    }
+    read.map_err(|e| {
+        p.errno = e.errno;
+        p.error_printf(codes::BAD_FILE, &e.message);
+        let text = closed(p);
+        fatal(p, codes::NO_FILE, &text)
+    })
+}
+
+/// The atlas read (§4.2 step 1), its labels of one side or of the cerebellum removed, and what it holds brought to
+/// the inputs' kind of image; the inputs scaled to it where it is of tissues or of FLASH images.
+pub(crate) fn open(
+    p: &mut Process,
+    s: &Settings,
+    name: &[u8],
+    (input, sequences): (&mut Mri, &[flash::Sequence]),
+    place: &Place,
+) -> Result<Atlas, End> {
+    named(p, "reading GCA '", name, "'...");
+    let mut atlas = read(p, name, place, |_| {
+        [b"mri_ca_register: could not open GCA ", name, b".\n"].concat()
+    })?;
+    let given = input.nframes.max(1) as usize;
+    let sequenced = [flash::KIND_PARAMETERS, flash::KIND_FLASH].contains(&atlas.kind);
+    let own = several::images(&atlas).min(atlas.ninputs);
+    if own != given && !sequenced {
+        p.errno = 0;
+        let text =
+            format!("mri_ca_register: must specify {own} inputs, not {given} for this atlas\n",);
+        return Err(fatal(p, codes::BAD_PARM, text.as_bytes()));
+    }
+    // §4.11: the left hemisphere's removal first
+    if s.rh {
+        model::remove_hemisphere(&mut atlas, &model::LEFT_LABELS, 0x20);
+    }
+    if s.lh {
+        model::remove_hemisphere(&mut atlas, &model::RIGHT_LABELS, 0x40);
+    }
+    if s.nocerebellum {
+        model::remove_cerebellum(&mut atlas);
+    }
+    if let Some(mm) = s.smooth_atlas {
+        atlas = gaussian::smooth(p, &atlas, mm);
+    }
+    if s.flash || sequenced {
+        let mut of = sequences.to_vec();
+        let [tr, te, angle] = s.sequence;
+        if tr.is_some() || te.is_some() || angle.is_some() {
+            p.note(
+                &FS_1411,
+                "-TR, -TE and -ALPHA, the sequence that the atlas is brought to",
+            );
+            if !p.mode().reproduce() {
+                for one in &mut of {
+                    one[0] = tr.map_or(one[0], |v| f64::from(v as f32));
+                    one[1] = angle.map_or(one[1], f64::to_radians);
+                    one[2] = te.map_or(one[2], |v| f64::from(v as f32));
+                }
+            }
+        }
+        line(
+            p,
+            format!("mapping GCA into {given}-dimensional FLASH space..."),
+        );
+        atlas = to_the_inputs(p, atlas, (input, &of), s.flash)?;
+    }
+    line(p, "freeing gibbs priors...done.");
+    Ok(atlas)
+}
+
+/// The atlas's means and variances changed as the options say (§4.2 steps 3 and 4, §4.11): `l` the input's voxels
+/// to the atlas's.
+pub(crate) fn change(
+    p: &mut Process,
+    s: &Settings,
+    atlas: &mut Atlas,
+    input: &mut Mri,
+    l: &Rows,
+    place: &Place,
+) -> Result<(), End> {
+    if !s.use_variance {
+        model::no_variances(atlas);
+    }
+    if let Some(sigma) = s.blur {
+        super::inputs::blur(p, input, sigma);
+    }
+    if let Some(name) = &s.renormalize {
+        change::renorm_file(p, atlas, name, "...", place)?;
+    }
+    if let Some([t1, seg]) = &s.example {
+        change::example(p, atlas, (t1, seg), place)?;
+    }
+    if let Some(name) = &s.tissue_file {
+        let [tr, _, angle] = s.sequence;
+        let of = (
+            tr.map_or(input.tr, |v| v as f32),
+            angle.map_or(input.flip_angle, f64::to_radians),
+        );
+        change::tissue_file(p, atlas, name, of, place)?;
+    }
+    if s.regularize > 0.0 {
+        for t in model::regularize_covariances(atlas, s.regularize) {
+            line(p, t);
+        }
+    }
+    if s.rh {
+        let wide = l.map(|r| r.map(f64::from));
+        line(p, options::rh_mapping_line(atlas.geometry.width, &wide));
+    }
+    let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
+    for one in &s.insertions {
+        change::insert(p, atlas, one, l, extent);
+    }
+    Ok(())
+}
+
+/// `-histo-norm`, then the atlas scaled by the input's histograms (`-cross-sequence-new`, or `-cross-sequence` and
+/// `-RENORM_MAP`: `specs/mri_ca_label.md` §5.17, §5.19): whether it changed.
+pub(crate) fn by_histograms(
+    p: &mut Process,
+    s: &Settings,
+    atlas: &mut Atlas,
+    input: &Mri,
+    files: (&[u8], &Place),
+) -> Result<bool, End> {
+    if s.by_subjects {
+        let priors = renorm::class_priors(atlas);
+        acquisition::normalize(p, atlas, input, &priors, files)?;
+    }
+    Ok(s.by_subjects)
+}

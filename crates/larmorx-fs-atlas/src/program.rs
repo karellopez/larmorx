@@ -6,15 +6,21 @@ use std::io::Write;
 use std::time::Instant;
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Environment, Process};
 
 use crate::ca::map;
+use crate::careg;
 use crate::cli::{self, Parsed, Settings};
 use crate::descent::{self, RegSettings};
+use crate::em::affine::single;
+use crate::em::change;
+use crate::em::cli::Rows;
+use crate::em::program::{End, fatal, named};
 use crate::gca::Atlas;
 use crate::image::Image;
-use crate::mgh::{self, Place, Volume};
+use crate::mgh::Place;
 use crate::model;
 use crate::morph::{self, Morph};
 use crate::options;
@@ -133,193 +139,80 @@ fn whole(p: &mut Process, argv: &[Vec<u8>], env: &Environment, opts: &RunOptions
         return 1;
     }
     let threads = thread_count(opts, &s, env);
-    let status =
-        larmorx_core::parallel::with_threads(threads, || register(p, &s, opts, threads, start));
+    let status = larmorx_core::parallel::with_threads(threads, || {
+        match register(p, &s, opts, threads, start) {
+            Ok(status) | Err(End::Status(status)) => status,
+            Err(End::Stop(stop)) => stop.status(),
+        }
+    });
     let status = status.unwrap_or(1);
     p.flush();
     status
 }
 
-/// Prints a C-style fatal error and gives its exit status.
-fn fatal(p: &mut Process, code: i32, text: &[u8]) -> i32 {
-    p.error_printf(code, text);
-    p.flush();
-    larmorx_fs_core::messages::exit_status(code)
-}
+/// What FreeSurfer says when the nodes have their labels (its count is 0 in every run seen).
+const LABELS_DONE: &[u8] = b"label assignment complete, 0 changed (0.00%)\n";
 
-/// Everything after the command line.
+/// Everything after the command line: the exit status.
 fn register(
     p: &mut Process,
     s: &Settings,
     opts: &RunOptions,
     threads: usize,
     start: Instant,
-) -> i32 {
+) -> Result<i32, End> {
+    let place = &opts.place;
     let n = s.names.len();
     let inputs = &s.names[..n - 2];
     let atlas_name = &s.names[n - 2];
     let out_name = &s.names[n - 1];
+    let base = base_name(out_name);
     line(
         p,
         format!("\n== Number of threads available to mri_ca_register for OpenMP = {threads} == "),
     );
     line(p, format!("reading {} input volumes...", inputs.len()));
-    let mut base = b"logging results to ".to_vec();
-    base.extend_from_slice(&base_name(out_name));
-    base.extend_from_slice(b".log");
-    line(p, base);
-    // the inputs (§3.1): several become the frames of one volume of the first's type and header
-    let mut input: Option<Volume> = None;
-    for name in inputs {
-        let mut m = b"reading input volume '".to_vec();
-        m.extend_from_slice(name);
-        m.extend_from_slice(b"'...");
-        line(p, m);
-        match mgh::read(name, &opts.place) {
-            Ok(v) => match &mut input {
-                None => input = Some(v),
-                Some(first) => {
-                    first
-                        .data
-                        .extend_from_slice(&v.data[..v.voxels() * v.frames]);
-                    first.frames += v.frames;
-                }
-            },
-            Err(e) => {
-                p.errno = 0;
-                p.error_printf(codes::BAD_FILE, &e.0);
-                let mut t = b"mri_ca_register: could not open input volume ".to_vec();
-                t.extend_from_slice(name);
-                t.extend_from_slice(b".\n");
-                return fatal(p, codes::NO_FILE, &t);
-            }
-        }
-    }
-    let Some(mut input) = input else {
-        return 1;
+    named(p, "logging results to ", &base, ".log");
+    let (mut volume, sequences) = careg::inputs::read(p, inputs, place)?;
+    careg::inputs::mask(p, s, &mut volume, place)?;
+    let mut atlas = careg::atlas::open(p, s, atlas_name, (&mut volume, &sequences), place)?;
+    // the affine (§3.4), the identity without `-T`
+    let affine = s.transform.as_ref().map_or(single::IDENTITY, |(_, m)| *m);
+    let l = affine.map(|r| r.map(f64::from));
+    careg::atlas::change(p, s, &mut atlas, &mut volume, &affine, place)?;
+    // the morph's nodes (§4.3): the affine's placement of the prior points, or an earlier morph's
+    let mut given = match &s.from_morph {
+        Some((name, by)) => Some(careg::given::read(
+            p,
+            (name, by.as_deref()),
+            (&base, place),
+        )?),
+        None => None,
     };
-    if let Some(mask_name) = &s.mask {
-        match mgh::read(mask_name, &opts.place) {
-            Ok(mask) => apply_mask(&mut input, &mask),
-            Err(e) => {
-                p.errno = 0;
-                p.error_printf(codes::BAD_FILE, &e.0);
-                let mut t = b"mri_ca_register: could not open mask volume ".to_vec();
-                t.extend_from_slice(mask_name);
-                t.extend_from_slice(b".\n");
-                return fatal(p, codes::NO_FILE, &t);
+    let mut morph = match &mut given {
+        Some(g) => {
+            let (label, class) = model::labels_and_classes_of(&atlas, g.dims);
+            Morph {
+                dims: g.dims,
+                spacing: atlas.prior_spacing as i32,
+                exp_k: s.exp_k as f32,
+                orig: g.orig.clone(),
+                pos: std::mem::take(&mut g.pos),
+                label,
+                class,
             }
         }
-    }
-    let mut m = b"reading GCA '".to_vec();
-    m.extend_from_slice(atlas_name);
-    m.extend_from_slice(b"'...");
-    line(p, m);
-    let read = Atlas::read(atlas_name, &opts.place);
-    for t in read.iter().flat_map(|a| &a.said) {
-        line(p, t);
-    }
-    let mut atlas = match read {
-        Ok(a) => a,
-        Err(e) => {
-            p.errno = e.errno;
-            p.error_printf(codes::BAD_FILE, &e.message);
-            let mut t = b"mri_ca_register: could not open GCA ".to_vec();
-            t.extend_from_slice(atlas_name);
-            t.extend_from_slice(b".\n");
-            return fatal(p, codes::NO_FILE, &t);
-        }
+        None => initial_morph(&atlas, &morph::invert4(&l), s.exp_k as f32),
     };
-    if atlas.ninputs != input.frames {
-        p.errno = 0;
-        let t = format!(
-            "mri_ca_register: must specify {} inputs, not {} for this atlas\n",
-            atlas.ninputs, input.frames
-        );
-        return fatal(p, codes::BAD_PARM, t.as_bytes());
-    }
-    // §4.11: the removals, right after the atlas is read (the left hemisphere's first)
-    if s.rh {
-        model::remove_hemisphere(&mut atlas, &model::LEFT_LABELS, 0x20);
-    }
-    if s.lh {
-        model::remove_hemisphere(&mut atlas, &model::RIGHT_LABELS, 0x40);
-    }
-    if s.nocerebellum {
-        model::remove_cerebellum(&mut atlas);
-    }
-    // §4.2
-    line(p, "freeing gibbs priors...done.");
-    let affine = s.transform.as_ref().map(|(_, m)| *m);
-    let l = affine.map_or_else(
-        || {
-            let mut id = [[0.0f64; 4]; 4];
-            for (i, r) in id.iter_mut().enumerate() {
-                r[i] = 1.0;
-            }
-            id
-        },
-        |m| m.map(|r| r.map(|v| v as f64)),
-    );
-    let l_inv = morph::invert4(&l);
-    if !s.use_variance {
-        model::no_variances(&mut atlas);
-    }
-    // §4.11's `-B`: the (masked) input blurred once, stored in its own type
-    if let Some(sigma) = s.blur {
-        let dims = [
-            input.geometry.width as usize,
-            input.geometry.height as usize,
-            input.geometry.depth as usize,
-        ];
-        if input.kind == mgh::kind::USHRT && p.mode().reproduce() {
-            // FS-1486: FreeSurfer's convolution refuses a 16-bit unsigned volume
-            if sigma.abs() >= f32::EPSILON as f64 {
-                descent::unsupported_ushort(p);
-            }
-        } else {
-            if input.kind == mgh::kind::USHRT {
-                p.note(
-                    &larmorx_core::defects::FS_1486,
-                    "a 16-bit unsigned input blurred as the other integer types (FreeSurfer leaves it unblurred)",
-                );
-            }
-            crate::image::blur_in_type(&mut input.data, dims, input.frames, sigma, input.kind);
-        }
-    }
-    if s.regularize > 0.0 {
-        for t in model::regularize_covariances(&mut atlas, s.regularize) {
-            line(p, t);
-        }
-    }
-    if s.rh {
-        line(p, options::rh_mapping_line(atlas.geometry.width, &l));
-    }
-    let mut morph = initial_morph(&atlas, &l_inv, s.exp_k as f32);
     let mut counters: Option<Counters> = None;
     p.flush();
-    p.put_err(b"label assignment complete, 0 changed (0.00%)\n");
-    if s.regularize_mean > 0.0 {
-        model::regularize_means(&mut atlas, s.regularize_mean);
-    }
-    // §4.11's `-RESET` (1): the original positions become the current ones, which no step has
-    // moved yet (the morph is made with its original positions equal to its positions)
-    // §4.11's `-ri`: the mean label scales and offsets applied to the atlas's first frame
-    if !s.intensity_files.is_empty() {
-        match options::read_intensities(p, &s.intensity_files, &opts.place) {
-            Ok(sc) => renorm::apply_scales(&mut atlas, &sc),
-            Err(status) => return status,
-        }
-    }
+    p.put_err(LABELS_DONE);
     if opts.stage != Stage::InitialMorph {
-        let upto = match opts.stage {
-            Stage::Registrations(n) => n,
-            _ => 4,
-        };
+        let input = careg::inputs::values(&volume);
         if input.frames != 1 {
             p.flush();
             p.put_err(b"mri_ca_register: only one input volume is supported yet\n");
-            return 1;
+            return Ok(1);
         }
         let image = Image::new(
             [
@@ -328,201 +221,298 @@ fn register(
                 input.geometry.depth as usize,
             ],
             input.geometry.sizes.map(|v| v as f64),
-            input.frame(0).to_vec(),
+            input.data,
         );
-        let gauss = Gaussians::new(&atlas);
-        // The renormalisation's structures (§4.9 "The map", FS-1482) follow the affine's map,
-        // made before registration 1 (in both modes, rule D until measured).
-        let affine_map = renorm::affine_prior_points(&atlas, &l, image.dims);
         let mut reg = Reg::new(
             morph.dims,
             std::mem::take(&mut morph.pos),
-            morph.label.clone(),
-            morph.class.clone(),
-            gauss,
+            std::mem::take(&mut morph.label),
+            std::mem::take(&mut morph.class),
+            Gaussians::new(&atlas),
             &image,
         );
-        reg.atlas = Some(atlas.clone());
-        let tol = s.tol.unwrap_or(0.05);
-        let l_s = s.l_smoothness.unwrap_or(2.0);
-        // §4.5's settings per registration (relay 34, item 214): registration 1 with `5 t` and
-        // `20 s` under `-align-after`; 2 and 3 only with `-align-after` and a folding rule below
-        // 2; 4 only with a label term; each starts from the settings the previous one left
-        let align = s.align_after;
-        'regs: {
-            let mut rs = RegSettings {
-                tol: if align { tol * 5.0 } else { tol },
-                l_smoothness_base: if align { l_s * 20.0 } else { l_s },
-                l_label: s.l_label,
-                l_ll: s.l_log_likelihood,
-                l_jacobian: s.l_jacobian,
-                exp_k: s.exp_k,
-                noneg: s.noneg,
-                averages: s.averages,
-                levels: s.levels,
-                niterations: s.niterations,
-                sigma: s.sigma,
-                dt: s.dt,
-                momentum: s.momentum,
-                nsmall: s.nsmall,
-                reset_averages: s.reset_averages,
-                min_averages: s.min_averages,
-                label_dist: s.label_dist,
-                integration: s.integration,
-                spacing: morph.spacing,
-                max_grad: s.max_grad,
-                // the fold descent's later base step: 0 in registrations 1 and 2 (FS-1407)
-                fold_dt: 0.0,
-                scale_smoothness: s.scale_smoothness,
-                input_kind: input.kind,
-            };
-            descent::register(&mut reg, p, &image, &rs);
-            if align {
-                let base = base_name(out_name);
-                // a diagnostic outside FreeSurfer's behaviour: FS-1482's intent (the inverse of
-                // the morph after registration 1)
-                let registered_map;
-                let map: &[u32] = if crate::diag::switch("LARMORX_CAREG_RENORM_REGISTERED")
-                    .is_some()
-                {
-                    let nodes = map::Nodes {
-                        pos: &reg.pos,
-                        orig: &reg.orig,
-                        dims: atlas.prior_dims,
-                    };
-                    registered_map = map::prior_points(&nodes, image.dims, atlas.prior_dims);
-                    &registered_map
-                } else if let Some(file) = crate::diag::switch("LARMORX_CAREG_RENORM_MORPH") {
-                    // a diagnostic (relay 36): the inverse of a morph file's positions (another
-                    // run's final morph) as the map, to see the structures that morph gives
-                    let Some(m) =
-                        crate::invert::read_morph(file.as_encoded_bytes(), &Place::default())
-                    else {
-                        p.flush();
-                        p.put_err(b"mri_ca_register: LARMORX_CAREG_RENORM_MORPH does not read\n");
-                        return 1;
-                    };
-                    registered_map = map::prior_points(&(&m).into(), image.dims, m.dims);
-                    &registered_map
-                } else {
-                    &affine_map
-                };
-                if let Err(status) = renorm::renormalize(
-                    p,
-                    &mut atlas,
-                    &image,
-                    map,
-                    (&base, &opts.place),
-                    renorm::Stores::of(input.kind),
-                ) {
-                    p.flush();
-                    return status;
-                }
-                if p.env.get("EXIT_AFTER_INT").is_some() {
-                    // §4.9 step 10: the program ends right after the label intensities are written
-                    p.flush();
-                    return 0;
-                }
-                if let Some(name) = &s.write_gca {
-                    options::write_gca(p, &atlas, name, &opts.place);
-                }
-                reg.set_gaussians(Gaussians::new(&atlas));
-                reg.atlas = Some(atlas.clone());
-                reg.label_term = Default::default();
-            }
-            if align && rs.noneg < 2 {
-                if upto < 2 {
-                    break 'regs;
-                }
-                line(p, "noneg pre");
-                rs.tol = tol;
-                rs.l_smoothness_base = l_s;
-                start_from(&mut reg, 2);
-                descent::register(&mut reg, p, &image, &rs);
-                if upto < 3 {
-                    break 'regs;
-                }
-                line(
-                    p,
-                    "********************* ALLOWING NEGATIVE NODES IN DEFORMATION********************************",
-                );
-                line(p, "noneg post");
-                rs.tol = 0.25;
-                rs.noneg = 0;
-                rs.fold_dt = 1e-6;
-                // `-A` sets registrations 1 and 2 only: 3 and 4 start from 256 averages (relay 32,
-                // FreeSurfer's settings lines with -A 0, 4, 16 and 64)
-                rs.averages = 256;
-                start_from(&mut reg, 3);
-                descent::register(&mut reg, p, &image, &rs);
-            }
-            if upto < 4 || rs.l_label <= 0.0 {
-                break 'regs;
-            }
-            line(p, "Starting GCAMcomputeMaxPriorLabels()");
-            p.flush();
-            p.put_err(b"label assignment complete, 0 changed (0.00%)\n");
-            line(
-                p,
-                "Morphing with label term set to 0 *******************************",
-            );
-            if s.reset {
-                // §4.11's `-RESET` (2), before the last registration
-                reg.reset_metric();
-            }
-            rs.l_label = 0.0;
-            descent::eval_diagnostic(&mut reg, &rs);
-            start_from(&mut reg, 4);
-            descent::register(&mut reg, p, &image, &rs);
+        if let Some(g) = &mut given {
+            let (orig, invalid) = (std::mem::take(&mut g.orig), std::mem::take(&mut g.invalid));
+            reg.given(orig, g.volume, invalid);
+        }
+        let run = Run {
+            s,
+            opts,
+            base: &base,
+            image: &image,
+            volume: &volume,
+            affine: &affine,
+            given: given.is_some(),
+        };
+        if let Some(status) = registrations(p, &run, &mut atlas, &mut reg)? {
+            return Ok(status);
         }
         morph.pos = std::mem::take(&mut reg.pos);
         morph.orig = std::mem::take(&mut reg.orig);
+        morph.label = std::mem::take(&mut reg.label);
         morph.class = std::mem::take(&mut reg.class);
         counters = Some(reg.counters.clone());
     } else {
         morph.orig.clone_from(&morph.pos);
     }
     // the morph written (§3.5)
-    let mut m = b"writing output transformation to ".to_vec();
-    m.extend_from_slice(out_name);
-    m.extend_from_slice(b"...");
-    line(p, m);
-    if let Some(name) = &s.vector_field
-        && let Err(status) = options::write_vector_field(
-            p,
-            (name, &opts.place),
-            &morph.pos,
-            &morph.orig,
-            &morph.class,
-            &atlas,
-        )
-    {
-        return status;
+    named(p, "writing output transformation to ", out_name, "...");
+    if let Some(name) = &s.vector_field {
+        let to = (&name[..], place);
+        options::write_vector_field(p, to, &morph.pos, &morph.orig, &morph.class, &atlas)
+            .map_err(End::Status)?;
     }
-    let mut m = b"GCAMwrite(".to_vec();
-    m.extend_from_slice(out_name);
-    m.extend_from_slice(b")");
-    line(p, m);
+    named(p, "GCAMwrite(", out_name, ")");
+    let (tag, kind) = match &given {
+        Some(g) => (g.affine, g.kind),
+        None => (Some(affine), 2),
+    };
     let bytes = morph::m3z_bytes(
         &morph,
-        &input.geometry,
-        &inputs[0],
-        &atlas.geometry,
-        atlas_name,
-        affine.as_ref(),
+        (&careg::inputs::geometry(&volume), &inputs[0]),
+        (&atlas.geometry, atlas_name),
+        (kind, tag.as_ref()),
+        given
+            .as_ref()
+            .map_or([morph::UNNAMED; 2], |g| [&g.names[0][..], &g.names[1][..]]),
     );
-    if morph::write_m3z(out_name, &bytes, &opts.place).is_err() {
+    if morph::write_m3z(out_name, &bytes, place).is_err() {
         p.errno = 0;
-        let mut t = b"mri_ca_register: GCAMwrite(".to_vec();
-        t.extend_from_slice(out_name);
-        t.extend_from_slice(b") failed\n");
-        return fatal(p, codes::BAD_PARM, &t);
+        let text = [b"mri_ca_register: GCAMwrite(", &out_name[..], b") failed\n"].concat();
+        return Err(fatal(p, codes::BAD_PARM, &text));
     }
     if let Some(c) = counters {
         timing_lines(p, &c);
     }
     finish(p, start, threads);
-    0
+    Ok(0)
+}
+
+/// What the registrations work with.
+struct Run<'a> {
+    s: &'a Settings,
+    opts: &'a RunOptions,
+    /// The output's name without its folders and its last ending.
+    base: &'a [u8],
+    image: &'a Image,
+    volume: &'a Mri,
+    /// The input's voxels to the atlas's.
+    affine: &'a Rows,
+    /// Whether the registration starts from an earlier morph.
+    given: bool,
+}
+
+/// The atlas has changed: the nodes' labels and classes are its own again, the energies read it.
+fn follow(reg: &mut Reg, atlas: &Atlas) {
+    let (label, class) = model::labels_and_classes_of(atlas, reg.dims);
+    reg.relabel(label, class, Gaussians::new(atlas));
+    reg.atlas = Some(atlas.clone());
+    reg.label_term = Default::default();
+}
+
+/// The registrations and what comes between them (§4.5): the exit status where the program ends there.
+fn registrations(
+    p: &mut Process,
+    run: &Run,
+    atlas: &mut Atlas,
+    reg: &mut Reg,
+) -> Result<Option<i32>, End> {
+    let Run { s, opts, image, .. } = *run;
+    let place = &opts.place;
+    let upto = match opts.stage {
+        Stage::Registrations(n) => n,
+        _ => 4,
+    };
+    let tol = s.tol.unwrap_or(0.05);
+    let l_s = s.l_smoothness.unwrap_or(2.0);
+    let align = s.align_after;
+    let mut rs = RegSettings {
+        tol,
+        l_smoothness_base: l_s,
+        l_label: s.l_label,
+        l_ll: s.l_log_likelihood,
+        l_jacobian: s.l_jacobian,
+        exp_k: s.exp_k,
+        noneg: s.noneg,
+        averages: s.averages,
+        levels: s.levels,
+        niterations: s.niterations,
+        sigma: s.sigma,
+        dt: s.dt,
+        momentum: s.momentum,
+        nsmall: s.nsmall,
+        reset_averages: s.reset_averages,
+        min_averages: s.min_averages,
+        label_dist: s.label_dist,
+        integration: s.integration,
+        spacing: atlas.prior_spacing as i32,
+        max_grad: s.max_grad,
+        // the fold descent's later base step: 0 in registrations 1 and 2 (FS-1407)
+        fold_dt: 0.0,
+        scale_smoothness: s.scale_smoothness,
+        input_kind: run.volume.kind,
+        uncompress: s.uncompress.then_some(s.least_ratio),
+    };
+    // The renormalisation's structures (§4.9 "The map", FS-1482) follow the affine's map, made before
+    // registration 1 (in both modes, rule D until measured).
+    let affine_map = (!run.given).then(|| {
+        if crate::diag::on("LARMORX_CAREG_MAP_DOUBLE") {
+            let l = run.affine.map(|r| r.map(f64::from));
+            renorm::affine_prior_points(atlas, &l, image.dims)
+        } else {
+            map::prior_points_linear(run.affine, image.dims, atlas)
+        }
+    });
+    reg.atlas = Some(atlas.clone());
+    if s.zero_nodes == 0 {
+        line(p, "disabling zero nodes");
+    }
+    let mut changed = careg::atlas::by_histograms(p, s, atlas, run.volume, (run.base, place))?;
+    if s.white_first {
+        if std::mem::take(&mut changed) {
+            follow(reg, atlas);
+        }
+        line(p, "initial white matter registration...");
+        descent::register(reg, p, image, &rs);
+        line(
+            p,
+            "initial white matter registration complete - full registration...",
+        );
+    }
+    if s.regularize_mean > 0.0 {
+        model::regularize_means(atlas, s.regularize_mean);
+        changed = true;
+    }
+    if s.reset {
+        // §4.11's `-RESET` (1): the original positions become the current ones
+        reg.reset_metric();
+    }
+    if !s.intensity_files.is_empty() {
+        let scales =
+            options::read_intensities(p, &s.intensity_files, place).map_err(End::Status)?;
+        renorm::apply_scales(atlas, &scales);
+        changed = true;
+    }
+    if let Some(name) = &s.renormalize {
+        change::renorm_file(p, atlas, name, "...", place)?;
+        changed = true;
+    }
+    if changed {
+        follow(reg, atlas);
+    }
+    // §4.5's settings per registration (relay 34, item 214): registration 1 with `5 t` and `20 s` under
+    // `-align-after`; 2 and 3 only with `-align-after` and a folding rule below 2; 4 only with a label term;
+    // each starts from the settings the previous one left
+    if align {
+        rs.tol = tol * 5.0;
+        rs.l_smoothness_base = l_s * 20.0;
+    }
+    descent::register(reg, p, image, &rs);
+    if align {
+        if let Err(status) = after_first(p, run, atlas, reg, affine_map.as_deref())? {
+            return Ok(Some(status));
+        }
+        reg.set_gaussians(Gaussians::new(atlas));
+        reg.atlas = Some(atlas.clone());
+        reg.label_term = Default::default();
+    }
+    if align && rs.noneg < 2 {
+        if upto < 2 {
+            return Ok(None);
+        }
+        line(p, "noneg pre");
+        rs.tol = tol;
+        rs.l_smoothness_base = l_s;
+        start_from(reg, 2);
+        descent::register(reg, p, image, &rs);
+        if upto < 3 {
+            return Ok(None);
+        }
+        line(
+            p,
+            "********************* ALLOWING NEGATIVE NODES IN DEFORMATION********************************",
+        );
+        line(p, "noneg post");
+        rs.tol = 0.25;
+        rs.noneg = 0;
+        rs.fold_dt = 1e-6;
+        // `-A` sets registrations 1 and 2 only: 3 and 4 start from 256 averages (relay 32,
+        // FreeSurfer's settings lines with -A 0, 4, 16 and 64)
+        rs.averages = 256;
+        start_from(reg, 3);
+        descent::register(reg, p, image, &rs);
+    }
+    if upto < 4 || rs.l_label <= 0.0 {
+        return Ok(None);
+    }
+    line(p, "Starting GCAMcomputeMaxPriorLabels()");
+    p.flush();
+    p.put_err(LABELS_DONE);
+    line(
+        p,
+        "Morphing with label term set to 0 *******************************",
+    );
+    if s.reset {
+        // §4.11's `-RESET` (2), before the last registration
+        reg.reset_metric();
+    }
+    rs.l_label = 0.0;
+    descent::eval_diagnostic(reg, &rs);
+    start_from(reg, 4);
+    descent::register(reg, p, image, &rs);
+    Ok(None)
+}
+
+/// The renormalisation by structure alignment after registration 1 (§4.9) and `-write_gca`'s file: `Err` the exit
+/// status where the program ends there.
+fn after_first(
+    p: &mut Process,
+    run: &Run,
+    atlas: &mut Atlas,
+    reg: &Reg,
+    affine_map: Option<&[u32]>,
+) -> Result<Result<(), i32>, End> {
+    let (place, image) = (&run.opts.place, run.image);
+    // a diagnostic outside FreeSurfer's behaviour: FS-1482's intent (the inverse of the morph after
+    // registration 1), or the inverse of a morph file's positions
+    let of_registered = || {
+        let nodes = map::Nodes {
+            pos: &reg.pos,
+            orig: &reg.orig,
+            dims: reg.dims,
+        };
+        map::prior_points(&nodes, image.dims, atlas.prior_dims)
+    };
+    let other;
+    let map: &[u32] = if let Some(file) = crate::diag::switch("LARMORX_CAREG_RENORM_MORPH") {
+        let Some(m) = crate::invert::read_morph(file.as_encoded_bytes(), &Place::default()) else {
+            p.flush();
+            p.put_err(b"mri_ca_register: LARMORX_CAREG_RENORM_MORPH does not read\n");
+            return Ok(Err(1));
+        };
+        other = map::prior_points(&(&m).into(), image.dims, m.dims);
+        &other
+    } else {
+        match affine_map {
+            Some(m) if crate::diag::switch("LARMORX_CAREG_RENORM_REGISTERED").is_none() => m,
+            // (with `-L` and `-X` no other map was made: the registered morph's)
+            _ => {
+                other = of_registered();
+                &other
+            }
+        }
+    };
+    let stores = renorm::Stores::of(run.volume.kind);
+    renorm::renormalize(p, atlas, image, map, (run.base, place), stores).map_err(End::Status)?;
+    if p.env.get("EXIT_AFTER_INT").is_some() {
+        // §4.9 step 10: the program ends right after the label intensities are written
+        p.flush();
+        return Ok(Err(0));
+    }
+    if let Some(name) = &run.s.write_gca {
+        options::write_gca(p, atlas, name, place);
+    }
+    Ok(Ok(()))
 }
 
 /// A diagnostic outside FreeSurfer's behaviour: `LARMORX_CAREG_START=<k>:<morph>` starts
@@ -664,22 +654,6 @@ fn finish(p: &mut Process, start: Instant, threads: usize) {
             ))
         ),
     );
-}
-
-/// §3.2: every input voxel whose mask voxel is below 5 becomes 0, in every frame.
-fn apply_mask(input: &mut Volume, mask: &Volume) {
-    let n = input.voxels();
-    let mv = mask.frame(0);
-    if mv.len() != n {
-        return;
-    }
-    for f in 0..input.frames {
-        for (v, &m) in input.data[f * n..(f + 1) * n].iter_mut().zip(mv) {
-            if m < 5.0 {
-                *v = 0.0;
-            }
-        }
-    }
 }
 
 /// The initial morph (§4.3): each node at `L^-1` of its prior point's atlas voxel, its label and

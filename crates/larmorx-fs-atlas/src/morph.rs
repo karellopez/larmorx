@@ -109,14 +109,18 @@ pub fn matrix_text(m: &[[f32; 4]; 4]) -> Vec<u8> {
     t
 }
 
-/// The morph file's bytes (§3.5), uncompressed.
+/// What a name's field holds before the name is written over it, in a new morph.
+pub const UNNAMED: &[u8] = b"unknown";
+
+/// The morph file's bytes (§3.5), uncompressed: the image's and the atlas's geometries with their names, the type
+/// of the positions (2: voxels) and the affine the registration started from. `before`: what the names' fields
+/// held.
 pub fn m3z_bytes(
     morph: &Morph,
-    image: &Geometry,
-    image_name: &[u8],
-    atlas: &Geometry,
-    atlas_name: &[u8],
-    affine: Option<&[[f32; 4]; 4]>,
+    (image, image_name): (&Geometry, &[u8]),
+    (atlas, atlas_name): (&Geometry, &[u8]),
+    (kind, affine): (i32, Option<&[[f32; 4]; 4]>),
+    before: [&[u8]; 2],
 ) -> Vec<u8> {
     let n = morph.len();
     let mut out = Vec::with_capacity(24 + 36 * n + 4 * n + 4096);
@@ -140,10 +144,10 @@ pub fn m3z_bytes(
         }
     }
     out.extend_from_slice(&10i32.to_be_bytes());
-    geometry_block(image, image_name, b"", &mut out);
-    geometry_block(atlas, atlas_name, b"", &mut out);
+    geometry_block(image, image_name, before[0], &mut out);
+    geometry_block(atlas, atlas_name, before[1], &mut out);
     out.extend_from_slice(&11i32.to_be_bytes());
-    out.extend_from_slice(&2i32.to_be_bytes());
+    out.extend_from_slice(&kind.to_be_bytes());
     out.extend_from_slice(&12i32.to_be_bytes());
     for &l in &morph.label {
         out.extend_from_slice(&(l as i32).to_be_bytes());

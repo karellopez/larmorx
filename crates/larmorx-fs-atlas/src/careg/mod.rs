@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the options of `mri_ca_register` add that recon-all's call does not use: each a file, called from
+//! [`crate::program`] at the place FreeSurfer's lines show. Several of the methods are stated for the other
+//! programs of this crate and taken from there; what no specification states yet was found by running
+//! FreeSurfer's program on small made heads (`validation/investigations/freesurfer-cleanroom-careg/small.py`).
+
+pub(crate) mod atlas;
+pub(crate) mod given;
+pub(crate) mod inputs;
+mod uncompress;

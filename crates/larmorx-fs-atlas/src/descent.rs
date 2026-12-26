@@ -59,6 +59,8 @@ pub struct RegSettings {
     pub scale_smoothness: Option<i32>,
     /// The input's voxel type (`crate::mgh::kind`): the type each blur is stored in (§4.5 step 3).
     pub input_kind: i32,
+    /// `-uncompress`: the share of its first volume that a cell is freed below.
+    pub uncompress: Option<f64>,
 }
 
 /// The weights of a level.
@@ -79,7 +81,7 @@ impl Reg<'_> {
     /// hundredth while the best is a round's first candidate, then the refinement and the
     /// parabola's vertex; 0 when nothing lowers the RMS. With the size, the energy found there (its
     /// smoothness from the line's sums).
-    fn searched_step(
+    pub(crate) fn searched_step(
         &mut self,
         g: &[D3],
         w: &Weights,
@@ -360,7 +362,7 @@ impl Reg<'_> {
         let [_, ny, nz] = self.dims;
         (0..self.pos.len()).rev().find(|&i| {
             let (a1, a2) = self.node_volumes(&self.pos, i / (ny * nz), (i / nz) % ny, i % nz);
-            crate::reg::is_negative(a1, a2, self.a1o[i], self.a2o[i])
+            self.counts(i) && crate::reg::is_negative(a1, a2, self.a1o[i], self.a2o[i])
         })
     }
 
@@ -397,6 +399,9 @@ impl Reg<'_> {
         self.clear_label_nodes();
         self.label_energy = 0.0;
         self.label_dist = s.label_dist;
+        if let Some(ratio) = s.uncompress {
+            self.uncompress(p, w, ratio, None);
+        }
         let pd = crate::prof::start();
         let pt = crate::prof::start();
         let pos = std::mem::take(&mut self.pos);
@@ -560,6 +565,12 @@ impl Reg<'_> {
                     "---------- unfolding failed - restoring original position --------------------",
                 );
                 copy_par(&mut self.pos, &saved);
+            }
+            if let Some(ratio) = s.uncompress
+                && self.compressed(ratio) > 0
+            {
+                self.uncompress(p, w, ratio, Some(&mut last));
+                after = None;
             }
             crate::prof::add(8, pt);
             let pt = crate::prof::start();

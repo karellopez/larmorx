@@ -264,6 +264,7 @@ impl Run<'_> {
         let m = m.ok_or(Stop::Exit(1))?;
         self.p.put_out(b"Applying MNI305 talairach transform\n");
         self.p.matrix_print(Some(false), Some(&m), 5);
+        self.p.flush();
         moved_by(s, &m);
         self.talairach = Some(m);
         Ok(())
@@ -295,6 +296,7 @@ impl Run<'_> {
         }
         self.p.put_out(b"Applying linear registration transform\n");
         self.p.matrix_print(Some(false), Some(&m), 5);
+        self.p.flush();
         moved_by(s, &m);
         if let Some(name) = &o.distances {
             self.distances(s, name)?;

@@ -65,6 +65,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         source_order: o.source.order,
         geometry,
         turned: false,
+        mapped: false,
         talairach: None,
         colours: None,
         averages: None,
@@ -127,6 +128,8 @@ struct Run<'a> {
     geometry: Option<VolGeom>,
     /// The registration mirrors: the output's faces are turned round.
     turned: bool,
+    /// The values were taken to another surface.
+    mapped: bool,
     /// The Talairach transform of the positions.
     talairach: Option<Matrix>,
     /// The colour table of the values' volume, which the output keeps.
@@ -209,6 +212,7 @@ impl Run<'_> {
         if self.differ() {
             let goal = self.target_sphere()?;
             (self.curvature, self.painted) = (None, None);
+            self.mapped = true;
             values = self.mapped(&source, &goal, &values)?;
             target = Some(goal);
         } else {
@@ -382,6 +386,15 @@ impl Run<'_> {
             words.pairs(self.p, name, &source.position, &target.position, &map)?;
         }
         words.forward(self.p, &source.position, &target.position, &map);
+        if let Some(name) = self
+            .p
+            .env
+            .get("FS_MRISAPPLYREG_STVPAIR")
+            .map(<[u8]>::to_vec)
+            && o.new_way
+        {
+            words.new_pairs(&name, &source.position, &target.position, &map);
+        }
         let shared = o.jacobian.then(|| map.source_hits.clone());
         if o.both_ways {
             words.back(self.p);

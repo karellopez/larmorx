@@ -56,6 +56,8 @@ pub(crate) struct End {
     pub order: i32,
     pub hemisphere: Name,
     pub sphere: Vec<u8>,
+    /// The sphere's name was given.
+    pub named: bool,
     pub fwhm: f64,
     pub passes: i32,
     pub label: Name,
@@ -435,11 +437,19 @@ fn option(
         b"--srchemi" => o.source.hemisphere = first(),
         b"--trghemi" => o.target.hemisphere = first(),
         b"--surfreg" => {
-            o.source.sphere.clone_from(&v[0]);
-            o.target.sphere.clone_from(&v[0]);
+            for end in [&mut o.source, &mut o.target] {
+                end.sphere.clone_from(&v[0]);
+                end.named = true;
+            }
         }
-        b"--srcsurfreg" => o.source.sphere.clone_from(&v[0]),
-        b"--trgsurfreg" => o.target.sphere.clone_from(&v[0]),
+        b"--srcsurfreg" | b"--trgsurfreg" => {
+            let end = match name {
+                b"--srcsurfreg" => &mut o.source,
+                _ => &mut o.target,
+            };
+            end.sphere.clone_from(&v[0]);
+            end.named = true;
+        }
         b"--dual-hemi" => o.both_hemispheres = true,
         b"--sval" | b"--srcsurfval" => o.values = first(),
         b"--sfmt" | b"--srcfmt" | b"--src_type" => o.values_format = first(),
@@ -722,7 +732,7 @@ pub(crate) fn checked(p: &mut Process, o: &mut Options) -> Result<Kinds, Stop> {
         return Err(refuse(p, &[text]));
     }
     for (what, end) in [("Source", &o.source), ("Target", &o.target)] {
-        if end.sphere != SPHERE {
+        if end.named {
             let text = format!("{what} registration surface changed to ");
             say(p, &[text.as_bytes(), &end.sphere]);
         }

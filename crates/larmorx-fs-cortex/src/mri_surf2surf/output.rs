@@ -219,7 +219,7 @@ impl Run<'_> {
                 for frame in all.chunks(voxels.max(1)) {
                     let v = widen(f32::from_le_bytes(frame[x + w * k]));
                     sum = add64(sum, v);
-                    squares = add64(squares, mul64(v, v));
+                    squares = add64(mul64(v, v), squares);
                 }
             }
         }
@@ -254,7 +254,8 @@ impl Run<'_> {
         let n = values.geom.width;
         let frames = values.nframes;
         if o.reshape {
-            let ico = o.target.subject.as_deref() == Some(ICO) || n == FSAVERAGE;
+            let ico = o.target.subject.as_deref() == Some(ICO) && self.mapped;
+            let ico = ico || n == FSAVERAGE;
             let r = if ico {
                 6
             } else {

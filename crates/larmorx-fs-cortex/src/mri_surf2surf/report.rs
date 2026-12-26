@@ -212,6 +212,26 @@ impl Way<'_> {
         Ok(())
     }
 
+    /// The same as `--new`'s function writes it where the variable `FS_MRISAPPLYREG_STVPAIR` names a file: without the vertices that
+    /// the table's search did not find, and without a word when the file cannot be made.
+    pub fn new_pairs(&self, name: &[u8], source: &Columns, target: &Columns, map: &Mapping) {
+        let mut text = Vec::with_capacity(70 * map.from.len());
+        for (t, &s) in map.from.iter().enumerate() {
+            let (a, b) = (source.at(s as usize), target.at(t));
+            if self.o.table && beyond(a, b) {
+                continue;
+            }
+            for (v, at, end) in [(s as usize, a, "    "), (t, b, "\n")] {
+                text.extend_from_slice(v.to_string().as_bytes());
+                for c in at {
+                    text.extend_from_slice(&sprintf_f64(b" %8.4f", f64::from(c)));
+                }
+                text.extend_from_slice(end.as_bytes());
+            }
+        }
+        let _ = std::fs::write(path_of(name), &text);
+    }
+
     /// `--srchits`, `--srcdist`, `--trghits`, `--trgdist` (with `like`'s header and colour table).
     pub fn reports(
         &self,

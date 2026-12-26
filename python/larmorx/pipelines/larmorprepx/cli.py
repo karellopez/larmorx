@@ -2,11 +2,11 @@
 """The ``larmorprepx`` command: fMRIPrep's words where the meaning is the same
 (docs/larmorprepx/design.md, "The command").
 
-    larmorprepx BIDS_DIR OUTPUT_DIR participant --anat-only [options]
+    larmorprepx BIDS_DIR OUTPUT_DIR participant [options]
 
-This version runs the anatomy without surfaces. Options of fMRIPrep's that change nothing here
-(:data:`NO_MEANING`, and :data:`FUNCTIONAL` with ``--anat-only``) are accepted and said in one line, so
-an fMRIPrep command line runs as it is; what is not there yet is refused with a message. The
+This version runs the anatomy and the functional images in the volume, without surfaces. Options of
+fMRIPrep's that change nothing here (:data:`NO_MEANING`) are accepted and said in one line, so an
+fMRIPrep command line runs as it is; what is not there yet is refused with a message. The
 parser's options are after fMRIPrep 25.2.6's ``cli/parser.py`` (Apache-2.0, the NiPreps developers).
 """
 
@@ -25,14 +25,15 @@ from larmorx import __version__
 #: Where the pipeline's plan is.
 ROADMAP = "https://github.com/karellopez/larmorx/blob/main/docs/next-steps.md"
 
-#: Top-level modules provided by the ``[prep]`` extra (PLAN.md §2.2). The anatomy needs the first
+#: Top-level modules provided by the ``[prep]`` extra (PLAN.md §2.2). The volume part needs the first
 #: alone, and only without ``--templates``.
 PREP_MODULES = ("templateflow", "matplotlib", "nilearn", "pandas", "jinja2")
 
-ANATOMY_ONLY = (
-    f"larmorprepx {__version__} processes the anatomy only, without surfaces: add --anat-only. The "
-    f"functional images come in a later release ({ROADMAP})"
+NO_SURFACES = (
+    f"larmorprepx {__version__} has no surfaces yet: the anatomy and the functional images are processed in "
+    f"the volume ({ROADMAP})"
 )
+
 
 #: fMRIPrep's options that mean nothing here, with the number of their values.
 NO_MEANING: dict[tuple[str, ...], int | str] = {
@@ -51,38 +52,21 @@ NO_MEANING: dict[tuple[str, ...], int | str] = {
     ("--country-code",): 1,
     ("--md-only-boilerplate",): 0,
     ("--bids-database-dir",): 1,
-}
-#: fMRIPrep's options about the functional images and the surfaces.
-FUNCTIONAL: dict[tuple[str, ...], int | str] = {
-    ("-t", "--task-id"): 1,
-    ("--echo-idx",): 1,
-    ("--ignore",): "+",
-    ("--force",): "+",
-    ("--bold2anat-init",): 1,
-    ("--bold2anat-dof",): 1,
-    ("--force-bbr",): 0,
-    ("--force-no-bbr",): 0,
-    ("--slice-time-ref",): 1,
-    ("--dummy-scans",): 1,
-    ("--fallback-total-readout-time",): 1,
-    ("--me-t2s-fit-method",): 1,
-    ("--me-output-echos",): 0,
-    ("--medial-surface-nan",): 0,
-    ("--project-goodvoxels",): 0,
-    ("--cifti-output",): "?",
-    ("--msm",): 0,
-    ("--no-msm",): 0,
-    ("--return-all-components",): 0,
-    ("--fd-spike-threshold",): 1,
-    ("--dvars-spike-threshold",): 1,
     ("--fmap-bspline",): 0,
     ("--fmap-no-demean",): 0,
-    ("--use-syn-sdc",): "?",
-    ("--force-syn",): 0,
-    ("--fs-subjects-dir",): 1,
+    ("--no-msm",): 0,
     ("--submm-recon",): 0,
     ("--no-submm-recon",): 0,
     ("--fs-no-resume",): 0,
+    ("--fs-subjects-dir",): 1,
+}
+#: fMRIPrep's options about the functional images on surfaces: refused, but with ``--anat-only``, where
+#: they mean nothing.
+SURFACES: dict[tuple[str, ...], int | str] = {
+    ("--cifti-output",): "?",
+    ("--medial-surface-nan",): 0,
+    ("--project-goodvoxels",): 0,
+    ("--msm",): 0,
 }
 #: fMRIPrep's options larmorprepx does not have (yet).
 NOT_THERE: dict[tuple[str, ...], int | str] = {
@@ -140,13 +124,38 @@ def _gigabytes(text: str) -> float:
     return value
 
 
+def _part(text: str) -> float:
+    """fMRIPrep's ``--slice-time-ref``: ``start``, ``middle`` or a number from 0 to 1."""
+    try:
+        value = {"start": 0.0, "middle": 0.5}.get(text)
+        value = float(text) if value is None else value
+    except ValueError:
+        value = -1.0
+    if not 0 <= value <= 1:
+        raise argparse.ArgumentTypeError(f"{text!r} is not start, middle or a number from 0 to 1")
+    return value
+
+
+def _readout(text: str) -> float | str:
+    """fMRIPrep's ``--fallback-total-readout-time``: ``estimated`` or seconds."""
+    if text == "estimated":
+        return text
+    try:
+        value = float(text)
+    except ValueError:
+        value = 0.0
+    if value <= 0:
+        raise argparse.ArgumentTypeError(f"{text!r} is not 'estimated' or a time in seconds")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="larmorprepx",
         description="Functional MRI preprocessed with larmorx: a BIDS dataset in, fMRIPrep-compatible "
-        f"derivatives out. {ANATOMY_ONLY}.",
+        f"derivatives out. {NO_SURFACES}.",
     )
-    parser.set_defaults(no_meaning=[], functional=[])
+    parser.set_defaults(no_meaning=[], surfaces=[])
     parser.add_argument("bids_dir", type=Path, help="the BIDS dataset (its folder)")
     parser.add_argument("output_dir", type=Path, help="the folder of the derivatives")
     parser.add_argument("analysis_level", choices=["participant"], help="'participant'")
@@ -165,10 +174,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--bids-filter-file", type=Path, metavar="FILE",
         help='a JSON file that chooses among the images: {"t1w": {"acquisition": "highres"}}',
     )  # fmt: skip
-    g.add_argument("--anat-only", action="store_true", help="the anatomy only (needed for now)")
+    g.add_argument("-t", "--task-id", metavar="TASK", help="only this task's functional images")
+    g.add_argument(
+        "--echo-idx", type=_count, metavar="N",
+        help="only this echo of images with several (needed when there are two)",
+    )  # fmt: skip
+    g.add_argument("--anat-only", action="store_true", help="the anatomy only")
     g.add_argument(
         "--level", choices=("minimal", "resampling", "full"), default="full",
-        help="'full' also writes the T1w images in the output spaces (default)",
+        help="'full' writes the images in the output spaces and the confounds (default); 'minimal' only what is "
+        "needed to make them: references, masks and transforms",
+    )  # fmt: skip
+    g.add_argument(
+        "--ignore", nargs="+", default=[], metavar="WHAT",
+        choices=("fieldmaps", "slicetiming", "sbref", "t2w", "flair", "fmap-jacobian"),
+        help="leave out: fieldmaps, slicetiming, sbref, fmap-jacobian (t2w and flair are never used)",
     )  # fmt: skip
 
     g = parser.add_argument_group("how")
@@ -176,7 +196,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--output-spaces", nargs="*", metavar="SPACE",
         help="templates to write the results in, by TemplateFlow's names: MNI152NLin2009cAsym:res-2, "
         "MNIPediatricAsym:cohort-3 (without res-: the T1w's own voxel size). "
-        "Default: MNI152NLin2009cAsym. T1w, anat and func are accepted: the T1w's own space is always written",
+        "Default: MNI152NLin2009cAsym. T1w (or anat): the functional images in the T1w's space; func: in their "
+        "own. The anatomy is always written in the T1w's",
     )  # fmt: skip
     g.add_argument(
         "--subject-anatomical-reference", choices=("first-lex", "unbiased", "sessionwise"),
@@ -192,6 +213,58 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument(
         "--skull-strip-template", default="OASIS30ANTs", metavar="TEMPLATE",
         help="the brain extraction's template (default: OASIS30ANTs)",
+    )  # fmt: skip
+    g.add_argument(
+        "--force", nargs="+", default=[], metavar="WHAT",
+        choices=("bbr", "no-bbr", "syn-sdc", "fmap-jacobian"),
+        help="bbr or no-bbr: the registration to the T1w on the white matter's boundary, always or never (default: "
+        "kept unless it goes astray); syn-sdc: a field map from the T1w for every run; fmap-jacobian: "
+        "brightness corrected for the distortion with every kind of field map",
+    )  # fmt: skip
+    g.add_argument("--force-bbr", action="store_true", help=argparse.SUPPRESS)
+    g.add_argument("--force-no-bbr", action="store_true", help=argparse.SUPPRESS)
+    g.add_argument("--force-syn", action="store_true", help=argparse.SUPPRESS)
+    g.add_argument(
+        "--bold2anat-init", choices=("auto", "t1w", "t2w", "header"), default="auto",
+        help="what the functional images are first registered to; without surfaces always the T1w",
+    )  # fmt: skip
+    g.add_argument(
+        "--bold2anat-dof", type=int, choices=(6, 9, 12), default=6,
+        help="the degrees of freedom of that registration (default: 6)",
+    )  # fmt: skip
+    g.add_argument(
+        "--slice-time-ref", type=_part, default=0.5, metavar="PART",
+        help="the time the slices are corrected to: start, middle or a part of the acquisition from 0 to 1 "
+        "(default: 0.5)",
+    )  # fmt: skip
+    g.add_argument(
+        "--dummy-scans", type=int, metavar="N",
+        help="volumes to leave out at the start of each run (default: found in the image)",
+    )  # fmt: skip
+    g.add_argument(
+        "--fallback-total-readout-time", type=_readout, metavar="SECONDS",
+        help="the readout time of images whose metadata give none, or 'estimated'",
+    )  # fmt: skip
+    g.add_argument(
+        "--use-syn-sdc", nargs="?", choices=("warn", "error"), const="error", default=False,
+        help="without a field map, estimate the distortion from the T1w",
+    )  # fmt: skip
+    g.add_argument(
+        "--me-t2s-fit-method", choices=("curvefit", "loglin"), default="curvefit",
+        help="several echoes: how the signal's decay is fitted (default: curvefit)",
+    )  # fmt: skip
+    g.add_argument("--me-output-echos", action="store_true", help="write each echo's images too")
+    g.add_argument(
+        "--return-all-components", action="store_true",
+        help="all of the confounds' components, not only those that explain half of the variance",
+    )  # fmt: skip
+    g.add_argument(
+        "--fd-spike-threshold", type=float, default=0.5, metavar="MM",
+        help="motion from which a volume is marked as an outlier (framewise displacement, default: 0.5)",
+    )  # fmt: skip
+    g.add_argument(
+        "--dvars-spike-threshold", type=float, default=1.5, metavar="N",
+        help="change of the signal from which it is (standardised DVARS, default: 1.5)",
     )  # fmt: skip
     g.add_argument(
         "--random-seed", type=int, default=0, metavar="N",
@@ -222,8 +295,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--omp-nthreads", type=_count, metavar="N", help="the most one program may use")
     g.add_argument(
         "--mem", "--mem-mb", "--mem_mb", type=_gigabytes, metavar="MEMORY",
-        help="the memory it may use: 16G, or megabytes. The anatomy takes about 3G; the command says "
-        "so when this is less",
+        help="the memory it may use: 16G, or megabytes. The anatomy takes about 3G, long runs more; the "
+        "command says so when this is less",
     )  # fmt: skip
     g.add_argument(
         "--templates", type=Path, metavar="FOLDER",
@@ -235,7 +308,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("-v", "--verbose", action="count", default=0, help="more messages")
     g.add_argument("--output-layout", choices=("bids",), default="bids", help=argparse.SUPPRESS)
 
-    for options, dest in ((NO_MEANING, "no_meaning"), (FUNCTIONAL, "functional")):
+    for options, dest in ((NO_MEANING, "no_meaning"), (SURFACES, "surfaces")):
         for flags, count in options.items():
             _add(parser, flags, count, _Said, dest)
     for flags, count in NOT_THERE.items():
@@ -263,6 +336,7 @@ def _processors() -> int:
 
 
 def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
+    from larmorx.pipelines.larmorprepx.functional import Options
     from larmorx.pipelines.larmorprepx.run import ALWAYS, Request
     from larmorx.pipelines.larmorprepx.settings import FMRIPREP_25_2_6, Settings, Versions
     from larmorx.pipelines.larmorprepx.templates import (
@@ -273,10 +347,11 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
     )
 
     log = logging.getLogger("larmorx.larmorprepx")
-    spaces = []
+    spaces, own = [], set()
     for text in args.output_spaces if args.output_spaces is not None else [ALWAYS.template]:
         for space in parse_spaces(text):
             if space.template in OWN_SPACES:
+                own.add(space.template)
                 continue
             if space.template.startswith("fs"):
                 log.warning(
@@ -284,6 +359,41 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
                 )
                 continue
             spaces.append(space)
+    force = {*args.force}
+    force |= {"bbr"} if args.force_bbr else set()
+    force |= {"no-bbr"} if args.force_no_bbr else set()
+    force |= {"syn-sdc"} if args.force_syn else set()
+    if {"bbr", "no-bbr"} <= force:
+        raise ValueError("--force takes bbr or no-bbr, not both")
+    if args.bold2anat_init == "header" and not args.anat_only:
+        raise ValueError(
+            "--bold2anat-init header needs surfaces (fMRIPrep's bbregister), which are not there yet"
+        )
+    if args.bold2anat_init == "t2w" and not args.anat_only:
+        log.warning("--bold2anat-init t2w: without surfaces the T1w is used, as in fMRIPrep")
+    jacobian = True if "fmap-jacobian" in force else None
+    if jacobian is None and "fmap-jacobian" in args.ignore:
+        jacobian = False
+    functional = Options(
+        task=None if args.task_id is None else args.task_id.removeprefix("task-"),
+        echo=args.echo_idx,
+        sbref="sbref" not in args.ignore,
+        dummy_scans=args.dummy_scans,
+        slice_timing="slicetiming" not in args.ignore,
+        slice_time_ref=args.slice_time_ref,
+        dof=args.bold2anat_dof,
+        boundary=True if "bbr" in force else False if "no-bbr" in force else None,
+        fieldmaps="fieldmaps" not in args.ignore,
+        without_fieldmap=args.use_syn_sdc,
+        also_without="syn-sdc" in force,
+        jacobian=jacobian,
+        fallback_readout=args.fallback_total_readout_time,
+        fit=args.me_t2s_fit_method,
+        save_echoes=args.me_output_echos,
+        all_components=args.return_all_components,
+        fd_threshold=args.fd_spike_threshold,
+        dvars_threshold=args.dvars_spike_threshold,
+    )
     reproduce = args.upstream_defects == "reproduce"
     threads = args.n_threads or _processors()
     if args.omp_nthreads:
@@ -306,6 +416,9 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         sessions=tuple(args.session_label) if args.session_label else None,
         spaces=tuple(spaces),
         level=args.level,
+        functional=None if args.anat_only else functional,
+        native=bool(own & {"func", "run", "bold", "boldref", "sbref"}),
+        in_t1w=bool(own & {"anat", "T1w"}),
         reference="unbiased" if args.longitudinal else args.subject_anatomical_reference,
         skull_strip=args.skull_strip_t1w,
         skull_strip_template=parse_space(args.skull_strip_template),
@@ -324,11 +437,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     if not words:
         parser.print_usage(sys.stderr)
-        print(f"larmorprepx: {ANATOMY_ONLY}", file=sys.stderr)
+        print(f"larmorprepx: {NO_SURFACES}", file=sys.stderr)
         return 2
     args = parser.parse_args(words)
-    if not args.anat_only:
-        parser.error(ANATOMY_ONLY)
+    if args.surfaces and not args.anat_only:
+        parser.error(f"{' '.join(dict.fromkeys(args.surfaces))}: {NO_SURFACES}")
 
     log = logging.getLogger("larmorx.larmorprepx")
     screen = logging.StreamHandler(sys.stderr)
@@ -362,8 +475,10 @@ def _main(args: argparse.Namespace, words: Sequence[str], log: logging.Logger) -
 
     if args.no_meaning:
         log.info("no effect in larmorprepx: %s", " ".join(dict.fromkeys(args.no_meaning)))
-    if args.functional:
-        log.info("no effect with --anat-only: %s", " ".join(dict.fromkeys(args.functional)))
+    if args.surfaces:
+        log.info("no effect with --anat-only: %s", " ".join(dict.fromkeys(args.surfaces)))
+    if not args.anat_only and "--fs-no-reconall" not in args.no_meaning:
+        log.info("no surfaces yet: the volume alone, as fMRIPrep's --fs-no-reconall")
     try:
         request = _request(args, words)
         outcomes = run(request)

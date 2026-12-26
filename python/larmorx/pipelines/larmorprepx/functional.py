@@ -1,0 +1,338 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A participant's functional images, start to end (docs/larmorprepx/design.md): which runs there are and which field
+map each gets (:func:`plan`), the field maps (:func:`field_maps`), and one run after the other (:func:`process_run`).
+
+The order of the stages and what is written when are fMRIPrep 25.2.6's (Apache-2.0, the NiPreps
+developers): ``workflows/base.py`` (``init_single_subject_wf``) and ``workflows/bold/base.py``
+(``init_bold_wf``), without surfaces and without the report.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal
+
+from larmorx.pipelines.larmorprepx import bold, distortion, series
+from larmorx.pipelines.larmorprepx.anatomy import Anatomy
+from larmorx.pipelines.larmorprepx.bold import BoldFit
+from larmorx.pipelines.larmorprepx.derivatives import Derivatives, RunDerivatives, timing
+from larmorx.pipelines.larmorprepx.distortion import Correction, Estimator, Fieldmap, Head
+from larmorx.pipelines.larmorprepx.fieldmaps import fieldmap_jacobian
+from larmorx.pipelines.larmorprepx.participants import (
+    BoldRun,
+    Group,
+    ParticipantError,
+    functional_runs,
+)
+from larmorx.pipelines.larmorprepx.settings import Settings
+from larmorx.pipelines.larmorprepx.templates import BoldTemplate, Space, TemplateHead
+from larmorx.pipelines.larmorprepx.work import Work
+
+__all__ = [
+    "Options",
+    "Plan",
+    "Target",
+    "field_maps",
+    "memory",
+    "plan",
+    "process_run",
+    "programs",
+]
+
+_LOGGER = logging.getLogger("larmorx.larmorprepx")
+#: A run of so few volumes is left out, as in fMRIPrep.
+TOO_SHORT = 5
+
+
+@dataclass(frozen=True)
+class Options:
+    """What was asked for about the functional images (the command's options of the same meaning).
+
+    ``task``, ``echo``: only this task's runs, only this echo of each; ``sbref``: use single-band
+    references; ``dummy_scans``: how many volumes to leave out at the start (``None``: found);
+    ``slice_timing``, ``slice_time_ref``: correct the slices' times, to which part of the acquisition;
+    ``dof``, ``boundary``: the registration to the T1w (:func:`.bold.register_to_t1w`);
+    ``fieldmaps``, ``without_fieldmap``, ``also_without``: :func:`.distortion.find_estimators`;
+    ``jacobian``: correct the brightness for the stretching (``None``: with field maps from images of
+    opposite phase encoding); ``fallback_readout``: a readout time where the metadata give none, or ``"estimated"``;
+    ``fit``: how T2* is fitted; ``save_echoes``: write each echo's series; ``all_components``,
+    ``fd_threshold``, ``dvars_threshold``: the confounds'."""
+
+    task: str | None = None
+    echo: int | None = None
+    sbref: bool = True
+    dummy_scans: int | None = None
+    slice_timing: bool = True
+    slice_time_ref: float = 0.5
+    dof: int = 6
+    boundary: bool | None = None
+    fieldmaps: bool = True
+    without_fieldmap: bool | str = False
+    also_without: bool = False
+    jacobian: bool | None = None
+    fallback_readout: float | str | None = None
+    fit: Literal["curvefit", "loglin"] = "curvefit"
+    save_echoes: bool = False
+    all_components: bool = False
+    fd_threshold: float = 0.5
+    dvars_threshold: float = 1.5
+
+
+@dataclass(frozen=True)
+class Plan:
+    """A participant's functional ``runs``, the ``estimators`` of the field maps they use by name, and each run's
+    (``of_run``, by the run's file)."""
+
+    runs: tuple[BoldRun, ...]
+    estimators: Mapping[str, Estimator] = field(default_factory=dict)
+    of_run: Mapping[Path, str] = field(default_factory=dict)
+
+
+def plan(
+    layout: Any,
+    group: Group,
+    options: Options,
+    settings: Settings,
+    *,
+    chosen: bool = False,
+    filters: Mapping[str, Mapping[str, Any]] | None = None,
+) -> Plan:
+    """What there is to do for ``group``. :class:`.participants.ParticipantError` when a run cannot be
+    processed as it is."""
+    from larmorx.io import read_header
+
+    runs = []
+    for run in functional_runs(
+        layout, group, echo=options.echo, use_sbref=options.sbref, filters=filters
+    ):
+        shapes = {p.name: read_header(p).shape for p in run.echoes}
+        shape = shapes[run.file.name]
+        if len(shape) < 4 or shape[3] <= TOO_SHORT - settings.sloppy:
+            count = shape[3] if len(shape) > 3 else 1
+            _LOGGER.warning("%s has %d volumes, too few: it is left out", run.file.name, count)
+            continue
+        if len(set(shapes.values())) > 1:
+            each = ", ".join(f"{k}: {' x '.join(map(str, v))}" for k, v in shapes.items())
+            raise ParticipantError(f"the echoes of {run.name} differ in size ({each})")
+        for path, about in zip(run.echoes, run.metadata, strict=True):
+            needed = ["RepetitionTime"] + ["EchoTime"] * run.multi_echo
+            if missing := [k for k in needed if about.get(k) is None]:
+                raise ParticipantError(
+                    f"the metadata of {path.name} have no {' and no '.join(missing)}"
+                )
+        runs.append(run)
+    if not runs:
+        what = f" of the task {options.task}" if options.task else ""
+        raise ParticipantError(
+            f"no functional run{what} to process (*_bold.nii.gz); --anat-only processes the anatomy alone"
+        )
+    estimators, of_run = distortion.find_estimators(
+        layout,
+        group.participant,
+        group.sessions if chosen else None,
+        [run.echoes for run in runs],
+        ignore=not options.fieldmaps,
+        without_fieldmap=options.without_fieldmap,
+        also_without=options.also_without,
+        filters=(filters or {}).get("fmap"),
+        settings=settings,
+    )
+    return Plan(tuple(runs), estimators, of_run)
+
+
+def programs(todo: Plan) -> list[tuple[str, str, str]]:
+    """The programs with a clean room and a replica that ``todo`` runs (:func:`.tools.check`)."""
+    needed = bold.programs() + distortion.programs(list(todo.estimators.values()))
+    if any(r.multi_echo for r in todo.runs):
+        needed.append(("tedana", "t2smap", "several echoes"))
+    return needed
+
+
+def field_maps(
+    todo: Plan,
+    made: Anatomy,
+    out: Derivatives,
+    work: Work,
+    options: Options,
+    settings: Settings,
+) -> tuple[dict[str, Fieldmap], tuple[Path, ...]]:
+    """The field maps the runs use, by name, written; and their files."""
+    maps, files = {}, []
+    for name, estimator in todo.estimators.items():
+        _LOGGER.info(
+            "field map %s (%s) from %s",
+            name, estimator.kind, ", ".join(p.name for p in estimator.sources),
+        )  # fmt: skip
+        head = None
+        if estimator.kind == "ANAT":
+            way = made.normalization(Space("MNI152NLin2009cAsym"))
+            head = Head(made.brain.t1w, made.brain.mask, way.from_template)
+        found = work.run(
+            distortion.estimate_fieldmap, estimator, head,
+            fallback_readout=options.fallback_readout, settings=settings,
+        )  # fmt: skip
+        maps[name], written = out.fieldmap(found)
+        files += written.files.values()
+    return maps, tuple(files)
+
+
+@dataclass(frozen=True)
+class Target:
+    """An output space of the functional images: ``space`` with its template's files and the way to it
+    from the T1w."""
+
+    space: Space
+    head: TemplateHead
+    to_template: Path
+
+
+def process_run(
+    run: BoldRun,
+    made: Anatomy,
+    fieldmap: Fieldmap | None,
+    template: BoldTemplate,
+    out: Derivatives,
+    work: Work,
+    options: Options,
+    settings: Settings,
+    *,
+    native: bool = False,
+    in_t1w: bool = True,
+    targets: Sequence[Target] = (),
+    level: str = "full",
+) -> dict[str, Path]:
+    """One run from the raw images to its files (by what they are). ``made``: the anatomy, as it was written;
+    ``native``: write the series in the run's own space; ``in_t1w``: in the T1w's; ``targets``: in these
+    templates'; ``level``: ``"minimal"`` stops after the fit, ``"resampling"`` after the run's own space."""
+    about = run.metadata[0]
+    jacobian = _jacobian(fieldmap, options)
+    fit = bold.fit_bold(
+        run.file,
+        made.brain.t1w,
+        made.brain.mask,
+        made.tissues.segmentation,
+        template,
+        work,
+        settings,
+        sbref=run.sbref[0] if run.sbref else None,
+        fieldmap=fieldmap,
+        metadata=about,
+        jacobian=jacobian,
+        fallback_readout=options.fallback_readout,
+        dummy_scans=options.dummy_scans,
+        dof=options.dof,
+        boundary=options.boundary,
+    )
+    times = timing(about, options.slice_timing, options.slice_time_ref)
+    files = RunDerivatives(out, run, times, keep_echo=options.echo is not None)
+    fit = files.fit(fit, fieldmap)
+    if level == "minimal":
+        return files.written
+    correction = None
+    if fieldmap is not None and fit.to_fieldmap is not None:
+        correction = Correction(
+            fieldmap, fit.to_fieldmap, about, jacobian, options.fallback_readout
+        )
+    timed, echoes, tools = _own_space(run, fit, correction, work, options, settings)
+    whole: series.Series | series.Combined = echoes[0]
+    t2star = None
+    start = {"motion": fit.motion.transforms, "correction": correction}
+    if run.multi_echo:
+        whole = work.run(
+            series.combine_echoes, [e.image for e in echoes],
+            [m["EchoTime"] for m in run.metadata], fit.brain.mask, fit=options.fit, settings=settings,
+        )  # fmt: skip
+        # motion and distortion are out of the combined series already
+        timed, t2star, start = whole.image, whole.t2star, {"motion": None, "correction": None}
+        tools = (*tools, *whole.tools)
+    if options.save_echoes and run.multi_echo:
+        files.echoes(echoes, tools)
+    if level == "resampling":
+        return files.written
+    if native:
+        files.native(whole, tools)
+
+    def in_space(head: Path, mask: Path, on: bool, to: Path | None) -> series.SeriesInSpace:
+        return work.run(
+            series.series_in_space, timed, fit.brain.image, fit.brain.mask, head, mask,
+            fit.coregistration.transform, to, **start, native=on, t2star=t2star, settings=settings,
+        )  # fmt: skip
+
+    if in_t1w:
+        files.in_space(in_space(made.brain.t1w, made.brain.mask, True, None), tools)
+    for t in targets:
+        found = in_space(
+            t.head.head, t.head.brain_mask, t.space.resolution == "native", t.to_template
+        )
+        files.in_space(found, tools, t.space, t.head, t.to_template)
+    signals = work.run(
+        series.confounds, whole.image, fit.brain.mask, fit.reference.image,
+        fit.motion.transforms, fit.reference.dummy_scans, made.brain.mask,
+        made.tissues.probabilities, fit.coregistration.transform, about.get("RepetitionTime"),
+        all_components=options.all_components, fd_threshold=options.fd_threshold,
+        dvars_threshold=options.dvars_threshold, settings=settings,
+    )  # fmt: skip
+    files.confounds(signals)
+    return files.written
+
+
+def _jacobian(fieldmap: Fieldmap | None, options: Options) -> bool:
+    if fieldmap is None or options.jacobian is not None:
+        return fieldmap is not None and bool(options.jacobian)
+    return fieldmap_jacobian(fieldmap.kind)
+
+
+def _own_space(
+    run: BoldRun,
+    fit: BoldFit,
+    correction: Correction | None,
+    work: Work,
+    options: Options,
+    settings: Settings,
+) -> tuple[Path, list[series.Series], tuple]:
+    """Each echo slice-timed, then on the run's reference: the first echo's slice-timed series, every
+    echo's in the run's own space, and the programs that made them."""
+    about = run.metadata[0]
+    first, moved = None, []
+    tools: tuple = ()
+    for i, raw in enumerate(run.echoes):
+        timed = (
+            fit.reference.bold
+            if i == 0
+            else work.run(series.check_header, raw, settings=settings).image
+        )
+        if options.slice_timing and about.get("SliceTiming"):
+            timed = work.run(
+                bold.correct_slice_timing, timed, about["SliceTiming"], about["RepetitionTime"],
+                direction=about.get("SliceEncodingDirection"),
+                dummy_scans=fit.reference.dummy_scans, reference=options.slice_time_ref,
+                settings=settings,
+            )  # fmt: skip
+            tools = bold.SLICE_TIMING
+        first = first or timed
+        moved.append(
+            work.run(
+                series.native_series,
+                timed,
+                run.file,
+                fit.brain.image,
+                fit.motion.transforms,
+                correction,
+                settings=settings,
+            )
+        )
+    assert first is not None
+    return first, moved, (*fit.motion.tools, *tools, *moved[0].tools)
+
+
+def memory(run: BoldRun) -> float:
+    """About how much memory a run takes at its peak (GB): the series several times in floating
+    point, a third more with every hundred volumes for the confounds' decompositions."""
+    from larmorx.io import read_header
+
+    shape = read_header(run.file).shape
+    voxels = float(shape[0] * shape[1] * shape[2] * (shape[3] if len(shape) > 3 else 1))
+    return round(0.5 + 4 * len(run.echoes) ** 0.5 * 4 * voxels / 1e9, 1)

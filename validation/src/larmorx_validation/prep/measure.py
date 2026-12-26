@@ -7,6 +7,8 @@ plain values by equality. The limits are PLAN.md §11.3's.
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -79,7 +81,7 @@ def _transforms(a: Transform, b: Transform) -> Difference:
 
 
 def _images(name: str, a: Path, b: Path) -> Difference:
-    labels = name in ("mask", "labels", "segmentation")
+    labels = name.endswith("mask") or name in ("labels", "segmentation")
     d = compare_files(a, b, "labels" if labels else None)
     text = d.summary()
     if d.note:
@@ -117,8 +119,68 @@ def _linear_files(a: Path, b: Path) -> Difference:
     return Difference(False, mean <= POINTS[0] and p95 <= POINTS[1], text, numbers)
 
 
+def _tables(a: Path, b: Path) -> Difference:
+    """Two tables of confounds: the same text, or how far the columns they share are apart."""
+    if a.read_bytes() == b.read_bytes():
+        return Difference(True, True, "the same text")
+    x, y = (np.genfromtxt(f, delimiter="\t", names=True, missing_values="n/a", deletechars="") for f in (a, b))  # fmt: skip
+    shared = [c for c in x.dtype.names if c in y.dtype.names]
+    extra = [f"{len(set(p.dtype.names) - set(shared))} {w}" for p, w in ((x, "only fMRIPrep's"), (y, "only ours"))]  # fmt: skip
+    if len(x) != len(y):
+        return Difference(False, False, f"{len(x)} rows against {len(y)}")
+    r = {}
+    for c in shared:
+        good = np.isfinite(x[c]) & np.isfinite(y[c])
+        if good.sum() > 2 and x[c][good].std() > 0 and y[c][good].std() > 0:
+            r[c] = float(np.corrcoef(x[c][good], y[c][good])[0, 1])
+    # the components' signs and order are free: the fixed columns are the measure
+    fixed = {k: v for k, v in r.items() if "comp_" not in k and not k.startswith(("cosine", "motion_outlier", "non_steady"))}  # fmt: skip
+    worst = min(fixed, key=lambda k: fixed[k])
+    gap = max(float(np.nanmax(np.abs(x[c] - y[c]))) for c in fixed)
+    text = f"{len(shared)} columns shared, {', '.join(extra)}; the columns without components r >= {fixed[worst]:.6f} ({worst})"
+    text += f", the largest difference {gap:.3g}"
+    fd = float(np.nanmean(np.abs(x["framewise_displacement"] - y["framewise_displacement"])))
+    numbers = {
+        "ncc": fixed[worst],
+        "worst": worst,
+        "shared": len(shared),
+        "largest": gap,
+        "fd_mm": fd,
+        "columns": fixed,
+    }
+    return Difference(False, fixed[worst] >= 0.95, text, numbers)
+
+
+def _fields(a: Path, b: Path) -> Difference:
+    """Two JSON files: every field of fMRIPrep's but ``GeneratedBy``, which each fills with itself."""
+
+    def read(path: Path) -> dict[str, Any]:
+        # what is not the pipeline's: TemplateFlow's release, and a recorded anatomy given as our own
+        text = re.sub(
+            r"curated by TemplateFlow [\d.]+", "curated by TemplateFlow", path.read_text("utf-8")
+        )
+        return json.loads(re.sub(r'"/[^"]*/out/', '"bids::', text))
+
+    x, y = read(a), read(b)
+    differ = {k: (x[k], y.get(k)) for k in x if k != "GeneratedBy" and x[k] != y.get(k)}
+    more = sorted(set(y) - set(x) - {"GeneratedBy"})
+    if not differ and not more:
+        return Difference(True, True, "the same fields")
+    text = f"{len(differ)} fields differ: " + ", ".join(sorted(differ)[:6]) if differ else ""
+    text += (
+        f"{'; ' if text and more else ''}{len(more)} more: {', '.join(more[:6])}" if more else ""
+    )
+    return Difference(False, False, text, {"fields": {k: str(v)[:300] for k, v in differ.items()}})
+
+
 def compare(name: str, recorded: Any, ours: Any) -> Difference:
     """The difference between a recorded result and ours."""
+    if ours is None and recorded is not None:
+        return Difference(False, False, "larmorprepx writes no such file")
+    if isinstance(recorded, Path) and recorded.suffix == ".tsv":
+        return _tables(recorded, ours)
+    if isinstance(recorded, Path) and recorded.suffix == ".json":
+        return _fields(recorded, ours)
     if isinstance(recorded, Transform):
         return _transforms(recorded, ours)
     if isinstance(recorded, Path) and recorded.suffix in (".nii", ".gz"):

@@ -2,7 +2,8 @@
 """A functional run made ready to be resampled: its reference, its head motion, its slices' times, its
 brain and its way to the T1w (docs/larmorprepx/design.md).
 
-:func:`fit_bold` calls 1, 2, 4 and 5 for a run without a field map. Each stage can be called alone:
+:func:`fit_bold` calls 1, 2, 4 and 5 in order, and the field map's part between the last two. Each stage can be
+called alone:
 
 1. :func:`motion_reference`: the volumes before the signal is steady, and one sharp volume.
 2. :func:`head_motion`: each volume's rigid transform to it.
@@ -10,7 +11,8 @@ brain and its way to the T1w (docs/larmorprepx/design.md).
 4. :func:`coregistration_reference`: the reference without its bias field, and its brain mask.
 5. :func:`register_to_t1w`: the rigid way from the reference to the T1w.
 
-The field map's part, between 4 and 5, is :func:`.fieldmaps.bold_fit_fieldmap`.
+The field map's part is :func:`.distortion.unwarp_reference`; resampling and the confounds are in
+:mod:`.series`, the whole run in :mod:`.functional`.
 
 Ported from fMRIPrep 25.2.6 (Apache-2.0, the NiPreps developers): ``workflows/bold/reference.py``,
 ``hmc.py``, ``stc.py`` and ``registration.py`` (``init_fsl_bbr_wf``, ``compare_xforms``); niworkflows
@@ -32,9 +34,10 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -46,6 +49,9 @@ from larmorx.pipelines.larmorprepx.templates import BoldTemplate
 from larmorx.pipelines.larmorprepx.tools import Tool, own, port, whole_names
 from larmorx.pipelines.larmorprepx.work import Work, stage
 from larmorx.transforms._linalg import inv, matmul
+
+if TYPE_CHECKING:
+    from larmorx.pipelines.larmorprepx.distortion import Fieldmap
 
 __all__ = [
     "BoldBrain",
@@ -82,7 +88,7 @@ class MotionReference:
     tools: tuple[Tool, ...] = ()
 
 
-@stage("boldref", version=1)
+@stage("boldref", version=2)
 def motion_reference(
     bold: Path, dummy_scans: int | None = None, *, out_dir: Path, settings: Settings
 ) -> MotionReference:
@@ -102,7 +108,9 @@ def motion_reference(
         **settings.tool,
     )
     assert average.out_file is not None
-    image = write_like(read(average.out_file), read(average.out_file), out / "boldref.nii.gz")
+    # float32, as the derivative fMRIPrep's next steps read
+    made = read(average.out_file)
+    image = write_like(made, made, out / "boldref.nii.gz", dtype=np.float32)
     for f in (out / "average").iterdir():
         f.unlink()
     (out / "average").rmdir()
@@ -151,6 +159,10 @@ def head_motion(bold: Path, reference: Path, *, out_dir: Path, settings: Setting
 
 # ------------------------------------------------------------------------------------------------
 # 3. Slice timing
+
+
+#: The program of :func:`correct_slice_timing`.
+SLICE_TIMING = own("3dTshift")
 
 
 @stage("slices", version=1)
@@ -470,12 +482,17 @@ def _displacement(a: np.ndarray, b: np.ndarray) -> float:
 
 @dataclass(frozen=True)
 class BoldFit:
-    """What resampling and the confounds need of a run."""
+    """What resampling and the confounds need of a run. ``brain``: its reference (without its bias field and, with a
+    field map, without its distortion) and its mask: what the run is registered by and resampled onto;
+    ``source``: the image those were made from (the motion reference, or a single-band one);
+    ``to_fieldmap``: the way from the reference to the field map."""
 
     reference: MotionReference
     motion: HeadMotion
+    source: Path
     brain: BoldBrain
     coregistration: Coregistration
+    to_fieldmap: Path | None = None
 
 
 def programs() -> list[tuple[str, str, str]]:
@@ -499,15 +516,23 @@ def fit_bold(
     settings: Settings,
     *,
     sbref: Path | None = None,
+    fieldmap: Fieldmap | None = None,
+    metadata: Mapping[str, Any] | None = None,
+    jacobian: bool = False,
+    fallback_readout: float | str | None = None,
     dummy_scans: int | None = None,
     dof: int = 6,
     boundary: bool | None = None,
 ) -> BoldFit:
-    """fMRIPrep's ``init_bold_fit_wf`` for a run without a field map and without surfaces.
+    """fMRIPrep's ``init_bold_fit_wf`` without surfaces.
 
     ``bold``: the raw run (of several echoes the shortest); ``t1w``, ``mask``, ``segmentation``: the
     anatomy's; ``sbref``: a single-band reference, which then takes the place of the run's own for the
-    mask and the registration, never for head motion."""
+    mask and the registration, never for head motion; ``fieldmap``: the run's field map
+    (:func:`.distortion.estimate_fieldmap`), with the run's ``metadata``, whether its brightness is corrected for the
+    stretching (``jacobian``) and a readout time where they give none."""
+    from larmorx.pipelines.larmorprepx.distortion import unwarp_reference
+
     reference = work.run(motion_reference, bold, dummy_scans, settings=settings)
     motion = work.run(head_motion, reference.bold, reference.image, settings=settings)
     source = reference.image
@@ -516,8 +541,16 @@ def fit_bold(
         if len(read(sbref).shape) > 3:
             source = work.run(motion_reference, sbref, settings=settings).image
     brain = work.run(coregistration_reference, source, template, settings=settings)
+    to_fieldmap = None
+    if fieldmap is not None:
+        unwarped = work.run(
+            unwarp_reference, bold, dict(metadata or {}), fieldmap, source, brain,
+            jacobian=jacobian, fallback_readout=fallback_readout, settings=settings,
+        )  # fmt: skip
+        brain = BoldBrain(unwarped.image, unwarped.mask, (*brain.tools, *unwarped.tools))
+        to_fieldmap = unwarped.to_fieldmap
     way = work.run(
         register_to_t1w, brain.image, t1w, mask, segmentation,
         dof=dof, boundary=boundary, settings=settings,
     )  # fmt: skip
-    return BoldFit(reference, motion, brain, way)
+    return BoldFit(reference, motion, source, brain, way, to_fieldmap)

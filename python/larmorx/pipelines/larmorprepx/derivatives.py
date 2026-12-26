@@ -7,6 +7,11 @@ Names, data types, header fixes and JSON files are niworkflows' ``DerivativesDat
 ``init_ds_dseg_wf``, ``init_ds_tpms_wf``, ``init_ds_template_registration_wf``,
 ``init_ds_anat_volumes_wf``; Apache-2.0, the NiPreps developers).
 
+The functional files' (:class:`RunDerivatives`) are fMRIPrep 25.2.6's ``workflows/bold/outputs.py``
+(``init_ds_boldref_wf``, ``init_ds_boldmask_wf``, ``init_ds_registration_wf``, ``init_ds_hmc_wf``,
+``init_ds_bold_native_wf``, ``init_ds_volumes_wf``, ``prepare_timing_parameters``) and
+``interfaces/bids.py`` (``BIDSURI``; Apache-2.0, the NiPreps developers).
+
 Every JSON file has one field more than fMRIPrep's: ``GeneratedBy``, with larmorprepx's version
 and the port and version of each tool that made the file.
 
@@ -15,26 +20,36 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 - PIPE-94: ``RawSources`` of the brain mask holds the raw images' absolute paths on the computer
   that ran fMRIPrep (``_bids_relative`` builds the relative ones and returns its input). Here
   they are relative to the dataset, as BIDS asks.
+- PIPE-105: the same of a field map's ``RawSources`` (sdcflows').
 - PIPE-99: the T1w's JSON file says ``"SkullStripped": false`` also for an image that came without
   its skull.
 """
 
 from __future__ import annotations
 
+import json
 import os
+import re
+import shutil
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from larmorx import __version__, _defects
 from larmorx.niworkflows import derivatives_data_sink
 from larmorx.pipelines.larmorprepx.anatomy import Anatomy, StandardVolumes, Tissues
+from larmorx.pipelines.larmorprepx.bold import BoldFit
+from larmorx.pipelines.larmorprepx.distortion import Fieldmap
+from larmorx.pipelines.larmorprepx.participants import BoldRun
+from larmorx.pipelines.larmorprepx.series import Combined, Confounds, Series, SeriesInSpace
 from larmorx.pipelines.larmorprepx.settings import Settings
-from larmorx.pipelines.larmorprepx.templates import Templates
+from larmorx.pipelines.larmorprepx.templates import Space, TemplateHead, Templates
 from larmorx.pipelines.larmorprepx.tools import Tool
 
-__all__ = ["Derivatives", "Written"]
+__all__ = ["Derivatives", "RunDerivatives", "Written", "timing"]
 
 
 @dataclass(frozen=True)
@@ -74,14 +89,6 @@ class Derivatives:
         names = {k.rstrip("_"): v for k, v in entities.items() if v is not None}
         space = names.get("space")
         described = {space: self.templates.description(space)} if "resolution" in names else None
-        made = {
-            "Name": "larmorprepx",
-            "Version": __version__,
-            "Tools": [
-                {"Name": t.name, "Port": t.port, "Package": t.package, "Version": t.version}
-                for t in tools
-            ],
-        }
         done = derivatives_data_sink(
             os.fspath(file),
             [os.fspath(s) for s in sources],
@@ -90,13 +97,53 @@ class Derivatives:
             compress=compress,
             dismiss_entities=dismiss,
             entities=names,
-            metadata={**(metadata or {}), "GeneratedBy": [made]},
+            metadata={**(metadata or {}), "GeneratedBy": [_made_by(tools)]},
             template_metadata=described,
             templateflow_version=self.templates.version,
             upstream_defects=self.settings.upstream_defects,
             n_threads=self.settings.n_threads,
         )
         return Path(done.out_file[0])
+
+    def uri(self, file: Path) -> str:
+        """A file as BIDS names it, wherever the folders are: ``bids::sub-01/...`` in the derivatives,
+        ``bids:raw:...`` in the raw dataset, ``bids:templateflow:...`` a template's."""
+        places = {"bids:templateflow:": self.templates.root, "bids::": Path(self.folder)}
+        if self.dataset is not None:
+            places["bids:raw:"] = Path(self.dataset)
+        found = [
+            (len(file.relative_to(folder).parts), word + file.relative_to(folder).as_posix())
+            for word, folder in places.items()
+            if file.is_relative_to(folder)
+        ]
+        return min(found)[1] if found else os.fspath(file)
+
+    def fieldmap(self, made: Fieldmap) -> tuple[Fieldmap, Written]:
+        """A field map's files, as sdcflows names them (``fmap/``). Returns the field map with
+        them in place of the working folder's, and the files."""
+        placed = {}
+        for file in made.files:
+            path = placed[file] = Path(self.folder) / file.relative_to(made.folder)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if path.suffix != ".json":
+                shutil.copyfile(file, path)
+                continue
+            about = json.loads(file.read_text(encoding="utf-8"))
+            about["RawSources"] = self._raw([Path(p) for p in about["RawSources"]])
+            about["GeneratedBy"] = [_made_by(made.tools)]
+            path.write_text(
+                json.dumps(about, sort_keys=True, indent=2), encoding="utf-8", newline="\n"
+            )
+        there = replace(
+            made,
+            image=placed[made.image],
+            reference=placed[made.reference],
+            coefficients=tuple(placed[c] for c in made.coefficients),
+            mask=placed[made.mask],
+            folder=Path(self.folder),
+            files=tuple(placed.values()),
+        )
+        return there, Written({p.name: p for p in placed.values()})
 
     def _raw(self, sources: Sequence[Path]) -> list[str]:
         if self.settings.reproduce or self.dataset is None:  # PIPE-94
@@ -208,3 +255,203 @@ class Derivatives:
         for label in ("GM", "WM", "CSF"):
             files[label.lower()] = write(label.lower(), suffix="probseg", label=label)
         return Written(files)
+
+
+def _made_by(tools: Sequence[Tool]) -> dict[str, Any]:
+    return {
+        "Name": "larmorprepx",
+        "Version": __version__,
+        "Tools": [
+            {"Name": t.name, "Port": t.port, "Package": t.package, "Version": t.version}
+            for t in dict.fromkeys(tools)
+        ],
+    }
+
+
+# ------------------------------------------------------------------------------------------------
+# A functional run
+
+
+def timing(metadata: Mapping[str, Any], slice_timing: bool, reference: float) -> dict[str, Any]:
+    """fMRIPrep's ``prepare_timing_parameters``: when the volumes were taken, in words that hold after
+    the resampling. ``SliceTiming`` is no longer true of any voxel: what it said about pauses between volumes becomes
+    ``DelayTime`` (or ``AcquisitionDuration``), and the time the slices were corrected to ``StartTime``.
+    ``slice_timing``: whether they were, to ``reference`` (a part of the acquisition)."""
+    names = ("RepetitionTime", "VolumeTiming", "DelayTime", "AcquisitionDuration")
+    out = {k: metadata[k] for k in names if k in metadata}
+    times = sorted(metadata.get("SliceTiming") or [])
+    corrected = out["SliceTimingCorrected"] = len(times) > 1 and slice_timing
+    if len(times) > 1:
+        duration = times[-1] + (times[1] - times[0])  # the last slice's start and its length
+        if "RepetitionTime" in out:
+            tr = out["RepetitionTime"]
+            if not np.isclose(tr, duration) and duration < tr:
+                out["DelayTime"] = tr - duration
+        elif "VolumeTiming" in out:
+            out["AcquisitionDuration"] = duration
+        if corrected:
+            middle = times[0] + reference * (times[-1] - times[0])
+            out["StartTime"] = float(np.round(middle, 3))
+    return out
+
+
+#: What a T2* map's JSON file says.
+T2STAR = {
+    "Units": "s",
+    "EstimationReference": "doi:10.1002/mrm.20900",
+    "EstimationAlgorithm": "monoexponential decay model",
+}
+
+
+class RunDerivatives:
+    """One functional run's files. ``written``: what is there by now, by what it is; the later files name the
+    earlier ones as their ``Sources``.
+
+    ``keep_echo``: the run is one echo of several (``--echo-idx``), and its files' names say which."""
+
+    def __init__(
+        self, out: Derivatives, run: BoldRun, times: Mapping[str, Any], *, keep_echo: bool = False
+    ) -> None:
+        self.out, self.run, self.times = out, run, dict(times)
+        self.dismiss = () if keep_echo else ("echo",)
+        self.written: dict[str, Path] = {}
+        if task := run.metadata[0].get("TaskName"):
+            self.times["TaskName"] = task
+
+    def _write(
+        self,
+        name: str,
+        file: Path,
+        tools: Sequence[Tool],
+        sources: Sequence[Path] | None,
+        *,
+        metadata: Mapping[str, Any] | None = None,
+        named: Sequence[Path] | None = None,
+        dismiss: Sequence[str] | None = None,
+        **entities: Any,
+    ) -> Path:
+        about = dict(metadata or {})
+        if sources is not None:
+            about["Sources"] = [self.out.uri(s) for s in sources]
+        self.written[name] = self.out.write(
+            file,
+            named or [self.run.file],
+            tools,
+            metadata=about,
+            dismiss=self.dismiss if dismiss is None else dismiss,
+            **entities,
+        )
+        return self.written[name]
+
+    def fit(self, made: BoldFit, fieldmap: Fieldmap | None) -> BoldFit:
+        """The run's references, mask and transforms. Returns the fit with these files in place of the
+        working folder's."""
+        raw, reference, motion = [self.run.file], made.reference, made.motion
+        hmc = self._write(
+            "motion reference", reference.image, reference.tools, raw,
+            compress=True, desc="hmc", suffix="boldref",
+        )  # fmt: skip
+        xfm = {"mode": "image", "suffix": "xfm", "extension": ".txt"}
+        moves = self._write(
+            "motion", motion.transforms, motion.tools, raw,
+            from_="orig", to="boldref", desc="hmc", **xfm,
+        )  # fmt: skip
+        # what the brain was made from: a single-band reference stays the raw dataset's
+        source = hmc if made.source == reference.image else made.source
+        if made.source != reference.image and self.run.sbref:
+            source = self.run.sbref[0]
+        sources, way = [source], None
+        if fieldmap is not None and made.to_fieldmap is not None:
+            way = self._write(
+                "to field map", made.to_fieldmap, made.brain.tools, [source, fieldmap.reference],
+                from_="boldref", to=re.sub(r"[^a-zA-Z0-9]", "", fieldmap.name), desc="fmap",
+                dismiss=(*self.dismiss, "part"), **xfm,
+            )  # fmt: skip
+            sources += [way, *fieldmap.coefficients]
+        brain = made.brain
+        coreg = self._write(
+            "reference", brain.image, brain.tools, sources,
+            compress=True, desc="coreg", suffix="boldref",
+        )  # fmt: skip
+        mask = self._write(
+            "mask", brain.mask, brain.tools, [coreg], compress=True, desc="brain", suffix="mask"
+        )
+        t1w = self._write(
+            "to T1w", made.coregistration.transform, made.coregistration.tools, [coreg],
+            from_="boldref", to="T1w", desc="coreg", dismiss=(*self.dismiss, "part"), **xfm,
+        )  # fmt: skip
+        return replace(
+            made,
+            reference=replace(reference, image=hmc),
+            motion=replace(motion, transforms=moves),
+            brain=replace(brain, image=coreg, mask=mask),
+            coregistration=replace(made.coregistration, transform=t1w),
+            to_fieldmap=way,
+        )
+
+    def native(self, series: Series | Combined, tools: Sequence[Tool]) -> None:
+        """The series in the run's own space, and the T2* map of several echoes."""
+        self._write(
+            "series", series.image, tools, self.run.echoes, named=self.run.echoes,
+            metadata={**self.times, "SkullStripped": self.run.multi_echo},
+            compress=True, desc="preproc",
+        )  # fmt: skip
+        if isinstance(series, Combined):
+            self._write(
+                "T2*", series.t2star, series.tools, self.run.echoes, named=self.run.echoes,
+                metadata=T2STAR, compress=True, space="boldref", suffix="T2starmap",
+            )  # fmt: skip
+
+    def echoes(self, series: Sequence[Series], tools: Sequence[Tool]) -> None:
+        """Each echo's series (``--me-output-echos``)."""
+        for i, (raw, about, made) in enumerate(
+            zip(self.run.echoes, self.run.metadata, series, strict=True), 1
+        ):
+            self._write(
+                f"echo {i}", made.image, tools, None, named=[raw], dismiss=(),
+                metadata={**self.times, "SkullStripped": False, "EchoTime": about["EchoTime"]},
+                compress=True, desc="preproc",
+            )  # fmt: skip
+
+    def in_space(
+        self,
+        made: SeriesInSpace,
+        tools: Sequence[Tool],
+        space: Space | None = None,
+        head: TemplateHead | None = None,
+        to_template: Path | None = None,
+    ) -> None:
+        """The series, its reference and its mask in the T1w's space, or in ``space``."""
+        w = self.written
+        fit = [w[k] for k in ("reference", "motion", "to field map", "to T1w") if k in w]
+        sources = [*self.run.echoes, *fit]
+        name, common = "T1w", {"space": "T1w", "compress": True}
+        if space is not None:
+            assert head is not None and to_template is not None
+            name = f"{space.name}:{space.resolution}"
+            sources += [to_template, head.head]
+            common |= {"space": space.template, "cohort": space.cohort}
+            common |= {"resolution": space.resolution}
+        self._write(
+            f"series {name}", made.image, tools, sources,
+            metadata={**self.times, "SkullStripped": self.run.multi_echo}, desc="preproc", **common,
+        )  # fmt: skip
+        self._write(
+            f"reference {name}", made.reference, made.tools, sources, suffix="boldref", **common
+        )
+        self._write(
+            f"mask {name}", made.mask, made.tools, sources, desc="brain", suffix="mask", **common
+        )
+        if made.t2star is not None:
+            self._write(
+                f"T2* {name}", made.t2star, made.tools, sources,
+                metadata=T2STAR, suffix="T2starmap", **common,
+            )  # fmt: skip
+
+    def confounds(self, made: Confounds) -> None:
+        """The table of confounds, and what its columns are."""
+        about = json.loads(made.description.read_text(encoding="utf-8"))
+        self._write(
+            "confounds", made.table, made.tools, None,
+            metadata=about, desc="confounds", suffix="timeseries",
+        )  # fmt: skip

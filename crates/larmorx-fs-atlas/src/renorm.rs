@@ -919,7 +919,9 @@ pub fn align_input(
     }
     for l in 0..nlabels {
         if sc.computed[l] && !before[l] {
-            sc.peak[l] = sc.peak[l] * sc.scale[l] + sc.offset[l];
+            // (in single precision: 60 x 1.025 is 61.5 there, which prints 62)
+            let (peak, scale) = (sc.peak[l] as f32, sc.scale[l] as f32);
+            sc.peak[l] = f64::from(peak * scale + sc.offset[l] as f32);
         }
     }
     // step 9: too bright

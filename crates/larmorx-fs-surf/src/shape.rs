@@ -288,6 +288,11 @@ impl Shape {
         (0..self.vertices()).map(move |v| new.map_or(v, |n| n[v] as usize))
     }
 
+    /// Where the file's vertex `v` stands.
+    pub fn place_of(&self, v: usize) -> usize {
+        self.order.as_ref().map_or(v, |o| o.new_of()[v] as usize)
+    }
+
     /// Vertex `v`'s number in the file.
     pub(crate) fn file_number(&self, v: usize) -> u32 {
         self.order.as_ref().map_or(v as u32, |o| o.old_of()[v])

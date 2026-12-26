@@ -2,6 +2,8 @@
 //! The registration by several fields at once (`-addframe`, `-overlay`, `-distance`; `specs/mris_register.md` §3b): the sulcal depth, the
 //! intensities half way through the cortex, distances from structures, any numbers a vertex has.
 
+use std::time::Instant;
+
 use larmorx_core::defects::{
     FS_1763, FS_1764, FS_1765, FS_1766, FS_1767, FS_1768, FS_2337, FS_2338,
 };
@@ -13,10 +15,11 @@ use larmorx_fs_surf::shape::{Shape, fours};
 use larmorx_fs_surf::surface::Values;
 use larmorx_fs_surf::{Surface, positions, values};
 
+use super::held;
 use super::literal::{Registration, norm};
 use super::options::Options;
-use super::turn;
-use crate::mris_inflate::inflation::{Fitting, Inflation, Part, Uneven, still};
+use super::{told, turn};
+use crate::mris_inflate::inflation::{Fitting, Part, Uneven, still};
 use crate::mris_inflate::text;
 use crate::mris_sphere::literal::Unfolding;
 
@@ -181,6 +184,7 @@ impl Registration<'_> {
     /// `one`: the fit of a single field counts as well (the first of two registrations).
     fn fields_once(&mut self, p: &mut Process, one: bool, stay: bool) -> Result<bool, Stop> {
         let o = self.o.clone();
+        let began = Instant::now();
         let mut s = self.shape.take().expect("the surface");
         if p.mode().reproduce() {
             p.note(&FS_1763, "every original distance 0, as in FreeSurfer");
@@ -204,15 +208,20 @@ impl Registration<'_> {
             return Ok(true);
         }
         p.put_err(format!("MRISvectorRegister will use {} fields\n", fields.len()).as_bytes());
-        let steps = self.steps.clone();
-        let mut u = Unfolding::new(Inflation::on_the_way(p, s), &steps, self.surface.hemisphere);
+        let (steps, run) = self.ready(p, s);
+        let mut u = Unfolding::new(run, &steps, self.surface.hemisphere);
         (u.flat, u.run.careful, u.run.done) = (o.flat, o.careful, self.done);
         u.run.told = self.energies;
-        (u.run.shape.angle, u.run.shape.original_angle) = (None, None);
+        u.run.labels = o.labels.clone();
+        if !u.told(p) {
+            (u.run.shape.angle, u.run.shape.original_angle) = (None, None);
+        }
         u.run.weights.nonlinear_area = self.steps.weights.nonlinear_area;
         if !one {
             u.run.weights.correlation = 0.0;
         }
+        let settings = self.settings_now(p, &u);
+        self.open_log(p, &mut u, &settings)?;
         let mut own = Vec::new();
         for (i, f) in fields.iter_mut().enumerate() {
             let [w, q] = [f.weight, f.polar].map(|w| text("%2.1f", w.into()));
@@ -232,11 +241,17 @@ impl Registration<'_> {
             );
         }
         let mut stay = stay;
-        for sigma in self.o.widths.clone() {
+        for (i, sigma) in self.o.widths.clone().into_iter().enumerate() {
+            self.extra.sigma = sigma.into();
+            self.tell_width(p, &mut u, sigma);
             let Some(parts) = self.parts(p, &mut u, &fields, &own, sigma)? else {
                 return Ok(false);
             };
             self.numbers = parts.first().map(|f| f.own.clone()).unwrap_or_default();
+            if let Some(wall) = self.wall {
+                p.put_out(held::SAID);
+                wall.leave_out(&mut u.run.shape);
+            }
             let n = parts[0].own.len();
             // (the average brain's first frames, as a field that has their place left them)
             let first = match (fields.iter().zip(&parts)).rfind(|(f, _)| f.place == 0) {
@@ -259,18 +274,29 @@ impl Registration<'_> {
                 from: self.from.clone(),
                 uneven: self.o.uneven.then(|| Uneven::new(n)),
             });
+            self.write_fields(
+                p,
+                &mut u,
+                fields.len(),
+                sigma,
+                own.last().filter(|_| i == 0).map(Vec::as_slice),
+            )?;
             if !stay {
                 stay = true;
-                let f = u.run.fitting.as_ref().expect("the fields");
                 let range = [o.least_angle, o.largest_angle];
-                u.run.done += turn::by_halves(p, &mut u.run.shape, range, o.angles, |p, s| {
-                    f.error_of_parts(p, s)
-                });
+                self.before_turn(p, &mut u)?;
+                u.run.done += turn::by_halves(p, &mut u, range, o.angles)?;
+                if o.steps != 0
+                    && let Some(r) = &mut u.run.records
+                {
+                    r.write_shape(p, &u.run.shape, b"rotated")?;
+                }
                 self.from = std::sync::Arc::new(u.run.shape.at.clone());
                 u.run.fitting.as_mut().expect("the fields").from = self.from.clone();
             }
             u.run.moving = still(&u.run.shape);
             let from = u.run.averages;
+            self.before_round(p, &mut u, from);
             u.sweep(p, from, false)?;
         }
         // (both stay for a second registration)
@@ -279,8 +305,11 @@ impl Registration<'_> {
         (self.steps.tolerance, self.steps.weights.nonlinear_area) =
             (u.run.tolerance, u.run.weights.nonlinear_area);
         let from = u.run.averages;
+        told::both(p, &mut u, "\nRemoving remaining folds...\n");
         u.sweep(p, from, false)?;
+        self.after(p, &mut u, began);
         (self.done, self.energies) = (u.run.done, u.run.told);
+        self.records = u.run.records.take();
         self.shape = Some(u.run.shape.restored());
         Ok(true)
     }
@@ -308,6 +337,10 @@ impl Registration<'_> {
                 p.error_exit(codes::BAD_PARM, &t)?;
                 return Ok(None);
             };
+            if let Some(wall) = self.wall {
+                p.put_out(held::SAID);
+                wall.leave_out(&mut u.run.shape);
+            }
             if *averages > 0 {
                 if p.mode().reproduce() {
                     p.note(&FS_1765, "no averages, as in FreeSurfer");

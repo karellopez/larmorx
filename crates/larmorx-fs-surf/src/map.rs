@@ -471,6 +471,13 @@ impl Target {
         there.fold(0.0, |sum, v| E::add64(sum, parts[v]))
     }
 
+    /// The sum of the differences' sizes over the deviations, whatever their sign.
+    pub fn sizes(&self, p: &mut Process, s: &Shape, own: &[f32]) -> f64 {
+        let parts = self.errors(p, s, own);
+        let there = s.in_file_order().filter(|&v| !s.is_ripped(v));
+        there.fold(0.0, |sum, v| E::add64(sum, E::sqrt64(parts[v])))
+    }
+
     /// Each vertex's part of it.
     pub fn errors(&self, p: &mut Process, s: &Shape, own: &[f32]) -> Vec<f64> {
         let m = Maths::new(p);

@@ -74,6 +74,7 @@ pub(super) fn ordinary(p: &Process, o: &Options, surface: &Surface, atlas: &Map)
         && o.scale == plain.scale
         && o.annotation.is_none()
         && o.label.is_none()
+        && !o.labels.any()
         && surface.kind != kind::QUADRANGLE
         && surface.ripped.is_none()
         && p.gdiag == 0

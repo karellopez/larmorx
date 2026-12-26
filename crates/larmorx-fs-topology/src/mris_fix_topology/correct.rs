@@ -81,6 +81,7 @@ pub(crate) fn correct(p: &mut Process, w: &Work) -> Result<(Corrected, Run), Sto
             let limits = Limits::new(p, o, edges.len());
             let test = Test {
                 plain,
+                by_kinds: o.variable,
                 list: (o.edge_table && w.how == How::Genetic).then_some(limits.crossing),
             };
             let b = Bench::new(&c, &list, kept, &hull, edges, test, s.threads);
@@ -213,6 +214,7 @@ fn patch(
     if in_order {
         let best = Best::plain(b.edges.len(), b.kept);
         room.patch.make(b, &best.order, &best.gone);
+        room.patch.trouble.check(p)?;
         room.lay.settle(b, &room.patch, &judge.pull, judge.image);
         c.build(b, &room.patch, &room.lay);
         return Ok(());

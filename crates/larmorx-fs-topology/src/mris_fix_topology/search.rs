@@ -18,6 +18,7 @@ use super::draws::Draws;
 use super::fitness::{Fitness, Judge, Room};
 use super::moves::Memory;
 use super::options::{Options, text};
+use super::patch::Trouble;
 use super::save::Saver;
 
 /// What the searches of a run share.
@@ -107,6 +108,7 @@ struct Judged {
     counts: [usize; 4],
     /// The vertices whose faces' directions cancelled while it was moved, and how many faces each has.
     flat: Vec<(u32, u32)>,
+    trouble: Trouble,
 }
 
 /// How far each of the defect's vertices moved in the patches that used it, on average.
@@ -180,6 +182,7 @@ pub(crate) fn tell_last(
         fitness: *f,
         moved: Vec::new(),
         flat: Vec::new(),
+        trouble: Trouble::default(),
         counts: [
             room.patch.inside.len(),
             room.patch.taken.len(),
@@ -332,6 +335,7 @@ impl<'a> Search<'a> {
                                 left - inside.len(),
                             ],
                             flat: std::mem::take(&mut room.lay.flat),
+                            trouble: room.patch.trouble,
                         }
                     });
                     if let Ok(mut to) = slots[i].lock() {
@@ -374,19 +378,20 @@ impl<'a> Search<'a> {
     }
 
     /// Whether a patch is the best so far, which it is then: `what` is told.
-    fn take(&mut self, order: &[u32], j: &Judged, what: &str) -> bool {
+    fn take(&mut self, order: &[u32], j: &Judged, what: &str) -> Result<bool, Stop> {
+        j.trouble.check(self.p)?;
         for &(v, n) in &j.flat {
             tell_flat(self.p, self.b.global[v as usize], n);
         }
         self.count(j);
         self.judged += 1;
         if j.fitness.whole <= self.best_fitness || j.fitness.whole.is_nan() {
-            return false;
+            return Ok(false);
         }
         self.keep(order, j);
         self.say(what);
         self.tell(j);
-        true
+        Ok(true)
     }
 
     fn keep(&mut self, order: &[u32], j: &Judged) {
@@ -449,6 +454,7 @@ impl<'a> Search<'a> {
         let refs: Vec<&[u32]> = orders.iter().map(Vec::as_slice).collect();
         let judged = self.score(&refs)?;
         for (i, (order, j)) in orders.iter().zip(&judged).enumerate() {
+            j.trouble.check(self.p)?;
             let f = j.fitness.whole;
             if self.o.select {
                 let t = format!("for the patch #{i}, we have fitness = {} \n", text("%f", f));
@@ -479,7 +485,7 @@ impl<'a> Search<'a> {
                 self.save_best(order, None)?;
             } else {
                 let t = format!("new optimal fitness found at {i}: {}\n", text("%2.4f", f));
-                if self.take(order, j, &t) {
+                if self.take(order, j, &t)? {
                     self.save_best(order, Some(format!("best_0_{i}")))?;
                 }
             }
@@ -623,7 +629,7 @@ impl<'a> Search<'a> {
                     "replacement {r} MUTATION: new optimal fitness found at {at}: {}\n",
                     text("%2.4e", f)
                 );
-                if self.take(&order, &j[0], &t) {
+                if self.take(&order, &j[0], &t)? {
                     idle = 0;
                     self.run.mutations += 1;
                     self.won[0] += 1;
@@ -750,6 +756,7 @@ impl<'a> Search<'a> {
                 if i % 100 == 0 {
                     self.p.put_err(format!("iteration {i}\n").as_bytes());
                 }
+                j.trouble.check(self.p)?;
                 for &(v, n) in &j.flat {
                     tell_flat(self.p, self.b.global[v as usize], n);
                 }
@@ -869,7 +876,7 @@ impl<'a> Search<'a> {
                 let f = j.fitness.whole;
                 done += 1;
                 self.tried[1] += 1;
-                if self.take(&d.order, &j, &what("", f, at)) {
+                if self.take(&d.order, &j, &what("", f, at))? {
                     self.run.crossovers += 1;
                     self.won[1] += 1;
                     self.save_child(all, rank, [own, d.other], (&d.order, at, "c"), generation)?;
@@ -887,7 +894,7 @@ impl<'a> Search<'a> {
                 let j = one(self, 2 * i + 1)?;
                 let f = j.fitness.whole;
                 self.tried[0] += 1;
-                if self.take(&d.mutated, &j, &what(" & MUTATION", f, at)) {
+                if self.take(&d.mutated, &j, &what(" & MUTATION", f, at))? {
                     self.run.crossovers += 1;
                     self.run.mutations += 1;
                     self.won[0] += 1;

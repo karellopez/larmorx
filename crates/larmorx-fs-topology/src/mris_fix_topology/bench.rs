@@ -221,6 +221,8 @@ pub(crate) struct Crossing {
 pub(crate) struct Test {
     /// Every pair by the test on the sphere alone, no filter before it (`FREESURFER_intersectDefectEdges_old`).
     pub plain: bool,
+    /// Edges taken by the kinds of their ends (`-variable`).
+    pub by_kinds: bool,
     /// A list of those that cross it for each possible edge, of so many at most (`-edge_table`).
     pub list: Option<usize>,
 }
@@ -273,6 +275,7 @@ pub(crate) struct Bench {
     pub lines: Vec<Line>,
     pub barred: Vec<bool>,
     pub crossing: Option<Vec<Crossing>>,
+    pub test: Test,
     /// Whether part of it lies on the far side of the sphere.
     pub curious: bool,
 }
@@ -417,6 +420,7 @@ impl Bench {
             lines,
             barred,
             crossing,
+            test,
             curious,
         }
     }

@@ -93,6 +93,9 @@ impl Judge<'_> {
         gone: &[bool],
     ) -> Result<Fitness, Stop> {
         room.patch.make(b, order, gone);
+        if room.patch.trouble.failed {
+            return Ok(Fitness::default());
+        }
         room.lay.settle(b, &room.patch, &self.pull, self.image);
         for v in 0..b.kept {
             let (a, o) = (room.lay.at[v], b.at[v]);

@@ -31,6 +31,7 @@ mod finish;
 mod fitness;
 mod greedy;
 mod grid;
+mod kinds;
 mod learn;
 mod moves;
 mod options;

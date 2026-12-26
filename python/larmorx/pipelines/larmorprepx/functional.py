@@ -140,6 +140,18 @@ def plan(
         filters=(filters or {}).get("fmap"),
         settings=settings,
     )
+    try:
+        distortion.check(
+            estimators,
+            of_run,
+            {r.file: r.metadata[0] for r in runs},
+            options.fallback_readout,
+            settings,
+        )
+    except (ValueError, NotImplementedError) as exc:
+        raise ParticipantError(
+            f"{exc} --ignore fieldmaps processes the functional images without field maps."
+        ) from exc
     return Plan(tuple(runs), estimators, of_run)
 
 

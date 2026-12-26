@@ -155,6 +155,30 @@ def test_echoes_of_different_sizes(tmp_path):
         _plan(data)
 
 
+def test_a_missing_readout_time_is_said_before_any_work(tmp_path):
+    """PIPE-20, and sdcflows' own check of the images a field map is made from."""
+    data, small = _dataset(tmp_path / "d"), np.zeros((4, 4, 4, 7), np.int16)
+    run = {"RepetitionTime": 2.0, "PhaseEncodingDirection": "j-"}
+    _save(data / "sub-01/func/sub-01_task-a_bold.nii.gz", small, run)
+    fmap, words = data / "sub-01/fmap", {"IntendedFor": ["func/sub-01_task-a_bold.nii.gz"]}
+    _save(fmap / "sub-01_fieldmap.nii.gz", small[..., 0], {**words, "Units": "Hz"})
+    _save(fmap / "sub-01_magnitude.nii.gz", small[..., 0], {})
+    with pytest.raises(
+        participants.ParticipantError, match=r"readout time.*task-a.*--ignore fieldmaps"
+    ):
+        _plan(data)
+    assert len(_plan(data, functional.Options(fallback_readout=0.05)).estimators) == 1
+    assert _plan(data, functional.Options(fieldmaps=False)).of_run == {}
+    assert len(_plan(data, settings=REPRODUCE).of_run) == 1  # fMRIPrep goes on, unseen
+    for f in fmap.iterdir():
+        f.unlink()
+    for way, direction in (("AP", "j-"), ("PA", "j")):
+        about = {**words, "PhaseEncodingDirection": direction}
+        _save(fmap / f"sub-01_dir-{way}_epi.nii.gz", small[..., 0], about)
+    with pytest.raises(participants.ParticipantError, match=r"readout.*dir-AP_epi"):
+        _plan(data)
+
+
 # -- when the volumes were taken -------------------------------------------------------------------
 
 

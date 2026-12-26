@@ -36,6 +36,7 @@ __all__ = [
     "Fieldmap",
     "Head",
     "Unwarped",
+    "check",
     "estimate_fieldmap",
     "find_estimators",
     "programs",
@@ -94,7 +95,7 @@ def find_estimators(
         also_without,
         filters,
         registry=FieldmapRegistry(),
-        sdcflows_version=settings.versions.sdcflows,
+        sdcflows_version="2.15" if settings.versions.sdcflows.startswith("2.15") else "2.17.1",
         upstream_defects=settings.upstream_defects,
     )
     estimators = {
@@ -108,6 +109,34 @@ def find_estimators(
         for e in found
     }
     return estimators, {Path(k): v for k, v in of_run.items()}
+
+
+def check(
+    estimators: Mapping[str, Estimator],
+    of_run: Mapping[Path, str],
+    metadata: Mapping[Path, Mapping[str, Any]],
+    fallback_readout: float | str | None,
+    settings: Settings,
+) -> None:
+    """What would stop a field map or a run's correction after hours of work, said now: ``ValueError`` for
+    images whose metadata give no readout time or phase-encoding direction, ``NotImplementedError`` for a mixture of images of
+    opposite phase encoding that fMRIPrep refuses too."""
+    from larmorx.pipelines.larmorprepx.estimators import check_pepolar_scheme
+    from larmorx.pipelines.larmorprepx.fieldmaps import MISSING_READOUT_TIME, _distortion
+    from larmorx.sdcflows.base import check_readout
+
+    estimate = fallback_readout == "estimated"
+    for e in estimators.values():
+        check_pepolar_scheme(e.plan)
+        if fallback_readout is None or estimate:
+            try:
+                check_readout(e.plan, use_metadata_estimates=estimate)
+            except RuntimeError as exc:
+                raise ValueError(f"{MISSING_READOUT_TIME} ({exc})") from exc
+    if settings.reproduce:  # fMRIPrep goes on without the field map (PIPE-20)
+        return
+    for run, name in of_run.items():
+        _distortion(metadata[run], run, fallback_readout, os.fspath(run), name, "fix")
 
 
 def programs(estimators: Sequence[Estimator]) -> list[tuple[str, str, str]]:

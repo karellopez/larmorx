@@ -88,9 +88,9 @@ points on, suppression on, 0 erosions.
 
 **FS-1016**: an option given fewer arguments than it takes (necessarily the last argument): where
 the missing argument is a number, or a file the option reads at once (`-atlas`, `-surface`'s
-transform, `-label`, `-lonly`, `-seed`), FreeSurfer crashes; both modes print the messages up to
-there and end with `<program>: option <argument> needs more arguments` (standard error, status
-1). A missing name the option only keeps prints as `(null)` (FreeSurfer's too, for the first
+transform, `-label`, `-lonly`, `-seed`), FreeSurfer crashes; `reproduce` ends with a crash's
+status (139), what it had printed on standard output lost, the default with the messages up to there and
+`<program>: option <argument> needs more arguments` (standard error, status 1). A missing name the option only keeps prints as `(null)` (FreeSurfer's too, for the first
 missing one); for an option of two or three arguments given none, FreeSurfer takes the ones after
 the first from the process's environment: both modes use an empty argument (a number 0, a name
 `(null)`), noted.
@@ -331,8 +331,9 @@ below are the library modules' (`specs/freesurfer-volume.md`, `freesurfer-filter
 
 **FS-1017** (rule B): where a step gives no volume and FreeSurfer goes on with none (`-conform`'s
 conforming or a resampling that fails (but the segmentation's in §3.3 step 5, which does not crash), `-mask_orig`'s volume unread, `-no1d` with `-interior`
-after a failed 1-D pass, `-r` or `-l` without their names), FreeSurfer crashes; both modes end
-with `mri_normalize: <step> gave no volume (FreeSurfer crashes here)` (standard error, status 1).
+after a failed 1-D pass, `-r` or `-l` without their names), FreeSurfer crashes; `reproduce` ends with
+a crash's status (139), as for FS-1016, the default with `mri_normalize: <step> gave no volume (FreeSurfer crashes here)` (standard
+error, status 1).
 
 The working folder receives the files named above (`r.mgz`, `c.mgz`, `e.mgz`, `b.mgz`, `bs.mgz`,
 `m.mgz`, `nc.mgz`; with diagnostics, more); every output is written in the input's format rules

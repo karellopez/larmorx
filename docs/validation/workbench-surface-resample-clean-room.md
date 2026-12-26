@@ -5,7 +5,7 @@
 - **Validated:** larmorx workbench wb_command -surface-resample (the clean room, crates/larmorx-workbench)
 - **Reference:** Connectome Workbench 2.2.1, the official Linux build (GCC 9.4), one thread, in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity workbench-surface-resample-clean-room --tier standard`
+- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity workbench-surface-resample-clean-room --tier standard`
 - **Original programs:** 332 runs: 34 from the oracle cache, 298 run (210 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 116 chosen lines and the drawn ones; each in both modes: exit status, messages and every file, by value (`specs/wb-command.md` §10).
@@ -31,7 +31,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (c7555d3f31da) |
+| larmorx | 0.1.0rc1 (300b05dac04a) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

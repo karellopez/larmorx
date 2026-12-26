@@ -29,21 +29,24 @@ that spread by a rule fixed before it was written: 72 spheres of six heads, each
 
 | | larmorx's to FreeSurfer's | FreeSurfer's to itself, other seeds |
 |---|---|---|
-| full call: the same vertex on the two spheres | 1.31 mm | 1.33 mm |
-| the same vertex after the registration to the average brain | 0.64 mm | 0.64 mm |
-| vertices with the same label of `aparc`; of `aparc.a2009s` | 98.2 %; 95.7 % | 98.2 %; 95.7 % |
-| triangles still folded, 36 spheres | 86 | 819 |
+| full call: the same vertex on the two spheres | 1.29 mm | 1.33 mm |
+| the same vertex after the registration to the average brain | 0.60 mm | 0.64 mm |
+| vertices with the same label of `aparc`; of `aparc.a2009s` | 98.3 %; 95.8 % | 98.2 %; 95.7 % |
+| triangles still folded, 36 spheres | 117 | 819 |
 | quick call: the same vertex on the two spheres | 0.46 mm | 0.41 mm |
 | the surface with its holes repaired | 0.008 mm | 0.009 mm |
 
 The sphere is the same for any number of threads, and on every system.
 
-**Every other option** is worked out operation by operation as FreeSurfer does, and gives FreeSurfer's sphere bit for bit; so
-do recon-all's calls when the variable `FREESURFER_logSSE` is set, which prints every energy: the kept spheres of
-one hemisphere of each of the six heads, for both calls. By default it differs only where a defect below is corrected.
+**With `upstream_defects="reproduce"`** recon-all's two calls give FreeSurfer's own sphere, bit for bit, at FreeSurfer's pace:
+the kept spheres of one hemisphere of each of the six heads, for both calls.
+
+**Every other option** is worked out operation by operation as FreeSurfer does, and gives FreeSurfer's sphere bit for bit; by
+default it differs only where a defect below is corrected. So do recon-all's calls when the variable `FREESURFER_logSSE` is
+set, which prints every energy.
 
 **Speed**, first estimates on a busy machine, whole program, one thread on both sides. A hemisphere of 123,000 vertices: the
-full call 18 s (FreeSurfer 286 to 1,713 s on the recorded heads), the quick call 4.4 s (FreeSurfer 91 s). FreeSurfer's exact
+full call 17 to 22 s (FreeSurfer 286 to 1,713 s on the recorded heads), the quick call 4.4 s (FreeSurfer 91 s). FreeSurfer's exact
 sphere of a full call: 147 s on 80,000 vertices (FreeSurfer 522 to 1,027 s). Memory for the full call at 120,000 vertices:
 223 MiB (FreeSurfer 237).
 
@@ -162,6 +165,7 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1538**: mris_sphere -vnum with 200 rings or more: the official build writes the per-ring sample counts past the end of a 200-entry table; from 458 rings the quick sphere (-q) without -dist computes the whole sphere and then aborts (*** stack smashing detected ***, exit status 134, no output surface), and from 2,110 rings (2,118 with -dist; 2,112 without -q, where 100 rings or more otherwise end in the sampling's own error) it crashes (signal 11) before the computation (observed with a count of 4; other counts can change the crash); larmorx runs the sphere by default (rule A: the ring counts beyond the array change nothing below those sizes), noted; reproduce: the abort and the crash at those sizes.
 - **FS-1539**: mris_sphere without -name takes the base name from the output file's name after its first dot, copied into a 1,024-byte buffer that the official build checks: a base name of 1,024 bytes or more aborts it before the surface is read (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (the output's own name then fails as FS-126 says), noted; reproduce: the abort.
 - **FS-1540**: mris_sphere without -name copies the output file's last name part into a 1,024-byte buffer with no check: a part of 1,024 bytes or more overruns it; below about 2,400 bytes nothing observed changes (the run continues, and the output's name then fails as FS-126 says), beyond that (a length that depends on the environment and the other arguments) the program crashes (signal 11) or aborts; larmorx copies the name whole, and reproduce gives the shorter names' outcome, noted.
+- **FS-1882**: mris_sphere -expand with -debug and then -w crashes (status 139): the expansion writes its status line into a log that is opened only later; larmorx writes no line there by default (reproduce: the crash), noted.
 - **FS-1751**: mris_sphere whose output surface cannot be written (a folder that is not there) prints the writer's messages, then its usual last lines (mris_sphere done), and ends with status 0: a script goes on without the file; larmorx prints the same lines and ends with status 1 by default (reproduce: status 0).
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

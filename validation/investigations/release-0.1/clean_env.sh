@@ -78,7 +78,7 @@ print(f('larmorx-nc'), f('larmorx-gpl'))"
   }
   prep_modules() { # <venv>
     "$1/bin/python" -c "import importlib.util as u; m = [n for n in ('matplotlib', 'nilearn', 'pandas', 'jinja2', 'templateflow', 'bids') if u.find_spec(n) is None]; assert not m, m" &&
-      { "$1/bin/larmorprepx" >/work/tmp/prepx.txt 2>&1; [ $? = 1 ] && grep -q "not ready yet" /work/tmp/prepx.txt; } &&
+      { "$1/bin/larmorprepx" >/work/tmp/prepx.txt 2>&1; [ $? = 2 ] && grep -q "the anatomy only" /work/tmp/prepx.txt; } &&
       echo "  larmorprepx: $(head -c 120 /work/tmp/prepx.txt)..."
   }
   pytests() { # <venv> <label>: the test job's pytest run on the installed packages

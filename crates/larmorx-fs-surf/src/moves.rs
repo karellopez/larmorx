@@ -291,6 +291,10 @@ impl Shape {
         self.back(p, set::TEMPORARY)?;
         self.measure(p)?;
         self.measure_triangles(p);
+        // (on a sphere the faces turned over count no more)
+        if matches!(self.kind, form::ELLIPSOID..=form::SPHERICAL_PATCH) {
+            self.orient();
+        }
         self.totals.original_area = self.totals.area;
         Ok(())
     }

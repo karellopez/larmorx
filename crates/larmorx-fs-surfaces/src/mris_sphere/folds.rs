@@ -296,7 +296,7 @@ fn turned_over(mesh: &Mesh, at: &[Four]) -> usize {
 /// A mesh can have two edges between the same two vertices, with a pocket of faces between them (a finger whose neck is one edge wide):
 /// both edges are one line on the sphere, so the pocket has no area there, whatever is done. It is laid flat on that line, where the
 /// faces' areas are 0 but for rounding.
-pub(super) fn remove(p: &mut Process, mesh: &Mesh, at: &mut [Four], step: usize) {
+pub(crate) fn remove(p: &mut Process, mesh: &Mesh, at: &mut [Four], step: usize) {
     let mut s = Folds {
         mesh,
         at: (at.iter())

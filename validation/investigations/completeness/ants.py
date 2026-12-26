@@ -362,17 +362,25 @@ def positional_rows(program: str, ants: Path, cases: list[list[str]]) -> list[Ro
     lines = source.read_text(encoding="utf-8").splitlines()
     seen: dict[int, tuple[int, str]] = {}
     known: dict[tuple[int, str], int] = {}
-    current = 0
+    #: The ``switch``es the line stands in: the argument of each (0 for another value) and the
+    #: braces open around it.
+    inside: list[tuple[int, int]] = []
+    depth = 0
     variables: dict[str, int] = {}
     for n, line in enumerate(lines, 1):
+        code = re.sub(r'"(?:[^"\\]|\\.)*"|\'.\'|//.*', "", line)
         for m in re.finditer(r"(\w+)?\(?(?:std::string\()?\*?argv\[(\d)\]", line):
             seen.setdefault(int(m[2]), (n, m[1] or ""))
         if m := re.search(r"(\w+) = std::stoi\(argv\[(\d)\]\)", line):
             variables[m[1]] = int(m[2])
         if m := re.search(r"switch \((?:std::stoi\(argv\[(\d)\]\)|(\w+))\)", line):
-            current = int(m[1]) if m[1] else variables.get(m[2], 0)
-        if (m := re.match(r"\s*case (\d+):", line)) and current:
-            known.setdefault((current, m[1]), n)
+            inside.append((int(m[1]) if m[1] else variables.get(m[2], 0), depth))
+        if (m := re.match(r"\s*case (\d+):", line)) and inside and inside[-1][0]:
+            known.setdefault((inside[-1][0], m[1]), n)
+        depth += code.count("{") - code.count("}")
+        if "}" in code:
+            while inside and depth <= inside[-1][1]:
+                inside.pop()
     rows = []
     for k, (n, how) in sorted(seen.items()):
         if k == 0:
@@ -754,6 +762,34 @@ DEAD: list[tuple[str, str, str, str, str, str]] = [
         )
     ),
     (
+        *("ImageMath", "^Meta: a file cut short", ""),
+        "ITK:Modules/ThirdParty/MetaIO/src/MetaIO/src/metaImage.cxx",
+        "M_ReadElementsROI: data not read completely",
+        "ITK refuses it, and ANTs goes on without an image",
+    ),
+    (
+        *("ImageMath", "^TIFF: double precision", ""),
+        "ITK:Modules/ThirdParty/TIFF/src/itktiff/tif_getimage.c",
+        "Sorry, can not handle images with %d-bit samples",
+        "ITK refuses 64 bits a sample",
+    ),
+    (
+        *("ImageMath", "^`FastMarchingSegmentation`", "", "Examples/ImageMath_Templates.hxx"),
+        "This function has been disabled",
+        "it says so and does nothing",
+    ),
+    (
+        *("ImageMath", "^`ConvertImageSetToEigenvectors`", "", "Examples/ImageMath_Templates.hxx"),
+        'std::cout << " row option " << std::endl;  xx1 = voxct;',
+        "the lines that size its matrix are comments (ANTS-231); larmorx's default does it",
+    ),
+    (
+        *("antsApplyTransforms", "^-e 5 .*-d [24]", "", "Utilities/ReadWriteData.h"),
+        "timeSeriesIndex[3] = index[4];",
+        "written for three dimensions: past the index's end in 2, its last number never set in 4 "
+        "(ANTS-188)",
+    ),
+    (
         *("ImageMath", "^`AverageLabels`", "", "Examples/ImageMath_Templates.hxx"),
         "std::vector<typename OutputImageType::Pointer> outimages;",
         "the images it averages into are never stored (ANTS-169); larmorx's default does it",
@@ -764,6 +800,36 @@ DEAD: list[tuple[str, str, str, str, str, str]] = [
         "named by the help alone",
     ),
 ]
+
+
+#: What larmorx refuses by name and no file is at hand for: the source line of its refusal, and what ITK does.
+NO_FILE = (
+    (
+        "GDCM, 12-bit progressive JPEG",
+        "crates/larmorx-io/src/itk_image/gdcm/jpeg.rs",
+        "progressive",
+        "ITK reads it (gdcmjpeg's 12-bit library)",
+    ),
+)
+
+
+def rarer_rows(r: Runner, folder: Path, pool: ThreadPoolExecutor) -> list[Row]:
+    """Files in forms the formats' own writers here never use (``rarer_forms.py``), read by both programs."""
+    import rarer_forms
+
+    files = rarer_forms.build(folder)
+    jobs = [["ImageMath", "3" if f == "GDCM" else "2", "{out}/o.nii.gz", "m", str(p), "2"] for f, _, p in files]  # fmt: skip
+    results = list(pool.map(lambda j: r.pair(9000 + j[0], j[1][0], j[1][1:]), enumerate(jobs)))
+    section = "formats read, rarer forms"
+    rows = [
+        Row("ImageMath", section, f"{fmt}: {what}", _did(a), s, detail)
+        for (fmt, what, _), (a, s, detail) in zip(files, results, strict=True)
+    ]
+    for item, file, word, does in NO_FILE:
+        if word not in (Path(__file__).parents[3] / file).read_text(encoding="utf-8").lower():
+            raise ValueError(f"{file}: no {word!r}")
+        rows.append(Row("ImageMath", section, item, does, "refused", "by name; no file of it is at hand"))  # fmt: skip
+    return rows
 
 
 def dead_rows(rows: list[Row], ants: Path, itk: Path) -> list[Row]:
@@ -1063,6 +1129,7 @@ def main() -> None:
                 rows = by_a_bare_name(r, rows, Path(tmp) / "operands2", pool)
                 rows += image_kind_rows(r, images, pool)
                 rows += format_rows(r, images, formats, pool)
+                rows += rarer_rows(r, Path(tmp) / "rarer", pool)
     rows = dead_rows(rows, ants, itk)
     rows = [x for p in PROGRAMS for x in rows if x.program == p and p in a.programs]
     sections = list(dict.fromkeys(x.section for x in rows))

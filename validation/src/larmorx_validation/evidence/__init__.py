@@ -39,12 +39,18 @@ TOOLS: dict[str, str] = {
     # the replica's page (fsl_prelude) with the clean room's panels, cases and speed
     "fsl-prelude": "fsl_prelude_clean_room",
     "mri-hmc": "mri_hmc",
+    # LARMORX's own registration of surfaces (no original), beside MSM and FreeSurfer
+    "surface-register": "surface_register",
     "resample-series": "resample_series",
     "sdcflows-fieldmap": "sdcflows_fieldmap",
     "tedana-t2smap": "tedana_t2smap",
     "sdcflows-estimation": "sdcflows_estimation",
     "nifti-io": "nifti_io",
     "confounds": "confounds",
+    # FreeSurfer's pages: the pilot of 2026-12-24
+    "freesurfer-mri-normalize": "freesurfer_mri_normalize",
+    "freesurfer-mris-sphere": "freesurfer_mris_sphere",
+    "dcm2niix": "dcm2niix",
 }
 
 

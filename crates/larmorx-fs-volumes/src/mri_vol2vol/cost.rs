@@ -51,7 +51,7 @@ impl Tissue {
 }
 
 pub fn write(p: &mut Process, o: &Options, m: &Mri, file: &[u8]) -> Result<(), Stop> {
-    let folder = subject_folder(p, o);
+    let folder = subject_folder(p, o)?;
     let stem = checked_path(p, &[&folder, b"/mri/regseg"])?;
     let names = ENDINGS.iter().map(|end| [&stem[..], end].concat());
     let opens = |name: &Vec<u8>| std::fs::File::open(larmorx_fs_core::files::path_of(name)).is_ok();

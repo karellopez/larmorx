@@ -1,0 +1,54 @@
+{
+ "defect": null,
+ "description": "a half-line is asked when a vertex is nearer than the limit allows, not as near",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: file out.nii.gz:: reproduce: file out.nii.gz: 16 voxels beyond the threshold; voxel 0, 6, 11: np.float64(5.4721360206604) / np.float64(5.6502814292907715)",
+  "n": 507,
+  "seed": "20261225b",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 0"
+  ],
+  "signature": [
+   "reproduce: file out.nii.gz:"
+  ]
+ },
+ "id": "as-near-as-the-limit",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 1580408562
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn.surf.gii",
+     "drawn.nii.gz",
+     "out.nii.gz"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 507,
+  "options": [
+   "-approx-limit",
+   "-winding"
+  ],
+  "seed": "20261225b",
+  "tool": "workbench-create-signed-distance-volume-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "workbench-create-signed-distance-volume-clean-room",
+ "tier": "smoke",
+ "tool": "workbench-create-signed-distance-volume-clean-room"
+}

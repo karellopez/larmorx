@@ -33,7 +33,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 
-use larmorx_core::defects::FS_1350;
+use larmorx_core::defects::{FS_1350, FS_2190};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::globals::Globals;
@@ -553,8 +553,14 @@ pub fn gca_smooth(
                 p.nlabels = labels.len() as i16;
                 p.labels = labels.into_boxed_slice();
                 p.priors = priors.into_boxed_slice();
-                // GCAsmooth does not copy the point's training count (GCAalloc's 0 stays)
-                let _ = total_training;
+                // (GCAsmooth forgets the point's training count: GCAalloc's 0 stays)
+                g.notices.add(
+                    &FS_2190,
+                    "the smoothed atlas's training counts of the prior points",
+                );
+                if g.notices.fix() {
+                    p.total_training = total_training;
+                }
             }
         }
     }

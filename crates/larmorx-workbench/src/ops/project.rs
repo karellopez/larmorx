@@ -39,14 +39,13 @@ pub fn project_unproject(
     let (before, after) = (scaled_by_length(&to.points), scaled_by_length(&from.points));
     let triangles = &to.triangles;
     let place = |s: &Spot| {
-        let corners = triangles[s.triangle as usize].map(|v| after[v as usize].map(f64::from));
-        let p: [f64; 3] = std::array::from_fn(|k| {
-            (0..3)
-                .map(|i| f64::from(s.weights[i]) * corners[i][k])
-                .sum()
+        let corners = triangles[s.triangle as usize].map(|v| after[v as usize]);
+        let w = s.weights;
+        let p: [f32; 3] = std::array::from_fn(|k| {
+            corners[0][k] * w[0] + corners[1][k] * w[1] + corners[2][k] * w[2]
         });
-        let length = p.iter().map(|v| v * v).sum::<f64>().sqrt();
-        p.map(|v| (v / length * f64::from(RADIUS)) as f32)
+        let length = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
+        p.map(|v| v / length * RADIUS)
     };
     let places = |spots: &[Spot]| -> Vec<[f32; 3]> {
         spots.par_iter().with_min_len(SOME).map(place).collect()

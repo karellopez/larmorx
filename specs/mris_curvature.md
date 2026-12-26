@@ -76,13 +76,13 @@ neighbours sampled (random draws: with `-seed` reproducible; without, FS-04).
 The metric properties stored; the canonical coordinates read from `<path>/<hemi>.sphere` (failure: `<prog>: could
 not read canonical coordinates from ?h.sphere`, `ErrorExit` with `ERROR_NOFILE`); the current coordinates saved as
 original, the canonical made current, the metric properties computed, the brain scaled by `sqrt(orig_area /
-total_area)` (both `float`, the quotient and its square root in `float`), saved as canonical, the original made
+total_area)` (both `float`, the quotient and its square root in `float`; about the middle of its box), saved as canonical, the original made
 current again, the properties computed; then for every vertex not ripped: the neighbourhood reset to its largest
-size, its current neighbours (all `vtotal`) listed and marked, then repeatedly every unmarked direct neighbour
+size (3 hops at most; what `-distances` drew before is gone), its current neighbours (all `vtotal`) listed and marked, then repeatedly every unmarked direct neighbour
 (`vnum`) of a listed vertex whose canonical distance (`sqrt(dx*dx + dy*dy + dz*dz)` in `float`) is below `mm`
-appended and marked, until a pass adds none. The vertex itself is reached through its neighbours and listed too
+appended and marked, in the listed neighbours' order and each one's own (a vertex appended is itself looked at in the same pass), until a pass adds none. The vertex itself is reached through its neighbours and listed too
 (rule C, kept). A list reaching 5,000 prints `max nbrs 5000 exceeded at vertex <vno>` (the first time only) and stops
-(FS-1604). The list replaces the vertex's neighbours; the marks are cleared.
+(FS-1604). **A sphere that is not there** (FS-2261): FreeSurfer does not stop: after the reader's messages every canonical place is the origin (moved a little for want of a normal, `specs/freesurfer-surfio.md` §40), so chance decides the neighbours, status 0; by default the message above, status 255. The list replaces the vertex's neighbours; the marks are cleared.
 
 ## 5. The curvatures and the outputs
 
@@ -99,11 +99,11 @@ Truncation on line <L>`):
 | `ratio` | the curvature ratio | * | `writing curvature ratio to ...`, `done.` | 246 |
 | `contrast` | the curvature contrast | * | `writing curvature contrast to ...`, `done.` | 262 |
 | `neg` | (a patch's status set to plane first; the metric properties computed; negative faces counted) the negative curvature | no | `writing negative vertex curvature to ...`, `<n> negative triangles`, `done.`; then **prints** each unripped vertex with a face of negative area, one number per line | 281 |
-| `max`, `min` | the larger, smaller principal curvature | * | `writing curvature maxima to ...` / `minima`, `done.` | 325, 342 |
-| `stretch` | (the original properties read: the `smoothwm` surface beside it) the stretch | * | `writing curvature stretch to ...`, `done.` | 360 |
+| `max`, `min` | the larger, smaller principal curvature (`max` prints the range the library reports, `kmin = ..., kmax = ...`; `min` nothing) | * | `writing curvature maxima to ...` / `minima`, `done.` | 325, 342 |
+| `stretch` | (the original properties read: the `smoothwm` surface beside it; none: FS-2260) the stretch, with a scale of 1: the total area kept is the present surface's | * | `writing curvature stretch to ...`, `done.` | 360 |
 | `-w` | the Gaussian curvature; with `-thresh` above 0 its histogram threshold; averaged; reported `writing Gaussian curvature to <path>/<name><suffix>.K<type>...`; normalized with `-n`; written twice (with and without the curvature name `<name><suffix>.K<type>`); then the mean curvature the same way, reported `done.` and `writing mean curvature to ...H<type>...`, its curvature name **printed**, written (a failure ends with status 1) | | | 377, 401 |
 
-`<type>` is `.mgz` with `-mgz`, else nothing. Each write that fails (other than the mean curvature's): FS-1607.
+`<type>` is `.mgz` with `-mgz`, else nothing. Each `writing ...` line ends with a new line, `done.` stands on its own. Each write that fails (other than the mean curvature's): FS-1607 (the Gaussian map is written twice, so what its writer says comes twice).
 
 Last, prints `mris_curvature done.`; status 0.
 
@@ -142,6 +142,9 @@ Status 0. A name of 2,000 bytes or more: FS-1610.
   reports it, status 1.
 - FS-1609: `-curvs`'s size that does not read: FreeSurfer uses memory contents; larmorx reports `mris_curvature:
   <opt>: the neighbourhood size <s> is not a number`, status 1; `reproduce` uses 0, noted.
+- FS-2260: `-stretch` without the `smoothwm` surface: FreeSurfer crashes (status 139) after the reader's messages; larmorx ends with
+  status 1; `reproduce` the crash.
+- FS-2261: `-distance` without the sphere (§4).
 - FS-1622: `-param` with a file that cannot be read: FreeSurfer crashes (status 139) after the reader's messages; larmorx
   reports `mris_curvature: could not read the parameterization <file>`, status 1; `reproduce` the crash.
 - FS-1610: a `-curvs` output name of 2,000 bytes or more: FreeSurfer aborts (status 134); larmorx uses it whole;

@@ -76,26 +76,52 @@ pub(super) const UNIFORM: usize = 18;
 
 /// The state and the more probable symbol of each context.
 #[derive(Clone, Copy)]
-pub(super) struct Contexts([(u8, bool); 19]);
+pub(super) struct Contexts([u8; 19]);
+
+/// A state of the table with its more probable symbol: the estimate, and the numbers of the pairs that follow. The number of a
+/// pair is twice the state's and the symbol.
+#[derive(Clone, Copy)]
+struct Pair {
+    qe: u32,
+    more: u8,
+    less: u8,
+}
+
+/// (128 of them, so that a number below 128 needs no test; the last ones are never met.)
+const PAIRS: [Pair; 128] = {
+    let mut t = [Pair {
+        qe: 0,
+        more: 0,
+        less: 0,
+    }; 128];
+    let mut k = 0;
+    while k < 2 * STATES.len() {
+        let (s, symbol) = (&STATES[k / 2], k as u8 & 1);
+        t[k] = Pair {
+            qe: s.qe,
+            more: s.mps * 2 + symbol,
+            less: s.lps * 2 + (symbol ^ s.switch as u8),
+        };
+        k += 1;
+    }
+    t
+};
 
 impl Contexts {
     /// Table D.7.
     pub fn new() -> Self {
-        let mut c = [(0, false); 19];
-        c[0].0 = 4;
-        c[RUN].0 = 3;
-        c[UNIFORM].0 = 46;
+        let mut c = [0; 19];
+        c[0] = 2 * 4;
+        c[RUN] = 2 * 3;
+        c[UNIFORM] = 2 * 46;
         Contexts(c)
     }
 
-    fn less(&mut self, k: usize) {
-        let (i, m) = self.0[k];
-        let s = &STATES[usize::from(i)];
-        self.0[k] = (s.lps, m ^ s.switch);
-    }
-
-    fn more(&mut self, k: usize) {
-        self.0[k].0 = STATES[usize::from(self.0[k].0)].mps;
+    /// The pair a context is in, and its more probable symbol.
+    #[inline]
+    fn pair(&self, k: usize) -> (&'static Pair, bool) {
+        let n = self.0[k];
+        (&PAIRS[usize::from(n & 127)], n & 1 == 1)
     }
 }
 
@@ -148,15 +174,15 @@ impl<'a> Decoder<'a> {
 
     #[inline]
     pub fn bit(&mut self, contexts: &mut Contexts, k: usize) -> bool {
-        let (i, mut d) = contexts.0[k];
-        let qe = STATES[usize::from(i)].qe;
+        let (pair, mut d) = contexts.pair(k);
+        let qe = pair.qe;
         self.a -= qe;
         if self.c >> 16 < qe {
             if self.a < qe {
-                contexts.more(k);
+                contexts.0[k] = pair.more;
             } else {
                 d = !d;
-                contexts.less(k);
+                contexts.0[k] = pair.less;
             }
             self.a = qe;
         } else {
@@ -166,19 +192,23 @@ impl<'a> Decoder<'a> {
             }
             if self.a < qe {
                 d = !d;
-                contexts.less(k);
+                contexts.0[k] = pair.less;
             } else {
-                contexts.more(k);
+                contexts.0[k] = pair.more;
             }
         }
+        // Shifted until the interval's highest bit stands at 0x8000 again.
+        let mut n = self.a.leading_zeros() - 16;
         loop {
             if self.left == 0 {
                 self.next();
             }
-            self.a <<= 1;
-            self.c <<= 1;
-            self.left -= 1;
-            if self.a & 0x8000 != 0 {
+            let now = n.min(self.left);
+            self.a <<= now;
+            self.c <<= now;
+            self.left -= now;
+            n -= now;
+            if n == 0 {
                 return d;
             }
         }
@@ -253,8 +283,8 @@ impl Encoder {
 
     #[inline]
     pub fn bit(&mut self, contexts: &mut Contexts, k: usize, bit: bool) {
-        let (i, more) = contexts.0[k];
-        let qe = STATES[usize::from(i)].qe;
+        let (pair, more) = contexts.pair(k);
+        let qe = pair.qe;
         self.a -= qe;
         if bit == more {
             if self.a & 0x8000 != 0 {
@@ -266,24 +296,24 @@ impl Encoder {
             } else {
                 self.c += qe;
             }
-            contexts.more(k);
+            contexts.0[k] = pair.more;
         } else {
             if self.a < qe {
                 self.c += qe;
             } else {
                 self.a = qe;
             }
-            contexts.less(k);
+            contexts.0[k] = pair.less;
         }
-        loop {
-            self.a <<= 1;
-            self.c <<= 1;
-            self.left -= 1;
+        let mut n = self.a.leading_zeros() - 16;
+        while n > 0 {
+            let now = n.min(self.left);
+            self.a <<= now;
+            self.c <<= now;
+            self.left -= now;
+            n -= now;
             if self.left == 0 {
                 self.byte();
-            }
-            if self.a & 0x8000 != 0 {
-                return;
             }
         }
     }

@@ -77,6 +77,10 @@ BUILDER_MODULES = (
     "ants_image_math.tables",
     "ants_image_math.perfusion",
     "ants_image_math.labels",
+    "ants_image_math.fields",
+    "ants_image_math.filters",
+    "ants_image_math.features",
+    "ants_dicom_written",
 )
 
 

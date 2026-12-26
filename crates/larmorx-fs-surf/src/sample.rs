@@ -399,7 +399,11 @@ impl Shape {
                         )?;
                     }
                     let own = self.rings.places(v, known).len() as i64;
-                    if sum < 0 || own + sum > 32_767 {
+                    let ends = &walked.ends[k * m..(k + 1) * m];
+                    // (what the rings hold is all that is ever stored, however many are asked for)
+                    let ring = |i: usize| i64::from(ends[i] - if i == 0 { 0 } else { ends[i - 1] });
+                    let stored = (0..m).map(|i| i64::from(wanted[i + 1].max(0)).min(ring(i)));
+                    if sum < 0 || own + stored.sum::<i64>() > 32_767 {
                         p.note(
                             &FS_976,
                             "the sampling refused (FreeSurfer reads and writes outside a vertex's list)",
@@ -410,7 +414,6 @@ impl Shape {
                         );
                         p.error_exit(codes::BAD_PARM, t.as_bytes())?;
                     }
-                    let ends = &walked.ends[k * m..(k + 1) * m];
                     let end = base + ends.last().map_or(0, |&e| e as usize);
                     let (found, way) = (&walked.near[base..end], &walked.along[base..end]);
                     (base, k) = (end, k + 1);

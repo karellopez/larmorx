@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::fundamental::{Curvatures, normalize};
 use larmorx_fs_surf::read;
 use larmorx_fs_surf::rings::ALL;
 use larmorx_fs_surf::shape::{Distances, Four, Shape};
@@ -33,7 +34,7 @@ impl List {
 }
 
 /// MEASURES.
-fn measures(bytes: &Bytes, l: &mut Line, s: &Shape) {
+fn measures(bytes: &Bytes, l: &mut Line, s: &Shape, curvature: &[f32]) {
     let s = &s.restored();
     let n = s.vertices();
     let mark = i32::from(s.distance.values().is_some())
@@ -84,7 +85,7 @@ fn measures(bytes: &Bytes, l: &mut Line, s: &Shape) {
         curv,
     ] = &mut lists;
     let r = &s.rings;
-    for v in 0..n {
+    for (v, &curvature) in curvature.iter().enumerate() {
         for i in [
             i32::from(s.is_ripped(v)),
             i32::from(s.border[v]),
@@ -123,7 +124,7 @@ fn measures(bytes: &Bytes, l: &mut Line, s: &Shape) {
         normal.three(&s.normal[v]);
         area.float(s.area[v]);
         oarea.float(s.original_area[v]);
-        curv.float(0.0);
+        curv.float(curvature);
     }
     lists.iter().for_each(|b| bytes.put(l, &b.0));
     let mut lists: [List; 6] = Default::default();
@@ -167,6 +168,69 @@ fn lists(bytes: &Bytes, l: &mut Line, s: &Shape) {
     lists.iter().for_each(|b| bytes.put(l, &b.0));
 }
 
+/// The curvatures as the steps left them: the surface's `K`, `H`, `k1`, `k2`, planes and their ranges, and the vertices' `curv`.
+struct Bent {
+    of: Curvatures,
+    curv: Vec<f32>,
+    range: [f32; 2],
+}
+
+impl Bent {
+    fn new(n: usize) -> Bent {
+        let none = vec![0.0; n];
+        let of = Curvatures {
+            first: none.clone(),
+            second: none.clone(),
+            gauss: none.clone(),
+            mean: none.clone(),
+            planes: vec![[[0.0; 3]; 2]; n],
+            ..Curvatures::default()
+        };
+        Bent {
+            of,
+            curv: none,
+            range: [0.0; 2],
+        }
+    }
+
+    /// The surface's least and greatest curvature from the vertices'.
+    fn measure(&mut self, s: &Shape) {
+        let mut there = (0..self.curv.len()).filter(|&v| !s.is_ripped(v));
+        let Some(first) = there.next() else { return };
+        self.range = [self.curv[first]; 2];
+        for v in there {
+            let c = self.curv[v];
+            if c < self.range[0] {
+                self.range[0] = c;
+            }
+            if c > self.range[1] {
+                self.range[1] = c;
+            }
+        }
+    }
+}
+
+/// CURVATURES.
+fn curvatures(bytes: &Bytes, l: &mut Line, s: &Shape, b: &Bent) {
+    for r in [b.of.gauss_range, b.of.mean_range] {
+        r.into_iter().for_each(|v| l.putf(v));
+    }
+    l.putd(b.of.gauss_total);
+    b.range.into_iter().for_each(|v| l.putf(v));
+    let mut lists: [List; 4] = Default::default();
+    let [four, curv, planes, normal] = &mut lists;
+    for v in 0..s.vertices() {
+        for c in [&b.of.gauss, &b.of.mean, &b.of.first, &b.of.second] {
+            four.float(c[v]);
+        }
+        curv.float(b.curv[v]);
+        let e = b.of.planes[v];
+        e.iter().flatten().for_each(|&c| planes.float(c));
+        normal.three(&s.normal[v]);
+    }
+    lists.iter().for_each(|b| bytes.put(l, &b.0));
+}
+
 /// A list of positions: little-endian floats x y z per vertex.
 fn triples(l: &mut Line, n: usize) -> Vec<Four> {
     let b = l.getx();
@@ -203,10 +267,11 @@ pub(super) fn smp(p: &mut Process, l: &mut Line, bytes: &Bytes) -> Result<(), St
         order.as_ref().map_or(v, |o| o.new_of()[v] as usize)
     };
     let arranged = |t: Vec<Four>| order.as_ref().map_or(t.clone(), |o| o.arranged(&t));
+    let mut bent = Bent::new(s.vertices());
     for _ in 0..l.geti() {
         let op = l.tok().to_owned();
         match op.as_str() {
-            "show" => measures(bytes, l, &s),
+            "show" => measures(bytes, l, &s, &bent.curv),
             "kind" => s.kind = l.geti(),
             "patch" => s.patch = l.geti() != 0,
             "radius" => s.radius = l.getd(),
@@ -342,6 +407,38 @@ pub(super) fn smp(p: &mut Process, l: &mut Line, bytes: &Bytes) -> Result<(), St
                 s.sample_distances(p, &c, n)?;
                 l.puti(0);
             }
+            "curvs" => curvatures(bytes, l, &s, &bent),
+            "planes" => {
+                bent.of.planes = s.tangent_planes();
+                l.puti(0);
+            }
+            "fund" => {
+                if let Some(c) = s.curvatures(p)? {
+                    bent.of = c;
+                }
+                l.puti(0);
+            }
+            "curv" => {
+                let b = l.getx();
+                let float = |b: &[u8; 4]| f32::from_le_bytes(*b);
+                bent.curv = b.as_chunks::<4>().0.iter().map(float).collect();
+            }
+            "use" => {
+                if l.tok() != "mean" {
+                    bad("an unknown step");
+                }
+                bent.curv.clone_from(&bent.of.mean);
+                bent.measure(&s);
+                l.puti(0);
+            }
+            "curvnorm" => {
+                if l.geti() != 0 {
+                    bad("an unknown step");
+                }
+                normalize(p, &s, &mut bent.curv);
+                bent.measure(&s);
+                l.puti(0);
+            }
             "negf" => l.puti(s.faces_inside_out() as i64),
             "zeroneg" => {
                 s.zero_negative_areas();
@@ -350,6 +447,6 @@ pub(super) fn smp(p: &mut Process, l: &mut Line, bytes: &Bytes) -> Result<(), St
             _ => bad("an unknown step"),
         }
     }
-    measures(bytes, l, &s);
+    measures(bytes, l, &s, &bent.curv);
     Ok(())
 }

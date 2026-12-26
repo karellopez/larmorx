@@ -78,7 +78,7 @@ the option, taken as given; numbers read as C's `atof` / `atoi` read them.
 | first letter `V` | n | a debugging number (nothing visible; never give it to the official program: §14) | |
 | first letter `?`, `H`, `U` | | the help, status 0 | |
 | first letter `P` | p | printed only | `using top %2.1f%% wm points as control points....` (`100 p`) |
-| anything else | | `unknown option <the option, upper-cased, with its dash>`, status 1 | |
+| anything else | | `unknown option <the option, upper-cased, with its dash>` on standard output, status 1 | |
 
 So `-uns` or `-hello` give the help, `-n`, `-nfoo` set the passes, `-r`, `-rx` read a control-point volume; a lone
 `-` is an unknown option (`unknown option -`). Later options win over earlier ones of the same kind (one value each).
@@ -137,7 +137,7 @@ In this order:
 For each input `i` in order: `reading input volume from <f>...`; the volume read (none: `<prog>: could not read input
 MR volume from <f>`, `ERROR_NOFILE`); made positive (`freesurfer-volume.md` §35: its smallest value subtracted when it
 is negative); when it is not the first, is not of bytes and the first is of bytes, changed to bytes
-(`freesurfer-volume.md` §25's change of type, range 0 to 255, no scaling). For the first input with `-C` and no
+(`freesurfer-volume.md` §25's change of type, range 0 to 255, **with** the scaling: its lines `MRIchangeType: Building histogram ...` are printed). For the first input with `-C` and no
 control-point volume yet (`-R`, `-long`): the control-point volume made: `float`, the input's extent, `2 n` frames
 (`n` the passes, `-N`), the input's header. Then `-alpha`, `-tr`, `-te` (each when above 0) replace the input's flip
 angle, TR, TE; the three are kept for the input's output (§11). The first input also makes the combined volume: the
@@ -169,8 +169,9 @@ Without `-seg`:
   scaling (below);
 - a FLASH atlas: when its input count differs from the inputs' or any input's TR, flip angle or TE differs from the
   atlas's by more than `FLT_EPSILON` (in `double`): `mapping <atlas inputs>-dimensional flash atlas into
-  <n>-dimensional input space` and the atlas made for the inputs' sequences (§2a's mapping); then `-novar` again
-  (as §2), then the histogram scaling;
+  <n>-dimensional input space` and the atlas made for the inputs' sequences (§2a's mapping, the repair of the
+  variances with it and its two lines: `average std = ...`, `... covariance matrices regularized`; with several inputs
+  it finds singular covariances to repair); then `-novar` again (as §2), then the histogram scaling;
 - otherwise the histogram scaling.
 
 The histogram scaling is `specs/mri_em_register.md` §4a's, in its brain-only form (mri_em_register's default
@@ -193,13 +194,14 @@ With `-seg f` (the volume read here: `<prog>: could not read segmentation volume
 `ERROR_NOFILE`) or `-aseg`'s volume:
 
 1. The white-matter mask: for labels 2 and 41, each label's voxels binarised to 1, eroded twice and added into a
-   volume of the segmentation's type (zero at first); that volume opened (`freesurfer-volume.md` §50: one erosion,
-   one dilation).
+   volume of the segmentation's type (zero at first); that volume opened **in place** (`freesurfer-volume.md` §50: one erosion,
+   one dilation). The dilation writes only the box of what the erosion left, grown by one voxel, so what the mask held
+   outside that box stays, thin or not (FS-338: by default a real opening, that goes; `reproduce`: it stays).
 2. The destination: a zero volume like the combined volume. Each frame `f` normalised from the mask (below) into the
    destination's frame `f`, reading the combined volume.
 3. The gentle control points (`freesurfer-filter.md` §26) of the destination with WM 110, 20 above, 10 below, into
    the mask (the mask's voxels equal to 1 stay; the result binarised; a mask of another type than bytes, as from a
-   `float` segmentation, is read and written byte by byte: FS-587). Then every voxel of the mask that rounds
+   `float` or `int` segmentation, is read and written byte by byte: FS-587, its steps in `freesurfer-filter.md` §26). Then every voxel of the mask that rounds
    (`nint`) to a nonzero value and whose segmentation label is none of 2, 41, 7, 46, 16, 28, 60 becomes 0.
 4. Each frame normalised again from this mask, in place in the destination. The destination replaces the combined
    volume. `-seg` stops here (§11: the outputs); `-aseg` goes on to §7.
@@ -210,7 +212,7 @@ With `-seg f` (the volume read here: `<prog>: could not read segmentation volume
 - a bias field (16-bit integers, the volume's extent): 1000 everywhere, and at each control voxel `(short) nint((float)
   (110000 / v))` (`v` the frame's value as `double`; a value of 0 gives an infinite quotient: `nint` beyond the `int`
   range, FS-12);
-- over the control voxels (z, y, x order): the count, the sum of the biases (`double`) and the sum of their squares
+- over the control voxels (z, y, x order; without any only `0 of 0 control points discarded` is printed): the count, the sum of the biases (`double`) and the sum of their squares
   (each square in `float`, the sum in `double`); with any: `mean = sum / count`, `sd = sqrt(squares / count -
   mean^2)` and `bias field = %2.3f +- %2.3f` (`mean / 1000`, `sd / 1000`); each control voxel whose bias differs from
   the mean by more than `2 sd` (`fabs`, `double`) stops being a control voxel and its bias becomes 1000; `<removed> of
@@ -221,12 +223,16 @@ With `-seg f` (the volume read here: `<prog>: could not read segmentation volume
 - each voxel (z, y, x order): `b = (float) field / 1000` (`float` division), `v × b` (`double`) written by the
   volume's type: bytes clamped to 0..255 then `nint`; 16-bit signed and unsigned: `nint` then the low 16 bits; `float`:
   the value narrowed; any other type: `GCAnormalizeSamples: unsupported input type <t>` (an error message, the
-  frame not written) and FreeSurfer then crashes (FS-1476: by default, after that message, `<prog>: a volume of type
+  frame not written; standard output is flushed before it, so the lines up to `... control points discarded` are kept) and FreeSurfer then crashes (FS-1476: by default, after that message, `<prog>: a volume of type
   <t> cannot be normalized from a segmentation` on standard error and status 1; `reproduce` status 139).
 
 A volume of odd extent: the field after the down- and upsampling is one voxel short on that axis, and FreeSurfer
-reads past its end for the last plane (FS-1475: by default the field's nearest voxel; `reproduce` the value 1000
-FreeSurfer's field memory holds there).
+reads past its end for the last plane (FS-1475: by default the field's nearest voxel). `reproduce`: an odd height or depth
+crashes FreeSurfer (status 139); with an odd width the field's memory lies in one piece, so the last column reads the next
+row's first voxel, and 0 after the last row **(observed)**.
+
+With both `-aseg` and `-seg`, `-aseg`'s volume is used and `-seg`'s file is never read (a name that does not exist does no
+harm); the rest is `-seg`'s: no atlas, no transform, the end after this normalisation.
 
 ## 6. The atlas's coordinates and its tables
 
@@ -248,8 +254,8 @@ only how a point crosses between the input and the template (the parts marked *M
   outside. *Morph:* the voxel's coordinates (as `float`s) through the morph (§144 item 6: its inverse index volumes
   sampled trilinearly, times the spacing), that template point to the prior grid as above.
 - **A prior point to a voxel:** the matrix `M` = the inverse transform's matrix times (the template's RAS-to-voxel
-  matrix times the prior grid's voxel-to-RAS matrix), each product as `specs/freesurfer-maths.md` §2.5's (`float`
-  matrices); `(xp, yp, zp, 1)` through `M` (§2.5) gives `float` coordinates. **Mapped strictly:** outside when a
+  matrix times the prior grid's voxel-to-RAS matrix), each product as `specs/freesurfer-maths.md` §8.1's (`float`
+  matrices and sums); `(xp, yp, zp, 1)` through `M` (§8.1: each row's sum `a x + b y + c z + d` from the left in **single** precision; in double four of 246,437 samples of a head fall in another voxel) gives `float` coordinates. **Mapped strictly:** outside when a
   coordinate is below 0 or above the extent minus 1 (as `float`), the voxel `nint` of each coordinate. **Mapped by
   rounding:** the voxel `nint` of each coordinate, outside when that index lies outside the volume. *Morph:* the prior
   point to the template's voxel (the template's RAS-to-voxel matrix times the prior grid's voxel-to-RAS matrix, as
@@ -269,7 +275,7 @@ only how a point crosses between the input and the template (the parts marked *M
 
 `specs/mri_em_register.md` §4a's every sample with no excluded label and an unknown spacing of 1 (each prior point
 whose most likely label is not unknown alone: its prior point, label, prior (and its logarithm), class means and
-covariance; the stars and `those with gc cannot be found = %d` when some class is missing). Each sample's voxel starts
+covariance; `those with gc cannot be found = %d` between two lines of 38 stars when some class is missing). Each sample's voxel starts
 as its prior point times the prior spacing over the template's voxel size (truncated) per axis. `using <n> sample
 points...`.
 
@@ -277,7 +283,7 @@ points...`.
 
 The inverse made; with a voxel-to-voxel transform `INFO: compute sample coordinates transform`, the transform's
 matrix as `specs/freesurfer-maths.md` §8.6's print gives it (5 decimals), `INFO: transform used` (a morph: only `INFO: transform used`); then each sample whose prior point maps strictly
-inside the combined volume takes that voxel (the others keep theirs). A transform that is not voxel to voxel: no lines, and the first mapping ends the program with
+inside the combined volume takes that voxel (the others keep theirs). A transform that is not voxel to voxel: only `INFO: transform used`, and the first mapping ends the program with
 `GCApriorToSourceVoxelFloat: needs vox-to-vox transform` (`ERROR_BADPARM`; as every such error, after the C
 library's message for the last error number: **(observed)** with the probe's RAS-to-RAS transform `Numerical result
 out of range`, left by an earlier `exp` that underflowed, `specs/freesurfer-core.md` §2).
@@ -297,9 +303,11 @@ spacing)` per axis; a point outside the prior grid: 1e-10), `float`; `W[l] += w`
 1. Every sample (§6.2), their coordinates (§6.3).
 2. `-fsamples f`: the samples' volume written to `f` (`specs/mri_em_register.md` §6's: a byte volume of the combined
    volume's extent and header, at each sample's strictly mapped voxel its label, 29 for the unknown label, 0 below;
-   the sample takes that voxel); `writing samples to <f>` (flushed).
+   the sample takes that voxel); `writing samples to <f>` (flushed). The structures' own files (§8 item 5) are written anew
+   at every pass: they end as the last pass leaves them.
 3. `-debug_voxel x y z` (x at least 0): `source voxel (x, y, z) maps to prior (<i>, <j>, <k>)`, where `(i, j, k)` is
-   the voxel's **node** (kept as FreeSurfer prints it: rule C).
+   the voxel's **node** (kept as FreeSurfer prints it: rule C). A voxel outside the head has its node all the same: a linear
+   transform takes any coordinates.
 4. For each pass `n` from 1 to `N`:
    - with `-long`: the control points read from the control-point volume's frame 0 (below), each one's means then
      set to its class's at its prior point (when the class exists; else its read mean stays);
@@ -357,7 +365,9 @@ Given the pass's region count `n` and the structure's label `L`:
       initialisation with 0 and 255 (they are not used); each region sample's value (at its voxel; a value within
       `FLT_EPSILON` of 0 removes the sample from the region, the rest keeping their order) counted in bin `(int)
       value` (FS-1462: a bin at or past `nbins`, which a volume whose smallest value is above 0 reaches, is written past
-      the histogram; by default the histogram grows to hold it; `reproduce` the count dropped); the histogram smoothed
+      the histogram; by default the histogram grows to hold it; `reproduce` the count dropped. That write often ends
+      FreeSurfer: `double free or corruption`, status 134. **(observed)** on small heads without a voxel of 0, whatever the spacing of
+      the atlas's points; the same heads with one voxel of 0 end with status 0, and every recorded head has voxels of 0); the histogram smoothed
       with sigma 2 (§5.4) and its highest peak between bins 1 and `nbins` (§5.5) is the region's mean of input `r`: **the bin's number** (from 0), not its value;
       no peak (-1): the inputs' loop stops (FS-1463: the later inputs keep the previous region's means, 0 at first,
       both modes).
@@ -414,7 +424,8 @@ several frames, unreachable here, normalises each frame alone):
 1. A control volume (bytes, the extent, the header) and a bias field (16-bit, the extent, the header).
 2. With a control-point file (`-F`/`-fonly`): its points read and marked (`freesurfer-filter.md` §26's control points
    from a file and their adding, value 1; their messages; the file is read again for every input and pass); `c` = the
-   count added.
+   count added. The points' values are asked of the control volume, which is still empty, so each prints `unlikely control
+   point <i> - (...) =  0` (and `FS_THRESH_CTRL` would drop them all).
 3. Every voxel (z, y, x order): bias 1000; at a marked voxel: with `-fonly` (the pass's points not given): `(short)
    nint((float)(110000 / v))` (`v` the frame's value); otherwise the voxel's node (§6.1) and its prior point (outside:
    the voxel left at 1000, still marked); among the node's classes whose label is 2, 41, 186, 187, 251 to 255, 28,
@@ -425,7 +436,7 @@ several frames, unreachable here, normalises each frame alone):
    point keeps it for the later inputs); a label above 0 marks the voxel and sets its bias `(short) nint(b)`, `b =
    (float)(1000 × ((double) mean_r / v))` (`v` as above, 1 for 0; no clamp); a label of 0 or below unmarks the
    voxel.
-5. Over the marked voxels: `bias field = %2.3f +- %2.3f` as §5 (any marked), the voxels beyond **4** deviations
+5. Over the marked voxels: `bias field = %2.3f +- %2.3f` as §5 (any marked; else only `0 of 0 control points discarded`), the voxels beyond **4** deviations
    unmarked and reset to 1000, `<removed> of <total> control points discarded`.
 6. The Voronoi diagram from the marked voxels (§24). Without file points (`c` = 0): downsampled by 2, the Gaussian of
    16 (at most 100 taps), upsampled by 2; on an axis of odd extent this is one voxel short: it is copied into a zero
@@ -447,7 +458,9 @@ control-point volume written (all its frames; `-R`'s or `-long`'s volume as read
 `freeing GCA...` and `done.` on one line, `normalization took <m> minutes and <s> seconds.` (`s` = `nint((float) ms /
 1000.0f)` of the run's milliseconds from just before the atlas's line, `m = s / 60`, `s % 60`); status 0.
 
-`-W` writes in the working folder; `-fsamples`' extra files beside its name.
+`-W` writes in the working folder; `-fsamples`' extra files beside its name. `-W` also shows the library's lines of a diagnostic
+setting: `MRImask(): AllowDiffGeom = 1` at the mask of §3, at the T2 mask's (`freesurfer-filter.md` §37), in the histogram scaling
+(§4) and once for each of the five structures of `-long` (§2 item 3). Without `-W` none of them is printed.
 
 ## 12. Exit statuses, threads, standard output
 
@@ -460,7 +473,7 @@ threads; its results do not depend on the count, and neither may the clean room'
 
 ## 13. The defects (`larmorx_core::defects`)
 
-FS-1461 to FS-1477 (FS-1464 unused; the register's texts), with FS-12, FS-22, FS-52, FS-53, FS-615 and GLIBC-07
+FS-1461 to FS-1477 (FS-1464 unused; the register's texts) and FS-338, with FS-12, FS-22, FS-52, FS-53, FS-615 and GLIBC-07
 from the library modules. Each defect's `reproduce` and default as above. Kept as FreeSurfer (rule C): `-debug_voxel`
 prints the node's coordinates as "prior"; `-p` is printed only; `-lh` removes the right hemisphere and `-rh` the
 left; the mask is read and closed again for every input; a forced sample of label 0.

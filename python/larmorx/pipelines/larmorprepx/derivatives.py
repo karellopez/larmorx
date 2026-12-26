@@ -15,6 +15,8 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 - PIPE-94: ``RawSources`` of the brain mask holds the raw images' absolute paths on the computer
   that ran fMRIPrep (``_bids_relative`` builds the relative ones and returns its input). Here
   they are relative to the dataset, as BIDS asks.
+- PIPE-99: the T1w's JSON file says ``"SkullStripped": false`` also for an image that came without
+  its skull.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from larmorx import __version__
+from larmorx import __version__, _defects
 from larmorx.niworkflows import derivatives_data_sink
 from larmorx.pipelines.larmorprepx.anatomy import Anatomy, StandardVolumes, Tissues
 from larmorx.pipelines.larmorprepx.settings import Settings
@@ -111,12 +113,17 @@ class Derivatives:
         in fMRIPrep."""
         reference, brain, tissues = made.reference, made.brain, made.tissues
         sources = reference.sources
+        if made.skull_stripped:  # PIPE-99
+            mode = self.settings.upstream_defects
+            detail = f"{sources[0].name} came without its skull, and its JSON file says "
+            detail += "it has one" if self.settings.reproduce else "so (sMRIPrep's: it has one)"
+            _defects.warn([("PIPE-99", "sMRIPrep init_ds_template_wf", mode, detail)])
         files = {
             "t1w": self.write(
                 brain.t1w,
                 sources,
                 (*reference.tools, *brain.tools),
-                metadata={"SkullStripped": False},
+                metadata={"SkullStripped": made.skull_stripped and not self.settings.reproduce},
                 compress=True,
                 desc="preproc",
             ),

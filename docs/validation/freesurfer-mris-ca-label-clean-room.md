@@ -164,7 +164,7 @@
 
 ## Notes
 
-A program-level clean room that rounds where FreeSurfer's rounding decides, so every vertex can be asked for. How it was found: `validation/investigations/freesurfer-cleanroom-cortex/README.md`. `-v` and `-w` are written from the specification alone: no official program is given a watched vertex.
+A program-level clean room that rounds where FreeSurfer's rounding decides, so every vertex can be asked for. How it was found: `validation/investigations/freesurfer-cleanroom-mris-ca-label/README.md`. `-v` and `-w` are written from the specification alone: no official program is given a watched vertex.
 
 ## All cases
 

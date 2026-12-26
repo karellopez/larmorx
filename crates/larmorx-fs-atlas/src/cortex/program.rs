@@ -10,6 +10,7 @@ use larmorx_core::defects::{
     Defect, FS_340, FS_978, FS_1681, FS_1685, FS_1686, FS_1687, FS_1688, FS_1691, FS_1692, FS_1693,
     FS_1694, FS_1696, FS_1697, UpstreamDefects,
 };
+use larmorx_fs_core::files::has_folder;
 use larmorx_fs_core::labels::ctabops::rgb_to_annotation;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::mri::{ColorTable, types};
@@ -874,7 +875,7 @@ fn write_shares(
 
 /// A name with a folder from the call's folder; one without stays as it is (the subject's folders).
 fn beside(name: &[u8], place: &Place) -> Vec<u8> {
-    if name.contains(&b'/') {
+    if has_folder(name) {
         file_name(name, place)
     } else {
         name.to_vec()
@@ -886,7 +887,7 @@ fn sphere_name(name: &[u8], place: &Place) -> Vec<u8> {
 }
 
 fn sphere_there(s: &Surface, name: &[u8], place: &Place) -> bool {
-    let file = if name.contains(&b'/') {
+    let file = if has_folder(name) {
         file_name(name, place)
     } else {
         [larmorx_fs_surf::names::folder(&s.name), b"/", name].concat()

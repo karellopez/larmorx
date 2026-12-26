@@ -1,231 +1,177 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`mris_ca_label` on real heads with FreeSurfer's own atlases (README.md).
+"""`bbregister`'s two calls of `mri_segreg` on five real heads, FreeSurfer's program beside a candidate.
 
-    python -P heads.py recorded --candidate '<command line>' [--only <head,...>]
-        recon-all's six calls on the recorded heads, against the annotations and the lines recon-all recorded; FreeSurfer
-        does not run
-    python -P heads.py changed --candidate '<command line>' [--only <names>] [--jobs 2]
-        FreeSurfer's program beside the candidate on heads changed by the case's own seed (every vertex of the surface
-        moved, the sulcal depth with noise), so that nothing can be fitted to them beforehand; in both of larmorx's modes
+    python -P heads.py make                       # the heads' files (copies) and FreeSurfer's own bbregister on each: minutes
+    python -P heads.py compare --candidate '...'  # both calls again by the candidate: every file and line
+    python -P heads.py speed --candidate '...' [--threads 1,4,8] [--heads sub-01]   # the second call, both programs in turns
+    python -P heads.py whole-make                 # FreeSurfer's whole bbregister, as fMRIPrep and sMRIPrep call it: minutes
+    python -P heads.py whole --candidate '...' [--threads 1,4] [--heads sub-01.coreg]   # each by the candidate: files, lines, seconds
 
-A candidate's ``{mode}`` becomes ``reproduce`` (which must give FreeSurfer's results) and ``fix``.
+`<candidate>` is a command to which `mri_segreg`'s arguments are added; its threads are `OMP_NUM_THREADS`. FreeSurfer's program runs on one
+thread. The heads are recon-all's recordings (`oracles/freesurfer-8.2.0/runs`, read only) with fMRIPrep's functional reference images
+(`oracles/fmriprep-25.2.6`), and one with its T2-weighted image.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
+import resource
 import shlex
 import shutil
 import subprocess
-import sys
+import tempfile
 import time
-import zlib
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import nibabel as nb
-import numpy as np
-from larmorx_validation import oracle_cache
-from larmorx_validation.parity import freesurfer_words
-from larmorx_validation.parity.freesurfer_lines import said_in_log
+from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity import freesurfer_bbregister as whole
+from larmorx_validation.parity.freesurfer_segreg import ROOT, calls, compare_head
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import probe as own
-
-probe = own.load()
-
-HEADS = ("ds000005", "ds000228", "ds002422", "ds004173", "ds005003", "ds005454")
-#: recon-all's atlases by the annotation they give.
-ATLASES = {
-    "aparc": "DKaparc.atlas.acfb40.noaparc.i12.2016-08-02",
-    "aparc.a2009s": "CDaparc.atlas.acfb40.noaparc.i12.2016-08-02",
-    "aparc.DKTatlas": "DKTaparc.atlas.acfb40.noaparc.i12.2016-08-02",
-}
-CALL = "-l ../label/{h}.cortex.label -aseg ../mri/aseg.presurf.mgz -seed 1234 sub {h} ../surf/{h}.sphere.reg {atlas} ../label/{h}.out.annot"
-END = "sub {h} ../surf/{h}.sphere.reg {atlas} ../label/{h}.out.annot"
-#: Each case: the head, the hemisphere, the atlas, the arguments.
-CASES = {
-    "recon-aparc": ("ds000005", "lh", ATLASES["aparc"], CALL),
-    "recon-a2009s": ("ds005003", "rh", ATLASES["aparc.a2009s"], CALL),
-    "recon-dkt": ("ds000228", "lh", ATLASES["aparc.DKTatlas"], CALL),
-    "two-inputs": ("ds004173", "rh", "destrieux.simple.2009-07-29", CALL),
-    "two-inputs-2005": ("ds002422", "lh", "atlas2005_simple", f"-seed 7 -minarea 0.3 -p p.mgz {END}"),
-    "normalized": ("ds005454", "lh", "_trans_toSulc", f"-seed 99 -p p.mgz {END}"),
-    "dkt40": ("ds005454", "rh", "DKTatlas40", f"-seed 21 -nbrs 1 -p p.mgz {END}"),
-    "dkt2020": ("ds000005", "rh", "DKTaparc.atlas.acfb40.noaparc.i12.2020-05-13", f"-seed 5 -nbrs 3 -f 3 -aseg ../mri/aseg.presurf.mgz {END}"),
-    "novar": ("ds002422", "rh", ATLASES["aparc"], f"-seed 3 -novar -f 0 -l ../label/{{h}}.cortex.label {END}"),
-    "refine": ("ds000228", "rh", ATLASES["aparc"], f"-seed 12 -r aparc.a2009s.annot -long -aseg ../mri/aseg.presurf.mgz {END}"),
-    "read": ("ds004173", "lh", ATLASES["aparc.a2009s"], f"-seed 12 -r ../label/{{h}}.aparc.annot -l ../label/{{h}}.cortex.label {END}"),
-    "white": ("ds005003", "lh", "curvature.buckner40.filled.desikan_killiany.2010-03-25", f"-seed 8 -orig white -minarea 0 {END}"),
+HEADS = {
+    "sub-01": ("ds000005-sub-01", "sub-01/func/sub-01_task-mixedgamblestask_run-01_desc-coreg_boldref.nii.gz"),
+    "sub-02": ("ds002422-sub-02", "sub-02/func/sub-02_task-arithm_run-01_desc-coreg_boldref.nii.gz"),
+    "sub-16": ("ds005454-sub-16", "sub-16/func/sub-16_task-rest_desc-coreg_boldref.nii.gz"),
+    "sub-RS001": ("ds005003-sub-RS001", "sub-RS001/ses-1/func/sub-RS001_ses-1_task-rest_desc-coreg_boldref.nii.gz"),
+    "sub-CTS203": ("ds000256-sub-CTS203", None),
 }  # fmt: skip
+FILES = [f"surf/{h}.{f}" for h in ("lh", "rh") for f in ("white", "thickness", "sphere.reg")]
+FILES += [f"label/{h}.{f}" for h in ("lh", "rh") for f in ("cortex.label", "aparc.annot")]
+FILES += [f"mri/{f}.mgz" for f in ("orig", "brainmask", "aparc+aseg")]
 
 
-def runs() -> Path:
-    return probe.workspace() / "oracles" / "freesurfer-8.2.0" / "runs"
+def official(args: list[str], subjects: Path, **more) -> subprocess.CompletedProcess:
+    home = workspace() / "oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0"
+    env = {
+        "PATH": f"{home}/bin:/usr/bin:/bin", "FREESURFER_HOME": str(home), "SUBJECTS_DIR": str(subjects), "HOME": "/nowhere",
+        "FS_LICENSE": "/usr/local/freesurfer/license.txt", "OMP_NUM_THREADS": "1", "FS_OMP_NUM_THREADS": "1", "USER": "someone", "FSLOUTPUTTYPE": "NIFTI_GZ",
+    }  # fmt: skip
+    return subprocess.run(args, env=env, capture_output=True, text=True, check=False, **more)
 
 
-def subject(head: str) -> Path:
-    folder = next(iter(sorted(runs().glob(f"{head}*-classic")))) / "subjects"
-    return next(p for p in folder.glob("sub-*") if (p / "label/lh.aparc.annot").is_file())
+def make() -> None:
+    runs, prep = (workspace() / "oracles" / d for d in ("freesurfer-8.2.0/runs", "fmriprep-25.2.6"))
+    for subject, (name, bold) in HEADS.items():
+        run = (
+            runs / (f"{name}-classic" if bold else f"{name}-classic-t2pial") / "subjects" / subject
+        )
+        head = ROOT / "heads" / subject
+        for f in FILES:
+            (head / f).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(run / f, head / f)
+        moving = head / ("mov.nii.gz" if bold else "mov.mgz")
+        shutil.copyfile(prep / f"{name}-noreconall/out/{bold}" if bold else run / "mri/orig/T2raw.mgz", moving)  # fmt: skip
+        to = ROOT / "bbr" / subject
+        to.mkdir(parents=True, exist_ok=True)
+        done = official(["bbregister", "--s", subject, "--mov", f"{moving}", "--t2", "--6", "--reg", f"{to}/bbr.dat",
+                         "--lta", f"{to}/bbr.lta", "--initcost", f"{to}/bbr.initcost", "--init-coreg", "--tmp", f"{to}/tmp"],
+                        ROOT / "heads")  # fmt: skip
+        (to / "bbr.out").write_text(done.stdout)
+        print(subject, "bbregister ended with", done.returncode, flush=True)
 
 
-def root() -> Path:
-    return probe.workspace() / "oracles" / "inputs" / "fs-ca-label-clean-room" / "heads"
+def whole_make(names: list[str]) -> None:
+    """FreeSurfer's own whole runs, one after another, with the seconds each took."""
+    for name in names:
+        to = whole.WHOLE / name
+        if (to / "seconds").exists():
+            continue
+        shutil.rmtree(to, ignore_errors=True)
+        to.mkdir(parents=True)
+        begun = time.perf_counter()
+        done = official(["bbregister", *whole.arguments(name, to)], ROOT / "heads")
+        seconds = time.perf_counter() - begun
+        (to / "out.said").write_text(done.stdout)
+        if done.returncode == 0:
+            (to / "seconds").write_text(f"{seconds:.1f}\n")
+        print(name, "ended with", done.returncode, f"after {seconds:.0f} s", flush=True)
 
 
-def environment() -> dict[str, str]:
-    fs = probe.workspace() / probe.FS_HOME
-    env = {"PATH": f"{fs / 'bin'}:/usr/bin:/bin", "LC_ALL": "C", "LANG": "C", "SUBJECTS_DIR": "../..",
-           "OMP_NUM_THREADS": "1", "USER": "probe", "FS_DISABLE_LANG": "1"}  # fmt: skip
-    env.update(probe.freesurfer_env())
-    return env
+def whole_compare(command: str, names: list[str], threads: list[int]) -> int:
+    wrong = 0
+    for name in names:
+        times: list[str] = []
+        for n in threads:
+
+            def run(args: list[str], n: int = n, times: list[str] = times) -> str:
+                begun = time.perf_counter()
+                said = candidate(command, args, n)
+                times.append(f"{n}: {time.perf_counter() - begun:.1f}")
+                return said
+
+            bad = whole.compare_whole(name, run)
+            wrong += bool(bad)
+            print(name, n, ", ".join(bad) or "the same files and lines", flush=True)
+        kept = whole.WHOLE / name / "seconds"
+        theirs = kept.read_text().strip() if kept.exists() else "(failed)"
+        print(f"   seconds: FreeSurfer (1 thread) {theirs}; candidate by threads {', '.join(times)}; load {os.getloadavg()[0]:.0f}", flush=True)  # fmt: skip
+    return wrong
 
 
-def inputs(d: Path, head: str, hemi: str, seed: str | None) -> Path:
-    """A subject with the files a call reads, changed by ``seed`` (None: as recorded); its folder ``scripts``."""
-    shutil.rmtree(d, ignore_errors=True)
-    src, to = subject(head), d / "sub"
-    for name in (f"surf/{hemi}.smoothwm", f"surf/{hemi}.white", f"surf/{hemi}.sphere.reg", f"surf/{hemi}.sulc",
-                 f"label/{hemi}.cortex.label", f"label/{hemi}.aparc.annot", f"label/{hemi}.aparc.a2009s.annot",
-                 "mri/aseg.presurf.mgz", "mri/transforms/talairach.xfm"):  # fmt: skip
-        (to / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src / name, to / name)
-    (to / "scripts").mkdir()
-    if seed is not None:
-        rng = np.random.default_rng(zlib.crc32(seed.encode()))
-        for name, far in (("smoothwm", 0.05), ("white", 0.05), ("sphere.reg", 0.02)):
-            path = to / "surf" / f"{hemi}.{name}"
-            data = bytearray(path.read_bytes())
-            # (the positions alone: after the mark, two lines and the counts)
-            at = data.index(b"\n\n") + 2
-            n = int.from_bytes(data[at : at + 4])
-            v = np.frombuffer(bytes(data[at + 8 : at + 8 + 12 * n]), ">f4").astype(np.float32)
-            v = v + rng.normal(0, far, v.shape).astype(np.float32)
-            data[at + 8 : at + 8 + 12 * n] = v.astype(">f4").tobytes()
-            path.write_bytes(bytes(data))
-        path = to / "surf" / f"{hemi}.sulc"
-        s = nb.freesurfer.read_morph_data(path)
-        s = s + rng.normal(0, 0.05, s.shape)
-        nb.freesurfer.write_morph_data(path, s.astype(np.float32))
-    return to / "scripts"
+def candidate(command: str, args: list[str], threads: int) -> str:
+    env = {**os.environ, "SUBJECTS_DIR": str(ROOT / "heads"), "OMP_NUM_THREADS": str(threads)}
+    env |= {"FS_OMP_NUM_THREADS": str(threads), "FSLOUTPUTTYPE": "NIFTI_GZ", "USER": "someone"}
+    env.setdefault("LARMORX_UPSTREAM_DEFECTS", "reproduce")
+    home = "oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0"
+    env.setdefault("FREESURFER_HOME", str(workspace() / home))
+    line = shlex.split(command) + args
+    return subprocess.run(line, env=env, capture_output=True, text=True, check=False).stdout
 
 
-def words(text: str, hemi: str, atlas: str) -> list[str]:
-    side = "" if atlas.startswith("_") else "."
-    name = probe.workspace() / probe.FS_HOME / "average" / f"{hemi}{side}{atlas}.gcs"
-    return text.format(h=hemi, atlas=name).split()
+def compare(command: str, heads: list[str], threads: int) -> int:
+    wrong = 0
+    for head in heads:
+        bad = compare_head(head, lambda args: candidate(command, args, threads))
+        print(head, ", ".join(bad) or "the same files and lines", flush=True)
+        wrong += bool(bad)
+    return wrong
 
 
-def candidate(command: str, mode: str, argv: list[str], cwd: Path) -> subprocess.CompletedProcess:
-    return subprocess.run([*shlex.split(command.replace("{mode}", mode)), *argv], env=environment(), cwd=cwd,
-                          capture_output=True, text=True, errors="replace")  # fmt: skip
-
-
-def difference(a: Path, b: Path) -> str:
-    """What two files of one name differ in; an empty text for none."""
-    same, why = probe.same_result(a, b)
-    return "" if same else probe.vertices(a, b) if a.suffix == ".annot" else why
-
-
-def one(name: str, args: argparse.Namespace) -> tuple[bool, str]:
-    head, hemi, atlas, text = CASES[name]
-    argv = words(text, hemi, atlas)
-    freesurfer_words.refuse(argv)
-    since = time.monotonic()
-    said, good = [], True
-    try:
-        cwd = inputs(root() / f"{name}-fs", head, hemi, name)
-        given = {str(q.relative_to(cwd.parent)) for q in cwd.parent.rglob("*") if q.is_file()}
-        done = oracle_cache.run(["mris_ca_label", *argv], env=environment(), cwd=cwd, outputs=[cwd.parent],
-                                policy=probe.POLICY, timeout=1800, runner="mris-ca-label-heads",
-                                inputs=sorted(q for q in cwd.parent.rglob("*") if q.is_file()))  # fmt: skip
-        theirs = probe.files_of(cwd.parent, given)
-        for mode in ("reproduce", "fix"):
-            here = inputs(root() / f"{name}-{mode}", head, hemi, name)
-            p = candidate(args.candidate, mode, argv, here)
-            ours = probe.files_of(here.parent, given)
-            err, notes = probe.split_notices(p.stderr)
-            off = (
-                []
-                if done.returncode == p.returncode
-                else [f"exit {done.returncode} / {p.returncode}"]
+def speed(command: str, heads: list[str], threads: list[int], rounds: int) -> None:
+    for subject in heads:
+        call = calls(subject)[1]
+        theirs = ROOT / "bbr" / subject
+        best: dict[str, float] = {}
+        with tempfile.TemporaryDirectory() as folder:
+            args = call.replace(f"--out-reg {theirs}/bbr", f"--out-reg {folder}/bbr")
+            args = args.replace(f"{theirs}/bbr.", f"{folder}/bbr.").replace(
+                f"{theirs}/tmp/reg.curopt", f"{folder}/cur"
             )
-            if probe.mask(done.stdout) != probe.mask(p.stdout):
-                off.append("standard output")
-            if done.stderr.replace("\0", "") != err.replace("\0", ""):
-                off.append("standard error")
-            if sorted(theirs) != sorted(ours):
-                off.append(f"files {sorted(theirs)} / {sorted(ours)}")
-            off += [
-                f"{k}: {t}"
-                for k in sorted(set(theirs) & set(ours))
-                if (t := difference(theirs[k], ours[k]))
-            ]
-            good &= not off or (mode == "fix" and bool(notes))
-            said.append(
-                f"{mode}: {'same' if not off else '; '.join(off)} {notes if mode == 'fix' else ''}"
-            )
-    finally:
-        for who in ("fs", "reproduce", "fix"):
-            shutil.rmtree(root() / f"{name}-{who}", ignore_errors=True)
-    return (
-        good,
-        f"{name}: status {done.returncode}, {len(theirs)} files; {'; '.join(said)} ({time.monotonic() - since:.0f} s)",
-    )
-
-
-def lines(src: Path, last: str, ours: subprocess.CompletedProcess) -> tuple[list[str], list[str]]:
-    """recon-all's recorded lines of the call that wrote ``last``, and ours: standard output without the names of the
-    folders and the time."""
-    err, _ = probe.split_notices(ours.stderr)
-    said = [s for s in said_in_log(src, "mris_ca_label", last) if s and s not in err.splitlines()]
-
-    def kept(all_: list[str]) -> list[str]:
-        return [probe.mask(s) for s in all_ if "surface from" not in s and "output to" not in s]
-
-    return kept(said), kept(ours.stdout.splitlines())
-
-
-def recorded(head: str, args: argparse.Namespace) -> tuple[bool, str]:
-    """recon-all's six calls on a head."""
-    off, src = [], subject(head)
-    for hemi in ("lh", "rh"):
-        for name, atlas in ATLASES.items():
-            cwd = inputs(root() / f"recorded-{head}", head, hemi, None)
-            p = candidate(args.candidate, "reproduce", words(CALL, hemi, atlas), cwd)
-            made = cwd.parent / "label" / f"{hemi}.out.annot"
-            what = difference(src / "label" / f"{hemi}.{name}.annot", made)
-            if p.returncode or what:
-                off.append(f"{hemi}.{name}: status {p.returncode}, {what}")
-            theirs, ours = lines(src, f"{hemi}.{name}.annot", p)
-            if theirs != ours:
-                pairs = zip(theirs, ours, strict=False)
-                first = next((f"{a!r} / {b!r}" for a, b in pairs if a != b), "one is longer")
-                off.append(f"{hemi}.{name}: the lines ({first})")
-            shutil.rmtree(cwd.parents[1])
-    return (
-        not off,
-        f"{head}: {'six annotations and their lines the same' if not off else '; '.join(off)}",
-    )
+            for _ in range(rounds):
+                begun = time.perf_counter()
+                official(args.split(), ROOT / "heads")
+                times = {"FreeSurfer, 1 thread": time.perf_counter() - begun}
+                for n in threads:
+                    begun = time.perf_counter()
+                    candidate(command, args.split()[1:], n)
+                    times[f"candidate, {n} thread(s)"] = time.perf_counter() - begun
+                best = {k: min(v, best.get(k, v)) for k, v in times.items()}
+        peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024
+        print(subject, "; ".join(f"{k}: {v:.2f} s" for k, v in best.items()), f"(largest process {peak} MiB)", flush=True)  # fmt: skip
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("what", choices=("recorded", "changed"))
-    ap.add_argument("--candidate", required=True)
-    ap.add_argument("--only")
-    ap.add_argument("--jobs", type=int, default=1)
-    args = ap.parse_args()
-    names = HEADS if args.what == "recorded" else tuple(CASES)
-    names = [n for n in names if not args.only or n in args.only.split(",")]
-    run = recorded if args.what == "recorded" else one
-    bad = 0
-    with ThreadPoolExecutor(args.jobs) as pool:
-        for good, text in pool.map(lambda n: run(n, args), names):
-            bad += not good
-            print(text, flush=True)
-    print(f"HEADSDONE {bad} of {len(names)} differ")
-    return 1 if bad else 0
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("what", choices=("make", "compare", "speed", "whole-make", "whole"))
+    p.add_argument("--candidate")
+    p.add_argument("--heads", default=",".join(HEADS))
+    p.add_argument("--threads", default="1")
+    p.add_argument("--rounds", type=int, default=1)
+    a = p.parse_args()
+    if a.what == "make":
+        make()
+        return 0
+    threads = [int(n) for n in a.threads.split(",")]
+    if a.what.startswith("whole"):
+        names = [n for n in whole.CALLS if a.heads == ",".join(HEADS) or n in a.heads.split(",")]
+        if a.what == "whole-make":
+            whole_make(names)
+            return 0
+        return 1 if whole_compare(a.candidate, names, threads) else 0
+    if a.what == "speed":
+        speed(a.candidate, a.heads.split(","), threads, a.rounds)
+        return 0
+    return 1 if any([compare(a.candidate, a.heads.split(","), n) for n in threads]) else 0
 
 
 if __name__ == "__main__":

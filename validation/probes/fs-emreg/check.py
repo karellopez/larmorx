@@ -48,6 +48,7 @@ sys.path.insert(0, str(REPO / "validation" / "src"))
 
 from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
+from larmorx_validation.licence_words import REFUSED, refused  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 # FreeSurfer's result is undefined (memory contents, an address printed, a crash the port ends
@@ -163,7 +164,7 @@ def official_line(exe: Path, line: str, root: Path, k: int) -> str:
                 key, _, val = a.partition("=")
                 env[key] = val.replace("@DIR@", str(d))
     # never a run whose licence check prints the licence file
-    if any(x.startswith("DIAG") or x.lower() == "diag" for x in env):
+    if refused([], env):
         raise SystemExit(f"case {k}: a diagnostic setting would print the licence file")
     n = int(t[2])
     i = 3
@@ -184,10 +185,9 @@ def official_line(exe: Path, line: str, root: Path, k: int) -> str:
     i += 1 + ndirs
     nargs = int(t[i])
     args = [bytes.fromhex(h).decode().replace("@DIR@", str(d)) for h in t[i + 1 : i + 1 + nargs]]
-    # mri_em_register's own `-diag <file>` opens a log file; it sets no diagnostic level (its
-    # last-argument form, without the file, is a case of `--missing`)
-    if any("diag" in a.lower() for a in args if a != "-diag"):
-        raise SystemExit(f"case {k}: a diagnostic option would print the licence file")
+    # (its own `-diag <file>`, `-debug_voxel`, the watched voxel and the snapshots too: 2026-12-24)
+    if refused(args, watch=("-v", "-w")):
+        return REFUSED
     done = oracle_cache.run(
         [exe.name, *args],
         env=env,
@@ -301,7 +301,9 @@ def main(argv: list[str] | None = None) -> int:
         for c in official:
             h.update(c.encode() + b"\n")
         name = "golden OFFICIAL_SHA256" if a.golden else "missing MISSING_SHA256"
-        print(f"{name} {h.hexdigest()} ({len(official)} cases)")
+        n = official.count(REFUSED)
+        said = f"{len(official)} cases" + (f", {n} NOT RUN: not the tests' value" if n else "")
+        print(f"{name} {h.hexdigest()} ({said})")
     if not len(official) == len(rep) == len(fix) == len(cases):
         raise SystemExit(
             f"line counts differ: official {len(official)}, reproduce {len(rep)}, fix {len(fix)}"
@@ -315,6 +317,9 @@ def main(argv: list[str] | None = None) -> int:
     differ = []
     fix_bad = []
     for k, (c, (r, ids), (f, fids)) in enumerate(zip(official, rep, fix, strict=True)):
+        if c == REFUSED:
+            counts["not_run"] += 1
+            continue
         if NOT_PORTED in r:
             counts["not_ported"] += 1
             continue
@@ -355,6 +360,7 @@ def main(argv: list[str] | None = None) -> int:
                 "skipped",
                 "skipped_but_identical",
                 "not_ported",
+                "not_run",
                 "fix_differ",
                 "fix_differ_without_notice",
             )

@@ -7,16 +7,20 @@ use larmorx_core::cscan::sscanf_f32;
 use larmorx_core::defects::{FS_389, FS_395, FS_521, FS_522, Notices};
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::io::errno_of;
+use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::mri::ctab::{ColorTable, ColorTableEntry};
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::surface::Surface;
 use larmorx_io::gifti::{
-    self as gii, DataArray, Dialect, Gifti, GiftiImage, intent_from_string, intent_to_string,
+    self as gii, CoordSystem, DataArray, Dialect, Gifti, GiftiImage, intent_from_string,
+    intent_to_string,
 };
 
 use super::nrrd::Told;
-use crate::text::floats;
+use crate::text::{doubles, floats};
+use crate::transform::inverse;
 
 /// FreeSurfer's two changes to gifticlib: any version that reads as 1, and coordinate systems of time series.
 struct FreeSurfers;
@@ -51,6 +55,140 @@ impl Dialect for FreeSurfers {
 const LABELS: i32 = 1;
 const SHAPE: i32 = 2;
 const SERIES: i32 = 5;
+
+/// An image with its first entries: who made it, and when.
+fn new_image(p: &mut Process, lib: &mut Gifti, notices: &mut Notices) -> GiftiImage {
+    let mut image = GiftiImage {
+        version: Some(b"1.0".to_vec()),
+        ..GiftiImage::default()
+    };
+    let user = larmorx_fs_core::system::effective_user();
+    let date = p.current_date_time(true);
+    for (key, value) in [(&b"UserName"[..], user), (b"Date", Some(date))] {
+        if let Some(value) = value {
+            let meta = &mut image.meta;
+            lib.add_to_meta(meta, key, &value, true, &mut Told(p), notices);
+        }
+    }
+    image
+}
+
+/// An image checked and written: the status, after `who`'s message.
+fn write_image(
+    p: &mut Process,
+    lib: &mut Gifti,
+    image: &mut GiftiImage,
+    name: &[u8],
+    who: &str,
+    notices: &mut Notices,
+) -> i32 {
+    image.num_da = image.darray.len() as i32;
+    let fix = notices.fix();
+    let valid = lib.valid_gifti_image(Some(image), true, &FreeSurfers, fix, &mut Told(p), notices);
+    if !valid {
+        let text = [who.as_bytes(), b": GIFTI file ", name, b" is invalid!\n"];
+        p.put_err(&text.concat());
+        codes::BAD_FILE
+    } else if lib.write_image(image, &path_of(name), true, &mut Told(p), notices) != 0 {
+        p.put_err(format!("{who}: couldn't write image\n").as_bytes());
+        codes::BAD_FILE
+    } else {
+        0
+    }
+}
+
+/// An array of rows of three values, little-endian and compressed, still without them.
+fn threes(intent: i32, datatype: i32, rows: usize) -> DataArray {
+    let mut array = DataArray {
+        intent,
+        datatype,
+        ind_ord: gii::GIFTI_IND_ORD_ROW_MAJOR,
+        num_dim: 2,
+        encoding: gii::GIFTI_ENCODING_B64GZ,
+        endian: gii::GIFTI_ENDIAN_LITTLE,
+        ..DataArray::default()
+    };
+    (array.dims[0], array.dims[1]) = (rows as i32, 3);
+    array
+}
+
+/// The array with its values, of four bytes each (gifticlib tells of one that has no place for any).
+fn filled(p: &mut Process, lib: &Gifti, mut array: DataArray, data: Vec<u8>) -> DataArray {
+    array.nvals = lib.darray_nvals(&array, &mut Told(p));
+    array.nbyper = 4;
+    array.data = Some(data);
+    array
+}
+
+/// `MRISwriteGIFTI(surface, NIFTI_INTENT_POINTSET, name)` (`specs/freesurfer-surfio.md` §109.3) of a surface
+/// made from a volume: no name, no command lines, tkregister's coordinates, the volume's geometry.
+pub(crate) fn write_surface(p: &mut Process, s: &Surface, name: &[u8]) -> Result<i32, Stop> {
+    let mut lib = Gifti::new();
+    let mut notices = Notices::new(p.mode());
+    let mut image = new_image(p, &mut lib, &mut notices);
+    let places = s.position.triples().flatten().flat_map(f32::to_le_bytes);
+    let rows = s.position.len();
+    let floats32 = gii::NIFTI_TYPE_FLOAT32;
+    let mut points = threes(gii::NIFTI_INTENT_POINTSET, floats32, rows);
+    let g = &s.geometry;
+    let mut ends = [[f32::MAX, f32::MIN]; 3];
+    for at in s.position.triples() {
+        for (end, v) in ends.iter_mut().zip(at) {
+            *end = [end[0].min(v), end[1].max(v)];
+        }
+    }
+    let mut entries = vec![(b"VolGeomFname".to_vec(), g.fname.clone())];
+    for (key, n) in [("Width", g.width), ("Height", g.height), ("Depth", g.depth)] {
+        entries.push((
+            format!("VolGeom{key}").into_bytes(),
+            n.to_string().into_bytes(),
+        ));
+    }
+    let numbers = [[g.xsize, g.ysize, g.zsize], g.x, g.y, g.z, g.c];
+    let keys = "Xsize Ysize Zsize X_R X_A X_S Y_R Y_A Y_S Z_R Z_A Z_S C_R C_A C_S".split(' ');
+    for (key, v) in keys.zip(numbers.iter().flatten()) {
+        entries.push((format!("VolGeom{key}").into_bytes(), floats("%f", &[*v])));
+    }
+    for (key, [from, to]) in ["X", "Y", "Z"].iter().zip(ends) {
+        let middle = f64::from((from + to) / 2.0);
+        let key = format!("SurfaceCenter{key}").into_bytes();
+        entries.push((key, doubles("%f", &[middle])));
+    }
+    for (key, value) in entries {
+        let meta = &mut points.meta;
+        lib.add_to_meta(meta, &key, &value, true, &mut Told(p), &mut notices);
+    }
+    // (from tkregister's coordinates to the scanner's)
+    let scanner = p.vox2ras_scanner(g, 0, true)?;
+    let own = p.vox2ras_tkreg(g)?;
+    let back = inverse(p, Some(&own))?;
+    let m = match p.matrix_multiply(Some(&scanner), back.as_ref(), None)? {
+        Returned::New(m) => m,
+        _ => return Ok(codes::BAD_FILE),
+    };
+    points.coordsys = vec![Some(CoordSystem {
+        dataspace: Some(b"NIFTI_XFORM_UNKNOWN".to_vec()),
+        xformspace: Some(b"NIFTI_XFORM_SCANNER_ANAT".to_vec()),
+        xform: [1, 2, 3, 4].map(|r| [1, 2, 3, 4].map(|c| f64::from(m.at(r, c)))),
+    })];
+    let faces = s.mesh.faces();
+    let numbers = faces.iter().flatten().flat_map(|v| v.to_le_bytes());
+    let whole = gii::NIFTI_TYPE_INT32;
+    let points = filled(p, &lib, points, places.collect());
+    let array = threes(gii::NIFTI_INTENT_TRIANGLE, whole, faces.len());
+    let faces = filled(p, &lib, array, numbers.collect());
+    image.darray = vec![Some(points), Some(faces)];
+    let status = write_image(
+        p,
+        &mut lib,
+        &mut image,
+        name,
+        "MRISwriteGIFTI",
+        &mut notices,
+    );
+    pass(p, notices);
+    Ok(status)
+}
 
 /// Notices of the port passed on.
 fn pass(p: &mut Process, notices: Notices) {
@@ -280,24 +418,7 @@ pub(super) fn write(p: &mut Process, m: &Mri, name: &[u8]) -> Result<i32, Stop> 
     let mut lib = Gifti::new();
     let mut notices = Notices::new(p.mode());
     let fix = notices.fix();
-    let mut image = GiftiImage {
-        version: Some(b"1.0".to_vec()),
-        ..GiftiImage::default()
-    };
-    let user = larmorx_fs_core::system::effective_user();
-    let date = p.current_date_time(true);
-    for (key, value) in [(&b"UserName"[..], user), (b"Date", Some(date))] {
-        if let Some(value) = value {
-            lib.add_to_meta(
-                &mut image.meta,
-                key,
-                &value,
-                true,
-                &mut Told(p),
-                &mut notices,
-            );
-        }
-    }
+    let mut image = new_image(p, &mut lib, &mut notices);
     let g = &m.geom;
     let extent = [g.width, g.height, g.depth];
     let whole = extent[1] == 1 && extent[2] == 1;
@@ -354,26 +475,7 @@ pub(super) fn write(p: &mut Process, m: &Mri, name: &[u8]) -> Result<i32, Stop> 
         }
         image.darray.push(Some(array));
     }
-    image.num_da = image.darray.len() as i32;
-    let dialect = FreeSurfers;
-    let valid = lib.valid_gifti_image(
-        Some(&image),
-        true,
-        &dialect,
-        fix,
-        &mut Told(p),
-        &mut notices,
-    );
-    let status = if !valid {
-        let text = [b"mriWriteGifti: GIFTI file ", name, b" is invalid!\n"];
-        p.put_err(&text.concat());
-        codes::BAD_FILE
-    } else if lib.write_image(&mut image, &path_of(name), true, &mut Told(p), &mut notices) != 0 {
-        p.put_err(b"mriWriteGifti: couldn't write image\n");
-        codes::BAD_FILE
-    } else {
-        0
-    };
+    let status = write_image(p, &mut lib, &mut image, name, "mriWriteGifti", &mut notices);
     pass(p, notices);
     Ok(status)
 }

@@ -21,11 +21,13 @@ pub mod code;
 mod crc;
 mod csa;
 mod diffusion;
+mod ecat;
 mod header;
 mod matrix;
 mod message;
 pub mod nifti;
 mod orient;
+mod par;
 mod read;
 pub mod series;
 pub mod tags;
@@ -34,6 +36,7 @@ mod voxels;
 
 pub use code::{Compression, Manufacturer, Modality};
 pub use crc::crc32;
+pub use ecat::{EcatRead, read_ecat};
 pub use header::{
     CsaHeader, DeidCode, DicomHeader, MAX_DEID_CODES, MAX_DIMENSIONS, MAX_EPI_3D, MAX_FRAMES,
     MAX_OVERLAYS, Volumes,
@@ -41,6 +44,7 @@ pub use header::{
 pub use message::{Messages, Stream};
 pub use nifti::NiftiHeader;
 pub use orient::{MOSAIC_NEGATIVE_DETERMINANT, complete_header, file_header};
+pub use par::{Par, ParRead, read_par};
 pub use read::{HeaderRead, Kind, Prefs, is_dicom, read_header};
 pub use text::Text;
 pub use voxels::{

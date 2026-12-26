@@ -84,7 +84,7 @@ impl Kernel for Move<'_> {
 }
 
 /// The box around the vertices: its centre.
-pub(super) fn centre(at: &[Four]) -> [f32; 3] {
+pub(crate) fn centre(at: &[Four]) -> [f32; 3] {
     let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
     for p in at {
         for k in 0..3 {

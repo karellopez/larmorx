@@ -37,6 +37,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "afni-volreg": ("afni_volreg", "TOOL"),
     "afni-volreg-original": ("afni_volreg_clean_room", "TOOL"),
     "mri-hmc": ("mri_hmc", "ORIGINAL"),
+    "surface-register": ("surface_register", "TOOL"),
     "fsl-mcflirt": ("mri_hmc", "REPLICA"),
     "fsl-bet": ("fsl_bet", "TOOL"),
     "fsl-flirt": ("fsl_flirt", "TOOL"),
@@ -66,8 +67,11 @@ TOOLS: dict[str, tuple[str, str]] = {
     "dcm2niix": ("dcm2niix", "TOOL"),
     "freesurfer-talairach": ("freesurfer_talairach", "TOOL"),
     "freesurfer-mri-ca-normalize": ("freesurfer_canorm_clean_room", "TOOL"),
-    "freesurfer-mris-ca-label-clean-room": ("freesurfer_cortex_clean_room", "TOOL"),
+    "freesurfer-gwstats": ("freesurfer_gwstats", "TOOL"),
+    "freesurfer-curvature": ("freesurfer_curvature", "TOOL"),
+    "freesurfer-smooth": ("freesurfer_smooth", "TOOL"),
     "freesurfer-place": ("freesurfer_place", "TOOL"),
+    "freesurfer-mris-ca-label-clean-room": ("freesurfer_cortex_clean_room", "TOOL"),
     # FreeSurfer's programs by their black-box probes (difftest/probes.py): a line here, a line there
     "freesurfer-mri-watershed": ("freesurfer_probes", "MRI_WATERSHED"),
     "freesurfer-mris-ca-label": ("freesurfer_probes", "MRIS_CA_LABEL"),
@@ -78,10 +82,17 @@ TOOLS: dict[str, tuple[str, str]] = {
     "freesurfer-mri-surf2surf": ("freesurfer_probes", "MRI_SURF2SURF"),
     "freesurfer-mri-segreg": ("freesurfer_probes", "MRI_SEGREG"),
     "freesurfer-bbregister": ("freesurfer_probes", "BBREGISTER"),
+    "freesurfer-fslregister": ("freesurfer_probes", "FSLREGISTER"),
     "freesurfer-mris-volmask": ("freesurfer_probes", "MRIS_VOLMASK"),
+    "freesurfer-mris-volmask-clean-room": ("freesurfer_measures", "MRIS_VOLMASK"),
     "freesurfer-talairach-afd": ("freesurfer_probes", "TALAIRACH_AFD"),
     "freesurfer-mri-matrix-multiply": ("freesurfer_probes", "MRI_MATRIX_MULTIPLY"),
     "freesurfer-avi-qa": ("freesurfer_probes", "AVI_QA"),
+    # the clean rooms of the programs between images and the cortex
+    "freesurfer-mri-segreg-clean-room": ("freesurfer_cortex", "SEGREG"),
+    "freesurfer-bbregister-clean-room": ("freesurfer_cortex", "BBREGISTER"),
+    "freesurfer-tkregister2-clean-room": ("freesurfer_cortex", "TKREGISTER2"),
+    "freesurfer-mri-vol2surf-clean-room": ("freesurfer_cortex", "VOL2SURF"),
     # Connectome Workbench's wb_command, by the lines its suites draw (tools/workbench.py)
     "workbench-metric-mask": ("workbench", "METRIC_MASK"),
     "workbench-metric-fill-holes": ("workbench", "METRIC_FILL_HOLES"),
@@ -96,6 +107,34 @@ TOOLS: dict[str, tuple[str, str]] = {
     "workbench-surface-modify-sphere": ("workbench", "SURFACE_MODIFY_SPHERE"),
     "workbench-surface-resample": ("workbench", "SURFACE_RESAMPLE"),
     "workbench-surface-sphere-project-unproject": ("workbench", "SURFACE_SPHERE_PROJECT_UNPROJECT"),
+    "workbench-metric-mask-clean-room": ("workbench_clean_room", "METRIC_MASK"),
+    "workbench-metric-fill-holes-clean-room": ("workbench_clean_room", "METRIC_FILL_HOLES"),
+    "workbench-metric-remove-islands-clean-room": ("workbench_clean_room", "METRIC_REMOVE_ISLANDS"),
+    "workbench-metric-resample-clean-room": ("workbench_clean_room", "METRIC_RESAMPLE"),
+    "workbench-metric-dilate-clean-room": ("workbench_clean_room", "METRIC_DILATE"),
+    "workbench-volume-to-surface-mapping-clean-room": (
+        "workbench_clean_room",
+        "VOLUME_TO_SURFACE_MAPPING",
+    ),
+    "workbench-create-signed-distance-volume-clean-room": (
+        "workbench_clean_room",
+        "CREATE_SIGNED_DISTANCE_VOLUME",
+    ),
+    "workbench-surface-affine-regression-clean-room": (
+        "workbench_clean_room",
+        "SURFACE_AFFINE_REGRESSION",
+    ),
+    "workbench-surface-apply-affine-clean-room": ("workbench_clean_room", "SURFACE_APPLY_AFFINE"),
+    "workbench-surface-apply-warpfield-clean-room": (
+        "workbench_clean_room",
+        "SURFACE_APPLY_WARPFIELD",
+    ),
+    "workbench-surface-modify-sphere-clean-room": ("workbench_clean_room", "SURFACE_MODIFY_SPHERE"),
+    "workbench-surface-resample-clean-room": ("workbench_clean_room", "SURFACE_RESAMPLE"),
+    "workbench-surface-sphere-project-unproject-clean-room": (
+        "workbench_clean_room",
+        "SURFACE_SPHERE_PROJECT_UNPROJECT",
+    ),
 }
 
 #: Tools that test the harness itself: run only when named, never part of ``all``.

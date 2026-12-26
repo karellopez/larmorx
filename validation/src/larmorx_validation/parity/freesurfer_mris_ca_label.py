@@ -12,7 +12,7 @@ file; by default it may differ only where it names the defect that it corrects.
     the lines recon-all recorded; FreeSurfer does not run;
 ``heads``
     recon-all's call, other atlases and the options on the recorded heads, each changed by the case's seed
-    (``validation/investigations/freesurfer-cleanroom-cortex/heads.py``);
+    (``validation/investigations/freesurfer-cleanroom-mris-ca-label/heads.py``);
 ``probe``
     the open probe's calls (``validation/investigations/freesurfer-mris-ca-label-probe/compare.py``): every
     option, message and failure, most on a small subject with small atlases;
@@ -47,7 +47,9 @@ from larmorx_validation.parity.harness import (
 )
 
 SUITE = "freesurfer-mris-ca-label-clean-room"
-FOLDER = Path(__file__).resolve().parents[3] / "investigations" / "freesurfer-cleanroom-cortex"
+FOLDER = (
+    Path(__file__).resolve().parents[3] / "investigations" / "freesurfer-cleanroom-mris-ca-label"
+)
 TOOL = "mris_ca_label"
 #: The probe's cases of the smoke tier: one of each kind of option, message and failure.
 SMOKE = ("one", "all", "three", "averages2", "few-examples", "sphere-of-another-size", "probabilities", "minarea-half",
@@ -303,7 +305,7 @@ def suite() -> Suite:
         cases=cases,
         run_case=run_case,
         notes="A program-level clean room that rounds where FreeSurfer's rounding decides, so every vertex can be asked "
-        "for. How it was found: `validation/investigations/freesurfer-cleanroom-cortex/README.md`. `-v` and `-w` are "
+        "for. How it was found: `validation/investigations/freesurfer-cleanroom-mris-ca-label/README.md`. `-v` and `-w` are "
         "written from the specification alone: no official program is given a watched vertex.",
         packages=("nibabel",),
     )  # fmt: skip

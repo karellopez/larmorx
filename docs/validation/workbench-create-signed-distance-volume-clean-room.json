@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "c7555d3f31da",
+  "larmorx_commit": "300b05dac04a",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -17,23 +17,23 @@
   "fresh": {
    "ended by a signal, SIGSEGV (never stored)": 6,
    "never cached: a line drawn with its own files": 420,
-   "not storable: its output out holds a temporary path (lx-workbench_98z9guwa)": 1,
-   "not storable: its output out.gz holds a temporary path (lx-workbench_98z9guwa)": 1,
-   "not storable: its output out.nii holds a temporary path (lx-workbench_98z9guwa)": 3,
-   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_2__j5wdz)": 286,
-   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_98z9guwa)": 7,
-   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_bjg6wx6a)": 4,
-   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_czvudja1)": 7,
-   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_ed1fw2n8)": 62,
-   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_ff7ckyry)": 14,
-   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_gmfldzny)": 56,
-   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_ibhq8xbr)": 1,
-   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_j_riaszg)": 27,
-   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_lhtiz1c8)": 74,
-   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_wqke_v88)": 4,
-   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_xq29aa0n)": 6,
-   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_zvy_5v0e)": 4,
-   "not storable: its output two.nii.gz holds a temporary path (lx-workbench_98z9guwa)": 1
+   "not storable: its output out holds a temporary path (lx-workbench_houud29w)": 1,
+   "not storable: its output out.gz holds a temporary path (lx-workbench_houud29w)": 1,
+   "not storable: its output out.nii holds a temporary path (lx-workbench_houud29w)": 3,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_92wsxzbu)": 62,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench__moddbfj)": 7,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_a8jdx47n)": 1,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_emxvndrl)": 286,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_fnns1jqa)": 27,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_gjygcyun)": 74,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_houud29w)": 7,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_j03ofzju)": 56,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_pshmkdtm)": 4,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_q3tolk88)": 6,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_qaornp61)": 4,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_ryn56_g7)": 14,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_z590cpak)": 4,
+   "not storable: its output two.nii.gz holds a temporary path (lx-workbench_houud29w)": 1
   },
   "location": "<workspace>/oracles/cache",
   "mode": "use",
@@ -56,7 +56,7 @@
    "reported": {
     "how they compare": 7
    },
-   "seconds": 3.257,
+   "seconds": 2.032,
    "status": "pass"
   },
   {
@@ -72,7 +72,7 @@
    "reported": {
     "how they compare": 23
    },
-   "seconds": 6.81,
+   "seconds": 3.956,
    "status": "pass"
   },
   {
@@ -88,7 +88,7 @@
    "reported": {
     "how they compare": 3
    },
-   "seconds": 0.5,
+   "seconds": 0.282,
    "status": "pass"
   },
   {
@@ -104,7 +104,7 @@
    "reported": {
     "how they compare": 63
    },
-   "seconds": 25.819,
+   "seconds": 16.415,
    "status": "pass"
   },
   {
@@ -120,7 +120,7 @@
    "reported": {
     "how they compare": 76
    },
-   "seconds": 18.199,
+   "seconds": 12.104,
    "status": "pass"
   },
   {
@@ -134,9 +134,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 67
+    "how they compare": 55
    },
-   "seconds": 18.786,
+   "seconds": 11.681,
    "status": "pass"
   },
   {
@@ -152,7 +152,7 @@
    "reported": {
     "how they compare": 21
    },
-   "seconds": 4.748,
+   "seconds": 3.527,
    "status": "pass"
   },
   {
@@ -166,9 +166,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 8
+    "how they compare": 1
    },
-   "seconds": 2.015,
+   "seconds": 1.322,
    "status": "pass"
   },
   {
@@ -182,9 +182,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 280
+    "how they compare": 24
    },
-   "seconds": 67.983,
+   "seconds": 49.166,
    "status": "pass"
   },
   {
@@ -200,7 +200,7 @@
    "reported": {
     "how they compare": 19
    },
-   "seconds": 3.989,
+   "seconds": 2.467,
    "status": "pass"
   },
   {
@@ -216,7 +216,7 @@
    "reported": {
     "how they compare": 17
    },
-   "seconds": 1.931,
+   "seconds": 1.327,
    "status": "pass"
   },
   {
@@ -230,35 +230,26 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 17
+    "how they compare": 13
    },
-   "seconds": 2.467,
+   "seconds": 1.326,
    "status": "pass"
   },
   {
    "case": "random-standard",
    "category": "random",
-   "checks_passed": 1,
+   "checks_passed": 2,
    "checks_total": 2,
-   "failed_checks": [
-    {
-     "detail": "'drawn.surf.gii drawn.nii.gz out.nii.gz -winding NORMALS -exact-limit 4.54': reproduce: file out.nii.gz: 13 voxels beyond the threshold; voxel 11, 23, 8: np.float64(6.60548734664917) / np.float64(5.803640365600586); 'drawn.surf.gii drawn.nii.gz out.nii.gz -winding NONZERO': reproduce: file out.nii.gz: 285 voxels beyond the threshold; voxel 0, 0, 0: np.float64(10.771686553955078) / np.float64(10.792160034179688); 'drawn.surf.gii drawn.nii.gz out.nii.gz -exact-limit 4.19 -fill-value -50 -roi-out roi.nii.gz': reproduce: file out.nii.gz: 124 voxels beyond the threshold; voxel 0, 12, 2: np.float64(9.489669799804688) / np.float64(9.280152320861816); 'drawn.surf.gii drawn.nii.gz out.nii.gz -winding EVEN_ODD -exact-limit 6.96 -approx-neighborhood 2 -roi-out roi.nii.gz': reproduce: file out.nii.gz: 48 voxels beyond the threshold; voxel 0, 1, 5: np.float64(15.130058288574219) / np.float64(14.391997337341309); 'drawn.surf.gii drawn.nii.gz out.nii.gz -winding NORMALS -exact-limit 6.72': reproduce: file out.nii.gz: 241 voxels beyond the threshold; voxel 0, 0, 0: np.float64(13.046356201171875) / np.float64(11.086965560913086)",
-     "metric": "count",
-     "name": "400 lines",
-     "passed": false,
-     "threshold": 0,
-     "value": 7
-    }
-   ],
+   "failed_checks": [],
    "measured": {
-    "400 lines": 7
+    "400 lines": 0
    },
    "reason": "",
    "reported": {
-    "how they compare": 344
+    "how they compare": 300
    },
-   "seconds": 44.852,
-   "status": "fail"
+   "seconds": 30.223,
+   "status": "pass"
   },
   {
    "case": "real-adult",
@@ -271,9 +262,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 4
+    "how they compare": 2
    },
-   "seconds": 231.815,
+   "seconds": 192.822,
    "status": "pass"
   },
   {
@@ -289,7 +280,7 @@
    "reported": {
     "how they compare": 4
    },
-   "seconds": 406.453,
+   "seconds": 395.385,
    "status": "pass"
   },
   {
@@ -303,9 +294,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 4
+    "how they compare": 2
    },
-   "seconds": 287.391,
+   "seconds": 262.403,
    "status": "pass"
   }
  ],
@@ -313,8 +304,8 @@
  "summary": {
   "both-error": 0,
   "expected-divergence": 0,
-  "fail": 1,
-  "pass": 15,
+  "fail": 0,
+  "pass": 16,
   "skipped": 0
  },
  "tier": "standard"

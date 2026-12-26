@@ -100,7 +100,21 @@ fn folder(inflated: &Shape, original: &Shape) -> tempfile::TempDir {
 
 /// A run in a folder: its status, its two streams.
 fn sphere(dir: &Path, words: &str, mode: UpstreamDefects, threads: usize) -> (i32, String, String) {
+    with(dir, words, mode, threads, false)
+}
+
+/// The same, the energies told or not.
+fn with(
+    dir: &Path,
+    words: &str,
+    mode: UpstreamDefects,
+    threads: usize,
+    told: bool,
+) -> (i32, String, String) {
     let mut env = Environment::new();
+    if told {
+        env.set(b"FREESURFER_logSSE", b"1");
+    }
     env.set(b"OMP_NUM_THREADS", threads.to_string().as_bytes());
     env.set(b"SURFER_SIDEDOOR", b"1");
     let (out, err) = (Text::default(), Text::default());
@@ -181,6 +195,27 @@ fn golden() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// With `reproduce` recon-all's two calls give FreeSurfer's own sphere: the one that a call which asks for the energies gives, and not the
+/// engine's.
+#[test]
+fn reproduce_is_exact() {
+    let dir = folder(&ball(6, 5.0), &ball(6, 9.0));
+    let run = |words: &str, mode, told: bool| {
+        let words = format!("{words} @lh.inflated @lh.out");
+        let (status, out, _) = with(dir.path(), &words, mode, 2, told);
+        assert_eq!(status, 0, "{out}");
+        (hash(&positions(&dir.path().join("lh.out"))), out)
+    };
+    for words in ["-seed 1234 -a 16", "-q -p 6 -a 16 -seed 1234"] {
+        let (exact, quiet) = run(words, Reproduce, false);
+        let (told, energies) = run(words, Fix, true);
+        let (fast, _) = run(words, Fix, false);
+        assert_eq!(exact, told, "{words}");
+        assert_ne!(exact, fast, "{words}");
+        assert!(energies.contains("logSSE") && !quiet.contains("logSSE"));
+    }
 }
 
 /// Every vector width gives the same sphere.

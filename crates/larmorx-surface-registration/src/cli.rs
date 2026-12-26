@@ -11,7 +11,7 @@ use crate::energy::Price;
 use crate::lesion::{self, Mask};
 use crate::register::{AMBIGUOUS, Input, Options, Registration, register};
 use crate::standard::{self, Hemisphere, NAMES, ToFetch};
-use crate::surface::{Surface, change, is_freesurfer_map, read_map};
+use crate::surface::{Surface, is_freesurfer_map, read_map};
 
 /// The tools on the command line.
 pub const TOOLS: &[&str] = &["register"];
@@ -342,7 +342,7 @@ fn work(r: &Request, threads: usize) -> Result<(String, String), crate::Error> {
     let mut hidden = String::new();
     if let Some([mask, white, pial]) = &r.lesion {
         let (white, pial) = (Surface::read_anatomy(white)?, Surface::read_anatomy(pial)?);
-        let known = lesion::weight(&Mask::read(mask)?, &white, &pial, r.margin)?;
+        let known = lesion::weight(&Mask::read(mask)?, &white, &pial, r.margin, threads)?;
         if known.len() != person.points.len() {
             return Err(crate::Error::Input(format!(
                 "the white surface has {} vertices, the person's sphere {}",
@@ -393,13 +393,13 @@ fn work(r: &Request, threads: usize) -> Result<(String, String), crate::Error> {
     let turned =
         "sign of the map:                turned (FreeSurfer's sulcal depth grows into the sulci)\n";
     let turned = if itself { turned } else { "" };
-    let text = format!("{turned}{hidden}{}", summary(&person, &done));
+    let text = format!("{turned}{hidden}{}", summary(&done));
     Ok((text, warnings))
 }
 
 /// What a registration did, in words.
-fn summary(person: &Surface, done: &Registration) -> String {
-    let c = change(&person.points, &done.sphere.points, &person.faces);
+fn summary(done: &Registration) -> String {
+    let c = done.change;
     let list = |v: &[f64]| {
         let v: Vec<String> = v.iter().map(|v| format!("{v:.3}")).collect();
         v.join(", ")

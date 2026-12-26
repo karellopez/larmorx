@@ -17,6 +17,7 @@ import re
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 
@@ -72,6 +73,11 @@ def test_golden(case_id: str, golden: dict, inputs, tmp_path: Path) -> None:  # 
     work = tmp_path / "work"
     work.mkdir()
     outputs = registry.CASES[case_id].run(registry.Context(work, inputs))
+    # (looked at where the sums are recorded: elsewhere such an output differs from its sum anyway)
+    if sys.platform == "linux" and (named := registry.names_the_system(outputs)):
+        pytest.fail(
+            f"{case_id} names the system it runs on, so no other gives it: hide it. {named}"
+        )
     actual = registry.fingerprints(outputs)
     problems = registry.compare(recorded, actual)
     if problems:
@@ -94,6 +100,19 @@ def test_golden(case_id: str, golden: dict, inputs, tmp_path: Path) -> None:  # 
             + f"\nOutputs {saved}; `python scripts/record_golden.py --compare <dir>` on Linux "
             "x86_64 measures the full difference."
         )
+
+
+def test_an_output_that_names_the_system_is_found() -> None:
+    text = np.frombuffer(b"one\nLinux  5.1 x\n", np.uint8)
+    assert registry.names_the_system({"a": "on Darwin", "b": text, "c": np.zeros(4)}) == [
+        "a: on Darwin",
+        "b: Linux  5.1 x",
+    ]
+    others = {"a": "a Linuxoid", "b": b"/usr/Linux/x", "c": "<system> *", "d": "LinuxMint"}
+    assert registry.names_the_system(others) == []
+    windows, linux = registry._system_words("11"), registry._system_words("6.8.0-138-generic")
+    assert not windows.search(b"1.412115 0028|0011:=24") and windows.search(b"on Windows_NT 11")
+    assert linux.search(b"kernel 6.8.0-138-generic x") and not linux.search(b"6.8.0")
 
 
 def test_every_tool_operation_and_function_has_a_case(golden: dict) -> None:

@@ -98,6 +98,7 @@ pub fn run(sh: &mut Sh, prog: &str, args: &[String], sink: &mut dyn FnMut(&[u8])
         return status;
     }
     if let Some(a) = APART.iter().find(|a| a.prog == prog) {
+        sh.starts(prog, args);
         let Some((path, before)) = found_apart(sh, a) else {
             sink(format!("{prog}: Command not found.\n").as_bytes());
             return 1;
@@ -155,6 +156,7 @@ pub fn captured(sh: &mut Sh, prog: &str, args: &[String], to: &mut dyn Write) ->
             let _ = to.write_all(b);
         });
     };
+    sh.starts(prog, args);
     let settings = sh.settings();
     let go = || (p.run)(args, &settings, to, &mut *sh.err);
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(go)).unwrap_or(ABORT)
@@ -303,6 +305,7 @@ fn like<'a>(sh: &Sh, out: &'a mut dyn Write, err: &'a mut dyn Write) -> Sh<'a> {
         env: sh.env.clone(),
         cwd: sh.cwd.clone(),
         stack: Vec::new(),
+        trace: sh.trace,
         out,
         err,
     }
@@ -331,7 +334,7 @@ enum Started<'s> {
 /// Runs the commands side by side, all at once, each with the call's own thread count; the commands on files
 /// among them before the others, one after the other.
 pub fn side_by_side(sh: &Sh, jobs: &[Vec<String>]) -> Vec<Ended> {
-    let (name, mode) = (sh.name, sh.g.notices.mode());
+    let (name, mode, trace) = (sh.name, sh.g.notices.mode(), sh.trace);
     let (threads, env, cwd) = (sh.threads, sh.env.clone(), sh.cwd.clone());
     let one = |k: usize, job: &[String]| {
         let (mut text, mut notes) = (Vec::new(), Vec::new());
@@ -343,6 +346,7 @@ pub fn side_by_side(sh: &Sh, jobs: &[Vec<String>]) -> Vec<Ended> {
                 env: env.clone(),
                 cwd: cwd.clone(),
                 stack: Vec::new(),
+                trace,
                 out: &mut std::io::sink(),
                 err: &mut notes,
             };

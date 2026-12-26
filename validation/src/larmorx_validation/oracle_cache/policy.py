@@ -114,6 +114,11 @@ class Policy:
     family: str | None = None
     formats: str = ""
 
+    @property
+    def comparison(self) -> str:
+        """The comparison of files in force: ``formats``, or FreeSurfer's for its programs."""
+        return self.formats or ("freesurfer" if self.family == "freesurfer" else "")
+
     def but_never(self, reason: str) -> Policy:
         """This policy, never cached for ``reason`` (the first reason given is kept)."""
         if self.never or not reason:
@@ -423,7 +428,8 @@ def whole_path_texts(args: Sequence[str]) -> list[str]:
 #: ``extract_talairach_avi_QA.awk`` from relay 2 of track G (from their probe's first runs),
 #: ``mris_register`` from relay 78 of track C (as track F's), ``mris_ca_label`` from relay 3 of track G and
 #: ``mris_volmask`` and ``mri_surf2surf`` from its relay 4 (likewise).
-#: ``mri_segreg`` and ``bbregister`` from its relay 5 (likewise), ``mris_expand`` from its relay 6 (likewise).
+#: ``mri_segreg`` and ``bbregister`` from its relay 5 (likewise), ``mris_expand`` from its relay 6 (likewise),
+#: ``fslregister`` and ``mni152reg`` from its relay 10 (their probe's first runs, keyed without it, run again under the new keys).
 EXTENSION_FROM_WHOLE_PATH = (
     "AntsDenoiseImageFs",
     "AntsN4BiasFieldCorrectionFs",
@@ -433,12 +439,14 @@ EXTENSION_FROM_WHOLE_PATH = (
     "fs_temp_dir",
     "fs_temp_file",
     "fscalc",
+    "fslregister",
     "fsr-getxopts",
     "fsunit",
     "getfullpath",
     "label-cortex",
     "lta_convert",
     "mergeseg",
+    "mni152reg",
     "mri_add_xform_to_header",
     "mri_binarize",
     "mri_brainvol_stats",

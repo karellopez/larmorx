@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The command line (`specs/mris_place_surface.md` §1).
 //!
-//! What recon-all gives for its three placements is here, and what is as simple; every other option of FreeSurfer's program is known by
-//! name and ends the program with a clear error until it is written ([`later`]).
 
 use larmorx_core::cscan::{sscanf_f64, sscanf_i32};
-use larmorx_core::defects::FS_1235;
+use larmorx_core::defects::{FS_1235, FS_1553, FS_1554, FS_1863, FS_1877};
 use larmorx_fs_core::cmdargs::is_single_dash;
 use larmorx_fs_core::labels::Label;
 use larmorx_fs_core::mri::Mri;
@@ -13,8 +11,9 @@ use larmorx_fs_core::romp::{MAX_THREADS, thread_count};
 use larmorx_fs_core::{Process, Stop};
 
 use super::contrast::{Contrast, Range};
+use super::points::Wanted;
 use super::stats::{GIVEN, Stats, at};
-use super::{HELP, later, read_label, refuse, text};
+use super::{HELP, SEGMENTATION_FAULT, read_label, refuse, text};
 
 /// Which surface is placed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,10 +53,13 @@ pub(crate) struct Options {
     /// A map asked for, and the arguments after it.
     pub map: Option<(Map, Vec<Vec<u8>>)>,
     pub kind: Option<Kind>,
-    /// 0 left, 1 right.
+    /// 0 left, 1 right; and as the names of files say it.
     pub side: Option<i32>,
+    pub side_name: Option<Vec<u8>>,
     /// The intensities' statistics, as a file and options set them.
     pub stats: Stats,
+    /// The limits given one by one since a file of them was read, by their places.
+    pub limits_given: Vec<(usize, f64)>,
     /// `--white_border_low` was given.
     pub border_low_given: bool,
     pub stats_out: Option<Vec<u8>>,
@@ -67,6 +69,8 @@ pub(crate) struct Options {
     pub white_matter: Option<Vec<u8>>,
     pub segmentation: Option<Vec<u8>>,
     pub parcellation: Option<Vec<u8>>,
+    /// The one of the surface the still vertices are looked for on.
+    pub still_parcellation: Option<Vec<u8>>,
     pub smooth: i32,
     /// The smoothing after the vertices that stay are found, not before.
     pub smooth_late: bool,
@@ -121,8 +125,44 @@ pub(crate) struct Options {
     pub myelin: Option<(Vec<u8>, f64)>,
     pub first_peak: [bool; 2],
     pub turned: bool,
+    /// The weights a second volume's targets bring, without one.
+    pub modal: bool,
+    /// Several volumes for the pial surface's targets: a T1, a T2, a FLAIR; and how unlikely cortex may be, a power of ten.
+    pub refine: Option<[Option<Mri>; 3]>,
+    pub least_gray: f64,
+    /// A segmentation the surface shall lie around, and the targets at the volume's darkest places.
+    pub cover: Option<Vec<u8>>,
+    pub darkest: bool,
+    /// The large triangles drawn together, those above so many deviations.
+    pub shrink: f64,
+    /// The longest way a step takes towards a place, mm.
+    pub longest: f64,
+    /// Points the surface shall pass through.
+    pub points: Option<Wanted>,
+    pub points_out: PointFiles,
+    /// A subject, a hemisphere and the names of its surfaces.
+    pub subject: Option<Vec<Vec<u8>>>,
+    /// The names of the subject's segmentation and intensity volume, and whether its parcellation is wanted.
+    pub names: [Vec<u8>; 2],
+    pub with_regions: bool,
+    /// FreeSurfer's own number of the vertex it tells about.
+    pub watched: i32,
     pub check_only: bool,
 }
+
+/// What the points' last mapping is written to.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PointFiles {
+    pub told: bool,
+    pub targets: Option<Vec<u8>>,
+    pub vertices: Option<Vec<u8>>,
+    pub mask: Option<Vec<u8>>,
+    pub ways: Option<Vec<u8>>,
+    pub patch: Option<Vec<u8>>,
+}
+
+/// The longest way towards a target's place, mm, when nobody asks for another.
+pub(crate) const LONGEST: f64 = 0.25;
 
 impl Default for Options {
     fn default() -> Options {
@@ -130,7 +170,9 @@ impl Default for Options {
             map: None,
             kind: None,
             side: None,
+            side_name: None,
             stats: Stats::default(),
+            limits_given: Vec::new(),
             border_low_given: false,
             stats_out: None,
             input: None,
@@ -139,6 +181,7 @@ impl Default for Options {
             white_matter: None,
             segmentation: None,
             parcellation: None,
+            still_parcellation: None,
             smooth: 0,
             smooth_late: false,
             blend: None,
@@ -176,6 +219,22 @@ impl Default for Options {
             myelin: None,
             first_peak: [false; 2],
             turned: false,
+            modal: false,
+            refine: None,
+            least_gray: 20.0,
+            cover: None,
+            darkest: false,
+            shrink: -1.0,
+            longest: LONGEST,
+            points: None,
+            points_out: PointFiles::default(),
+            subject: None,
+            names: [
+                b"aseg.presurf.mgz".to_vec(),
+                b"brain.finalsurfs.mgz".to_vec(),
+            ],
+            with_regions: false,
+            watched: -1,
             check_only: false,
         }
     }
@@ -195,6 +254,16 @@ const ANY_CASE: &[&str] = &[
     "--stopmask",
     "--mmvol",
     "--cover-seg",
+    "--mm-weights",
+    "--mm-refine",
+    "--mm-min-p-grey",
+    "--tps",
+    "--tps-debug",
+    "--tps-targetpointset",
+    "--tps-vertexpointset",
+    "--tps-mask",
+    "--tps-vector",
+    "--tps-patch",
     "--rip-surf",
     "--rip-label",
     "--rip-overlay",
@@ -229,31 +298,14 @@ const ANY_CASE: &[&str] = &[
     "--alt-border-low",
     "--local-max",
     "--target",
-]; // (one list a line would be forty)
-
-/// The options of FreeSurfer's program that are not written yet.
-const LATER: &[&str] = &[
-    "--mm-refine",
-    "--mm-min-p-grey",
-    "--cover-seg",
-    "--cover_seg",
-    "--location-mov-len",
-    "--shrink",
-    "--tps",
-    "--tps-debug",
-    "--tps-targetpointset",
-    "--tps-vertexpointset",
-    "--tps-mask",
-    "--tps-vector",
-    "--tps-patch",
-    "--s",
-    "--segvolname",
-    "--involname",
-    "--cbv-zero",
-    "--debug-vertex",
-];
+]; // (one list a line would be fifty)
 
 impl Options {
+    /// Whether the weights are those of a second volume's targets.
+    pub fn is_modal(&self) -> bool {
+        self.modal || self.second.is_some() || self.refine.is_some()
+    }
+
     /// The threads to work on.
     pub fn threads(&self, p: &Process) -> usize {
         self.threads.map_or_else(
@@ -263,13 +315,27 @@ impl Options {
     }
 }
 
+/// The options whose value FreeSurfer reads without a look at whether one was given (FS-1553).
+const UNCHECKED: &[&str] = &[
+    "--mm-min-p-grey",
+    "--mm-refine",
+    "--location-mov-len",
+    "--n_averages",
+    "--subiters",
+    "--shrink",
+];
+
 /// The end of a command line that cannot be read.
 const REFUSED: Stop = Stop::Exit(255);
 
 pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> {
     let mut o = Options::default();
     let mut rest = args;
+    let mut told = false;
     while let Some((arg, after)) = rest.split_first() {
+        if told {
+            p.put_out(&[format!("{} ", rest.len()).as_bytes(), arg, b"\n"].concat());
+        }
         rest = after;
         let mut name = String::from_utf8_lossy(arg).into_owned();
         let lower = name.to_ascii_lowercase();
@@ -288,7 +354,6 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             *rest = more;
             Ok(values.to_vec())
         };
-        let mut value = |p: &mut Process| several(p, 1, &mut rest).map(|mut v| v.remove(0));
         let weight = |p: &mut Process, what: &str, v: &[u8], w: &mut Option<f32>| {
             // (what is no number is 0; three of them keep what they had, and count as given all the same: observed)
             let keeps = matches!(what, "repulse" | "surf_repulse" | "location");
@@ -298,6 +363,22 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             p.put_out(format!("l_{what} = {}\n", text("%2.3f", v.into())).as_bytes());
         };
         let limit = |v: &[u8]| sscanf_f64(v).unwrap_or(0.0);
+        // the options FreeSurfer reads a value of without a look at whether there is one
+        if UNCHECKED.contains(&name.as_str()) && rest.is_empty() {
+            p.note(
+                &FS_1553,
+                if p.mode().reproduce() {
+                    "status 139"
+                } else {
+                    "refused"
+                },
+            );
+            if p.mode().reproduce() {
+                return Err(Stop::Exit(SEGMENTATION_FAULT));
+            }
+            return Err(refuse(p, &format!("{name} flag needs 1 argument")));
+        }
+        let mut value = |p: &mut Process| several(p, 1, &mut rest).map(|mut v| v.remove(0));
         match name.as_str() {
             "--help" => {
                 p.put_out(HELP);
@@ -309,7 +390,7 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             }
             "--checkopts" => o.check_only = true,
             "--nocheckopts" => o.check_only = false,
-            "--debug" => {}
+            "--debug" => told = true,
             "--curv-map" | "--area-map" | "--thickness" | "--fit" => {
                 let map = match name.as_str() {
                     "--curv-map" => Map::Curvature,
@@ -322,8 +403,8 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             }
             "--white" => o.kind = Some(Kind::White),
             "--pial" => o.kind = Some(Kind::Pial),
-            "--lh" => o.side = Some(0),
-            "--rh" => o.side = Some(1),
+            "--lh" => (o.side, o.side_name) = (Some(0), Some(b"lh".to_vec())),
+            "--rh" => (o.side, o.side_name) = (Some(1), Some(b"rh".to_vec())),
             "--i" => {
                 o.input = Some(value(p)?);
                 o.mild_springs = true;
@@ -339,6 +420,7 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
                     return Err(Stop::Exit(1));
                 }
                 o.border_low_given = false;
+                o.limits_given.clear();
             }
             "--nsmooth" => o.smooth = sscanf_i32(&value(p)?).unwrap_or(o.smooth),
             "--no-seg" => o.segmentation = None,
@@ -496,10 +578,109 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
                 let v = sscanf_f64(&value(p)?).unwrap_or(0.0);
                 let k = GIVEN.iter().position(|g| *g == limit).unwrap_or(0);
                 o.stats.numbers[at::WHITE + k] = v;
+                o.limits_given.push((at::WHITE + k, v));
                 o.border_low_given |= limit == "--white_border_low";
             }
-            _ if LATER.contains(&name.as_str()) => {
-                return Err(later(p, &format!("the option {name}")));
+            "--cbv-zero" => o.darkest = true,
+            "--no-cbv-zero" => o.darkest = false,
+            "--cover-seg" | "--cover_seg" => o.cover = Some(value(p)?),
+            "--shrink" => o.shrink = sscanf_f64(&value(p)?).unwrap_or(o.shrink),
+            "--location-mov-len" => {
+                let v = value(p)?;
+                let long = match sscanf_f64(&v) {
+                    Some(v) => v,
+                    None if p.mode().reproduce() => {
+                        p.note(&FS_1554, "0");
+                        0.0
+                    }
+                    None => {
+                        p.note(&FS_1554, "refused");
+                        return Err(refuse(p, "--location-mov-len needs a number"));
+                    }
+                };
+                p.put_out(
+                    format!("Setting LOCATION_MOVE_LEN to {}\n", text("%g", long)).as_bytes(),
+                );
+                if long != LONGEST {
+                    if p.mode().reproduce() {
+                        p.note(&FS_1863, "0.25 mm all the same");
+                    } else {
+                        p.note(&FS_1863, "the length given is used");
+                        o.longest = long;
+                    }
+                }
+            }
+            "--mm-weights" => o.modal = true,
+            "--mm-min-p-grey" => o.least_gray = limit(&value(p)?),
+            "--mm-refine" => {
+                let count = limit(&value(p)?) as i32;
+                let mut volumes = [None, None, None];
+                let mut lost = false;
+                for _ in 0..count {
+                    if rest.len() < 2 {
+                        // (FreeSurfer reads on where there is nothing)
+                        let how = if p.mode().reproduce() {
+                            "status 139"
+                        } else {
+                            "refused"
+                        };
+                        p.note(&FS_1553, how);
+                        if p.mode().reproduce() {
+                            return Err(Stop::Exit(SEGMENTATION_FAULT));
+                        }
+                        return Err(refuse(p, "--mm-refine needs a kind and a volume for each"));
+                    }
+                    let v = several(p, 2, &mut rest)?;
+                    let kind = match v[0].to_ascii_lowercase().as_slice() {
+                        b"t1" => 0,
+                        b"t2" => 1,
+                        b"flair" => 2,
+                        _ => return Err(refuse(p, "mmvol must be either t2 or flair weighted")),
+                    };
+                    let shown = ["T1", "T2", "FLAIR"][kind];
+                    p.put_out(&[format!("{kind} {shown} ").as_bytes(), &v[1], b"\n"].concat());
+                    let read = p.mri_read_whole(&v[1])?;
+                    if read.is_none() && !p.mode().reproduce() {
+                        p.note(&FS_1877, "refused");
+                        return Err(Stop::Exit(1));
+                    }
+                    lost |= read.is_none();
+                    volumes[kind] = read;
+                }
+                o.kind = Some(Kind::Pial);
+                o.refine = Some(if lost { [None, None, None] } else { volumes });
+            }
+            "--tps" => {
+                if rest.len() < 8 {
+                    p.put_out(b"--tps weight pointset nhops fill01 angleprune01 AngleDegThresh distprune01 DistMmThresh\n  also --tps-debug --tps-targetpoinset --tps-vertexpointset --tps-mask --tps-vector --tps-patch\n");
+                }
+                let v = several(p, 8, &mut rest)?;
+                o.points = Some(Wanted::read(p, &v)?);
+            }
+            "--tps-debug" => o.points_out.told = true,
+            "--tps-targetpointset" => o.points_out.targets = Some(value(p)?),
+            "--tps-vertexpointset" => o.points_out.vertices = Some(value(p)?),
+            "--tps-mask" => o.points_out.mask = Some(value(p)?),
+            "--tps-vector" => o.points_out.ways = Some(value(p)?),
+            "--tps-patch" => o.points_out.patch = Some(value(p)?),
+            "--s" => {
+                let v = several(p, 4, &mut rest)?;
+                o.side = match &v[1][..] {
+                    b"lh" => Some(0),
+                    b"rh" => Some(1),
+                    _ => None,
+                };
+                o.side_name = Some(v[1].clone());
+                o.subject = Some(v);
+            }
+            "--segvolname" => o.names[0] = value(p)?,
+            "--involname" => o.names[1] = value(p)?,
+            "--use-aparc" => o.with_regions = true,
+            // (FreeSurfer then tells of the vertex at every step and prints its licence file: larmorx says that it does not)
+            "--debug-vertex" => {
+                o.watched = limit(&value(p)?) as i32;
+                p.put_out(format!("Gdiag_no set to {}\n", o.watched).as_bytes());
+                p.put_err(b"larmorx tells nothing about a single vertex: --debug-vertex changes only the lines that name it\n");
             }
             _ => {
                 p.put_err(&[b"ERROR: Option ", &arg[..], b" unknown\n"].concat());

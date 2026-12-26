@@ -30,6 +30,8 @@ VOLATILE = (
     r"\b0x[0-9a-fA-F]+\b",
     r"(?i)(?<=elapsed time)(\s*\(stage \d+\))?\s*:\s*[0-9.eE+-]+(\s*s(ec)?)?",
     r"(?i)(?<=total elapsed time)\s*:\s*[0-9.eE+-]+",
+    r"(?i)(?<=time elapsed)\s*:\s*[0-9.eE+-]+",
+    r"(?m)^\d{6}-\d\d:\d\d:\d\d,\d+(?= nipype\.)",  # nipype's log lines begin with the time
     r"(?<=Elapsed = )[0-9.]+(?= sec)",
     r"(?i)(?<=cpu time)\s*[=:]\s*[0-9.eE+-]+",
     r"(?i)(?<=clock time)\s*[=:]\s*[0-9.eE+-]+",
@@ -45,6 +47,16 @@ VOLATILE = (
         r"\1 …\2",
     ),
 )
+
+
+def run_lines(formats: str) -> tuple[str | tuple[str, str], ...]:
+    """What the programs of a family print about their run (the clock, their memory's peak), masked
+    in every comparison: an entry stored before its suite named such a line is no dispute."""
+    if formats == "freesurfer":
+        from larmorx_validation.freesurfer.files import DATES, RUN_LINES
+
+        return (*DATES, *RUN_LINES)
+    return ()
 
 
 def mask(text: bytes, volatile: Sequence[str] = ()) -> bytes:
@@ -167,4 +179,11 @@ def _bytes_detail(a: bytes, b: bytes) -> str:
     return f"{where.size} of {len(a)} bytes differ, the first at offset {int(where[0])}"
 
 
-__all__ = ["VOLATILE", "first_line_difference", "mask", "same_file", "without_extensions"]
+__all__ = [
+    "VOLATILE",
+    "first_line_difference",
+    "mask",
+    "run_lines",
+    "same_file",
+    "without_extensions",
+]

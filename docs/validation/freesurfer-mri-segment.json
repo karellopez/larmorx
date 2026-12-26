@@ -2,8 +2,8 @@
  "name": "freesurfer-mri-segment",
  "tool": "mri_segment (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "3cc0205e3bc5",
- "generated": "2026-11-24",
+ "larmorx_commit": "5f2a1b12b5da",
+ "generated": "2026-12-24",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/mri_segment/) on larmorx-freesurfer-filter (src/polv.rs, classify.rs, nonpar.rs), the larmorx-freesurfer program",
  "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_segment) and its recon-all runs' recorded mri_segment steps (oracles/freesurfer-8.2.0/runs/)",
@@ -29,7 +29,7 @@
    },
    "seconds": {
     "recorded": 511.7,
-    "replayed": 782.3
+    "replayed": 533.7
    }
   },
   "fix": {
@@ -53,7 +53,7 @@
    },
    "seconds": {
     "recorded": 511.7,
-    "replayed": 781.3
+    "replayed": 494.9
    }
   }
  },
@@ -96,32 +96,32 @@
   }
  ],
  "golden_sha256": {
-  "reproduce": "17f6257bbee705bc739dffa5d80c6545aefb99cf282f9a0f0c6009546cb38501",
-  "fix": "e3ff2e21bef7d31c481dda27bcfdcb2b0384bd58ea95392a86745eec8ae22207"
+  "reproduce": "3f2b20e2bfcd3e711484687fa3c9632d006578fece22faa1abb03a8e65668890",
+  "fix": "5ac9e912303dfcafc55012a49e809f51c9b4d5bf1a54c46edd453e3db1a8c243"
  },
  "memory": [
   {
    "case": "mri_segment recon-all",
    "mode": "reproduce",
-   "larmorx_mib": 133.8,
+   "larmorx_mib": 135.8,
    "freesurfer_mib": 139.0
   },
   {
    "case": "mri_segment recon-all",
    "mode": "fix",
-   "larmorx_mib": 134.2,
+   "larmorx_mib": 136.1,
    "freesurfer_mib": 139.0
   },
   {
    "case": "mri_segment seg",
    "mode": "reproduce",
-   "larmorx_mib": 330.7,
+   "larmorx_mib": 333.7,
    "freesurfer_mib": 346.0
   },
   {
    "case": "mri_segment seg",
    "mode": "fix",
-   "larmorx_mib": 331.3,
+   "larmorx_mib": 333.6,
    "freesurfer_mib": 346.0
   }
  ]

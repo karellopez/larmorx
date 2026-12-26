@@ -3,12 +3,18 @@
 //! (`main_console.cpp`), its settings file and its help.
 //!
 //! ```text
-//! larmorx [--n-threads N] [--upstream-defects fix|reproduce] dcm2niix [options] <in_folder>
+//! larmorx [--n-threads N] [--upstream-defects fix|reproduce] [--personal-details keep|remove]
+//!         dcm2niix [options] <in_folder>
 //! ```
 //!
 //! Every option has the original's spelling, so a command typed for dcm2niix needs `larmorx` in front of
 //! it and nothing else. What differs on purpose: a wrong option ends the run with status 1 (the original
 //! goes on, or ends with 0), and `-u` asks nobody.
+//!
+//! `--personal-details remove`: nothing on the one list of what identifies a person
+//! ([`larmorx_io::itk_image::identifies_person`]) is printed or written: sidecars and headers go without,
+//! the images are called `%f_%p_%s`, without the examination's date, and a call that asks for more of the
+//! person is refused ([`personal`](crate::series::personal)). `keep`, the default, changes nothing.
 
 mod help;
 mod parse;
@@ -22,11 +28,12 @@ use std::time::Instant;
 
 use larmorx_core::cli::{Overrides, omp_num_threads};
 use larmorx_core::defects::{self, Notices, UpstreamDefects};
+use larmorx_core::personal::{self, PersonalDetails};
 
 use crate::message::{Messages, Stream};
 use crate::series::{
-    Conflict, Folder, Gradients, Options, Output, Picture, Refused, Search, Series, VERSION,
-    convert, example,
+    Conflict, Folder, Gradients, NAME_WITHOUT_DATE, Options, Output, Picture, Refused, Search,
+    Series, VERSION, convert, example,
 };
 use crate::{Image, NiftiHeader};
 
@@ -37,7 +44,7 @@ const VERSION_ASKED: u8 = 3;
 #[derive(Clone, Debug, Default)]
 pub struct Settings {
     /// The environment: `HOME` (`USERPROFILE` on Windows) for the settings file, `OMP_NUM_THREADS`,
-    /// `LARMORX_UPSTREAM_DEFECTS`.
+    /// `LARMORX_UPSTREAM_DEFECTS`, `LARMORX_PERSONAL_DETAILS`.
     pub vars: BTreeMap<String, String>,
     /// How the command is called, for the help.
     pub program: String,
@@ -57,6 +64,11 @@ impl Settings {
 
     fn get(&self, name: &str) -> Option<&str> {
         self.vars.get(name).map(String::as_str)
+    }
+
+    /// What becomes of the person's details.
+    fn details(&self) -> Result<PersonalDetails, String> {
+        PersonalDetails::from_value(self.get(personal::ENV).map(std::ffi::OsStr::new))
     }
 
     /// The file with the user's own defaults.
@@ -79,16 +91,23 @@ struct Call {
     /// `-l`: 0 (n), 1 (y), 2 (o), or what the settings file holds.
     range: i32,
     settings_file: PathBuf,
+    /// `--personal-details remove`: nothing of the person in names, sidecars and other files.
+    without_person: bool,
 }
 
 impl Call {
     fn new(settings: &Settings, mode: UpstreamDefects, n_threads: usize) -> Call {
+        let without_person = settings.details() == Ok(PersonalDetails::Remove);
         let mut options = Options {
             n_threads,
             sidecar: crate::series::Sidecar::Beside,
             ..Options::default()
         };
         options.prefs.defects = mode;
+        if without_person {
+            options.prefs.details = PersonalDetails::Remove;
+            options.name = NAME_WITHOUT_DATE.into();
+        }
         Call {
             options,
             folder: String::new(),
@@ -96,6 +115,7 @@ impl Call {
             level: 6,
             range: 2,
             settings_file: settings.file(),
+            without_person,
         }
     }
 }
@@ -128,6 +148,10 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             return 1;
         }
     };
+    if let Err(e) = settings.details() {
+        let _ = writeln!(err, "error: {e}");
+        return 1;
+    }
     let mut printer = Printer {
         out,
         err,
@@ -164,6 +188,11 @@ impl Printer<'_> {
         self.broken |= self.out.flush().is_err();
     }
 
+    fn fail(&mut self, line: impl AsRef<[u8]>) {
+        let _ = self.out.flush();
+        self.broken |= self.err.write_all(line.as_ref()).is_err();
+    }
+
     fn say(&mut self, line: impl AsRef<[u8]>) {
         self.broken |= self.out.write_all(line.as_ref()).is_err();
     }
@@ -190,7 +219,8 @@ fn command(
         let own = env!("CARGO_PKG_VERSION");
         format!("larmorx {own}, a port of Chris Rorden's dcm2niiX version {VERSION}")
     } else {
-        format!("Chris Rorden's dcm2niiX version {VERSION}  GCC14.3.0 x86-64")
+        let build = crate::Prefs::default().build();
+        format!("Chris Rorden's dcm2niiX version {VERSION}{build}")
     };
     printer.say(format!("{made_by} ({bits}-bit {})\n", system()));
     let n_threads = omp_num_threads(settings.get("OMP_NUM_THREADS"));
@@ -277,6 +307,10 @@ impl Output for Told {
 
     fn ready_to_read(&mut self, input: &Path, log: &mut Messages) -> Result<(), Refused> {
         self.folder.ready_to_read(input, log)
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.folder.path(name)
     }
 
     fn place(&mut self, name: &str, conflict: Conflict, log: &mut Messages) -> Option<PathBuf> {

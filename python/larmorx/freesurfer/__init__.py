@@ -30,14 +30,23 @@
   variation of intensity (N4), and denoised.
 - :func:`lta_convert`: a linear transform from one program's file to another's.
 
-- :func:`mri_watershed`, :func:`mri_nu_correct_mni`, :func:`mris_inflate`, :func:`mris_sphere`,
-  :func:`mri_coreg`, :func:`mris_anatomical_stats`: a head without its skull, a head without its slow
-  variation of intensity, a surface inflated, a surface spread over a sphere, two volumes
-  registered, the cortex measured;
-  :func:`mri_convert`, :func:`mri_vol2vol`, :func:`bbregister`: a volume in another format or grid, on the
-  grid of another one, registered to a subject by its white surface; :func:`mri_vol2surf`,
-  :func:`mri_surf2surf`, :func:`mris_convert`: a volume read at a surface's vertices, values on another
-  subject's vertices, a surface in another format or space.
+- Written from one description a program (``validation/wrappers/``; each has a page in ``docs/api``):
+  a whole head: :func:`recon_all`; volumes: :func:`mri_convert`, :func:`mri_vol2vol`,
+  :func:`mri_fwhm`, :func:`mri_volsynth`, :func:`mri_watershed`, :func:`mri_nu_correct_mni`,
+  :func:`mri_ca_normalize`; registrations: :func:`mri_coreg`, :func:`bbregister`, :func:`mri_segreg`,
+  :func:`mri_robust_register`, :func:`mri_robust_template`; surfaces made and mended:
+  :func:`mri_tessellate`, :func:`mris_extract_main_component`, :func:`mris_smooth`,
+  :func:`mris_inflate`, :func:`mris_sphere`, :func:`mris_fix_topology`, :func:`mris_topo_fixer`,
+  :func:`mris_remesh`, :func:`mris_remove_intersection`, :func:`mris_autodet_gwstats`,
+  :func:`mris_place_surface`, :func:`mris_expand`, :func:`mris_register`, :func:`mris_convert`;
+  what is measured on them: :func:`mris_curvature`, :func:`mris_jacobian`, :func:`mrisp_paint`,
+  :func:`mris_euler_number`, :func:`vertexvol`, :func:`pctsurfcon`, :func:`mris_anatomical_stats`,
+  :func:`mri_brainvol_stats`; between volumes and surfaces, and between subjects:
+  :func:`mri_vol2surf`, :func:`mri_surf2surf`, :func:`mri_label2label`, :func:`mri_label2vol`,
+  :func:`mri_cor2label`, :func:`mri_mergelabels`, :func:`mris_label2annot`, :func:`label_cortex`,
+  :func:`mris_ca_label`; segmentations completed: :func:`mris_volmask`, :func:`mri_surf2volseg`,
+  :func:`mri_relabel_hypointensities`; the topology's defects shown: :func:`mris_defects_pointset`,
+  :func:`defect2seg`.
 - :class:`Surface`, :class:`Label`, :class:`Annotation`, :class:`StatsTable` and the functions that read
   and write them, :func:`read_values`, :func:`write_values`: what these programs read and write beside
   volumes.

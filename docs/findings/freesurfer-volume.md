@@ -600,6 +600,11 @@ Source: `utils/region.cpp` 116-133, 299-499 (`REGIONclear`, `REGIONcopy`, `REGIO
 - **FS-485** (a, rule A for the default): the first loop stops at `MIN(extent - 1, c + whalf)` but the second reads
   `(2 whalf + 1)^3` entries of the uninitialised stack arrays (`dx_win[343]`, ...): near the far faces the offsets
   pair with other voxels' gradients and the tail is stack contents (the probe saw `0xffffffff`, `0xfffffed0`).
+  In `mri_segment`, the one caller, the tail is not arbitrary: every call of the loop has the same frame, so an entry
+  keeps the value the call before wrote there, and FreeSurfer gives the same volume in every run (three environments of
+  other sizes). `reproduce` keeps the arrays between calls (`DirectionWindow`, 2026-12-24); with 0 in their place a head
+  with its skull (`nu.mgz`, tissue at the last row) differed at 1 to 7 voxels. recon-all's input is a stripped brain,
+  which never reaches the faces, so the recorded steps could not show it.
 - `MRIvoxelGradientDir2ndDerivative`: `len` via `sqrtss` (`sqrtf` for negatives); `d2I_dg2 -= val` keeps the first
   difference in `double` and rounds it when it is reloaded (the same as rounding each step); `d` is a `float`
   counter compared with `(float)whalf`. `double val` is uninitialised before the first `MRIsampleVolume`, but

@@ -695,10 +695,10 @@ static void positioning(int averages, f64 sigma) {
 // ------------------------------------------------------------------ the targets on a second contrast (specs/freesurfer-mris-place-surface.md §9)
 static std::vector<f32> second, first;
 static void through(const f32 *m, f64 x, f64 y, f64 z, f64 *q) { f32 v[4] = {(f32)x, (f32)y, (f32)z, 1}; for (int i = 0; i < 3; i++) { f32 s = 0; for (int k = 0; k < 4; k++) { f32 t = m[4 * i + k] * v[k]; s = s + t; } q[i] = s; } }
-static f64 linear(const f32 *v, int w, int h, int e, const f64 *q) {  // specs/freesurfer-volume.md §15
+static f64 linear(const f32 *v, int w, int h, int e, const f64 *q, f64 beyond = 0) {  // specs/freesurfer-volume.md §15
   f64 a[3] = {q[0], q[1], q[2]}; int n_[3] = {w, h, e}, lo[3], hi[3]; f64 u[3];
   bool whole = true; for (int i = 0; i < 3; i++) if (!(fabs((int)a[i] - a[i]) < 1.1920928955078125e-07)) whole = false;
-  for (int i = 0; i < 3; i++) { int k = (int)(a[i] < 0 ? a[i] - 0.5 : a[i] + 0.5); if (k < 0 || k >= n_[i]) return 0; if (whole) lo[i] = k; }
+  for (int i = 0; i < 3; i++) { int k = (int)(a[i] < 0 ? a[i] - 0.5 : a[i] + 0.5); if (k < 0 || k >= n_[i]) return beyond; if (whole) lo[i] = k; }
   if (whole) return v[((size_t)lo[2] * h + lo[1]) * w + lo[0]];
   for (int i = 0; i < 3; i++) { if (a[i] >= n_[i]) a[i] = n_[i] - 1.0; if (a[i] < 0) a[i] = 0; lo[i] = (int)a[i]; hi[i] = std::min(n_[i] - 1, lo[i] + 1); u[i] = a[i] - lo[i]; }
   f64 X = 1 - u[0], Y = 1 - u[1], Z = 1 - u[2]; auto g = [&](int x, int y, int z) { return (f64)v[((size_t)z * h + y) * w + x]; };
@@ -734,8 +734,8 @@ static void second_targets() {
     f64 nx = p[v].x - white[v].x, ny = p[v].y - white[v].y, nz = p[v].z - white[v].z, thick = sqrt((nx * nx + ny * ny) + nz * nz); nx /= thick; ny /= thick; nz /= thick;
     if (fabs(thick) < 1.1920928955078125e-07) continue;
     auto at_second = [&](f64 x, f64 y, f64 z) { f64 k[3]; voxel(x, y, z, k); return linear(second.data(), W, H, D, k); };
-    auto in_map = [&](const library::Volume &m, f64 x, f64 y, f64 z, f64 *k) { through(m.m, x, y, z, k); return linear(m.v.data(), m.w, m.h, m.d, k); };
-    auto label_at = [&](f64 x, f64 y, f64 z, f64 *k) { voxel(x, y, z, k); int a[3], e[3] = {W, H, D}; for (int i = 0; i < 3; i++) { a[i] = (int)(k[i] < 0 ? k[i] - 0.5 : k[i] + 0.5); a[i] = std::min(std::max(a[i], 0), e[i] - 1); } return lab[((size_t)a[2] * H + a[1]) * W + a[0]]; };
+    auto in_map = [&](const library::Volume &m, f64 x, f64 y, f64 z, f64 *k) { through(m.m, x, y, z, k); return linear(m.v.data(), m.w, m.h, m.d, k, 100); };
+    auto label_at = [&](f64 x, f64 y, f64 z, f64 *k) { voxel(x, y, z, k); int a[3]; for (int i = 0; i < 3; i++) { a[i] = (int)(k[i] < 0 ? k[i] - 0.5 : k[i] + 0.5); if (a[i] < 0) return 0; } const size_t at = ((size_t)a[2] * H + a[1]) * W + a[0]; if (at >= lab.size()) printf("## a label past the last voxel (memory)\n"); return at < lab.size() ? lab[at] : 0; };
     auto theirs = [&](int l) { return left ? one_of(l, {42, 41, 53, 54, 51, 52, 50, 43, 44, 47, 46, 49, 62, 63, 60, 58}) : one_of(l, {3, 2, 17, 18, 12, 13, 11, 4, 5, 8, 7, 10, 30, 31, 28, 26}); };
     f64 t = std::min(0.5, thick / 2), x = white[v].x + t * nx, y = white[v].y + t * ny, z = white[v].z + t * nz, k[3], last = 0; bool out = false, bad = false;
     for (; t <= thick; t += step) {
@@ -763,7 +763,7 @@ static void second_targets() {
       if (out && a <= 0) { if (t - grazed > .5) { t = 0; found = false; break; } grazed = t; }
       if (i < 0) continue;
       int l = label_at(x, y, z, k); if (theirs(l)) break;
-      if (l == 0 || l == 255 || l == 190 || l == 191) { f64 dl = linear(near_l.v.data(), W, H, D, k), dr = linear(near_r.v.data(), W, H, D, k); if ((left ? dr : dl) <= (left ? dl : dr) + 0.1) break; }
+      if (l == 0 || l == 255 || l == 190 || l == 191) { f64 dl = linear(near_l.v.data(), W, H, D, k, 100), dr = linear(near_r.v.data(), W, H, D, k, 100); if ((left ? dr : dl) <= (left ? dl : dr) + 0.1) break; }
       if (l == 8 || l == 47) { found = false; break; }
       if ((i < lo_in && a > 1.2) || i > hi_in) break;
     }

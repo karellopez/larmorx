@@ -1,0 +1,56 @@
+{
+ "defect": null,
+ "description": "a grid whose three directions make less than nine tenths of a cube gets no qform",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: file out.nii.gz:: reproduce: file out.nii.gz: the header's codes: (4, 4) / (0, 4)",
+  "n": 1063,
+  "seed": "20261225",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 0",
+   "tool move 0"
+  ],
+  "signature": [
+   "reproduce: file out.nii.gz:"
+  ]
+ },
+ "id": "leaning-box",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 630782212
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn.surf.gii",
+     "drawn.nii.gz",
+     "out.nii.gz"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 1063,
+  "options": [
+   "-approx-limit",
+   "-exact-limit",
+   "-roi-out"
+  ],
+  "seed": "20261225",
+  "tool": "workbench-create-signed-distance-volume-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "workbench-create-signed-distance-volume-clean-room",
+ "tier": "smoke",
+ "tool": "workbench-create-signed-distance-volume-clean-room"
+}

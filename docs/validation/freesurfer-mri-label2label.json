@@ -2,9 +2,9 @@
  "name": "freesurfer-mri-label2label",
  "tool": "mri_label2label (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "66b16db4a5dc",
- "build_commit": "b40459d6",
- "generated": "2026-12-20",
+ "larmorx_commit": "f5ba6198d20c",
+ "build_commit": "f5ba6198d20c",
+ "generated": "2026-12-24",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mri_label2label/) on larmorx-freesurfer-surf (cortexlabel.rs, labelmap.rs, the surface reader, hash tables and label functions), the larmorx-freesurfer program",
  "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_label2label) and its recon-all runs' recorded mri_label2label steps (oracles/freesurfer-8.2.0/runs/)",
@@ -30,7 +30,7 @@
    },
    "seconds": {
     "recorded": 3020.3,
-    "replayed": 2571.1
+    "replayed": 1889.0
    }
   },
   "fix": {
@@ -54,80 +54,124 @@
    },
    "seconds": {
     "recorded": 3020.3,
-    "replayed": 2584.3
+    "replayed": 1950.2
    }
   }
  },
  "golden": {
   "cases": 93,
+  "not_run": 1,
   "reproduce": "40ec72533787d6db9583b29e584707c43dcdb66c6104b6d84d6be3ea6ba5e871",
   "fix": "bf59a697924c3c9623189e10ba758e0f719a0e78c519454cdf7494bd7c274535",
-  "official": "40ec72533787d6db9583b29e584707c43dcdb66c6104b6d84d6be3ea6ba5e871",
+  "official": "a2f59843f2b5e07e080607ecfb073a219fe45232c09fc0e775a06baad218e8f9",
   "cases_differ": 0
  },
  "memory": [
   {
    "case": "mri_label2label map ds000005-sub-01-classic",
    "mode": "reproduce",
-   "larmorx_mib": 462.2,
-   "freesurfer_mib": 514.2
+   "larmorx_mib": 386.9,
+   "freesurfer_mib": 515.3
   },
   {
    "case": "mri_label2label map ds000005-sub-01-classic",
    "mode": "fix",
-   "larmorx_mib": 462.3,
-   "freesurfer_mib": 514.2
+   "larmorx_mib": 387.1,
+   "freesurfer_mib": 515.3
   },
   {
    "case": "mri_label2label cortex ds000005-sub-01-classic",
    "mode": "reproduce",
-   "larmorx_mib": 295.9,
-   "freesurfer_mib": 296.9
+   "larmorx_mib": 298.4,
+   "freesurfer_mib": 298.5
   },
   {
    "case": "mri_label2label cortex ds000005-sub-01-classic",
    "mode": "fix",
-   "larmorx_mib": 295.6,
-   "freesurfer_mib": 296.9
+   "larmorx_mib": 297.5,
+   "freesurfer_mib": 298.5
   },
   {
    "case": "mri_label2label cortex ds005454-sub-16-v8",
    "mode": "reproduce",
-   "larmorx_mib": 312.4,
-   "freesurfer_mib": 314.0
+   "larmorx_mib": 314.7,
+   "freesurfer_mib": 315.0
   },
   {
    "case": "mri_label2label cortex ds005454-sub-16-v8",
    "mode": "fix",
-   "larmorx_mib": 312.1,
-   "freesurfer_mib": 314.0
+   "larmorx_mib": 315.0,
+   "freesurfer_mib": 315.0
   },
   {
    "case": "mri_label2label mask ds000005-sub-01-classic",
    "mode": "reproduce",
-   "larmorx_mib": 505.8,
-   "freesurfer_mib": 557.9
+   "larmorx_mib": 415.4,
+   "freesurfer_mib": 556.4
   },
   {
    "case": "mri_label2label mask ds000005-sub-01-classic",
    "mode": "fix",
-   "larmorx_mib": 505.5,
-   "freesurfer_mib": 557.9
+   "larmorx_mib": 416.4,
+   "freesurfer_mib": 556.4
   },
   {
    "case": "mri_label2label bary ds000005-sub-01-classic",
    "mode": "reproduce",
-   "larmorx_mib": 153.9,
-   "freesurfer_mib": 150.1
+   "larmorx_mib": 156.9,
+   "freesurfer_mib": 150.5
   },
   {
    "case": "mri_label2label bary ds000005-sub-01-classic",
    "mode": "fix",
-   "larmorx_mib": 154.1,
-   "freesurfer_mib": 150.1
+   "larmorx_mib": 156.8,
+   "freesurfer_mib": 150.5
   }
  ],
- "extra": [],
+ "extra": [
+  {
+   "case": "x1",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "differs (exit 0)"
+  },
+  {
+   "case": "x2",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "differs (exit 0)"
+  },
+  {
+   "case": "x3",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "same"
+  },
+  {
+   "case": "x4",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "same"
+  },
+  {
+   "case": "x5",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "same"
+  },
+  {
+   "case": "x6",
+   "official_exit": 134,
+   "verdict": "SAME",
+   "default": "differs (exit 0)"
+  },
+  {
+   "case": "x7",
+   "official_exit": 0,
+   "verdict": "SAME",
+   "default": "differs (exit 0)"
+  }
+ ],
  "speed": {
   "rows": [
    {
@@ -139,24 +183,24 @@
      "ds005454-sub-16-v8 0114-mri_label2label"
     ],
     "rounds": 3,
-    "freesurfer_s": 24.2,
-    "port_s": 9.15,
+    "freesurfer_s": 44.46,
+    "port_s": 11.42,
     "per_step_s": [
      [
-      8.28,
-      1.75
+      14.23,
+      3.5
      ],
      [
-      3.66,
-      2.51
+      5.68,
+      1.95
      ],
      [
-      8.44,
-      1.99
+      16.84,
+      3.76
      ],
      [
-      3.82,
-      2.9
+      7.72,
+      2.21
      ]
     ],
     "port_faster_in_every_step": true,
@@ -171,24 +215,24 @@
      "ds005454-sub-16-v8 0114-mri_label2label"
     ],
     "rounds": 3,
-    "freesurfer_s": 24.53,
-    "port_s": 9.48,
+    "freesurfer_s": 45.43,
+    "port_s": 11.2,
     "per_step_s": [
      [
-      8.68,
-      1.67
+      16.82,
+      3.91
      ],
      [
-      3.52,
-      2.63
+      7.24,
+      2.05
      ],
      [
-      8.85,
-      2.27
+      15.39,
+      3.33
      ],
      [
-      3.48,
-      2.91
+      5.98,
+      1.92
      ]
     ],
     "port_faster_in_every_step": true,
@@ -203,32 +247,32 @@
      "ds005454-sub-16-v8 0114-mri_label2label"
     ],
     "rounds": 3,
-    "freesurfer_s": 23.35,
-    "port_s": 8.49,
+    "freesurfer_s": 45.93,
+    "port_s": 10.82,
     "per_step_s": [
      [
-      8.4,
-      1.96
+      16.09,
+      3.38
      ],
      [
-      3.21,
-      2.41
+      7.44,
+      2.24
      ],
      [
-      8.64,
-      1.83
+      16.19,
+      3.43
      ],
      [
-      3.09,
-      2.29
+      6.21,
+      1.78
      ]
     ],
     "port_faster_in_every_step": true,
     "exit_ok": true
    }
   ],
-  "beside": "track C's other runs none; beside: track D's relay 72 (mris_sphere builds and runs) and the spec writer's relay 37 (FreeSurfer's mri_ca_register runs); machine load 11 to 20; timings with build b72da8fd (the program's code unchanged in b40459d6), 11:57-12:02",
-  "build_commit": "b40459d6"
+  "beside": "eight other agents' runs and this track's robust programs (load 28 to 50 on 32 threads): a first estimate",
+  "build_commit": "f5ba6198d20c"
  },
  "not_ported": []
 }

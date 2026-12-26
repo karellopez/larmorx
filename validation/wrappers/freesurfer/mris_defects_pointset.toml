@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_defects_pointset and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_defects_pointset"
+title = "where a surface's defects lie, as points"
+does = "Makes a file of points, one in the middle of each defect of a surface, to look at them in a viewer."
+about = """
+The defects are those `mris_fix_topology` found. recon-all makes the file through `defect2seg`, for quality control."""
+spec = "specs/mris_defects_pointset.md"
+records = ["freesurfer-mris-defects-pointset"]
+returns = "The points, as the text of a JSON file (`output`)."
+example = """
+import json
+r = lx.freesurfer.mris_defects_pointset("surf/lh.orig.nofix", defects="surf/lh.defect_labels")
+json.loads(r.output)["points"][0]["coordinates"]
+"""
+
+[options]
+"--surf, -s" = { is = "surface: The surface before its topology was corrected (`lh.orig.nofix`).", name = "surface", main = true }
+"--defects, -d" = { is = "values: Each vertex's defect, 0 for none (`lh.defect_labels`).", name = "defects", main = true }
+"--out, -o" = { is = "text: The points.", name = "output", out = true, main = true }
+"--label, -l" = { is = "label: Only the defects' vertices in this label.", name = "label" }
+"--control, -c" = { is = "flag: The points in FreeSurfer's older format.", name = "control" }
+
+[left_out]
+"--help, -h" = "FreeSurfer's text"

@@ -40,6 +40,7 @@ import numpy as np
 from .. import oracle_cache
 from ..freesurfer_unit import FS_HOME, freesurfer_env
 from ..oracle_cache.store import workspace
+from .diagnostic import found
 from .files import same_result
 
 #: The recorded runs' folder in the workspace.
@@ -51,7 +52,8 @@ class Case:
     """One call: ``words`` (``@DIR@`` the case's folder, ``@FS@`` FreeSurfer's home), run in a copy of the
     inputs ``inputs``. ``memory``: the official program prints or writes what its memory held (its run is
     not cached and only the exit status is compared with ``reproduce``). ``env``: more variables (``None``: one
-    taken away). ``prepare``: changes the copy before the run."""
+    taken away). ``prepare``: changes the copy before the run. ``decided``: why the default gives another result
+    without naming a defect (a decision: FS-2023, a script without FreeSurfer's folder), printed as DECIDED."""
 
     name: str
     words: Sequence[str]
@@ -59,6 +61,7 @@ class Case:
     memory: bool = False
     env: dict[str, str | None] = dataclasses.field(default_factory=dict)
     prepare: Callable[[Path], None] | None = None
+    decided: str = ""
 
 
 def _unmasked(text: str) -> str:
@@ -140,7 +143,8 @@ def differences(case: Case, mode: str, a: tuple, b: tuple, probe: Probe) -> list
     (``exit status``, ``stdout``, ``stderr``, ``files left``, ``file <name>``) and how."""
     (rc0, o0, e0, _, f0), (rc1, o1, e1, _, f1) = a, b
     diffs = [] if rc0 == rc1 else [("exit status", f"exit {rc0} vs {rc1}")]
-    if (case.memory or (probe.cut and rc0 > 128)) and mode == "reproduce":
+    endless = isinstance(rc0, str)
+    if (case.memory or (probe.cut and (endless or rc0 > 128))) and mode == "reproduce":
         return diffs
     for tag, x, y in (("stdout", o0, o1), ("stderr", e0, e1)):
         if x != y:
@@ -195,7 +199,7 @@ def run_side(
     masked, the notices (none of FreeSurfer's), and the files left (moved to ``root/out-<side>``), by name."""
     fs = ws / FS_HOME
     env = {k: v for k, v in {**environment(ws), **case.env}.items() if v is not None}
-    if any(k.startswith("DIAG") or "DEBUG" in k for k in env):
+    if found(probe.program, (), env):
         raise SystemExit(f"{case.name}: a diagnostic setting in the environment")
     d = root / "case"
     shutil.copytree(inputs, d)
@@ -204,7 +208,7 @@ def run_side(
     given = contents(d)
     args = [w.replace("@FS@", str(fs)).replace("@DIR@", str(d)) for w in case.words]
     if candidate is None:
-        if hit := [x for x in args if x.lower() in probe.refused]:
+        if hit := [x for x in args if x.lower() in probe.refused] + found(probe.program, args):
             raise SystemExit(f"{case.name}: the official program is never given {hit}")
         policy = oracle_cache.Policy(
             threads=1, family="freesurfer", formats="freesurfer", volatile=probe.volatile
@@ -232,7 +236,8 @@ def run_side(
         shutil.move(d / name, kept / name)
     shutil.rmtree(d)
     return (
-        status(p.returncode),
+        # (``None``: FreeSurfer's program did not end in its time)
+        f"without an end in {timeout:.0f} s" if p.returncode is None else status(p.returncode),
         masked(out, probe),
         masked(err, probe),
         notes,
@@ -266,6 +271,10 @@ def main(probe: Probe, doc: str) -> int:
     cases = [c for c in probe.cases(a.random, a.seed) if wanted(c.name)]
     if a.no_big:
         cases = [c for c in cases if c.inputs != "big"]
+    # (an official program never gets a diagnostic or debugging option: the case is left out, and said)
+    if never := [c.name for c in cases if found(probe.program, c.words, c.env)]:
+        print(f"not run, a diagnostic setting: {' '.join(never)}")
+        cases = [c for c in cases if c.name not in never]
     if len({c.name for c in cases}) != len(cases):
         raise SystemExit("two cases of one name")
     for kind in sorted({c.inputs for c in cases}):
@@ -285,6 +294,8 @@ def main(probe: Probe, doc: str) -> int:
             notes = got[mode][3]
             diffs = [d for _, d in differences(case, mode, got["fs"], got[mode], probe)]
             verdict = "SAME" if not diffs else "FIXED" if mode == "fix" and notes else "DIFFERS"
+            if verdict == "DIFFERS" and mode == "fix" and case.decided:
+                verdict = f"DECIDED ({case.decided})"
             bad += verdict == "DIFFERS"
             tail = f"exit {got['fs'][0]}, {len(got['fs'][4])} files; notices {notes}"
             print(

@@ -180,6 +180,29 @@ impl Reader<'_> {
 
 /// `mrisReadGIFTIdanum(name)` into a new surface (§107).
 pub(crate) fn read(p: &mut Process, name: &[u8]) -> Result<Option<Surface>, Stop> {
+    Ok(match read_beside(p, name, None)? {
+        Some(Beside::New(s)) => Some(*s),
+        _ => None,
+    })
+}
+
+/// The numbers of a file's vertices into those of a surface that is there; false after a message. A file with a surface of its own keeps
+/// them for that one, which nobody sees.
+pub(crate) fn read_values(p: &mut Process, name: &[u8], to: &mut Values) -> Result<bool, Stop> {
+    Ok(read_beside(p, name, Some(to))?.is_some())
+}
+
+/// What a file gave: a surface, or numbers for the one that was there.
+enum Beside {
+    New(Box<Surface>),
+    Given,
+}
+
+fn read_beside(
+    p: &mut Process,
+    name: &[u8],
+    given: Option<&mut Values>,
+) -> Result<Option<Beside>, Stop> {
     let mut g = Gifti::new();
     let path = path_of(name);
     let there = opens(p, name);
@@ -234,16 +257,27 @@ pub(crate) fn read(p: &mut Process, name: &[u8]) -> Result<Option<Surface>, Stop
     };
     let arrays: Vec<&DataArray> = image.darray.iter().flatten().collect();
     let last = |i: i32| arrays.iter().rev().copied().find(|d| d.intent == i);
-    let (Some(coordinates), Some(faces)) =
-        (last(NIFTI_INTENT_POINTSET), last(NIFTI_INTENT_TRIANGLE))
-    else {
-        return r.no("mris is NULL! found when parsing file", "");
+    let mut new = None;
+    let mut fresh = Values::default();
+    let values = match (
+        last(NIFTI_INTENT_POINTSET),
+        last(NIFTI_INTENT_TRIANGLE),
+        given,
+    ) {
+        (Some(coordinates), Some(faces), _) => {
+            let Some(s) = r.surface(&g, coordinates, faces)? else {
+                return Ok(None);
+            };
+            fresh = Values::none(s.mesh.vertices());
+            new = Some(Box::new(s));
+            &mut fresh
+        }
+        (_, _, Some(values)) => values,
+        _ => return r.no("mris is NULL! found when parsing file", ""),
     };
-    let Some(mut s) = r.surface(&g, coordinates, faces)? else {
-        return Ok(None);
-    };
-    let mut values = Values::none(s.mesh.vertices());
-    values.table = table;
+    if table.is_some() || new.is_some() {
+        values.table = table;
+    }
     if let Some(t) = &values.table {
         let entries = t.entries.iter().flatten().count();
         let labels = image.labeltable.len();
@@ -255,15 +289,20 @@ pub(crate) fn read(p: &mut Process, name: &[u8]) -> Result<Option<Surface>, Stop
             return Ok(None);
         }
     }
-    if r.arrays(&g, &image, &arrays, &mut values)?.is_none() {
+    if r.arrays(&g, &image, &arrays, values)?.is_none() {
         return Ok(None);
     }
     if r.outside {
         r.p.note(&FS_383, "FreeSurfer's crash on a face outside the surface");
         return Err(Stop::Exit(139));
     }
-    s.values = Some(Box::new(values));
-    Ok(Some(s))
+    Ok(Some(match new {
+        Some(mut s) => {
+            s.values = Some(Box::new(fresh));
+            Beside::New(s)
+        }
+        None => Beside::Given,
+    }))
 }
 
 impl Reader<'_> {

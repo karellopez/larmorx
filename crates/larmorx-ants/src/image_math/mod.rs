@@ -8,13 +8,20 @@
 pub mod arithmetic;
 pub mod components;
 pub mod confounds;
+pub mod features;
+pub mod fields;
+pub mod filters;
+pub mod fronts;
 pub mod gaussian;
 pub mod grids;
 pub mod intensity;
 pub mod labels;
+pub mod matrices;
+pub mod metrics;
 pub mod morphology;
 pub mod perfusion;
 pub mod series;
+pub mod tensors;
 pub mod timing;
 pub mod values;
 

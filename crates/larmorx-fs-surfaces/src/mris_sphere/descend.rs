@@ -7,32 +7,52 @@
 //! Here a look at the new place gives the energy and the next pull at once, a pull goes about as far as the one before it, and two more
 //! looks give the parabola: three a step. Only the first step of an integration, or one whose energy is no parabola, asks for the
 //! powers of ten, beginning with the last one that was right.
+//!
+//! **FreeSurfer's own search** ([`Search::Tens`]) serves where the folds are taken out at last, and for `mris_register`. It fits its
+//! parabola in single precision, where three steps of a tenth of a millimetre and their energies are too much for a float: the lowest
+//! point it finds is off by chance, long and short steps follow each other, and that spreads folds faster than the exact lowest point
+//! does. With the exact one the faces' areas end further from the original ones than FreeSurfer's do
+//! (`validation/investigations/freesurfer-cleanroom-surfaces/README.md`).
 
+use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::average::BLOCK;
 use larmorx_fs_surf::globe::{Globe, Weights, along, unit};
 use larmorx_fs_surf::shape::Four;
 use larmorx_fs_surf::threads::{each, pieces};
 
+use crate::mris_inflate::line::lowest_of;
+
 /// The shortest and the longest way looked at, mm on average over the vertices.
 const NEAREST: f64 = 0.0001;
 const FARTHEST: f64 = 12.2;
+/// The shortest power of ten FreeSurfer looks at.
+const SHORTEST: f64 = 0.001;
 
 /// The averages a sweep begins with, a quarter of them each time, then none.
-pub(super) fn levels(from: i32) -> impl Iterator<Item = i32> {
+pub(crate) fn levels(from: i32) -> impl Iterator<Item = i32> {
     std::iter::successors(Some(from.max(0)), |&c| (c > 0).then_some(c / 4))
 }
 
 /// How an integration moves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum By {
+pub(crate) enum By {
     /// As far along the pull as the energy falls.
     Line,
     /// By the pull and what is left of the last step.
     Momentum,
 }
 
+/// How the length of a step along a line is found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Search {
+    /// From the last step's length.
+    Near,
+    /// From a power of ten, by a parabola in single precision.
+    Tens,
+}
+
 /// The positions on their way.
-pub(super) struct Descent<'a> {
+pub(crate) struct Descent<'a> {
     pub globe: &'a mut Globe,
     pub at: Vec<Four>,
     /// The positions before the last step, and the pull averaged that led on from there.
@@ -47,6 +67,7 @@ pub(super) struct Descent<'a> {
     ten: f64,
     /// The steps made.
     pub steps: usize,
+    pub search: Search,
 }
 
 /// A place along the way, and the energy there.
@@ -73,6 +94,7 @@ impl<'a> Descent<'a> {
             moving: still,
             ten: 1.0,
             steps: 0,
+            search: Search::Near,
         }
     }
 
@@ -96,12 +118,13 @@ impl<'a> Descent<'a> {
     /// Steps at `averages` averages until one lowers the energy by less than `tolerance` (for 1,023 averages) percent, `most` at the most.
     pub fn integrate(
         &mut self,
+        p: &mut Process,
         w: &Weights,
         averages: i32,
         most: i32,
         tolerance: f64,
         by: By,
-    ) -> usize {
+    ) -> Result<usize, Stop> {
         let least = tolerance * (f64::from(averages + 1) / 1024.0).sqrt();
         let mut e = self.energy(w);
         let mut done = 0;
@@ -109,7 +132,11 @@ impl<'a> Descent<'a> {
         for _ in 0..most {
             self.way.clone_from(&self.pull);
             self.globe.average(&mut self.way, averages as usize);
+            if w.spring != 0.0 {
+                self.globe.spring_back(&self.at, w.spring, &mut self.way);
+            }
             let next = match by {
+                By::Line if self.search == Search::Tens => self.by_tens(p, w, e)?,
                 By::Line => self.line(w, e, &mut last),
                 By::Momentum => {
                     self.momentum(0.05 * f64::from(averages + 1).sqrt());
@@ -125,7 +152,7 @@ impl<'a> Descent<'a> {
             e = next;
         }
         self.steps += done;
-        done
+        Ok(done)
     }
 
     /// Forgets the last step of the momentum.
@@ -206,6 +233,52 @@ impl<'a> Descent<'a> {
         None
     }
 
+    /// A step as FreeSurfer finds its length (`specs/mris_inflate.md` §4b): of the powers of ten of a millimetre the one with the lowest
+    /// energy, half and one and a half times it, and the lowest point of the parabola through those three, worked out in floats; the best
+    /// of these and of standing still. The power is looked for from the last one's.
+    fn by_tens(&mut self, p: &mut Process, w: &Weights, e: f64) -> Result<Option<f64>, Stop> {
+        let mean = self.mean_length();
+        if mean.is_nan() || mean <= 0.0 {
+            return Ok(None);
+        }
+        let first = self.ten;
+        let mut best = self.look(w, self.ten / mean);
+        while self.ten * 10.0 < FARTHEST {
+            let q = self.look(w, 10.0 * self.ten / mean);
+            if q.1 > best.1 {
+                break;
+            }
+            (best, self.ten) = (q, self.ten * 10.0);
+        }
+        while self.ten <= first && self.ten > 1.5 * SHORTEST {
+            let q = self.look(w, 0.1 * self.ten / mean);
+            if q.1 >= best.1 {
+                break;
+            }
+            (best, self.ten) = (q, self.ten * 0.1);
+        }
+        if best.1.is_nan() || best.1 > e {
+            best = self.look(w, 0.1 * SHORTEST / mean);
+        }
+        let around = [0.5, 1.5].map(|by| self.look(w, by * best.0));
+        let three = [around[0], best, around[1]];
+        let mut tried = vec![three[0], three[1], three[2]];
+        if let Some((a, b)) = lowest_of(p, &three)? {
+            tried.push((0.0, e));
+            let t = f64::from(-b / a);
+            if a.abs() >= f32::EPSILON && t < 10.0 * best.0 && t > best.0 / 10.0 {
+                tried.push(self.look(w, t));
+            }
+        }
+        let mut chosen = tried[0];
+        for &q in &tried[1..] {
+            if q.1 < chosen.1 {
+                chosen = q;
+            }
+        }
+        Ok((chosen.0 != 0.0).then(|| self.step(w, chosen.0)))
+    }
+
     /// The step `t` made: the energy, and the pull, at the new positions.
     fn step(&mut self, w: &Weights, t: f64) -> f64 {
         std::mem::swap(&mut self.at, &mut self.before);
@@ -250,9 +323,17 @@ impl<'a> Descent<'a> {
     }
 
     /// One sweep from `from` averages to none.
-    pub fn sweep(&mut self, w: &Weights, from: i32, most: i32, tolerance: f64) {
+    pub fn sweep(
+        &mut self,
+        p: &mut Process,
+        w: &Weights,
+        from: i32,
+        most: i32,
+        tolerance: f64,
+    ) -> Result<(), Stop> {
         for c in levels(from) {
-            self.integrate(w, c, most, tolerance, By::Line);
+            self.integrate(p, w, c, most, tolerance, By::Line)?;
         }
+        Ok(())
     }
 }

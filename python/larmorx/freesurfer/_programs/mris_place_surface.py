@@ -108,10 +108,23 @@ PROGRAM = Program(
         Argument("target_vectors", "--tps-vector", "file", out=True),
         Argument("target_patch", "--tps-patch", "file", out=True),
         Argument("prepared", "--outvol", "volume", out=True),
+        Argument("prepared_only", "--outvol-only", "volume", out=True, instead=True),
         Argument("adgws_out", "--adgws-out", "file", out=True),
         Argument("ripflag", "--ripflag-out", "overlay", out=True),
         Argument("local_max", "--local-max", "overlay", out=True),
         Argument("target", "--target", "surface", out=True),
+        Argument(
+            "thickness", "--thickness", "surface surface int float values", out=True, instead=True
+        ),
+        Argument("curv_map", "--curv-map", "surface int int values", out=True, instead=True),
+        Argument("area_map", "--area-map", "surface values", out=True, instead=True),
+        Argument(
+            "fit",
+            "--fit",
+            "surface volume surface float float float float int surface",
+            out=True,
+            instead=True,
+        ),
     ),
     subjects=True,
 )
@@ -137,6 +150,8 @@ class MrisPlaceSurfaceResult(ProgramResult):
         The part of the surface around these vertices.
     prepared
         The image after its preparation.
+    prepared_only
+        The same, and nothing else.
     adgws_out
         The intensities of the tissues that were used.
     ripflag
@@ -145,6 +160,19 @@ class MrisPlaceSurfaceResult(ProgramResult):
         The vertices whose place is a strongest change of the image (1).
     target
         The places found, as a surface.
+    thickness
+        Measures the cortex's thickness, and nothing else: the white surface, the outer one, how
+        many rings of neighbours the nearest vertex is looked for in (recon-all: 20), and the
+        largest thickness (5 mm).
+    curv_map
+        Measures a surface's mean curvature, and nothing else: the surface, over how many rings of
+        neighbours (2), averaged how many times (10).
+    area_map
+        Measures the area at each vertex, and nothing else: the surface.
+    fit
+        Moves a surface by four weights alone (location, hinge, spring_nzr, repulse), so many times:
+        the surface, a volume whose voxel size counts, a surface that is not read, the weights, the
+        times.
     log, messages, implementation
         :class:`~larmorx.freesurfer.ProgramResult`'s: what the program printed, and which one ran.
     """
@@ -156,10 +184,15 @@ class MrisPlaceSurfaceResult(ProgramResult):
     target_vectors: Path | None
     target_patch: Path | None
     prepared: Image | Path | None
+    prepared_only: Image | Path | None
     adgws_out: Path | None
     ripflag: np.ndarray | Path | None
     local_max: np.ndarray | Path | None
     target: Surface | Path | None
+    thickness: np.ndarray | Path | None
+    curv_map: np.ndarray | Path | None
+    area_map: np.ndarray | Path | None
+    fit: Surface | Path | None
 
 
 def mris_place_surface(
@@ -241,10 +274,19 @@ def mris_place_surface(
     target_vectors: PathLike | bool = False,
     target_patch: PathLike | bool = False,
     prepared: PathLike | bool = False,
+    prepared_only: PathLike | bool = False,
     adgws_out: PathLike | bool = False,
     ripflag: PathLike | bool = False,
     local_max: PathLike | bool = False,
     target: PathLike | bool = False,
+    thickness: tuple[SurfaceLike, SurfaceLike, int, float]
+    | tuple[SurfaceLike, SurfaceLike, int, float, PathLike]
+    | None = None,
+    curv_map: tuple[SurfaceLike, int, int] | tuple[SurfaceLike, int, int, PathLike] | None = None,
+    area_map: tuple[SurfaceLike] | tuple[SurfaceLike, PathLike] | None = None,
+    fit: tuple[SurfaceLike, VolumeLike, SurfaceLike, float, float, float, float, int]
+    | tuple[SurfaceLike, VolumeLike, SurfaceLike, float, float, float, float, int, PathLike]
+    | None = None,
     subjects_dir: PathLike | None = None,
     n_threads: int = 1,
     implementation: ImplementationName = "auto",
@@ -437,6 +479,8 @@ def mris_place_surface(
         ``--tps-patch``. The part of the surface around these vertices.
     prepared
         ``--outvol``. The image after its preparation. ``True``: in memory.
+    prepared_only
+        ``--outvol-only``. The same, and nothing else. ``True``: in memory.
     adgws_out
         ``--adgws-out``. The intensities of the tissues that were used.
     ripflag
@@ -446,6 +490,23 @@ def mris_place_surface(
         in memory.
     target
         ``--target``. The places found, as a surface. ``True``: in memory.
+    thickness
+        ``--thickness``. Measures the cortex's thickness, and nothing else: the white surface, the
+        outer one, how many rings of neighbours the nearest vertex is looked for in (recon-all: 20),
+        and the largest thickness (5 mm). With a file's name as one value more it is written there,
+        else it comes back in memory.
+    curv_map
+        ``--curv-map``. Measures a surface's mean curvature, and nothing else: the surface, over how
+        many rings of neighbours (2), averaged how many times (10). With a file's name as one value
+        more it is written there, else it comes back in memory.
+    area_map
+        ``--area-map``. Measures the area at each vertex, and nothing else: the surface. With a
+        file's name as one value more it is written there, else it comes back in memory.
+    fit
+        ``--fit``. Moves a surface by four weights alone (location, hinge, spring_nzr, repulse), so
+        many times: the surface, a volume whose voxel size counts, a surface that is not read, the
+        weights, the times. With a file's name as one value more it is written there, else it comes
+        back in memory.
     subjects_dir
         The folder of the subjects; this process's ``SUBJECTS_DIR`` without it.
     n_threads

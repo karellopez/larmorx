@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_fix_topology and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_fix_topology"
+title = "a surface of the cortex without holes and handles"
+does = "Removes the holes and handles of a hemisphere's first surface, so that it has the topology of a sphere."
+about = """
+A surface made from voxels has bridges between folds and holes through them, which the cortex has not. On the sphere (`?h.qsphere.nofix`)
+they show as places covered more than once; each of these defects is cut out and closed again, by a search among many patches
+(`genetic`) for the one that fits the brain's intensities and its neighbourhood best.
+
+recon-all runs it once a hemisphere on the subject's folder; `?h.orig.premesh` is its result, the surface from which the white and
+the outer surface are placed. A hemisphere takes half a minute to several minutes, by its defects."""
+spec = "specs/mris_fix_topology.md"
+records = ["freesurfer-mris-fix-topology"]
+returns = "The files it wrote into the subject's `surf` folder: the corrected surface (`output`), and which defect each vertex belongs to."
+subjects = true
+example = """
+r = lx.freesurfer.mris_fix_topology("sub-01", "lh", genetic=True, seed=1234, sphere="qsphere.nofix",
+                                    inflated="inflated.nofix", orig="orig.nofix", out="orig.premesh",
+                                    subjects_dir="derivatives/freesurfer", n_threads=4)           # recon-all's call
+lx.freesurfer.read_surface(r.output).vertices
+"""
+
+[arguments]
+subject = "str: The subject's name in the folder of the subjects."
+hemisphere = { is = "str: The hemisphere.", choices = ["lh", "rh"] }
+
+[options]
+"-ga" = { is = "flag: The search recon-all uses: patches that inherit from the best ones, generation after generation, with its settings.", name = "genetic" }
+"-seed" = "int: The seed of the random choices (recon-all: 1234); the clock without it."
+"-orig" = "str: The surface that is corrected, by its name (`orig.nofix`)."
+"-sphere, -name" = { is = "str: Its sphere's name (`qsphere.nofix`).", name = "sphere" }
+"-inflated" = "str: Its inflated surface's name (`inflated.nofix`)."
+"-out" = "str: The corrected surface's name (`orig`)."
+"-defect" = { is = "str: The first part of the defect files' names (`defect`).", name = "defect_name" }
+"-suffix" = "str: Added to the names of the outputs."
+"-brain" = "str: The volume of the brain, by its name in the subject's `mri` (`brain`)."
+"-wm" = "str: The volume of the white matter, by its name (`wm`)."
+"-surf" = { is = "str: The folder of the surfaces in the subject's (`surf`).", name = "surf_folder" }
+"-mgz" = { is = "flag: The volumes' names end in `.mgz` (they do).", off = "-nomgz" }
+"-diagonly" = { is = "flag: Finds the defects, writes their files and ends.", name = "defects_only" }
+"-correct_defect" = "int: Corrects this defect alone."
+"-S" = { is = "int: Smooths the corrected parts so many times (5; 0 with `genetic`).", name = "smoothing" }
+"-sphere_smooth" = "int: Smooths the sphere so many times first (5)."
+"-int" = { is = "flag: Leaves the faces that cross each other at the end.", name = "keep_intersections" }
+"-intersect" = "int: Says at the end whether faces cross (1), or not (0)."
+"-wi" = { is = "flag: Also writes the corrected inflated surface, under the name of the one it read.", name = "write_inflated" }
+"-add" = { is = "flag: Adds vertices to large patches (it does; not with `genetic`).", name = "add_vertices", off = "-noadd" }
+"-genetic" = { is = "flag: That search with the options below as they are.", name = "genetic_search" }
+"-optimize" = "flag: The settings of `genetic`, whatever the search."
+"-random" = { is = "int: Another search: so many patches at random.", name = "random_patches" }
+"-patches" = "int: The patches of a generation (10)."
+"-generations" = "int: Generations without a better patch before a search ends (10)."
+"-niters" = "int: Ends a search after so many patches."
+"-mri" = { is = "float: The weight of the intensities beside the surface (1).", name = "weight_mri" }
+"-unmri" = { is = "float: The weight of the intensities in a volume around it (1; 10 with `genetic`).", name = "weight_volume" }
+"-curv" = { is = "float: The weight of the angle to the neighbours (1).", name = "weight_curv" }
+"-qcurv" = { is = "float: The weight of the curvature (1).", name = "weight_qcurv" }
+"-vol" = { is = "int: The voxels of that volume a millimetre (2 with `genetic`).", name = "volume_resolution" }
+"-match" = "int: Moves a patch to the border seen in the image (1), or not (0)."
+"-smooth" = { is = "int: How a patch is smoothed: a way from 1 on, or not at all (0).", name = "smooth_patch" }
+"-select" = "int: Begins the search with patches the sphere suggests (1), or with any (0)."
+"-eliminate" = "int: Leaves out vertices that no good patch uses (1), or keeps them (0)."
+"-keep" = "int: Keeps every vertex of a defect before the search (1), or not (0)."
+"-variable" = { is = "int: How many vertices a patch keeps depends on the order they come in (1), or all are kept (0).", name = "ordering" }
+"-edge_table" = "int: Uses a table of the edges made in advance (1), or not (0)."
+"-mappings" = "int: Tries several maps onto the sphere (not 0)."
+
+[also]
+output = { is = "surface: The corrected surface.", path = "{subjects_dir}/{subject}/{surf_folder|surf}/{hemi}.{out|orig}{suffix|}" }
+defect_labels = { is = "values: The number of the defect each vertex of the sphere belongs to, 0 for none.", path = "{subjects_dir}/{subject}/{surf_folder|surf}/{hemi}.{defect_name|defect}_labels" }
+
+[left_out]
+"-sdir" = "`subjects_dir`"
+"-openmp, -threads" = "`n_threads`"
+"-rusage" = "read, and without an effect on anything"
+"-verbose, -verbose_low, -warnings, -errors, -diag, -save, -movie, -V" = "what the program says, and files for looking at its work while it runs"
+"-help, -usage, -version, -?, -H, -U" = "FreeSurfer's texts"

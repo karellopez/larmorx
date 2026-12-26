@@ -12,7 +12,7 @@ A row here says that both scripts read the option alike: after it, every variabl
 |---|---|---|---|
 | the call without the options below | recon-all | same | `recon-all -s edited -fill` |
 
-## Options (438 of 443, 1 never compared)
+## Options (484 of 485, 2 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|
@@ -41,6 +41,18 @@ A row here says that both scripts read the option alike: after it, every variabl
 | `--s` (word) | recon-all:6087 | same | `recon-all -no-v8 -s s1 -curvHK --s tp1` |
 | `-sb` (word) | recon-all:6097 | same | `recon-all -no-v8 -s s1 -curvHK -sb tp1` |
 | `-sd` (word) | recon-all:6106 | same | `recon-all -s s9 -all -sd other` |
+| `-i` (word) | recon-all:6111 | same | `recon-all -no-v8 -s s1 -curvHK -i in/T1.mgz -s new` |
+| `--i` (word) | recon-all:6111 | same | `recon-all -no-v8 -s s1 -curvHK --i in/T1.mgz -s new` |
+| `-T2` (word) | recon-all:6138 | same | `recon-all -no-v8 -s s1 -curvHK -T2 in/T2.mgz` |
+| `-t2` (word) | recon-all:6138 | same | `recon-all -no-v8 -s s1 -curvHK -t2 in/T2.mgz` |
+| `-T2_max_inside` (word) | recon-all:6163 | same | `recon-all -no-v8 -s s1 -curvHK -T2_max_inside 5` |
+| `-T2_min_inside` (word) | recon-all:6167 | same | `recon-all -no-v8 -s s1 -curvHK -T2_min_inside 5` |
+| `-T2_min_outside` (word) | recon-all:6172 | same | `recon-all -no-v8 -s s1 -curvHK -T2_min_outside 5` |
+| `-T2_max_outside` (word) | recon-all:6177 | same | `recon-all -no-v8 -s s1 -curvHK -T2_max_outside 5` |
+| `-nsigma_below` (word) | recon-all:6182 | same | `recon-all -no-v8 -s s1 -curvHK -nsigma_below 5` |
+| `-nsigma_above` (word) | recon-all:6187 | same | `recon-all -no-v8 -s s1 -curvHK -nsigma_above 5` |
+| `-FLAIR` (word) | recon-all:6192 | same | `recon-all -no-v8 -s s1 -curvHK -FLAIR in/T2.mgz` |
+| `-flair` (word) | recon-all:6192 | same | `recon-all -no-v8 -s s1 -curvHK -flair in/T2.mgz` |
 | `-long` (word, word) | recon-all:6219 | same | `recon-all -long tp1 base1 -all` |
 | `-longitudinal` (word, word) | recon-all:6219 | same | `recon-all -no-v8 -s s1 -curvHK -longitudinal tp1 base1` |
 | `-uselongbasectrlvol` | recon-all:6234 | same | `recon-all -no-v8 -s s1 -curvHK -uselongbasectrlvol` |
@@ -144,6 +156,8 @@ A row here says that both scripts read the option alike: after it, every variabl
 | `-canorm-usecps` | recon-all:6618 | same | `recon-all -no-v8 -s s1 -curvHK -canorm-usecps` |
 | `-careg` | recon-all:6623 | same | `recon-all -no-v8 -s s1 -curvHK -careg` |
 | `-nocareg` | recon-all:6626 | same | `recon-all -no-v8 -s s1 -curvHK -nocareg` |
+| `-seg-wlo` (word) | recon-all:6630 | same | `recon-all -no-v8 -s s1 -curvHK -seg-wlo 5` |
+| `-seg-ghi` (word) | recon-all:6634 | same | `recon-all -no-v8 -s s1 -curvHK -seg-ghi 5` |
 | `-ca-align` | recon-all:6639 | same | `recon-all -no-v8 -s s1 -curvHK -ca-align` |
 | `-no-ca-align` | recon-all:6642 | same | `recon-all -no-v8 -s s1 -curvHK -no-ca-align` |
 | `-ca-align-after` | recon-all:6646 | same | `recon-all -no-v8 -s s1 -curvHK -ca-align-after` |
@@ -183,7 +197,11 @@ A row here says that both scripts read the option alike: after it, every variabl
 | `-tess` | recon-all:6804 | same | `recon-all -no-v8 -s s1 -curvHK -tess` |
 | `-notessellate` | recon-all:6808 | same | `recon-all -no-v8 -s s1 -curvHK -notessellate` |
 | `-notess` | recon-all:6808 | same | `recon-all -no-v8 -s s1 -curvHK -notess` |
+| `-mps_n_averages` (word) | recon-all:6813 | same | `recon-all -no-v8 -s s1 -curvHK -mps_n_averages 5` |
 | `-no-decimate` | recon-all:6827 | same | `recon-all -no-v8 -s s1 -curvHK -no-decimate` |
+| `-noremesh` | recon-all:6836 | same | `recon-all -no-v8 -s s1 -curvHK -noremesh` |
+| `-no-remesh` | recon-all:6836 | same | `recon-all -no-v8 -s s1 -curvHK -no-remesh` |
+| `-no-ants-denoise` | recon-all:6846 | same | `recon-all -no-v8 -s s1 -curvHK -no-ants-denoise` |
 | `-smooth1` | recon-all:6850 | same | `recon-all -no-v8 -s s1 -curvHK -smooth1` |
 | `-nosmooth1` | recon-all:6853 | same | `recon-all -no-v8 -s s1 -curvHK -nosmooth1` |
 | `-inflate1` | recon-all:6857 | same | `recon-all -no-v8 -s s1 -curvHK -inflate1` |
@@ -328,6 +346,8 @@ A row here says that both scripts read the option alike: after it, every variabl
 | `-T2pial-only` | recon-all:7468 | same | `recon-all -no-v8 -s s1 -curvHK -T2pial-only` |
 | `-autorecon-hemi` (word) | recon-all:7487 | same | `recon-all -no-v8 -s s1 -curvHK -autorecon-hemi rh` |
 | `-hemi` (word) | recon-all:7537 | same | `recon-all -no-v8 -s s1 -curvHK -hemi rh` |
+| `-fixvertexarea` | recon-all:7550 | same | `recon-all -no-v8 -s s1 -curvHK -fixvertexarea` |
+| `-nofixvertexarea` | recon-all:7553 | same | `recon-all -no-v8 -s s1 -curvHK -nofixvertexarea` |
 | `-norandomness` | recon-all:7557 | same | `recon-all -no-v8 -s s1 -curvHK -norandomness` |
 | `-randomness` | recon-all:7561 | same | `recon-all -no-v8 -s s1 -curvHK -randomness` |
 | `-emreg-strip` | recon-all:7566 | same | `recon-all -no-v8 -s s1 -curvHK -emreg-strip` |
@@ -336,11 +356,17 @@ A row here says that both scripts read the option alike: after it, every variabl
 | `-no-emreg-aseg` | recon-all:7579 | same | `recon-all -no-v8 -s s1 -curvHK -no-emreg-aseg` |
 | `-emreg` | recon-all:7584 | same | `recon-all -no-v8 -s s1 -curvHK -emreg` |
 | `-no-emreg` | recon-all:7588 | same | `recon-all -s tp1 -all -no-emreg` |
+| `-wmseg-from-aseg` | recon-all:7593 | same | `recon-all -no-v8 -s s1 -curvHK -wmseg-from-aseg` |
+| `-no-wmseg-from-aseg` | recon-all:7598 | same | `recon-all -no-v8 -s s1 -curvHK -no-wmseg-from-aseg` |
 | `-th3` | recon-all:7603 | same | `recon-all -no-v8 -s s1 -curvHK -th3` |
 | `-no-th3` | recon-all:7606 | same | `recon-all -no-v8 -s s1 -curvHK -no-th3` |
 | `-wsizemm` (word) | recon-all:7610 | same | `recon-all -no-v8 -s s1 -curvHK -wsizemm 5` |
 | `-rng-seed` (word) | recon-all:7615 | same | `recon-all -no-v8 -s s1 -curvHK -rng-seed 5` |
 | `-expert` (word) | recon-all:7621 | same | `recon-all -s tp1 -all -expert in/expert` |
+| `-xopts-use` | recon-all:7629 | same | `recon-all -s edited -all -xopts-use` |
+| `-xopts-clean` | recon-all:7632 | dead | always refused (FS-1811); by default larmorx removes the file; both end alike: `recon-all -s tp1 -all -xopts-clean` |
+| `-xopts-overwrite` | recon-all:7635 | same | `recon-all -no-v8 -s s1 -curvHK -xopts-overwrite` |
+| `-termscript` (word) | recon-all:7639 | same | `recon-all -no-v8 -s s1 -curvHK -termscript ls` |
 | `-clean` | recon-all:7650 | same | `recon-all -no-v8 -s s1 -curvHK -clean` |
 | `-clean-xopts` | recon-all:7669 | same | `recon-all -no-v8 -s s1 -curvHK -clean-xopts` |
 | `-clean-cw256` | recon-all:7673 | same | `recon-all -no-v8 -s s1 -curvHK -clean-cw256` |
@@ -385,11 +411,11 @@ A row here says that both scripts read the option alike: after it, every variabl
 | `-sbatch-account` (word) | recon-all:7844 | same | `recon-all -no-v8 -s s1 -curvHK -sbatch-account acc` |
 | `-no-sbatch` | recon-all:7849 | same | `recon-all -no-v8 -s s1 -curvHK -no-sbatch` |
 | `-force-update` | recon-all:7853 | same | `recon-all -no-v8 -s s1 -curvHK -force-update` |
-| `-verbose` | recon-all:7857 | differs | its probe: not the same (`recon-all -no-v8 -s s1 -curvHK -verbose`) |
-| `-echo` | recon-all:7861 | differs | its probe: not the same (`recon-all -no-v8 -s s1 -curvHK -echo`) |
-| `-debug` | recon-all:7865 | differs | its probe: not the same (`recon-all -no-v8 -s s1 -curvHK -debug`) |
+| `-verbose` | recon-all:7857 | same | `recon-all -no-v8 -s s1 -curvHK -verbose` (tcsh's echo of the script's own lines on standard error is no result of it: larmorx names each program it starts there; the rest the same) |
+| `-echo` | recon-all:7861 | same | `recon-all -no-v8 -s s1 -curvHK -echo` (tcsh's echo of the script's own lines on standard error is no result of it: larmorx names each program it starts there; the rest the same) |
+| `-debug` | recon-all:7865 | diagnostic |  |
 | `-umask` (word) | recon-all:7870 | same | `recon-all -s tp1 -all -umask 99` |
-| `-grp` | recon-all:7875 | not shown | it needs a group of the user's own (exit 1: (`recon-all -v8 -s s1 -curvHK -grp no-such-group`)) |
+| `-grp` | recon-all:7875 | same | `recon-all -grp -version` |
 | `-cm` | recon-all:7885 | same | `recon-all -no-v8 -s s1 -curvHK -cm` |
 | `-conform-dc` | recon-all:7890 | same | `recon-all -no-v8 -s s1 -curvHK -conform-dc` |
 | `-highres` | recon-all:7895 | same | `recon-all -no-v8 -s s1 -curvHK -highres` |
@@ -411,6 +437,8 @@ A row here says that both scripts read the option alike: after it, every variabl
 | `-avgcurvtifpath` (word) | recon-all:7972 | same | `recon-all -no-v8 -s s1 -curvHK -avgcurvtifpath <D>average` |
 | `-avgcurvtif` (word) | recon-all:7977 | same | `recon-all -no-v8 -s s1 -curvHK -avgcurvtif folding.atlas.acfb40.noaparc.i12.2016-08-02.tif` |
 | `-qcache` | recon-all:7982 | same | `recon-all -no-v8 -s s1 -curvHK -qcache` |
+| `-smooth-cortex-only` | recon-all:7986 | same | `recon-all -no-v8 -s s1 -curvHK -smooth-cortex-only` |
+| `-no-smooth-cortex-only` | recon-all:7990 | same | `recon-all -no-v8 -s s1 -curvHK -no-smooth-cortex-only` |
 | `-measure` (word, word) | recon-all:7994 | same | `recon-all -no-v8 -s s1 -curvHK -measure 5` |
 | `-measuredir` (word) | recon-all:8004 | same | `recon-all -no-v8 -s s1 -curvHK -measuredir 5` |
 | `-fwhm` (word) | recon-all:8009 | same | `recon-all -no-v8 -s s1 -curvHK -fwhm 5` |
@@ -418,6 +446,7 @@ A row here says that both scripts read the option alike: after it, every variabl
 | `-vno_match_check` | recon-all:8019 | same | `recon-all -no-v8 -s s1 -curvHK -vno_match_check` |
 | `-vno_check` | recon-all:8019 | same | `recon-all -no-v8 -s s1 -curvHK -vno_check` |
 | `-vno-check` | recon-all:8019 | same | `recon-all -no-v8 -s s1 -curvHK -vno-check` |
+| `-make` (word) | recon-all:8025 | dead | it says that it is no longer supported and ends with status 1; both end alike: `recon-all -s tp1 -make all` |
 | `-time` | recon-all:8033 | same | `recon-all -no-v8 -s s1 -curvHK -time` |
 | `-notime` | recon-all:8037 | same | `recon-all -no-v8 -s s1 -curvHK -notime` |
 | `-lgi` | recon-all:8041 | same | `recon-all -no-v8 -s s1 -curvHK -lgi` |
@@ -429,6 +458,9 @@ A row here says that both scripts read the option alike: after it, every variabl
 | `-showedits` | recon-all:8051 | same | `recon-all -no-v8 -s s1 -curvHK -showedits` |
 | `-parallel` | recon-all:8057 | same | `recon-all -s tp1 -parallel -no-v8` |
 | `-openmp` (word) | recon-all:8068 | same | `recon-all -autorecon2-volonly -openmp 8 -subjid tp1` |
+| `-threads` (word) | recon-all:8068 | same | `recon-all -no-v8 -s s1 -curvHK -threads 5` |
+| `--threads` (word) | recon-all:8068 | same | `recon-all -no-v8 -s s1 -curvHK --threads 5` |
+| `-nthreads` (word) | recon-all:8068 | same | `recon-all -no-v8 -s s1 -curvHK -nthreads 5` |
 | `-itkthreads` (word) | recon-all:8078 | same | `recon-all -s tp1 -parallel -itkthreads 3` |
 | `-subfields` | recon-all:8084 | same | `recon-all -no-v8 -s s1 -curvHK -subfields` |
 | `-hippo-subfields` | recon-all:8090 | dead | it says that the subfields are scripts of their own now and ends with status 1; both end alike: `recon-all -s tp1 -hippo-subfields` |
@@ -460,3 +492,14 @@ A row here says that both scripts read the option alike: after it, every variabl
 | `-no_FLAIRpial` | recon-all:8165 | same | `recon-all -no-v8 -s s1 -curvHK -no_FLAIRpial` |
 | `-no-flairpial` | recon-all:8165 | same | `recon-all -no-v8 -s s1 -curvHK -no-flairpial` |
 | `-no_flairpial` | recon-all:8165 | same | `recon-all -no-v8 -s s1 -curvHK -no_flairpial` |
+| `-bbr-init-coreg` | recon-all:8173 | same | `recon-all -no-v8 -s s1 -curvHK -bbr-init-coreg` |
+| `-bbr-init-fsl` | recon-all:8176 | same | `recon-all -no-v8 -s s1 -curvHK -bbr-init-fsl` |
+| `-bbr-init-spm` | recon-all:8179 | same | `recon-all -no-v8 -s s1 -curvHK -bbr-init-spm` |
+| `-bbr-init-rr` | recon-all:8182 | same | `recon-all -no-v8 -s s1 -curvHK -bbr-init-rr` |
+| `-bbr-init-header` | recon-all:8185 | same | `recon-all -no-v8 -s s1 -curvHK -bbr-init-header` |
+| `-bbr-init-best` | recon-all:8188 | same | `recon-all -no-v8 -s s1 -curvHK -bbr-init-best` |
+| `-version` | its help | same | `recon-all -version` |
+| `-help` | its help | same | `recon-all -help` (prints and stops) |
+| `-gca` (gcafile) | its help | same | `recon-all -no-v8 -s s1 -curvHK -gca RB_all_2019_10_25.talxfm.mni305.gca` |
+| `-gca-skull` (gcafile) | its help | same | `recon-all -no-v8 -s s1 -curvHK -gca-skull RB_all_withskull_2019_10_22.talxfm.mni305.gca` |
+| `-no-orig-pial` | its help | same | `recon-all -no-orig-pial -version` |

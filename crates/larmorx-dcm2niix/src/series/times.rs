@@ -19,7 +19,7 @@ use crate::matrix::nearly;
 use crate::message::{G, Messages, text};
 use crate::orient::complete_header;
 use crate::read::atof;
-use crate::{DicomHeader, NiftiHeader};
+use crate::{DicomHeader, NiftiHeader, Prefs, tags};
 
 fn g(v: f32) -> G {
     G(f64::from(v))
@@ -82,7 +82,16 @@ fn from_times_of_day_as_told(times: &[f64]) -> Vec<f32> {
 }
 
 /// Says when the last volume was measured before the first.
-pub(super) fn check_order(first: &DicomHeader, last: &DicomHeader, log: &mut Messages) {
+pub(super) fn check_order(
+    first: &DicomHeader,
+    last: &DicomHeader,
+    prefs: &Prefs,
+    log: &mut Messages,
+) {
+    let time = |d: &DicomHeader| {
+        let v = text![G(d.acquisition_time)];
+        prefs.told(tags::ACQUISITION_TIME, v)
+    };
     if first.acquisition_date < last.acquisition_date
         || first.acquisition_time <= last.acquisition_time
     {
@@ -97,9 +106,9 @@ pub(super) fn check_order(first: &DicomHeader, last: &DicomHeader, log: &mut Mes
             "..",
             last.image_num,
             "), but AcquisitionTime [0008,0032] suggests a different order (",
-            G(first.acquisition_time),
+            time(first),
             "..",
-            G(last.acquisition_time),
+            time(last),
             ") \n"
         ]
     });
@@ -587,7 +596,11 @@ impl Timing<'_> {
         if d.protocol_block_length_ge < 19 {
             return;
         }
-        let Some(p) = protocol::ge(path, d, 0, log) else {
+        let quiet = Prefs {
+            verbose: 0,
+            ..options.prefs
+        };
+        let Some(p) = protocol::ge(path, d, &quiet, log, self.notices) else {
             d.csa.slice_timing[0] = -1.0;
             log.warning(text![
                 "Unable to estimate slice times: issue decoding GE protocol block.\n"
@@ -734,11 +747,17 @@ impl Timing<'_> {
     fn turn(&mut self, slices: usize) {
         let verbose = self.options.prefs.verbose;
         let d = &mut self.headers[self.files[0]];
-        if [0, 1].contains(&d.csa.protocol_slice_number_1)
-            || d.is_3d_acq
-            || d.csa.slice_timing[0] < 0.0
-            || slices > MAX_EPI_3D
-        {
+        if [0, 1].contains(&d.csa.protocol_slice_number_1) || d.is_3d_acq || slices > MAX_EPI_3D {
+            return;
+        }
+        if d.csa.slice_timing[0] < 0.0 {
+            if self.emptied && verbose != 0 {
+                // (The original says that it turns them.)
+                self.notices.add(
+                    &defects::DCM_77,
+                    "slice times of no use, of slices that are turned",
+                );
+            }
             return;
         }
         if verbose != 0 {

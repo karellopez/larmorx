@@ -6,9 +6,9 @@
 - **Reference:** FreeSurfer 8.2.0's mri_vol2vol, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-vol2vol --tier standard`
-- **Original programs:** 2445 runs: 0 from the oracle cache, 2445 run (2445 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 2476 runs: 0 from the oracle cache, 2476 run (2476 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 1717 chosen lines (every option, registration, way of sampling, morph and chain, with values that are no numbers, missing ones and names of nothing), seeded volumes with options drawn in twos and threes, and the calls of fMRIPrep and recon-all on the recorded heads: exit status, both streams and every file written.
+**Compared:** 1755 chosen lines (every option, registration, way of sampling, morph and chain, with values that are no numbers, missing ones and names of nothing), seeded volumes with options drawn in twos and threes, and the calls of fMRIPrep and recon-all on the recorded heads: exit status, both streams and every file written.
 
 **Time** of its calls on a recorded head, in seconds, the program's start, reading and writing included (a first estimate: the machine's load was 40); FreeSurfer's program works on one thread:
 
@@ -42,7 +42,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (6f93e6b07eda) |
+| larmorx | 0.1.0rc1 (c3ff42db76f6) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "c7555d3f31da",
+  "larmorx_commit": "300b05dac04a",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -40,7 +40,7 @@
    "reported": {
     "how they compare": 7
    },
-   "seconds": 0.739,
+   "seconds": 0.264,
    "status": "pass"
   },
   {
@@ -56,7 +56,7 @@
    "reported": {
     "how they compare": 6
    },
-   "seconds": 0.9,
+   "seconds": 0.265,
    "status": "pass"
   },
   {
@@ -72,7 +72,7 @@
    "reported": {
     "how they compare": 24
    },
-   "seconds": 3.428,
+   "seconds": 1.087,
    "status": "pass"
   },
   {
@@ -88,7 +88,7 @@
    "reported": {
     "how they compare": 19
    },
-   "seconds": 2.099,
+   "seconds": 0.728,
    "status": "pass"
   },
   {
@@ -104,7 +104,7 @@
    "reported": {
     "how they compare": 10
    },
-   "seconds": 1.432,
+   "seconds": 0.528,
    "status": "pass"
   },
   {
@@ -120,7 +120,7 @@
    "reported": {
     "how they compare": 200
    },
-   "seconds": 27.667,
+   "seconds": 11.578,
    "status": "pass"
   },
   {
@@ -136,7 +136,7 @@
    "reported": {
     "how they compare": 2
    },
-   "seconds": 3.133,
+   "seconds": 1.244,
    "status": "pass"
   },
   {
@@ -152,7 +152,7 @@
    "reported": {
     "how they compare": 2
    },
-   "seconds": 2.715,
+   "seconds": 1.131,
    "status": "pass"
   },
   {
@@ -168,7 +168,7 @@
    "reported": {
     "how they compare": 2
    },
-   "seconds": 2.268,
+   "seconds": 1.243,
    "status": "pass"
   }
  ],

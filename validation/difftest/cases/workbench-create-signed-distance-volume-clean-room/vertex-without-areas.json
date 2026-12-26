@@ -1,0 +1,59 @@
+{
+ "defect": null,
+ "description": "NORMALS at a vertex whose triangles have no area: the way goes to 0, 0, 0",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: file out.nii.gz:: reproduce: file out.nii.gz: 77 voxels beyond the threshold; voxel 3, 0, 7: np.float64(3.181148052215576) / np.float64(2.8402209281921387)",
+  "n": 588,
+  "seed": "20261225",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 0",
+   "tool move 0"
+  ],
+  "signature": [
+   "reproduce: file out.nii.gz:"
+  ]
+ },
+ "id": "vertex-without-areas",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 1822900628
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn.surf.gii",
+     "drawn.nii.gz",
+     "out.nii.gz",
+     "-winding",
+     "NORMALS"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 588,
+  "options": [
+   "-approx-limit",
+   "-exact-limit",
+   "-fill-value",
+   "-winding"
+  ],
+  "seed": "20261225",
+  "tool": "workbench-create-signed-distance-volume-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "workbench-create-signed-distance-volume-clean-room",
+ "tier": "smoke",
+ "tool": "workbench-create-signed-distance-volume-clean-room"
+}

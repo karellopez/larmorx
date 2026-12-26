@@ -3,6 +3,7 @@
 
 use larmorx_core::defects::FS_355;
 use larmorx_fs_core::files::file_exists;
+use larmorx_fs_core::files::has_folder;
 use larmorx_fs_core::io::ctabbin::Stream;
 use larmorx_fs_core::io::{CFile, errno};
 use larmorx_fs_core::mri::ColorTable;
@@ -25,7 +26,7 @@ pub(crate) struct Annotation {
 /// The file an annotation's name means for a surface (`specs/freesurfer-surfio.md` §81), and whether it is a GIFTI one.
 fn file_of(p: &mut Process, surface: &Surface, name: &[u8]) -> Result<(Vec<u8>, bool), Stop> {
     let mut file = name.to_vec();
-    if !name.contains(&b'/') {
+    if !has_folder(name) {
         let last = names::last_part(name);
         let side: &[u8] = if surface.hemisphere.code() == 0 {
             b"lh"

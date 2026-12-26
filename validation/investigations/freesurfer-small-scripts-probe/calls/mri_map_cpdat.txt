@@ -1,0 +1,445 @@
+mri_map_cpdat: FreeSurfer 8.2.0's answers (compare.py --program mri_map_cpdat --table)
+
+## none
+$ mri_map_cpdat
+status 1
+| ERROR: need to specify an output control file
+|
+| mri_map_cpdat <Required Arguments>
+|
+|   Maps a control.dat file to a different space using an LTA
+|
+|   -in  <file>      input  control point txt file
+|   -out <file>      output control point txt file
+|   -lta <file>      lta transform file to be applied
+|   -tomni305 <subject>  get lta from talairach.xfm
+|   -frommni305 <subject>  get lta from talairach.xfm
+|   -slf subjectlistfile : maps all control points from all subjects listed in the text/ascii subjectlistfile to mni305 (talairach) space
+|   <
+
+## unknown
+$ mri_map_cpdat -x y
+status 1
+standard error:
+|
+|
+| ERROR: Option: -X unknown !! <
+|
+
+## no-in
+$ mri_map_cpdat -out o.dat
+status 1
+| --out: Using o.dat as output file.
+| ERROR: need to specify an input control file
+|
+| mri_map_cpdat <Required Arguments>
+|
+|   Maps a control.dat file to a different space using an LTA
+|
+|   -in  <file>      input  control point txt file
+|   -out <file>      output control point txt file
+|   -lta <file>      lta transform file to be applied
+|   -tomni305 <subject>  get lta from talairach.xfm
+|   -frommni305 <subject>  get lta from talairach.xfm
+|   -slf subjectlistfile : maps all control points from all subjects listed in the text/ascii subjectlistfile to mni305 (talairach) space
+|   <
+
+## no-lta
+$ mri_map_cpdat -out o.dat -in x
+status 1
+| --out: Using o.dat as output file.
+| --in:  Using x as input file.
+| ERROR: need to specify an LTA file
+|
+| mri_map_cpdat <Required Arguments>
+|
+|   Maps a control.dat file to a different space using an LTA
+|
+|   -in  <file>      input  control point txt file
+|   -out <file>      output control point txt file
+|   -lta <file>      lta transform file to be applied
+|   -tomni305 <subject>  get lta from talairach.xfm
+|   -frommni305 <subject>  get lta from talairach.xfm
+|   -slf subjectlistfile : maps all control points from all subjects listed in the text/ascii subjectlistfile to mni305 (talairach) space
+|   <
+
+## map
+$ mri_map_cpdat -in in.dat -out o.dat -lta one.lta
+status 0
+| --in:  Using in.dat as input file.
+| --out: Using o.dat as output file.
+| --lta: Using one.lta as transform.
+| Reading LTA
+| type      = 0 # LINEAR_VOX_TO_VOX
+| nxforms   = 1
+| mean      = 1.0000 2.0000 3.0000
+| sigma     = 2.0000
+| 1 4 4
+| 1.100000023841858e+00 1.000000014901161e-01 0.000000000000000e+00 2.000000000000000e+00 <
+| -1.000000014901161e-01 8.999999761581421e-01 5.000000074505806e-02 -1.000000000000000e+00 <
+| 0.000000000000000e+00 1.999999955296516e-02 1.000000000000000e+00 5.000000000000000e-01 <
+| 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+| src volume info
+| valid = 1  # volume info valid
+| filename = s.mgz
+| volume = 10 12 14
+| voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+| dst volume info
+| valid = 1  # volume info valid
+| filename = t.mgz
+| volume = 10 12 14
+| voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 3.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+| subject bert
+| fscale 0.150000
+| Mapping control points...
+| Writing control points...
+standard error:
+| Reading 3 control points...
+files:
+  o.dat:
+  | -2.550000 3.120000 4.300000
+  | -11.150001 20.289999 28.910418
+  | -4.650001 1.240000 1.750000
+  | info
+  | numpoints 3
+  | useRealRAS 0
+  | written by <user> on <date>
+
+## map-scanner
+$ mri_map_cpdat --IN in.dat --out o.dat --lta one.lta
+status 0
+| --in:  Using in.dat as input file.
+| --out: Using o.dat as output file.
+| --lta: Using one.lta as transform.
+| Reading LTA
+| type      = 0 # LINEAR_VOX_TO_VOX
+| nxforms   = 1
+| mean      = 1.0000 2.0000 3.0000
+| sigma     = 2.0000
+| 1 4 4
+| 1.100000023841858e+00 1.000000014901161e-01 0.000000000000000e+00 2.000000000000000e+00 <
+| -1.000000014901161e-01 8.999999761581421e-01 5.000000074505806e-02 -1.000000000000000e+00 <
+| 0.000000000000000e+00 1.999999955296516e-02 1.000000000000000e+00 5.000000000000000e-01 <
+| 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+| src volume info
+| valid = 1  # volume info valid
+| filename = s.mgz
+| volume = 10 12 14
+| voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+| dst volume info
+| valid = 1  # volume info valid
+| filename = t.mgz
+| volume = 10 12 14
+| voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 3.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+| subject bert
+| fscale 0.150000
+| Mapping control points...
+| Writing control points...
+standard error:
+| Reading 3 control points...
+files:
+  o.dat:
+  | -0.350000 3.040000 4.166667
+  | -8.950000 20.209999 28.777084
+  | -2.450000 1.160000 1.616667
+  | info
+  | numpoints 3
+  | useRealRAS 1
+  | written by <user> on <date>
+
+## map-ras
+$ mri_map_cpdat -in in.dat -out o.dat -lta ras.lta
+status 0
+| --in:  Using in.dat as input file.
+| --out: Using o.dat as output file.
+| --lta: Using ras.lta as transform.
+| Reading LTA
+| type      = 1 # LINEAR_RAS_TO_RAS
+| nxforms   = 1
+| mean      = 1.0000 2.0000 3.0000
+| sigma     = 2.0000
+| 1 4 4
+| 9.499999880790710e-01 0.000000000000000e+00 1.000000014901161e-01 -3.000000000000000e+00 <
+| 0.000000000000000e+00 1.049999952316284e+00 0.000000000000000e+00 1.500000000000000e+00 <
+| -1.000000014901161e-01 0.000000000000000e+00 1.000000000000000e+00 4.000000000000000e+00 <
+| 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+| src volume info
+| valid = 1  # volume info valid
+| filename = t.mgz
+| volume = 10 12 14
+| voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+| dst volume info
+| valid = 1  # volume info valid
+| filename = u.mgz
+| volume = 10 12 14
+| voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 3.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+| fscale 0.150000
+| Mapping control points...
+| Writing control points...
+standard error:
+| Reading 3 control points...
+files:
+  o.dat:
+  | -3.525000 3.600000 6.750000
+  | -11.750000 22.762499 34.900002
+  | -5.250000 1.500000 3.900000
+  | info
+  | numpoints 3
+  | useRealRAS 0
+  | written by <user> on <date>
+
+## map-unknown
+$ mri_map_cpdat -in in.dat -out o.dat -lta unknown.lta
+status 252
+| --in:  Using in.dat as input file.
+| --out: Using o.dat as output file.
+| --lta: Using unknown.lta as transform.
+| Reading LTA
+| type      = 0 # LINEAR_VOX_TO_VOX
+| nxforms   = 1
+| mean      = 1.0000 2.0000 3.0000
+| sigma     = 2.0000
+| 1 4 4
+| 9.499999880790710e-01 0.000000000000000e+00 1.000000014901161e-01 -3.000000000000000e+00 <
+| 0.000000000000000e+00 1.049999952316284e+00 0.000000000000000e+00 1.500000000000000e+00 <
+| -1.000000014901161e-01 0.000000000000000e+00 1.000000000000000e+00 4.000000000000000e+00 <
+| 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+| src volume info
+| valid = 0  # volume info invalid
+| filename = s.mgz
+| volume = 10 12 14
+| voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+| dst volume info
+| valid = 0  # volume info invalid
+| filename = t.mgz
+| volume = 10 12 14
+| voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 3.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+| fscale 0.150000
+| Mapping control points...
+standard error:
+| Reading 3 control points...
+| error: MRImapControlPoints LTA src geometry not valid!
+|
+
+## bad-flag
+$ mri_map_cpdat -in in.dat -out o.dat -lta one.lta
+status 252
+| --in:  Using in.dat as input file.
+| --out: Using o.dat as output file.
+| --lta: Using one.lta as transform.
+| Reading LTA
+| type      = 0 # LINEAR_VOX_TO_VOX
+| nxforms   = 1
+| mean      = 1.0000 2.0000 3.0000
+| sigma     = 2.0000
+| 1 4 4
+| 1.100000023841858e+00 1.000000014901161e-01 0.000000000000000e+00 2.000000000000000e+00 <
+| -1.000000014901161e-01 8.999999761581421e-01 5.000000074505806e-02 -1.000000000000000e+00 <
+| 0.000000000000000e+00 1.999999955296516e-02 1.000000000000000e+00 5.000000000000000e-01 <
+| 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+| src volume info
+| valid = 1  # volume info valid
+| filename = s.mgz
+| volume = 10 12 14
+| voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+| dst volume info
+| valid = 1  # volume info valid
+| filename = t.mgz
+| volume = 10 12 14
+| voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 3.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+| subject bert
+| fscale 0.150000
+| Mapping control points...
+standard error:
+| Reading 3 control points...
+| error: MRImapControlPoints has bad useRealRAS flag 2
+|
+
+## missing-points
+$ mri_map_cpdat -in x.dat -out o.dat -lta one.lta
+status 1
+| --in:  Using x.dat as input file.
+| --out: Using o.dat as output file.
+| --lta: Using one.lta as transform.
+standard error:
+| error: No such file or directory
+| error: cannot open control point file
+
+## missing-lta
+$ mri_map_cpdat -in in.dat -out o.dat -lta x.lta
+status 1
+| --in:  Using in.dat as input file.
+| --out: Using o.dat as output file.
+| --lta: Using x.lta as transform.
+| Reading LTA
+standard error:
+| Reading 3 control points...
+| error: No such file or directory
+| error: ltaReadFile(x.lta): can't open file
+
+## to-mni305
+$ mri_map_cpdat -in in.dat -out o.dat -tomni305 bert
+status 0
+| --in:  Using in.dat as input file.
+| --out: Using o.dat as output file.
+| Reading LTA
+| type      = 1 # LINEAR_RAS_TO_RAS
+| nxforms   = 1
+| mean      = 0.0000 0.0000 0.0000
+| sigma     = 1.0000
+| 1 4 4
+| 1.100000023841858e+00 0.000000000000000e+00 0.000000000000000e+00 2.000000000000000e+00 <
+| 0.000000000000000e+00 1.200000047683716e+00 1.000000014901161e-01 -3.000000000000000e+00 <
+| 0.000000000000000e+00 -1.000000014901161e-01 8.999999761581421e-01 4.000000000000000e+00 <
+| 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+| src volume info
+| valid = 1  # volume info valid
+| filename = @DIR@/bert/mri/orig.mgz
+| volume = 4 5 6
+| voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| dst volume info
+| valid = 1  # volume info valid
+| filename = @DIR@/fsaverage/mri/orig.mgz
+| volume = 4 5 6
+| voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 4.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| Mapping control points...
+| Writing control points...
+standard error:
+| Reading 3 control points...
+files:
+  o.dat:
+  | -0.350000 -0.300000 6.500000
+  | -13.000000 24.300001 28.975000
+  | -2.000000 -3.000000 4.000000
+  | info
+  | numpoints 3
+  | useRealRAS 0
+  | written by <user> on <date>
+
+## from-mni305
+$ mri_map_cpdat -in in.dat -out o.dat -frommni305 bert
+status 0
+| --in:  Using in.dat as input file.
+| --out: Using o.dat as output file.
+| Reading LTA
+| type      = 1 # LINEAR_RAS_TO_RAS
+| nxforms   = 1
+| mean      = 0.0000 0.0000 0.0000
+| sigma     = 1.0000
+| 1 4 4
+| 9.090909361839294e-01 0.000000000000000e+00 0.000000000000000e+00 -1.818181872367859e+00 <
+| 0.000000000000000e+00 8.256880640983582e-01 -9.174312651157379e-02 2.844036817550659e+00 <
+| 0.000000000000000e+00 9.174312651157379e-02 1.100917458534241e+00 -4.128440856933594e+00 <
+| 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+| src volume info
+| valid = 1  # volume info valid
+| filename = @DIR@/fsaverage/mri/orig.mgz
+| volume = 4 5 6
+| voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 4.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| dst volume info
+| valid = 1  # volume info valid
+| filename = @DIR@/bert/mri/orig.mgz
+| volume = 4 5 6
+| voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| Mapping control points...
+| Writing control points...
+standard error:
+| Reading 3 control points...
+files:
+  o.dat:
+  | 3.181818 4.220184 -0.642202
+  | -7.272727 16.811926 30.756882
+  | 1.818182 2.844037 -4.128441
+  | info
+  | numpoints 3
+  | useRealRAS 0
+  | written by <user> on <date>
+
+## list
+$ mri_map_cpdat -slf subjects.txt -out o.dat
+status 0
+| --slf: Using subjects.txt as subjectlist.
+| --out: Using o.dat as output file.
+|   GetTalControlPointsSFile(): opening subjects.txt
+|    GetTalControlPointsSFile(): Found 2 subjects
+|   GetTalControlPoints(): nsubjects = 2, nctot = 3
+| @DIR@/fsaverage/mri/orig.mgz
+| @DIR@/bert/mri/orig.mgz
+| @DIR@/bert/mri/transforms/talairach.xfm
+| Found 3 control points total
+standard error:
+| Reading 3 control points...
+| Reading 3 control points...
+files:
+  o.dat:
+  | -0.350000 -0.300000 6.500000
+  | -13.000000 24.300001 28.975000
+  | -2.000000 -3.000000 4.000000
+  | info
+  | numpoints 3
+  | useRealRAS 0
+  | written by <user> on <date>
+
+## list-missing
+$ mri_map_cpdat -slf x.txt -out o.dat
+status 1
+| --slf: Using x.txt as subjectlist.
+| --out: Using o.dat as output file.
+|   GetTalControlPointsSFile(): opening x.txt
+| ERROR: cannot open x.txt

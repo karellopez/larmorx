@@ -14,7 +14,7 @@ mod topology;
 
 use std::sync::Arc;
 
-use larmorx_core::defects::{FS_1018, FS_1019, FS_1020, FS_1025};
+use larmorx_core::defects::{FS_1018, FS_1019, FS_1020, FS_1025, FS_1748};
 use larmorx_fs_core::mri::volume::Region;
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::system::{
@@ -27,6 +27,7 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_surf::columns::Columns;
 use larmorx_fs_surf::mesh::Mesh;
+use larmorx_fs_surf::names::{file_name_type, format};
 use larmorx_fs_surf::shape::{self, Shape};
 use larmorx_fs_surf::surface::Surface;
 
@@ -411,11 +412,20 @@ fn surface(
     let folds = tessellation::folds_on_itself(&at, &made.faces);
     let mut mesh = Arc::new(Mesh::new(at.len(), made.faces));
     let mut at = Columns::from_triples(at.into_iter());
+    let mut before = None;
     // (measuring moves the vertices whose faces' directions cancel out, and nothing else)
     if folds || o.surface_passes > 0 {
         let mut shape = Shape::new(mesh.clone(), shape::fours(&at), threads);
         shape.measure(p)?;
         shape.average_positions(o.surface_passes);
+        if o.surface_passes > 0 && !o.reverse && file_name_type(p, name) == format::STL {
+            if p.mode().reproduce() {
+                p.note(&FS_1748, "the normals before the smoothing");
+                before = Some(std::mem::take(&mut shape.face));
+            } else {
+                p.note(&FS_1748, "the normals of the triangles written");
+            }
+        }
         at = shape::columns(&shape.at);
     }
     if o.reverse {
@@ -430,7 +440,7 @@ fn surface(
     }
     let mut s = Surface::new(mesh, at);
     p.get_vol_geom(&m.geom, &mut s.geometry);
-    crate::surface_text::write(p, &s, name)
+    crate::surface_text::write(p, &s, name, before)
 }
 
 /// §3.23: the last counts, on standard output and in `--count`'s file.

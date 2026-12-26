@@ -200,7 +200,7 @@ cortical surface given its region), written from [`specs/mris_ca_label.md`](../.
 clean-room chain (relay 45, 2026-12-25) under the same rules as above. Also used: `specs/freesurfer-surfio.md` (§16, §22, §58, §80,
 §81, §94, §103, §116, §122, §124, §142.3, §148.1, §152.2), the clean room of FreeSurfer's surfaces (`crates/larmorx-fs-surf`), the open probe
 `validation/investigations/freesurfer-mris-ca-label-probe/`, recon-all's recorded annotations and logs, and black-box runs of the
-official program (`validation/investigations/freesurfer-cleanroom-cortex/`), through the oracle-output cache.
+official program (`validation/investigations/freesurfer-cleanroom-mris-ca-label/`), through the oracle-output cache.
 
 | Piece | Spec | Relay |
 |---|---|---|

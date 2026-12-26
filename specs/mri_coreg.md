@@ -57,15 +57,15 @@ on, each later option is first printed as `<arguments left, the option included>
 | `--sat <pct>` | the saturation percentile (default 99.99) |
 | `--seed <n>` | the dithers' seed (default 53) |
 | `--no-coord-dither`, `--no-intensity-dither`, `--no-dither` | the dithers off |
-| `--mov-idither <v>` | the moving volume's intensity dither read from a volume |
+| `--mov-idither <v>` | the moving volume's intensity dither read from a volume; it is added with `--no-intensity-dither` too |
 | `--no-smooth` | no smoothing of either volume |
-| `--ref-fwhm <x>` | the reference smoothed by `x` mm on each axis before all, the rest unsmoothed |
+| `--ref-fwhm <x>` | the reference smoothed by `x` mm on each axis before all; whatever `x`, the later smoothing of both volumes is off (`DoSmoothing 0`) |
 | `--mov-oob`, `--no-mov-oob` | samples outside the moving volume counted as 0, or skipped (default) |
-| `--cras0` / `--centroid` / `--no-cras0`, `--regheader` | the initial translation: the centres (default), the centroids, none |
+| `--cras0` / `--centroid` / `--no-cras0`, `--regheader` | the initial translation: the centres (default), the centroids, none. The centroids have a switch of their own: `--centroid` turns it on (and prints `cras0    0`), only a later `--cras0` turns it off; `--no-cras0`, `--regheader`, `--trans` and `--init-reg` after it change nothing, and the centroids replace the three translations given |
 | `--trans x y z`, `--rot x y z`, `--scale x y z`, `--shear x y z` | the initial parameters; `--trans` also `--no-cras0` |
 | `--init-reg <lta>` | the initial parameters from a registration; also `--no-cras0` |
-| `--init-reg-save <lta>`, `--init-reg-save-only <lta>` | the initial registration written (and the end) |
-| `--ras2ras` | the output as RAS to RAS (default voxel to voxel) |
+| `--init-reg-save <lta>`, `--init-reg-save-only <lta>` | the initial registration written (and the end); the last name given counts, and the end stays asked for once `-only` was given |
+| `--ras2ras` | the output's type is RAS to RAS (default voxel to voxel; FS-1749: §7) |
 | `--conf-ref` | the reference conformed without rescaling |
 | `--params <f>`, `--final-cost <f>`, `--log-cost <f>` | the optimised parameters, the final cost, every cost |
 | `--init-cost-only <f>` | the initial cost written, then the end |
@@ -97,7 +97,7 @@ Unless `--checkopts`, printed after the checks (each line `<key><value>` exactly
 
 <version line>
 cwd <working directory>
-cmdline <the command line, the program's name first>
+cmdline <the arguments left after the version options (section 1), the program's name first>
 sysname  <uname's system>
 hostname <uname's node>
 machine  <uname's machine>
@@ -158,7 +158,8 @@ seed 0 is the time of day's: FS-29, a fixed seed here, noted), each draw `flat(a
 
 - the coordinates' (unless `--no-coord-dither`): `Creating random numbers for coordinate
   dithering`, `flat(0, 1)` for every voxel of the reference in the order columns, rows, slices,
-  then three frames innermost, each stored as `float`; or `NOT Creating random numbers for
+  then three frames innermost, each stored as `float` (the intensity fields below are drawn in
+  another order: that of the byte vectors of section 5, slices, rows, columns innermost); or `NOT Creating random numbers for
   coordinate dithering`;
 - the intensities' (unless `--no-intensity-dither`): `Performing intensity dithering`; the
   reference's field `flat(0, 1)`; with `--mov-idither` `Performing intensity dithering on mov with
@@ -218,8 +219,9 @@ split in 32 chunks (`niters = (width + sep - 1) / sep`, `chunk = (niters + 31) /
 steps each; chunk `k` the columns `[k chunk sep, min((k + 1) chunk sep, width))`), each chunk with
 its own histogram, and for each column the rows and slices from 0 every `sep`:
 
-- the point `(c, r, s)`; with the coordinate dither each coordinate plus `sep * d` computed in
-  `float` (the dither's frame 0, 1, 2 at the voxel) and clipped at the extent minus 1;
+- the point `(c, r, s)`; with the coordinate dither each coordinate plus `sep * d`, that product
+  in `float` (the dither's frame 0, 1, 2 at the voxel), the sum and all that follows in `double`,
+  and clipped at the extent minus 1;
 - the moving point `V2V * (c, r, s, 1)` per row as `((V[0] c + V[1] r) + V[2] s) + V[3]` (the
   `float` entries as `double`); outside `[0, extent - 1]` on any axis (the third not checked, and 0,
   for schemas 2, 4, 5): skipped, or with `--mov-oob` (and during the brute force) a moving value 0;
@@ -257,12 +259,13 @@ it was off); the first six parameters (all, when fewer): from `p - lim` while at
 steps of `(pmax - pmin) / n1d` (accumulated), the cost at each, the lowest over the whole search
 (from `1e11`) kept and its parameter value set after the parameter's steps; with `--debug` the
 line `iter=<i> n1d=<n> pno=<k> nom=<%g> min=<%g> max=<%g> delta=<%g>` before each parameter and
-`<%2d iter> <%2d param> <%3d step>` then `  <%9.5f> ` per parameter and `  <%9.7f cost> <%9.7f
-min>` after each cost (flushed). After the pass `#BF# sep=<%2d> iter=0 lim=<%4.1f> delta=<%4.2f>
-<parameters %9.5f each, a blank after>  <%9.7f min>` (flushed), `lim` divided by `n1d`; `Turning
-MovOOB back off after brute force search` when it was off. FS-1319 for a step that does not advance.
+`<%2d iter> <%2d param> <%3d step>` then `  <%9.5f> ` per parameter (two blanks before it, one
+after) and `  <%9.7f cost> <%9.7f min>` after each cost (flushed). After the pass `#BF# sep=<%2d> iter=0 lim=<%4.1f> delta=<%4.2f>
+<parameters %9.5f each, a blank after>  <%9.7f min>` (flushed), `lim` divided by `n1d`;
+`Turning  MovOOB back off after brute force search` (two blanks after `Turning`) when it was off. FS-1319 for a step that does not advance.
 
-**Powell**: a blank line twice and `---------------------------------`, `Init Powel Params dof = <n>:
+**Powell** (a `--dof` below -1 stops here, after `Init Powel Params dof = <n>: ` and its newline: `could not
+allocate vector(1, <n>)`, status 254; -1 aborts): a blank line twice and `---------------------------------`, `Init Powel Params dof = <n>:
 ` with the parameters `%f ` each, `Starting OpenPowel2(), sep = <n>`; `OpenPowell2` from the
 parameters as `float` along the identity's directions with `ftol`, `linmintol` (both `float`) and
 `nitersmax` (`freesurfer-maths.md`); each evaluation sets the parameters from Powell's `float`s,
@@ -272,7 +275,8 @@ when the best changed, `#@# <%2d sep> <%4d evaluations so far>  <the best's para
 a blank after>  <%9.7f best>` (flushed). Then `Powell done niters total = <n>`, `OptTimeSec <%4.1f>
 sec`, `OptTimeMin <%5.2f> min` (wall time since the start of this Powell), `nEvals <total
 evaluations>` (flushed), `Final optimized parameters ` with Powell's result `%12.8f ` each, `Final
-matrix parameters ` with the twelve `%7.4f `, the cost of the result, `Final cost <%20.15f>` and a
+matrix parameters ` with the twelve `%7.4f ` **as the last evaluation set them**, which need not be
+Powell's result, the cost of the result, `Final cost <%20.15f>` and a
 newline and a blank, then `\n\n---------------------------------\n`.
 
 ## 7. The outputs
@@ -283,7 +287,11 @@ REGISTER_DAT, make sure matrix points in the right direction` (no caller of this
 Its full behaviour, with its validation plan, is `specs/freesurfer-volume.md` §54 (`LTAcreate`).
 
 The output registration: `inverse(V2V)` (FS-1325 when singular) from the moving volume to the
-reference as voxel to voxel (`--ras2ras`: RAS to RAS), the subject `--s`'s or `unknown` (1,023
+reference as voxel to voxel. `--ras2ras` (FS-1749): FreeSurfer writes the same matrix, the voxels',
+and calls it RAS to RAS, so every program that reads the file moves the volume elsewhere, and
+`--regdat`'s file, made from it, is wrong too; `reproduce` as FreeSurfer; by default the matrix is
+`inverse(M)`, from the moving volume's scanner coordinates to the reference's (what a change of the
+voxels' transform to that type gives). The subject `--s`'s or `unknown` (1,023
 bytes), written (a failure: status 1); `--regdat`: converted to `register.dat` and written (status 1
 on failure). Then `Final  RefRAS-to-MovRAS` (`M`), `Final  RefVox-to-MovVox` (`V2V`), `Final matrix
 parameters ` with the twelve from the schema's parameters into twelve zeros (not the initial
@@ -291,7 +299,8 @@ values: a scale not optimised prints 0.0000), `Final opt parameters ` with the s
 (`%7.4f ` each); `--params`: those as `%7.4f ` each and a newline; `--final-cost`: `%20.13f \n`
 (FS-1324 for both); `nhits = ...` as above; `mri_coreg RunTimeSec <%4.1f> sec`; without
 `--conf-ref`: `To check run:` and `   tkregisterfv --mov <mov> --targ <ref> --reg <reg> ` (with
-`--s`: `--s <subject> --surfs `); then a blank line twice, `mri_coreg done`, a blank line; status 0.
+`--s`: `--s <subject> --surfs `), without a newline of its own; then two newlines, `mri_coreg done` and two
+newlines: one empty line before `mri_coreg done`, two with `--conf-ref`; status 0.
 
 ## 8. The stand-alone options
 
@@ -311,7 +320,8 @@ values: a scale not optimised prints 0.0000), `Final opt parameters ` with the s
   vox2ras(src) * K2`; the transform inverted, its parameters printed after `Input Parameters: ` (`%g `
   each); parameter 0 becomes `P2[0]`, parameters 4, 5, 9, 10 change sign; printed after `New
   Parameters:   `; their matrix copied into the transform, which is inverted, converted back to its
-  type and written; the writer's status.
+  type and written; the writer's status. A source geometry without an inverse: `MatrixMultiply: m1 is
+  null`, status 252.
 - `--rms radius file reg1 reg2`: a radius starting with a letter: `ERROR: first arg to --rms must be
   the radius`, status 1; one at or below 0: `ERROR: radius is <%f>, must be > 0`, status 1 (FS-1316
   for one that does not read); the two registrations read (status 1), each converted to
@@ -335,7 +345,8 @@ values: a scale not optimised prints 0.0000), `Final opt parameters ` with the s
   `Xt X`; `TKR`: the matrix inverted. An LTA of it from `mov` to `targ` of the coordinates' type
   (`TKR`: `REGISTER_DAT`, with `LTAcreate`'s reminder line), converted to RAS to RAS, its subject
   `--s`'s or `unknown`, written; with exactly seven arguments the source points mapped by its matrix
-  (`MatrixMultiplyD` of the point as `float`) saved as a JSON point set (`fsPointSet::save`). The
+  (`MatrixMultiplyD` of the point as `float`) saved as a JSON point set (`fsPointSet::save`), each point's
+  value 1. The
   writer's status.
 - `--init-reg reg0.lta` (not stand-alone): read (status 1 when not), converted to RAS to RAS,
   inverted, its twelve parameters the initial ones; `--no-cras0`.
@@ -362,7 +373,8 @@ last flush (the dither lines, each volume's preprocessing, each `#@#` and `#BF#`
 
 FS-1313 (more than 10 `--sep`: an error in both modes), FS-1314 (`--threads` without a number: the
 count kept), FS-1315 (`--s` without an environment record, or a name of 3,000 bytes or more:
-FreeSurfer crashes), FS-1316 (`--par2mat`'s and `--rms`'s numbers that do not read: 0), FS-1317
+FreeSurfer crashes, the name with the C library's abort; by default the subject's files are named from
+`SUBJECTS_DIR` alone, told, so the program needs no FreeSurfer installation), FS-1316 (`--par2mat`'s and `--rms`'s numbers that do not read: 0), FS-1317
 (`--rms` with two or three arguments, an output that does not open, a registration without a
 matrix: FreeSurfer crashes), FS-1318 (`--lrrev` without a left-right axis: an error in both
 modes), FS-1319 (a brute-force step that does not advance: FreeSurfer never ends; an error in both
@@ -376,12 +388,11 @@ sampled and is an error where FreeSurfer's loop never ends), FS-1324 (`--init-co
 `--conf-ref` on a reference that does not conform: an error in both modes), FS-1326 (a landmark
 never read: 0), FS-1327 (a singular landmark system: with `RAS` FreeSurfer crashes, the output LTA left
 empty; with `VOX` the change of type's `MatrixMultiply(): m1 is null`, with `TKR` `MatrixInverse:
-NULL input matrix!` end it, status 252). FreeSurfer's crashes
-(FS-1315, FS-1317, FS-1324, FS-1327's `RAS`) give status 139 with `reproduce` after the output FreeSurfer's buffer
+NULL input matrix!` end it, status 252), FS-1749 (`--ras2ras`: §7). FreeSurfer's crashes
+(FS-1315, FS-1317, FS-1324, FS-1327's `RAS`) give status 139 (FS-1315's long name 134) with `reproduce` after the output FreeSurfer's buffer
 had written out (§9); an error (status 1) by default.
 
-The usage text (`print_usage`) is in the replica's `options.rs` as FreeSurfer prints it: the clean
-room takes it from the official program's output (`mri_coreg` with no argument, and `--help` for
+The usage text: the clean room takes it from the official program's output (`mri_coreg` with no argument, and `--help` for
 the three lines after it).
 
 ## 11. Validation plan (for the clean room)

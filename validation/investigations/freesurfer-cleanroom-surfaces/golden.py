@@ -12,6 +12,8 @@ never run with those two options: its licence check would print the licence file
 
 ``golden.py --sphere <folder>``: the cases of ``tests/sphere_literal.rs`` (the folder made with ``FS_SURFACES_SPHERE_DUMP``) beside
 FreeSurfer's ``mris_sphere``: the status, every line, every energy it computes among them, and the sphere, with ``reproduce``.
+
+``golden.py --register <folder>``: the same for ``tests/register.rs`` (the folder made with ``FS_SURFACES_REGISTER_DUMP``) and ``mris_register``.
 """
 
 from __future__ import annotations
@@ -87,7 +89,40 @@ def spheres(folder: Path) -> int:
     return 1 if wrong else 0
 
 
+def registrations(folder: Path) -> int:
+    hidden = ("VmPeak", "FSRUNTIME@", "registration took", "elapsed since", "Global() done", "cwd ")  # fmt: skip
+    steady = lambda t: "".join(x for x in t.splitlines(True) if not any(h in x for h in hidden))  # noqa: E731
+    wrong = 0
+    for case in sorted(folder.iterdir()):
+        words, mode, status, out, err = (case / "said").read_bytes().decode().split("\n=====\n")
+        made = {"said", "lh.o", "lh.jac"}
+        with tempfile.TemporaryDirectory() as folder_:
+            at = Path(folder_)
+            for f in case.iterdir():
+                if f.name not in made:
+                    shutil.copyfile(f, at / f.name)
+            line = [w.replace("@", f"{at}/") for w in f"{words} @lh.sphere @map.mgh @lh.o".split()]
+            env = {"USER": "someone", "FREESURFER_logSSE": "1"}
+            with capped():
+                code, *streams = official("mris_register", line, at, env)
+            theirs = [steady(s.replace(str(at), "<dir>")) for s in streams]
+            mine = [out, "".join(x for x in err.splitlines(True) if not x.startswith("larmorx: "))]
+            bad = ["status"] if (code if code >= 0 else 128 - code) != int(status) else []
+            bad += [n for n, a, b in zip(("output", "errors"), theirs, mine, strict=True) if a != b]
+            for f in ("lh.o", "lh.jac"):
+                a, b = at / f, case / f
+                same = a.is_file() == b.is_file()
+                if not same or (a.is_file() and told(a.read_bytes()) != told(b.read_bytes())):
+                    bad.append(f)
+        # (the default corrects a defect there: only a difference is expected)
+        wrong += bool(bad) and mode == "reproduce"
+        print(case.name, mode, repr(words), ", ".join(bad) or "the same")
+    return 1 if wrong else 0
+
+
 def main() -> int:
+    if sys.argv[1] == "--register":
+        return registrations(Path(sys.argv[2]))
     if sys.argv[1] == "--told":
         return beside_the_library(Path(sys.argv[2]))
     if sys.argv[1] == "--sphere":

@@ -55,13 +55,23 @@ pub struct NeighborhoodCorrelation {
 
 impl NeighborhoodCorrelation {
     /// A column of the window centred at `center` at x offset `dx`, from the voxels' values
-    /// (`value(index)`; `None` outside the region or not valid).
+    /// (`value(index)`; `None` outside the region or not valid). `single`: the images' pixels are
+    /// `float` ([`ImageMetricv4::pixel_f32`]), and so are ITK's products of two of them, before
+    /// they are added in `R`.
     fn column<R: Real, const D: usize>(
         &self,
         center: &[i64; D],
         dx: i64,
+        single: bool,
         value: &impl Fn(&[i64; D]) -> Values<R>,
     ) -> Column<R> {
+        let product = |a: R, b: R| {
+            if single {
+                R::from_f64(f64::from(a.to_f64() as f32 * b.to_f64() as f32))
+            } else {
+                a * b
+            }
+        };
         let r = self.radius as i64;
         let w = 2 * r + 1;
         let mut c = Column {
@@ -84,11 +94,11 @@ impl NeighborhoodCorrelation {
                 index[axis] += o;
             }
             if let Some((f, m)) = value(&index) {
-                c.fixed2 = c.fixed2 + f * f;
-                c.moving2 = c.moving2 + m * m;
+                c.fixed2 = c.fixed2 + product(f, f);
+                c.moving2 = c.moving2 + product(m, m);
                 c.fixed = c.fixed + f;
                 c.moving = c.moving + m;
-                c.fixed_moving = c.fixed_moving + f * m;
+                c.fixed_moving = c.fixed_moving + product(f, m);
                 c.count = c.count + R::ONE;
             }
         }
@@ -255,10 +265,10 @@ impl NeighborhoodCorrelation {
                                 queue.push_back(Column::default_zero());
                             }
                             for dx in 0..=r {
-                                queue.push_back(self.column(&center, dx, &value));
+                                queue.push_back(self.column(&center, dx, m.pixel_f32, &value));
                             }
                         } else {
-                            queue.push_back(self.column(&center, r, &value));
+                            queue.push_back(self.column(&center, r, m.pixel_f32, &value));
                             queue.pop_front();
                         }
                         let q: Vec<Column<R>> = queue.iter().copied().collect();
@@ -312,7 +322,7 @@ impl NeighborhoodCorrelation {
                         queue.push(Column::default_zero());
                     }
                     for i in fill..=2 * r {
-                        queue.push(self.column(&center, i - r, &value));
+                        queue.push(self.column(&center, i - r, m.pixel_f32, &value));
                     }
                     self.point(m, transform, &queue, &center, compute_derivative, floor, np)
                 };

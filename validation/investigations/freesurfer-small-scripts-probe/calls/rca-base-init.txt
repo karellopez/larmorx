@@ -1,0 +1,3079 @@
+rca-base-init: FreeSurfer 8.2.0's answers (compare.py --program rca-base-init --table)
+
+## none
+$ rca-base-init
+status 1
+|
+| command
+|
+|
+|
+
+## help
+$ rca-base-init -help
+status 1
+|
+| command
+|
+|
+|
+| rca-base-init 8.2.0
+|
+| rca-base-init - initialize base subject for recon-all processing. Mostly, code was just
+| cut out of recon-all, so there are some things that look funny (eg, DoCreateBaseSubj is
+| explicitly set to 1 and checked eventhough that is what this script does). I wanted
+| to keep things as consistent as possible with recon-all. While this can be run outside
+| of recon-all, it is mostly supposed to be run from within recon-all. It creates its
+| own "local" log file but will append to log, status, and cmd files if they are passed.
+
+## version
+$ rca-base-init --version
+status 0
+| rca-base-init 8.2.0
+
+## one-point
+$ rca-base-init -base b -tp one
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+|
+| stand-in make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/b/mri/transforms
+|
+|  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+|
+| stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| Preparing for skull stripping
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-base-init Done
+files:
+  b/base-tps:
+  | one
+  b/mri/brainmask_template.mgz:
+  | mri_convert
+  b/mri/norm_template.mgz:
+  | make_upright
+  b/mri/orig.mgz:
+  | mri_convert
+  b/mri/transforms/b_to_one.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/one_to_b.lta:
+  | make_upright
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+  |
+  | stand-in make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | Preparing for skull stripping
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+  |
+  |
+  |  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+  |
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz <
+  |
+  b/touch/base.touch: empty
+  calls.txt: the calls
+
+## two-points
+$ rca-base-init -base b -tp one -tp two
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one -tp two
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+|
+| stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+| 12.5 sum of squared differences
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/b/mri/transforms
+|
+|  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+|
+| stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+|
+| stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| Preparing for skull stripping
+|
+|  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-base-init Done
+files:
+  b/base-tps:
+  | one
+  | two
+  b/mri/brainmask_template.mgz:
+  | mri_robust_template
+  b/mri/norm_template.mgz:
+  | mri_robust_template
+  b/mri/orig.mgz:
+  | mri_robust_template
+  b/mri/transforms/b_to_one.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/b_to_two.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/one_to_b.lta:
+  | mri_robust_template
+  b/mri/transforms/two_to_b.lta:
+  | mri_robust_template
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one -tp two
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  | stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+  | 12.5 sum of squared differences
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | Preparing for skull stripping
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  b/touch/base.touch: empty
+  calls.txt: the calls
+
+## base-tp
+$ rca-base-init -base b/ -base-tp one/ -base-tp x/two
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b/ -base-tp one/ -base-tp x/two
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+|
+| stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+| 12.5 sum of squared differences
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/b/mri/transforms
+|
+|  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+|
+| stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+|
+| stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| Preparing for skull stripping
+|
+|  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-base-init Done
+files:
+  b/base-tps:
+  | one
+  | two
+  b/mri/brainmask_template.mgz:
+  | mri_robust_template
+  b/mri/norm_template.mgz:
+  | mri_robust_template
+  b/mri/orig.mgz:
+  | mri_robust_template
+  b/mri/transforms/b_to_one.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/b_to_two.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/one_to_b.lta:
+  | mri_robust_template
+  b/mri/transforms/two_to_b.lta:
+  | mri_robust_template
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b/ -base-tp one/ -base-tp x/two
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  | stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+  | 12.5 sum of squared differences
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | Preparing for skull stripping
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  b/touch/base.touch: empty
+  calls.txt: the calls
+
+## logs
+$ rca-base-init -base b -tp one -tp two -log @DIR@/r.log -cf @DIR@/r.cmd -sf @DIR@/r.st
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one -tp two -log @DIR@/r.log -cf @DIR@/r.cmd -sf @DIR@/r.st
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+|
+| stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+| 12.5 sum of squared differences
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/b/mri/transforms
+|
+|  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+|
+| stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+|
+| stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| Preparing for skull stripping
+|
+|  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-base-init Done
+files:
+  b/base-tps:
+  | one
+  | two
+  b/mri/brainmask_template.mgz:
+  | mri_robust_template
+  b/mri/norm_template.mgz:
+  | mri_robust_template
+  b/mri/orig.mgz:
+  | mri_robust_template
+  b/mri/transforms/b_to_one.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/b_to_two.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/one_to_b.lta:
+  | mri_robust_template
+  b/mri/transforms/two_to_b.lta:
+  | mri_robust_template
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one -tp two -log @DIR@/r.log -cf @DIR@/r.cmd -sf @DIR@/r.st
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  | stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+  | 12.5 sum of squared differences
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | Preparing for skull stripping
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/touch/base.touch: empty
+  calls.txt: the calls
+  r.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  r.log:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  | stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+  | 12.5 sum of squared differences
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | @DIR@/b/mri/transforms
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | rca-base-init Done
+  r.st:
+  | #@# Longitudinal Base Subject Creation <date>
+
+## affine
+$ rca-base-init -base-affine b -tp one -tp two
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base-affine b -tp one -tp two
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+|
+| stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+| 12.5 sum of squared differences
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b_norm.lta @DIR@/b/mri/transforms/two_to_b_norm.lta --template @DIR@/b/mri/norm1_template.mgz --average 1 --sat 4.685 <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b_norm.lta @DIR@/b/mri/transforms/two_to_b_norm.lta --template @DIR@/b/mri/norm1_template.mgz --average 1 --sat 4.685
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/T1.mgz @DIR@/two/mri/T1.mgz --lta @DIR@/b/mri/transforms/one_to_b_affine.lta @DIR@/b/mri/transforms/two_to_b_affine.lta --average 1 --template @DIR@/b/mri/head_template.mgz --sat 4.685 --ixforms @DIR@/b/mri/transforms/one_to_b_norm.lta @DIR@/b/mri/transforms/two_to_b_norm.lta --affine <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/T1.mgz @DIR@/two/mri/T1.mgz --lta @DIR@/b/mri/transforms/one_to_b_affine.lta @DIR@/b/mri/transforms/two_to_b_affine.lta --average 1 --template @DIR@/b/mri/head_template.mgz --sat 4.685 --ixforms @DIR@/b/mri/transforms/one_to_b_norm.lta @DIR@/b/mri/transforms/two_to_b_norm.lta --affine
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --average 1 --template @DIR@/b/mri/norm_template.mgz --sat 4.685 --ixforms @DIR@/b/mri/transforms/one_to_b_affine.lta @DIR@/b/mri/transforms/two_to_b_affine.lta <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --average 1 --template @DIR@/b/mri/norm_template.mgz --sat 4.685 --ixforms @DIR@/b/mri/transforms/one_to_b_affine.lta @DIR@/b/mri/transforms/two_to_b_affine.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/b/mri/transforms
+|
+|  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+|
+| stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+|
+| stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| Preparing for skull stripping
+|
+|  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-base-init Done
+files:
+  b/base-tps:
+  | one
+  | two
+  b/mri/brainmask_template.mgz:
+  | mri_robust_template
+  b/mri/head_template.mgz:
+  | mri_robust_template
+  b/mri/norm1_template.mgz:
+  | mri_robust_template
+  b/mri/norm_template.mgz:
+  | mri_robust_template
+  b/mri/orig.mgz:
+  | mri_robust_template
+  b/mri/transforms/b_to_one.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/b_to_two.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/one_to_b.lta:
+  | mri_robust_template
+  b/mri/transforms/one_to_b_affine.lta:
+  | mri_robust_template
+  b/mri/transforms/one_to_b_norm.lta:
+  | mri_robust_template
+  b/mri/transforms/two_to_b.lta:
+  | mri_robust_template
+  b/mri/transforms/two_to_b_affine.lta:
+  | mri_robust_template
+  b/mri/transforms/two_to_b_norm.lta:
+  | mri_robust_template
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base-affine b -tp one -tp two
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  | stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+  | 12.5 sum of squared differences
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b_norm.lta @DIR@/b/mri/transforms/two_to_b_norm.lta --template @DIR@/b/mri/norm1_template.mgz --average 1 --sat 4.685 <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b_norm.lta @DIR@/b/mri/transforms/two_to_b_norm.lta --template @DIR@/b/mri/norm1_template.mgz --average 1 --sat 4.685
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/T1.mgz @DIR@/two/mri/T1.mgz --lta @DIR@/b/mri/transforms/one_to_b_affine.lta @DIR@/b/mri/transforms/two_to_b_affine.lta --average 1 --template @DIR@/b/mri/head_template.mgz --sat 4.685 --ixforms @DIR@/b/mri/transforms/one_to_b_norm.lta @DIR@/b/mri/transforms/two_to_b_norm.lta --affine <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/T1.mgz @DIR@/two/mri/T1.mgz --lta @DIR@/b/mri/transforms/one_to_b_affine.lta @DIR@/b/mri/transforms/two_to_b_affine.lta --average 1 --template @DIR@/b/mri/head_template.mgz --sat 4.685 --ixforms @DIR@/b/mri/transforms/one_to_b_norm.lta @DIR@/b/mri/transforms/two_to_b_norm.lta --affine
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --average 1 --template @DIR@/b/mri/norm_template.mgz --sat 4.685 --ixforms @DIR@/b/mri/transforms/one_to_b_affine.lta @DIR@/b/mri/transforms/two_to_b_affine.lta <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --average 1 --template @DIR@/b/mri/norm_template.mgz --sat 4.685 --ixforms @DIR@/b/mri/transforms/one_to_b_affine.lta @DIR@/b/mri/transforms/two_to_b_affine.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | Preparing for skull stripping
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b_norm.lta @DIR@/b/mri/transforms/two_to_b_norm.lta --template @DIR@/b/mri/norm1_template.mgz --average 1 --sat 4.685 <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/T1.mgz @DIR@/two/mri/T1.mgz --lta @DIR@/b/mri/transforms/one_to_b_affine.lta @DIR@/b/mri/transforms/two_to_b_affine.lta --average 1 --template @DIR@/b/mri/head_template.mgz --sat 4.685 --ixforms @DIR@/b/mri/transforms/one_to_b_norm.lta @DIR@/b/mri/transforms/two_to_b_norm.lta --affine <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --average 1 --template @DIR@/b/mri/norm_template.mgz --sat 4.685 --ixforms @DIR@/b/mri/transforms/one_to_b_affine.lta @DIR@/b/mri/transforms/two_to_b_affine.lta <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  b/touch/base.touch: empty
+  calls.txt: the calls
+
+## affine-one-point
+$ rca-base-init -base-affine b -tp one
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base-affine b -tp one
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+|
+| stand-in make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/b/mri/transforms
+|
+|  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+|
+| stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| Preparing for skull stripping
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-base-init Done
+files:
+  b/base-tps:
+  | one
+  b/mri/brainmask_template.mgz:
+  | mri_convert
+  b/mri/norm_template.mgz:
+  | make_upright
+  b/mri/orig.mgz:
+  | mri_convert
+  b/mri/transforms/b_to_one.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/one_to_b.lta:
+  | make_upright
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base-affine b -tp one
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+  |
+  | stand-in make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | Preparing for skull stripping
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+  |
+  |
+  |  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+  |
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz <
+  |
+  b/touch/base.touch: empty
+  calls.txt: the calls
+
+## base-invol
+$ rca-base-init -base b -base-invol T1.mgz -tp one -tp two
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -base-invol T1.mgz -tp one -tp two
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+|
+| stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+| 12.5 sum of squared differences
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/T1.mgz @DIR@/two/mri/T1.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/T1.mgz @DIR@/two/mri/T1.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/b/mri/transforms
+|
+|  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+|
+| stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+|
+| stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| Preparing for skull stripping
+|
+|  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-base-init Done
+files:
+  b/base-tps:
+  | one
+  | two
+  b/mri/brainmask_template.mgz:
+  | mri_robust_template
+  b/mri/norm_template.mgz:
+  | mri_robust_template
+  b/mri/orig.mgz:
+  | mri_robust_template
+  b/mri/transforms/b_to_one.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/b_to_two.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/one_to_b.lta:
+  | mri_robust_template
+  b/mri/transforms/two_to_b.lta:
+  | mri_robust_template
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -base-invol T1.mgz -tp one -tp two
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  | stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+  | 12.5 sum of squared differences
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/T1.mgz @DIR@/two/mri/T1.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/T1.mgz @DIR@/two/mri/T1.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | Preparing for skull stripping
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/T1.mgz @DIR@/two/mri/T1.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  b/touch/base.touch: empty
+  calls.txt: the calls
+
+## no-base-init
+$ rca-base-init -base b -tp one -tp two -nobase-init
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one -tp two -nobase-init
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| Preparing for skull stripping
+|
+|  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-base-init Done
+files:
+  b/mri/brainmask_template.mgz:
+  | mri_robust_template
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one -tp two -nobase-init
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | Preparing for skull stripping
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all.cmd:
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  calls.txt: the calls
+
+## no-skullstrip
+$ rca-base-init -base b -tp one -tp two -noskullstrip
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one -tp two -noskullstrip
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+|
+| stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+| 12.5 sum of squared differences
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/b/mri/transforms
+|
+|  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+|
+| stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+|
+| stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-base-init Done
+files:
+  b/base-tps:
+  | one
+  | two
+  b/mri/norm_template.mgz:
+  | mri_robust_template
+  b/mri/orig.mgz:
+  | mri_robust_template
+  b/mri/transforms/b_to_one.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/b_to_two.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/one_to_b.lta:
+  | mri_robust_template
+  b/mri/transforms/two_to_b.lta:
+  | mri_robust_template
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one -tp two -noskullstrip
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  | stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+  | 12.5 sum of squared differences
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  b/touch/base.touch: empty
+  calls.txt: the calls
+
+## nothing
+$ rca-base-init -base b -tp one -noskullstrip -nobase-init
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one -noskullstrip -nobase-init
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-base-init Done
+files:
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one -noskullstrip -nobase-init
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+
+## s
+$ rca-base-init -s b -tp one
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -s b -tp one
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+|
+| stand-in make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/b/mri/transforms
+|
+|  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+|
+| stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| Preparing for skull stripping
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-base-init Done
+files:
+  b/base-tps:
+  | one
+  b/mri/brainmask_template.mgz:
+  | mri_convert
+  b/mri/norm_template.mgz:
+  | make_upright
+  b/mri/orig.mgz:
+  | mri_convert
+  b/mri/transforms/b_to_one.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/one_to_b.lta:
+  | make_upright
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -s b -tp one
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+  |
+  | stand-in make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | Preparing for skull stripping
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+  |
+  |
+  |  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+  |
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz <
+  |
+  b/touch/base.touch: empty
+  calls.txt: the calls
+
+## diff-fails
+$ FAIL=mri_diff rca-base-init -base b -tp one -tp two
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one -tp two
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+|
+| stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+| stand-in mri_diff fails
+| Command exited with non-zero status 3
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+| *******************************************************************************
+| WARNING: Image parameters differ across time, maybe due to aquisition changes?
+|          Consistent changes in, e.g., resolution can potentially bias a <
+|          longitudinal study! You can check image parameters by running mri_info
+|          on each input image. Will continue in 10 seconds ...
+| *******************************************************************************
+|
+|
+|  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/b/mri/transforms
+|
+|  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+|
+| stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+|
+| stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| Preparing for skull stripping
+|
+|  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-base-init Done
+files:
+  b/base-tps:
+  | one
+  | two
+  b/mri/brainmask_template.mgz:
+  | mri_robust_template
+  b/mri/norm_template.mgz:
+  | mri_robust_template
+  b/mri/orig.mgz:
+  | mri_robust_template
+  b/mri/transforms/b_to_one.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/b_to_two.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/one_to_b.lta:
+  | mri_robust_template
+  b/mri/transforms/two_to_b.lta:
+  | mri_robust_template
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one -tp two
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  | stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+  | stand-in mri_diff fails
+  | Command exited with non-zero status 3
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  | *******************************************************************************
+  | WARNING: Image parameters differ across time, maybe due to aquisition changes?
+  |          Consistent changes in, e.g., resolution can potentially bias a <
+  |          longitudinal study! You can check image parameters by running mri_info
+  |          on each input image. Will continue in 10 seconds ...
+  | *******************************************************************************
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | Preparing for skull stripping
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  b/touch/base.touch: empty
+  calls.txt: the calls
+
+## upright-fails
+$ FAIL=make_upright rca-base-init -base b -tp one
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+|
+| stand-in make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta
+| stand-in make_upright fails
+| Command exited with non-zero status 3
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| ERROR:
+files:
+  b/base-tps:
+  | one
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+  |
+  | stand-in make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta
+  | stand-in make_upright fails
+  | Command exited with non-zero status 3
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+  |
+  calls.txt: the calls
+
+## convert-fails
+$ FAIL=mri_convert rca-base-init -base b -tp one
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+|
+| stand-in make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz
+| stand-in mri_convert fails
+| Command exited with non-zero status 3
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| ERROR:
+files:
+  b/base-tps:
+  | one
+  b/mri/norm_template.mgz:
+  | make_upright
+  b/mri/transforms/one_to_b.lta:
+  | make_upright
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+  |
+  | stand-in make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz
+  | stand-in mri_convert fails
+  | Command exited with non-zero status 3
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+  |
+  |
+  |  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+  |
+  calls.txt: the calls
+
+## template-fails
+$ FAIL=mri_robust_template rca-base-init -base b -tp one -tp two
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one -tp two
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+|
+| stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+| 12.5 sum of squared differences
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+| stand-in mri_robust_template fails
+| Command exited with non-zero status 3
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| ERROR:
+files:
+  b/base-tps:
+  | one
+  | two
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one -tp two
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  | stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+  | 12.5 sum of squared differences
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+  | stand-in mri_robust_template fails
+  | Command exited with non-zero status 3
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  calls.txt: the calls
+
+## second-template-fails
+$ FAIL=mri_robust_template:2 rca-base-init -base b -tp one -tp two
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one -tp two
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+|
+| stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+| 12.5 sum of squared differences
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+| stand-in mri_robust_template fails
+| Command exited with non-zero status 3
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| ERROR:
+files:
+  b/base-tps:
+  | one
+  | two
+  b/mri/norm_template.mgz:
+  | mri_robust_template
+  b/mri/transforms/one_to_b.lta:
+  | mri_robust_template
+  b/mri/transforms/two_to_b.lta:
+  | mri_robust_template
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one -tp two
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  | stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+  | 12.5 sum of squared differences
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+  | stand-in mri_robust_template fails
+  | Command exited with non-zero status 3
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  calls.txt: the calls
+
+## third-template-fails
+$ FAIL=mri_robust_template:3 rca-base-init -base b -tp one -tp two
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one -tp two
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+|
+| stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+| 12.5 sum of squared differences
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/b/mri/transforms
+|
+|  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+|
+| stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+|
+| stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| Preparing for skull stripping
+|
+|  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+| stand-in mri_robust_template fails
+| Command exited with non-zero status 3
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| ERROR:
+files:
+  b/base-tps:
+  | one
+  | two
+  b/mri/norm_template.mgz:
+  | mri_robust_template
+  b/mri/orig.mgz:
+  | mri_robust_template
+  b/mri/transforms/b_to_one.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/b_to_two.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/one_to_b.lta:
+  | mri_robust_template
+  b/mri/transforms/two_to_b.lta:
+  | mri_robust_template
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one -tp two
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  | stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+  | 12.5 sum of squared differences
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | Preparing for skull stripping
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz
+  | stand-in mri_robust_template fails
+  | Command exited with non-zero status 3
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/brainmask.mgz @DIR@/two/mri/brainmask.mgz --average 0 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --finalnearest --template @DIR@/b/mri/brainmask_template.mgz <
+  |
+  b/touch/base.touch: empty
+  calls.txt: the calls
+
+## concatenate-fails
+$ FAIL=mri_concatenate_lta:2 rca-base-init -base b -tp one -tp two
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one -tp two
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+|
+| stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+| 12.5 sum of squared differences
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/b/mri/transforms
+|
+|  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+|
+| stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+|
+| stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+| stand-in mri_concatenate_lta fails
+| Command exited with non-zero status 3
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| ERROR:
+files:
+  b/base-tps:
+  | one
+  | two
+  b/mri/norm_template.mgz:
+  | mri_robust_template
+  b/mri/orig.mgz:
+  | mri_robust_template
+  b/mri/transforms/b_to_one.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/one_to_b.lta:
+  | mri_robust_template
+  b/mri/transforms/two_to_b.lta:
+  | mri_robust_template
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one -tp two
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  | stand-in mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz
+  | 12.5 sum of squared differences
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta
+  | stand-in mri_concatenate_lta fails
+  | Command exited with non-zero status 3
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  mri_diff --notallow-pix --notallow-geo @DIR@/two/mri/rawavg.mgz @DIR@/one/mri/rawavg.mgz <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/norm.mgz @DIR@/two/mri/norm.mgz --lta @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --template @DIR@/b/mri/norm_template.mgz --average 1 --sat 4.685 <
+  |
+  |
+  |  mri_robust_template --mov @DIR@/one/mri/orig.mgz @DIR@/two/mri/orig.mgz --average 1 --ixforms @DIR@/b/mri/transforms/one_to_b.lta @DIR@/b/mri/transforms/two_to_b.lta --noit --template @DIR@/b/mri/orig.mgz <
+  |
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  |
+  |  mri_concatenate_lta -invert1 two_to_b.lta identity.nofile b_to_two.lta <
+  |
+  calls.txt: the calls
+
+## again
+$ rca-base-init -base b -tp one
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| #--------------------------------------------
+| #@# Longitudinal Base Subject Creation <date>
+| @DIR@/b
+|
+|  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+|
+| stand-in make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|
+|  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+|
+| stand-in mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| @DIR@/b/mri/transforms
+|
+|  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+|
+| stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| Preparing for skull stripping
+|
+|  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz <
+|
+| stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+|  <
+| Started at <date> <
+| Ended   at <date>
+| rca-base-init Done
+files:
+  b/base-tps:
+  | one
+  b/mri/brainmask_template.mgz:
+  | mri_convert
+  b/mri/norm_template.mgz:
+  | make_upright
+  b/mri/orig.mgz:
+  | mri_convert
+  b/mri/transforms/b_to_one.lta:
+  | mri_concatenate_lta
+  b/mri/transforms/one_to_b.lta:
+  | make_upright
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | #@# Longitudinal Base Subject Creation <date>
+  | @DIR@/b
+  |
+  |  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+  |
+  | stand-in make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+  |
+  | stand-in mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  | stand-in mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  | Preparing for skull stripping
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz <
+  |
+  | stand-in mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | old
+  | #--------------------------------------------
+  | #@# Longitudinal Base Subject Creation <date>
+  |
+  |  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+  |
+  |
+  |  mri_convert -rt cubic -at @DIR@/b/mri/transforms/one_to_b.lta @DIR@/one/mri/orig.mgz @DIR@/b/mri/orig.mgz <
+  |
+  |
+  |  mri_concatenate_lta -invert1 one_to_b.lta identity.nofile b_to_one.lta <
+  |
+  |
+  |  mri_convert -at @DIR@/b/mri/transforms/one_to_b.lta -rt nearest @DIR@/one/mri/brainmask.mgz @DIR@/b/mri/brainmask_template.mgz <
+  |
+  b/touch/base.touch: empty
+  calls.txt: the calls
+
+## no-base
+$ rca-base-init -tp one
+status 1
+standard error:
+| subjid: Undefined variable.
+
+## no-subject
+$ rca-base-init -noskullstrip
+status 1
+standard error:
+| subjid: Undefined variable.
+
+## no-points
+$ rca-base-init -base b
+status 1
+| ERROR: must specify subjects for base subject using -base-tp
+
+## same-name
+$ rca-base-init -base one -tp one
+status 1
+| ERROR: you need to specify a new ID for the base/template. <
+| It cannot be one of the time points.
+| Find more info at:
+| http://surfer.nmr.mgh.harvard.edu/fswiki/LongitudinalProcessing
+
+## base-last
+$ rca-base-init -base
+status 1
+| ERROR: flag -base requires one argument
+
+## tp-last
+$ rca-base-init -base b -tp
+status 1
+| ERROR: flag -tp requires one argument
+
+## unknown
+$ rca-base-init -base b -x y
+status 1
+| ERROR: Flag -x unrecognized.
+| -base b -x y
+
+## sd
+$ rca-base-init -sd @DIR@ -base b -tp one
+status 0
+standard error:
+| setenv: Too many arguments.
+
+## no-sf-file
+$ rca-base-init -base b -tp one -log none/r.log
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/rca-base-init -base b -tp one -log none/r.log
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| rca-base-init 8.2.0
+| <uname -a>
+| pid <n>
+| tee: none/r.log: No such file or directory
+| #--------------------------------------------
+| tee: none/r.log: No such file or directory
+| #@# Longitudinal Base Subject Creation <date>
+| tee: none/r.log: No such file or directory
+| @DIR@/b
+| tee: none/r.log: No such file or directory
+|
+|  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+|
+| tee: none/r.log: No such file or directory
+| stand-in make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta
+| <fs_time: TIME>
+| <fs_time: LOADPOST>
+| ERROR:
+files:
+  b/base-tps:
+  | one
+  b/mri/norm_template.mgz:
+  | make_upright
+  b/mri/transforms/one_to_b.lta:
+  | make_upright
+  b/scripts/rca-base-init.log:
+  | Log file for rca-base-init
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/rca-base-init -base b -tp one -log none/r.log
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | rca-base-init 8.2.0
+  | <uname -a>
+  | pid <n>
+  | tee: none/r.log: No such file or directory
+  | #@# Longitudinal Base Subject Creation <date>
+  | tee: none/r.log: No such file or directory
+  | @DIR@/b
+  | tee: none/r.log: No such file or directory
+  |
+  |  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+  |
+  | tee: none/r.log: No such file or directory
+  | stand-in make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta
+  | <fs_time: TIME>
+  | <fs_time: LOADPOST>
+  b/scripts/recon-all-status.log:
+  | #@# Longitudinal Base Subject Creation <date>
+  b/scripts/recon-all.cmd:
+  | tee: none/r.log: No such file or directory
+  | #--------------------------------------------
+  | tee: none/r.log: No such file or directory
+  | #@# Longitudinal Base Subject Creation <date>
+  | tee: none/r.log: No such file or directory
+  |
+  |  make_upright @DIR@/one/mri/norm.mgz @DIR@/b/mri/norm_template.mgz @DIR@/b/mri/transforms/one_to_b.lta <
+  |
+  calls.txt: the calls
+
+## real-one-point
+$ rca-base-init -base new -tp two
+status 0
+(the programs' own lines are left out)
+files:
+  new/base-tps:
+  | two
+  new/mri/brainmask_template.mgz: uint8 (44, 48, 46), f3d34a6c7ad7, the last values:counts 114:16 115:18 116:12 117:9 118:14 120:8
+  new/mri/norm_template.mgz: uint8 (44, 48, 46), 2725b28d7e2f, the last values:counts 116:9 117:11 118:8 119:8 120:2 121:2
+  new/mri/orig.mgz: uint8 (44, 48, 46), c5390ed1c3b7, the last values:counts 116:9 117:11 118:8 119:8 120:2 121:2
+  new/mri/transforms/new_to_two.lta:
+  | type      = 0 # LINEAR_VOX_TO_VOX
+  | nxforms   = 1
+  | mean      = 23.0000 23.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.762525558471680e-01 1.630682870745659e-02 2.160207182168961e-01 -3.744354248046875e+00 <
+  | -1.632390543818474e-02 9.998652935028076e-01 -1.705276430584490e-03 3.841094970703125e-01 <
+  | -2.160194367170334e-01 -1.861521741375327e-03 9.763873219490051e-01 5.112266540527344e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/tmp.make_upright.<n>/tmp_reverse.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/two/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | fscale 0.150000
+  new/mri/transforms/two_to_new.lta:
+  | # transform file @DIR@/new/mri/transforms/two_to_new.lta
+  | # created by <user> on <date>
+  |
+  | type      = 1 # LINEAR_RAS_TO_RAS
+  | nxforms   = 1
+  | mean      = 23.0000 23.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.762526154518127e-01 2.160194367170334e-01 -1.632390730082989e-02 4.466430664062500e+00 <
+  | -2.160207331180573e-01 9.763872623443604e-01 1.705276663415134e-03 -5.441284179687500e-02 <
+  | 1.630682870745659e-02 1.861521741375327e-03 9.998652935028076e-01 3.120422363281250e-03 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/two/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/tmp.make_upright.<n>/tmp_reverse.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  new/scripts/rca-base-init.log
+  new/scripts/recon-all-status.log
+  new/scripts/recon-all.cmd
+  new/touch/base.touch: empty
+
+## real-two-points
+$ rca-base-init -base new -tp one -tp two
+status 0
+(the programs' own lines are left out)
+files:
+  new/base-tps:
+  | one
+  | two
+  new/mri/brainmask_template.mgz: uint8 (44, 48, 46), 6b317d59a915, the last values:counts 116:14 117:10 118:8 119:5 120:6 121:1
+  new/mri/norm_template.mgz: uint8 (44, 48, 46), 7ceb3fe62f1f, the last values:counts 116:16 117:10 118:8 119:5 120:5 121:1
+  new/mri/orig.mgz: uint8 (44, 48, 46), a14a586bfaab, the last values:counts 116:16 117:10 118:8 119:5 120:5 121:1
+  new/mri/transforms/new_to_one.lta:
+  | type      = 0 # LINEAR_VOX_TO_VOX
+  | nxforms   = 1
+  | mean      = 22.0000 24.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.998928308486938e-01 -1.464345678687096e-02 -2.894219360314310e-04 1.357763290405273e+00 <
+  | 1.464346423745155e-02 9.998928308486938e-01 2.103705628542230e-05 6.789455413818359e-01 <
+  | 2.890828473027796e-04 -2.527294054743834e-05 1.000000000000000e+00 9.920749664306641e-01 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/norm_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -5.464122772216797e+00 4.611747264862061e+00 -2.919491767883301e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/one/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | fscale 0.150000
+  new/mri/transforms/new_to_two.lta:
+  | type      = 0 # LINEAR_VOX_TO_VOX
+  | nxforms   = 1
+  | mean      = 23.0000 23.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.998928308486938e-01 1.464346423745155e-02 2.890828473027796e-04 1.378650665283203e+00 <
+  | -1.464345678687096e-02 9.998928308486938e-01 -2.527294054743834e-05 7.859325408935547e-01 <
+  | -2.894219360314310e-04 2.103705628542230e-05 1.000000000000000e+00 1.313907623291016e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/norm_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -5.464122772216797e+00 4.611747264862061e+00 -2.919491767883301e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/two/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | fscale 0.150000
+  new/mri/transforms/one_to_new.lta:
+  | # transform file @DIR@/new/mri/transforms/one_to_new.lta
+  | # created by <user> on <date>
+  |
+  | type      = 1 # LINEAR_RAS_TO_RAS
+  | nxforms   = 1
+  | mean      = 22.0000 24.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.998927116394043e-01 -2.890828181989491e-04 1.464346237480640e-02 -1.415657043457031e+00 <
+  | 2.894219069276005e-04 9.999999403953552e-01 -2.103705628542230e-05 6.215057373046875e-01 <
+  | -1.464345585554838e-02 2.527293872844893e-05 9.998927712440491e-01 1.017616271972656e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/one/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/norm_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -5.464122772216797e+00 4.611747264862061e+00 -2.919491767883301e+00
+  new/mri/transforms/two_to_new.lta:
+  | # transform file @DIR@/new/mri/transforms/two_to_new.lta
+  | # created by <user> on <date>
+  |
+  | type      = 1 # LINEAR_RAS_TO_RAS
+  | nxforms   = 1
+  | mean      = 23.0000 23.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.998927116394043e-01 2.894219069276005e-04 -1.464345585554838e-02 1.444175720214844e+00 <
+  | -2.890828181989491e-04 9.999999403953552e-01 2.527293872844893e-05 -6.223907470703125e-01 <
+  | 1.464346237480640e-02 -2.103705628542230e-05 9.998927712440491e-01 -9.754943847656250e-01 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/two/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/norm_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -5.464122772216797e+00 4.611747264862061e+00 -2.919491767883301e+00
+  new/scripts/rca-base-init.log
+  new/scripts/recon-all-status.log
+  new/scripts/recon-all.cmd
+  new/touch/base.touch: empty
+
+## real-affine
+$ rca-base-init -base-affine new -tp one -tp two -tp three
+status 0
+(the programs' own lines are left out)
+files:
+  new/base-tps:
+  | one
+  | two
+  | three
+  new/mri/brainmask_template.mgz: uint8 (44, 48, 46), 92905ee5e69a, the last values:counts 116:10 117:10 118:9 119:7 120:2 121:1
+  new/mri/head_template.mgz: uint8 (44, 48, 46), 4b8b61e654b0, the last values:counts 116:14 117:11 118:6 119:8 120:3 121:1
+  new/mri/norm1_template.mgz: uint8 (44, 48, 46), c75b1b07e5c6, the last values:counts 116:15 117:10 118:7 119:7 120:3 121:1
+  new/mri/norm_template.mgz: uint8 (44, 48, 46), 8740f46d0978, the last values:counts 116:14 117:11 118:6 119:8 120:3 121:1
+  new/mri/orig.mgz: uint8 (44, 48, 46), 8111a956a0e9, the last values:counts 116:14 117:11 118:6 119:8 120:3 121:1
+  new/mri/transforms/new_to_one.lta:
+  | type      = 0 # LINEAR_VOX_TO_VOX
+  | nxforms   = 1
+  | mean      = 22.0000 24.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 1.000191688537598e+00 2.102607832057402e-04 -2.214327105320990e-04 9.967727661132812e-01 <
+  | -3.095622523687780e-04 1.000081658363342e+00 -1.474907185183838e-05 1.004470825195312e+00 <
+  | 2.272500860271975e-04 7.921298674773425e-05 1.000130891799927e+00 9.848842620849609e-01 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/norm_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -4.196419239044189e+00 5.480504035949707e+00 -3.786054611206055e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/one/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | fscale 0.150000
+  new/mri/transforms/new_to_three.lta:
+  | type      = 0 # LINEAR_VOX_TO_VOX
+  | nxforms   = 1
+  | mean      = 22.0000 24.0000 24.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.992740154266357e-01 -4.029155150055885e-02 -3.992943384218961e-04 1.359706878662109e+00 <
+  | 3.979967907071114e-02 9.991978406906128e-01 -5.715100560337305e-04 5.884113311767578e-01 <
+  | 5.277718883007765e-04 4.769102670252323e-04 9.999946951866150e-01 1.760866165161133e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/norm_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -4.196419239044189e+00 5.480504035949707e+00 -3.786054611206055e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/three/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | fscale 0.150000
+  new/mri/transforms/new_to_two.lta:
+  | type      = 0 # LINEAR_VOX_TO_VOX
+  | nxforms   = 1
+  | mean      = 23.0000 23.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.995509982109070e-01 3.052635677158833e-02 -3.405997413210571e-04 1.007865905761719e+00 <
+  | -2.996767312288284e-02 9.995636940002441e-01 -4.834519932046533e-04 1.158571243286133e+00 <
+  | 4.322620807215571e-04 4.002489149570465e-04 9.999698996543884e-01 1.265945434570312e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/norm_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -4.196419239044189e+00 5.480504035949707e+00 -3.786054611206055e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/two/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | fscale 0.150000
+  new/mri/transforms/one_to_new.lta:
+  | # transform file @DIR@/new/mri/transforms/one_to_new.lta
+  | # created by <user> on <date>
+  |
+  | type      = 1 # LINEAR_RAS_TO_RAS
+  | nxforms   = 1
+  | mean      = 22.0000 24.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.998083114624023e-01 -2.213581901742145e-04 -2.102208527503535e-04 -1.933746337890625e-01 <
+  | 2.272013080073521e-04 9.998691678047180e-01 7.914839079603553e-05 1.503082275390625e+00 <
+  | 3.094742714893073e-04 -1.481445633544354e-05 9.999183416366577e-01 2.120361328125000e-01 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/one/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/norm_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -4.196419239044189e+00 5.480504035949707e+00 -3.786054611206055e+00
+  new/mri/transforms/one_to_new_affine.lta:
+  | # transform file @DIR@/new/mri/transforms/one_to_new_affine.lta
+  | # created by <user> on <date>
+  |
+  | type      = 1 # LINEAR_RAS_TO_RAS
+  | nxforms   = 1
+  | mean      = 22.0000 24.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.998079538345337e-01 -2.313901495654136e-04 -8.011426543816924e-04 -1.986465454101562e-01 <
+  | 2.373693278059363e-04 9.998691678047180e-01 2.064717118628323e-04 1.493362426757812e+00 <
+  | 9.003661689348519e-04 -1.422788773197681e-04 9.999179840087891e-01 2.099914550781250e-01 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/one/mri/T1.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/head_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -4.196419239044189e+00 5.480504035949707e+00 -3.786054611206055e+00
+  new/mri/transforms/one_to_new_norm.lta:
+  | # transform file @DIR@/new/mri/transforms/one_to_new_norm.lta
+  | # created by <user> on <date>
+  |
+  | type      = 1 # LINEAR_RAS_TO_RAS
+  | nxforms   = 1
+  | mean      = 22.0000 24.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.999997019767761e-01 1.489630085416138e-04 -6.995135336183012e-04 -1.778564453125000e-01 <
+  | -1.488521666033193e-04 9.999999403953552e-01 1.585265417816117e-04 1.503837585449219e+00 <
+  | 6.995372823439538e-04 -1.584223646204919e-04 9.999997615814209e-01 1.986770629882812e-01 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/one/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/norm1_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -4.196419239044189e+00 5.480504035949707e+00 -3.786054611206055e+00
+  new/mri/transforms/three_to_new.lta:
+  | # transform file @DIR@/new/mri/transforms/three_to_new.lta
+  | # created by <user> on <date>
+  |
+  | type      = 1 # LINEAR_RAS_TO_RAS
+  | nxforms   = 1
+  | mean      = 22.0000 24.0000 24.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.991216063499451e-01 -4.219709953758866e-04 4.028827697038651e-02 -2.493774414062500e+00 <
+  | 5.083314608782530e-04 1.000004768371582e+00 4.977933131158352e-04 -1.651130676269531e+00 <
+  | -3.979693353176117e-02 -5.551638314500451e-04 9.991977214813232e-01 1.881240844726562e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/three/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/norm_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -4.196419239044189e+00 5.480504035949707e+00 -3.786054611206055e+00
+  new/mri/transforms/three_to_new_affine.lta:
+  | # transform file @DIR@/new/mri/transforms/three_to_new_affine.lta
+  | # created by <user> on <date>
+  |
+  | type      = 1 # LINEAR_RAS_TO_RAS
+  | nxforms   = 1
+  | mean      = 22.0000 24.0000 24.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.991554617881775e-01 -5.323925870470703e-04 3.943320363759995e-02 -2.498008728027344e+00 <
+  | 6.300912355072796e-04 1.000004768371582e+00 2.222548937425017e-04 -1.657974243164062e+00 <
+  | -3.894174471497536e-02 -2.754712768364698e-04 9.992317557334900e-01 1.879730224609375e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/three/mri/T1.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/head_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -4.196419239044189e+00 5.480504035949707e+00 -3.786054611206055e+00
+  new/mri/transforms/three_to_new_norm.lta:
+  | # transform file @DIR@/new/mri/transforms/three_to_new_norm.lta
+  | # created by <user> on <date>
+  |
+  | type      = 1 # LINEAR_RAS_TO_RAS
+  | nxforms   = 1
+  | mean      = 22.0000 24.0000 24.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.991899132728577e-01 5.319285992300138e-05 4.024282097816467e-02 -2.479499816894531e+00 <
+  | -7.536619523307309e-05 9.999998211860657e-01 5.494709475897253e-04 -1.654823303222656e+00 <
+  | -4.024278745055199e-02 -5.520588019862771e-04 9.991897940635681e-01 1.866531372070312e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/three/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/norm1_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -4.196419239044189e+00 5.480504035949707e+00 -3.786054611206055e+00
+  new/mri/transforms/two_to_new.lta:
+  | # transform file @DIR@/new/mri/transforms/two_to_new.lta
+  | # created by <user> on <date>
+  |
+  | type      = 1 # LINEAR_RAS_TO_RAS
+  | nxforms   = 1
+  | mean      = 23.0000 23.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.995338916778564e-01 -3.256931377109140e-04 -3.052557818591595e-02 2.634864807128906e+00 <
+  | 4.440680786501616e-04 1.000029802322388e+00 3.868738713208586e-04 3.466720581054688e-01 <
+  | 2.996656484901905e-02 -4.934419412165880e-04 9.995211362838745e-01 -1.667160034179688e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/two/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/norm_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -4.196419239044189e+00 5.480504035949707e+00 -3.786054611206055e+00
+  new/mri/transforms/two_to_new_affine.lta:
+  | # transform file @DIR@/new/mri/transforms/two_to_new_affine.lta
+  | # created by <user> on <date>
+  |
+  | type      = 1 # LINEAR_RAS_TO_RAS
+  | nxforms   = 1
+  | mean      = 23.0000 23.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.995430111885071e-01 -5.302635836414993e-04 -3.021855279803276e-02 2.639038085937500e+00 <
+  | 6.456492701545358e-04 1.000029683113098e+00 2.884673303924501e-04 3.417892456054688e-01 <
+  | 2.965949289500713e-02 -4.009977274108678e-04 9.995304346084595e-01 -1.680313110351562e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/two/mri/T1.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/head_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -4.196419239044189e+00 5.480504035949707e+00 -3.786054611206055e+00
+  new/mri/transforms/two_to_new_norm.lta:
+  | # transform file @DIR@/new/mri/transforms/two_to_new_norm.lta
+  | # created by <user> on <date>
+  |
+  | type      = 1 # LINEAR_RAS_TO_RAS
+  | nxforms   = 1
+  | mean      = 23.0000 23.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.994852542877197e-01 6.145237421151251e-05 -3.208024427294731e-02 2.656715393066406e+00 <
+  | -4.003791764262132e-05 9.999997615814209e-01 6.681698723696172e-04 3.402938842773438e-01 <
+  | 3.208027780056000e-02 -6.665415130555630e-04 9.994850754737854e-01 -1.678703308105469e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/two/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/new/mri/norm1_template.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -4.196419239044189e+00 5.480504035949707e+00 -3.786054611206055e+00
+  new/scripts/rca-base-init.log
+  new/scripts/recon-all-status.log
+  new/scripts/recon-all.cmd
+  new/touch/base.touch: empty

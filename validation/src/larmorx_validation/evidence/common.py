@@ -339,7 +339,11 @@ def finish(
         for i in default["diffs"]
         if out in by[i]["metrics"] and not by[i]["metrics"][out]["identical"]
     ]
-    rng = max((by[i]["display"][out]["max_abs"] for i in shared), default=0.0)
+    # a comparison may state its own range (what a program changed: a few voxels change far more)
+    rng = max(
+        (by[i].get("range", {}).get(out) or by[i]["display"][out]["max_abs"] for i in shared),
+        default=0.0,
+    )
     for i in shared:
         x = by[i]
         dv = ex.values(ex.key(x["a"], out)) - ex.values(ex.key(x["b"], out))

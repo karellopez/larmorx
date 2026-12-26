@@ -304,6 +304,21 @@ def test_wrong_arguments_are_named(sphere, tmp_path):
         call(tmp_path / "none.surf.gii", m, (points, faces), m)
     with pytest.raises(ValueError, match="weights are not one number from 0 to 1"):
         call(*good, weight=np.full(len(m), 2.0))
+    with pytest.raises(ValueError, match="n_threads is 0"):
+        call(*good, n_threads=-1)
+    # a map that says nothing, and surfaces that are no sphere
+    with pytest.raises(ValueError, match="map 1 says nothing"):
+        call((points, faces), np.ones(len(m)), (points, faces), m)
+    with pytest.raises(ValueError, match="the reference's sphere: map 1 says nothing"):
+        call((points, faces), m, (points, faces), np.ones(len(m)))
+    with pytest.raises(ValueError, match="one of them is more than 0"):
+        call(*good, importance=[0.0])
+    with pytest.raises(ValueError, match="not a sphere around the origin"):
+        call((points * [60.0, 80.0, 50.0], faces), m, (points, faces), m)
+    with pytest.raises(ValueError, match="triangles face inwards"):
+        call((points, faces[:, ::-1]), m, (points, faces), m)
+    with pytest.raises(ValueError, match="the reference's sphere: not a closed surface"):
+        call((points, faces), m, (points, faces[:-3]), m)
 
 
 def test_a_lesions_mask_becomes_a_weight(sphere, tmp_path):
@@ -323,9 +338,16 @@ def test_a_lesions_mask_becomes_a_weight(sphere, tmp_path):
     bare = lx.surface.lesion_weight(mask, *there, margin=0)
     assert set(np.unique(bare)) == {0.0, 1.0}
     assert (bare[pial[:, 2] > 42.0] == 0).all() and (bare[pial[:, 2] < 38.0] == 1).all()
-    wide = lx.surface.lesion_weight((data, affine), *there, margin=12.0)
+    wide = lx.surface.lesion_weight((data, affine), *there, margin=12.0, n_threads=3)
     assert (wide <= bare).all() and (wide == 0).sum() > (bare == 0).sum()
     assert np.array_equal(lx.surface.lesion_weight(mask, *there), bare)
+    # a voxel that is not a number is not the lesion, in an array and in a file
+    empty = np.where(data == 0, np.nan, data).astype(np.float32)
+    nib.save(nib.Nifti1Image(empty, affine), tmp_path / "nan.nii.gz")
+    for odd in ((empty, affine), tmp_path / "nan.nii.gz"):
+        assert np.array_equal(lx.surface.lesion_weight(odd, *there), bare)
+    with pytest.raises(ValueError, match="complex numbers are no mask"):
+        lx.surface.lesion_weight((data + 1j, affine), *there)
     # FreeSurfer's own files count from the middle of their volume and say where it lies
     geometry = {
         "head": [2, 0, 20],

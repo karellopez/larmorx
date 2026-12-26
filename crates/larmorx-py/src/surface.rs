@@ -82,6 +82,7 @@ fn surface_read_anatomy(py: Python<'_>, path: PathBuf) -> PyResult<(Arrays<'_>, 
 /// Each vertex's weight beside a lesion (`larmorx_surface_registration::lesion::weight`): the mask's voxels
 /// with the first index fastest, its shape and its affine; the white and the pial surface.
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 fn surface_lesion_weight<'py>(
     py: Python<'py>,
     lesion: PyReadonlyArray1<'py, bool>,
@@ -90,6 +91,7 @@ fn surface_lesion_weight<'py>(
     white: (PyReadonlyArray2<'py, f64>, PyReadonlyArray2<'py, i64>),
     pial: (PyReadonlyArray2<'py, f64>, PyReadonlyArray2<'py, i64>),
     margin: f64,
+    n_threads: usize,
 ) -> PyResult<Bound<'py, PyArray1<f64>>> {
     let affine = crate::nifti::affine_from_py(&affine)?;
     let lesion = lesion.as_array().to_vec();
@@ -99,7 +101,13 @@ fn surface_lesion_weight<'py>(
         .detach(|| {
             white.check("the white surface")?;
             pial.check("the pial surface")?;
-            lesion::weight(&Mask::new(shape, lesion, &affine)?, &white, &pial, margin)
+            lesion::weight(
+                &Mask::new(shape, lesion, &affine)?,
+                &white,
+                &pial,
+                margin,
+                n_threads,
+            )
         })
         .map_err(to_err)?;
     Ok(PyArray1::from_owned_array(py, Array1::from(weight)))
@@ -227,7 +235,7 @@ fn surface_register<'py>(
     if !rotation {
         options.rotation = None;
     }
-    let (done, change) = py
+    let done = py
         .detach(|| {
             let done = run(
                 &Input {
@@ -244,8 +252,7 @@ fn surface_register<'py>(
                 },
                 &options,
             )?;
-            let change = surface::change(&sphere.points, &done.sphere.points, &sphere.faces);
-            Ok((done, change))
+            Ok(done)
         })
         .map_err(to_err)?;
     let d = PyDict::new(py);
@@ -259,6 +266,7 @@ fn surface_register<'py>(
         "agreement",
         last.map_or_else(Vec::new, |r| r.after.correlations.clone()),
     )?;
+    let change = done.change;
     for (name, value) in [
         ("area_mean", change.area_mean),
         ("area_95", change.area_95),

@@ -87,6 +87,7 @@ fn the_program_and_the_port_read_the_same() {
             freesurfer,
             ignore_trigger_times,
             defects: UpstreamDefects::Reproduce,
+            refuse_newer: true, // (as the harness is built)
             ..Prefs::default()
         };
         let (text, listed) = listing(folder.path(), &prefs, false);
@@ -135,5 +136,5 @@ const EXPECTED: &str = "\
 quiet 365 d4fd30b87359c5eecfbb923b978adbb6d2ae8f44775799bc8a5b02d1dc55dbba
 every element 365 682aa4b846d2ff28f640d692c9ef1275514249c0a5629b5f99011cd9dcf6d3dd
 freesurfer 365 341f6cce04948a16d3d3d205a34fac37d4cef20f09cd795c9e3ac2dcb9b0ffc8
-corrected 480 c03269c6721a1b40780ff16cb098e2279ca9f7587bf65d2a5710986198ec3385
+corrected 480 006411595a9b9e74e2dec63244b3401900ff0c9b66410890fdb3757e25c3b495
 ";

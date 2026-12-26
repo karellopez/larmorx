@@ -261,14 +261,16 @@ fn read_text<const D: usize>(
             s.read_f32(&mut trash);
         }
         assigned &= s.read_u32(&mut label);
+        let norm: f64 = point.iter().map(|&v| f64::from(v) * f64::from(v)).sum();
+        let counts = norm > 0.0 || label != 0;
         if !assigned {
-            notes.text_extra_record = true;
+            // An extra record of zeros (after the last line of ANTs' own files) is no point.
+            notes.text_extra_record = counts;
             if fix {
                 break;
             }
         }
-        let norm: f64 = point.iter().map(|&v| f64::from(v) * f64::from(v)).sum();
-        if norm > 0.0 || label != 0 {
+        if counts {
             points.push(point);
             labels.push(label);
         }

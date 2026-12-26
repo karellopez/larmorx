@@ -9,6 +9,7 @@ use larmorx_core::defects::{FS_1534, FS_1536};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::areas::AreaWeights;
+use larmorx_fs_surf::energy::Weights;
 use larmorx_fs_surf::mesh::Order;
 use larmorx_fs_surf::shape::{Four, set};
 use larmorx_fs_surf::{Hemisphere, Mesh};
@@ -70,7 +71,7 @@ pub(super) fn inflate(
 }
 
 /// A surface on its way over the sphere.
-pub(super) struct Unfolding<'a> {
+pub(crate) struct Unfolding<'a> {
     pub run: Inflation,
     o: &'a Options,
     side: Hemisphere,
@@ -79,6 +80,8 @@ pub(super) struct Unfolding<'a> {
     order: Option<Arc<Order>>,
     /// The step of an integration by momentum, which `-adaptive` changes.
     dt: f64,
+    /// The tolerance is the same for every number of averages.
+    pub flat: bool,
 }
 
 /// The number of every ring's vertices wanted, by the ring.
@@ -89,22 +92,37 @@ fn wanted(o: &Options, hops: i32) -> Vec<i32> {
         .collect()
 }
 
-/// The lines about the settings (`specs/mris_inflate.md` §7).
-pub(super) fn settings(p: &Process, o: &Options, hops: i32, side: Hemisphere) -> String {
+/// What the lines about the settings say beside the options (`mris_register` sets them).
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Extra {
+    /// The width of the maps' blur, pixels.
+    pub sigma: f64,
+    /// The weight of the labels (`l_extern`).
+    pub external: f64,
+    /// The settings' bits: 16 the last curvature, 32 no first rotation, 256 no sulcal depth, 512 the inflated surface.
+    pub flags: u32,
+    /// The surfaces used end before this one.
+    pub surfaces: i32,
+}
+
+/// The first lines about the settings (`specs/mris_inflate.md` §7).
+pub(crate) fn first_settings(p: &Process, o: &Options, w: &Weights, hops: i32, x: Extra) -> String {
     let host = p.env.get("HOST").unwrap_or(b"unknown");
     let host = String::from_utf8_lossy(&host[..host.len().min(5)]).into_owned();
-    let w = &o.weights;
     let mut t = format!(
-        "tol={}, sigma=0.0, host={host:>5}, nav={}, nbrs={hops}",
+        "tol={}, sigma={}, host={host:>5}, nav={}, nbrs={hops}",
         text("%2.1e", o.tolerance),
+        text("%2.1f", x.sigma),
         o.averages
     );
     for (name, w) in [
         ("area", f64::from(w.area)),
+        ("extern", x.external),
         ("parea", w.parea.into()),
         ("nlarea", w.nonlinear_area.into()),
         ("nldist", w.nonlinear_distance.into()),
         ("angle", w.angle.into()),
+        ("corr", w.correlation.into()),
         ("spring", w.spring),
         ("tspring", w.tangential_spring),
         ("dist", w.distance.into()),
@@ -114,30 +132,43 @@ pub(super) fn settings(p: &Process, o: &Options, hops: i32, side: Hemisphere) ->
             t += &format!(", l_{name}={}", text("%2.3f", w));
         }
     }
-    let two = |v: f64| text("%2.2f", v);
+    // (kept as doubles, shown as floats)
+    let two = |v: f64| text("%2.2f", f64::from(v as f32));
     let moving = format!("mom={}, dt={}", two(o.momentum), two(o.dt));
-    t += &match o.way {
+    t + &match o.way {
         Way::Line => "\nusing quadratic fit line minimization\n".to_owned(),
         Way::Search => "\nusing binary search line minimization\n".to_owned(),
         Way::Momentum => format!("\n{moving}\n"),
         Way::Adaptive => format!(
             "\n{moving}, base_dt={}, dt_inc={}, dt_dec={}, err_rat={}\n",
-            text("%2.3f", o.base_dt),
+            text("%2.3f", f64::from(o.base_dt as f32)),
             two(o.increase),
             two(o.decrease),
             two(o.error_ratio)
         ),
-    };
-    let six = |v: f64| text("%f", v);
+    }
+}
+
+/// The lines about the settings.
+pub(crate) fn settings(p: &Process, o: &Options, hops: i32, side: Hemisphere, x: Extra) -> String {
+    let mut t = first_settings(p, o, &o.weights, hops, x);
+    let six = |v: f64| text("%f", f64::from(v as f32));
+    let bit = |b: u32| x.flags & b;
     t += "complete_dist_mat 0\nrms 0\nsmooth_averages 0\nremove_neg 0\nico_order 0\nwhich_surface 0\n";
     t += "target_radius 0.000000\nnfields 0\n";
     t += &format!("scale {}\ndesired_rms_height -1.000000\n", six(o.scale));
     t += &format!(
-        "momentum {}\nnbhd_size {}\nmax_nbrs {}\nniterations {}\nnsurfaces 0\nSURFACES 3\nflags 0 (0)\nuse curv 0\nno sulc 0\nno rigid align 0\n",
+        "momentum {}\nnbhd_size {}\nmax_nbrs {}\nniterations {}\nnsurfaces {}\nSURFACES 3\nflags {} ({:x})\nuse curv {}\nno sulc {}\nno rigid align {}\n",
         six(o.momentum),
         o.rings,
         o.each,
-        o.steps
+        o.steps,
+        x.surfaces,
+        x.flags,
+        x.flags,
+        bit(16),
+        bit(256),
+        bit(32)
     );
     t + &format!(
         "mris->nsize {hops}\nmris->hemisphere {}\nrandomSeed {}\n\n",
@@ -166,6 +197,7 @@ impl<'a> Unfolding<'a> {
             way: o.way,
             order: None,
             dt: o.dt,
+            flat: false,
         }
     }
 
@@ -196,6 +228,9 @@ impl<'a> Unfolding<'a> {
     /// The step's gradient (§5, an integration's step 3).
     fn gradient(&mut self, p: &mut Process, averages: i32) -> Result<Vec<Four>, Stop> {
         let mut d = still(&self.run.shape);
+        if let Some(u) = self.run.fitting.as_mut().and_then(|f| f.uneven.as_mut()) {
+            u.change(&self.run.shape, &self.run.weights);
+        }
         let (s, w, watch) = (&self.run.shape, self.run.weights, &mut self.run.watch);
         s.pull_to_distances_sharply(p, &mut d, w.nonlinear_distance);
         if let Some(v) = watch.of(s).filter(|_| !none(w.nonlinear_distance.into())) {
@@ -213,6 +248,11 @@ impl<'a> Unfolding<'a> {
         };
         s.pull_to_areas_sharply(p, &mut d, &areas);
         s.pull_to_areas(p, &mut d, &areas);
+        if let Some(f) = &self.run.fitting {
+            let more = f.uneven.as_ref().map(|u| &u.share[..]);
+            f.target.pull(p, s, &f.own, w.correlation, more, &mut d)?;
+            s.pull_to_even_moves(&mut d, &f.from, w.laplacian);
+        }
         watch.averaged(p, s, &mut d, averages);
         s.springs(&mut d, w.spring);
         watch.springs(p, s, w.spring, false);
@@ -224,9 +264,15 @@ impl<'a> Unfolding<'a> {
 
     /// The surface back on its sphere, and measured.
     fn settle(&mut self, p: &mut Process) -> Result<(), Stop> {
-        let distances = self.run.needs_distances();
+        // (a map's slope is taken over a tenth of the mean distance)
+        let fitting = self.run.fitting.is_some();
+        let distances = fitting || self.run.needs_distances();
         self.run.shape.project_back_to_measure();
-        self.run.shape.measure_for_steps(p, distances)
+        self.run.shape.measure_for_steps(p, distances)?;
+        if fitting {
+            self.run.shape.measure_mean_distance();
+        }
+        Ok(())
     }
 
     fn by_momentum(&mut self, p: &mut Process, d: &[Four], averages: i32) -> f64 {
@@ -236,7 +282,8 @@ impl<'a> Unfolding<'a> {
         let (s, last) = (&mut run.shape, &mut run.moving);
         run.watch.moving(p, s, d, last, time, momentum);
         s.momentum_step(d, last, dt, momentum, averages);
-        s.project_back_to_measure();
+        // (an adaptive step looks at the energy before the next measures: the old areas with the new signs)
+        s.project_back();
         time
     }
 
@@ -284,7 +331,8 @@ impl<'a> Unfolding<'a> {
             let e = self.run.energy(p)?;
             if e <= lowest {
                 lowest = e;
-                if total + t > longest {
+                // (the bound is `mris_sphere`'s, whose sphere is an ellipsoid to FreeSurfer; `mris_register`'s is not)
+                if self.run.fitting.is_none() && total + t > longest {
                     growing = false;
                 }
                 total += t;
@@ -310,8 +358,8 @@ impl<'a> Unfolding<'a> {
         let before = self.run.energy(p)?;
         let kept = self.run.shape.at.clone();
         let made = self.by_momentum(p, d, averages);
-        if self.run.weights.distance != 0.0 || self.run.weights.nonlinear_distance != 0.0 {
-            // (the step forgets the distances)
+        if self.run.weights.distance != 0.0 || self.run.weights.spring != 0.0 {
+            // (the step forgets the distances; the nonlinear term does without them)
             if p.mode().reproduce() {
                 p.note(&FS_1534, "FreeSurfer's crash");
                 return Err(Stop::Exit(139));
@@ -325,7 +373,7 @@ impl<'a> Unfolding<'a> {
         let after = self.run.energy(p)?;
         if after > before {
             self.run.moving = still(&self.run.shape);
-            self.dt = f64::from((self.dt * self.o.decrease) as f32).max(self.o.base_dt);
+            self.dt = (self.dt * self.o.decrease).max(self.o.base_dt);
             if after / before > self.o.error_ratio {
                 if Unfolding::show(p) {
                     let by = text("%2.0f", f64::from(after as f32) / before * 100.0);
@@ -339,7 +387,7 @@ impl<'a> Unfolding<'a> {
                 self.run.shape.project_back_to_measure();
             }
         } else {
-            self.dt = f64::from((self.dt * self.o.increase) as f32);
+            self.dt *= self.o.increase;
         }
         Ok(made)
     }
@@ -347,7 +395,11 @@ impl<'a> Unfolding<'a> {
     /// `MRISintegrate`: at most `most` steps at `averages` averages; how many were made.
     fn integrate(&mut self, p: &mut Process, averages: i32, most: i32) -> Result<i32, Stop> {
         let first = self.run.done;
-        let least = self.run.tolerance * (f64::from(averages + 1) / 1024.0).sqrt();
+        let least = if self.flat {
+            self.run.tolerance
+        } else {
+            self.run.tolerance * (f64::from(averages + 1) / 1024.0).sqrt()
+        };
         if Unfolding::show(p) {
             let tol = text("%2.3e", least);
             p.put_out(format!("integrating with navgs={averages} and tol={tol}\n").as_bytes());
@@ -380,7 +432,9 @@ impl<'a> Unfolding<'a> {
                 small = 0;
                 all_small = (all_small - 0.25).max(0.0);
             }
-            if none(next) || 100.0 * (e - next) / next < least || none(made) {
+            // (adaptive steps go on whether the energy falls or not)
+            let settled = self.way != Way::Adaptive && 100.0 * (e - next) / next < least;
+            if none(next) || settled || none(made) {
                 break;
             }
             e = next;
@@ -391,8 +445,19 @@ impl<'a> Unfolding<'a> {
         Ok(t - first)
     }
 
+    /// The order the vertices are numbered in, when it is not the file's.
+    pub fn order(&self) -> Option<&Order> {
+        self.order.as_deref()
+    }
+
+    /// One integration at `averages` averages, its steps counted.
+    pub fn once(&mut self, p: &mut Process, averages: i32) -> Result<(), Stop> {
+        self.run.done += self.integrate(p, averages, self.run.steps)?;
+        Ok(())
+    }
+
     /// The averages from `from` down to none, a quarter each time.
-    fn sweep(&mut self, p: &mut Process, from: i32, quick: bool) -> Result<(), Stop> {
+    pub fn sweep(&mut self, p: &mut Process, from: i32, quick: bool) -> Result<(), Stop> {
         let mut a = from;
         loop {
             let steps = self.run.steps;
@@ -481,7 +546,7 @@ impl<'a> Unfolding<'a> {
     /// §7: the unfolding of a surface whose distances are to be kept.
     pub fn unfold(&mut self, p: &mut Process) -> Result<(), Stop> {
         p.put_out(format!("MRISunfold() max_passes = {} -------\n", self.o.passes).as_bytes());
-        let t = settings(p, self.o, self.run.shape.hops, self.side);
+        let t = settings(p, self.o, self.run.shape.hops, self.side, Extra::default());
         p.put_out(t.as_bytes());
         p.put_out(b"--------------------\n");
         if self.run.quadrangles {
@@ -651,8 +716,9 @@ impl<'a> Unfolding<'a> {
             } else {
                 if (t - found) % 10 == 0 && dt > 0.01 {
                     dt *= 0.95;
+                } else {
+                    widen = t - found > 50 && t - widened > 25;
                 }
-                widen = t - found > 50 && t - widened > 25;
                 if t - found > STEPS {
                     p.put_out(b"terminating loop due to lack of progress\n");
                     break;

@@ -451,7 +451,8 @@ impl Second {
                 cortex: [&cortex[side as usize & 1], &cortex[1 - (side as usize & 1)]],
                 far: f64::from(*most) * voxel - 2.0,
                 short: AtomicBool::new(false),
-                outside: AtomicBool::new(false),
+                past: AtomicBool::new(false),
+                exact: p.mode().reproduce(),
                 side,
                 step,
                 voxel,
@@ -464,10 +465,15 @@ impl Second {
                     }
                 }
             });
-            let (short, outside) = (look.short.into_inner(), look.outside.into_inner());
+            let (short, past) = (look.short.into_inner(), look.past.into_inner());
             if *most >= MOST || !short {
-                if outside {
-                    p.note(&FS_2254, "the intensity 0 and the last voxel's label there");
+                if past {
+                    let how = if p.mode().reproduce() {
+                        "the label of the voxel its number says, 0 past the last of all"
+                    } else {
+                        "no label there"
+                    };
+                    p.note(&FS_2254, how);
                 }
                 break;
             }
@@ -525,8 +531,10 @@ struct Look<'a> {
     /// How far those maps are sure of themselves, mm, and whether one was asked for more.
     far: f64,
     short: AtomicBool,
-    /// A place past the volume's end was asked for (FS-2254).
-    outside: AtomicBool,
+    /// The label of a place past the volume's end was asked for (FS-2254).
+    past: AtomicBool,
+    /// FreeSurfer's answer to that.
+    exact: bool,
     side: i32,
     step: f64,
     voxel: f64,
@@ -534,11 +542,19 @@ struct Look<'a> {
 
 impl Look<'_> {
     fn label(&self, q: [f64; 3]) -> i32 {
-        let q = self.second.way.of(q);
-        if !self.second.seen.holds(q) {
-            self.outside.store(true, Ordering::Relaxed);
+        let seen = &self.second.seen;
+        let q = self.second.way.of(q).map(|c| c.round() as i64);
+        let size = seen.size.map(|n| n as i64);
+        if (0..3).all(|k| (0..size[k]).contains(&q[k])) {
+            return seen.voxel(q.map(|c| c as usize)) as i32;
         }
-        self.second.seen.nearest(q) as i32
+        self.past.store(true, Ordering::Relaxed);
+        if !self.exact || q.iter().any(|&c| c < 0) {
+            return 0;
+        }
+        // (past a row's end the next row begins, past a slice's last row the next slice; past the last voxel lies what memory holds)
+        let number = q[0] + size[0] * (q[1] + size[1] * q[2]);
+        (seen.voxels.get(number as usize)).map_or(0, |&l| l as i32)
     }
 
     fn value(&self, q: [f64; 3]) -> f64 {

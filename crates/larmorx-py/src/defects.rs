@@ -15,13 +15,20 @@ pub(crate) fn mode_from_py(name: &str) -> PyResult<UpstreamDefects> {
     })
 }
 
-/// A notice as Python receives it: `(entry, tool, mode, detail)`.
+/// A notice as Python receives it: `(entry, tool, mode, detail)`, the mode `fix`, `reproduce` or `kept`.
 pub(crate) type PyNotice = (&'static str, &'static str, &'static str, String);
 
 pub(crate) fn notices_to_py(notices: Vec<Notice>) -> Vec<PyNotice> {
     notices
         .into_iter()
-        .map(|n| (n.defect.id, n.defect.tool, n.mode.name(), n.detail))
+        .map(|n| {
+            (
+                n.defect.id,
+                n.defect.tool,
+                n.mode_name(),
+                n.detail_text().to_owned(),
+            )
+        })
         .collect()
 }
 

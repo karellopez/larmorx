@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "60403607ef5d",
+  "larmorx_commit": "eb6a6c30b093",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -16,15 +16,15 @@
  "oracle_cache": {
   "differences": 0,
   "fresh": {
-   "never cached: the program takes a folder's files as the disk lists them": 13896
+   "never cached: the program takes a folder's files as the disk lists them": 19730
   },
   "location": "<workspace>/oracles/cache",
   "mode": "use",
-  "ran": 13896,
+  "ran": 19730,
   "saved_seconds": 0.0,
   "served": 0
  },
- "reference": "dcm2niix v1.0.20241211, built from its own release (scripts/build_dcm2niix_oracle.sh), run beside larmorx on the same folder",
+ "reference": "dcm2niix v1.0.20241211, built from its own release with JPEG 2000 and JPEG-LS (scripts/build_dcm2niix_codecs_oracle.sh), run beside larmorx on the same folder",
  "results": [
   {
    "case": "public-dcm_qa",
@@ -33,13 +33,13 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "files": 808,
+    "files": 820,
     "files and lines": 0,
-    "images": 300,
+    "images": 306,
     "runs": 16
    },
    "reason": "",
-   "seconds": 49.826,
+   "seconds": 45.524,
    "status": "pass"
   },
   {
@@ -56,7 +56,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 3.369,
+   "seconds": 2.606,
    "status": "pass"
   },
   {
@@ -73,7 +73,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 4.252,
+   "seconds": 4.085,
    "status": "pass"
   },
   {
@@ -90,7 +90,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 233.453,
+   "seconds": 214.743,
    "status": "pass"
   },
   {
@@ -107,7 +107,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 188.457,
+   "seconds": 138.165,
    "status": "pass"
   },
   {
@@ -123,7 +123,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 10.599,
+   "seconds": 23.066,
    "status": "pass"
   },
   {
@@ -140,7 +140,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 84.914,
+   "seconds": 71.856,
    "status": "pass"
   },
   {
@@ -156,7 +156,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 1.278,
+   "seconds": 0.564,
    "status": "pass"
   },
   {
@@ -174,7 +174,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 842.521,
+   "seconds": 747.079,
    "status": "pass"
   },
   {
@@ -191,7 +191,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 116.33,
+   "seconds": 87.894,
    "status": "pass"
   },
   {
@@ -207,7 +207,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 1.312,
+   "seconds": 0.703,
    "status": "pass"
   },
   {
@@ -225,7 +225,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 43.278,
+   "seconds": 39.084,
    "status": "pass"
   },
   {
@@ -241,7 +241,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 1.279,
+   "seconds": 1.609,
    "status": "pass"
   },
   {
@@ -258,7 +258,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 58.119,
+   "seconds": 49.298,
    "status": "pass"
   },
   {
@@ -275,7 +275,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 37.82,
+   "seconds": 31.354,
    "status": "pass"
   },
   {
@@ -287,12 +287,12 @@
    "measured": {
     "files": 0,
     "files and lines": 0,
-    "images": 234,
+    "images": 375,
     "runs": 16,
     "the program crashed": 10
    },
    "reason": "",
-   "seconds": 16.009,
+   "seconds": 52.107,
    "status": "pass"
   },
   {
@@ -309,7 +309,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 129.065,
+   "seconds": 119.404,
    "status": "pass"
   },
   {
@@ -326,23 +326,24 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 28.271,
+   "seconds": 27.514,
    "status": "pass"
   },
   {
    "case": "public-dcm_qa_frag",
    "category": "public",
-   "checks_passed": 4,
-   "checks_total": 4,
+   "checks_passed": 5,
+   "checks_total": 5,
    "failed_checks": [],
    "measured": {
+    "corrected": 5,
     "files": 0,
     "files and lines": 0,
-    "images": 0,
+    "images": 8,
     "runs": 16
    },
    "reason": "",
-   "seconds": 2.981,
+   "seconds": 12.033,
    "status": "pass"
   },
   {
@@ -359,7 +360,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 191.045,
+   "seconds": 175.992,
    "status": "pass"
   },
   {
@@ -372,11 +373,11 @@
     "corrected": 4,
     "files": 30,
     "files and lines": 0,
-    "images": 12,
+    "images": 19,
     "runs": 16
    },
    "reason": "",
-   "seconds": 4.494,
+   "seconds": 4.343,
    "status": "pass"
   },
   {
@@ -393,7 +394,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 9.652,
+   "seconds": 7.661,
    "status": "pass"
   },
   {
@@ -410,7 +411,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 25.083,
+   "seconds": 19.834,
    "status": "pass"
   },
   {
@@ -426,7 +427,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 1.037,
+   "seconds": 0.984,
    "status": "pass"
   },
   {
@@ -442,7 +443,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 1.189,
+   "seconds": 1.16,
    "status": "pass"
   },
   {
@@ -459,7 +460,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 30.46,
+   "seconds": 27.053,
    "status": "pass"
   },
   {
@@ -476,7 +477,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 103.0,
+   "seconds": 82.492,
    "status": "pass"
   },
   {
@@ -494,7 +495,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 2.431,
+   "seconds": 2.068,
    "status": "pass"
   },
   {
@@ -511,7 +512,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 7.282,
+   "seconds": 4.438,
    "status": "pass"
   },
   {
@@ -528,7 +529,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 480.935,
+   "seconds": 423.605,
    "status": "pass"
   },
   {
@@ -545,7 +546,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 281.666,
+   "seconds": 272.107,
    "status": "pass"
   },
   {
@@ -561,7 +562,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 1.321,
+   "seconds": 1.828,
    "status": "pass"
   },
   {
@@ -577,7 +578,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 1.917,
+   "seconds": 4.704,
    "status": "pass"
   },
   {
@@ -593,7 +594,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 8.909,
+   "seconds": 45.707,
    "status": "pass"
   },
   {
@@ -610,7 +611,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 27.887,
+   "seconds": 23.039,
    "status": "pass"
   },
   {
@@ -627,7 +628,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 66.526,
+   "seconds": 80.607,
    "status": "pass"
   },
   {
@@ -638,13 +639,13 @@
    "failed_checks": [],
    "measured": {
     "corrected": 5,
-    "files": 158,
+    "files": 214,
     "files and lines": 0,
-    "images": 69,
+    "images": 93,
     "runs": 16
    },
    "reason": "",
-   "seconds": 2.236,
+   "seconds": 3.415,
    "status": "pass"
   },
   {
@@ -661,7 +662,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 173.153,
+   "seconds": 200.739,
    "status": "pass"
   },
   {
@@ -678,7 +679,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 2.654,
+   "seconds": 2.283,
    "status": "pass"
   },
   {
@@ -694,7 +695,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 2.421,
+   "seconds": 3.43,
    "status": "pass"
   },
   {
@@ -712,7 +713,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 149.902,
+   "seconds": 142.638,
    "status": "pass"
   },
   {
@@ -729,7 +730,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 81.923,
+   "seconds": 76.707,
    "status": "pass"
   },
   {
@@ -746,7 +747,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 74.611,
+   "seconds": 93.012,
    "status": "pass"
   },
   {
@@ -763,7 +764,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 394.551,
+   "seconds": 405.744,
    "status": "pass"
   },
   {
@@ -774,13 +775,13 @@
    "failed_checks": [],
    "measured": {
     "corrected": 2,
-    "files": 108,
+    "files": 162,
     "files and lines": 0,
-    "images": 36,
+    "images": 54,
     "runs": 16
    },
    "reason": "",
-   "seconds": 5.415,
+   "seconds": 7.782,
    "status": "pass"
   },
   {
@@ -797,7 +798,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 384.2,
+   "seconds": 371.784,
    "status": "pass"
   },
   {
@@ -814,7 +815,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 58.168,
+   "seconds": 60.267,
    "status": "pass"
   },
   {
@@ -830,7 +831,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 4.75,
+   "seconds": 57.241,
    "status": "pass"
   },
   {
@@ -847,7 +848,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 27.346,
+   "seconds": 24.396,
    "status": "pass"
   },
   {
@@ -864,7 +865,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 219.215,
+   "seconds": 270.45,
    "status": "pass"
   },
   {
@@ -881,7 +882,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 219.627,
+   "seconds": 212.194,
    "status": "pass"
   },
   {
@@ -898,7 +899,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 104.598,
+   "seconds": 89.591,
    "status": "pass"
   },
   {
@@ -915,7 +916,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 167.58,
+   "seconds": 142.847,
    "status": "pass"
   },
   {
@@ -932,7 +933,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 51.246,
+   "seconds": 41.326,
    "status": "pass"
   },
   {
@@ -949,7 +950,7 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 607.459,
+   "seconds": 650.094,
    "status": "pass"
   },
   {
@@ -966,7 +967,28 @@
     "runs": 16
    },
    "reason": "",
-   "seconds": 129.86,
+   "seconds": 163.494,
+   "status": "pass"
+  },
+  {
+   "case": "samples-nibabel",
+   "category": "samples",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "PAR files": 32,
+    "corrected": 56,
+    "files": 578,
+    "files with every slice at its place": 32,
+    "files, lines and places": 0,
+    "runs": 192,
+    "series of dynamic scans": 10,
+    "slices": 1841,
+    "slices at their place": 1841
+   },
+   "reason": "",
+   "seconds": 51.436,
    "status": "pass"
   },
   {
@@ -983,7 +1005,7 @@
     "the program crashed": 2
    },
    "reason": "",
-   "seconds": 19.896,
+   "seconds": 12.629,
    "status": "pass"
   },
   {
@@ -1000,7 +1022,7 @@
     "the program crashed": 2
    },
    "reason": "",
-   "seconds": 24.085,
+   "seconds": 14.042,
    "status": "pass"
   },
   {
@@ -1014,7 +1036,7 @@
     "same": 50
    },
    "reason": "",
-   "seconds": 10.192,
+   "seconds": 5.345,
    "status": "pass"
   },
   {
@@ -1028,7 +1050,72 @@
     "same": 50
    },
    "reason": "",
-   "seconds": 6.756,
+   "seconds": 4.589,
+   "status": "pass"
+  },
+  {
+   "case": "foreign-1",
+   "category": "foreign",
+   "checks_passed": 11,
+   "checks_total": 11,
+   "failed_checks": [],
+   "measured": {
+    "ECAT files": 1,
+    "PAR files": 9,
+    "corrected": 16,
+    "files": 124,
+    "files with every slice at its place": 9,
+    "files, lines and places": 0,
+    "frames": 1,
+    "runs": 60,
+    "series of dynamic scans": 6,
+    "slices": 319,
+    "slices at their place": 319
+   },
+   "reason": "",
+   "seconds": 10.775,
+   "status": "pass"
+  },
+  {
+   "case": "foreign-2",
+   "category": "foreign",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "measured": {
+    "ECAT files": 2,
+    "PAR files": 8,
+    "corrected": 9,
+    "files": 116,
+    "files with every slice at its place": 8,
+    "files, lines and places": 0,
+    "frames": 6,
+    "runs": 60,
+    "series of dynamic scans": 2,
+    "slices": 54,
+    "slices at their place": 54,
+    "the program crashed": 6
+   },
+   "reason": "",
+   "seconds": 10.53,
+   "status": "pass"
+  },
+  {
+   "case": "codecs-1",
+   "category": "codecs",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "files": 46,
+    "files, lines and places": 0,
+    "hang on memory it never set": 4,
+    "runs": 30,
+    "series with their own voxels": 30,
+    "the program crashed": 1
+   },
+   "reason": "",
+   "seconds": 6.374,
    "status": "pass"
   },
   {
@@ -1043,7 +1130,7 @@
     "the function and the command": 0
    },
    "reason": "",
-   "seconds": 0.459,
+   "seconds": 1.039,
    "status": "pass"
   },
   {
@@ -1056,12 +1143,12 @@
     "corrected": 70,
     "files": 734,
     "files and lines": 0,
-    "hang on memory it never set": 3,
+    "hang on memory it never set": 2,
     "runs": 200,
     "the program crashed": 8
    },
    "reason": "",
-   "seconds": 48.948,
+   "seconds": 52.387,
    "status": "pass"
   },
   {
@@ -1074,12 +1161,12 @@
     "corrected": 68,
     "files": 739,
     "files and lines": 0,
-    "hang on memory it never set": 4,
+    "hang on memory it never set": 3,
     "runs": 200,
     "the program crashed": 12
    },
    "reason": "",
-   "seconds": 35.109,
+   "seconds": 47.752,
    "status": "pass"
   },
   {
@@ -1096,7 +1183,7 @@
     "the program crashed": 8
    },
    "reason": "",
-   "seconds": 22.162,
+   "seconds": 42.774,
    "status": "pass"
   },
   {
@@ -1114,7 +1201,7 @@
     "the program crashed": 6
    },
    "reason": "",
-   "seconds": 36.718,
+   "seconds": 47.461,
    "status": "pass"
   },
   {
@@ -1132,7 +1219,7 @@
     "the program crashed": 14
    },
    "reason": "",
-   "seconds": 28.902,
+   "seconds": 45.61,
    "status": "pass"
   },
   {
@@ -1149,7 +1236,7 @@
     "the program crashed": 4
    },
    "reason": "",
-   "seconds": 29.473,
+   "seconds": 35.505,
    "status": "pass"
   },
   {
@@ -1167,7 +1254,7 @@
     "the program crashed": 7
    },
    "reason": "",
-   "seconds": 40.406,
+   "seconds": 35.417,
    "status": "pass"
   },
   {
@@ -1180,12 +1267,12 @@
     "corrected": 71,
     "files": 909,
     "files and lines": 0,
-    "hang on memory it never set": 6,
+    "hang on memory it never set": 5,
     "runs": 200,
     "the program crashed": 6
    },
    "reason": "",
-   "seconds": 39.137,
+   "seconds": 34.573,
    "status": "pass"
   },
   {
@@ -1203,7 +1290,7 @@
     "the program crashed": 10
    },
    "reason": "",
-   "seconds": 35.908,
+   "seconds": 32.869,
    "status": "pass"
   },
   {
@@ -1216,12 +1303,12 @@
     "corrected": 71,
     "files": 739,
     "files and lines": 0,
-    "hang on memory it never set": 3,
+    "hang on memory it never set": 2,
     "runs": 200,
     "the program crashed": 10
    },
    "reason": "",
-   "seconds": 40.816,
+   "seconds": 40.058,
    "status": "pass"
   },
   {
@@ -1239,25 +1326,24 @@
     "the program crashed": 4
    },
    "reason": "",
-   "seconds": 39.802,
+   "seconds": 41.829,
    "status": "pass"
   },
   {
    "case": "made-112",
    "category": "made",
-   "checks_passed": 6,
-   "checks_total": 6,
+   "checks_passed": 5,
+   "checks_total": 5,
    "failed_checks": [],
    "measured": {
     "corrected": 71,
     "files": 712,
     "files and lines": 0,
-    "hang on memory it never set": 1,
     "runs": 200,
     "the program crashed": 16
    },
    "reason": "",
-   "seconds": 35.747,
+   "seconds": 42.915,
    "status": "pass"
   },
   {
@@ -1275,7 +1361,7 @@
     "the program crashed": 11
    },
    "reason": "",
-   "seconds": 38.019,
+   "seconds": 48.107,
    "status": "pass"
   },
   {
@@ -1293,7 +1379,7 @@
     "the program crashed": 4
    },
    "reason": "",
-   "seconds": 36.138,
+   "seconds": 49.954,
    "status": "pass"
   },
   {
@@ -1311,7 +1397,7 @@
     "the program crashed": 12
    },
    "reason": "",
-   "seconds": 36.235,
+   "seconds": 38.8,
    "status": "pass"
   },
   {
@@ -1324,12 +1410,12 @@
     "corrected": 67,
     "files": 749,
     "files and lines": 0,
-    "hang on memory it never set": 5,
+    "hang on memory it never set": 4,
     "runs": 200,
     "the program crashed": 8
    },
    "reason": "",
-   "seconds": 39.952,
+   "seconds": 39.93,
    "status": "pass"
   },
   {
@@ -1346,7 +1432,7 @@
     "the program crashed": 8
    },
    "reason": "",
-   "seconds": 37.572,
+   "seconds": 45.227,
    "status": "pass"
   },
   {
@@ -1364,7 +1450,7 @@
     "the program crashed": 10
    },
    "reason": "",
-   "seconds": 37.533,
+   "seconds": 38.147,
    "status": "pass"
   },
   {
@@ -1379,7 +1465,7 @@
     "same": 214
    },
    "reason": "",
-   "seconds": 26.012,
+   "seconds": 32.924,
    "status": "pass"
   },
   {
@@ -1394,7 +1480,7 @@
     "same": 249
    },
    "reason": "",
-   "seconds": 25.542,
+   "seconds": 31.335,
    "status": "pass"
   },
   {
@@ -1409,7 +1495,7 @@
     "same": 225
    },
    "reason": "",
-   "seconds": 24.693,
+   "seconds": 25.308,
    "status": "pass"
   },
   {
@@ -1425,7 +1511,7 @@
     "same": 248
    },
    "reason": "",
-   "seconds": 30.789,
+   "seconds": 27.631,
    "status": "pass"
   },
   {
@@ -1439,7 +1525,7 @@
     "same": 250
    },
    "reason": "",
-   "seconds": 27.474,
+   "seconds": 24.637,
    "status": "pass"
   },
   {
@@ -1454,22 +1540,21 @@
     "same": 205
    },
    "reason": "",
-   "seconds": 29.463,
+   "seconds": 24.614,
    "status": "pass"
   },
   {
    "case": "command-107",
    "category": "command",
-   "checks_passed": 3,
-   "checks_total": 3,
+   "checks_passed": 2,
+   "checks_total": 2,
    "failed_checks": [],
    "measured": {
     "calls that differ": 0,
-    "never set": 1,
-    "same": 249
+    "same": 250
    },
    "reason": "",
-   "seconds": 27.875,
+   "seconds": 20.997,
    "status": "pass"
   },
   {
@@ -1484,7 +1569,7 @@
     "same": 248
    },
    "reason": "",
-   "seconds": 27.013,
+   "seconds": 22.069,
    "status": "pass"
   },
   {
@@ -1498,7 +1583,7 @@
     "same": 250
    },
    "reason": "",
-   "seconds": 28.257,
+   "seconds": 19.569,
    "status": "pass"
   },
   {
@@ -1513,7 +1598,7 @@
     "same": 231
    },
    "reason": "",
-   "seconds": 26.416,
+   "seconds": 20.636,
    "status": "pass"
   },
   {
@@ -1529,7 +1614,7 @@
     "same": 222
    },
    "reason": "",
-   "seconds": 30.69,
+   "seconds": 22.304,
    "status": "pass"
   },
   {
@@ -1544,7 +1629,7 @@
     "same": 249
    },
    "reason": "",
-   "seconds": 31.879,
+   "seconds": 22.166,
    "status": "pass"
   },
   {
@@ -1558,7 +1643,7 @@
     "same": 250
    },
    "reason": "",
-   "seconds": 29.245,
+   "seconds": 20.781,
    "status": "pass"
   },
   {
@@ -1573,7 +1658,7 @@
     "same": 225
    },
    "reason": "",
-   "seconds": 26.787,
+   "seconds": 20.628,
    "status": "pass"
   },
   {
@@ -1587,7 +1672,7 @@
     "same": 250
    },
    "reason": "",
-   "seconds": 29.621,
+   "seconds": 22.169,
    "status": "pass"
   },
   {
@@ -1602,7 +1687,7 @@
     "same": 249
    },
    "reason": "",
-   "seconds": 28.791,
+   "seconds": 27.216,
    "status": "pass"
   },
   {
@@ -1616,7 +1701,7 @@
     "same": 250
    },
    "reason": "",
-   "seconds": 26.726,
+   "seconds": 25.667,
    "status": "pass"
   },
   {
@@ -1631,7 +1716,7 @@
     "same": 249
    },
    "reason": "",
-   "seconds": 30.446,
+   "seconds": 27.464,
    "status": "pass"
   },
   {
@@ -1645,7 +1730,7 @@
     "same": 250
    },
    "reason": "",
-   "seconds": 30.848,
+   "seconds": 24.978,
    "status": "pass"
   },
   {
@@ -1660,7 +1745,368 @@
     "same": 219
    },
    "reason": "",
-   "seconds": 28.945,
+   "seconds": 22.468,
+   "status": "pass"
+  },
+  {
+   "case": "foreign-101",
+   "category": "foreign",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "measured": {
+    "ECAT files": 9,
+    "PAR files": 31,
+    "corrected": 47,
+    "files": 643,
+    "files with every slice at its place": 31,
+    "files, lines and places": 0,
+    "frames": 339,
+    "runs": 240,
+    "series of dynamic scans": 13,
+    "slices": 1115,
+    "slices at their place": 1115,
+    "the program crashed": 10
+   },
+   "reason": "",
+   "seconds": 28.257,
+   "status": "pass"
+  },
+  {
+   "case": "foreign-102",
+   "category": "foreign",
+   "checks_passed": 13,
+   "checks_total": 13,
+   "failed_checks": [],
+   "measured": {
+    "ECAT files": 15,
+    "PAR files": 25,
+    "corrected": 47,
+    "files": 545,
+    "files with every slice at its place": 25,
+    "files, lines and places": 0,
+    "frames": 441,
+    "hang on memory it never set": 2,
+    "runs": 240,
+    "series of dynamic scans": 10,
+    "slices": 550,
+    "slices at their place": 550,
+    "the program crashed": 11
+   },
+   "reason": "",
+   "seconds": 38.257,
+   "status": "pass"
+  },
+  {
+   "case": "foreign-103",
+   "category": "foreign",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "measured": {
+    "ECAT files": 11,
+    "PAR files": 29,
+    "corrected": 51,
+    "files": 762,
+    "files with every slice at its place": 29,
+    "files, lines and places": 0,
+    "frames": 263,
+    "runs": 240,
+    "series of dynamic scans": 15,
+    "slices": 856,
+    "slices at their place": 856,
+    "the program crashed": 15
+   },
+   "reason": "",
+   "seconds": 39.173,
+   "status": "pass"
+  },
+  {
+   "case": "foreign-104",
+   "category": "foreign",
+   "checks_passed": 13,
+   "checks_total": 13,
+   "failed_checks": [],
+   "measured": {
+    "ECAT files": 13,
+    "PAR files": 27,
+    "corrected": 62,
+    "files": 962,
+    "files with every slice at its place": 27,
+    "files, lines and places": 0,
+    "frames": 276,
+    "hang on memory it never set": 1,
+    "runs": 240,
+    "series of dynamic scans": 8,
+    "slices": 1539,
+    "slices at their place": 1539,
+    "the program crashed": 12
+   },
+   "reason": "",
+   "seconds": 55.909,
+   "status": "pass"
+  },
+  {
+   "case": "foreign-105",
+   "category": "foreign",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "measured": {
+    "ECAT files": 14,
+    "PAR files": 26,
+    "corrected": 54,
+    "files": 686,
+    "files with every slice at its place": 26,
+    "files, lines and places": 0,
+    "frames": 354,
+    "runs": 240,
+    "series of dynamic scans": 17,
+    "slices": 578,
+    "slices at their place": 578,
+    "the program crashed": 18
+   },
+   "reason": "",
+   "seconds": 56.757,
+   "status": "pass"
+  },
+  {
+   "case": "foreign-106",
+   "category": "foreign",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "measured": {
+    "ECAT files": 12,
+    "PAR files": 28,
+    "corrected": 45,
+    "files": 679,
+    "files with every slice at its place": 28,
+    "files, lines and places": 0,
+    "frames": 139,
+    "runs": 240,
+    "series of dynamic scans": 16,
+    "slices": 1122,
+    "slices at their place": 1122,
+    "the program crashed": 26
+   },
+   "reason": "",
+   "seconds": 54.633,
+   "status": "pass"
+  },
+  {
+   "case": "foreign-107",
+   "category": "foreign",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "measured": {
+    "ECAT files": 9,
+    "PAR files": 31,
+    "corrected": 56,
+    "files": 1008,
+    "files with every slice at its place": 31,
+    "files, lines and places": 0,
+    "frames": 220,
+    "runs": 240,
+    "series of dynamic scans": 18,
+    "slices": 886,
+    "slices at their place": 886,
+    "the program crashed": 14
+   },
+   "reason": "",
+   "seconds": 57.929,
+   "status": "pass"
+  },
+  {
+   "case": "foreign-108",
+   "category": "foreign",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "measured": {
+    "ECAT files": 11,
+    "PAR files": 29,
+    "corrected": 46,
+    "files": 553,
+    "files with every slice at its place": 29,
+    "files, lines and places": 0,
+    "frames": 172,
+    "runs": 240,
+    "series of dynamic scans": 19,
+    "slices": 1075,
+    "slices at their place": 1075,
+    "the program crashed": 14
+   },
+   "reason": "",
+   "seconds": 31.538,
+   "status": "pass"
+  },
+  {
+   "case": "foreign-109",
+   "category": "foreign",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "measured": {
+    "ECAT files": 12,
+    "PAR files": 28,
+    "corrected": 55,
+    "files": 592,
+    "files with every slice at its place": 28,
+    "files, lines and places": 0,
+    "frames": 205,
+    "runs": 240,
+    "series of dynamic scans": 12,
+    "slices": 586,
+    "slices at their place": 586,
+    "the program crashed": 12
+   },
+   "reason": "",
+   "seconds": 27.389,
+   "status": "pass"
+  },
+  {
+   "case": "foreign-110",
+   "category": "foreign",
+   "checks_passed": 13,
+   "checks_total": 13,
+   "failed_checks": [],
+   "measured": {
+    "ECAT files": 7,
+    "PAR files": 33,
+    "corrected": 55,
+    "files": 577,
+    "files with every slice at its place": 33,
+    "files, lines and places": 0,
+    "frames": 212,
+    "hang on memory it never set": 1,
+    "runs": 240,
+    "series of dynamic scans": 15,
+    "slices": 1494,
+    "slices at their place": 1494,
+    "the program crashed": 14
+   },
+   "reason": "",
+   "seconds": 27.845,
+   "status": "pass"
+  },
+  {
+   "case": "foreign-111",
+   "category": "foreign",
+   "checks_passed": 13,
+   "checks_total": 13,
+   "failed_checks": [],
+   "measured": {
+    "ECAT files": 11,
+    "PAR files": 29,
+    "corrected": 54,
+    "files": 700,
+    "files with every slice at its place": 29,
+    "files, lines and places": 0,
+    "frames": 336,
+    "hang on memory it never set": 1,
+    "runs": 240,
+    "series of dynamic scans": 12,
+    "slices": 721,
+    "slices at their place": 721,
+    "the program crashed": 16
+   },
+   "reason": "",
+   "seconds": 31.962,
+   "status": "pass"
+  },
+  {
+   "case": "foreign-112",
+   "category": "foreign",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "measured": {
+    "ECAT files": 13,
+    "PAR files": 27,
+    "corrected": 53,
+    "files": 587,
+    "files with every slice at its place": 27,
+    "files, lines and places": 0,
+    "frames": 229,
+    "runs": 240,
+    "series of dynamic scans": 13,
+    "slices": 926,
+    "slices at their place": 926,
+    "the program crashed": 8
+   },
+   "reason": "",
+   "seconds": 24.864,
+   "status": "pass"
+  },
+  {
+   "case": "codecs-101",
+   "category": "codecs",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "files": 262,
+    "files, lines and places": 0,
+    "hang on memory it never set": 20,
+    "runs": 150,
+    "series with their own voxels": 150
+   },
+   "reason": "",
+   "seconds": 18.423,
+   "status": "pass"
+  },
+  {
+   "case": "codecs-102",
+   "category": "codecs",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "files": 254,
+    "files, lines and places": 0,
+    "hang on memory it never set": 16,
+    "runs": 150,
+    "series with their own voxels": 150
+   },
+   "reason": "",
+   "seconds": 19.529,
+   "status": "pass"
+  },
+  {
+   "case": "codecs-103",
+   "category": "codecs",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "files": 238,
+    "files, lines and places": 0,
+    "hang on memory it never set": 13,
+    "runs": 150,
+    "series with their own voxels": 150
+   },
+   "reason": "",
+   "seconds": 24.1,
+   "status": "pass"
+  },
+  {
+   "case": "codecs-104",
+   "category": "codecs",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "files": 254,
+    "files, lines and places": 0,
+    "hang on memory it never set": 19,
+    "runs": 150,
+    "series with their own voxels": 150,
+    "the program crashed": 2
+   },
+   "reason": "",
+   "seconds": 23.622,
    "status": "pass"
   },
   {
@@ -1675,7 +2121,17 @@
     "the function and the command": 0
    },
    "reason": "",
-   "seconds": 2.242,
+   "seconds": 1.393,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/b-values-beyond-counting",
+   "category": "difftest",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.074,
    "status": "pass"
   },
   {
@@ -1685,7 +2141,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.898,
+   "seconds": 0.432,
    "status": "pass"
   },
   {
@@ -1695,7 +2151,37 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.486,
+   "seconds": 0.302,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/line-of-the-top-as-a-slice-old",
+   "category": "difftest",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.213,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/line-of-the-top-as-a-slice",
+   "category": "difftest",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.066,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/list-of-frames-far-behind",
+   "category": "difftest",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.256,
    "status": "pass"
   },
   {
@@ -1705,7 +2191,17 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.515,
+   "seconds": 0.243,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/par-by-name-dcm-in-pattern",
+   "category": "difftest",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.054,
    "status": "pass"
   },
   {
@@ -1715,7 +2211,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.227,
+   "seconds": 0.122,
    "status": "pass"
   },
   {
@@ -1725,7 +2221,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.584,
+   "seconds": 0.329,
    "status": "pass"
   },
   {
@@ -1735,7 +2231,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.484,
+   "seconds": 0.355,
    "status": "pass"
   },
   {
@@ -1745,7 +2241,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.44,
+   "seconds": 0.523,
    "status": "pass"
   },
   {
@@ -1755,7 +2251,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.171,
+   "seconds": 0.195,
    "status": "pass"
   },
   {
@@ -1765,7 +2261,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.137,
+   "seconds": 0.138,
    "status": "pass"
   },
   {
@@ -1775,7 +2271,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.237,
+   "seconds": 0.151,
    "status": "pass"
   },
   {
@@ -1785,7 +2281,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.142,
+   "seconds": 0.143,
    "status": "pass"
   },
   {
@@ -1795,7 +2291,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.482,
+   "seconds": 0.517,
    "status": "pass"
   },
   {
@@ -1805,7 +2301,17 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.577,
+   "seconds": 0.491,
+   "status": "pass"
+  },
+  {
+   "case": "difftest/times-of-the-series-before",
+   "category": "difftest",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.115,
    "status": "pass"
   }
  ],
@@ -1814,7 +2320,7 @@
   "both-error": 0,
   "expected-divergence": 0,
   "fail": 0,
-  "pass": 113,
+  "pass": 139,
   "skipped": 0
  },
  "tier": "standard"

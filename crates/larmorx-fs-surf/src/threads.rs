@@ -56,6 +56,22 @@ pub fn pieces<T>(list: &mut [T], size: usize) -> Vec<(usize, &mut [T])> {
         .collect()
 }
 
+/// A list of `n` things, each made from its number, on up to `threads` threads.
+#[inline(always)]
+pub fn filled<T: Copy + Default + Send>(
+    threads: usize,
+    n: usize,
+    make: impl Fn(usize) -> T + Sync,
+) -> Vec<T> {
+    let mut list = vec![T::default(); n];
+    each(threads, pieces(&mut list, 8192), |(first, to)| {
+        for (i, to) in to.iter_mut().enumerate() {
+            *to = make(first + i);
+        }
+    });
+    list
+}
+
 /// The ranges FreeSurfer's reproducible sums cut `0..n` into (`specs/freesurfer-surfio.md` §41): at most 128.
 pub fn ranges(n: usize) -> impl Iterator<Item = std::ops::Range<usize>> {
     let m = n.min(128);
@@ -82,6 +98,18 @@ mod tests {
                 at = r.end;
             }
             assert_eq!(at, n);
+        }
+    }
+
+    #[test]
+    fn filled_by_number() {
+        for n in [0, 1, 20_000] {
+            assert!(
+                filled(3, n, |i| 3 * i)
+                    .iter()
+                    .enumerate()
+                    .all(|(i, &x)| x == 3 * i)
+            );
         }
     }
 

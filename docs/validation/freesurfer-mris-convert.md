@@ -14,7 +14,7 @@ The recorded call on every recorded run (and a surface and an overlay as GIFTI, 
 
 ## Golden cases
 
-`crates-freesurfer/larmorx-freesurfer-cortex/tests/mris_convert_golden.rs`: 156 cases on a subject whose surfaces are the boundary of a ball of unit voxels moved to a sphere, with a volume geometry, overlays, an annotation, labels, patches in text and binary, GIFTI files in text, paint files: every format, every option, the failures; on every platform: `reproduce` `16e93dd8b32ee0ecbd61c67bd8115c70445f16d04044fe9f563b5c3526f159a9`; the official program's value on the same inputs (one thread): `16e93dd8b32ee0ecbd61c67bd8115c70445f16d04044fe9f563b5c3526f159a9` (the same); case by case: 156 of 156 the same. The default (with the cases FreeSurfer cannot be compared on) `cdc941feeeda6c5e6ae84aa327ac830b906268a3a90f652dabc3180915955ea9`.
+`crates-freesurfer/larmorx-freesurfer-cortex/tests/mris_convert_golden.rs`: 157 cases on a subject whose surfaces are the boundary of a ball of unit voxels moved to a sphere, with a volume geometry, overlays, an annotation, labels, patches in text and binary, GIFTI files in text, paint files: every format, every option, the failures; on every platform: `reproduce` `9a5fe0c8379778135a3e330fa7521b968c1a1f6976c1599cf8e424e03a85da7e`; the official program's value on the same inputs (one thread): `9a5fe0c8379778135a3e330fa7521b968c1a1f6976c1599cf8e424e03a85da7e` (the same); case by case: 157 of 157 the same. The default (with the cases FreeSurfer cannot be compared on) `36e2dc6921ac6030bf50e0d111e72084e38296240947fa28fe73b7baadc49c6d`. These values are of 2026-12-25: a case more, statistics overlays (FS-394, FS-2145); nothing else of this record changes with it.
 
 ## Linux-only cases
 

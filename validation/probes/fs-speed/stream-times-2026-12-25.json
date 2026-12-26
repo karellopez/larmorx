@@ -1,0 +1,2842 @@
+[
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0001-mri_convert",
+  "program": "mri_convert",
+  "threads": 4,
+  "recorded": 0.791,
+  "load": 33.8,
+  "port": [
+   1.0
+  ],
+  "freesurfer": [
+   0.98
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0002-mri_convert",
+  "program": "mri_convert",
+  "threads": 4,
+  "recorded": 1.424,
+  "load": 33.4,
+  "port": [
+   2.0
+  ],
+  "freesurfer": [
+   2.08
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0003-mri_add_xform_to_header",
+  "program": "mri_add_xform_to_header",
+  "threads": 4,
+  "recorded": 0.589,
+  "load": 33.3,
+  "port": [
+   2.06
+  ],
+  "freesurfer": [
+   2.77
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0004-lta_convert",
+  "program": "lta_convert",
+  "threads": 4,
+  "recorded": 0.097,
+  "load": 33.6,
+  "port": [
+   0.07
+  ],
+  "freesurfer": [
+   0.12
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0005-mri_nu_correct.mni",
+  "program": "mri_nu_correct.mni",
+  "threads": 4,
+  "recorded": 130.312,
+  "load": 33.7,
+  "port": [
+   7.91
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0006-talairach_avi",
+  "program": "talairach_avi",
+  "threads": 4,
+  "recorded": 21.056,
+  "load": 34.5,
+  "port": null
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0007-talairach_afd",
+  "program": "talairach_afd",
+  "threads": 4,
+  "recorded": 0.056,
+  "load": 34.5,
+  "port": [
+   0.02
+  ],
+  "freesurfer": [
+   0.01
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0008-mri_nu_correct.mni",
+  "program": "mri_nu_correct.mni",
+  "threads": 4,
+  "recorded": 147.891,
+  "load": 34.5,
+  "port": [
+   25.26
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0009-mri_add_xform_to_header",
+  "program": "mri_add_xform_to_header",
+  "threads": 4,
+  "recorded": 0.877,
+  "load": 43.1,
+  "port": [
+   0.99
+  ],
+  "freesurfer": [
+   1.19
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0010-mri_normalize",
+  "program": "mri_normalize",
+  "threads": 4,
+  "recorded": 61.038,
+  "load": 45.9,
+  "port": [
+   23.44
+  ],
+  "freesurfer": [
+   77.2
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0011-mri_em_register",
+  "program": "mri_em_register",
+  "threads": 4,
+  "recorded": 157.647,
+  "load": 37.5,
+  "port": [
+   31.41
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0012-mri_watershed",
+  "program": "mri_watershed",
+  "threads": 4,
+  "recorded": 10.286,
+  "load": 36.2,
+  "port": [
+   10.72
+  ],
+  "freesurfer": [
+   22.84
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0013-mri_em_register",
+  "program": "mri_em_register",
+  "threads": 4,
+  "recorded": 135.164,
+  "load": 37.1,
+  "port": [
+   19.38
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0014-mri_ca_normalize",
+  "program": "mri_ca_normalize",
+  "threads": 4,
+  "recorded": 36.051,
+  "load": 38.6,
+  "port": [
+   24.95
+  ],
+  "freesurfer": [
+   55.52
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0015-mri_ca_register",
+  "program": "mri_ca_register",
+  "threads": 4,
+  "recorded": 3659.681,
+  "load": 40.7,
+  "port": [
+   3167.74
+  ],
+  "freesurfer": [
+   3454.8
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0016-mri_ca_label",
+  "program": "mri_ca_label",
+  "threads": 4,
+  "recorded": 1121.705,
+  "load": 30.4,
+  "port": [
+   106.44
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0017-seg2cc",
+  "program": "seg2cc",
+  "threads": 4,
+  "recorded": 18.549,
+  "load": 28.0,
+  "port": [
+   25.05
+  ],
+  "freesurfer": [
+   25.54
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0018-mri_normalize",
+  "program": "mri_normalize",
+  "threads": 4,
+  "recorded": 74.723,
+  "load": 32.0,
+  "port": [
+   33.14
+  ],
+  "freesurfer": [
+   95.06
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0019-mri_mask",
+  "program": "mri_mask",
+  "threads": 4,
+  "recorded": 0.448,
+  "load": 32.2,
+  "port": [
+   0.55
+  ],
+  "freesurfer": [
+   0.6
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0020-AntsDenoiseImageFs",
+  "program": "AntsDenoiseImageFs",
+  "threads": 4,
+  "recorded": 21.374,
+  "load": 32.2,
+  "port": [
+   2.62
+  ],
+  "freesurfer": [
+   21.96
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0021-mri_segment",
+  "program": "mri_segment",
+  "threads": 4,
+  "recorded": 37.381,
+  "load": 27.6,
+  "port": [
+   21.35
+  ],
+  "freesurfer": [
+   36.17
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0022-mri_edit_wm_with_aseg",
+  "program": "mri_edit_wm_with_aseg",
+  "threads": 4,
+  "recorded": 15.56,
+  "load": 24.2,
+  "port": [
+   5.61
+  ],
+  "freesurfer": [
+   17.25
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0023-mri_pretess",
+  "program": "mri_pretess",
+  "threads": 4,
+  "recorded": 1.367,
+  "load": 23.2,
+  "port": [
+   0.96
+  ],
+  "freesurfer": [
+   1.58
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0024-mri_fill",
+  "program": "mri_fill",
+  "threads": 4,
+  "recorded": 35.373,
+  "load": 23.0,
+  "port": [
+   41.42
+  ],
+  "freesurfer": [
+   51.95
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0025-mri_pretess",
+  "program": "mri_pretess",
+  "threads": 4,
+  "recorded": 0.747,
+  "load": 23.9,
+  "port": [
+   0.56
+  ],
+  "freesurfer": [
+   0.75
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0026-mri_tessellate",
+  "program": "mri_tessellate",
+  "threads": 4,
+  "recorded": 0.669,
+  "load": 23.9,
+  "port": [
+   0.27
+  ],
+  "freesurfer": [
+   0.72
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0027-mris_extract_main_component",
+  "program": "mris_extract_main_component",
+  "threads": 4,
+  "recorded": 0.457,
+  "load": 23.9,
+  "port": [
+   0.34
+  ],
+  "freesurfer": [
+   0.95
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0028-mri_pretess",
+  "program": "mri_pretess",
+  "threads": 4,
+  "recorded": 0.748,
+  "load": 24.3,
+  "port": [
+   0.58
+  ],
+  "freesurfer": [
+   0.8
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0029-mri_tessellate",
+  "program": "mri_tessellate",
+  "threads": 4,
+  "recorded": 0.699,
+  "load": 24.3,
+  "port": [
+   0.28
+  ],
+  "freesurfer": [
+   0.69
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0030-mris_extract_main_component",
+  "program": "mris_extract_main_component",
+  "threads": 4,
+  "recorded": 0.475,
+  "load": 24.3,
+  "port": [
+   0.3
+  ],
+  "freesurfer": [
+   0.82
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0031-mris_smooth",
+  "program": "mris_smooth",
+  "threads": 4,
+  "recorded": 1.51,
+  "load": 24.3,
+  "port": [
+   1.3
+  ],
+  "freesurfer": [
+   1.88
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0032-mris_smooth",
+  "program": "mris_smooth",
+  "threads": 4,
+  "recorded": 1.458,
+  "load": 23.9,
+  "port": [
+   1.14
+  ],
+  "freesurfer": [
+   2.18
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0033-mris_inflate",
+  "program": "mris_inflate",
+  "threads": 4,
+  "recorded": 7.775,
+  "load": 26.5,
+  "port": [
+   7.96
+  ],
+  "freesurfer": [
+   14.7
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0034-mris_inflate",
+  "program": "mris_inflate",
+  "threads": 4,
+  "recorded": 7.746,
+  "load": 30.0,
+  "port": [
+   7.44
+  ],
+  "freesurfer": [
+   13.15
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0035-mris_sphere",
+  "program": "mris_sphere",
+  "threads": 4,
+  "recorded": 54.481,
+  "load": 30.8,
+  "port": [
+   17.47
+  ],
+  "freesurfer": [
+   56.52
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0036-mris_sphere",
+  "program": "mris_sphere",
+  "threads": 4,
+  "recorded": 67.651,
+  "load": 25.0,
+  "port": [
+   16.16
+  ],
+  "freesurfer": [
+   61.38
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0037-mris_fix_topology",
+  "program": "mris_fix_topology",
+  "threads": 4,
+  "recorded": 245.258,
+  "load": 21.9,
+  "port": [
+   103.81
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0038-mris_fix_topology",
+  "program": "mris_fix_topology",
+  "threads": 4,
+  "recorded": 134.593,
+  "load": 16.9,
+  "port": [
+   52.26
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0039-defect2seg",
+  "program": "defect2seg",
+  "threads": 4,
+  "recorded": 19.561,
+  "load": 18.0,
+  "port": [
+   3.97
+  ],
+  "freesurfer": [
+   16.09
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0040-mris_remesh",
+  "program": "mris_remesh",
+  "threads": 4,
+  "recorded": 32.777,
+  "load": 17.0,
+  "port": [
+   6.15
+  ],
+  "freesurfer": [
+   24.26
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0041-mris_remesh",
+  "program": "mris_remesh",
+  "threads": 4,
+  "recorded": 30.844,
+  "load": 15.7,
+  "port": [
+   6.77
+  ],
+  "freesurfer": [
+   23.31
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0042-mris_remove_intersection",
+  "program": "mris_remove_intersection",
+  "threads": 4,
+  "recorded": 3.869,
+  "load": 17.3,
+  "port": [
+   0.3
+  ],
+  "freesurfer": [
+   3.34
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0043-mris_remove_intersection",
+  "program": "mris_remove_intersection",
+  "threads": 4,
+  "recorded": 3.724,
+  "load": 17.0,
+  "port": [
+   0.31
+  ],
+  "freesurfer": [
+   3.37
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0044-mris_autodet_gwstats",
+  "program": "mris_autodet_gwstats",
+  "threads": 4,
+  "recorded": 1.996,
+  "load": 17.0,
+  "port": [
+   1.47
+  ],
+  "freesurfer": [
+   1.78
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0045-mris_autodet_gwstats",
+  "program": "mris_autodet_gwstats",
+  "threads": 4,
+  "recorded": 3.069,
+  "load": 16.8,
+  "port": [
+   1.43
+  ],
+  "freesurfer": [
+   1.79
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0046-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 184.875,
+  "load": 16.5,
+  "port": [
+   10.76
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0047-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 231.085,
+  "load": 17.2,
+  "port": [
+   12.7
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0048-label-cortex",
+  "program": "label-cortex",
+  "threads": 4,
+  "recorded": 11.055,
+  "load": 20.7,
+  "port": [
+   1.62
+  ],
+  "freesurfer": [
+   9.25
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0049-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 10.538,
+  "load": 20.0,
+  "port": [
+   1.24
+  ],
+  "freesurfer": [
+   9.49
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0050-label-cortex",
+  "program": "label-cortex",
+  "threads": 4,
+  "recorded": 9.467,
+  "load": 19.9,
+  "port": [
+   1.24
+  ],
+  "freesurfer": [
+   7.74
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0051-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 10.148,
+  "load": 19.7,
+  "port": [
+   1.32
+  ],
+  "freesurfer": [
+   8.58
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0052-mris_smooth",
+  "program": "mris_smooth",
+  "threads": 4,
+  "recorded": 2.41,
+  "load": 19.4,
+  "port": [
+   0.87
+  ],
+  "freesurfer": [
+   1.73
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0053-mris_smooth",
+  "program": "mris_smooth",
+  "threads": 4,
+  "recorded": 2.544,
+  "load": 19.2,
+  "port": [
+   0.81
+  ],
+  "freesurfer": [
+   1.7
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0054-mris_inflate",
+  "program": "mris_inflate",
+  "threads": 4,
+  "recorded": 17.472,
+  "load": 19.2,
+  "port": [
+   5.51
+  ],
+  "freesurfer": [
+   10.7
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0055-mris_inflate",
+  "program": "mris_inflate",
+  "threads": 4,
+  "recorded": 18.15,
+  "load": 20.1,
+  "port": [
+   5.91
+  ],
+  "freesurfer": [
+   12.36
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0056-mris_curvature",
+  "program": "mris_curvature",
+  "threads": 4,
+  "recorded": 1.382,
+  "load": 20.8,
+  "port": [
+   0.41
+  ],
+  "freesurfer": [
+   0.98
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0057-mris_curvature",
+  "program": "mris_curvature",
+  "threads": 4,
+  "recorded": 32.111,
+  "load": 20.3,
+  "port": [
+   4.38
+  ],
+  "freesurfer": [
+   29.73
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0058-mris_curvature",
+  "program": "mris_curvature",
+  "threads": 4,
+  "recorded": 1.143,
+  "load": 19.0,
+  "port": [
+   0.41
+  ],
+  "freesurfer": [
+   1.19
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0059-mris_curvature",
+  "program": "mris_curvature",
+  "threads": 4,
+  "recorded": 30.884,
+  "load": 19.0,
+  "port": [
+   4.03
+  ],
+  "freesurfer": [
+   28.18
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0060-mris_sphere",
+  "program": "mris_sphere",
+  "threads": 4,
+  "recorded": 391.792,
+  "load": 17.1,
+  "port": [
+   30.77
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0061-mris_sphere",
+  "program": "mris_sphere",
+  "threads": 4,
+  "recorded": 422.934,
+  "load": 19.3,
+  "port": [
+   33.62
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0062-rca-surfreg",
+  "program": "rca-surfreg",
+  "threads": 4,
+  "recorded": 902.3,
+  "load": 19.8,
+  "port": [
+   63.1
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0063-mris_jacobian",
+  "program": "mris_jacobian",
+  "threads": 4,
+  "recorded": 1.934,
+  "load": 20.0,
+  "port": [
+   0.18
+  ],
+  "freesurfer": [
+   0.66
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0064-mris_jacobian",
+  "program": "mris_jacobian",
+  "threads": 4,
+  "recorded": 1.776,
+  "load": 20.0,
+  "port": [
+   0.21
+  ],
+  "freesurfer": [
+   0.58
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0065-mrisp_paint",
+  "program": "mrisp_paint",
+  "threads": 4,
+  "recorded": 0.845,
+  "load": 19.8,
+  "port": [
+   0.18
+  ],
+  "freesurfer": [
+   0.59
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0066-mrisp_paint",
+  "program": "mrisp_paint",
+  "threads": 4,
+  "recorded": 0.766,
+  "load": 19.8,
+  "port": [
+   0.2
+  ],
+  "freesurfer": [
+   0.6
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0067-mris_ca_label",
+  "program": "mris_ca_label",
+  "threads": 4,
+  "recorded": 11.8,
+  "load": 19.8,
+  "port": [
+   2.18
+  ],
+  "freesurfer": [
+   6.69
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0068-mris_ca_label",
+  "program": "mris_ca_label",
+  "threads": 4,
+  "recorded": 11.267,
+  "load": 19.8,
+  "port": [
+   2.11
+  ],
+  "freesurfer": [
+   6.28
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0069-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 162.484,
+  "load": 19.5,
+  "port": [
+   8.01
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0070-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 180.039,
+  "load": 18.8,
+  "port": [
+   7.83
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0071-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 178.208,
+  "load": 18.3,
+  "port": [
+   13.59
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0072-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 140.912,
+  "load": 19.3,
+  "port": [
+   12.61
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0073-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 1.859,
+  "load": 21.7,
+  "port": [
+   0.64
+  ],
+  "freesurfer": [
+   1.31
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0074-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 0.771,
+  "load": 22.3,
+  "port": [
+   0.13
+  ],
+  "freesurfer": [
+   0.52
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0075-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 1.774,
+  "load": 23.1,
+  "port": [
+   0.57
+  ],
+  "freesurfer": [
+   1.63
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0076-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 0.927,
+  "load": 26.3,
+  "port": [
+   0.12
+  ],
+  "freesurfer": [
+   0.75
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0077-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 28.922,
+  "load": 26.3,
+  "port": [
+   3.41
+  ],
+  "freesurfer": [
+   26.6
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0078-vertexvol",
+  "program": "vertexvol",
+  "threads": 4,
+  "recorded": 2.044,
+  "load": 25.4,
+  "port": [
+   0.93
+  ],
+  "freesurfer": [
+   1.3
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0079-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 2.284,
+  "load": 27.5,
+  "port": [
+   0.58
+  ],
+  "freesurfer": [
+   1.28
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0080-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 1.127,
+  "load": 27.5,
+  "port": [
+   0.15
+  ],
+  "freesurfer": [
+   0.58
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0081-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 1.923,
+  "load": 26.9,
+  "port": [
+   0.56
+  ],
+  "freesurfer": [
+   1.18
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0082-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 0.687,
+  "load": 26.9,
+  "port": [
+   0.14
+  ],
+  "freesurfer": [
+   0.51
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0083-mris_place_surface",
+  "program": "mris_place_surface",
+  "threads": 4,
+  "recorded": 29.097,
+  "load": 26.9,
+  "port": [
+   1.81
+  ],
+  "freesurfer": [
+   25.62
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0084-vertexvol",
+  "program": "vertexvol",
+  "threads": 4,
+  "recorded": 3.086,
+  "load": 26.7,
+  "port": [
+   1.01
+  ],
+  "freesurfer": [
+   2.0
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0085-mris_curvature_stats",
+  "program": "mris_curvature_stats",
+  "threads": 4,
+  "recorded": 2.14,
+  "load": 26.7,
+  "port": [
+   0.87
+  ],
+  "freesurfer": [
+   2.11
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0086-mris_curvature_stats",
+  "program": "mris_curvature_stats",
+  "threads": 4,
+  "recorded": 2.416,
+  "load": 26.5,
+  "port": [
+   0.95
+  ],
+  "freesurfer": [
+   2.1
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0087-mris_volmask",
+  "program": "mris_volmask",
+  "threads": 4,
+  "recorded": 181.47,
+  "load": 26.5,
+  "port": [
+   4.13
+  ],
+  "freesurfer": [],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0088-mris_ca_label",
+  "program": "mris_ca_label",
+  "threads": 4,
+  "recorded": 13.734,
+  "load": 26.7,
+  "port": [
+   2.93
+  ],
+  "freesurfer": [
+   13.21
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0089-mris_ca_label",
+  "program": "mris_ca_label",
+  "threads": 4,
+  "recorded": 10.436,
+  "load": 26.1,
+  "port": [
+   3.33
+  ],
+  "freesurfer": [
+   12.0
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0090-mris_ca_label",
+  "program": "mris_ca_label",
+  "threads": 4,
+  "recorded": 7.927,
+  "load": 26.6,
+  "port": [
+   3.43
+  ],
+  "freesurfer": [
+   8.53
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0091-mris_ca_label",
+  "program": "mris_ca_label",
+  "threads": 4,
+  "recorded": 8.264,
+  "load": 27.1,
+  "port": [
+   3.77
+  ],
+  "freesurfer": [
+   9.88
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0092-pctsurfcon",
+  "program": "pctsurfcon",
+  "threads": 4,
+  "recorded": 2.19,
+  "load": 26.3,
+  "port": [
+   1.36
+  ],
+  "freesurfer": [
+   3.89
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0093-pctsurfcon",
+  "program": "pctsurfcon",
+  "threads": 4,
+  "recorded": 2.568,
+  "load": 27.1,
+  "port": [
+   2.09
+  ],
+  "freesurfer": [
+   2.8
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0094-mri_relabel_hypointensities",
+  "program": "mri_relabel_hypointensities",
+  "threads": 4,
+  "recorded": 10.943,
+  "load": 27.0,
+  "port": [
+   4.1
+  ],
+  "freesurfer": [
+   9.23
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0095-mri_surf2volseg",
+  "program": "mri_surf2volseg",
+  "threads": 4,
+  "recorded": 5.272,
+  "load": 26.0,
+  "port": [
+   2.03
+  ],
+  "freesurfer": [
+   5.34
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0096-mri_brainvol_stats",
+  "program": "mri_brainvol_stats",
+  "threads": 4,
+  "recorded": 2.83,
+  "load": 26.9,
+  "port": [
+   0.73
+  ],
+  "freesurfer": [
+   2.31
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0097-mri_surf2volseg",
+  "program": "mri_surf2volseg",
+  "threads": 4,
+  "recorded": 78.05,
+  "load": 26.3,
+  "port": [
+   1.96
+  ],
+  "freesurfer": [
+   61.94
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0098-mri_surf2volseg",
+  "program": "mri_surf2volseg",
+  "threads": 4,
+  "recorded": 69.17,
+  "load": 25.8,
+  "port": [
+   2.19
+  ],
+  "freesurfer": [
+   79.99
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0099-mri_surf2volseg",
+  "program": "mri_surf2volseg",
+  "threads": 4,
+  "recorded": 66.052,
+  "load": 24.2,
+  "port": [
+   2.59
+  ],
+  "freesurfer": [
+   81.85
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0100-mri_surf2volseg",
+  "program": "mri_surf2volseg",
+  "threads": 4,
+  "recorded": 20.09,
+  "load": 23.1,
+  "port": [
+   2.71
+  ],
+  "freesurfer": [
+   19.7
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0101-mri_segstats",
+  "program": "mri_segstats",
+  "threads": 4,
+  "recorded": 72.638,
+  "load": 22.7,
+  "port": [
+   11.65
+  ],
+  "freesurfer": [
+   70.1
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0102-mris_anatomical_stats",
+  "program": "mris_anatomical_stats",
+  "threads": 4,
+  "recorded": 1.532,
+  "load": 18.7,
+  "port": [
+   0.66
+  ],
+  "freesurfer": [
+   1.64
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0103-mris_anatomical_stats",
+  "program": "mris_anatomical_stats",
+  "threads": 4,
+  "recorded": 1.38,
+  "load": 18.7,
+  "port": [
+   0.67
+  ],
+  "freesurfer": [
+   1.78
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0104-mris_anatomical_stats",
+  "program": "mris_anatomical_stats",
+  "threads": 4,
+  "recorded": 1.635,
+  "load": 18.5,
+  "port": [
+   0.65
+  ],
+  "freesurfer": [
+   1.69
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0105-mris_anatomical_stats",
+  "program": "mris_anatomical_stats",
+  "threads": 4,
+  "recorded": 1.583,
+  "load": 18.2,
+  "port": [
+   0.63
+  ],
+  "freesurfer": [
+   1.63
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0106-mris_anatomical_stats",
+  "program": "mris_anatomical_stats",
+  "threads": 4,
+  "recorded": 1.683,
+  "load": 18.2,
+  "port": [
+   0.67
+  ],
+  "freesurfer": [
+   2.08
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0107-mris_anatomical_stats",
+  "program": "mris_anatomical_stats",
+  "threads": 4,
+  "recorded": 1.723,
+  "load": 18.0,
+  "port": [
+   0.76
+  ],
+  "freesurfer": [
+   2.07
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0108-mris_anatomical_stats",
+  "program": "mris_anatomical_stats",
+  "threads": 4,
+  "recorded": 1.617,
+  "load": 18.0,
+  "port": [
+   0.7
+  ],
+  "freesurfer": [
+   2.0
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0109-mris_anatomical_stats",
+  "program": "mris_anatomical_stats",
+  "threads": 4,
+  "recorded": 1.519,
+  "load": 18.3,
+  "port": [
+   0.86
+  ],
+  "freesurfer": [
+   2.03
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0110-mri_segstats",
+  "program": "mri_segstats",
+  "threads": 4,
+  "recorded": 23.1,
+  "load": 18.6,
+  "port": [
+   8.26
+  ],
+  "freesurfer": [
+   27.51
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0111-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.84,
+  "load": 19.9,
+  "port": [
+   1.32
+  ],
+  "freesurfer": [
+   3.23
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0112-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.57,
+  "load": 20.1,
+  "port": [
+   0.97
+  ],
+  "freesurfer": [
+   4.19
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0113-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.16,
+  "load": 20.1,
+  "port": [
+   0.94
+  ],
+  "freesurfer": [
+   4.11
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0114-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.586,
+  "load": 20.2,
+  "port": [
+   0.89
+  ],
+  "freesurfer": [
+   4.07
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0115-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.244,
+  "load": 20.2,
+  "port": [
+   1.23
+  ],
+  "freesurfer": [
+   3.99
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0116-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.033,
+  "load": 20.4,
+  "port": [
+   1.32
+  ],
+  "freesurfer": [
+   4.58
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0117-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 4.062,
+  "load": 20.6,
+  "port": [
+   1.48
+  ],
+  "freesurfer": [
+   5.63
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0118-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.98,
+  "load": 22.2,
+  "port": [
+   1.24
+  ],
+  "freesurfer": [
+   5.04
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0119-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.915,
+  "load": 22.7,
+  "port": [
+   1.4
+  ],
+  "freesurfer": [
+   4.25
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0120-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.171,
+  "load": 23.1,
+  "port": [
+   1.22
+  ],
+  "freesurfer": [
+   4.95
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0121-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.615,
+  "load": 23.1,
+  "port": [
+   1.37
+  ],
+  "freesurfer": [
+   4.93
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0122-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.844,
+  "load": 23.2,
+  "port": [
+   1.11
+  ],
+  "freesurfer": [
+   3.4
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0123-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.837,
+  "load": 23.0,
+  "port": [
+   1.18
+  ],
+  "freesurfer": [
+   3.28
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0124-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.794,
+  "load": 22.7,
+  "port": [
+   1.01
+  ],
+  "freesurfer": [
+   3.57
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0125-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.595,
+  "load": 22.3,
+  "port": [
+   1.1
+  ],
+  "freesurfer": [
+   3.32
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0126-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.742,
+  "load": 21.8,
+  "port": [
+   1.21
+  ],
+  "freesurfer": [
+   3.92
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0127-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.79,
+  "load": 22.1,
+  "port": [
+   1.23
+  ],
+  "freesurfer": [
+   3.8
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0128-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.991,
+  "load": 21.7,
+  "port": [
+   1.3
+  ],
+  "freesurfer": [
+   4.01
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0129-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 5.097,
+  "load": 21.9,
+  "port": [
+   1.34
+  ],
+  "freesurfer": [
+   3.88
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0130-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 4.1,
+  "load": 21.8,
+  "port": [
+   1.02
+  ],
+  "freesurfer": [
+   4.0
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0131-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.095,
+  "load": 21.8,
+  "port": [
+   1.09
+  ],
+  "freesurfer": [
+   3.3
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0132-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.414,
+  "load": 21.7,
+  "port": [
+   1.13
+  ],
+  "freesurfer": [
+   3.29
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0133-mris_label2annot",
+  "program": "mris_label2annot",
+  "threads": 4,
+  "recorded": 0.585,
+  "load": 21.5,
+  "port": [
+   0.26
+  ],
+  "freesurfer": [
+   0.51
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0134-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.995,
+  "load": 21.3,
+  "port": [
+   0.89
+  ],
+  "freesurfer": [
+   2.79
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0135-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.855,
+  "load": 21.3,
+  "port": [
+   1.02
+  ],
+  "freesurfer": [
+   3.54
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0136-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.686,
+  "load": 21.0,
+  "port": [
+   0.89
+  ],
+  "freesurfer": [
+   2.91
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0137-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.075,
+  "load": 20.9,
+  "port": [
+   0.9
+  ],
+  "freesurfer": [
+   3.06
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0138-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.931,
+  "load": 20.5,
+  "port": [
+   0.99
+  ],
+  "freesurfer": [
+   3.1
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0139-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.962,
+  "load": 21.1,
+  "port": [
+   0.91
+  ],
+  "freesurfer": [
+   3.31
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0140-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.665,
+  "load": 20.9,
+  "port": [
+   1.25
+  ],
+  "freesurfer": [
+   3.66
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0141-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.812,
+  "load": 21.1,
+  "port": [
+   1.27
+  ],
+  "freesurfer": [
+   3.27
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0142-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.777,
+  "load": 21.0,
+  "port": [
+   1.27
+  ],
+  "freesurfer": [
+   4.13
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0143-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.294,
+  "load": 21.2,
+  "port": [
+   0.93
+  ],
+  "freesurfer": [
+   3.22
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0144-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.78,
+  "load": 20.8,
+  "port": [
+   1.19
+  ],
+  "freesurfer": [
+   3.74
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0145-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.669,
+  "load": 20.6,
+  "port": [
+   1.1
+  ],
+  "freesurfer": [
+   3.83
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0146-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.013,
+  "load": 23.3,
+  "port": [
+   1.25
+  ],
+  "freesurfer": [
+   4.93
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0147-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.731,
+  "load": 25.8,
+  "port": [
+   1.18
+  ],
+  "freesurfer": [
+   2.96
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0148-mris_label2annot",
+  "program": "mris_label2annot",
+  "threads": 4,
+  "recorded": 0.567,
+  "load": 26.0,
+  "port": [
+   0.29
+  ],
+  "freesurfer": [
+   0.57
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0149-mris_label2annot",
+  "program": "mris_label2annot",
+  "threads": 4,
+  "recorded": 0.417,
+  "load": 25.3,
+  "port": [
+   0.23
+  ],
+  "freesurfer": [
+   0.53
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0150-mris_anatomical_stats",
+  "program": "mris_anatomical_stats",
+  "threads": 4,
+  "recorded": 1.495,
+  "load": 25.3,
+  "port": [
+   0.85
+  ],
+  "freesurfer": [
+   2.2
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0151-mris_anatomical_stats",
+  "program": "mris_anatomical_stats",
+  "threads": 4,
+  "recorded": 1.291,
+  "load": 24.8,
+  "port": [
+   0.62
+  ],
+  "freesurfer": [
+   1.65
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0152-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.998,
+  "load": 24.8,
+  "port": [
+   1.08
+  ],
+  "freesurfer": [
+   3.59
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0153-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.413,
+  "load": 24.2,
+  "port": [
+   0.94
+  ],
+  "freesurfer": [
+   4.14
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0154-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 4.682,
+  "load": 23.7,
+  "port": [
+   1.15
+  ],
+  "freesurfer": [
+   3.47
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0155-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 4.17,
+  "load": 23.0,
+  "port": [
+   1.17
+  ],
+  "freesurfer": [
+   4.11
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0156-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.336,
+  "load": 22.6,
+  "port": [
+   1.2
+  ],
+  "freesurfer": [
+   4.4
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0157-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.167,
+  "load": 22.5,
+  "port": [
+   1.35
+  ],
+  "freesurfer": [
+   3.48
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0158-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 4.035,
+  "load": 24.8,
+  "port": [
+   1.27
+  ],
+  "freesurfer": [
+   4.92
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0159-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.317,
+  "load": 23.7,
+  "port": [
+   1.19
+  ],
+  "freesurfer": [
+   4.76
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0160-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.268,
+  "load": 23.8,
+  "port": [
+   1.49
+  ],
+  "freesurfer": [
+   5.06
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0161-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.033,
+  "load": 24.9,
+  "port": [
+   1.48
+  ],
+  "freesurfer": [
+   4.72
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0162-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.604,
+  "load": 24.3,
+  "port": [
+   1.15
+  ],
+  "freesurfer": [
+   4.54
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0163-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.0,
+  "load": 23.8,
+  "port": [
+   1.14
+  ],
+  "freesurfer": [
+   3.43
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0164-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.779,
+  "load": 23.5,
+  "port": [
+   0.97
+  ],
+  "freesurfer": [
+   3.07
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0165-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.672,
+  "load": 22.7,
+  "port": [
+   1.15
+  ],
+  "freesurfer": [
+   3.96
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0166-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.894,
+  "load": 22.4,
+  "port": [
+   1.21
+  ],
+  "freesurfer": [
+   3.52
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0167-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.805,
+  "load": 22.2,
+  "port": [
+   0.96
+  ],
+  "freesurfer": [
+   3.09
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0168-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.031,
+  "load": 21.7,
+  "port": [
+   1.3
+  ],
+  "freesurfer": [
+   3.57
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0169-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.019,
+  "load": 21.5,
+  "port": [
+   1.23
+  ],
+  "freesurfer": [
+   2.71
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0170-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.26,
+  "load": 21.3,
+  "port": [
+   0.89
+  ],
+  "freesurfer": [
+   3.08
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0171-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.152,
+  "load": 20.5,
+  "port": [
+   0.99
+  ],
+  "freesurfer": [
+   3.58
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0172-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.705,
+  "load": 19.7,
+  "port": [
+   0.91
+  ],
+  "freesurfer": [
+   2.73
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0173-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.861,
+  "load": 19.1,
+  "port": [
+   0.72
+  ],
+  "freesurfer": [
+   2.72
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0174-mris_label2annot",
+  "program": "mris_label2annot",
+  "threads": 4,
+  "recorded": 0.516,
+  "load": 18.6,
+  "port": [
+   0.19
+  ],
+  "freesurfer": [
+   0.41
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0175-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.748,
+  "load": 18.6,
+  "port": [
+   0.91
+  ],
+  "freesurfer": [
+   2.71
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0176-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.93,
+  "load": 18.4,
+  "port": [
+   0.78
+  ],
+  "freesurfer": [
+   2.71
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0177-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.951,
+  "load": 18.1,
+  "port": [
+   0.82
+  ],
+  "freesurfer": [
+   2.75
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0178-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.949,
+  "load": 17.8,
+  "port": [
+   0.95
+  ],
+  "freesurfer": [
+   3.15
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0179-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.985,
+  "load": 17.6,
+  "port": [
+   1.11
+  ],
+  "freesurfer": [
+   3.17
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0180-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.868,
+  "load": 17.6,
+  "port": [
+   0.9
+  ],
+  "freesurfer": [
+   3.32
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0181-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.701,
+  "load": 17.6,
+  "port": [
+   0.88
+  ],
+  "freesurfer": [
+   4.42
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0182-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.13,
+  "load": 17.7,
+  "port": [
+   1.27
+  ],
+  "freesurfer": [
+   4.08
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0183-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.873,
+  "load": 18.0,
+  "port": [
+   1.24
+  ],
+  "freesurfer": [
+   3.06
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0184-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.209,
+  "load": 17.7,
+  "port": [
+   0.86
+  ],
+  "freesurfer": [
+   2.96
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0185-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 3.247,
+  "load": 17.3,
+  "port": [
+   0.94
+  ],
+  "freesurfer": [
+   3.02
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0186-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.805,
+  "load": 16.9,
+  "port": [
+   0.91
+  ],
+  "freesurfer": [
+   2.78
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0187-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.794,
+  "load": 16.9,
+  "port": [
+   0.92
+  ],
+  "freesurfer": [
+   3.37
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0188-mri_label2label",
+  "program": "mri_label2label",
+  "threads": 4,
+  "recorded": 2.832,
+  "load": 16.9,
+  "port": [
+   1.21
+  ],
+  "freesurfer": [
+   3.31
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0189-mris_label2annot",
+  "program": "mris_label2annot",
+  "threads": 4,
+  "recorded": 0.484,
+  "load": 16.9,
+  "port": [
+   0.28
+  ],
+  "freesurfer": [
+   0.52
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0190-mris_label2annot",
+  "program": "mris_label2annot",
+  "threads": 4,
+  "recorded": 0.587,
+  "load": 16.9,
+  "port": [
+   0.28
+  ],
+  "freesurfer": [
+   0.58
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0191-mris_anatomical_stats",
+  "program": "mris_anatomical_stats",
+  "threads": 4,
+  "recorded": 1.523,
+  "load": 16.9,
+  "port": [
+   0.81
+  ],
+  "freesurfer": [
+   2.19
+  ],
+  "exit_ok": true
+ },
+ {
+  "run": "ds000005-sub-01-classic",
+  "step": "0192-mris_anatomical_stats",
+  "program": "mris_anatomical_stats",
+  "threads": 4,
+  "recorded": 1.373,
+  "load": 17.2,
+  "port": [
+   0.83
+  ],
+  "freesurfer": [
+   1.91
+  ],
+  "exit_ok": true
+ }
+]

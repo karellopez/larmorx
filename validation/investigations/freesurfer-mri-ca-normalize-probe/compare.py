@@ -51,6 +51,7 @@ from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer import files as fsfiles  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
+from larmorx_validation.parity.freesurfer_words import refuse  # noqa: E402
 
 #: The defects (``larmorx_core::defects``) whose cases are counted, not compared: FreeSurfer reads or writes memory
 #: it does not own or never wrote there (the spec's both-mode answers are not FreeSurfer's).
@@ -75,10 +76,10 @@ POLICY = oracle_cache.Policy(
     formats="freesurfer",
     volatile=(r"TimeStamp: \S+", r"normalization took \d+ minutes and \d+ seconds\."),
 )
-STAMP = re.compile(r"TimeStamp: \S+")
+STAMP = re.compile(r"(TimeStamp|PlatformVersion): \S+")
 TIMING = re.compile(r"^(normalization took) \d+ minutes and \d+ seconds\.$", re.M)
 #: Never a diagnostic setting on the official program (its own options or the variables).
-DIAG_ARG = re.compile(r"^-(-?diag|v)", re.I)
+DIAG_ARG = re.compile(r"^-(-?diag|-?debug|[vw]$)", re.I)
 DIAG_ENV = re.compile(r"^(DIAG|diag)")
 N = 32
 #: The template's and the heads' grid: LIA, 1 mm, the centre at (0.5, -2, 1).
@@ -421,8 +422,7 @@ def cases(seed: int, n: int) -> list[Case]:
         ["-aseg", "aseg.mgz", "0.5"], ["-aseg", "nothere.mgz", "0.5"], ["-seg", "aseg.mgz"],
         ["-seg", "aseg_float.mgz"], ["-seg", "nothere.mgz"], ["-long", "aseg.mgz"], ["-long", "aseg.mgz", "-seg", "aseg.mgz"],
         ["-long", "nothere.mgz"], ["-r", "ctrl_in.mgz"], ["-r", "ctrl_in.mgz", "-c", "ctrl.mgz"], ["-r", "nothere.mgz"],
-        ["-W"], ["-debug_voxel", "16", "16", "16"], ["-debug_voxel", "16", "16", "16", "-c", "ctrl.mgz"],
-        ["-debug_node", "4", "4", "4"], ["-tr", "20", "-te", "3", "-alpha", "30"], ["-example", "in.mgz", "aseg.mgz"],
+        ["-tr", "20", "-te", "3", "-alpha", "30"], ["-example", "in.mgz", "aseg.mgz"],
         ["-example", "in.mgz", "nothere.mgz"], ["-example", "nothere.mgz", "aseg.mgz"], ["-PRIOR", "0.5"],
     ):  # fmt: skip
         a = list(opts)
@@ -490,8 +490,11 @@ def heads(ws: Path) -> tuple[Path, list[Case]]:
     for run in MORPH_RUNS:
         out.append(Case(["-c", "ctrl_pts.mgz", *mcall], folder=f"heads/{run}"))
     mfirst = f"heads/{MORPH_RUNS[0]}"
-    for opts in (["-n", "2"], ["-fsamples", "fs.mgz", "-n", "1"], ["-nsamples", "ns.mgz", "-n", "1"],
-                 ["-debug_voxel", "120", "110", "130", "-n", "1"]):  # fmt: skip
+    for opts in (
+        ["-n", "2"],
+        ["-fsamples", "fs.mgz", "-n", "1"],
+        ["-nsamples", "ns.mgz", "-n", "1"],
+    ):
         out.append(Case([*opts, *mcall], folder=mfirst))
     return root.parent, out
 
@@ -499,7 +502,7 @@ def heads(ws: Path) -> tuple[Path, list[Case]]:
 def mask(text: str, port: bool, folder: Path) -> str:
     """The messages without what differs between the sides: the time (``--all-info``'s report and the timing line),
     the case's folder, the candidate's notices."""
-    text = STAMP.sub("TimeStamp: <time>", text)
+    text = STAMP.sub(r"\1: <now>", text)
     text = TIMING.sub(r"\1 <time>", text)
     text = text.replace(str(folder), "<folder>")
     if port:
@@ -559,6 +562,7 @@ def run_case(
         if side == "official":
             given = sorted(p for p in d.rglob("*") if p.is_file())
             given += [Path(a) for a in case.args if a.startswith("/") and Path(a).is_file()]
+            refuse(case.args, e)
             done = oracle_cache.run(["mri_ca_normalize", *case.args], env=e, cwd=d, outputs=[d], policy=POLICY,
                                     timeout=1800, runner=runner, inputs=given)  # fmt: skip
             out = (status(done.returncode), done.stdout, done.stderr)

@@ -101,13 +101,16 @@ def commit_of() -> str:
     return git("rev-parse", "--short=12", "HEAD") + ("-dirty" if dirty else "")
 
 
-def record(paths: list[Path], made: str, official_from: str | None = None) -> None:
+def record(
+    paths: list[Path], made: str, official_from: str | None = None, beside: str = ""
+) -> None:
     """The record of the runs in ``paths`` (each a ``--json`` summary); ``official_from`` names
-    where FreeSurfer's runs come from when they were made before the port's."""
+    where FreeSurfer's runs come from when they were made before the port's, ``beside`` says what ran
+    on the machine meanwhile."""
     runs = [r for p in paths for r in json.loads(p.read_text(encoding="utf-8"))["runs"]]
     today = datetime.date.today().isoformat()
     data = {"name": "freesurfer-robust-threads", "status": "experimental", "commit": made,
-            "date": today, "programs": {}}  # fmt: skip
+            "date": today, "beside": beside, "programs": {}}  # fmt: skip
     md = ["# Validation: the thread counts of FreeSurfer's robust registration programs and "
           "`mri_coreg` (replicas)", "",
           f"Status `experimental`. Generated {today} on {platform.system()} {platform.machine()} "
@@ -115,7 +118,8 @@ def record(paths: list[Path], made: str, official_from: str | None = None) -> No
           "relays 54 to 56: the user's rule of 2026-11-30, the replica on larmorx's thread count where "
           "FreeSurfer runs OpenMP's threads, one answer for any count, the same thread count on "
           "both sides for every speed figure).", "",
-          "Every run fresh and alone on the machine (no oracle-output cache); FreeSurfer 8.2.0's "
+          f"Every run fresh{'' if beside else ' and alone on the machine'} (no oracle-output cache), "
+          f"both sides in turn at each count{'. ' + beside if beside else ''}; FreeSurfer 8.2.0's "
           "official program with `OMP_NUM_THREADS` 1, 4 (twice) and 8 (twice), the robust programs "
           "with the project's decided `acos`, `cabs`, `csqrt` and `clog` preloaded (as their records' "
           "official runs); the port with `--n-threads` 1, 4 and 8 and `--upstream-defects "
@@ -283,9 +287,10 @@ def main(argv: list[str] | None = None) -> int:
         "--official-from",
         help="where FreeSurfer's runs come from, when made before the port's (said in the record)",
     )
+    ap.add_argument("--beside", default="", help="what ran beside the runs (words for the record)")
     a = ap.parse_args(argv)
     if a.record:
-        record(a.record, a.commit or commit_of(), a.official_from)
+        record(a.record, a.commit or commit_of(), a.official_from, a.beside)
         return 0
     ws = workspace()
     if ws is None:

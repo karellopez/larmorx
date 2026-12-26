@@ -206,6 +206,13 @@ case with `DIAG_NO` or `--gdiagno` other than `0` or `-1`.
   2.7 s (548 against 582 MB), `--inv-morph` 28.9 s against 28.2 s (1,090 against 1,832 MB), outputs
   identical (ds000005 classic).
 
+### 6.4 Two more crashes (relay 87; found by the spec writer)
+
+- **FS-1747**: `check_options` is content with `--disp` in the place of `--o`, but `--crop` and `--soap` write their volume and end before any displacement: `MRIwrite`
+  of a null name (139). Rule B: `ERROR: No output volume supplied.`, status 1, before the work.
+- **FS-2194**: with `--inv` the moving volume is read as a header only, and `--soap` smooths that very volume (139). Rule B: `ERROR: --soap smooths the
+  moving volume and cannot go with --inv`, status 1. Both: `validation/probes/fs-convert/decided.py`.
+
 ## 7. Threads and speed (relay 62 of track C)
 
 - FreeSurfer runs `MRIvol2Vol`'s loop over the target's columns on OpenMP's threads (`if_ROMP(assume_reproducible)`,

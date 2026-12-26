@@ -139,7 +139,8 @@ def attach(tool: str, doc: dict) -> dict:
         page.setdefault(cid, credit(cid))
     if cases:
         doc["cases_credits"] = cases
-    doc["credits"] = dict(sorted(page.items()))
+    # (a page may bring credits of its own, for data the catalog does not hold: surface-register's)
+    doc["credits"] = dict(sorted({**doc.get("credits", {}), **page}.items()))
     return doc
 
 

@@ -28,9 +28,10 @@
 //! - **FS-975** (out of bounds): `MRISsampleAtEachDistance` writes its counts past its array of
 //!   200 for a neighbourhood of 200 or more; both modes go on to `MRISsampleDistances`, which stops
 //!   at 100 (noted).
-//! - **FS-976** (crash): counts that sum below 0, or a vertex's room for its neighbours above the
-//!   32,767 its count can hold, make FreeSurfer read and write outside the vertex's list: a clear
-//!   error in both modes (noted).
+//! - **FS-976** (crash): counts that sum below 0, or more than the 32,767 neighbours its count can
+//!   hold stored for one vertex, make FreeSurfer read and write outside the vertex's list: a clear
+//!   error in both modes (noted). Counts above what the rings hold are no danger: each ring is
+//!   taken whole (relay 83).
 //! - **FS-977** (out of bounds, crash): `Gdiag_no` beyond the surface's vertices, or a ripped one
 //!   without original distances: the diagnostic log reads outside them (the second through a null
 //!   pointer: signal 11, as `reproduce` ends); otherwise both modes skip the log (noted).
@@ -304,7 +305,8 @@ fn sample(
             vtotal_asked += i64::from(count(n));
         }
     }
-    if max_possible < 0 {
+    // (FreeSurfer's sums are `int`s: beyond them they wrap below 0)
+    if max_possible < 0 || max_possible > i64::from(i32::MAX - i32::from(i16::MAX)) {
         return refuse(g, io, &format!("counts that sum to {max_possible}"));
     }
     if g.gdiag & DIAG_HEARTBEAT != 0 {
@@ -392,10 +394,9 @@ fn sample(
         }
         let vtotal0 = i64::from(mris.topology(vno).vtotal);
         let cap = vtotal0 + max_possible;
-        if cap > i64::from(i16::MAX) {
-            return refuse(g, io, &format!("room for {cap} neighbours at vertex {vno}"));
-        }
-        let v_capacity = cap as usize;
+        // FreeSurfer's room is `cap`; the walk never stores more than the vertices it visits, so
+        // counts far above what the rings hold ask for no more room than those (the same lists)
+        let v_capacity = cap.min(vtotal0 + MAX_NBHD_VERTICES as i64) as usize;
         {
             let vt = mris.topology_mut(vno);
             let mut list = vt.v.take();
@@ -568,6 +569,9 @@ fn sample(
                             "vt->vtotal < vCapacity",
                         ));
                     }
+                    if vt == i16::MAX {
+                        return refuse(g, io, &too_many(vno));
+                    }
                     let w = vnbrs[n] as usize;
                     let d = mris.vertex(w).d;
                     mris.topology_mut(vno).v.as_mut().expect("v")[vt as usize] = w as i32;
@@ -610,6 +614,9 @@ fn sample(
                             3889,
                             "vt->vtotal < vCapacity",
                         ));
+                    }
+                    if vt == i16::MAX {
+                        return refuse(g, io, &too_many(vno));
                     }
                     let w = vnbrs[i] as usize;
                     let d = mris.vertex(w).d;
@@ -808,6 +815,11 @@ fn sample(
         let _ = writeln!(io.out, " done.");
     }
     Ok(NO_ERROR)
+}
+
+/// FS-976: a vertex whose count of neighbours has reached the most a `short` holds.
+fn too_many(vno: usize) -> String {
+    format!("more than {} neighbours at vertex {vno}", i16::MAX)
 }
 
 /// FS-976: the clear error for counts FreeSurfer cannot hold.

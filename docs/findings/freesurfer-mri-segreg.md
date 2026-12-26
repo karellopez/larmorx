@@ -62,3 +62,24 @@ number of threads.
 - File names of 2,000 bytes and more (`sprintf` into `tmpstr[2000]`): glibc's checked copy ends FreeSurfer (`*** buffer overflow detected ***`, status 134). The port takes them in both modes.
 - The watched vertex of a diagnostic level (`Gdiag_no`): its value is not printed at each evaluation (a diagnostic setting is never given to the official program).
 - `--profile` prints the port's own times.
+
+## 6. The `.lta` names its two volumes the wrong way round (FS-2024; track C, relays 85 and 86)
+
+`--out-reg <file>.lta` writes the matrix of a `register.dat` (from the anatomical volume's tkregister coordinates to the moved
+volume's) as an array of tkregister's type, with the anatomical volume as its source and the moved one as its destination
+(`mri_segreg.cpp` 914-915). FreeSurfer's readers of that type take the source for the moved volume and the destination for the
+anatomical one (`LTAchangeType`), so whatever reads the file applies the matrix between the wrong grids. Measured with FreeSurfer's own
+programs on ds000005 (its `rawavg.mgz` registered to itself from the scanner's coordinates, `--nsub 50 --nmax 2`, and then resampled onto
+`orig.mgz` with `mri_vol2vol --reg <file>.lta --fstarg`):
+
+| The registration | Correlation with `orig.mgz` |
+|---|---|
+| `mri_segreg`'s `.lta` as it is; through `lta_convert` | 0.420; 0.420 (the head turned by half a turn: `lta_convert` gives `diag(1, -1, -1)` where the identity is right) |
+| the same file with its two geometries exchanged | 0.999 |
+| no file (`--regheader`) | 0.999 |
+
+`mri_segreg --init-reg <file>.lta` reads its own file back rightly (it takes the matrix alone). `bbregister` is not touched: it lets
+`mri_segreg` write a `register.dat` and has `tkregister2_cmdl` make the `.lta`, so fMRIPrep and recon-all never meet it. **Corrected by
+default since 2026-12-25 (rule A)**: the moved volume is the source (with its file's name), the anatomical one the destination, noted;
+`reproduce` writes FreeSurfer's file. The same call with the corrected file, read by FreeSurfer's own `mri_vol2vol`: 0.999 (0.420 with
+`reproduce`'s); larmorx's `mri_vol2vol` gives the same two values.

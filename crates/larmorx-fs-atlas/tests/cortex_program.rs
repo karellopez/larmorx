@@ -281,8 +281,11 @@ fn atlas() -> Vec<u8> {
 struct Folder(PathBuf);
 impl Folder {
     fn new(name: &str) -> Folder {
-        let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("cortex-{name}-{}", std::process::id()));
+        Folder::below(Path::new(env!("CARGO_TARGET_TMPDIR")), name)
+    }
+
+    fn below(place: &Path, name: &str) -> Folder {
+        let d = place.join(format!("cortex-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         for f in ["home/lib/bem", "s/surf", "s/label", "s/mri"] {
             std::fs::create_dir_all(d.join(f)).expect("a folder");
@@ -511,6 +514,60 @@ fn an_annotation_read_again_keeps_its_regions() {
     );
     let read = |f: &str| std::fs::read(d.0.join(f)).expect(f);
     assert!(read("o.annot") == read("b.annot"));
+}
+
+/// Whole names in the system's own form (on Windows with a drive and `\` alone, as Python writes them): every file is
+/// found there and written there, and what is in them is what short names give.
+#[test]
+fn whole_names_are_files_and_no_subjects() {
+    // (the target's folder can be another system's, where the test is built for Windows on Linux)
+    let d = Folder::below(&std::env::temp_dir(), "whole");
+    let whole = |parts: &[&str]| {
+        let mut name = d.0.clone();
+        name.extend(parts);
+        let name = name.to_str().expect("a name");
+        name.replace('/', std::path::MAIN_SEPARATOR_STR)
+    };
+    let sphere = whole(&["s", "surf", "lh.sphere.reg"]);
+    let (atlas, first) = (whole(&["atlas.gcs"]), whole(&["first.annot"]));
+    let subject = [
+        "-sdir",
+        &whole(&[]),
+        "-l",
+        &whole(&["s", "label", "lh.cortex.label"]),
+        "-aseg",
+        &whole(&["s", "mri", "aseg.mgh"]),
+        "-seed",
+        "1234",
+    ];
+    let read = |f: &str| std::fs::read(d.0.join(f)).expect(f);
+    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+        let (status, _, err) = call(&d.0, RECON, 2, mode);
+        assert_eq!(status, 0, "{err}");
+        let short = (read("o.annot"), voxels(&read("p.mgh")).to_vec());
+        let chances = whole(&["chances.mgh"]);
+        let ends = ["-p", &chances, "s", "lh", &sphere, &atlas, &first];
+        let (status, _, err) = call(&d.0, &[&subject[..], &ends].concat(), 2, mode);
+        assert_eq!(status, 0, "{err}");
+        assert!(!err.contains("FS-1696"), "{err}");
+        let got = (read("first.annot"), voxels(&read("chances.mgh")).to_vec());
+        assert!(got == short, "other bytes than with short names");
+        // read again, without a pass over it
+        let again = whole(&["again.annot"]);
+        let ends = ["-r", &first, "-f", "0", "s", "lh", &sphere, &atlas, &again];
+        let (status, _, err) = call(&d.0, &[&subject[..2], &ends].concat(), 2, mode);
+        assert_eq!(status, 0, "{err}");
+        assert!(read("again.annot") == short.0);
+        for f in ["o.annot", "first.annot", "again.annot", "chances.mgh"] {
+            std::fs::remove_file(d.0.join(f)).expect(f);
+        }
+    }
+    // nothing in the subject's folder of labels
+    let labels: Vec<_> = std::fs::read_dir(d.0.join("s/label"))
+        .expect("a folder")
+        .map(|f| f.expect("a file").file_name())
+        .collect();
+    assert_eq!(labels, ["lh.cortex.label"]);
 }
 
 #[test]

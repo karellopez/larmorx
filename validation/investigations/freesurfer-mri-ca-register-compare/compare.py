@@ -64,6 +64,7 @@ sys.path.insert(0, str(REPO / "validation" / "src"))
 from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer_unit import freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
+from larmorx_validation.parity.freesurfer_words import refuse  # noqa: E402
 
 #: The recorded heads (dataset and subject) and their subject names.
 HEADS = {
@@ -341,6 +342,7 @@ def register(
         to_ushort(mri / "norm.mgz")
     (mri / "transforms" / "talairach.m3z").unlink(missing_ok=True)
     t0 = time.monotonic()
+    refuse(extra)
     done = oracle_cache.run(
         ["mri_ca_register", *extra, *(a for a in fill(ARGS) if a not in drop)],
         env=official_env(threads, mri.parent),
@@ -1331,7 +1333,6 @@ def cli_cases(d: Path) -> list[tuple[str, list[str]]]:
         ("mask-unreadable", ["-mask", "missing.mgz", "norm.mgz", atlas, out]),
         ("atlas-missing", ["norm.mgz", "missing.gca", out]),
         ("two-inputs", ["norm.mgz", "norm.mgz", atlas, out]),
-        ("diag-unmade", ["-DIAG", "nofolder/x.txt", "norm.mgz"]),
         ("insert-21", ins),
         ("ri-101", ris),
         ("invert-missing", ["-invert-and-save", "missing.m3z", "inv.m3z"]),
@@ -1387,6 +1388,7 @@ def cli(args: argparse.Namespace) -> int:
             continue
         for f in ("out.m3z", "inv.m3z", "talairach.label_intensities.txt"):
             (d / f).unlink(missing_ok=True)
+        refuse(argv)
         done = oracle_cache.run(
             ["mri_ca_register", *argv],
             env=official_env(1, d),

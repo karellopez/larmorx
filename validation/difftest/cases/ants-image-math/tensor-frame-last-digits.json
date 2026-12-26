@@ -1,0 +1,159 @@
+{
+ "defect": null,
+ "description": "TensorToLocalSpace along the image's own axes",
+ "expect": "pass",
+ "found": {
+  "detail": "D13 fix pass: no defect named: 6 of 6 values, max |diff| 1.86e-09 changed",
+  "n": 1743,
+  "seed": "50505",
+  "shrink_moves": [
+   "a: axis 0 10 -> 5 voxels",
+   "a: axis 2 6 -> 3 voxels",
+   "a: axis 0 5 -> 2 voxels",
+   "a: axis 1 5 -> 2 voxels",
+   "a: axis 2 3 -> 1 voxels",
+   "a: axis 0 2 -> 1 voxels",
+   "a: axis 1 2 -> 1 voxels",
+   "a (and its grid): plumb orientation",
+   "a (and its grid): unit spacing",
+   "a (and its grid): origin at 0",
+   "a (and its grid): sform = qform",
+   "a (and its grid): millimetres",
+   "a: plain value range",
+   "a: content noise -> constant"
+  ],
+  "signature": [
+   "DN fix pass"
+  ]
+ },
+ "id": "tensor-frame-last-digits",
+ "implementations": [
+  "port"
+ ],
+ "reason": "the default gave other last digits than ANTs where it corrects nothing",
+ "recipe": {
+  "extra": {},
+  "features": {
+   "background": 0.2,
+   "dtype": "float32",
+   "extreme": false,
+   "n0": 10,
+   "n1": 5,
+   "n2": 6,
+   "operation": "TensorToLocalSpace",
+   "orientation": "axes+oblique",
+   "origin0": 59.0,
+   "origin1": 30.0,
+   "origin2": -30.75,
+   "qfac": 1,
+   "qform_code": 0,
+   "sform": "other",
+   "sform_code": 0,
+   "shear0": 0.05,
+   "shear1": 0.0,
+   "shear2": 0.075,
+   "spacing0": 0.8,
+   "spacing1": 1.0,
+   "spacing2": 4.0,
+   "tensor dtype": "float32",
+   "units": "unknown",
+   "vector dimension": 3
+  },
+  "groups": [
+   {
+    "args": [
+     "3"
+    ],
+    "name": "dimension",
+    "optional": false
+   },
+   {
+    "args": [
+     "{out}"
+    ],
+    "name": "output",
+    "optional": false
+   },
+   {
+    "args": [
+     "TensorToLocalSpace"
+    ],
+    "name": "operation",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:a}"
+    ],
+    "name": "image",
+    "optional": false
+   }
+  ],
+  "inputs": {
+   "a": {
+    "content": {
+     "seed": 758560120,
+     "type": "constant"
+    },
+    "dtype": "float32",
+    "geometry": {
+     "origin": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "qfac": 1,
+     "qform_code": 0,
+     "quaternion": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "sform": "same",
+     "sform_code": 0,
+     "spacing": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "units": "mm"
+    },
+    "header": {
+     "intent_code": 1005
+    },
+    "kind": "nifti",
+    "shape": [
+     1,
+     1,
+     1,
+     1,
+     6
+    ],
+    "suffix": ".nii.gz",
+    "tensor": {
+     "background": 0.2,
+     "scale": 4096,
+     "seed": 179658574
+    },
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   }
+  },
+  "n": 1743,
+  "options": [
+   "TensorToLocalSpace",
+   "TensorToLocalSpace (0 operands)",
+   "dimension 3"
+  ],
+  "seed": "50505",
+  "tool": "ants-image-math"
+ },
+ "rule": "",
+ "status": "fixed",
+ "suite": "ants-image-math",
+ "tier": "smoke",
+ "tool": "ants-image-math"
+}

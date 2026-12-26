@@ -487,7 +487,7 @@ the entry wherever it changed the result, in both modes
 | ANTS-04 | exit 0 after an operation that reports an error and writes nothing | exit 1 ( their failures are crashes in ANTs and exit 1 in both modes) |
 | ANTS-05 | the operand of the arithmetic operations: `1e` and `-` are the number 0, `1e40` is `FLT_MAX`, no operand at all is the number 1 | a malformed or out-of-range number is an error; no operand is an error, except for `abs`, `exp`, `total`, `mean` and `vtotal`, where ANTs' 1 means the image alone |
 | ANTS-06 | `ExtractContours` labels a negative value by its wrapped conversion (near 2^64; x86-64's answer to an undefined conversion) | no conversion: a negative value is a label like any other (ANTS-23), with a warning |
-| ANTS-07 | a second image smaller than the first is read at the first image's indices, past its own voxels (the reads beyond its memory are undefined: `reproduce` takes them as 0 and warns) | an error |
+| ANTS-07 | images of different sizes: one is read (in `ClusterThresholdVariate` and `MTR` also written) at the voxel indices of the other, where another row or no voxel at all may stand. `reproduce` reads what ANTs reads, takes the reads beyond the image's memory as 0, and says how many there are | an error; an image that is larger along every axis is read at the same indices by the arithmetic, `mean`, `total` and the like |
 | ANTS-08 | `/` divides only where the divisor is positive; other voxels keep the previous voxel's result | divides wherever the divisor is not 0, and writes 0 where it is |
 | ANTS-09 | `total` and `mean` write the running sum into each voxel | every voxel holds the printed value (the total, or the mean) |
 | ANTS-10 | `vtotal` writes an image of zeros (ANTs implements nothing for it) | an error |
@@ -535,6 +535,7 @@ the entry wherever it changed the result, in both modes
 | ANTS-201 | `PASL` takes the slice's delay from the volume's number; `pCASL` computes another formula than its help states and takes the second volume of a pair for the control whatever the flag says | the slice's number; the help's formula and the flag |
 | ANTS-202 | `PASL`, `pCASL` and `MTR` write NaN where they compute nothing | 0 |
 | ANTS-203 | `PASLQuantifyCBF` aborts for every image | the blood flow its help describes |
+| ANTS-163 | `Normalize` pairs the voxels of a mask of another size with the image's in memory order | an error, except for a mask of one volume with a series: the mean in the first volume, as in ANTs |
 | ANTS-204 | `CompCorrAuto` writes voxels of other labels than 1 outside its memory, and fills voxels that never change with random numbers seeded by the clock (`reproduce`: refused, and 0) | left out; 0 |
 | ANTS-205 | unknown interpolations and parameters are ignored without a word (`PASL`'s parameter list too, which its help names) | an error |
 | ANTS-206 | `LabelStats` and `DiceAndMinDistSum` count in single precision (up to 2²⁴ voxels), and `LabelStats` sums in it | double precision |
@@ -568,6 +569,11 @@ the entry wherever it changed the result, in both modes
 | ANTS-233 | `ConvertLandmarkFile`'s VTK files begin with `#vtk`, which no VTK program reads; 4D points are written wrongly | `# vtk`; all four coordinates, a point a line |
 | ANTS-234 | `MatchBlobs` writes its tables into the working folder under fixed names | beside the other outputs, after their prefix |
 | ANTS-235 | the metrics end the program when the second image has fewer than 4 voxels along an axis | the value, which does not need the gradient ANTs computes first |
+| ANTS-236 | `ClusterThresholdVariate` removes no cluster when the mask's first voxel is below 0 | the clusters where the mask is above 0 |
+| ANTS-237 | `ThreeTissueConfounds` and `CompCorrAuto` die when a voxel's variance over time is beyond single precision | the signals; the bin that infinity falls into is the last |
+| ANTS-238 | `CorrelationUpdate` writes zeros without having read its second image when the first is too thin for a neighbourhood | an error |
+| ITK-95 | `GD`, `GE`, `GO`, `GC` with a radius of 0 (in 4D with any) and `NeighborhoodStats`, on an image one voxel wide, or two in an axis between the first and the last: ITK's moving histogram stands at a wrong place, so the first plane's values are another place's, or ANTs dies (and with more threads there are more first planes) | the extreme, or the statistic, over the neighbourhood |
+| ITK-170 | NaN (from a format that can hold it) makes the same histogram count wrong | left out by the morphology; the statistics of a box with NaN are NaN |
 | ITK-168 | a displacement field with its own intent (1006) in 2D or 4D is read, and written, with the signs of two of every three values changed | x and y of every vector |
 | ITK-160 | the fronts of `PropagateLabelsThroughMask` and `FastMarchingExtension` never leave the image's border | they do |
 | ITK-161 | topology 2 takes separate parts of a region for one, which never merge | they merge |
@@ -586,10 +592,5 @@ the entry wherever it changed the result, in both modes
 - The coefficients of the recursive Gaussians use correctly rounded `sin`, `cos` and `exp`;
   ANTs uses glibc's, which differ in the last bit for about 0.6 % of sigmas. That has not
   changed a single output value: each pass rounds to float.
-- Grayscale morphology: where a neighbourhood holds both `-0.0` and `+0.0` and its extreme
-  is zero, larmorx returns `+0.0` for a maximum and `-0.0` for a minimum; ITK's moving
-  histogram returns either, depending on the order it was filled in.
 - Radii above 65535 voxels are refused.
-- `ClusterThresholdVariate` is not ported: ANTs decides with a value read outside the image
-  (its result is undefined).
 - Images: NIfTI and ITK's other formats ([which, and what each can hold](ants-image-formats.md)).

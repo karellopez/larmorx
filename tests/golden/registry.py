@@ -2115,6 +2115,185 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+def _tiff(path: str, values: np.ndarray, bits: int, photometric: int, **layout: Any) -> None:
+    """A little-endian TIFF picture of ``values`` (rows, columns, samples): in tiles of 16 by 16 (``tiles``) or one
+    strip, its samples side by side or in ``planes``; ``tags`` {tag: 16-bit numbers}."""
+    rows, columns, samples = values.shape
+    whole = layout.get("planes", False)
+    parts = [values[..., k : k + 1] for k in range(samples)] if whole else [values]
+    chunks = []
+    for part in parts:
+        side = (16, 16) if layout.get("tiles") else (rows, columns)
+        for y in range(0, rows, side[0]):
+            for x in range(0, columns, side[1]):
+                block = np.zeros((*side, part.shape[2]), values.dtype)
+                piece = part[y : y + side[0], x : x + side[1]]
+                block[: piece.shape[0], : piece.shape[1]] = piece
+                if bits < 8:
+                    each = np.unpackbits(block.astype("u1").reshape(side[0], -1, 1), axis=2)
+                    data = np.packbits(each[..., 8 - bits :].reshape(side[0], -1), axis=1)
+                else:
+                    data = block.astype(f"<u{bits // 8}")
+                chunks.append(data.tobytes())
+    out = bytearray(b"II\x2a\0" + bytes(4))
+    offsets = []
+    for chunk in chunks:
+        offsets.append(len(out))
+        out += chunk + bytes(len(chunk) % 2)
+    tags = {
+        256: ("I", [columns]),
+        257: ("I", [rows]),
+        258: ("H", [bits] * samples),
+        259: ("H", [1]),
+    }
+    tags |= {262: ("H", [photometric]), 277: ("H", [samples]), 284: ("H", [2 if whole else 1])}
+    if layout.get("tiles"):
+        tags |= {322: ("I", [16]), 323: ("I", [16])}
+    where = (324, 325) if layout.get("tiles") else (273, 279)
+    tags |= {where[0]: ("I", offsets), where[1]: ("I", [len(c) for c in chunks])}
+    tags |= {k: ("H", v) for k, v in layout.get("tags", {}).items()}
+    entries = b""
+    for tag, (kind, numbers) in sorted(tags.items()):
+        data = struct.pack(f"<{len(numbers)}{kind}", *numbers)
+        if len(data) > 4:
+            data, at = struct.pack("<I", len(out)), data
+            out += at
+        entries += struct.pack("<HHI", tag, 3 if kind == "H" else 4, len(numbers)) + data.ljust(
+            4, b"\0"
+        )
+    out[4:8] = struct.pack("<I", len(out))
+    Path(path).write_bytes(bytes(out) + struct.pack("<H", len(tags)) + entries + bytes(4))
+
+
+def _jpeg(
+    path: str, size: tuple[int, int], factors: Sequence[tuple[int, int]], ids: bytes, draw: Any
+) -> None:
+    """A baseline JPEG file of components with these sampling factors whose coefficients are drawn, not transformed
+    (``draw(n)``: a number from 0 to n - 1), with a code of 8 or 9 bits for every symbol."""
+    width, height = size
+    big = max(h for h, _ in factors), max(v for _, v in factors)
+    code = lambda s: format(s, "08b") if s < 200 else format(400 + s - 200, "09b")  # noqa: E731
+    lengths = lambda s: format(s, "05b")  # noqa: E731
+    bits: list[str] = []
+    last = [0] * len(factors)
+
+    def number(v: int) -> tuple[int, str]:
+        n = abs(v).bit_length()
+        return n, format(v if v > 0 else v + (1 << n) - 1, f"0{n}b") if n else ""
+
+    for _ in range(-(-width // (8 * big[0])) * -(-height // (8 * big[1]))):
+        for c, (h, v) in enumerate(factors):
+            for _ in range(h * v):
+                level = draw(120) - 60
+                n, more = number(level - last[c])
+                last[c] = level
+                bits.append(lengths(n) + more)
+                for _ in range(3):
+                    n, more = number(draw(31) - 15 or 1)
+                    bits.append(code(draw(6) << 4 | n) + more)
+                bits.append(code(0))
+    text = "".join(bits)
+    text += "1" * (-len(text) % 8)
+    data = int(text, 2).to_bytes(len(text) // 8, "big").replace(b"\xff", b"\xff\0")
+    out = b"\xff\xd8\xff\xdb\0\x43\0" + bytes([9] * 64)
+    out += b"\xff\xc0" + struct.pack(">HBHHB", 8 + 3 * len(ids), 8, height, width, len(ids))
+    out += b"".join(bytes([i, h << 4 | v, 0]) for i, (h, v) in zip(ids, factors, strict=True))
+    for kind, counts, symbols in (
+        (0, [0] * 4 + [16] + [0] * 11, 16),
+        (0x10, [0] * 7 + [200, 56] + [0] * 7, 256),
+    ):
+        out += (
+            b"\xff\xc4"
+            + struct.pack(">HB", 19 + symbols, kind)
+            + bytes(counts)
+            + bytes(range(symbols))
+        )
+    out += b"\xff\xda" + struct.pack(">HB", 6 + 2 * len(ids), len(ids))
+    out += b"".join(bytes([i, 0]) for i in ids) + b"\0\x3f\0" + data + b"\xff\xd9"
+    Path(path).write_bytes(out)
+
+
+@case("cli.ants.image_formats.pictures", covers=("cli:ants ImageMath",))
+def _(ctx: Context) -> dict[str, Any]:
+    """TIFF pictures in tiles, in planes and of few bits, read as they are and as ITK's 8-bit colours; JPEG pictures
+    whose colours have half the size, or four inks."""
+    out: dict[str, Any] = {}
+    y, x = np.indices((21, 35))
+    gray = ((x * 1877 + y * 911 + x * y * 13) % 65536).astype("u2")[..., None]
+    rgb = np.concatenate([(gray >> k) % 256 for k in (0, 3, 6)], -1)
+    pictures = {
+        "tiles of 16 bits": (gray, 16, 1, {"tiles": True}),
+        "planes": (rgb, 8, 2, {"planes": True}),
+        "tiles with alpha": (np.concatenate([rgb, gray % 251], -1), 8, 2, {"tiles": True, "tags": {338: [2]}}),
+        "four levels": (gray % 4, 2, 0, {}),
+        "palette of 16": (gray % 16, 4, 3, {"tags": {320: [(k * 977) % 65536 for k in range(48)]}}),
+        "inks": (np.concatenate([rgb, gray % 200], -1), 8, 5, {}),
+    }  # fmt: skip
+    for k, (name, (values, bits, photometric, layout)) in enumerate(pictures.items()):
+        path = ctx.out(f"p{k}.tif")
+        _tiff(path, values, bits, photometric, **layout)
+        for mode in (
+            ("fix", "reproduce") if values.shape[2] == 1 and photometric < 3 else ("reproduce",)
+        ):
+            back = ctx.out(f"p{k}-{mode}.nii")
+            cli("--upstream-defects", mode, "ants", "ImageMath", "2", back, "m", path, "1")
+            out[f"TIFF, {name}, {mode}"] = Nifti(back)
+    state = 7
+
+    def draw(n: int) -> int:
+        nonlocal state
+        state = (state * 1103515245 + 12345) % (1 << 31)
+        return (state >> 16) % n
+
+    for k, (name, factors, ids) in enumerate(
+        (
+            ("colours of half the size", [(2, 2), (1, 1), (1, 1)], b"\1\2\3"),
+            ("colours of half and a quarter", [(4, 1), (1, 1), (2, 1)], b"\1\2\3"),
+            ("four inks from luma", [(1, 2), (1, 1), (1, 1), (1, 2)], b"\1\2\3\4"),
+        )
+    ):
+        path, back = ctx.out(f"j{k}.jpg"), ctx.out(f"j{k}.nii")
+        _jpeg(path, (37, 29), factors, ids, draw)
+        cli("--upstream-defects", "reproduce", "ants", "ImageMath", "2", back, "m", path, "1")
+        out[f"JPEG, {name}"] = Nifti(back)
+    return out
+
+
+@case("cli.ants.ImageMath.thin", covers=("cli:ants ImageMath",))
+def _(ctx: Context) -> dict[str, Any]:
+    """Images one or two voxels wide (ITK-95) and images of another size (ANTS-07), both ways ANTs' and ours."""
+    out: dict[str, Any] = {}
+
+    def save(name: str, shape: tuple[int, ...], step: int) -> str:
+        n = math.prod(shape)
+        values = np.array([(k * step) % 23 for k in range(n)], np.float32)
+        path = ctx.out(name)
+        lx.save(lx.Image(values.reshape(shape, order="F"), np.eye(4)), path)
+        return path
+
+    thin, flat = save("thin.nii", (1, 9, 7), 5), save("flat.nii", (6, 2, 5), 7)
+    big, small = save("big.nii", (8, 9, 6), 3), save("small.nii", (9, 11, 7), 11)
+    calls = {
+        "GD": ("GD", thin, "0"),
+        "GC": ("GC", thin, "0"),
+        "statistics": ("NeighborhoodStats", flat, "3", "1"),
+        "clusters": ("ClusterThresholdVariate", big, small, "3"),
+        "votes": ("CorrelationVoting", big, small, big, small, small, "1"),
+        "labels grown": ("PropagateLabelsThroughMask", big, small, "20"),
+        "ratio": ("MTR", big, small, small),
+    }
+    for name, (op, *args) in calls.items():
+        back = ctx.out(f"{name.replace(' ', '-')}.nii")
+        one = ("--n-threads", "1", "--upstream-defects", "reproduce")
+        cli(*one, "ants", "ImageMath", "3", back, op, *args)
+        out[f"{name}, as ANTs"] = Nifti(back)
+        if args[0] in (thin, flat):
+            own = ctx.out(f"{name}-own.nii")
+            cli("--n-threads", "1", "ants", "ImageMath", "3", own, op, *args)
+            out[name] = Nifti(own)
+    return out
+
+
 @case("cli.ants.SmoothImage", covers=("cli:ants SmoothImage",))
 def _(ctx: Context) -> dict[str, Any]:
     out = ctx.out("out.nii")

@@ -2377,8 +2377,7 @@ The items below keep their history.
   - ITK-01's notice is missing where the exact floor reaches antsRegistration's
     displacement-field lookups (`FieldXfm`): a value changes in its last bit by default with no
     notice (`reproduce` is exact; `ants-registration:20261025:428`).
-  - the `reproduce` switches of ANTS-161 (ANTs' NaN image), ITK-95 (ITK's moving-histogram values
-    at radius 0, and its notice) and ITK-96 (the part-written file); the notice of ITK-98 in
+  - the `reproduce` switches of ANTS-161 (ANTs' NaN image), ITK-96 (the part-written file); the notice of ITK-98 in
     antsRegistration's outputs and the N-D resampler.
   - `lx.transforms.read` does not read 4D transforms (`DisplacementFieldTransform_double_4_4`):
     the registration runner reads such files by their HDF5 parameters.

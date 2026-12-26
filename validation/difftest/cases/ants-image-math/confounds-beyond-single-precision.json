@@ -1,0 +1,235 @@
+{
+ "defect": "ANTS-237",
+ "description": "ThreeTissueConfounds of values whose variance overflows",
+ "expect": "pass",
+ "found": {
+  "detail": "both succeed: ANTs killed by signal 11: ; larmorx exit 0: ",
+  "n": 62758,
+  "seed": "50505",
+  "shrink_moves": [],
+  "signature": [
+   "both succeed"
+  ]
+ },
+ "id": "confounds-beyond-single-precision",
+ "implementations": [
+  "port"
+ ],
+ "reason": "ANTs dies: reproduce says so and names the defect",
+ "recipe": {
+  "extra": {},
+  "features": {
+   "axis0": 1.0,
+   "axis1": 0.75,
+   "axis2": 1.15,
+   "bias0": -0.0075,
+   "bias1": 0.01,
+   "bias2": -0.005,
+   "bias3": 0.005,
+   "centre0": 2.0,
+   "centre1": -1.0,
+   "centre2": -3.0,
+   "content": "labels",
+   "dimension": 3,
+   "dtype": "uint8",
+   "extreme": false,
+   "labels": 2,
+   "noise": 6.0,
+   "operation": "ThreeTissueConfounds",
+   "orientation": "plumb",
+   "origin0": 11.25,
+   "origin1": 2.5,
+   "origin2": -19.75,
+   "qfac": 1,
+   "qform_code": 1,
+   "range": "plain",
+   "sform": "same",
+   "sform_code": 0,
+   "shape": "25x14x3x4",
+   "size": 29.0,
+   "spacing0": 2.5,
+   "spacing1": 1.0,
+   "spacing2": 0.8,
+   "suffix": ".nii.gz",
+   "tissues": "epi",
+   "tr": 1.0,
+   "tunits": "msec",
+   "units": "unknown"
+  },
+  "groups": [
+   {
+    "args": [
+     "4"
+    ],
+    "name": "dimension",
+    "optional": false
+   },
+   {
+    "args": [
+     "{out:o.csv}"
+    ],
+    "name": "output",
+    "optional": false
+   },
+   {
+    "args": [
+     "ThreeTissueConfounds"
+    ],
+    "name": "operation",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:a}"
+    ],
+    "name": "image",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:mask}",
+     "1",
+     "1"
+    ],
+    "name": "operands",
+    "optional": false
+   }
+  ],
+  "inputs": {
+   "a": {
+    "content": {
+     "axes": [
+      0.75,
+      0.85,
+      1.1
+     ],
+     "bias": [
+      -0.0075,
+      0.01,
+      -0.005,
+      0.005
+     ],
+     "centre": [
+      1.5,
+      0.5,
+      -1.0
+     ],
+     "noise": 6.0,
+     "seed": 708496399,
+     "size": 9.0,
+     "tissues": "epi",
+     "type": "head"
+    },
+    "dtype": "float32",
+    "geometry": {
+     "origin": [
+      11.25,
+      2.5,
+      -19.75
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "sform": "same",
+     "sform_code": 0,
+     "spacing": [
+      2.5,
+      1.0,
+      0.8
+     ],
+     "units": "unknown"
+    },
+    "scaling": null,
+    "shape": [
+     25,
+     14,
+     3,
+     4
+    ],
+    "suffix": ".nii.gz",
+    "timing": {
+     "slice_code": 0,
+     "tr": 1000.0,
+     "tunits": "msec"
+    },
+    "values": {
+     "offset": 0.0,
+     "scale": 1e+30
+    }
+   },
+   "mask": {
+    "binary": true,
+    "content": {
+     "axes": [
+      1.0,
+      0.75,
+      1.15
+     ],
+     "centre": [
+      2.0,
+      -1.0,
+      -3.0
+     ],
+     "n": 2,
+     "seed": 1835868029,
+     "size": 29.0,
+     "type": "labels"
+    },
+    "dtype": "uint8",
+    "geometry": {
+     "origin": [
+      11.25,
+      2.5,
+      -19.75
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "sform": "same",
+     "sform_code": 0,
+     "spacing": [
+      2.5,
+      1.0,
+      0.8
+     ],
+     "units": "unknown"
+    },
+    "scaling": null,
+    "shape": [
+     25,
+     14,
+     3
+    ],
+    "suffix": ".nii.gz",
+    "values": {
+     "binarize": true,
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   }
+  },
+  "n": 62758,
+  "options": [
+   "ThreeTissueConfounds",
+   "ThreeTissueConfounds (3 operands)",
+   "dimension 4"
+  ],
+  "seed": "50505",
+  "tool": "ants-image-math"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "ants-image-math",
+ "tier": "smoke",
+ "tool": "ants-image-math"
+}

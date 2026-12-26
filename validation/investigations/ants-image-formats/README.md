@@ -17,3 +17,16 @@ python -P validation/investigations/ants-image-formats/compare.py --larmorx targ
 
 "OTHER" is not always a mistake: files cut short and MGH files of 2 or 4 dimensions hold memory in ANTs
 (ITK-131, ITK-136; `docs/findings/itk-image-formats.md`).
+
+`random_pictures.py` makes TIFF and JPEG files at random (`tiff`, `jpeg`, `arithmetic`), or takes the files of a folder, and compares
+the two programs' voxels with `reproduce`. In a memory box:
+
+```bash
+scripts/orchestration/boxed.sh 12 python -P validation/investigations/ants-image-formats/random_pictures.py \
+    --larmorx target/release/larmorx tiff --files 2000 --seed 7
+```
+
+2026-12-25: 8,500 TIFF files, 82 different, all of 32-bit integers, which ANTs does not read (ITK-140: memory); 7,000 JPEG and 5,000
+arithmetic-coded ones, none different. And 3,000 odd and damaged TIFF files of `larmorx_io::tiff::cases` (seed 1; the generator of
+`validation/probes/fs-tiff`): 2,911 alike, 8 with voxels from ANTs' memory, 3 with other voxels (damaged CCITT codes, 32-bit integers), 7
+that larmorx refuses for their pages of several sizes, and 71 that larmorx reads where ANTs' libtiff refuses the directory, or never leaves it.

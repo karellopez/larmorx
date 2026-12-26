@@ -1,0 +1,218 @@
+{
+ "defect": "ANTS-07",
+ "description": "LabelStats with values of another size",
+ "expect": "pass",
+ "found": {
+  "detail": "both succeed: ANTs exit 0: ; larmorx exit 1: larmorx: upstream defect ANTS-07 (ImageMath, MultiplyImages) reproduced: '/tmp/lx-difftest-inputs_1bq2fs6r/run/f1021f1a3bfdc32a/b.nii.gz' is [6, 16, 1], the first image [3, 8, 1]: an error; ANTs reads it at the other's indices, or outside its voxels [LARM",
+  "n": 1401,
+  "seed": "50505",
+  "shrink_moves": [],
+  "signature": [
+   "both succeed"
+  ]
+ },
+ "id": "label-stats-another-size",
+ "implementations": [
+  "port"
+ ],
+ "reason": "reproduce refused what ANTs answers",
+ "recipe": {
+  "extra": {},
+  "features": {
+   "axis0": 1.2,
+   "axis1": 1.1,
+   "axis2": 0.9,
+   "blobs": 1,
+   "centre0": 4.0,
+   "centre1": 2.0,
+   "centre2": 5.5,
+   "content": "blobs",
+   "dimension": 3,
+   "dtype": "uint8",
+   "extreme": false,
+   "inter": 0.0,
+   "labels": 7,
+   "operand on another grid": true,
+   "operation": "LabelStats",
+   "orientation": "oblique",
+   "origin0": -38.0,
+   "origin1": 50.5,
+   "origin2": -32.5,
+   "qfac": 1,
+   "qform_code": 0,
+   "range": "plain",
+   "sform": "same",
+   "sform_code": 1,
+   "shape": "6x16x1",
+   "size": 24.0,
+   "slope": -1.0,
+   "spacing0": 1.2,
+   "spacing1": 1.5,
+   "spacing2": 4.0,
+   "suffix": ".nii.gz",
+   "units": "unknown",
+   "values": true
+  },
+  "groups": [
+   {
+    "args": [
+     "3"
+    ],
+    "name": "dimension",
+    "optional": false
+   },
+   {
+    "args": [
+     "{out:o.csv}"
+    ],
+    "name": "output",
+    "optional": false
+   },
+   {
+    "args": [
+     "LabelStats"
+    ],
+    "name": "operation",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:a}"
+    ],
+    "name": "image",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:b}"
+    ],
+    "name": "operands",
+    "optional": false
+   }
+  ],
+  "inputs": {
+   "a": {
+    "content": {
+     "axes": [
+      0.8,
+      0.95,
+      0.85
+     ],
+     "centre": [
+      4.0,
+      0.5,
+      -3.5
+     ],
+     "n": 7,
+     "seed": 1294361166,
+     "size": 13.0,
+     "type": "labels"
+    },
+    "dtype": "float32",
+    "geometry": {
+     "origin": [
+      17.25,
+      -49.25,
+      -34.0
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "sform": "same",
+     "sform_code": 1,
+     "spacing": [
+      1.0,
+      2.5,
+      1.0
+     ],
+     "units": "mm"
+    },
+    "scaling": null,
+    "shape": [
+     3,
+     8,
+     1
+    ],
+    "suffix": ".nii.gz",
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   },
+   "b": {
+    "content": {
+     "axes": [
+      1.2,
+      1.1,
+      0.9
+     ],
+     "centre": [
+      4.0,
+      2.0,
+      5.5
+     ],
+     "n": 1,
+     "seed": 2144150995,
+     "size": 24.0,
+     "type": "blobs"
+    },
+    "dtype": "uint8",
+    "geometry": {
+     "origin": [
+      -38.0,
+      50.5,
+      -32.5
+     ],
+     "qfac": 1,
+     "qform_code": 0,
+     "quaternion": [
+      15,
+      -3,
+      -3,
+      0
+     ],
+     "sform": "same",
+     "sform_code": 1,
+     "spacing": [
+      1.2,
+      1.2,
+      1.2
+     ],
+     "units": "unknown"
+    },
+    "scaling": {
+     "inter": 0.0,
+     "slope": -1.0
+    },
+    "shape": [
+     6,
+     16,
+     1
+    ],
+    "suffix": ".nii.gz",
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   }
+  },
+  "n": 1401,
+  "options": [
+   "LabelStats",
+   "LabelStats (1 operands)",
+   "dimension 3"
+  ],
+  "seed": "50505",
+  "tool": "ants-image-math"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "ants-image-math",
+ "tier": "smoke",
+ "tool": "ants-image-math"
+}

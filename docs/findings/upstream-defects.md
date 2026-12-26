@@ -63,7 +63,7 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ANTS-04 | ImageMath | exit 0 after a failed operation | e | hides failures | corrected by default (`upstream_defects`, 2026-10-12) | – |
 | ANTS-05 | ImageMath | operand parsing: `7 ` is a file, `1e` is 0, no operand is 1 | e | none | corrected by default (`upstream_defects`, 2026-10-12) | – |
 | ANTS-06 | ANTs programs | out-of-range float-to-integer conversions answered as x86-64 does (undefined) | a | none seen | clamps and warns by default; `reproduce` wraps as x86-64 does (2026-10-12) | – |
-| ANTS-07 | ImageMath | a smaller second image read out of bounds | a | none | refuses; `reproduce` reads inside the buffer, 0 beyond, and warns (2026-10-12) | – |
+| ANTS-07 | ImageMath | images of different sizes: one is read at the other's voxel indices, where another row or no voxel may stand | a | none | refuses; `reproduce` reads what ANTs reads inside the image's memory (every operation since 2026-12-25), 0 beyond, and says how many reads lie beyond | – |
 | ANTS-08 | ImageMath `/` | divisor ≤ 0: the previous voxel's result | c | none | corrected by default (`upstream_defects`, 2026-10-12) | – |
 | ANTS-09 | ImageMath `total`, `mean` | the image holds running sums | c | none | corrected by default (`upstream_defects`, 2026-10-12) | – |
 | ANTS-10 | ImageMath `vtotal` | all-zero output | c | none | corrected by default (`upstream_defects`, 2026-10-12) | – |
@@ -166,7 +166,7 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ANTS-160 | ResampleImage | Gaussian interpolation given fewer sigmas than dimensions reads the missing ones past the end of its list: exit 0, a result that depends on the heap (usually NaN: zeros in an integer type, with vnl's convergence messages) | a | none | refused in both modes, the message naming ANTS-160 (2026-10-25) | – |
 | ANTS-161 | ResampleImage | Gaussian interpolation with a sigma or alpha of 0 or less (`2 0x0x0`): NaN weights, vnl's "Failed to converge" messages, an image of zeros or NaN, exit 0 | c (rule B, 2026-10-25) | none | refused in both modes (the interpolator rejects them) | switch (`reproduce`: ANTs' NaN image) |
 | ANTS-162 | N4BiasFieldCorrection, ResampleImage, ResampleImageBySpacing | memory and time are sized from the image's physical extent with no check: N4's lattice has `ceil(extent / distance) + order` control points per axis, doubled at each fitting level, and its image is padded to a whole span; the resamplers' output grid is `extent / spacing` voxels per axis. A header in metres or micrometres, or a 4D image's time axis in seconds, makes a tiny input need gigabytes to terabytes, and the program fills the machine until it is stopped | c (rule C for the method, 2026-10-25) | none (fMRIPrep's calls: millimetres, 3D, lattices of a few thousand points) | the method kept (the same lattice, padding and grid; larmorx's N4 needs 12 bytes per control point against ANTs' 17); by default a guard computes the bytes before allocating and stops at once, with the GiB needed and the likely cause, when they exceed the machine's physical memory (or `LARMORX_MEMORY_LIMIT`); `reproduce` attempts it as ANTs does (2026-10-25) | – (a D11 option: a sparse lattice with virtual padding, the same result in memory proportional to the data) |
-| ANTS-163 | ImageMath `Normalize`, `TruncateImageIntensity` | a mask whose size differs from the image's is read at the image's indices, outside the mask's buffer when it is smaller (memory it never wrote) | a | none | refused in both modes, the message naming ANTS-163 (2026-10-25) | – |
+| ANTS-163 | ImageMath `Normalize`, `TruncateImageIntensity` | `Normalize` pairs the voxels of a mask of another size with the image's in memory order, and reads outside the image when the mask is larger; `TruncateImageIntensity` reads its mask at the image's indices | a, c | none | refused, the message naming ANTS-163; `Normalize` takes a mask of one volume for a series, as ANTs does (2026-12-25); `reproduce`: `Normalize` as ANTs | `TruncateImageIntensity`: refused in both modes |
 | ANTS-164 | ImageMath `MinMaxMean`, `Where`, `nvols`, `SetOrGetPixel ... Get` | they read their images and print nothing: their output lines are commented out; exit 0 | e | none | they print their answer (minimum, maximum and mean; the indices and their number; the number of volumes; the value) (2026-12-23) | – |
 | ANTS-165 | ImageMath `SetOrGetPixel` | a position outside the image writes nothing, silently, exit 0 | e | none | an error (2026-12-23) | – |
 | ANTS-166 | ImageMath `Finite` | the replacement value is read from `argv[4]`, the image's own name (0, or the number the name begins with); the value given is ignored | c | none | the value given (2026-12-23) | – |
@@ -239,6 +239,9 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ANTS-233 | ImageMath `ConvertLandmarkFile` | ConvertLandmarkFile's VTK files begin with '#vtk DataFile' for '# vtk DataFile', so no VTK program reads them; points of four coordinates are written with two of them, all on one line | c | none | `# vtk DataFile`; all four coordinates, a point a line (2026-12-25) | – |
 | ANTS-234 | ImageMath `MatchBlobs` | MatchBlobs writes its two tables into the working folder under fixed names (temp_corrmat.csv, temp_distmat2.csv): two runs at once overwrite each other's | b | none | the tables are named after the other outputs (2026-12-25) | – |
 | ANTS-235 | ImageMath's metrics | NeighborhoodCorrelation, NormalizedCorrelation and Mattes end the program when the second image has fewer than 4 voxels along an axis, for a gradient their value does not use | e | none | the value (2026-12-25) | – |
+| ANTS-236 | ImageMath `ClusterThresholdVariate` | ClusterThresholdVariate removes no cluster at all when the mask's first voxel is below 0 | c | none | the clusters where the mask is above 0 (2026-12-25) | – |
+| ANTS-237 | ImageMath `ThreeTissueConfounds`, `CompCorrAuto` | ThreeTissueConfounds and CompCorrAuto write outside their histogram and die when a voxel's variance over time is beyond single precision | a | none | the signals; infinity falls into the last bin (2026-12-25) | the crash is an error with `reproduce` |
+| ANTS-238 | ImageMath `CorrelationUpdate` | CorrelationUpdate writes zeros, and ends well, without having read its second image, where the first is too thin for its neighbourhoods | e | none | an error (2026-12-25) | – |
 | ITK-01 | ITK `Math::Floor` | 0 instead of −1 for tiny negative values | c | none seen | corrected by default (`upstream_defects`, 2026-10-12); the notice is missing in antsRegistration's displacement-field lookups (random testing, 2026-10-25) | notice (registration) |
 | ITK-02 | ITK reader | a file with more dimensions than `D` loses its direction | c | none seen | corrected by default (`upstream_defects`, 2026-10-12) | – |
 | ITK-03 | ITK relabelling | float labels stop at 2^24 | c | latent | corrected by default (`upstream_defects`, 2026-10-12) | – |
@@ -284,7 +287,7 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ITK-50 | ITK `KdTreeBasedKmeansEstimator` | the point a k-d tree node is split at is left out of the new centres when the node is divided between candidates | c | every run: sMRIPrep's Atropos call (corrected: 1 to 25 of 0.8 to 2.5 million voxels change label on the five oracle runs) | corrected by default (A6) | – |
 | ITK-51 | ITK `TDistribution` | density and `InverseCDF` NaN above about 340 degrees of freedom (Gamma overflows): Grubbs-Rosner never finds an outlier in an image | c | none | corrected by default (A6) | – |
 | ITK-60 | ITK `LandmarkBasedTransformInitializer` (antsAI `-b`, 2D) | the 2D rigid fit takes −90° whenever the landmarks' summed dot product is within 5e-5 of 0, whatever the sign of the cross product | c | none | corrected by default: `atan2` there too (2026-10-23) | – |
-| ITK-95 | ITK `MovingHistogramMorphologyImageFilter` (ImageMath `GO`, `GC`, `GD`, `GE`) | an image whose first axis has one voxel: at a radius of 0 the moving histogram empties and voxels become ±FLT_MAX instead of their own value; at a larger radius some voxels take values from outside the structuring element | c (rule A, 2026-10-25) | none (fMRIPrep's images have no axis of one voxel) | the true result in both modes (the identity at radius 0) | switch and notice (`reproduce`: ITK's values) |
+| ITK-95 | ITK `MovingHistogramImageFilter` (ImageMath `GO`, `GC`, `GD`, `GE`, `NeighborhoodStats`) | an image one voxel wide, or two in an axis between the first and the last: ITK's moving histogram stands at another place in the first plane (of each thread's piece), so with a radius of 0, in 4D with any, voxels take the values of other places or ±FLT_MAX, or ANTs dies | c (rule A, 2026-10-25) | none (fMRIPrep's images have no axis of one voxel) | the extreme, or the statistic, over the neighbourhood | – (`reproduce`: ITK's values of one thread, since 2026-12-25) |
 | ITK-96 | ITK HDF5 transform writer | a transform without parameters (an IdentityTransform, or the inverse a displacement field without an inverse field gives) makes a chunk of 0 values: HDF5's error (`H5Pset_chunk failed`), the file part-written (ITK-15's writer behaviour, met in antsRegistration's inverse composite) | a | none | antsRegistration writes no inverse composite there and names ITK-96, in both modes; larmorx's HDF5 writer itself stores such a transform uncompressed (ITK-15) | reproduce (the part-written file and HDF5's messages) |
 | ITK-97 | ITK `ImageToImageMetricv4` (antsRegistration's displacement-field stages) | a sampled metric (Random, Regular) with a shrink factor: a sample point (drawn on the fixed image) outside the shrunk virtual region has its derivative added at the region's linear offset of its index, another voxel's parameters (`StorePointDerivativeResult` checks nothing) | c (rule A, 2026-10-25) | none (fMRIPrep's displacement-field stages sample densely) | dropped by default (the point's value still counts); `reproduce` adds it where ITK does; named in both modes with the count | notice in the time-varying stages |
 | ITK-98 | ITK `BSplineInterpolateImageFunction` | the mirror boundary is applied once: on an axis too short for the spline's support (2 voxels for orders 3 and 4, 2 or 3 for order 5) a support index stays outside the axis and the coefficient image is read outside its buffer (memory it never wrote) | a | none (fMRIPrep's images have no such axis) | the mirror repeated by default (the decomposition's whole-sample mirror, the exact continuation); `reproduce` keeps ITK's single mirror with those reads as 0; named in both modes in ResampleImage and antsApplyTransforms (2026-10-25) | notice in antsRegistration's warped outputs and the N-D resampler |
@@ -356,6 +359,14 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ITK-166 | ITK `GDCMImageIO::Write` (GDCM's `JPEG2000Codec`) | a DICOM file of a few pixels, whose compressed code is longer than four bytes a pixel, or of one row or column, is refused ('Could not change the Transfer Syntax for Compression') or ends the program | a, e | none | written (2026-12-25) | the crash is an error with `reproduce` |
 | ITK-167 | ITK `GDCMImageIO::Write` (OpenJPEG 2.3.0) | a slice of 32-bit integers written as DICOM cannot be read again ('Failed to change to Implicit Transfer Syntax'), and its unsigned values are half their range off, its signed ones beyond 2^25 without their highest bits | c, e | none | written without compression (2026-12-25) | – |
 | ITK-168 | ITK `NiftiImageIO` | a displacement field with the NIfTI intent for one (1006) in two or four dimensions is read, and written again, with the signs of two of every three values changed, as if each vector had three components: wrong displacements | c | none | x and y of every vector (2026-12-25) | – |
+| ITK-170 | ITK `MovingHistogramMorphologyImageFilter` (ImageMath `GD`, `GE`, `GO`, `GC`, `NeighborhoodStats`) | NaN in a four-dimensional image, or with a radius of 0, makes the grayscale dilation, erosion, opening and closing count wrong: values that are nowhere in the ball | c | none | NaN is left out by the morphology; the statistics of a box that holds one are NaN (2026-12-25) | – |
+| ITK-171 | ITK `TIFFImageIO` (libtiff 4.0.3) | a TIFF picture in tiles, in separate planes or stored turned round is read as 8-bit colours with an alpha channel, whatever its samples: 16-bit values lose their low byte, 32-bit ones are refused; and one of 1 to 4 bits, or of another colour space, gets an alpha channel of 255, by which its gray value is multiplied | c | none | read like the same picture in strips; 1 to 4 bits as gray levels of 0 to 255, or as colours, without an alpha channel the file does not have (2026-12-25) | – |
+| ITK-172 | ITK `TIFFImageIO` (libtiff 4.0.3) | a TIFF picture in tiles that its right edge cuts off has the pixels of those tiles from a wrong place when it is gray of 16 bits, or gray or a palette with further samples (libtiff's RGBA interface) | c, a | none | the pixels from their own tile (2026-12-25) | what libtiff reads beyond a tile's end is memory: 0 with `reproduce`; its endless loops are an error |
+| ITK-173 | ITK `GDCMImageIO` (GDCM's `JPEGLSCodec`) | a DICOM file of several colour frames in JPEG-LS whose colours follow each other has them taken for colours side by side: scrambled frames | c | none | the colours put together (2026-12-25) | – |
+| ITK-174 | ITK `TIFFImageIO` (libtiff 4.0.3) | a big-endian TIFF picture one pixel wide, compressed with a predictor, is read with the bytes of its 16- or 32-bit values in the wrong order | c | none | in the file's byte order (2026-12-25) | – |
+| ITK-175 | ITK `TIFFImageIO` (libtiff 4.0.3) | a TIFF picture of 1 bit in CCITT's codes whose rows begin at 16-bit words (compression 32771) loses a word after some rows: wrong rows, or a file refused | c | none | every row from its own word (2026-12-25) | – |
+| ITK-176 | ITK `TIFFImageIO` (libtiff 4.0.3) | a TIFF picture packed with PackBits whose runs go on from one row to the next is read with every run cut at the row's end: wrong values, or a file refused | c | none | the runs go on (2026-12-25) | – |
+| ITK-177 | ITK `TIFFImageIO` (libtiff 4.0.3) | a damaged tile in CCITT's codes in a TIFF picture is taken for a whole one: what follows the damage stays empty, without an error | e | none | an error (2026-12-25) | – |
 | FS-01 | FreeSurfer 8.2.0, the library's error messages (most programs) | the error messages most of FreeSurfer's library prints end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools | f (message) | a log that captures them (`recon-all.log`) reads as a binary file to text tools | no such byte (rule A), noted; `reproduce` the byte | – |
 | FS-02 | FreeSurfer 8.2.0, the `PROFILE` environment variable | a PROFILE environment variable beyond the 32-bit integer range, or NaN, sets the profiling level -2147483648 | a (an undefined conversion) | none (neither recon-all nor fMRIPrep sets it) | kept within the range, NaN 0 (rule A), noted; `reproduce` -2147483648 | – |
 | FS-03 | FreeSurfer 8.2.0 internal assertions | a failed internal assertion ends the program with a segmentation fault (exit status 139) after its message; with FREESURFER_HANG_ON_ASSERT set it first waits for ever | a (crash) | none known | exit status 1 after the message (rule A), noted; `reproduce` status 139 | the endless wait not reproduced |
@@ -3409,7 +3420,6 @@ switches and notices still to add):
 |---|---|---|---|
 | ANTS-161 | ResampleImage's Gaussian sigma or alpha ≤ 0 (`reproduce`: ANTs' NaN image, vnl's messages) | `larmorx_ants::cli::resample_image` | none |
 | ITK-01 | the notice in antsRegistration's displacement-field lookups (each lookup's floor counts are dropped) | `larmorx_registration::field::FieldXfm` | none |
-| ITK-95 | GO/GC/GD/GE on a first axis of one voxel, at radius 0 and above (`reproduce` and the notice) | `larmorx_image::morphology` (ITK's moving histogram) | none |
 | ITK-96 | antsRegistration's part-written inverse composite when a displacement field has no inverse (`reproduce`) | `larmorx_ants::cli::registration` (the writer, `larmorx_io::itk_hdf5`, already reproduces ITK-15's file) | none |
 | ITK-97 | the time-varying velocity-field stages: not named (their metrics drop such points in both modes; their sampling is clock-seeded, ANTS-82) | `larmorx_registration::time_varying` | none |
 | ITK-98 | the notice in antsRegistration's warped outputs and the N-D resampler (both use the repeated mirror) | `larmorx_registration::resample` | none |
@@ -5092,6 +5102,7 @@ ANTs v2.6.5 and ITK v5.4.5 unless stated. Details in [ants-cli.md](ants-cli.md),
   1×1×1×2 image with a 1×1×1 mask).
 - **fMRIPrep:** none.
 - **larmorx:** refused in both modes (as before), the message now naming ANTS-163 (2026-10-25).
+  Since 2026-12-25 `Normalize` follows ANTs with `reproduce`, and takes a mask of one volume for a series by default too.
 - **D13 / gap:** none (class (a)).
 
 ### ANTS-164 ImageMath `MinMaxMean`, `Where`, `nvols`, `SetOrGetPixel ... Get`: they read their images and print nothing — (e)
@@ -5955,6 +5966,83 @@ ANTs v2.6.5 and ITK v5.4.5 unless stated. Details in [ants-cli.md](ants-cli.md),
 - **larmorx:** x and y of every vector (2026-12-25).
 - **D13 / gap:** none.
 
+### ANTS-236 ImageMath `ClusterThresholdVariate`: ClusterThresholdVariate removes no cluster at all when the mask's first voxel is below 0 — (c)
+- **What:** ClusterThresholdVariate removes no cluster at all when the mask's first voxel is below 0.
+- **Evidence:** validated (`ants-image-math`: `difftest/clusters-mask-another-size` and random calls). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** the clusters where the mask is above 0 (2026-12-25).
+- **D13 / gap:** none.
+
+### ANTS-237 ImageMath `ThreeTissueConfounds`, `CompCorrAuto`: ThreeTissueConfounds and CompCorrAuto write outside their histogram and die when a voxel's — (a)
+- **What:** ThreeTissueConfounds and CompCorrAuto write outside their histogram and die when a voxel's variance over time is beyond single precision.
+- **Evidence:** validated (`ants-image-math`: `difftest/confounds-beyond-single-precision`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** the signals; infinity falls into the last bin (2026-12-25).
+- **D13 / gap:** the crash is an error with `reproduce`.
+
+### ANTS-238 ImageMath `CorrelationUpdate`: CorrelationUpdate writes zeros, and ends well, without having read its second image, where — (e)
+- **What:** CorrelationUpdate writes zeros, and ends well, without having read its second image, where the first is too thin for its neighbourhoods.
+- **Evidence:** validated (`ants-image-math`: `difftest/update-without-a-second-image`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** an error (2026-12-25).
+- **D13 / gap:** none.
+
+### ITK-170 ITK `MovingHistogramMorphologyImageFilter` (ImageMath `GD`, `GE`, `GO`, `GC`, `NeighborhoodStats`): NaN in a four-dimensional image, or with a radius of 0, makes the grayscale dilation, eros — (c)
+- **What:** NaN in a four-dimensional image, or with a radius of 0, makes the grayscale dilation, erosion, opening and closing count wrong: values that are nowhere in the ball.
+- **Evidence:** validated (`ants-image-math`: `golden cli.ants.ImageMath.thin`; 12,000 random images). [ants-morphology.md](ants-morphology.md).
+- **fMRIPrep:** none (no call of it uses the operation).
+- **larmorx:** NaN is left out by the morphology; the statistics of a box that holds one are NaN (2026-12-25).
+- **D13 / gap:** none.
+
+### ITK-171 ITK `TIFFImageIO` (libtiff 4.0.3): a TIFF picture in tiles, in separate planes or stored turned round is read as 8-bit colour — (c)
+- **What:** a TIFF picture in tiles, in separate planes or stored turned round is read as 8-bit colours with an alpha channel, whatever its samples: 16-bit values lose their low byte, 32-bit ones are refused; and one of 1 to 4 bits, or of another colour space, gets an alpha channel of 255, by which its gray value is multiplied.
+- **Evidence:** validated (`ants-image-formats`: `tiff/g16-tiles`, `tiff/rgb-planes`, `tiff/g2-1`, ...). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads NIfTI).
+- **larmorx:** read like the same picture in strips; 1 to 4 bits as gray levels of 0 to 255, or as colours, without an alpha channel the file does not have (2026-12-25).
+- **D13 / gap:** none.
+
+### ITK-172 ITK `TIFFImageIO` (libtiff 4.0.3): a TIFF picture in tiles that its right edge cuts off has the pixels of those tiles from a  — (c, a)
+- **What:** a TIFF picture in tiles that its right edge cuts off has the pixels of those tiles from a wrong place when it is gray of 16 bits, or gray or a palette with further samples (libtiff's RGBA interface).
+- **Evidence:** validated (`ants-image-formats`: `tiff/g16-tiles`, `tiff/pal8-extra-tiles`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads NIfTI).
+- **larmorx:** the pixels from their own tile (2026-12-25).
+- **D13 / gap:** what libtiff reads beyond a tile's end is memory: 0 with `reproduce`; its endless loops are an error.
+
+### ITK-173 ITK `GDCMImageIO` (GDCM's `JPEGLSCodec`): a DICOM file of several colour frames in JPEG-LS whose colours follow each other has them  — (c)
+- **What:** a DICOM file of several colour frames in JPEG-LS whose colours follow each other has them taken for colours side by side: scrambled frames.
+- **Evidence:** validated (`ants-image-formats`: `dicom/ls_rgb0_frames`). [itk-dicom-study.md](itk-dicom-study.md).
+- **fMRIPrep:** none (it reads NIfTI).
+- **larmorx:** the colours put together (2026-12-25).
+- **D13 / gap:** none.
+
+### ITK-174 ITK `TIFFImageIO` (libtiff 4.0.3): a big-endian TIFF picture one pixel wide, compressed with a predictor, is read with the by — (c)
+- **What:** a big-endian TIFF picture one pixel wide, compressed with a predictor, is read with the bytes of its 16- or 32-bit values in the wrong order.
+- **Evidence:** validated (`ants-image-formats`: `tiff/column-pred-be`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads NIfTI).
+- **larmorx:** in the file's byte order (2026-12-25).
+- **D13 / gap:** none.
+
+### ITK-175 ITK `TIFFImageIO` (libtiff 4.0.3): a TIFF picture of 1 bit in CCITT's codes whose rows begin at 16-bit words (compression 327 — (c)
+- **What:** a TIFF picture of 1 bit in CCITT's codes whose rows begin at 16-bit words (compression 32771) loses a word after some rows: wrong rows, or a file refused.
+- **Evidence:** validated (`ants-image-formats`: `tiff/words`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads NIfTI).
+- **larmorx:** every row from its own word (2026-12-25).
+- **D13 / gap:** none.
+
+### ITK-176 ITK `TIFFImageIO` (libtiff 4.0.3): a TIFF picture packed with PackBits whose runs go on from one row to the next is read with — (c)
+- **What:** a TIFF picture packed with PackBits whose runs go on from one row to the next is read with every run cut at the row's end: wrong values, or a file refused.
+- **Evidence:** validated (`ants-image-formats`: `tiff/g8-packed-across`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads NIfTI).
+- **larmorx:** the runs go on (2026-12-25).
+- **D13 / gap:** none.
+
+### ITK-177 ITK `TIFFImageIO` (libtiff 4.0.3): a damaged tile in CCITT's codes in a TIFF picture is taken for a whole one — (e)
+- **What:** a damaged tile in CCITT's codes in a TIFF picture is taken for a whole one: what follows the damage stays empty, without an error.
+- **Evidence:** validated (`ants-image-formats`: `tiff/bytes-torn-tile`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads NIfTI).
+- **larmorx:** an error (2026-12-25).
+- **D13 / gap:** none.
+
 ### ITK-18 The joint-histogram MI swaps its marginals — (c)
 - **What:** `JointHistogramMutualInformationImageToImageMetricv4::InitializeForIteration` sums
   the joint density along its first index (the fixed image's bin) into what it calls the
@@ -6605,6 +6693,8 @@ ANTs v2.6.5 and ITK v5.4.5 unless stated. Details in [ants-cli.md](ants-cli.md),
   sense, the result is wrong) on 2026-10-25.
 - **D13 / gap:** the switch and the notice: `reproduce` should give ITK's values (its
   moving-histogram order), and the default should name ITK-95 where they differ.
+- **Since 2026-12-25:** done: `larmorx_image::moving_histogram` is ITK's filter value for value (12,000 random images), the default names ITK-95
+  where a value differs, and `reproduce` refuses where ANTs dies. Why it happens: [ants-morphology.md](ants-morphology.md), "The moving histogram and its place".
 
 ### ITK-96 The HDF5 writer fails on a transform without parameters — (a)
 - **What:** ITK's `HDF5TransformIOTemplate::Write` stores each transform's parameters as a

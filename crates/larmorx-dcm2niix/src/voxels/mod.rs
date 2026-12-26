@@ -7,7 +7,6 @@
 //! only a frame that must be changed on the way passes through a buffer of its own.
 
 mod arrange;
-mod jpeg_ls;
 mod lossless;
 mod lossy;
 mod run_lengths;

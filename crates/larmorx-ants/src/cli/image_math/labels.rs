@@ -9,7 +9,8 @@ use super::{Context, OpError, Operation};
 use crate::cli::cstd::{atof, format_g, format_g_precision};
 use crate::image::AntsImage;
 use crate::image_math::confounds::invalid_nan;
-use crate::image_math::{grids, labels};
+use crate::image_math::grids::{self, gathered, offsets_at};
+use crate::image_math::labels;
 
 const ALL: &[usize] = &[2, 3, 4];
 const FLAT: &[usize] = &[2, 3];
@@ -43,6 +44,7 @@ fn read_again(image: &AntsImage<f32>, data: Vec<f32>) -> AntsImage<f32> {
 
 /// Images an operation compares voxel by voxel: ANTs reads the others at the first one's indices,
 /// so another size is a shifted reading or one outside the image (ANTS-07): an error in both modes.
+/// Where the reading can be reproduced: [`read_at_indices`], [`other_size`].
 pub(super) fn same_size(
     ctx: &mut Context<'_>,
     name: &str,
@@ -57,10 +59,62 @@ pub(super) fn same_size(
         &defects::ANTS_07,
         format!("{sizes}: an error; ANTs reads it at the other's indices, or outside its voxels"),
     );
+    not_the_same(ctx, &sizes)
+}
+
+fn not_the_same(ctx: &Context<'_>, sizes: &str) -> Result<(), OpError> {
     Err(OpError::crash(format!(
         "larmorx: ImageMath {}: {sizes}: not the same grid (ANTS-07)",
         ctx.op()
     )))
+}
+
+/// An image that ANTs reads at the voxel indices of another, of size `first`: whether its size is
+/// another. That is an error by default; when reproducing, the notice says how many of the reads lie
+/// beyond the image's memory, where the values here are 0 and ANTs' whatever it finds.
+pub(super) fn other_size(
+    ctx: &mut Context<'_>,
+    name: &str,
+    size: &[usize],
+    first: &[usize],
+) -> Result<bool, OpError> {
+    if size == first {
+        return Ok(false);
+    }
+    if ctx.fix() {
+        same_size(ctx, name, size, first)?;
+    }
+    let n: usize = size.iter().product();
+    let beyond = offsets_at(size, first).filter(|&at| at >= n).count();
+    let detail = format!(
+        "'{name}' is {size:?} and is read at the indices of an image of {first:?}, as in ANTs; {beyond} of these reads lie beyond its memory: there 0, in ANTs whatever it finds"
+    );
+    // Of several images, one read beyond its memory is the one to tell of.
+    if beyond > 0 {
+        ctx.notices.replace(&defects::ANTS_07, detail);
+    } else {
+        ctx.notices.add(&defects::ANTS_07, detail);
+    }
+    Ok(true)
+}
+
+/// The image as [`other_size`] says ANTs reads it.
+pub(super) fn read_at_indices<T: Copy + Default>(
+    ctx: &mut Context<'_>,
+    name: &str,
+    image: AntsImage<T>,
+    first: &[usize],
+) -> Result<AntsImage<T>, OpError> {
+    if !other_size(ctx, name, image.size(), first)? {
+        return Ok(image);
+    }
+    let mut geometry = image.geometry.clone();
+    geometry.size = first.to_vec();
+    Ok(AntsImage {
+        data: gathered(&image.data, image.size(), first).0,
+        geometry,
+        meta: image.meta,
+    })
 }
 
 /// `LabelStats`: `ImageMath d out.txt LabelStats labels [values]`.
@@ -70,12 +124,11 @@ fn run_label_stats(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let image: AntsImage<f32> = ctx.read(&fn1)?;
     let values: Option<AntsImage<f32>> = match ctx.arg(5).map(str::to_owned) {
         Some(name) => {
-            let v = ctx.read_long(&name)?;
-            if let Some(v) = &v {
-                let size = image.size().to_vec();
-                same_size(ctx, &name, v.size(), &size)?;
+            let size = image.size().to_vec();
+            match ctx.read_long(&name)? {
+                Some(v) => Some(read_at_indices(ctx, &name, v, &size)?),
+                None => None,
             }
-            v
         }
         None => None,
     };
@@ -117,7 +170,7 @@ fn run_label_stats(ctx: &mut Context<'_>) -> Result<(), OpError> {
     ctx.write_text(&output, &text)
 }
 
-fn other(mode: UpstreamDefects) -> UpstreamDefects {
+pub(super) fn other(mode: UpstreamDefects) -> UpstreamDefects {
     if mode.fix() {
         UpstreamDefects::Reproduce
     } else {
@@ -150,12 +203,9 @@ fn run_roi_statistics(ctx: &mut Context<'_>) -> Result<(), OpError> {
     for i in 6..ctx.argc().min(10) {
         let name = ctx.required(i)?.to_owned();
         let v = ctx.read_long(&name)?;
-        // ANTs reads three more images and uses none of them.
+        // ANTs reads three more images and uses none of them. The first is interpolated at the
+        // positions of the labels' voxels: its grid may be another.
         if i == 6 {
-            if let Some(v) = &v {
-                let size = image.size().to_vec();
-                same_size(ctx, &name, v.size(), &size)?;
-            }
             values = v;
         }
     }
@@ -211,8 +261,9 @@ fn run_thickness(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let fn1 = ctx.required(4)?.to_owned();
     let image: AntsImage<f32> = ctx.read(&fn1)?;
     let mode = ctx.notices.mode();
-    let data = labels::thickness(image.view(), ctx.n_threads, mode)?;
-    let ants = labels::thickness(image.view(), ctx.n_threads, other(mode))?;
+    let (data, notices) = labels::thickness(image.view(), ctx.n_threads, mode)?;
+    let (ants, _) = labels::thickness(image.view(), ctx.n_threads, other(mode))?;
+    ctx.notices.extend(notices);
     if data != ants {
         ctx.notices.add(
             &defects::ANTS_207,
@@ -433,21 +484,27 @@ fn run_cluster_threshold(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let image: AntsImage<f32> = ctx.read(&names[0])?;
     let mask: AntsImage<f32> = ctx.read(&names[1])?;
     let size = image.size().to_vec();
-    same_size(ctx, &names[1], mask.size(), &size)?;
+    let mask_size = mask.size().to_vec();
+    // ANTs walks over the mask and reads (and writes) the image at its indices.
+    other_size(ctx, &names[1], &size, &mask_size)?;
     let run = |mode| {
-        labels::cluster_threshold(
-            &image.data,
-            &mask.data,
-            &size,
-            smallest,
-            ctx.n_threads,
-            mode,
-        )
+        let mask = (mask.data.as_slice(), mask_size.as_slice());
+        labels::cluster_threshold(&image.data, &size, mask, smallest, ctx.n_threads, mode)
     };
     let mode = ctx.notices.mode();
     let data = run(mode)?;
-    let changed = data != run(other(mode))?;
-    if changed {
+    let none = mask.data.first().is_some_and(|v| v.is_nan() || *v < 0.0);
+    if data == run(other(mode))? {
+    } else if none {
+        ctx.notices.add(
+            &defects::ANTS_236,
+            if mode.fix() {
+                "the clusters are removed where the mask is above 0; ANTs looks at the mask's first voxel, which is below 0, and removes none"
+            } else {
+                "no cluster is removed, as the mask's first voxel is below 0, as in ANTs"
+            },
+        );
+    } else {
         ctx.notices.add(
             &defects::ANTS_210,
             if mode.fix() {
@@ -535,15 +592,18 @@ fn run_correlation_voting(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let target: AntsImage<f32> = ctx.read(&names[0])?;
     let size = target.size().to_vec();
     let mut images: Vec<AntsImage<f32>> = Vec::with_capacity(n);
+    let mut apart = false;
     for name in &names[1..=n] {
         let i: AntsImage<f32> = ctx.read(name)?;
-        same_size(ctx, name, i.size(), &size)?;
+        apart |= other_size(ctx, name, i.size(), &size)?;
         images.push(i);
     }
+    // The voxels voted on are the first image's.
+    let voted = images[0].size().to_vec();
     let mut votes: Vec<AntsImage<i32>> = Vec::with_capacity(n);
     for name in &names[n + 1..] {
         let i: AntsImage<i32> = ctx.read(name)?;
-        same_size(ctx, name, i.size(), &size)?;
+        let i = read_at_indices(ctx, name, i, &voted)?;
         if i.data.iter().any(|&l| l < 0) {
             return Err(OpError::crash(format!(
                 "larmorx: CorrelationVoting: '{name}' has a label below 0 (ANTs counts its votes outside its memory)"
@@ -554,6 +614,21 @@ fn run_correlation_voting(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let i: Vec<&[f32]> = images.iter().map(|i| i.data.as_slice()).collect();
     let l: Vec<&[i32]> = votes.iter().map(|i| i.data.as_slice()).collect();
     let mode = ctx.notices.mode();
+    if apart {
+        let grids: Vec<(&[f32], &[usize])> = images
+            .iter()
+            .map(|i| (i.data.as_slice(), i.size()))
+            .collect();
+        let data = labels::correlation_vote_apart(
+            (&target.data, &size),
+            &grids,
+            &l,
+            radius as usize,
+            ctx.n_threads,
+        )?;
+        ctx.write(&output, images[0].derived(data))?;
+        return Ok(());
+    }
     let (data, changed) = labels::correlation_vote(
         &target.data,
         &i,
@@ -595,8 +670,7 @@ fn run_check_tissues(ctx: &mut Context<'_>) -> Result<(), OpError> {
             ctx.required(7 + d)?.to_owned(),
         ];
         let prior: AntsImage<f64> = ctx.read(&names[0])?;
-        same_size(ctx, &names[0], prior.size(), &size)?;
-        priors.push(prior);
+        priors.push(read_at_indices(ctx, &names[0], prior, &size)?);
         posteriors.push(ctx.read(&names[1])?);
     }
     if segmentation.data.iter().any(|&l| l > 3) {

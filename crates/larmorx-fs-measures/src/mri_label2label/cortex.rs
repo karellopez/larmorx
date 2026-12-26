@@ -98,20 +98,58 @@ impl Labels<'_> {
         }
     }
 
-    /// Every voxel of these labels, and those at most `by` voxels away from one along every axis.
-    fn spread(&self, labels: &[i32], by: usize) -> Bits {
-        let mut b = Bits::new(self.dims, false);
-        for z in 0..self.dims[2] {
-            for y in 0..self.dims[1] {
-                for x in 0..self.dims[0] {
-                    if labels.contains(&self.of(x, y, z)) {
-                        b.set(x, y, z);
+    /// One look at every voxel: those of the cortex, those of the thalamus, and each lateral ventricle's last slice.
+    fn marked(&self) -> ([Bits; 2], [Option<i32>; 2]) {
+        const CORTEX_BIT: u8 = 1;
+        const THALAMUS_BIT: u8 = 2;
+        let what = |l: i32| {
+            u8::from(CORTEX.contains(&l)) * CORTEX_BIT
+                + u8::from(THALAMUS.contains(&l)) * THALAMUS_BIT
+        };
+        let of_byte: [u8; 256] = std::array::from_fn(|l| what(l as i32));
+        let ventricle: [u8; 256] = std::array::from_fn(|l| {
+            (0..2)
+                .map(|k| u8::from(VENTRICLE[k] == l as i32) << k)
+                .sum()
+        });
+        let mut marks = [Bits::new(self.dims, false), Bits::new(self.dims, false)];
+        let mut ends = [None; 2];
+        let [w, h, d] = self.dims;
+        let mut row = vec![[0u8; 2]; w];
+        for z in 0..d {
+            let mut met = 0;
+            for y in 0..h {
+                let at = (z * h + y) * w;
+                if self.m.kind == types::UCHAR {
+                    for (to, &l) in row.iter_mut().zip(&self.bytes[at..at + w]) {
+                        *to = [of_byte[l as usize], ventricle[l as usize]];
+                    }
+                } else {
+                    for (x, to) in row.iter_mut().enumerate() {
+                        let cut =
+                            u8::try_from(self.cut(at + x)).map_or(0, |l| ventricle[l as usize]);
+                        *to = [what(self.raw(at + x)), cut];
+                    }
+                }
+                for (k, part) in row.chunks(64).enumerate() {
+                    let mut words = [0u64; 2];
+                    for (x, &[kind, side]) in part.iter().enumerate() {
+                        words[0] |= u64::from(kind & CORTEX_BIT) << x;
+                        words[1] |= u64::from(kind >> 1) << x;
+                        met |= side;
+                    }
+                    for (m, word) in marks.iter_mut().zip(words) {
+                        m.data[(z * h + y) * m.words + k] = word;
                     }
                 }
             }
+            for (k, end) in ends.iter_mut().enumerate() {
+                if met >> k & 1 == 1 {
+                    *end = Some(z as i32);
+                }
+            }
         }
-        b.spread(by);
-        b
+        (marks, ends)
     }
 
     /// How many voxels of each label lie within `by` voxels along every axis (a voxel beyond the volume is its edge's).
@@ -272,21 +310,11 @@ fn cortex(
         bytes: aseg.voxels.as_deref().unwrap_or_default(),
         lost: [[1, 0]; 2],
     };
+    let ([mut near_cortex, mut near_thalamus], ends) = labels.marked();
     // the last four slices of each ventricle
-    let mut ends = [None::<i32>; 2];
-    for z in 0..dims[2] {
-        for at in z * dims[0] * dims[1]..(z + 1) * dims[0] * dims[1] {
-            let l = labels.cut(at);
-            if l == VENTRICLE[0] {
-                ends[0] = Some(z as i32);
-            } else if l == VENTRICLE[1] {
-                ends[1] = Some(z as i32);
-            }
-        }
-    }
     labels.lost = ends.map(|e| e.map_or([1, 0], |last| [last - 3, last]));
-    let near_cortex = labels.spread(&CORTEX, 5);
-    let near_thalamus = labels.spread(&THALAMUS, 2);
+    near_cortex.spread(5);
+    near_thalamus.spread(2);
 
     let n = s.position.len();
     let mut is_cortex = vec![true; n];

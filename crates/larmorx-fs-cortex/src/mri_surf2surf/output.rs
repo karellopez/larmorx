@@ -208,11 +208,19 @@ impl Run<'_> {
     /// `--norm-var`: every value over the deviation of all.
     fn normalized(&mut self, values: &mut Mri) {
         self.p.put_out(b"Normalizing variance\n");
+        // (added column by column, each voxel's frames together)
         let (mut sum, mut squares) = (0.0f64, 0.0f64);
-        for b in numbers(values) {
-            let v = f64::from(f32::from_le_bytes(*b));
-            sum += v;
-            squares += v * v;
+        let g = &values.geom;
+        let [w, h, d] = [g.width, g.height, g.depth].map(|k| k.max(0) as usize);
+        let (all, voxels) = (numbers(values), w * h * d);
+        for x in 0..w {
+            for k in (0..h * d).map(|k| k / d + k % d * h) {
+                for frame in all.chunks(voxels.max(1)) {
+                    let v = f64::from(f32::from_le_bytes(frame[x + w * k]));
+                    sum += v;
+                    squares += v * v;
+                }
+            }
         }
         let n = numbers(values).len();
         let count = n as f64;

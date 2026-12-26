@@ -20,6 +20,9 @@ const SLACK: f64 = 1.0001;
 /// The vertices of a job.
 const PIECE: usize = 256;
 
+/// The vertex whose neighbours FreeSurfer's program prints.
+const SHOWN: usize = 10_000;
+
 /// The standard deviation of a Gaussian of a width.
 pub(super) fn deviation(fwhm: f64) -> f64 {
     fwhm / log(256.0).sqrt()
@@ -42,6 +45,17 @@ struct Walk {
     now: u32,
     back: Vec<(u32, u32)>,
     found: Vec<(u32, f64)>,
+}
+
+impl Walk {
+    fn new(n: usize) -> Walk {
+        Walk {
+            seen: vec![0; n],
+            now: 0,
+            back: Vec::new(),
+            found: Vec::new(),
+        }
+    }
 }
 
 impl Hill<'_> {
@@ -157,6 +171,19 @@ pub(super) fn convolve(
     say(p, &[b"Radius = ", &pair(radii)]);
     say(p, &[format!("nvertices = {n}").as_bytes()]);
 
+    if n > SHOWN {
+        // (FreeSurfer's program shows one vertex' neighbours whoever asks; harmless, so kept)
+        let mut w = Walk::new(n);
+        hill.walk(&mut w, SHOWN as u32);
+        for &(u, weight) in &w.found {
+            let product = hill.product(at.at(SHOWN), u);
+            let cosine = (product / (radius * radius)).clamp(-1.0, 1.0);
+            let angle = acos(cosine);
+            let numbers = [product, cosine, angle, radius * angle, weight].map(number);
+            let first = format!("{SHOWN} {u} ");
+            say(p, &[first.as_bytes(), &numbers.join(&b' ')]);
+        }
+    }
     let frames = values.len() / (4 * n);
     let from: Vec<f32> = values
         .as_chunks::<4>()
@@ -169,12 +196,7 @@ pub(super) fn convolve(
     let jobs: Vec<(usize, &mut [f32])> =
         out.chunks_mut(PIECE * frames.max(1)).enumerate().collect();
     each(threads, jobs, |(k, to)| {
-        let mut w = Walk {
-            seen: vec![0; n],
-            now: 0,
-            back: Vec::new(),
-            found: Vec::new(),
-        };
+        let mut w = Walk::new(n);
         for (v, to) in to.chunks_mut(frames).enumerate() {
             hill.walk(&mut w, (k * PIECE + v) as u32);
             for &(u, weight) in &w.found {

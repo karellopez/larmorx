@@ -304,10 +304,12 @@ pub(super) fn vertex(p: &mut Process, v: i32, s: &Surface) -> Result<(), Stop> {
     Ok(())
 }
 
-/// `--srcdump`: the source's sphere as text, a vertex a line with its neighbours (numbers from 1).
+/// `--srcdump`: the source's sphere as text, a vertex a line with its neighbours (numbers from 1, 0 up to the
+/// longest list's length).
 pub(super) fn dump_surface(p: &mut Process, s: &Surface, name: &[u8]) {
     say(p, &[b"Dumping surface to ", name]);
     let near = s.mesh.neighbours();
+    let longest = near.longest();
     let mut text = Vec::with_capacity(100 * s.position.len());
     for (v, a) in s.position.triples().enumerate() {
         text.extend_from_slice(format!("{:6}  ", v + 1).as_bytes());
@@ -317,7 +319,7 @@ pub(super) fn dump_surface(p: &mut Process, s: &Surface, name: &[u8]) {
         let near = near.of(v);
         text.extend_from_slice(format!("{:5}  ", near.len()).as_bytes());
         let numbers = near.iter().map(|&u| u + 1);
-        for u in numbers.chain(std::iter::repeat_n(0, 6usize.saturating_sub(near.len()))) {
+        for u in numbers.chain(std::iter::repeat_n(0, longest - near.len())) {
             text.extend_from_slice(format!(" {u:6}").as_bytes());
         }
         text.extend_from_slice(b" \n");

@@ -284,8 +284,7 @@ impl Shape {
             self.distance.without.clone_from(&self.ripped);
         }
         let chosen = self.choose(p, &wanted, pair)?;
-        self.append(&chosen);
-        drop(chosen);
+        self.append(chosen);
         self.measure_neighbours_straight();
         self.tell_none(p);
         self.log_vertex(p)?;
@@ -529,7 +528,7 @@ impl Shape {
     }
 
     /// The vertices chosen put after each vertex's own neighbours.
-    fn append(&mut self, chosen: &Chosen) {
+    fn append(&mut self, chosen: Chosen) {
         let n = self.vertices();
         let old = std::mem::replace(&mut self.rings, std::sync::Arc::new(Rings::none(0)));
         let size = old.items.len() + chosen.items.len();
@@ -543,7 +542,6 @@ impl Shape {
         new.start.push(0);
         let now = self.distance.values.take();
         let was = self.original_distance.values.take();
-        let mut now_long = now.as_ref().map(|_| Vec::with_capacity(size));
         let mut original = Vec::with_capacity(size);
         for v in 0..n {
             let ripped = self.is_ripped(v);
@@ -561,22 +559,34 @@ impl Shape {
                 new.count[v][3] = (own.len() + more.len()) as u16;
                 new.used[v] = ALL;
             }
-            if let (Some(to), Some(now)) = (&mut now_long, &now) {
-                to.extend_from_slice(&now[own.clone()]);
-                to.resize(new.items.len(), 0.0);
-            }
             match &was {
                 Some(was) => original.extend_from_slice(&was[own]),
                 None => original.resize(new.items.len() - more.len(), 0.0),
             }
             original.extend_from_slice(&chosen.along[more]);
         }
+        // (the longest lists of all: what was chosen goes before the next is made)
+        drop(chosen);
+        let kept = was.is_some();
+        drop(was);
+        self.distance.values = now.map(|now| {
+            let mut long = Vec::with_capacity(size);
+            for v in 0..n {
+                let own = if self.is_ripped(v) {
+                    old.start[v] as usize..old.start[v + 1] as usize
+                } else {
+                    old.places(v, old.known[v])
+                };
+                long.extend_from_slice(&now[own]);
+                long.resize(new.start[v + 1] as usize, 0.0);
+            }
+            long
+        });
         self.rings = std::sync::Arc::new(new);
-        self.distance.values = now_long;
         self.spare = None;
         let d = &mut self.original_distance;
         let ripped = self.ripped.clone().filter(|r| r.contains(&true));
-        d.without = match (was.is_some(), d.without.take(), ripped) {
+        d.without = match (kept, d.without.take(), ripped) {
             (true, without, None) => without.map(|w| vec![false; w.len()]),
             (true, Some(without), Some(ripped)) => {
                 Some(without.iter().zip(ripped).map(|(&w, r)| w && r).collect())
@@ -586,7 +596,7 @@ impl Shape {
         };
         // (a surface of which nothing is left gets none)
         let some = (0..n).any(|v| !self.ripped.as_ref().is_some_and(|r| r[v]));
-        d.values = (was.is_some() || some).then_some(original);
+        d.values = (kept || some).then_some(original);
         d.hops = 3;
     }
 

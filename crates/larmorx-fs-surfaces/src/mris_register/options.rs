@@ -9,6 +9,7 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::energy::Weights;
 
 use super::HELP;
+use super::fields::{self, Field, NAMES};
 use crate::mris_inflate::text;
 use crate::mris_sphere::options::{Way, whole};
 
@@ -41,6 +42,8 @@ pub(crate) struct Options {
     /// Degrees.
     pub rotate: [f32; 3],
     pub mirror: bool,
+    /// The transform whose rotation turns the surface (`-reg`).
+    pub transform: Option<Vec<u8>>,
     pub least_angle: f32,
     pub largest_angle: f32,
     pub angles: i32,
@@ -90,6 +93,11 @@ pub(crate) struct Options {
     pub uneven: bool,
     /// The tolerance is the same for every number of averages (the scales' registrations).
     pub flat: bool,
+    /// Several fields in place of the three features, the folder of the overlays among them, the registration made twice (`-addframe`,
+    /// `-overlay`, `-distance`, `-overlay-dir`, `-init`).
+    pub fields: Vec<Field>,
+    pub overlays: Option<Vec<u8>>,
+    pub again: bool,
     /// The first option given that this program does not do yet.
     pub missing: Option<String>,
 }
@@ -107,6 +115,7 @@ impl Default for Options {
             label: None,
             rotate: [0.0; 3],
             mirror: false,
+            transform: None,
             least_angle: 0.5,
             largest_angle: 64.0,
             angles: 8,
@@ -151,6 +160,9 @@ impl Default for Options {
             careful: false,
             uneven: false,
             flat: false,
+            fields: Vec::new(),
+            overlays: None,
+            again: false,
             missing: None,
         }
     }
@@ -245,6 +257,7 @@ pub(crate) fn parse<'a>(
     args: &'a [Vec<u8>],
 ) -> Result<(Options, &'a [Vec<u8>]), Stop> {
     let mut o = Options::default();
+    let mut overlay_weight = 1f32;
     let mut w = Words {
         rest: args,
         option: b"",
@@ -493,19 +506,21 @@ pub(crate) fn parse<'a>(
             }
             "ocorr" => {
                 let v = w.float(p)?;
+                overlay_weight = v as f32;
                 told = format!(
                     "setting overlay correlation coefficient to {}",
                     text("%2.1f", v)
                 );
                 said = format!("dt_decrease={}", three(o.decrease));
             }
-            "init" => said = "use initial registration".into(),
+            "init" => {
+                o.again = true;
+                said = "use initial registration".into();
+            }
             "rusage" => {
                 w.kept(p)?;
             }
-            "overlay-dir" => {
-                w.value(p)?;
-            }
+            "overlay-dir" => o.overlays = Some(w.name(p)?),
             "topology" => {
                 o.careful = true;
                 said = "preserving the topology of positive area triangles".into();
@@ -519,8 +534,54 @@ pub(crate) fn parse<'a>(
                 o.uneven = true;
                 told = "using space/time varying smoothness weighting".into();
             }
-            "addframe" | "overlay" | "distance" | "reg" => {
-                o.missing.get_or_insert(format!("-{lower}"));
+            "reg" => o.transform = w.kept(p)?,
+            "addframe" => {
+                let (f, place) = (w.int(p)?, w.int(p)?);
+                let [weight, polar] = [w.float(p)?, w.float(p)?].map(|v| (v as f32).max(0.0));
+                let Some(name) = usize::try_from(f).ok().and_then(|f| NAMES.get(f)) else {
+                    p.put_err(b"\nERROR: unknown field\n");
+                    return Err(Stop::Exit(255));
+                };
+                said = format!(
+                    "adding field {f} ({}) with location {place} in the atlas",
+                    name.unwrap_or("(null)")
+                );
+                let number = f as usize;
+                if o.fields.iter().any(|f| f.number == number) {
+                    p.put_err(format!("{said}\nERROR: field already exists\n").as_bytes());
+                    return Err(Stop::Exit(1));
+                }
+                let overlay = None;
+                fields::add(
+                    p,
+                    &mut o,
+                    Field {
+                        number,
+                        place,
+                        weight,
+                        polar,
+                        overlay,
+                    },
+                )?;
+            }
+            "overlay" | "distance" => {
+                let name = w.name(p)?;
+                let averages = w.float(p)?;
+                let averages = whole(p, averages);
+                p.put_out(&named(
+                    "reading overlay from ",
+                    &name,
+                    &format!(" and smoothing it {averages} times\n"),
+                ));
+                let there = o.fields.iter().filter(|f| f.overlay.is_some()).count();
+                let f = Field {
+                    number: if lower == "overlay" { 14 } else { 15 },
+                    place: there as i32,
+                    weight: overlay_weight,
+                    polar: 0.0,
+                    overlay: Some((name, averages)),
+                };
+                fields::add(p, &mut o, f)?;
             }
             _ => match name.first().map(u8::to_ascii_uppercase) {
                 Some(b'O') => {

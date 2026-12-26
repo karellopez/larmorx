@@ -83,6 +83,7 @@ impl Watch {
                 continue;
             }
             let mut file = String::new();
+            let mut total = [0f32; 3];
             let near = s.rings.within(v, s.rings.used(v));
             for (j, (i, &w)) in places.zip(near).enumerate() {
                 let w = w as usize;
@@ -95,6 +96,21 @@ impl Watch {
                     text("%f", now.into()),
                     text("%f", e.into())
                 );
+                if !s.is_ripped(w) {
+                    let y: [f32; 3] = std::array::from_fn(|k| sub32(s.at[w][k], s.at[v][k]));
+                    let square = dot(y, y);
+                    if f64::from(square).abs() >= 1e-15 {
+                        let l = sqrt32(square);
+                        let by = if l.abs() < f32::EPSILON {
+                            1.0
+                        } else {
+                            div32(1.0, l)
+                        };
+                        for (t, y) in total.iter_mut().zip(y) {
+                            *t = add32(mul32(mul32(y, by), e), *t);
+                        }
+                    }
+                }
                 let pair = (Some(v), Some(w));
                 if pair == (first, second) || pair == (second, first) {
                     let to = three(&s.at[w]);
@@ -127,6 +143,11 @@ impl Watch {
                 lay(p, &name, &file)?;
             }
             if self.vertex == Some(v) || first == Some(v) {
+                if p.gdiag & larmorx_fs_core::mri::geom::DIAG_SHOW != 0 {
+                    let by = div32(1.0, s.mean_neighbours);
+                    let t = point("%2.3f", total.map(|t| mul32(t, by)));
+                    p.put_out(format!("total delta={t}\n").as_bytes());
+                }
                 let t = format!("v {v}, distance term: {}\n", point("%2.3f", three(&d[v])));
                 p.put_out(t.as_bytes());
             }
@@ -201,6 +222,14 @@ impl Watch {
             point("%2.3f", three(&d[v])),
             text("%2.2f", div32(sub32(radius, r), radius).into())
         );
+        p.put_out(t.as_bytes());
+    }
+
+    /// What pushes every vertex outwards (`specs/mris_sphere.md` §3).
+    pub fn outwards(&self, p: &mut Process, s: &Shape, weight: f64) {
+        let Some(v) = self.of(s) else { return };
+        let part = three(&s.normal[v]).map(|n| mul64(weight, n.into()) as f32);
+        let t = format!("v {v} expansion term: {}\n", point("%2.3f", part));
         p.put_out(t.as_bytes());
     }
 

@@ -5238,7 +5238,7 @@ defects! {
     FS_1649 = "FS-1649", "FreeSurfer", true,
         "mris_label2annot with more than 1,000 label files writes over its own settings (the 1,001st label is read as the subjects folder, the next two as the hemisphere and the subject) and fails; larmorx reads every label by default (reproduce: FreeSurfer's failure)";
     FS_1721 = "FS-1721", "FreeSurfer", true,
-        "HISTOrobustGaussianFit of a histogram with bins of size 1 whose peak lies nearer to an end than the fit's window reaches takes in bins that are not there: the width found depends on what the memory beside the histogram holds (0.1 to 1.4 in two runs of one call, or a crash); larmorx's window ends with the histogram, in both modes";
+        "HISTOrobustGaussianFit of a histogram with bins of size 1 whose peak lies nearer to an end than the fit's window reaches takes in bins that are not there: the width found depends on what the memory beside the histogram holds (0.1 to 1.4 in two runs of one call, or a crash); larmorx's window ends with the histogram by default (reproduce: the bins that are not there counted as empty, which is what the memory mostly holds)";
     FS_1751 = "FS-1751", "FreeSurfer", true,
         "mris_sphere whose output surface cannot be written (a folder that is not there) prints the writer's messages, then its usual last lines (mris_sphere done), and ends with status 0: a script goes on without the file; larmorx prints the same lines and ends with status 1 by default (reproduce: status 0)";
     FS_1752 = "FS-1752", "FreeSurfer", true,
@@ -5247,6 +5247,14 @@ defects! {
         "mris_register -sreg with a file that cannot be read ends without a message of its own, writes no surface and ends with status 0; larmorx names the file and ends with status 1 by default (reproduce: status 0)";
     FS_2336 = "FS-2336", "FreeSurfer", true,
         "mris_register with a template that is neither a TIFF nor a volume says 'hips is not supported', goes on without a map and crashes (a segmentation fault); larmorx ends with an error that names the template by default (reproduce: status 139)";
+    FS_2337 = "FS-2337", "FreeSurfer", true,
+        "mris_register -addframe with a place the average brain's file does not hold (three frames a place) reads frames that are not there and crashes (a segmentation fault); larmorx ends with an error that names the place and status 1 by default (reproduce: FreeSurfer's end, status 139)";
+    FS_2338 = "FS-2338", "FreeSurfer", true,
+        "mris_register with two fields at one place of the average brain's file (-addframe 1 0 1 0 -overlay x 0: an overlay's places are counted from 0, whatever -addframe said) adds the two fields' numbers up in one map and compares both with it; larmorx keeps each field's own by default";
+    FS_2197 = "FS-2197", "FreeSurfer", true,
+        "mris_sphere and mris_register -adaptive judge a step by an energy that still has the areas of before the step, so a bad step is seldom undone and the step's length hardly changes; larmorx measures the moved surface first by default (reproduce: as FreeSurfer)";
+    FS_2339 = "FS-2339", "FreeSurfer", true,
+        "mris_register told to use no feature at all (-nosulc -nocurv, or -nsurfaces 1) crashes (a segmentation fault) when the sphere has folded faces: their removal compares with a map nobody made; larmorx takes the folds out without a map by default (reproduce: status 139)";
     FS_1940 = "FS-1940", "FreeSurfer", true,
         "mris_label2annot aborts (checked buffers) for a file's name of 1,000 bytes or more, a hemisphere's name of 15 or more and a line of its report of 1,024 or more (a vertex of some 200 labels), skips a label file found through the colour table whose name is that long, and prints no working folder of 2,000 bytes or more; larmorx keeps the whole text by default (reproduce: the aborts)";
     FS_1941 = "FS-1941", "FreeSurfer", true,

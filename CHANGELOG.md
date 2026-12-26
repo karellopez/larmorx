@@ -217,9 +217,11 @@ The changes on `main` since 0.1.0rc1, for the next release.
   `upstream_defects="reproduce"` recon-all's two calls do too, at FreeSurfer's pace.
 - FreeSurfer's `mris_register` (a sphere laid on the average brain's folds) in the main package, a clean room: recon-all's call in 7 to
   46 seconds a hemisphere on one thread (a busy machine) instead of four to seventeen minutes, its spheres as near to FreeSurfer's as
-  FreeSurfer's own are to each other when a last bit of the input changes (one of the fourteen conditions of its judged trial does not
-  hold: the page says which); FreeSurfer's own sphere bit for bit with `upstream_defects="reproduce"` and for nearly every other option.
-  Not yet: `-L`, `-annot`, `-addframe`, `-overlay`, `-distance`, `-reg`, `-w`.
+  FreeSurfer's own are to each other when a last bit of the input changes (84 runs of six heads, every condition of its judged trial);
+  FreeSurfer's own sphere bit for bit with `upstream_defects="reproduce"` and for every other option, several fields at once included.
+  Not yet: `-L`, `-annot`, `-w`.
+- `mris_sphere`'s clean room has every option: the log and snapshots (`-W`), a watched vertex (`-V`), `-debug`, `-expand`. `mris_inflate`
+  ends with status 1 when a file cannot be written.
 - **FreeSurfer's `mri_normalize` and `mri_segment`** (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`): clean
   rooms of the programs that make a head's white matter even (`T1.mgz`, `brain.mgz`) and find it (`wm.seg.mgz`), with
   FreeSurfer's results, every byte. recon-all's calls take some three seconds each instead of 40 to 80, on one thread.

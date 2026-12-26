@@ -2774,10 +2774,11 @@ results and `cbrtf_glibc`'s alike.
   calls; every format, option and message but the snapshots of `-explode` (they need the surface's curvatures). `mris_sphere` (2026-12-24): the
   engine and the program are written; 36 spheres of each of recon-all's two calls lie as near to FreeSurfer's as its seeds do to each other
   ([numbers](../validation/investigations/freesurfer-cleanroom-surfaces/README.md)). The judged trial of 72 runs with
-  what comes after the sphere passed on 2026-12-24 (every condition), and `mris_sphere` is a command of larmorx with its suite and record; every option but
-  `-w`, `-debug` and `-expand` gives FreeSurfer's sphere bit for bit. `mris_register` followed on 2026-12-25: recon-all's call in 7 to 46 s, thirteen of its judged trial's
-  fourteen conditions (the fourteenth waits for a decision: HANDOFF 514), every other option but seven bit for bit. Next: those seven (`-L`, `-annot`, `-addframe`,
-  `-overlay`, `-distance`, `-reg`, `-w`), `mris_sphere`'s `-expand`, `-w` and `-debug`.
+  what comes after the sphere passed on 2026-12-24 (every condition), and `mris_sphere` is a command of larmorx with its suite and record; every option
+  gives FreeSurfer's sphere bit for bit (`-w`, `-debug`, `-v` and `-expand` since 2026-12-25). `mris_register` followed on 2026-12-25: recon-all's call in 7 to 46 s, thirteen of its judged trial's
+  fourteen conditions; the fourteenth was worded anew by the specification's author from FreeSurfer's runs alone, and a third trial, on other
+  spheres, passed every condition the same day. Every other option but three is bit for bit (`-L` and `-annot` wait for the readers of `mris_ca_label`'s chain, `-w`);
+  `mris_sphere` is whole. Next: those three and the snapshots of `mris_inflate -explode`.
 
 ## Deferred (decide later)
 

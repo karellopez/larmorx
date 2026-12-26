@@ -104,8 +104,9 @@ short, for Windows' limit on paths.
 ## Threads and memory
 
 `--n-threads` is the number of processors for everything together, `--mem` the memory. Within a participant the stages follow each other and each
-takes every thread; larmorx's tools scale inside one call. Functional runs follow each other too; runs and participants side by side are still to come: a
-small scheduler with those two numbers as its budget. `anatomy.memory` and `functional.memory` say what an image needs (2.4 GB for a head of 12.6 million voxels), and the command warns when `--mem` gives less.
+takes every thread; larmorx's tools scale inside one call. A participant's functional runs go side by side (`parallel.py`), each in a process of its own with its share of the
+processors, as many as the processors and the memory allow: most of a run's steps keep one processor busy. What is written does not depend on it. `anatomy.memory` and `functional.memory` say
+what an image needs (2.4 GB for a head of 12.6 million voxels), and the command warns when `--mem` gives less; without `--mem` the budget is what the computer has free. Participants follow each other still.
 
 ## The command
 
@@ -133,7 +134,7 @@ The functional images are written in the templates of `--output-spaces`, with `T
 
 **Before any work** the command looks at everything that can stop it: the folders, the participants, their images, the runs' metadata and field maps, the
 programs, the templates (fetched now if they are not there). A run of two echoes is an error that says what to choose (PIPE-104), a run of five volumes or fewer is left out. It refuses an output folder that holds another program's results, fMRIPrep's for instance: the files have the same names.
-**While it works** one participant follows the other, and one that fails is said and does not stop the others. A run that is started again reads
+**While it works** one participant follows the other, and what fails, a participant or one of its functional runs, is said and does not stop the others. A run that is started again reads
 the stages that are complete. The exit status is 0, 1 when a participant failed, 2 when the command cannot run as it is, 127 when a program is missing.
 
 **What it writes beside the derivatives**: `dataset_description.json`, `.bidsignore`, and for each participant `log/<run>/` with

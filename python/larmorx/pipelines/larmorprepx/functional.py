@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+import numpy as np
+
 from larmorx.pipelines.larmorprepx import bold, distortion, series
 from larmorx.pipelines.larmorprepx.anatomy import Anatomy
 from larmorx.pipelines.larmorprepx.bold import BoldFit
@@ -340,11 +342,12 @@ def _own_space(
     return first, moved, (*fit.motion.tools, *tools, *moved[0].tools)
 
 
-def memory(run: BoldRun) -> float:
-    """About how much memory a run takes at its peak (GB): the series several times in floating
-    point, a third more with every hundred volumes for the confounds' decompositions."""
+def memory(run: BoldRun, grids: Sequence[Path] = ()) -> float:
+    """About how much memory a run takes at its peak (GB): its largest series, in its own space or on one of
+    ``grids`` (the templates'), three times in floating point."""
     from larmorx.io import read_header
 
     shape = read_header(run.file).shape
-    voxels = float(shape[0] * shape[1] * shape[2] * (shape[3] if len(shape) > 3 else 1))
-    return round(0.5 + 4 * len(run.echoes) ** 0.5 * 4 * voxels / 1e9, 1)
+    volumes = shape[3] if len(shape) > 3 else 1
+    sizes = [float(np.prod(s)) for s in (shape[:3], *(read_header(g).shape[:3] for g in grids))]
+    return round(0.5 + 12 * max(sizes) * volumes / 1e9, 1)

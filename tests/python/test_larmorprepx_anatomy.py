@@ -7,6 +7,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import shutil
 import warnings
 from pathlib import Path
 
@@ -524,9 +525,10 @@ def test_the_command_with_functional_images(tmp_path, templates, capsys):
         _save(path, head, HEAD_AFFINE)
     func = raw / "sub-01" / "func"
     func.mkdir()
-    _save(func / "sub-01_task-rest_bold.nii.gz", bold, HEAD_AFFINE)
-    about = {"RepetitionTime": 2.0, "TaskName": "rest", "ImageComments": "x"}
-    (func / "sub-01_task-rest_bold.json").write_text(json.dumps(about))
+    for task, data in (("rest", bold), ("more", bold[..., ::-1])):
+        _save(func / f"sub-01_task-{task}_bold.nii.gz", data, HEAD_AFFINE)
+        about = {"RepetitionTime": 2.0, "TaskName": task, "ImageComments": "x"}
+        (func / f"sub-01_task-{task}_bold.json").write_text(json.dumps(about))
     (raw / "dataset_description.json").write_text('{"Name": "x", "BIDSVersion": "1.9.0"}')
     out, work = tmp_path / "elsewhere" / "out", tmp_path / "work"
     line = [str(raw), str(out), "participant", "--sloppy", "--n-threads", "4", "-w", str(work)]
@@ -541,10 +543,12 @@ def test_the_command_with_functional_images(tmp_path, templates, capsys):
     said = capsys.readouterr().err
     assert "no surfaces yet: the volume alone" in said and "task-rest: no field map" in said
     assert "sub-02 is left out: no functional run to process" in said and "1 of 2 done" in said
-    assert "1 functional run, 0 field maps; output spaces: " in said
+    assert "2 functional runs, 0 field maps; output spaces: " in said
+    assert "2 runs, 2 at a time" in said and "task-more: confounds: " in said
     # the raw dataset lies neither beside the output nor around it
     assert "add DatasetLinks.raw" in said
-    names = {p.name.removeprefix("sub-01_task-rest_") for p in (out / "sub-01" / "func").iterdir()}
+    names = {p.name for p in (out / "sub-01" / "func").glob("*_task-rest_*")}
+    names = {n.removeprefix("sub-01_task-rest_") for n in names}
     names = {n for n in names if not n.endswith(".json")}
     space = "space-MNI152NLin2009cAsym_res-2_"
     assert names == {
@@ -558,8 +562,12 @@ def test_the_command_with_functional_images(tmp_path, templates, capsys):
     record = json.loads((log / "larmorprepx.json").read_text())
     stages = ["reference", "brain", "tissues", "normalization", "standard", "boldref", "motion"]
     stages += ["boldmask", "coreg", "native", "space", "confounds"]
-    assert [s["Name"] for s in record["Stages"]] == stages and record["Error"] is None
-    assert record["Inputs"]["bold"] == ["sub-01/func/sub-01_task-rest_bold.nii.gz"]
+    assert [s["Name"] for s in record["Stages"]] == [*stages, *stages[5:]] and record[
+        "Error"
+    ] is None
+    assert record["Inputs"]["bold"] == [
+        f"sub-01/func/sub-01_task-{t}_bold.nii.gz" for t in ("more", "rest")
+    ]
     for text in [*log.iterdir(), *(out / "sub-01" / "func").glob("*.json")]:
         assert str(tmp_path) not in text.read_text(encoding="utf-8"), text
     # the brain in the template's space is where the template has it
@@ -567,6 +575,25 @@ def test_the_command_with_functional_images(tmp_path, templates, capsys):
         lx.load(out / f"sub-01/func/sub-01_task-rest_{space}desc-brain_mask.nii.gz").data
     )
     assert _dice(laid > 0, _head(seed=5)[1]) > 0.8
+    # one processor, one run after the other: the same, but for what the anatomy has already
+    again = tmp_path / "again"
+    words = [w if w != str(out) else str(again) for w in line]
+    words[words.index("4")] = "1"
+    for made in (
+        work.glob("sub-01/bold*"),
+        work.glob("sub-01/space*"),
+        work.glob("sub-01/confounds*"),
+    ):
+        for folder in made:
+            shutil.rmtree(folder)
+    assert cli.main([*words, "--participant-label", "01"]) == 0
+    assert "at a time" not in capsys.readouterr().err
+    for path in (out / "sub-01" / "func").iterdir():
+        other = again / path.relative_to(out)
+        if path.name.endswith(".nii.gz"):
+            np.testing.assert_array_equal(*(np.asarray(lx.load(p).data) for p in (path, other)))
+        else:
+            assert path.read_bytes() == other.read_bytes(), path.name
 
 
 def test_image_without_its_skull(tmp_path):

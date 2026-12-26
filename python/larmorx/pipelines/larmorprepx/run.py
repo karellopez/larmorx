@@ -3,7 +3,8 @@
 
 :class:`Request` is what the command was asked for. :func:`run` looks at everything that can stop
 the run before it starts any work (the images, the templates, the programs), then processes one
-participant after the other: a participant that fails is said and the others go on. Beside the
+participant after the other, its functional runs side by side (:mod:`.parallel`): what fails is said and the
+others go on. Beside the
 derivatives it writes ``dataset_description.json``, ``.bidsignore`` and, for each participant,
 ``log/<run>/`` with the run's messages, its settings and its stages.
 
@@ -25,7 +26,7 @@ import uuid
 import warnings
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -33,8 +34,11 @@ from larmorx import __version__
 from larmorx._defects import UpstreamDefectWarning
 from larmorx.pipelines.larmorprepx import anatomy, functional
 from larmorx.pipelines.larmorprepx.derivatives import Derivatives
+from larmorx.pipelines.larmorprepx.distortion import Fieldmap
 from larmorx.pipelines.larmorprepx.functional import Options, Plan, Target
+from larmorx.pipelines.larmorprepx.parallel import Result, Task, side_by_side
 from larmorx.pipelines.larmorprepx.participants import (
+    BoldRun,
     Group,
     ParticipantError,
     collect,
@@ -49,7 +53,7 @@ from larmorx.pipelines.larmorprepx.templates import (
     Templates,
 )
 from larmorx.pipelines.larmorprepx.tools import check
-from larmorx.pipelines.larmorprepx.work import Work
+from larmorx.pipelines.larmorprepx.work import Done, Work
 
 __all__ = ["Outcome", "Request", "RequestError", "run"]
 
@@ -144,7 +148,7 @@ def run(request: Request) -> list[Outcome]:
     _LOGGER.info(
         "larmorprepx %s, %s threads: %s", __version__, r.settings.n_threads, _said(todo, plans, r)
     )
-    _check_memory(r, todo, plans)
+    _check_memory(r, todo, plans, spaces)
     outcomes = [Outcome(k, 0.0, error=v) for k, v in problems.items()]
     for k, v in problems.items():
         _LOGGER.warning("%s is left out: %s", k, v)
@@ -285,13 +289,17 @@ def _spaces(r: Request) -> _Spaces:
     )
 
 
-def _check_memory(r: Request, todo: Sequence[Group], plans: Mapping[str, Plan]) -> None:
+def _check_memory(
+    r: Request, todo: Sequence[Group], plans: Mapping[str, Plan], spaces: _Spaces
+) -> None:
     """Whether ``--mem`` is enough for the largest images: said, not refused, as it is an estimate."""
     needed = {}
     for g in todo:
         try:
             runs = plans[g.name].runs if g.name in plans else ()
-            needed[g.name] = max(anatomy.memory(g.images["t1w"]), *map(functional.memory, runs), 0)
+            grids = [head.head for _, head in spaces.written]
+            each = [functional.memory(run, grids) for run in runs]
+            needed[g.name] = max(anatomy.memory(g.images["t1w"]), *each, 0)
         except (OSError, ValueError):  # a file that is no image: its participant fails and says so
             continue
     if not needed:
@@ -341,12 +349,13 @@ def _participant(
         try:
             made, files = _anatomy(r, group, spaces, work)
             if plan is not None:
-                files += _functional(r, plan, made, spaces, work)
+                files += _functional(r, plan, made, spaces, work, defects)
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
             _LOGGER.error("%s failed: %s", group.name, error)
-            _LOGGER.debug("%s", traceback.format_exc())
-            (folder / "crash.txt").write_text(hide(traceback.format_exc()), encoding="utf-8")
+            trace = exc.trace if isinstance(exc, _RunsFailedError) else traceback.format_exc()
+            _LOGGER.debug("%s", trace)
+            (folder / "crash.txt").write_text(hide(trace), encoding="utf-8")
         seconds = time.perf_counter() - start
         if defects:
             _LOGGER.info(
@@ -404,32 +413,80 @@ def _runs_read(r: Request, plan: Plan) -> dict[str, Any]:
     }
 
 
+@dataclass(frozen=True)
+class _RunDone:
+    """What a functional run leaves: its files, its stages and the entries of the defects it met."""
+
+    files: tuple[Path, ...]
+    stages: tuple[Done, ...]
+    defects: tuple[str, ...]
+
+
+class _RunsFailedError(RuntimeError):
+    """Some of a participant's functional runs failed (``trace``: where)."""
+
+    def __init__(self, failed: Sequence[Result]) -> None:
+        super().__init__("; ".join(f"{f.name}: {f.error}" for f in failed))
+        self.trace = "\n".join(f"{f.name}\n{f.trace or f.error}" for f in failed)
+
+
+def _one_run(
+    r: Request,
+    run: BoldRun,
+    made: anatomy.Anatomy,
+    fieldmap: Fieldmap | None,
+    template: BoldTemplate,
+    targets: tuple[Target, ...],
+    folder: Path,
+    *,
+    n_threads: int,
+) -> _RunDone:
+    """One functional run, perhaps in a process of its own."""
+    assert r.functional is not None
+    settings, work = replace(r.settings, n_threads=n_threads), Work(folder)
+    out = Derivatives(r.output, r.templates, settings, r.dataset)
+    with _warnings_as_messages() as defects:
+        written = functional.process_run(
+            run, made, fieldmap, template, out, work, r.functional, settings,
+            native=r.native, in_t1w=r.in_t1w, targets=targets, level=r.level,
+        )  # fmt: skip
+    return _RunDone(tuple(written.values()), tuple(work.history), tuple(defects))
+
+
 def _functional(
-    r: Request, plan: Plan, made: anatomy.Anatomy, spaces: _Spaces, work: Work
+    r: Request, plan: Plan, made: anatomy.Anatomy, spaces: _Spaces, work: Work, defects: list[str]
 ) -> tuple[Path, ...]:
-    """The participant's functional runs, on the anatomy as it was written."""
+    """The participant's functional runs, on the anatomy as it was written: as many side by side as the
+    processors and the memory allow. ``work`` and ``defects`` get their stages and entries.
+    :class:`_RunsFailedError` when some failed, after the others are done."""
     assert r.functional is not None and spaces.bold is not None
     out = Derivatives(r.output, r.templates, r.settings, r.dataset)
     maps, files = functional.field_maps(plan, made, out, work, r.functional, r.settings)
-    targets = [Target(s, head, made.normalization(s).to_template) for s, head in spaces.written]
+    targets = tuple(
+        Target(s, head, made.normalization(s).to_template) for s, head in spaces.written
+    )
+    tasks = []
     for run in plan.runs:
         name = plan.of_run.get(run.file)
         _LOGGER.info("%s: %s", run.name, "no field map" if name is None else f"field map {name}")
-        written = functional.process_run(
-            run,
-            made,
-            None if name is None else maps[name],
-            spaces.bold,
-            out,
-            work,
-            r.functional,
-            r.settings,
-            native=r.native,
-            in_t1w=r.in_t1w,
-            targets=targets,
-            level=r.level,
+        fieldmap = None if name is None else maps[name]
+        words = (r, run, made, fieldmap, spaces.bold, targets, work.folder)
+        tasks.append(
+            Task(
+                run.name,
+                _one_run,
+                words,
+                memory=functional.memory(run, [t.head.head for t in targets]),
+            )
         )
-        files += tuple(written.values())
+    done = side_by_side(tasks, n_threads=r.settings.n_threads, memory=r.memory)
+    for d in done:
+        if d.value is not None:
+            files += d.value.files
+            work.history += d.value.stages
+            defects += [e for e in d.value.defects if e not in defects]
+    if failed := [d for d in done if d.error is not None]:
+        raise _RunsFailedError(failed)
     return files
 
 

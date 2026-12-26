@@ -5445,6 +5445,10 @@ defects! {
         "mris_volmask on a small surface (some thousand faces or fewer) with a face without area: FreeSurfer mostly ends with an error about a face (status 1), sometimes not, by how its boxes fall; larmorx labels the voxels, in both modes, noted";
     FS_2432 = "FS-2432", "FreeSurfer", true,
         "mri_label2label --annot-fill-holes with an annotation (or volume) of another number of vertices than the surface's: with fewer FreeSurfer crashes, with more it takes the first ones, status 0; corrected: an error, status 1; reproduce: the crash, or the first vertices";
+    FS_2433 = "FS-2433", "FreeSurfer", true,
+        "mri_surf2volseg with a cortex mask (--lh-cortex-mask, --rh-cortex-mask) that has a point at a vertex the surface does not have writes outside its memory and crashes (signal 11); corrected: an error, status 1; reproduce: the crash";
+    FS_2434 = "FS-2434", "FreeSurfer", true,
+        "mri_surf2volseg with an annotation without a colour table, when FreeSurfer's own (Simple_surface_labels2009.txt) cannot be read, takes every region for unknown (0, 5001, 5002), with status 0 and a message for every colour looked up; corrected: an error, status 1; reproduce: as FreeSurfer";
     DCM_01 = "DCM-01", "dcm2niix", true,
         "dcm2niix takes RF spoiling (0018,9016 = RF) for RF and gradient spoiling, which its sidecar then tells; corrected: RF is RF (reproduce: both)";
     DCM_02 = "DCM-02", "dcm2niix", true,

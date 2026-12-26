@@ -13,7 +13,8 @@ use larmorx_fs_volumes::formats::AnyFormat;
 
 use super::cortex::connected;
 use super::surface::crash_or;
-use super::{label_of, text};
+use super::text;
+use crate::on_surface::label_of;
 use crate::{annotation, on_surface};
 
 /// `--surf-label2mask label surf mask`.

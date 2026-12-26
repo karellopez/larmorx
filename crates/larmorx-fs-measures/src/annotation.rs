@@ -90,25 +90,27 @@ fn sided(name: &[u8]) -> bool {
 
 /// The file that a name to be read means, and its type.
 fn to_read(p: &mut Process, s: &Surface, name: &[u8]) -> Result<(Vec<u8>, i32), Stop> {
-    let mut file = name.to_vec();
-    if !has_folder(name) {
-        let theirs = plain(name).eq_ignore_ascii_case(side(s));
-        if theirs != sided(name) {
-            p.note(&FS_355, "the hemisphere before a name that has it");
-        }
-        let has = if p.mode().reproduce() {
-            theirs
+    let there = |has: bool| {
+        let file = if has_folder(name) {
+            name.to_vec()
         } else {
-            sided(name)
+            among_labels(s, name, has)
         };
-        file = among_labels(s, name, has);
-    }
-    if !readable(&file) {
         let volume = [&file[..], b".mgz"].concat();
-        if readable(&volume) {
-            file = volume;
-        } else if readable(name) {
-            file = name.to_vec();
+        if readable(&file) || !(readable(&volume) || readable(name)) {
+            file
+        } else if readable(&volume) {
+            volume
+        } else {
+            name.to_vec()
+        }
+    };
+    let mut file = there(sided(name));
+    let theirs = there(plain(name).eq_ignore_ascii_case(side(s)));
+    if file != theirs {
+        p.note(&FS_355, "the hemisphere before a name that has it");
+        if p.mode().reproduce() {
+            file = theirs;
         }
     }
     let (file, kind) = typed(p, file);

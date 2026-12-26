@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The label of a voxel (`specs/mri_surf2volseg.md` §2.3): by the ribbon, or by the region of the vertex nearest to it.
 
-use larmorx_core::defects::{FS_1949, FS_1951, FS_1952, FS_1953, FS_1954};
+use larmorx_core::defects::{FS_1949, FS_1954};
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::volume::cma::{is_cerebellar_gm, is_cerebral_wm, is_cortex, is_hypo};
 use larmorx_fs_core::{Process, Stop};
@@ -35,9 +35,9 @@ pub(super) struct Hemisphere<'a> {
     pub pial: Option<Sheet<'a>>,
     /// The vertices of the cortex's label.
     pub marked: Vec<bool>,
-    /// Each vertex's region by its place in the table, and its colour's number.
+    /// Each vertex's region by its place in the table.
     pub place: Vec<i32>,
-    pub code: Vec<i32>,
+    pub vertices: usize,
     pub neighbours: &'a Lists<u32>,
     pub offset: i32,
 }
@@ -111,6 +111,7 @@ struct Kept {
     last: [[Option<u32>; 2]; 2],
     seen: Vec<u32>,
     list: Vec<u32>,
+    pub counts: Counts,
     /// `--debug`'s lines.
     lines: Option<Vec<u8>>,
 }
@@ -129,8 +130,34 @@ pub(super) struct Work<'a> {
     reproduce: bool,
 }
 
-/// Counted while a slice is labelled: the labels that changed and the second looks they took.
-pub(super) type Counts = [u64; 2];
+/// Counted while a slice is labelled.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Counts {
+    /// Labels that changed, and the second looks they took.
+    pub changed: u64,
+    pub checks: u64,
+    /// Voxels of the hemisphere not asked for (FS-1951), beside their vertex along an axis on its wrong side (FS-1952), dark spots of the
+    /// white matter that are to be left (FS-1953).
+    pub other_side: u64,
+    pub along: u64,
+    pub left: u64,
+    /// The colours looked up in the table of regions.
+    pub lookups: u64,
+}
+
+impl std::ops::Add for Counts {
+    type Output = Counts;
+    fn add(self, b: Counts) -> Counts {
+        Counts {
+            changed: self.changed + b.changed,
+            checks: self.checks + b.checks,
+            other_side: self.other_side + b.other_side,
+            along: self.along + b.along,
+            left: self.left + b.left,
+            lookups: self.lookups + b.lookups,
+        }
+    }
+}
 
 impl<'a> Work<'a> {
     pub fn new(
@@ -141,7 +168,7 @@ impl<'a> Work<'a> {
         sides: [Option<Hemisphere<'a>>; 2],
     ) -> Result<Work<'a>, Stop> {
         let m = p.vox2ras_tkreg(&segmentation.geom)?;
-        let _ = (&FS_1949, &FS_1951, &FS_1952, &FS_1953, &FS_1954);
+        let _ = (&FS_1949, &FS_1954);
         Ok(Work {
             task: o.task(),
             own: Numbers::of(segmentation),
@@ -157,6 +184,13 @@ impl<'a> Work<'a> {
         })
     }
 
+    /// The places of a hemisphere's regions, known late.
+    pub fn name(&mut self, side: usize, place: Vec<i32>) {
+        if let Some(h) = &mut self.sides[side] {
+            h.place = place;
+        }
+    }
+
     /// A row of the segmentation.
     pub fn row(&self, r: usize, s: usize, out: &mut [i32]) {
         self.own.row(r, s, out);
@@ -167,7 +201,6 @@ impl<'a> Work<'a> {
         let w = self.own.dims[0].max(1);
         let mut kept = Kept::default();
         let (mut own, mut ribbon) = (vec![0; w], vec![0; w]);
-        let mut counts = [0; 2];
         for (r, out) in plane.chunks_mut(w).enumerate() {
             self.own.row(r, s, &mut own);
             if let Some(m) = &self.ribbon {
@@ -177,11 +210,13 @@ impl<'a> Work<'a> {
                 let v = own[c];
                 let (label, checks) = self.label([c, r, s], v, ribbon[c], &mut kept);
                 *to = label.to_le_bytes();
-                counts[0] += u64::from(label != v);
-                counts[1] += u64::from(label != v) * u64::from(checks);
+                if label != v {
+                    kept.counts.changed += 1;
+                    kept.counts.checks += u64::from(checks);
+                }
             }
         }
-        counts
+        kept.counts
     }
 
     fn place(&self, at: [usize; 3]) -> [f64; 3] {
@@ -193,7 +228,7 @@ impl<'a> Work<'a> {
     /// A voxel's label, and how many times the nearest vertex had it on its wrong side.
     #[inline]
     fn label(&self, at: [usize; 3], own: i32, ribbon: i32, kept: &mut Kept) -> (i32, u8) {
-        match self.asked(at, own, ribbon) {
+        match self.asked(at, own, ribbon, &mut kept.counts) {
             Asked::Known(label) => (label, 0),
             Asked::Search(side) => {
                 let p = self.place(at);
@@ -203,7 +238,7 @@ impl<'a> Work<'a> {
         }
     }
 
-    fn asked(&self, at: [usize; 3], own: i32, ribbon: i32) -> Asked {
+    fn asked(&self, at: [usize; 3], own: i32, ribbon: i32, counts: &mut Counts) -> Asked {
         let (v, r) = (f64::from(own), f64::from(ribbon));
         let (cortex, white, hypo) = (is_cortex(v), is_cerebral_wm(v), is_hypo(v));
         match self.task {
@@ -234,20 +269,30 @@ impl<'a> Work<'a> {
                 };
                 known.map_or(Asked::Search(None), Asked::Known)
             }
-            Task::Cortex => match own {
-                3 => Asked::Search(Some(0)),
-                42 => Asked::Search(Some(1)),
-                _ => Asked::Known(own),
-            },
-            Task::White => {
-                if hypo && !self.hypo_as_white {
-                    return Asked::Known(own);
+            Task::Cortex | Task::White => {
+                let side = match own {
+                    3 if self.task == Task::Cortex => 0,
+                    42 if self.task == Task::Cortex => 1,
+                    _ if self.task == Task::Cortex => return Asked::Known(own),
+                    2 => 0,
+                    41 => 1,
+                    _ if !hypo => return Asked::Known(own),
+                    _ if !self.hypo_as_white => {
+                        counts.left += 1;
+                        return Asked::Known(if self.reproduce { 0 } else { own });
+                    }
+                    78 | 88 => 0,
+                    79 | 89 => 1,
+                    _ => usize::from(self.place(at)[0] > 0.0),
+                };
+                if self.sides[side].is_some() {
+                    return Asked::Search(Some(side));
                 }
-                match own {
-                    2 | 78 | 88 => Asked::Search(Some(0)),
-                    41 | 79 | 89 => Asked::Search(Some(1)),
-                    _ if hypo => Asked::Search(Some(usize::from(self.place(at)[0] > 0.0))),
-                    _ => Asked::Known(own),
+                counts.other_side += 1;
+                match self.task {
+                    _ if !self.reproduce => Asked::Known(own),
+                    Task::White => Asked::Known(self.unknown[side]),
+                    _ => Asked::Known(0),
                 }
             }
         }
@@ -269,11 +314,18 @@ impl<'a> Work<'a> {
                 // the cortex lies outside the white surface and inside the pial one, the white matter inside the white one
                 let outside = side.map(|_| self.task == Task::Cortex && !pial);
                 let last = &mut kept.last[k][usize::from(pial)];
-                let Some((v, far, checked)) = self.on(sheet, p, outside, last, &mut kept.ties)
-                else {
+                let (found, checked) = self.on(
+                    sheet,
+                    p,
+                    outside,
+                    last,
+                    &mut kept.ties,
+                    &mut kept.counts.along,
+                );
+                checks += u8::from(checked);
+                let Some((v, far)) = found else {
                     continue;
                 };
-                checks += u8::from(checked);
                 if best.is_none_or(|b| far < b.far) {
                     best = Some(Found {
                         vertex: v,
@@ -287,7 +339,7 @@ impl<'a> Work<'a> {
         (best, checks)
     }
 
-    /// The nearest vertex of a surface that has the voxel on its right side.
+    /// The nearest vertex of a surface that has the voxel on its right side, and whether that took a second look.
     fn on(
         &self,
         sheet: &Sheet,
@@ -295,11 +347,14 @@ impl<'a> Work<'a> {
         outside: Option<bool>,
         last: &mut Option<u32>,
         ties: &mut Vec<u32>,
-    ) -> Option<(usize, f32, bool)> {
-        let (v, far) = sheet.near.beside(p, self.resolution, *last, ties)?;
+        along: &mut u64,
+    ) -> (Option<(usize, f32)>, bool) {
+        let Some((v, far)) = sheet.near.beside(p, self.resolution, *last, ties) else {
+            return (None, false);
+        };
         *last = Some(v as u32);
         let Some(outside) = outside else {
-            return Some((v, far, false));
+            return (Some((v, far)), false);
         };
         let wrong = |v: u32, way: [f64; 3]| {
             let n = sheet.normal[v as usize].map(f64::from);
@@ -309,13 +364,19 @@ impl<'a> Work<'a> {
         let q = sheet.surface.position.at(v).map(f64::from);
         let way = [0, 1, 2].map(|k| p[k] - q[k]);
         let length = way[0] * way[0] + way[1] * way[1] * way[2] * way[2];
-        if (self.reproduce && length == 0.0) || !wrong(v as u32, way) {
-            return Some((v, far, false));
+        if !wrong(v as u32, way) {
+            return (Some((v, far)), false);
         }
-        match sheet.near.first_right(p, |v, way| !wrong(v, way)) {
-            Some((v, far)) => Some((v, far as f32, true)),
-            None => Some((v, far, true)),
+        if length == 0.0 {
+            // (FreeSurfer's length of the way is 0 here, and its angle none)
+            *along += 1;
+            if self.reproduce {
+                return (Some((v, far)), false);
+            }
         }
+        // (a surface with no vertex on the right side is left out)
+        let other = sheet.near.first_right(p, |v, way| !wrong(v, way));
+        (other.map(|(v, far)| (v, far as f32)), true)
     }
 
     /// The label that a vertex gives.
@@ -328,18 +389,26 @@ impl<'a> Work<'a> {
         kept: &mut Kept,
     ) -> i32 {
         let Some(f) = found else {
-            return 0;
+            return match (self.task, side) {
+                (Task::White, Some(side)) => self.unknown[side],
+                _ => 0,
+            };
         };
         let Some(h) = &self.sides[f.side] else {
             return 0;
         };
         if side.is_none() {
-            return if h.marked[f.vertex] { ribbon } else { own };
+            return if h.marked.get(f.vertex) == Some(&true) {
+                ribbon
+            } else {
+                own
+            };
         }
         let place = self.region(h, f.vertex, kept);
         match self.task {
-            Task::White if f64::from(f.far) > f64::from(self.farthest) => 0,
-            Task::White if place == 0 => self.unknown[f.side],
+            Task::White if place == 0 || f64::from(f.far) > f64::from(self.farthest) => {
+                self.unknown[f.side]
+            }
             _ if place == 0 => 0,
             _ => place + h.offset,
         }
@@ -347,11 +416,15 @@ impl<'a> Work<'a> {
 
     /// A vertex's region; without one, that of the first vertex around it that has one, ring by ring.
     fn region(&self, h: &Hemisphere, v: usize, kept: &mut Kept) -> i32 {
-        if h.place[v] != -1 {
-            return h.place[v];
+        let place = |v: usize| h.place.get(v).copied().unwrap_or(-1);
+        kept.counts.lookups += 2;
+        if place(v) != -1 {
+            return place(v);
         }
         kept.list.clear();
-        kept.list.push(v as u32);
+        if v < h.vertices {
+            kept.list.push(v as u32);
+        }
         kept.seen.clear();
         kept.seen.push(v as u32);
         for _ in 1..self.hops {
@@ -361,8 +434,9 @@ impl<'a> Work<'a> {
                     if kept.seen.contains(&u) {
                         continue;
                     }
-                    if h.place[u as usize] != -1 {
-                        return h.place[u as usize];
+                    kept.counts.lookups += 1;
+                    if place(u as usize) != -1 {
+                        return place(u as usize);
                     }
                     kept.seen.push(u);
                     kept.list.push(u);
@@ -373,8 +447,9 @@ impl<'a> Work<'a> {
     }
 
     /// [`Work::label`] with `--debug`'s lines: the label, the voxel's own and the second looks.
-    pub fn told(&self, at: [usize; 3], lines: &mut Vec<u8>) -> (i32, i32, u8) {
+    pub fn told(&self, at: [usize; 3], counts: &mut Counts, lines: &mut Vec<u8>) -> i32 {
         let mut kept = Kept {
+            counts: *counts,
             lines: Some(std::mem::take(lines)),
             ..Kept::default()
         };
@@ -387,7 +462,37 @@ impl<'a> Work<'a> {
         let v = own[at[0]];
         let (label, checks) = self.label(at, v, ribbon[at[0]], &mut kept);
         *lines = kept.lines.take().unwrap_or_default();
-        (label, v, checks)
+        *counts = kept.counts;
+        if label != v {
+            counts.changed += 1;
+            counts.checks += u64::from(checks);
+        }
+        label
+    }
+
+    /// The first column with a voxel whose vertex is asked for its region.
+    pub fn first_asked(&self) -> Option<usize> {
+        let [w, h, d] = self.own.dims;
+        let mut kept = Kept::default();
+        let mut row = vec![0; w];
+        let mut first = w;
+        for s in 0..d {
+            for r in 0..h {
+                self.own.row(r, s, &mut row);
+                for (c, &v) in row[..first].iter().enumerate() {
+                    if let Asked::Search(side) = self.asked([c, r, s], v, 0, &mut kept.counts)
+                        && self
+                            .find(self.place([c, r, s]), side, &mut kept)
+                            .0
+                            .is_some()
+                    {
+                        first = c;
+                        break;
+                    }
+                }
+            }
+        }
+        (first < w).then_some(first)
     }
 
     /// `--crs-test`: one voxel's lines.
@@ -395,7 +500,7 @@ impl<'a> Work<'a> {
         let mut lines = Vec::new();
         let inside = (0..3).all(|k| at[k] >= 0 && (at[k] as usize) < self.own.dims[k]);
         if inside {
-            self.told(at.map(|v| v as usize), &mut lines);
+            self.told(at.map(|v| v as usize), &mut Counts::default(), &mut lines);
         }
         lines
     }

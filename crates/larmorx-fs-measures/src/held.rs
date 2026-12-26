@@ -9,25 +9,33 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use larmorx_fs_core::{Process, Stop};
 
-/// A stream into memory.
+/// A stream into memory: its bytes, and how many of them were flushed.
 #[derive(Clone, Default)]
-struct Kept(Arc<Mutex<Vec<u8>>>);
+struct Kept(Arc<Mutex<(Vec<u8>, usize)>>);
 
 impl Write for Kept {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.extend_from_slice(bytes);
+        kept.0.extend_from_slice(bytes);
         Ok(bytes.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.1 = kept.0.len();
         Ok(())
     }
 }
 
 impl Kept {
-    fn take(&self) -> Vec<u8> {
-        std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    /// What was written, or what of it was flushed.
+    fn take(&self, flushed_only: bool) -> Vec<u8> {
+        let (mut all, flushed) =
+            std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner));
+        if flushed_only {
+            all.truncate(flushed);
+        }
+        all
     }
 }
 
@@ -57,13 +65,10 @@ impl Apart {
         Apart { process, out, err }
     }
 
-    /// Its messages and notices given to `p`; without the lines of standard output when they are `lost`.
+    /// Its messages and notices given to `p`; without the lines of standard output that were not flushed when they are `lost`.
     pub fn join(mut self, p: &mut Process, lost: bool) {
-        let said = self.out.take();
-        if !lost {
-            p.put_out(&said);
-        }
-        p.put_err(&self.err.take());
+        p.put_out(&self.out.take(lost));
+        p.put_err(&self.err.take(false));
         for n in self.process.take_notices().as_slice() {
             p.note(n.defect, n.detail.clone());
         }

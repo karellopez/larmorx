@@ -3,11 +3,11 @@
 
 use larmorx_core::cscan::{sscanf_f32, sscanf_i32};
 use larmorx_fs_core::io::ftype;
-use larmorx_fs_core::mri::Mri;
+use larmorx_fs_core::mri::{ColorTable, Mri};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_volumes::formats::AnyFormat;
 
-use super::{HELP, PROGRAM};
+use super::HELP;
 
 /// What the voxels get.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,7 +45,7 @@ pub(super) struct Options {
     pub hops: i32,
     pub resolution: f32,
     pub onto: Option<Mri>,
-    pub table: Option<Vec<u8>>,
+    pub table: Option<ColorTable>,
     pub threads: Option<i32>,
     pub debug: bool,
     pub voxel: Option<[i32; 3]>,
@@ -70,7 +70,10 @@ pub(super) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
         ribbon: None,
         cortex: false,
         white: false,
-        sides: [Files::default(), Files::default()],
+        sides: [1000, 2000].map(|offset| Files {
+            offset,
+            ..Files::default()
+        }),
         use_side: [true; 2],
         hypo_as_white: false,
         hypo_left: false,
@@ -125,8 +128,7 @@ pub(super) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
                 return Err(Stop::Exit(1));
             }
             b"--version" => {
-                let line = Process::version_line(PROGRAM);
-                p.put_err(&[&line[..], b"\n"].concat());
+                p.put_out(b"8.2.0\n");
                 return Err(Stop::Exit(1));
             }
             b"--debug" => o.debug = true,
@@ -170,7 +172,10 @@ pub(super) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
                 };
                 o.onto = Some(m);
             }
-            b"--ctab" => o.table = Some(take(p, 1)?.remove(0)),
+            b"--ctab" => {
+                let v = take(p, 1)?;
+                o.table = Some(p.ctab_read_ascii(&v[0]).ok_or(Stop::Exit(1))?);
+            }
             b"--sd" => {
                 let v = take(p, 1)?;
                 p.fsenv_set_subjects_dir(&v[0]);

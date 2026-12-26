@@ -3,6 +3,7 @@
 
 use larmorx_core::defects::{FS_621, FS_630};
 use larmorx_fs_core::clib::printf::sprintf_f64;
+use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::io::{errno_of, ftype};
 use larmorx_fs_core::labels::{Label, LabelPoint};
@@ -13,6 +14,8 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::Shape;
 use larmorx_fs_surf::{Columns, Mesh, Surface, names, positions};
 use larmorx_fs_volumes::formats::AnyFormat;
+
+const EINVAL: i32 = 22;
 
 /// The positions of another file of a surface's vertices, or none after the reader's message.
 pub(crate) fn positions_beside(
@@ -247,6 +250,30 @@ pub(crate) fn values(p: &mut Process, name: &[u8], n: usize) -> Result<Option<Ve
         rest = rest.get(4..).unwrap_or_default();
     }
     Ok(Some(out))
+}
+
+/// The label of a file. FreeSurfer's message about one that does not open tells `errno` after another call has changed it
+/// (`Invalid argument`; observed).
+pub(crate) fn label_of(p: &mut Process, file: &[u8]) -> Result<Option<Label>, Stop> {
+    let whole = if file.windows(6).any(|w| w == b".label") {
+        file.to_vec()
+    } else {
+        [file, b".label"].concat()
+    };
+    let opened = |f: &[u8]| std::fs::File::open(path_of(f)).map_err(|e| errno_of(&e));
+    match opened(&whole).or_else(|e| opened(file).map_err(|_| e)) {
+        Ok(_) => p.label_read(None, file),
+        Err(e) => {
+            p.put_err(format!("{}\n", strerror(e)).as_bytes());
+            p.errno = EINVAL;
+            let who = p.progname.clone();
+            p.error_printf(
+                codes::NO_FILE,
+                &[&who[..], b": could not open label file ", &whole[..]].concat(),
+            );
+            Ok(None)
+        }
+    }
 }
 
 /// `MRISlabel2Mask`: 1, or a point's statistic, at each of the label's vertices; none for a vertex beyond the surface.

@@ -33,8 +33,11 @@ KINDS = [0, 2, 3, 41, 42, 8, 47, 77, 78, 79, 4, 10, 17, 24, 53, 1005, 100, 109, 
 
 
 def mask(text: str) -> str:
-    """The machine's processors, the peak memory and FreeSurfer's folder hidden."""
+    """The machine's processors and the peak memory hidden; the columns' numbers in one order when several threads tell them."""
     text = re.sub(r"(?m)^\d+ avail\.processors", "* avail.processors", text)
+    if (m := re.search(r"(?s)Done loading\n(.*)\nnrelabeled", text)) and "using 1\n" not in text:
+        # (several threads say in any order which column each begins)
+        text = text.replace(m[1], " ".join(sorted(m[1].split())))
     return re.sub(r"(VmPeak +)\d+", r"\1*", text)
 
 
@@ -145,7 +148,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
     ]),
     "ribbon": ("the segmentation made to agree with the ribbon", [
         f"{RIB} {BARE}", f"{RIB} --hypo-as-wm {BARE}", f"{RIB} --HYPO-as-wm --no-Hypo-as-wm {BARE}", f"{RIB} {sides('fine.', annot='')}", f"{RIB} {BARE} --lh", f"{RIB} {BARE} --rh", f"{RIB} --hashres 2 {BARE}", f"{RIB} --hashres 0.5 {BARE}", f"{RIB} --lh {sides(which='lh', annot='')}", f"{RIB} --rh {sides(which='rh', annot='')}",
-        f"{RIB.replace('--i seg', '--i short')} {BARE}", f"{RIB.replace('--i seg', '--i float')} {BARE}", f"{RIB.replace('--i seg', '--i byte')} {BARE}", f"{RIB} {BARE} --src src.mgz", f"{RIB} {BARE} --src srcs.mgz", f"{RIB} {BARE} --ctab t.ctab", f"{RIB} {BARE} --threads 4", f"--rip-unknown {RIB} {BARE}",
+        f"{RIB.replace('--i seg', '--i short')} {BARE}", f"{RIB.replace('--i seg', '--i float')} {BARE}", f"{RIB.replace('--i seg', '--i byte')} {BARE}", f"{RIB} {BARE} --src src.mgz", f"{RIB} {BARE} --src srcs.mgz", f"{RIB} {BARE} --src src.mgz --ctab t.ctab", f"{RIB} {BARE} --ctab t.ctab", f"{RIB} {BARE} --threads 4", f"--rip-unknown {RIB} {BARE}",
         f"{RIB.replace('--i seg', '--i turned')} {BARE}", f"{RIB.replace('out.mgz', 'out.nii.gz')} {BARE}", f"{RIB} {BARE} --lh --rh",
     ]),
     "cortex": ("the cortex's regions", [
@@ -160,7 +163,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
     "files": ("files that are missing, broken, of another size", [
         f"{CTX.replace('--i seg', '--i nosuch')} {ALL}", f"{CTX.replace('--i seg', '--i nosuch')} {ALL} --src src.mgz", f"{CTX.replace('out.mgz', 'no/out.mgz')} {ALL}", f"{CTX} {ALL} --src nosuch.mgz", f"{CTX} {ALL} --ctab nosuch", f"{CTX} {ALL} --ctab bad.ctab", f"{RIB.replace('ribbon.mgz', 'nosuch.mgz')} {BARE}",
         *(f"{CTX} {ALL} --{o} nosuch" for o in ("lh-white", "lh-pial", "rh-white", "rh-pial", "lh-cortex-mask", "rh-cortex-mask")), f"{CTX} {ALL} --lh-annot nosuch 3", f"{CTX} {ALL} --rh-annot nosuch 3", f"{CTX} {ALL} --lh-white broken", f"{RIB.replace('ribbon.mgz', 'small.mgz')} {BARE}", f"{CTX} {ALL} --src small.mgz", f"{CTX} {ALL} --lh-pial lh.fine.pial",
-        f"{CTX} {ALL} --lh-annot lh.fine.p.annot 1000", f"{CTX} {ALL} --lh-cortex-mask beyond.label", f"FREESURFER_HOME=nosuch {CTX} {ALL}", f"FREESURFER_HOME=nosuch {CTX} {ALL} --ctab t.ctab", f"{CTX} {ALL} --sd nosuch", f"FREESURFER_HOME=nosuch {CTX} {sides(annot='plain.annot')}",
+        f"{CTX} {ALL} --lh-annot lh.fine.p.annot 1000", f"{CTX} {ALL} --lh-cortex-mask beyond.label", f"FREESURFER_HOME=nosuch {CTX} {ALL}", f"FREESURFER_HOME=nosuch {CTX} {ALL} --ctab t.ctab", f"{CTX} {ALL} --sd nosuch", f"FREESURFER_HOME=nosuch {CTX} {sides(annot='plain.annot')}", f"FREESURFER_HOME=nosuch {CTX} {ALL} --src src.mgz", f"FREESURFER_HOME=nosuch {CTX} {sides(annot='plain.annot')} --src src.mgz", f"FREESURFER_HOME=nosuch {WM} {sides(annot='plain.annot')} --src src.mgz --nhops 3", f"{RIB} {BARE} --lh-pial lh.fine.pial", "--ctab nosuch", "--src nosuch.mgz", "--ctab t.ctab --zz",
     ]),
 }  # fmt: skip
 #: Seeded lines of each tier: their count and seed.
@@ -176,7 +179,8 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     annot = str(rng.choice(["p.annot", "p.annot", "plain.annot"])) if kind else ""
     words = [task, sides("r.", annot=annot)]
     for w, p in (("--nhops {}", 0.3), ("--hashres {}", 0.3), ("--wmparc-dmax {}", 0.3), ("--threads {}", 0.3)):  # fmt: skip
-        if rng.random() < p:
+        if rng.random() < p and not (w.startswith("--threads") and "plain" in annot):
+            # (several threads of FreeSurfer's read its own table at once, and mostly crash)
             words.append(w.format(rng.integers(1, 7)))
     for w, p in (("--hypo-as-wm", 0.2), ("--no-hypo-as-wm", 0.1), ("--src src.mgz", 0.1), ("--lh", 0.07), ("--rh", 0.07), ("--rip-unknown", 0.2 if kind else 0)):  # fmt: skip
         if rng.random() < p:
@@ -196,7 +200,7 @@ def _drawn(rng: np.random.Generator, where: Path) -> str:
 
 CALLED = {k: (what, [_here(x) for x in lines]) for k, (what, lines) in LINES.items()}
 CALLED["messages"][1].append(f"{CTX} {ALL}")
-LINES_OF = Lines(PROGRAM, fill, CALLED, RANDOM, _drawn, {"mask": mask, "memory": (), "aborts": True})  # fmt: skip
+LINES_OF = Lines(PROGRAM, fill, CALLED, RANDOM, _drawn, {"mask": mask, "memory": ("FS-1949",), "aborts": True})  # fmt: skip
 
 
 def run_case(case: Case, checks: CheckList) -> None:

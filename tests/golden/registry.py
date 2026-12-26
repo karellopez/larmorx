@@ -13448,10 +13448,10 @@ def _(ctx: Context) -> dict[str, Any]:
     given = "--sd . --hemi lh"
     across, own = f"{given} --srcsubject s --trgsubject t", f"{given} --s s"
     v = "--sval v.mgh --tval out.mgh"
-    with mock.patch.dict(os.environ, {"FREESURFER_HOME": "."}):
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": "."}):
         return _fs_lines(ctx, "mri_surf2surf", [
         f"{across} {v} --srchits out.h --srcdist out.d --trghits out.i --trgdist out.e.mgh --vtxmap out.m", f"{across} {v} --new --mapmethod nnf --nsmooth 2", f"!{across} {v} --jac --mul 1.5 --trgdist out.e.mgh", f"{own} {v} --fwhm-src 9 --cortex --reshape-factor 5", f"!{across} {v} --prune --nsmooth-in 2 --nsmooth-out 2 --label-src lh.cortex",
-        f"{own} {v} --conv --fwhm 20", f"{across} --sval-xyz white --reg start.dat --tval-xyz s/mri/orig.mgh --tval ./out.asc", f"{own} --projfrac white 0.5 --tval ./out.asc", f"{across} --sval-area white --tval out.mgh --fwhm 6 --norm-var", f"{own} --sval-nxyz white --tval out --tfmt w --frame 2", f"{across} --sval avg.mgh --tval out.mgh --nsmooth 1 --split",
+        f"{own} {v} --conv --fwhm 20", f"{across} --sval-xyz white --reg start.dat --tval-xyz s/mri/orig.mgz --tval ./out.asc", f"{own} --projfrac white 0.5 --tval ./out.asc", f"{across} --sval-area white --tval out.mgh --fwhm 6 --norm-var", f"{own} --sval-nxyz white --tval out --tfmt w --frame 2", f"{across} --sval avg.mgh --tval out.mgh --nsmooth 1 --split",
         f"{across} --sval-annot regions.annot --tval ./out.annot", f"{across} --patch up.patch white 1 --tval ./out.patch", f"{own} --sval-xyz white --reg start.dat --rms out.r", f"{own} {v} --synth --seed 11", "--proj-norm s/surf/lh.white 1.5 ./out.asc",
         "", "--version", "--sval", "--foo", given, f"{own} --sval none.mgh --tval out.mgh", f"!{own} --sval avg.dat --sfmt w --tval out.mgh", f"{own} {v} --trgsurfreg none", f"!{own} --sval v.mgh --tval out --tfmt w --frame 40",
     ], _CORTEX_HIDDEN)  # fmt: skip

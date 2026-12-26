@@ -295,12 +295,13 @@ pub(crate) fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Result<Options, Stop> 
         usage(p);
         return Err(Stop::Exit(1));
     }
-    let mut needed: &[&str] = &["SUBJECTS_DIR"];
-    if p.mode().reproduce() {
-        needed = &["SUBJECTS_DIR", "FREESURFER_HOME"];
-    }
-    for name in needed {
-        if p.env.get(name).is_none() {
+    // (FS-2023: by default the folders are asked for only where they are needed)
+    let given = p.mode().fix() && words.iter().any(|w| w == b"--sd");
+    for (name, needed) in [
+        ("SUBJECTS_DIR", !given),
+        ("FREESURFER_HOME", p.mode().reproduce()),
+    ] {
+        if needed && p.env.get(name).is_none() {
             let text = format!("ERROR: {name} not defined in environment");
             return Err(fail(p, &[text.as_bytes()]));
         }

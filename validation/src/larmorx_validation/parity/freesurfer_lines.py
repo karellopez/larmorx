@@ -97,6 +97,8 @@ def undated(b: bytes) -> bytes:
     b = re.sub(rb"\A(\xff\xff\xfecreated by .* on ).*", rb"\1*", b)
     if b"<GIFTI" in b[:300]:
         b = plain_gifti(b)
+    # (a table's colours in a temporary file: its drawn name, and when it was made)
+    b = re.sub(rb"(# ColorTable /tmp/tmp\.)\w{6}(\.ctab \n# ColorTableTimeStamp).*", rb"\1*\2 *", b)
     return re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)
 
 

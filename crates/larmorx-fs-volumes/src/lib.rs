@@ -34,6 +34,7 @@
 //! | `mris_calc` | `specs/mris_calc.md` | [`mris_calc`] |
 #![forbid(unsafe_code)]
 
+pub mod annotation;
 pub mod ants_denoise;
 pub mod ants_n4;
 pub mod argparse;

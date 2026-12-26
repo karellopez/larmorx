@@ -7,6 +7,7 @@
 
 use larmorx_core::defects::{FS_126, FS_346, FS_347, FS_348, FS_352, FS_353, FS_354};
 use larmorx_fs_core::clib::is_c_space;
+use larmorx_fs_core::files::last_separator;
 use larmorx_fs_core::io::cstream::CFile;
 use larmorx_fs_core::maths::mfiles::CStream;
 use larmorx_fs_core::mri::geom::VolGeom;
@@ -465,10 +466,7 @@ fn tags(p: &mut Process, name: &[u8], file: &mut CFile, who: &str) -> Result<Tag
 
 /// §92, as far as it says something: the Talairach transform beside the surface.
 fn transform(p: &mut Process, name: &[u8], geometry: &VolGeom) -> Result<(), Stop> {
-    let folder = name
-        .iter()
-        .rposition(|&c| c == b'/')
-        .map_or(&b"."[..], |k| &name[..k]);
+    let folder = last_separator(name).map_or(&b"."[..], |k| &name[..k]);
     let file = [folder, b"/../mri/transforms/talairach.xfm"].concat();
     if let Err(errno) = CFile::open(&file, b"r") {
         p.errno = errno;

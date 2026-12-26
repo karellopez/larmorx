@@ -3929,8 +3929,8 @@ defects! {
         "the matrix square root of the robust registration of an empty (0 x 0) matrix: ` ** On entry to ZGEES parameter number  6 had an illegal value` on standard output and the end of the program with status 0; refused with a clear error and status 1 by default";
     FS_1061 = "FS-1061", "FreeSurfer", false,
         "a robust registration step of an image with more than 2,147,483,647 voxels and frames gives some voxels the weights of others; unreachable in practice (it needs more than 60 GB of memory), noted, computed as FreeSurfer computes it";
-    FS_1062 = "FS-1062", "FreeSurfer", false,
-        "a subsampled robust registration step (`--subsample`) estimates its rotation, scale and shear parameters as if every voxel position were halved; kept until measured with the registrations that reach it (rule D)";
+    FS_1062 = "FS-1062", "FreeSurfer", true,
+        "a subsampled robust registration step (`--subsample`) estimates its rotation, scale and shear parameters as if every voxel position were halved; by default each voxel's own place in the image (measured on nine pairs of heads: nearer to the registration without subsampling on every one)";
     FS_1063 = "FS-1063", "FreeSurfer", true,
         "the robust registration in double precision with an intensity scale (`--doubleprec --iscale`) builds each step's transformation from memory contents instead of the step's solution, and the Powell registration (`--cost` other than ROB) with an intensity scale (`--iscale`) builds each evaluation's transformation of some models (translation 3-D, rigid 2-D, isotropic scale 3-D) from memory contents instead of its parameters; larmorx uses the solution, and the parameters, in both modes";
     FS_1064 = "FS-1064", "FreeSurfer", true,
@@ -5199,6 +5199,8 @@ defects! {
         "mri_robust_register --cost NCC and --cost LNCC with --nosym on two images of different extents take the moving image on a grid of its own size and read it by the reference's voxel places: voxels of other rows, and memory past its end; by default both images are taken at the same places";
     FS_1848 = "FS-1848", "FreeSurfer", true,
         "mri_robust_register and mri_robust_template with an intensity scale on images of 32-bit integers do not scale them (MRIvalScale: unsupported type 1): the factor that is found is wrong, and with --iscaleonly the images compared are zeros; by default they are scaled";
+    FS_1849 = "FS-1849", "FreeSurfer", true,
+        "mri_segstats --annot with a --segbase below 0 writes a colour table with negative numbers and cannot read it: a crash (status 139) while an entry's number stays above 0, else a message about a badly formed file; an error by default";
     FS_1648 = "FS-1648", "FreeSurfer", true,
         "mris_label2annot takes a label's vertex number equal to the surface's number of vertices (one past the last) for a vertex and writes outside its memory (an abort, or what it holds of the first vertex changed, as its memory falls); larmorx ends with the program's own message for a vertex out of range and status 1 by default (reproduce: the point left out)";
     FS_1649 = "FS-1649", "FreeSurfer", true,

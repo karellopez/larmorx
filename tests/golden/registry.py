@@ -13756,8 +13756,6 @@ def _(ctx: Context) -> dict[str, Any]:
     here = np.array([[-2.0, 0, 0, 9], [0, 0, 1.5, -8], [0, -1, 0, 7], [0, 0, 0, 1]])
     there = np.array([[-1.5, 0, 0, 7], [0, 0, 1.5, -7], [0, -1.5, 0, 6], [0, 0, 0, 1]])
     other = ctx.dir / "other.mgh"
-    # (as FreeSurfer's program, it asks for both folders before it starts)
-    os.environ["FREESURFER_HOME"] = os.environ["SUBJECTS_DIR"] = "."
     moved = lx.freesurfer.mri_vol2vol(ctx.dir / "float.mgh", other, lta=ctx.dir / "t.lta", **room)  # fmt: skip
     labels = lx.freesurfer.mri_vol2vol(ctx.dir / "seg.mgh", other, regheader=True, interp="nearest", keep_precision=True, **room)  # fmt: skip
     memory = lx.freesurfer.mri_vol2vol((grid, here), (np.zeros((7, 8, 9), np.uint8), there), regheader=True, precision="short", **room)  # fmt: skip

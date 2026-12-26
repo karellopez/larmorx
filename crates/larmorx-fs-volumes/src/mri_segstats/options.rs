@@ -2,7 +2,7 @@
 //! `mri_segstats`' command line (`specs/mri_segstats.md` §1).
 
 use larmorx_core::cscan::{sscanf_f32, sscanf_f64, sscanf_i32, strtol10};
-use larmorx_core::defects::{FS_1103, FS_1104, FS_1105, FS_1107, FS_1108, FS_1109};
+use larmorx_core::defects::{FS_1103, FS_1104, FS_1105, FS_1107, FS_1108, FS_1109, FS_1110};
 use larmorx_fs_core::clib::{atoi, strerror};
 use larmorx_fs_core::cmdargs::is_single_dash;
 use larmorx_fs_core::maths::matrix::Matrix;
@@ -67,8 +67,14 @@ pub struct Options {
     pub colours_out: Option<Vec<u8>>,
     pub seg: Option<Vec<u8>>,
     pub from_input: bool,
-    /// `--annot` or `--slabel`.
-    pub of_surface: bool,
+    /// `--annot`, `--slabel`: a parcellation or a label of a hemisphere of the subject.
+    pub annotation: Option<Vec<u8>>,
+    pub label: Option<Vec<u8>>,
+    pub hemisphere: Vec<u8>,
+    /// What is added to a parcellation's numbers.
+    pub base: Option<i32>,
+    /// The least value of a label's points.
+    pub least: Option<f64>,
     pub input: Option<Vec<u8>>,
     pub partial: Option<Vec<u8>>,
     pub mask: Option<Vec<u8>>,
@@ -130,6 +136,10 @@ impl Options {
     /// One label more that is not reported.
     pub fn exclude(&mut self, id: i32) {
         *self.excluded.next() = id;
+    }
+
+    pub fn of_surface(&self) -> bool {
+        self.annotation.is_some() || self.label.is_some()
     }
 
     pub fn averages(&self) -> bool {
@@ -391,8 +401,9 @@ fn set(p: &mut Process, o: &mut Options, name: &[u8], values: &[Vec<u8>]) -> Res
             o.percent = sscanf_f32(&values[0]).or(o.percent);
         }
         b"--seg-erode" => o.erode = int(o.erode),
-        // (these are of the surfaces' segmentations, or of nothing)
-        b"--segbase" | b"--label-thresh" | b"--synth" => {}
+        b"--segbase" => o.base = sscanf_i32(&values[0]).or(o.base),
+        b"--label-thresh" => o.least = Some(sscanf_f64(&values[0]).or(o.least).unwrap_or(0.0)),
+        b"--synth" => {}
         b"--surf" => o.surface = text(),
         b"--avgwf-norm-mean" => o.norm_mean = sscanf_f64(&values[0]).or(o.norm_mean),
         b"--stiv" => o.stiv = Some(segmented_volume(&values[0])),
@@ -466,7 +477,21 @@ fn set(p: &mut Process, o: &mut Options, name: &[u8], values: &[Vec<u8>]) -> Res
         }
         b"--annot" | b"--slabel" => {
             o.subject = text();
-            o.of_surface = true;
+            o.hemisphere.clone_from(&values[1]);
+            if name == b"--annot" {
+                o.annotation = Some(values[2].clone());
+            } else {
+                o.label = Some(values[2].clone());
+                noted(
+                    p,
+                    &FS_1110,
+                    "the vertices outside the label left out",
+                    "the vertices outside the label reported",
+                );
+                if !p.mode().reproduce() {
+                    o.exclude(0);
+                }
+            }
         }
         _ => return Ok(false),
     }
@@ -578,7 +603,7 @@ fn number_end(text: &[u8]) -> usize {
 /// §1.4: what is wrong with the options.
 pub fn check(o: &mut Options) -> Option<&'static str> {
     let only = o.etiv_only || o.old_etiv_only;
-    if o.seg.is_none() && !only && !o.from_input && !o.of_surface {
+    if o.seg.is_none() && !only && !o.from_input && !o.of_surface() {
         return Some("must specify a segmentation volume");
     }
     if o.from_input && o.input.is_none() {

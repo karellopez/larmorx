@@ -22,7 +22,7 @@ from larmorx.pipelines.larmorprepx.participants import BoldRun
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import Templates, parse_space
 from larmorx.pipelines.larmorprepx.work import Work
-from larmorx_validation.prep.bold_steps import FIT, MASK, _raw
+from larmorx_validation.prep.bold_steps import FIT, MASK, _files, _raw
 from larmorx_validation.prep.record import Recorded
 
 __all__ = ["FIELDMAPS", "STEPS"]
@@ -34,15 +34,6 @@ STD = "space-MNI152NLin2009cAsym_res-2_"
 
 def _templates(run: Recorded) -> Templates:
     return Templates(run.run.mounts["/templateflow"])
-
-
-def _files(run: Recorded, b: str) -> dict[str, Path]:
-    """The derivatives of a run, by the end of their names."""
-    raw = _raw(run, b)
-    start = re.sub(r"_echo-\d+", "", raw.name.split("_bold.nii")[0]) + "_"
-    folder = run.run.root / "out" / raw.parent.relative_to(run.run.mounts["/data"])
-    found = (p for p in folder.glob(f"{start}*") if p.is_file())
-    return {p.name.removeprefix(start).split(".", 1)[0]: p for p in found if p.suffix != ".json"}
 
 
 def _echo_nodes(run: Recorded, b: str) -> list[str]:

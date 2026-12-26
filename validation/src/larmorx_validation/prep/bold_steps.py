@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -68,10 +69,19 @@ def _raw(run: Recorded, b: str) -> Path:
     return found
 
 
+def _files(run: Recorded, b: str) -> dict[str, Path]:
+    """The derivatives of a run, by the end of their names."""
+    raw = _raw(run, b)
+    start = re.sub(r"_echo-\d+", "", raw.name.split("_bold.nii")[0]) + "_"
+    folder = run.run.root / "out" / raw.parent.relative_to(run.run.mounts["/data"])
+    found = (p for p in folder.glob(f"{start}*") if p.is_file())
+    return {p.name.removeprefix(start).split(".", 1)[0]: p for p in found if p.suffix != ".json"}
+
+
 def _reference_recorded(run: Recorded, b: str) -> dict[str, Any]:
     return {
         "dummy scans": int(_dummies(run, b).outputs["n_dummy"]),
-        "boldref": run.output(f"{FIT.format(b)}/hmc_boldref_wf/gen_avg"),
+        "boldref": _files(run, b)["desc-hmc_boldref"],
     }
 
 

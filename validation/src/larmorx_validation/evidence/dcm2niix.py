@@ -713,6 +713,7 @@ def export(ctx: core.Context) -> dict:
         "speed": None,
         "tables": [_truth_table(ctx), _complete_table(ctx)],
         "examples": examples,
+        "fold_same": True,  # equal comparisons behind one line, tables as lists on a narrow page
     }
     impl |= {  # (as present.implementation, for a software of one program)
         "title": f"Agreement, replica against the original: `dcm2niix` {VERSION}",

@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 import statistics
 from collections.abc import Iterable
-from pathlib import PurePath
+from pathlib import Path, PurePath
 
 VERDICT = {"pass": "bit-identical", "both-error": "both-reject", "expected-divergence": "divergence", "corrected": "d13", "fail": "open"}  # fmt: skip
 
@@ -60,6 +60,47 @@ def recorded(
                 reason,
             )
         )
+    return out
+
+
+#: A step's line in the replay tool's text (``freesurfer-replay run``).
+STEP = re.compile(
+    r"^(\S+) (\S+) \((\w+), (\d+) thread\): (\w+); exit (\d+) recorded, (\d+) replayed; "
+    r"([\d.]+) s recorded, ([\d.]+) s now$",
+    re.M,
+)
+
+
+def recorded_steps(texts: dict[str, Path]) -> list[dict]:
+    """Each recorded step of each mode's replay (``mode`` -> the replay tool's text): its run, name and verdict."""
+    return [
+        {"run": m[1], "step": m[2], "mode": mode, "verdict": m[5].lower()}
+        for mode, path in texts.items()
+        for m in STEP.finditer(path.read_text(encoding="utf-8"))
+    ]
+
+
+def probe_cases(program: str, probes: list[dict], memory: tuple[str, ...]) -> list[dict]:
+    """The command lines of a volume program's open probe (``compare.py``'s rows: ``case``, ``args``, ``folder``,
+    ``official_exit``, each mode's ``notices`` and ``differ``), one case each. ``memory``: the defects by which FreeSurfer
+    reads or writes memory it does not own, so that a case that names one is counted, not compared."""
+    out = []
+    for p in probes:
+        for r in p["rows"]:
+            rep, fix, v = r["reproduce"], r["fix"], r["verdict"]
+            ids = ", ".join(x for x in rep["notices"] if x in memory)
+            if v["reproduce"].endswith("skip"):
+                outcome, why = "expected-divergence", f"FreeSurfer reads or writes memory it does not own ({ids}): its answer is not one to compare"  # fmt: skip
+            elif rep["differ"]:
+                outcome, why = "fail", "; ".join(rep["differ"])[:240]
+            else:
+                outcome = "both-error" if r["official_exit"] else "pass"
+                why = "FreeSurfer's exit status, lines and files, every one, in `reproduce`"
+                why += "; in `fix` the same" if not fix["differ"] else f"; in `fix` the corrections it names: {', '.join(fix['notices'])}"  # fmt: skip
+            what = f"a recorded head ({r['folder']})" if r["case"] >= 1000 else f"a made-up head (seed {p['seed']})"  # fmt: skip
+            args = [a if len(a) < 60 else f"{a[:8]}…({len(a)} letters)" for a in r["args"]]
+            out.append(entry(f"options/{p['seed']}-{r['case']:03d}", "options", what, command(program, args), outcome,
+                             "0/1" if outcome == "fail" else "1/1", why))  # fmt: skip
     return out
 
 

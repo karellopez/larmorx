@@ -7,6 +7,7 @@ use larmorx_core::defects::{FS_1917, FS_1920, FS_2369};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::mri::Mri;
+use larmorx_fs_core::sse::{add64, div64, mul64, narrow, sqrt64, sub64, widen};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::{Columns, Mesh, Surface, read, values, write};
 use larmorx_fs_volumes::formats::AnyFormat;
@@ -216,17 +217,22 @@ impl Run<'_> {
         for x in 0..w {
             for k in (0..h * d).map(|k| k / d + k % d * h) {
                 for frame in all.chunks(voxels.max(1)) {
-                    let v = f64::from(f32::from_le_bytes(frame[x + w * k]));
-                    sum += v;
-                    squares += v * v;
+                    let v = widen(f32::from_le_bytes(frame[x + w * k]));
+                    sum = add64(sum, v);
+                    squares = add64(squares, mul64(v, v));
                 }
             }
         }
         let n = numbers(values).len();
         let count = n as f64;
-        let mean = sum / count;
-        let variance = count * (squares / count - mean * mean) / (count - 1.0);
-        let deviation = variance.sqrt();
+        let mean = div64(sum, count);
+        let spread = sub64(div64(squares, count), mul64(mean, mean));
+        // (of values that are no numbers the mean's sign and bits, seen in FreeSurfer's answers)
+        let variance = match mean.is_nan() {
+            true => mean,
+            false => div64(mul64(count, spread), count - 1.0),
+        };
+        let deviation = sqrt64(variance);
         let f = |v: f64| String::from_utf8_lossy(&sprintf_f64(b"%lf", v)).into_owned();
         let text = format!(
             "sum = {}, sum2 = {}\nn = {n}, mean = {}, var = {}, stddev = {}\n",
@@ -238,7 +244,7 @@ impl Run<'_> {
         );
         self.p.put_out(text.as_bytes());
         for b in bytes(values).as_chunks_mut::<4>().0 {
-            *b = ((f64::from(f32::from_le_bytes(*b)) / deviation) as f32).to_le_bytes();
+            *b = narrow(div64(widen(f32::from_le_bytes(*b)), deviation)).to_le_bytes();
         }
     }
 

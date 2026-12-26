@@ -3,6 +3,7 @@
 //! the values of the nearest source vertex; then, both ways, each source vertex that none took gives its own to its nearest target
 //! vertex, and a target vertex has the mean of what it got.
 
+use larmorx_fs_core::sse::{add32, div32};
 use larmorx_fs_surf::threads::each;
 
 use crate::nearest::{Cells, Search};
@@ -76,25 +77,42 @@ impl Mapping {
             .collect();
         let frames = source.chunks(n.max(1)).zip(to.chunks_mut(m.max(1)));
         each(threads, frames.collect(), |(source, to)| {
-            for (x, &s) in to.iter_mut().zip(&self.from) {
-                // (added to 0, as FreeSurfer's sums begin: a 0 below 0 becomes one above)
-                *x = (0.0 + f32::from_le_bytes(source[s as usize])).to_le_bytes();
-            }
-            if let Some(hits) = shared {
-                for (x, &s) in to.iter_mut().zip(&self.from) {
-                    let part = f32::from_le_bytes(source[s as usize]) / hits[s as usize] as f32;
-                    *x = (0.0 + part).to_le_bytes();
-                }
-            }
-            for &[s, t] in &self.given {
-                let t = &mut to[t as usize];
-                let sum = f32::from_le_bytes(*t) + f32::from_le_bytes(source[s as usize]);
-                *t = sum.to_le_bytes();
-            }
-            for &(t, hits) in &several {
-                to[t] = (f32::from_le_bytes(to[t]) / hits).to_le_bytes();
+            let odd = source.iter().any(|b| !f32::from_le_bytes(*b).is_finite());
+            if odd {
+                self.frame::<true>(source, to, shared, &several);
+            } else {
+                self.frame::<false>(source, to, shared, &several);
             }
         });
+    }
+
+    /// One frame; `ODD`: with values that are no numbers or infinite, whose sums are those of an x86-64 processor.
+    fn frame<const ODD: bool>(
+        &self,
+        source: &[[u8; 4]],
+        to: &mut [[u8; 4]],
+        shared: Option<&[u32]>,
+        several: &[(usize, f32)],
+    ) {
+        let add = |a: f32, b: f32| if ODD { add32(a, b) } else { a + b };
+        let over = |a: f32, b: f32| if ODD { div32(a, b) } else { a / b };
+        let value = |s: u32| f32::from_le_bytes(source[s as usize]);
+        for (x, &s) in to.iter_mut().zip(&self.from) {
+            // (added to 0, as FreeSurfer's sums begin: a 0 below 0 becomes one above)
+            *x = add(0.0, value(s)).to_le_bytes();
+        }
+        if let Some(hits) = shared {
+            for (x, &s) in to.iter_mut().zip(&self.from) {
+                *x = add(0.0, over(value(s), hits[s as usize] as f32)).to_le_bytes();
+            }
+        }
+        for &[s, t] in &self.given {
+            let t = &mut to[t as usize];
+            *t = add(f32::from_le_bytes(*t), value(s)).to_le_bytes();
+        }
+        for &(t, hits) in several {
+            to[t] = over(f32::from_le_bytes(to[t]), hits).to_le_bytes();
+        }
     }
 }
 
@@ -103,11 +121,17 @@ pub fn counted(hits: &[u32]) -> (usize, usize, usize, f64) {
     let once = hits.iter().filter(|&&h| h == 1).count();
     let never = hits.iter().filter(|&&h| h == 0).count();
     let others = hits.len() - once;
-    let sum: f64 = hits
+    let sum: u64 = hits
         .iter()
         .filter(|&&h| h != 1)
-        .map(|&h| f64::from(h))
+        .map(|&h| u64::from(h))
         .sum();
-    let mean = if others > 0 { sum / others as f64 } else { 0.0 };
+    // (a quotient of `float`s)
+    let mean = if others > 0 {
+        sum as f32 / others as f32
+    } else {
+        0.0
+    };
+    let mean = f64::from(mean);
     (once, never, others, mean)
 }

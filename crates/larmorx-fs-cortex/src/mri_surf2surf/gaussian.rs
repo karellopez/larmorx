@@ -7,6 +7,7 @@
 //! surface that is no sphere has only what hangs together. The way is walked once for all frames.
 
 use larmorx_core::math::{acos, cos, exp, log};
+use larmorx_fs_core::sse::{add32, mul64, narrow, widen};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::threads::each;
 use larmorx_fs_surf::{Columns, Mesh, Shape, Surface};
@@ -155,17 +156,15 @@ pub(super) fn convolve(
         .map(|(t, v)| [t.as_bytes(), b" = ", &number(v)].concat())
         .collect();
     say(p, &[&words.join(&b", "[..])]);
-    let area = Shape::measured(p, s, threads)?.totals.area;
-    say(p, &[b"Total Area = ", &number(f64::from(area)), b" "]);
-    let near = s.mesh.neighbours();
-    let apart = |a: [f32; 3], b: [f32; 3]| {
-        let d: [f64; 3] = std::array::from_fn(|k| f64::from(a[k]) - f64::from(b[k]));
-        (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
-    };
-    let links = (0..n).flat_map(|v| near.of(v).iter().map(move |&u| (v, u as usize)));
+    let shape = Shape::measured(p, s, threads)?;
+    let area = f64::from(shape.totals.area);
+    say(p, &[b"Total Area = ", &number(area), b" "]);
     let pair =
         |[mean, deviation]: [f64; 2]| [&number(mean)[..], b" +/- ", &number(deviation)].concat();
-    let far = spread(links.map(|(v, u)| apart(at.at(v), at.at(u))));
+    // (every vertex' distances to its neighbours)
+    let far = shape.distance.values().unwrap_or_default();
+    let near = |v: usize| far.get(shape.rings.places(v, 1)).unwrap_or_default();
+    let far = spread((0..n).flat_map(near).map(|&d| f64::from(d)));
     say(p, &[b"Dist   = ", &pair(far)]);
     let radii = spread(at.triples().map(|a| f64::from(long(a).sqrt())));
     say(p, &[b"Radius = ", &pair(radii)]);
@@ -191,6 +190,7 @@ pub(super) fn convolve(
         .iter()
         .map(|b| f32::from_le_bytes(*b))
         .collect();
+    let odd = from.iter().any(|v| !v.is_finite());
     // (each job: some vertices, all frames)
     let mut out = vec![0f32; from.len()];
     let jobs: Vec<(usize, &mut [f32])> =
@@ -202,7 +202,11 @@ pub(super) fn convolve(
             for &(u, weight) in &w.found {
                 for (f, to) in to.iter_mut().enumerate() {
                     let x = from[f * n + u as usize];
-                    *to += (weight * f64::from(x)) as f32;
+                    *to = if odd {
+                        add32(*to, narrow(mul64(weight, widen(x))))
+                    } else {
+                        *to + (weight * f64::from(x)) as f32
+                    };
                 }
             }
         }

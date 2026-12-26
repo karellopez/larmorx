@@ -16,7 +16,7 @@ const TABLE: f64 = 16.0;
 /// How far its table is searched (a cell) before it compares every vertex.
 const REACH: f64 = TABLE;
 /// The farthest a vertex can be from a point and still be found when all are compared.
-const FARTHEST: f32 = 1e8;
+const FARTHEST: f32 = 1e4;
 /// The searches of a job.
 const PIECE: usize = 1024;
 
@@ -47,10 +47,10 @@ fn squared(a: [f32; 3], b: [f64; 3]) -> f64 {
     d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
 }
 
-/// The distance squared as FreeSurfer has it where it compares every vertex: in `float`.
-fn squared_single(a: [f32; 3], b: [f32; 3]) -> f32 {
+/// The distance as FreeSurfer has it where it compares every vertex: in `float`, the root rounded too (so more are equally near).
+fn distance(a: [f32; 3], b: [f32; 3]) -> f32 {
     let d: [f32; 3] = std::array::from_fn(|k| a[k] - b[k]);
-    d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
+    (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
 }
 
 impl<'a> Cells<'a> {
@@ -201,7 +201,7 @@ impl<'a> Cells<'a> {
             least.sqrt() * (1.0 + 2e-6) + f64::MIN_POSITIVE,
             |piece| {
                 for (t, &v) in self.place[piece.clone()].iter().zip(&self.vertex[piece]) {
-                    let d = squared_single(*t, p);
+                    let d = distance(*t, p);
                     if d < first.0 || d == first.0 && v < first.1 {
                         first = (d, v);
                     }
@@ -279,7 +279,7 @@ mod tests {
             let found = cells.nearest_to(&b, Search::All, threads).unwrap();
             for (v, &f) in found.iter().enumerate() {
                 let p = b.at(v);
-                let all = (0..a.len()).map(|k| (squared_single(a.at(k), p), k as u32));
+                let all = (0..a.len()).map(|k| (distance(a.at(k), p), k as u32));
                 let first = all.min_by(|x, y| x.partial_cmp(y).unwrap()).unwrap();
                 assert_eq!(first.1, f, "{v}");
             }

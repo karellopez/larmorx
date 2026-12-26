@@ -20,6 +20,7 @@ use larmorx_fs_core::labels::label::Label;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::{ColorTable, Mri, VolGeom};
 use larmorx_fs_core::romp::thread_count;
+use larmorx_fs_core::sse::{mul64, narrow, widen};
 use larmorx_fs_core::{Process, Stop, system};
 use larmorx_fs_surf::{Columns, Surface, read};
 use larmorx_fs_volumes::formats::AnyFormat;
@@ -190,7 +191,7 @@ impl Run<'_> {
         if let Some(f) = o.factor {
             say(self.p, &[b"Multiplying by ", &sprintf_f64(b"%lf", f)]);
             for x in bytes(&mut values).as_chunks_mut::<4>().0 {
-                *x = ((f64::from(f32::from_le_bytes(*x)) * f) as f32).to_le_bytes();
+                *x = narrow(mul64(widen(f32::from_le_bytes(*x)), f)).to_le_bytes();
             }
         }
         if values.geom.width as usize != source.position.len() {
@@ -207,8 +208,8 @@ impl Run<'_> {
         let mut target = None;
         if self.differ() {
             let goal = self.target_sphere()?;
-            values = self.mapped(&source, &goal, &values)?;
             (self.curvature, self.painted) = (None, None);
+            values = self.mapped(&source, &goal, &values)?;
             target = Some(goal);
         } else {
             self.p.put_out(b"INFO: trgsubject = srcsubject\n");
@@ -396,6 +397,10 @@ impl Run<'_> {
             // (FreeSurfer's function for `--jac` makes a volume of its own)
             let like = (!o.jacobian).then_some((v, self.colours.as_ref()));
             words.reports(self.p, source, target, &map, like)?;
+            if o.target_hits.is_some() {
+                // (FreeSurfer writes them from the target's own values, which stay)
+                self.painted = Some(map.target_hits.iter().map(|&h| h as f32).collect());
+            }
         }
         Ok(out)
     }

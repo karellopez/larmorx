@@ -174,7 +174,8 @@ def _mapped(folder: Path, r: np.random.Generator) -> None:
     save = lambda name, x: nib.save(nib.MGHImage(x, np.eye(4)), folder / name)  # noqa: E731
     save("v1.mgh", v)
     save("one.mgh", v[..., 0])
-    save("v2.mgh", r.normal(0, 3, (n, 1, 1, int(r.integers(1, 21)))).astype(np.float32))
+    frames = int(r.integers(2, 21))
+    save("v2.mgh", r.normal(0, 3, (n, 1, 1, frames)).astype(np.float32))
     save("v1.mgz", v.reshape(6, 107, 1, 3, order="F"))
     odd = v.copy()
     some = r.random(v.shape) < 0.01

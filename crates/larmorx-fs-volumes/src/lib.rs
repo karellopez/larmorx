@@ -31,6 +31,7 @@
 //! | `mri_segment` | `specs/mri_segment.md` | [`mri_segment`] |
 //! | `mri_segstats` | `specs/mri_segstats.md` | [`mri_segstats`] |
 //! | `mri_vol2vol` | `specs/mri_vol2vol.md` | [`mri_vol2vol`] |
+//! | `mri_watershed` | `specs/mri_watershed.md` | [`mri_watershed`] |
 //! | `mris_calc` | `specs/mris_calc.md` | [`mris_calc`] |
 #![forbid(unsafe_code)]
 
@@ -68,6 +69,7 @@ pub mod mri_robust_template;
 pub mod mri_segment;
 pub mod mri_segstats;
 pub mod mri_vol2vol;
+pub mod mri_watershed;
 pub mod mris_calc;
 pub mod regrid;
 pub mod removals;
@@ -118,6 +120,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_segment", mri_segment::program),
     ("mri_segstats", mri_segstats::program),
     ("mri_vol2vol", mri_vol2vol::program),
+    ("mri_watershed", mri_watershed::program),
     ("mris_calc", mris_calc::program),
 ];
 

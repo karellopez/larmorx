@@ -10,16 +10,19 @@ from __future__ import annotations
 
 import re
 import struct
+from collections import Counter
 from pathlib import Path
 
 import nibabel as nib
 import numpy as np
 
 from larmorx_validation.freesurfer_unit import freesurfer_env
+from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_mgh as mgh
-from larmorx_validation.parity.freesurfer_lines import Lines
+from larmorx_validation.parity.freesurfer_file_names import available
+from larmorx_validation.parity.freesurfer_lines import Lines, compare_lines, folder
 from larmorx_validation.parity.freesurfer_mri_info import header_tags
-from larmorx_validation.parity.freesurfer_segreg import ball, geometry, label
+from larmorx_validation.parity.freesurfer_segreg import ball, geometry, label, run_lines
 from larmorx_validation.parity.freesurfer_vol2surf import (
     affine,
     person,
@@ -28,6 +31,7 @@ from larmorx_validation.parity.freesurfer_vol2surf import (
     turned,
     volume_text,
 )
+from larmorx_validation.parity.harness import SKIPPED, Case, CaseResult, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-surf2surf"
 PROGRAM = "mri_surf2surf"
@@ -55,9 +59,7 @@ def patch(folder: Path, name: str, unit: np.ndarray, faces: np.ndarray, keep: np
     b = struct.pack(">ii", -1, len(kept))
     b += b"".join(struct.pack(">i3f", number(v), *flat[v]) for v in kept)
     (folder / f"{name}.patch").write_bytes(b)
-    rows = [
-        f"{number(v)} vno={v}\n{flat[v][0]:f}  {flat[v][1]:f}  {flat[v][2]:f}\n" for v in kept
-    ]
+    rows = [f"{number(v)} vno={v}\n{flat[v][0]:f}  {flat[v][1]:f}  {flat[v][2]:f}\n" for v in kept]
     inside = [k for k, f in enumerate(faces) if keep[f].all()]
     rows += [f"{k}\n{' '.join(map(str, faces[k]))}\n" for k in inside]
     text = f"#!ascii version of patch {name}\n{len(kept)} {len(inside)}\n{''.join(rows)}"
@@ -158,7 +160,11 @@ def selective(folder: Path, r: np.random.Generator) -> None:
             ("nrows", 1), ("ncols", 642), ("nskip", 0), ("DTOrder", 0), ("RescaleFactor", 1), ("HanningRadius", 0), ("nNoiseAC", 0), ("BrainAirSeg", 0), ("GammaFit", 0), ("NullCondId", 0),
             ("SumXtX", 5), ("hCovMtx", 0.2), ("CondIdMap", "0 1")]  # fmt: skip
     header = "".join(f"{k} {x}\n" for k, x in rows)
-    for name, frames, text in (("sxa", 4, header), ("sxb", 3, header), ("sxc", 2, "nothing of it\n")):
+    for name, frames, text in (
+        ("sxa", 4, header),
+        ("sxb", 3, header),
+        ("sxc", 2, "nothing of it\n"),
+    ):
         nib.save(nib.MGHImage(v[..., :frames], np.eye(4)), folder / f"{name}.mgh")
         (folder / f"{name}.dat").write_text(text)
 
@@ -196,7 +202,10 @@ def mask(text: str) -> str:
 S1 = "--s s1 --hemi lh"
 OUT = "--tval out.mgh"
 V1 = f"{S1} --sval v1.mgh"
-TO2, TO3, TO1 = (f"--srcsubject {a} --trgsubject {b} --hemi lh --sval {v}.mgh {OUT}" for a, b, v in (("s1", "s2", "v1"), ("s1", "s3", "v1"), ("s2", "s1", "v2")))
+TO2, TO3, TO1 = (
+    f"--srcsubject {a} --trgsubject {b} --hemi lh --sval {v}.mgh {OUT}"
+    for a, b, v in (("s1", "s2", "v1"), ("s1", "s3", "v1"), ("s2", "s1", "v2"))
+)
 WHITE = f"{S1} --sval-xyz white"
 SURFACE = f"{WHITE} --tval-xyz bold.mgz --tval out"
 ACROSS = "--srcsubject s1 --trgsubject s2 --hemi lh"
@@ -215,8 +224,8 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
             "--projfrac white", "--projabs white", "--patch a b", "--mul x", "--mul 0", "--div 0", "--div x", "--div -2x --mul .5 --mul +3 --bogus", "--nsmooth-in 0 --bogus", "--nsmooth-out 0 --bogus", "--nsmooth -3 --bogus", "--nsmooth-in x --bogus", "--prune_thr x --bogus", "--mapmethod foo --bogus", "--sval-annot a --bogus",
             "--split --USEDIFF --NoUseDiff --noreshape --RESHAPE3D --old --new --HASH --usehash --NOHASH --dontusehash --SYNTH --ONES --NORM-VAR --JAC --CONV --no-cortex --cortex --prune --no-prune --no-rev-face-order --bogus", "--proj-norm a", "--proj-surf a b",
             "--s s1", V1, f"{S1} --sval v1", f"{S1} --sval v1 {OUT}", f"--sval v1.mgh --hemi lh {OUT}", f"--srcsubject s1 --sval v1.mgh --hemi lh {OUT}", f"{V1} --tval out", f"{V1} --tval out --tfmt bogus", f"{V1} {OUT} --sfmt bogus", f"{V1} --tval out --tfmt mgh", f"{V1} --sval-xyz white {OUT}", f"{V1} --tval-xyz bold.mgz --tval out", f"{V1} --tval-xyz missing.mgz --tval out",
-            f"{WHITE} --tval-xyz missing.mgz --tval out", f"--s s1 --sval-xyz white --tval-xyz missing.mgz --tval out", f"--s s1 --sval v1.mgh {OUT}", f"--s s1 --sval v1.mgh {OUT} --trghemi lh", f"--s s1 --sval v1.mgh {OUT} --srchemi lh", f"{V1} {OUT} --fwhm 3 --nsmooth-out 2", f"{V1} {OUT} --fwhm-src 3 --nsmooth-in 2", f"{WHITE} --tval-xyz missing.mgz --tval out --fwhm 3 --nsmooth-out 3",
-            f"{WHITE} --tval-xyz missing.mgz --tval out --surfreg white --norm-var", f"--srcsubject s1 --trgsubject s2 --srchemi lh --trghemi rh --sval-xyz white --tval out --tfmt gii --srcfmt mgh --surfreg white --frame 3 --fwhm-src 2.5 --fwhm-trg 1e-3 --label-src a --label-trg b --no-rev-face-order --reg tk.dat --projabs white 2 --mul 4 --reshape --synth --seed 4 --srcicoorder 2 --trgicoorder 4",
+            f"{WHITE} --tval-xyz missing.mgz --tval out", "--s s1 --sval-xyz white --tval-xyz missing.mgz --tval out", f"--s s1 --sval v1.mgh {OUT}", f"--s s1 --sval v1.mgh {OUT} --trghemi lh", f"--s s1 --sval v1.mgh {OUT} --srchemi lh", f"{V1} {OUT} --fwhm 3 --nsmooth-out 2", f"{V1} {OUT} --fwhm-src 3 --nsmooth-in 2", f"{WHITE} --tval-xyz missing.mgz --tval out --fwhm 3 --nsmooth-out 3",
+            f"{WHITE} --tval-xyz missing.mgz --tval out --surfreg white --norm-var", "--srcsubject s1 --trgsubject s2 --srchemi lh --trghemi rh --sval-xyz white --tval out --tfmt gii --srcfmt mgh --surfreg white --frame 3 --fwhm-src 2.5 --fwhm-trg 1e-3 --label-src a --label-trg b --no-rev-face-order --reg tk.dat --projabs white 2 --mul 4 --reshape --synth --seed 4 --srcicoorder 2 --trgicoorder 4",
             f"{V1} {OUT} --sfmt CURV", f"{V1} {OUT} --sfmt Paint", f"{V1} --tval out --tfmt CURV", f"{V1} {OUT} --cavtx 5", f"{V1} {OUT} --cavtx 5000", f"{V1} {OUT} --cavtx -1", f"{V1} {OUT} --cavtx x", f"--sd nowhere {V1} {OUT}", f"--sd s1 {V1} {OUT} --sd .")]),
     "values": ("the values: volumes, paint and curvature files, other counts, factors, noise, ones, what cannot be read", lines(
         *(f"{S1} --sval {v} {OUT}" for v in ("one.mgh", "v1.mgz", "v1.nii.gz", "odd.mgh", "tagged.mgz", "bad.mgh", "missing.mgh", "missing.nii", "v2.mgh", "v1.w", "sxa.mgh", "sxb.mgh", "sxc.mgh")), *(f"{TO2.replace('v1', 'sxa')} {o}" for o in ("--mul 2 --nsmooth 1", "--tfmt w", "--split --norm-var", "--reshape", "--tval nowhere/out.mgh")), f"{S1} --sval tk.w --sfmt w {OUT}", *(f"{S1} --sval {v} --sfmt w {OUT}" for v in ("v1.w", "short.w", "empty.w", "zero.w", "missing.w", "depth", "v1.curv", "v1.mgh", "v1", "bad.mgh", "missing.mgh", "s1/surf/lh.depth", "over.label")),
@@ -229,13 +238,13 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
           *(f"--reg-inv {r}" for r in ("to-orig.lta", "mirror.lta", "tk.dat", "tk.dat bold.mgz", "missing.lta", "missing.dat", "to-orig.lta bold.mgz")), *(f"--reg-inv-lrrev {r}" for r in ("tk.dat", "to-orig.lta", "nobody.lta", "missing.dat", "missing.lta", "to-orig.lta bold.mgz")), "--reg-diff tk2.dat", "--reg-diff missing.dat", "--reg-diff missing.lta", "--reg-diff tk2.dat bold.mgz")),
         f"{S1} --sval-tal-xyz white --tval-xyz bold.mgz --tval out --reg tk.dat", f"{S1} --sval-tal-xyz white --tval-xyz bold.mgz --tval out --reg mirror.lta --reg-diff tk2.dat", f"{WHITE} {OUT} --reg tk.dat", f"{WHITE} {OUT} --reg mirror.lta", f"{V1} {OUT} --reg mirror.lta", f"{S1} --sval-nxyz white {OUT} --reg tk.dat", f"{ACROSS} --sval-xyz white --tval-xyz bold.mgz --tval out", f"{ACROSS} --sval-xyz white --tval-xyz bold.mgz --tval out --reg mirror.lta",
         *(f"{S1} {o} --tval out" for o in ("--projfrac white .5", "--projabs white .5", "--projabs white 0", "--projabs white -1.3 --tval-xyz bold.mgz", "--projfrac white x", "--projfrac white .5 --projabs pial 1", "--projfrac white .5 --sval v1.mgh", "--projfrac missing .5", "--projabs white 2 --reg mirror.lta", "--projabs white 2 --sval-area white", "--projabs white 2 --sval-tal-xyz white")), f"{S1} --projabs white .5 {OUT}", f"{ACROSS} --projfrac white .5 --tval out",
-        *(f"{WHITE} --tval-xyz bold.mgz --tval {f}" for f in ("out.gii", "out.asc", "out.tri", "out.geo", "out.stl", "out.vtk", "nowhere/out", "nowhere/out.gii", "s1/surf/lh.new", "v1.curv")), f"--s s3 --hemi rh --sval-xyz pial --tval-xyz s1/mri/orig.mgz --tval out",
+        *(f"{WHITE} --tval-xyz bold.mgz --tval {f}" for f in ("out.gii", "out.asc", "out.tri", "out.geo", "out.stl", "out.vtk", "nowhere/out", "nowhere/out.gii", "s1/surf/lh.new", "v1.curv")), "--s s3 --hemi rh --sval-xyz pial --tval-xyz s1/mri/orig.mgz --tval out",
         *(f"{S1} --sval-annot {a}" for a in ("regions.annot --tval out.mgh", "regions --tval out.annot", "lh.regions.annot --tval out.annot", "s1/label/lh.regions.annot --tval ./out", "regions --tval ./out.annot", "regions --tval ./out.gii", "regions --tval ./out.nii.gz", "missing --tval out.annot", "regions --tval nowhere/out.annot", "plain --tval ./out.annot", "regions --tval lh.out.annot", "regions --o out.annot --srcsurfreg white --trgsurfreg pial", "regions --o out.annot --cortex --no-cortex",
           "regions --o out.annot --label-src x --cortex --no-cortex", "regions --o out.annot --cortex --label-src x", "regions --o ./out.annot --label-src lh.part.label --mapmethod nnfr", "regions --sval-xyz white --tval out.mgh", "regions --sval v1.mgh --tval out.mgh", "regions --tval ./out --tfmt w", "regions --tval ./out --tfmt curv", "regions --tval ./out.annot --nsmooth 2", "s2/label/lh.regions.annot --tval ./out.annot")),
         *(f"{ACROSS} --sval-annot {a}" for a in ("regions --tval out.annot", "regions --tval ./out.annot --mapmethod nnfr", "regions --tval ./out.mgz", "regions --tval ./out.annot --cortex")), f"{WHITE} --sval-annot regions --o ./out.mgh")),
     "rms": ("how far a registration moves the vertices: masks, what is missing", lines(
         *(f"{S1} --rms r.dat {o}" for o in ("", "--sval-xyz white", "--sval-xyz white --tval out.mgh", "--sval-xyz white --reg tk.dat", "--sval v1.mgh --reg tk.dat", "--sval-nxyz white --reg tk.dat", "--sval v1.mgh", "--sval-tal-xyz white --tval-xyz bold.mgz --tval out", "--sval-tal-xyz white --reg tk.dat", "--sval-xyz white --reg tk.dat --reg-diff tk2.dat", "--sval-tal-xyz white --reg tk.dat --reg-diff tk2.dat --projabs white 3",
-          "--sval missing --reg tk.dat", *(f"--sval-xyz white --reg tk.dat --rms-mask {m}" for m in ("some.mgh", "missing.mgh", "v1.mgz", "few.mgh", "zero.mgh", "v1.mgh", "odd.mgh")))), f"{WHITE} --reg tk.dat --rms nowhere/r.dat", f"{WHITE} --reg tk.dat --rms r.dat --surfreg missing", f"--s s1 --hemi rh --sval-xyz pial --reg to-orig.lta --reg-diff to-bold.lta --rms r.dat")),
+          "--sval missing --reg tk.dat", *(f"--sval-xyz white --reg tk.dat --rms-mask {m}" for m in ("some.mgh", "missing.mgh", "v1.mgz", "few.mgh", "zero.mgh", "v1.mgh", "odd.mgh")))), f"{WHITE} --reg tk.dat --rms nowhere/r.dat", f"{WHITE} --reg tk.dat --rms r.dat --surfreg missing", "--s s1 --hemi rh --sval-xyz pial --reg to-orig.lta --reg-diff to-bold.lta --rms r.dat")),
     "mapping": ("the way between two surfaces: forward, both ways, shared out, every search, icosahedra, reports", lines(
         *(f"{t} {o}" for t in (TO2, TO1, TO3) for o in ("", "--mapmethod nnf", "--jac", "--jac --mapmethod nnf", "--nohash", "--nohash --jac", "--nohash --mapmethod nnf", "--new", "--new --nohash", "--new --jac", "--new --mapmethod nnf", "--new --jac --mapmethod nnf --nohash", "--srchits h1 --srcdist h2 --trghits h3 --trgdist h4.mgh --vtxmap h5", "--mapmethod nnf --srchits h1 --srcdist h2 --trghits h3 --trgdist h4.mgh", "--nohash --srcdist h2 --trgdist h4.mgh --vtxmap h5", "--jac --srchits h1 --srcdist h2 --trghits h3 --trgdist h4.mgh --vtxmap h5")),
         f"{TO2} --new --srchits h1 --srcdist h2 --trghits h3 --trgdist h4.mgh --vtxmap h5", f"{TO2} --srchits h1.mgh --srcdist h2.mgh --trghits h3.mgh --trgdist h4", *(f"{TO2} --{o} nowhere/h" for o in ("srchits", "srcdist", "trghits", "trgdist", "vtxmap")), f"{TO2} --trgdist nowhere/h.mgh", f"{TO2} --srchits nowhere/h.mgh", f"{V1} {OUT} --srchits h1 --srcdist h2 --trghits h3 --trgdist h4.mgh --vtxmap h5", f"{TO2.replace('v1', 'odd')}", f"{TO2.replace('v1', 'odd')} --jac",
@@ -266,16 +275,40 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     del where
     one = lambda *v: str(rng.choice(v))  # noqa: E731
     counts = {"s1": 642, "s2": 162, "s3": 642, "ico": 642}
-    source, target = one("s1", "s1", "s2", "s3", "ico"), one("s1", "s2", "s3", "s3", "ico --trgicoorder 2", "ico --trgicoorder 4", "same")
-    who = f"--s {source}" if target == "same" and source != "ico" else f"--srcsubject {source} --trgsubject {target.replace('same', 's1')}"
-    sides = one("--hemi lh", "--hemi lh", "--hemi rh", "--srchemi lh --trghemi rh", "--srchemi rh --trghemi lh")
+    source, target = (
+        one("s1", "s1", "s2", "s3", "ico"),
+        one("s1", "s2", "s3", "s3", "ico --trgicoorder 2", "ico --trgicoorder 4", "same"),
+    )
+    who = (
+        f"--s {source}"
+        if target == "same" and source != "ico"
+        else f"--srcsubject {source} --trgsubject {target.replace('same', 's1')}"
+    )
+    sides = one(
+        "--hemi lh",
+        "--hemi lh",
+        "--hemi rh",
+        "--srchemi lh --trghemi rh",
+        "--srchemi rh --trghemi lh",
+    )
     large = counts[source] == 642
-    values = one("v1.mgh", "v1.mgh", "v1.mgz", "v1.nii.gz", "odd.mgh", "one.mgh", "tagged.mgz") if large else "v2.mgh"
+    values = (
+        one("v1.mgh", "v1.mgh", "v1.mgz", "v1.nii.gz", "odd.mgh", "one.mgh", "tagged.mgz")
+        if large
+        else "v2.mgh"
+    )
     values = f"--sval {values}"
     out = one("out.mgh", "out.mgh", "out.nii.gz", "out.gii", "./out --tfmt w", "./out --tfmt curv")
     kind = rng.random()
     x = lambda a, b: f"{rng.uniform(a, b):.2f}"  # noqa: E731
-    way = one("--reg tk.dat", "--reg to-orig.lta", "--reg mirror.lta", "--reg-inv tk2.dat", "--reg-inv-lrrev tk.dat", "")
+    way = one(
+        "--reg tk.dat",
+        "--reg to-orig.lta",
+        "--reg mirror.lta",
+        "--reg-inv tk2.dat",
+        "--reg-inv-lrrev tk.dat",
+        "",
+    )
     if source != "ico" and kind < 0.35:
         field = one("xyz", "xyz", "tal-xyz", "nxyz", "area", "annot")
         field = "xyz" if source == "s3" and field == "tal-xyz" else field
@@ -284,10 +317,15 @@ def draw(rng: np.random.Generator, where: Path) -> str:
         if field == "annot":
             out = one("./out.annot", "out.annot", "./out.mgz")
         elif "xyz" in field and field != "nxyz" and kind < 0.2:
-            moved = one("", "", f"--projabs {surface} {x(-2, 2)}", f"--projfrac {surface} {x(-1, 1)}")
+            moved = one(
+                "", "", f"--projabs {surface} {x(-2, 2)}", f"--projfrac {surface} {x(-1, 1)}"
+            )
             if field == "tal-xyz" and moved:
                 moved = f"{moved} --sval-tal-xyz {surface}"
-            values, out = f"{values} {moved} --tval-xyz bold.mgz", one("./out", "./out.gii", "./out.asc")
+            values, out = (
+                f"{values} {moved} --tval-xyz bold.mgz",
+                one("./out", "./out.gii", "./out.asc"),
+            )
     near = large or "s2" in target
     more = [
         *[f"--{one('fwhm-src', 'nsmooth-in')} {rng.integers(1, 9)}", f"--{one('fwhm', 'nsmooth-out')} {rng.integers(1, 12)}"] * 2, "--label-src lh.cortex.label", "--label-trg lh.part.label", "--label-invert", "--cortex", "--prune", f"--prune_thr {x(0, 2)}", *[f"--mapmethod {one('nnf', 'nnfr')}", "--jac", "--new", "--nohash", "--hash"] * 2, "--conv",
@@ -299,7 +337,88 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     return lines(" ".join([who, sides, values, f"--tval {out}", *picked]))[0]
 
 
-LINES = Lines(PROGRAM, fill, GROUPS, {"smoke": (40, 1), "standard": (600, 2)}, draw, {"mask": mask, "memory": ("FS-2368", "FS-2369")})
+LINES = Lines(
+    PROGRAM,
+    fill,
+    GROUPS,
+    {"smoke": (40, 1), "standard": (600, 2)},
+    draw,
+    {"mask": mask, "memory": ("FS-2368", "FS-2369")},
+)
+
+# ---------------------------------------------------------------- the calls of recon-all's chain and of people's scripts on real heads
+
+#: The heads and their registrations (``validation/investigations/freesurfer-cleanroom-cortex/heads.py make``, ``samples.py make``).
+HEADS = ("sub-01", "sub-02", "sub-16")
+ROOT = workspace() / "oracles" / "inputs" / "fs-cortex"
+
+
+def real_lines(head: str) -> list[str]:
+    """The thickness on fsaverage as `mris_preproc` asks for it, the areas shared out, fsaverage's parcellation on the head, the white
+    surface in a functional image's space; for ``fsaverage``, `recon-all -qcache`'s smoothing."""
+    env = f"SUBJECTS_DIR={ROOT}/heads FREESURFER_HOME=/nowhere"
+    if head == "fsaverage":
+        same = f"{env} --s fsaverage --hemi rh --sval thickness --sfmt curv --tval out.mgh"
+        return [f"{same} --prune --cortex --fwhm {w}" for w in (0, 5, 25)]
+    return [
+        f"{env} --srcsubject {head} --trgsubject fsaverage --hemi lh --sval thickness --sfmt curv --tval out.mgh",
+        f"{env} --srcsubject {head} --trgsubject fsaverage --hemi rh --sval-area white --jac --tval out.mgh --srchits h.w --srcdist d.w",
+        f"{env} --srcsubject fsaverage --trgsubject {head} --hemi lh --sval-annot aparc.annot --tval ./out.annot",
+        f"{env} --s {head} --hemi rh --sval-xyz white --reg {ROOT}/bbr/{head}/bbr.lta --tval-xyz {ROOT}/heads/{head}/mov.nii.gz --tval out",
+    ]
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    out = LINES.cases(tier)
+    if (ROOT / "heads/fsaverage").exists():
+        there = [h for h in HEADS if (ROOT / "bbr" / h / "bbr.lta").exists()]
+        chosen = there[:1] if tier == "smoke" else [*there, "fsaverage"]
+        what = "the calls of FreeSurfer's group analysis on a real head"
+        out += [Case(f"calls-{h}", "recorded", what, ("real", h)) for h in chosen]
+    return out
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    if case.payload[0] != "real":
+        run_lines(case, checks, LINES, folder)
+        return
+    how: Counter[str] = Counter()
+    chosen = real_lines(case.payload[1])
+    with folder(lambda where: None) as at:
+        wrong = compare_lines(PROGRAM, chosen, at, how, **LINES.more)
+    checks(f"{len(chosen)} calls: every file and line", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong)[:2000])  # fmt: skip
+    checks("how they compare", True, metric="calls", value=how["the same"], threshold="reported", detail=", ".join(f"{k} {v}" for k, v in how.items()))  # fmt: skip
+
+
+def highlights(results: list[CaseResult]) -> list[str]:
+    del results
+    n = sum(len(v) for _, v in GROUPS.values())
+    return [
+        f"**Compared:** {n} chosen lines (every option, message and failure of the specification) and drawn ones on three small made subjects; on real heads the "
+        "thickness and the areas on `fsaverage`, its parcellation on a head, a surface in a functional image's space, `recon-all -qcache`'s smoothing: every file and every line.",
+    ]
+
+
+def suite() -> Suite:
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer mri_surf2surf: the clean room",
+        tool="larmorx freesurfer mri_surf2surf (the clean room, crates/larmorx-fs-cortex)",
+        reference="FreeSurfer 8.2.0's mri_surf2surf, run beside larmorx in a folder made for the case",
+        thresholds=[
+            ("exit status, standard output, standard error, the files written", "identical with `reproduce`"),
+            ("the default", "identical but for FS-01's byte 0, or the defect named"),
+        ],
+        cases=cases,
+        run_case=run_case,
+        notes="The clean room was written from `specs/mri_surf2surf.md` and runs of FreeSurfer's program.",
+        highlights=highlights,
+    )  # fmt: skip
+
 
 if __name__ == "__main__":
     import sys

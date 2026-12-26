@@ -182,11 +182,15 @@ if __name__ == "__main__":
     a.add_argument("--rounds", type=int, default=1)
     o = a.parse_args()
     all_calls = surface_calls() if o.program == "mri_surf2surf" else calls()
-    chosen = [c for c in all_calls if not o.calls or any(c.startswith(x) for x in o.calls.split(","))]
+    chosen = [
+        c for c in all_calls if not o.calls or any(c.startswith(x) for x in o.calls.split(","))
+    ]
     count = [int(n) for n in o.threads.split(",")]
     if o.what == "make":
         make()
     elif o.what == "compare":
-        raise SystemExit(1 if compare(o.program, all_calls, shlex.split(o.candidate), chosen, count) else 0)
+        raise SystemExit(
+            1 if compare(o.program, all_calls, shlex.split(o.candidate), chosen, count) else 0
+        )
     else:
         speed(o.program, all_calls, shlex.split(o.candidate), chosen, count, o.rounds)

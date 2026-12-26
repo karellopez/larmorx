@@ -16,6 +16,8 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::{Surface, read};
 
+use crate::held::held;
+
 mod alone;
 mod cortex;
 mod mask;
@@ -59,19 +61,25 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         Asked::Done(status) => return Ok(status),
         Asked::Mapping(o) => o,
     };
-    let folder = settings(p, &o)?;
-    let source = source_label(p, &o)?;
+    // (what stands in the C library's buffer is lost when FreeSurfer crashes: it empties it once, after the source label)
+    let (folder, source) = held(p, |p| Ok((settings(p, &o)?, source_label(p, &o)?)))?;
+    p.flush();
+    held(p, |p| mapped(p, &o, &folder, source))
+}
+
+/// The mapping asked for, and what it leaves.
+fn mapped(p: &mut Process, o: &Options, folder: &[u8], source: Label) -> Result<i32, Stop> {
     if let Some([from, to]) = &o.direct {
-        return surface::direct(p, &o, &folder, from, to);
+        return surface::direct(p, o, folder, from, to);
     }
     let mut target = match o.method {
-        Some(Method::Volume) => volume::map(p, &o, &source)?,
-        _ => surface::map(p, &o, &folder, source)?,
+        Some(Method::Volume) => volume::map(p, o, &source)?,
+        _ => surface::map(p, o, folder, source)?,
     };
     if o.scanner {
         target.space = b"scanner".to_vec();
     }
-    finish(p, &o, &mut target)
+    finish(p, o, &mut target)
 }
 
 /// `none` as C prints a text that is not there.

@@ -8,7 +8,6 @@ use larmorx_core::defects::{FS_902, FS_1500, FS_1501, FS_1502, FS_2432};
 use larmorx_fs_core::labels::LabelPoint;
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::shape::Shape;
 use larmorx_fs_surf::{Surface, read};
 use larmorx_fs_volumes::formats::AnyFormat;
 
@@ -178,7 +177,7 @@ pub(super) fn fill_holes(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop>
     all.dedup();
     p.put_out(format!("Found {} segids\n", all.len()).as_bytes());
     let threads = p.io_threads();
-    let shape = Shape::measured(p, &s, threads)?;
+    let shape = on_surface::measured(p, &s, threads)?;
     let mut filled = vec![0i32; n];
     for region in all {
         let outside: Vec<bool> = regions.of[..n].iter().map(|&v| v != region).collect();

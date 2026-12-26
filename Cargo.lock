@@ -360,6 +360,7 @@ dependencies = [
  "larmorx-core",
  "larmorx-fs-core",
  "larmorx-fs-surf",
+ "larmorx-fs-volumes",
  "tempfile",
 ]
 

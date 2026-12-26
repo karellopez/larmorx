@@ -27,6 +27,11 @@ const MOST: f64 = 4e6;
 
 impl<'a> Nearest<'a> {
     pub fn new(at: &'a Columns) -> Nearest<'a> {
+        Nearest::among(at, |_| true)
+    }
+
+    /// The vertices that are `kept` alone.
+    pub fn among(at: &'a Columns, kept: impl Fn(usize) -> bool) -> Nearest<'a> {
         let mut low = [f64::INFINITY; 3];
         let mut high = [f64::NEG_INFINITY; 3];
         for v in at.triples().filter(finite) {
@@ -55,8 +60,9 @@ impl<'a> Nearest<'a> {
         };
         let cube: Vec<u32> = at
             .triples()
-            .map(|v| {
-                if finite(&v) {
+            .enumerate()
+            .map(|(k, v)| {
+                if finite(&v) && kept(k) {
                     near.cube(v.map(f64::from)) as u32
                 } else {
                     u32::MAX
@@ -120,13 +126,18 @@ impl<'a> Nearest<'a> {
 
     /// The squared distance of the vertex nearest to `p`, when it is at most `limit`, and the vertices exactly as far.
     fn search(&self, p: [f64; 3], limit: f64, ties: &mut Vec<u32>) -> Option<f64> {
+        self.search_within(p, limit * limit, ties)
+    }
+
+    /// [`Nearest::search`] below a squared distance.
+    fn search_within(&self, p: [f64; 3], limit: f64, ties: &mut Vec<u32>) -> Option<f64> {
         ties.clear();
         if !p.iter().all(|v| v.is_finite()) {
             return None;
         }
         let c = self.cell(p);
         // how far outside the cubes the point is: no vertex is nearer
-        let mut best = limit * limit;
+        let mut best = limit;
         let side = 1.0 / self.per;
         // (from the point to the nearest wall of its own cube, seen from inside)
         let inside = [0, 1, 2]
@@ -164,9 +175,25 @@ impl<'a> Nearest<'a> {
 
     /// `MHTfindClosestVertexNoXYZ` (§148.2) in a table of cubes of `side` mm: the nearest vertex not farther than a side, and how far.
     pub fn in_table(&self, p: [f32; 3], side: f32, ties: &mut Vec<u32>) -> Option<(usize, f32)> {
+        self.beside(p.map(f64::from), side, None, ties)
+    }
+
+    /// [`Nearest::in_table`] of a point in double precision; `last`: a vertex that may be near.
+    pub fn beside(
+        &self,
+        p: [f64; 3],
+        side: f32,
+        last: Option<u32>,
+        ties: &mut Vec<u32>,
+    ) -> Option<(usize, f32)> {
         let side = f64::from(side);
-        let p = p.map(f64::from);
-        let square = self.search(p, side, ties)?;
+        let mut limit = side * side;
+        if let Some(v) = last {
+            let q = self.at.at(v as usize);
+            let d = [0, 1, 2].map(|k| f64::from(q[k]) - p[k]);
+            limit = limit.min(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        }
+        let square = self.search_within(p, limit, ties)?;
         let far = square.sqrt();
         if far > side {
             return None;
@@ -180,6 +207,38 @@ impl<'a> Nearest<'a> {
                 .unwrap_or(&ties[0])
         };
         Some((v as usize, far as f32))
+    }
+
+    /// The nearest vertex that `right` says yes to, wherever it is, the first of several equally near, and how far.
+    pub fn first_right(
+        &self,
+        p: [f64; 3],
+        mut right: impl FnMut(u32, [f64; 3]) -> bool,
+    ) -> Option<(usize, f64)> {
+        if !p.iter().all(|v| v.is_finite()) {
+            return None;
+        }
+        let c = self.cell(p);
+        let side = 1.0 / self.per;
+        let last = (0..3)
+            .map(|k| c[k].max(self.count[k] as i64 - 1 - c[k]))
+            .max()
+            .unwrap_or(0);
+        let mut best = (f64::INFINITY, u32::MAX);
+        for r in 0..=last {
+            let reach = (r - 1).max(0) as f64 * side;
+            if reach * reach > best.0 * (1.0 + 1e-9) {
+                break;
+            }
+            self.ring(c, r, |v, q| {
+                let way = [0, 1, 2].map(|k| p[k] - f64::from(q[k]));
+                let d = way[0] * way[0] + way[1] * way[1] + way[2] * way[2];
+                if (d < best.0 || (d == best.0 && v < best.1)) && right(v, way) {
+                    best = (d, v);
+                }
+            });
+        }
+        (best.1 != u32::MAX).then_some((best.1 as usize, best.0.sqrt()))
     }
 
     /// When the table's search comes to a vertex's cube: the eight cubes nearest to the point first, then the others around it.

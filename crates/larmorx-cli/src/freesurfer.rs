@@ -118,6 +118,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     },
     volumes("mri_fill"),
     volumes("mri_info"),
+    measures("mri_label2label"),
     volumes("mri_make_uchar"),
     volumes("mri_mask"),
     volumes("mri_normalize"),

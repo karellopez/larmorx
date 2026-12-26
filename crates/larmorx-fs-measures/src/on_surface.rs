@@ -25,10 +25,17 @@ pub(crate) fn positions_beside(
     Ok((code == 0).then_some(other.position))
 }
 
+/// The surface's normals and areas, as FreeSurfer has them once it has read it (the rings of neighbours, which cost more, left out).
+pub(crate) fn measured(p: &mut Process, s: &Surface, threads: usize) -> Result<Shape, Stop> {
+    let mut shape = Shape::of(s, threads);
+    shape.measure(p)?;
+    Ok(shape)
+}
+
 /// The vertices' unit normals.
 pub(crate) fn normals(p: &mut Process, s: &Surface) -> Result<Vec<[f32; 3]>, Stop> {
     let threads = p.io_threads();
-    let shape = Shape::measured(p, s, threads)?;
+    let shape = measured(p, s, threads)?;
     Ok(shape.normal.iter().map(|n| [n[0], n[1], n[2]]).collect())
 }
 

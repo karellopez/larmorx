@@ -19,7 +19,7 @@ use larmorx_fs_surf::{Mesh, Surface, read};
 use larmorx_fs_volumes::formats::AnyFormat;
 
 use crate::bits::Bits;
-use crate::on_surface::Around;
+use crate::on_surface::{self, Around};
 
 const LEFT: usize = 0;
 const VENTRICLE: [i32; 2] = [4, 43];
@@ -209,7 +209,7 @@ pub(super) fn run(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop> {
         p.mri_fix_ento_wm(&mut aseg, &ento, 3, WHITE[0].into(), WHITE[1].into(), 0)?;
     }
     let threads = p.io_threads();
-    let shape = Shape::measured(p, &s, threads)?;
+    let shape = on_surface::measured(p, &s, threads)?;
     let mut label = cortex(p, &s, &shape, &mut aseg, keep != 0)?;
     let around = Around::of(&s);
     around.erode(p, &mut label, 4)?;

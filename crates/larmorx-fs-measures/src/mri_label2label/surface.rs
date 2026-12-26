@@ -449,6 +449,7 @@ pub(super) fn map(
     p.label_remove_duplicates(&mut out);
     if o.invert_target {
         p.put_out(b"Inverting target label\n");
+        empty_places(p, &out)?;
         out = inverted(p, &out, &sphere)?;
     }
     morphology(p, o, &mut out, &target)?;
@@ -461,8 +462,21 @@ pub(super) fn map(
             return Err(crash_or(p, FS_1460_TEXT));
         };
         p.write_named(&mut m, file)?;
+        if !o.out_statistic {
+            empty_places(p, &out)?;
+        }
     }
     Ok(out)
+}
+
+/// FreeSurfer writes a mark before its mask's memory for a point without a vertex, and aborts when the mask is freed (FS-1456's empty
+/// places, with `reproduce`).
+fn empty_places(p: &mut Process, label: &Label) -> Result<(), Stop> {
+    if label.points().iter().all(|q| q.vno >= 0) || !p.mode().reproduce() {
+        return Ok(());
+    }
+    p.put_err(b"double free or corruption (out)\n");
+    Err(Stop::Exit(134))
 }
 
 const FS_1460_TEXT: &str = "a label with a vertex beyond the surface";

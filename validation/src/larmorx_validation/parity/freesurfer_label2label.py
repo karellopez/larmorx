@@ -63,6 +63,8 @@ def paint(values: np.ndarray) -> bytes:
     return b"\0\0" + len(at).to_bytes(3, "big") + rows
 
 
+#: The structures of a made head.
+STRUCTURES = [2, 41, 3, 42, 4, 43, 5, 44, 10, 49, 11, 12, 13, 14, 16, 17, 18, 24, 25, 26, 28, 31, 57, 58, 60, 77, 251, 255]  # fmt: skip
 XFM = "MNI Transform File\n% made\n\nTransform_Type = Linear;\nLinear_Transform =\n{};\n"
 
 
@@ -205,8 +207,7 @@ def _segmentations(where: Path, rng: np.random.Generator) -> None:
         ball(made["putamen"], tuple(rng.integers(-38, 38, 3)), 4 + k / 3, 12)
     for name in ("wild", "wild2"):
         m = seg.copy()
-        labels = [2, 41, 3, 42, 4, 43, 5, 44, 10, 49, 11, 12, 13, 14, 16, 17, 18, 24, 25, 26, 28, 31, 57, 58, 60, 77, 251, 255]  # fmt: skip
-        for label in labels * 3:
+        for label in STRUCTURES * 3:
             u = rng.normal(size=3)
             ball(m, tuple(u / np.linalg.norm(u) * 40), rng.uniform(1.5, 7), label)
         made[name] = m
@@ -240,7 +241,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         f"--srclabel a.label {S} --srchemi rh --trghemi lh --regmethod surface {T}", f"{A} --trglabel lh.new", f"{A} --trglabel sub/lh.new", f"{A} --trglabel no/lh.new", f"--srclabel sd/src/label/lh.inside {H} {T}", f"--srclabel lh.inside.label {H} {T}"]),
     "labels": ("labels with and without vertices, beyond the surface, empty", [f"--srclabel {k}.label {H} {T} {o}" for k in ("loose", "mixed", "twice", "one", "zero", "none", "count", "beyond", "far", "minus", "all", "scan", "nosuch") for o in ("", "--norevmap")]
         + [f"--srclabel scan.label {H} {T} {o} {v}" for o in ("--to-tkr", "--to-scanner") for v in ("scan.mgz", "nosuch.mgz")] + [f"{A} {T} --to-scanner scan.mgz", f"{A} {T} --to-tkr scan.mgz", f"--srclabel all.label {H} {T} --src-invert", f"--srclabel beyond.label {H} {T} --src-invert"]),
-    "paint": ("labels painted onto a surface", [f"--srclabel {k}.label {H} {T} --paint {d} {s} {o}" for k, d, s, o in (("a", 5, "white", ""), ("a", 0.5, "pial", ""), ("loose", 0.45, "white", ""), ("loose", 0.6, "pial", ""), ("a", "x", "white", ""), ("a", 3, "nosuch", ""), ("mixed", 0.3, "white", "--dminmin d.mgh"), ("loose", 9, "white", "--dminmin d.mgh --revmap"), ("far", 5, "white", ""), ("far", 5000, "white", ""))]),
+    "paint": ("labels painted onto a surface", [f"--srclabel {k}.label {H} {T} --paint {d} {s} {o}" for k, d, s, o in (("a", 5, "white", ""), ("a", 0.5, "pial", ""), ("loose", 0.45, "white", ""), ("loose", 0.6, "pial", ""), ("a", "x", "white", ""), ("a", 3, "nosuch", ""), ("mixed", 0.3, "white", "--dminmin d.mgh"), ("loose", 9, "white", "--dminmin d.mgh --revmap"), ("far", 5, "white", ""), ("far", 5000, "white", ""), ("a", 0.5, "pial", "--trg-invert"), ("a", 0.5, "pial", "--outmask m.mgh"), ("a", 0.5, "pial", "--outstat m.mgh"), ("a", 5, "white", "--trg-invert"))]),
     "paths": ("tksurfer's path files", [f"--usepathfiles --srclabel {k}.path {H} --trglabel out.path" for k in ("one", "two", "old", "empty", "none", "nohead", "version", "bare", "noversion", "nocount", "word", "minus", "short", "long", "blank", "cut", "comment", "nosuch")]
         + [f"--usepathfiles --srclabel two.path {S} --xfm t.xfm --regmethod volume --trglabel out.path", f"--usepathfiles --srclabel two.path {H} --trglabel no/out.path"]),
     "masks": ("source masks", [f"{A} {T} --srcmask {m}" for m in ("two.mgh 0.5 mgh", "two.mgh 0.5", "rows.mgh 0.2 mgh", "small.mgh 0.2 mgh", "v.w 0.5 paint", "v.w 0.5 w", "nosuch.w 0.5 w", "mask 0.3 curv", "nosuch 0.3 curv", "two.mgh 0.5 zzz", "nosuch.mgh 0.5 mgh", "two.mgh 99 mgh", "two.mgh x mgh")]
@@ -260,10 +261,51 @@ LINES: dict[str, tuple[str, list[str]]] = {
 RANDOM = {"smoke": (30, 1), "standard": (300, 2)}
 
 
-def draw(rng: np.random.Generator, where: Path) -> str:
-    """A label of a random patch of the source, some points moved or without a vertex, and a line."""
+def _drawn_head(rng: np.random.Generator, where: Path) -> str:
+    """Balls of structures at random places of the surface, and the cortex's label from them."""
+    x, y, z = np.meshgrid(*[np.arange(112) - 56] * 3, indexing="ij")
+    r = np.sqrt(x**2 + y**2 + z**2)
+    seg = np.where(r < rng.uniform(26, 40), 2, np.where(r < rng.uniform(38, 62), 3, 0)).astype(np.uint8)  # fmt: skip
+    for _ in range(rng.integers(4, 90)):
+        at = rng.normal(size=3)
+        at *= rng.uniform(34, 46) / np.linalg.norm(at)
+        size = rng.uniform(1.2, 9)
+        seg[(x - at[0]) ** 2 + (y - at[1]) ** 2 + (z - at[2]) ** 2 < size**2] = rng.choice(STRUCTURES)  # fmt: skip
+    mgh.write(where / "r.mgz", mgh.mgh(seg, kind=mgh.UCHAR, centre=[float(v) for v in rng.integers(-3, 4, 3)]))  # fmt: skip
+    surf = f"sd/{rng.choice(['src', 'trg'])}/surf/{rng.choice(['lh', 'rh'])}.{rng.choice(['white', 'pial'])}"  # fmt: skip
+    return f"--label-cortex {surf} r.mgz {rng.integers(0, 2)} out.label"
+
+
+def _drawn_regions(rng: np.random.Generator, where: Path) -> str:
+    """Regions of random patches, taken to the other head or without their holes."""
     from nibabel.freesurfer import read_geometry
 
+    ball, _ = read_geometry(where / "sd/src/surf/lh.sphere.reg")
+    u = ball / np.linalg.norm(ball, axis=1)[:, None]
+    count = int(rng.integers(1, 9))
+    region = np.zeros(len(u), np.int32)
+    for _ in range(rng.integers(1, 25)):
+        region[u @ u[rng.integers(len(u))] > rng.uniform(0.4, 1)] = rng.integers(0, count + 1)
+    colours = [(k, f"r{k}", *(int(v) for v in rng.integers(0, 256, 3)), 0) for k in range(count + 1)]  # fmt: skip
+    code = np.array([c[2] + (c[3] << 8) + (c[4] << 16) for c in colours])[region]
+    rows = np.stack([np.arange(len(u)), code], 1).astype(">i4").tobytes()
+    (where / "sd/src/label/lh.r.annot").write_bytes(struct.pack(">i", len(u)) + rows + mgh.colour_table(colours))  # fmt: skip
+    if rng.random() < 0.5:
+        return f"--annot-fill-holes {FACE} sd/src/label/lh.r.annot m.mgz"
+    end = rng.choice(["new", "new.annot", "new.mgz", "new.nii", "new.gii"])
+    return f"{A} {T} --direct r.annot lh.{end}"
+
+
+def draw(rng: np.random.Generator, where: Path) -> str:
+    """A label of a random patch of the source, some points moved or without a vertex, and a line; now and then a head of structures or
+    a map of regions."""
+    from nibabel.freesurfer import read_geometry
+
+    kind = rng.random()
+    if kind < 0.2:
+        return _drawn_head(rng, where)
+    if kind < 0.35:
+        return _drawn_regions(rng, where)
     hemi = str(rng.choice(["lh", "rh"]))
     white, _ = read_geometry(where / f"sd/src/surf/{hemi}.white")
     ball, _ = read_geometry(where / f"sd/src/surf/{hemi}.sphere.reg")

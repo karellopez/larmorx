@@ -254,7 +254,7 @@ fn finish(p: &mut Process, o: &Options, target: &mut Label) -> Result<i32, Stop>
                 p.note(&FS_1458, "FreeSurfer's message");
                 p.error_exit(
                     codes::NO_FILE,
-                    &[&name[..], b": could not load sampling surface (null) "].concat(),
+                    &[&name[..], b": could not load sampling surface (null)"].concat(),
                 )?;
             } else {
                 p.note(&FS_1458, "the program and the surface named");

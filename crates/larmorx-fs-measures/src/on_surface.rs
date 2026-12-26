@@ -12,6 +12,7 @@ use larmorx_fs_core::volume::VolOut;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::Shape;
 use larmorx_fs_surf::{Columns, Mesh, Surface, names, positions};
+use larmorx_fs_volumes::formats::AnyFormat;
 
 /// The positions of another file of a surface's vertices, or none after the reader's message.
 pub(crate) fn positions_beside(
@@ -32,7 +33,7 @@ pub(crate) fn normals(p: &mut Process, s: &Surface) -> Result<Vec<[f32; 3]>, Sto
 }
 
 /// A volume's first frame, a voxel a vertex.
-fn first_frame(p: &mut Process, m: &Mri, n: usize) -> Result<Vec<f32>, Stop> {
+pub(crate) fn first_frame(p: &mut Process, m: &Mri, n: usize) -> Result<Vec<f32>, Stop> {
     let g = &m.geom;
     let mut out = Vec::with_capacity(n);
     for s in 0..g.depth {
@@ -72,7 +73,7 @@ pub(crate) fn curvature(p: &mut Process, name: &[u8], n: usize) -> Result<Option
         None if p.mri_identify(&file) == ftype::UNKNOWN => {
             return old_curvature(p, &file, n);
         }
-        None => p.mri_read(&file, ftype::UNKNOWN, true)?,
+        None => p.read_volume(&file, ftype::UNKNOWN, true)?,
     };
     let Some(m) = read else {
         return Ok(None);
@@ -124,7 +125,7 @@ fn three(b: &[u8]) -> usize {
 /// `MRISreadValuesIntoArray` (§124.5): a volume, a curvature file or a w file; none after a message.
 pub(crate) fn values(p: &mut Process, name: &[u8], n: usize) -> Result<Option<Vec<f32>>, Stop> {
     if p.mri_identify(name) != ftype::UNKNOWN {
-        let Some(m) = p.mri_read(name, ftype::UNKNOWN, true)? else {
+        let Some(m) = p.read_volume(name, ftype::UNKNOWN, true)? else {
             return Ok(None);
         };
         if voxels(&m) != n as i64 {

@@ -14,6 +14,7 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::{Shape, columns, fours};
 use larmorx_fs_surf::{Columns, Surface, read};
+use larmorx_fs_volumes::formats::AnyFormat;
 
 use super::options::Options;
 use super::{g, mask, needed, text};
@@ -459,7 +460,7 @@ pub(super) fn map(
         let Some(mut m) = on_surface::mask(p, &out, sphere.position.len(), o.out_statistic)? else {
             return Err(crash_or(p, FS_1460_TEXT));
         };
-        p.mri_write(&mut m, file, -1)?;
+        p.write_named(&mut m, file)?;
     }
     Ok(out)
 }
@@ -647,7 +648,7 @@ fn paint(
         if (0..n).contains(&least.1) {
             p.mri_set_vox_val(&mut m, least.1, 0, 0, 0, 1.0, 0)?;
         }
-        if p.mri_write(&mut m, file, -1)? != 0 {
+        if p.write_named(&mut m, file)? != 0 {
             return Err(Stop::Exit(1));
         }
     }

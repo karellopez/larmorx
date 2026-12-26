@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The four options that are programs of their own (`specs/mri_label2label.md` §6).
 
+use std::cmp::Ordering;
+
 use larmorx_core::cscan::sscanf_f64;
-use larmorx_core::defects::{FS_1500, FS_1501, FS_1502};
+use larmorx_core::defects::{FS_902, FS_1500, FS_1501, FS_1502, FS_2432};
 use larmorx_fs_core::labels::LabelPoint;
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::read;
+use larmorx_fs_surf::shape::Shape;
+use larmorx_fs_surf::{Surface, read};
+use larmorx_fs_volumes::formats::AnyFormat;
 
 use super::cortex::connected;
 use super::surface::crash_or;
@@ -28,7 +32,7 @@ pub(super) fn label_to_mask(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, St
     let Some(mut m) = on_surface::mask(p, &label, s.position.len(), false)? else {
         return Err(crash_or(p, "a label with a vertex beyond the surface"));
     };
-    p.mri_write(&mut m, out, -1)
+    p.write_named(&mut m, out)
 }
 
 /// `--baryfill surf label delta out`: points all over the faces that a label touches (§7.6).
@@ -142,39 +146,56 @@ pub(super) fn fill_holes(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop>
     let Some(s) = read::mris_read(p, surface, true)? else {
         return Ok(1);
     };
-    let Some(a) = annotation::read(p, &s, name)? else {
+    let Some(regions) = annotation::as_volume(p, name)? else {
         return Ok(1);
     };
     let n = s.position.len();
-    // a region's number in the table; 0 without one
-    let number = |region: i32| {
-        a.table.as_ref().map_or(0, |t| {
-            let k = larmorx_fs_core::labels::ctabops::find_annotation(t, region);
-            k.max(0)
-        })
-    };
-    let mut numbers = std::collections::HashMap::new();
-    let of: Vec<i32> =
-        a.of.iter()
-            .map(|&r| *numbers.entry(r).or_insert_with(|| number(r)))
-            .collect();
-    let mut all = of.clone();
+    if regions.of.len() != n {
+        let fewer = regions.of.len() < n;
+        if !p.mode().reproduce() {
+            p.note(&FS_2432, "an error");
+            let t = format!(
+                "ERROR: --annot-fill-holes: the annotation has {} vertices, the surface {n}\n",
+                regions.of.len()
+            );
+            p.put_err(t.as_bytes());
+            return Ok(1);
+        }
+        p.note(
+            &FS_2432,
+            if fewer {
+                "FreeSurfer's crash"
+            } else {
+                "the first vertices"
+            },
+        );
+        if fewer {
+            return Err(Stop::Exit(139));
+        }
+    }
+    let mut all = regions.of.clone();
     all.sort_unstable();
     all.dedup();
     p.put_out(format!("Found {} segids\n", all.len()).as_bytes());
+    let threads = p.io_threads();
+    let shape = Shape::measured(p, &s, threads)?;
     let mut filled = vec![0i32; n];
     for region in all {
-        let outside: Vec<bool> = of.iter().map(|&v| v != region).collect();
-        // the largest piece of what is outside stays outside; the others are holes
-        let pieces = connected(&s.mesh, &outside);
-        let mut most: Option<&Vec<u32>> = None;
-        for piece in &pieces {
-            if most.is_none_or(|m| piece.len() > m.len()) {
-                most = Some(piece);
+        let outside: Vec<bool> = regions.of[..n].iter().map(|&v| v != region).collect();
+        let pieces = pieces_shown(p, &s, &shape.area, connected(&s.mesh, &outside));
+        // the first of the pieces with the most vertices stays outside; the others are holes
+        let most = pieces.iter().map(Vec::len).max();
+        let Some(k) = pieces.iter().position(|q| Some(q.len()) == most) else {
+            p.note(&FS_902, "a region of the whole surface");
+            if p.mode().reproduce() {
+                return Err(Stop::Exit(139));
             }
-        }
+            filled.fill(region);
+            continue;
+        };
+        p.put_out(format!("n = {k} {}\n", pieces[k].len()).as_bytes());
         let mut within = vec![true; n];
-        for &v in most.into_iter().flatten() {
+        for &v in &pieces[k] {
             within[v as usize] = false;
         }
         for (to, within) in filled.iter_mut().zip(within) {
@@ -185,6 +206,46 @@ pub(super) fn fill_holes(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop>
     }
     let mut m = p.mri_alloc_sequence(n as i32, 1, 1, types::INT, 1)?;
     m.voxels = Some(filled.iter().flat_map(|v| v.to_le_bytes()).collect());
-    m.ct = a.table;
-    p.mri_write(&mut m, out, -1)
+    m.ct = p.ctab_deep_copy(regions.table.as_ref());
+    p.write_named(&mut m, out)
+}
+
+/// The pieces as FreeSurfer tells them (`specs/freesurfer-surfio.md` §132.5, §132.7): a table of the largest area first, then their numbers of vertices.
+fn pieces_shown(
+    p: &mut Process,
+    s: &Surface,
+    area: &[f32],
+    pieces: Vec<Vec<u32>>,
+) -> Vec<Vec<u32>> {
+    let mut rows: Vec<(f32, Vec<u32>)> = pieces
+        .into_iter()
+        .map(|mut list| {
+            list.sort_unstable();
+            (list.iter().map(|&v| area[v as usize]).sum(), list)
+        })
+        .collect();
+    rows.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(Ordering::Equal));
+    let line = b"-------------------------------------\n";
+    p.put_out(line);
+    for (k, (area, list)) in rows.iter().enumerate() {
+        let at = s.position.at(list[0] as usize).map(f64::from);
+        let mut row = format!(
+            "{k:4}  {:4}    1.0000  {:6}    {}  {:4}  ",
+            k + 1,
+            list[0],
+            text("%6.2f", (*area).into()),
+            list.len()
+        );
+        for (k, v) in at.into_iter().chain([0.0; 3]).enumerate() {
+            row.push_str([" ", " ", " ", "   ", " ", " "][k]);
+            row.push_str(&text("%5.1f", v));
+        }
+        row.push('\n');
+        p.put_out(row.as_bytes());
+    }
+    p.put_out(line);
+    for (_, list) in &rows {
+        p.put_out(format!("{} \n", list.len()).as_bytes());
+    }
+    rows.into_iter().map(|r| r.1).collect()
 }

@@ -10,7 +10,7 @@
 //! basal ganglia).
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_1235, FS_1480, FS_1549, FS_1559};
+use larmorx_core::defects::{FS_1235, FS_1480, FS_1549, FS_1559, FS_2253};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal, NO_ERROR};
 use larmorx_freesurfer_gca::gcam::cma_label_to_name;
@@ -356,7 +356,31 @@ impl RipManager {
             let Some(l) = label_read(g, &env, r.out, r.err, r.dir, Some(b""), &name)? else {
                 return Err(Fatal::Exit(1));
             };
+            // FS-2253: the marks a removal of crossings left (their faces still cross) count for FreeSurfer as
+            // the label's own; by default they are out of the way while the label's vertices are marked
+            let nv = usize::try_from(surf.nvertices).unwrap_or(0);
+            let left: Vec<(usize, _)> = (0..nv)
+                .map(|vno| (vno, surf.vertex(vno).marked))
+                .filter(|m| m.1 != 0)
+                .collect();
+            if !left.is_empty() {
+                g.notices.add(
+                    &FS_2253,
+                    format!("{NAME} --rip-label: {} vertices of faces that still cross count as the label's in FreeSurfer: they stay free to move outside it", left.len()),
+                );
+            }
+            let aside = !g.notices.reproduce();
+            if aside {
+                for &(vno, _) in &left {
+                    surf.vertex_mut(vno).marked = 0;
+                }
+            }
             rip_not_label(g, r.out, surf, &l);
+            if aside {
+                for &(vno, m) in &left {
+                    surf.vertex_mut(vno).marked = m;
+                }
+            }
         }
         let needed = self.midline || self.bg || !self.segs.is_empty();
         if needed && seg.is_none() {

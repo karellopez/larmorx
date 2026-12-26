@@ -81,4 +81,5 @@ The `extract` lines are Florent Segonne's (`MRISextractMainComponent`) and FreeS
 - Relay 82 of track D (speed, `mris_sphere`; the same bits): `trial::Mesh` serves `MRIS_SPHERE` too (its distance error's scale without the
   negative area), lists beyond 1 hop, and an integration without a distance term whose original distances are 0;
   `integrate::remove_negative_area` keeps the mesh from one integration to the next, as `integration_epoch` does.
-- Relay 85 of track D: `timestep::adaptive_time_step` computes the moved surface's metric properties before the energy that judges it, by default (FS-2197).
+- Relay 85 of track D: `shrink::Largest`, a tree of maxima over the faces' areas in place of FreeSurfer's walk over all of them (the same face each time), and an end for the
+  shrinking that has none (FS-2257); `timestep::adaptive_time_step` computes the moved surface's metric properties before the energy that judges it, by default (FS-2197).

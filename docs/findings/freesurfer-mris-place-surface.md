@@ -278,6 +278,13 @@ What is left at 8 threads is mostly serial: the volume's preprocessing (about 3 
   surface's volume geometry, `voxel_order` its axes' letters, `hdr_size` 1000, the places in that volume's voxels. `ends.py --tracks` (voxels of 1 mm, of 0.8 x 0.7 x 1.2 mm, a
   volume turned by 20 degrees): `reproduce` writes FreeSurfer's file byte for byte; nibabel reads the default's within 5e-6 mm of the vertices and 5e-5 mm of the targets
   (which are printed with four decimals), and refuses FreeSurfer's (`Invalid hdr_size: [0] instead of 1000`).
+- **FS-2250 to FS-2259** (found by the clean room; in the replica since 2026-12-27, `validation/probes/fs-place-surface/defaults.py` runs each beside FreeSurfer's program and the clean room):
+  `MRISwriteArea` answers `NO_ERROR` whatever its writer said (2250); `MRISedgeStats` without an edge answers `NULL`, dereferenced (2252: until then `reproduce` went on where FreeSurfer crashes); `MRISripNotLabel` takes every
+  vertex whose `marked` is set for the label's, those `MRISremoveIntersections` left included (2253); `AutoDetectStats` writes over the limits the options set (2255); `SetSurfHopList` with 0 rings writes into empty lists (2256); `MRISshrinkFaces` shrinks the largest face to the mean of
+  before until all lie below the limit, and with a limit at the mean never gets there: the port stops after 1,000 times as many as there are faces (2257); `check_options` replaces the paths with the subject's (2258); `DListStats` of an empty list answers `NULL` (2259: until then `reproduce` went on).
+- **FS-2251 is no defect of FreeSurfer's**: `RIP_MNGR` compares the overlay's columns with the vertices and ends with `ERROR: dim mismatch bet ov and surf 433 866`, status 1 (seen), and an overlay with as many columns holds a value for each vertex. The replica does
+  the same; the register's row and the clean room's own message are to be put right.
+- **Speed of `--shrink`** (larmorx's arrangement, the same faces in the same order): the largest face comes from a tree of maxima kept up to date (`shrink::Largest`), where FreeSurfer looks at every face each time.
 - `ps[w - 1]` with `w` 0 reads the upper half of the same size field: 0.
 - **Threads**: FreeSurfer runs all of it on one. The port runs the intensities, the neighbourhoods (one list per vertex for all volumes), the
   lines and the searches on the run's threads; the two things that depend on the vertices' order are settled between them: the nearest

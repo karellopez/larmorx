@@ -12,12 +12,12 @@
 //! Defects: FS-1870 (a file that is not a point set ends the program with an abort), FS-1871 (the
 //! neighbours looked up by the point's place in the first mapping), FS-1872 (outputs without a
 //! volume or a surface: crashes), FS-1873 (a point no vertex is near), FS-2196 (the track file's places and header:
-//! by default a TrackVis file that every reader places alike).
+//! by default a TrackVis file that every reader places alike), FS-2256 (0 rings or fewer).
 
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_1870, FS_1871, FS_1872, FS_1873, FS_2196};
+use larmorx_core::defects::{FS_1870, FS_1871, FS_1872, FS_1873, FS_2196, FS_2256};
 use larmorx_core::json;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::globals::Globals;
@@ -334,7 +334,18 @@ impl SurfacePointSet {
                 angle: 0.0,
             });
             if !self.hops.iter().any(|h| h.0 == vno) {
-                let Some(h) = set_surf_hop_list(g, io, vno, surf, self.nhops)? else {
+                let mut nhops = self.nhops;
+                if nhops < 1 {
+                    // FS-2256: no ring at all: FreeSurfer writes into empty lists and crashes
+                    g.notices.add(
+                        &FS_2256,
+                        format!("--tps with {nhops} rings: FreeSurfer crashes (status 139): only the vertices nearest to the points are pulled"),
+                    );
+                    if !g.notices.reproduce() {
+                        nhops = 1;
+                    }
+                }
+                let Some(h) = set_surf_hop_list(g, io, vno, surf, nhops)? else {
                     return Err(Fatal::Exit(1));
                 };
                 self.hops.push((vno, h.vtxlist));

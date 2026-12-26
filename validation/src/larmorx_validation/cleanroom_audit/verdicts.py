@@ -67,6 +67,8 @@ CLEANROOM_PATHS = (
     "crates/larmorx-fs-core",
     "crates/larmorx-fs-atlas",
     "crates/larmorx-fs-classic",
+    "crates/larmorx-fs-cortex",
+    "crates/larmorx-fs-measures",
     "crates/larmorx-fs-surf",
     "crates/larmorx-fs-surfaces",
     "crates/larmorx-fs-topology",
@@ -128,9 +130,25 @@ TOOL_NAMES = {
     ): "FreeSurfer's mri_ca_label, a program-level clean room (larmorx-fs-atlas, src/ca)",
     (
         "FreeSurfer",
+        "mri_ca_normalize",
+    ): "FreeSurfer's mri_ca_normalize, a program-level clean room (larmorx-fs-atlas, src/canorm)",
+    (
+        "FreeSurfer",
+        "mris_ca_label",
+    ): "FreeSurfer's mris_ca_label, a program-level clean room (larmorx-fs-atlas, src/cortex)",
+    (
+        "FreeSurfer",
         "fs-talairach",
     ): "FreeSurfer's talairach_avi and the 4dfp programs it runs (larmorx-fs-classic)",
     ("FreeSurfer", "fs-volumes"): "FreeSurfer's volume programs (larmorx-fs-volumes)",
+    (
+        "FreeSurfer",
+        "fs-cortex",
+    ): "FreeSurfer's programs between images and the cortex (larmorx-fs-cortex)",
+    (
+        "FreeSurfer",
+        "fs-measures",
+    ): "FreeSurfer's programs of the ribbon, the labels and the tables (larmorx-fs-measures)",
     ("FreeSurfer", "fs-surf"): "FreeSurfer's surfaces and their files (larmorx-fs-surf)",
     ("FreeSurfer", "fs-surfaces"): "FreeSurfer's surface programs (larmorx-fs-surfaces)",
     (
@@ -173,10 +191,22 @@ def tool_of(rel: str) -> tuple[str, str] | None:
         return ("FreeSurfer", "mri_em_register")
     if rel.startswith(("crates/larmorx-fs-atlas/src/ca/", "crates/larmorx-fs-atlas/tests/ca_")):
         return ("FreeSurfer", "mri_ca_label")
+    if rel.startswith(
+        ("crates/larmorx-fs-atlas/src/canorm/", "crates/larmorx-fs-atlas/tests/canorm_")
+    ):
+        return ("FreeSurfer", "mri_ca_normalize")
+    if rel.startswith(
+        ("crates/larmorx-fs-atlas/src/cortex/", "crates/larmorx-fs-atlas/tests/cortex_")
+    ):
+        return ("FreeSurfer", "mris_ca_label")
     if rel == "crates/larmorx-fs-atlas" or rel.startswith("crates/larmorx-fs-atlas/"):
         return ("FreeSurfer", "mri_ca_register")
     if rel == "crates/larmorx-fs-classic" or rel.startswith("crates/larmorx-fs-classic/"):
         return ("FreeSurfer", "fs-talairach")
+    if rel == "crates/larmorx-fs-cortex" or rel.startswith("crates/larmorx-fs-cortex/"):
+        return ("FreeSurfer", "fs-cortex")
+    if rel == "crates/larmorx-fs-measures" or rel.startswith("crates/larmorx-fs-measures/"):
+        return ("FreeSurfer", "fs-measures")
     if rel == "crates/larmorx-fs-surf" or rel.startswith("crates/larmorx-fs-surf/"):
         return ("FreeSurfer", "fs-surf")
     if rel == "crates/larmorx-fs-surfaces" or rel.startswith("crates/larmorx-fs-surfaces/"):
@@ -515,7 +545,10 @@ def attribute(
                 for t, k in lst:
                     # a command can run long before its commit (a build first): its output's
                     # hash is the check
-                    if -1800 <= t - cd <= 600 and re.search(rf"\b{h[:7]}\b", k.get("result", "")):
+                    # (this commit's own name, printed with seven characters or more: the
+                    # repository's names have nine; the user, 2026-12-25)
+                    names = re.findall(rf"\b{h[:7]}[0-9a-f]*\b", k.get("result", ""))
+                    if -1800 <= t - cd <= 600 and any(h.startswith(x) for x in names):
                         v = (t - cd, k)
                         cands.append((0, abs(t - cd), key, v))
             cands.sort(key=lambda x: (x[0], x[1]))

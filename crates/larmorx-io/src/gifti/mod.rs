@@ -29,7 +29,7 @@ use larmorx_core::cfmt::{self, Streams};
 use larmorx_core::defects::{self as d, Notices};
 
 /// D13 defects of gifticlib 1.12 that larmorx corrects (`docs/findings/gifti.md`; their register
-/// entries are `larmorx_core::defects::FS_80` to `FS_84`).
+/// entries are `larmorx_core::defects::FS_80` to `FS_89` and `GIFTI_01`).
 pub mod defects {
     /// A label table whose `Label`s carry colours for some labels only (the colour array is
     /// shorter than the table or has holes), or a `Label` whose `Key` is missing or wrong (its
@@ -48,6 +48,13 @@ pub mod defects {
     /// from one array to the next, even of another file: an array whose last value is incomplete
     /// shifts the next one. Corrected: each `Data` element starts at a value's first piece.
     pub const ASCII_PIECE: &str = "FS-83";
+    /// A number of a text array (`Encoding="ASCII"`) cut where the reader's buffer ends: when
+    /// nothing before the cut can be read as a number and nothing else stands in that piece (a
+    /// minus sign at the beginning of a line), the number is written over the one before it, every
+    /// later number of the array stands one place too early and the last one is lost; a complex or
+    /// RGB value cut between or inside its numbers shifts the later ones too. No message.
+    /// Corrected: the cut number alone is read again, into its own place, with a notice.
+    pub const ASCII_CUT: &str = "GIFTI-01";
     /// A metadata entry without a name (an `MD` with no `Name` text) is compared through a null
     /// pointer by `gifti_get_meta_value` and `gifti_add_to_meta`: the program crashes. Both
     /// modes: the entry does not match, with a notice.

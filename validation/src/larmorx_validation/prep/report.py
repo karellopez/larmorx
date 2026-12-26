@@ -1,0 +1,216 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The comparison's record: a table over every run for the anatomy and for the functional runs, and one
+a participant, from the rows that ``python -m larmorx_validation prep --json FILE`` wrote
+(``--report FILE --out FOLDER``).
+
+A participant's columns: each step alone, on fMRIPrep's own input; the whole anatomy from the raw images, as
+fMRIPrep does it and with larmorprepx's defaults; and fMRIPrep against itself, where the participant
+was recorded twice.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+__all__ = ["short", "write"]
+
+ALONE, ALONE_DEFAULT, THEIRS, DEFAULT, OWN = (
+    "alone",
+    "alone clean-room fix",
+    "chain replica reproduce",
+    "chain clean-room fix",
+    "between",
+)
+HEADERS = {
+    ALONE: "Each step on fMRIPrep's input",
+    ALONE_DEFAULT: "The same, larmorprepx's defaults",
+    THEIRS: "The chain, as fMRIPrep does it",
+    DEFAULT: "The chain, larmorprepx's defaults",
+    OWN: "fMRIPrep against itself",
+}
+#: The result each step's row stands for, in the chain's names.
+NAMES = {
+    "grid zooms": "voxel size",
+    "grid shape": "matrix",
+    "reference reference": "T1w reference",
+    "first-n4 first_n4": "first bias field",
+    "brain-registration head_to_template": "head to OASIS30ANTs",
+}
+
+
+def short(row: Mapping[str, Any]) -> str:
+    """A row's measure in a few words; from the second recording in brackets."""
+    if row["verdict"] == "exact":
+        return "exact"
+    text = _measure(row["numbers"], row["text"])
+    if row.get("second_numbers"):
+        text += f" [{_measure(row['second_numbers'], row['second'])}]"
+    return text
+
+
+def _measure(n: Mapping[str, Any], text: str) -> str:
+    if "mean_mm" in n:
+        text = f"{n['mean_mm']:.2f} mm (95 %: {n['p95_mm']:.2f})"
+    elif n.get("dice") is not None:
+        labels = n.get("dice_labels")
+        text = "Dice " + (
+            ", ".join(f"{v:.4f}" for v in labels.values()) if labels else f"{n['dice']:.4f}"
+        )
+    elif "ncc" in n:
+        gap = 1 - n["ncc"]
+        text = f"r = 1 - {gap:.1g}" if 0 < gap < 1e-3 else f"r = {n['ncc']:.4f}"
+    return text
+
+
+def _column(row: Mapping[str, Any]) -> str:
+    if row["mode"] == "between":
+        return OWN
+    if row["step"] == "chain":
+        return f"chain {row['mode']}"
+    return ALONE if row["mode"] == "replica reproduce" else f"alone {row['mode']}"
+
+
+def _name(row: Mapping[str, Any]) -> str:
+    step, result = row["step"], row["result"]
+    if step == "standard":
+        return f"standard {result}"
+    if step in ("chain", "brain-mask", "tissues", "normalization"):
+        return "T1w reference" if result == "reference" else result
+    if step == "brain":
+        return result
+    return NAMES.get(f"{step} {result}", result)
+
+
+def _worse(row: Mapping[str, Any]) -> float:
+    from larmorx_validation.prep import _gap
+
+    return 0.0 if row["verdict"] == "exact" else _gap(row["numbers"]) if row["numbers"] else 9.0
+
+
+def _summary(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """One table over every run: each step on fMRIPrep's input, how many are exact, the furthest."""
+    found: dict[str, dict[str, Mapping[str, Any]]] = {}
+    for row in rows:
+        if _column(row) == ALONE and row["step"] != "brain":
+            name = _name(row)
+            name = name.rstrip("0123456789") if row["step"] in ("conform", "average") else name
+            found.setdefault(name, {})[f"{row['run']} {row['result']}"] = row
+    title = "### Every recorded run, each step of the anatomy on fMRIPrep's input"
+    return [title, "", *_furthest(found), ""] if found else []
+
+
+def _furthest(found: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> list[str]:
+    lines = ["| Result | Compared | Exact | The furthest |", "|---|---:|---:|---|"]
+    for name, at in found.items():
+        exact = sum(r["verdict"] == "exact" for r in at.values())
+        worst = max(at.values(), key=_worse)
+        run = (
+            f"{worst['run']} {worst['result'].split(': ')[0]}"
+            if ": " in worst["result"]
+            else worst["run"]
+        )
+        text = "" if exact == len(at) else f"{short(worst)} ({run})"
+        lines.append(f"| {name} | {len(at)} | {exact} | {text} |")
+    return lines
+
+
+def _ways(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The normalisation of every participant whose chain was run: mm from fMRIPrep's transform (mean),
+    beside the distance between fMRIPrep's two recordings."""
+    columns = {OWN: "", ALONE: "", THEIRS: "", DEFAULT: ""}
+    found: dict[str, dict[str, str]] = {}
+    for row in rows:
+        if row["result"] == "from_template" and (column := _column(row)) in columns:
+            text = f"{row['numbers']['mean_mm']:.2f}"
+            if row.get("second_numbers") and column in (THEIRS, DEFAULT):
+                text += f" [{row['second_numbers']['mean_mm']:.2f}]"
+            found.setdefault(row["run"], {})[column] = text
+            if row.get("own_numbers"):
+                found[row["run"]].setdefault(OWN, f"{row['own_numbers']['mean_mm']:.2f}")
+    chains = {k: v for k, v in found.items() if {THEIRS, DEFAULT} & set(v)}
+    if not chains:
+        return []
+    lines = ["### The normalisation of every participant, mm from fMRIPrep's", ""]
+    lines += [
+        "| Participant | " + " | ".join(HEADERS[c] for c in columns) + " |",
+        "|---|" + "---:|" * 4,
+    ]
+    for run in sorted(chains):
+        lines.append(f"| {run} | " + " | ".join(chains[run].get(c, "") for c in columns) + " |")
+    return [*lines, ""]
+
+
+def _functional(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The functional runs, once as fMRIPrep does it and once with larmorprepx's defaults: every run
+    of every participant in one line a result, and the ones that are not exact by name."""
+    titles = {
+        (False, "replica reproduce"): "### The functional runs, each step on fMRIPrep's input",
+        (False, "clean-room fix"): "### The same, larmorprepx's defaults",
+        (
+            True,
+            "replica reproduce",
+        ): "### The functional runs without a field map, the chain from the raw run",
+        (True, "clean-room fix"): "### The same chain, larmorprepx's defaults",
+        (
+            False,
+            "between",
+        ): "### The functional runs, fMRIPrep against itself (its second recordings)",
+    }
+    lines: list[str] = []
+    for (chain, mode), title in titles.items():
+        found: dict[str, dict[str, Mapping[str, Any]]] = {}
+        for row in rows:
+            same = row["mode"] == mode and (row["step"] == "bold-chain") == chain
+            if same:
+                name = row["result"].split(": ")[-1].split(", echo")[0]
+                found.setdefault(name, {})[f"{row['run']} {row['result']}"] = row
+        if not found:
+            continue
+        lines += [title, "", *_furthest(found), ""]
+        if mode == "replica reproduce" and not chain:
+            lines += ["Not exact:", "", "| Run | Result | How far |", "|---|---|---|"]
+            for at in found.values():
+                for r in at.values():
+                    if r["verdict"] != "exact":
+                        bold, name = r["result"].split(": ")
+                        lines.append(f"| {r['run']} {bold} | {name} | {short(r)} |")
+            lines.append("")
+    return lines
+
+
+def write(files: Sequence[Path], folder: Path) -> Path:
+    """``comparison.md`` and its numbers (``.json``) in ``folder``."""
+    every = [json.loads(line) for f in files for line in Path(f).read_text("utf-8").splitlines()]
+    functional = [r for r in every if r["step"].startswith("bold-") and r["verdict"] != "FAILED"]
+    if dirty := {r["larmorx"] for r in every if str(r.get("larmorx", "")).endswith("-dirty")}:
+        raise SystemExit(f"rows of a tree with changes that were not committed: {sorted(dirty)}")
+    rows = [r for r in every if not r["step"].startswith("bold-") and r["verdict"] != "FAILED"]
+    cells: dict[str, dict[str, dict[str, str]]] = {}
+    for row in rows:
+        column = _column(row)
+        # the brain extraction alone: its two halves say more than the whole
+        if column == ALONE and row["step"] == "brain":
+            continue
+        cells.setdefault(row["run"], {}).setdefault(_name(row), {})[column] = short(row)
+    lines = _summary(rows) + _ways(rows) + _functional(functional)
+    for run in sorted(cells):
+        if not {THEIRS, DEFAULT, OWN} & {c for v in cells[run].values() for c in v}:
+            continue
+        used = [c for c in HEADERS if any(c in v for v in cells[run].values())]
+        lines += [f"### {run}", "", "| Result | " + " | ".join(HEADERS[c] for c in used) + " |"]
+        lines.append("|---" * (len(used) + 1) + "|")
+        for name, found in cells[run].items():
+            lines.append(f"| {name} | " + " | ".join(found.get(c, "") for c in used) + " |")
+        lines.append("")
+    commits = sorted({r["larmorx"] for r in every if r.get("larmorx")})
+    text = f"larmorx {', '.join(commits)}; fMRIPrep 25.2.6's recorded runs.\n\n" + "\n".join(lines)
+    folder.mkdir(parents=True, exist_ok=True)
+    page = folder / "comparison.md"
+    keep = [{k: v for k, v in r.items() if k != "own"} for r in [*rows, *functional]]
+    (folder / "comparison.json").write_text(json.dumps(keep, indent=0) + "\n", "utf-8")
+    old = page.read_text("utf-8") if page.exists() else "<!-- tables -->\n"
+    page.write_text(old.split("<!-- tables -->")[0] + "<!-- tables -->\n\n" + text, "utf-8")
+    return page

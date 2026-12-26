@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_mergelabels and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_mergelabels"
+title = "labels put together into one"
+does = "Puts the vertices of several labels together into one."
+about = """
+A script of FreeSurfer's. A vertex that two labels hold stands twice in the result. `label-cortex` runs it."""
+spec = "specs/mri_mergelabels.md"
+records = ["freesurfer-mri-mergelabels"]
+returns = "The label (`output`)."
+example = """
+r = lx.freesurfer.mri_mergelabels(labels=["lh.V1_exvivo.label", "lh.V2_exvivo.label"])
+r.output.vertices
+"""
+
+[options]
+"-i" = { is = "label: The labels, two or more.", name = "labels", many = true }
+"-o" = { is = "label: The label.", name = "output", out = true, main = true }
+"-d" = { is = "folder: Every label of this folder too.", name = "folder" }
+
+[left_out]
+"-verbose, -echo, -debug" = "for looking at its work"
+"-version" = "FreeSurfer's text"

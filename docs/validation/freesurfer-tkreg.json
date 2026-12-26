@@ -1,0 +1,182 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "3710a497276d",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 870
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 870,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's tkregister2_cmdl, run beside larmorx in a folder made for the case",
+ "results": [
+  {
+   "case": "messages",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "38 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 36
+   },
+   "seconds": 1.6,
+   "status": "pass"
+  },
+  {
+   "case": "sources",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "71 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 63
+   },
+   "seconds": 3.313,
+   "status": "pass"
+  },
+  {
+   "case": "files",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "35 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 32
+   },
+   "seconds": 1.879,
+   "status": "pass"
+  },
+  {
+   "case": "outputs",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "27 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 11
+   },
+   "seconds": 1.542,
+   "status": "pass"
+  },
+  {
+   "case": "volumes",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "21 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 16
+   },
+   "seconds": 1.714,
+   "status": "pass"
+  },
+  {
+   "case": "talairach",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "28 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 2.805,
+   "status": "pass"
+  },
+  {
+   "case": "fsl",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "10 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 6
+   },
+   "seconds": 1.235,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "40 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 2.691,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "600 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 316
+   },
+   "seconds": 28.16,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-tkreg",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 9,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

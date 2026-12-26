@@ -170,6 +170,8 @@ impl Axis {
 pub(crate) struct Grid<T> {
     pub size: [usize; 3],
     pub voxels: Vec<T>,
+    /// What a point beyond the volume has.
+    pub outside: f64,
 }
 
 impl<T: Voxel> Grid<T> {
@@ -208,11 +210,15 @@ impl<T: Voxel> Grid<T> {
                 all
             }
         };
-        Ok(Grid { size, voxels })
+        Ok(Grid {
+            size,
+            voxels,
+            outside: 0.0,
+        })
     }
 
     #[inline(always)]
-    fn voxel(&self, [x, y, z]: [usize; 3]) -> T {
+    pub fn voxel(&self, [x, y, z]: [usize; 3]) -> T {
         self.voxels[(z * self.size[1] + y) * self.size[0] + x]
     }
 
@@ -226,6 +232,13 @@ impl<T: Voxel> Grid<T> {
         })
     }
 
+    /// Whether a point lies between the centres of the volume's first and last voxels (where a segmentation is asked: observed at both
+    /// ends).
+    #[inline(always)]
+    pub fn spans(&self, q: [f64; 3]) -> bool {
+        (0..3).all(|k| q[k] >= 0.0 && q[k] <= self.size[k] as f64 - 1.0)
+    }
+
     /// The voxel nearest to a point that need not lie in the volume.
     #[inline(always)]
     pub fn nearest(&self, q: [f64; 3]) -> T {
@@ -235,11 +248,11 @@ impl<T: Voxel> Grid<T> {
         }))
     }
 
-    /// The volume at a point, between its voxels linearly; 0 outside.
+    /// The volume at a point, between its voxels linearly.
     #[inline(always)]
     pub fn at(&self, q: [f64; 3]) -> f64 {
         if !self.holds(q) {
-            return 0.0;
+            return self.outside;
         }
         if q.iter().all(|c| (c.trunc() - c).abs() < EPSILON) {
             return self.nearest(q).number();
@@ -451,12 +464,17 @@ pub(crate) struct Way([[f32; 4]; 3]);
 impl Way {
     /// For a surface made from a volume of geometry `surface`, and the volume `m`.
     pub fn new(p: &mut Process, surface: &VolGeom, m: &Mri) -> Result<Way, Stop> {
+        Way::to(p, surface, &m.geom)
+    }
+
+    /// For a volume of geometry `volume`.
+    pub fn to(p: &mut Process, surface: &VolGeom, volume: &VolGeom) -> Result<Way, Stop> {
         let to_scanner = if surface.valid != 0 {
             p.vg_tkreg_to_ras(surface)?
         } else {
-            p.vg_tkreg_to_ras(&m.geom)?
+            p.vg_tkreg_to_ras(volume)?
         };
-        let to_voxels = p.extract_r_to_i(&m.geom)?;
+        let to_voxels = p.extract_r_to_i(volume)?;
         let mut whole = Matrix::zeros(4, 4, larmorx_fs_core::maths::matrix::MATRIX_REAL);
         p.matrix_multiply(to_voxels.as_ref(), to_scanner.as_ref(), Some(&mut whole))?;
         Ok(Way(std::array::from_fn(|r| {

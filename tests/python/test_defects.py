@@ -68,6 +68,13 @@ def test_warnings_and_notice_lines():
         "volume 3 has NaN voxels",
     )
     assert _defects.parse_line("*+ WARNING: something else") is None
+    # A defect that larmorx keeps with either choice: no other result is promised.
+    kept = _defects.parse_line(
+        "larmorx: upstream defect FS-627 (FreeSurfer) kept: 3 offsets [as the original]"
+    )
+    assert (kept.entry, kept.mode, kept.detail) == ("FS-627", "kept", "3 offsets")
+    assert str(kept).startswith("FS-627 (FreeSurfer) kept: 3 offsets. The result is as the")
+    assert "upstream_defects=" not in str(kept)
 
 
 # --- SciPy (SCI-03) ------------------------------------------------------------------------------

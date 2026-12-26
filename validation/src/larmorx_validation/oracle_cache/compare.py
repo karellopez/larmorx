@@ -10,7 +10,8 @@ from run to run without being part of the result:
   (``Elapsed time: ...``, ``Elapsed = ... sec``), plus a run's own ``volatile`` patterns;
 - in the outputs, the compression of ``.gz`` files (their decompressed bytes are compared) and
   the bookkeeping of HDF5 files (their datasets and attributes are compared, not the bytes:
-  HDF5 stamps objects with times).
+  HDF5 stamps objects with times), and of these MINC 2's attribute ``ident``, which names the
+  user, the machine and the time of the run.
 
 Everything else must be the same bytes: the exit status, the messages, the set of files written
 and every file's contents.
@@ -29,6 +30,8 @@ VOLATILE = (
     r"\b0x[0-9a-fA-F]+\b",
     r"(?i)(?<=elapsed time)(\s*\(stage \d+\))?\s*:\s*[0-9.eE+-]+(\s*s(ec)?)?",
     r"(?i)(?<=total elapsed time)\s*:\s*[0-9.eE+-]+",
+    r"(?i)(?<=time elapsed)\s*:\s*[0-9.eE+-]+",
+    r"(?m)^\d{6}-\d\d:\d\d:\d\d,\d+(?= nipype\.)",  # nipype's log lines begin with the time
     r"(?<=Elapsed = )[0-9.]+(?= sec)",
     r"(?i)(?<=cpu time)\s*[=:]\s*[0-9.eE+-]+",
     r"(?i)(?<=clock time)\s*[=:]\s*[0-9.eE+-]+",
@@ -44,6 +47,16 @@ VOLATILE = (
         r"\1 …\2",
     ),
 )
+
+
+def run_lines(formats: str) -> tuple[str | tuple[str, str], ...]:
+    """What the programs of a family print about their run (the clock, their memory's peak), masked
+    in every comparison: an entry stored before its suite named such a line is no dispute."""
+    if formats == "freesurfer":
+        from larmorx_validation.freesurfer.files import DATES, RUN_LINES
+
+        return (*DATES, *RUN_LINES)
+    return ()
 
 
 def mask(text: bytes, volatile: Sequence[str] = ()) -> bytes:
@@ -86,9 +99,11 @@ def _h5_content(path: Path) -> list:
     items: list = []
 
     def attrs(obj) -> list:
-        return [(k, _value(obj.attrs[k])) for k in sorted(obj.attrs)]
+        return [(k, _value(obj.attrs[k])) for k in sorted(obj.attrs) if k not in left_out]
 
     with h5py.File(path, "r") as f:
+        # MINC 2's stamp of each file: the user, the machine, the time and a counter.
+        left_out = {"ident"} if "minc-2.0" in f else set()
         items.append(("/", attrs(f)))
 
         def visit(name, obj):
@@ -164,4 +179,11 @@ def _bytes_detail(a: bytes, b: bytes) -> str:
     return f"{where.size} of {len(a)} bytes differ, the first at offset {int(where[0])}"
 
 
-__all__ = ["VOLATILE", "first_line_difference", "mask", "same_file", "without_extensions"]
+__all__ = [
+    "VOLATILE",
+    "first_line_difference",
+    "mask",
+    "run_lines",
+    "same_file",
+    "without_extensions",
+]

@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -361,17 +362,25 @@ def positional_rows(program: str, ants: Path, cases: list[list[str]]) -> list[Ro
     lines = source.read_text(encoding="utf-8").splitlines()
     seen: dict[int, tuple[int, str]] = {}
     known: dict[tuple[int, str], int] = {}
-    current = 0
+    #: The ``switch``es the line stands in: the argument of each (0 for another value) and the
+    #: braces open around it.
+    inside: list[tuple[int, int]] = []
+    depth = 0
     variables: dict[str, int] = {}
     for n, line in enumerate(lines, 1):
+        code = re.sub(r'"(?:[^"\\]|\\.)*"|\'.\'|//.*', "", line)
         for m in re.finditer(r"(\w+)?\(?(?:std::string\()?\*?argv\[(\d)\]", line):
             seen.setdefault(int(m[2]), (n, m[1] or ""))
         if m := re.search(r"(\w+) = std::stoi\(argv\[(\d)\]\)", line):
             variables[m[1]] = int(m[2])
         if m := re.search(r"switch \((?:std::stoi\(argv\[(\d)\]\)|(\w+))\)", line):
-            current = int(m[1]) if m[1] else variables.get(m[2], 0)
-        if (m := re.match(r"\s*case (\d+):", line)) and current:
-            known.setdefault((current, m[1]), n)
+            inside.append((int(m[1]) if m[1] else variables.get(m[2], 0), depth))
+        if (m := re.match(r"\s*case (\d+):", line)) and inside and inside[-1][0]:
+            known.setdefault((inside[-1][0], m[1]), n)
+        depth += code.count("{") - code.count("}")
+        if "}" in code:
+            while inside and depth <= inside[-1][1]:
+                inside.pop()
     rows = []
     for k, (n, how) in sorted(seen.items()):
         if k == 0:
@@ -432,6 +441,10 @@ def make_images(folder: Path) -> None:
             nib.save(nib.Nifti1Image(data, affine), folder / f"{name}.nii.gz")
         if dim > 4:
             continue
+        # GDCM has no room for the code of a picture of fewer pixels, and ANTs ends.
+        x = rng.integers(1, 100, (24, 22, 6, 3)[:dim]).astype(np.float32)
+        nib.save(nib.Nifti1Image(x, affine), folder / f"wide{dim}.nii.gz")
+        nib.save(nib.Nifti1Image(x.astype(np.uint8), affine), folder / f"wide-uint8-{dim}.nii.gz")
         for kind, k, code in (("vector", dim, "vector"), ("tensor", 6, "symmetric matrix")):
             grid = shape + (1,) * (4 - dim)
             values = rng.integers(1, 100, (*grid, k)).astype(np.float32)
@@ -467,6 +480,21 @@ class Runner:
             if rounded.files == b.files:
                 s, detail = "same", "with correctly rounded maths preloaded into the original"
         return a, s, detail
+
+    def empty(
+        self, job: int, program: str, args: list[str], ext: str, dim: int
+    ) -> tuple[str, str] | None:
+        """The state of a file the original itself cannot read back."""
+        out = self.scratch / f"job{job}" / "out"
+        first = run([str(self.oracle / program), *args], out, THREADS)
+        if not first.wrote:
+            return None
+        kept = self.scratch / f"job{job}" / f"back{ext}"
+        shutil.copy(out / f"o{ext}", kept)
+        words = [str(min(dim, 2)), "{out}/b.nii.gz", "m", str(kept), "1"]
+        if run([str(self.oracle / "ImageMath"), *words], out, THREADS).wrote:
+            return None
+        return "empty", "ITK writes no picture of this pixel type, only a header (ITK-159)"
 
 
 def image_kind_rows(r: Runner, images: Path, pool: ThreadPoolExecutor) -> list[Row]:
@@ -516,12 +544,9 @@ FOREIGN = {
     ("MGH", ".mgh", 2): "g_flat.mgh",
     ("MGH", ".mgz", 2): "g_flat.mgz",
     ("MGH", ".mgz", 4): "g_series.mgz",
-}
-#: Formats ANTs reads and no probe has a file of.
-WITHOUT_FILE = {
-    "Bruker2dseq": "`2dseq` beside its `visu_pars`, by the folder",
-    "GE4": "GE Signa 4.x slices, by the plane named in the header",
-    "GE5": "GE Signa 5.x slices, by the `IMGF` signature or the header",
+    ("Bruker2dseq", "2dseq", 3): "br/wide/2dseq",
+    ("GE4", "a slice of Signa 4.x", 3): "ge/wide4/s1",
+    ("GE5", "a slice of Signa 5.x", 3): "ge/wide5/s1",
 }
 
 
@@ -538,8 +563,8 @@ def format_rows(
     for io, (_, write) in formats.items():
         for ext in dict.fromkeys(e.lower() for e in write):
             for dim in (2, 3, 4):
-                a = str(images / f"scalar{dim}.nii.gz")
-                u = str(images / f"uint8-{dim}.nii.gz")
+                a = str(images / f"{'wide' if io == 'GDCM' else 'scalar'}{dim}.nii.gz")
+                u = str(images / f"{'wide-' if io == 'GDCM' else ''}uint8-{dim}.nii.gz")
                 name = "{out}/o" + ext
                 where = f"{io} `{ext}`, {dim}D"
                 for program, kind, args in (
@@ -549,7 +574,11 @@ def format_rows(
                 ):
                     jobs.append((program, f"{where} {kind}", ext, dim, args))
     results = list(pool.map(lambda j: r.pair(1000 + j[0], j[1][0], j[1][4]), enumerate(jobs)))
-    for (program, item, _ext, _dim, _), (a, s, detail) in zip(jobs, results, strict=True):
+    for k, ((program, item, ext, dim, args), (a, s, detail)) in enumerate(
+        zip(jobs, results, strict=True)
+    ):
+        if a.wrote and s != "same" and item.startswith("JPEG2000"):
+            s, detail = r.empty(9000 + k, program, args, ext, dim) or (s, detail)
         rows.append(Row(program, "formats written", item, _did(a), s, detail))
     # The files the original wrote, read back by every program.
     made: list[tuple[str, str, int, Path]] = []
@@ -602,12 +631,6 @@ def format_rows(
     results = list(pool.map(lambda j: r.pair(5000 + j[0], j[1][0], j[1][2]), enumerate(jobs2)))
     for (program, item, _), (a, s, detail) in zip(jobs2, results, strict=True):
         rows.append(Row(program, "formats read", item, _did(a), s, detail))
-    for program in PROGRAMS:
-        for io, what in WITHOUT_FILE.items():
-            detail = "larmorx has no reader of it, and no file of it is at hand"
-            rows.append(
-                Row(program, "formats read", f"{io}: {what}", "reads it", "missing", detail)
-            )
     return rows
 
 
@@ -739,6 +762,34 @@ DEAD: list[tuple[str, str, str, str, str, str]] = [
         )
     ),
     (
+        *("ImageMath", "^Meta: a file cut short", ""),
+        "ITK:Modules/ThirdParty/MetaIO/src/MetaIO/src/metaImage.cxx",
+        "M_ReadElementsROI: data not read completely",
+        "ITK refuses it, and ANTs goes on without an image",
+    ),
+    (
+        *("ImageMath", "^TIFF: double precision", ""),
+        "ITK:Modules/ThirdParty/TIFF/src/itktiff/tif_getimage.c",
+        "Sorry, can not handle images with %d-bit samples",
+        "ITK refuses 64 bits a sample",
+    ),
+    (
+        *("ImageMath", "^`FastMarchingSegmentation`", "", "Examples/ImageMath_Templates.hxx"),
+        "This function has been disabled",
+        "it says so and does nothing",
+    ),
+    (
+        *("ImageMath", "^`ConvertImageSetToEigenvectors`", "", "Examples/ImageMath_Templates.hxx"),
+        'std::cout << " row option " << std::endl;  xx1 = voxct;',
+        "the lines that size its matrix are comments (ANTS-231); larmorx's default does it",
+    ),
+    (
+        *("antsApplyTransforms", "^-e 5 .*-d [24]", "", "Utilities/ReadWriteData.h"),
+        "timeSeriesIndex[3] = index[4];",
+        "written for three dimensions: past the index's end in 2, its last number never set in 4 "
+        "(ANTS-188)",
+    ),
+    (
         *("ImageMath", "^`AverageLabels`", "", "Examples/ImageMath_Templates.hxx"),
         "std::vector<typename OutputImageType::Pointer> outimages;",
         "the images it averages into are never stored (ANTS-169); larmorx's default does it",
@@ -749,6 +800,36 @@ DEAD: list[tuple[str, str, str, str, str, str]] = [
         "named by the help alone",
     ),
 ]
+
+
+#: What larmorx refuses by name and no file is at hand for: the source line of its refusal, and what ITK does.
+NO_FILE = (
+    (
+        "GDCM, 12-bit progressive JPEG",
+        "crates/larmorx-io/src/itk_image/gdcm/jpeg.rs",
+        "progressive",
+        "ITK reads it (gdcmjpeg's 12-bit library)",
+    ),
+)
+
+
+def rarer_rows(r: Runner, folder: Path, pool: ThreadPoolExecutor) -> list[Row]:
+    """Files in forms the formats' own writers here never use (``rarer_forms.py``), read by both programs."""
+    import rarer_forms
+
+    files = rarer_forms.build(folder)
+    jobs = [["ImageMath", "3" if f == "GDCM" else "2", "{out}/o.nii.gz", "m", str(p), "2"] for f, _, p in files]  # fmt: skip
+    results = list(pool.map(lambda j: r.pair(9000 + j[0], j[1][0], j[1][1:]), enumerate(jobs)))
+    section = "formats read, rarer forms"
+    rows = [
+        Row("ImageMath", section, f"{fmt}: {what}", _did(a), s, detail)
+        for (fmt, what, _), (a, s, detail) in zip(files, results, strict=True)
+    ]
+    for item, file, word, does in NO_FILE:
+        if word not in (Path(__file__).parents[3] / file).read_text(encoding="utf-8").lower():
+            raise ValueError(f"{file}: no {word!r}")
+        rows.append(Row("ImageMath", section, item, does, "refused", "by name; no file of it is at hand"))  # fmt: skip
+    return rows
 
 
 def dead_rows(rows: list[Row], ants: Path, itk: Path) -> list[Row]:
@@ -1048,6 +1129,7 @@ def main() -> None:
                 rows = by_a_bare_name(r, rows, Path(tmp) / "operands2", pool)
                 rows += image_kind_rows(r, images, pool)
                 rows += format_rows(r, images, formats, pool)
+                rows += rarer_rows(r, Path(tmp) / "rarer", pool)
     rows = dead_rows(rows, ants, itk)
     rows = [x for p in PROGRAMS for x in rows if x.program == p and p in a.programs]
     sections = list(dict.fromkeys(x.section for x in rows))

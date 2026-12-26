@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_topo_fixer and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_topo_fixer"
+title = "a surface of the cortex without holes and handles, another way"
+does = "Removes the holes and handles of a surface of the cortex by cutting along short loops."
+about = """
+Another way than `mris_fix_topology`'s, which recon-all takes when it is asked for (`-use-new-fixer`). For each hole or handle many loops are tried, and the cut that fits the image best is kept."""
+spec = "specs/mris_topo_fixer.md"
+records = ["freesurfer-mris-topo-fixer"]
+returns = "The corrected surface's file in the subject's `surf` folder (`output`)."
+subjects = true
+example = """
+r = lx.freesurfer.mris_topo_fixer("sub-01", "lh", seed=1234, orig_name="orig.nofix", out_name="orig.fixed",
+                                  subjects_dir="derivatives/freesurfer")
+lx.freesurfer.read_surface(r.output)
+"""
+
+[arguments]
+subject = "str: The subject's name in the folder of the subjects."
+hemisphere = { is = "str: The hemisphere.", choices = ["lh", "rh"] }
+defect = { is = "int: Corrects this defect alone.", optional = true }
+
+[options]
+"-orig_name" = "str: The surface that is corrected, by its name (`orig`)."
+"-out_name" = "str: The corrected surface's name (`orig_corrected`)."
+"-seed" = "int: The seed of the random choices."
+"-fast" = "flag: Fewer tries."
+"-minimal" = "flag: One try a defect, the shortest loop."
+"-pct" = "float: How many loops are tried, as a part of the defect's triangles (0.15)."
+"-nmin" = "int: So many more are always tried (10)."
+"-loop_pct" = "float: At least this part of the triangles is tried, and `nmin` (0.4)."
+"-smooth" = "int: How a patch is smoothed: a way from 1 on, or not at all (0)."
+"-match" = "int: Moves a patch to the border seen in the image (1), or not (0)."
+"-mri" = { is = "float: The weight of the intensities beside the surface (0).", name = "weight_mri" }
+"-unmri" = { is = "float: The weight of the intensities in a volume around it (1).", name = "weight_volume" }
+"-curv" = { is = "float: The weight of the angle to the neighbours (4).", name = "weight_curv" }
+"-qcurv" = { is = "float: The weight of the curvature (0).", name = "weight_qcurv" }
+"-usual_contrast" = "flag: White matter is brighter than gray matter (else it is found out)."
+"-inverted_contrast" = "flag: White matter is darker."
+"-detect_contrast" = "flag: Which it is, is found out (it is)."
+"-int" = { is = "flag: Lets faces cross each other.", name = "keep_intersections" }
+"-asc" = { is = "flag: Writes the surface as text (its name with `.asc`).", name = "ascii" }
+
+[also]
+output = { is = "surface: The corrected surface.", path = "{subjects_dir}/{subject}/surf/{hemi}.{out_name|orig_corrected}" }
+
+[left_out]
+"-mgz" = "read, and without an effect on anything"
+"-no_intersection" = "what it does without `keep_intersections`"
+"-verbose, -verbose_low, -warnings, -errors, -write, -V" = "for looking at its work"

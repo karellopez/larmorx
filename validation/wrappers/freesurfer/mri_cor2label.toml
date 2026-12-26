@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_cor2label and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_cor2label"
+title = "a label from the voxels or vertices of a mask"
+does = "Makes a label from the voxels of a volume, or the vertices of an overlay, that have a value."
+about = """
+Name the surface with `surface` when the values are one a vertex. recon-all runs it inside `label-cortex`."""
+spec = "specs/mri_cor2label.md"
+records = ["freesurfer-mri-cor2label"]
+returns = "The label (`output`)."
+subjects = true
+example = """
+r = lx.freesurfer.mri_cor2label("mri/aseg.mgz", id=17)                                    # the left hippocampus
+r.output.positions
+r = lx.freesurfer.mri_cor2label("lh.activation.mgz", thresh=3, surface="surf/lh.white", remove_holes_islands=True)
+"""
+
+[options]
+"--i, --c" = { is = "volume: The values: a volume, or a file of one a vertex.", name = "values", main = true }
+"--l" = { is = "label: The label.", name = "output", out = true, main = true }
+"--id" = "int: The value looked for."
+"--thresh" = "float: Every value from this one up instead."
+"--stat" = "flag: Every value but 0, which the label's points keep."
+"--surf-path" = { is = "surface: The surface the values belong to.", name = "surface" }
+"--opt" = "float float volume: Looks for the threshold itself, in such steps, at which the voxels above it sum up in the volume to the first number."
+"--remove-holes-islands" = "flag: Keeps the largest patch alone and closes its holes, on a surface."
+"--dilate" = "int: Makes the label larger by so many rings of neighbours, on a surface."
+"--erode" = "int: Makes it smaller."
+"--ring" = "int: Keeps the ring of so many neighbours around it alone."
+"--v" = { is = "text: The number of points and their volume (cubic mm).", name = "volume", out = true }
+
+[left_out]
+"--sd, --surf" = "the surface by its name in a subject's folder: `surface` names the file"
+"--m" = "the label as an overlay: `mri_binarize` makes one"
+"--verbose, --synthlabel" = "what the program says, and an option without an effect"
+"--help, --version" = "FreeSurfer's texts"

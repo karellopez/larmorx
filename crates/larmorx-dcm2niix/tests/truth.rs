@@ -491,3 +491,59 @@ fn an_endless_time() {
         assert!(!text.contains("\"AcquisitionTime\""), "{text}");
     }
 }
+
+/// Letters with marks in a name: one plain letter for each, whichever way the file or the pattern writes
+/// them; the original knows ISO 8859-1 alone.
+#[test]
+fn names_in_utf8() {
+    let latin = |text: &str| text.chars().map(|c| c as u8).collect::<Vec<u8>>();
+    let utf8 = |text: &str| text.as_bytes().to_vec();
+    for (protocol, pattern, ours, theirs) in [
+        (utf8("bold"), "%s äö é", "7_ao_e", "7_A_A_A_"),
+        (
+            utf8("Schädel-Übersicht"),
+            "%p",
+            "Schadel-Ubersicht",
+            "SchA_del-A_bersicht",
+        ),
+        (
+            latin("Schädel-Übersicht"),
+            "%p",
+            "Schadel-Ubersicht",
+            "Schadel-Obersicht",
+        ),
+        (latin("Fuß"), "%p_à", "Fuss_a", "Fu_A_"),
+        (utf8("Señal"), "%p%p", "SenalSenal", "SeA_alSeA_al"),
+        (utf8("脑部 T2 "), "%p", "___T2", "e_e_T2"),
+        // The 64 bytes there is room for end within a letter.
+        (
+            utf8(&format!("{}é", "a".repeat(64))),
+            "%p",
+            &"a".repeat(64),
+            &format!("{}A", "a".repeat(64)),
+        ),
+    ] {
+        let scratch = tempfile::tempdir().unwrap();
+        for z in 0..3 {
+            let mut elements = slice("SIEMENS", z);
+            elements.push((tag(0x18, 0x1030), b"LO", protocol.clone()));
+            write(&scratch.path().join(format!("{z}.dcm")), elements, &[]);
+        }
+        for (defects, want) in [
+            (UpstreamDefects::Fix, ours),
+            (UpstreamDefects::Reproduce, theirs),
+        ] {
+            let options = Options {
+                name: pattern.into(),
+                prefs: Prefs {
+                    defects,
+                    ..Prefs::default()
+                },
+                ..Options::default()
+            };
+            let mut memory = Memory::default();
+            assert_eq!(convert(scratch.path(), &options, &mut memory).status, 0);
+            assert_eq!(memory.images[0].name, want);
+        }
+    }
+}

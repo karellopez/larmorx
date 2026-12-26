@@ -30,6 +30,7 @@ pub use larmorx_ants::cli::{FileLoader, TransformLoader};
 use larmorx_core::cli::Overrides;
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_core::math::Rounding;
+use larmorx_core::personal::PersonalDetails;
 
 use replica::Implementation;
 
@@ -51,10 +52,14 @@ pub struct Globals {
     /// `LARMORX_ROUNDING`. FreeSurfer's exact replicas, which larmorx-freesurfer runs, take
     /// `exact` and `original`; a run of anything else refuses them.
     pub rounding: Option<Rounding>,
+    /// `--personal-details keep|remove` ([`larmorx_core::personal`]); replaces
+    /// `LARMORX_PERSONAL_DETAILS`. The ANTs programs take `remove`; a run of anything else
+    /// refuses it.
+    pub personal_details: Option<PersonalDetails>,
 }
 
 /// larmorx's own options, in the order `--help` lists them ([`larmorx_core::cli::OPTIONS`]).
-pub const GLOBAL_OPTIONS: [&str; 4] = larmorx_core::cli::OPTIONS;
+pub const GLOBAL_OPTIONS: [&str; 5] = larmorx_core::cli::OPTIONS;
 
 impl Globals {
     /// `--rounding exact` or `original`, which only FreeSurfer's exact replicas take.
@@ -68,6 +73,7 @@ impl Globals {
             n_threads: self.n_threads,
             upstream_defects: self.upstream_defects,
             rounding: self.rounding,
+            personal_details: self.personal_details,
         }
     }
 
@@ -96,6 +102,7 @@ pub fn parse_globals(args: &[String]) -> Result<(Globals, usize), String> {
             implementation: given.implementation,
             upstream_defects: given.upstream_defects,
             rounding: given.rounding,
+            personal_details: given.personal_details,
         },
         k,
     ))
@@ -358,10 +365,21 @@ where
     let family = first
         .as_deref()
         .and_then(|f| FAMILIES.iter().find(|(name, _)| *name == f));
-    if let (Some(r), Some((name, _))) = (globals.exact_replicas_rounding(), family)
-        && *name != "freesurfer"
+    // (A program may stand in a family's place: dcm2niix.)
+    let named = family.map_or_else(
+        || first.as_deref().filter(|f| *f == "dcm2niix"),
+        |(name, _)| Some(*name),
+    );
+    let without = |has: &[&str]| named.is_some_and(|name| !has.contains(&name));
+    if let Some(r) = globals.exact_replicas_rounding()
+        && without(&["freesurfer"])
     {
         return usage_error(&prog, &larmorx_core::cli::rounding_refused(r), err);
+    }
+    if globals.personal_details == Some(PersonalDetails::Remove)
+        && without(&["ants", "dcm2niix", "freesurfer"])
+    {
+        return usage_error(&prog, &larmorx_core::cli::personal_details_refused(), err);
     }
     let (code, written) = match (first.as_deref(), family) {
         (Some("-V" | "--version"), _) => (0, writeln!(out, "larmorx {}", larmorx_core::VERSION)),
@@ -500,6 +518,10 @@ fn run_tool(
     // (a clean room of FreeSurfer's: the other families' refused before)
     if let Some(r) = globals.exact_replicas_rounding() {
         let message = larmorx_core::cli::rounding_refused(r);
+        return Some(usage_error("larmorx", &message, err));
+    }
+    if family == "freesurfer" && globals.personal_details == Some(PersonalDetails::Remove) {
+        let message = larmorx_core::cli::personal_details_refused();
         return Some(usage_error("larmorx", &message, err));
     }
     match family {
@@ -712,6 +734,12 @@ Options (before the family; each one given wins over the environment variable it
   --upstream-defects MODE  fix (default) or reproduce; replaces LARMORX_UPSTREAM_DEFECTS
   --rounding MODE          auto (default), exact or original: FreeSurfer's exact replicas only
                            (larmorx-freesurfer --help); replaces LARMORX_ROUNDING
+  --personal-details MODE  keep (default, as the originals) or remove: the elements of a DICOM file that
+                           identify a person (names, dates, numbers of the patient) in the headers
+                           of the NRRD, MetaImage and HDF5 files the ANTs programs write from it, in
+                           the names, sidecars and texts of dcm2niix, and in what FreeSurfer's exact
+                           replicas print. Not a full anonymisation: faces, free texts and the names
+                           files and folders have stay. Replaces LARMORX_PERSONAL_DETAILS
   -h, --help               Print this help
   -V, --version            Print the version
   The ANTs programs' thread variables are NSLOTS and ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS. A tool
@@ -771,6 +799,27 @@ mod tests {
         };
         assert!(xml("fix").contains("<?xml version=\"1.0\""));
         assert!(xml("reproduce").contains("<?xml version=1.0 "));
+        // A choice it has not is refused, never dropped in silence.
+        let args = ["larmorx", "--rounding", "exact", "dcm2niix", "--version"];
+        let (code, _, err) = run_capture(&args);
+        assert_eq!(code, EXIT_USAGE, "{err}");
+        assert!(err.contains("--rounding"), "{err}");
+        // What becomes of the person's details reaches it: the names it would give.
+        let names = |mode, more: &[&str]| {
+            let args = ["larmorx", "--personal-details", mode, "dcm2niix"];
+            run_capture(&[&args[..], more].concat())
+        };
+        let (_, out, _) = names("keep", &["-z", "n"]);
+        assert!(!out.contains("'myFolder_MPRAGE_1.nii'"), "{out}");
+        let (code, out, _) = names("remove", &["-z", "n"]);
+        assert!(out.contains("'myFolder_MPRAGE_1.nii'"), "{out}");
+        assert_eq!(code, 0);
+        let (code, _, err) = names("remove", &["-f", "%n"]);
+        assert_eq!(code, 1);
+        assert!(
+            err.contains("%n in the images' names (the person's name)"),
+            "{err}"
+        );
         let (_, help, _) = run_capture(&["larmorx", "--help"]);
         for (name, what) in PROGRAMS {
             assert!(help.contains(name) && help.contains(what));

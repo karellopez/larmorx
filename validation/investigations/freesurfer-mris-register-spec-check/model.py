@@ -49,7 +49,7 @@ def main() -> int:
         bits = np.array(pages).astype(np.int32).view(np.float32)
         maps.append(
             bits.astype(np.float64)[::-1].T
-        )  # [column from the pole, row around z]: the file holds the last row first
+        )  # [column from the pole, row around z]: Pillow turned the page over (its orientation tag is 4)
     name = f"{o.head}-{o.hemi}-{o.variant}{o.tag}"
     given, out = o.work / f"{name}.in", o.work / f"{name}.out"
     with given.open("wb") as fh:

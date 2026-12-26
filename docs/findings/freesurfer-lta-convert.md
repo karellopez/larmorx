@@ -84,6 +84,11 @@ sMRIPrep's (`--inlta <lta> --outfsl`, `--inlta identity.nofile --src --trg --out
   and returns `true` without looking at what is left (measured: `foo --inlta ...` reads no input,
   `can't read input file `, status 251).
 
+- **FS-1490** (a, a wrong result; relay 87, found by the spec writer). `readITK` reads sections until the file ends, and each `Parameters:`
+  writes into the same matrix: of a file of several transforms the last one's numbers stay. The default stops at the second
+  `Transform:` that follows numbers; `reproduce` goes on. ITK's own files have a comment line between the transforms, at which
+  FreeSurfer ends as FS-1161 says. `validation/probes/fs-convert/decided.py`.
+
 ## Messages worth knowing
 
 - `readLTA`'s target message is `ERROR readFSL: cannot read trg MRI<name>` (copied from `readFSL`);

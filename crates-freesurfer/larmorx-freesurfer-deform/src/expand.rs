@@ -3,9 +3,10 @@
 // 2026 Karel Lopez Vilaret.
 //! A surface's expansion outwards (`utils/mrisurf_timeStep.cpp`'s `MRISexpandSurface`, lines
 //! 2056-2402; relay 73 of track D, for `mris_sphere -expand`): [`expand_surface`] on the path
-//! `mris_sphere` takes (no thickness, one surface, a parameter block). Its integration steps, the
-//! thickness and several-surface paths and the diagnostic files are not ported yet: a call that
-//! would reach them ends with an error naming them.
+//! `mris_sphere` takes (no thickness, one surface, a parameter block), with the files of a
+//! diagnostic run (`-W`, relay 83: the distances to the targets and the surface of the targets).
+//! Its integration steps, the thickness and the several-surface paths are not ported yet: a call
+//! that would reach them ends with an error naming them.
 //!
 //! Defect (`larmorx_core::defects`): **FS-1536** (rule A): with no target weight (`l_location`
 //! 0, as every `mris_sphere` call has) the step count is `nint` of an infinity or a NaN (x86-64:
@@ -14,11 +15,12 @@
 //! 11), or, with `-iavgs` of 1 or more, its start time has wrapped to -2147483648 and the next
 //! round runs 2^31 steps. larmorx takes no step and keeps the spring weight by default;
 //! `reproduce` gives FreeSurfer's numbers, its crash's status and, for the endless round, an
-//! error.
+//! error. **FS-1882** (a crash): with `-debug` and `-W` the status line goes to a log that nothing
+//! has opened yet: `reproduce` ends as FreeSurfer (status 139), the default writes no line there.
 
 use std::path::Path;
 
-use larmorx_core::defects::FS_1536;
+use larmorx_core::defects::{FS_1536, FS_1882};
 use larmorx_freesurfer_core::cstd::{double_to_int_x86, fmt_f};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
@@ -27,13 +29,15 @@ use larmorx_freesurfer_core::utils::nint;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
-use larmorx_freesurfer_surf::views::ORIGINAL_VERTICES;
-use larmorx_freesurfer_surf::{positions, valmarks};
+use larmorx_freesurfer_surf::views::{ORIGINAL_VERTICES, TARGET_VERTICES, TMP_VERTICES};
+use larmorx_freesurfer_surf::{curvfile, positions, readwrite, valmarks};
 
 use crate::inflate::write_snapshot;
-use crate::integrate::log_status;
+use crate::integrate::{log_parms_fp, log_status};
 use crate::parms::{IntegrationParms, log_integration_parms};
 
+/// The status of a process ended by `SIGSEGV`, as a shell reports it.
+const SEGFAULT: i32 = 139;
 /// `MAX_EXP_MM`: the largest move of one step.
 const MAX_EXP_MM: f64 = 0.1;
 
@@ -41,6 +45,34 @@ fn unported(g: &mut Globals, io: &mut Io, what: &str) -> Result<i32, Fatal> {
     let msg = format!("MRISexpandSurface: {what} is not ported yet (larmorx)");
     log::error_exit(g, io.err, ERROR_BADPARM, &msg)?;
     Ok(NO_ERROR)
+}
+
+/// The files of a diagnostic run: each vertex's distance to its target (kept as its `d`), then the
+/// surface at its targets, its positions kept.
+fn write_targets(
+    g: &mut Globals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    parms: &IntegrationParms,
+    surf_no: i32,
+) -> Result<(), Fatal> {
+    let nv = usize::try_from(mris.nvertices).unwrap_or(0);
+    for v in &mut mris.vertices.as_deref_mut().unwrap_or(&mut [])[..nv] {
+        let (x, y, z) = (v.x - v.targx, v.y - v.targy, v.z - v.targz);
+        v.d = (x * x + y * y + z * z).sqrt();
+    }
+    let base = parms.base_name.as_str();
+    let fname = format!("{base}.target_dist.{surf_no}.mgz");
+    let _ = writeln!(io.out, "writing target surface distances to {fname}");
+    curvfile::write_d(g, io, dir, mris, &fname)?;
+    let fname = format!("{base}.targets.{surf_no}");
+    let _ = writeln!(io.out, "writing target surface to {fname}");
+    positions::save_vertex_positions(g, io, mris, TMP_VERTICES)?;
+    positions::restore_vertex_positions(g, io, mris, TARGET_VERTICES)?;
+    readwrite::write(g, io, dir, mris, &fname)?;
+    positions::restore_vertex_positions(g, io, mris, TMP_VERTICES)?;
+    Ok(())
 }
 
 /// `MRISexpandSurface(mris, distance, parms, use_thick, nsurfaces)` with a parameter block, no
@@ -51,7 +83,9 @@ fn unported(g: &mut Globals, io: &mut Io, what: &str) -> Result<i32, Fatal> {
 /// 0); `nrounds = <log2(n_averages) - log2(min_averages + 1) + 2>` and the step count `niter`
 /// (`2 |distance| / (l_location nrounds nsurfaces dt MAX_EXP_MM)` to the nearest integer); with
 /// `Gdiag_no` the vertex's `moving outwards` line; each unripped vertex's target its original
-/// position moved `distance` along its normal (with `Gdiag_no` the vertex's target). Then for
+/// position moved `distance` along its normal (with `Gdiag_no` the vertex's target; with
+/// `DIAG_WRITE` every vertex's distance to its target into `<base_name>.target_dist.<n>.mgz` and the
+/// surface at its targets into `<base_name>.targets.<n>`, each named first). Then for
 /// `avgs` from `n_averages` halving while at least `min_averages`: the spring weight `l_spring x
 /// sqrt(min_averages / n_averages)`, the line `***************** integrating with averages =
 /// <avgs>, niter = <niter>, l_spring = <%2.3f> ***********************`, `niter` steps, the start
@@ -81,7 +115,20 @@ pub fn expand_surface(
         log_integration_parms(g, io.env, &mut *io.err, mris, parms, first);
     }
     if g.gdiag & DIAG_WRITE != 0 {
-        return unported(g, io, "the log of a diagnostic run (-W)");
+        // into the log; `mris_sphere` has opened none here: no parameters, and the status line
+        // (with `DIAG_SHOW` only) through a null pointer (FS-1882)
+        if parms.fp.is_some() {
+            log_parms_fp(g, io, mris, parms);
+            log_status(g, sg, io, mris, parms, true, 0.0, -1.0)?;
+        } else if g.gdiag & DIAG_SHOW != 0 {
+            g.notices.add(
+                &FS_1882,
+                "MRISexpandSurface: a diagnostic run's status line for a log that is not open yet (FreeSurfer 8.2.0 crashes)",
+            );
+            if g.notices.reproduce() {
+                return Err(Fatal::Exit(SEGFAULT));
+            }
+        }
     }
     if g.gdiag & DIAG_SHOW != 0 {
         // `mrisLogStatus(mris, parms, stdout, 0, -1)`: the status line on standard output
@@ -138,7 +185,6 @@ pub fn expand_surface(
         );
     }
     for surf_no in 0..nsurfaces.max(0) {
-        let _ = surf_no;
         // the targets (FreeSurfer's loop is OpenMP at the experimental level: one thread)
         for v in mris.vertices.as_deref_mut().unwrap_or(&mut [])
             [..usize::try_from(mris.nvertices).unwrap_or(0)]
@@ -161,6 +207,9 @@ pub fn expand_surface(
                 fmt_f(f64::from(v.targy), 2, 1),
                 fmt_f(f64::from(v.targz), 2, 1)
             );
+        }
+        if g.gdiag & DIAG_WRITE != 0 {
+            write_targets(g, io, dir, mris, parms, surf_no)?;
         }
         let mut avgs = parms.n_averages;
         while avgs >= parms.min_averages {

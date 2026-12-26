@@ -27,27 +27,34 @@
 //! Everything runs on a [`larmorx_fs_core::Process`], which holds a program's streams, environment and defects' mode.
 #![forbid(unsafe_code)]
 
+pub mod areas;
 pub mod around;
 pub mod average;
 pub mod closeby;
 pub mod columns;
 pub mod crossing;
 pub mod distance;
+mod drift;
 pub mod energy;
 mod forms;
+pub mod fundamental;
 pub mod globe;
 pub mod lanes;
 mod links;
+pub mod map;
 mod measure;
 pub mod mesh;
 mod moves;
 pub mod names;
+pub mod nearest;
 pub mod patches;
 pub mod positions;
 mod quadrangle;
 pub mod read;
 mod real;
+mod release;
 pub mod rings;
+pub mod sample;
 mod settle;
 pub mod shape;
 mod space;

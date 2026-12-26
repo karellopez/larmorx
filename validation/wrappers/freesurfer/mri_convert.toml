@@ -155,6 +155,6 @@ where they are asked for. First estimates on a busy machine, whole program, for 
 thread and 0.2 on four (FreeSurfer: 2.0 on one; it uses no more), a volume in Talairach space 0.5 and 0.2 s (1.9), labels on another grid 0.35 and
 0.24 s (2.7), smoothing by 3 mm 0.5 and 0.3 s (11), text 0.4 of the processor's time instead of 2.8. The cubic B-spline gains least: 3.8 s instead of 5.2.
 
-**Formats.** Read and written: `.mgz`, `.mgh`, NIfTI-1 (`.nii`, `.nii.gz`, pairs), ANALYZE and SPM pairs, COR folders, bshort and bfloat slices; read:
-outlines (`.otl`) and tables of numbers. Not in the clean room yet (one line says so, exit status 1): DICOM, Siemens' and GE's own files, MINC, GIFTI,
-AFNI, NRRD and GDF volumes, `--roi`, `--first-dicom`, and `--downsample2` of a morph."""
+**Formats.** Read and written: `.mgz`, `.mgh`, NIfTI-1 (`.nii`, `.nii.gz`, pairs), ANALYZE and SPM pairs, COR folders, bshort and bfloat slices, GIFTI,
+MINC 1 and GDF; read: AFNI, NRRD, GE's ROI series, outlines (`.otl`) and tables of numbers. Not in the clean room yet (one line says so, exit status 1):
+DICOM, Siemens' and GE's own files, `--first-dicom`."""

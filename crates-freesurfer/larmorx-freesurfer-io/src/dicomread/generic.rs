@@ -13,7 +13,7 @@ use std::path::Path;
 use larmorx_core::cfmt;
 use larmorx_core::cscan::{sscanf_f32, sscanf_f64};
 use larmorx_core::defects::{
-    FS_2019, FS_2134, FS_2139, FS_2140, FS_2141, FS_2142, FS_2143, FS_2144,
+    FS_2019, FS_2125, FS_2126, FS_2134, FS_2139, FS_2140, FS_2141, FS_2142, FS_2143, FS_2144,
 };
 use larmorx_freesurfer_core::cname::CName;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
@@ -32,6 +32,7 @@ use larmorx_freesurfer_mri::mri::{
 use larmorx_freesurfer_mri::vol_geom::{p0_to_cras, reinit_cache};
 use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
 
+use super::detail;
 use super::dwi::dwi_params;
 use super::object::Reader;
 use super::siemens::{self, JPEG, RUN_LENGTHS, text};
@@ -50,6 +51,8 @@ struct Info {
     study_time: Vec<u8>,
     series_time: Vec<u8>,
     acquisition_time: Vec<u8>,
+    /// (0008,0032): the acquisition's own time (FS-2125).
+    acquired: Option<f32>,
     transfer_syntax: Vec<u8>,
     slice_thickness: f64,
     xsize: f64,
@@ -135,7 +138,7 @@ fn numbers(r: &mut Reader, group: u16, element: u16, to: &mut [f64]) -> bool {
 /// FreeSurfer leaves it (a missing direction keeps the values `info` had). `Ok(false)`: it ended
 /// before its end, after the messages of a diffusion weighting it does not find (FS-2139).
 fn read_info(r: &mut Reader, file: &str, i: &mut Info, number: i32) -> Result<bool, Fatal> {
-    if !r.open(file) {
+    if !r.open(file)? {
         r.say("not DICOM images, sorry...");
         return Err(Fatal::Exit(1));
     }
@@ -258,7 +261,8 @@ fn read_info(r: &mut Reader, file: &str, i: &mut Info, number: i32) -> Result<bo
             none
         };
     }
-    // (larmorx's own questions: FS-2140, FS-2142)
+    // (larmorx's own questions: FS-2125, FS-2140, FS-2142)
+    i.acquired = r.quiet(0x8, 0x32).and_then(|v| sscanf_f32(v.text()));
     i.signed = r.quiet(0x28, 0x103).is_some_and(|v| v.us() == 1);
     i.images = r.quiet(0x28, 0x8).map_or(1, |v| atoi(v.text()));
     if r.var("FS_LOAD_DWI").as_deref() == Some("0") {
@@ -306,8 +310,8 @@ fn scan_dir(r: &mut Reader, folder: &str) -> Option<Vec<String>> {
     Some(names.iter().map(|n| format!("{folder}/{n}")).collect())
 }
 
-fn is_dicom(r: &mut Reader, file: &str) -> bool {
-    dicom_probe::is_dicom(r.g, r.dir, r.env, r.out, r.err, file) != 0
+fn is_dicom(r: &mut Reader, file: &str) -> Result<bool, Fatal> {
+    Ok(dicom_probe::is_dicom(r.g, r.dir, r.env, r.out, r.err, file)? != 0)
 }
 
 /// `CompareDCMFileInfo`.
@@ -346,9 +350,25 @@ fn compare(r: &mut Reader, a: &Info, b: &Info) -> i32 {
     if c != 0 {
         return c;
     }
-    // (a time that is no number: memory FreeSurfer never set)
-    let time = |i: &Info| sscanf_f32(&i.acquisition_time).unwrap_or(0.0);
-    let c = by(time(a), time(b));
+    // FreeSurfer asks the acquisition's time under the series time's element, one for the whole series; where
+    // that is no number it compares memory it never set (0 here).
+    let time = |i: &Info| sscanf_f32(&i.acquisition_time);
+    let theirs = time(a).zip(time(b)).map(|(a, b)| by(a, b));
+    let own = by(a.acquired.unwrap_or(0.0), b.acquired.unwrap_or(0.0));
+    if theirs != Some(own) {
+        r.g.notices.add(
+            &FS_2125,
+            format!(
+                "{} and {} differ in no more than their acquisition times",
+                a.file, b.file
+            ),
+        );
+    }
+    let c = if r.g.notices.reproduce() {
+        theirs.unwrap_or(0)
+    } else {
+        own
+    };
     if c != 0 {
         return c;
     }
@@ -507,7 +527,7 @@ fn series(
 ) -> Result<(Vec<Info>, bool), Fatal> {
     let (mut list, mut whole) = (Vec::new(), true);
     for n in names {
-        if !is_dicom(r, n) {
+        if !is_dicom(r, n)? {
             continue;
         }
         whole &= read_info(r, n, last, 1)? && last.present.orientation;
@@ -544,10 +564,10 @@ fn read2(r: &mut Reader, file: &str, load: bool) -> Result<Option<Mri>, Fatal> {
     }
     let folder = fio_dirname(r.g, Some(file)).unwrap_or_default();
     r.say(&format!("dcmfile = {file}\ndcmdir = {folder}"));
-    if !is_dicom(r, file) {
+    if !is_dicom(r, file)? {
         let mut env = r.env.clone();
         env.set("FS_DICOM_DEBUG", "1");
-        dicom_probe::is_dicom(r.g, r.dir, &env, r.out, r.err, file);
+        dicom_probe::is_dicom(r.g, r.dir, &env, r.out, r.err, file)?;
         r.say(&format!(
             "ERROR: {file} is not a dicom file or some other problem"
         ));
@@ -808,7 +828,12 @@ fn read0(r: &mut Reader, file: &str) -> Result<Option<Mri>, Fatal> {
         r.report("ScanDir encountered an error");
         Vec::new()
     });
-    let files: Vec<String> = names.into_iter().filter(|n| is_dicom(r, n)).collect();
+    let mut files: Vec<String> = Vec::new();
+    for n in names {
+        if is_dicom(r, &n)? {
+            files.push(n);
+        }
+    }
     let n = files.len();
     if n == 0 {
         r.report("no DICOM files found. Exit");
@@ -941,6 +966,16 @@ fn read0(r: &mut Reader, file: &str) -> Result<Option<Mri>, Fatal> {
         made = Some(vol);
     }
     r.say(&format!("postread: nframes = {}", i.n_frames));
+    let details = r.g.personal_details;
+    for (text, element) in [
+        (&mut i.patient, (0x0010, 0x0010)),
+        (&mut i.study_date, (0x0008, 0x0020)),
+        (&mut i.study_time, (0x0008, 0x0030)),
+        (&mut i.series_time, (0x0008, 0x0031)),
+        (&mut i.acquisition_time, (0x0008, 0x0032)),
+    ] {
+        *text = detail(text, element, details);
+    }
     let t = report(&i, &present);
     let _ = r.out.write_all(t.as_bytes());
     Ok(made)
@@ -961,7 +996,7 @@ fn header0(r: &mut Reader, i: &Info, vol: &mut Mri) -> Result<(), Fatal> {
     vol.imnr0 = 1;
     vol.imnr1 = i32::from(i.n_frames);
     let mut v = [0.0f32; 6];
-    if !r.image_dir_cos(&i.file, &mut v)? {
+    if r.image_dir_cos(&i.file, &mut v)? < v.len() {
         r.g.notices.add(
             &FS_2144,
             format!("RASFromOrientation: {} has no direction: 0", i.file),
@@ -993,7 +1028,12 @@ fn header0(r: &mut Reader, i: &Info, vol: &mut Mri) -> Result<(), Fatal> {
     r.vol_res(&i.file, &mut size)?;
     let n = [i.columns, i.rows, i.n_frames].map(|x| i32::from(x) - 1);
     let mut centre = [0.0f32; 3];
-    r.image_position(&i.file, &mut centre)?;
+    if r.image_position(&i.file, &mut centre)? < centre.len() {
+        r.g.notices.add(
+            &FS_2126,
+            format!("RASFromOrientation: {} does not tell its place: 0", i.file),
+        );
+    }
     for (k, x) in centre.iter_mut().enumerate() {
         for j in 0..3 {
             let step = axes[j][k] * size[j];

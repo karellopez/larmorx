@@ -254,6 +254,8 @@ dependencies = [
  "larmorx-fs-atlas",
  "larmorx-fs-classic",
  "larmorx-fs-core",
+ "larmorx-fs-cortex",
+ "larmorx-fs-measures",
  "larmorx-fs-surfaces",
  "larmorx-fs-volumes",
  "larmorx-fsl",
@@ -293,6 +295,7 @@ name = "larmorx-dcm2niix"
 version = "0.1.0-rc.1"
 dependencies = [
  "larmorx-core",
+ "larmorx-io",
  "rayon",
  "sha2",
  "tempfile",
@@ -305,6 +308,8 @@ dependencies = [
  "flate2",
  "larmorx-core",
  "larmorx-fs-core",
+ "larmorx-fs-surf",
+ "larmorx-io",
  "rayon",
  "sha2",
 ]
@@ -330,6 +335,32 @@ dependencies = [
  "larmorx-io",
  "rayon",
  "sha2",
+]
+
+[[package]]
+name = "larmorx-fs-cortex"
+version = "0.1.0-rc.1"
+dependencies = [
+ "flate2",
+ "larmorx-core",
+ "larmorx-fs-core",
+ "larmorx-fs-surf",
+ "larmorx-fs-volumes",
+ "larmorx-io",
+ "rayon",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "larmorx-fs-measures"
+version = "0.1.0-rc.1"
+dependencies = [
+ "flate2",
+ "larmorx-core",
+ "larmorx-fs-core",
+ "larmorx-fs-surf",
+ "tempfile",
 ]
 
 [[package]]
@@ -376,6 +407,7 @@ dependencies = [
  "larmorx-fs-core",
  "larmorx-fs-surf",
  "larmorx-image",
+ "larmorx-io",
  "rayon",
  "tempfile",
 ]
@@ -487,6 +519,7 @@ dependencies = [
  "larmorx-cli",
  "larmorx-confounds",
  "larmorx-core",
+ "larmorx-dcm2niix",
  "larmorx-fs-core",
  "larmorx-fsl",
  "larmorx-hdf5",
@@ -572,8 +605,10 @@ name = "larmorx-workbench"
 version = "0.1.0-rc.1"
 dependencies = [
  "bytemuck",
+ "crc32fast",
  "flate2",
  "larmorx-core",
+ "larmorx-fs-core",
  "rayon",
  "tempfile",
 ]

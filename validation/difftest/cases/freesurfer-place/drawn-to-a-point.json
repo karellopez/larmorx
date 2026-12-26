@@ -1,0 +1,87 @@
+{
+ "defect": null,
+ "description": "random testing: the answer",
+ "expect": "pass",
+ "found": {
+  "detail": "the answer: 'SUBJECTS_DIR=. --adgws-in r/surf/autodet.gw.stats.lh.dat --threads 1 --invol r/mri/brain.finalsurfs.mgz --lh --seg r/mri/aseg.presurf.mgz --wm r/mri/wm.mgz --i r/surf/lh.orig --o lh.out --white --nsmooth 0 --rip-label r/label/lh.cortex.label --rip-bg --rip-surf r/surf/lh.white0 --aparc ",
+  "n": 489,
+  "seed": "20261225",
+  "shrink_moves": [
+   "tool move 3",
+   "tool move 1",
+   "tool move 1",
+   "tool move 1",
+   "dropped --target (--target lh.target)",
+   "dropped --local-max (--local-max max.mgz)"
+  ],
+  "signature": [
+   "the answer"
+  ]
+ },
+ "id": "drawn-to-a-point",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "a surface of 18 vertices that the removal of its crossings draws to one point (within 0.000001 mm): FreeSurfer measures it four times, and the normals change again at the second",
+ "recipe": {
+  "extra": {
+   "head": {
+    "crush": true,
+    "folds": 0.12,
+    "kind": "uint8",
+    "noise": 0.15,
+    "oblique": false,
+    "seed": 941442458,
+    "size": 32,
+    "steps": 1,
+    "voxel": 1.0
+   },
+   "way": "second"
+  },
+  "features": {
+   "--curv": false,
+   "--intensity": false,
+   "--local-max": true,
+   "--max-cbv-dist": false,
+   "--n_averages": false,
+   "--no-rip": false,
+   "--no-rip-bg": false,
+   "--no-rip-freeze": false,
+   "--no-rip-midline": false,
+   "--nsmooth": false,
+   "--nspring": false,
+   "--outvol": false,
+   "--repulse": false,
+   "--rip-midline": false,
+   "--ripflag-out": false,
+   "--surf-repulse": false,
+   "--target": true,
+   "--tspring": false,
+   "crush": true,
+   "extreme": false,
+   "folds": 5,
+   "kind": "int16",
+   "noise": 0.0,
+   "oblique": false,
+   "size": 32,
+   "steps": 1,
+   "voxel": 1.3,
+   "way": "second"
+  },
+  "groups": [],
+  "inputs": {},
+  "n": 489,
+  "options": [
+   "--local-max",
+   "--target",
+   "second"
+  ],
+  "seed": "20261225",
+  "tool": "freesurfer-place"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-place",
+ "tier": "smoke",
+ "tool": "freesurfer-place"
+}

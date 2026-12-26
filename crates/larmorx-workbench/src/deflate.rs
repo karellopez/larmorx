@@ -361,7 +361,7 @@ fn head(bits: &mut Bits, literal: &[u8], distance: &[u8], last: bool) {
 
 /// `input` (whole numbers of 4 bytes, and at the very end what is left) as deflate blocks on whole
 /// bytes, added to `out`; `last`: the stream ends with them.
-fn deflate(input: &[u8], what: Numbers, last: bool, out: &mut Vec<u8>) {
+pub(crate) fn deflate(input: &[u8], what: Numbers, last: bool, out: &mut Vec<u8>) {
     let (words, tail) = input.as_chunks::<4>();
     let mut bits = Bits {
         out,

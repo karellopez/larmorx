@@ -36,6 +36,18 @@ use crate::sample::sample_volume;
 /// `MAX_WINDOW`: the largest window `MRIvoxelDirection` takes.
 const MAX_WINDOW: i32 = 7;
 
+/// `MRIvoxelDirection`'s arrays (`dx_win`, `dy_win`, `dz_win`, each entry's three together), kept
+/// between calls. FreeSurfer's are on the stack and never cleared: a loop's calls find them where
+/// the last call left them, so an entry a cut window does not write (FS-485) holds the last
+/// value written there. The entries never written by any call are 0.
+pub struct DirectionWindow([(f32, f32, f32); (MAX_WINDOW * MAX_WINDOW * MAX_WINDOW) as usize]);
+
+impl Default for DirectionWindow {
+    fn default() -> Self {
+        Self([(0.0, 0.0, 0.0); (MAX_WINDOW * MAX_WINDOW * MAX_WINDOW) as usize])
+    }
+}
+
 /// One side's weighted sum `e2 + (2 f + e1)` of frame 0 at three voxels (face, then the edges).
 fn side(
     g: &mut Globals,
@@ -190,7 +202,9 @@ fn dir_term(
 /// voxels of the `wsize` cube around the voxel, each paired with its offset: the sum (`float`,
 /// `dir + term`, rows of the cube in order) of `(offset . g0) (g . g0)`, `g0` the voxel's own
 /// gradient, times `1 / 27000`. A window above 7 gives 0 and the error `MRIvoxelDirection: window
-/// size <w> too big`. FS-485.
+/// size <w> too big`. `window`: FreeSurfer's arrays, as the calls before left them (FS-485: what
+/// `reproduce` reads where the window is cut).
+#[allow(clippy::too_many_arguments)]
 pub fn mri_voxel_direction(
     g: &mut Globals,
     err: &mut dyn Write,
@@ -199,6 +213,7 @@ pub fn mri_voxel_direction(
     y0: i32,
     z0: i32,
     wsize: i32,
+    window: &mut DirectionWindow,
 ) -> Result<f32, Fatal> {
     if wsize > MAX_WINDOW {
         log::error_printf(
@@ -227,14 +242,16 @@ pub fn mri_voxel_direction(
         cut(mri.vg.height, y0),
         cut(mri.vg.width, x0),
     );
-    let mut win: Vec<(f32, f32, f32)> = Vec::new();
+    let win = &mut window.0;
+    let mut written = 0usize;
     for z in z0.wrapping_sub(whalf)..=zmax {
         for y in y0.wrapping_sub(whalf)..=ymax {
             for x in x0.wrapping_sub(whalf)..=xmax {
                 let dx = mri_voxel_dx(g, err, mri, x, y, z)?;
                 let dy = mri_voxel_dy(g, err, mri, x, y, z)?;
                 let dz = mri_voxel_dz(g, err, mri, x, y, z)?;
-                win.push((dx, dy, dz));
+                win[written] = (dx, dy, dz);
+                written += 1;
             }
         }
     }
@@ -248,10 +265,6 @@ pub fn mri_voxel_direction(
     } else {
         0
     };
-    let want = n * n * n;
-    if win.len() < want {
-        win.resize(want, (0.0, 0.0, 0.0));
-    }
     let mut dir = 0.0f32;
     let mut k = 0usize;
     for z in -whalf..=whalf {

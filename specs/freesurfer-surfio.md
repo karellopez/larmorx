@@ -2666,9 +2666,10 @@ depends on it (the first operand's NaN wins in SSE; the reference outputs decide
   FS-12 notice only); the counts normalised to sum 1 (fs.core's `HISTOmakePDF`, only when their sum
   is above 0); with `DIAG_WRITE` and verbose diagnostics `curv.plt` (fs.core's `HISTOplot`) in the
   working folder; `z` the highest peak (fs.core's `HISTOfindHighestPeakInRegion` over every bin).
-  `T` = the counts from `z` to the last bin summed in `double`; then from `z` up to the last but one
-  bin, the first bin at which the running sum exceeds `pct * T` (or the last but one) gives the upper
-  limit (its bin value). Likewise downwards: `T` = the counts from `z` down to bin 1, then the first
+  `T` = the counts from `z` to the last bin summed in `double`; `pct` is a `float` (widened for the product: 0.712 is
+  0.71200001...; it decides where a running sum meets the share exactly); then from `z` up to the last but one
+  bin, the first bin at which the running sum exceeds `pct * T` gives the upper limit (its bin value); **where none does,
+  the last bin** (999: nothing is cut above). Likewise downwards: `T` = the counts from `z` down to bin 1, then the first
   bin from `z` down to bin 1 at which the running sum exceeds `pct * T`, or bin 0 when none does
   (bin 0's count never added), gives the lower limit. Each unripped curvature above the upper limit or below the lower one
   becomes it (`float`), counted once per side; `min_curv`, `max_curv` the resulting range (from
@@ -3201,9 +3202,9 @@ place); with `DIAG_WRITE` and `DIAG_VERBOSE` they are plotted to `k1.plt`, `k2.p
 each: `HISTOfindHighestPeakInRegion(h, 0, 1000)`. **FS-378** (class a, memory): without unripped
 vertices there is no peak (-1) and FreeSurfer reads one place before the histogram; no vertex is
 clipped, so both modes skip the read (noted) and the result is FreeSurfer's. The limits from a peak
-`z`, for each histogram: `T` the sum of counts from `z` to the end, `t = T pct`; going up from `z`
+`z`, for each histogram: `T` the sum of counts from `z` to the end, `t = T pct` (`pct` a `double` here, a `float` in §94); going up from `z`
 (at most to bin 998), summing counts, the first bin where the sum exceeds `t` gives `max` = that bin's
-value; likewise going down from `z` to bin 1 (stopping at 0) gives `min`. Then `Kmin = Hmin = 10000`,
+value (none: bin 999's, so nothing is cut); likewise going down from `z` to bin 1 (stopping at 0) gives `min`. Then `Kmin = Hmin = 10000`,
 `Kmax = Hmax = -10000`, and for each unripped vertex: `k1 > max1` → `max1`, `k2 > max2` → `max2`, `k1
 < min1` → `min1`, `k2 < min2` → `min2` (each counted), `K` and `H` recomputed, the extremes updated as
 in 103.4. When any was clipped: `%d vertices thresholded to be in k1 ~ [%2.2f %2.2f], k2 ~ [%2.2f
@@ -3524,8 +3525,11 @@ negative` on standard error, failure. Finally the duplicate-name check (§107.5)
   the file's name, an empty data type, `GIFTI_FILE`, its volume), added to the list when an array of
   another intent starts the next run; the run's later arrays write their values at slice (dense) or
   frame (sparse) number `j - 1` for the run's `j`-th array of their own new volume, which is not kept,
-  and the last run is never added (FS-394, kept until measured: rule D). A write outside a volume is
-  fs.mri's (`specs/freesurfer-mri.md` §5: `MRIsetVoxVal`, FS-53).
+  and the last run is never added. The array that starts a run is written at the number the run before
+  has reached (0 where that run has one array). A write outside a volume is fs.mri's
+  (`specs/freesurfer-mri.md` §5: `MRIsetVoxVal`, FS-53). **FS-394**, corrected by default: each run (a
+  shape array ends one too) is one overlay in the order of the file, the last one included, its volume
+  with a frame for each array, in their order.
 
 **107.5 The colour table of a colour array; the duplicate names.** One entry per distinct annotation,
 in increasing annotation order, named `Unknown_Label_<k>` (k from 0), its colours the first vertex's
@@ -4568,7 +4572,8 @@ does (a count past the histogram's allocation is lost). With 3 bins or more a do
 h_k1, h_k2, mri)`). The second fundamental form is computed (§103). Over the vertices whose rip flag
 is 0: the smallest and largest `k1` and `k2` (from 100000 and -100000), each low end raised to -3
 and each high end lowered to 3 when beyond. Each histogram's bin size is its range over its bin
-count (`float`), its bins from the low end in steps of it; the volume's `xsize` and `ysize` become
+count (`float`), its bins from the low end, each the previous one plus the bin size (`float` sums, not the low end plus a multiple); the
+volume's `xsize` and `ysize` become
 the ranges over its width and height, its `xstart` and `ystart` the low ends (the volume's other
 geometry untouched). Each such vertex is counted (`+= 1`) in its `k1` bin and its `k2` bin
 (`(k - low) / bin_size` truncated as in 126.3, kept within 0 and the last bin) and at voxel
@@ -5266,16 +5271,16 @@ ends; by default every vertex is reported. A ripped vertex skipped. Otherwise: i
 set to its largest neighbourhood (an assertion that it is above 0, line 3604); the surface's size
 `nsize` that one (the first vertex's; another size ends the program: `MRISsampleDistances: different
 vertexs had different nsizeMax`); its neighbour list and distance arrays given room for `capacity` =
-its count in use + the counts summed, the new places 0 (**FS-976**, class a: counts summing below 0,
-or a capacity above 32,767, make FreeSurfer read and write outside the list; both modes stop with
-`MRISsampleDistances: cannot sample ...`, `ERROR_BADPARM`, noted). The walk: the vertex marked 1;
+its count in use + the counts summed, the new places 0 (**FS-976**, class a: counts summing below 0
+make FreeSurfer read and write outside the list, and so would more than 32,767 neighbours **stored** for one vertex, the most its count can hold; both modes stop with
+`MRISsampleDistances: cannot sample ...`, `ERROR_BADPARM`, noted. The room alone is no danger: counts far above what the rings hold are answered, `samplec 4 0 0 0 0 40000` like a count of the whole ring (**observed**)). The walk: the vertex marked 1;
 ring `r` from 1 to `m`: every vertex not ripped and not marked among the 1-hop neighbours of the
 ring before's (in order) marked `r` and appended (more than 20,000 walked end the program:
 `MRISsampleDistances: too many neighbors`); then each ring vertex's `d`: the smallest, over its
 neighbours not ripped of a mark other than 0 and `r`, of their straight distance (`float`; beyond ring
 1 divided by 1.09, or 1.2071068 on a quadrangle surface) plus their `d`, from 1,000,000; rings 1 and 2
 then the straight distance to the vertex instead; a `d` of 500,000 or more prints `***** WARNING -
-surface distance not found at vno <v>, vall[<n>] = <w> (vnb[<n>] = <u> ******` (no newline) and
+surface distance not found at vno <v>, vall[<n>] = <w> (vnb[<n>] = <u> ******` (no newline; `<n>` the place in the walk, the vertex itself at place 0; `<u>` the vertex of the ring before from which `<w>` was reached) and
 ends with status 1; the `VDIAG` pair prints `vn <w> is <d> mm from v <v> at ring <r>` (`%2.3f`).
 Then, in place, each ring vertex's `d` the smaller of it and, over its neighbours of mark `r`, their
 `d` plus their straight distance (divided as before). A ring asked for (count above 0) with no more
@@ -5284,20 +5289,20 @@ an assertion, line 3844): **also a ring the list holds already**, whose vertices
 asked for: `mris_curvature -distances 10 10`; **(observed)**); else `count` vertices drawn: an index `nint(randomNumber(0, found - 1))`
 (drawn again while it names one taken), kept unless its angle with one taken from this ring
 (`Vector3Angle` of the two vertices' `float` offsets from the vertex, as a `float`) is below
-`0.9 * 2 pi / count` (as a `float`; the offsets current positions, `Vector3Angle` `specs/freesurfer-maths.md` §8.5's). Every kept index counts as a try, the one that is
-taken too; when the tries for one of the `count` vertices pass `found`, the angle is multiplied by 0.75 (`float`) and the tries start again from 0 (they also do for the next vertex; the
+`0.9 * 2 pi / count` (as a `float`; the offsets current positions, `Vector3Angle` `specs/freesurfer-maths.md` §8.5's). Every index drawn (but one already taken) counts as a try, **the one that is
+taken too: its own try can shrink the angle for the next vertex**; when the tries for one of the `count` vertices pass `found`, the angle is multiplied by 0.75 (`float`) and the tries start again from 0 (they also do for the next vertex; the
 angle stays small for the rest of the ring), and an angle below `FLT_EPSILON` then keeps the draw (the room: line 3889). With `Gdiag_no` the vertex and the
 verbose bit: `v<n>` (the walk's count and vertices) and `vn<n>` (the neighbours in use) written in
 the work folder, every vertex's `curv` its `d` and §122's `MRISwriteCurvature` of `lh.dist`
 (`rh.dist`). The walked vertices' marks and `d` 0. **140.2** Then each vertex's immediate neighbours
 (its first `v3num`, `v2num` or `vnum` by its largest size) take their straight distances as original
-distances; `vtotalsMightBeTooBig` 1; for each pair (a vertex not ripped and each of its neighbours in
+distances, but for a neighbour that is ripped, which keeps the original distance it had (0 where there was none); `vtotalsMightBeTooBig` 1; for each pair (a vertex not ripped and each of its neighbours in
 use not ripped, the first place of the vertex in that one's list) both original distances their mean
 (`(a + b) * 0.5`, `float`, the neighbour's first). On standard error, for each original distance not
 below 1e-15 in size (NaN counts as not zero) at a vertex other than 0 before any such: `first zero
 distance at v <v>, n <n> (vn = <w>)` (FreeSurfer's wording), and the zero ones: `zero distance at v
-<v>, n <n> (vn = <w>)` for the first 49, `further zeroes elided` at the 50th, then `Of <n> neighbours,
-<k> are at distance zero`. With `Gdiag_no` (0 or more): `v<n>.log` with `<i>: <neighbour>, <distance>`
+<v>, n <n> (vn = <w>)` for the first 49, `further zeroes elided` at the 50th, then, only when there is a zero one, `Of <n> neighbours,
+<k> are at distance zero`. Current distances that had been freed are there again afterwards for the neighbours the vertex already had, with their old numbers, and 0 for the added places (**observed**). With `Gdiag_no` (0 or more): `v<n>.log` with `<i>: <neighbour>, <distance>`
 (`%f`) per neighbour in use (**FS-977**, class a: a `Gdiag_no` beyond the vertices, or a ripped one
 without original distances, is read outside; the second is FreeSurfer's crash (signal 11), as
 `reproduce` ends; otherwise both modes skip the log, noted). `avg_nbrs` the neighbours in use summed

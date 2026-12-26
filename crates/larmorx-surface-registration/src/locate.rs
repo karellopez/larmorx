@@ -20,13 +20,15 @@ pub struct Mesh {
     across: Vec<[u32; 3]>,
 }
 
+/// The borders with no second triangle: 0 in a closed surface.
+fn open(across: &[[u32; 3]]) -> usize {
+    across.iter().flatten().filter(|&&f| f == u32::MAX).count()
+}
+
 impl Mesh {
     /// `sphere`, whatever its radius, as unit vectors about the origin.
     pub fn new(sphere: &Surface, name: &str) -> Result<Mesh, Error> {
-        sphere.check(name)?;
-        if sphere.points.iter().any(|&p| dot(p, p) <= 0.0) {
-            return Err(Error::Input(format!("{name}: a vertex lies at the centre")));
-        }
+        sphere.check_sphere(name)?;
         let faces = sphere.faces.clone();
         // each border once from each side, side by side after sorting
         let mut borders: Vec<(u64, u32)> = Vec::with_capacity(faces.len() * 3);
@@ -49,6 +51,13 @@ impl Mesh {
             } else {
                 i += 1;
             }
+        }
+        let n = open(&across);
+        if n > 0 {
+            return Err(Error::Input(format!(
+                "{name}: not a closed surface: {n} borders of its triangles have no other triangle beside \
+                 them (where a part says nothing, keep it and give it the weight 0)"
+            )));
         }
         Ok(Mesh {
             points: sphere.points.iter().map(|&p| unit(p)).collect(),

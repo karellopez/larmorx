@@ -1,0 +1,61 @@
+UpdateNeeded: FreeSurfer 8.2.0's answers (compare.py --program UpdateNeeded --table)
+
+## none
+$ UpdateNeeded
+status 1
+| UpdateNeeded TargetFile SourceFile <SourceFile2 ...> <
+
+## one
+$ UpdateNeeded t
+status 1
+| UpdateNeeded TargetFile SourceFile <SourceFile2 ...> <
+
+## no-target
+$ UpdateNeeded t a
+status 0
+| 1
+
+## no-target-no-source
+$ UpdateNeeded t a
+status 0
+| 1
+
+## newer-target
+$ UpdateNeeded t a b
+status 0
+| 0
+
+## same-time
+$ UpdateNeeded t a
+status 0
+| 0
+
+## older-target
+$ UpdateNeeded t a b
+status 0
+| 1
+
+## missing-source
+$ UpdateNeeded t a b
+status 1
+| 1
+
+## newer-before-missing
+$ UpdateNeeded t a b
+status 0
+| 1
+
+## missing-before-newer
+$ UpdateNeeded t b a
+status 1
+| 1
+
+## folder-same-time
+$ UpdateNeeded t d
+status 0
+| 0
+
+## folder-newer
+$ UpdateNeeded t d
+status 0
+| 1

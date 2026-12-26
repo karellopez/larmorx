@@ -141,8 +141,10 @@ impl Work<'_> {
         let delay = |v: usize| frames.trigger_delay_time.get(v).copied().unwrap_or(0.0);
         let scale = |list: &[f32], v: usize| list.get(v * slices).copied().unwrap_or(0.0);
         let is = |list: &[bool], v: usize| list.get(v).copied().unwrap_or(false);
+        let kind = |v: usize| frames.kind.get(v);
         let parts = numbered(n, |a, b| {
-            (labelled || nearly(delay(a), delay(b)))
+            kind(a) == kind(b)
+                && (labelled || nearly(delay(a), delay(b)))
                 && scale(&frames.inten_intercept, a) == scale(&frames.inten_intercept, b)
                 && scale(&frames.inten_scale, a) == scale(&frames.inten_scale, b)
                 && is(&frames.is_real, a) == is(&frames.is_real, b)
@@ -334,15 +336,24 @@ impl Work<'_> {
         }
         let several = order.len() > 1 || d.xyz_dim[3] > 1;
         if several && (d.modality == Modality::Ct || d.is_x_ray || d.gantry_tilt > 0.0) {
-            let mut last = last;
-            if self.notices.fix() && same_place(d, &self.headers[last]) {
+            let mut far = last;
+            if same_place(d, &self.headers[last]) {
                 // Files in no order: the farthest slice tells more than one at the first one's place.
                 let away = |k: usize| signed_distance(d, &self.headers[k]).abs();
                 let farther = |a: usize, b: usize| if away(b) > away(a) { b } else { a };
-                last = order.iter().copied().fold(last, farther);
+                far = order.iter().copied().fold(last, farther);
             }
-            let ends = [d, &self.headers[last]];
-            let tilt = gantry_tilt(ends, self.notices.fix(), verbose, &mut self.log);
+            let fix = self.notices.fix();
+            let (ours, theirs) = ([d, &self.headers[far]], [d, &self.headers[last]]);
+            let (ends, others) = if fix { (ours, theirs) } else { (theirs, ours) };
+            let tilt = gantry_tilt(ends, fix, verbose, &mut self.log);
+            let other = gantry_tilt(others, !fix, false, &mut Messages::default());
+            if !(nearly(tilt, other) || tilt.is_nan() && other.is_nan()) {
+                self.notices.add(
+                    &defects::DCM_102,
+                    "a gantry's tilt told by files in another order",
+                );
+            }
             self.headers[i].gantry_tilt = tilt;
             if tilt.is_nan() {
                 return FAILED;
@@ -408,12 +419,7 @@ impl Work<'_> {
             return FAILED;
         };
         let mut h = header;
-        if !options.comment.is_empty() {
-            h.aux_file = [0; 24];
-            let comment = options.comment.as_bytes();
-            let n = comment.len().min(23);
-            h.aux_file[..n].copy_from_slice(&comment[..n]);
-        }
+        comment(&options.comment, &mut h);
         if freesurfer {
             self.log
                 .out(text!["load Image ", shown(&self.files[i]), "\n"]);
@@ -436,7 +442,7 @@ impl Work<'_> {
             }
             if h.dim[4] > 1 {
                 let ends = [order[0], order[order.len() - 1]].map(|i| &self.headers[i]);
-                check_order(ends[0], ends[1], &mut self.log);
+                check_order(ends[0], ends[1], &options.prefs, &mut self.log);
             }
         }
         if let Some((files, scales)) = as_told {
@@ -535,6 +541,16 @@ pub(super) struct Made {
     /// ... Philips' precise one.
     pub precise: bool,
     pub stack: Stacked,
+}
+
+/// `-c`: the comment asked for takes the place of the file's own.
+pub(super) fn comment(text: &str, h: &mut crate::NiftiHeader) {
+    if text.is_empty() {
+        return;
+    }
+    let n = text.len().min(23);
+    h.aux_file = [0; 24];
+    h.aux_file[..n].copy_from_slice(&text.as_bytes()[..n]);
 }
 
 /// Numbers from 1 on: a volume has the number of the last one before it that is its like.

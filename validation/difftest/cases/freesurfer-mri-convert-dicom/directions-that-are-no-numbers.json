@@ -1,0 +1,59 @@
+{
+ "defect": null,
+ "description": "random testing: reproduce: FreeSurfer's, reproduce: file o.nii",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: file o.nii: o.nii: differs: bytes outside the provenance records differ (near offset 259: ''); the affines differ; voxels: the same values; reproduce: FreeSurfer's: ",
+  "n": 11515,
+  "seed": "20261226",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: FreeSurfer's",
+   "reproduce: file o.nii"
+  ]
+ },
+ "id": "directions-that-are-no-numbers",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 397579971
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "--dcm2niix-dicom-flist",
+     "in/list.txt",
+     "--slice-reverse",
+     "-createBIDS",
+     "--dcm2niix-outdir",
+     ".",
+     "in/this.dcm",
+     "o.nii"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 11515,
+  "options": [
+   "--dcm2niix-dicom-flist",
+   "--dcm2niix-outdir",
+   "--slice-reverse",
+   "-createBIDS"
+  ],
+  "seed": "20261226",
+  "tool": "freesurfer-mri-convert-dicom"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-probes",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-convert-dicom"
+}

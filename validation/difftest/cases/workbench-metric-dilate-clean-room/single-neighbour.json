@@ -1,0 +1,58 @@
+{
+ "defect": null,
+ "description": "a single good neighbour's distance is the way along the surface too, not its edge",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: file out.func.gii:: reproduce: file out.func.gii: 2 of 258 vertices beyond the threshold; vertex 1, column 2: np.float32(7.128072) / np.float32(7.2180176), limit 0.00374; no tie at vertex 1, column 2: [7.12807178] / [7.21801758]",
+  "n": 100,
+  "seed": "20261225",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 2"
+  ],
+  "signature": [
+   "reproduce: file out.func.gii:"
+  ]
+ },
+ "id": "single-neighbour",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 66271136
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn.func.gii",
+     "drawn.surf.gii",
+     "0.292",
+     "out.func.gii",
+     "-corrected-areas",
+     "area.func.gii"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 100,
+  "options": [
+   "-corrected-areas",
+   "-data-roi",
+   "-exponent"
+  ],
+  "seed": "20261225",
+  "tool": "workbench-metric-dilate-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "workbench-metric-dilate-clean-room",
+ "tier": "smoke",
+ "tool": "workbench-metric-dilate-clean-room"
+}

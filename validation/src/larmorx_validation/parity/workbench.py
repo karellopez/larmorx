@@ -350,15 +350,17 @@ def compare(command: Command, line: str, at: Folder, *, by_value: bool = False) 
         if line in command.unlike and same[0] > 0 and default == same:
             return "", command.unlike[line]
         return "reproduce: " + problem, ""
-    if by_value and default == same and set(ids(named)) - UNDEFINED - {"WB-01"}:
+    # (WB-01 names an argument larmorx reads otherwise, whatever comes of it; a volume stored in a narrower type or range
+    # may not show a voxel that WB-11 or WB-40 changes, nor the vertex with the largest weight that weights changed, nor a
+    # mean the voxel whose bell did)
+    hidden = {"WB-01"} | UNDEFINED
+    if "-nifti-output-" in line or "-largest" in line:
+        hidden |= {"WB-11", "WB-18", "WB-40"}
+    if "-gaussian" in line:
+        hidden |= {"WB-40"}
+    if by_value and default == same and set(ids(named)) - hidden:
         return f"a defect named where nothing changed: {named}", ""
     if not (problem := apart(default)):
-        # (WB-01 names an argument larmorx reads otherwise, whatever comes of it; a volume stored in a
-        # narrower type or range may not show a voxel that WB-11 changes, nor the vertex with the
-        # largest weight that weights changed)
-        hidden = {"WB-01"} | UNDEFINED
-        if "-nifti-output-" in line or "-largest" in line:
-            hidden |= {"WB-11", "WB-18"}
         if not by_value and set(ids(named)) - hidden:
             return f"a defect named where nothing changed: {named}", ""
         return "", f"the same but for {ties} proven ties" if ties else "the same"

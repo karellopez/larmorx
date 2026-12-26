@@ -73,34 +73,33 @@ pub fn same_mesh(a: &Surface, b: &Surface) -> bool {
                 == Neighbours::new(b.points.len(), &b.triangles))
 }
 
-/// A triangle's area.
-fn area(t: &[i32; 3], points: &[[f32; 3]]) -> f64 {
-    let [a, b, c] = t.map(|v| points[v as usize].map(f64::from));
-    let (u, v): ([f64; 3], [f64; 3]) = (
-        std::array::from_fn(|k| b[k] - a[k]),
-        std::array::from_fn(|k| c[k] - a[k]),
-    );
-    let n = [
-        u[1] * v[2] - u[2] * v[1],
-        u[2] * v[0] - u[0] * v[2],
-        u[0] * v[1] - u[1] * v[0],
-    ];
-    0.5 * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt()
+/// A triangle's area: Heron's formula from the squares of its sides, those in single precision and the rest in
+/// double. (Workbench's bits, on thin triangles too, where the formula errs by thousands of last places:
+/// `validation/investigations/workbench-cleanroom/areas.py`.)
+fn area(t: &[i32; 3], points: &[[f32; 3]]) -> f32 {
+    let [p, q, r] = t.map(|v| points[v as usize]);
+    let square = |a: [f32; 3], b: [f32; 3]| {
+        let d: [f32; 3] = std::array::from_fn(|k| a[k] - b[k]);
+        f64::from(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+    };
+    let (a, b, c) = (square(p, q), square(r, p), square(q, r));
+    let rest = a + b - c;
+    ((4.0 * a * b - rest * rest).abs().sqrt() / 4.0) as f32
 }
 
-/// Each vertex's area: a third of that of each triangle around it.
+/// Each vertex's area: a third of that of each triangle around it, added in single precision.
 pub fn areas(surface: &Surface) -> Vec<f32> {
-    let third: Vec<f64> = surface
+    let third: Vec<f32> = surface
         .triangles
         .par_iter()
         .with_min_len(1 << 14)
         .map(|t| area(t, &surface.points) / 3.0)
         .collect();
-    let mut out = vec![0.0f64; surface.points.len()];
+    let mut out = vec![0.0f32; surface.points.len()];
     for (t, a) in surface.triangles.iter().zip(third) {
         t.iter().for_each(|&v| out[v as usize] += a);
     }
-    out.into_iter().map(|a| a as f32).collect()
+    out
 }
 
 /// The mean length of the triangles' sides.

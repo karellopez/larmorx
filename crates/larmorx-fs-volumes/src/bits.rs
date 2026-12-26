@@ -2,6 +2,7 @@
 //! Sets of a volume's voxels, a bit each: a question about a voxel's neighbours is asked of 64
 //! voxels at a time.
 
+use std::ops::Range;
 use std::sync::Mutex;
 
 use crate::voxels::Values;
@@ -212,6 +213,74 @@ impl Bits {
             .iter()
             .zip(&other.words)
             .all(|(a, b)| a & !b == 0)
+    }
+
+    /// The voxels within a box alone: columns, rows, slices.
+    pub fn keep_within(&mut self, bounds: &[Range<i32>; 3]) {
+        let columns: Vec<u64> = (0..self.row as i32)
+            .map(|k| {
+                let within = (0..64).filter(|b| bounds[0].contains(&(64 * k + b)));
+                within.fold(0, |w, b| w | 1 << b)
+            })
+            .collect();
+        let h = self.size[1].max(1);
+        for (r, line) in self.words.chunks_mut(self.row).enumerate() {
+            let (y, z) = (r as i32 % h, r as i32 / h);
+            let there = bounds[1].contains(&y) && bounds[2].contains(&z);
+            for (w, c) in line.iter_mut().zip(&columns) {
+                *w &= if there { *c } else { 0 };
+            }
+        }
+    }
+
+    /// With every free voxel that a walk through the voxels' faces reaches from the set.
+    pub fn reach(&mut self, free: &Bits) {
+        let (row, h) = (self.row, self.size[1].max(0) as usize);
+        let (slice, count) = (row * h, self.words.len());
+        loop {
+            let mut any = false;
+            for back in [false, true] {
+                for n in 0..count / row.max(1) {
+                    let start = if back { count - row * (n + 1) } else { row * n };
+                    let y = start / row % h;
+                    let mut before = 0;
+                    // along the row's words up, then down
+                    for step in 0..2 * row {
+                        let up = step < row;
+                        let k = if up { step } else { 2 * row - 1 - step };
+                        if step == row {
+                            before = 0;
+                        }
+                        let at = start + k;
+                        let here = self.words[at];
+                        let room = free.words[at] & !here;
+                        let mut new = 0;
+                        if room != 0 {
+                            let mut from = here << 1 | here >> 1 | before;
+                            if up {
+                                let near =
+                                    |there: bool, at: usize| if there { self.words[at] } else { 0 };
+                                from |= near(y > 0, at.wrapping_sub(row));
+                                from |= near(y + 1 < h, at + row);
+                                from |= near(at >= slice, at.wrapping_sub(slice));
+                                from |= near(at + slice < count, at + slice);
+                            }
+                            new = along(room, from & room);
+                            let rest = room & !new;
+                            let down = (new >> 1 | from) & rest;
+                            new |= along(rest.reverse_bits(), down.reverse_bits()).reverse_bits();
+                            self.words[at] |= new;
+                            any |= new != 0;
+                        }
+                        let now = here | new;
+                        before = if up { now >> 63 } else { now << 63 };
+                    }
+                }
+            }
+            if !any {
+                return;
+            }
+        }
     }
 
     /// The voxels of both sets.
@@ -446,6 +515,13 @@ impl Bits {
             }
         }
     }
+}
+
+/// The free voxels of a word that a fill reaches along the row from some of them, towards the higher bits.
+#[inline(always)]
+pub fn along(free: u64, from: u64) -> u64 {
+    // (a carry runs from the first of them to the end of its run)
+    ((free.wrapping_add(from) ^ free) | from) & free
 }
 
 /// `to` the rows of a slice that are in every one of the rows within `reach` of them.

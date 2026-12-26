@@ -9,10 +9,12 @@ use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use larmorx_core::cfmt;
 use larmorx_core::defects::{self, Notices};
 
+use super::letters::{letters, plain};
 use super::output::with;
 use super::sidecar::dataset;
 use super::{Conflict, Format, Options};
 use crate::code::Manufacturer;
+use crate::csa::whole;
 use crate::message::{Messages, text};
 use crate::{DicomHeader, Text};
 
@@ -54,6 +56,8 @@ struct Namer<'a> {
     /// The folder of the files, without its path.
     parent: &'a [u8],
     out: Vec<u8>,
+    /// Where `out` has a `_` that stands for one letter.
+    kept: Vec<usize>,
     given: Given,
     notices: &'a mut Notices,
     /// The dataset's folder and whether it has functional images (`%h`, `%v`).
@@ -74,8 +78,15 @@ fn study_folders(description: &Text) -> Vec<Vec<u8>> {
 }
 
 impl Namer<'_> {
+    /// A part of the name: words of its own, or a text with letters of every alphabet.
     fn put(&mut self, bytes: impl AsRef<[u8]>) {
-        self.out.extend_from_slice(bytes.as_ref());
+        let (out, kept) = (&mut self.out, &mut self.kept);
+        letters(bytes.as_ref(), self.notices, &mut |b| {
+            if b.is_none() {
+                kept.push(out.len());
+            }
+            out.push(b.unwrap_or(b'_'));
+        });
     }
 
     /// The pattern with its codes filled in.
@@ -83,6 +94,14 @@ impl Namer<'_> {
         let mut rest = pattern;
         while let Some((&c, after)) = rest.split_first() {
             rest = after;
+            if !c.is_ascii() {
+                let text = pattern.len() - after.len() - 1..;
+                let text = &pattern[text];
+                let len = text.iter().take_while(|b| !b.is_ascii()).count();
+                self.put(&text[..len]);
+                rest = &text[len..];
+                continue;
+            }
             if c != b'%' {
                 self.put([if c == b'/' || c == b'\\' { FOLDER } else { c }]);
                 continue;
@@ -95,7 +114,15 @@ impl Namer<'_> {
                     let next = rest.first().map(u8::to_ascii_uppercase);
                     if next == Some(wanted) && (wanted != b'Y' || self.d.raw_data_run_number >= 0) {
                         let number = self.number(wanted);
-                        self.put(format!("{number:0width$}"));
+                        if i32::try_from(number).is_err() {
+                            self.notices
+                                .add(&defects::DCM_103, "a series' number in an image's name");
+                        }
+                        if self.notices.reproduce() {
+                            self.put(format!("{:0width$}", number as i32));
+                        } else {
+                            self.put(format!("{number:0width$}"));
+                        }
                         rest = &rest[1..];
                     }
                 }
@@ -165,7 +192,7 @@ impl Namer<'_> {
         }
         let fix = self.notices.fix();
         let name = |&b: &u8| if b == FOLDER && fix { b'_' } else { b };
-        self.out.extend(bytes.iter().map(name));
+        self.put(bytes.iter().map(name).collect::<Vec<_>>());
     }
 
     fn other(&mut self, code: u8, log: &mut Messages) {
@@ -202,7 +229,7 @@ impl Namer<'_> {
                 self.put("dob");
                 self.told(&d.patient_birth_date);
                 self.put([b'g', d.patient_sex]);
-                self.put(format!("wt{}", d.patient_weight.round() as i32));
+                self.put(format!("wt{}", whole(f64::from(d.patient_weight).round())));
                 if d.institution_name.contains("Richland") {
                     self.put("R");
                 }
@@ -315,7 +342,7 @@ fn endings(d: &DicomHeader, options: &Options, given: &Given) -> Vec<(Vec<u8>, b
     let mut tell = |s: Vec<u8>| out.push((s, true));
     if add && d.asl_flags == 0 && d.trigger_delay_time >= 1.0 && d.manufacturer != Manufacturer::Ge
     {
-        let delay = (d.trigger_delay_time as f32).round() as i32;
+        let delay = whole(f64::from((d.trigger_delay_time as f32).round()));
         tell(format!("_t{delay}").into());
     }
     if d.is_raw_data_storage {
@@ -325,30 +352,6 @@ fn endings(d: &DicomHeader, options: &Options, given: &Given) -> Vec<(Vec<u8>, b
         out.push(("_PS".into(), false));
     }
     out
-}
-
-/// A letter for each accented one of ISO 8859-1.
-fn plain(b: u8) -> u8 {
-    match b {
-        192..=198 => b'A',
-        199 => b'C',
-        200..=203 => b'E',
-        204..=207 => b'I',
-        208 => b'D',
-        209 => b'N',
-        210..=214 | 216..=220 => b'O',
-        215 => b'x',
-        221 => b'Y',
-        224..=230 => b'a',
-        231 => b'c',
-        232..=235 => b'e',
-        236..=239 => b'i',
-        240 | 242..=246 | 248 => b'o',
-        241 => b'n',
-        249..=252 => b'u',
-        253 | 255 => b'y',
-        _ => b,
-    }
 }
 
 /// The name a series' image is written under, without folder and extension: what the pattern and the
@@ -367,19 +370,12 @@ pub(super) fn file_name(
         options,
         parent,
         out: Vec::new(),
+        kept: Vec::new(),
         given: Given::default(),
         notices,
         dataset: None,
     };
-    let pattern = options.name.as_bytes();
-    let cut = pattern.len().saturating_sub(4);
-    let dcm = pattern[cut..].eq_ignore_ascii_case(b".dcm");
-    let pattern = if dcm { &pattern[..cut] } else { pattern };
-    let pattern = if pattern.is_empty() {
-        b"T%t_N%n_S%s"
-    } else {
-        pattern
-    };
+    let (pattern, dcm) = pattern(&options.name);
     namer.fill(pattern, log);
     let endings = endings(d, options, &namer.given);
     for (ending, _) in &endings {
@@ -395,7 +391,7 @@ pub(super) fn file_name(
     if name[0] == b'.' {
         name[0] = b'_';
     }
-    let mut name = allowed(&name);
+    let mut name = allowed(&name, &namer.kept);
     let notices = namer.notices;
     let dataset = namer.dataset.map(|(folders, functional)| {
         let folder = study_path(&folders, notices);
@@ -411,10 +407,30 @@ pub(super) fn file_name(
         (folder, functional)
     });
     let told = endings.into_iter().filter(|e| e.1).map(|e| e.0);
+    let mut told = told.collect::<Vec<_>>().concat();
+    if notices.fix() && !told.is_ascii() {
+        // (A coil's name in a damaged file: with the letters the image's own name has.)
+        let mut plain = Vec::new();
+        letters(&told, notices, &mut |b| plain.push(b.unwrap_or(b'_')));
+        told = plain;
+    }
     Named {
         name,
-        endings: String::from_utf8_lossy(&told.collect::<Vec<_>>().concat()).into_owned(),
+        endings: String::from_utf8_lossy(&told).into_owned(),
         dataset,
+    }
+}
+
+/// The pattern a call's `-f` stands for, and whether it ended with `.dcm`.
+pub(super) fn pattern(name: &str) -> (&[u8], bool) {
+    let pattern = name.as_bytes();
+    let cut = pattern.len().saturating_sub(4);
+    let dcm = pattern[cut..].eq_ignore_ascii_case(b".dcm");
+    let pattern = if dcm { &pattern[..cut] } else { pattern };
+    if pattern.is_empty() {
+        (b"T%t_N%n_S%s", dcm)
+    } else {
+        (pattern, dcm)
     }
 }
 
@@ -459,10 +475,18 @@ pub fn example(options: &Options, log: &mut Messages, notices: &mut Notices) -> 
     }
 }
 
-/// A name without the characters a system may refuse.
-fn allowed(name: &[u8]) -> String {
+/// A name without the characters a system may refuse; of several `_` in a row one stays, and each of
+/// those that stand for a letter (`kept`: where they are).
+fn allowed(name: &[u8], kept: &[usize]) -> String {
     let mut out: Vec<u8> = Vec::with_capacity(name.len());
-    for &b in name {
+    let mut kept = kept.iter().copied().peekable();
+    let mut blank = false;
+    for (i, &b) in name.iter().enumerate() {
+        if kept.next_if_eq(&i).is_some() {
+            out.push(b'_');
+            blank = false;
+            continue;
+        }
         let b = match b {
             b'\\' | b'/' | b' ' | b'<' | b'>' | b':' | b';' | b'"' | b'$' | b'*' | b'|' | b'?'
             | b'`' => b'_',
@@ -470,9 +494,10 @@ fn allowed(name: &[u8]) -> String {
             _ => plain(b),
         };
         let b = if (32..128).contains(&b) { b } else { b'_' };
-        if b != b'_' || out.last() != Some(&b'_') {
+        if b != b'_' || !blank {
             out.push(b);
         }
+        blank = b == b'_';
     }
     String::from_utf8_lossy(&out).into_owned()
 }
@@ -480,8 +505,10 @@ fn allowed(name: &[u8]) -> String {
 /// The path of a study's folders. The original takes the description as it is, so that one with
 /// `..` leaves the output's folder; here its parts are names every system takes.
 fn study_path(folders: &[Vec<u8>], notices: &mut Notices) -> String {
-    let name = |part: &Vec<u8>| {
-        let kept = part.iter().map(|&b| {
+    let mut name = |part: &Vec<u8>| {
+        let mut kept = Vec::new();
+        letters(part, notices, &mut |b| kept.push(b.unwrap_or(b'_')));
+        let kept = kept.into_iter().map(|b| {
             let b = plain(b);
             if (32..127).contains(&b) && !b"\\/<>:;\"$*|?`".contains(&b) {
                 char::from(b)
@@ -492,7 +519,7 @@ fn study_path(folders: &[Vec<u8>], notices: &mut Notices) -> String {
         let kept: String = kept.collect();
         kept.trim_end_matches([' ', '.']).to_owned()
     };
-    let parts = folders.iter().map(name);
+    let parts = folders.iter().map(&mut name);
     let parts = parts.filter(|p| !p.is_empty()).collect::<Vec<_>>();
     let clean = parts.join(std::path::MAIN_SEPARATOR_STR);
     let raw = folders.join(&(MAIN_SEPARATOR as u8));
@@ -528,6 +555,17 @@ fn there(path: &Path, kinds: &[&str]) -> bool {
     paths.any(|path| std::fs::File::open(path).is_ok())
 }
 
+/// The path of the image `name` in a folder.
+pub(super) fn joined(folder: &Path, name: &str) -> PathBuf {
+    let mut path = OsString::from(folder);
+    let ends = folder.as_os_str().as_encoded_bytes().last() == Some(&(MAIN_SEPARATOR as u8));
+    if !folder.as_os_str().is_empty() && !ends && !name.starts_with(MAIN_SEPARATOR) {
+        path.push(MAIN_SEPARATOR.to_string());
+    }
+    path.push(name);
+    path.into()
+}
+
 /// The path of an image named `name` in `folder`, whose own folders are made; what is there
 /// already is left, replaced or avoided. `None`: nothing is to be written.
 pub(super) fn path_in(
@@ -537,13 +575,7 @@ pub(super) fn path_in(
     log: &mut Messages,
     notices: &mut Notices,
 ) -> Option<PathBuf> {
-    let mut path = OsString::from(folder);
-    let ends = folder.as_os_str().as_encoded_bytes().last() == Some(&(MAIN_SEPARATOR as u8));
-    if !folder.as_os_str().is_empty() && !ends && !name.starts_with(MAIN_SEPARATOR) {
-        path.push(MAIN_SEPARATOR.to_string());
-    }
-    path.push(name);
-    let path = PathBuf::from(path);
+    let path = joined(folder, name);
     if name.contains(MAIN_SEPARATOR)
         && let Some(parent) = path.parent()
     {
@@ -551,13 +583,13 @@ pub(super) fn path_in(
     }
     // MGH and JNIfTI files of the same name: the original writes over them.
     let own = format.endings();
-    let unseen = Cell::new(false);
+    let (unseen, fix) = (Cell::new(false), notices.fix());
     let taken = |path: &Path| {
         let other = !SEEN.contains(&own[0]) && there(path, &own);
         unseen.set(unseen.get() || other);
-        there(path, &SEEN) || (other && notices.fix())
+        there(path, &SEEN) || (other && fix)
     };
-    let free = file_free(&path, conflict, &taken, log);
+    let free = file_free(&path, conflict, &taken, log, notices);
     if unseen.get() {
         notices.add(&defects::DCM_85, "an image whose name another one has");
     }
@@ -575,6 +607,7 @@ pub(super) fn file_free(
     conflict: Conflict,
     taken: &dyn Fn(&Path) -> bool,
     log: &mut Messages,
+    notices: &mut Notices,
 ) -> Option<PathBuf> {
     let shown = path.as_os_str().as_encoded_bytes();
     if !taken(path) {
@@ -601,7 +634,15 @@ pub(super) fn file_free(
         Conflict::AddLetter => {
             // (z is tried and given up, as in the original.)
             let free = ('a'..='y').map(|letter| with(path, &letter.to_string()));
-            let free = free.into_iter().find(|p| !taken(p));
+            let mut free = free.into_iter().find(|p| !taken(p));
+            if free.is_none() {
+                notices.add(&defects::DCM_124, "more than 26 images of one name");
+                if notices.fix() {
+                    let two = ('a'..='z').flat_map(|a| ('a'..='z').map(move |b| format!("{a}{b}")));
+                    let more = std::iter::once("z".to_owned()).chain(two);
+                    free = more.map(|m| with(path, &m)).find(|p| !taken(p));
+                }
+            }
             if free.is_none() {
                 log.error(text!["Too many NIFTI images with the name ", shown, "\n"]);
             }
@@ -641,6 +682,32 @@ mod tests {
                 assert_eq!(path.replace(MAIN_SEPARATOR, "/"), want);
                 assert_eq!(notices.as_slice().is_empty(), same);
             }
+        }
+    }
+
+    /// What damaged files give a name's endings, for FreeSurfer too: a coil's name with a letter that is
+    /// none in UTF-8, a trigger time beyond every whole number of 32 bits.
+    #[test]
+    fn endings_of_damaged_files() {
+        let d = DicomHeader {
+            is_coil_varies: true,
+            coil_name: Text::from_c(b"HE1-\xff"),
+            trigger_delay_time: 1e12,
+            manufacturer: Manufacturer::Siemens,
+            ..DicomHeader::default()
+        };
+        let options = Options {
+            name: "o".into(),
+            ..Options::default()
+        };
+        for (mode, wanted) in [
+            (Fix, "_cHE1-y_t-2147483648"),
+            (Reproduce, "_cHE1-\u{fffd}_t-2147483648"),
+        ] {
+            let (mut log, mut notices) = (Messages::default(), Notices::new(mode));
+            let named = file_name(&d, &options, b"", true, &mut log, &mut notices);
+            assert_eq!(named.endings, wanted);
+            assert_eq!(named.name, "o_cHE1-y_t-2147483648");
         }
     }
 }

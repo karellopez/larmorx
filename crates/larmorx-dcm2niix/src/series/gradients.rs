@@ -8,11 +8,12 @@ use larmorx_core::cfmt;
 use super::Options;
 use super::place::same_place;
 use crate::code::{Manufacturer, ORIENT_TRANSVERSE, ORIENT_UNKNOWN};
+use crate::csa::whole;
 use crate::header::MAX_FRAMES;
 use crate::matrix::{cross, dot, length, nearly, same, unit};
 use crate::message::{F, G, Gs, Messages, text};
 use crate::orient::MOSAIC_NEGATIVE_DETERMINANT;
-use crate::{DicomHeader, Volumes};
+use crate::{DicomHeader, Prefs, Volumes, tags};
 
 /// The b-value and the direction of each volume of an image.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -196,6 +197,15 @@ pub(super) fn find(
             ]);
         }
     }
+    // The original marks a computed volume by a b-value of one more than the greatest, and so, among
+    // values too large for one more to change them, every volume of the greatest.
+    let mark = max + 1.0;
+    let part = |i: usize| 0.5 * i as f64 / v.len() as f64;
+    let mut marked: Vec<bool> = v
+        .iter()
+        .enumerate()
+        .map(|(i, x)| (f64::from(x[0]) + part(i)) as f32 >= mark)
+        .collect();
     // Which volumes are computed.
     let mut computed = vec![false; v.len()];
     let mut undirected_ge = 0;
@@ -209,6 +219,9 @@ pub(super) fn find(
             }
         }
         *computed |= maker == Manufacturer::Philips && undirected(x);
+    }
+    for (marked, computed) in marked.iter_mut().zip(&computed) {
+        *marked |= computed;
     }
     let mut n = computed.iter().filter(|&&c| c).count();
     let isotropic = n == v.len() || undirected_ge == v.len();
@@ -232,7 +245,7 @@ pub(super) fn find(
     let mut order: Vec<usize> = (0..v.len()).collect();
     if n > 0 {
         // The measured volumes come first; what stands behind them is told below by exchange.
-        let measured = (0..v.len()).filter(|&i| !computed[i]);
+        let measured = (0..v.len()).filter(|&i| !marked[i]);
         for (to, from) in order.iter_mut().zip(measured) {
             *to = from;
         }
@@ -246,7 +259,7 @@ pub(super) fn find(
     let mut v = sorted;
     let d = &mut headers[files[0]];
     d.csa.num_dti = v.len() as i32;
-    turn_ge(d, direction, &mut v, verbose, log);
+    turn_ge(d, direction, &mut v, &options.prefs, log);
     turn_others(d, direction, &mut v, verbose, log);
     if d.csa.num_dti < 1 {
         out.order = None;
@@ -332,7 +345,7 @@ fn turn_ge(
     d: &mut DicomHeader,
     direction: i32,
     v: &mut [[f32; 4]],
-    verbose: bool,
+    prefs: &Prefs,
     log: &mut Messages,
 ) {
     if ![Manufacturer::Ge, Manufacturer::Canon].contains(&d.manufacturer)
@@ -375,12 +388,12 @@ fn turn_ge(
     if direction < 0 {
         flip[2] = 1 - flip[2];
     }
-    if verbose || !column {
+    if prefs.verbose != 0 || !column {
         log.out(text![
             "Saving ",
             d.csa.num_dti,
             " DTI gradients. GE Reorienting ",
-            &d.protocol_name,
+            prefs.told(tags::PROTOCOL_NAME, d.protocol_name.as_bytes()),
             " : please validate. isCol=",
             column,
             " sliceDir=",
@@ -410,7 +423,7 @@ fn turn_ge(
             let b = if scaled > 0.0 && scaled < 5.0 {
                 5.0
             } else {
-                (((scaled + 2.5) / 5.0) as i32).wrapping_mul(5) as f32
+                whole(f64::from((scaled + 2.5) / 5.0)).wrapping_mul(5) as f32
             };
             let scale = if b == 0.0 { 0.0 } else { (x[0] / b).sqrt() };
             if !told {

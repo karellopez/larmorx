@@ -116,7 +116,7 @@ def main() -> int:
                               "exit": s["exit"]["replayed"]})  # fmt: skip
     counts: dict[str, dict[str, int]] = {}
     notices: dict[str, int] = {}
-    for m in re.finditer(r"^(\S+) \[(reproduce|fix)\]: (SAME|FIXED|DIFFERS) \(.*?notices \[(.*?)\]\)", log, re.M):  # fmt: skip
+    for m in re.finditer(r"^(\S+) \[(reproduce|fix)\]: (SAME|FIXED|DIFFERS|DECIDED)(?: \([\w-]+\))? \(.*?notices \[(.*?)\]\)", log, re.M):  # fmt: skip
         kind = counts.setdefault(m[2], {})
         kind[m[3]] = kind.get(m[3], 0) + 1
         if m[2] == "fix":
@@ -195,10 +195,11 @@ def main() -> int:
     md += [
         "## The whole program against the official one",
         "",
-        f"The open probe `validation/investigations/freesurfer-{a.program.replace('_', '-')}-probe/compare.py` (its README): "
+        f"The open probe `validation/investigations/freesurfer-{say.get('probe_of', a.program).replace('_', '-')}-probe/compare.py` (its README): "
         f"{say['probe']}; the exit status, both streams and every file: `reproduce` {rep.get('SAME', 0)} the same, "
         f"{rep.get('DIFFERS', 0)} different; `fix` {fix.get('SAME', 0)} the same, {fix.get('FIXED', 0)} different with a notice, "
-        f"{fix.get('DIFFERS', 0)} without one" + (" (COMPARE-PASS)." if "COMPARE-PASS" in log else "."),
+        f"{fix.get('DIFFERS', 0)} without one"
+        + (f", {fix['DECIDED']} by a decision" if fix.get("DECIDED") else "") + (" (COMPARE-PASS)." if "COMPARE-PASS" in log else "."),
         "",
         "## Golden cases",
         "",
@@ -208,7 +209,7 @@ def main() -> int:
         "## Memory",
         "",
         "`tests/parity/test_memory_peak.py` (`FREESURFER_CORTEX_CASES`, ds000005 sub-01, one thread; the rule: at most 10 % "
-        "above FreeSurfer's peak plus 8 MiB):",
+        "above FreeSurfer's peak plus 8 MiB)" + (":" if memory else f": {say.get('memory', 'not measured')}."),
         "",
         *[f"- `{m['case']}` ({m['mode']}): larmorx {m['larmorx_mib']} MiB, FreeSurfer {m['freesurfer_mib']} MiB." for m in memory],
         "",
@@ -242,7 +243,7 @@ def main() -> int:
     md += [
         "## Defects",
         "",
-        f"{say['defects']} (`docs/findings/upstream-defects.md`; the mechanisms in `docs/findings/{name}.md`).",
+        f"{say['defects']} (`docs/findings/upstream-defects.md`; the mechanisms in `docs/findings/{say.get('findings', name)}.md`).",
         "",
     ]
     (out / f"{name}.md").write_text("\n".join(md), encoding="utf-8")

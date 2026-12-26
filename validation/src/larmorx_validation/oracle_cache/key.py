@@ -397,6 +397,8 @@ class Prepared:
     #: ``HOME`` when it is in the key (a small directory of the run's, AFNI's): its path in the
     #: messages is replaced like a place's
     home: Path | None = None
+    #: the empty folders of the places (by their roles), for ``verify`` to make again
+    empty: list[str] = field(default_factory=list)
 
     def role_of(self, path: Path) -> str | None:
         """``{place}/rest`` of a path inside a directory place (the longest), or ``None``."""
@@ -584,6 +586,10 @@ class _Mapper:
         if not text:
             return text
         relative = not text.startswith("/")
+        if text.startswith(("/dev/", "/proc/")):
+            # a stream or a device, not a file with a content: /dev/stdout is a regular file when
+            # the harness's own output goes to one
+            return text
         if not relative:
             path = Path(text)
         elif self.cwd is not None or os.sep in text or Path(text).suffix:
@@ -778,6 +784,9 @@ def prepare(
         "directories": sorted(mapper.dirs),
         "machine": machine() | ({} if threads_known else {"cpus": _cpus()}),
     }
+    empty, closed = _folders(mapper)
+    if closed:  # only then: every other run keeps its key
+        parts["closed"] = closed
     if mapper.found:
         parts["text"] = {str(i): sorted(t) for i, t in sorted(mapper.found.items())}
     if extra:
@@ -791,7 +800,31 @@ def prepare(
         mapper.files,
         rerun_env,
         mapper.home,
+        empty,
     )
+
+
+def _folders(mapper: _Mapper) -> tuple[list[str], list[str]]:
+    """Of the run's own folders (its working directory and those its suite declares, everything
+    below them): the empty ones, which no input names, and the ones it may not write into (a run
+    that cannot write its output is not the run that can: until 2026-12-24 they shared a key)."""
+    empty, closed = [], []
+    roots = [
+        p
+        for n, p in mapper.places
+        if n not in mapper.files and mapper.watched.get(n, ("", False))[1]
+    ]
+    for root in roots:
+        for d, folders, names in os.walk(root):
+            path = Path(d)
+            if any(r != root and r == path for r in roots):
+                folders.clear()  # a place of its own
+                continue
+            if not folders and not names and path != root:
+                empty.append(mapper._role(path) or d)
+            if not os.access(d, os.W_OK):
+                closed.append(mapper._role(path) or d)
+    return sorted(set(empty)), sorted(set(closed))
 
 
 def _cpus() -> int:

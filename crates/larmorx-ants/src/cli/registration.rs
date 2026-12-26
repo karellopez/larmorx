@@ -43,7 +43,7 @@ use super::transforms::{
     refuse, xfm_parts,
 };
 pub(crate) use super::transforms::{Conv, convert_exception, first_bad, param};
-use crate::image::{AntsImage, FileStore, ImageStore, read_with, write_with};
+use crate::image::{AntsImage, ImageStore, read_with, write_with};
 use crate::registration::helper::{
     Compute, IntervalSink, Log, Metric, RegistrationFailed, RegistrationHelper, Sampling,
     TransformMethod,
@@ -87,10 +87,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             loader,
             given.n_threads_or(super::itk_threads),
             mode,

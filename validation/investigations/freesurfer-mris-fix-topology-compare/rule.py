@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -188,6 +189,34 @@ def pairs(runs: dict[str, Run], want: list[tuple[str, str]]) -> dict[str, list[l
     return out
 
 
+def forms(home: Path) -> set[str]:
+    """The kinds of lines a run printed, numbers and folders aside; what stands between ``CORRECTING DEFECT`` and ``After retessellation``
+    is the search's own."""
+    out, inside = set(), False
+    for line in (home / "run.log").read_text(errors="replace").splitlines():
+        if line.startswith(("== ", "larmorx: ")):
+            continue
+        inside &= not line.startswith("After retessellation of defect")
+        if not inside:
+            out.add(sp.NUMBER.sub("<n>", re.sub(r"/\S+/", "", line.rstrip())))
+        inside |= line.startswith("CORRECTING DEFECT")
+    return out
+
+
+def given_back(head: str, h: str, variant: str, who: str, own_who: str, c: tp.Corrected) -> dict:
+    """What the rule's item (a) asks to be FreeSurfer's own: the vertices and faces outside the defects, the three defect files, the kinds of lines."""
+    made, theirs = tp.surf(head, h, variant, who), sp.recorded(head) / "surf"
+    xyz, faces = sp.read_surface(theirs / f"{h}.orig.premesh")
+    n, f = c.outside, c.inside_faces
+    a, b = forms(tp.folder(head, h, variant, who)), forms(tp.folder(head, h, "r", own_who))
+    return {
+        "vertices": int((c.xyz[:n] != xyz[:n]).any(1).sum()),
+        "faces": int((c.faces[:f] != faces[:f]).any(1).sum()),
+        "files": [k for k in tp.LEFT[1:] if (made / f"{h}.{k}").read_bytes() != (theirs / f"{h}.{k}").read_bytes()],
+        "lines": [f"without: {k}" for k in sorted(b - a)] + [f"more: {k}" for k in sorted(a - b)],
+    }  # fmt: skip
+
+
 def describe(head: str, h: str, variant: str, who: str, run: Run) -> dict:
     """What a run says by itself: each patch's fitness by the program's own measure, inner vertices, largest face; the whole surface."""
     c = run.cut
@@ -225,6 +254,8 @@ def measure(args: argparse.Namespace) -> int:
                 if name not in it["runs"]:
                     who, v = name.split(":") if ":" in name else (args.own_who, name)
                     it["runs"][name] = describe(head, h, v, who, run)
+                    if ":" in name:
+                        it["runs"][name]["given back"] = given_back(head, h, v, who, args.own_who, run.cut)  # fmt: skip
             if "vertices" not in it:
                 it["vertices"] = [d["vertices"] for d in tp.spoken(tp.folder(head, h, own[0], args.own_who) / "run.log")]  # fmt: skip
             it["pairs"] |= pairs(runs, want)
@@ -247,7 +278,7 @@ NAMES = {
     "patch 95 %": "95 % of a patch within (mm)",
     "white": "the white surfaces' distance near the defects (mm)",
     "white 95 %": "95 % of it within (mm)",
-    "lost": "share of defects where the white surface lies away from all of FreeSurfer's",
+    "lost": "share of defects where the white surface lies away from every six of FreeSurfer's seven",
 }
 HIGHER = {"fitness", "fitness by size", "inner"}
 AWAY = 1.0  # mm: 95 % of the white surface near a defect further than this from each of FreeSurfer's: another anatomy
@@ -295,8 +326,9 @@ def values(size, own, mine, across, between) -> tuple[np.ndarray, dict[str, np.n
         for k, name in enumerate(("patch", "patch 95 %", "white", "white 95 %")):
             out[name] = np.array([np.nanmean(np.asarray(a, float)[..., k]) for a in across])
             out[name + ", own"] = np.array([np.nanmean(b[..., k]) for b in between])
-        near = [np.nanmin(np.asarray(a, float)[..., 3], axis=0) for a in across]
-        out["lost"] = np.array([np.mean(x > AWAY) for x in near])
+        # against every six of FreeSurfer's seven in turn, as many as each of its own runs has beside it: the share falls with their number
+        rest = [np.stack([np.nanmin(np.delete(np.asarray(a, float)[..., 3], k, axis=0), axis=0) for k in range(len(a))]) for a in across]  # fmt: skip
+        out["lost"] = np.array([np.mean(x > AWAY) for x in rest])
         loo = [np.nanmin(np.where(np.eye(len(b), dtype=bool), np.nan, b[..., 3]), axis=1) for b in between]  # fmt: skip
         out["lost, own"] = np.array([np.mean(x > AWAY) for x in loo])
     return np.arange(n), out
@@ -357,7 +389,7 @@ def limits_of(t: Table, theirs: int, runs: int, rng: np.random.Generator) -> dic
             spread = (q - 2 / ((theirs + 1) * (theirs + 2))) / runs + 2 / ((theirs + 1) * (theirs + 2)) - q**2  # fmt: skip
             limit = own + Z * np.sqrt(spread / n)
         else:
-            own = float(np.nanmean([np.nanmean(b[..., ("patch", "patch 95 %", "white", "white 95 %").index(name)]) for b in t.between])) if name != "lost" else float(np.nanmean(split(t, rng, 1)["lost, own"]))  # fmt: skip
+            own = float(np.nanmean([np.nanmean(b[..., ("patch", "patch 95 %", "white", "white 95 %").index(name)]) for b in t.between])) if name != "lost" else float(np.nanmean(values(t.size, t.own, t.own, t.between, t.between)[1]["lost, own"]))  # fmt: skip
             limit = own * FARTHER if name.startswith("patch") else own + Z * se
         out[name] = {"own": own, "limit": float(limit), "se": se}
     return out
@@ -405,7 +437,16 @@ def trial(args: argparse.Namespace) -> int:
             if name.startswith(args.who + ":") and (w["euler"] != 2 or w["pieces"] != 1 or w["edges not in two faces"] or w["edges run twice one way"] or w["volume"] <= 0 or w["crossing faces"] or r["outside"] != it["runs"]["r"]["outside"]):  # fmt: skip
                 bad += 1
                 print(f"{key} {name}: {w}, outside {r['outside']}")
-    print(f"one sphere without a crossing, the rest of the surface as given: {'every run' if not bad else f'NOT {bad} runs'}")  # fmt: skip
+    print(f"one sphere without a crossing, as many vertices and faces outside the defects: {'every run' if not bad else f'NOT {bad} runs'}")  # fmt: skip
+    for what, text in (("vertices", "the vertices outside the defects bit for bit"), ("faces", "the faces outside them"), ("files", "the three defect files byte for byte"), ("lines", "the kinds of lines but the search's own")):  # fmt: skip
+        other = [
+            (f"{key} {name}", r.get("given back", {what: "not measured"})[what])
+            for key, it in mine.items()
+            for name, r in it["runs"].items()
+            if name.startswith(args.who + ":") and r.get("given back", {what: 1})[what]
+        ]
+        bad += len(other)
+        print(f"{text}: {'every run' if not other else f'NOT {len(other)} runs, the first {other[0]}'}")  # fmt: skip
     print(f"{len(t.size)} defects, {np.mean([len(m) for m in t.mine]):.1f} runs a defect")
     ok = say(lim, pooled(values(t.size, t.own, t.mine, t.across, t.between)[1]))
     print("TRIAL: " + ("passes" if ok and not bad else "FAILS"))

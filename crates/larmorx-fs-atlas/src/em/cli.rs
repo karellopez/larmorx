@@ -24,8 +24,8 @@ pub struct Settings {
     pub unknown_spacing: i32,
     /// `-mask`'s file.
     pub mask: Option<Vec<u8>>,
-    /// `-clamp`: a sample's log probability is at least its negative.
-    pub clamp: f64,
+    /// `-clamp`: a sample's log probability is at least its negative (6; 2000 for several inputs).
+    pub clamp: Option<f64>,
     /// `-prior`: the thinned samples' prior threshold.
     pub prior: f64,
     /// `-spacing`, `-scales`.
@@ -65,10 +65,69 @@ pub struct Settings {
     pub momentum: f64,
     /// `-intensity`, `-dist`, `-area`, `-nlarea`.
     pub weights: Weights,
-    /// The options read whose method this program does not have yet.
-    pub unsupported: Vec<String>,
+    /// `-vent_spacing`, `-bigvent`: how far (mm) white matter's samples stay from the ventricles.
+    pub vent_spacing: i32,
+    /// `-var`, `-robust`, `-exvivo`: another criterion of the search (`-robust` before `-var`).
+    pub by_variance: bool,
+    pub robust: bool,
+    pub exvivo: bool,
+    /// `-baby`, `-renorm`, `-example` (the T1, the segmentation), `-insert`.
+    pub baby: bool,
+    pub renorm: Option<Vec<u8>>,
+    pub example: Option<[Vec<u8>; 2]>,
+    pub insertions: Vec<Insertion>,
+    /// `-t2mask`, `-amask`: the T2, the segmentation, the threshold.
+    pub t2: Option<(Vec<u8>, Option<Vec<u8>>, f64)>,
+    /// `-samples`, `-fsamples`, `-nsamples`, `-write_mean`.
+    pub samples: Option<Vec<u8>>,
+    pub placed_samples: Option<Vec<u8>>,
+    pub norm_samples: Option<Vec<u8>>,
+    pub mean_file: Option<Vec<u8>>,
+    /// `-norm`, `-f` (its control points), `-p` (the share of the samples that become such).
+    pub norm: Option<Vec<u8>>,
+    pub control_points: Option<Vec<u8>>,
+    pub share: f64,
+    /// `-d` (voxels), `-r` (degrees): the input moved and turned first.
+    pub moves: [f64; 3],
+    pub turns: [f64; 3],
+    /// `-flash`, `-nomap`, `-flash_parms`; `-tr`, `-te`, `-alpha` (radians).
+    pub flash: bool,
+    pub nomap: bool,
+    pub tissue_file: Option<Vec<u8>>,
+    pub tr: Option<f64>,
+    pub te: Option<f64>,
+    pub alpha: Option<f64>,
+    /// `-w`: snapshots at every so many steps.
+    pub snapshots: i32,
+    /// `-debug_voxel`, `-debug_label`.
+    pub shown: super::flash::Shown,
+    /// `-contrast`.
+    pub contrast: bool,
     /// The names after the options (inputs, atlas, output).
     pub names: Vec<Vec<u8>>,
+}
+
+/// One structure put into the atlas by hand (`-insert`).
+#[derive(Clone, Copy, Debug)]
+pub struct Insertion {
+    pub label: i32,
+    pub intensity: i32,
+    /// The voxel of the input, and how far the cube around it reaches.
+    pub at: [i32; 3],
+    pub half: i32,
+}
+
+impl Insertion {
+    /// The line that tells of it.
+    pub fn text(&self) -> String {
+        let [x, y, z] = self.at;
+        format!(
+            "inserting label {} ({}) at ({x}, {y}, {z}) with intensity = {}",
+            self.label,
+            label_name(self.label),
+            self.intensity
+        )
+    }
 }
 
 /// The alignments' weights: the intensity term's scales the gradient, the others are printed.
@@ -117,7 +176,7 @@ impl Default for Settings {
         Settings {
             unknown_spacing: 1,
             mask: None,
-            clamp: 6.0,
+            clamp: None,
             prior: 0.5,
             spacing: 8,
             scales: 1,
@@ -143,7 +202,33 @@ impl Default for Settings {
             dt: 5e-6,
             momentum: 0.8,
             weights: Weights::default(),
-            unsupported: Vec::new(),
+            vent_spacing: 0,
+            by_variance: false,
+            robust: false,
+            exvivo: false,
+            baby: false,
+            renorm: None,
+            example: None,
+            insertions: Vec::new(),
+            t2: None,
+            samples: None,
+            placed_samples: None,
+            norm_samples: None,
+            mean_file: None,
+            norm: None,
+            control_points: None,
+            share: 0.25,
+            moves: [0.0; 3],
+            turns: [0.0; 3],
+            flash: false,
+            nomap: false,
+            tissue_file: None,
+            tr: None,
+            te: None,
+            alpha: None,
+            snapshots: 0,
+            shown: super::flash::Shown::default(),
+            contrast: false,
             names: Vec::new(),
         }
     }
@@ -333,24 +418,27 @@ fn option(
     };
     let num = |k: usize| given[k].as_ref().map_or(0.0, |v| atof(v));
     let int = |k: usize| given[k].as_ref().map_or(0, |v| atoi(v));
-    // whether this option's method is still to come
-    let mut later = false;
+    let name_of = |k: usize| given[k].clone().unwrap_or_else(|| b"(null)".to_vec());
     let line = match name {
         "DIST" | "DISTANCE" => {
             s.weights.distance = num(0);
             format!("l_dist = {}", f("%2.2f", num(0)))
         }
-        "NOMAP" | "RUSAGE" => String::new(),
+        "RUSAGE" => String::new(),
+        "NOMAP" => {
+            s.nomap = true;
+            String::new()
+        }
         "BIGVENT" => {
-            later = true;
+            s.vent_spacing = 30;
             "handling expanded ventricles with vent_spacing = 30".to_owned()
         }
         "VAR" => {
-            later = true;
+            s.by_variance = true;
             "minimizing within-label intensity variance".to_owned()
         }
         "ROBUST" => {
-            later = true;
+            s.robust = true;
             String::new()
         }
         "LSCALE" => {
@@ -359,11 +447,11 @@ fn option(
             format!("scaling label {label} by {}", f("%2.2f", num(1)))
         }
         "CLAMP" => {
-            s.clamp = num(0);
-            format!("setting robust clamp to {}", f("%2.3f", s.clamp))
+            s.clamp = Some(num(0));
+            format!("setting robust clamp to {}", f("%2.3f", num(0)))
         }
         "FLASH" => {
-            later = true;
+            s.flash = true;
             "using FLASH forward model to predict intensity values...".to_owned()
         }
         "MAX_ANGLE" => {
@@ -389,16 +477,16 @@ fn option(
             "removing left hemisphere labels".to_owned()
         }
         "EXVIVO" => {
-            later = true;
+            s.exvivo = true;
             "assuming input is ex vivo image with unknown conditional distributions".to_owned()
         }
         "BABY" => {
-            later = true;
+            s.baby = true;
             "using baby brain intensity model".to_owned()
         }
         "INSERT" => {
             // the 21st ends the program (the options spec's §1)
-            if s.unsupported.iter().filter(|o| *o == "INSERT").count() >= 20 {
+            if s.insertions.len() >= 20 {
                 p.errno = 0;
                 p.error_printf(
                     codes::NO_MEMORY,
@@ -407,19 +495,17 @@ fn option(
                 p.flush();
                 return Some(larmorx_fs_core::messages::exit_status(codes::NO_MEMORY));
             }
-            later = true;
-            format!(
-                "inserting label {} ({}) at ({}, {}, {}) with intensity = {}",
-                int(0),
-                label_name(int(0)),
-                int(2),
-                int(3),
-                int(4),
-                int(1)
-            )
+            let one = Insertion {
+                label: int(0),
+                intensity: int(1),
+                at: [int(2), int(3), int(4)],
+                half: int(5),
+            };
+            s.insertions.push(one);
+            one.text()
         }
         "T2MASK" => {
-            later = true;
+            s.t2 = Some((name_of(0), None, num(1)));
             format!(
                 "using T2 volume {} thresholded at {} to mask input volume...",
                 text(0),
@@ -427,7 +513,7 @@ fn option(
             )
         }
         "AMASK" => {
-            later = true;
+            s.t2 = Some((name_of(1), Some(name_of(0)), num(2)));
             format!(
                 "using aparc+aseg vol {} and T2 volume {} thresholded at {} to mask input volume...",
                 text(0),
@@ -462,7 +548,7 @@ fn option(
             format!("setting unknown_nbr_spacing = {}", s.unknown_spacing)
         }
         "VENT_SPACING" => {
-            later = true;
+            s.vent_spacing = int(0);
             format!(
                 "disallowing WM voxels within {} mm of ventricles in atlas (useful for big ventricles)",
                 int(0)
@@ -481,13 +567,28 @@ fn option(
             }
             format!("opening diag file {} for writing", text(0))
         }
-        "DEBUG_VOXEL" => format!("debugging voxel ({}, {}, {})", int(0), int(1), int(2)),
-        "DEBUG_LABEL" => format!("debugging label {} ({})", label_name(int(0)), int(0)),
-        "TR" => format!("using TR={} msec", f("%2.1f", num(0))),
-        "TE" => format!("using TE={} msec", f("%2.1f", num(0))),
-        "ALPHA" => format!("using alpha={} degrees", f("%2.0f", num(0))),
+        "DEBUG_VOXEL" => {
+            s.shown.voxel = Some([int(0), int(1), int(2)]);
+            format!("debugging voxel ({}, {}, {})", int(0), int(1), int(2))
+        }
+        "DEBUG_LABEL" => {
+            s.shown.label = Some(int(0));
+            format!("debugging label {} ({})", label_name(int(0)), int(0))
+        }
+        "TR" => {
+            s.tr = Some(num(0));
+            format!("using TR={} msec", f("%2.1f", num(0)))
+        }
+        "TE" => {
+            s.te = Some(num(0));
+            format!("using TE={} msec", f("%2.1f", num(0)))
+        }
+        "ALPHA" => {
+            s.alpha = Some(num(0).to_radians());
+            format!("using alpha={} degrees", f("%2.0f", num(0)))
+        }
         "EXAMPLE" => {
-            later = true;
+            s.example = Some([name_of(0), name_of(1)]);
             format!(
                 "using {} and {} as example T1 and segmentations respectively.",
                 text(0),
@@ -495,33 +596,33 @@ fn option(
             )
         }
         "SAMPLES" => {
-            later = true;
+            s.samples = Some(name_of(0));
             format!("writing control points to {}...", text(0))
         }
         "FSAMPLES" | "ISAMPLES" => {
-            later = true;
+            s.placed_samples = Some(name_of(0));
             format!("writing transformed control points to {}...", text(0))
         }
         "NSAMPLES" => {
-            later = true;
+            s.norm_samples = Some(name_of(0));
             format!(
                 "writing  transformed normalization control points to {}...",
                 text(0)
             )
         }
         "CONTRAST" => {
-            later = true;
+            s.contrast = true;
             "using contrast to find labels...".to_owned()
         }
         "RENORM" | "RENORMALIZE" => {
-            later = true;
+            s.renorm = Some(name_of(0));
             format!(
                 "renormalizing using predicted intensity values in {}...",
                 text(0)
             )
         }
         "FLASH_PARMS" => {
-            later = true;
+            s.tissue_file = Some(name_of(0));
             format!(
                 "using FLASH forward model and tissue parms in {} to predict intensity values...",
                 text(0)
@@ -529,7 +630,7 @@ fn option(
         }
         "TRANSONLY" => "only computing translation parameters...".to_owned(),
         "WRITE_MEAN" => {
-            later = true;
+            s.mean_file = Some(name_of(0));
             format!("writing gca means to {}...", text(0))
         }
         "PRIOR" => {
@@ -589,7 +690,7 @@ fn option(
         }
         "REDUCE" => format!("reducing input images {} times before aligning...", int(0)),
         "NORM" => {
-            later = true;
+            s.norm = Some(name_of(0));
             format!("intensity normalizing and writing to {}...", text(0))
         }
         "TRANS" => {
@@ -602,11 +703,16 @@ fn option(
             format!("taking {} angular steps...", s.angle_steps)
         }
         "F" => {
-            later = true;
+            s.control_points = Some(name_of(0));
             format!("reading manually defined control points from {}", text(0))
         }
         "D" | "R" => {
-            later = (0..3).any(|k| num(k).abs() > f64::from(f32::EPSILON));
+            let three = [num(0), num(1), num(2)];
+            if name == "D" {
+                s.moves = three;
+            } else {
+                s.turns = three;
+            }
             String::new()
         }
         "B" => {
@@ -626,10 +732,11 @@ fn option(
             format!("niterations = {}", s.iterations)
         }
         "W" => {
-            later = int(0) != 0;
+            s.snapshots = int(0);
             format!("write iterations = {}", int(0))
         }
         "P" => {
+            s.share = num(0);
             let v = f("%2.1f", 100.0 * num(0));
             format!("using top {v}% wm points as control points....")
         }
@@ -671,9 +778,6 @@ fn option(
     if !line.is_empty() {
         p.put_out(line.as_bytes());
         p.put_out(b"\n");
-    }
-    if later {
-        s.unsupported.push(name.to_owned());
     }
     None
 }

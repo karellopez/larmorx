@@ -19,6 +19,11 @@ const SHAPE: i32 = 2005;
 const INT32: i32 = 8;
 const FLOAT32: i32 = 16;
 const FLOAT64: i32 = 64;
+/// How much farther from the origin than its nearest vertex a sphere's farthest may lie, as a share. (Of
+/// 764 spheres of FreeSurfer's, 5.0 to 8.2.0, none reaches a millionth.)
+const ROUND: f64 = 0.01;
+/// The share of a sphere's triangles that may arrive turned over. (Of the same 764 the most is 0.04.)
+const TANGLED: f64 = 0.25;
 /// The name GIFTI files give the part of the brain under.
 const PART: &str = "AnatomicalStructurePrimary";
 
@@ -73,7 +78,15 @@ fn silent() -> Process {
 
 fn read(path: &Path) -> Result<GiftiImage, Error> {
     let bad = |m: &str| Error::File(path.display().to_string(), m.to_owned());
-    Gifti::new()
+    let mut library = Gifti::new();
+    // The whole file in one piece. gifticlib reads it in pieces, and where one of a text-encoded file ends
+    // right behind the minus sign at the beginning of a line, it writes that line's first number over the number
+    // before it: every later one then stands one place too early.
+    let size = std::fs::metadata(path).map_or(0, |m| m.len());
+    if let Ok(size) = i32::try_from(size + 16) {
+        library.set_xml_buf_size(size);
+    }
+    library
         .read_image(path, true, &Gifticlib, &mut Silent, &mut Notices::default())
         .ok_or_else(|| bad("neither a GIFTI file nor one of FreeSurfer's"))
 }
@@ -118,8 +131,19 @@ impl Surface {
     /// The surface of a GIFTI file or of one of FreeSurfer's. Where the file does not say which
     /// part of the brain it is, its name may (`lh.sphere`).
     pub fn read(path: &Path) -> Result<Surface, Error> {
+        Surface::read_as(path, false)
+    }
+
+    /// [`Surface::read`] with the positions in the scanner's coordinates (mm, RAS), those of the person's
+    /// image: FreeSurfer's own files count from the middle of its volume and hold where that lies. A
+    /// GIFTI file's positions are taken as they are.
+    pub fn read_anatomy(path: &Path) -> Result<Surface, Error> {
+        Surface::read_as(path, true)
+    }
+
+    fn read_as(path: &Path, scanner: bool) -> Result<Surface, Error> {
         let mut surface = match kind(path)? {
-            Kind::Surface => Surface::read_freesurfer(path)?,
+            Kind::Surface => Surface::read_freesurfer(path, scanner)?,
             Kind::Values => {
                 return Err(Error::File(
                     path.display().to_string(),
@@ -137,17 +161,31 @@ impl Surface {
         Ok(surface)
     }
 
-    fn read_freesurfer(path: &Path) -> Result<Surface, Error> {
+    fn read_freesurfer(path: &Path, scanner: bool) -> Result<Surface, Error> {
         let name = path.to_string_lossy();
+        let bad = |m: &str| Error::File(path.display().to_string(), m.to_owned());
         let read = larmorx_fs_surf::read::read_contents(&mut silent(), name.as_bytes());
         let Ok(Some(s)) = read else {
-            return Err(Error::File(
-                path.display().to_string(),
-                "FreeSurfer's surface in it cannot be read".to_owned(),
-            ));
+            return Err(bad("FreeSurfer's surface in it cannot be read"));
         };
+        let mut points: Vec<V3> = s.position.triples().map(|p| p.map(f64::from)).collect();
+        if scanner && s.real_ras == 0 {
+            let g = &s.geometry;
+            if g.valid == 0 {
+                return Err(bad(
+                    "the file does not say where in the scanner its volume lies",
+                ));
+            }
+            // tkregister's coordinates run against the volume's columns, along its slices and against
+            // its rows
+            let [x, y, z, c] = [g.x, g.y, g.z, g.c].map(|v| v.map(f64::from));
+            for p in &mut points {
+                let [r, a, s] = *p;
+                *p = std::array::from_fn(|k| c[k] - r * x[k] + a * z[k] - s * y[k]);
+            }
+        }
         Ok(Surface {
-            points: s.position.triples().map(|p| p.map(f64::from)).collect(),
+            points,
             faces: s.mesh.faces().to_vec(),
             structure: String::new(),
         })
@@ -190,6 +228,53 @@ impl Surface {
         }
         if self.points.iter().flatten().any(|v| !v.is_finite()) {
             return bad("a position is not a number");
+        }
+        Ok(())
+    }
+
+    /// That it is a sphere around the origin, as every registration needs it: any other surface has a
+    /// place on the sphere for each vertex too, and would be moved without a word.
+    pub fn check_sphere(&self, name: &str) -> Result<(), Error> {
+        self.check(name)?;
+        let bad = |m: String| Err(Error::Input(format!("{name}: {m}")));
+        if self
+            .faces
+            .iter()
+            .any(|[a, b, c]| a == b || b == c || c == a)
+        {
+            return bad("a triangle names the same vertex twice".to_owned());
+        }
+        let far = |p: &V3| dot(*p, *p).sqrt();
+        let (low, high) = self
+            .points
+            .iter()
+            .map(far)
+            .fold((f64::INFINITY, 0.0f64), |(low, high), r| {
+                (low.min(r), high.max(r))
+            });
+        if low <= 0.0 || high / low > 1.0 + ROUND {
+            return bad(format!(
+                "not a sphere around the origin: its vertices lie between {low:.1} and {high:.1} mm \
+                 from it. The sphere before any registration is needed (FreeSurfer's ?h.sphere)"
+            ));
+        }
+        let [over] = crate::sum(self.faces.len(), |f| {
+            let [a, b, c] = self.faces[f].map(|v| unit(self.points[v as usize]));
+            [f64::from(u8::from(dot(a, cross(b, c)) <= 0.0))]
+        });
+        let all = self.faces.len() as f64;
+        if over > 0.75 * all {
+            return bad(
+                "its triangles face inwards: the sphere is mirrored, or the order of each triangle's \
+                 vertices is"
+                    .to_owned(),
+            );
+        }
+        if over > TANGLED * all {
+            return bad(format!(
+                "{over} of {all} triangles lie turned over: the positions and the triangles are not one \
+                 sphere's"
+            ));
         }
         Ok(())
     }
@@ -423,6 +508,43 @@ mod tests {
     use super::*;
     use crate::icosphere::Icosphere;
 
+    /// A text-encoded file whose lines begin with a minus sign, its header longer byte by byte: gifticlib's pieces
+    /// end behind such a sign in some of them.
+    #[test]
+    fn no_number_of_a_text_file_is_lost() {
+        let mut points = String::new();
+        for i in 0..1200 {
+            points += &format!("-{i}.500000 {i}.250000 -{i}.125000\n");
+        }
+        let file = |blanks: usize| {
+            let array = |intent: &str, kind: &str, rows: usize, data: &str| {
+                format!(
+                    "<DataArray Intent=\"{intent}\" DataType=\"{kind}\" \
+                     ArrayIndexingOrder=\"RowMajorOrder\" Dimensionality=\"2\" Dim0=\"{rows}\" \
+                     Dim1=\"3\" Encoding=\"ASCII\" Endian=\"LittleEndian\" \
+                     ExternalFileName=\"\" ExternalFileOffset=\"\">\n<Data>{data}</Data>\n</DataArray>\n"
+                )
+            };
+            format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>{}\n<GIFTI Version=\"1.0\" \
+                 NumberOfDataArrays=\"2\">\n{}{}</GIFTI>\n",
+                " ".repeat(blanks),
+                array("NIFTI_INTENT_POINTSET", "NIFTI_TYPE_FLOAT32", 1200, &points),
+                array("NIFTI_INTENT_TRIANGLE", "NIFTI_TYPE_INT32", 1, "0 1 2\n"),
+            )
+        };
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("text.surf.gii");
+        for blanks in 0..40 {
+            std::fs::write(&path, file(blanks)).unwrap();
+            let read = Surface::read(&path).unwrap();
+            for (i, p) in read.points.iter().enumerate() {
+                let i = i as f64;
+                assert_eq!(*p, [-(i + 0.5), i + 0.25, -(i + 0.125)], "{blanks} blanks");
+            }
+        }
+    }
+
     #[test]
     fn a_sphere_is_written_and_read() {
         let ico = Icosphere::new(2);
@@ -502,6 +624,30 @@ mod tests {
         assert_eq!(s.structure, "CortexRight");
         assert_eq!(s.points, points.map(|p| p.map(f64::from)));
         assert_eq!(s.faces, faces.map(|f| f.map(|v| v as u32)));
+        // the scanner's coordinates need to know where the volume lies
+        let error = Surface::read_anatomy(&path).unwrap_err().to_string();
+        assert!(error.ends_with("its volume lies"), "{error}");
+        for n in [2i32, 0, 20] {
+            bytes.extend(n.to_be_bytes());
+        }
+        let place = "valid = 1  # volume info valid\nfilename = ../mri/orig.mgz\nvolume = 256 256 256\n\
+             voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00\n\
+             xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00\n\
+             yras   = 0.000000000000000e+00 0.600000000000000e+00 -0.800000000000000e+00\n\
+             zras   = 0.000000000000000e+00 0.800000000000000e+00 0.600000000000000e+00\n\
+             cras   = 5.000000000000000e+00 -1.000000000000000e+01 2.000000000000000e+01\n";
+        bytes.extend(place.as_bytes());
+        std::fs::write(&path, &bytes).unwrap();
+        assert_eq!(Surface::read(&path).unwrap().points, s.points);
+        // slices along (0, 0.8, 0.6), rows against (0, 0.6, -0.8)
+        let there = Surface::read_anatomy(&path).unwrap().points;
+        for (p, &[r, a, s]) in there.iter().zip(&s.points) {
+            let want = [5.0 + r, -10.0 + 0.8 * a - 0.6 * s, 20.0 + 0.6 * a + 0.8 * s];
+            assert!(
+                (0..3).all(|k| (p[k] - want[k]).abs() < 1e-6),
+                "{p:?} {want:?}"
+            );
+        }
         let map = folder.path().join("rh.sulc");
         let mut bytes = b"\xff\xff\xff".to_vec();
         for n in [4i32, 4, 1] {

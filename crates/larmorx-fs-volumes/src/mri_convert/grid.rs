@@ -12,6 +12,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use super::options::{Axes, Options};
 use super::{Formats, failed, no_volume, say, say_all};
+use crate::formats::AnyFormat;
 use crate::input::to_int;
 use crate::text::floats;
 
@@ -205,10 +206,10 @@ fn like(
     let read = if let Some(kind) = f.template {
         let head = b"reading template info from (type ";
         say_all(p, &[head, &o.template_type, b") volume ", name, b"..."]);
-        p.mri_read_header(name, kind)?
+        p.read_header(name, kind)?
     } else {
         say_all(p, &[b"reading template info from volume ", name, b"..."]);
-        p.mri_read_info(name)?
+        p.read_info(name)?
     };
     let Some(t) = read else {
         return Err(failed(p, &[b"error reading from volume ", name]));

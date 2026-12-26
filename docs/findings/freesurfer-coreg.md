@@ -72,6 +72,13 @@ Closed to FreeSurfer clean-room implementers (written from FreeSurfer's source,
   copies it (`MatrixCopy(NULL)`); `MRIconformNoScale` uses `MRIresample`'s result unchecked: an error
   in both modes (not measured).
 
+- **FS-1749** (class c; found by the clean room of `mri_coreg`, 2026-12-25): the registration written is `inverse(V2V)` whatever the type
+  asked for (`LTAcreate(mov, ref, invV2V, cmdargs->ltatype)`, `mri_coreg.cpp` 502-504), so `--ras2ras` writes the matrix between the two
+  volumes' voxels into a file that calls it one between scanner coordinates, and `--regdat`'s, made from it by `LTAchangeType`, is wrong
+  too. Measured on ds000005 (`rawavg.mgz` to `orig.mgz`): FreeSurfer's `mri_vol2vol` gives an empty image with that file, and with the
+  corrected one a correlation of 0.9993 with `orig.mgz`, as with the file without `--ras2ras`. `--init-reg-save`'s file is right (it is
+  made from the matrix between scanner coordinates). By default the matrix is `inverse(M)` (rule A), noted; its `register.dat` differs from
+  the one made without `--ras2ras` by the rounding of `float` (under 0.00002 mm). fMRIPrep and recon-all do not use the option.
 - **FS-1326** (class a): `ReadSTVPairFile`'s `int sno, tno; double sx, ...` are declared once
   before the loop: a number `sscanf` does not read keeps the previous line's value, and on the
   first line memory never written (the official output of the probe's `part.txt` case changed from

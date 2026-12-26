@@ -169,7 +169,7 @@ pub fn siemens_read(
     let _ = out.write_all(b"Starting siemensRead()\n");
 
     // a newer .ima is a DICOM: siemensRead unpacks it as a Siemens DICOM
-    if crate::dicom_probe::is_dicom(g, dir, env, out, err, fname) != 0 {
+    if crate::dicom_probe::is_dicom(g, dir, env, out, err, fname)? != 0 {
         let _ = out.write_all(
             b"INFO: this looks like a dicom, not an old Siemens .ima file, so I'm going to unpack it as a dicom.\n",
         );

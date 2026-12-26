@@ -37,9 +37,7 @@ use crate::atropos::{
     Atropos, AtroposError, AtroposOptions, CLOCK_STAND_IN_SEED, FIXED_SEED, Formulation,
     Initialization, Likelihood, LikelihoodModel, OutlierHandling,
 };
-use crate::image::{
-    AntsImage, FileStore, ImageStore, OutputImage, ReadError, Writing, read_with, write_with,
-};
+use crate::image::{AntsImage, ImageStore, OutputImage, ReadError, Writing, read_with, write_with};
 
 /// What ends a run early: the exit status (the messages are already printed).
 type Exit = u8;
@@ -127,10 +125,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             out,
@@ -1913,6 +1911,7 @@ pub const OPTIONS: &[MenuOption] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::image::FileStore;
 
     #[test]
     fn series_formats_like_snprintf() {
@@ -2010,7 +2009,7 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = run(
             &args,
-            &mut FileStore,
+            &mut FileStore::default(),
             threads,
             UpstreamDefects::Reproduce,
             &mut out,
@@ -2157,7 +2156,7 @@ mod tests {
         assert!(out.contains("Iteration 0 (of 2)"));
         assert!(out.contains("Writing output:"));
         let mut notices = Notices::new(UpstreamDefects::Reproduce);
-        let labels = FileStore
+        let labels = FileStore::default()
             .load(seg.to_str().unwrap(), 1, &mut notices)
             .unwrap();
         assert_eq!(labels.geometry.size, SHAPE.to_vec());

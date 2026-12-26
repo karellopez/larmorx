@@ -369,9 +369,11 @@ pub const REPLICAS: &[Replica] = &[
     freesurfer("AntsN4BiasFieldCorrectionFs"),
     freesurfer("fs_temp_file"),
     freesurfer("fscalc"),
+    freesurfer("fslregister"),
     freesurfer("getfullpath"),
     freesurfer("lta_convert"),
     freesurfer("mergeseg"),
+    freesurfer("mni152reg"),
     freesurfer("mri_add_xform_to_header"),
     freesurfer("mri_binarize"),
     freesurfer("mri_cc"),
@@ -466,12 +468,13 @@ pub const REPLICAS: &[Replica] = &[
     freesurfer("mri_fuse_segmentations"),
     freesurfer("mri_map_cpdat"),
     freesurfer("mri_fwhm"),
-    // tkregister2_cmdl is not FreeSurfer's own: CorTechs Labs' terms, its own package.
+    // tkregister2_cmdl is not FreeSurfer's own: CorTechs Labs' terms, its own package; its clean room is in
+    // larmorx-fs-cortex.
     Replica {
         family: "freesurfer",
         tool: "tkregister2_cmdl",
         location: Location::Program(&LARMORX_NC_TKREGISTER2),
-        original: false,
+        original: true,
     },
     // Connectome Workbench 2.2.1's wb_command (2026-12-23, in larmorx-gpl), and its clean room
     // (`larmorx_workbench::cli`, written from specs/wb-*.md, 2026-12-24); the commands each has are
@@ -544,6 +547,8 @@ impl larmorx_core::cli::ImplementationOption for Implementation {
     // (for FreeSurfer's exact replicas, which this program runs through larmorx-freesurfer; it
     // refuses `exact` and `original` for anything else)
     const TAKES_ROUNDING: bool = true;
+    // (for the programs that read DICOM files; it refuses `remove` for the others)
+    const TAKES_PERSONAL_DETAILS: bool = true;
 
     fn from_option(value: &str) -> Result<Self, String> {
         Implementation::parse(value)

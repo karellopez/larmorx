@@ -142,11 +142,15 @@ impl Reader<'_> {
                     v.large_text_into(&mut self.d.deep_learning_text);
                 }
                 // The original goes on as if the private frame sequence began here (DCM-16).
+                self.as_if_private = !self.private_frame;
                 if self.notices.reproduce() {
                     self.private_frame = true;
                 }
             }
-            t::PRIVATE_PER_FRAME_SQ if philips => self.private_frame = true,
+            t::PRIVATE_PER_FRAME_SQ if philips => {
+                self.private_frame = true;
+                self.as_if_private = false;
+            }
             t::MR_IMAGE_GRADIENT_ORIENTATION_NUMBER if philips => {
                 self.gradient_orientation_number = v.text_int()
             }

@@ -77,7 +77,7 @@ fn is_identity<const D: usize>(m: &Matrix<f64, D>) -> bool {
 
 /// Splits planar `data` of `components` images into one mutable slice per component, and calls
 /// `f` on blocks of voxels in parallel: `f(first voxel, the components' slices of the block)`.
-fn for_blocks<R: Send>(
+pub(crate) fn for_blocks<R: Send>(
     data: &mut [R],
     components: usize,
     f: impl Fn(usize, &mut [&mut [R]]) + Sync,
@@ -194,7 +194,7 @@ pub fn set_background<R: Real>(data: &mut [R], diffusivity: f64) {
 }
 
 /// `vnl_symmetric_eigensystem<R>`: the eigenvalues (ascending) and `V` row by row.
-fn eigensystem<R: Real>(m: &[[R; 3]; 3]) -> ([f64; 3], [[R; 3]; 3]) {
+pub(crate) fn eigensystem<R: Real>(m: &[[R; 3]; 3]) -> ([f64; 3], [[R; 3]; 3]) {
     match R::PRECISION {
         Precision::Double => {
             let flat: Vec<f64> = m.iter().flatten().map(|v| v.to_f64()).collect();

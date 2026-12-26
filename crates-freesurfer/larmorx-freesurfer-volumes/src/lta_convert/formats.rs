@@ -44,7 +44,7 @@
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_1161, FS_1162, FS_1163, FS_1164, FS_1165};
+use larmorx_core::defects::{FS_1161, FS_1162, FS_1163, FS_1164, FS_1165, FS_1490};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{ERROR_BADFILE, Fatal, NO_ERROR, error_exit};
 use larmorx_freesurfer_core::matrix::{MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply_d};
@@ -464,6 +464,7 @@ pub fn read_itk(
     let what = "readITK: a parameter";
     // the last section read (`Transform:`, `Parameters:`, `FixedParameters:`)
     let mut last: Option<Vec<u8>> = None;
+    let mut numbers = false;
     while !st.eof() {
         while st.peek() == Some(b'#') {
             st.getline(&mut word);
@@ -491,9 +492,23 @@ pub fn read_itk(
                 break;
             }
         }
+        if got && word == b"Transform:" && numbers {
+            g.notices.add(
+                &FS_1490,
+                format!("lta_convert: readITK: {xfname} holds more than one transform"),
+            );
+            if g.notices.fix() {
+                let _ = writeln!(
+                    r.err,
+                    "ERROR readITK: {xfname} holds more than one transform"
+                );
+                return Err(Fatal::Exit(1));
+            }
+        }
         if got {
             last = Some(word.clone());
         }
+        numbers |= word.ends_with(b"Parameters:");
         let line = match word.as_slice() {
             b"Transform:" => {
                 st.word(&mut word);

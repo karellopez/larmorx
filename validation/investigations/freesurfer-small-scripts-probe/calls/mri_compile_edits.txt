@@ -1,0 +1,258 @@
+mri_compile_edits: FreeSurfer 8.2.0's answers (compare.py --program mri_compile_edits --table)
+
+## none
+$ mri_compile_edits
+status 1
+| usage: mri_compile_edits [options] <subject name> <output volume>
+| program to create a single volume showing
+| all the volumetric edits made to a subject
+
+## usage
+$ mri_compile_edits -u
+status 0
+| usage: mri_compile_edits [options] <subject name> <output volume>
+| program to create a single volume showing
+| all the volumetric edits made to a subject
+
+## unknown
+$ mri_compile_edits -x bert
+status 1
+standard error:
+| unknown option -x
+
+## no-folder
+$ (without SUBJECTS_DIR) mri_compile_edits bert
+status 252
+standard error:
+| error: mri_compile_edits: SUBJECTS_DIR must be defined in the env or on cmdline with -sdir
+
+## no-subject
+$ mri_compile_edits bert
+status 0
+| Compiling volume edits for subject bert...
+| 0 mri_compile_edits_found
+standard error:
+| error: mghRead(@DIR@/bert/mri/brain.mgz, -1): could not open file
+| error: mghRead(@DIR@/bert/mri/wm.mgz, -1): could not open file
+| error: mghRead(@DIR@/bert/mri/brainmask.mgz, -1): could not open file
+| error: mghRead(@DIR@/bert/mri/brain.finalsurfs.mgz, -1): could not open file
+| error: mghRead(@DIR@/bert/mri/aseg.mgz, -1): could not open file
+
+## good
+$ mri_compile_edits bert @DIR@/e.mgz
+status 0
+| Compiling volume edits for subject bert...
+| Found 2 OFF edits in brain.mgz
+| Found 1 ON edits in brain.mgz
+| Found 1 OFF edits in wm.mgz
+| Found 1 ON edits in wm.mgz
+| Found 1 edits in brainmask.mgz
+| Found 1 OFF edits in brain.finalsurfs.mgz
+| Found 1 ON edits in brain.finalsurfs.mgz
+| Found 2 edits in aseg.mgz
+| 10 mri_compile_edits_found, saving results to @DIR@/e.mgz
+| Colortable saved to @DIR@/bert/mri/mri_compile_edits_LUT :
+|   0  Unknown                           0   0   0    0
+|   1  wm-OFF                            0   0 255    0
+|   2  wm-ON                           255   0   0    0
+|   3  brain-OFF                         0 255 255    0
+|   4  brain-ON                        255 255   0    0
+|   5  brainmask-CHANGED                 0  64 255    0
+|   6  brain.finalsurf-OFF               0 128 255    0
+|   7  brain.finalsurfs-ON             255 128   0    0
+|   8  aseg-CHANGED                    255 255 128    0
+| Edits can be viewed with command:
+| tkmedit bert T1.mgz -segmentation @DIR@/e.mgz @DIR@/bert/mri/mri_compile_edits_LUT
+standard error:
+| mri_compile_edi supposed to be reproducible but seed not set
+files:
+  bert/mri/mri_compile_edits_LUT:
+  |   0  Unknown                           0   0   0    0
+  |   1  wm-OFF                            0   0 255    0
+  |   2  wm-ON                           255   0   0    0
+  |   3  brain-OFF                         0 255 255    0
+  |   4  brain-ON                        255 255   0    0
+  |   5  brainmask-CHANGED                 0  64 255    0
+  |   6  brain.finalsurf-OFF               0 128 255    0
+  |   7  brain.finalsurfs-ON             255 128   0    0
+  |   8  aseg-CHANGED                    255 255 128    0
+  e.mgz: uint8 (4, 5, 6), 11c9b793f5f7, the last values:counts 2:1 3:1 5:1 6:1 7:1 8:2
+
+## default-name
+$ SUBJECTS_DIR=/none mri_compile_edits -SDIR @DIR@ bert
+status 0
+| using @DIR@ as SUBJECTS_DIR
+| Compiling volume edits for subject bert...
+| Found 2 OFF edits in brain.mgz
+| Found 1 ON edits in brain.mgz
+| Found 1 OFF edits in wm.mgz
+| Found 1 ON edits in wm.mgz
+| Found 1 edits in brainmask.mgz
+| Found 1 OFF edits in brain.finalsurfs.mgz
+| Found 1 ON edits in brain.finalsurfs.mgz
+| Found 2 edits in aseg.mgz
+| 10 mri_compile_edits_found, saving results to edits.mgz
+| Colortable saved to @DIR@/bert/mri/mri_compile_edits_LUT :
+|   0  Unknown                           0   0   0    0
+|   1  wm-OFF                            0   0 255    0
+|   2  wm-ON                           255   0   0    0
+|   3  brain-OFF                         0 255 255    0
+|   4  brain-ON                        255 255   0    0
+|   5  brainmask-CHANGED                 0  64 255    0
+|   6  brain.finalsurf-OFF               0 128 255    0
+|   7  brain.finalsurfs-ON             255 128   0    0
+|   8  aseg-CHANGED                    255 255 128    0
+| Edits can be viewed with command:
+| tkmedit bert T1.mgz -segmentation edits.mgz @DIR@/bert/mri/mri_compile_edits_LUT
+standard error:
+| mri_compile_edi supposed to be reproducible but seed not set
+files:
+  bert/mri/mri_compile_edits_LUT:
+  |   0  Unknown                           0   0   0    0
+  |   1  wm-OFF                            0   0 255    0
+  |   2  wm-ON                           255   0   0    0
+  |   3  brain-OFF                         0 255 255    0
+  |   4  brain-ON                        255 255   0    0
+  |   5  brainmask-CHANGED                 0  64 255    0
+  |   6  brain.finalsurf-OFF               0 128 255    0
+  |   7  brain.finalsurfs-ON             255 128   0    0
+  |   8  aseg-CHANGED                    255 255 128    0
+  edits.mgz: uint8 (4, 5, 6), 11c9b793f5f7, the last values:counts 2:1 3:1 5:1 6:1 7:1 8:2
+
+## no-pairs
+$ mri_compile_edits bert e.mgz
+status 0
+| Compiling volume edits for subject bert...
+| Found 2 OFF edits in brain.mgz
+| Found 1 ON edits in brain.mgz
+| Found 1 OFF edits in brain.finalsurfs.mgz
+| Found 1 ON edits in brain.finalsurfs.mgz
+| 5 mri_compile_edits_found, saving results to e.mgz
+| Colortable saved to @DIR@/bert/mri/mri_compile_edits_LUT :
+|   0  Unknown                           0   0   0    0
+|   1  wm-OFF                            0   0 255    0
+|   2  wm-ON                           255   0   0    0
+|   3  brain-OFF                         0 255 255    0
+|   4  brain-ON                        255 255   0    0
+|   5  brainmask-CHANGED                 0  64 255    0
+|   6  brain.finalsurf-OFF               0 128 255    0
+|   7  brain.finalsurfs-ON             255 128   0    0
+|   8  aseg-CHANGED                    255 255 128    0
+| Edits can be viewed with command:
+| tkmedit bert T1.mgz -segmentation e.mgz @DIR@/bert/mri/mri_compile_edits_LUT
+standard error:
+| error: mghRead(@DIR@/bert/mri/wm.mgz, -1): could not open file
+| error: mghRead(@DIR@/bert/mri/brainmask.auto.mgz, -1): could not open file
+| error: mghRead(@DIR@/bert/mri/aseg.auto.mgz, -1): could not open file
+| mri_compile_edi supposed to be reproducible but seed not set
+files:
+  bert/mri/mri_compile_edits_LUT:
+  |   0  Unknown                           0   0   0    0
+  |   1  wm-OFF                            0   0 255    0
+  |   2  wm-ON                           255   0   0    0
+  |   3  brain-OFF                         0 255 255    0
+  |   4  brain-ON                        255 255   0    0
+  |   5  brainmask-CHANGED                 0  64 255    0
+  |   6  brain.finalsurf-OFF               0 128 255    0
+  |   7  brain.finalsurfs-ON             255 128   0    0
+  |   8  aseg-CHANGED                    255 255 128    0
+  e.mgz: uint8 (4, 5, 6), e8304af3a23f, the last values:counts 0:115 3:2 4:1 6:1 7:1
+
+## only-aseg
+$ mri_compile_edits bert e.mgz
+status 0
+| Compiling volume edits for subject bert...
+| Found 2 edits in aseg.mgz
+| 2 mri_compile_edits_found, saving results to e.mgz
+| Colortable saved to @DIR@/bert/mri/mri_compile_edits_LUT :
+|   0  Unknown                           0   0   0    0
+|   1  wm-OFF                            0   0 255    0
+|   2  wm-ON                           255   0   0    0
+|   3  brain-OFF                         0 255 255    0
+|   4  brain-ON                        255 255   0    0
+|   5  brainmask-CHANGED                 0  64 255    0
+|   6  brain.finalsurf-OFF               0 128 255    0
+|   7  brain.finalsurfs-ON             255 128   0    0
+|   8  aseg-CHANGED                    255 255 128    0
+| Edits can be viewed with command:
+| tkmedit bert T1.mgz -segmentation e.mgz @DIR@/bert/mri/mri_compile_edits_LUT
+standard error:
+| error: mghRead(@DIR@/bert/mri/brain.mgz, -1): could not open file
+| error: mghRead(@DIR@/bert/mri/wm.mgz, -1): could not open file
+| error: mghRead(@DIR@/bert/mri/brainmask.mgz, -1): could not open file
+| error: mghRead(@DIR@/bert/mri/brain.finalsurfs.mgz, -1): could not open file
+| mri_compile_edi supposed to be reproducible but seed not set
+files:
+  bert/mri/mri_compile_edits_LUT:
+  |   0  Unknown                           0   0   0    0
+  |   1  wm-OFF                            0   0 255    0
+  |   2  wm-ON                           255   0   0    0
+  |   3  brain-OFF                         0 255 255    0
+  |   4  brain-ON                        255 255   0    0
+  |   5  brainmask-CHANGED                 0  64 255    0
+  |   6  brain.finalsurf-OFF               0 128 255    0
+  |   7  brain.finalsurfs-ON             255 128   0    0
+  |   8  aseg-CHANGED                    255 255 128    0
+  e.mgz: uint8 (4, 5, 6), 47ce0819cec6, the last values:counts 0:118 8:2
+
+## no-edits
+$ mri_compile_edits bert e.mgz
+status 0
+| Compiling volume edits for subject bert...
+| 0 mri_compile_edits_found
+standard error:
+| error: mghRead(@DIR@/bert/mri/wm.mgz, -1): could not open file
+| error: mghRead(@DIR@/bert/mri/brainmask.mgz, -1): could not open file
+| error: mghRead(@DIR@/bert/mri/brain.finalsurfs.mgz, -1): could not open file
+| error: mghRead(@DIR@/bert/mri/aseg.mgz, -1): could not open file
+| mri_compile_edi supposed to be reproducible but seed not set
+
+## other-size
+$ mri_compile_edits bert e.mgz
+status 252
+| Compiling volume edits for subject bert...
+| Found 2 OFF edits in brain.mgz
+| Found 1 ON edits in brain.mgz
+standard error:
+| error: ERROR: mri_compile_edits-MRIcheckVolDims: volume1 height=4 != volume2 height=5.
+|
+
+## cannot-write
+$ mri_compile_edits bert none/e.mgz
+status 0
+| Compiling volume edits for subject bert...
+| Found 2 OFF edits in brain.mgz
+| Found 1 ON edits in brain.mgz
+| Found 1 OFF edits in wm.mgz
+| Found 1 ON edits in wm.mgz
+| Found 1 edits in brainmask.mgz
+| Found 1 OFF edits in brain.finalsurfs.mgz
+| Found 1 ON edits in brain.finalsurfs.mgz
+| Found 2 edits in aseg.mgz
+| 10 mri_compile_edits_found, saving results to none/e.mgz
+| Colortable saved to @DIR@/bert/mri/mri_compile_edits_LUT :
+|   0  Unknown                           0   0   0    0
+|   1  wm-OFF                            0   0 255    0
+|   2  wm-ON                           255   0   0    0
+|   3  brain-OFF                         0 255 255    0
+|   4  brain-ON                        255 255   0    0
+|   5  brainmask-CHANGED                 0  64 255    0
+|   6  brain.finalsurf-OFF               0 128 255    0
+|   7  brain.finalsurfs-ON             255 128   0    0
+|   8  aseg-CHANGED                    255 255 128    0
+| Edits can be viewed with command:
+| tkmedit bert T1.mgz -segmentation none/e.mgz @DIR@/bert/mri/mri_compile_edits_LUT
+standard error:
+| mri_compile_edi supposed to be reproducible but seed not set
+| error: mghWrite(none/e.mgz, -1): could not open file
+files:
+  bert/mri/mri_compile_edits_LUT:
+  |   0  Unknown                           0   0   0    0
+  |   1  wm-OFF                            0   0 255    0
+  |   2  wm-ON                           255   0   0    0
+  |   3  brain-OFF                         0 255 255    0
+  |   4  brain-ON                        255 255   0    0
+  |   5  brainmask-CHANGED                 0  64 255    0
+  |   6  brain.finalsurf-OFF               0 128 255    0
+  |   7  brain.finalsurfs-ON             255 128   0    0
+  |   8  aseg-CHANGED                    255 255 128    0

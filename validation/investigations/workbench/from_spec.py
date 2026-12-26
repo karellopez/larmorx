@@ -65,7 +65,8 @@ class Distance:
         self.exact, self.limit = (float(o.get(k, [d])[0]) for k, d in (("-exact-limit", "5"), ("-approx-limit", "20")))  # fmt: skip
         self.around = int(o.get("-approx-neighborhood", ["2"])[0])
         self.winding = o.get("-winding", ["EVEN_ODD"])[0]
-        self.values = np.full(self.dims, float(o.get("-fill-value", ["0"])[0]))
+        self.fill = float(o.get("-fill-value", ["0"])[0])
+        self.values = np.full(self.dims, self.fill)
         self.final = np.zeros(self.dims, bool)
         self.asked = np.zeros(self.dims, bool)
 
@@ -96,7 +97,7 @@ class Distance:
         return self.final[voxel]
 
     def run(self) -> tuple[np.ndarray, np.ndarray]:
-        """The values, and where they are final."""
+        """The values, WB-40's among them, and where they are final."""
         axes = self.form[:3, :3].T
         sizes = np.sqrt((axes**2).sum(1))
         across = [np.cross(axes[1], axes[2]), np.cross(axes[2], axes[0]), np.cross(axes[0], axes[1])]  # fmt: skip
@@ -136,10 +137,11 @@ class Distance:
         return all(0 <= x < n for x, n in zip(v, self.dims, strict=True))
 
     def _way(self, sign: int, exact: np.ndarray, short: float, faces: list[np.ndarray]) -> None:
-        reached = np.zeros(self.dims, bool)
+        reached, waits = np.zeros(self.dims, bool), np.zeros(self.dims, bool)
 
         def around(v: tuple[int, ...], d: float) -> list[tuple[int, ...]]:
-            # offers the sum of a value and a step to the voxels around; those a short step leads to
+            # offers the sum of a value and a step to the voxels around; those that a short step puts on the way, and those
+            # there that move up
             beside = []
             for s, length in self.steps:
                 w = tuple(x + y for x, y in zip(v, s, strict=True))
@@ -147,7 +149,9 @@ class Distance:
                     continue
                 if abs(d + length) <= self.limit and (not reached[w] or d + length < self.values[w] * sign):  # fmt: skip
                     self.values[w], reached[w] = (d + length) * sign, True
-                if length <= short and reached[w]:
+                    if waits[w]:
+                        beside.append(w)
+                if length <= short and reached[w] and not waits[w]:
                     beside.append(w)
             return beside
 
@@ -156,19 +160,21 @@ class Distance:
             if not exact[v] and not reached[v]:
                 continue
             d = float(self.values[v] * sign)
-            around(v, d)
+            around(v, d)  # (nothing waits yet)
             faced = [tuple(int(x) for x in np.add(v, s)) for s in faces]
             if d > 0 and any(self._inside(w) and not self.asked[w] for w in faced):
-                queue.append((d, v))
+                # (what it has at its turn is what it offers, though it may be offered less)
+                queue.append((d, v, True))
         heapq.heapify(queue)
         done = np.zeros(self.dims, bool)
         while queue:
-            d, v = heapq.heappop(queue)
-            if done[v] or d > self.values[v] * sign:
+            d, v, listed = heapq.heappop(queue)
+            if done[v] or (not listed and d > self.values[v] * sign):
                 continue
             done[v] = self.final[v] = True
             for w in around(v, d):
-                heapq.heappush(queue, (float(self.values[w] * sign), w))
+                waits[w] = True
+                heapq.heappush(queue, (float(self.values[w] * sign), w, False))
 
 
 def main() -> None:
@@ -194,7 +200,10 @@ def main() -> None:
                 how["Workbench stopped"] += 1
                 continue
             (_, _, _, corrected), notices = at.run(words, "fix")
-            if workbench.ids(notices):
+            strays = workbench.ids(notices) == ["WB-40"]
+            if strays:
+                how["with WB-40, as Workbench and corrected"] += 1
+            elif workbench.ids(notices):
                 # (the specification says what is right; a defect of Workbench's is not repeated here)
                 files, _ = corrected, how.update(["with a defect of Workbench's, corrected"])
             if args.command == "metric-resample":
@@ -216,9 +225,14 @@ def main() -> None:
             else:
                 volume = Volume.of(files[line.params[2]].raw)
                 assert volume is not None
-                theirs = volume.values()[..., 0, 0]
-                mine, region = Distance(line).run()
+                theirs, distance = volume.values()[..., 0, 0], Distance(line)
+                mine, region = distance.run()
+                if workbench.ids(notices) and not strays:
+                    mine = np.where(region, mine, distance.fill)
                 far = workbench_values.beyond(mine, theirs, 1e-3)
+                if strays:
+                    right = Volume.of(corrected[line.params[2]].raw).values()[..., 0, 0]
+                    far |= workbench_values.beyond(np.where(region, mine, distance.fill), right, 1e-3)  # fmt: skip
                 worst = max(worst, float(np.abs(mine - theirs).max() / 1e-3))
                 name = line.options.get("-roi-out", [""])[0]
                 other = Volume.of(files[name].raw).raw[..., 0, 0] > 0 if name else region

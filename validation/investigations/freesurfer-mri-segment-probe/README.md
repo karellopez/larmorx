@@ -34,10 +34,10 @@ quiet and signalling NaNs and infinities written by their bits), `in_short.mgz` 
 matter's hemispheres swapped), `mask.mgz`, `mask_small.mgz` (16^3), `mask_float.mgz`, `keep.mgz`
 (an earlier output with voxels of 255 and of 1); `sag` (the input on an axial grid: not coronal),
 `s2` (a 16^3 segmentation), `nw` (a white sheet darker than the cortex on both sides of it: no
-white matter left after the relabelling). It runs 139 command lines: no arguments, one, three;
+white matter left after the relabelling). It runs 136 command lines: no arguments, one, three;
 the help and version options (`--help`, `--usage`, `-help`, `-u`, `-?`, `-h`, `--version`,
 `--all-info`, `--VERSION`, `--Version`, `-version`), an unknown option, `-`, a missing input, an
-option after the inputs; every option that takes values given last (and `-debug_voxel`, `-seg`
+option after the inputs; every option that takes values given last (and `-seg`
 before too few); the defaults and recon-all's call; every option with ordinary and odd values
 (`-noauto`, `-auto` once and twice, `-log -dat`, `-dat` into a missing folder, the scan types and
 their interplay with `-ghi`, `-no1d_remove`, the unused slopes, the thresholds (with `nan` and a
@@ -47,7 +47,7 @@ negative one), `-wm_low_factor` with and without `-seg`, `-nseg` 3 and 0, `-thic
 0, 1, 4, -1, 17 and text, `-PolvWsize`, `-polvlen` 1, 0, -1, 0.1, 30 and `nan`, `-min-wm-mask` (of
 the input's size, smaller, `float`, missing), `-seg` (the segmentation, another name, other
 parameters, text parameters, a small one, one losing its white matter), `-keep` with and without
-an earlier output, outputs into a missing folder and a read-only one, `-debug_voxel`); the `float`,
+an earlier output, outputs into a missing folder and a read-only one); the `float`,
 short, other-extent, zero and constant inputs; the axial input plain and with `-fillbg`, `-fillv`;
 a NIfTI output.
 

@@ -46,6 +46,7 @@ from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer import files as fsfiles  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
+from larmorx_validation.parity.freesurfer_words import refuse  # noqa: E402
 
 #: The defects (``larmorx_core::defects``) whose cases are counted, not compared: a transform file
 #: FreeSurfer crashes on, or never returns from, where both modes end with an error (FS-307,
@@ -58,7 +59,7 @@ POLICY = oracle_cache.Policy(
     formats="freesurfer",
     volatile=(r"TimeStamp: \S+",),
 )
-STAMP = re.compile(r"TimeStamp: \S+")
+STAMP = re.compile(r"(TimeStamp|PlatformVersion): \S+")
 N = 32
 
 
@@ -335,7 +336,6 @@ def cases(f: dict[str, Path]) -> list[list[str]]:
                 "-src",
                 "-lta_dst",
                 "-dst",
-                "-DEBUG_VOXEL",
                 "-bgnoise",
             ]
         ],
@@ -445,8 +445,6 @@ def cases(f: dict[str, Path]) -> list[list[str]]:
         ["-bgnoise", "7.5", "2", vf, mu, o],
         ["-bgnoise", "0", "1", *base],
         ["-bgnoise", "x", "y", *base],
-        ["-DEBUG_VOXEL", "1", "2", "3", *base],
-        ["-DEBUG_VOXEL", "10", "10", "10", "-dilate", "1", *base],
         # geometry
         [vf, s["mshift"], o],
         ["-no-allow-diff-geom", vf, s["mshift"], o],
@@ -525,7 +523,7 @@ def cases(f: dict[str, Path]) -> list[list[str]]:
 def mask(text: str, port: bool, folder: Path) -> str:
     """The messages without what differs between the sides: the time, the case's folder
     (messages that name a file by its absolute name), the candidate's notices."""
-    text = STAMP.sub("TimeStamp: <time>", text)
+    text = STAMP.sub(r"\1: <now>", text)
     text = text.replace(str(folder), "<folder>")
     if port:
         text = "".join(x for x in text.splitlines(True) if not x.startswith("larmorx: "))
@@ -590,6 +588,7 @@ def run(
                 shutil.rmtree(d)
             d.mkdir(parents=True)
             if side == "official":
+                refuse(args, env)
                 done = oracle_cache.run(
                     ["mri_mask", *args],
                     env=env,

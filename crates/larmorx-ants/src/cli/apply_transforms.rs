@@ -239,8 +239,16 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => main_with_threads(args, loader, mode, given.n_threads, out, err),
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
+            args,
+            &mut files,
+            loader,
+            given.n_threads_or(itk_threads),
+            mode,
+            out,
+            err,
+        ),
         Err(e) => {
             let _ = writeln!(err, "larmorx: {e}");
             EXIT_BAD_MODE
@@ -271,7 +279,7 @@ pub fn main_with_threads(
 ) -> u8 {
     run(
         args,
-        &mut FileStore,
+        &mut FileStore::default(),
         loader,
         n_threads.unwrap_or_else(itk_threads),
         mode,

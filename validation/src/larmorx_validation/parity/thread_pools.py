@@ -317,6 +317,8 @@ def programs(d: Path, nc: str | None = None, *, make: bool = True) -> list[Progr
     out.append(Program("mri hmc bzip2 (clean-room original)",
                        (*lx, "mri", "hmc", "-in", s, "-out", o + "_hmc_bz", "-stages", "1"),
                        (*omp, ("FSLOUTPUTTYPE", "NIFTI_PAIR_BZ2"))))  # fmt: skip
+    # larmorx's own surface registration (2026-12-25): the search for the rotation, the meshes, the last pass.
+    out.append(Program("surface register", (*lx, "surface", "register", *_spheres(d, make)), omp))
     # BET's clean-room original (2026-10-30): bet2 with every output, bet's -R and -F.
     bet = (*omp, ("LARMORX_IMPLEMENTATION", "original"))
     out.append(Program("fsl bet2 (clean-room original)",
@@ -517,6 +519,25 @@ _FLIRT_TEXTS = {
     "pin": "10 12 8\n40 15 9\n12 50 10\n15 18 30\n35 40 25\n",
     "pref": "12 13 9\n42 17 9\n13 52 11\n17 18 31\n37 42 26\n",
 }
+
+
+def _spheres(d: Path, make: bool) -> list[str]:
+    """A person's sphere with one vertex pushed over its neighbour, a standard's, and their maps."""
+    from larmorx_validation.difftest.tools.surface_register import Person, write
+
+    own, standard = d / "own", d / "standard"
+    if make:
+        given = {"seed": 20261225, "mesh": 4, "standard": 5, "finest": 5, "bend": 0.1, "turn": 1}
+        x = Person({**given, "pressed": 1})
+        for path, surface, values in (
+            (own, (x.points * 100, x.faces), x.own[0]),
+            (standard, x.standard, x.theirs[0]),
+        ):
+            write(path, surface, values, "gifti", "GIFTI_ENCODING_B64GZ", "CortexLeft")
+    files = [f"{p}.{kind}.gii" for p in (own, standard) for kind in ("surf", "shape")]
+    names = ("--sphere", "--map", "--reference-sphere", "--reference-map")
+    words = [w for pair in zip(names, files, strict=True) for w in pair]
+    return [*words, "--finest", "5", "--out", str(d / "moved.surf.gii")]
 
 
 def _flirt_schedule(d: Path, make: bool, name: str, text: str) -> Path:

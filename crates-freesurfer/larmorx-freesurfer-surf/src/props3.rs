@@ -276,7 +276,7 @@ pub fn compute_surface_normals(
     }
     let restore = if sg.fs368_restore_current && g.notices.fix() && which != CURRENT_VERTICES {
         g.notices.add(
-            &FS_368,
+            const { &FS_368.on_request() },
             "MRIScomputeSurfaceNormals: the current positions are restored (FreeSurfer leaves the surface at the positions whose normals it computed)",
         );
         TMP_VERTICES

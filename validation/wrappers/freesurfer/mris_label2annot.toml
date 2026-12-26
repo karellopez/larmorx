@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_label2annot and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_label2annot"
+title = "labels put together into one annotation"
+does = "Puts labels of a hemisphere together into one annotation, with the names and colours of a table."
+about = """
+Each label is a region of the annotation, found in the table by its name. Where labels overlap, the later one wins, or with `maxstatwinner` the one
+with the larger value at the vertex.
+
+recon-all runs it three times a hemisphere, for the Brodmann areas and the visual cortex (`?h.BA_exvivo.annot`)."""
+spec = "specs/mris_label2annot.md"
+records = ["freesurfer-mris-label2annot"]
+returns = "The annotation (`output`)."
+subjects = true
+example = """
+r = lx.freesurfer.mris_label2annot("sub-01", "lh", labels=["label/lh.V1_exvivo.label", "label/lh.V2_exvivo.label"],
+                                   ctab="average/colortable_BA.txt", maxstatwinner=True, subjects_dir="derivatives/freesurfer")
+r.output.names
+"""
+
+[options]
+"--s, --subject" = { is = "str: The subject's name in the folder of the subjects.", name = "subject", main = true }
+"--h, --hemi" = { is = "str: The hemisphere.", name = "hemisphere", main = true, choices = ["lh", "rh"] }
+"--annot-path" = { is = "annotation: The annotation.", name = "output", out = true, main = true }
+"--ctab" = "file: The table of names and colours; needed."
+"--l" = { is = "label: The labels, each named as its region in the table (`lh.V1_exvivo.label`); without any, every region of the table with a file in `ldir`.", name = "labels", many = true }
+"--ldir" = "folder: The folder where the labels of the table are looked for (this one)."
+"--ldir-default" = "flag: Looks for them in the subject's `label` folder."
+"--maxstatwinner" = "flag: Where labels overlap, the larger value wins."
+"--thresh" = "float: Leaves a label's vertices with a value below this out."
+"--do-unknown-stat" = "flag: No region where all the labels' values together leave more to none of them."
+"--no-unknown" = "flag: Vertices without a label get no region at all, instead of the table's first."
+"--dilate-into-unknown" = "str: This region grows over all vertices beside it that have none."
+"--surf" = "str: The surface whose vertices are counted, by its name in the subject's folder (`orig`)."
+"--nhits" = { is = "overlay: How many labels each vertex is in.", out = true }
+"--prn-ctab" = { is = "text: The table that was used.", name = "table", out = true }
+
+[left_out]
+"--sd" = "`subjects_dir`"
+"--a, --annot" = "the annotation by a name in the subject's folder: `output` names the file"
+"--offset" = "read, and without an effect on anything"
+"--noverbose, --debug, --checkopts, --nocheckopts" = "what the program says or checks while it runs"
+"--help, --version" = "FreeSurfer's texts"

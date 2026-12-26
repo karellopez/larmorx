@@ -179,10 +179,9 @@ def test_without_the_program(monkeypatch):
     monkeypatch.setattr(_replica, "search_dirs", list)
     with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-gpl"):
         wb.metric_mask(np.ones(3), np.ones(3), implementation="replica")
-    # the clean room, where it has the command
+    # the clean room, which has every command
     assert wb.metric_mask(np.ones(3), np.ones(3)).implementation == _replica.CLEAN_ROOM
-    with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-gpl"):
-        wb.metric_dilate(np.ones(6), octahedron(), 1)
+    assert wb.metric_dilate(np.ones(6), octahedron(), 1).implementation == _replica.CLEAN_ROOM
 
 
 def test_the_clean_room(tmp_path):
@@ -210,8 +209,11 @@ def test_the_clean_room(tmp_path):
     assert np.array_equal(wb.surface_resample(moved, ball, ball, **how).coordinates, moved.coordinates)  # fmt: skip
     with pytest.raises(ValueError, match="mask metric must have the same number of vertices"):
         wb.metric_mask(metric, np.ones(3), **how)
-    with pytest.raises(NotImplementedError, match="no -metric-dilate yet"):
-        wb.metric_dilate(np.ones(6), ball, 1, **how)
+    six = np.array([0, 5, 6, 7, 8, 9], np.float32)
+    assert np.array_equal(wb.metric_dilate(six, ball, 1, "nearest", **how).data.ravel()[1:], six[1:])  # fmt: skip
+    apart = np.array([[1, 1, 0, 0, 0, 0.0]]).T
+    assert wb.metric_fill_holes(ball, 1 - apart, **how).data.sum() == 5
+    assert wb.metric_remove_islands(ball, apart, **how).data.sum() == 1
     with pytest.warns(lx.UpstreamDefectWarning, match="WB-02"):
         wb.metric_mask(wb.Metric(values, ("\u00e9", "two")), roi, **how)
 
@@ -328,9 +330,21 @@ def test_other_meshes_and_regions(monkeypatch, tmp_path):
     assert np.array_equal(left.data[:, 0], [0, 1, 0, 0, 0, 0])
 
 
-@pytest.mark.skipif(not PROGRAM, reason="larmorx-gpl is not built")
-def test_volumes_on_surfaces(monkeypatch, tmp_path):
-    monkeypatch.setenv("LARMORX_GPL_BIN", str(PROGRAM))
+@pytest.fixture(params=["replica", "clean-room"])
+def either(request, monkeypatch):
+    """``auto`` finds the replica, or only the clean room."""
+    if request.param == "clean-room":
+        monkeypatch.delenv("LARMORX_GPL_BIN", raising=False)
+        monkeypatch.setenv("PATH", "")
+        monkeypatch.setattr(_replica, "search_dirs", list)
+    elif PROGRAM:
+        monkeypatch.setenv("LARMORX_GPL_BIN", str(PROGRAM))
+    else:
+        pytest.skip("larmorx-gpl is not built")
+    return request.param
+
+
+def test_volumes_on_surfaces(either, tmp_path):
     affine = np.diag([2.0, 2, 2, 1])
     affine[:3, 3] = -20
     i, j, k = np.indices((21, 21, 21)) * 2.0 - 20
@@ -381,13 +395,11 @@ def test_volumes_on_surfaces(monkeypatch, tmp_path):
     for options, text in (({"weighted": True}, "needs volume_roi"), ({"dilate_nearest": True}, "needs dilate"), ({"interpolate": "x"}, "must be one of")):  # fmt: skip
         with pytest.raises(ValueError, match=text):
             wb.volume_to_surface_mapping(volume, ball, wb.RibbonConstrained(inner, outer, **options))  # type: ignore[arg-type]  # fmt: skip
-    with pytest.raises(lx.ReplicaError, match="invalid column"):
+    with pytest.raises((lx.ReplicaError, ValueError), match="invalid column"):
         wb.volume_to_surface_mapping(volume, ball, "cubic", subvolume="third")
 
 
-@pytest.mark.skipif(not PROGRAM, reason="larmorx-gpl is not built")
-def test_dilation_and_displacements(monkeypatch, tmp_path):
-    monkeypatch.setenv("LARMORX_GPL_BIN", str(PROGRAM))
+def test_dilation_and_displacements(either, tmp_path):
     ball = octahedron(10)
     values = wb.Metric(np.array([[0, 2, 4, 6, 8, 10.0]] * 2).T, ("a", "b"), "CortexLeft")
     # (the vertex opposite, with 2, is twice as far and counts a 64th of the others or less)
@@ -420,5 +432,5 @@ def test_dilation_and_displacements(monkeypatch, tmp_path):
     assert np.allclose(fsl.coordinates[:, 0], x, atol=1e-4)
     away = fsl.coordinates[:, 1:] - ball.coordinates[:, 1:]
     assert np.allclose(away, [[22, 24.5]], atol=1e-4)
-    with pytest.raises(lx.ReplicaError, match="exceeds the bounding box"):
+    with pytest.raises((lx.ReplicaError, ValueError), match="exceeds the bounding box"):
         wb.surface_apply_warpfield(octahedron(40), lx.Image(field, affine))

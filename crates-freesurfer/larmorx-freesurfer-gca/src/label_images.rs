@@ -8,7 +8,7 @@
 //!
 //! Each voxel on its own: slices on the run's threads, a few at a time (no second whole image).
 
-use larmorx_core::defects::FS_1430;
+use larmorx_core::defects::{FS_1430, FS_2191};
 use larmorx_freesurfer_core::diag::check_finite;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::sse;
@@ -242,7 +242,8 @@ impl Labeler<'_> {
     }
 
     /// `GCAsampleToVolWMSAprob(mri, gca, transform, NULL)`: a one-frame `float` volume of each voxel's
-    /// prior of the last hypointensity label its node has a class of (0 without one).
+    /// prior of the hypointensities: the sum over the labels its node has a class of (0 without one); FreeSurfer
+    /// gives the last one's alone (FS-2191).
     pub fn wmsa_prior_image(&self, io: &mut Io, mri: &Mri) -> Result<Mri, Fatal> {
         let mut dst = mri_clone_by_space(io.g, io.out, io.err, mri, MRI_FLOAT, 1)?;
         self.image(
@@ -250,16 +251,29 @@ impl Labeler<'_> {
             |s, _, v| {
                 let (Some(gcap), Some(node)) = (s.map.gcap(s.gca, v), s.node(s.map.node_index(v)))
                 else {
-                    return Ok(0.0f32);
+                    return Ok((0.0f32, 0.0f32));
                 };
                 let nl = (node.nlabels.max(0) as usize).min(node.labels.len());
-                Ok(node.labels[..nl]
-                    .iter()
-                    .rev()
-                    .find(|&&l| is_hypo(i32::from(l)))
-                    .map_or(0.0, |&l| get_prior(gcap, i32::from(l))))
+                let hypo = node.labels[..nl].iter().map(|&l| i32::from(l));
+                let priors = hypo.filter(|&l| is_hypo(l)).map(|l| get_prior(gcap, l));
+                let (last, sum) = priors.fold((0.0f32, 0.0f64), |(_, sum), p| {
+                    (p, sse::add64(sum, f64::from(p)))
+                });
+                Ok((last, sum as f32))
             },
-            |io, [x, y, z], v| mri_set_vox_val(io.g, io.err, &mut dst, x, y, z, 0, *v, 0).map(drop),
+            |io, [x, y, z], &(last, sum)| {
+                let mut v = last;
+                if last != sum {
+                    io.g.notices.add(
+                        &FS_2191,
+                        "a voxel whose node has several hypointensity classes (-wmsa_probs)",
+                    );
+                    if io.g.notices.fix() {
+                        v = sum;
+                    }
+                }
+                mri_set_vox_val(io.g, io.err, &mut dst, x, y, z, 0, v, 0).map(drop)
+            },
         )?;
         Ok(dst)
     }

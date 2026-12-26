@@ -30,8 +30,8 @@ use super::cstd::{StrictNumber, atof, stoi, strict_f32};
 use larmorx_io::nifti::itk::{ItkComponents, ItkImage};
 
 use crate::image::{
-    AntsImage, FileStore, ImageStore, ReadError, Writing, component_order, components,
-    convert_voxels, converted, default_alpha, from_itk, geometry_in, planes,
+    AntsImage, ImageStore, ReadError, Writing, component_order, components, convert_voxels,
+    converted, default_alpha, from_itk, geometry_in, planes,
 };
 use crate::image_math::Operand;
 use crate::multiply_images::multiply_images;
@@ -58,10 +58,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             out,

@@ -310,17 +310,27 @@ def _weights(line: Line, a: str, b: str) -> tuple[str, int]:
         far = [k for k in {*p, *q} if not _near_weight(p.get(k, 0.0), q.get(k, 0.0))]
         if not far:
             continue
-        found = ribbon.column(v)
-        on = {tuple(int(i) for i in w): t for w, t in zip(found.voxels, found.on_face, strict=True)}
         for k in far:
-            share = float(ribbon.share(v, np.array([k]))[0])
-            most = on.get(k, 0) / ribbon.n**3 * share
-            if not abs(p.get(k, 0.0) - q.get(k, 0.0)) <= most * (1 + 1e-4) + 1e-6:
-                return f"the weight of vertex {v} in voxel {k}: {p.get(k)} / {q.get(k)}, {on.get(k, 0):.0f} points on a face", count  # fmt: skip
+            if why := _not_reached(ribbon, v, k, p.get(k, 0.0), q.get(k, 0.0)):
+                return why, count
             count += 1
     if len(y) >= REAL and count > TIES * voxels:
         return f"{count} of {voxels} voxels are ties", count
     return "", count
+
+
+def _not_reached(ribbon: workbench_ties.Ribbon, v: int, voxel: tuple[int, ...], mine: float, theirs: float) -> str:  # fmt: skip
+    """Why two weights of a voxel are not both such as its points on faces allow: from none to all of them more than those
+    inside for certain (empty: they are)."""
+    found = ribbon.column(v)
+    at = np.flatnonzero((found.voxels == voxel).all(1))
+    sure, on = (float(x[at].sum()) for x in (found.inside, found.on_face))
+    one = float(ribbon.share(v, np.array([voxel]))[0]) / ribbon.n**3
+    low, high = sorted((sure * one, (sure + on) * one))
+    more = 2e-6 + 1e-5 * max(abs(low), abs(high))
+    if on and all(low - more <= w <= high + more for w in (mine, theirs)):
+        return ""
+    return f"the weight of vertex {v} in voxel {tuple(map(int, voxel))}: {mine:g} / {theirs:g}, {sure:g} points inside and {on:.0f} on a face"  # fmt: skip
 
 
 def _near_weight(a: float, b: float) -> bool:
@@ -334,15 +344,9 @@ def _shares(line: Line, a: np.ndarray, b: np.ndarray) -> tuple[str, int]:
     if not len(far):
         return "", 0
     ribbon, v = workbench_ties.Ribbon(line), int(line.options["-output-weights"][0])
-    found = ribbon.column(v)
-    on = {tuple(int(i) for i in w): t for w, t in zip(found.voxels, found.on_face, strict=True)}
     for k in map(tuple, far.tolist()):
-        most = on.get(k, 0) / ribbon.n**3 * float(ribbon.share(v, np.array([k]))[0])
-        if not abs(a[k] - b[k]) <= most * (1 + 1e-4) + 1e-6:
-            return (
-                f"the weight in voxel {k}: {a[k]!r} / {b[k]!r}, {on.get(k, 0):.0f} points on a face",
-                0,
-            )
+        if why := _not_reached(ribbon, v, k, float(a[k]), float(b[k])):
+            return why, 0
     return "", len(far)
 
 

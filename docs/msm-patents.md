@@ -60,3 +60,15 @@ Fifty more people, whose parcels were drawn by hand (Mindboggle-101): at MSM's d
 the signals of people who saw one film in all seven. FreeSurfer's own registration, at more than twice the distortion, still keeps 1.2 % more of the cortex in
 the same hand-drawn parcel than larmorx (85.4 % against 84.2 %); those parcels began from its automatic ones. Every rotation is tried now (a tenth of a
 second), so a sphere may arrive in any position. [The record](validation/surface-register.md); larmorprepx does not run it yet.
+
+## The fourth trial (2026-12-24)
+
+Lesions: a mask on the person's image takes the cortex it touches out of the fit; that halves the error a wrong map brings around it, and brings the cortex around real
+tumours nearer to healthy partners'. *Gentle* changes shape no more than MSM now. FreeSurfer's lead in the hand-drawn parcels lies where the rater kept its automatic
+ones: with the folds laid on each other as well as after its registration it stays. [The record](validation/surface-register.md).
+
+## The fifth trial (2026-12-25): MSM on lesions, and the method finished as a tool
+
+Eight healthy hemispheres with a lesion of our own making, so that the right answer is known: with the lesion's mask larmorx lays the cortex beside it 5.0 mm from its
+place (first 10 mm), MSM as fMRIPrep runs it 6.4 mm (its own weight for the lesion changes nothing), FreeSurfer's registration 6.5 mm; larmorx is nearer than MSM in all eight.
+MSM needs 700 MB and half an hour for a hemisphere, larmorx 150 MB and one to four seconds. [The record](validation/surface-register.md); larmorprepx does not run it yet.

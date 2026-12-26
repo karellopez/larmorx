@@ -45,6 +45,7 @@ sys.path.insert(0, str(REPO / "validation" / "src"))
 
 from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
+from larmorx_validation.licence_words import REFUSED, refused  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 # FreeSurfer's result is undefined: FS-1070 (an option's argument past the last: a crash),
@@ -167,8 +168,8 @@ def official_line(exe: Path, line: str, root: Path, k: int) -> str:
         # relay 46: the decided cabs and csqrt (decided_complex.sh), the project's D4 decision
         env["LD_PRELOAD"] = PRELOAD
     # never a run whose licence check prints the licence file
-    if any(x.startswith("DIAG_NO") or x.lower() == "diag" for x in env):
-        raise SystemExit(f"case {k}: DIAG_NO would print the licence file")
+    if refused([], env):
+        raise SystemExit(f"case {k}: a diagnostic setting would print the licence file")
     d = (root / f"case-{k}").resolve()
     if d.exists():
         shutil.rmtree(d)
@@ -191,6 +192,8 @@ def official_line(exe: Path, line: str, root: Path, k: int) -> str:
     i += 1 + ndirs
     nargs = int(t[i])
     args = [("" if h == "@" else bytes.fromhex(h).decode()) for h in t[i + 1 : i + 1 + nargs]]
+    if refused(args):
+        return REFUSED
     done = oracle_cache.run(
         [exe.name, *args],
         env=env,
@@ -320,7 +323,9 @@ def main(argv: list[str] | None = None) -> int:
         h = hashlib.sha256()
         for c in official:
             h.update(c.encode() + b"\n")
-        print(f"golden OFFICIAL_SHA256 {h.hexdigest()} ({len(official)} cases)")
+        n = official.count(REFUSED)
+        said = f"{len(official)} cases" + (f", {n} NOT RUN: not the tests' value" if n else "")
+        print(f"golden OFFICIAL_SHA256 {h.hexdigest()} ({said})")
 
     def port_lines(mode: str) -> list[tuple[str, list[str]]]:
         extra = [str(a.port_threads)] if a.port_threads else []
@@ -346,12 +351,17 @@ def main(argv: list[str] | None = None) -> int:
     hashed_debug = hashlib.sha256()
     first = []
     # relay 48: FS-1075's cases, their defined parts compared
-    half_same = half_differ = 0
+    half_same = half_differ = not_run = 0
     for k, (case, c, (r, ids), (f, fids)) in enumerate(zip(cases, official, rep, fix, strict=True)):
         for x in ids:
             rep_ids[x] += 1
         if slow_in_debug(case):
             hashed_debug.update(b"SLOW\n")
+        if c == REFUSED:
+            not_run += 1
+            hashed.update(b"NOT RUN\n")
+            hashed_debug.update(b"" if slow_in_debug(case) else b"NOT RUN\n")
+            continue
         if NOT_PORTED in r:
             not_ported += 1
             hashed.update(b"NOTPORTED\n")
@@ -407,6 +417,7 @@ def main(argv: list[str] | None = None) -> int:
         "fs1075_defined_identical": half_same,
         "fs1075_defined_differ": half_differ,
         "not_ported": not_ported,
+        "not_run": not_run,
         "reproduce_notices": dict(rep_ids),
         "fix_differ": fix_differ,
         "fix_differ_without_notice": fix_unexplained,

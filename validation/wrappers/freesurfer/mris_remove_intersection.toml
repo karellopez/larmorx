@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_remove_intersection and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_remove_intersection"
+title = "a surface that does not pass through itself"
+does = "Moves the vertices of a surface where it passes through itself, until it does not."
+about = """
+The vertices of the triangles that cross others are smoothed, with more and more of their neighbours, until no triangles cross or nothing more helps;
+the rest of the surface stays as it is. recon-all runs it once a hemisphere, on `?h.orig`, in place."""
+spec = "specs/mris_remove_intersection.md"
+records = ["freesurfer-mris-remove-intersection"]
+returns = "The surface (`output`); `log` says how many triangles crossed."
+example = """
+r = lx.freesurfer.mris_remove_intersection("surf/lh.orig", "surf/lh.orig")      # recon-all's call, in place
+r = lx.freesurfer.mris_remove_intersection("surf/lh.pial")
+r.output.vertices
+"""
+
+[arguments]
+surface = "surface: The surface."
+output = { is = "surface: The surface without crossing triangles.", out = true, main = true }
+
+[options]
+"-fill-holes" = { is = "flag: Small patches inside the crossing parts are smoothed too.", off = "-no-fill-holes" }
+
+[left_out]
+"-map, -notches, -remove-hah" = "programs of their own: a map of the crossings, and two repairs of thin places; use the command line"
+"-V" = "a vertex to report on"
+"--help, --usage, --version, -?, -H, -U" = "FreeSurfer's texts"

@@ -28,7 +28,7 @@ use larmorx_core::cli::Overrides;
 use larmorx_core::defects::{self, EXIT_BAD_MODE, Notices, UpstreamDefects};
 
 use super::cstd::{atof, stoi, strtod_reads_all};
-use crate::image::{AntsImage, FileStore, ImageStore, read_with, write_with};
+use crate::image::{AntsImage, ImageStore, read_with, write_with};
 use crate::threshold_image::{ThresholdMode, threshold_image};
 
 const USAGE: &str = "\
@@ -53,10 +53,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             out,

@@ -1,0 +1,47 @@
+{
+ "defect": "DCM-69",
+ "description": "reference times for one of two volumes: the program compares with what the series before left, noted (DCM-69)",
+ "expect": "pass",
+ "found": {
+  "detail": "FrameReferenceTime in a sidecar",
+  "n": 17262,
+  "seed": "20261226",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: the call"
+  ]
+ },
+ "id": "times-of-the-series-before",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "input": "folder/",
+   "kind": "damaged",
+   "output": "none",
+   "seed": 307139859,
+   "settings": null,
+   "what": "call"
+  },
+  "features": {
+   "data": "damaged",
+   "extreme": false,
+   "input": "folder/",
+   "output": "none",
+   "what": "call"
+  },
+  "groups": [],
+  "inputs": {},
+  "n": 17262,
+  "options": [],
+  "seed": "20261226",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

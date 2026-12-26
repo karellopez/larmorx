@@ -31,7 +31,9 @@ use std::path::Path;
 
 use larmorx_core::defects::{self, Notices, UpstreamDefects};
 use larmorx_core::element::Element;
+use larmorx_core::personal::PersonalDetails;
 use larmorx_io::itk_image::{self, Format, Pixel as PixelKind, Sample, Value};
+use larmorx_io::itk_transform::{ItkTransformParts, write_itk_transform_parts};
 use larmorx_io::nifti::itk::{
     GeometrySource, ItkComponents, ItkGeometry, ItkImage, ItkMeta, ItkVoxels,
     read_itk_image_notices, upper_to_lower_order, write_itk_components, write_itk_image,
@@ -287,7 +289,41 @@ macro_rules! small_int_pixel {
 
 small_int_pixel!(u8, "unsigned char"; i8, "char"; i16, "short"; u16, "unsigned short");
 
-/// `unsigned int`: GCC converts through a 64-bit truncation and keeps the low 32 bits.
+/// A `static_cast` to `unsigned int` in ANTs' vector instructions (SSE2 has the signed conversion only: from 2³¹ on, the
+/// value less 2³¹ is converted and its highest bit turned).
+fn x86_vector_u32(v: f64) -> u32 {
+    let half = f64::from(1u32 << 31);
+    let signed = |v: f64| {
+        if v > -half - 1.0 && v < half {
+            v as i32
+        } else {
+            i32::MIN
+        }
+    };
+    if v >= half {
+        signed(v - half) as u32 ^ 1 << 31
+    } else {
+        signed(v) as u32
+    }
+}
+
+/// The voxels of a file as `unsigned int`: four at a time, and the last ones one by one.
+fn x86_u32_buffer<S: Copy + Sync>(v: &[S], to_f64: impl Fn(S) -> f64 + Sync) -> Vec<u32> {
+    let whole = v.len() / 4 * 4;
+    v.par_iter()
+        .with_min_len(1 << 16)
+        .enumerate()
+        .map(|(i, &x)| {
+            if i < whole {
+                x86_vector_u32(to_f64(x))
+            } else {
+                x86_to_i64(to_f64(x)) as u32
+            }
+        })
+        .collect()
+}
+
+/// `unsigned int`: GCC converts one value through a 64-bit truncation and keeps the low 32 bits.
 impl Pixel for u32 {
     const NAME: &'static str = "unsigned int";
     fn from_f32(v: f32) -> Self {
@@ -295,6 +331,12 @@ impl Pixel for u32 {
     }
     fn from_f64(v: f64) -> Self {
         x86_to_i64(v) as u32
+    }
+    fn from_f32_vec(v: Vec<f32>, count: usize) -> Vec<Self> {
+        x86_u32_buffer(&v[..count.min(v.len())], f64::from)
+    }
+    fn from_f64_vec(v: Vec<f64>, count: usize) -> Vec<Self> {
+        x86_u32_buffer(&v[..count.min(v.len())], |x| x)
     }
     fn from_f64_bounded(v: f64) -> Self {
         x86_to_i64(bounded(v, 0.0, f64::from(u32::MAX))) as u32
@@ -547,6 +589,22 @@ pub trait ImageStore {
         notices: &mut Notices,
     ) -> Result<(), String>;
 
+    /// Writes a transform to `name`, as `itk::TransformFileWriter` with compression writes it (the
+    /// name's ending says the format).
+    fn save_transform(
+        &mut self,
+        name: &str,
+        parts: &[ItkTransformParts],
+        notices: &mut Notices,
+    ) -> Result<(), String> {
+        let options = larmorx_io::itk_hdf5::WriteOptions {
+            compression: true,
+            ..Default::default()
+        };
+        write_itk_transform_parts(Path::new(name), parts, &options, notices)
+            .map_err(|e| e.to_string())
+    }
+
     /// Reads the text file `name` (the names of `ROIStatistics`' regions).
     fn load_text(&mut self, name: &str) -> Result<String, String> {
         std::fs::read(name)
@@ -734,34 +792,35 @@ pub fn from_itk<T: Pixel>(
 }
 
 /// The image in the file `name` as larmorx's default reads it, in any of ITK's formats: the frames
-/// of an MGH file are the volumes of a series (ITK-132).
+/// of an MGH file and the time points of a MINC file are the volumes of a series (ITK-132, ITK-156).
 pub fn read_file(name: &str, n_threads: usize) -> Result<ItkImage, ReadError> {
     let notices = &mut Notices::new(UpstreamDefects::Fix);
-    let image = FileStore.load(name, n_threads, notices)?;
+    let image = FileStore::default().load(name, n_threads, notices)?;
     Ok(series_of_frames(image, name, notices))
 }
 
-/// ITK-132: the frames of an MGH file read where scalar voxels are expected. With `fix` they are the
-/// volumes of a 4D image, as in every other format; with `reproduce` they stay channels, of which
-/// ITK makes a gray value ([`gray`]).
+/// ITK-132, ITK-156: the frames of an MGH file and the time points of a MINC file read where scalar voxels are
+/// expected. With `fix` they are the volumes of a 4D image, as in every other format; with `reproduce` they stay
+/// channels, of which ITK makes a gray value ([`gray`]).
 pub(crate) fn series_of_frames(image: ItkImage, name: &str, notices: &mut Notices) -> ItkImage {
-    let Some(step) = image.series else {
+    let Some(series) = image.series else {
         return image;
     };
+    let (defect, what) = (series.defect, series.what);
     let frames = components(&image);
     if notices.reproduce() {
         notices.add(
-            &defects::ITK_132,
-            format!("the {frames} frames of '{name}' are read as channels, as in ITK"),
+            defect,
+            format!("the {frames} {what} of '{name}' are read as channels, as in ITK"),
         );
         return image;
     }
     notices.add(
-        &defects::ITK_132,
-        format!("the {frames} frames of '{name}' are the volumes of a series; ITK reads channels"),
+        defect,
+        format!("the {frames} {what} of '{name}' are the volumes of a series; ITK reads channels"),
     );
     ItkImage {
-        geometry: image.geometry.with_axis(frames, step, 0.0),
+        geometry: image.geometry.with_axis(frames, series.step, series.start),
         series: None,
         intent_code: 0,
         ..image
@@ -1119,7 +1178,10 @@ pub fn vnl_determinant(m: &[Vec<f64>]) -> f64 {
 /// Images in files, read and written as ITK 5.4.5 does: NIfTI, and every other format of
 /// [`larmorx_io::itk_image`].
 #[derive(Clone, Copy, Debug, Default)]
-pub struct FileStore;
+pub struct FileStore {
+    /// Whether the elements of a DICOM file that identify a person are written.
+    pub personal_details: PersonalDetails,
+}
 
 impl ImageStore for FileStore {
     /// Reads `name`. nifti_clib reads the voxels from the first file it finds among the
@@ -1136,8 +1198,8 @@ impl ImageStore for FileStore {
         if !path.exists() {
             return Err(ReadError::Missing(name.to_owned()));
         }
-        let format =
-            itk_image::reader_of(path).ok_or_else(|| ReadError::NotImage(name.to_owned()))?;
+        let format = itk_image::format_of(path, notices)
+            .ok_or_else(|| ReadError::NotImage(name.to_owned()))?;
         if format != Format::Nifti {
             return larmorx_core::parallel::with_threads(n_threads, || {
                 let (header, samples) =
@@ -1192,8 +1254,8 @@ impl ImageStore for FileStore {
         if !path.exists() {
             return Err(ReadError::Missing(name.to_owned()));
         }
-        let format =
-            itk_image::reader_of(path).ok_or_else(|| ReadError::NotImage(name.to_owned()))?;
+        let format = itk_image::format_of(path, notices)
+            .ok_or_else(|| ReadError::NotImage(name.to_owned()))?;
         if format != Format::Nifti {
             return itk_image::read_header(path, format, notices)
                 .map(|h| h.geometry())
@@ -1216,7 +1278,15 @@ impl ImageStore for FileStore {
     ) -> Result<(), String> {
         let format = writer(name)?;
         if format != Format::Nifti {
-            return write_image(name, format, image, 1, PixelKind::Scalar, how, notices);
+            return write_image(
+                name,
+                format,
+                image,
+                (1, PixelKind::Scalar),
+                how,
+                self.personal_details,
+                notices,
+            );
         }
         let options = WriteOptions {
             n_threads: how.n_threads,
@@ -1250,8 +1320,19 @@ impl ImageStore for FileStore {
                 ItkComponents::Vector => PixelKind::Vector,
                 ItkComponents::Channels => PixelKind::VariableLengthVector,
                 ItkComponents::SymmetricMatrix => PixelKind::DiffusionTensor,
+                ItkComponents::SecondRankTensor => PixelKind::SymmetricTensor,
+                ItkComponents::Displacement { .. } => PixelKind::Vector,
+                ItkComponents::Rgb => PixelKind::Rgb,
             };
-            return write_image(name, format, image, components, pixel, how, notices);
+            return write_image(
+                name,
+                format,
+                image,
+                (components, pixel),
+                how,
+                self.personal_details,
+                notices,
+            );
         }
         let options = WriteOptions {
             n_threads: how.n_threads,
@@ -1303,18 +1384,17 @@ fn write_image(
     name: &str,
     format: Format,
     image: &OutputImage,
-    components: usize,
-    pixel: PixelKind,
+    voxel: (usize, PixelKind),
     how: Writing,
+    personal_details: PersonalDetails,
     notices: &mut Notices,
 ) -> Result<(), String> {
     fn run<T: Sample>(
         name: &str,
         format: Format,
         image: &AntsImage<T>,
-        components: usize,
-        pixel: PixelKind,
-        compress: bool,
+        (components, pixel): (usize, PixelKind),
+        (compress, personal_details): (bool, PersonalDetails),
         notices: &mut Notices,
     ) -> Result<(), String> {
         let interleaved;
@@ -1332,12 +1412,20 @@ fn write_image(
             components,
             data: T::bytes_of(values),
             compress,
+            personal_details,
         };
         itk_image::write(name, format, &out, notices).map_err(|e| e.to_string())
     }
     macro_rules! run {
         ($i:expr) => {
-            run(name, format, $i, components, pixel, how.compress, notices)
+            run(
+                name,
+                format,
+                $i,
+                voxel,
+                (how.compress, personal_details),
+                notices,
+            )
         };
     }
     larmorx_core::parallel::with_threads(how.n_threads, || match image {
@@ -1387,7 +1475,7 @@ mod tests {
     }
 
     fn read<T: Pixel>(name: &str, dim: usize, notices: &mut Notices) -> AntsImage<T> {
-        read_with(&mut FileStore, name, dim, 1, notices).unwrap()
+        read_with(&mut FileStore::default(), name, dim, 1, notices).unwrap()
     }
 
     /// Found by differential random testing (2026-10-25, `ants-multiply-images:trial1:14`): a
@@ -1421,7 +1509,7 @@ mod tests {
             (UpstreamDefects::Reproduce, 3),
         ] {
             let e = read_with::<f32, _>(
-                &mut FileStore,
+                &mut FileStore::default(),
                 p.to_str().unwrap(),
                 dim,
                 1,
@@ -1473,12 +1561,18 @@ mod tests {
         assert_eq!(ints.data[5], 2);
         assert!(n.is_empty());
         assert_eq!(
-            read_with::<f32, _>(&mut FileStore, "ab", 3, 1, n).unwrap_err(),
+            read_with::<f32, _>(&mut FileStore::default(), "ab", 3, 1, n).unwrap_err(),
             ReadError::TooShort
         );
         let missing = dir.path().join("none.nii");
-        let e =
-            read_with::<f32, _>(&mut FileStore, missing.to_str().unwrap(), 3, 1, n).unwrap_err();
+        let e = read_with::<f32, _>(
+            &mut FileStore::default(),
+            missing.to_str().unwrap(),
+            3,
+            1,
+            n,
+        )
+        .unwrap_err();
         assert!(e.ants_message().unwrap().contains("does not exist"));
 
         // A 4D file read as 3D: the first volume, identity direction.
@@ -1522,11 +1616,11 @@ mod tests {
     fn short_names_are_names_when_corrected() {
         // A missing short name: not read either way, so nothing to say.
         let n = &mut fix();
-        let e = read_with::<f32, _>(&mut FileStore, "ab", 3, 1, n).unwrap_err();
+        let e = read_with::<f32, _>(&mut FileStore::default(), "ab", 3, 1, n).unwrap_err();
         assert_eq!(e, ReadError::Missing("ab".into()));
         assert!(n.is_empty());
         let n = &mut reproduce();
-        let e = read_with::<f32, _>(&mut FileStore, "ab", 3, 1, n).unwrap_err();
+        let e = read_with::<f32, _>(&mut FileStore::default(), "ab", 3, 1, n).unwrap_err();
         assert_eq!(e, ReadError::TooShort);
         assert!(n.is_empty());
 
@@ -1568,7 +1662,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("a.nii.gz");
         write_file(&p, &[4, 3, 2], 1.0);
-        let image = FileStore.load(p.to_str().unwrap(), 1, &mut fix()).unwrap();
+        let image = FileStore::default()
+            .load(p.to_str().unwrap(), 1, &mut fix())
+            .unwrap();
         let mut store = One(image);
         let n = &mut fix();
         let img = read_with::<f32, _>(&mut store, "ab", 3, 1, n).unwrap();
@@ -1587,13 +1683,13 @@ mod tests {
         write_file(&p, &[4, 3, 2], -1.0);
         let n = &mut reproduce();
         let img: AntsImage<f32> = read(p.to_str().unwrap(), 3, n);
-        assert!(!write_with(&mut FileStore, "x", img.clone().into(), 1, n).unwrap());
+        assert!(!write_with(&mut FileStore::default(), "x", img.clone().into(), 1, n).unwrap());
         assert!(n.contains(&defects::ANTS_03));
         let out = dir.path().join("b.nii");
         let n = &mut reproduce();
         assert!(
             write_with(
-                &mut FileStore,
+                &mut FileStore::default(),
                 out.to_str().unwrap(),
                 img.clone().into(),
                 1,
@@ -1607,10 +1703,19 @@ mod tests {
         assert_eq!(back.meta.descrip, img.meta.descrip);
         assert_eq!(back.meta.aux_file, img.meta.aux_file);
         assert!(n.is_empty());
-        assert!(write_with(&mut FileStore, "out.xyz", img.clone().into(), 1, n).is_err());
+        assert!(
+            write_with(
+                &mut FileStore::default(),
+                "out.xyz",
+                img.clone().into(),
+                1,
+                n
+            )
+            .is_err()
+        );
         // Corrected: a short name is written like any other, and fails as one.
         let n = &mut fix();
-        assert!(write_with(&mut FileStore, "x", img.into(), 1, n).is_err());
+        assert!(write_with(&mut FileStore::default(), "x", img.into(), 1, n).is_err());
         assert!(n.contains(&defects::ANTS_03));
     }
 
@@ -1629,6 +1734,13 @@ mod tests {
         assert_eq!((u, n), (vec![u32::MAX, 0, 7], 2));
         let (u, _) = convert_voxels::<u32>(big, 3, UpstreamDefects::Fix);
         assert_eq!(u, vec![0, u32::MAX, 7]);
+        // Four at a time ANTs' build converts otherwise than one by one.
+        let v = vec![5e9f32, -5.0, -3e9, 3e9, 5e9, -3e9];
+        let (u, n) = convert_voxels::<u32>(ItkVoxels::F32(v), 6, UpstreamDefects::Reproduce);
+        let one = |v: i64| v as u32;
+        let four = [0, one(-5), 1 << 31, one(3_000_000_000)];
+        assert_eq!((&u[..4], n), (&four[..], 5));
+        assert_eq!(u[4..], [one(5_000_000_000), one(-3_000_000_000)]);
         // Floating pixels are always defined.
         let (f, n) = convert_voxels::<f32>(ItkVoxels::F64(vec![1e300]), 1, UpstreamDefects::Fix);
         assert_eq!((f[0], n), (f32::INFINITY, 0));

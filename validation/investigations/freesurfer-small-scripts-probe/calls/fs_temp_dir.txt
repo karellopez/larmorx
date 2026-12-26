@@ -1,0 +1,32 @@
+fs_temp_dir: FreeSurfer 8.2.0's answers (compare.py --program fs_temp_dir --table)
+
+## base
+$ fs_temp_dir -b here
+status 0
+| here/tmp.<6>
+
+## base-long
+$ fs_temp_dir --base here --scratch
+status 0
+| here/tmp.<6>
+
+## variable
+$ FS_TMPDIR=here fs_temp_dir
+status 0
+| here/tmp.<6>
+
+## base-missing
+$ TMPDIR=here fs_temp_dir --base none
+status 0
+| here/tmp.<6>
+
+## base-a-file
+$ TMP=here fs_temp_dir --base file
+status 0
+| here/tmp.<6>
+
+## word
+$ fs_temp_dir x
+status 2
+standard error:
+| error: unexpected argument 'x'

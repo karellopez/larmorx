@@ -1,0 +1,616 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The registration as the specification words it, operation by operation (`specs/mris_register.md` §3, §4): every option, FreeSurfer's own
+//! numbers.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use larmorx_core::defects::{FS_1581, FS_1586, FS_1587, FS_1590, FS_1760, FS_1761, FS_1762};
+use larmorx_fs_core::process::codes;
+use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::energy::Weights;
+use larmorx_fs_surf::fundamental::{median_normalize, normalize};
+use larmorx_fs_surf::map::{Blur, Map, Target, sample, warn_off_centre};
+use larmorx_fs_surf::shape::{Four, Shape, fours, set};
+use larmorx_fs_surf::surface::Values;
+use larmorx_fs_surf::{Hemisphere, Surface, positions, values};
+
+use super::options::{Norm, Options};
+use super::turn;
+use crate::mris_inflate::inflation::{Fitting, Inflation, Uneven, still};
+use crate::mris_inflate::text;
+use crate::mris_sphere::literal::{Extra, Unfolding, first_settings, settings};
+use crate::mris_sphere::options::Options as Steps;
+
+/// The columns of a surface's own map.
+pub(super) const COLUMNS: usize = 256;
+/// The averages the first movement of all begins with.
+const FIRST: i32 = 16_384;
+
+/// A surface on its way over the sphere to an average one.
+pub(super) struct Registration<'a> {
+    o: Options,
+    surface: &'a Surface,
+    atlas: Map,
+    steps: Steps,
+    shape: Option<Shape>,
+    extra: Extra,
+    /// Where the vertices were before the first movement, in the file's order.
+    from: Arc<Vec<Four>>,
+    /// The settings were told in full.
+    told: bool,
+    /// No movement was made yet.
+    fresh: bool,
+    /// The steps made so far, the energies told.
+    done: i32,
+    energies: Option<i32>,
+    /// The vertices' last numbers, in the file's order.
+    numbers: Vec<f32>,
+}
+
+/// The numbers of a map made of these at the vertices themselves: all that `-nonmax` does.
+fn suppressed(p: &mut Process, s: &mut Shape, own: &[f32]) -> Vec<f32> {
+    p.note(&FS_1586, "each number its own map's, nothing suppressed");
+    let t = Target {
+        cols: COLUMNS,
+        rows: 2 * COLUMNS,
+        mean: Map::of_surface(p, s, own, COLUMNS, 2 * COLUMNS),
+        variance: Vec::new(),
+    };
+    t.numbers(p, s, own)
+}
+
+pub(super) fn norm(p: &mut Process, s: &Shape, o: &Options, v: &mut [f32]) {
+    match o.norm {
+        Norm::Mean => normalize(p, s, v),
+        Norm::Median => median_normalize(p, s, v),
+        Norm::No => {}
+    }
+}
+
+/// The steps' settings, as the shared integration has them.
+fn steps(o: &Options) -> Steps {
+    Steps {
+        averages: o.averages,
+        steps: o.steps,
+        tolerance: o.tolerance,
+        weights: o.weights,
+        way: o.way,
+        dt: o.dt,
+        base_dt: 0.0,
+        scale: 0.0,
+        momentum: o.momentum,
+        increase: o.increase,
+        decrease: o.decrease,
+        error_ratio: o.error_ratio,
+        rings: o.rings,
+        each: o.each,
+        ..Steps::default()
+    }
+}
+
+fn extra(o: &Options, sigma: f32) -> Extra {
+    Extra {
+        sigma: sigma.into(),
+        external: o.external,
+        flags: o.flags(),
+        surfaces: o.surfaces,
+    }
+}
+
+/// The registration's first lines, about its settings; `hops` the neighbours in use. `again`: told in full before.
+pub(super) fn begin(p: &mut Process, o: &Options, hops: i32, side: Hemisphere, again: bool) {
+    let six = |v: f32| text("%f", v.into());
+    let t = format!(
+        "MRISregister() -------\nmax_passes = {} \nmin_degrees = {} \nmax_degrees = {} \nnangles = {} \n",
+        o.passes,
+        six(o.least_angle),
+        six(o.largest_angle),
+        o.angles
+    ) + &if again {
+        first_settings(p, &steps(o), &o.weights, hops, extra(o, 0.0))
+    } else {
+        settings(p, &steps(o), hops, side, extra(o, 0.0))
+    } + "--------------------\n";
+    p.put_out(t.as_bytes());
+}
+
+/// The first lines of a registration over the first ring, on both streams.
+pub(super) fn start(p: &mut Process, o: &Options, side: Hemisphere) {
+    begin(p, o, 1, side, false);
+    log(p, o, o.tolerance, &o.weights, 0.0);
+}
+
+/// The settings reported once more, as they are now.
+pub(super) fn log(p: &mut Process, o: &Options, tolerance: f64, w: &Weights, sigma: f32) {
+    let mut steps = steps(o);
+    steps.tolerance = tolerance;
+    let t = first_settings(p, &steps, w, 1, extra(o, sigma));
+    p.put_err(t.as_bytes());
+}
+
+/// Curvature file number `k`, in the file's order; none after a message.
+pub(super) fn depth(
+    p: &mut Process,
+    surface: &Surface,
+    o: &Options,
+    k: usize,
+) -> Result<Option<Vec<f32>>, Stop> {
+    let name = o.curvature[k].as_deref().unwrap_or_default();
+    let file = [surface.hemisphere.prefix(), name].concat();
+    p.put_out(&[format!("{k} Reading ").as_bytes(), &file[..], b"\n"].concat());
+    let mut v = Values::none(surface.mesh.vertices());
+    if values::read_values(p, surface, &file, &mut v)? != 0 {
+        let t = [
+            b"MRISregister: could not read curvature file '",
+            &file[..],
+            b"'\n",
+        ]
+        .concat();
+        p.error_printf(p.gerror, &t);
+        return Ok(None);
+    }
+    Ok(Some(v.curvature))
+}
+
+impl<'a> Registration<'a> {
+    pub fn new(
+        _p: &Process,
+        shape: Shape,
+        o: &Options,
+        surface: &'a Surface,
+        atlas: Map,
+    ) -> Registration<'a> {
+        Registration {
+            steps: steps(o),
+            extra: extra(o, 0.0),
+            o: o.clone(),
+            from: Arc::new(fours(&surface.position)),
+            told: false,
+            fresh: true,
+            done: 0,
+            energies: None,
+            numbers: Vec::new(),
+            surface,
+            atlas,
+            shape: Some(shape),
+        }
+    }
+
+    /// The registration; false when a curvature file could not be read, after a message.
+    /// `listed`: the faces were turned, and the neighbours no longer stand in their order.
+    pub fn run(&mut self, p: &mut Process, listed: bool) -> Result<bool, Stop> {
+        if self.o.uneven {
+            p.note(
+                &FS_1762,
+                "the distances' pull weighs the same everywhere, only their error does not",
+            );
+            if !(self.o.stay || self.o.no_depth) {
+                p.note(&FS_1761, "nothing written past a list's end");
+            }
+        }
+        let fine = if self.o.scales > 0 {
+            self.by_scales(p, listed)?
+        } else {
+            self.once(p, listed)?
+        };
+        if !fine {
+            return Ok(false);
+        }
+        if self.o.unfold {
+            let s = self.shape.take().expect("the surface");
+            let steps = self.steps.clone();
+            let mut u =
+                Unfolding::new(Inflation::on_the_way(p, s), &steps, self.surface.hemisphere);
+            u.run.done = self.done;
+            u.smooth_folds(p)?;
+            self.shape = Some(u.run.shape);
+        }
+        Ok(true)
+    }
+
+    /// `-multi_scale` (§5): the distances weigh less and less, first those of the nearest neighbours, then those over ten rings; the
+    /// curvature last.
+    fn by_scales(&mut self, p: &mut Process, listed: bool) -> Result<bool, Stop> {
+        let given = self.o.clone();
+        let (n, weight) = (given.scales, given.weights.distance);
+        let of = |k: i32| (f64::from(weight) * 5f64.powi(n - 1 - k)) as f32;
+        let six = |w: f32| text("%2.3f", w.into());
+        (self.o.bend, self.o.flat) = (false, true);
+        for k in 0..n {
+            let l = of(k);
+            p.put_out(
+                format!(
+                    "*************** round {k}, l_dist = {} **************\n",
+                    six(l)
+                )
+                .as_bytes(),
+            );
+            self.o.weights.distance = l;
+            if !self.once(p, listed)? {
+                return Ok(false);
+            }
+            (self.o.stay, self.o.inflated) = (true, false);
+        }
+        p.put_out(b"**** starting 2nd epoch, with long-range distances *****\n");
+        for k in 1..n {
+            let l = of(k);
+            p.put_out(
+                format!("*********** round {k}, l_dist = {} *************\n", six(l)).as_bytes(),
+            );
+            self.o.weights.distance = l;
+            (self.o.rings, self.o.each) = (10, 10);
+            if !self.once(p, listed)? {
+                return Ok(false);
+            }
+        }
+        p.put_out(b"****** final curvature registration ***************\n");
+        (self.o.bend, self.o.no_depth) = (true, true);
+        (self.o.rings, self.o.each) = (given.rings, given.each);
+        self.once(p, listed)
+    }
+
+    /// Neighbours far away drawn on the original surface, whose distances are kept as well (`-vnum`).
+    fn reach(&self, p: &mut Process, s: &mut Shape) -> Result<(), Stop> {
+        let o = &self.o;
+        if o.rings <= 3 {
+            return Ok(());
+        }
+        p.put_out(b"sampling long-range distances\n");
+        if o.rings >= 200 {
+            p.note(&FS_1587, "an error (FreeSurfer writes past its lists)");
+            let t = format!(
+                "mris_register: distances over {} rings (199 at most)",
+                o.rings
+            );
+            p.error_exit(codes::BAD_PARM, t.as_bytes())?;
+            return Err(Stop::Exit(1));
+        }
+        p.note(
+            &FS_1760,
+            "each distance in its own place (FreeSurfer writes over others)",
+        );
+        s.save(p, set::TEMPORARY)?;
+        s.back(p, set::ORIGINAL)?;
+        s.measure(p)?;
+        let counts: Vec<i32> = (0..=o.rings)
+            .map(|r| if r > 1 { o.each } else { 0 })
+            .collect();
+        s.sample_distances(p, &counts, o.rings)?;
+        s.back(p, set::TEMPORARY)?;
+        s.measure(p)
+    }
+
+    /// One registration.
+    fn once(&mut self, p: &mut Process, listed: bool) -> Result<bool, Stop> {
+        let o = self.o.clone();
+        (self.steps, self.extra) = (steps(&o), extra(&o, 0.0));
+        let mut s = self.shape.take().expect("the surface");
+        begin(p, &o, s.hops, self.surface.hemisphere, self.told);
+        self.told = true;
+        // the distances' pull is divided by the count of three rings, though one is in use
+        s.set_hops(p, 3)?;
+        let mean = s.mean_neighbours;
+        s.reset_hops(p, 1)?;
+        self.reach(p, &mut s)?;
+        if !p.env.is_set("MRIS_REGISTER_NEW_BEHAVIOR") {
+            s.mean_neighbours = mean;
+        }
+        p.put_err(first_settings(p, &self.steps, &o.weights, s.hops, self.extra).as_bytes());
+        let first = if o.no_depth {
+            p.put_err(b"will not use the sulcal depth map\nwill not rigidly align the surface\n");
+            2
+        } else if o.inflated {
+            0
+        } else {
+            1
+        };
+        let mut last = 2;
+        if o.surfaces > 0 {
+            last = last.min(o.surfaces - 1);
+        }
+        if !o.bend {
+            // (without the depth there is nothing left)
+            last = last.min(if o.no_depth { 1 } else { first });
+        }
+        let steps = self.steps.clone();
+        let mut u = Unfolding::new(Inflation::on_the_way(p, s), &steps, self.surface.hemisphere);
+        (u.flat, u.run.careful, u.run.done) = (o.flat, o.careful, self.done);
+        u.run.told = self.energies;
+        u.run.shape.angle = None;
+        u.run.shape.original_angle = None;
+        // (a careful step moves one vertex after the other, in the file's order)
+        if !listed && p.gdiag_no < 0 && !o.careful {
+            u.arrange();
+        }
+        self.from = Arc::new(u.arranged(&fours(&self.surface.position)));
+        let mut blur = Blur::default();
+        'surfaces: for k in first..=last {
+            let Some(mut feature) = self.feature(p, &mut u, k)? else {
+                return Ok(false);
+            };
+            let kept = (u.run.weights, u.run.averages, u.run.tolerance);
+            if k == 0 {
+                u.run.averages = u.run.averages.max(256);
+                u.run.weights.correlation /= 3.0;
+            } else if k == 2 && o.bend {
+                u.run.tolerance *= 2.0;
+                u.run.weights.correlation /= 20.0;
+                u.run.weights.spring = 0.5;
+            }
+            if k != 1 {
+                self.tell(p, &u);
+            }
+            let widths = self.widths(p);
+            // (looked for again when the depth follows the inflated surface)
+            let mut stay = o.stay || o.no_depth || k == 2;
+            for sigma in widths {
+                self.extra.sigma = sigma.into();
+                self.fit(p, &mut u, &mut blur, k as usize, sigma, &feature)?;
+                // (a ripped vertex keeps the number of the width before)
+                let own = &u.run.fitting.as_ref().expect("a target").own;
+                for v in (0..own.len()).filter(|&v| u.run.shape.is_ripped(v)) {
+                    feature[v] = own[v];
+                }
+                if !stay {
+                    stay = true;
+                    self.turn(p, &mut u);
+                    if o.steps == 0 {
+                        break 'surfaces;
+                    }
+                }
+                u.run.moving = still(&u.run.shape);
+                if self.fresh {
+                    self.fresh = false;
+                    self.round(p, &mut u, FIRST, k)?;
+                }
+                let from = u.run.averages;
+                self.round(p, &mut u, from, k)?;
+            }
+            if k == 0 {
+                (u.run.weights, u.run.averages, u.run.tolerance) = kept;
+            }
+            if o.steps == 0 {
+                break;
+            }
+        }
+        if o.steps > 0 && u.run.shape.faces_inside_out() > 0 {
+            let w = &mut u.run.weights;
+            u.run.tolerance *= 0.1;
+            w.nonlinear_area *= 100.0;
+            w.parea /= 100.0;
+            // (FreeSurfer keeps it as a float)
+            w.spring = f64::from((w.spring / 100.0) as f32);
+            w.correlation /= 100.0;
+            w.distance /= 100.0;
+            u.sweep(p, 64, false)?;
+        }
+        p.put_out(format!("MRISregister() return, current seed {}\n", p.random_seed()).as_bytes());
+        (self.done, self.energies) = (u.run.done, u.run.told);
+        if let Some(f) = u.run.fitting.take() {
+            self.numbers = u
+                .order()
+                .map_or_else(|| f.own.clone(), |o| o.restored(&f.own));
+        }
+        self.shape = Some(u.run.shape.restored());
+        Ok(true)
+    }
+
+    /// The registered surface, and the numbers its vertices are left with.
+    pub fn finish(mut self, p: &mut Process) -> Result<(Shape, Vec<f32>), Stop> {
+        let mut s = self.shape.take().expect("the surface");
+        s.measure(p)?;
+        Ok((s, self.numbers))
+    }
+
+    /// The lines about the settings as they are now.
+    fn tell(&self, p: &mut Process, u: &Unfolding) {
+        let mut steps = self.steps.clone();
+        (steps.tolerance, steps.averages) = (u.run.tolerance, u.run.averages);
+        let t = first_settings(p, &steps, &u.run.weights, u.run.shape.hops, self.extra);
+        p.put_err(t.as_bytes());
+    }
+
+    /// The widths of the maps' blur; FreeSurfer forgets those it was given after the first.
+    fn widths(&self, p: &mut Process) -> Vec<f32> {
+        let given = &self.o.widths;
+        if !self.o.widths_given {
+            return given.clone();
+        }
+        if p.mode().reproduce() {
+            p.note(&FS_1581, "FreeSurfer's own widths after the first");
+            let own = [4.0, 2.0, 1.0, 0.5];
+            let first = if self.fresh { given[0] } else { own[0] };
+            return [&[first][..], &own[1..]].concat();
+        }
+        p.note(
+            &FS_1581,
+            "every width that was given (FreeSurfer goes on with its own)",
+        );
+        given.clone()
+    }
+
+    /// Feature `k` of the surface, one number a vertex, normalized; none after a message.
+    fn feature(
+        &self,
+        p: &mut Process,
+        u: &mut Unfolding,
+        k: i32,
+    ) -> Result<Option<Vec<f32>>, Stop> {
+        if self.o.curvature[k as usize].is_some() {
+            let Some(v) = depth(p, self.surface, &self.o, k as usize)? else {
+                return Ok(None);
+            };
+            let mut v = u.arranged(&v);
+            norm(p, &u.run.shape, &self.o, &mut v);
+            let t = self.o.threshold;
+            if t > 0.0 {
+                for x in &mut v {
+                    *x = f32::from(i8::from(*x > t) - i8::from(*x < -t));
+                }
+            }
+            if self.o.nonmax {
+                v = suppressed(p, &mut u.run.shape, &v);
+            }
+            return Ok(Some(v));
+        }
+        let name = &self.o.original;
+        p.put_out(&[format!("{k} Reading ").as_bytes(), &name[..], b"\n"].concat());
+        let mut other = self.surface.clone();
+        if positions::read_vertex_positions(p, &mut other, name)? != 0 {
+            let t = [
+                b"MRISregister: could not read surface file ",
+                &name[..],
+                b"\n",
+            ]
+            .concat();
+            p.error_printf(p.gerror, &t);
+            return Ok(None);
+        }
+        // (a ripped vertex keeps the number it had)
+        let before = u.run.fitting.as_ref().map(|f| f.own.clone());
+        let v = u.elsewhere(p, &fours(&other.position), |p, s| {
+            let mut v = s.curvatures(p)?.map(|c| c.mean).unwrap_or_default();
+            for i in (0..v.len()).filter(|&i| s.is_ripped(i)) {
+                v[i] = before.as_ref().map_or(0.0, |b| b[i]);
+            }
+            norm(p, s, &self.o, &mut v);
+            // (its map is made at the other surface's places)
+            Ok(if self.o.nonmax {
+                suppressed(p, s, &v)
+            } else {
+                v
+            })
+        })?;
+        Ok(Some(v))
+    }
+
+    /// The maps of a width: the surface's own numbers blurred, and the average's as this surface samples them.
+    fn fit(
+        &self,
+        p: &mut Process,
+        u: &mut Unfolding,
+        blur: &mut Blur,
+        k: usize,
+        sigma: f32,
+        own: &[f32],
+    ) -> Result<(), Stop> {
+        let s = &mut u.run.shape;
+        let threads = s.threads;
+        let map = |frame: Vec<f32>, cols: usize| Map {
+            cols,
+            rows: frame.len() / cols,
+            frames: vec![frame],
+        };
+        let mine = Map::of_surface(p, s, own, COLUMNS, 2 * COLUMNS);
+        let mine = map(blur.blur(p, &mine, COLUMNS, sigma, threads), COLUMNS);
+        let cols = self.atlas.cols;
+        let [mean, variance] =
+            [3 * k, 3 * k + 1].map(|f| blur.blur(p, &self.atlas.frames[f], cols, sigma, threads));
+        let mean = map(mean, cols);
+        let mut wanted = sample(p, s, &mean, 0);
+        norm(p, s, &self.o, &mut wanted);
+        let mean = Map::of_surface(p, s, &wanted, cols, self.atlas.rows);
+        let mut own = sample(p, s, &mine, 0);
+        norm(p, s, &self.o, &mut own);
+        // (FreeSurfer makes a map of these too, which nobody reads: its warnings are what is left)
+        warn_off_centre(p, s);
+        let before = u.run.fitting.take().and_then(|f| f.uneven);
+        let new = || Uneven::new(own.len());
+        let uneven = self.o.uneven.then(|| before.unwrap_or_else(new));
+        u.run.fitting = Some(Fitting {
+            target: Target {
+                cols,
+                rows: self.atlas.rows,
+                mean,
+                variance,
+            },
+            own,
+            from: self.from.clone(),
+            uneven,
+        });
+        Ok(())
+    }
+
+    /// The first rotation, looked for and made.
+    fn turn(&mut self, p: &mut Process, u: &mut Unfolding) {
+        let started = Instant::now();
+        let minutes = || started.elapsed().as_secs_f64() / 60.0;
+        p.put_out(b"Starting MRISrigidBodyAlignGlobal()\nStarting new MRISrigidBodyAlignGlobal_findMinSSE()\n");
+        let f = u.run.fitting.as_ref().expect("a target");
+        let range = [self.o.least_angle, self.o.largest_angle];
+        let (angles, sum) = turn::find(p, &u.run.shape, &f.target, &f.own, range, self.o.angles);
+        let [a, b, g] = angles.map(|a| text("%2.2f", f64::from(a) * 180.0 / std::f64::consts::PI));
+        p.put_out(
+            format!(
+                "  new MRISrigidBodyAlignGlobal_findMinSSE min @ ({a}, {b}, {g}) sse = {}, elapsed since starting={} min\n",
+                text("%2.1f", sum),
+                text("%6.4f", minutes())
+            )
+            .as_bytes(),
+        );
+        let [a, b, g] = angles;
+        u.run.shape.rotate(p, a, b, g);
+        p.put_out(
+            format!(
+                "MRISrigidBodyAlignGlobal() done {} min\n",
+                text("%6.2f", minutes())
+            )
+            .as_bytes(),
+        );
+        u.run.done += 1;
+        self.from = Arc::new(u.run.shape.at.clone());
+        u.run.fitting.as_mut().expect("a target").from = self.from.clone();
+    }
+
+    /// Integrations from `from` averages down, a quarter each time, to none; the inflated surface's end at 256.
+    fn round(&self, p: &mut Process, u: &mut Unfolding, from: i32, k: i32) -> Result<(), Stop> {
+        if k != 0 {
+            return u.sweep(p, from, false);
+        }
+        let mut a = from;
+        loop {
+            u.once(p, a)?;
+            if a == 256 {
+                return Ok(());
+            }
+            if a / 4 < 256 {
+                p.note(
+                    &FS_1590,
+                    "the last round is the last with at least 256 averages (FreeSurfer's never end)",
+                );
+                return Ok(());
+            }
+            a /= 4;
+        }
+    }
+}
+
+impl Unfolding<'_> {
+    /// A number a vertex in this shape's order.
+    fn arranged<T: Copy>(&self, v: &[T]) -> Vec<T> {
+        self.order().map_or_else(|| v.to_vec(), |o| o.arranged(v))
+    }
+
+    /// What there is to say of the surface at other places (in the file's order), over the neighbours of three rings; the surface as it was.
+    fn elsewhere(
+        &mut self,
+        p: &mut Process,
+        at: &[Four],
+        say: impl FnOnce(&mut Process, &mut Shape) -> Result<Vec<f32>, Stop>,
+    ) -> Result<Vec<f32>, Stop> {
+        let at = self.order().map_or_else(|| at.to_vec(), |o| o.arranged(at));
+        let s = &mut self.run.shape;
+        let (mean, hops) = (s.mean_neighbours, s.hops);
+        s.save(p, set::TEMPORARY)?;
+        s.place(at);
+        s.measure(p)?;
+        s.set_hops(p, s.hops_known)?;
+        let said = say(p, s)?;
+        s.back(p, set::TEMPORARY)?;
+        s.reset_hops(p, hops)?;
+        s.mean_neighbours = mean;
+        s.measure(p)?;
+        Ok(said)
+    }
+}

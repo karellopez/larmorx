@@ -837,7 +837,7 @@ fn mcsrch(
                     crate::defects::push_once(
                         &mut call.notices,
                         Notice::new(
-                            &ITK_103,
+                            const { &ITK_103.on_request() },
                             mode,
                             "the line search's first stage stepped with the modified function values, as Nocedal's Fortran (VXL's translation uses the unmodified ones)",
                         ),

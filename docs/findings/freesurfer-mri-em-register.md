@@ -219,3 +219,17 @@ audited helper of 2026-12-22):
 - recon-all's two calls on the six recorded heads (2 threads, `reproduce`, 33 to 58 s each under load): 12 of 12 transforms the recordings', to the last
   digit of the file.
 - What is left: the EM alignment's gradient (two fifths), the samples' choice (a sixth, on one thread).
+
+## 8. The gradient and the samples' choice (relay 85, 2026-12-24)
+
+- **The gradient.** Each sample's term is a product of a column of three numbers (the image's gradient) and a row of three; it
+  was made as FreeSurfer's matrix products, in 42 small allocations a sample and 88 bytes kept. Now the six numbers are kept
+  and multiplied while they are added up, in the samples' order, a row of the sum in one vector. Plain arithmetic gives
+  FreeSurfer's bits where every number is finite; where one is not, the sum is made again FreeSurfer's way.
+- **The samples' choice.** A sample whose most likely label is unknown is kept when another label lies within 5 points
+  (`-skull`): 1,331 points were looked at around each. Whether one lies that near is now spread over the whole atlas once, along
+  one axis after the other (`near_other_labels`; the test compares it with the search on random atlases).
+- recon-all's `-skull` call on ds000005 at 2 threads, the builds in turn (load 34 to 49): 48 and 42 s before, 35, 30 and 31 s
+  with the gradient, 22 s with both; processor time 59, 38 and 30 s. The other call (`-uns 3 -mask`), which has few samples of
+  either kind: about as before (17 to 23 s). The transforms are the recording's.
+- What is left on one thread, of 30 s: the search in lanes (45 %), the alignment (25 %), the histogram scaling (9 %).

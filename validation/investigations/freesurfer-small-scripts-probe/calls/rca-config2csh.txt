@@ -1,0 +1,116 @@
+rca-config2csh: FreeSurfer 8.2.0's answers (compare.py --program rca-config2csh --table)
+
+## none
+$ rca-config2csh
+status 1
+standard error:
+| IndexError: list index out of range
+
+## config
+$ rca-config2csh in.yaml
+status 0
+| set Atlas = "RB_all.gca"
+| set Fast = 0
+| set Slow = 1
+| set Area = 0.5
+| set Seed = ( 1 2 3 )
+| set Names = ()
+
+## values
+$ rca-config2csh in.yaml
+status 0
+| set V0 = 1
+| set V1 = -3
+| set V2 = 7
+| set V3 = 31
+| set V4 = 1000
+| set V5 = 1.5
+| set V6 = "1e3"
+| set V7 = 1000.0
+| set V8 = 0.5
+| set V9 = 2.0
+| set V10 = 90
+| set V11 = inf
+| set V12 = nan
+| set V13 = 1
+| set V14 = 0
+| set V15 = 1
+| set V16 = 0
+| set V17 = 1
+| set V18 = ()
+| set V19 = ()
+| set V20 = ()
+| set V21 = ""
+| set V22 = "it is"
+| set V23 = "a	b"
+| set V24 = "a b"
+| set V25 = "a#b"
+| set V26 = ( a 1 2.0 True )
+| set V27 = (  )
+| set V28 = 2026-12-25
+| set V29 = 1e-07
+| set V30 = 12345678901234567890
+| set V31 = "1e16"
+| set V32 = 5
+| set V33 = 5
+
+## no-value-key
+$ rca-config2csh in.yaml
+status 1
+| set A = 1
+| error: config parameter "B" is missing value
+
+## quotes
+$ rca-config2csh in.yaml
+status 0
+| set A = 'say "no"'
+| set B = "it's"
+| set C = '"it's"'
+| set D = "$HOME `x`"
+
+## missing
+$ rca-config2csh in.yaml
+status 1
+standard error:
+| FileNotFoundError: [Errno 2] No such file or directory: 'in.yaml'
+
+## recon-all
+$ rca-config2csh @FS@/etc/recon-config.yaml
+status 0
+| set GCA = "RB_all_2020-01-02.gca"
+| set GCASkull = "RB_all_withskull_2020_01_02.gca"
+| set DoAntsN3 = 0
+| set SkipNuIntensityCor = 0
+| set DoAntsN4 = 1
+| set DoAntsDenoising = 1
+| set DoRemesh = 1
+| set DoDecimation = 0
+| set DecimationFaceArea = 0.5
+| set RipWMSA = 0
+| set RipLesion = 0
+| set CBVfindFirstPeakD1 = 0
+| set DefectsCortex = 1
+| set UseSamseg = 0
+| set UseSynthSeg = 0
+| set CblumFromSynthSeg = 0
+| set SynthSegForSurf = 0
+| set DoSynthSR = 0
+| set UseSynthMorph = 0
+| set TopoFitLevel = 0
+| set JosaReg = 0
+| set UseGPU = 0
+| set SynthStrip = 0
+| set LongTransferBaseBFS = 0
+| set UseStopMaskSCM = 0
+| set FixEntoWM = 0
+| set NoFixEntoWM = 0
+| set FixGA = 0
+| set NoFixGA = 0
+| set FixACJ = 0
+| set NoFixACJ = 0
+| set FixMCADura = 0
+| set NoFixMCADura = 0
+| set FixVSinus = 0
+| set NoFixVSinus = 0
+| set SkipDone = 0
+| set UseGifti = 0

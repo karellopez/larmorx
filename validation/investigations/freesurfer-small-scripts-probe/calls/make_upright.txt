@@ -1,0 +1,139 @@
+make_upright: FreeSurfer 8.2.0's answers (compare.py --program make_upright --table)
+
+## none
+$ make_upright
+status 1
+|
+|    Usage: make_upright input.mgz output.mgz map.lta
+|
+|    Description: <
+|     Registers input to the left/right reversed version using <
+|     mri_robust_register and making use of the half-way space, resulting
+|     in an upright, forward facing head position
+|
+|    Reference:
+|     Highly Accurate Inverse Consistent Registration: A Robust Approach, M.
+|     Reuter, H.D. Rosas, B. Fischl.  NeuroImage 53(4):1181-1196, 2010.
+|     DOI-Link http://dx.doi.org/10.1016/j.neuroimage.2010.07.020 <
+|     Pre-Print http://reuter.mit.edu/papers/reuter-robreg10.pdf <
+|
+| make_upright 8.2.0
+|
+
+## two
+$ make_upright a.mgz b.mgz
+status 1
+|
+|    Usage: make_upright input.mgz output.mgz map.lta
+|
+|    Description: <
+|     Registers input to the left/right reversed version using <
+|     mri_robust_register and making use of the half-way space, resulting
+|     in an upright, forward facing head position
+|
+|    Reference:
+|     Highly Accurate Inverse Consistent Registration: A Robust Approach, M.
+|     Reuter, H.D. Rosas, B. Fischl.  NeuroImage 53(4):1181-1196, 2010.
+|     DOI-Link http://dx.doi.org/10.1016/j.neuroimage.2010.07.020 <
+|     Pre-Print http://reuter.mit.edu/papers/reuter-robreg10.pdf <
+|
+| make_upright 8.2.0
+|
+
+## good
+$ make_upright in.mgz out/up.mgz up.lta
+status 0
+| stand-in mri_convert --left-right-reverse-pix in.mgz out/tmp.make_upright.<n>/tmp_reverse.mgz
+| mri_robust_register  --mov in.mgz  --dst out/tmp.make_upright.<n>/tmp_reverse.mgz --satit  --lta out/tmp.make_upright.<n>/tmp_reverse.lta  --halfmov out/up.mgz  --halfmovlta up.lta
+| stand-in mri_robust_register --mov in.mgz --dst out/tmp.make_upright.<n>/tmp_reverse.mgz --satit --lta out/tmp.make_upright.<n>/tmp_reverse.lta --halfmov out/up.mgz --halfmovlta up.lta
+| make_upright done
+|
+files:
+  calls.txt: the calls
+  out/up.mgz:
+  | mri_robust_register
+  up.lta:
+  | mri_robust_register
+
+## new-folder
+$ make_upright in.mgz out/new/up.mgz up.lta more
+status 0
+| stand-in mri_convert --left-right-reverse-pix in.mgz out/new/tmp.make_upright.<n>/tmp_reverse.mgz
+| mri_robust_register  --mov in.mgz  --dst out/new/tmp.make_upright.<n>/tmp_reverse.mgz --satit  --lta out/new/tmp.make_upright.<n>/tmp_reverse.lta  --halfmov out/new/up.mgz  --halfmovlta up.lta
+| stand-in mri_robust_register --mov in.mgz --dst out/new/tmp.make_upright.<n>/tmp_reverse.mgz --satit --lta out/new/tmp.make_upright.<n>/tmp_reverse.lta --halfmov out/new/up.mgz --halfmovlta up.lta
+| make_upright done
+|
+files:
+  calls.txt: the calls
+  out/new/up.mgz:
+  | mri_robust_register
+  up.lta:
+  | mri_robust_register
+
+## convert-fails
+$ FAIL=mri_convert make_upright in.mgz up.mgz up.lta
+status 0
+| stand-in mri_convert --left-right-reverse-pix in.mgz ./tmp.make_upright.<n>/tmp_reverse.mgz
+| mri_robust_register  --mov in.mgz  --dst ./tmp.make_upright.<n>/tmp_reverse.mgz --satit  --lta ./tmp.make_upright.<n>/tmp_reverse.lta  --halfmov up.mgz  --halfmovlta up.lta
+| stand-in mri_robust_register --mov in.mgz --dst ./tmp.make_upright.<n>/tmp_reverse.mgz --satit --lta ./tmp.make_upright.<n>/tmp_reverse.lta --halfmov up.mgz --halfmovlta up.lta
+| make_upright done
+|
+standard error:
+| stand-in mri_convert fails
+files:
+  calls.txt: the calls
+  up.lta:
+  | mri_robust_register
+  up.mgz:
+  | mri_robust_register
+
+## register-fails
+$ FAIL=mri_robust_register make_upright in.mgz up.mgz up.lta
+status 0
+| stand-in mri_convert --left-right-reverse-pix in.mgz ./tmp.make_upright.<n>/tmp_reverse.mgz
+| mri_robust_register  --mov in.mgz  --dst ./tmp.make_upright.<n>/tmp_reverse.mgz --satit  --lta ./tmp.make_upright.<n>/tmp_reverse.lta  --halfmov up.mgz  --halfmovlta up.lta
+| stand-in mri_robust_register --mov in.mgz --dst ./tmp.make_upright.<n>/tmp_reverse.mgz --satit --lta ./tmp.make_upright.<n>/tmp_reverse.lta --halfmov up.mgz --halfmovlta up.lta
+| make_upright done
+|
+standard error:
+| stand-in mri_robust_register fails
+files:
+  calls.txt: the calls
+
+## real
+$ make_upright two/mri/norm.mgz up/norm.mgz up/norm.lta
+status 0
+(the programs' own lines are left out)
+files:
+  up/norm.lta:
+  | # transform file up/norm.lta
+  | # created by <user> on <date>
+  |
+  | type      = 1 # LINEAR_RAS_TO_RAS
+  | nxforms   = 1
+  | mean      = 23.0000 23.0000 23.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 9.762526154518127e-01 2.160194367170334e-01 -1.632390730082989e-02 4.466430664062500e+00 <
+  | -2.160207331180573e-01 9.763872623443604e-01 1.705276663415134e-03 -5.441284179687500e-02 <
+  | 1.630682870745659e-02 1.861521741375327e-03 9.998652935028076e-01 3.120422363281250e-03 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = two/mri/norm.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = up/tmp.make_upright.<n>/tmp_reverse.mgz
+  | volume = 44 48 46
+  | voxelsize = 4.000000000000000e+00 4.000000000000000e+00 4.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  up/norm.mgz: uint8 (44, 48, 46), 2725b28d7e2f, the last values:counts 116:9 117:11 118:8 119:8 120:2 121:2

@@ -137,7 +137,7 @@ def replica_run_builtin(
 
 # --- Upstream defects, D13 (larmorx/_defects.py) -----------------------------------------------
 
-#: A notice as Rust returns it: ``(entry, tool, mode, detail)``.
+#: A notice as Rust returns it: ``(entry, tool, mode, detail)``, the mode ``fix``, ``reproduce`` or ``kept``.
 Notice = tuple[str, str, str, str]
 
 def upstream_defects() -> list[tuple[str, str, str, bool]]:
@@ -1116,11 +1116,40 @@ def mri_hmc_world(
     motion parameters computed by the ``larmorx-nc`` replica, for the series at ``series``
     registered to the reference at ``reference`` (``None``: the series' grid)."""
 
+# --- dcm2niix's port (larmorx/dicom.py) ---------------------------------------------------------
+
+def dcm2niix_convert(
+    dicom: Path,
+    files: list[str] | None,
+    output: Path | None,
+    given: dict[str, Any],
+    n_threads: int = 1,
+    upstream_defects: str = "fix",
+) -> dict[str, Any]:
+    """:func:`larmorx.dicom.dcm2niix`: the folder (or the ``files``) converted with the options
+    ``given``, into ``output`` or in memory: a dict of ``status``, ``messages`` (each with whether
+    it is an error's), ``files``, ``series`` (dicts), ``sidecars`` (those of no image) and
+    ``notices``."""
+
 # --- larmorx's own surface registration (larmorx/surface) --------------------------------------
 
 def surface_read(path: Path) -> tuple[tuple[np.ndarray, np.ndarray], str]:
     """A GIFTI file's surface: ``((points, faces), structure)``, float64 and int64
     (:func:`larmorx.surface.read_surface`)."""
+
+def surface_read_anatomy(path: Path) -> tuple[tuple[np.ndarray, np.ndarray], str]:
+    """:func:`surface_read` with FreeSurfer's own files in the scanner's coordinates."""
+
+def surface_lesion_weight(
+    lesion: np.ndarray,
+    shape: tuple[int, int, int],
+    affine: np.ndarray,
+    white: tuple[np.ndarray, np.ndarray],
+    pial: tuple[np.ndarray, np.ndarray],
+    margin: float,
+    n_threads: int,
+) -> np.ndarray:
+    """:func:`larmorx.surface.lesion_weight` on arrays (the mask's voxels, the first index fastest)."""
 
 def surface_read_map(path: Path) -> np.ndarray:
     """A GIFTI map's values, float64 (:func:`larmorx.surface.read_map`)."""

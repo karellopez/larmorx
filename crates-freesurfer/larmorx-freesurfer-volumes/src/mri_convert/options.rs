@@ -34,7 +34,7 @@ use std::path::Path;
 
 use larmorx_core::cfmt;
 use larmorx_core::cscan::strtod;
-use larmorx_core::defects::{FS_1038, FS_1039, FS_1040, FS_1041, FS_1042};
+use larmorx_core::defects::{FS_1038, FS_1039, FS_1040, FS_1041, FS_1042, FS_2193};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::is_space;
 use larmorx_freesurfer_core::diag::{DIAG_INFO, diag_init};
@@ -750,6 +750,26 @@ fn read_matrix(g: &mut Globals, r: &mut Run, fname: &str) -> Result<Option<Matri
     Ok(matrix_read_txt(g, r.out, r.err, r.dir, fname)?.into_new())
 }
 
+/// A table of `--left-right-swap-label-table`. FS-2193: FreeSurfer goes on without the one it cannot read (without
+/// the first the built-in swap, without the second a crash when the labels are swapped).
+fn swap_table(g: &mut Globals, r: &mut Run, fname: &str) -> Result<Option<Matrix>, Fatal> {
+    let table = read_matrix(g, r, fname)?;
+    if table.is_none() {
+        g.notices.add(
+            &FS_2193,
+            format!("--left-right-swap-label-table: {fname} cannot be read"),
+        );
+        if g.notices.fix() {
+            let _ = writeln!(
+                r.err,
+                "ERROR: --left-right-swap-label-table: cannot read {fname}"
+            );
+            return Err(Fatal::Exit(1));
+        }
+    }
+    Ok(table)
+}
+
 /// `--debug` before everything else: `debug.gdb`, the command line for gdb (FS-1042 where it
 /// cannot be created).
 fn write_debug_gdb(g: &mut Globals, r: &mut Run, argv: &[String]) {
@@ -887,9 +907,9 @@ pub fn parse_options(g: &mut Globals, r: &mut Run, argv: &[String]) -> Result<Op
             "--left-right-swap-label" => o.left_right_swap_label = 1,
             "--left-right-swap-label-table" => {
                 let lh = args.string(g, r, &mut i, STRLEN)?;
-                o.lhswap = read_matrix(g, r, &lh)?;
+                o.lhswap = swap_table(g, r, &lh)?;
                 let rh = args.string(g, r, &mut i, STRLEN)?;
-                o.rhswap = read_matrix(g, r, &rh)?;
+                o.rhswap = swap_table(g, r, &rh)?;
                 o.left_right_swap_label = 1;
             }
             "--flip-cols" => o.flip_cols = 1,

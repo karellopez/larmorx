@@ -85,3 +85,17 @@ r = lx.freesurfer.mri_vol2vol("aseg.mgz", "orig/001.mgz", regheader=True, interp
 "--spm-warp, --gcam, --gcam0, --map-point, --map-point-inv-lta" = "programs of their own: use the command line"
 "--debug, --gdiagno" = "what the program says while it runs"
 "--help, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-vol2vol"
+about = """
+Its files are FreeSurfer's byte for byte with `reproduce`, on every case compared: fMRIPrep's call that puts `aseg.mgz` on the T1-weighted image,
+recon-all's, and every option of `specs/mri_vol2vol.md`. By default it differs only where a defect below is corrected. The files are the same for any number
+of threads.
+
+**Speed.** First estimates on a busy machine, whole program, for a head (FreeSurfer works on one thread): fMRIPrep's labels on the T1-weighted image 0.14 s
+on one thread and 0.09 on four (FreeSurfer 2.4), a volume on another grid between its voxels 0.59 and 0.28 s (2.5), on a finer grid 1.1 and 0.39 s (2.7),
+through a morph 1.2 and 0.76 s (6.0), a fill 3.4 and 2.8 s (15). The cubic B-spline gains least: 5.3 s instead of 6.0.
+
+Not in the clean room yet: `--soap` with a count of iterations below 0 (FreeSurfer still does the first step; here the volume stays as it is)."""

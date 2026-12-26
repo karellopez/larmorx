@@ -39,6 +39,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let mut line: Vec<u8> = argv.iter().flat_map(|a| [&a[..], b" "].concat()).collect();
     line.push(b'\n');
     p.put_out(&line);
+    // (before what the reader says on the other stream)
+    p.flush();
     if argv.iter().any(|a| a == b"--debug") {
         debugger_file(p, argv);
     }

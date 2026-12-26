@@ -524,7 +524,7 @@ pub(super) fn read_field_image<R: Compute, const D: usize>(
     name: &str,
 ) -> Result<Option<larmorx_registration::field::Field<R, D>>, String> {
     use crate::image::{FileStore, ImageStore};
-    let Ok(image) = FileStore.load(name, ctx.n_threads, ctx.notices) else {
+    let Ok(image) = FileStore::default().load(name, ctx.n_threads, ctx.notices) else {
         return Ok(None);
     };
     let g = &image.geometry;

@@ -87,6 +87,7 @@ def payloads(tool_name: str, tier: str = "full", implementation: str | None = No
 
 #: parity suite -> (difftest tool, implementation): where each tool's permanent cases run.
 SUITES: dict[str, tuple[str, str]] = {
+    "dcm2niix": ("dcm2niix", "replica"),
     **{
         name: (name, "port")
         for name in (
@@ -141,6 +142,8 @@ SUITES: dict[str, tuple[str, str]] = {
     "fsl-prelude": ("fsl-prelude-original", "original"),
     "tedana-t2smap-replica": ("tedana-t2smap", "replica"),
     "freesurfer-talairach": ("freesurfer-talairach", "clean-room"),
+    "freesurfer-mri-ca-normalize-clean-room": ("freesurfer-mri-ca-normalize", "clean-room"),
+    "freesurfer-mris-ca-label-clean-room": ("freesurfer-mris-ca-label-clean-room", "clean-room"),
     **{
         f"workbench-{name}": (f"workbench-{name}", "replica")
         for name in (

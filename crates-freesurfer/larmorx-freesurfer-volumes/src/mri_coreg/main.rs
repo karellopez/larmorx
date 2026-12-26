@@ -28,14 +28,15 @@
 //! writes past its twelve parameters), FS-1323 (a separation of 0 or less: FreeSurfer divides by
 //! 0 or never ends), FS-1324 (an output file that does not open where FreeSurfer writes through
 //! the `NULL` file: `--init-cost-only`, `--params`, `--final-cost`), FS-1325 (a singular final
-//! voxel-to-voxel matrix: FreeSurfer writes a registration without a matrix and crashes); the
+//! voxel-to-voxel matrix: FreeSurfer writes a registration without a matrix and crashes), FS-1749
+//! (`--ras2ras`: FreeSurfer writes the voxels' matrix and calls it one between scanner coordinates); the
 //! others in [`super::options`], [`super::standalone`] and [`super::coreg`].
 
 use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_1315, FS_1322, FS_1323, FS_1324, FS_1325};
+use larmorx_core::defects::{FS_1315, FS_1322, FS_1323, FS_1324, FS_1325, FS_1749};
 use larmorx_freesurfer_core::cname::STRLEN;
 use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::diag_init;
@@ -641,7 +642,19 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             "the final voxel-to-voxel matrix is singular (FreeSurfer writes a registration without a matrix and crashes)",
         ));
     };
-    let mut lta = lta_create(g, r.out, r.err, &co.mov, &co.ref_vol, &inv, c.ltatype)?;
+    let mut matrix = inv;
+    if c.ltatype == LINEAR_RAS_TO_RAS {
+        g.notices.add(
+            &FS_1749,
+            "mri_coreg --ras2ras: FreeSurfer writes the matrix between the volumes' voxels as one between scanner coordinates",
+        );
+        if g.notices.fix()
+            && let Some(m) = matrix_inverse(g, r.out, r.err, co.m.as_ref(), None)?.into_new()
+        {
+            matrix = m;
+        }
+    }
+    let mut lta = lta_create(g, r.out, r.err, &co.mov, &co.ref_vol, &matrix, c.ltatype)?;
     set_subject(&mut lta, c.subject.as_deref());
     let outreg = c.outreg.clone().expect("checked");
     if write_lta(g, r, &lta, &outreg)? != 0 {

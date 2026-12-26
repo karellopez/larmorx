@@ -1,0 +1,67 @@
+{
+ "defect": null,
+ "description": "a PAR file given by its name keeps the .dcm of the images' pattern",
+ "expect": "pass",
+ "found": {
+  "detail": "0001_.dcm | 0001_",
+  "n": 11785,
+  "seed": "20261226",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: the call"
+  ]
+ },
+ "id": "par-by-name-dcm-in-pattern",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "input": "file",
+   "kind": "foreign",
+   "output": "out",
+   "seed": 2197905,
+   "settings": null,
+   "what": "call"
+  },
+  "features": {
+   "data": "foreign",
+   "extreme": false,
+   "input": "file",
+   "output": "out",
+   "what": "call"
+  },
+  "groups": [
+   {
+    "args": [
+     "-f",
+     "%4r_%o.dcm"
+    ],
+    "name": "-f",
+    "optional": true
+   },
+   {
+    "args": [
+     "-d",
+     "3"
+    ],
+    "name": "-d",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 11785,
+  "options": [
+   "-d",
+   "-f"
+  ],
+  "seed": "20261226",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

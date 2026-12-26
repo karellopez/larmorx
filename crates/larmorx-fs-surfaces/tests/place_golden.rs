@@ -82,6 +82,12 @@ fn surface_file(at: &[[f32; 3]], faces: &[[u32; 3]]) -> Vec<u8> {
     b.extend((faces.len() as i32).to_be_bytes());
     b.extend(at.iter().flatten().flat_map(|v| v.to_be_bytes()));
     b.extend(faces.iter().flatten().flat_map(|v| v.to_be_bytes()));
+    // the geometry of the volume it was made from
+    b.extend([2, 0, 20].into_iter().flat_map(i32::to_be_bytes));
+    b.extend(
+        format!("valid = 1\nfilename = brain.mgh\nvolume = {SIZE} {SIZE} {SIZE}\nvoxelsize = 1 1 1\nxras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = 0 0 0\n")
+            .bytes(),
+    );
     b
 }
 
@@ -181,6 +187,16 @@ fn make(dir: &Path) {
         };
         (v + noise[at(p)]).clamp(0, 255)
     });
+    // (a T2's order of the tissues: fluid, gray matter, white matter)
+    let second = volume_file(1, |p| {
+        let v = match far(p) {
+            ..=11 => 125,
+            12..=14 => 190,
+            15..=17 => 330,
+            _ => 20,
+        };
+        v + 3 * noise[at(p)]
+    });
     let wm = volume_file(0, |p| if far(p) < 12 { 110 } else { 0 });
     let labels = volume_file(1, |p| {
         let [x, y, z] = p;
@@ -210,6 +226,18 @@ fn make(dir: &Path) {
         regions.extend((v as i32).to_be_bytes());
         regions.extend(i32::to_be_bytes(region));
     }
+    // places outside one side, in the scanner's coordinates
+    let points: Vec<String> = (outer.iter().filter(|p| p[1] > 3.0 && p[2] > 3.0))
+        .step_by(5)
+        .map(|p| {
+            let [x, y, z] = p.map(|c| 1.125 * c);
+            format!(r#"{{"coordinates": {{"x": {x}, "y": {y}, "z": {z}}}}}"#)
+        })
+        .collect();
+    let points = format!(
+        r#"{{"points": [{}], "vox2ras": "scanner_ras"}}"#,
+        points.join(", ")
+    );
     // a table of two colours: the insula, and another region
     let text = |b: &mut Vec<u8>, t: &str| {
         b.extend((t.len() as i32 + 1).to_be_bytes());
@@ -230,12 +258,14 @@ fn make(dir: &Path) {
     for (name, bytes) in [
         ("brain.mgh", brain),
         ("wm.mgh", wm),
+        ("t2.mgh", second),
         ("aseg.mgh", labels),
         ("lh.orig", surface_file(&rough, &faces)),
         ("lh.outer", surface_file(&outer, &faces)),
         ("stats.dat", STATS.as_bytes().to_vec()),
         ("lh.cortex.label", label.into_bytes()),
         ("lh.regions.annot", regions),
+        ("points.json", points.into_bytes()),
     ] {
         std::fs::write(dir.join(name), bytes).expect("a file of the head");
     }
@@ -243,7 +273,15 @@ fn make(dir: &Path) {
 
 /// What is the run's own in the lines: its folder, times, memory, threads.
 fn plain(text: &str, dir: &str) -> String {
-    let own = ["cd ", "setenv ", "mris_place_surface --", "larmorx: "];
+    // (the last: a number of FreeSurfer's memory)
+    let own = [
+        "cd ",
+        "setenv ",
+        "mris_place_surface --",
+        "mris_autodet_gwstats --",
+        "larmorx: ",
+        " ah ",
+    ];
     let mut told = String::new();
     for line in text
         .lines()
@@ -261,6 +299,13 @@ fn plain(text: &str, dir: &str) -> String {
             "#ET#",
             "vno start",
         ];
+        // (the minutes of a second volume's search)
+        let timed = ["Creating ", "t = ", "   vno = ", "CPTL: "];
+        if timed.iter().any(|m| line.starts_with(m)) {
+            told += line.split([',', '=']).next().unwrap_or_default();
+            told.push('\n');
+            continue;
+        }
         told += &marks
             .iter()
             .find(|m| line.contains(**m))
@@ -290,6 +335,10 @@ fn run(dir: &Path, words: &str, mode: UpstreamDefects) -> (i32, String, Option<V
     let out = dir.join("lh.out");
     let _ = std::fs::remove_file(&out);
     let name = dir.to_str().expect("a plain name");
+    let (program, words) = match words.strip_prefix(STATISTICS) {
+        Some(rest) => (STATISTICS, rest),
+        None => ("mris_place_surface", words),
+    };
     let args: Vec<Vec<u8>> = words
         .split_whitespace()
         .map(|w| match w.strip_prefix('@') {
@@ -304,9 +353,13 @@ fn run(dir: &Path, words: &str, mode: UpstreamDefects) -> (i32, String, Option<V
         })
         .collect();
     let status = larmorx_fs_surfaces::run(
-        "mris_place_surface",
+        program,
         &args,
-        Environment::from_pairs([("OMP_NUM_THREADS", "1"), ("USER", "someone")]),
+        Environment::from_pairs([
+            ("OMP_NUM_THREADS", "1"),
+            ("USER", "someone"),
+            ("SUBJECTS_DIR", "none"),
+        ]),
         mode,
         Box::new(o.clone()),
         Box::new(e.clone()),
@@ -320,6 +373,9 @@ fn run(dir: &Path, words: &str, mode: UpstreamDefects) -> (i32, String, Option<V
     // (a surface's file holds the second it was written in)
     (status, told, std::fs::read(out).ok().map(|f| numbers(&f)))
 }
+
+/// The program whose statistics the placement looks between, for the words that begin with its name.
+const STATISTICS: &str = "mris_autodet_gwstats";
 
 const WHITE: &str = "--adgws-in @stats.dat --lh --invol @brain.mgh --wm @wm.mgh --seg @aseg.mgh --o @lh.out --i @lh.orig --white";
 const PIAL: &str = "--adgws-in @stats.dat --lh --invol @brain.mgh --wm @wm.mgh --seg @aseg.mgh --o @lh.out --i @lh.outer --pial --repulse-surf @lh.outer --white-surf @lh.outer --rip-label @lh.cortex.label --pin-medial-wall @lh.cortex.label";
@@ -340,6 +396,36 @@ fn cases() -> Vec<(&'static str, String, &'static str)> {
             "72911880a4c721ee",
         ),
         ("pial", PIAL.to_owned(), "733462c90779b25b"),
+        (
+            "points",
+            format!("{WHITE} --nsmooth 5 --n_averages 1 --tps 0.6 @points.json 3 1 1 70 1 0.2"),
+            "8c23ee58e076f8c4",
+        ),
+        (
+            "several",
+            format!("{PIAL} --white-surf @lh.orig --mm-refine 2 T1 @brain.mgh T2 @t2.mgh"),
+            "b861a37fa5743beb",
+        ),
+        (
+            "cover",
+            format!("{PIAL} --cover-seg @aseg.mgh"),
+            "97bb7a4cd64fde10",
+        ),
+        (
+            "darkest",
+            format!("{WHITE} --cbv-zero --n_averages 1"),
+            "702cfc4fa662f138",
+        ),
+        (
+            "shrink",
+            format!("{WHITE} --shrink 0.4 --n_averages 1"),
+            "9233c35531d4b57c",
+        ),
+        (
+            "statistics",
+            format!("{STATISTICS} --o @lh.out --i @brain.mgh --wm @wm.mgh --surf @lh.orig"),
+            "e62e037b5d5f6030",
+        ),
         (
             "curvature",
             "--curv-map @lh.orig 2 3 @lh.out".to_owned(),
@@ -405,16 +491,100 @@ fn same(a: &(i32, String, Option<Vec<u8>>), b: &(i32, String, Option<Vec<u8>>), 
 fn threads_and_widths() {
     let dir = tempfile::tempdir().expect("a folder");
     make(dir.path());
-    for (name, words, _) in cases() {
+    // (a volume of whole numbers of 4 bytes is no kind that a second contrast may have: as short ones)
+    let t2 = dir.path().join("t2.mgh");
+    let whole = std::fs::read(&t2).expect("the volume");
+    let mut short = whole[..284].to_vec();
+    short[20..24].copy_from_slice(&4i32.to_be_bytes());
+    short.extend(whole[284..].chunks(4).flat_map(|v| [v[2], v[3]]));
+    std::fs::write(&t2, short).expect("the volume");
+    let more = [
+        (
+            "forces",
+            format!("{WHITE} --hinge 50 --spring_nzr 20 --n_averages 1"),
+        ),
+        (
+            "first fall",
+            format!("{WHITE} --first-peak-d1 --first-peak-d2 --stopmask @wm.mgh"),
+        ),
+        (
+            "regions",
+            format!(
+                "{WHITE} --aparc @lh.regions.annot --rip-bg --rip-lesion --restore-255 --smooth-after-rip --nsmooth 2"
+            ),
+        ),
+        ("second volume", format!("{PIAL} --mmvol @t2.mgh T2")),
+        (
+            "another contrast",
+            format!("{PIAL} --mmvol @brain.mgh FLAIR"),
+        ),
+        (
+            "fit",
+            "--fit @lh.orig @brain.mgh @lh.outer 0.3 100 50 1 1 @lh.out".to_owned(),
+        ),
+    ];
+    let all = cases()
+        .into_iter()
+        .map(|(name, words, _)| (name, words))
+        .chain(more);
+    for (name, words) in all {
         let one = run(dir.path(), &words, Fix);
         assert_eq!(one.0, 0, "{name}: {}", one.1);
         // (a map's option takes everything after it for its own)
-        let three = run(dir.path(), &format!("--threads 3 {words}"), Fix);
+        let three = match words.strip_prefix(STATISTICS) {
+            Some(rest) => format!("{STATISTICS} --threads 3 {rest}"),
+            None => format!("--threads 3 {words}"),
+        };
+        let three = run(dir.path(), &three, Fix);
         same(&one, &three, &format!("{name} on three threads"));
         for width in wide::widths() {
             wide::limit(width);
             let other = run(dir.path(), &words, Fix);
             same(&one, &other, &format!("{name} at {width:?}"));
         }
+    }
+}
+
+/// Where no target is found, and where no error is left, FreeSurfer prints numbers that are none, with the sign x86-64 gives them: `-nan`,
+/// on every processor (ARM's have no sign: GitHub, 2026-12-25; `larmorx_fs_core::sse`).
+#[test]
+fn numbers_that_are_none() {
+    let dir = tempfile::tempdir().expect("a folder");
+    make(dir.path());
+    let nothing_found = format!(
+        "{WHITE} --n_averages 1 --first-peak-d1 --first-peak-d2 --stopmask @brain.mgh --white_border_low 300 --white_border_hi 301"
+    );
+    let calls = [
+        (
+            nothing_found.as_str(),
+            vec![
+                "mean border=-nan, ",
+                "[0.0 (%-nan)->0.0 (%-nan))]",
+                "mean absolute distance = -nan +- -nan",
+                "rms=-nan",
+                "rms =  -nan/ -nan, ",
+            ],
+        ),
+        (
+            "--fit @lh.orig @brain.mgh @lh.outer 0.3 0 0 1 1 @lh.out",
+            vec!["001: dt: 0.5000, sse=0.0, rms=0.000 (-nan%)"],
+        ),
+        (
+            "mris_autodet_gwstats --o @lh.out --i @brain.mgh --wm @wm.mgh --surf @lh.orig --max_gray inf",
+            vec!["white_outside_hi  = -nan;"],
+        ),
+    ];
+    for (words, said) in calls {
+        let (status, told, _) = run(dir.path(), words, Reproduce);
+        assert_eq!(status, 0, "{words}");
+        for said in said {
+            assert!(told.contains(said), "{words}: no line says {said:?}");
+        }
+        let bare = told.replace("-nan", "");
+        let other = bare.lines().find(|l| l.contains("nan"));
+        assert_eq!(
+            other, None,
+            "{words}: a number that is none without its sign"
+        );
     }
 }

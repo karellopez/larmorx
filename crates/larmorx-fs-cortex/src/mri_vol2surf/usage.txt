@@ -1,0 +1,94 @@
+
+   --mov input volume path (or --src)
+   --ref reference volume name (default=orig.mgz
+   --reg source registration (can be reg.dat or lta) 
+   --regheader subject
+   --mni152reg : $FREESURFER_HOME/average/mni152.register.dat
+   --rot   Ax Ay Az : rotation angles (deg) to apply to reg matrix
+   --trans Tx Ty Tz : translation (mm) to apply to reg matrix
+   --float2int float-to-int conversion method (<round>, tkregister )
+   --fixtkreg : make make registration matrix round-compatible
+   --fwhm fwhm : smooth input volume (mm)
+   --surf-fwhm fwhm : smooth output surface (mm)
+
+   --trgsubject target subject (if different than reg)
+   --hemi hemisphere (lh or rh) 
+   --surf target surface (default = white) DO NOT USE 'inflated' 
+      If you want to display on the inflated, sample it on 
+      the white surface, then display it on any surface, including inflated
+   --srcsubject source subject (override that in reg)
+
+ Options for use with --trgsubject
+   --surfreg    surface registration (sphere.reg)  
+   --icoorder   order of icosahedron when trgsubject=ico
+
+ Options for projecting along the surface normal:
+   --projfrac frac : (0->1)fractional projection along normal 
+   --projfrac-avg min max del : average along normal
+   --projfrac-max min max del : max along normal
+   --projdist mmdist : distance projection along normal 
+   --projdist-avg min max del : average along normal
+   --projopt <fraction stem> : use optimal linear estimation and previously
+computed volume fractions (see mri_compute_volume_fractions)
+   --projdist-max min max del : max along normal
+   --mask label : mask the output with the given label file (usually cortex)
+   --cortex : use hemi.cortex.label from trgsubject
+
+ Options for output
+   --o         output path
+   --out_type  output format
+   --frame   nth :  save only 0-based nth frame 
+   --noreshape do not save output as multiple 'slices'
+   --rf R  integer reshaping factor, save as R 'slices'
+   --srchit   volume to store the number of hits at each vox 
+   --srchit_type  source hit volume format 
+   --nvox nvoxfile : write number of voxels intersecting surface
+
+ Other Options
+   --reshape : so dims fit in nifti or analyze
+   --noreshape : do not reshape (default)
+   --reshape3d : reshape fsaverage (ico7) into 42 x 47 x 83
+   --scale scale : multiply all intensities by scale.
+   --v vertex no : debug mapping of vertex.
+   --srcsynth seed : synthesize source volume
+   --srcsynth-index : synthesize source volume with volume index no
+   --seedfile fname : save synth seed to fname
+   --copy-ctab : setenv FS_COPY_HEADER_CTAB to copy any ctab in the mov header
+   --sd SUBJECTS_DIR 
+   --profile surf vol dist delta sigma interpname output
+     Computes intensity profile from -dist:delta:+dist
+     If delta is <= 0, then xsize/2 is used
+     If sigma >= 0, then the gradient is estimated with smoothing parameter sigma
+   --norm-pointset surf vtxno dist delta output
+     Creates a freeview pointset using points along the normal
+   --v2slabel 0=seg 1=surf 2=din 3=dout 4=delta 5=distmap 6=output 7=profile : stand-alone
+
+  --vsm vsmvol <pedir> : Apply a voxel shift map. pedir: +/-1=+/-x, +/-2=+/-y, +/-3=+/-z (default +2)
+  --vsm-pedir pedir : set pedir +/-1=+/-x, +/-2=+/-y, +/-3=+/-z (default +2)
+  --vsm-pedir pedir : set pedir 1=x, 2=y, 3=z (default 2)
+  --vsm-reg vsm.lta : registration between the vsm and the mov
+
+
+   --help      print out information on how to use this program
+   --version   print out version and exit
+
+   --interp    interpolation method (<nearest> or trilinear)
+   --vg-thresh thrshold : threshold for  'ERROR: LTAconcat(): LTAs 0 and 1 do not match'
+
+   --vol2surf vol surf projtype projdist projmap reg vsm interp output
+    This is an alternative way to run vol2surf that does not rely on the recon-all
+    directory structure. Generates the same output as standard invocation as long 
+    as --use-new is added. --vol2surf does not have all the functionality. 
+      projtype 0=absdist, 1=frac (if 0, projmap arg will be ignored)
+      projmap : map to get the values for projection (usually thickness)
+      reg : LTA registration file (or 'regheader', surf must have vol geom) 
+        LTA files can go in either direction if surf has a valid vol geom
+      vsm : voxel shift map for B0 correction (or 'novsm')
+       vsm pedir can be set with --vsm-pedir
+
+      interp 0=nearest, 1=trilin, 5=cubicbspline
+   --closest-vertex x y z coords ltafile surf outfile (stand-alone)
+    Stand-alone option to get the closest vertex to a given point    coords: 1=scanner,2=tkreg, ltafile=nofile for not using lta, outfile can be nofile too
+
+8.2.0
+

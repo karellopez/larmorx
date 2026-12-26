@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.tkregister2_cmdl and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "tkregister2_cmdl"
+title = "a registration read, made or turned into another program's form"
+does = "Reads the registration of a volume to a subject's anatomy, or makes one from the volumes' headers or another program's matrix, and writes it in the forms of FreeSurfer, FSL and MNI."
+about = """
+A registration leads from the anatomical volume (the target) to a moving one, a functional image for instance. It comes from one place: a
+registration file, the scanner coordinates of the two headers, FSL's matrix, an MNI transform, an array of transforms, a matrix between
+voxels, or a third volume that both are registered to. It can be turned and shifted, and is written in every form asked for. No voxel is
+read: the two headers are enough. For a subject's own transform to MNI space there is the mode `fstal`.
+
+`bbregister` runs it to begin with the scanner coordinates and to write its result as an LTA file and for FSL."""
+spec = "specs/tkregister2_cmdl.md"
+records = ["freesurfer-tkregister2"]
+returns = "The registration (`output`)."
+subjects = true
+example = """
+r = lx.freesurfer.tkregister2_cmdl("boldref.nii.gz", subject="sub-01", regheader=True, subjects_dir="derivatives/freesurfer")
+r.output.matrix                                                        # 4 x 4, by the scanner coordinates of the two
+"""
+
+[options]
+"--mov" = { is = "volume: The moving volume; its header is read.", name = "moving", main = true }
+"--targ" = { is = "volume: The volume it is registered to; the subject's `orig` when there is none.", name = "target" }
+"--fstarg" = { is = "flag: `target` is the name of one of the subject's volumes.", off = "--nofstarg" }
+"--s, --subject" = { is = "str: The subject, by the name of its folder; it goes into the files written.", name = "subject" }
+"--reg" = { is = "transform: The registration, as an array of transforms or, by its ending, a `register.dat`. A file of this name that is there is read when nothing else gives a registration, and written again.", name = "output", out = true, main = true }
+"--ltaout" = { is = "file: The registration as an array of transforms between the voxels, from the moving volume to the target, too.", name = "voxel_lta" }
+"--ltaout-inv" = { is = "flag: `voxel_lta` leads from the target to the moving volume.", name = "inverted" }
+"--fslregout" = { is = "text: The registration as FSL's matrix.", name = "fsl_matrix", out = true }
+"--xfmout" = { is = "text: The registration as an MNI transform.", name = "xfm_out", out = true }
+"--freeview" = { is = "text: The registration for `freeview`.", out = true }
+"--det" = { is = "text: The determinant of the registration.", name = "determinant", out = true }
+"--regheader" = "flag: From the scanner coordinates of the two headers."
+"--regheader-center" = "flag: The same with the two centres laid on each other."
+"--identity" = "flag: The identity."
+"--fsl, --fslreg" = "file: From FSL's matrix, which leads from the moving volume to the target."
+"--xfm" = "file: From an MNI transform between the scanner coordinates."
+"--ixfm" = "file: From the inverse of one."
+"--lta" = "transform: From an array of transforms, which may name the subject."
+"--lta-inv" = "transform: From the inverse of one."
+"--vox2vox" = "file: From a matrix that leads from the target's voxels to the moving volume's, as text."
+"--int" = { is = "volume file: Through a third volume and its registration.", name = "intermediate" }
+"--rot" = { is = "float float float: Turns the registration by so many degrees about x, y and z.", name = "rotate" }
+"--trans" = { is = "float float float: Shifts it by so many mm.", name = "translate" }
+"--nofix" = "flag: A registration of the old kind (`tkregister`) is taken as it stands."
+"--targ-orientation" = "str: Three letters for the target's orientation, in place of its header's."
+"--mov-orientation" = "str: The same for the moving volume."
+"--conf-targ" = "flag: Takes the target as a conformed volume at the same centre."
+"--fmov, --movbright" = "float: The brightness that the files keep for viewers."
+"--gca" = "str: The registration of this subject to its atlas (`talairach.lta`)."
+"--gca-skull" = "str: The same with the skull (`talairach_with_skull.lta`)."
+
+[left_out]
+"--sd" = "`subjects_dir`"
+"--fstal, --fstal-targ, --fstal-avi, --talxfmname, --zero-cras, --no-zero-cras, --fixxfm, --nofixxfm" = "read and write the subject's own `talairach.xfm` in its folder: use the command line"
+"--fsl-targ, --fsl-targ-lr, --feat, --fsfeat" = "name the volumes by FSL's folders: use the command line"
+"--check-reg, --check, --junk" = "leave the registration in a temporary file"
+"--seg, --aseg, --aparc+aseg, --wmparc" = "read a volume that nothing uses"
+"--noedit, --fixonly, --inorm, --no-inorm, --fmov-targ, --tag, --notag, --mgz, --lh-only, --rh-only, --2, --size, --surf, --surfs, --plane, --volview, --float2int, --surf-rgb, --slice, --fov, --movscale, --movframe, --contrast, --midpoint, --title, --tcl" = "for a window that the program does not have"
+"--gdiagno, --debug" = "FreeSurfer's own diagnostics"
+"--help, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-cortex"
+record = "freesurfer-tkreg"
+about = """
+Its files and lines are FreeSurfer's, every number of every form from every source among them; by default it differs only where a defect
+below is corrected, most of them for targets that are not coronal volumes of 256 voxels a side of 1 mm. FreeSurfer's program is CorTechs
+Labs' work under terms for non-commercial use, and so is the replica (`larmorx-nc-tkregister2`): this one is Apache-2.0."""

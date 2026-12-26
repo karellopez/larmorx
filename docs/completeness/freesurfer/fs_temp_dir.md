@@ -10,10 +10,12 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | fs_temp_dir.cpp | same | `fs_temp_dir` |
 
-## Options (3 of 3)
+## Options (5 of 5)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|
 | `-b` (word) | fs_temp_dir.cpp:17 | same | `fs_temp_dir -b .` |
 | `--base` (word) | fs_temp_dir.cpp:17 | same | `fs_temp_dir --base .` |
 | `--scratch` | fs_temp_dir.cpp:18 | same | `fs_temp_dir --scratch` |
+| `-h` | its help | same | `fs_temp_dir -h` |
+| `--help` | its help | same | `fs_temp_dir --help` |

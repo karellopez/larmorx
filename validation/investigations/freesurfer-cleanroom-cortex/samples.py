@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Real calls of `mri_vol2surf`, FreeSurfer's program beside a candidate: fMRIPrep's of a whole functional series on the subject's own
+vertices, on fsaverage5's and on fsaverage's, and recon-all's (inside `pctsurfcon`).
+
+    python -P samples.py make                       # what the calls need beside heads.py's heads (copies, links): once
+    python -P samples.py compare --candidate '...' [--threads 1,4] [--calls sub-01.own]   # every file and line
+    python -P samples.py speed --candidate '...' [--threads 1,4,8] [--rounds 1]           # both programs in turns, with their peaks
+
+`<candidate>` is a command to which `mri_vol2surf`'s arguments are added; its threads are `OMP_NUM_THREADS`. FreeSurfer's program runs on
+one thread.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity.freesurfer_lines import undated
+from larmorx_validation.parity.freesurfer_segreg import ROOT
+
+sys.path.append(str(Path(__file__).parent))
+from heads import FILES, HEADS
+
+HOME = workspace() / "oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0"
+PREP = workspace() / "oracles/fmriprep-25.2.6"
+SERIES = {
+    "sub-01": PREP / "ds000005-sub-01-noreconall/out/sub-01/func/sub-01_task-mixedgamblestask_run-01_desc-preproc_bold.nii.gz",
+    "sub-02": PREP / "ds002422-sub-02-noreconall/out/sub-02/func/sub-02_task-arithm_run-01_desc-preproc_bold.nii.gz",
+    "sub-16": PREP / "ds005454-sub-16-noreconall/out/sub-16/func/sub-16_task-rest_desc-preproc_bold.nii.gz",
+}  # fmt: skip
+
+
+def calls() -> dict[str, str]:
+    """The calls by name, the output as ``@/...``."""
+    out = {}
+    prep = "--interp trilinear --projfrac-avg 0 1 0.2 --out_type gii"
+    for s, series in SERIES.items():
+        start = f"--mov {series} --reg {ROOT}/bbr/{s}/bbr.lta {prep} --srcsubject {s}"
+        for name, target, h in (("own", s, "lh"), ("fsaverage5", "fsaverage5", "rh"), ("fsaverage", "fsaverage", "lh")):  # fmt: skip
+            out[f"{s}.{name}"] = f"{start} --hemi {h} --trgsubject {target} --o @/out.gii"
+        still = f"--mov {ROOT}/heads/{s}/mov.nii.gz --reg {ROOT}/bbr/{s}/bbr.lta"
+        out[f"{s}.reference"] = f"{still} {prep} --srcsubject {s} --hemi lh --trgsubject {s} --o @/out.gii"  # fmt: skip
+        for part, far in (("wm", "--projdist -1"), ("gm", "--projfrac 0.3")):
+            out[f"{s}.contrast-{part}"] = (
+                f"--mov {ROOT}/heads/{s}/mri/orig.mgz --hemi rh --noreshape --interp trilinear {far} --o @/out.mgh --regheader {s} --cortex"
+            )
+    return out
+
+
+def make() -> None:
+    runs = workspace() / "oracles/freesurfer-8.2.0/runs"
+    for s in SERIES:
+        for f in FILES:
+            to = ROOT / "heads" / s / f
+            if not to.exists():
+                shutil.copyfile(runs / f"{HEADS[s][0]}-classic/subjects" / s / f, to)
+    for s in ("fsaverage", "fsaverage5"):
+        if not (ROOT / "heads" / s).exists():
+            (ROOT / "heads" / s).symlink_to(HOME / "subjects" / s)
+
+
+def run(
+    command: list[str], call: str, threads: int, folder: Path
+) -> tuple[int, str, dict, float, float]:
+    env = {
+        "PATH": f"{HOME}/bin:/usr/bin:/bin", "FREESURFER_HOME": str(HOME), "SUBJECTS_DIR": str(ROOT / "heads"), "HOME": "/nowhere",
+        "FS_LICENSE": "/usr/local/freesurfer/license.txt", "OMP_NUM_THREADS": str(threads), "USER": "someone",
+        "LARMORX_UPSTREAM_DEFECTS": os.environ.get("LARMORX_UPSTREAM_DEFECTS", "reproduce"),
+    }  # fmt: skip
+    folder.mkdir(parents=True, exist_ok=True)
+    # (`time` tells the program's own peak: a child of this process begins with this one's)
+    peak = folder / "peak"
+    args = [
+        "/usr/bin/time",
+        "-q",
+        "-o",
+        str(peak),
+        "-f",
+        "%M",
+        *command,
+        *shlex.split(call.replace("@", str(folder))),
+    ]
+    begun = time.perf_counter()
+    with (folder / "said").open("wb") as said:
+        status = subprocess.run(
+            args, env=env, stdout=said, stderr=subprocess.STDOUT, check=False
+        ).returncode
+    seconds = time.perf_counter() - begun
+    text = (folder / "said").read_text(errors="replace").replace(str(folder), "<dir>")
+    text = "".join(x for x in text.splitlines(True) if not x.startswith("larmorx: "))
+    files = {
+        p.name: undated(p.read_bytes()) for p in folder.iterdir() if p.name not in ("said", "peak")
+    }
+    return status, text, files, seconds, int(peak.read_text().split()[-1]) / 1024
+
+
+def compare(command: list[str], names: list[str], threads: list[int]) -> int:
+    wrong = 0
+    for name in names:
+        with tempfile.TemporaryDirectory() as made:
+            theirs = run(["mri_vol2surf"], calls()[name], 1, Path(made) / "fs")
+            for n in threads:
+                mine = run(command, calls()[name], n, Path(made) / f"lx{n}")
+                bad = [what for what, a, b in zip(("status", "lines", "files"), mine, theirs, strict=False) if a != b]  # fmt: skip
+                wrong += bool(bad)
+                if "lines" in bad:
+                    pairs = zip(mine[1].splitlines(), theirs[1].splitlines(), strict=False)
+                    print("   first:", next(((a, b) for a, b in pairs if a != b), "one is longer"))
+                more = f"FreeSurfer {theirs[3]:.2f} s, {theirs[4]:.0f} MiB; candidate {mine[3]:.2f} s, {mine[4]:.0f} MiB"
+                print(f"{name} ({n} threads): {', '.join(bad) or 'the same files and lines'} (status {theirs[0]}; {more})", flush=True)  # fmt: skip
+    return wrong
+
+
+def speed(command: list[str], names: list[str], threads: list[int], rounds: int) -> None:
+    for name in names:
+        best: dict[str, tuple[float, float]] = {}
+        with tempfile.TemporaryDirectory() as made:
+            for _ in range(rounds):
+                for who, c, n in [("FreeSurfer", ["mri_vol2surf"], 1), *((f"{n}", command, n) for n in threads)]:  # fmt: skip
+                    r = run(c, calls()[name], n, Path(made) / re.sub(r"\W", "", who))
+                    best[who] = min(best.get(who, (9e9, 0)), (r[3], r[4]))
+        times = "; ".join(f"{who} {s:.2f} s ({m:.0f} MiB)" for who, (s, m) in best.items())
+        print(f"{name}: {times}; load {os.getloadavg()[0]:.0f}", flush=True)
+
+
+if __name__ == "__main__":
+    a = argparse.ArgumentParser()
+    a.add_argument("what", choices=("make", "compare", "speed"))
+    a.add_argument("--candidate", default="")
+    a.add_argument("--threads", default="1,4")
+    a.add_argument("--calls", default="")
+    a.add_argument("--rounds", type=int, default=1)
+    o = a.parse_args()
+    chosen = [c for c in calls() if not o.calls or any(c.startswith(x) for x in o.calls.split(","))]
+    count = [int(n) for n in o.threads.split(",")]
+    if o.what == "make":
+        make()
+    elif o.what == "compare":
+        raise SystemExit(1 if compare(shlex.split(o.candidate), chosen, count) else 0)
+    else:
+        speed(shlex.split(o.candidate), chosen, count, o.rounds)

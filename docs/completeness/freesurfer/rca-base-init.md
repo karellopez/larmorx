@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | rca-base-init | same | `rca-base-init --version` |
 
-## Options (15 of 18)
+## Options (16 of 16, 2 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|
@@ -28,7 +28,7 @@ edited by hand.
 | `-log` (word) | rca-base-init:387 | same | `rca-base-init -base n1/ -tp t1 -log <D>/a.log -cf <D>/a.cmd -sf <D>/a.status` |
 | `-cf` (word) | rca-base-init:392 | same | `rca-base-init -base n1 -tp t1 -cf <D>a.cmd -sf <D>x` |
 | `-sf` (word) | rca-base-init:397 | same | `rca-base-init -base n1 -tp t1 -cf <D>a.cmd -sf <D>x` |
-| `-nolog` | rca-base-init:402 | not shown | no call tried |
+| `-nolog` | rca-base-init:402 | same | `rca-base-init -base n1 -tp t1 -nolog` |
 | `-no-log` | rca-base-init:402 | same | `rca-base-init -base n1 -tp t1 -no-log` |
-| `-debug` | rca-base-init:407 | not shown | no call tried |
-| `--debug` | rca-base-init:407 | not shown | no call tried |
+| `-debug` | rca-base-init:407 | diagnostic |  |
+| `--debug` | rca-base-init:407 | diagnostic |  |

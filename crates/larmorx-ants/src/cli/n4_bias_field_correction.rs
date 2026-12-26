@@ -47,7 +47,7 @@ use super::cstd::{
 };
 use super::menu::{self, MenuOption, print_menu};
 use super::parser::{self, OptionSpec, OptionValue, Parsed};
-use crate::image::{AntsImage, FileStore, ImageStore, ReadError, read_with, write_with};
+use crate::image::{AntsImage, ImageStore, ReadError, read_with, write_with};
 use crate::n4_bias_field_correction::{BSplineMesh, N4Error, N4Options, n4_bias_field_correction};
 
 /// `parser->SetCommandDescription`.
@@ -175,10 +175,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             out,

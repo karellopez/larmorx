@@ -1417,11 +1417,24 @@ MORE_CASES = [
     ("ImageMath", "4 {out}/o.nii.gz PASL {series} 1"),
     ("ImageMath", "4 {out}/o.nii.gz TimeSeriesInterpolationSubtraction {series} linear"),
     ("ImageMath", "4 {out}/o.nii.gz CompCorrAuto {series} {mask} 3"),
-    # ITK's other formats, written (2026-12-24); read, they need what NIfTI needs.
+    # ITK's other formats, written (2026-12-24); read, they need what NIfTI needs, but for the two at the end.
     ("ImageMath", "3 {out}/o.nrrd m {fixed} 2"),
     ("ImageMath", "3 {out}/o.mgz m {fixed} 2"),
     ("ImageMath", "3 {out}/o.h5 m {fixed} 2"),
     ("ImageMath", "3 {out}/o.tif m {fixed} 2"),
+    ("ImageMath", "3 {out}/o.mnc m {fixed} 2"),
+    ("ImageMath", "2 {out}/o.jp2 Byte {wavelets}"),
+    ("ImageMath", "2 {out}/o.nii.gz m {wavelets} 2"),
+    ("ImageMath", "3 {out}/o.nii.gz m {minc} 2"),
+    # ImageMath's fronts, filters, vectors and tensors (2026-12-25).
+    ("ImageMath", "3 {out}/o.nii.gz PropagateLabelsThroughMask {mask} {mask} 20"),
+    ("ImageMath", "3 {out}/o.nii.gz Canny {fixed} 1.5 1 5"),
+    ("ImageMath", "3 {out}/o.nii.gz PeronaMalik {fixed} 3"),
+    ("ImageMath", "3 {out}/o.nii.gz PoissonDiffusion {fixed} {mask} 1 1 5"),
+    ("ImageMath", "3 {out}/o.nii.gz vm {warp} {warp}"),
+    ("ImageMath", "3 {out}/o.nii.gz KinematicTensor {warp} l"),
+    ("ImageMath", "3 {out}/o.nii.gz TensorToPhysicalSpace {tensors}"),
+    ("ImageMath", "3 {out}/o.nii.gz SmoothTensorImage {tensors} 2"),
 ]
 
 
@@ -1457,6 +1470,19 @@ def _more_inputs(d: Path) -> dict[str, str]:
     tensors[..., (0, 2, 5)] = (1.2e-3, 7e-4, 5e-4)
     tensors[..., 1] = 1e-4 * (np.indices((64, 64, 48, 1))[0] / 64)
     save("tensors.nii.gz", tensors, intent="symmetric matrix")
+    from larmorx_validation.parity import ants_jpeg2000_files, ants_minc_files
+
+    out["wavelets"] = str(d / "wavelets.jp2")
+    picture = ants_jpeg2000_files.picture((2000, 1500))
+    Path(out["wavelets"]).write_bytes(ants_jpeg2000_files.saved(picture, num_resolutions=6))
+    out["minc"] = str(d / "volume.mnc")
+    minc = ants_minc_files._Minc(Path(out["minc"]))
+    data = img.astype(np.int16).T
+    for axis, n in zip(ants_minc_files.ZYX, data.shape, strict=True):
+        minc.axis(axis, length=np.int32(n))
+    minc.voxels(data, ants_minc_files.ZYX, chunks=(32, 32, 32), compression="gzip")
+    minc.range(float(data.min()), float(data.max()))
+    minc.f.close()
     return out
 
 
@@ -2145,6 +2171,76 @@ def test_mri_ca_label_clean_room_needs_no_more_memory_than_freesurfer(tmp_path):
     print(f"mri_ca_label: larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
     assert mib <= allowance(fs_mib, entry), (
         f"mri_ca_label: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB, the entry point {entry:.1f} MiB"
+    )
+
+
+def test_mri_ca_normalize_clean_room_needs_no_more_memory_than_freesurfer(tmp_path):
+    """FreeSurfer's ``mri_ca_normalize`` on a recorded head as recon-all calls it, on one thread, against its
+    clean room through the Python entry point on eight (2026-12-24)."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_mri_ca_normalize")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    heads = suite._heads()
+    mri = heads.subject("ds000005") / "mri"
+    argv = heads.CALL.replace("{atlas}", heads.atlas()).split()
+
+    def fresh(d: Path):
+        def reset() -> None:
+            shutil.rmtree(d, ignore_errors=True)
+            (d / "transforms").mkdir(parents=True)
+            for name in ("nu.mgz", "brainmask.mgz", "transforms/talairach.lta"):
+                shutil.copyfile(mri / name, d / name)
+
+        reset()
+        return reset
+
+    o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
+    code, fs_mib = _original_peak([str(heads.probe.official()), *argv], heads.probe.base_env(o_dir), "freesurfer",
+                                  fresh(o_dir), o_dir, heads.probe.POLICY.volatile, "freesurfer")  # fmt: skip
+    assert code == 0
+    cmd = [sys.executable, "-m", "larmorx", "--n-threads", "8", "freesurfer", suite.TOOL, *argv]
+    code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), l_dir, fs_mib, fresh(l_dir))
+    assert code == 0
+    print(f"mri_ca_normalize: larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+    assert mib <= allowance(fs_mib, entry), (
+        f"mri_ca_normalize: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB, the entry point {entry:.1f} MiB"
+    )
+
+
+@pytest.mark.parametrize("atlas", ["aparc", "aparc.a2009s"])
+def test_mris_ca_label_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, atlas):
+    """FreeSurfer's ``mris_ca_label`` on a recorded head as recon-all calls it, on one thread, against its clean room
+    through the Python entry point on eight (2026-12-25)."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_mris_ca_label")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    heads = suite.heads()
+    argv = heads.words(heads.CALL, "lh", heads.ATLASES[atlas])
+    official = heads.probe.workspace() / heads.probe.FS_HOME / "bin" / suite.TOOL
+    env = heads.environment()
+
+    def fresh(d: Path):
+        def reset() -> None:
+            heads.inputs(d, "ds000005", "lh", None)
+
+        reset()
+        return reset
+
+    o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
+    code, fs_mib = _original_peak([str(official), *argv], env, "freesurfer", fresh(o_dir), o_dir / "sub/scripts",
+                                  heads.probe.POLICY.volatile, "freesurfer")  # fmt: skip
+    assert code == 0
+    cmd = [sys.executable, "-m", "larmorx", "--n-threads", "8", "freesurfer", suite.TOOL, *argv]
+    ours = dict(os.environ) | {k: env[k] for k in ("SUBJECTS_DIR", "FREESURFER_HOME")}
+    code, mib, entry, _ = larmorx_peak(cmd, ours, l_dir / "sub/scripts", fs_mib, fresh(l_dir))
+    assert code == 0
+    print(f"mris_ca_label {atlas}: larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+    assert mib <= allowance(fs_mib, entry), (
+        f"mris_ca_label {atlas}: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB, the entry point {entry:.1f} MiB"
     )
 
 
@@ -6709,14 +6805,14 @@ def test_mris_place_surface_replica_needs_no_more_memory_than_freesurfer(
             assert c.same, f"mris_place_surface {name} ({mode}): {c.verdict} {c.detail}"
 
 
-def _original_peak_of(call: list[str], where: Path) -> tuple[int, float, str]:
-    """A FreeSurfer program run in a folder: its exit status, peak memory (MiB) and output. Never
-    stored: the cache's key does not hold the folder's files."""
+def _original_peak_of(call: list[str], where: Path, **more: str) -> tuple[int, float, str]:
+    """A FreeSurfer program run in a folder (``more``: variables): its exit status, peak memory (MiB)
+    and output. Never stored: the cache's key does not hold the folder's files."""
     from larmorx_validation.freesurfer_unit import freesurfer_env
 
     home = freesurfer_env()
     folder = f"{home['FREESURFER_HOME']}/bin"
-    env = {"PATH": f"{folder}:/usr/bin:/bin", "LC_ALL": "C", "FS_DISABLE_LANG": "1", **home}
+    env = {"PATH": f"{folder}:/usr/bin:/bin", "LC_ALL": "C", "FS_DISABLE_LANG": "1", **home, **more}
     policy = oracle_cache.Policy(
         threads=1, family="freesurfer", never="its folder is not in the key"
     )
@@ -6803,6 +6899,23 @@ FS_WRITERS_CASES = [
     ("mri_convert", "bytes.mgz -rl float.mgh -rt cubic out.mgh"),
     ("mri_convert", "float.mgh -at t.xfm out.mgh"),
     ("mri_convert", "bytes.mgz --fwhm 2 out.mgh"),
+    ("mri_convert", "bytes.mgz out.mnc"),
+    ("mri_vol2vol", "--mov bytes.mgz --targ float.mgh --regheader --nearest --o out.mgh"),
+    ("mri_vol2vol", "--mov float.mgh --targ bytes.mgz --regheader --rot 3 4 5 --o out.mgh"),
+    ("mri_vol2vol", "--mov bytes.mgz --downsample 2 2 2 --o out.mgh"),
+    (
+        "mri_coreg",
+        "--mov few.mgz --ref float.mgh --lta out.lta --sep 4 --no-bf --nitersmax 1 --linmintol 1",
+    ),
+    (
+        "mri_robust_register",
+        "--mov float.mgh --dst bytes.mgz --lta out.lta --sat 6 --iscale --nomulti --maxit 1",
+    ),
+    ("mri_robust_register", "--mov few.mgz --dst bytes.mgz --lta out.lta --sat 6 --maxit 1"),
+    (
+        "mri_robust_template",
+        "--mov few.mgz bytes.mgz --template out.mgz --ixforms identity.nofile identity.nofile --noit",
+    ),
 ]
 
 
@@ -6832,12 +6945,28 @@ def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
     (tmp_path / "s" / "mri").mkdir(parents=True)
     (tmp_path / "t.xfm").write_text(suite.transforms()["tal.xfm"])
     call = [program, *line.split()]
-    code, theirs, _ = _original_peak_of(call, tmp_path)
-    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
-    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    needs = ("mri_vol2vol", "mri_robust_register", "mri_robust_template")
+    more = {"SUBJECTS_DIR": str(tmp_path)} if program in needs else {}
+    code, theirs, _ = _original_peak_of(call, tmp_path, **more)
+    # the clean room by name: with LARMORX_FREESURFER_BIN set, "auto" runs the replica program
+    clean = ["--implementation", "clean-room"]
+    cmd = [sys.executable, "-m", "larmorx", *clean, "freesurfer", *call]
+    env = dict(os.environ) | more | ({"FREESURFER_HOME": str(tmp_path)} if more else {})
+    mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
     assert code == mine_code == 0
     print(f"{program} {line}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+def _ring(n: int = 400, m: int = 300) -> tuple[np.ndarray, np.ndarray]:
+    """A closed surface of ``n`` times ``m`` vertices, by default 120,000, about a hemisphere's: a ring."""
+    i, j = (a.ravel() for a in np.meshgrid(np.arange(n), np.arange(m), indexing="ij"))
+    a, b = 2 * np.pi * i / n, 2 * np.pi * j / m
+    r = 45 + (18 + np.sin(9 * a)) * np.cos(b)
+    at = np.stack([r * np.cos(a), r * np.sin(a), 18 * np.sin(b)], 1)
+    p, q, s, t = (((i + x) % n) * m + (j + y) % m for x, y in ((0, 0), (1, 0), (1, 1), (0, 1)))
+    faces = np.concatenate([np.stack([p, q, s], 1), np.stack([p, s, t], 1)])
+    return at, faces
 
 
 #: ``mris_inflate``'s clean room (2026-12-23), the calls of recon-all with a step a pass: the numbers it keeps are the same for sixty.
@@ -6857,13 +6986,7 @@ def test_mris_inflate_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, 
         pytest.skip(why)
     if not Path("/usr/bin/time").is_file():
         pytest.skip("/usr/bin/time was not found")
-    n, m = 400, 300
-    i, j = (a.ravel() for a in np.meshgrid(np.arange(n), np.arange(m), indexing="ij"))
-    a, b = 2 * np.pi * i / n, 2 * np.pi * j / m
-    r = 45 + (18 + np.sin(9 * a)) * np.cos(b)
-    at = np.stack([r * np.cos(a), r * np.sin(a), 18 * np.sin(b)], 1)
-    p, q, s, t = (((i + x) % n) * m + (j + y) % m for x, y in ((0, 0), (1, 0), (1, 1), (0, 1)))
-    faces = np.concatenate([np.stack([p, q, s], 1), np.stack([p, s, t], 1)])
+    at, faces = _ring()
     (tmp_path / "lh.big").write_bytes(suite.surface(at, faces, 1.0))
     call = ["mris_inflate", "-threads", str(threads), *line.split()]
     code, theirs, _ = _original_peak_of(call, tmp_path)
@@ -6872,6 +6995,233 @@ def test_mris_inflate_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, 
     assert code == mine_code == 0
     print(f"mris_inflate {line} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+@pytest.mark.parametrize("threads", [1, 8])
+def test_mris_volmask_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, threads):
+    """FreeSurfer's ``mris_volmask`` against its clean room through the Python entry point (2026-12-25): recon-all's call on two closed
+    surfaces a hemisphere of 40,000 vertices (rings) in a volume of 256³ bytes."""
+    inflate = pytest.importorskip("larmorx_validation.parity.freesurfer_inflate")
+    info = pytest.importorskip("larmorx_validation.parity.freesurfer_mri_info")
+    if why := inflate.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    n, m = 200, 200
+    i, j = (a.ravel() for a in np.meshgrid(np.arange(n), np.arange(m), indexing="ij"))
+    a, b = 2 * np.pi * i / n, 2 * np.pi * j / m
+    p, q, s, t = (((i + x) % n) * m + (j + y) % m for x, y in ((0, 0), (1, 0), (1, 1), (0, 1)))
+    faces = np.concatenate([np.stack([p, q, s], 1), np.stack([p, s, t], 1)])
+    for d in ("surf", "mri"):
+        (tmp_path / "sub" / d).mkdir(parents=True)
+    for hemi, side in (("lh", -60), ("rh", 60)):
+        for name, thick in (("white", 15), ("pial", 18)):
+            r = 35 + thick * np.cos(b)
+            at = np.stack([side + r * np.cos(a), r * np.sin(a), thick * np.sin(b)], 1)
+            (tmp_path / f"sub/surf/{hemi}.{name}").write_bytes(inflate.surface(at, faces, 1.0))
+    data = np.random.default_rng(1).integers(0, 200, (256, 256, 256), dtype=np.uint8)
+    info.mgh.write(tmp_path / "sub/mri/aseg.mgz", info.mgh.mgh(data, kind=info.mgh.UCHAR))
+    call = ["mris_volmask", "--sd", ".", "--save_ribbon", "--parallel", "sub"]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "--n-threads", str(threads), "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"mris_volmask ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+#: ``mris_place_surface``'s clean room (2026-12-24): the placements and the thickness on a made head of 128 voxels a side.
+MRIS_PLACE_SURFACE_CASES = [("first", 1, ""), ("pial", 4, ""), ("pial", 1, "--mmvol h/mri/T2.mgz T2"), ("pial", 1, "--mm-refine 2 T1 h/mri/brain.finalsurfs.mgz T2 h/mri/T2.mgz"), ("thickness", 1, "")]  # fmt: skip
+
+
+@pytest.mark.parametrize(("way", "threads", "more"), MRIS_PLACE_SURFACE_CASES)
+def test_mris_place_surface_clean_room_needs_no_more_memory_than_freesurfer(
+    tmp_path, way, threads, more
+):
+    """FreeSurfer's ``mris_place_surface`` against its clean room through the Python entry point, on a made
+    head whose surfaces have 16,386 vertices (1,026 with a T2 volume)."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_place")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    # (FreeSurfer's search on a second volume takes minutes on a head of that size)
+    size, steps = (64, 4) if more else (128, 6)
+    suite.make(tmp_path / "h", seed=3, size=size, steps=steps, second=True, folds=0.1)
+    words = "--thickness h/surf/lh.orig h/surf/lh.white0 20 5 lh.map"
+    if way != "thickness":
+        words = suite.less(suite.bare(suite.on("h", way, more)), "--rip-label", "--pin-medial-wall")
+        words = f"{words} --no-rip-midline".replace("--threads 1", f"--threads {threads}")
+    call = ["mris_place_surface", *words.split()]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"mris_place_surface {way} {more} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")  # fmt: skip
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+def test_mris_autodet_gwstats_clean_room_needs_no_more_memory_than_freesurfer(tmp_path):
+    """FreeSurfer's ``mris_autodet_gwstats`` against its clean room (2026-12-25) through the Python entry point, on a
+    made head of 128 voxels a side whose surface has 16,386 vertices."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_gwstats")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    suite.make(tmp_path / "h", seed=3, size=128, steps=6)
+    call = ["mris_autodet_gwstats", *suite.on("h").split()]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"mris_autodet_gwstats: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+@pytest.mark.parametrize("words", ["-w", "-seed 1 -thresh .999 -n -a 5 -w -distances 10 10"])
+def test_mris_curvature_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, words):
+    """FreeSurfer's ``mris_curvature`` against its clean room (2026-12-25) through the Python entry point, recon-all's two calls
+    on a made surface of 65,538 vertices."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_curvature")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    suite.make(tmp_path / "h", seed=3, steps=7, size=80.0)
+    call = ["mris_curvature", *words.split(), "h/lh.in"]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"mris_curvature {words}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+@pytest.mark.parametrize("words", ["-n 3 -nw", "-a 5"])
+def test_mris_smooth_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, words):
+    """FreeSurfer's ``mris_smooth`` against its clean room (2026-12-25) through the Python entry point, recon-all's call and
+    the maps on a made surface of 65,538 vertices."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_curvature")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    suite.make(tmp_path / "h", seed=3, steps=7, size=80.0)
+    call = ["mris_smooth", *words.split(), "h/lh.in", "h/lh.out"]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"mris_smooth {words}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+#: ``mris_sphere``'s clean room (2026-12-24): recon-all's two calls on a closed surface a third as large as a hemisphere, one step at each number
+#: of averages (the lists it keeps are the same for twenty-five).
+MRIS_SPHERE_CLEAN_CASES = [
+    "-seed 1234 -n 1 -a 1 -remove_negative 0",
+    "-q -p 6 -n 1 -a 1 -seed 1234",
+]
+
+
+@pytest.mark.parametrize("options", MRIS_SPHERE_CLEAN_CASES)
+def test_mris_sphere_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, options):
+    """FreeSurfer's ``mris_sphere`` on one thread against its clean room through the Python entry point, on a closed
+    surface of 40,000 vertices, a third of a hemisphere's: on eight threads, and operation by operation on one."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_inflate")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    at, faces = _ring(200, 200)
+    for name in ("lh.big", "lh.smoothwm"):
+        (tmp_path / name).write_bytes(suite.surface(at, faces, 1.0))
+    words = [*options.split(), "lh.big", "lh.out"]
+    code, theirs, _ = _original_peak_of(["mris_sphere", "-threads", "1", *words], tmp_path)
+    assert code == 0
+    for threads, variables in ((8, {}), (1, {"FREESURFER_logSSE": "1"})):
+        cmd = [sys.executable, "-m", "larmorx", "freesurfer", "mris_sphere", "-threads", str(threads), *words]  # fmt: skip
+        env = {**os.environ, **variables}
+        mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
+        assert mine_code == 0
+        print(f"mris_sphere {options} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+        assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+#: The cortex's clean rooms (crate larmorx-fs-cortex, 2026-12-25): bbregister's second call of mri_segreg and a whole bbregister
+#: begun with mri_coreg on a real head with fMRIPrep's functional reference image, and the smallest of its steps.
+FS_CORTEX_CLEAN_ROOMS = [
+    ("mri_segreg", "--mov {mov} --regheader sub-01 --out-reg out.dat --brute -0.1 0.1 0.1 --nmax 1 --tol1d 1e-2", 1),
+    ("mri_segreg", "--mov {mov} --regheader sub-01 --out-reg out.dat --brute -0.1 0.1 0.1 --nmax 1 --tol1d 1e-2", 4),
+    ("bbregister", "--s sub-01 --mov {mov} --bold --reg out.dat --lta out.lta --nmax 1 --tol 1e-2 --tol1d 1e-1", 1),
+    ("bbregister", "--s sub-01 --mov {mov} --bold --reg out.dat --lta out.lta --nmax 1 --tol 1e-2 --tol1d 1e-1", 4),
+    ("tkregister2_cmdl", "--s sub-01 --mov {mov} --regheader --reg out.dat --ltaout out.lta", 1),
+    ("mri_vol2surf", "--mov {mov} --regheader sub-01 --hemi lh --interp trilinear --projfrac-avg 0 1 0.2 --o out.gii --out_type gii", 1),
+    ("mri_vol2surf", "--mov {mov} --regheader sub-01 --hemi lh --interp trilinear --projfrac-avg 0 1 0.2 --o out.gii --out_type gii", 4),
+    ("mri_vol2surf", "--mov {series} --regheader sub-01 --hemi rh --interp trilinear --projfrac-avg 0 1 0.2 --trgsubject fsaverage5 --o out.gii --out_type gii", 1),
+    ("mri_vol2surf", "--mov {series} --regheader sub-01 --hemi rh --interp trilinear --projfrac-avg 0 1 0.2 --trgsubject fsaverage5 --o out.gii --out_type gii", 4),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("program", "line", "threads"), FS_CORTEX_CLEAN_ROOMS)
+def test_freesurfer_cortex_clean_rooms_need_no_more_memory_than_freesurfer(
+    tmp_path, program, line, threads
+):
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_segreg")
+    heads = suite.ROOT / "heads"
+    if why := suite.available():
+        pytest.skip(why)
+    if not (heads / "sub-01").is_dir():
+        pytest.skip("the heads of freesurfer-cleanroom-cortex/heads.py were not made")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    from larmorx_validation.parity import freesurfer_vol2surf
+
+    series = suite.workspace() / freesurfer_vol2surf.SERIES
+    if "{series}" in line and not (series.is_file() and (heads / "fsaverage5").is_dir()):
+        pytest.skip("freesurfer-cleanroom-cortex/samples.py make was not run")
+    call = [program, *line.format(mov=heads / "sub-01" / "mov.nii.gz", series=series).split()]
+    more = {"SUBJECTS_DIR": str(heads), "FS_OMP_NUM_THREADS": str(threads)}
+    more["OMP_NUM_THREADS"] = str(threads)
+    code, theirs, _ = _original_peak_of(call, tmp_path, **more)
+    cmd = [sys.executable, "-m", "larmorx", "--implementation", "clean-room", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ) | more, tmp_path, theirs, lambda: None)  # fmt: skip
+    assert code == mine_code == 0
+    print(f"{program} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+#: ``mris_register``'s clean room (2026-12-25): one step for each number of averages, one feature (the lists it keeps are the same for
+#: recon-all's call; FreeSurfer's program needs two minutes for it).
+MRIS_REGISTER_CLEAN_CASES = ["-nocurv -n 1 -a 4 -norot"]
+
+
+@pytest.mark.parametrize("options", MRIS_REGISTER_CLEAN_CASES)
+def test_mris_register_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, options):
+    """FreeSurfer's ``mris_register`` on one thread against its clean room through the Python entry point, on a recorded
+    hemisphere (the smallest) and FreeSurfer's atlas: on eight threads, and operation by operation on one."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_register")
+    if why := suite.available():
+        pytest.skip(why)
+    heads = [h for h in suite.recorded() if (h / "surf" / "rh.sphere").is_file()]
+    if not heads or not Path("/usr/bin/time").is_file():
+        pytest.skip("a recorded head or /usr/bin/time was not found")
+    head = min(heads, key=lambda h: (h / "surf" / "rh.sphere").stat().st_size)
+    for name in ("sphere", "smoothwm", "sulc"):
+        shutil.copyfile(head / "surf" / f"rh.{name}", tmp_path / f"rh.{name}")
+    words = [*options.split(), "rh.sphere", str(suite.folding_atlas("rh")), "rh.out"]
+    code, theirs, _ = _original_peak_of(["mris_register", "-threads", "1", *words], tmp_path)
+    assert code == 0
+    for threads, variables in ((8, {}), (1, {"FREESURFER_logSSE": "1"})):
+        cmd = [sys.executable, "-m", "larmorx", "freesurfer", "mris_register", "-threads", str(threads), *words]  # fmt: skip
+        env = {**os.environ, **variables}
+        mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
+        assert mine_code == 0
+        print(
+            f"mris_register {options} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+        )
+        assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
 #: ``mris_ca_label`` (queue item 3.5-17, track G's relay 3): recon-all's cortical parcellation (Desikan-Killiany,
@@ -7009,6 +7359,13 @@ FREESURFER_CORTEX_CASES = {
         _BBR_FILES,
         ("out.dat",),
         _BBR_TIMES,
+    ),
+    "fslregister": (
+        "fslregister",
+        "--s s --mov s/mri/brainmask.mgz --reg out.dat --no-trans --maxangle 0 --lta out.lta",
+        _BBR_FILES,
+        ("out.dat",),
+        (*_BBR_TIMES, r"tmp\.fslregister\.\d+", r"reg0\.\d+"),
     ),
     "mris_expand": (
         "mris_expand",
@@ -7423,6 +7780,66 @@ def test_longitudinal_replicas_need_no_more_memory_than_freesurfer(
         if (o_dir / "out.mgz").exists():
             c = fsfiles.compare(o_dir / "out.mgz", r_dir / "out.mgz")
             assert c.same, f"{name} ({mode}): {c.verdict} {c.detail}"
+
+
+#: dcm2niix (2026-12-24), on whole public sets of its authors: plain images with sidecars, compressed ones,
+#: mosaics, a file of many frames, a tilted gantry set straight, FreeSurfer's format; the threads larmorx
+#: compresses on.
+DCM2NIIX_CASES = [
+    ("dcm_qa_dti", "-b y -z n", 1),
+    ("dcm_qa_dti", "-b y -z y", 1),
+    ("dcm_qa_dti", "-b y -z y", 4),
+    ("dcm_qa_mosaic", "-z y -l y", 1),
+    ("dcm_qa_philips_asl_enh", "-z n", 1),  # (unpacked)
+    ("dcm_qa_ct", "-z n -x y", 1),
+    ("dcm_qa_stc", "-e o -z y", 4),
+    ("made par", "-z n", 1),  # (Philips PAR/REC and ECAT 7: made_large.py; 2026-12-25)
+    ("made par", "-z y", 4),
+    ("made ecat", "-z n", 1),
+]
+
+
+@pytest.mark.parametrize(("data", "options", "threads"), DCM2NIIX_CASES)
+def test_dcm2niix_needs_no_more_memory_than_the_program(tmp_path, data, options, threads):
+    """``larmorx dcm2niix`` through the Python entry point against dcm2niix v1.0.20241211, both D13 modes."""
+    suite = pytest.importorskip("larmorx_validation.parity.dcm2niix")
+    if why := suite.available():
+        pytest.skip(why)
+    at = suite.UNPACKED if data == "dcm_qa_philips_asl_enh" else suite.PUBLIC
+    folder = suite.workspace() / at / data
+    if data.startswith("made "):
+        folder = tmp_path / "made"
+        getattr(suite.tool("made_large"), data.removeprefix("made "))(folder)
+    if not folder.is_dir():
+        pytest.skip(f"{data} is not here (validation/investigations/dcm2niix/fetch_dcm_qa.py)")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    env = dict(os.environ) | {"HOME": str(tmp_path)}
+    places = [tmp_path / name for name in ("program", "larmorx")]
+    for place in places:
+        place.mkdir()
+    program = suite.workspace() / suite.PROGRAM / "bin/dcm2niix"
+    call = [*options.split(), "-f", "%s_%r", "-o"]
+    done = oracle_cache.run(
+        [str(program), *call, str(places[0]), str(folder)], env=env, runner="memory-peak", peak=True,
+        policy=oracle_cache.Policy(threads=1, never=suite.WHY),
+    )  # fmt: skip
+    assert done.returncode in (0, 8)
+    theirs = done.peak_mib
+    for mode in ("fix", "reproduce"):
+        own = env | {"LARMORX_UPSTREAM_DEFECTS": mode}
+        cmd = [sys.executable, "-m", "larmorx", "--n-threads", str(threads), "dcm2niix", *call]
+        cmd += [str(places[1]), str(folder)]
+
+        def reset():
+            for p in places[1].iterdir():
+                p.unlink()
+
+        code, mib, entry, _ = larmorx_peak(cmd, own, None, theirs, reset)
+        assert code in (0, 8)
+        reset()
+        print(f"{data} {options} ({threads} threads, {mode}): larmorx {mib:.1f} MiB, dcm2niix {theirs:.1f}")  # fmt: skip
+        assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, dcm2niix {theirs:.1f}, {options}"
 
 
 #: DICOM series of dcm2niix's authors' public validation sets, by one of their files (track A's relay 85;

@@ -163,6 +163,7 @@ pub struct Reader<'a> {
     place: Place,
     /// The element just begun was an empty one.
     ends: bool,
+    began: usize,
 }
 
 impl<'a> Reader<'a> {
@@ -174,11 +175,27 @@ impl<'a> Reader<'a> {
             open: Vec::new(),
             place: Place::Before,
             ends: false,
+            began: 0,
         }
     }
 
     fn rest(&self) -> &'a str {
         &self.text[self.at..]
+    }
+
+    /// How far it is: behind the part it gave last.
+    pub fn at(&self) -> usize {
+        self.at
+    }
+
+    /// Where the element begins whose start it gave last.
+    pub fn began(&self) -> usize {
+        self.began
+    }
+
+    /// The document from `from` to where it is.
+    pub fn since(&self, from: usize) -> &'a str {
+        &self.text[from..self.at]
     }
 
     /// The next part. After [`Event::Done`] only it comes.
@@ -207,8 +224,14 @@ impl<'a> Reader<'a> {
                     return Err(XmlError::Ended);
                 };
                 let raw = &rest[..end];
+                // (it may begin a text, but not right behind a start tag or a CDATA section: observed)
+                let from = if raw.starts_with("]]>") && self.after_an_end() {
+                    3
+                } else {
+                    0
+                };
                 self.at += end;
-                if raw.contains("]]>") {
+                if raw[from..].contains("]]>") {
                     return wrong("']]>' in the text");
                 }
                 return Ok(Event::Text(Characters { raw, cdata: false }));
@@ -270,6 +293,13 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// Whether an end tag, an empty element, a comment or an instruction stands right before.
+    fn after_an_end(&self) -> bool {
+        let before = &self.text[..self.at];
+        let last = &before[before.rfind('<').unwrap_or(0)..];
+        last.starts_with("</") || ["/>", "-->", "?>"].iter().any(|e| before.ends_with(e))
+    }
+
     /// What something outside the root element is.
     fn outside(&self) -> XmlError {
         match self.place {
@@ -307,6 +337,7 @@ impl<'a> Reader<'a> {
 
     /// An element's start tag; `rest` from its `<` on.
     fn start(&mut self, rest: &'a str) -> Result<Event<'a>, XmlError> {
+        self.began = self.at;
         let Some(n) = name(&rest[1..]) else {
             return if rest.len() == 1 {
                 Err(XmlError::Ended)
@@ -901,6 +932,9 @@ mod tests {
             "<a b='<'/>",
             "<a>& b</a>",
             "<a>&#xZ;</a>",
+            "<a>]]></a>",
+            "<a><b/>]]>]]></a>",
+            "<a><![CDATA[x]]>]]></a>",
             "<a><!-- a -- b --></a>",
             "<a>< b/></a>",
             "<a><b / ></a>",

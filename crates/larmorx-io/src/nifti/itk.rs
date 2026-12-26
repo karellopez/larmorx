@@ -12,7 +12,7 @@
 use std::path::Path;
 
 use larmorx_core::array::DynArray;
-use larmorx_core::defects::{self, Notices, UpstreamDefects};
+use larmorx_core::defects::{self, Defect, Notices, UpstreamDefects};
 use larmorx_core::element::DataType;
 use larmorx_core::element::RealElement;
 use larmorx_core::{dispatch_real_dyn_array, vnl_svd, vnl_svd_f32};
@@ -590,9 +590,21 @@ pub struct ItkImage {
     pub intent_code: i32,
     /// The `descrip` and `aux_file` ITK keeps in the image's metadata dictionary.
     pub meta: ItkMeta,
-    /// The components are the volumes of a series (the frames of an MGH file), this many seconds
-    /// apart (1 where the file does not say).
-    pub series: Option<f64>,
+    /// Set where the components are the volumes of a series.
+    pub series: Option<Frames>,
+}
+
+/// The volumes of a series that ITK reads as an image's components: the frames of an MGH file, the time points of a MINC
+/// file.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frames {
+    /// The seconds from one to the next (1 where the file does not say) and at the first.
+    pub step: f64,
+    pub start: f64,
+    /// The defect that reading them as components is.
+    pub defect: &'static Defect,
+    /// The format's word for them.
+    pub what: &'static str,
 }
 
 /// Reads a NIfTI image's geometry and voxel values the way ITK 5.4.5's `NiftiImageIO` does.
@@ -717,7 +729,18 @@ fn read_itk_image_from(
         )))
     })??;
     let voxels = if stored.intent_code == INTENT_DISPVECT {
-        ras_to_lps_vectors(voxels, path)?
+        if components > 1 && components != 3 {
+            let name = path.display();
+            notices.add(
+                &defects::ITK_168,
+                if notices.fix() {
+                    format!("x and y of the {components}-component displacements of '{name}' are turned; ITK turns two of every three values")
+                } else {
+                    format!("two of every three values of the {components}-component displacements of '{name}' change their sign, as in ITK")
+                },
+            );
+        }
+        ras_to_lps_vectors(voxels, components, notices.reproduce(), path)?
     } else {
         voxels
     };
@@ -795,22 +818,44 @@ fn itk_values<T: RealElement>(v: &[T], slope: f64, inter: f64, rescale: bool) ->
 }
 
 /// ITK's RAS→LPS conversion of displacement vectors (components are the slowest axis).
-fn ras_to_lps_vectors(voxels: ItkVoxels, path: &Path) -> Result<ItkVoxels, Error> {
-    let n = voxels.len();
-    if !n.is_multiple_of(3) {
+///
+/// **ITK-168.** `ConvertRASToFromLPS_CXYZT` turns the first two of every three values, as if every
+/// vector had three components: those of a field in two or four dimensions are turned in turns
+/// (`as_itk`). Corrected, x and y of each vector.
+fn ras_to_lps_vectors(
+    voxels: ItkVoxels,
+    components: usize,
+    as_itk: bool,
+    path: &Path,
+) -> Result<ItkVoxels, Error> {
+    fn turn<T: Copy + std::ops::Neg<Output = T>>(v: &mut [T], components: usize, as_itk: bool) {
+        let n = v.len() / components;
+        if components == 3 || !as_itk {
+            v[..2 * n].iter_mut().for_each(|x| *x = -*x);
+            return;
+        }
+        let end = v.len() / 3 * 3;
+        for (k, x) in v.iter_mut().enumerate() {
+            // The value's place among ITK's, a vector after the other.
+            let place = k % n * components + k / n;
+            if place < end && place % 3 < 2 {
+                *x = -*x;
+            }
+        }
+    }
+    if components < 2 {
         return Err(super::format_err(
             path,
-            "NIFTI_INTENT_DISPVECT needs 3-component vectors",
+            "NIFTI_INTENT_DISPVECT needs vectors",
         ));
     }
-    let flip = 2 * n / 3;
     Ok(match voxels {
         ItkVoxels::F32(mut v) => {
-            v[..flip].iter_mut().for_each(|x| *x = -*x);
+            turn(&mut v, components, as_itk);
             ItkVoxels::F32(v)
         }
         ItkVoxels::F64(mut v) => {
-            v[..flip].iter_mut().for_each(|x| *x = -*x);
+            turn(&mut v, components, as_itk);
             ItkVoxels::F64(v)
         }
     })

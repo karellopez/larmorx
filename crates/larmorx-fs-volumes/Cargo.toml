@@ -15,6 +15,8 @@ larmorx-fs-atlas.workspace = true
 larmorx-fs-surf.workspace = true
 # larmorx's own N4 and non-local means filters (ITK's, Apache-2.0), which FreeSurfer's two programs wrap
 larmorx-image.workspace = true
+# NRRD, MINC and GIFTI files
+larmorx-io.workspace = true
 rayon.workspace = true
 
 [dev-dependencies]

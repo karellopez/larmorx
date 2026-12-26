@@ -1,0 +1,47 @@
+{
+ "defect": null,
+ "description": "damaged b-values of 1e23: one more is the same number, so no volume counts as measured and none is moved",
+ "expect": "pass",
+ "found": {
+  "detail": "DTI volumes re-ordered by ascending b-value",
+  "n": 20926,
+  "seed": "20261226",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: the call"
+  ]
+ },
+ "id": "b-values-beyond-counting",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "input": "folder",
+   "kind": "told",
+   "output": "out",
+   "seed": 896860900,
+   "settings": null,
+   "what": "call"
+  },
+  "features": {
+   "data": "told",
+   "extreme": false,
+   "input": "folder",
+   "output": "out",
+   "what": "call"
+  },
+  "groups": [],
+  "inputs": {},
+  "n": 20926,
+  "options": [],
+  "seed": "20261226",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

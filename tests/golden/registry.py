@@ -38,6 +38,7 @@ import itertools
 import json
 import math
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -787,6 +788,35 @@ def expand(outputs: dict[str, Any]) -> dict[str, np.ndarray | bytes]:
     return out
 
 
+def _system_words(release: str) -> re.Pattern[bytes]:
+    """What only the system a case runs on can say: its name, and its release where that is a number no
+    result holds (Linux's ``6.8.0-138-generic``; Windows' is ``11``, which stands in many)."""
+    words = [rb"(?<![\w./-])(?:Linux|Darwin|Windows_NT)(?![\w./-])"]
+    if re.match(r"\d+\.\d+\.\d+-", release):
+        words.append(re.escape(release.encode()))
+    return re.compile(b"|".join(words))
+
+
+_SYSTEM = _system_words(platform.release())
+
+
+def names_the_system(outputs: dict[str, Any]) -> list[str]:
+    """The outputs whose text names the system it runs on, each with its line: no other platform can
+    give them (2026-12-25: `bbregister` printed ``Linux``, and GitHub's macOS and Windows runs failed)."""
+    found = []
+    for name, value in outputs.items():
+        if isinstance(value, str):
+            text = value.encode()
+        elif isinstance(value, np.ndarray) and value.dtype == np.uint8:
+            text = value.tobytes()
+        else:
+            text = value if isinstance(value, bytes) else b""
+        if m := _SYSTEM.search(text):
+            begin = text.rfind(b"\n", 0, m.start()) + 1
+            found.append(f"{name}: {text[begin:][:100].splitlines()[0].decode('latin-1')}")
+    return found
+
+
 def canonical_bytes(a: np.ndarray) -> bytes:
     """The array's values, little-endian, in Fortran (index) order."""
     a = np.asarray(a)
@@ -960,15 +990,20 @@ class Case:
 
 CASES: dict[str, Case] = {}
 
+#: What a terminal with FreeSurfer set up holds: its programs find tables, subjects and threads by them.
+_FREESURFER_VARIABLES = ("FREESURFER_HOME", "FREESURFER", "SUBJECTS_DIR", "FS_OVERRIDE", "FSFAST_HOME", "FIX_VERTEX_AREA", "OMP_NUM_THREADS")  # fmt: skip
+
 
 def _without_replicas(fn: Callable[[Context], dict[str, Any]]) -> Callable:
     """``fn`` where no program of FreeSurfer's replicas can be found: these cases are the clean
-    rooms', whatever this machine has installed."""
+    rooms', whatever this machine has installed; and without FreeSurfer's own variables, which a case sets
+    itself where it needs them."""
 
     @functools.wraps(fn)
     def run(ctx: Context) -> dict[str, Any]:
         saved_env, saved_dirs = dict(os.environ), _replica.search_dirs
-        os.environ.pop("LARMORX_FREESURFER_BIN", None)
+        for name in ("LARMORX_FREESURFER_BIN", *_FREESURFER_VARIABLES):
+            os.environ.pop(name, None)
         os.environ["PATH"] = ""
         _replica.search_dirs = list
         try:
@@ -1080,6 +1115,7 @@ NAMESPACES = (
     "lx.skimage",
     "lx.niworkflows",
     "lx.confounds",
+    "lx.dicom",
     "lx.nipype",
     "lx.pipelines.larmorprepx.fieldmaps",
     "lx.pipelines.larmorprepx.estimators",
@@ -1125,7 +1161,11 @@ def public_functions() -> dict[Any, str]:
 
 def cli_tools() -> list[str]:
     """``"cli:<family> <tool>"`` for every tool of the ``larmorx`` command line."""
-    return [f"cli:{family} {tool}" for family, tools in _core.cli_tools() for tool in tools]
+    names = []
+    for family, tools in _core.cli_tools():
+        # (A program without a family: ``larmorx dcm2niix``.)
+        names += [f"cli:{family} {tool}" for tool in tools] or [f"cli:{family}"]
+    return names
 
 
 def image_math_operations() -> list[str]:
@@ -1150,14 +1190,7 @@ def image_math_operations() -> list[str]:
 #: FreeSurfer's programs that have no clean room yet, whose functions are written from their
 #: descriptions (``validation/wrappers/``); their golden cases are in ``crates-freesurfer``. Since
 #: 2026-12-23 ``lx.workbench``'s functions whose commands of Connectome Workbench have no clean room yet.
-REPLICA_ONLY_FUNCTIONS: dict[str, str] = {
-    "lx.workbench.create_signed_distance_volume": "workbench wb_command -create-signed-distance-volume",
-    "lx.workbench.metric_dilate": "workbench wb_command -metric-dilate",
-    "lx.workbench.metric_fill_holes": "workbench wb_command -metric-fill-holes",
-    "lx.workbench.metric_remove_islands": "workbench wb_command -metric-remove-islands",
-    "lx.workbench.surface_apply_warpfield": "workbench wb_command -surface-apply-warpfield",
-    "lx.workbench.volume_to_surface_mapping": "workbench wb_command -volume-to-surface-mapping",
-} | {
+REPLICA_ONLY_FUNCTIONS: dict[str, str] = {} | {
     f"lx.freesurfer.{name}": f"freesurfer {tool}"
     for name, tool in (
         (n, sys.modules[getattr(_freesurfer_programs, n).__module__].PROGRAM.tool)
@@ -1593,6 +1626,123 @@ IMAGE_MATH_MORE: dict[str, tuple[str, str, tuple[str, ...], tuple[str, ...] | No
         ("out.nii",),
     ),
     "PureTissueN4WeightMask": ("3", "out.nii", ("probability.nii", "mask.nii"), ("out.nii",)),
+    # fronts and filters
+    "PropagateLabelsThroughMask": (
+        "3",
+        "out.nii",
+        ("probability.nii", "labels.nii", "40", "2"),
+        ("out.nii",),
+    ),
+    "oldPropagateLabelsThroughMask": (
+        "3",
+        "out.nii",
+        ("probability.nii", "labels.nii", "100", "1"),
+        ("out.nii", "out_speed.nii", "out_label.nii"),
+    ),
+    "FastMarchingExtension": (
+        "3",
+        "out.nii",
+        ("probability.nii", "mask.nii", "anat.nii"),
+        ("out.nii",),
+    ),
+    "Sharpen": ("3", "out.nii", ("anat.nii",), ("out.nii",)),
+    "Canny": ("3", "out.nii", ("anat.nii", "1.5", "2", "6"), ("out.nii",)),
+    "PeronaMalik": ("3", "out.nii", ("anat.nii", "3", "0.5"), ("out.nii",)),
+    "Convolve": ("3", "out.nii", ("anat.nii", "course_labels.nii"), ("out.nii",)),
+    "InPaint": ("3", "out.nii", ("probability.nii", "3"), ("out.nii",)),
+    "PoissonDiffusion": (
+        "3",
+        "out.nii",
+        ("probability.nii", "mask.nii", "1", "1", "8"),
+        ("out.nii",),
+    ),
+    # vectors and transforms
+    "vm": ("3", "out.nii", ("apply_vectors.nii", "apply_vectors.nii"), ("out.nii",)),
+    "v+": ("2", "out.nii", ("apply_plane_vectors.nii", "1.5"), ("out.nii",)),
+    "v-": ("3", "out.nii", ("apply_vectors.nii", "0.25"), ("out.nii",)),
+    "vmresample": ("3", "out.nii", ("apply_vectors.nii", "apply_vectors.nii"), ("out.nii",)),
+    "ExtractVectorComponent": ("3", "out.nii", ("apply_vectors.nii", "2"), ("out.nii",)),
+    "ComponentToVector": ("3", "out.nii", ("anat.nii", "anat2.nii"), ("out.nii",)),
+    "FuseNImagesIntoNDVectorField": (
+        "3",
+        "out.nii",
+        ("anat.nii", "anat2.nii", "signed.nii"),
+        ("out.nii",),
+    ),
+    "SetTimeSpacingWarp": ("3", "out.nii", ("apply_vectors.nii", "2.5"), ("out.nii",)),
+    "ReplicateDisplacement": (
+        "2",
+        "out.nii",
+        ("apply_plane_vectors.nii", "3", "2", "1"),
+        ("out.nii",),
+    ),
+    "InvId": ("3", "out.nii", ("apply_vectors.nii", "apply_vectors.nii"), ("out.nii",)),
+    "Lipschitz": ("2", "out.nii", ("apply_plane_vectors.nii",), ("out.nii",)),
+    "KinematicTensor": ("3", "out.nii", ("apply_vectors.nii", "ls"), ("out.nii",)),
+    "ReflectionMatrix": ("3", "out.mat", ("anat.nii", "1"), ("out.mat",)),
+    "MakeAffineTransform": ("4", "out.txt", ("1",), ("out.txt",)),
+    # tensors
+    "4DTensorTo3DTensor": ("3", "out.nii", ("tensor6.nii",), ("out.nii",)),
+    "FSLTensorToITK": ("3", "out.nii", ("tensor6.nii",), ("out.nii",)),
+    "ITKTensorToFSL": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "ExtractComponentFrom3DTensor": ("3", "out.nii", ("apply_tensors.nii", "xy"), ("out.nii",)),
+    "SmoothTensorImage": ("3", "out.nii", ("apply_tensors.nii", "2"), ("out.nii",)),
+    "TensorColor": ("3", "out.hdr", ("apply_tensors.nii",), ("out.hdr", "out.img")),
+    "TensorFA": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorFANumerator": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorFADenominator": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorIOTest": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorMeanDiffusion": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorRadialDiffusion": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorAxialDiffusion": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorEigenvalue": ("3", "out.nii", ("apply_tensors.nii", "1"), ("out.nii",)),
+    "TensorToVector": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorToVectorComponent": ("3", "out.nii", ("apply_tensors.nii", "1"), ("out.nii",)),
+    "TensorMask": ("3", "out.nii", ("apply_tensors.nii", "apply_mask.nii", "1"), ("out.nii",)),
+    "TensorToPhysicalSpace": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorToLocalSpace": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "ValidTensor": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    # metrics, tables, features and headers
+    "NeighborhoodCorrelation": ("3", "none.nii", ("anat.nii", "anat2.nii", "2", "mask.nii"), None),
+    "NormalizedCorrelation": ("3", "none.nii", ("anat.nii", "anat2.nii"), None),
+    "Demons": ("2", "none.nii", ("plane.nii", "plane2.nii"), None),
+    "Mattes": ("3", "none.nii", ("anat.nii", "anat2.nii", "16"), None),
+    "ConvertImageSetToMatrix": (
+        "3",
+        "out.csv",
+        ("0", "mask.nii", "anat.nii", "anat2.nii"),
+        ("out.csv",),
+    ),
+    "RandomlySampleImageSetToCSV": ("3", "out.csv", ("20", "anat.nii", "anat2.nii"), ("out.csv",)),
+    "ConvertImageSetToEigenvectors": (
+        "3",
+        "out",
+        ("2", "labels.nii", "anat.nii", "anat2.nii", "signed.nii"),
+        ("outevecs_for_label1.csv", "outavg_for_labels.csv"),
+    ),
+    "TimeSeriesRegionCorr": ("2", "out.nii", ("plane_mask.nii", "plane.nii", "2"), ("out.nii",)),
+    "TimeSeriesRegionSCCA": ("2", "out.nii", ("plane_mask.nii", "plane.nii"), ("out.nii",)),
+    "BlobDetector": (
+        "3",
+        "out.nii",
+        ("anat.nii", "12", "anat2.nii", "out_second.nii", "4", "2", "0.5"),
+        ("out.nii", "out_second.nii"),
+    ),
+    "MatchBlobs": (
+        "3",
+        "out",
+        ("anat.nii", "landmarks.nii", "anat2.nii", "12", "2", "0.5"),
+        (
+            "outlm1.nii.gz",
+            "outlm2.nii.gz",
+            "outconf2.nii.gz",
+            "outtemp_corrmat.csv",
+            "outtemp_distmat2.csv",
+        ),
+    ),
+    "ConvertLandmarkFile": ("3", "out.vtk", ("labels.nii",), ("out.vtk",)),
+    "CompareHeadersAndImages": ("3", "out.nii", ("reference.nii", "anat_nan.nii"), ("out.nii",)),
+    "PH": ("3", "none.nii", ("anat.nii",), None),
 }
 #: Of these, the ones larmorx refuses with ANTs' defects corrected.
 IMAGE_MATH_MORE_REPRODUCED = ("PCASLQuantifyCBF",)
@@ -1621,7 +1771,9 @@ def _image_math_more(op: str) -> None:
         if written is None:
             return {"stdout": stdout}
         return {
-            file: File(ctx.out(file)) if file.endswith((".txt", ".csv")) else Nifti(ctx.out(file))
+            file: Nifti(ctx.out(file))
+            if file.endswith((".nii", ".nii.gz"))
+            else File(ctx.out(file))
             for file in written
         }
 
@@ -1656,6 +1808,15 @@ def _course_volume(values: np.ndarray, dtype: type = np.uint8) -> lx.Image:
     return lx.Image(np.asfortranarray(values.astype(dtype)), _course().affine)
 
 
+def _landmarks() -> np.ndarray:
+    """Four landmarks in the inside of ``anat``'s grid."""
+    data = np.zeros(SHAPE3, np.uint8, order="F")
+    x, y, z = (n // 2 for n in SHAPE3)
+    for k, at in enumerate(((x, y, z), (x - 3, y, z), (x, y + 3, z), (x + 2, y - 2, z)), 1):
+        data[at] = k
+    return data
+
+
 def _course_labels() -> np.ndarray:
     """Blocks of labels 0 to 3 of 3 x 2 x 2 voxels."""
     i, j, k = np.indices((9, 8, 7))
@@ -1677,6 +1838,7 @@ _WRITERS.update(
             anat().with_data((ints(826, SHAPE3, 0, 4) == 0).astype(np.uint8)), p
         ),
         "region_names.txt": lambda p: p.write_bytes(b"First\nSecond\nThird\n"),
+        "landmarks.nii": lambda p: lx.save(anat().with_data(_landmarks()), p),
     }
 )
 
@@ -1712,6 +1874,57 @@ def _(ctx: Context) -> dict[str, Any]:
         "text": text.text,
         "printed": printed.printed,
     }
+
+
+#: Operations whose corrected and reproduced results are computed by different code: the name
+#: given as the output, the operands.
+IMAGE_MATH_REPRODUCED: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    "PropagateLabelsThroughMask": ("3", "fronts.nii", ("probability.nii", "labels.nii", "40", "2")),
+    "KinematicTensor": ("3", "strain.nii", ("apply_vectors.nii", "rs")),
+    "TensorToPhysicalSpace": ("3", "physical.nii", ("apply_tensors.nii",)),
+    "SmoothTensorImage": ("3", "smooth.nii", ("apply_tensors.nii", "2")),
+    "Canny": ("3", "edges.nii", ("anat.nii", "1.5", "2", "6")),
+    "BlobDetector": (
+        "3",
+        "blobs.nii",
+        ("anat.nii", "12", "anat2.nii", "out_second.nii", "4", "2", "0.5"),
+    ),
+}
+
+
+@case("cli.ants.ImageMath.fields_reproduce", covers=("cli:ants ImageMath",))
+def _(ctx: Context) -> dict[str, Any]:
+    """Six operations as ANTs computes them (ITK-160, ITK-161, ANTS-225, ANTS-221, ANTS-223,
+    ANTS-227, ANTS-112, ANTS-116)."""
+    out: dict[str, Any] = {}
+    for op, (dimension, name, operands) in IMAGE_MATH_REPRODUCED.items():
+        files = (_image_math_operand(ctx, a) for a in operands)
+        cli("--n-threads", "1", "ants", "ImageMath", dimension, ctx.out(name), op, *files, upstream_defects=REPRODUCE)  # fmt: skip
+        out[name] = Nifti(ctx.out(name))
+    return out
+
+
+@case("cli.ants.ImageMath.ComponentTo3DTensor", covers=("imagemath:ComponentTo3DTensor",))
+def _(ctx: Context) -> dict[str, Any]:
+    """Tensors from the images of their six elements, which another operation takes out."""
+    one = ("--n-threads", "1", "ants", "ImageMath", "3")
+    for e in ("xx", "xy", "xz", "yy", "yz", "zz"):
+        tensors = ctx.file("apply_tensors.nii")
+        cli(*one, ctx.out(f"t{e}.nii"), "ExtractComponentFrom3DTensor", tensors, e)
+    out = ctx.out("out.nii")
+    cli(*one, out, "ComponentTo3DTensor", ctx.out("t"), ".nii")
+    return {"out": Nifti(out)}
+
+
+@case(
+    "cli.ants.ImageMath.FastMarchingSegmentation.reproduce",
+    covers=("imagemath:FastMarchingSegmentation",),
+)
+def _(ctx: Context) -> dict[str, Any]:
+    """The operation ANTs has disabled: its text, without the output's name."""
+    args = ("3", ctx.out("none.nii"), "FastMarchingSegmentation", ctx.file("anat.nii"))
+    said = cli("--n-threads", "1", "ants", "ImageMath", *args, upstream_defects=REPRODUCE)
+    return {"stdout": said.replace(ctx.out("none.nii"), "none.nii")}
 
 
 @case("cli.ants.ImageMath.reproduce", covers=("cli:ants ImageMath",))
@@ -1792,6 +2005,113 @@ def _(ctx: Context) -> dict[str, Any]:
     cli("ants", "ImageMath", "2", png, "Byte", ctx.file("plane.nii"))
     cli("ants", "ImageMath", "2", back, "Normalize", png)
     out["packed .png"] = Nifti(back)
+    return out
+
+
+def _dicom_image(path: str, syntax: str, pixels: bytes, *, encapsulated: bool = False) -> None:
+    """A made DICOM file (nobody's): 8-bit frames of 24 by 20 with a name, a date and a rescale."""
+
+    def element(group: int, number: int, kind: bytes, value: bytes) -> bytes:
+        value += (b"\0" if kind == b"UI" else b" ") * (len(value) % 2)
+        return struct.pack("<HH2sH", group, number, kind, len(value)) + value
+
+    short = lambda number, v: element(0x28, number, b"US", struct.pack("<H", v))  # noqa: E731
+    mr = b"1.2.840.10008.5.1.4.1.1.4"
+    head = (
+        element(2, 2, b"UI", mr)
+        + element(2, 3, b"UI", b"1.2.3")
+        + element(2, 16, b"UI", syntax.encode())
+    )
+    body = [
+        element(8, 0x16, b"UI", mr),
+        element(8, 0x20, b"DA", b"20200102"),
+        element(0x10, 0x10, b"PN", b"Nobody^Known"),
+        element(0x18, 0x50, b"DS", b"3.5"),
+        element(0x20, 0x32, b"DS", b"-10\\20\\30.5"),
+        element(0x20, 0x37, b"DS", b"1\\0\\0\\0\\0.8\\0.6"),
+        short(2, 1),
+        element(0x28, 4, b"CS", b"MONOCHROME2"),
+        short(0x10, 20),
+        short(0x11, 24),
+        element(0x28, 0x30, b"DS", b"1.25\\0.75"),
+        *(short(k, v) for k, v in ((0x100, 8), (0x101, 8), (0x102, 7), (0x103, 0))),
+        element(0x28, 0x1052, b"DS", b"-3.5"),
+        element(0x28, 0x1053, b"DS", b"0.25"),
+    ]
+    pixels += b"\0" * (len(pixels) % 2)
+    if encapsulated:
+        items = (
+            b"\xfe\xff\0\xe0"
+            + bytes(4)
+            + b"\xfe\xff\0\xe0"
+            + struct.pack("<I", len(pixels))
+            + pixels
+        )
+        body.append(
+            b"\xe0\x7f\x10\0OB\0\0\xff\xff\xff\xff" + items + b"\xfe\xff\xdd\xe0" + bytes(4)
+        )
+    else:
+        body.append(b"\xe0\x7f\x10\0OB\0\0" + struct.pack("<I", len(pixels)) + pixels)
+    length = element(2, 0, b"UL", struct.pack("<I", len(head)))
+    Path(path).write_bytes(bytes(128) + b"DICM" + length + head + b"".join(body))
+
+
+@case("cli.ants.image_formats.more", covers=("cli:ants ImageMath",))
+def _(ctx: Context) -> dict[str, Any]:
+    """MINC and JPEG 2000 written and read back, DICOM read (plain and JPEG 2000) and written, and a DICOM file's personal
+    details in an NRRD file: kept by default, taken out on request."""
+    out: dict[str, Any] = {}
+    one = ("--n-threads", "1", "ants", "ImageMath")
+    minc, again, back = ctx.out("a.mnc"), ctx.out("b.mnc"), ctx.out("minc.nii")
+    cli(*one, "3", minc, "m", ctx.file("anat.nii"), "0.37")
+    cli(*one, "3", again, "Normalize", minc)
+    cli(*one, "3", back, "m", again, "2")
+    out["MINC"] = Nifti(back)
+    wavelets, back = ctx.out("a.j2k"), ctx.out("wavelets.nii")
+    cli(*one, "2", wavelets, "Byte", ctx.file("plane.nii"))
+    out["JPEG 2000"] = File(wavelets)
+    cli(*one, "2", back, "m", wavelets, "1")
+    out["JPEG 2000 read"] = Nifti(back)
+    pixels = bytes((7 * x + 3 * y + (x * y) % 5) % 256 for y in range(20) for x in range(24))
+    flat = ctx.out("flat.nii")
+    lx.save(
+        lx.Image(np.frombuffer(pixels, "u1").reshape(20, 24).T.astype(np.float32), np.eye(4)), flat
+    )
+    stream = ctx.out("flat.j2k")
+    cli(*one, "2", stream, "Byte", flat)
+    for name, syntax, data in (
+        ("plain", "1.2.840.10008.1.2.1", pixels),
+        ("wavelets", "1.2.840.10008.1.2.4.90", Path(stream).read_bytes()),
+    ):
+        dicom, back = ctx.out(f"{name}.dcm"), ctx.out(f"{name}.nii")
+        _dicom_image(dicom, syntax, data, encapsulated=name != "plain")
+        cli(*one, "3", back, "m", dicom, "2")
+        out[f"DICOM {name}"] = Nifti(back)
+    for choice in ("keep", "remove"):
+        kept = ctx.out(f"{choice}.nrrd")
+        cli(
+            "--personal-details",
+            choice,
+            "ants",
+            "ImageMath",
+            "3",
+            kept,
+            "Normalize",
+            ctx.out("plain.dcm"),
+        )
+        head = Path(kept).read_bytes().split(b"\n\n")[0]
+        assert (b"Nobody" in head) == (choice == "keep")
+        out[f"DICOM's elements, {choice}"] = head
+    # Written: a volume, a slice of 16 bits and one of 32, and read back.
+    volume, back = ctx.out("volume.dcm"), ctx.out("volume.nii")
+    cli(*one, "3", volume, "Byte", ctx.file("anat.nii"))
+    out["DICOM written, a volume"] = File(volume)
+    cli(*one, "3", back, "m", volume, "1")
+    out["DICOM written, read back"] = Nifti(back)
+    for kind in ("3", "5"):
+        slice_ = ctx.out(f"slice{kind}.dcm")
+        cli(*one[:3], "ResampleImage", "2", flat, slice_, "24x20", "1", "1", kind)
+        out[f"DICOM written, a slice of type {kind}"] = File(slice_)
     return out
 
 
@@ -1950,6 +2270,12 @@ def _components(seed: int, grid: tuple[int, ...], n: int, intent: int) -> lx.Ima
     return lx.Image(data, aff, header_for(data, aff, intent_code=intent))
 
 
+def _tensor_mask() -> lx.Image:
+    """Two of every three voxels of the tensors' grid."""
+    inside = np.indices(APPLY_SHAPE).sum(0) % 3 > 0
+    return lx.Image(inside.astype(np.float32), _tensor_image().affine)
+
+
 def _tensor_image() -> lx.Image:
     """Symmetric positive definite tensors ``A·Aᵀ + I`` over 4096 (``A`` integers), a background
     of zeros; the lower triangle row by row."""
@@ -1984,6 +2310,7 @@ _WRITERS.update(
         "apply_field.nii": lambda p: lx.save(_components(802, APPLY_SHAPE, 3, 1007), p),
         "apply_channels.nii": lambda p: lx.save(_components(803, APPLY_SHAPE, 4, 1007), p),
         "apply_tensors.nii": lambda p: lx.save(_tensor_image(), p),
+        "apply_mask.nii": lambda p: lx.save(_tensor_mask(), p),
         "apply_five.nii": lambda p: lx.save(_five_dimensional(), p),
         "apply_reference.nii": lambda p: lx.save(_apply_reference((11, 9, 8)), p),
         "apply_plane_vectors.nii": lambda p: lx.save(_components(804, SHAPE2, 2, 1007), p),
@@ -4181,6 +4508,7 @@ def _regular_sphere(level: int) -> tuple[np.ndarray, np.ndarray]:
     covers=(
         "cli:surface register",
         "lx.surface.register",
+        "lx.surface.lesion_weight",
         "lx.surface.read_surface",
         "lx.surface.read_map",
         "lx.surface.Surface.save_sphere",
@@ -4189,7 +4517,7 @@ def _regular_sphere(level: int) -> tuple[np.ndarray, np.ndarray]:
 def _(ctx: Context) -> dict[str, Any]:
     """A person whose maps are the standard's bent and turned, one vertex of the sphere pushed over
     its neighbours: two maps with a weight (Python, moderate), then one map from files (command
-    line, gentle), on meshes of at most 642 points."""
+    line, gentle) beside a lesion's mask with a margin, on meshes of at most 642 points."""
     points, faces = _regular_sphere(3)
 
     def first(p: np.ndarray) -> np.ndarray:
@@ -4250,11 +4578,30 @@ def _(ctx: Context) -> dict[str, Any]:
             + "</Data>\n</DataArray>\n</GIFTI>\n"
         )
         Path(ctx.out(f"{name}.shape.gii")).write_text(text, encoding="utf-8", newline="\n")
+    # the lesion: a corner of an oblique image; the cortex between two balls
+    grid = np.indices((20, 20, 20)).reshape(3, -1)
+    mask = (grid.sum(0) > 42).reshape(20, 20, 20).astype(np.uint8)
+    turned = np.array([[0.6, -0.8, 0, 0], [0.8, 0.6, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]])
+    affine = turned @ np.array([[8.0, 0, 0, -76], [0, 8, 0, -76], [0, 0, 8, -76], [0, 0, 0, 1]])
+    lesion = ctx.out("lesion.nii")
+    lx.save(lx.Image(mask, affine), lesion)
+    pair = []
+    for name, r in (("white", 60.0), ("pial", 64.0)):
+        lx.surface.Surface(points * r, faces).save_sphere(ctx.out(f"{name}.surf.gii"))
+        pair.append(ctx.out(f"{name}.surf.gii"))
+    out["known"] = lx.surface.lesion_weight(lesion, *pair, margin=9.0)
     printed = cli(
         "--n-threads",
         "2",
         "surface",
         "register",
+        "--lesion",
+        lesion,
+        "--white",
+        pair[0],
+        "--pial",
+        pair[1],
+        "--lesion-margin=9",
         "--sphere",
         moved,
         "--map",
@@ -11484,6 +11831,88 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+def _emr_atlas(kind: int) -> bytes:
+    """The atlas of ``_emr_files`` with two numbers a class: two images' (``kind`` 0), or T1 and PD (2)."""
+    out = struct.pack(">3f8i", 5, 2, 4, 16, 16, 16, 8, 8, 8, 2, 1)
+    for x, y, z in np.ndindex(8, 8, 8):
+        out += struct.pack(">2i", len(_EMR_MEANS), 60 + (x * 5 + y * 3 + z) % 17)
+        for label, mean in _EMR_MEANS.items():
+            by = (x + 2 * y + 3 * z) % 5
+            if kind == 2:
+                values = (2600 - 17 * mean + 9 * by, 900 + mean + 5 * by, 8000, 500, 3600)
+            else:
+                values = (mean + by, 130 - mean + by, 40 + (x + y * z) % 7, 3, 35)
+            out += struct.pack(">i5f", label, *values)
+    grid = np.stack(np.indices((16, 16, 16)), axis=-1) * 2
+    for i, label in enumerate(_emr_label(grid).ravel()):
+        out += struct.pack(">2iif", 1, 20 + i % 11, label, 1.0)
+    out += struct.pack(">5i", 0xAB2C, 2, 1, kind, 3)
+    out += struct.pack(">12f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+    return out + struct.pack(">3i3f", 32, 32, 32, 1, 1, 1)
+
+
+@case("cli.freesurfer.mri_em_register.options", covers=("cli:freesurfer mri_em_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """The options recon-all does not use: another criterion with the input moved and every extra file; the
+    atlas changed by hand, a MINC transform; two inputs; an atlas of T1 and PD brought to a FLASH image; the
+    ex vivo criterion with a T2 mask; the snapshots and their TIFF views."""
+    _emr_files(ctx.dir)
+    (ctx.dir / "two.gca").write_bytes(_emr_atlas(0))
+    (ctx.dir / "tissue.gca").write_bytes(_emr_atlas(2))
+    (ctx.dir / "flash.mgh").write_bytes(
+        (ctx.dir / "head.mgh").read_bytes() + struct.pack(">4f", 18, 0.5, 4, 0)
+    )
+    x, y, z = np.indices((32, 32, 32))
+    label = _emr_label(np.stack([x + 2, y - 1, z + 1], axis=-1))
+    _car_mgh(ctx.dir / "seg.mgh", label.astype(np.uint8))
+    t2 = np.where(label == 0, 5 + 180 * ((x * 5 + y * 3 + z) % 17 == 0), 130)
+    _car_mgh(ctx.dir / "t2.mgh", t2.astype(np.uint8))
+    (ctx.dir / "r.txt").write_text("# label, intensity\n2 112\n3 60\n24 40\n")
+    small = ["-steps", "2", "-nscales", "2", "-spacing", "4"]
+    moved = ["-d", "1", "0.5", "-1", "-r", "3", "0", "-2"]
+    files = ["-fsamples", "f.mgh", "-samples", "s.mgh", "-nsamples", "ns.mgh", "-norm", "n.mgh", "-write_mean", "m.mgh"]  # fmt: skip
+    changed = ["-baby", "-renorm", "r.txt", "-example", "head.mgh", "seg.mgh", "-lh", "-insert", "77", "140", "16", "16", "16", "1"]  # fmt: skip
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    os.environ.pop("OMP_NUM_THREADS", None)
+    os.environ["IMAGE_SIZE"] = "48"
+    os.chdir(ctx.dir)
+    folders = {str(ctx.dir), os.getcwd()}
+    given = {f.name for f in ctx.dir.iterdir()}
+    out: dict[str, Any] = {}
+    try:
+        for name, argv in (
+            ("files", ["-robust", "-vent_spacing", "3", *moved, *files, *small, "head.mgh", "atlas.gca", "files.lta"]),
+            ("atlas", [*changed, "-debug_voxel", "3", "4", "3", *small, "head.mgh", "atlas.gca", "atlas.xfm"]),
+            ("two", ["-rigid", "-clamp", "9", *small, "head.mgh", "mask.mgh", "two.gca", "two.lta"]),
+            ("variance", ["-var", *small, "head.mgh", "atlas.gca", "variance.lta"]),
+            ("tissue", [*small, "flash.mgh", "tissue.gca", "tissue.lta"]),
+            ("exvivo", ["-exvivo", "-amask", "seg.mgh", "t2.mgh", "100", *small, "head.mgh", "atlas.gca", "exvivo.lta"]),
+            ("snapshots", ["-w", "1", "-steps", "2", "-nscales", "1", "-spacing", "4", "head.mgh", "atlas.gca", "shots.lta"]),
+        ):  # fmt: skip
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", "mri_em_register", *argv], [], None)  # fmt: skip
+            texts = (_car_text(t, *folders) for t in streams)
+            out.update(_status_outputs(name, (code, *texts)))
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+    snapshots = hashlib.sha256()
+    for f in sorted(ctx.dir.iterdir()):
+        if f.name in given:
+            continue
+        data = f.read_bytes()
+        if f.suffix == ".mgz":
+            data = gzip.decompress(data)
+        elif f.suffix in (".lta", ".xfm"):
+            data = b"\n".join(s for s in data.split(b"\n") if b"reated by" not in s)
+        if "shots" in f.name:  # (some fifty files: one sum)
+            snapshots.update(f.name.encode() + b"\0" + data)
+        else:
+            out[f.name] = hashlib.sha256(data).hexdigest()
+    out["snapshots"] = snapshots.hexdigest()
+    return out
+
+
 @case("py.freesurfer.mri_em_register", covers=("lx.freesurfer.mri_em_register",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mri_em_register`` of a head of real numbers and its mask in memory, on three
@@ -11639,6 +12068,400 @@ def _(ctx: Context) -> dict[str, Any]:
     text = (ctx.dir / "a.label_intensities.txt").read_bytes()
     out["label_intensities"] = hashlib.sha256(text).hexdigest()
     return out
+
+
+def _cal_runs(
+    ctx: Context,
+    runs: Sequence[tuple[str, list[str]]],
+    tool: str = "mri_ca_label",
+    env: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Runs of the command line in the case's folder: their statuses and texts, and the files they wrote."""
+    given = {f.name for f in ctx.dir.iterdir()}
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    for name in ("OMP_NUM_THREADS", "SUBJECTS_DIR", "FREESURFER_HOME"):
+        os.environ.pop(name, None)
+    os.environ.update(env or {})
+    os.chdir(ctx.dir)
+    folders = {str(ctx.dir), os.getcwd()}
+    out: dict[str, Any] = {}
+    try:
+        for name, argv in runs:
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", tool, *argv], [], None)  # fmt: skip
+            texts = [_car_text(t, *folders) for t in streams]
+            texts[0] = "\n".join(
+                s for s in texts[0].split("\n")
+                if not s.startswith(("hostname ", "sysname ", "machine ", "mri_ca_label ru_", "mri_ca_label utimesec", "mri_ca_label stimesec", "mri_ca_label took", "normalization took", "classification took"))
+            )  # fmt: skip
+            out.update(_status_outputs(name, (code, *texts)))
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+    for path in sorted(ctx.dir.iterdir()):
+        if path.name in given:
+            continue
+        data = path.read_bytes()
+        data = gzip.decompress(data) if path.suffix == ".mgz" else data
+        if path.suffix in (".mgh", ".mgz"):  # (the command line and the time follow the voxels)
+            *extent, kind = struct.unpack(">5i", data[4:24])
+            data = data[: 284 + (1 if kind == 0 else 4) * int(np.prod(extent))]
+        out[path.name] = hashlib.sha256(data).hexdigest()
+    return out
+
+
+@case("cli.freesurfer.mri_ca_label.options", covers=("cli:freesurfer mri_ca_label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """Options recon-all does not use: the images of how likely the labels are, with the ventricles grown;
+    another segmentation's white matter kept and the atlas's brightness from a labelled head; a list of
+    brightnesses, the input scaled and its histogram matched; the likeliest image; an atlas of T1 and PD."""
+    _cal_files(ctx.dir)
+    (ctx.dir / "tissue.gca").write_bytes(_emr_atlas(2))
+    head = (ctx.dir / "head.mgh").read_bytes()
+    (ctx.dir / "flash.mgh").write_bytes(head + struct.pack(">4f", 18, 0.5, 4, 0))
+    x, y, z = np.indices((32, 32, 32))
+    label = _cal_label(np.stack([x, y, z], axis=-1) * 10 + np.array([11, -7, 4]))
+    _car_mgh(ctx.dir / "seg.mgh", label.astype(np.uint8))
+    near = np.isin(label, (3, 42)) & ((x * 5 + y * 3 + z) % 7 == 0)
+    _car_mgh(
+        ctx.dir / "white.mgh", np.where(np.isin(label, (2, 41)) | near, 110, 0).astype(np.uint8)
+    )
+    other = np.clip((x * 11 + y * 7 + z * 13) % 151 + 20, 0, 255) * (label > 0)
+    _car_mgh(ctx.dir / "other.mgh", other.astype(np.uint8))
+    (ctx.dir / "r.txt").write_text("# label, intensity\n2 112\n3 60\n43 29.5\n")
+    tail = ["head.mgh", "head.m3z", "atlas.gca"]
+    call = ["-relabel_unlikely", "5", ".3", "-prior", "0.5", "-align"]
+    images = ["-write_probs", "p", "-write_likelihood", "l.mgz", "-wmsa_probs", "w", "-expand"]
+    white = ["-fwm", "white.mgh", "-example", "head.mgh", "seg.mgh", "-write_renorm", "white.gca"]
+    runs = [
+        ("images", [*images, *tail, "a.mgh"]),
+        ("white", [*white, *call, *tail, "b.mgh"]),
+        ("matched", ["-renormalize", "r.txt", "-h", "-heq", "other.mgh", *tail, "c.mgh"]),
+        ("likeliest", ["-mri", "m.mgh", *tail, "d.mgh"]),
+        ("tissue", ["flash.mgh", "none", "tissue.gca", "e.mgh"]),
+    ]
+    return _cal_runs(ctx, runs)
+
+
+@case("cli.freesurfer.mri_ca_label.more", covers=("cli:freesurfer mri_ca_label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """More of its options: the cortex's edges and the ventricles' with the atlas smoothed; the brightness by
+    structures moved with an affine, by the head's own histograms and by a list of other subjects'; the
+    hypointensities found once more, on an atlas that knows their side; the input weighted by its second
+    derivative; the aqueduct in labels of a brain stem; cortex well inside a surface; the temporal lobe's own
+    atlas."""
+    head, _ = _cal_files(ctx.dir)
+    # the affine: the head's voxels to the atlas's, moved by whole voxels
+    lta = "type = 0\nnxforms = 1\nmean = 0 0 0\nsigma = 1\n1 4 4\n1 0 0 1\n0 1 0 -1\n0 0 1 0\n0 0 0 1\n"
+    (ctx.dir / "head.lta").write_bytes(lta.encode())
+    # the atlas with the hypointensities by their side and a caudate (its classes by their place, x first)
+    atlas = bytearray((ctx.dir / "atlas.gca").read_bytes())
+    o = 44
+    for n in range(8**3 + 16**3):
+        node = n < 8**3
+        side = n // 64 >= 4 if node else (n - 8**3) // 256 >= 8
+        rename = {77: 78 if side else 79, 17: 11, 53: 50}
+        o += 8
+        for _ in range(struct.unpack_from(">i", atlas, o - 8)[0]):
+            old = struct.unpack_from(">i", atlas, o)[0]
+            struct.pack_into(">i", atlas, o, rename.get(old, old))
+            o += 12 if node else 8
+            for _ in range(6 if node else 0):
+                o += 4 + 8 * struct.unpack_from(">i", atlas, o)[0]
+    (ctx.dir / "sides.gca").write_bytes(atlas)
+    x, y, z = np.indices((32, 32, 32))
+    dark = np.where((head > 95) & ((x // 4 + y // 3 + z // 5) % 5 == 0), 78 + (x + y + z) % 5, head)
+    _car_mgh(ctx.dir / "dark.mgh", dark.astype(np.uint8))
+    # other subjects' histograms: hills of whole numbers
+    bins = np.arange(256)
+    rows = ["nsubjects = 3", "ntypes = 2", "nlabels = 3", "2 3 42"]
+    for k in range(3):
+        rows += [f"subject = s{k} type = {k // 2}", "#label = all"]
+        rows.append(" ".join(map(str, (bins * (7 + k)) % 23 + 5)))
+        for name, middle in ((2, 104), (3, 60), (42, 63)):
+            hill = np.maximum(0, 400 - (bins - middle - 3 * k) ** 2)
+            rows += [f"label = {name}", " ".join(map(str, hill))]
+    (ctx.dir / "label_scales.dat").write_bytes(("\n".join(rows) + "\n").encode())
+    # a brain stem, the fourth ventricle behind it with a canal through it, the third above
+    stem = np.where((x - 16) ** 2 + (y - 18) ** 2 // 4 + (z - 14) ** 2 < 26, 16, 0)
+    stem = np.where((x - 16) ** 2 + (y - 23) ** 2 + (z - 9) ** 2 < 14, 15, stem)
+    stem = np.where((abs(x - 16) + abs(z - 13) < 2) & (y > 14) & (y < 24), 15, stem)
+    stem = np.where((x - 16) ** 2 * 3 + (y - 9) ** 2 + (z - 15) ** 2 < 9, 14, stem)
+    _car_mgh(ctx.dir / "stem.mgh", stem.astype(np.uint8))
+    _car_mgh(ctx.dir / "light.mgh", np.where((x + 2 * y + z) % 3 == 0, 1, 40).astype(np.uint8))
+    # a surface around each half of the head
+    for side, middle in (("lh", 23), ("rh", 9)):
+        at, faces = _fs_octahedron(6, middle)
+        # (in the volume's own millimetres: x against the columns, y along the slices, z against the rows)
+        place = np.stack([at[:, 0] * 1.3 + 16 - middle, at[:, 1] * 2, at[:, 2] * 2], axis=1)
+        body = np.array([len(at), len(faces)], ">i4").tobytes() + place.astype(">f4").tobytes()
+        (ctx.dir / f"{side}.in").write_bytes(b"\xff\xff\xfecreated by larmorx\n\n" + body + faces.astype(">i4").tobytes())  # fmt: skip
+    call = ["-relabel_unlikely", "5", ".3", "-prior", "0.5", "-align"]
+    edges = [
+        "-e",
+        "1",
+        "-bigventricles",
+        "-vent-fix",
+        "2",
+        "100",
+        "2",
+        "-n",
+        "1",
+        "-gsmooth",
+        "1.5",
+    ]
+    tail = ["head.mgh", "head.m3z", "atlas.gca"]
+    runs = [
+        ("edges", [*edges, "-write_likelihood", "l.mgh", *tail, "a.mgh"]),
+        ("moved", [*call, "head.mgh", "head.lta", "atlas.gca", "b.mgh"]),
+        ("iterated", ["-renormalize_iter", "5", "1", "-save_gca", "i.gca", *tail, "c.mgh"]),
+        ("tissues", ["-histo-norm", "-cross-sequence-new", "-save_gca", "t.gca", *tail, "d.mgh"]),
+        ("dark", ["-wmsa", "dark.mgh", "head.m3z", "sides.gca", "e.mgh"]),
+        ("weighted", ["-f", *tail, "none.mgh"]),
+        ("aqueduct", ["-sa-aqueduct", "stem.mgh", "light.mgh", "f.mgh"]),
+        ("surfaces", ["-wmsa", "-surf", ".", "in", "dark.mgh", "head.m3z", "sides.gca", "g.mgh"]),
+        ("lobe", ["-tl", "atlas.gca", *tail, "h.mgh"]),
+    ]  # fmt: skip
+    return _cal_runs(ctx, runs)
+
+
+_CAN_MEANS = {0: 4, 2: 108, 41: 106, 3: 66, 42: 65, 7: 99, 46: 98, 16: 94}
+
+
+def _can_label(p: np.ndarray) -> np.ndarray:
+    """The structure at a voxel (the last axis x, y, z): white matter with a shell of cortex, the cerebellum's below, the
+    brain stem between."""
+    q = p - 16
+    r = (q**2).sum(-1)
+    left = q[..., 0] > 0
+    out = np.where(r < 250, np.where(left, 3, 42), 0)
+    out = np.where(r < 200, np.where(left, 2, 41), out)
+    out = np.where((r < 200) & (q[..., 1] > 5), np.where(left, 7, 46), out)
+    return np.where((r < 200) & (q[..., 1] > 3) & (np.abs(q[..., 0]) < 4), 16, out)
+
+
+def _can_files(folder: Path) -> None:
+    """``atlas.gca`` (8³ nodes, 16³ prior points), an uneven head, its mask and segmentation, the same with an odd
+    extent, a linear transform and a morph."""
+    _cal_files(folder)  # (the morph, about a voxel's move)
+    grid = np.stack(np.indices((32, 32, 32)), axis=-1)
+    label = _can_label(grid)
+
+    def cubes(size: int) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+        for i, j, k in np.ndindex(*(32 // size,) * 3):
+            o = [slice(size * v, size * (v + 1)) for v in (i, j, k)]
+            yield np.unique(label[tuple(o)], return_counts=True)
+
+    out = struct.pack(">3f8i", 5, 2, 4, 16, 16, 16, 8, 8, 8, 1, 1)
+    for n, (labels, _) in enumerate(cubes(4)):
+        out += struct.pack(">2i", len(labels), 64)
+        for one in labels.tolist():
+            out += struct.pack(">i2f", one, _CAN_MEANS[one] + n % 5 / 2, 28 + n % 7)
+    for labels, counts in cubes(2):
+        out += struct.pack(">2i", len(labels), 8)
+        for one, c in zip(labels.tolist(), counts.tolist(), strict=True):
+            out += struct.pack(">if", one, c / 8)
+    out += struct.pack(">5i", 0xAB2C, 2, 1, 0, 3)
+    out += struct.pack(">12f3i3f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0, 32, 32, 32, 1, 1, 1)
+    (folder / "atlas.gca").write_bytes(out)
+    lta = "type = 0\nnxforms = 1\nmean = 0 0 0\nsigma = 1\n1 4 4\n1 0.0078125 0 1\n0 1 0 -1\n0 0 1 0\n0 0 0 1\n"
+    (folder / "head.lta").write_bytes(lta.encode())
+    here = _can_label(grid + np.array([1, -1, 0]))
+    means = np.vectorize(_CAN_MEANS.get)(here)
+    x, y, z = np.moveaxis(grid, -1, 0)
+    noise = (x * 7 + y * 13 + z * 5) % 4
+    vessels = (x * 11 + y * 3 + z * 17) % 97 == 0
+    # (brighter towards one side)
+    head = np.where(here == 0, 3, np.where(vessels, 170, means * (236 + 2 * x) // 256 + noise))
+    head = head.astype(np.uint8)
+    brain = np.where(here > 0, 110, 0).astype(np.uint8)
+    for name, data in (("head", head), ("brain", brain), ("seg", here.astype(np.uint8))):
+        _car_mgh(folder / f"{name}.mgh", data)
+        _car_mgh(folder / f"{name}-odd.mgh", data[:31, :, :31])
+
+
+@case("cli.freesurfer.mri_ca_normalize", covers=("cli:freesurfer mri_ca_normalize",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx --n-threads 2 freesurfer mri_ca_normalize`` (``crates/larmorx-fs-atlas``, ``src/canorm``) in
+    recon-all's form with the control points written; through a morph with the samples written; from a
+    segmentation, alone and before the atlas; an odd extent; a missing atlas, an option without its value, the
+    help and no arguments."""
+    _can_files(ctx.dir)
+    tail = ["atlas.gca", "head.lta"]
+    runs = [
+        ("recon-all", ["-c", "c.mgh", "-mask", "brain.mgh", "head.mgh", *tail, "a.mgh"]),
+        ("morph", ["-n", "2", "-prior", ".4", "-fsamples", "f.mgh", "head.mgh", "atlas.gca", "head.m3z", "b.mgh"]),
+        ("segmentation", ["-seg", "seg.mgh", "head.mgh", "none", "none", "d.mgh"]),
+        ("both", ["-aseg", "seg.mgh", ".5", "-novar", "-extra_norm", ".1", "-n", "1", "head.mgh", *tail, "e.mgh"]),
+        ("odd", ["-n", "1", "-mask", "brain-odd.mgh", "head-odd.mgh", *tail, "g.mgh"]),
+        ("absent", ["head.mgh", "absent.gca", "head.lta", "x.mgh"]),
+        ("no-value", ["-mask"]),
+        ("help", ["-u"]),
+        ("no-argument", []),
+    ]  # fmt: skip
+    return _cal_runs(ctx, runs, "mri_ca_normalize")
+
+
+def _cor_icosahedron(times: int) -> tuple[np.ndarray, np.ndarray]:
+    """An icosahedron's vertices on the unit sphere, its faces cut in four ``times`` times."""
+    g = (1.0 + math.sqrt(5.0)) / 2.0
+    at = [(-1, g, 0), (1, g, 0), (-1, -g, 0), (1, -g, 0), (0, -1, g), (0, 1, g),
+          (0, -1, -g), (0, 1, -g), (g, 0, -1), (g, 0, 1), (-g, 0, -1), (-g, 0, 1)]  # fmt: skip
+    faces = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6),
+             (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10),
+             (8, 6, 7), (9, 8, 1)]  # fmt: skip
+
+    def unit(p: Sequence[float]) -> tuple[float, ...]:
+        far = math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2])
+        return tuple(v / far for v in p)
+
+    at = [unit(p) for p in at]
+    for _ in range(times):
+        middle: dict[tuple[int, int], int] = {}
+        cut = []
+        for f in faces:
+            m = []
+            for a, b in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])):
+                key = (min(a, b), max(a, b))
+                if key not in middle:
+                    middle[key] = len(at)
+                    at.append(unit([(x + y) / 2.0 for x, y in zip(at[a], at[b], strict=True)]))
+                m.append(middle[key])
+            cut += [(f[0], m[0], m[2]), (f[1], m[1], m[0]), (f[2], m[2], m[1]), tuple(m)]
+        faces = cut
+    return np.array(at), np.array(faces, np.int32)
+
+
+#: The regions of the small surface atlas: their names and colours.
+_COR_REGIONS = {"unknown": (25, 5, 25), "corpuscallosum": (120, 70, 50), "red": (200, 20, 20), "green": (20, 200, 20),
+                "blue": (20, 20, 200), "teal": (20, 120, 130)}  # fmt: skip
+
+
+def _cor_files(folder: Path) -> None:
+    """A subject's left hemisphere (an octahedron's sphere with bumps), its cortex, the structures around the
+    midline, a surface atlas of two inputs, and FreeSurfer's icosahedra."""
+    for f in ("home/lib/bem", "s/surf", "s/label", "s/mri"):
+        (folder / f).mkdir(parents=True)
+    for k in range(3):
+        at, faces = _cor_icosahedron(k)
+        rows = [f"{i + 1} {p[0]:.6f} {p[1]:.6f} {p[2]:.6f}" for i, p in enumerate(at)]
+        rows += [str(len(faces)), *(f"{i + 1} {a + 1} {b + 1} {c + 1}" for i, (a, b, c) in enumerate(faces))]  # fmt: skip
+        (folder / f"home/lib/bem/ic{k}.tri").write_bytes(("\n".join([str(len(at)), *rows]) + "\n").encode())  # fmt: skip
+    rng = np.random.default_rng(45)
+    at, faces = _fs_octahedron(11, 45)
+    p = at / np.sqrt((at**2).sum(1))[:, None]
+    bumps = (
+        40 + 6 * p[:, 0] * p[:, 1] + 5 * p[:, 2] ** 2 * p[:, 0] + rng.integers(0, 100, len(p)) / 80
+    )
+    counts = np.array([len(p), len(faces)], ">i4").tobytes()
+    for name, v in (("smoothwm", p * bumps[:, None]), ("sphere.reg", p * 100)):
+        head = b"\xff\xff\xfecreated by larmorx\n\n" + counts
+        (folder / f"s/surf/lh.{name}").write_bytes(head + v.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+    sulc = p[:, 0] * p[:, 2] + 0.3 * p[:, 1] + rng.integers(0, 30, len(p)) / 100
+    (folder / "s/surf/lh.sulc").write_bytes(b"\xff\xff\xff" + counts + b"\0\0\0\1" + sulc.astype(">f4").tobytes())  # fmt: skip
+    inside = np.flatnonzero(p[:, 2] > -0.7)
+    lines = ["#!ascii label  , from subject s vox2ras=TkReg", str(len(inside)), *(f"{v} 0 0 0 0" for v in inside)]  # fmt: skip
+    (folder / "s/label/lh.cortex.label").write_bytes(("\n".join(lines) + "\n").encode())
+    aseg = np.zeros((32, 32, 32), np.uint8)  # (z, y, x: four millimetres a voxel)
+    aseg[:, 16:, :7] = 4
+    aseg[:15, :, 23:] = 253
+    axes = [4, 4, 4, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0]
+    head = struct.pack(">7ih15f", 1, 32, 32, 32, 1, 0, 0, 1, *axes)
+    (folder / "s/mri/aseg.mgh").write_bytes(head.ljust(284, b"\0") + aseg.tobytes())
+
+    colours = [r + (g << 8) + (b << 16) for r, g, b in _COR_REGIONS.values()]
+
+    def regions(q: np.ndarray) -> list[int]:
+        x, y, z = q
+        first = 0 if z < -0.8 else (2 if y > 0 else 3) if x > 0.3 else (4 if z > 0.1 else 5) if x < -0.4 else 1  # fmt: skip
+        return [first, (first + 1) % 6, (first + 3) % 6]
+
+    out = struct.pack(">4I", 0xABABCDCD, 2, 1, 2)
+    for k, (name, averages) in enumerate(((b"mean_curvature\0", 2), (b"sulc\0", 0))):
+        out += struct.pack(">2i", k, len(name)) + name + struct.pack(">2i", averages, k)
+    for k, q in enumerate(_cor_icosahedron(1)[0]):
+        out += struct.pack(">2i", 3, 60)
+        for rank, r in enumerate(regions(q)):
+            m = rng.integers(-20, 20, 2) / 100
+            s, t = 0.02 + rng.integers(0, 20) / 1000, 0.2 + rng.integers(0, 20) / 100
+            out += struct.pack(">2i", colours[r], 2 if k % 9 == 4 and rank == 1 else 30)
+            out += f"1 2 1\n{m[0] + 0.05 * r:+f}  \n{3 * m[1]:+f}  \n1 2 2\n{s:+f}  +0.010000  \n+0.010000  {t:+f}  \n".encode()  # fmt: skip
+    for q in _cor_icosahedron(2)[0]:
+        of = regions(q)
+        out += struct.pack(">2i", 3, 40)
+        for r, prior in zip(of, (0.625, 0.25, 0.125), strict=True):
+            out += struct.pack(">if", colours[r], prior)
+            for d in range(4):
+                near = of if d % 2 == 0 else []
+                out += struct.pack(">2i", 6 * len(near), len(near))
+                for k, o in enumerate(near):
+                    out += struct.pack(">if", colours[o], (0.5 if o == r else 0.125) + 0.0625 * ((k + d) % 3))  # fmt: skip
+    out += struct.pack(">4i", 1, -2, len(colours), 5) + b"made\0" + struct.pack(">i", len(colours))
+    for k, (name, c) in enumerate(_COR_REGIONS.items()):
+        out += struct.pack(">2i", k, len(name) + 1) + name.encode() + b"\0" + struct.pack(">4i", *c, 0)  # fmt: skip
+    (folder / "atlas.gcs").write_bytes(out)
+    (folder / "cut.gcs").write_bytes(out[: len(out) // 2])
+
+
+@case("cli.freesurfer.mris_ca_label", covers=("cli:freesurfer mris_ca_label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx --n-threads 2 freesurfer mris_ca_label`` (``crates/larmorx-fs-atlas``, ``src/cortex``) in recon-all's
+    form with the probabilities written; without the aseg and the cortex, other islands and neighbours; an annotation read
+    and refined, written as GIFTI's labels are named; the likeliest regions of an icosahedron; an atlas cut short, a missing one, an option
+    without its value, the help."""
+    _cor_files(ctx.dir)
+    end = ["s", "lh", "lh.sphere.reg", "./atlas.gcs"]
+    runs = [
+        ("recon-all", ["-l", "s/label/lh.cortex.label", "-aseg", "s/mri/aseg.mgh", "-seed", "1234", "-p", "./p.mgh", *end, "./a.annot"]),
+        ("others", ["-seed", "7", "-minarea", "0.4", "-nbrs", "1", "-f", "2", "-novar", *end, "./b.annot"]),
+        ("refined", ["-seed", "3", "-r", "./b.annot", "-long", "-nbrs", "3", *end, "./c.annot"]),
+        ("cut", ["-seed", "1", *end[:3], "./cut.gcs", "./x.annot"]),
+        ("absent", [*end[:3], "./absent.gcs", "./x.annot"]),
+        ("no-value", ["-orig"]),
+        ("help", ["-u"]),
+    ]  # fmt: skip
+    env = {"FREESURFER_HOME": str(ctx.dir / "home"), "SUBJECTS_DIR": "./."}
+    return _cal_runs(ctx, runs, "mris_ca_label", env)
+
+
+@case("py.freesurfer.mri_ca_normalize", covers=("lx.freesurfer.mri_ca_normalize",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_ca_normalize`` with a mask and its control points in memory, and from a segmentation's
+    file and the atlas to a file."""
+    _can_files(ctx.dir)
+    at = [ctx.dir / n for n in ("head.mgh", "atlas.gca", "head.lta")]
+    room: dict[str, Any] = {"implementation": "clean-room", "n_threads": 2}
+    memory = lx.freesurfer.mri_ca_normalize(
+        *at, mask=ctx.dir / "brain.mgh", control_points=True, **room
+    )
+    lx.freesurfer.mri_ca_normalize(
+        *at, ctx.dir / "out.mgh", aseg=(ctx.dir / "seg.mgh", 0.5), regions=1, **room
+    )
+    return {"output": memory.output.data, "control_points": memory.control_points.data, "again": np.frombuffer((ctx.dir / "out.mgh").read_bytes()[284:284 + 32**3], np.uint8)}  # fmt: skip
+
+
+@case("py.freesurfer.mris_ca_label", covers=("lx.freesurfer.mris_ca_label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_ca_label`` as recon-all calls it, its regions and how likely they are in memory; the regions
+    read again and refined, to a file."""
+    _cor_files(ctx.dir)
+    call = ("s", "lh", ctx.dir / "s/surf/lh.sphere.reg", ctx.dir / "atlas.gcs")
+    room: dict[str, Any] = {"implementation": "clean-room", "subjects_dir": ctx.dir}
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": str(ctx.dir / "home")}):
+        memory = lx.freesurfer.mris_ca_label(
+            *call, cortex=ctx.dir / "s/label/lh.cortex.label", aseg=ctx.dir / "s/mri/aseg.mgh",
+            seed=1234, probability=True, n_threads=2, **room,
+        )  # fmt: skip
+        again = lx.freesurfer.mris_ca_label(
+            *call, ctx.dir / "again.annot", start=memory.output, refine=True, seed=5, minarea=0.3, n_threads=3, **room
+        )  # fmt: skip
+    data = Path(again.output).read_bytes()
+    return {
+        "regions": memory.output.regions,
+        "names": "\n".join(memory.output.names.values()).encode(),
+        "probabilities": memory.probability.data,
+        "again": np.frombuffer(data[: 4 + 8 * 486], np.uint8),
+    }
 
 
 @case("py.freesurfer.mri_ca_label", covers=("lx.freesurfer.mri_ca_label",))
@@ -11990,7 +12813,9 @@ def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> 
             b = b.replace(name.encode() + os.sep.encode(), b"<dir>/").replace(
                 name.encode(), b"<dir>"
             )
-        return re.sub(rf"(?m)^({hide}).*$".encode(), rb"\1 *", b) if hide else b
+        b = re.sub(rf"(?m)^({hide}).*$".encode(), rb"\1 *", b) if hide else b
+        # (`uname`'s line begins with the system's name)
+        return re.sub(rb"(?m)^(Linux|Darwin|Windows_NT)  \*$", b"<system> *", b)
 
     with _fs_files(ctx):
         _fs_inputs(ctx.dir)
@@ -12373,6 +13198,17 @@ def _brain(folder: Path) -> None:
     _fs_volume(folder / "tall.mgh", tall.astype(np.uint8), 0)
     text = "1 2 1\n-2 0 3\n0 -3 -2\n3 1 0\ninfo\nnumpoints 4\nuseRealRAS 0\n"
     (folder / "points.dat").write_text(text)
+    # two surfaces of the white matter that meet, and a transform that moves one
+    for side, name in ((-3, "lh.in"), (4, "rh.in")):
+        at, faces = _fs_octahedron(8, 8 + side)
+        head_ = b"\xff\xff\xfemade\n\n" + struct.pack(">2i", len(at), len(faces))
+        rows = (at + np.array([side, 0.5, 0], np.float32)).astype(">f4").tobytes()
+        (folder / name).write_bytes(head_ + rows + faces.astype(">i4").tobytes())
+    grid = "valid = 1\nfilename = x.mgz\nvolume = 30 32 28\nvoxelsize = 1 1 1\nxras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = 0 0 0\n"
+    rows = "1 0.03125 0 1.5\n-0.03125 1 0.0625 -2\n0 -0.0625 1 1\n0 0 0 1\n"
+    text = "type      = 1\nnxforms   = 1\nmean      = 0 0 0\nsigma     = 1\n1 4 4\n" + rows
+    text += "".join(f"{end} volume info\n{grid}" for end in ("src", "dst"))
+    (folder / "moved.lta").write_text(text, newline="\n")
 
 
 @case("cli.freesurfer.mri_normalize", covers=("cli:freesurfer mri_normalize",))
@@ -12384,7 +13220,8 @@ def _(ctx: Context) -> dict[str, Any]:
         "-g 1 -seed 1234 -mprage tall.mgh out.mgh", "-seed 1234 -mprage -aseg aseg.mgh -mask inside.mgh bytes.mgh out.mgh", "-no1d brain.mgh out.mgh", "-no1d -gentle -n 1 bytes.mgh out.mgh", "-no1d -f points.dat -w out.c.mgh out.b.mgh -n 1 brain.mgh out.mgh", "-fonly points.dat brain.mgh out.mgh",
         "-no1d -p 1 -n 1 brain.mgh out.mgh", "-no1d -sigma 2.5 -a 20 -b 14 brain.mgh out.mgh", "-aseg aseg.mgh -c out.c.mgh -n 0 brain.mgh out.mgh", "-renorm bytes.mgh brain.mgh out.mgh", "-r inside.mgh bytes.mgh brain.mgh out.mgh", "-l inside.mgh bytes.mgh -n 0 brain.mgh out.mgh",
         "", "-foo", "-sigma", "!-sigma", "none.mgh out.mgh", "-aseg none.mgh brain.mgh out.mgh", "-surface s identity.nofile brain.mgh out.mgh",
-    ])  # fmt: skip
+        "-seed 1234 -sigma 0.5 -nonmax_suppress 0 -min_dist 1 -aseg aseg.mgh -surface lh.in identity.nofile -surface rh.in identity.nofile brain.mgh out.mgh", "-sigma 1 -min_dist 0.5 -T2 -surface lh.in moved.lta brain.mgh out.mgh", "-no1d -n 0 -interior lh.in rh.in bytes.mgh out.mgh",
+    ], hide="#VMPC# mri_normalize VmPeak ")  # fmt: skip
 
 
 @case("py.freesurfer.mri_normalize", covers=("lx.freesurfer.mri_normalize",))
@@ -12421,6 +13258,193 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"file": file.data, "given": given.data, "said": said}
 
 
+def _cortex(folder: Path) -> None:
+    """A subject ``s`` of two octahedra with thickness, cortex labels, regions and an anatomical volume, and a functional volume
+    around them (``mov.mgh``), a shift map (``map.mgh``) and a registration to begin with (``start.dat``)."""
+    rng = np.random.default_rng(77)
+    n = 9
+    for d in ("surf", "label", "mri"):
+        (folder / "s" / d).mkdir(parents=True, exist_ok=True)
+    for hemi, away in (("lh", -14), ("rh", 14)):
+        number: dict[tuple[int, int, int], int] = {}
+        faces = []
+        for side in itertools.product((1, -1), repeat=3):
+            of = lambda i, j, s=side, number=number: number.setdefault((s[0] * i, s[1] * j, s[2] * (n - i - j)), len(number))  # noqa: E731  # fmt: skip
+            for i, j in itertools.product(range(n), repeat=2):
+                if i + j < n:
+                    new = [(of(i, j), of(i + 1, j), of(i, j + 1))]
+                    new += [(of(i + 1, j), of(i + 1, j + 1), of(i, j + 1))] if i + j < n - 1 else []
+                    faces += [(a, c, b) if side[0] * side[1] * side[2] < 0 else (a, b, c) for a, b, c in new]  # fmt: skip
+        at = np.array(list(number)) + (away, 0, 0) + rng.integers(-2, 3, (len(number), 3)) / 8
+        count = struct.pack(">2i", len(at), len(faces))
+        surface = b"\xff\xff\xfemade\n\n" + count + at.astype(">f4").tobytes()
+        (folder / f"s/surf/{hemi}.white").write_bytes(surface + np.array(faces, ">i4").tobytes())
+        thick = (rng.integers(32, 65, len(at)) / 16).astype(">f4").tobytes()
+        values = b"\xff\xff\xff" + count + struct.pack(">i", 1) + thick
+        (folder / f"s/surf/{hemi}.thickness").write_bytes(values)
+        kept = [v for v in range(len(at)) if v % 9 != 4]
+        text = f"#!ascii label , from subject s\n{len(kept)}\n" + "".join(f"{v} 0 0 0 0\n" for v in kept)  # fmt: skip
+        (folder / f"s/label/{hemi}.cortex.label").write_bytes(text.encode())
+        colours = {"cuneus": (220, 20, 100), "fusiform": (180, 220, 140)}
+        code = [r + (g << 8) + (b << 16) for r, g, b in colours.values()]
+        table = (
+            struct.pack(">3i", 1, -2, 2) + struct.pack(">i", 5) + b"made\0" + struct.pack(">i", 2)
+        )
+        for k, (name, rgb) in enumerate(colours.items()):
+            table += struct.pack(">2i", k, len(name) + 1) + name.encode() + b"\0" + struct.pack(">4i", *rgb, 0)  # fmt: skip
+        entries = np.array([(v, code[v % 3 == 0]) for v in range(len(at))], ">i4").tobytes()
+        (folder / f"s/label/{hemi}.aparc.annot").write_bytes(struct.pack(">i", len(at)) + entries + table)  # fmt: skip
+    _fs_grid(folder / "s/mri/orig.mgz", np.zeros((24, 24, 24), np.float32), 3, 2.0)
+    raw = folder / "s/mri/orig.mgz"
+    raw.write_bytes(gzip.compress(raw.read_bytes(), mtime=0))
+    shape = (22, 12, 12)
+    # (twice the places in mm, so that they are whole)
+    x, y, z = np.meshgrid(*[3 * (2 * np.arange(k) - k) for k in shape], indexing="ij")
+    far = np.minimum(abs(-x + 28), abs(-x - 28)) + abs(z) + abs(-y)
+    tissue = np.select([far < 18, far < 24, far < 36], [80, 100, 125], 0)
+    noise = np.where(tissue, rng.integers(-24, 25, shape), 0) / 8
+    _fs_grid(folder / "mov.mgh", (tissue + noise).astype(np.float32), 3, 3.0)
+    _fs_grid(folder / "map.mgh", (rng.integers(-3, 9, shape) / 8).astype(np.float32), 3, 3.0)
+    start = "s\n3\n3\n0.15\n1 0 0 1.25\n0 1 0 -0.5\n0 0 1 0.75\n0 0 0 1\nround\n"
+    (folder / "start.dat").write_bytes(start.encode())
+
+
+@case("cli.freesurfer.mri_segreg", covers=("cli:freesurfer mri_segreg",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_segreg``: bbregister's kind of call, a transform file (FS-2024), a mask, the other ways to read
+    the volume, a shift map, twelve parameters, the values per vertex, messages."""
+    _cortex(ctx.dir)
+    given = "--sd . --mov mov.mgh --out-reg out.dat"
+    short = "--nmax 1 --tol1d 1e-2"
+    hide = "cd |sysname|hostname|machine|user|SynthSeed|OptimizationTime|Search time|# created by"
+    return _fs_lines(ctx, "mri_segreg", [
+        f"{given} --init-reg start.dat --brute -2 2 2 --subsamp-brute 5 --tol 1e-4 --tol1d 1e-3 --mincost out.min --param out.par --rms out.rms --cur-reg out.cur",
+        f"--sd . --mov mov.mgh --out-reg out.lta --regheader s {short} --surf-con out.con --o out.moved.mgh", f"!{given} --regheader s --mask --interp nearest {short} --dof 12",
+        f"{given} --regheader s --interp cubic --nsub 20 {short}", f"{given} --regheader s --interp sinc --nsub 40 {short} --rh-only", f"{given} --regheader s --vsm map.mgh -2 {short} --lh-only",
+        "", "--version", "--mov", "--foo", f"{given}", f"{given} --regheader none", f"{given} --regheader s --nsub 0",
+    ], hide)  # fmt: skip
+
+
+#: What the lines of FreeSurfer's scripts begin with whose rest is the machine's, the folder's or the hour's.
+_CORTEX_HIDDEN = (
+    "cd |cwd |sysname|hostname|machine|user|SynthSeed|OptimizationTime|Search time|# created by|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) |Started at|Ended   at|"
+    "BBR-Run-Time-Sec|Linux |Darwin |Windows_NT |FREESURFER_HOME "
+)
+
+
+@case("cli.freesurfer.bbregister", covers=("cli:freesurfer bbregister",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer bbregister``: the scanner's coordinates and a registration given, both passes, an array of the result, smoothing,
+    the displacement, a cost too high, messages."""
+    _cortex(ctx.dir)
+    for hemi in ("lh", "rh"):
+        (ctx.dir / f"s/surf/{hemi}.sphere.reg").write_bytes(
+            (ctx.dir / f"s/surf/{hemi}.white").read_bytes()
+        )
+    given = "--sd . --s s --mov mov.mgh --bold --reg out.dat --tmp here --nmax 1 --tol 1e-3 --tol1d 1e-2"
+    try:
+        return _fs_lines(ctx, "bbregister", [
+            f"{given} --init-header --lta out.lta --rms out.rms --initcost out.cost --init-reg-out out.first --subsamp1 3 --brute1max 2 --brute1delta 2", f"{given} --init-reg start.dat --no-pass1 --9 --fwhm 4 --lh-only --cost-fail 0.01 --abs",
+            "", "--version", "--help", "--mov", "--foo", "--sd . --s s --mov mov.mgh", "--sd . --s none --mov mov.mgh --t2 --reg out.dat", f"{given} --init-spm", f"!{given}",
+        ], _CORTEX_HIDDEN)  # fmt: skip
+    finally:
+        shutil.rmtree(ctx.dir / "here", ignore_errors=True)
+
+
+@case("cli.freesurfer.tkregister2_cmdl", covers=("cli:freesurfer tkregister2_cmdl",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer tkregister2_cmdl``: a registration from headers, a file of the old kind, FSL's matrix, voxels, a third volume, an
+    MNI transform, in every form; turned and shifted; the talairach mode; messages."""
+    _cortex(ctx.dir)
+    rows = "0.99 0.125 -0.02 3.5\n0.015 -0.0625 0.998 -2.25\n0.1 -0.994 -0.0625 1.75\n0 0 0 1\n"
+    (ctx.dir / "old.dat").write_bytes(f"s\n3\n3\n0.15\n{rows}tkregister\n".encode())
+    (ctx.dir / "matrix").write_bytes(rows.encode())
+    (ctx.dir / "s/mri/transforms").mkdir()
+    linear = "MNI Transform File\n% made\n\nTransform_Type = Linear;\nLinear_Transform =\n1.05 0.02 -0.01 2.5\n0.03 0.98 0.1 -7.25\n-0.02 -0.11 1.02 4.125;\n"
+    (ctx.dir / "s/mri/transforms/talairach.xfm").write_bytes(linear.encode())
+    (ctx.dir / "to.xfm").write_bytes(linear.encode())
+    given = "--sd . --s s --mov mov.mgh"
+    every = "--reg out.dat --fslregout out.mat --freeview out.fv --ltaout out.lta --xfmout out.xfm --det out.det"
+    return _fs_lines(ctx, "tkregister2_cmdl", [
+        f"{given} --regheader {every}", f"{given} --reg old.dat --ltaout out.lta --ltaout-inv", f"!{given} --fsl matrix {every} --mov-orientation LAS", f"{given} --vox2vox matrix {every}", f"{given} --int map.mgh start.dat {every}", f"{given} --ixfm to.xfm {every} --rot 3 -2 1 --trans 1 2 3",
+        f"{given} --identity --reg out.xfm --targ mov.mgh", "", "--sd . --version", "--sd . --mov", "--sd . --foo", f"{given}", f"{given} --regheader --reg out.dat --s none",
+    ], _CORTEX_HIDDEN)  # fmt: skip
+
+
+@case("cli.freesurfer.mri_vol2surf", covers=("cli:freesurfer mri_vol2surf",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_vol2surf``: fMRIPrep's kind of call on a series onto another subject's vertices, every way of reading, the shift
+    map, noise, smoothing on the surface, a label, a paint file, `--projopt`, the programs of their own, messages."""
+    _cortex(ctx.dir)
+    for d in ("surf", "label"):
+        (ctx.dir / "t" / d).mkdir(parents=True)
+    # (the left sphere: the left surface; the other subject's: the right one moved onto it)
+    left, right = ((ctx.dir / f"s/surf/{h}.white").read_bytes() for h in ("lh", "rh"))
+    (ctx.dir / "s/surf/lh.sphere.reg").write_bytes(left)
+    (ctx.dir / "t/surf/lh.white").write_bytes(right)
+    begin = right.index(b"\n\n") + 2
+    count = struct.unpack(">i", right[begin : begin + 4])[0]
+    at = np.frombuffer(right, ">f4", 3 * count, begin + 8).reshape(-1, 3) - (28, 0, 0)
+    moved = right[: begin + 8] + at.astype(">f4").tobytes() + right[begin + 8 + 12 * count :]
+    (ctx.dir / "t/surf/lh.sphere.reg").write_bytes(moved)
+    one = (ctx.dir / "mov.mgh").read_bytes()
+    voxels = np.frombuffer(one, ">f4", int(np.prod(struct.unpack(">3i", one[4:16]))), 284)
+    series = np.concatenate([np.roll(voxels, 7 * f) - 3 * f for f in range(18)]).astype(">f4")
+    (ctx.dir / "series.mgh").write_bytes(one[:16] + struct.pack(">i", 18) + one[20:284] + series.tobytes() + one[284 + voxels.nbytes :])  # fmt: skip
+    parts = {"gm": voxels >= 110, "wm": (voxels >= 10) & (voxels < 110), "csf": voxels < 10}
+    for name, part in parts.items():
+        some = (0.5 * part + (np.arange(len(voxels)) * 7 % 4) / 8).astype(">f4").tobytes()
+        (ctx.dir / f"p.{name}.mgz").write_bytes(one[:284] + some + one[284 + voxels.nbytes :])
+    given = "--sd . --hemi lh --ref orig.mgh"
+    still, whole = (f"{given} --reg start.dat --mov {v}.mgh" for v in ("mov", "series"))
+    return _fs_lines(ctx, "mri_vol2surf", [
+        f"{whole} --interp trilinear --projfrac-avg 0 1 0.2 --trgsubject t --srcsubject s --o out.mgh", f"!{whole} --projfrac-max 0 1 0.25 --use-new --o out.mgh --srchit out.h.mgh --nvox out.n", f"{whole} --interp cubic --projdist 0.5 --frame 3 --o out.mgh", f"{still} --interp sinc --float2int floor --o out.mgh",
+        f"{still} --vsm map.mgh -2 --interp trilinear --surf-fwhm 5 --cortex --scale 0.7 --o out.mgh", f"{still} --srcsynth 5 --rot 1 2 -3 --trans 1 0 -0.5 --out_type w --o out", f"{whole} --projopt p --reshape --rf 2 --o out.mgh", f"{still} --trgsubject t --mapmethod nnf --nohash --srchits out.hits --o out.mgh",
+        "--profile s/surf/lh.white mov.mgh 1 0.5 1 trilinear out.mgh", "--v2slabel mov.mgh s/surf/lh.white 1 1.5 0.5 s/surf/lh.thickness out.mgh out.p.mgh", "--norm-pointset s/surf/lh.white 7 1 0.25 out.set", "--closest-vertex -20 3.5 4 2 nofile s/surf/lh.white out.closest",
+        "", "--version", "--mov", "--foo", given, f"{given} --mov none.mgh --reg start.dat --o out.mgh", f"{still} --o out.mgh --trgsubject none", f"!{still} --o out.mgh --trgsubject t --trghits out.hits",
+    ])  # fmt: skip
+
+
+@case(
+    "py.freesurfer.cortex",
+    covers=(
+        "lx.freesurfer.mri_segreg", "lx.freesurfer.bbregister", "lx.freesurfer.tkregister2_cmdl", "lx.freesurfer.mri_vol2surf",
+    ),
+)  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer``'s functions that register a volume to the cortex: a volume in memory, on two threads, the registrations."""
+    _cortex(ctx.dir)
+    mov = (ctx.dir / "mov.mgh").read_bytes()
+    shape = struct.unpack(">3i", mov[4:16])
+    data = np.frombuffer(mov, ">f4", int(np.prod(shape)), 284).reshape(shape, order="F")
+    affine = np.diag([-3.0, 3, 3, 1])
+    affine[:3, 3] = -affine[:3, :3] @ (np.array(shape) / 2)
+    volume = (np.asarray(data, np.float32), affine)
+    quick: dict[str, Any] = {"nmax": 1, "tol": 1e-3, "tol1d": 1e-2}
+    more: dict[str, Any] = {"subjects_dir": ctx.dir, "n_threads": 2, "implementation": "clean-room"}
+    one = lx.freesurfer.mri_segreg(volume, regheader="s", brute=(-1, 1, 1), **quick, **more)
+    whole = lx.freesurfer.bbregister(volume, "s", t2=True, init_header=True, **quick, **more)
+    turned = lx.freesurfer.tkregister2_cmdl(
+        volume, subject="s", regheader=True, rotate=(1, 2, 3), fsl_matrix=True, **more
+    )
+    values = lx.freesurfer.mri_vol2surf(
+        volume,
+        "lh",
+        regheader="s",
+        interp="trilinear",
+        projfrac_avg=(0, 1, 0.25),
+        cortex=True,
+        **more,
+    )
+    return {
+        "mri_vol2surf": values.output,
+        "mri_segreg": one.output.matrix,
+        "bbregister": whole.output.matrix,
+        "tkregister2_cmdl": turned.output.matrix,
+        "fsl": turned.fsl_matrix,
+    }
+
+
 def _fs_grid(path: Path, data: np.ndarray, kind: int, size: float) -> None:
     """``data`` as an MGH file of coronal slices around the origin, voxels of ``size`` mm."""
     head = struct.pack(">7ih15f", 1, *data.shape, 1, kind, 0, 1, *(size,) * 3, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)  # fmt: skip
@@ -12452,6 +13476,10 @@ def _halves(folder: Path) -> None:
     _fs_grid(folder / "wm.mgh", white.astype(np.uint8), 0, 2)
     _fs_grid(folder / "edited.mgh", np.where(draw == 20, 9, white).astype(np.uint8), 0, 2)
     _fs_grid(folder / "aseg.mgh", labels.astype(np.int32), 1, 2)
+    # (two halves, and a loop above one that meets it again by a corner alone: FS-1297)
+    touch = inside((4, 15), (6, 16), (6, 26)) | inside((17, 28), (6, 16), (6, 26)) | inside((13, 19), (9, 12), (8, 24)) | inside((12, 20), (14, 28), (12, 20))  # fmt: skip
+    touch |= inside((28, 29), (16, 17), (26, 28)) | inside((28, 29), (14, 16), (27, 28)) | inside((27, 28), (14, 15), (26, 28))  # fmt: skip
+    _fs_grid(folder / "touch.mgh", (110 * touch).astype(np.uint8), 0, 2)
     grid = "valid = 1\nfilename = x.mgz\nvolume = 32 32 32\nvoxelsize = 2 2 2\nxras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = 0 0 0\n"
     rows = "1 0.03125 0 1.5\n-0.03125 1 0.0625 -2\n0 -0.0625 1 1\n0 0 0 1\n"
     head = "type      = 1\nnxforms   = 1\nmean      = 0 0 0\nsigma     = 1\n1 4 4\n"
@@ -12525,7 +13553,7 @@ def _(ctx: Context) -> dict[str, Any]:
     seg = "-segmentation aseg.mgh"
     return _fs_lines(ctx, "mri_fill", [
         f"-a out.log -L out.txt -xform t.lta {seg} -ctab colours.txt wm.mgh out.mgh", f"{seg} -lhonly wm.mgh out.mgh", f"!{seg} -rhonly -rval 90 wm.mgh out.mgh", f"{seg} -auto-man wm.mgh edited.mgh out.edits wm.mgh out.mgh",
-        "wm.mgh out.mgh", "-C 0 0 12 -P 0 0 -20 -T 2 -rval 100 wm.mgh out.mgh", "-xform t.lta -ccmask wm.mgh out.mgh", "-lhonly wm.mgh out.mgh", "!-lhonly wm.mgh out.mgh", "-fillonly -rhv 8 12 16 wm.mgh out.mgh", "-findrhv -fillonly wm.mgh out.mgh", "-pointset wm.mgh out.mgh points.dat",
+        "wm.mgh out.mgh", "-C 0 0 12 -P 0 0 -20 -T 2 -rval 100 wm.mgh out.mgh", "-xform t.lta -ccmask wm.mgh out.mgh", "-lhonly wm.mgh out.mgh", "-C 0 0 11 -P 0 0 -20 touch.mgh out.mgh", "!-C 0 0 11 -P 0 0 -20 touch.mgh out.mgh", "!-lhonly wm.mgh out.mgh", "-fillonly -rhv 8 12 16 wm.mgh out.mgh", "-findrhv -fillonly wm.mgh out.mgh", "-pointset wm.mgh out.mgh points.dat",
         "", "-foo", "-T", "!-T", "none.mgh out.mgh", f"{seg} -CV 40 1 1 wm.mgh out.mgh", f"{seg} wm.mgh no/out.mgh", f"!{seg} wm.mgh no/out.mgh",
     ])  # fmt: skip
 
@@ -12686,6 +13714,237 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+def _fs_rare(folder: Path) -> None:
+    """A small volume as AFNI's, NRRD's, GDF's and GE's files hold it."""
+    v = np.random.default_rng(15).integers(-300, 900, (7, 6, 4)).astype("<i2")
+    raw = v.tobytes(order="F")
+    head = "NRRD0004\ntype: short\ndimension: 3\nspace: left-posterior-superior\nsizes: 7 6 4\nspace directions: (1.5,0,0) (0,1.25,0.5) (0,-0.5,2)\nspace origin: (10.5,-20,30.25)\nendian: little\nencoding: raw\n\n"
+    (folder / "a.nrrd").write_bytes(head.encode() + raw)
+    parts = {
+        ("integer", "DATASET_RANK"): "3 1 0 0 0 0 0 0", ("integer", "DATASET_DIMENSIONS"): "7 6 4 0 0", ("integer", "SCENE_DATA"): "0 2 0 -999 -999", ("integer", "ORIENT_SPECIFIC"): "0 3 4", ("float", "ORIGIN"): "-10.5 -12.25 -8",
+        ("float", "DELTA"): "3 2.5 2", ("float", "BRICK_STATS"): "-300 900", ("integer", "BRICK_TYPES"): "1", ("float", "BRICK_FLOAT_FACS"): "0.5",
+    }  # fmt: skip
+    text = "".join(f"\ntype  = {kind}-attribute\nname  = {name}\ncount = {len(row.split())}\n {row}\n" for (kind, name), row in parts.items())  # fmt: skip
+    for name, row in (("TYPESTRING", "3DIM_HEAD_ANAT"), ("IDCODE_STRING", "XYZ_a"), ("BYTEORDER_STRING", "LSB_FIRST")):  # fmt: skip
+        text += f"\ntype  = string-attribute\nname  = {name}\ncount = {len(row) + 1}\n'{row}~\n"
+    (folder / "a.HEAD").write_text(text, newline="\n")
+    (folder / "a.BRIK").write_bytes(raw)
+
+
+@case("cli.freesurfer.volumes_rare_formats", covers=("cli:freesurfer mri_convert", "cli:freesurfer mri_binarize"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """The volume programs' files of GIFTI, MINC 1, AFNI, NRRD and GDF, written and read again, a morph with
+    half its nodes, and surfaces as text."""
+    _fs_rare(ctx.dir)
+    _convert_inputs(ctx.dir)
+    hide = r"         <Value><!\[CDATA\["  # (a GIFTI file's user and hour)
+    out = _fs_lines(ctx, "mri_convert", [
+        "a.nrrd out.mgh", "a.BRIK out.mgh", "float.mgh out.gii", "float.mgh out.mnc", "float.mgh out.gdf -gis out", "float.mgh made.gii", "made.gii out.mgh", "float.mgh made.mnc", "made.mnc out.mgh", "float.mgh made.gdf -gis made", "made.gdf out.mgh", "t.m3z out.m3d -ds2", "a.nrrd#1 out.mgh", "cor out.mgh",
+    ], hide)  # fmt: skip
+    ball = [f"--noverbose --i mask.mgz --min 1 --surf out.{end}" for end in ("tri", "ico", "asc", "geo", "vtk", "stl")]  # fmt: skip
+    return out | {f"surface {k}": v for k, v in _fs_lines(ctx, "mri_binarize", ball).items()}
+
+
+@case("py.freesurfer.mri_vol2vol", covers=("lx.freesurfer.mri_vol2vol",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_vol2vol`` of files (through a registration, labels by the headers) and of images in memory
+    (the other way round, another type)."""
+    _fs_inputs(ctx.dir)
+    _convert_inputs(ctx.dir)
+    room: dict[str, Any] = {"n_threads": 2, "implementation": "clean-room"}
+    grid = np.arange(8 * 9 * 10, dtype=np.float32).reshape(8, 9, 10) % 89
+    here = np.array([[-2.0, 0, 0, 9], [0, 0, 1.5, -8], [0, -1, 0, 7], [0, 0, 0, 1]])
+    there = np.array([[-1.5, 0, 0, 7], [0, 0, 1.5, -7], [0, -1.5, 0, 6], [0, 0, 0, 1]])
+    other = ctx.dir / "other.mgh"
+    # (as FreeSurfer's program, it asks for both folders before it starts)
+    os.environ["FREESURFER_HOME"] = os.environ["SUBJECTS_DIR"] = "."
+    moved = lx.freesurfer.mri_vol2vol(ctx.dir / "float.mgh", other, lta=ctx.dir / "t.lta", **room)  # fmt: skip
+    labels = lx.freesurfer.mri_vol2vol(ctx.dir / "seg.mgh", other, regheader=True, interp="nearest", keep_precision=True, **room)  # fmt: skip
+    memory = lx.freesurfer.mri_vol2vol((grid, here), (np.zeros((7, 8, 9), np.uint8), there), regheader=True, precision="short", **room)  # fmt: skip
+    images = {"moved": moved.output, "labels": labels.output, "memory": memory.output}
+    return {
+        f"{k} {what}": getattr(v, what) for k, v in images.items() for what in ("data", "affine")
+    }
+
+
+@case("cli.freesurfer.mri_vol2vol", covers=("cli:freesurfer mri_vol2vol",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_vol2vol``: every way to register, to sample and to fill, the header alone
+    changed, the crop, what follows the resampling, a morph and its inverse, a chain, a warp, a point, the
+    defects FS-1177, FS-1181 and FS-1747, messages."""
+    _convert_inputs(ctx.dir)
+    hide = r"# created by|#VMPC# mri_vol2vol VmPeak|SynthSeed|MRIvol2volGCAM: t="
+    ends = "--mov float.mgh --targ other.mgh"
+    lines = [
+        f"{ends} --regheader --o out.mgh", "--mov seg.mgh --targ other.mgh --lta t.lta --interp nearest --o out.nii.gz", f"{ends} --lta-inv t.lta --cubic --o out.mgh --save-reg", f"{ends} --reg t.lta --inv --precision short --o out.mgh", "--mov frames.mgz --lta t.lta --keep-precision --o out.mgh --reg-final out.dat",
+        f"{ends} --xfm t.xfm --rot 3 4 5 --trans 1 0 2 --shear 0.125 0 0 --o out.mgh", f"{ends} --fsl t.mat --o out.mgh --mul 2 --slice-crop 1 5", f"{ends} --regheader --interp sinc 2 --o out.mgh", f"{ends} --regheader --kernel --o out.mgh", f"{ends} --regheader --delta --o out.mgh", f"{ends} --regheader --disp out.mgh",
+        f"{ends} --regheader --fill-average --o out.mgh", "--mov frames.mgz --downsample 2 3 1 --o out.mgh", f"{ends} --regheader --fill-conserve --fill-upsample 1 --o out.mgh", f"{ends} --regheader --vsm float.mgh 1 --o out.mgh", f"{ends} --lta t.lta --no-resample --slice-reverse --slice-bias 0.5 --o out.mgh",
+        "--mov mask.mgz --crop 2 --lta t.lta --o out.mgh", "!--mov mask.mgz --crop 2 --lta t.lta --o out.mgh", "--mov mask.mgz --crop 1.5 --o out.mgh", "!--mov mask.mgz --crop 1.5 --o out.mgh", "--mov mask.mgz --crop 1 --disp out.mgh", "!--mov mask.mgz --crop 1 --disp out.mgh",
+        f"{ends} --regheader --soap mask.mgz 3 --o out.mgh", f"{ends} --regheader --seed 5 --o out.mgh", "--mov seg.mgh --targ float.mgh --m3z t.m3z --noDefM3zPath --nearest --filter --o out.mgh", "--mov float.mgh --targ seg.mgh --m3z t.m3z --noDefM3zPath --inv-morph --nearest --o out.mgh",
+        "--vg-thresh 99 --gcam frames.mgz t.lta t.m3z 0 0 1 out.mgh", "--vg-thresh 99 --gcam float.mgh 0 0 t.lta 0 0 out.mgh", "--vsm-pedir 1 --gcam float.mgh 0 t.m3z 0 float.mgh 1 out.mgh", "--spm-warp float.mgh 0 float.mgh 1 out.mgh", "--map-point 1 2 3 1 t.lta 3 out.txt", "--map-point-inv-lta 1 2 3 2 t.lta 2 nofile",
+        "", "--foo", "--mov", f"{ends} --o out.mgh", "--mov none.mgh --targ other.mgh --regheader --o out.mgh", f"{ends} --lta none.lta --o out.mgh", f"{ends} --regheader --o no/no/out.mgh",
+    ]  # fmt: skip
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": "."}):
+        return _fs_lines(ctx, "mri_vol2vol", lines, hide)
+
+
+@case("cli.freesurfer.mri_coreg", covers=("cli:freesurfer mri_coreg",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_coreg``: registrations with every set of parameters, with and without the
+    dithers, the smoothing and the brute force, masks, first registrations, the files written, the options
+    that are programs of their own, the defects FS-1320, FS-1327 and FS-1749, messages."""
+    _convert_inputs(ctx.dir)
+    (ctx.dir / "FreeSurferColorLUT.txt").write_text(
+        "0 Unknown 0 0 0 0\n2 WM 9 9 9 0\n", newline="\n"
+    )
+    pairs = "\n".join(
+        f"{k} {k % 3} {k % 2} {k} {k} {k % 3 + 1} {k % 2} {k - 2}.5" for k in range(6)
+    )
+    (ctx.dir / "p.txt").write_text(pairs + "\n", newline="\n")
+    hide = r"cwd|cmdline|sysname|hostname|machine|user|OptTimeSec|OptTimeMin|mri_coreg RunTimeSec|# created by"  # fmt: skip
+    ends = "--mov float.mgh --ref other.mgh --lta out.lta --threads 1 --sep 2"
+    quick = f"{ends} --nitersmax 1 --linmintol 0.1 --bf-nsamp 2 --bf-lim 3 --sat 95"
+    lines = [
+        quick, f"!{quick}", f"{quick} --dof 12 --regdat out.dat --params out.txt --final-cost out2.txt --log-cost out3.txt", f"{quick} --ras2ras --no-bf", f"!{quick} --ras2ras --no-bf", f"{quick} --2dz --no-dither", f"{quick} --xytrans+zrot+xyscale+xyshear --no-smooth", f"{quick} --zscale --mov-oob --seed 7",
+        f"{ends} --init-cost-only out.txt", f"!{ends} --init-cost-only out.txt", f"{quick} --no-bf --ref-mask mask.mgz --mov-mask mask.mgz --movout out.mgh", f"{quick} --no-bf --init-reg t.lta --init-reg-save out2.lta", f"{quick} --init-cost-only out.txt --centroid --ref-fwhm 3", f"{ends} --init-reg-save-only out.lta --rot 3 4 5 --scale 1 1.125 1 --shear 0.125 0 0",
+        "--mat2par t.lta", "--mat2par-vox t.lta", "--mat2rot t.lta out.lta", "--par2mat 1 2 3 4 5 6 1 1 1 0 0 0 float.mgh other.mgh out.lta", "--lrrev t.lta out.lta", "--rms 50 out.txt t.lta t.lta", "--landmarks p.txt stvp RAS float.mgh other.mgh out.lta out.json", "--landmarks-2d p.txt stvp TKR float.mgh other.mgh out.lta", "!--landmarks t.lta stvp VOX float.mgh other.mgh out.lta",
+        "", "--help", "--foo", "--mov", "--mov float.mgh --lta out.lta", f"{ends} --checkopts --debug --sep 3", f"{ends} --trans 900 0 0", f"{ends} --sep 0",
+    ]  # fmt: skip
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": "."}):
+        return _fs_lines(ctx, "mri_coreg", lines, hide)
+
+
+@case("py.freesurfer.mri_vol2vol.more", covers=("lx.freesurfer.mri_vol2vol",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_vol2vol``: labels by a transform's inverse, an image in memory turned and filled."""
+    _convert_inputs(ctx.dir)
+    _fs_inputs(ctx.dir)
+    grid = np.arange(8 * 9 * 10, dtype=np.float32).reshape(8, 9, 10) % 89
+    affine = np.array([[-2.0, 0, 0, 9], [0, 0, 1.5, -8], [0, -1, 0, 7], [0, 0, 0, 1]])
+    ends = (ctx.dir / "seg.mgh", ctx.dir / "other.mgh")
+    labels = lx.freesurfer.mri_vol2vol(*ends, lta=ctx.dir / "t.lta", interp="nearest")
+    turned = lx.freesurfer.mri_vol2vol((grid, affine), ctx.dir / "float.mgh", regheader=True, rot=(3, 4, 5), n_threads=2)  # fmt: skip
+    filled = lx.freesurfer.mri_vol2vol((grid, affine), downsample=(2, 3, 1))
+    return {"labels": labels.output.data, "turned": turned.output.data, "filled": filled.output.data, "affine": filled.output.affine}  # fmt: skip
+
+
+@case("py.freesurfer.mri_coreg", covers=("lx.freesurfer.mri_coreg",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_coreg``: an image in memory, moved by two voxels, back onto a file's volume, on two
+    threads."""
+    _fs_inputs(ctx.dir)
+    x, y, z = np.indices((20, 18, 16))
+    far = (2 * x - 19) ** 2 + (2 * y - 17) ** 2 + (2 * z - 15) ** 2
+    ball = np.where(far < 200, 220 - far // 2, 0) + (x * 7 + y * 5 + z * 3) % 11 * (far < 200)
+    affine = np.array([[-2.0, 0, 0, 20], [0, 0, 2, -18], [0, -2, 0, 16], [0, 0, 0, 1]])
+    settings = dict(dof=6, separations=[4], nitersmax=1, linmintol=0.125, bf_nsamp=4, bf_lim=6.0, sat=99.0, n_threads=2)  # fmt: skip
+    moved = np.roll(ball, 2, axis=0).astype(np.float32)
+    memory = lx.freesurfer.mri_coreg((moved, affine), (ball.astype(np.uint8), affine), params=True, final_cost=True, **settings)  # fmt: skip
+    file = lx.freesurfer.mri_coreg(ctx.dir / "float.mgh", ctx.dir / "other.mgh", bf=False, **settings)  # fmt: skip
+    return {"memory": memory.output.matrix, "params": memory.params, "file": file.output.matrix}
+
+
+def _robust_inputs(folder: Path) -> None:
+    """A made-up head of ellipsoids at three places, as numbers, bytes and frames, its masks, two planes and
+    its transforms."""
+    _convert_inputs(folder)
+
+    def volume(path: Path, data: np.ndarray, kind: int) -> None:
+        # (voxels of 2 mm on axes at right angles, as a rotation between two scans needs them)
+        frames = data.shape[3] if data.ndim > 3 else 1
+        head = struct.pack(">7ih", 1, *data.shape[:3], frames, kind, 0, 1)
+        head += struct.pack(">15f", 2, 2, 2, -1, 0, 0, 0, 0, -1, 0, 1, 0, 1, -2, 1.5)
+        big = data.astype(data.dtype.newbyteorder(">")).tobytes(order="F")
+        path.write_bytes(head.ljust(284, b"\0") + big)
+
+    rng = np.random.default_rng(16)
+    shape = (24, 26, 22)
+
+    def head(shift: tuple[int, int, int], noise: int = 3) -> np.ndarray:
+        x, y, z = (
+            2 * i - n + 1 - s for i, n, s in zip(np.indices(shape), shape, shift, strict=True)
+        )
+        inside = lambda a, b, c, r: 9 * x**2 // a + 9 * y**2 // b + 9 * z**2 // c < r  # noqa: E731
+        v = (
+            60 * inside(9, 10, 8, 380)
+            + 45 * inside(8, 9, 9, 230)
+            + ((x + 9) ** 2 + (y - 6) ** 2 + z**2 < 60) * 70
+        )
+        v = v - ((x - 7) ** 2 + (y + 5) ** 2 + (z - 4) ** 2 < 50) * 40
+        return v + (v > 0) * rng.integers(-noise, noise + 1, shape)
+
+    heads = [head(s) for s in ((0, 0, 0), (3, -2, 1), (-2, 1, 2))]
+    for k, v in enumerate(heads, 1):
+        volume(folder / f"h{k}.mgh", v.astype(np.float32) * (1 + k / 16), 3)
+        volume(folder / f"b{k}.mgh", v.clip(0, 255).astype(np.uint8), 0)
+    volume(folder / "m.mgh", (heads[0] > 30).astype(np.uint8), 0)
+    volume(folder / "n.mgh", np.pad(heads[1] > 30, 1).astype(np.uint8), 0)
+    (folder / "i.txt").write_text("1.125", newline="\n")
+    volume(folder / "four.mgh", np.stack(heads, axis=-1).astype(np.int16), 4)
+    for k, v in enumerate(heads[:2], 1):
+        plane = np.repeat(np.repeat(v[:, :, 11:12], 2, axis=0), 2, axis=1)[:40, :40]
+        volume(folder / f"p{k}.mgh", plane.astype(np.float32), 3)
+
+
+@case("cli.freesurfer.mri_robust_register", covers=("cli:freesurfer mri_robust_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_robust_register``: every model, the intensity's factor, the saturation
+    found, least squares, no half-way space, first transforms and turns, planes, masks, edges, every output,
+    each other measure, the entropy, the test mode, the defects FS-1073, FS-1076 and FS-1843, messages."""
+    _robust_inputs(ctx.dir)
+    pair = "--mov h2.mgh --dst h1.mgh --lta out.lta"
+    quick = f"{pair} --sat 6 --maxit 2"
+    ends = "--mapmov out.mgz --mapmovhdr outh.mgz --weights outw.mgz --halfmov outm.mgz --halfdst outd.mgz --halfweights outhw.mgz --halfmovlta outm.lta --halfdstlta outd.lta --iscaleout out.txt"
+    lines = [
+        f"{pair} --satit --iscale {ends}", f"{quick} --affine --iscale --floattype --oneminusw --vox2vox {ends}", f"{quick} --transonly --nosym --doubleprec", f"{quick} --leastsquares --subsample 15", f"{quick} --nomulti --initorient", f"{quick} --noinit --ixform t.lta", f"{quick} --iscaleonly", f"{quick} --sobel --uchar",
+        "--mov b2.mgh --dst b1.mgh --lta out.lta --sat 6 --whitebgmov --whitebgdst --mapmov out.mgz", "!--mov b2.mgh --dst b1.mgh --lta out.lta --sat 6 --whitebgmov --whitebgdst --mapmov out.mgz", f"{quick} --maskmov m.mgh --maskdst m.mgh --highit 1", "--mov p2.mgh --dst p1.mgh --lta out.lta --satit --iscale", "--mov p2.mgh --dst p1.mgh --lta out.lta --sat 6 --isoscale",
+        *(f"{quick} --cost {c} --highit 1 --powelltol 0.01" for c in ("NMI --nosym", "MI --transonly", "ECC --transonly", "NCC --transonly", "SCR --transonly", "LNCC --transonly", "TB --transonly", "SAD --transonly", "SB --transonly", "ROBENT --entradius 1 --entmov outem.mgz --entdst outed.mgz", "XYZ")),
+        "--test 3 h1.mgh", "!--test 3 h1.mgh", "", "--help", "--foo", "--mov", "--mov h1.mgh --dst none.mgh --lta out.lta --sat 6", pair, f"{pair} --satit --wlimit -1",
+    ]  # fmt: skip
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": "."}):
+        return _fs_lines(ctx, "mri_robust_register", lines, "# created by")
+
+
+@case("cli.freesurfer.mri_robust_template", covers=("cli:freesurfer mri_robust_template",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_robust_template``: a fixed and a mean space (rigid and affine), the rounds over
+    all inputs, a drawn first target, every average, transforms and factors given, a volume of frames, masks,
+    every output, the defects FS-1840, FS-1841, FS-1844 and FS-1845, messages."""
+    _robust_inputs(ctx.dir)
+    two = "--mov h1.mgh h2.mgh --template out.mgz --sat 6"
+    three = "--mov h1.mgh h2.mgh h3.mgh --template out.mgz"
+    ends = "--lta out1.lta out2.lta out3.lta --mapmov outm1.mgz outm2.mgz outm3.mgz --mapmovhdr outh1.mgz outh2.mgz outh3.mgz --iscaleout out1.txt out2.txt out3.txt --weights outw1.mgz outw2.mgz outw3.mgz"
+    given = "--ixforms t.lta t.lta t.lta --noit"
+    lines = [
+        f"{three} --satit --inittp 1 --iscale --fixtp --noit --subsample 200 {ends}", f"{three} --satit --inittp 1 --iscale --maxit 2 {ends}", f"{two} --average 1", f"{two} --inittp 2 --affine --lta out1.lta out2.lta", f"{three} --sat 6 --inittp 0 --maxit 0", f"!{three} --sat 6 --inittp 0 --maxit 0",
+        f"{two} --inittp 1 --leastsquares --cras --vox2vox --lta out1.lta out2.lta", f"!{two} --inittp 1 --leastsquares --cras --vox2vox --lta out1.lta out2.lta", f"{three} --sat 6 --inittp 1 --iscaleonly --maxit 1", f"{two} --inittp 1 --fixtp --masks m.mgh n.mgh", f"{two} --inittp 1 --transonly --finalnearest --average 0 --doubleprec",
+        f"{three} {given} --average 0 --iscale --iscalein i.txt i.txt i.txt", *(f"{three} {given} --average {k}" for k in (0, 1, 7)), "--mov float.mgh float.mgh --template out.mgz --ixforms identity.nofile t.lta --noit --average 3", "!--mov float.mgh float.mgh --template out.mgz --ixforms identity.nofile t.lta --noit --average 3",
+        "--mov four.mgh --template out.mgz --sat 6 --inittp 1 --noit --mapmov outm.mgz", "!--mov four.mgh --template out.mgz --sat 6 --inittp 1 --noit --mapmov outm.mgz", "", "--foo", "--mov", "--mov h1.mgh h2.mgh --template out.mgz", f"{two} --inittp 5", f"{two} --lta out1.lta", "--mov h1.mgh float.mgh --template out.mgz --sat 6 --inittp 1",
+    ]  # fmt: skip
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": "."}):
+        return _fs_lines(ctx, "mri_robust_template", lines, "# created by")
+
+
+@case("py.freesurfer.mri_robust_register", covers=("lx.freesurfer.mri_robust_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_robust_register``: an image in memory onto another one, on two threads."""
+    x, y, z = np.indices((24, 26, 22))
+    ball = 170 - (x - 13) ** 2 - (y - 12) ** 2 - (z - 11) ** 2
+    moving = ((ball.clip(0) + (ball > 0) * ((x * 7 + y * 5 + z * 3) % 11)).astype(np.float32), np.diag([2.0, 2, 2, 1]))  # fmt: skip
+    still = (np.roll(moving[0], 2, axis=1) * 1.125, moving[1])
+    r = lx.freesurfer.mri_robust_register(moving, still, satit=True, iscale=True, mapmov=True, n_threads=2)  # fmt: skip
+    return {"matrix": r.output.matrix, "mapped": r.mapmov.data}
+
+
+@case("py.freesurfer.mri_robust_template", covers=("lx.freesurfer.mri_robust_template",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_robust_template``: three files' template on two threads."""
+    _robust_inputs(ctx.dir)
+    heads = [ctx.dir / f"h{k}.mgh" for k in (1, 2, 3)]
+    r = lx.freesurfer.mri_robust_template(heads, satit=True, inittp=1, maxit=1, n_threads=2)
+    return {"template": r.output.data, "affine": r.output.affine}
+
+
 @case("cli.freesurfer.mri_pretess", covers=("cli:freesurfer mri_pretess",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_pretess``: white matter and a label, the corners left, the edits, the
@@ -12762,6 +14021,327 @@ def _(ctx: Context) -> dict[str, Any]:
                     path.unlink()
     return out
 
+    return out
+
+
+#: The intensities' statistics as FreeSurfer's file names them (40 lines, read by their place).
+_PLACE_STATS = [
+    ("hemicode", 1), ("white_border_hi", 114.446144), ("white_border_low", 62), ("white_outside_low", 50.176704), ("white_inside_hi", 120), ("white_outside_hi", 114.446144),
+    ("pial_border_hi", 50.176704), ("pial_border_low", 26.530113), ("pial_outside_low", 10), ("pial_inside_hi", 95.553856), ("pial_outside_hi", 44.265057), ("use_mode", 1),
+    ("variablesigma", 3), ("std_scale", 1), ("adWHITE_MATTER_MEAN", 110), ("MAX_WHITE", 120), ("MIN_BORDER_WHITE", 85), ("MAX_BORDER_WHITE", 105), ("MAX_GRAY", 95), ("MID_GRAY", 61.5),
+    ("MIN_GRAY_AT_CSF_BORDER", 40), ("MAX_GRAY_AT_CSF_BORDER", 75), ("MIN_CSF", 10), ("adMAX_CSF", 40), ("white_mean", 105), ("white_mode", 105), ("white_std", 9.446143), ("gray_mean", 62),
+    ("gray_mode", 62), ("gray_std", 11.823296), ("min_border_white", 62), ("max_border_white", 114.446144), ("min_gray_at_white_border", 50.176704), ("max_gray", 95.553856),
+    ("min_gray_at_csf_border", 26.530113), ("max_gray_at_csf_border", 50.176704), ("min_csf", 10), ("max_csf", 38.353409), ("max_gray_scale", 0), ("max_scale_down", 0.2),
+]  # fmt: skip
+
+
+def _place_head(where: Path) -> None:
+    """A head of 32 voxels a side in whole numbers for ``mris_place_surface``: white matter where the
+    coordinates' sizes add up to less than 10 mm, gray to 13, fluid to 15; labels; two surfaces."""
+    n = 32
+    half = n // 2
+    x, z, y = np.meshgrid(*[np.arange(n)] * 3, indexing="ij")
+    x, y, z = half - x, y - half, half - z
+    far = abs(x) + abs(y) + abs(z)
+    noise = np.random.default_rng(5).integers(-4, 5, far.shape)
+    levels = [(far <= 9, 106), (far <= 10, 90), (far <= 12, 66), (far <= 13, 45), (far <= 15, 22)]
+    brain = np.select(*zip(*levels, strict=True), default=3)
+    brain[(z == 12) & (abs(x) < 2) & (abs(y) < 3)] = 190
+    brain = np.clip(brain + noise, 0, 255)
+    seg = np.select([x > 9, (x > 6) & (y > 0), (far <= 9) & (y > 5), (far <= 9) & (z < -7), z > 9, far <= 9, far <= 12], [42, 4, 12, 77, 247, 2, 3], default=0)  # fmt: skip
+    head = np.array([1, n, n, n, 1], ">i4").tobytes()
+    geometry = np.array([0], ">i4").tobytes() + b"\0\1" + np.array([1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0], ">f4").tobytes()  # fmt: skip
+    for name, data, kind, stored in (("brain", brain, 0, ">u1"), ("wm", np.where(far < 10, 110, 0), 0, ">u1"), ("aseg", seg, 1, ">i4"), ("t2", np.where(far > 0, 250 - 2 * brain.clip(20, 110), 0), 4, ">i2")):  # fmt: skip
+        voxels = data.astype(stored).tobytes(order="F")
+        (where / f"{name}.mgh").write_bytes((head + np.array([kind], ">i4").tobytes() + geometry).ljust(284, b"\0") + voxels)  # fmt: skip
+    at, faces = _fs_octahedron(9, 3)
+    volume = ["valid = 1", "filename = brain.mgh", "volume = 32 32 32", "voxelsize = 1 1 1", "xras   = -1 0 0", "yras   = 0 0 -1", "zras   = 0 1 0", "cras   = 0 0 0", ""]  # fmt: skip
+    tag = np.array([2, 0, 20], ">i4").tobytes() + "\n".join(volume).encode()
+    for name, scale in (("lh.orig", 1.03125), ("lh.outer", 1.1875)):
+        moved = (at * scale).astype(">f4")
+        counts = np.array([len(at), len(faces)], ">i4").tobytes()
+        (where / name).write_bytes(b"\xff\xff\xfecreated by larmorx\n\n" + counts + moved.tobytes() + faces.astype(">i4").tobytes() + tag)  # fmt: skip
+    inside = np.flatnonzero(at[:, 0] < 6)
+    (where / "lh.cortex.label").write_bytes("\n".join(["#!ascii label", str(len(inside)), *(f"{v}  0.0  0.0  0.0 0.0" for v in inside), ""]).encode())  # fmt: skip
+    (where / "stats.dat").write_bytes("".join(f"{a} {b}\n" for a, b in _PLACE_STATS).encode())
+
+
+@case("cli.freesurfer.mris_place_surface", covers=("cli:freesurfer mris_place_surface",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_place_surface``: the white surface, the pial one, their vertices that stay and
+    their targets, the pial one on a T2 volume and on two at once, the first fall of the intensities, the edges' forces, large
+    triangles, points, a segmentation to lie around, the darkest places, a subject's files; the maps; messages."""
+    out: dict[str, Any] = {}
+    same = "--adgws-in stats.dat --lh --invol brain.mgh --wm wm.mgh --seg aseg.mgh --o lh.out"
+    pial = f"{same} --i lh.outer --pial --repulse-surf lh.outer --white-surf lh.outer --rip-label lh.cortex.label --pin-medial-wall lh.cortex.label"
+    lines = [
+        f"{same} --i lh.orig --white --nsmooth 5 --ripflag-out out.mgh", f"{pial} --local-max out.mgh", f"{same} --i lh.orig --white --no-rip --n_averages 1 --curv 0.5 --outvol out.mgh",
+        "--curv-map lh.orig 2 3 lh.out", "--area-map lh.orig lh.out", "--thickness lh.orig lh.outer 4 2 lh.out", "--zzz", "--white --i lh.orig", "--nsmooth",
+        f"{pial} --mmvol t2.mgh T2 --mm_max_inside 130 --local-max out.mgh", f"{same} --i lh.orig --white --n_averages 1 --first-peak-d1 --first-peak-d2 --hinge 50 --spring_nzr 20 --stopmask wm.mgh --local-max out.mgh",
+        "--fit lh.orig brain.mgh lh.outer 0.3 100 50 1 1 lh.out",
+        f"{pial} --white-surf lh.orig --mm-refine 2 T1 brain.mgh T2 t2.mgh --n_averages 2 --target out.mgh", f"{same} --i lh.orig --white --n_averages 1 --shrink 0.4 --tps 0.6 points.json 2 1 1 70 1 0.2 --tps-mask out.mgh", f"{pial} --cover-seg aseg.mgh --n_averages 2", f"{same} --i lh.orig --white --cbv-zero --n_averages 1",
+        "--s head lh orig x --white --n_averages 1 --involname brain.mgh --segvolname aseg.mgh --adgws-out out.mgh",
+    ]  # fmt: skip
+    own = r"(?m)^(cd |setenv |mris_place_surface --).*\n|(VMPeak|VmPeak|host=|finished in|positioning took|#ET#|vno start| t=|\bt = ).*"
+    with _fs_files(ctx):
+        _place_head(ctx.dir)
+        # points the surface shall pass through, and the head as a subject's folder
+        near = [{"coordinates": {"x": 6, "y": 4 + k % 3, "z": k - 2}} for k in range(5)]
+        (ctx.dir / "points.json").write_bytes(json.dumps({"points": near, "vox2ras": "tkreg"}).encode())  # fmt: skip
+        for folder, name, of in (("surf", "lh.orig", "lh.orig"), ("mri", "brain.mgh", "brain.mgh"), ("mri", "aseg.mgh", "aseg.mgh"), ("mri", "brain.finalsurfs.mgz", "brain.mgh"), ("mri", "wm.mgz", "wm.mgh")):  # fmt: skip
+            to = ctx.dir / "head" / folder / name
+            to.parent.mkdir(parents=True, exist_ok=True)
+            b = (ctx.dir / of).read_bytes()
+            to.write_bytes(gzip.compress(b, mtime=0) if name.endswith("gz") else b)
+        os.environ["SUBJECTS_DIR"] = "."
+        for k, line in enumerate(lines):
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", "mris_place_surface", *line.split()], [], None)  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, *(re.sub(own, r"\2", s) for s in streams))))
+            for f in ("lh.out", "out.mgh", "head/surf/lh.x"):
+                path = ctx.dir / f
+                if path.is_file():
+                    b = path.read_bytes()
+                    # (a surface's first line names the user and the hour, its tags the machine; a volume's tags the call)
+                    if b[:3] == b"\xff\xff\xfe" and (k < 3 or k > 8):
+                        at = b.index(b"\n\n") + 2
+                        b = b[at : at + 8 + 12 * int(np.frombuffer(b, ">i4", 2, at).sum())]
+                    out[f"{k}:{f}"] = np.frombuffer(b, np.uint8)
+                    path.unlink()
+    return out
+
+
+@case("cli.freesurfer.mris_autodet_gwstats", covers=("cli:freesurfer mris_autodet_gwstats",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_autodet_gwstats``: the intensities around one surface and around two, limits given, messages."""
+    out: dict[str, Any] = {}
+    same = "--o stats.out --i brain.mgh --wm wm.mgh"
+    lines = [f"{same} --surf lh.orig", f"{same} --surfs lh.orig lh.outer -wlo 75 --max_csf 5", f"{same} --surf none", "--zzz", "--o x --i brain.mgh"]  # fmt: skip
+    own = r"(?m)^(cd |setenv |mris_autodet_gwstats --).*\n|(VmPeak).*"
+    with _fs_files(ctx):
+        _place_head(ctx.dir)
+        for k, line in enumerate(lines):
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", "mris_autodet_gwstats", *line.split()], [], None)  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, *(re.sub(own, r"\2", s) for s in streams))))
+            path = ctx.dir / "stats.out"
+            if path.is_file():
+                out[f"{k}:stats.out"] = np.frombuffer(path.read_bytes(), np.uint8)
+                path.unlink()
+    return out
+
+
+@case("cli.freesurfer.mris_curvature", covers=("cli:freesurfer mris_curvature",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_curvature``: recon-all's two calls, every other map, the median, a volume, neighbours by the
+    distance on a sphere, messages (FS-1608, FS-2261)."""
+    out: dict[str, Any] = {}
+    lines = [
+        "-w lh.a", "-seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 lh.a", "-diff -ratio -contrast -neg -max -min -stretch -suffix .s -nbrs 3 lh.a", "-distance 9.5 -w -n -median lh.a",
+        "-mgz -thresh 0.8 -w lh.a", "-distance 3 -w lh.alone", "-a", "-w lh.none", "-zzz lh.a", "-seed 7 -distances 100 2 lh.a",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        at, faces = _fs_octahedron(9, 5)
+        for name, x in (("lh.a", at), ("lh.alone", at), ("lh.smoothwm", at * np.float32(0.875)), ("lh.sphere", _fs_octahedron(9, 6)[0] * 2)):  # fmt: skip
+            if name == "lh.sphere":
+                (ctx.dir / "other").mkdir()
+            head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(x), len(faces)], ">i4").tobytes()  # fmt: skip
+            (ctx.dir / name).write_bytes(head + x.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+        (ctx.dir / "lh.alone").rename(ctx.dir / "other" / "lh.alone")
+        given = {p.name for p in ctx.dir.iterdir()}
+        for k, line in enumerate(lines):
+            words = line.replace("lh.alone", "other/lh.alone").split()
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "3", "freesurfer", "mris_curvature", *words], [], None)  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for path in sorted(p for p in ctx.dir.iterdir() if p.name not in given):
+                b = path.read_bytes()
+                # (a volume's tags hold the call and the machine's name)
+                b = gzip.decompress(b)[: 284 + 4 * len(at)] if path.suffix == ".mgz" else b
+                out[f"{k}:{path.name}"] = np.frombuffer(b, np.uint8)
+                path.unlink()
+    return out
+
+
+@case("cli.freesurfer.mris_smooth", covers=("cli:freesurfer mris_smooth",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_smooth``: recon-all's two calls, the maps and their names, the rescaling, the vertices that bend most
+    alone (``-gt``) and drawn to their neighbours (``-g``), messages (FS-1137, FS-1138)."""
+    out: dict[str, Any] = {}
+    lines = [
+        "-nw -seed 1234 lh.a lh.out", "-n 3 -nw -seed 1234 lh.a lh.out", "-n 2 -a 3 -normalize -r -c bend -b size lh.a lh.out", "-gt 0.8 -p 2 -d 1 lh.a lh.out",
+        "-g 5 4 -m 0.5 -n 1 -nw lh.a lh.out", "-g 5 3 -n 1 -nw lh.a lh.out", "-n 1 -nbrs 1 lh.a lh.out", "-n 3 lh.a", "-n", "-nw lh.none lh.out", "-zzz lh.a lh.out",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        at, faces = _fs_octahedron(9, 5)
+        head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(at), len(faces)], ">i4").tobytes()  # fmt: skip
+        (ctx.dir / "lh.a").write_bytes(head + at.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+        given = {p.name for p in ctx.dir.iterdir()}
+        for k, line in enumerate(lines):
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "3", "freesurfer", "mris_smooth", *line.split()], [], None)  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for path in sorted(p for p in ctx.dir.iterdir() if p.name not in given):
+                b = path.read_bytes()
+                if path.name == "lh.out":
+                    # (the creator's line names the user and the hour, the tags the machine)
+                    at_ = b.index(b"\n\n") + 2
+                    b = b[at_ : at_ + 8 + 12 * int(sum(np.frombuffer(b, ">i4", 2, at_)))]
+                out[f"{k}:{path.name}"] = np.frombuffer(b, np.uint8)
+                path.unlink()
+    return out
+
+
+@case("py.freesurfer.mris_autodet_gwstats", covers=("lx.freesurfer.mris_autodet_gwstats",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_autodet_gwstats``: the limits around one surface in memory, and around two files' to a file."""
+    _place_head(ctx.dir)
+    room: dict[str, Any] = {
+        "wm": ctx.dir / "wm.mgh",
+        "implementation": "clean-room",
+        "n_threads": 2,
+    }
+    one = lx.freesurfer.mris_autodet_gwstats(ctx.dir / "brain.mgh", surf=lx.freesurfer.read_surface(ctx.dir / "lh.orig"), **room)  # fmt: skip
+    two = lx.freesurfer.mris_autodet_gwstats(ctx.dir / "brain.mgh", ctx.dir / "two.dat", surfs=(ctx.dir / "lh.orig", ctx.dir / "lh.outer"), max_csf=5, **room)  # fmt: skip
+    return {"one": str(one.output).encode(), "two": Path(two.output).read_bytes()}
+
+
+@case("py.freesurfer.mris_curvature", covers=("lx.freesurfer.mris_curvature",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_curvature`` of a surface in memory: both curvatures and every other map; recon-all's second call."""
+    at, faces = _fs_octahedron(9, 5)
+    given = lx.freesurfer.Surface(at, faces, "lh")
+    room: dict[str, Any] = {"implementation": "clean-room", "n_threads": 2}
+    r = lx.freesurfer.mris_curvature(given, write=True, larger=True, smaller=True, between=True, quotient=True, by_sum=True, **room)  # fmt: skip
+    drawn = lx.freesurfer.mris_curvature(given, write=True, normalize=True, averages=5, thresh=0.999, distances=(10, 10), seed=1234, **room)  # fmt: skip
+    names = ("mean", "gaussian", "maximum", "minimum", "difference", "ratio", "contrast")
+    return {k: getattr(r, k) for k in names} | {"drawn mean": drawn.mean, "drawn gaussian": drawn.gaussian}  # fmt: skip
+
+
+@case("py.freesurfer.mris_smooth", covers=("lx.freesurfer.mris_smooth",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_smooth`` of a surface in memory with its maps; the vertices that bend most drawn to their neighbours."""
+    at, faces = _fs_octahedron(9, 5)
+    given = lx.freesurfer.Surface(at, faces, "lh")
+    room: dict[str, Any] = {"implementation": "clean-room", "n_threads": 2}
+    r = lx.freesurfer.mris_smooth(given, iterations=3, averages=2, **room)
+    drawn = lx.freesurfer.mris_smooth(given, iterations=1, gaussian_norm=(5, 4), momentum=0.5, surface_alone=True, **room)  # fmt: skip
+    return {"vertices": r.output.vertices, "curvature": r.curvature, "area": r.area, "drawn": drawn.output.vertices}  # fmt: skip
+
+
+@case("py.freesurfer.mris_place_surface", covers=("lx.freesurfer.mris_place_surface",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_place_surface``: the white surface from files, the pial one from that surface in memory,
+    with where the image changes most along each normal."""
+    _place_head(ctx.dir)
+    head = {k: ctx.dir / v for k, v in (("invol", "brain.mgh"), ("wm", "wm.mgh"), ("seg", "aseg.mgh"), ("adgws_in", "stats.dat"))}  # fmt: skip
+    room: dict[str, Any] = {"lh": True, "subjects_dir": ctx.dir, "n_threads": 2, "implementation": "clean-room"}  # fmt: skip
+    white = lx.freesurfer.mris_place_surface(ctx.dir / "lh.orig", white=True, nsmooth=5, n_averages=1, **head, **room)  # fmt: skip
+    outer = lx.freesurfer.mris_place_surface(white.output, pial=True, repulse_surf=white.output, white_surf=white.output, local_max=True, **head, **room)  # fmt: skip
+    return {"white": white.output.vertices, "faces": white.output.faces, "pial": outer.output.vertices, "local_max": np.asarray(outer.local_max)}  # fmt: skip
+
+
+@case("cli.freesurfer.mris_sphere", covers=("cli:freesurfer mris_sphere",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_sphere``: recon-all's two calls, the same operation by operation (every energy told), other steps and
+    terms, a mirror and a radius, messages, recon-all's calls with ``reproduce``."""
+    out: dict[str, Any] = {}
+    energies = "FREESURFER_logSSE"
+    lines = [
+        "-seed 1234 lh.a lh.out", "-q -p 6 -a 128 -seed 1234 lh.a lh.out", "+-seed 1 -a 4 lh.b lh.out", "+-q -seed 1 -a 4 -in 20 lh.b lh.out", "-seed 1 -lm -n 2 -a 1 lh.b lh.out", "-seed 1 -m 0.5 -n 2 -a 1 -curv 0.2 -parea 0.1 -angle 0.1 lh.b lh.out",
+        "-seed 1 -n 1 -a 0 -left-right-reverse -radius 60 -no-vol-geom lh.b lh.out", "-seed 1 -a 0 -n 1 -nldist 0.5 lh.b lh.out", "", "-zzz", "-a", "!-a", "-w 3 lh.b lh.out", "lh.none lh.out",
+        "!-seed 1234 -a 16 lh.a lh.out", "!-q -p 6 -a 16 -seed 1234 lh.a lh.out",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        for seed, name in enumerate(("lh.a", "lh.b", "lh.smoothwm"), 2):
+            at, faces = _fs_octahedron(6, seed)
+            head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(at), len(faces)], ">i4").tobytes()  # fmt: skip
+            (ctx.dir / name).write_bytes(head + at.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+        for k, line in enumerate(lines):
+            globals_ = ["--n-threads", "2", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
+            words = line.lstrip("!+").split()
+            os.environ.pop(energies, None)
+            if line[:1] == "+":
+                os.environ[energies] = "1"
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "mris_sphere", *words], [], None)  # fmt: skip
+            hidden = r"VmPeak +\d+|took .*|FSRUNTIME@.*"
+            streams = [re.sub(hidden, "", s) for s in streams]
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            path = ctx.dir / "lh.out"
+            if path.is_file():
+                b = path.read_bytes()
+                at = b.index(b"\n\n") + 2
+                many = 8 + 12 * sum(np.frombuffer(b, ">i4", 2, at))
+                out[f"{k}:sphere"] = np.frombuffer(b[at : at + int(many)], np.uint8)
+                path.unlink()
+    return out
+
+
+def _fs_registration(where: Path, n: int, cols: int) -> None:
+    """What ``mris_register`` reads: a sphere of ``4 n n + 2`` vertices, its folded surface, its depth and a curvature, a map of ``cols``
+    columns for three features; whole numbers and square roots only."""
+    at, faces = _fs_octahedron(n, 1)
+    wave = lambda x, every: np.abs(4 * ((x % every) / every) - 2) - 1  # noqa: E731
+    size = np.sqrt((at.astype(np.float64) ** 2).sum(1, keepdims=True))
+    folds = wave(np.rint(2 * at[:, 0] + 3 * at[:, 1] - at[:, 2]), 2 * n)
+    head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(at), len(faces)], ">i4").tobytes()  # fmt: skip
+    for name, r in (("lh.sphere", 100), ("lh.smoothwm", (40 + 8 * folds)[:, None])):
+        (where / name).write_bytes(head + (at / size * r).astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+    for name, v in (("lh.sulc", 3 * folds + 0.25), ("lh.inflated.H", 0.1 * wave(np.rint(at[:, 1] * 3), 9))):  # fmt: skip
+        head = b"\xff\xff\xff" + np.array([len(at), len(faces), 1], ">i4").tobytes()
+        (where / name).write_bytes(head + v.astype(">f4").tobytes())
+    v, u = np.meshgrid(np.arange(2 * cols), np.arange(cols), indexing="ij")
+    every = cols // 2
+    maps = []
+    for k in range(0, 9, 3):
+        mean = wave(2 * u + 3 * v + 5 * k, 4 * every) + 0.5 * wave(v - 3 * u, 2 * every)
+        maps += [mean, 0.6 + 0.4 * wave(u + v + k, every), np.full_like(mean, 40)]
+    size = np.array([1, cols, 2 * cols, 9, 1, 3, 0], ">i4").tobytes().ljust(284, b"\0")
+    (where / "map.mgh").write_bytes(size + np.stack(maps).astype(">f4").tobytes())
+
+
+@case("cli.freesurfer.mris_register", covers=("cli:freesurfer mris_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_register``: recon-all's call on a map of the atlas's size, and operation by operation on a small one (every
+    energy told), other features, steps and searches, a jacobian, messages; the same with ``reproduce``."""
+    out: dict[str, Any] = {}
+    energies = "FREESURFER_logSSE"
+    files, small = "lh.sphere large/map.mgh lh.out", "lh.sphere map.mgh lh.out"
+    lines = [
+        f"-curv {files}", f"-n 3 -a 64 -norot -nocurv {files}", f"+-n 2 -a 4 {small}", f"!+-n 1 -a 16 -median -norot {small}", f"+-n 1 -a 256 -inflated -jacobian lh.jac {small}", f"-n 1 -a 4 -search -reverse -nocurv {small}",
+        f"-n 1 -a 4 -m 0.5 -spring 0.2 -corr 2 -sigma 2 -nosulc -norot {small}", "", "-zzz", "-a", "!-a", "-vector", f"-overlay x 1 {small}", f"-curv1 none {small}", f"!-curv1 none {small}", f"-sreg none {small}", f"lh.none {small}",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        (ctx.dir / "large").mkdir()
+        _fs_registration(ctx.dir / "large", 6, 256)
+        _fs_registration(ctx.dir, 5, 32)
+        for k, line in enumerate(lines):
+            globals_ = ["--n-threads", "2", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
+            words = line.lstrip("!+").split()
+            os.environ.pop(energies, None)
+            if "+" in line[:2]:
+                os.environ[energies] = "1"
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "mris_register", *words], [], None)  # fmt: skip
+            hidden = r"(?m)VmPeak +\d+|took .*|FSRUNTIME@.*|^cwd .*$|starting=.*|done +[\d.]+ min"
+            streams = [re.sub(hidden, "", s) for s in streams]
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for name in ("lh.out", "lh.jac"):
+                path = ctx.dir / name
+                if path.is_file():
+                    b = path.read_bytes()
+                    at = b.index(b"\n\n") + 2 if name == "lh.out" else 0
+                    many = 8 + 12 * sum(np.frombuffer(b, ">i4", 2, at)) if at else len(b)
+                    out[f"{k}:{name}"] = np.frombuffer(b[at : at + int(many)], np.uint8)
+                    path.unlink()
+    return out
+
+
+@case("py.freesurfer.mris_register", covers=("lx.freesurfer.mris_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_register`` of a sphere's file, its result in memory and in a file."""
+    _fs_registration(ctx.dir, 5, 32)
+    room: dict[str, Any] = {"implementation": "clean-room"}
+    given = (ctx.dir / "lh.sphere", ctx.dir / "map.mgh")
+    memory = lx.freesurfer.mris_register(*given, averages=4, steps=2, n_threads=2, **room)
+    again = lx.freesurfer.mris_register(*given, ctx.dir / "lh.reg", averages=1, steps=1, curv=False, sigmas=[3, 1], jacobian=ctx.dir / "lh.jac", n_threads=3, **room)  # fmt: skip
+    return {"coordinates": memory.output.vertices, "faces": memory.output.faces, "again": lx.freesurfer.read_surface(again.output).vertices, "jacobian": lx.freesurfer.read_values(again.jacobian)}  # fmt: skip
+
 
 @case("py.freesurfer.mris_inflate", covers=("lx.freesurfer.mris_inflate",))
 def _(ctx: Context) -> dict[str, Any]:
@@ -12773,6 +14353,74 @@ def _(ctx: Context) -> dict[str, Any]:
     again = lx.freesurfer.mris_inflate(memory.output, ctx.dir / "rh.out", rh=True, steps=1, averages=2, dist=0.2, sulc="depth", scale=0, n_threads=3, **room)  # fmt: skip
     kept = lx.freesurfer.read_values(again.sulcal_depth)
     return {"coordinates": memory.output.vertices, "faces": memory.output.faces, "sulc": memory.sulcal_depth, "again": lx.freesurfer.read_surface(again.output).vertices, "depth": kept, "kept": kept}  # fmt: skip
+
+
+def _two_hemispheres(folder: Path) -> None:
+    """A subject ``sub`` of two small hemispheres: their white and pial surfaces, others that cross (``cross``) and one whose first face is
+    flat, and a volume of 32 x 28 x 26 voxels with a segmentation."""
+    (folder / "sub/surf").mkdir(parents=True)
+    (folder / "sub/mri").mkdir()
+    at, faces = _fs_octahedron(6, 5)
+    head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(at), len(faces)], ">i4").tobytes()  # fmt: skip
+    for hemi, side in (("lh", -8), ("rh", 8)):
+        for name, size, shift in (("white", 0.875, 0), ("pial", 1.25, 0), ("cross", 1.5, side)):
+            moved = at * np.float32(size) + np.array([side - shift * 0.75, 0.5, -1.25], np.float32)
+            (folder / f"sub/surf/{hemi}.{name}").write_bytes(head + moved.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+    x, y, z = np.meshgrid(*[np.arange(n) for n in (32, 28, 26)], indexing="ij")
+    seg = ((x // 3 + y // 2 + z // 4) % 5).astype(np.uint8)
+    seg = np.array([2, 3, 41, 42, 17], np.uint8)[seg] * ((x + y + z) % 7 > 0)
+    _fs_grid(folder / "sub/mri/aseg.mgz", seg.astype(np.uint8), 0, 1)
+    raw = (folder / "sub/mri/aseg.mgz").read_bytes()
+    (folder / "sub/mri/aseg.mgz").write_bytes(gzip.compress(raw, mtime=0))
+    (folder / "FreeSurferColorLUT.txt").write_text("".join(f"{n} L{n} {n} 1 2 0\n" for n in (0, 2, 3, 41, 42)), newline="\n")  # fmt: skip
+
+
+@case("cli.freesurfer.mris_volmask", covers=("cli:freesurfer mris_volmask",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_volmask``: recon-all's call, the distances near and far, limits that measure nothing or are refused (FS-1903,
+    FS-2430), surfaces that cross, one hemisphere (FS-1698), the segmentation's cortex, messages."""
+    out: dict[str, Any] = {}
+    crossing = "--surf_white cross --surf_pial cross"
+    lines = [
+        "--label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub", "--save_distance sub", "--save_distance --cap_distance 9 --lh-only sub", "--save_distance --cap_distance 0.75 --rh-only sub",
+        "!--cap_distance 3e9 --save_ribbon sub", "!--cap_distance -1 sub", "--cap_distance -1 sub", f"{crossing} --save_distance --save_ribbon sub", "--edit_aseg sub", f"{crossing} --edit_aseg sub", "--label_background 4 sub", "!--label_background 4 sub",
+        "", "--zz", "--sd", "!--sd", "--label_left_white 300 sub", "--surf_pial none sub", "!--surf_pial none sub", "--out_root x sub", "--save_ribbon",
+    ]  # fmt: skip
+    with _fs_files(ctx) as masked:
+        _two_hemispheres(ctx.dir)
+        os.environ.update({"SUBJECTS_DIR": ".", "FREESURFER_HOME": "."})
+        for k, line in enumerate(lines):
+            globals_ = ["--n-threads", "2", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
+            words = line.lstrip("!").split()
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "mris_volmask", *words], [], None)  # fmt: skip
+            streams = [re.sub(r"took .*", "took", masked(s)) for s in streams]
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for path in sorted((ctx.dir / "sub/mri").glob("*")):
+                if path.name != "aseg.mgz":
+                    out[f"{k}:{path.name}"] = np.frombuffer(gzip.decompress(path.read_bytes()), np.uint8)  # fmt: skip
+                    path.unlink()
+    return out
+
+
+@case("py.freesurfer.mris_volmask", covers=("lx.freesurfer.mris_volmask",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_volmask`` of a subject's folder: the files it leaves there."""
+    _two_hemispheres(ctx.dir)
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": os.fspath(ctx.dir)}):
+        r = lx.freesurfer.mris_volmask("sub", save_ribbon=True, label_right_white=7, subjects_dir=ctx.dir, implementation="clean-room", n_threads=2)  # fmt: skip
+    names = {"ribbon": r.ribbon, "left": r.lh_ribbon, "right": r.rh_ribbon}
+    return {k: np.asarray(lx.load(v).data) for k, v in names.items()}
+
+
+@case("py.freesurfer.mris_sphere", covers=("lx.freesurfer.mris_sphere",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_sphere`` of a surface in memory, and of a file to files."""
+    at, faces = _fs_octahedron(6, 1)
+    given = lx.freesurfer.Surface(at.astype(np.float32), faces.astype(np.int32), "lh")
+    room: dict[str, Any] = {"implementation": "clean-room"}
+    memory = lx.freesurfer.mris_sphere(given, quick=True, averages=4, seed=1, n_threads=2, **room)
+    again = lx.freesurfer.mris_sphere(memory.output, ctx.dir / "rh.out", quick=True, averages=1, steps=2, seed=3, neighbors=(3, 4), radius=50, inflation_steps=3, n_threads=3, **room)  # fmt: skip
+    return {"coordinates": memory.output.vertices, "faces": memory.output.faces, "again": lx.freesurfer.read_surface(again.output).vertices}  # fmt: skip
 
 
 @case("cli.freesurfer.mri_binarize", covers=("cli:freesurfer mri_binarize",))
@@ -12896,6 +14544,93 @@ def _(ctx: Context) -> dict[str, Any]:
     return _workbench_meshes(REPRODUCE)
 
 
+def _workbench_columns(mode: str) -> dict[str, Any]:
+    """Regions without holes and islands, and the three ways of the dilation."""
+    rng, wb = np.random.default_rng(35), lx.workbench
+    ball = _workbench_ball(8, rng, 0.25)
+    n = len(ball.coordinates)
+    how = {**_WORKBENCH_CLEAN, "upstream_defects": mode}
+    region = (rng.integers(0, 5, (n, 2)) > [1, 2]).astype(np.float32)
+    areas = rng.integers(1, 9, n).astype(np.float32) / 4
+    values = rng.integers(-900, 900, (n, 3)).astype(np.float32) / 8
+    values[rng.integers(0, 3, n) == 0] = 0
+    bad = rng.integers(0, 2, n).astype(np.float32)
+    out = {
+        "filled": wb.metric_fill_holes(ball, region, **how),
+        "alone": wb.metric_remove_islands(ball, region, corrected_areas=areas, **how),
+        "mean": wb.metric_dilate(values, ball, 30, corrected_areas=areas, **how),
+        "legacy": wb.metric_dilate(values, ball, 30, exponent=2, legacy_cutoff=True, **how),
+        "nearest": wb.metric_dilate(values, ball, 25, "nearest", bad_vertices=bad, **how),
+        "linear": wb.metric_dilate(values, ball, 40, "linear", data_roi=1 - bad, **how),
+    }
+    return {name: metric.data for name, metric in out.items()}
+
+
+@case("py.workbench.columns", covers=("lx.workbench.metric_dilate", "lx.workbench.metric_fill_holes", "lx.workbench.metric_remove_islands"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """The clean room of Workbench's commands on regions and on values without data."""
+    return _workbench_columns("fix")
+
+
+@case("py.workbench.columns.reproduce")
+def _(ctx: Context) -> dict[str, Any]:
+    """The same with Workbench's defects."""
+    return _workbench_columns(REPRODUCE)
+
+
+def _workbench_volumes(mode: str) -> dict[str, Any]:
+    """A surface moved by a field, volumes of signed distances, and a volume's values on a surface by each
+    method."""
+    rng, wb = np.random.default_rng(36), lx.workbench
+    ball = _workbench_ball(5, rng, 0.25)
+    n = len(ball.coordinates)
+    inner, middle, outer = (
+        wb.Surface(ball.coordinates * np.float32(r / 100), ball.triangles, "CortexLeft")
+        for r in (5.25, 6.5, 7.75)
+    )
+    affine = np.array([[-1.5, 0.125, 0, 11], [0.125, 1.5, 0.25, -12], [0, -0.25, 1.75, -11], [0, 0, 0, 1]])  # fmt: skip
+    how = {**_WORKBENCH_CLEAN, "upstream_defects": mode}
+    field = lx.Image(rng.integers(-64, 65, (16, 16, 14, 3)).astype(np.float32) / 32, affine)
+    volume = lx.Image(rng.integers(0, 4000, (16, 16, 14, 2)).astype(np.int16), affine)
+    region = lx.Image((rng.integers(0, 6, (16, 16, 14)) > 0).astype(np.uint8), affine)
+    out: dict[str, Any] = {"warped": wb.surface_apply_warpfield(middle, field, **how).coordinates}
+    for winding in ("EVEN_ODD", "NORMALS"):
+        d = wb.create_signed_distance_volume(middle, region, exact_limit=2, approx_limit=5, fill_value=-1, winding=winding, roi=True, **how)  # fmt: skip
+        assert d.roi is not None
+        out |= {f"{winding}.distance": d.distance.data, f"{winding}.roi": d.roi.data}
+    ribbon, thickness = functools.partial(wb.RibbonConstrained, inner, outer), np.full(n, 2.5)
+    methods = {
+        "trilinear": "trilinear",
+        "cubic": "cubic",
+        "enclosing": "enclosing",
+        "ribbon": ribbon(volume_roi=region, dilate_missing=4.0),
+        "thin": ribbon(volume_roi=region, weighted=True, thin_columns=True, gaussian=1.5),
+        "points": ribbon(voxel_subdiv=2, interpolate="trilinear"),
+        "myelin": wb.MyelinStyle(region, thickness, 1.5),
+    }
+    for name, method in methods.items():
+        some = {"bad_vertices": True, "voxel_weights": True} if name in ("ribbon", "thin") else {}
+        mapped = wb.volume_to_surface_mapping(volume, middle, method, **some, **how)
+        out[name] = np.nan_to_num(mapped.data, nan=1e9)
+        if some:
+            assert mapped.bad_vertices is not None and mapped.voxel_weights is not None
+            out[f"{name}.bad"] = mapped.bad_vertices.data
+            out[f"{name}.weights"] = np.concatenate([np.c_[w.indices, w.weights] for w in mapped.voxel_weights])  # fmt: skip
+    return out
+
+
+@case("py.workbench.volumes", covers=("lx.workbench.create_signed_distance_volume", "lx.workbench.surface_apply_warpfield", "lx.workbench.volume_to_surface_mapping"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """The clean room of Workbench's commands with volumes."""
+    return _workbench_volumes("fix")
+
+
+@case("py.workbench.volumes.reproduce")
+def _(ctx: Context) -> dict[str, Any]:
+    """The same with Workbench's defects."""
+    return _workbench_volumes(REPRODUCE)
+
+
 @case("cli.workbench.wb_command", covers=("cli:workbench wb_command",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx workbench wb_command``'s clean room: a file it writes, byte for byte (its own compressor), and
@@ -12949,3 +14684,287 @@ def _(ctx: Context) -> dict[str, Any]:
         out[f"{name}.words"] = f"{m.names} {m.structure} {dict(m.metadata)}".encode()
     s = lx.workbench.Surface.load(ctx.dir / "s.surf.gii")
     return out | {"points": s.coordinates, "triangles": s.triangles, "words": str(s.structure).encode()}  # fmt: skip
+
+
+# --- DICOM ------------------------------------------------------------------------------------------
+
+
+def _element(group: int, element: int, vr: str, value: Any) -> bytes:
+    """A DICOM element (explicit types, the lowest byte first)."""
+    if vr == "US":
+        data = struct.pack(f"<{len(value)}H", *value) if isinstance(value, tuple) else struct.pack("<H", value)  # fmt: skip
+    elif vr == "FD":
+        data = struct.pack(f"<{len(value)}d", *value)
+    else:
+        data = value.encode() if isinstance(value, str) else bytes(value)
+    if len(data) % 2:
+        data += b"\0" if vr in ("UI", "OB") else b" "
+    head = struct.pack("<HH2s", group, element, vr.encode())
+    if vr in ("OB", "OW"):
+        return head + struct.pack("<xxI", len(data)) + data
+    return head + struct.pack("<H", len(data)) + data
+
+
+def _scanned(path: Path, elements: dict[tuple[int, int], tuple[str, Any]]) -> None:
+    """A DICOM file (part 10) of these elements."""
+    meta = _element(2, 2, "UI", "1.2.840.10008.5.1.4.1.1.4") + _element(2, 3, "UI", "1.2.3.4")
+    meta += _element(2, 16, "UI", "1.2.840.10008.1.2.1")
+    body = b"".join(_element(*tag, *elements[tag]) for tag in sorted(elements))
+    size = _element(2, 0, "UL", struct.pack("<I", len(meta)))
+    path.write_bytes(bytes(128) + b"DICM" + size + meta + body)
+
+
+def dicom_folder(root: Path) -> Path:
+    """Three series of a Siemens scanner in two folders: 3 volumes of 4 slices with their times (an accent
+    in the protocol's name), 4 diffusion volumes of 3 slices with their gradients, and a colour image."""
+    folder = root / "scan"
+    (folder / "more").mkdir(parents=True)
+
+    def common(series: int, number: int, protocol: str, z: float) -> dict:
+        return {
+            (8, 5): ("CS", "ISO_IR 192"),
+            (8, 8): ("CS", "ORIGINAL\\PRIMARY\\M\\ND"),
+            (8, 0x18): ("UI", f"1.2.3.{series}.{number}"),
+            (8, 0x20): ("DA", "20240102"),
+            (8, 0x22): ("DA", "20240102"),
+            (8, 0x30): ("TM", "101010"),
+            (8, 0x60): ("CS", "MR"),
+            (8, 0x70): ("LO", "SIEMENS"),
+            (8, 0x103E): ("LO", f"series {series}"),
+            (0x10, 0x10): ("PN", "Name^Given"),
+            (0x18, 0x23): ("CS", "2D"),
+            (0x18, 0x50): ("DS", "3"),
+            (0x18, 0x80): ("DS", "2000"),
+            (0x18, 0x81): ("DS", "30"),
+            (0x18, 0x1020): ("LO", "syngo MR B17"),
+            (0x18, 0x1030): ("LO", protocol),
+            (0x18, 0x1312): ("CS", "COL"),
+            (0x18, 0x5100): ("CS", "HFS"),
+            (0x20, 0xD): ("UI", "1.2.3"),
+            (0x20, 0xE): ("UI", f"1.2.3.{series}"),
+            (0x20, 0x11): ("IS", str(series)),
+            (0x20, 0x12): ("IS", "1"),
+            (0x20, 0x13): ("IS", str(number)),
+            (0x20, 0x32): ("DS", f"-10\\-8\\{z}"),
+            (0x20, 0x37): ("DS", "1\\0\\0\\0\\1\\0"),
+            (0x28, 2): ("US", 1),
+            (0x28, 4): ("CS", "MONOCHROME2"),
+            (0x28, 0x10): ("US", 6),
+            (0x28, 0x11): ("US", 8),
+            (0x28, 0x30): ("DS", "2\\2.5"),
+            (0x28, 0x100): ("US", 16),
+            (0x28, 0x101): ("US", 12),
+            (0x28, 0x102): ("US", 11),
+            (0x28, 0x103): ("US", 0),
+        }
+
+    voxels = ints(1212, (48, 24), 0, 4096).astype("<u2")
+    for n in range(12):
+        volume, z = divmod(n, 4)
+        its = common(3, n + 1, "Kopf Übersicht", 3 * z)
+        tenth = 101010000 + 2000 * volume + 500 * (z * 2 % 4 + z // 2)
+        its |= {
+            (8, 0x32): ("TM", f"{tenth // 1000}.{tenth % 1000:03d}"),
+            (0x18, 0x20): ("CS", "EP"),
+            (0x7FE0, 0x10): ("OW", voxels[:, n].tobytes()),
+        }
+        _scanned(folder / f"{(7 * n) % 12:02d}.dcm", its)
+    directions = [(0.0, 0.0, 0.0), (0.6, 0.8, 0.0), (0.0, -0.6, 0.8), (1.0, 0.0, 0.0)]
+    for n in range(12):
+        volume, z = divmod(n, 3)
+        its = common(5, n + 1, "diff", 3 * z)
+        its |= {
+            (0x18, 0x20): ("CS", "EP"),
+            (0x19, 0x10): ("LO", "SIEMENS MR HEADER"),
+            (0x19, 0x100C): ("IS", str(1000 * (volume > 0))),
+            (0x7FE0, 0x10): ("OW", voxels[:, 12 + n].tobytes()),
+        }
+        if volume:
+            its[0x19, 0x100E] = ("FD", directions[volume])
+        _scanned(folder / "more" / f"d{n:02d}", its)
+    its = common(9, 1, "colour", 0) | {
+        (0x28, 2): ("US", 3),
+        (0x28, 4): ("CS", "RGB"),
+        (0x28, 6): ("US", 0),
+        (0x28, 0x100): ("US", 8),
+        (0x28, 0x101): ("US", 8),
+        (0x28, 0x102): ("US", 7),
+        (0x7FE0, 0x10): ("OW", ints(1213, (144,), 0, 256).astype(np.uint8).tobytes()),
+    }
+    _scanned(folder / "more" / "colour.dcm", its)
+    return folder
+
+
+#: larmorx's version, which a conversion's words and sidecars name.
+_VERSION = rb"larmorx \d+\.\d+\.\d+[-.a-z\d]*"
+
+
+def _dicom_text(text: str, ctx: Context) -> str:
+    """What a conversion says without larmorx's version, the time it took and the folder."""
+    text = text.replace(str(ctx.dir), "<folder>").replace(os.sep, "/")
+    text = re.sub(_VERSION.decode(), "larmorx <version>", text)
+    text = re.sub(r"\(\d+-bit \w+\)", "(<system>)", text)
+    return re.sub(r"Conversion required .*", "Conversion required <time>", text)
+
+
+def _dicom_help(text: str) -> str:
+    """The help without what the program words by the system: on Windows there is no ``-u``, and ``--progress``
+    and the examples are others."""
+    text = text[: text.index(" Examples :\n")]
+    lines = [s for s in text.splitlines() if not s.startswith(("  -u :", "  --progress :"))]
+    return "\n".join(lines)
+
+
+def _dicom_file(path: Path) -> bytes:
+    """A file of a conversion, without larmorx's version where it is told."""
+    data = path.read_bytes()
+    told = path.suffix in (".json", ".nrrd")
+    return re.sub(_VERSION, b"larmorx <version>", data) if told else data
+
+
+@case("py.dicom.memory", covers=("lx.dicom.dcm2niix", "lx.dicom.DicomSeries.load", "lx.dicom.find_files"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """Three series into memory, corrected and as dcm2niix has them: voxels, headers, gradients, sidecars, the
+    files each is made of."""
+    folder = dicom_folder(ctx.dir)
+    found = lx.dicom.find_files(folder)
+    out: dict[str, Any] = {"found": "\n".join(p.relative_to(folder).as_posix() for p in found)}
+    for mode in ("fix", REPRODUCE):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            # (The files one by one: as the disk lists a folder is not the same everywhere.)
+            done = lx.dcm2niix(found, name="%s_%p_%d", n_threads=2, upstream_defects=mode)
+        out[f"{mode}.names"] = "\n".join(s.name for s in done)
+        for s in done:
+            at = f"{mode}.{s.number}"
+            image = s.load()
+            out[f"{at}.data"], out[f"{at}.affine"] = image.data, image.affine
+            if image.header is not None:
+                out[f"{at}.header"] = image.header.to_bytes()
+            out[f"{at}.sidecar"] = _dicom_text(s.sidecar_text, ctx)
+            out[f"{at}.files"] = "\n".join(p.name for p in s.files)
+            if s.gradients is not None:
+                out[f"{at}.bvals"], out[f"{at}.bvecs"] = s.gradients.bvals, s.gradients.bvecs
+    return out
+
+
+@case("py.dicom.files", covers=("lx.dicom.dcm2niix", "lx.dicom.rename_files"))
+def _(ctx: Context) -> dict[str, Any]:
+    """Compressed files with BIDS names and folders, an NRRD file, sidecars alone, and the DICOM files copied
+    under names of their own."""
+    folder = dicom_folder(ctx.dir)
+    out: dict[str, Any] = {}
+    for at, options in {
+        "gz": {"name": "%p/%s_%n", "compress": 9, "crop": True, "comment": "golden", "big_endian": True},
+        "nrrd": {"name": "%s", "format": "nrrd", "anonymous": False},
+        "only": {"name": "%s", "sidecar": "only", "ignore_derived": True},
+    }.items():  # fmt: skip
+        into = ctx.dir / at
+        into.mkdir()
+        lx.dcm2niix(folder, into, **options)
+        for name in files_under(str(into)).split("\n"):
+            out[f"{at}/{name}"] = _dicom_file(into / name)
+    into = ctx.dir / "renamed"
+    into.mkdir()
+    lx.dicom.rename_files(folder, into)
+    out["renamed"] = files_under(str(into))
+    return out
+
+
+@case("cli.dcm2niix", covers=("cli:dcm2niix",))
+def _(ctx: Context) -> dict[str, Any]:
+    """The command with the program's own arguments, corrected and reproduced."""
+    folder = dicom_folder(ctx.dir)
+    out: dict[str, Any] = {}
+    for mode in ("fix", REPRODUCE):
+        into = ctx.dir / mode
+        into.mkdir()
+        # (A list for the program's way: it takes a folder's files as the disk lists them.)
+        source = folder if mode == "fix" else ctx.dir / "list.txt"
+        listed = sorted(p for p in folder.rglob("*") if p.is_file())
+        (ctx.dir / "list.txt").write_text("\n".join(map(str, listed)) + "\n", encoding="utf-8")
+        args = ["-g", "i", "-z", "y", "-f", "%s_%p_é", "-s", "n" if mode == "fix" else "y"]
+        said = cli("--n-threads", "2", "dcm2niix", *args, "-o", str(into), str(source), upstream_defects=mode)  # fmt: skip
+        if mode == "fix":
+            out["said"] = _dicom_text(said, ctx)
+        for name in files_under(str(into)).split("\n"):
+            out[f"{mode}/{name}"] = _dicom_file(into / name)
+    # (the help names the settings file in the user's home: a home of the case's own, on every system)
+    was = {name: os.environ.get(name) for name in ("HOME", "USERPROFILE")}
+    os.environ.update(dict.fromkeys(was, str(ctx.dir)))
+    try:
+        said = _dicom_text(cli("dcm2niix", "-g", "i", "-h"), ctx)
+    finally:
+        for name, value in was.items():
+            if value is None:
+                del os.environ[name]
+            else:
+                os.environ[name] = value
+    out["help"] = _dicom_help(said)
+    return out
+
+
+def _par_rec(folder: Path) -> None:
+    """A Philips scan of two volumes of four turned slices of 6 x 5 pixels, coronal ones called transverse."""
+    top = {
+        "Protocol name": "EPI rest", "Acquisition nr": 4, "Max. number of echoes": 1, "Max. number of slices/locations": 4,
+        "Max. number of dynamics": 2, "Repetition time [ms]": 2000.0,
+        "Angulation midslice(ap,fh,rl)[degr]": "3.00 -5.00 10.00", "Off Centre midslice(ap,fh,rl) [mm]": "4.0 -6.0 2.0",
+    }  # fmt: skip
+    text = "# CLINICAL TRYOUT   Research image export tool   V4.2\n"
+    text += (
+        "".join(f".    {k:<35}:   {v}\n" for k, v in top.items()) + "# === IMAGE INFORMATION ===\n"
+    )
+    # (The slices' middles, 3 mm apart along the third axis of a coronal slice turned so.)
+    middles = [(-0.41, -6.79, 1.61), (2.53, -6.26, 1.87), (5.47, -5.74, 2.13), (8.41, -5.21, 2.39)]
+    for n in range(8):
+        k, t = n % 4, n // 4
+        ap, fh, rl = middles[k]
+        text += (
+            f"{k + 1} 1 {t + 1} 1 0 1 {n} 16 100 6 5 0.0 1.5 0.01 1 2 3.00 -5.00 10.00 {ap} {fh} {rl} "
+            f"3.0 0.0 0 1 0 2 2.0 2.0 30.0 {2.0 * t} 0.0 0.0 1 90.0 0 0 0 1 0.0 1 1 8 0 0 0 0 1\n"
+        )
+    (folder / "scan.PAR").write_text(text, encoding="utf-8")
+    (folder / "scan.REC").write_bytes(ints(1301, (240,), 0, 4096).astype("<i2").tobytes())
+
+
+def _ecat(folder: Path) -> None:
+    """Three frames of an emission scan, 5 x 4 x 3 voxels, each with its scale and duration; the last comes
+    first in the file."""
+    out = bytearray(512 * 9)
+    for at, form, *values in [
+        (0, "14s32sHHH", b"MATRIX72v", b"phantom", 72, 962, 7),
+        (62, "I8sf32s", 1_400_000_000, b"F-18", 6586.2, b"FDG"),
+        (110, "f", 10.0),  # the tilt
+        (144, "f", 1.0),
+        (352, "4H", 3, 3, 1, 1),  # planes, frames
+        (512, "4i", 28, 2, 0, 3),
+    ]:
+        struct.pack_into(">" + form, out, at, *values)
+    voxels = ints(1302, (3, 60), -3000, 20000).astype(">i2")
+    for i, frame in enumerate((3, 1, 2)):
+        block = 3 + 2 * i
+        struct.pack_into(">4i", out, 528 + 16 * i, frame | 1 << 16 | 1 << 24, block, block + 1, 1)
+        sub = (6, 3, 5, 4, 3, 0.0, 0.0, 0.0, 1.0, 0.5 * frame, 0, 32767, 0.2, 0.2, 0.425)
+        struct.pack_into(">5h5f2h3f2i", out, 512 * (block - 1), *sub, 1000 * frame, 500 * frame)
+        data = voxels[i].tobytes()
+        out[512 * block : 512 * block + len(data)] = data
+    (folder / "pet.v").write_bytes(bytes(out))
+
+
+@case("cli.dcm2niix.other-files", covers=("cli:dcm2niix",))
+def _(ctx: Context) -> dict[str, Any]:
+    """Philips PAR/REC and ECAT 7 files, corrected and reproduced."""
+    out: dict[str, Any] = {}
+    for kind, make in {"par": _par_rec, "ecat": _ecat}.items():
+        folder = ctx.dir / kind
+        folder.mkdir()
+        make(folder)
+        for mode in ("fix", REPRODUCE):
+            into = ctx.dir / f"{kind}-{mode}"
+            into.mkdir()
+            said = cli("--n-threads", "1", "dcm2niix", "-f", "%s_%p", "-o", str(into), str(folder), upstream_defects=mode)  # fmt: skip
+            out[f"{kind}-{mode}/said"] = _dicom_text(said, ctx)
+            for name in files_under(str(into)).split("\n"):
+                out[f"{kind}-{mode}/{name}"] = _dicom_file(into / name)
+    return out

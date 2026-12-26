@@ -1104,6 +1104,33 @@ pub fn mris_write_gifti_mri(
     ))
 }
 
+/// A statistics overlay of the GIFTI reader's in a file of its own, as [`mris_write_gifti_mri`] writes one,
+/// with the intent its arrays had, whichever it is (`NIFTI_INTENT_NONE` too), and an array for each frame.
+/// (FreeSurfer passes no intent on: a file without the values. FS-2145.)
+pub fn mris_write_gifti_stats_overlay(
+    g: &mut Globals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &Mris,
+    ov: &OverlayInfo,
+    out_fname: &str,
+) -> Result<i32, Fatal> {
+    let mut image = surface_image(g, io, mris);
+    let mri = ov.overlaymri.as_ref();
+    let e = write_stats_mri(g, io, mris, mri, &mut image, ov.gifti_intent)?;
+    if e != NO_ERROR {
+        return Ok(e);
+    }
+    Ok(validate_and_write(
+        g,
+        io,
+        dir,
+        image,
+        out_fname,
+        "MRISwriteGIFTI",
+    ))
+}
+
 /// The intent an overlay is written with by the combined writer: [`get_gifti_intent`] of its type;
 /// FS-524: the generic statistics type (the GIFTI reader's statistics overlays) has none, so
 /// FreeSurfer drops the overlay; by default its own GIFTI intent is used (`reproduce`: dropped).

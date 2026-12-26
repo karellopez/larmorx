@@ -154,7 +154,7 @@ fn entry(f: &File, path: &Path, name: &str) -> Option<Value> {
     }
     let (_, s) = numbers(f, path, name, 1).ok()?;
     if s.len() != 1 {
-        return Some(Value::Other("N3itk5ArrayE"));
+        return Some(Value::Array(s));
     }
     Some(match s {
         Samples::U8(v) => Value::UnsignedChar(v[0]),
@@ -286,6 +286,11 @@ fn layout(w: &mut Writer, image: &Image<'_>) -> larmorx_hdf5::Result<()> {
             Value::UnsignedLong(v) => (int(4, false), (*v as u32).to_le_bytes().to_vec()),
             Value::Float(v) => (Element::F32, v.to_le_bytes().to_vec()),
             Value::Double(v) => (Element::F64, v.to_le_bytes().to_vec()),
+            Value::Array(s) => {
+                let element = stored(s.component()).1;
+                w.write_array(meta, &key, element, &[s.len() as u64], s.bytes(), None)?;
+                continue;
+            }
             _ => continue,
         };
         w.write_array(meta, &key, element, &[1], &bytes, None)?;

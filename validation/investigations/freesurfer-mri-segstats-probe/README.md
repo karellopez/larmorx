@@ -39,7 +39,7 @@ sizes), the partial-volume correction with and without the border; the waveforms
 `--sumwf`, `--sfavg`, `--avgwfvol`, the mean removed or scaled; unwritable files); `--ctab-out`;
 `--seg-erode`, `--vox`, the replacements (`--replace`, `--replace-file`, the GTM default lists
 with and without the choroid option); `--seg-from-input`; `--dontrun`; the old table
-(`--no-newprint`); `--debug`; the subject options (`--etiv`, `--etiv-only`, `--old-etiv-only`,
+(`--no-newprint`); the subject options (`--etiv`, `--etiv-only`, `--old-etiv-only`,
 `--talxfm`, `--sd`, `SUBJECTS_DIR` unset, the brain-volume measures, `--no-global-stats`,
 `--euler` on a closed and an open surface and missing ones, `--stiv` as a number and a file);
 `--annot` and `--slabel` (with a base, another surface, a threshold, a missing annotation); the

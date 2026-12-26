@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use larmorx_core::defects::FS_2145;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal, NO_ERROR};
 use larmorx_freesurfer_io::gifti_common::NIFTI_INTENT_SHAPE;
@@ -14,12 +15,18 @@ use larmorx_freesurfer_io::identify::{
     VTK_FILE, mri_identify,
 };
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, mri_alloc};
+use larmorx_io::gifti::intent_to_string;
 
 use crate::aaa::SurfGlobals;
 use crate::coords::Io;
 use crate::curvfile::{read_curvature_file, write_curvature};
-use crate::gifti::{FS_MRISURFOVERLAY_SHAPE, GiftiRead, OverlayInfo, mris_read_gifti_file};
-use crate::gifti_write::{get_gifti_intent, mris_write_gifti_combined, mris_write_gifti_mri};
+use crate::gifti::{
+    FS_MRISURFOVERLAY_SHAPE, FS_MRISURFOVERLAY_STATS, GiftiRead, OverlayInfo, mris_read_gifti_file,
+};
+use crate::gifti_write::{
+    get_gifti_intent, mris_write_gifti_combined, mris_write_gifti_mri,
+    mris_write_gifti_stats_overlay,
+};
 use crate::mris::Mris;
 use crate::names::{MRIS_ASCII_FILE, mris_file_name_type};
 
@@ -173,9 +180,28 @@ pub fn read_combined(
     })
 }
 
+/// `both.ttest`, `both.ttest-2`, ...: the file a statistics overlay comes from, what it is, and how many
+/// of the kind there have been.
+fn stats_name(i: &OverlayInfo, again: usize) -> String {
+    let file = String::from_utf8_lossy(i.foverlay.as_deref().unwrap_or_default()).into_owned();
+    let file = Path::new(&file).file_name().unwrap_or_default();
+    let file = file.to_string_lossy();
+    let file = file.strip_suffix(".gii").unwrap_or(&file);
+    let kind = intent_to_string(i.gifti_intent);
+    let kind = kind.strip_prefix("NIFTI_INTENT_").unwrap_or(kind);
+    let kind = kind.to_ascii_lowercase().replace(' ', "_");
+    if again > 1 {
+        format!("{file}.{kind}-{again}")
+    } else {
+        format!("{file}.{kind}")
+    }
+}
+
 /// `MRISurfOverlay::separateGIFTIDataArray(mris, outdir)`: each overlay into a GIFTI file of its own,
 /// `<outdir>/<its name>.gii`, or `<outdir>/intent-dataarray-<n>.gii` without a name; the first
-/// failing writer's status, and the overlay's file.
+/// failing writer's status, and the overlay's file. A statistics overlay has the input's whole name for
+/// its own in FreeSurfer, and no values; by default the input's last name, its kind and a number where
+/// the kind comes again, with its values (FS-2145).
 pub fn separate(
     g: &mut Globals,
     io: &mut Io,
@@ -184,7 +210,24 @@ pub fn separate(
     info: &[OverlayInfo],
     outdir: &str,
 ) -> Result<(i32, String), Fatal> {
+    let mut kinds: Vec<i32> = Vec::new();
     for (n, i) in info.iter().enumerate() {
+        if i.otype == FS_MRISURFOVERLAY_STATS {
+            g.notices.add(
+                &FS_2145,
+                "a statistics overlay of the GIFTI file in a file of its own",
+            );
+            if g.notices.fix() {
+                kinds.push(i.gifti_intent);
+                let again = kinds.iter().filter(|&&k| k == i.gifti_intent).count();
+                let name = format!("{outdir}/{}.gii", stats_name(i, again));
+                let status = mris_write_gifti_stats_overlay(g, io, dir, mris, i, &name)?;
+                if status != NO_ERROR {
+                    return Ok((status, name));
+                }
+                continue;
+            }
+        }
         let name = match &i.foverlay {
             Some(f) => format!("{outdir}/{}.gii", String::from_utf8_lossy(f)),
             None => format!("{outdir}/intent-dataarray-{n}.gii"),

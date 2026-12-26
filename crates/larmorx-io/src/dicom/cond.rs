@@ -352,6 +352,9 @@ pub struct CondStack {
     pub stderr_read_write: bool,
     /// Whether anything was written to standard error (its stream's orientation is set).
     pub stderr_oriented: bool,
+    /// Whether a message did not fit into an entry's text (FS-1571, FS-90): a build that checks its
+    /// copies, as FreeSurfer's official one, ends there; the caller decides.
+    pub overflowed: bool,
     fds: Vec<(i32, Option<Arc<File>>)>,
 }
 
@@ -369,6 +372,7 @@ impl CondStack {
             errno: 0,
             stderr_read_write: false,
             stderr_oriented: false,
+            overflowed: false,
             fds: Vec::new(),
         }
     }
@@ -427,8 +431,8 @@ impl CondStack {
     /// Stack overflow" and its top reset to entry 0. A message over 1,023 bytes (a long file
     /// name) overflows CTN's buffer (FS-90): kept in full here before the cut to 256 bytes. A
     /// message of 256 to 1,023 bytes is copied into the stack's 256-byte text with its ending
-    /// zero one byte past it (FS-1571; FreeSurfer's fortified build aborts there): cut to 256
-    /// bytes here, in both modes, noted.
+    /// zero one byte past it (FS-1571; FreeSurfer's fortified build aborts there, `overflowed`): cut
+    /// to 256 bytes here, noted.
     pub fn push(
         &mut self,
         cond: Condition,
@@ -457,6 +461,7 @@ impl CondStack {
                 ),
             );
         }
+        self.overflowed |= text.len() >= TEXT_KEPT;
         text.truncate(TEXT_KEPT);
         self.ptr += 1;
         self.entries[self.ptr as usize] = (cond, text);

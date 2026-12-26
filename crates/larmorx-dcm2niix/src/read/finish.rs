@@ -12,6 +12,7 @@ use crate::csa::whole;
 use crate::header::{MAX_DIMENSIONS, MAX_FRAMES};
 use crate::matrix::nearly;
 use crate::message::{G, Gs, text};
+use crate::tags;
 use crate::text::{ROOM, Text};
 
 /// Characters of a year, month and day.
@@ -39,6 +40,12 @@ impl Reader<'_> {
         self.times();
         self.slices();
         self.check_voxel_size();
+        if self.sampling_alone && self.d.percent_sampling != 0.0 {
+            self.notices.add(
+                &defects::DCM_04,
+                "a percent sampling (0018,0093) without a percent phase field of view",
+            );
+        }
         self.reject_colours();
         self.mosaics();
         self.names();
@@ -52,6 +59,23 @@ impl Reader<'_> {
         self.canon_gradient();
         self.ge_cycling();
         self.keys();
+    }
+
+    /// Whether the pieces are those of JPEG images, which the original does not put together.
+    fn in_pieces(&mut self) -> bool {
+        let scheme = self.d.compression_scheme;
+        let jpeg = !matches!(
+            scheme,
+            Compression::None | Compression::Rle | Compression::PmsctRle1
+        );
+        if self.fragments < self.number_of_frames || !jpeg {
+            return false;
+        }
+        self.notices.add(
+            &defects::DCM_125,
+            "a compressed image that lies in several pieces",
+        );
+        self.notices.fix()
     }
 
     /// Where the voxels are.
@@ -69,6 +93,8 @@ impl Reader<'_> {
                     self.name,
                     "\n"
                 ]);
+                self.d.image_start = self.first_fragment;
+            } else if fragments > 1 && self.in_pieces() {
                 self.d.image_start = self.first_fragment;
             } else if fragments > 1 {
                 self.log.error(text![
@@ -652,7 +678,8 @@ impl Reader<'_> {
         if !self.d.is_localizer && self.interpolated && self.d.image_num <= 1 {
             self.log.warning(text![
                 "interpolated protocol '",
-                &self.d.protocol_name,
+                self.prefs
+                    .told(tags::PROTOCOL_NAME, self.d.protocol_name.as_bytes()),
                 "' may be unsuitable for dwidenoise/mrdegibbs. ",
                 self.name,
                 "\n"

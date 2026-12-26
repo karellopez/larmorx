@@ -3,6 +3,7 @@
 //! program says, whatever its name ends in, with the headers of the volumes an `.xfm` names; and
 //! the text of a call kept apart from the program's streams.
 
+use crate::formats::AnyFormat;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
@@ -61,7 +62,7 @@ impl TransformInputs for Files {
         if let Err(e) = std::fs::metadata(larmorx_fs_core::files::path_of(name)) {
             return Ok(Err(errno_of(&e)));
         }
-        let header = p.mri_read_header(name, ftype::UNKNOWN)?;
+        let header = p.read_header(name, ftype::UNKNOWN)?;
         Ok(Ok(header.map(|m| VolGeom { valid: 1, ..m.geom })))
     }
 

@@ -33,21 +33,21 @@ Workbench is under the GNU GPL (version 2 or later), so it has two ports:
   `larmorx` runs, with all thirteen commands;
 - **a clean room** in the main package (`crates/larmorx-workbench`,
   [PROVENANCE](../../crates/larmorx-workbench/PROVENANCE.md)), Apache-2.0, written anew from a description of what the
-  commands do and from the official program's answers, without its source. Since 2026-12-24 it has seven commands:
-  `-metric-mask`, `-metric-resample`, `-surface-affine-regression`, `-surface-apply-affine`, `-surface-modify-sphere`,
-  `-surface-resample` and `-surface-sphere-project-unproject`. The other six follow.
+  commands do and from the official program's answers, without its source, with all thirteen commands too.
 
-`implementation="auto"` takes the replica where its program is found and the clean room everywhere else, so these seven
-work with `pip install larmorx` alone. For the other six `larmorx.ReplicaNotFoundError` says how to install the replica
-when it is missing; `implementation="clean-room"` raises `NotImplementedError` for them, and ends the command line with
-an error that says so.
+`implementation="auto"` takes the replica where its program is found and the clean room everywhere else, so everything
+works with `pip install larmorx` alone.
 
 The clean room is judged by value: the same exit status, messages, files and metadata, the same numbers where nothing is
 computed, and coordinates within 0.001 mm and values within a hundred-thousandth of their range elsewhere
-([`specs/wb-command.md`](../../specs/wb-command.md), section 10). It passes on every chosen line of the seven commands
-(1,075), on several thousand drawn ones, and on three recorded heads, both hemispheres. On triangles its numbers are
-Workbench's to the last bit in nearly all cases. First estimates of its speed, on a busy computer: 2 to 12 times as fast as
-Workbench at the same number of threads.
+([`specs/wb-command.md`](../../specs/wb-command.md), section 10). It passes on every chosen line of all thirteen commands and
+on the recorded heads. With `upstream_defects="reproduce"` it goes further than it is asked to: on a real hemisphere and a
+functional series none of some 60 million numbers that eighteen calls write has another bit than Workbench's, and on lines
+drawn at random eleven commands never gave one (`-surface-sphere-project-unproject` and `-surface-apply-affine -flirt` do now
+and then, in the last place). fMRIPrep's whole chain of these commands ends in the same numbers on three recorded heads, in
+both modes. What is left: `-metric-dilate -linear` on a mesh whose edges are all equally long, where two ways along the
+surface cost exactly the same (10 of 187,336 pairs of vertices). First estimates of its speed, on a busy computer: 3 to 15
+times as fast as Workbench at the same number of threads (the chain 8 times, on two), with less memory.
 
 The replica: with `upstream_defects="reproduce"` it gives Workbench's exit status, messages and files, byte for byte, on every case
 compared ([create-signed-distance-volume](../validation/workbench-create-signed-distance-volume.md),
@@ -380,3 +380,7 @@ Corrected by default, each named by a line on standard error and by a `larmorx.U
   half-plane (a few in a thousand of such triangles do), and points far from it are taken for near: its edges.
 - **WB-26**: `-metric-dilate` counts the way across an edge from a vertex that lies on the edge's own line only along the
   edge, so the vertex behind it seems nearer than it is: the whole way.
+- **WB-27**: with `-metric-dilate -linear`, one vertex without a place, or one corrected area below 0, leaves to chance which
+  vertices hide others, all over the surface: such edges are left out.
+- **WB-40**: `-create-signed-distance-volume` leaves in voxels it counts as not computed (0 in `-roi-out`) what a step
+  offered them, often with the other side's sign, when the approximate limit is close to the exact one: the fill value.

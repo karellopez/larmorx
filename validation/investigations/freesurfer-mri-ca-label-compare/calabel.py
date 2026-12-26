@@ -68,6 +68,7 @@ from compare import (  # noqa: E402
     ws,
 )
 from larmorx_validation import oracle_cache  # noqa: E402
+from larmorx_validation.parity.freesurfer_words import refuse  # noqa: E402
 
 BAND_FILE = HERE / "band.json"
 OUT = "aseg.auto_noCCseg.mgz"
@@ -631,6 +632,7 @@ def cli(args: argparse.Namespace) -> int:
         if args.only and name not in args.only.split(","):
             continue
         argv = careg.fill(argv)
+        refuse(argv)
         done = oracle_cache.run(["mri_ca_label", *argv], env=official_env(1, d), cwd=d, outputs=[d], policy=policy(1),
                                 timeout=900, runner="fs-ca-label-cli", inputs=[d / "norm.mgz", d / "transforms" / "talairach.m3z"])  # fmt: skip
         text = f"{name}: status {done.returncode}"

@@ -1,0 +1,264 @@
+csvprint: FreeSurfer 8.2.0's answers (compare.py --program csvprint --table)
+
+## none
+$ csvprint
+status 0
+| USAGE: csvprint
+|   --csv csvfile (can be a tsv file)
+|   --f field1 <field2...>
+|   --rid rid1 <rid2...> : match RID for ADNI
+|   --s subjid1 <subjid2...> : create RID from FS subject name (leading 0s)
+|   --v viscode <viscode> : match VISCODE for ADNI
+|   --l Label : match Label for GSP
+
+## field
+$ csvprint --csv t.csv --f 'total intracranial'
+status 0
+| 1500000.5 <
+| 1400000 <
+
+## fields
+$ csvprint --f RID subject RID --csv t.csv
+status 0
+| 41 bert 41 <
+| 7 ernie 7 <
+
+## fields-twice
+$ csvprint --f RID --field subject --csv t.csv
+status 0
+| 41 bert <
+| 7 ernie <
+
+## rid
+$ csvprint --csv t.csv --f subject --rid 7 8
+status 0
+| ernie <
+
+## RID
+$ csvprint --csv t.csv --f subject --RID 0041
+status 0
+
+## s
+$ csvprint --csv t.csv --f subject --s 0041 +7
+status 0
+| bert <
+| ernie <
+
+## s-text
+$ csvprint --csv t.csv --f subject --s sub
+status 1
+standard error:
+| ValueError: invalid literal for int() with base 10: 'sub'
+
+## v
+$ csvprint --csv t.csv --f subject --v bl
+status 0
+| bert <
+
+## viscode-rid
+$ csvprint --csv t.csv --f subject --viscode bl m06 --rid 7
+status 0
+| ernie <
+
+## l
+$ csvprint --csv t.csv --f subject --l b
+status 0
+| ernie <
+
+## label
+$ csvprint --csv t.csv --f subject --label b a
+status 0
+| bert <
+| ernie <
+
+## none-found
+$ csvprint --csv t.csv --f subject --rid 99
+status 0
+
+## no-field
+$ csvprint --csv t.csv --f age
+status 1
+|
+| ERROR: cannot find field age in ['subject', 'total intracranial', 'RID', 'VISCODE', 'Label']
+|
+
+## no-field-second
+$ csvprint --csv t.csv --f subject "it's"
+status 1
+|
+| ERROR: cannot find field it's in ['subject', 'total intracranial', 'RID', 'VISCODE', 'Label']
+|
+
+## no-RID
+$ csvprint --csv t.csv --f a --rid 7
+status 1
+| ERROR: cannot find field RID in ['a', 'b']
+
+## no-VISCODE
+$ csvprint --csv t.csv --f a --v 7
+status 1
+| ERROR: cannot find field VISCODE in ['a', 'b']
+
+## no-Label
+$ csvprint --csv t.csv --f a --l 7
+status 1
+| ERROR: cannot find field Label in ['a', 'b']
+
+## tsv
+$ csvprint --csv t.tsv --f b
+status 0
+| 2,3 <
+
+## tsv-flag
+$ csvprint --csv t.txt --tsv --f b
+status 0
+| 2,3 <
+
+## tsv-flag-csv
+$ csvprint --csv t.csv --tsv --f b
+status 0
+| 2 <
+
+## txt
+$ csvprint --csv t.txt --f b
+status 0
+| 2 <
+
+## CSV-capitals
+$ csvprint --csv t.TSV --f b
+status 0
+| 2 <
+
+## quotes
+$ csvprint --csv t.csv --f b
+status 0
+| 2,3 <
+| say "no" <
+| 2"3" <
+| two
+| lines <
+| xy <
+
+## blanks
+$ csvprint --csv t.csv --f b
+status 0
+|  2  <
+
+## empty-value
+$ csvprint --csv t.csv --f b
+status 0
+| 2 <
+
+## short-by-two
+$ csvprint --csv t.csv --f c
+status 0
+| 3 <
+
+## short-by-one
+$ csvprint --csv t.csv --f c
+status 1
+| 3 <
+standard error:
+| IndexError: list index out of range
+
+## empty-line
+$ csvprint --csv t.csv --f b
+status 0
+| 2 <
+
+## empty-line-first-field
+$ csvprint --csv t.csv --f a
+status 1
+| 1 <
+standard error:
+| IndexError: list index out of range
+
+## short-filter
+$ csvprint --csv t.csv --f a --rid 7
+status 1
+| 1 <
+standard error:
+| IndexError: list index out of range
+
+## twice-named
+$ csvprint --csv t.csv --f a
+status 0
+| 1 <
+
+## windows-lines
+$ csvprint --csv t.csv --f b
+status 0
+| 2 <
+
+## empty-file
+$ csvprint --csv t.csv --f b
+status 0
+
+## missing-file
+$ csvprint --csv t.csv --f b
+status 1
+standard error:
+| FileNotFoundError: [Errno 2] No such file or directory: 't.csv'
+
+## folder
+$ csvprint --csv d --f b
+status 1
+standard error:
+| IsADirectoryError: [Errno 21] Is a directory: 'd'
+
+## no-csv
+$ csvprint --f b
+status 1
+| ERROR: csv file needed
+
+## no-f
+$ csvprint --csv t.csv
+status 1
+| ERROR: field needed
+
+## f-then-flag
+$ csvprint --f --csv t.csv
+status 1
+| ERROR: field needed
+
+## csv-last
+$ csvprint --f b --csv
+status 1
+| ERROR: flag --csv requires 1 arguments
+
+## f-last
+$ csvprint --csv t.csv --f
+status 1
+| ERROR: flag --f requires 1 arguments
+
+## s-last
+$ csvprint --csv t.csv --s
+status 1
+| ERROR: flag --s requires 1 arguments
+
+## short-flag
+$ csvprint --csv t.csv --f -b --
+status 0
+| 1 2 <
+
+## unknown
+$ csvprint --csvs
+status 1
+| ERROR: flag --csvs not recognized
+
+## unknown-word
+$ csvprint t.csv
+status 1
+| ERROR: flag t.csv not recognized
+
+## bom
+$ csvprint --csv t.csv --f b
+status 0
+| 2 <
+
+## bom-first
+$ csvprint --csv t.csv --f a
+status 1
+|
+| ERROR: cannot find field a in ['\ufeffa', 'b']
+|

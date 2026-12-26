@@ -105,7 +105,7 @@ goes by its first letter. A missing value is an error (FS-271: status 1; FreeSur
 | `-write_probs f` | §5.15, and each Gibbs pass's posteriors | `writing label probabilities to %s` |
 | `-write_likelihood f` | §5.15 | `writing image likelihoods unders labeling to %s` |
 | `-wmsa_probs f` | §5.15 | `Writing WMSA probabilities to file %s` |
-| `-tl f` | §5.5 | `using gca %s to label thin temporal lobe...` |
+| `-tl f` | §5.5; `f` is read only then, after §4.7: `<program>: could not read temporal lobe GCA file f`, status 255 | `using gca %s to label thin temporal lobe...` |
 | `-debug_voxel x y z`, `-debug_node x y z`, `-debug_prior x y z`, `-debug_label l` | reports about one voxel (§6.2) | `debugging voxel (%d, %d, %d)`, `debugging node (...)`, `debugging prior (...)`, `debugging label %d` |
 | `-tr v`, `-te v`, `-alpha v` | the inputs' sequence, for `-flash`; `alpha` in degrees | `using TR=%2.1f msec`, `using TE=%2.1f msec`, `using alpha=%2.0f degrees` |
 | `-expand` | §5.7 | `expanding ventricles in postprocessing...` |
@@ -117,11 +117,11 @@ goes by its first letter. A missing value is an error (FS-271: status 1; FreeSur
 | `-regularize v` | §4.2 | `regularizing covariance to be %2.2f Cclass + %2.2f Cpooled` (1 - v, v) |
 | `-regularize_mean v` | §4.5 | `regularizing means to be %2.2f u(global) + %2.2f u(r)` (v, 1 - v) |
 | `-align`, `-align-cross-sequence`, `-align-after` | §4.5, with `-regularize 0.5 -regularize_mean 0.5 -a 2` | `renormalizing sequences with structure alignment, equivalent to:`, `\t-renormalize`, `\t-renormalize_mean %2.3f`, `\t-regularize %2.3f` |
-| `-cross-sequence`, `-cross_sequence` (and with `-new`) | §5.17: the atlas renormalised by the image's histograms (`-new`: by tissue class), `-a 2 -regularize 0.5` | `labeling across sequences, equivalent to:`, `\t-renormalize %d %d`, `\t-a %d`, `\t-regularize %2.3f` |
+| `-cross-sequence`, `-cross_sequence`, `-cross-sequence-new`, `-cross_sequence-new` (these four spellings; `-cross_sequence_new` is unknown) | §5.17: the atlas renormalised by the image's histograms (`...-new`: by tissue class), `-a 2 -regularize 0.5` | `labeling across sequences, equivalent to:`, `\t-renormalize 1 9`, `\t-a 2`, `\t-regularize 0.500` |
 | `-renormalize_iter w n` | §5.17, once whenever `n` > 0 (`w`: only `-tl` asks whether it is above 0) | `renormalizing class means %d times after initial labeling using %d window size` (n, w) |
 | `-no_old_renormalize` | nothing | |
 | `-nohippo` | §4.8 and §4.9 left out | `disabling auto-editting of hippocampus` |
-| `-mri f` | the most likely image under the atlas written, status 0, nothing else | `building most likely MR volume and writing to %s` |
+| `-mri f` | the most likely image under the atlas written, status 0, nothing else; made after §4.2 item 1, `-a`, `-example` and `-flash_parms`, before `-lscale` (§5.0) | `building most likely MR volume and writing to %s` |
 | `-heq f` | the input's histogram matched to `f`'s | `reading template for histogram equalization from %s` |
 | `-RENORM f`, `-renormalize f` | label intensities (`<label> <intensity>` lines) given to the atlas | `renormalizing using predicted intensity values in %s` |
 | `-write_renorm f`, `-read_renorm f` | §4.5's atlas written before its last step; read in its place | `writing renormalized GCA to in %s`, `reading renormalized GCA from %s` |
@@ -129,10 +129,10 @@ goes by its first letter. A missing value is an error (FS-271: status 1; FreeSur
 
 By first letter: `-v n` the diagnostic number; `-l s t`: `mri_ca_label ERROR: the -l option is currently not supported. Debugging and
 testing needed.` and an error; `-r s`: the labels of `s` in place of §4.4 to §4.9 (§4.10 alone follows, and no §4.11),
-`reading previously labeled volume from %s`; `-h`: the input scaled to the atlas's histograms, `using GCA to histogram normalize input
+`reading previously labeled volume from %s` (§4.10 runs with `-nogibbs` too); `-h`: the input scaled to the atlas's histograms, `using GCA to histogram normalize input
 image...`; `-a n`: §4.2's smoothing, on standard error `applying mean filter %d times to conditional densities...`; `-w n s`: snapshots
 (§6.3), `writing out snapshots of gibbs process every %d iterations to %s`; `-m f`: the labels where `f` is below 1 set to 0, before
-§4.11, `using %s to mask final labeling...`; `-e n`: §5.6 for `n` not 0; `-n n`: §4.10's largest number of passes (200), `setting max
+§4.11, `using %s to mask final labeling...`; `-e n`: §5.6 for `n` not 0; `-n n`: §4.10 ends after `n + 1` passes at the latest (200 by default: 201; `-n 0`: one), `setting max
 iterations to %d...`; `-f`: §5.2; anything else: `unknown option %s` on standard error, status 1.
 
 Environment: `BUILD_GCA_HISTO` set: `reading gca from <first argument>` on standard error, then for each count of labels from 1 to the
@@ -173,13 +173,13 @@ these numbers §4 gives FreeSurfer's labels exactly).
    node (inside the grid) of the same label's means, weighted by the label's prior at each node (the prior at the node's own prior
    point; each product prior x mean in single precision, the sums and the division in double). A label whose weights add up to about nothing keeps its mean (FS-1424).
 3. `-example`, `-flash_parms`, `-lscale`, `-flash`, `-h`.
-4. `-novar` (as `v` = 1); `-regularize v` (0.5 with `-align`): each class's covariance becomes `(1 - v)` times itself, plus, on its diagonal, `v` times **one
+4. `-novar` (as `v` = 1); `-regularize v` (0.5 with `-align`; `v` a single-precision number): each class's covariance becomes `(1 - v)` times itself (single precision, rounded), plus, on its diagonal (the product and the sum in double, rounded once), `v` times **one
    variance per input for every label of the atlas**: the plain mean of the variances of that input over all classes of all nodes that are trained
    enough (the class's training count, `specs/freesurfer-io.md` §132 item 6, times the inputs above `2.5 (n (n + 1) / 2 + n)` for `n` inputs: above 5 for one; or
    no training and a determinant above 1), no priors in it. `average std[<input>] = %2.1f` for each input: its root (7.2 for `RB_all`).
 5. `-RENORM`, `-normpd`, `-read_intensities`, `-heq`.
 6. Singular covariances regularised: `average std = ...` and `<n> singular and <m> ill-conditioned covariance matrices regularized`
-   (`specs/freesurfer-mri-ca-register.md` §4.2's rule).
+   (`specs/freesurfer-mri-ca-register.md` §4.2's rule; the average variance, a double, is added to the class's own in double and the sum rounded once).
 7. `-histo-norm` (§5.19).
 
 ### 4.3 The posterior of a label (MUST)
@@ -194,10 +194,10 @@ The *Gibbs log posterior* with weight `w` is
     log density + w * sum over the six face neighbours of log p(neighbour's label | class, side) + log prior(l)
 
 - `p` is the class's prior of the neighbour's label on that side (the atlas file's six lists of a class are the sides x + 1, x - 1, y + 1, y - 1, z + 1,
-  z - 1, in this order); for a label never seen there, or a prior of about 0, `0.1` over the training count of the voxel's own node (also when the
+  z - 1, in this order); for a label never seen there, or a prior below 2⁻²³ (only `-gsmooth` makes such), `0.1` over the training count of the voxel's own node (also when the
   class is another node's).
 - `prior(l)` is the prior point's prior of `l`; for a label it does not have, `0.1` over the point's training count (`1e-10` without
-  training, or for a prior of about 0).
+  training, or for a prior below 1e-15).
 - At a face of the volume the voxel is its own neighbour (with the label tried).
 - Outside the prior grid, or where the point has no labels: 0 for the unknown label, `-1e8` for any other; `-1e8` too for a label
   without any class in the atlas.
@@ -218,8 +218,8 @@ The atlas's means renormalised twice by structure alignment, the second from the
 program does it through a morph (`specs/freesurfer-mri-ca-register.md` §4.9, its messages included; the map is §4.1's here, the morph's own inverse, and no mask is
 applied to the image). The first writes the file of intensities (its §4.9 step 10); the second writes it too, then prints `saving sequentially combined intensity scales to <file>` and writes it once more with
 **both together**, which is what stays: per label computed in either, the scale the product of the two scales, the offset `second scale x first offset + second offset` (0 here), the peak the second's; a label only one of them
-computed keeps that one's (`<label> <name> %2.2f %2.1f %2.0f`, labels in increasing order). `EXIT_AFTER_INT` set ends the program with status 0 after a file (the first's: its §4.9); `-write_renorm` writes the atlas here. Then `-regularize_mean v` (0.5): each class's means **but the unknown label's (0)** become `v` times
-the label's mean over the atlas (weighted by the label's prior at each node) plus `1 - v` times themselves; `-save_gca` writes the atlas here. Then the voxels are labelled again as §4.4
+computed keeps that one's (`<label> <name> %2.2f %2.1f %2.0f`, labels in increasing order). `EXIT_AFTER_INT` set ends the program with status 0 after a file (the first's: its §4.9); `-write_renorm` writes the atlas here. Then `-regularize_mean v` (0.5, a single-precision number): each class's means **but the unknown label's (0)** become `v` times
+the label's mean over the atlas (weighted by the label's prior at each node; mean and product in double) plus `1 - v` times themselves (this product in single precision), the sum rounded once; `-save_gca` writes the atlas here. Then the voxels are labelled again as §4.4
 (the independent labelling of §4.6 stays the first one). **With a linear transform** each structure is first aligned to the image by a search of its own: `specs/freesurfer-mri-ca-register.md` §4.9a (written and checked by a model, relay 49).
 
 ### 4.6 Labels unlikely at their place (`-relabel_unlikely w p`; MUST)
@@ -292,7 +292,7 @@ first, another only when larger.
   their sum, times 255, truncated; equal ones by x, then y, then z. The later ones in random orders (§4.12).
 - `pass <n>: <k> changed.`; in the first two passes, while more than 10,000 change, `pass %d: %d changed. image ll: %2.3f, PF=%2.3f` (the
   mean Gibbs log posterior of the volume, the weight).
-- A pass that changes 5,000 voxels or fewer ends them, as does `-n`'s number. With `-fwm` `removing fixed flag...` is printed after that pass's line, and no pass follows: the fixed voxels keep their labels.
+- A pass that changes 5,000 voxels or fewer ends them, as does `-n n`: the count of passes is compared after each, so `n + 1` passes are made at most. With `-fwm` `removing fixed flag...` is printed after the line of a pass that changed 5,000 or fewer (not where `-n` alone ended them), and no pass follows: the fixed voxels keep their labels.
 
 ### 4.11 Small pieces (MUST; not with `-r`)
 
@@ -321,16 +321,39 @@ Found by the clean room in FreeSurfer's own volumes after every step, on the six
 - **The morph's inverse** (§4.1, §5's `-invert-and-save`): `specs/freesurfer-mri-ca-register.md` §4.10, its order and its edge.
 - **A linear transform**: the atlas voxel in single precision, over the spacing, to the nearest whole number.
 
+### 4.14 Several inputs (MUST for bit-equal output; relay 52)
+
+An atlas of `n` inputs (`n` above 1; `wmsa_new_eesmith.gca`: 3) asks for `n` volumes, which become the frames of one volume of the **first one's** type and header (each later one by `specs/freesurfer-volume.md` §7's frame copy, so its values take the first one's type). A class has `n` means and the upper triangle of an `n` x `n` covariance, row by
+row. Everything of §4 and §5 holds with these:
+
+1. **The squared distance** `d` (§4.3): `x_i = m_i ⊖ v_i` (mean less value); `C` the full symmetric matrix. When `C` has no inverse (`specs/freesurfer-maths.md` §8.8: a closed-form determinant of 0) the program ends: `singular covariance matrix!`, status 252. Otherwise the inverse **used is another one**: the *SVD inverse* of §17.5 there, **which drops every singular value
+   below 1e-4 of the largest** (so an input whose variance is ten thousand times smaller than another's hardly counts). `y = C⁻¹ x` (float product, §8.1), `d` = the sum of `x_i ⊗ y_i` from 0 in single precision, then widened.
+2. **The determinant** (§4.3's `det C`, and wherever a variance stands alone below): §8.8's in single precision, widened. The log density is `-log(sqrt(det)) - 0.5 d` in double; the first labelling's sum as §4.13.
+3. **The density** (§4.8 step 1, §4.10's sureness, §5.15): `(1 / (pow(2 π, n / 2) x sqrt(det))) x exp(-0.5 d)` in double.
+4. **A Euclidean distance from a class's means** (§4.7, §5.6): the root (double, stored as a `float`) of the sum of `x_i ⊗ x_i` from 0 in single precision; §5.6's first part compares the sums without the root. §5.6's *1.5 deviations*: the root of 1's `d`. §5.7: the sum of `(v_i ⊖ m_i)²`, single precision, likewise.
+5. **The atlas before the labelling** (§4.2): the means of `-align`, `-regularize_mean`, `-example`, `-novar` input by input; `-regularize v`: the whole triangle times `(1 - v)`, `v` times input `i`'s pooled variance on the diagonal alone; the repair (item 6) adds input `i`'s to the diagonal alone, its bound the product of the `n` pooled variances over `10ⁿ`; both ask 2's
+   determinant. `average std` prints one number for each input.
+6. **The renormalisation** (§4.5; it needs an atlas with neighbour statistics: FS-1425): input after input as `specs/freesurfer-mri-ca-register.md` §4.9 item 2 says under *Several frames*, each with its own histograms, scales and class means; the file of intensities is written again for each input, so **the last one's stays**, and what `-align` combines from its two passes is likewise the last input's (FS-279 decides which means make the atlas's
+   histograms). Three things pass from one input to the next, or do not (relay 55; the clean room's runs, each looked up in FreeSurfer): the labels' **peaks** are cleared before the first input alone, so a label an input does not fit keeps the peak an earlier one gave it, while its scale and "computed" mark begin
+   anew. FreeSurfer's erosion of a volume of **bytes** writes the first frame alone and leaves the others 0: with images of bytes the structures of the second input and the later ones are eroded away whole and nothing of them is ever fitted (FS-341; other types erode every frame). With an **affine** in place of a morph
+   (`specs/freesurfer-mri-ca-register.md` §4.9a), the search for each structure takes its voxels from every input's volume, one entry for each input whose volume holds it there, but reads the first image and the first means for all of them; the scales already found and the hippocampus' rule on ventricles change the input's own volume alone.
+7. **Printed or compared as one number**: §5.6's and §5.7's `+- %2.1f` is the root of the weighted mean of 2's determinants; their means are printed one `%2.1f ` an input. §5.8 (`-bigventricles`) and §5.10 (`-fcd`) look at the **first input alone**: its values, its means; FreeSurfer's deviation of a label in §5.8 is the root of the mean of the first *row's sum*
+   (the variance plus its covariances with the other inputs: FS-2198; by default the variance alone; **observed**: two images of two inputs with covariances, 295 and 962 voxels grown, none other than the model's; with the variance alone 93 and 127 would be). With three inputs or more `-fcd` writes past two small tables of its own (FS-2199: the first input's means in both modes).
+8. The output's header is the first input's; `-write_likelihood`'s file has `n` frames, the first alone filled. `-normpd` stands where §4.2 item 5 names it, after `-RENORM` and before `-read_intensities`; it wants two inputs and changes the second's values.
+9. An atlas with gradient inputs (its flags): the values become real numbers, and frame after frame the x, y or z Sobel derivative (`specs/freesurfer-filter.md`) of each input, smoothed with a Gaussian of 1, follows the inputs (all x derivatives, then all y, then all z; the smoothing with `specs/freesurfer-filter.md`'s kernel of width 1 and length 30, in the input's own type); made after item 3 of §4.2. More than one image with derivatives crashes FreeSurfer where they are made (FS-342). **(observed)**: a model's first labelling with one input and its three derivatives on five images, bytes and real numbers: every label FreeSurfer's, 45 to 138 of them other than without
+   the derivatives.
+
 ## 5. The other options
 
 **5.0 Small facts (observed; relay 41 of the clean room, confirmed).**
 
+- An atlas file that is none (an MGH volume): after some lines `MRI::Shape::Shape()...` a crash, status 139 (FS-339; an error by default).
 - `-lh` sets the atlas's flag 64, `-rh` 32 (in the atlas `-save_gca` writes). `-lscale`: all of them at once, through the registration program's §4.9 step 11, the classes' order kept.
 - `-ri`: its lines come after the transform's, `average std = ...` after them. `-m`: `reading volume <f> for masking...` before it is read. `none` as the transform: no `reading transform from` line. `-tr`, `-te`, `-alpha` go into the output's header (the angle in radians).
-- `-r s`: the output is the given volume with the new labels: its header, not the input's, and no command line added; `Reclassifying using Gibbs Priors` is not printed; no §4.6 after §4.10; `-regularize_mean` is applied.
+- `-r s`: the output is the given volume with the new labels: its header, not the input's, its type (bytes stay bytes), and no command line added (as any MGH volume that is read and written, the phase-encoding tag's text grows by its NUL byte); of `-e`, the pallidum's passes (§5.6) are not made, the cortex's are; `Reclassifying using Gibbs Priors` is not printed; no §4.6 after §4.10; `-regularize_mean` is applied.
 - `-insert-from-seg`, `-cblum-from-seg`: the segmentation is read while the options are read, before the option's line: a file that cannot be read ends the program there, status 1, with the reader's error alone. `-sa-insert-from-seg` prints no `Writing to`; `-sa-cblum-from-seg` prints its first line without
   its end; `-sa-insert-wm-bet-putctx` does not print `Inserting WM between ...`.
-- `-insert-wm-bet-putctx`: FS-332's case (the colour table freed before it is copied): FreeSurfer's output has no colour table and one empty command line, with `error: CTABdeepCopy: ct was NULL` on standard error; corrected by default.
+- `-insert-wm-bet-putctx`: FS-332's case (the colour table freed before it is copied): FreeSurfer's output has no colour table and an empty command line for each the input had and for its own (the images written later have them in full), with `error: CTABdeepCopy: ct was NULL` on standard error; corrected by default.
 - `-invert-and-save`: reading a morph with its affine prints `setting orig areas to linear transform determinant scaled %2.2f` after `Loading gcam`: the spacing's cube over the determinant of the affine. In the file a geometry's name shorter than 7 letters is followed by the rest of `unknown`, which the field held before
   (`a.gca`, NUL, `n`).
 - The statuses: `gca requires ...` and `-l`'s refusal 252, `MRIwrite(...) failed` 252.
@@ -339,12 +362,13 @@ Found by the clean room in FreeSurfer's own volumes after every step, on the six
 - `-heq f`: the image's histogram between 30 and 170 (`specs/freesurfer-filter.md`'s equalisation); a file that cannot be read: `mri_ca_label: could not read histogram equalization volume f`, status 255.
 - `-mri f`: written over the first input, on its grid and in its type, without the transform, with the atlas's axes and centre and the command line: each voxel the mean(s) of the likeliest label (the last of equal priors) of the nearest prior point, that label's last class at the point's node. Where the point has no label, or the node no
   class of it, FreeSurfer leaves the input's own value (FS-2192); by default 0.
+- An affine that is not voxel to voxel once read (`-align` or not): after `labeling volume...`, `error: GCAsourceVoxelToPrior: needs vox-to-vox transform`, status 252.
 - A morph made for an image of another size: `error: mri passed volume size ( %d %d %d ) is different from the one used to create M3D data ( %d %d %d )`, an empty line, status 252.
 - `-debug_voxel`: whenever labels' scales are applied (§4.2 items 3 and 5, §4.5, §5.17), the node whose three *numbers* are the voxel's prints `mri_em_register`'s lines (`specs/mri_em_register.md` §5a, last paragraph).
 
 
 **5.1 `-nowmsa`.** (Hypointensity: 77 to 79, as in §4.6.) At each prior point the first hypointensity label's prior becomes 1e-10 and the priors are divided by their sum (in double); at each node the
-first hypointensity class's means become -10,000.
+first hypointensity class's means become -10,000. **(observed**: a model's first labelling on five images.)
 
 **5.2 `-f`.** While the first input is read (after `-conform`): `d`, its second derivative along its gradient at every voxel, `specs/freesurfer-volume.md` §44's `MRIvoxelGradientDir2ndDerivative` with a window of 5 (so the voxel's value times 4 less the samples at 1 and 2 voxels forth and back along the
 gradient, over 5; the gradient is §44's own difference, whose rows and slices weigh the column before twice). `l = 127 (1 + tanhf(d / 30))`, every operation in single precision, rounded to the nearest for bytes, kept for the other types: `lap.mgz`. The input times it, `v x (l / 128)` in single precision, cut to 0..255, to the nearest:
@@ -354,21 +378,23 @@ gradient, over 5; the gradient is §44's own difference, whose rows and slices w
 whose prior point gives a white matter label (cerebral, corpus callosum, ventral DC, cerebellar; the first such label it lists) more than 0.5 and whose node has its class:
 the average of the class's second mean over that of the voxel's second value (both in double; **observed**: the line, and the densities of the scaled values, on two images). `mean PD in volume %2.1f, mean GCA PD %2.1f - scaling by %2.3f`.
 
-**5.4 `-wm f`, `-fwm f`.** After the first labelling: a voxel whose value in `f` is 5 to 199, labelled cortex, white matter, hippocampus or amygdala,
-and whose prior point gives white matter 0.1 or more (the last white matter label it lists) becomes white matter of the side with more white
+**5.4 `-wm f`, `-fwm f`.** After the first labelling: a voxel whose value in `f` is 5 to 199, labelled cortex, cerebral white matter, hippocampus or amygdala (2, 3, 17, 18, 41, 42, 53, 54 alone),
+and whose prior point gives cerebral white matter (2 or 41 alone, not §5.10's wide list) 0.1 or more (where it lists both, **the later one's prior alone decides**: 0.3 for 2 and then 0.05 for 41 is no; a point outside the grid: no) becomes white matter of the side with more white
 matter and cortex among the 27 around it, the left when equal (in place, z, y, x). Every voxel that meets the conditions, those that have that label already too; `%d labels changed to wm` counts the ones that change. §4.6's independent labels are the first labels without them. With `-align` the second
 labelling replaces this one. `-fwm`: all these voxels keep the labels they have throughout §4.10. A segmentation that is not of bytes: FS-1426 (FreeSurfer reads byte `x` of each row, and marks the voxels to keep the same way: voxel `x` marks voxel `x / size`).
 
 **5.5 `-tl f`.** After §4.7, with the atlas `f` of the temporal lobe (with `-renormalize_iter` or `-cross-sequence`, its classes first take the means
 of the whole atlas's classes at the same place). FreeSurfer's program always crashes here (FS-1440); this is what its source describes.
 Each voxel inside `f`'s prior grid with a known label takes part (*sample*), with the first known label of its point; its score is
-`min(255, 5100 exp(max(-6, log density + log prior)))` rounded to a byte, 0 elsewhere. For the left then the right side: the voxel of
-that side's white matter with the largest sum of its score and the one below's (y + 1) is the seed; the pair is marked; then, over a box
+`min(255, 5100 exp(max(-6, log density + log prior)))` rounded to a byte, 0 elsewhere. For the left then the right side: the sample **whose label of `f`** is
+that side's white matter (not the present labelling's) with the largest sum of its score and the one below's (y + 1) is the seed; the pair is marked; then, over a box
 around it that grows by one wherever a pair was marked at its border, each column of voxels (x, z) without a pair marks the pair with the
-largest sum, until none is added. Gaps of one voxel across x or z are closed; a step of the sheet along z is filled; three times, unmarked
-voxels beside a marked one whose likeliest class of the whole atlas (densities alone) is white matter are marked differently. Within 9
-voxels up from the sheet, cortex becomes hippocampus where the whole atlas allows it; within 9 down, hippocampus or lateral ventricle
-becomes cortex where `f` allows it. Last, marked samples take their labels of `f`.
+largest sum (the first of equals; only a sum above 0; the upper voxel of the pair an unmarked one), until none is added. Then, each until nothing changes, in place (x, z, y):
+an unmarked voxel whose two neighbours across x, or across z, **at its own height** are both marked is marked; an unmarked voxel with a marked one below it (y + 1) and a marked one above
+and to the side (y - 1, z + 1 or z - 1), or with a marked one above it and one below and to the side, is marked. Three times, in place, an unmarked
+voxel with a marked face neighbour whose likeliest class of the whole atlas (densities alone) is white matter is marked otherwise (*second mark*). Within 9
+voxels up from each voxel of the first mark, cortex becomes hippocampus where the whole atlas allows it; within 9 down, hippocampus or lateral ventricle
+becomes cortex where `f` allows it. Last, the samples with either mark take their labels of `f`.
 
 **5.6 `-e n`.** *Before §4.10* (after §4.8 and §4.9), one pass for the left and one for the right pallidum (13, 52), judged on the labels before the pass: a cerebral white matter voxel (2 or 41) that shares a face with a voxel of the pallidum, whose node has both classes (its own white
 matter label's and the pallidum's), whose value lies farther (squared Euclidean distance from the class's means) from its white matter than from the pallidum, and where the pallidum's prior at the node's own prior point (`specs/freesurfer-mri-ca-register.md` §3.3) is 0.01 or more, becomes pallidum. `%d labels changed to <pallidum>` counts the *faces*: a
@@ -377,7 +403,7 @@ voxel that touches the pallidum by two is counted twice.
 *After §4.10, §4.6's last calls and `-expand`*: `cortex mean - gray %2.1f +- %2.1f, white %2.1f +- %2.1f` (labels 3 and 2 over the atlas: each class weighted by its prior at the node's own prior point times the node's training count; the means and the root of the mean variance), then passes, each judged on the labels before it, over the voxels labelled 0, 2, 3, 41 or 42:
 
 1. *The side*: the label's own; an unknown voxel's is that of the first cortex or white matter voxel among the 27 around it (z outermost, then y, then x). Without one the voxel stays unknown (FS-1432: FreeSurfer goes on with the left side).
-2. *The two classes*: that side's white matter and cortex classes of the voxel's node. Where one of them is missing, the seven voxels (itself and its face neighbours, z, y, x) are looked at in turn, and a neighbour of the missing tissue, of either side, gives its own label and its own node's class of it, if there is one. Neither: the voxel stays.
+2. *The two classes*: that side's white matter and cortex classes of the voxel's node. Where one of them is missing, the seven voxels (itself and its face neighbours, z, y, x) are looked at in turn: the **first** of the missing tissue, of either side, whose own node has a class of its own label gives that label and that class (one of the tissue without such a class is passed by). Neither: the voxel stays.
 3. *The distances*: `dw`, `dg` the Euclidean distances from the two classes' means, or 10^10 where the voxel lies more than 1.5 deviations (the root of §4.3's `d`) from the class or there is no class; `d0` three quarters of the distance from the class of the voxel's own label at its node (10^10 without one).
 4. When `dw < dg`: white matter if `dw < d0` and the voxel's prior point lists that label. When not: cortex if `dg < d0` and the point lists it.
 
@@ -391,11 +417,11 @@ on nine images, 0 to 22 voxels changed, 77 to 3,443 counted.
 widened by a voxel (z, then y, then x; the box moves out by one wherever a voxel at its border is added, at once): a voxel beside a plane of 5 x 5 voxels with 12 or more of the ventricle (the plane above or below it, then to the left or right, then behind or in front; coordinates clamped), whose squared distance from
 the ventricle's mean, doubled, is less than from the class of its own label at its node (10,000 without one), becomes ventricle. `%d labels changed to <name>`: all passes together. (Every sum in single precision. **(observed)**: a model gives FreeSurfer's labels on 14 images.)
 
-**5.8 `-bigventricles`.** After the mask (so after `-expand` and `-e`), before §4.11: the lateral and inferior lateral ventricles grow ten times by the voxels of the 27 around them, but unknown, CSF
+**5.8 `-bigventricles`.** (A model of it gives FreeSurfer's labels and lines on four images, 699 to 1,179 voxels added: **observed**.) After the mask (so after `-expand` and `-e`), before §4.11: the lateral and inferior lateral ventricles grow ten times by the voxels of the 27 around them, but unknown, CSF
 and third ventricle ones, whose value lies less than half as many standard deviations from the ventricles' mean in the image as from their own
-label's mean over the atlas (in each one's own deviations). `expanding ventricles using %2.1f + 0.5 * %2.1f = %2.1f as threshold`,
-`adding %d ventricular labels` (the last growth's). Each voxel added takes the ventricle with the most voxels in the 21 x 21 x 21 around it, in
-place (x, y, z; left, right, third, left inferior, right inferior; on equal counts the later). With `-align` and a linear transform, each lateral
+label's mean over the atlas (in each one's own deviations; these means and variances are weighted by the priors at the nodes' own prior points **alone**, without §5.6's training counts). `expanding ventricles using %2.1f + 0.5 * %2.1f = %2.1f as threshold`,
+`adding %d ventricular labels` (the last growth's). A voxel is asked by its label before the option; each growth looks at what the growths before added. Each voxel added takes the ventricle with the most voxels in the 21 x 21 x 21 around it (**coordinates clamped**: near the edge a voxel counts as often as it is met), in
+place (x outermost, then y, then z: what was given before counts; left, right, third, left inferior, right inferior; on equal counts the later). With `-align` and a linear transform, each lateral
 ventricle's alignment also starts from a search of its own, and leaves `gv.mgz`, `v.mgz`, `gvd.mgz` and `vd.mgz` in the run's folder: §5.18.
 
 **5.9 `-wmsa`.** After §4.11. **What the atlas needs**: classes of 78 and 79 (the two sides' hypointensities) with a prior above 0 somewhere, of both white matters, of both caudates and of the unknown label; without one: `<program>: could not compute inverse covariance for <name> (<label>)`, status 252 (`RB_all` has 77 alone: **observed**; a missing caudate is reported as the white matter).
@@ -411,24 +437,25 @@ squared Mahalanobis distance; densities have their `(2 π)^(n/2)` term. *May be*
 2. Three growths, in place (x outermost, then y, then z), the counts of the 125 (and of the cortex) on a copy made before each: a white matter, unknown or caudate voxel of this side with a hypointensity of this side among the 27 around it *now*, that *may be*, with at least 112.5 of the 125 of this side's caudate, white matter, hypointensity or unknown, none of the 27 this side's cortex and
    at least one of the 125 white matter or hypointensity, becomes hypointensity when every input lies nearer to `H` than to the mean of its own label (`C`, `W` or `U`), or, white matter only, when `3 D_H < D_W`.
 
-**(observed)**: a model of steps 1 and 2 gives FreeSurfer's labels on seven images of one input, 312 to 1,194 voxels changed. `-surf`'s step was read, not modelled.
+**(observed)**: a model of steps 1 and 2 gives FreeSurfer's labels on seven images of one input, 312 to 1,194 voxels changed. `-surf`'s step, with FreeSurfer's own distances, on six more (relay 53): 13 to 31 cortex voxels changed by it, every label and the count equal.
 
-**5.10 `-fcd`.** After §4.11, `-wmsa`, `-wmsa_probs`. `checking for FCDS - global means: WM=%2.0f, GM=%2.0f`: each the average of the left's and the right's mean over the atlas. Passes in place (x, y, z) until nothing changes, `iter 0: %d changed` after each (the number stays 0):
+**5.10 `-fcd`.** After §4.11, `-wmsa`, `-wmsa_probs`. `checking for FCDS - global means: WM=%2.0f, GM=%2.0f`: each the average of the left's and the right's mean over the atlas (weighted by the priors alone, as §5.8's). Passes in place (x, y, z) until nothing changes, `iter 0: %d changed` after each (the number stays 0):
 
 - a hypointensity (77 to 79, 87 to 89) becomes 81 on the left, 82 on the right, 80 without a side (77); FreeSurfer: 81 for all of them (FS-1427). A voxel already 80 to 82 stays.
 - a white matter voxel, **whose list is wide** (2, 41, the temporal lobe's 186 and 187, the cerebellum's 7 and 46, the ventral DC's 28 and 60, the corpus callosum's 251 to 255), whose own label's prior at its prior point is above that of the cortex (3 for label 2, else 42) and for which `1.3 |v - g| < |v - w|` (`g`, `w` the means of its side's cortex and white matter classes at its node, the global means where there is no class), becomes 81
   (label 2) or 82 (any other). FreeSurfer takes the *left cortex's* class for both `g` and `w` (FS-1428): where the node has that class nothing is found; where it has none the two global means decide.
 
-**5.11 `-insert-wm-bet-putctx n`.** A putamen voxel with cortex among its neighbours (1: 6, 2: 18, 3: 26) becomes its side's white matter.
+**5.11 `-insert-wm-bet-putctx n`.** A putamen voxel (12, 51) with cortex (3, 42) among its neighbours (1: 6, 2: 18, 3: 26), judged on the labels before the option, becomes its side's white matter. A neighbour beyond the volume is none (FreeSurfer reads what lies there in memory: FS-52, FS-53, `specs/freesurfer-mri.md`).
 `Inserting WM between putamen and cortex topo=%d`, `insert_wm_bet_putctx() topo=%d`, `#INSERT_WM_BET_PUTCTX %d putamen voxels changed to WM`.
 
 **5.12 Labels from another segmentation.** Where the two differ and either label is in the list, the voxel takes the other volume's.
 `Inserting from seg`, `MRIinsertFromSeg() changed %d`.
 
-**5.13 `-vent-fix i m n`.** `Fixing vents  niters = %d  nmax = %d topo = %d`. The unlabelled voxels inside the brain mask (the input itself, above 0) in clusters by faces, sorted by size (`specs/freesurfer-filter.md` §22); the left, then the
+**5.13 `-vent-fix i m n`.** `Fixing vents  niters = %d  nmax = %d topo = %d`. The unlabelled voxels inside the brain mask (the input itself, **cut to a whole number, not 0**: a value between -1 and 1 is outside, one of -1 or less inside) in clusters by faces, sorted by size (`specs/freesurfer-filter.md` §22); the left, then the
 right lateral ventricle grows into those of every cluster but the largest (what lies outside), through its neighbours (`n` as §5.11's), each step from the labels before it, for `i` steps (the first
-only counts; below 1: no limit), until a step adds none or until more than `m` voxels (above 0) were added. The lines: an empty one, `expandSegIndices for segid %d`, `Iter %3d %6d %6d %6d` (step,
-voxels, added, added in all), `Centriod CRS`, `Centriod RAS` (only when a voxel was added), `segid %d niters %d nmax %d topo %d   nc %5d ` (**observed**).
+only counts; below 1: no limit), until a step adds none or until more than `m` voxels (above 0) were added. The lines: an empty one, `expandSegIndices for segid %d`, `Iter %3d %6d %6d %6d` (the step, **from 1**,
+the ventricle's voxels, those added, added in all; the first step's third number is its count of voxels, not 0), `Centriod CRS`, `Centriod RAS` (only when a voxel was added; the second from the first rounded to single precision, the product in single precision), `segid %d niters %d nmax %d topo %d   nc %5d ` (`i`, `m`, `n` as they were given, the voxels added). The right ventricle starts from the left one's result. (**observed**: a model gives the labels and every line on 20 runs.) FreeSurfer has a trace of one voxel left in:
+whenever a step looks at column 139, row 153, slice 73 as a neighbour, it prints `#@# 139 153 73 ...` lines (from the source; what they say decides nothing).
 
 **5.14 `-sa-aqueduct in image out`.** On files alone, status 1 when one cannot be read (`ERROR: MRIaqueductSeg(): dimension mismatch` and 1 when their extents differ). `Changing aseg type from uchar to int` (labels of bytes), `Orientation %s`.
 
@@ -439,7 +466,8 @@ voxels, added, added in all), `Centriod CRS`, `Centriod RAS` (only when a voxel 
 4. *Up to the third ventricle.* The aqueduct voxel and the voxel of 14 nearest to each other (in voxels; the first found, the aqueduct's in the order they were labelled: within a cluster as it grew, else columns outermost; the ventricle's columns, rows, slices): `Aq-V3: %g  (%d,%d,%d)  (%d,%d,%d) (%g,%g,%g) t1aqmn=%g ` (their distance `D`, the two, the unit vector, the image's mean over the
    aqueduct). Along the line, at 0, D/100, 2 D/100, ... below `D` (added up), each coordinate rounded to the nearest: a voxel of brain stem there becomes 540, and so does each of its four side neighbours in the slice that is brain stem and whose image value is at most a tenth of that mean, `recode %d %d %g %g %g %g` (its number, 16, the value, 0, the mean, the limit; columns, then rows). (The limit is meant to lie between the brain stem's mean and the
    aqueduct's, but the brain stem's is never made: 0. Kept: only nearly black voxels join.)
-5. Back onto the labels' own grid (`Reorientating back to %s`), the entry 540 `Cerebral-Aqueduct` (170, 85, 255, 0) put into their colour table (FS-1439; FreeSurfer's default table where they have none), `#AQ# Found %d aqueduct voxels = %g mm3 thresh = 0.9`, `Writing to %s`; the status is the write's.
+5. Back onto the labels' own grid (`Reorientating back to %s`), both turns by `specs/freesurfer-volume.md` §31's `MRIresample` with the nearest voxel: **its item 6 makes the result's directions and centre anew**, from the resampled volume's voxel-to-RAS matrix times the resampling matrix, so the upright volume's geometry carries that rounding
+   and the output's a second one: not the given volume's to the last bits (`-0.997564077` comes back as `-0.997564018`, a centre of 3.7 as 3.69999886: **observed**, two made volumes). Labels that are RAS already keep theirs. Then the entry 540 `Cerebral-Aqueduct` (170, 85, 255, 0) put into their colour table (FS-1439; FreeSurfer's default table where they have none), `#AQ# Found %d aqueduct voxels = %g mm3 thresh = 0.9`, `Writing to %s`; the status is the write's.
 
 Without a third or fourth ventricle: FS-1438. **(observed)**: a model gives every voxel and line on three volumes, one turned and of unequal extents.
 
@@ -447,13 +475,14 @@ Without a third or fourth ventricle: FS-1438. **(observed)**: a model gives ever
 
 - `-wmsa_probs f`: before `-fcd` and before the labels are written, `working on WMSA probs now...`, `writing WMSA probability volume to f.mgz....`: `float`, each voxel's prior of a hypointensity: over the hypointensities (77 to 79, 87 to 89) of which the voxel's **node** has a class, the sum of their priors at the voxel's point (an unlisted one: `0.1 / count`); 0 outside the grid and without such a class. FreeSurfer keeps the **last**
   such class of the node alone, not the sum (FS-2191; **observed**: 32,768 voxels of an atlas whose every node has 78 and 79).
-- `-write_probs f`: `f000.mgz`, `f001.mgz`, ... one for each pass of §4.10, `writing probabilities to f000.mgz` before the pass's line: minus the log posterior (weight `-prior`) of the label each voxel has after the pass looked at it, the neighbours as they were then; 0 for a voxel it did not look at. After the labels are written, `writing ordered labels and  probabilities to f.mgz` (two blanks), `float`, six frames: the three most probable
+- `-write_probs f`: `f000.mgz`, `f001.mgz`, ... one for each pass of §4.10, `writing probabilities to f000.mgz` before the pass's line: minus the log posterior (weight `-prior`) of the label each voxel has after the pass looked at it, the neighbours as they were then; 0 for a voxel it did not look at (a marked voxel whose prior point lists **no** label is looked at: its posterior is 0 and it holds -0). After the labels are written, `writing ordered labels and  probabilities to f.mgz` (two blanks), `float`, six frames: the three most probable
   labels of the voxel's prior point among its neighbours as they are labelled (weight 1), each followed by its share: `e = (float) exp(log posterior)`, over the sum of the `e` in double; when every `e` is 0 the shares are -0. A label without a class at the node counts as label -1 with share 0, after the others; fewer than three: -1 and 0; a voxel outside the grid: 0 in every frame. Equal shares keep the point's order.
 - `-write_likelihood f`: under the name as given (one without a known extension: `error: unknown file type for file (f)`, the program goes on), after `f.mgz`, `writing likelihood image to to f`: `float`, as many frames as there are inputs, the first alone filled: `-log10` of the density (with its `2 pi` term; one below 1e-15 counts as 1e-10) of the voxel in its label's class at its own node; 0 where that node has no class of its label.
-  With `-m` the image is masked too: `reading volume %s for masking...` once more, 0 where the mask is below 1.
+  With `-m` the image is masked too: `reading volume %s for masking...` once more, before `writing likelihood image to to f`; 0 where the mask is below 1.
 
-**5.16 `USE_PARTIAL_VOLUME_STUFF`.** `using partial volume calculations in labeling...` at each labelling: where the best mixture of two of the point's labels (the density
-averaged over 101 shares, means and variances mixed) is likelier than the label found and has not that label, the likelier of the two.
+**5.16 `USE_PARTIAL_VOLUME_STUFF`.** `using partial volume calculations in labeling...` at each labelling, after §4.4 has a voxel's label and its score `s` (log density plus log prior). For each two labels `i` before `j` of the prior point that both have a class at the node: the logarithm of the sum over the shares `a` = 0, 0.01, 0.02, ... (100 of them, added up in double: the last is 0.99) of
+`0.01 v^(-1/2) exp(-(x - u)² / 2v) p_i^a p_j^(1 - a)`, `u = a m_i + (1 - a) m_j`, `v` the variances mixed alike, `p` the point's priors, `x` the first input alone; double, the logarithm stored in single precision. The largest (the first of equals; above -10,000) decides: when it is above `s` and neither of its two labels is the one found, the voxel takes that of the two
+with the higher score of §4.4 (`j` when equal). **(observed)**: a model gives FreeSurfer's labels on eight images, 25 to 213 voxels changed on the four with mixed priors.
 
 **5.17 `-renormalize_iter w n` (`n` > 0), `-cross-sequence`, `-cross-sequence-new`: the atlas scaled by the image's histograms** (without `-align`; the functions of `mri_ca_register`'s `-renorm_map`, `-cross-sequence` and `-cross-sequence-new` too). After the first labelling, in place of §4.5: the renormalisation below, `-save_gca`'s atlas, `relabeling volume...`, `-regularize_mean`, and
 the voxels labelled again as §4.4; no `-relabel_unlikely` before §4.10. `-cross-sequence` also sets §4.2's two smoothings and `-regularize 0.5`; `-gsmooth`, `-histo-norm` may come before. For each input `f`, `renormalizing input #<f>`:
@@ -462,12 +491,12 @@ the voxels labelled again as §4.4; no `-relabel_unlikely` before §4.10. `-cros
 The histogram functions are `specs/freesurfer-maths.md` §5 and §21's.
 
 *By label* (`-renormalize_iter`, `-cross-sequence`). For each label `l` of which the atlas has a class, in increasing order: 0, 190, 191, 255, 5 and 44 are passed over. `<Name> (<l>): mode = %2.2f +- %2.1f` (four deviations: the root of the mean variance, weighted by the classes' priors at their nodes, times 4). A mode of 0: the next label. Otherwise:
-1. every prior point whose prior of `l` is 0.5 or more, taken to the image (`specs/mri_em_register.md` §4's voxel, strictly inside); where the value is not 0, that prior is added to the value's bin. At most 50 such points: the scale stays 1, next label.
+1. every prior point whose prior of `l` is 0.5 or more (one with two labels of exactly 0.5 serves both), taken to the image (`specs/mri_em_register.md` §4's voxel, strictly inside); where the value is not 0, that prior is added to the value's bin. At most 50 such points: the scale stays 1, next label.
 2. holes filled (`HISTOfillHoles`), a copy smoothed by 1 (`HISTOsmooth`); `p`, `q` the values of their highest bins; the scale is `q / m`: `<Name> (<l>): peak at %2.2f, smooth at %2.2f (%d voxels), scaling by %2.2f` (`p`, `q`).
 3. in the smoothed one, `HISTOfindCurrentPeak` from bin `nint((m - min) / h)`, window 11, share 0.2: bin `b`; none: that scale stays, next label. With fewer than 200 points and a count below 5 at `b`: the previous, then the next peak of `b` (half window 5); one whose count is above 0.9 of `b`'s ends it: `!!!!!!!!!additional peak detected at %2.1f (was %2.1f) - unreliable estimate...` (its value, `b`'s), the scale 1, next label.
 4. the scale is `b`'s value over `m`; one below 0.5 or above 1.5, but for the four lateral ventricle labels: `!!!!!!! rejecting excessive scaling %2.2f`, 1. `<Name> (<l>): AFTER PRIOR: peak at %2.2f, smooth at %2.2f (%d voxels), scaling by %2.2f` (`p`, `b`'s value).
 
-Then label 5 gets `0.25 + 0.75 x` label 4's scale, 44 likewise 43's: `<Name> (<l>): scaling by %2.2f = %2.1f (based on %2.2f for lateral ventricle)` (times its mode; the ventricle's). **FreeSurfer crashes here with every atlas of recon-all** (FS-1352: its loop over the labels ends only after one above 100 that got through step 4): neither option can be used with it; an atlas with such a label shows what it computes.
+Then label 5 gets `0.25 + 0.75 x` label 4's scale, 44 likewise 43's (single-precision numbers, and so is the scale's product with the mode): `<Name> (<l>): scaling by %2.2f = %2.1f (based on %2.2f for lateral ventricle)` (times its mode; the ventricle's). **FreeSurfer crashes here with every atlas of recon-all** (FS-1352: its loop over the labels ends only after one above 100 that got through step 4): neither option can be used with it; an atlas with such a label shows what it computes.
 
 *By tissue* (`-cross-sequence-new`). Every voxel whose value is not 0, whose prior point lies inside the grid and whose node holds more than a single unknown class takes the likeliest of its **node's** classes: the largest density (with its `2 pi` term) times the label's prior at the voxel's point (absent ones by §4.3's rule), the first of equal ones; it counts when that prior is 0.5 or more. For CSF (`(0)`: 4, 43, 24, 122, 14, 15, 72 and
 the hippocampal fissures 215, 505, 555), GM (`(1)`: 3, 42, 11, 50), WM (`(2)`: 2, 41): `<tissue> (<k>): mode = %2.2f`; the histogram of the values of the voxels whose label belongs to it, each adding its prior; more than 50: steps 2's holes, smoothing and scale, and its line. Then for each label with a mode above 0, 0 included: the tissue's scale for its own labels; GM's for hippocampus, amygdala, accumbens, cerebellar cortex and the exteriors (1, 6, 40, 45); CSF's for 5 and 44;
@@ -497,19 +526,19 @@ independent of each other and may be made on any number of threads, their additi
    left out of its type's average: FS-1355); `best matching acquisition = %d`: the largest average above 0, the first of equal ones.
 2. `renormalizing by  histogram matching....`, `renormalizing input #0`. For each label of the file: the atlas's histogram (its classes' priors at their first means' bins, cut to 0..255), made shares; against each subject of that type the scale `a` from 0.025 to 4 in steps of 0.01 (added up), or 1, with the largest correlation (`specs/freesurfer-maths.md`'s `HISTOfindLinearFit`; 1 first, another only when larger); the label's scale is their mean, in single precision, its offset 0.
    With a class of the label: `<Name>: gca peak = %2.5f (%2.0f), scaling to %2.1f` (the highest share, its bin, that times the scale).
-3. `saving intensity scales to ca_label.label_intensities.txt`: in the run's folder, `specs/freesurfer-mri-ca-register.md` §3.6's lines for every label. The means scaled (its §4.9 step 11). A label the file does not list: scale 1 (FS-1354: FreeSurfer's is memory never written).
+3. `saving intensity scales to ca_label.label_intensities.txt`: in the run's folder, `specs/freesurfer-mri-ca-register.md` §3.6's lines for every label from 0 to 5,307, the peak column the atlas's highest bin. The means scaled (its §4.9 step 11). A label the file does not list: scale 1 (FS-1354: in FreeSurfer the first `nlabels` *numbers*, 0 to 34 for the shipped file, have scale 1 and offset 0; any other label's are memory never written, 0 in every run seen).
 
 **(observed)**: a model gives FreeSurfer's 170 lines, and with `-cross-sequence-new` after it 190 lines and every mean.
 
 **5.20 `-gsmooth s`** (§4.2 item 1; `mri_ca_register`'s `-GSMOOTH`): `s` in millimetres. A window's weights: `σ = s /` the node spacing (then the prior spacing), in single precision; half width `ceil(3 σ)` nodes on each axis; `exp(-r² / (2 σ²))`, those below 2⁻²³ left out, divided by their sum over the places inside the grid (again those below 2⁻²³ left out).
 
-- *Each node*: the labels that a class with a training count of at least 1 has in the window, in increasing order. Their means, covariances and training counts: sums of weight times training count times the value (in single precision), over the sum of weight times training count (in double); the training count `nint` of that sum, at least 1; the node's own count the `nint` of its weighted sum. **The first input's variance is then 25 for every class.** The neighbour
-  statistics: each side's labels are those that such classes of the label list in the window, with weighted sums of their priors, divided by their total. A node without such a label: one unknown class, mean 0, variance 25, no training.
+- *Each node*: the labels that a class with a training count of at least 1 has in the window, in increasing order. Their means, covariances and training counts: sums of weight times (training count times the value, this product in single precision; the weight's in double, each running sum rounded to single), over the sum of weight times training count (in double); the training count `nint` of that sum, at least 1; the node's own count the `nint` of its weighted sum. **The first input's variance is then 25 for every class.** The neighbour
+  statistics: each side's labels are those that such classes of the label list in the window; their values are sums, over **every** class of the label in the window, trained or not, of the window's weight alone times the prior (no training count), divided by their total over the listed labels. A node without such a label: one unknown class, mean 0, variance 25, no training.
 - *Each prior point*: the labels in its window of which **its own node, smoothed,** has a class, in increasing order, with the weighted sums of their priors divided by their total; none: label 0 with prior 1. The point's training count: the weighted mean of the window's (one of 0 counts 1), `nint`, at least 1. FreeSurfer loses it: 0 at every point, so that a label a point does not list has the prior 1e-10 in place of `0.1 / count` (FS-2190).
 
 The smoothed atlas has no colour table (the labels get FreeSurfer's default one). **(observed)**: a model gives FreeSurfer's atlas bit for bit (every mean, variance, count, neighbour's prior and prior) for `s` of 1.5 and 3.
 
-**5.21 Sequences** (§4.2 item 3, after `-lscale`; the FLASH equation and its two fits: `specs/mri_em_register.md` §2a). An atlas of T1 and proton density, or `-flash`: brought to the inputs' sequences (as given by `-tr`, `-te`, `-alpha`), 1 added to every variance (the first `average std = ...` line, alone), the covariances repaired (the second, with the count's line), no line `mapping GCA into ...`. An atlas of FLASH images whose count of inputs or any sequence differs from the inputs':
+**5.21 Sequences** (§4.2 item 3, after `-lscale`; the FLASH equation and its two fits: `specs/mri_em_register.md` §2a). An atlas of T1 and proton density, or `-flash`: brought to the inputs' sequences (as given by `-tr`, `-te`, `-alpha`; the angle in double from the option's degrees, not the header's rounded number), 1 added to every variance (the first `average std = ...` line, alone), the covariances repaired (the second, with the count's line), no line `mapping GCA into ...`. An atlas of FLASH images whose count of inputs or any sequence differs from the inputs':
 `mapping %d-dimensional flash atlas into %d-dimensional input space`, brought to theirs, the covariances repaired (nothing added). Then, for both kinds and whether anything was mapped or not, the inputs scaled as `-h` does: `mri_em_register`'s histogram scaling (`specs/freesurfer-mri-em-register.md` §4.3 and the options spec's §4a; its lines without `MRImask(): AllowDiffGeom = 1`), whatever the number of inputs. `-flash` on an atlas of intensities:
 `error: GCAcreateFlashGCAfromParameterGCA: input gca must be T1/PD (ninputs=1, should be 2`, status 252. The count of inputs is not checked against these two kinds of atlas (§2.2).
 
@@ -678,8 +707,10 @@ the three passes of §4.10, the four windows of §4.6 and the last labels (819,2
 **The other five recorded heads (relay 45): 0 voxels of difference in the last labels of each.** So with §4.12's orders the text gives FreeSurfer's labels on all six.
 
 `-align` with a linear transform: `linear.cpp` there (`specs/freesurfer-mri-ca-register.md` §4.9a; with §5.18's start), FreeSurfer's lines.
+**The late edits** (relay 53): `options/late.py` there, models of §5.1, §5.4, §5.8, §5.10 to §5.13 and §5.16, each on FreeSurfer's own labels before the step: 86 comparisons on images of whole and of real numbers and on files, every voxel outside the volume's edge, and the printed counts: 0 differ. `-fcd` with FreeSurfer's rules (FS-1427, FS-1428), 904 to 2,176 voxels changed.
 **The options** (relay 50): `options/check.py` there, models of §5.2, §5.3, §5.6, §5.7, §5.9, §5.14, §5.15 and §5.17 to §5.20 against FreeSurfer's own runs on small images of noise: 50 comparisons, every voxel, class mean and printed line equal.
-Not covered by a model: §5.4, §5.5, §5.8 (but §5.18), §5.10 to §5.13, §5.16, `-wmsa` with surfaces; atlases of several inputs but for §5.3 and §5.15.
+Not covered by a model: §5.5 (FreeSurfer crashes there); of several inputs (§4.14) the renormalisation's numbers. **Several inputs (relay 52)**: a model of §4.14 beside FreeSurfer's program on images of real numbers, atlases of two and of three inputs (one whose third variance is about 1e-4 of the others', one whose second is 400 times larger): the first labelling with §4.7
+(259,512 voxels, 2,420 of them changed by §4.7), the densities of `-write_likelihood` (262,144 numbers; with the plain inverse in place of the SVD's 1,479 to 20,741 of each 32,768 would differ), §5.6's cortex and §5.7's ventricles with their lines: 0 differ.
 
 ## 8. The speed plan
 

@@ -42,16 +42,15 @@ spec's.
   253), `pk` (its white matter as a COR folder, written by the official `mri_convert -ot cor`),
   `pro` (a copy made read-only), `pv` (the phantom on 256^3 voxels of 1.4 mm).
 
-and runs 112 command lines: no arguments, the subject only (with and without `SUBJECTS_DIR`), two
+and runs 108 command lines: no arguments, the subject only (with and without `SUBJECTS_DIR`), two
 subjects; `--help`, `--usage`, `-help`, `-u`, `-?`, `-HELP`, the version options, an unknown
-option, `-`, `--sdir`; every option that takes values given last (and `-DEBUG_VOXEL` before too
-few); options by their first letter and names in other cases; `-force`, `-lh`, `-rh`; the aseg
+option, `-`, `--sdir`; every option that takes values given last; options by their first letter and names in other cases; `-force`, `-lh`, `-rh`; the aseg
 path on the small segmentations (no white matter in the upright frame, the callosum present with
 and without `-force`, empty, one hemisphere), missing inputs, an unwritable output (a folder that
 does not exist, a read-only folder), `-d` 51, 0, -1 and text, `-m nan`; names of 1,023 and 1,024
 bytes (`-o`, `-aseg`, `-norm`, `-lta`, `-sdir`, `SUBJECTS_DIR`); the white-matter path (`-a 0`) on
 the small subjects with `-d` 3, 1, 50, 51, 0, `-t` -1, 20 and 1,000,000, `-m nan`, `-s 2`,
-`-f -lh -o`, `-DEBUG_VOXEL`, the NaN white matter with and without `FS_LEAVE_NANS`, the gzipped
+`-f -lh -o`, the NaN white matter with and without `FS_LEAVE_NANS`, the gzipped
 `wm`, no `wm`, no transform, voxels of 0.45 mm, a read-only folder; recon-all's call on the
 phantom (`-aseg aseg.auto_noCCseg.mgz -o aseg.auto.mgz -lta <subject>/mri/transforms/cc_up.lta`)
 and with `-lta` elsewhere or into a folder that does not exist or is read-only, `-f`, `-d 7 -t 3`,

@@ -35,6 +35,7 @@ sys.path.insert(0, str(REPO / "validation" / "src"))
 
 from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
+from larmorx_validation.licence_words import REFUSED, refused  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 PROGRAM = "mri_label2label"
@@ -60,8 +61,8 @@ def build(jobs: int) -> None:
 
 def official(args: list[str], env: dict[str, str], d: Path, runner: str,
              inputs: list[Path] | None = None, never: str = ""):  # fmt: skip
-    if any("Gdiag" in a or "DIAG" in a for a in args):
-        raise SystemExit("a diagnostic option: refused")
+    if refused(args, env):
+        raise SystemExit(f"{refused(args, env)}: {REFUSED}")
     own = sorted(p for p in d.rglob("*") if p.is_file())
     return oracle_cache.run(
         [PROGRAM, *args],
@@ -103,6 +104,9 @@ def golden(ws: Path, env: dict[str, str], port: Path | None) -> int:
     differ = 0
     for line in lines.splitlines():
         k, args, outs = line.split("\t")
+        if refused(args.split(), env):
+            print(f"case {k}: {REFUSED}", flush=True)
+            continue
         d = root / f"case-{k}"
         shutil.copytree(root / "in", d)
         done = official(args.split(), dict(env), d, "fs-label2label-prog-golden")

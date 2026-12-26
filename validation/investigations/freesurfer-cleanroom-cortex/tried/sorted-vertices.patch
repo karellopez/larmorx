@@ -1,0 +1,157 @@
+--- crates/larmorx-fs-cortex/src/mri_segreg/cost.rs	2026-12-25 04:48:36.945775580 +0100
++++ tried/cost.sorted	2026-12-25 04:45:45.596251724 +0100
+@@ -125,7 +125,7 @@
+ }
+ 
+ /// The packs of a piece of work, and its vertices.
+-const PIECE: usize = 48;
++const PIECE: usize = 256;
+ const MANY: usize = PIECE * LANES;
+ 
+ /// One number of each vertex of a piece.
+@@ -140,6 +140,8 @@
+     cortex: Column,
+     contrast: Column,
+     cost: Column,
++    /// The costs in the vertices' own order.
++    ordered: [f64; MANY],
+ }
+ 
+ impl Given {
+@@ -148,6 +150,7 @@
+         cortex: NONE,
+         contrast: NONE,
+         cost: NONE,
++        ordered: [0.0; MANY],
+     };
+ }
+ 
+@@ -226,17 +229,29 @@
+     pub cost: f64,
+ }
+ 
++/// The number of the block of 4 mm a point is in, near blocks near in number (the bits of its three places in turns).
++fn block(at: [f32; 3]) -> u32 {
++    let k = at.map(|c| ((c + 512.0) / 4.0).clamp(0.0, 255.0) as u32);
++    (0..24).fold(0, |to, bit| to | (k[bit % 3] >> (bit / 3) & 1) << bit)
++}
++
+ /// The vertices of an evaluation.
+ #[derive(Clone)]
++///
++/// Within a piece the vertices stand by their places in space, so that the voxels around one are still at hand for the next ones; what
++/// is computed goes back to the vertices' own order before anything is added.
+ pub(crate) struct Vertices {
+     packs: Vec<Pack>,
+     target: Vec<f32>,
++    /// Of each vertex as it stands, its own number in the piece.
++    own: Vec<u16>,
+ }
+ 
+ /// A piece of the vertices.
+ struct Piece<'a> {
+     packs: &'a [Pack],
+     target: &'a [f32],
++    own: &'a [u16],
+ }
+ 
+ /// A piece's values read at one position, and what follows from them.
+@@ -271,7 +286,13 @@
+                 }
+             }
+         }
+-        followed(s, to, self.piece.target, self.piece.target.len())
++        let n = self.piece.target.len();
++        let count = followed(s, to, self.piece.target, n);
++        let from = &to.cost.as_flattened()[..n];
++        for (c, &k) in from.iter().zip(self.piece.own) {
++            to.ordered[usize::from(k) % MANY] = *c;
++        }
++        count
+     }
+ }
+ 
+@@ -284,15 +305,26 @@
+ 
+ impl Vertices {
+     pub fn new(v: &[Vertex]) -> Vertices {
+-        Vertices {
+-            packs: v.chunks(LANES).map(Pack::new).collect(),
+-            target: v.iter().map(|v| v.target).collect(),
++        let mut all = Vertices {
++            packs: Vec::with_capacity(v.len().div_ceil(LANES)),
++            target: Vec::with_capacity(v.len()),
++            own: Vec::with_capacity(v.len()),
++        };
++        for v in v.chunks(MANY) {
++            let mut order: Vec<(u32, u16)> = v.iter().map(|v| block(v.white)).zip(0..).collect();
++            order.sort_unstable();
++            let sorted: Vec<Vertex> = order.iter().map(|o| v[usize::from(o.1)]).collect();
++            all.packs.extend(sorted.chunks(LANES).map(Pack::new));
++            all.target.extend(sorted.iter().map(|v| v.target));
++            all.own.extend(order.iter().map(|o| o.1));
+         }
++        all
+     }
+ 
+     fn pieces(&self) -> impl Iterator<Item = Piece<'_>> {
+         let both = self.packs.chunks(PIECE).zip(self.target.chunks(MANY));
+-        both.map(|(packs, target)| Piece { packs, target })
++        let all = both.zip(self.own.chunks(MANY));
++        all.map(|((packs, target), own)| Piece { packs, target, own })
+     }
+ 
+     /// The mean cost at a position (`m` from the surfaces' coordinates to voxels). On more threads than one, inside a team of them
+@@ -309,7 +341,7 @@
+                     m,
+                     to: &mut to,
+                 });
+-                for c in &to.cost.as_flattened()[..n] {
++                for c in &to.ordered[..n] {
+                     sum += c;
+                 }
+             }
+@@ -358,7 +390,7 @@
+                     }
+                 }
+                 let shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
+-                for c in &shared.given.cost.as_flattened()[..shared.piece.target.len()] {
++                for c in &shared.given.ordered[..shared.piece.target.len()] {
+                     sum += c;
+                 }
+                 count += shared.count;
+@@ -384,7 +416,7 @@
+                 m,
+                 to: &mut to,
+             });
+-            sums.add(&to, n, setting.penalty.zeros, &mut own);
++            sums.add(&to, piece.own, setting.penalty.zeros, &mut own);
+         }
+         sums.measures()
+     }
+@@ -410,7 +442,7 @@
+                 }
+             }
+             followed(setting, &mut to, piece.target, n);
+-            sums.add(&to, n, setting.penalty.zeros, &mut own);
++            sums.add(&to, piece.own, setting.penalty.zeros, &mut own);
+         }
+         Ok(sums.measures())
+     }
+@@ -426,10 +458,14 @@
+ }
+ 
+ impl Sums {
+-    fn add(&mut self, g: &Given, n: usize, zeros: bool, own: &mut impl FnMut(Option<Own>)) {
++    fn add(&mut self, g: &Given, own_of: &[u16], zeros: bool, own: &mut impl FnMut(Option<Own>)) {
+         let [w, c, d, y] =
+             [&g.white, &g.cortex, &g.contrast, &g.cost].map(|column| column.as_flattened());
+-        for i in 0..n {
++        let mut stands = vec![0; own_of.len()];
++        for (i, &k) in own_of.iter().enumerate() {
++            stands[usize::from(k)] = i;
++        }
++        for i in stands {
+             if !zeros && (w[i] == 0.0 || c[i] == 0.0) {
+                 own(None);
+                 continue;

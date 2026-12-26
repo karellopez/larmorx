@@ -77,6 +77,22 @@ one-thread result; fMRIPrep ran ANTs on 4 to 8 threads, where ANTs' own result c
 | The T1w's space and the templates' (`bold_anat_wf`, `bold_std_wf`, `ds_volumes_wf`) | one interpolation from the slice-timed volumes; Lanczos for the reference, MultiLabel for the mask | `series_in_space` | exact |
 | Confounds (`bold_confounds_wf`) | fMRIPrep's | `series.confounds` | exact |
 
+## The surface part, to come
+
+What fMRIPrep 25.2.6 runs besides, read from its recorded run of ds002422-sub-02 with FreeSurfer and `--cifti-output 91k` (2026-12-25; ds000005-sub-01 and ds000228-sub-pixar008 are recorded the same way). Every program
+has an exact replica in larmorx but MSM.
+
+| Step (fMRIPrep's node) | Programs | A clean room |
+|---|---|---|
+| The cortex reconstructed (`surface_recon_wf`): five calls of `recon-all`, its brain mask replaced by the pipeline's between them | `recon-all` 7.3.2's classic stream | of most of its programs; `recon-all` itself, no |
+| The T1w and FreeSurfer's head (`fsnative2t1w_xfm`), the brain mask refined by both (`refinement_wf`, `applyrefined`), the segmentations on the T1w's grid | `mri_robust_register`, `mri_vol2vol`, `fslmaths` | yes |
+| Surfaces and maps as GIFTI (`gifti_*_wf`), the middle surface (`midthickness`) | `mris_convert`, `mris_expand` | not yet |
+| The cortical ribbon (`anat_ribbon_wf`), the cortex' mask (`cortex_masks_wf`) | `wb_command -create-signed-distance-volume`, `-metric-fill-holes`, `-metric-remove-islands` | yes |
+| fsLR registration (`fsLR_reg_wf`; `msm_sulc_wf`) | `wb_command -surface-sphere-project-unproject`, `-surface-affine-regression`, `-surface-apply-affine`, `-surface-modify-sphere`; `msm` | yes; MSM: larmorx's own registration in its place once it is as good, until then none |
+| Surfaces, curvature, thickness and depth on fsLR (`resample_surfaces_wf`, `hcp_morphometrics_wf`, `morph_grayords_wf`) | `wb_command -surface-resample`, `-metric-resample`, `-metric-dilate`, `-metric-mask` | yes |
+| A functional run's way to the T1w on the cortex' boundary (`bbreg_wf`, in place of `flirt`) | `mri_coreg`, `bbregister` | yes |
+| A run on the cortex and as CIFTI (`bold_fsLR_resampling_wf`, `bold_MNI6_wf`, `bold_grayords_wf`) | `wb_command -volume-to-surface-mapping`, `-metric-dilate`, `-metric-resample`, `-metric-mask`; `series_in_space` | yes |
+
 ## Which port runs
 
 The clean rooms, on every computer, whatever is installed (the user, 2026-12-24): the same command gives the same result everywhere, and

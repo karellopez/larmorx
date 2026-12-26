@@ -30,6 +30,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import dataclasses
+import datetime
 import functools
 import gzip
 import hashlib
@@ -800,9 +801,29 @@ def _system_words(release: str) -> re.Pattern[bytes]:
 _SYSTEM = _system_words(platform.release())
 
 
+def _day_words(day: datetime.date) -> re.Pattern[bytes]:
+    """What an output holds only on ``day``: its date with the year, or a line that begins with its weekday."""
+    dates = {
+        day.strftime(f)
+        for f in ("%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%m/%d/%Y", "%b %d %Y", "%b %e %Y")
+    }
+    weekday = "(?m:^)" + day.strftime("%a") + r"(?= |$)"
+    return re.compile("|".join([*map(re.escape, sorted(dates)), weekday]).encode())
+
+
+def names_the_day(outputs: dict[str, Any]) -> list[str]:
+    """The outputs that hold today's date or weekday, each with its line: tomorrow they differ (2026-12-26:
+    `bbregister`'s case had kept the word ``Fri``)."""
+    return _found(outputs, _day_words(datetime.datetime.now().date()))
+
+
 def names_the_system(outputs: dict[str, Any]) -> list[str]:
     """The outputs whose text names the system it runs on, each with its line: no other platform can
     give them (2026-12-25: `bbregister` printed ``Linux``, and GitHub's macOS and Windows runs failed)."""
+    return _found(outputs, _SYSTEM)
+
+
+def _found(outputs: dict[str, Any], words: re.Pattern[bytes]) -> list[str]:
     found = []
     for name, value in outputs.items():
         if isinstance(value, str):
@@ -811,7 +832,7 @@ def names_the_system(outputs: dict[str, Any]) -> list[str]:
             text = value.tobytes()
         else:
             text = value if isinstance(value, bytes) else b""
-        if m := _SYSTEM.search(text):
+        if m := words.search(text):
             begin = text.rfind(b"\n", 0, m.start()) + 1
             found.append(f"{name}: {text[begin:][:100].splitlines()[0].decode('latin-1')}")
     return found
@@ -13033,7 +13054,9 @@ def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> 
             )
         b = re.sub(rf"(?m)^({hide}).*$".encode(), rb"\1 *", b) if hide else b
         # (`uname`'s line begins with the system's name)
-        return re.sub(rb"(?m)^(Linux|Darwin|Windows_NT)  \*$", b"<system> *", b)
+        b = re.sub(rb"(?m)^(Linux|Darwin|Windows_NT)  \*$", b"<system> *", b)
+        # (and `date`'s with the day of the week)
+        return re.sub(rb"(?m)^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)  \*$", b"<day> *", b)
 
     with _fs_files(ctx):
         _fs_inputs(ctx.dir)

@@ -15,9 +15,26 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/bbregister.md`](../../specs/bbregister.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-bbregister.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-bbregister.md).
+
+It has **a clean room** too (`crates/larmorx-fs-cortex`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/bbregister.md`](../../specs/bbregister.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-cortex/PROVENANCE.md); [the record](../validation/freesurfer-bbr.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+The script's steps are functions here: no shell, no other program is started. The files, the log and every line are FreeSurfer's, on real
+heads as fMRIPrep and sMRIPrep call it (`--init-coreg`, `--init-header`, a registration given; 6, 9 and 12 parameters); by default it differs only where
+a defect of the script or of one of its programs is corrected. The files are the same for any number of threads. Without `n_threads`, `--threads` or
+`FS_OMP_NUM_THREADS` it takes `OMP_NUM_THREADS`, which FreeSurfer's script sets to 1.
+
+**Speed.** Whole runs on real heads, a first estimate on a busy machine: a functional reference image begun with `mri_coreg` 2.9 s on one thread, 1.5 on
+four, 1.3 on eight (FreeSurfer's script on one thread: 87 s); begun with the scanner's coordinates or a registration given 2 s and less (40 and 33 s); a
+T2-weighted image of 224 x 256 x 256 voxels 7.8, 3.2 and 2.1 s (153 s). FreeSurfer's script with `--threads 4`: 60 and 87 s, with 8: 55 and 77 s.
+It holds 170 to 190 MiB (FreeSurfer: 600).
+
+`--init-rr` waits for larmorx's own `mri_robust_register`; `--init-fsl` and `--init-spm` need programs of FSL's and SPM's, and `--feat` ends with one: each
+says so.
 
 ## Python
 
@@ -142,7 +159,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-h`, `-u`, `-help`, `--help`, `-usage`, `--usage`, `-version` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -157,5 +174,8 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2054**: bbregister --no-include-zero-voxels includes them (the same setting as --include-zero-voxels); larmorx leaves them out by default (rule A), noted; reproduce: FreeSurfer's setting.
 - **FS-2055**: bbregister --cost-fail with --init-best: FreeSurfer says 'MinCostFile: Undefined variable.' and never fails, whatever the cost; larmorx compares the cost of the registration kept by default (rule A), noted; reproduce: FreeSurfer's messages, status 0.
 - **FS-2056**: bbregister --cost-fail with a threshold bc does not read (1e-3, +1): FreeSurfer prints bc's syntax error and never fails, whatever the cost; larmorx reads the number by default (rule A), noted; reproduce: FreeSurfer's end.
+- **FS-2352**: bbregister --feat asks for FSL's first registration but leaves the default way on: FreeSurfer runs fslregister (which needs FSL) and then the default's program, whose registration replaces the other; larmorx leaves fslregister out in both modes, noted: the same registration, without fslregister's lines.
+- **FS-2353**: bbregister --target-volume with --fslmat: FreeSurfer makes FSL's matrix for the subject's orig.mgz, not for the volume the registration is to (another matrix wherever the two grids differ, and an error where the subject has none); larmorx makes it for the volume given by default (rule A), noted; reproduce: FreeSurfer's matrix.
+- **FS-2354**: tkregister2_cmdl --fslregout and --fsl (and bbregister --fslmat, after all its work) end with an error where FSLOUTPUTTYPE is not set, that is without FSL; larmorx takes FSL's own default, NIFTI_GZ, noted; reproduce: FreeSurfer's error, status 1.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

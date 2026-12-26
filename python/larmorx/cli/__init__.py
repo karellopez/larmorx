@@ -8,8 +8,8 @@ binary: larmorx's own options stand before the family, with the Python API's nam
 given wins over the environment variable it replaces (``OMP_NUM_THREADS``,
 ``LARMORX_IMPLEMENTATION``, ``LARMORX_UPSTREAM_DEFECTS``). ``--rounding exact|original`` belongs to
 FreeSurfer's exact replicas, which ``larmorx-freesurfer`` runs; ``--personal-details keep|remove``
-(``LARMORX_PERSONAL_DETAILS``) to the ANTs programs, which write a DICOM file's elements into the headers
-of the files they make of it. Tools with a bit-exact replica run its
+(``LARMORX_PERSONAL_DETAILS``) to the programs that read DICOM files: the ANTs programs, which write a
+file's elements into the headers of the files they make of it, dcm2niix and FreeSurfer's exact replicas. Tools with a bit-exact replica run its
 program as a separate process when it is found (``docs/licensing.md``); it is also looked for in
 this Python environment's scripts directory. A tool's messages appear while it runs, as from the
 standalone program.

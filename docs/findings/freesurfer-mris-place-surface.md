@@ -300,7 +300,7 @@ recon-all was run and recorded on ds000256's sub-CTS203 (a child) with `-T2 <T2w
 ?h.pial.T2 --mmvol T2.mgz T2 --nsmooth 0`; `?h.pial` is then a link to `?h.pial.T2`.
 
 - **Every one of these steps gives FreeSurfer's files** in `reproduce` (4 threads), and so do the other steps of the run replayed, 194 of 200:
-  `cp` is no port, `talairach_avi` is the main package's clean room; `mri_ca_register`, `mri_ca_label` and the two `mris_fix_topology`, the longest four, were not replayed in this relay.
+  `cp` is no port, `talairach_avi` is the main package's clean room; `mri_ca_register`, `mri_ca_label` and the two `mris_fix_topology`, the longest four, were replayed after it (relay 83): all four reproduced, so the 198 steps of FreeSurfer's programs that larmorx-freesurfer has all give the recording's files.
 - **The two placements on the T2 took FreeSurfer 3,539 and 4,463 s** (beside other work; its pial placements on the T1, a few minutes: 419 and 378 s), the
   port 50 and 53 s at 4 threads. On the T2 made from ds000005's T1 (§14) FreeSurfer took 2,224 s: a real T2w takes longer still (where the time goes: §13).
 - **What the T2 changes here**: the pial surface moves by 0.37 mm on average in both hemispheres (95th percentile 0.84 and 0.86 mm, largest 2.0 and 5.3), 92 % of the vertices by more than 0.01 mm; the mean

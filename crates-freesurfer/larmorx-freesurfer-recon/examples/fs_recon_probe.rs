@@ -25,7 +25,7 @@
 //!
 //! `<set>`: `helpers`, `flags`, `calls`, `random`, `records`, `steps`, `volumes`, `runs`, `random-runs`,
 //! `surfaces`, `surface-runs`, `random-surfaces`, `last`, `last-runs`, `random-last`, `long`, `long-runs`,
-//! `random-long`, `edits`.
+//! `long-names`, `random-long`, `edits`.
 
 #[path = "../tests/fs_recon/cases.rs"]
 mod cases;
@@ -64,6 +64,7 @@ fn set(name: &str) -> Vec<cases::Case> {
         "last-runs" => cases::last_run_cases(),
         "random-last" => cases::random_last_cases(84),
         "long" => cases::long_cases(),
+        "long-names" => cases::long_name_cases(),
         "long-runs" => cases::long_run_cases(),
         "random-long" => cases::random_long_cases(85),
         "edits" => cases::edit_cases(),

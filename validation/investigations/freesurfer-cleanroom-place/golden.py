@@ -22,7 +22,8 @@ import placement as pl
 from compare import official_env, ws
 from larmorx_validation import oracle_cache
 
-OWN = ("cd ", "setenv ", "mris_place_surface --", "larmorx: ")
+# (the last: a number of FreeSurfer's memory)
+OWN = ("cd ", "setenv ", "mris_place_surface --", "mris_autodet_gwstats --", "larmorx: ", " ah ")
 MARKS = ("VMPeak", "VmPeak", "host=", "finished in", "positioning took", "#ET#", "vno start")
 
 
@@ -60,8 +61,9 @@ def main() -> int:
             (at / name).unlink(missing_ok=True)
         given = sorted(at.iterdir())
         argv = [re.sub(r"^@", f"{at}/", w) for w in words.split()]
+        program = argv.pop(0) if argv[0] == "mris_autodet_gwstats" else "mris_place_surface"
         env = {**official_env(1, at), "SUBJECTS_DIR": str(at)}
-        done = oracle_cache.run(["mris_place_surface", *argv], env=env, cwd=at, outputs=[at], policy=pl.sp.policy(1), timeout=3600, runner="fs-place-cleanroom", inputs=given)  # fmt: skip
+        done = oracle_cache.run([program, *argv], env=env, cwd=at, outputs=[at], policy=pl.sp.policy(1), timeout=3600, runner="fs-place-cleanroom", inputs=given)  # fmt: skip
         theirs = plain(done.stdout, str(at)) + "=====\n" + plain(done.stderr, str(at))
         bad = [] if theirs == said else ["lines"]
         if done.returncode != 0:

@@ -40,7 +40,7 @@ output = { is = "surface: What is written.", out = true, main = true }
 "-v" = { is = "flag: The output is each vertex's neighbours, as text.", name = "neighbors" }
 "-a" = { is = "flag: The output is the positions alone, as text.", name = "positions" }
 "--combinesurfs" = { is = "flag: The output is the two surfaces as one.", name = "combine" }
-"--splitgifti" = "flag: Each overlay of a GIFTI file into a file of its own."
+"--splitgifti" = "flag: Each overlay of a GIFTI file into a file of its own; statistics of one kind that follow one another into one, `<file>.<kind>.gii`."
 "--giftioutdir" = "folder: The folder for those files."
 "--to-scanner, --userealras" = "flag: The positions in scanner coordinates."
 "--to-tkr, --usesurfras" = "flag: The positions in FreeSurfer's surface coordinates."

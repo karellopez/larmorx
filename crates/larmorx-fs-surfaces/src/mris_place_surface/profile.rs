@@ -56,6 +56,9 @@ pub(crate) fn steepest<T: Voxel>(g: &Grid<T>) -> f64 {
 impl Lattice {
     /// For a way, a smoothing and volumes no steeper than `steepest`; `None` where the numbers must all be computed as they are.
     pub fn new(way: &Way, w: &Weights, steepest: f64) -> Option<Lattice> {
+        if !steepest.is_finite() {
+            return None;
+        }
         let rows = way.rows();
         let mut taken = [false; 3];
         for row in &rows {
@@ -511,7 +514,11 @@ mod tests {
         let voxels = (0..size.iter().product::<usize>())
             .map(|i| (i * 7919 % 251) as u8)
             .collect();
-        let g = Grid { size, voxels };
+        let g = Grid {
+            size,
+            voxels,
+            outside: 0.0,
+        };
         let offs = [-3e-6f32, -1e-9, 0.0, 1e-9, 3e-6];
         let slants = [-1e-4f32, -1e-6, -1e-9, 0.0, 1e-9, 1e-6, 1e-4];
         let mut walks = 0;

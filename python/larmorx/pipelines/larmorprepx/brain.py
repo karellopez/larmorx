@@ -19,6 +19,8 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 - PIPE-93: ``init_n4_only_wf`` takes as brain every voxel above 2, whatever the image's units:
   a skull-stripped T1w scaled to 0-1 gives an empty mask. Here the threshold is 2 only for an
   image whose intensities reach 100, else 2 % of its 99th percentile above zero.
+- PIPE-102: sMRIPrep takes an image whose borders are empty for a brain, a whole head on a background
+  of 0 (a defaced one) with it. Here the image must also hold no more than a brain does.
 """
 
 from __future__ import annotations
@@ -32,11 +34,12 @@ from pathlib import Path
 import numpy as np
 
 from larmorx import _defects, _nipype, ants
+from larmorx._defects import UpstreamDefectsName
 from larmorx.image import Image
-from larmorx.pipelines.larmorprepx._images import data_path, read, write_like
+from larmorx.pipelines.larmorprepx._images import data_path, on_grid, read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import BrainTemplate
-from larmorx.pipelines.larmorprepx.tools import Tool, own
+from larmorx.pipelines.larmorprepx.tools import Tool, own, whole_names
 from larmorx.pipelines.larmorprepx.work import stage
 
 __all__ = ["Brain", "extract_brain", "is_skull_stripped", "mask_stripped_brain", "refine_brain"]
@@ -63,12 +66,32 @@ class Brain:
     tools: tuple[Tool, ...] = ()
 
 
-def is_skull_stripped(image: str | os.PathLike[str]) -> bool:
-    """sMRIPrep's ``_is_skull_stripped``: whether the magnitudes on the image's six faces sum to
-    less than 10."""
-    data = np.asanyarray(read(image).data)
+#: Litres: the largest brain mask on record holds 1.9 (with a glioma), the smallest head 2.7.
+LARGEST_BRAIN = 2.2
+
+
+def is_skull_stripped(
+    image: str | os.PathLike[str], upstream_defects: UpstreamDefectsName = "fix"
+) -> bool:
+    """Whether an image shows a brain without its head. sMRIPrep's ``_is_skull_stripped`` asks whether
+    the magnitudes on its six faces sum to less than 10; larmorprepx also whether what it shows is
+    not larger than a brain."""
+    img = read(image)
+    data = np.asanyarray(img.data)
     faces = (data[0], data[-1], data[:, 0], data[:, -1], data[:, :, 0], data[:, :, -1])
-    return bool(sum(np.abs(f.astype(np.float64)).sum() for f in faces) < 10)
+    if not sum(np.abs(f.astype(np.float64)).sum() for f in faces) < 10:
+        return False
+    shown = data[data > 0]
+    if not shown.size:
+        return True
+    voxel = abs(np.linalg.det(np.asarray(img.affine)[:3, :3]))
+    litres = np.count_nonzero(shown > 0.02 * np.percentile(shown, 99)) * voxel / 1e6
+    if litres <= LARGEST_BRAIN:
+        return True
+    detail = f"{Path(image).name} has empty borders and shows {litres:.1f} litres: "
+    detail += "taken for a brain" if upstream_defects == "reproduce" else "a head, not a brain"
+    _defects.warn([("PIPE-102", "sMRIPrep _is_skull_stripped", upstream_defects, detail)])
+    return upstream_defects == "reproduce"
 
 
 @stage("brain", version=1)
@@ -177,7 +200,7 @@ def _register_to_template(
         float=True,
         **masks,
     )
-    _nipype.run(command, ants_random_seed=settings.ants_seed, **run)
+    _nipype.run(whole_names(command), ants_random_seed=settings.ants_seed, **run)
     return [Path(p) for p in command.outputs["reverse_transforms"]]
 
 
@@ -240,6 +263,7 @@ def refine_brain(
     head (``None``: a template without one)."""
     run = settings.tool
     head = read(t1w, settings.n_threads)
+    first_mask = on_grid(first_mask, corrected)
 
     # Label the tissues in the mask, grown by two voxels
     grown = ants.morphological_dilate(first_mask, 2, n_threads=settings.n_threads)
@@ -284,7 +308,7 @@ def refine_brain(
         weight = Image(_white_matter_weight(best, wm_prior, first_mask), best.affine)
     final = ants.n4_bias_field_correction(
         t1w,
-        weight=weight,
+        weight=on_grid(weight, corrected),
         shrink_factor=4,
         convergence=((50,) * 5, 1e-7),
         bspline_fitting=200,

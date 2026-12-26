@@ -188,7 +188,7 @@ pub fn mni152(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
     // (without `--reg`, whatever other registration there is)
     let now = o.registration.take().filter(|_| o.register_file.is_some());
     let Some(now) = now else {
-        let home = p.env.get("FREESURFER_HOME").unwrap_or(b"(null)").to_vec();
+        let home = package_folder(p)?;
         let name = checked_path(p, &[&home, b"/average/mni152.register.dat"])?;
         if p.read_register(&name, &mut got)? != 0 {
             return Err(Stop::Exit(1));
@@ -198,7 +198,7 @@ pub fn mni152(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
         o.register_file = Some(name);
         return Ok(());
     };
-    let folder = subject_folder(p, o);
+    let folder = subject_folder(p, o)?;
     let name = checked_path(p, &[&folder, b"/mri/transforms/reg.mni152.2mm.dat"])?;
     if p.read_register(&name, &mut got)? != 0 {
         let subject = o.subject.as_deref().unwrap_or(b"(null)").to_vec();
@@ -213,13 +213,27 @@ pub fn mni152(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
 }
 
 /// `$SUBJECTS_DIR/<subject>`.
-pub fn subject_folder(p: &Process, o: &Options) -> Vec<u8> {
-    let folder = p.env.get("SUBJECTS_DIR").unwrap_or(b"(null)");
-    [folder, b"/", o.subject.as_deref().unwrap_or(b"(null)")].concat()
+pub fn subject_folder(p: &mut Process, o: &Options) -> Result<Vec<u8>, Stop> {
+    let folder = subjects(p)?;
+    let subject = o.subject.as_deref().unwrap_or(b"(null)");
+    Ok([&folder, &b"/"[..], subject].concat())
+}
+
+/// `SUBJECTS_DIR`, or the end of the program.
+pub fn subjects(p: &mut Process) -> Result<Vec<u8>, Stop> {
+    let folder = p.env.get("SUBJECTS_DIR").map(<[u8]>::to_vec);
+    folder.ok_or_else(|| error(p, &[b"ERROR: SUBJECTS_DIR undefined."]))
+}
+
+/// `FREESURFER_HOME`, or the end of the program.
+pub fn package_folder(p: &mut Process) -> Result<Vec<u8>, Stop> {
+    let folder = p.env.get("FREESURFER_HOME").map(<[u8]>::to_vec);
+    folder.ok_or_else(|| error(p, &[b"ERROR: FREESURFER_HOME undefined."]))
 }
 
 /// `--tal` (§4.1): the registration to the atlas's small field of view, whose matrix is given back.
 pub fn talairach(p: &mut Process, o: &mut Options) -> Result<Option<Matrix>, Stop> {
+    subjects(p)?;
     say(p, "\nCompute R for talairach space");
     let subject = o.subject.clone().unwrap_or(b"(null)".to_vec());
     let xtal = match p.devolve_xfm(&subject, None, Some(&o.talairach_file))? {
@@ -230,7 +244,7 @@ pub fn talairach(p: &mut Process, o: &mut Options) -> Result<Option<Matrix>, Sto
         p.errno = NO_FILE; // (the file that was not there)
     }
     let from_atlas = inverse(p, xtal.as_ref())?;
-    let home = p.env.get("FREESURFER_HOME").unwrap_or(b"(null)").to_vec();
+    let home = package_folder(p)?;
     let end = format!("/average/mni305.cor.subfov{}.reg", o.talairach_size);
     let name = checked_path(p, &[&home, end.as_bytes()])?;
     let mut got = RegisterRead::default();

@@ -34,6 +34,8 @@ wrote compared.
 - `build.sh [<workspace>]`: builds it against the unit oracle (`oracles/freesurfer-8.2.0-unit`)
   into `<workspace>/oracles/freesurfer-8.2.0-probes/fs-convert/` with a `BUILD_INFO.txt` (the
   checksums of the binary, the probe's files and the tag's `mri_convert.cpp`).
+- `decided.py` (relay 87): 21 calls of `mri_convert`, `lta_convert` and `mri_vol2vol` whose defects the spec writer found later (FS-1490, FS-1743, FS-1745,
+  FS-1747, FS-2193, FS-2194), beside FreeSurfer's programs.
 - `check.py --kind cnv --seed <s> --n <n>` (relay 47): the conversions (the port's
   `fs_convert_probe cnv-cases`: 48 fixed ones, then seeded: an MGH input of 1 to 6 voxels per
   axis, 1 to 4 frames, uchar/int/float/short voxels (a quarter segmentation labels, a few NaN),

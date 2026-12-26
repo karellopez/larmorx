@@ -46,6 +46,7 @@ from check import careg_runs, small_case  # noqa: E402
 from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
+from larmorx_validation.parity.freesurfer_words import watching  # noqa: E402
 
 GCA = "average/RB_all_2020-01-02.gca"
 PORT = REPO / "crates-freesurfer" / "target" / "release" / "larmorx-freesurfer"
@@ -1077,7 +1078,7 @@ def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path],
            **freesurfer_env(), **(extra or {})}  # fmt: skip
     if any("DIAG" in k for k in env):
         raise SystemExit("a diagnostic variable would print the licence file")
-    if any("diag" in a.lower() for a in args) or any(a in ("-V", "-v") for a in args):
+    if any("diag" in a.lower() for a in args) or watching(args):
         raise SystemExit("a diagnostic option would print the licence file")
     done = oracle_cache.run(
         [exe.name, *args],
@@ -1286,6 +1287,12 @@ def main(argv: list[str] | None = None) -> int:
     counts = {"cases": 0, "official_ok": 0, "reproduce_identical": 0, "fix_identical": 0,
               "not_ported": 0, "fix_noted": 0, "memory": 0}  # fmt: skip
     for name, args, files, extra in cases:
+        if watching(args) or sets_diag_write(args):
+            # (compared by relays 68 to 84; no official program is started with a debugging or diagnostic
+            # option since 2026-12-24, the licence file might be printed: tests/careg_program*.rs keep
+            # what larmorx gave then)
+            counts["not_run_again"] = counts.get("not_run_again", 0) + 1
+            continue
         counts["cases"] += 1
         d = prepare(root, f"{name}-official", files)
         off = run_official(ws, d, args, files, extra,

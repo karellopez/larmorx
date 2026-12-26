@@ -925,7 +925,10 @@ is x86-64's conversion to `int` (FS-17 beyond its range).
   window of half-width `ceil(3 / xsize)` within them become 128, else 0; then, among voxels whose
   value truncates to 0 (but those `not_control` marks), those within `[wm - below, wm + above]` (single precision, then bytes) with a
   window of `ceil(2 / xsize)` become 128. Then the outlier removal (2 neighbours), the file's points
-  (255), the count, and the volume binarised (`>= 1` to 1, else 0). With the diagnostic voxel inside the volume, before the field is built: `(<x>, <y>, <z>) is a control point (T1=%2.0f)`, or
+  (255), the count, and the volume binarised (`>= 1` to 1, else 0). **A control volume of another type than bytes** (`reproduce`, FS-587; its rows as they
+  lie in memory, column `x` meaning byte `x` of the row): the first search asks byte `x` (1 counts and stays) and writes byte `x`
+  (128 or 0); the second looks at a voxel when the volume's own **number** at column `x` truncates to 0, and writes byte `x`, 128 or **0**; the
+  outlier removal reads and writes bytes; the last step binarises the volume's own numbers (**observed**: 48 calls with 8, 16, 32 bit and real volumes). With the diagnostic voxel inside the volume, before the field is built: `(<x>, <y>, <z>) is a control point (T1=%2.0f)`, or
   `... is NOT a control point (T1=%2.0f)`, on standard output (the three-dimensional search and the pruning print this line too, and the search `val <v> - setting (<x>, <y>, <z>) as a control point` when that voxel becomes one; there `<v>` is the last voxel of the window looked at, the one at `+half` on each axis, clamped to the volume, truncated: not the voxel's own value).
 - **Outlier removal** (`min_nbrs`): in scan order, each voxel above 0 whose 3 x 3 x 3 neighbourhood
   (clamped: an edge voxel counts itself again) holds fewer than `min_nbrs + 1` voxels above 0 is
@@ -1387,7 +1390,8 @@ is changed in place (its caller frees it).
    the exterior, 0 on the dilated brain and on any exterior region cut off from the largest. Then
    `D = MRIand(D, A, D, 1)` (1 where both are at least 1; the extents must agree: `MRIcheckVolDims`'
    error otherwise) and `D` opened three times in place (`MRIopenN(D, D, 3)`: three erosions into a
-   new volume, three dilations back). Without one: `D` reduced in place to its largest
+   new volume, three dilations back, the first of which writes `D` only within the box of what the erosions left, grown by one:
+   what `D` held outside it stays, and the two that follow grow it. FS-338: by default a real opening). Without one: `D` reduced in place to its largest
    face-connected region (`GetLargestCC6`, §15).
 3. `D` inverted in place (`MRInot`): 0 now marks what is erased, 1 what is kept.
 4. `n` passes (none when `n <= 0`). Each: `D` copied into the work volume `W` (a new one at the

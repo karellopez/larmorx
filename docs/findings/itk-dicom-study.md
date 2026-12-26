@@ -1,9 +1,10 @@
 # DICOM through ITK: what one file gives, and where GDCM goes wrong
 
 ANTs reads a single DICOM file through ITK 5.4.5's `GDCMImageIO` over the GDCM 3.0 it bundles. larmorx reads it the same way
-since 2026-12-24: `crates/larmorx-io/src/itk_image/gdcm/`, a replica of GDCM's parser and image classes. It does not write
-DICOM (below). The comparisons are the category `dicom` of the parity suite `ants-image-formats`: 220 files made for it
-element by element (`validation/src/larmorx_validation/parity/ants_dicom_files.py`; nobody's images).
+since 2026-12-24: `crates/larmorx-io/src/itk_image/gdcm/`, a replica of GDCM's parser and image classes, and writes it the same
+way since 2026-12-25 (`gdcm/write.rs`). The comparisons are the categories `dicom` and `dicom-written` of the parity suite
+`ants-image-formats`: 220 files made for it element by element
+(`validation/src/larmorx_validation/parity/ants_dicom_files.py`; nobody's images), and the files both programs write.
 
 ## What ITK gives for one file
 
@@ -47,23 +48,35 @@ image, `.jp2` files where a codestream should stand, bits other than the header'
 
 - **JPEG-LS** (CharLS, 4,600 lines) and **12-bit progressive JPEG**: refused by name. No scanner's file of either has been
   asked for yet.
-- **Writing** is not there yet; larmorx refuses the name `.dcm`. What ANTs writes, seen with ImageMath's `Byte` (the only
-  pixel type its programs reach the writer with: floats and signed types are refused):
-  - an image of 2 dimensions as a secondary capture, one of 3 as a multi-frame grayscale byte secondary capture, of a series the
-    first volume alone (of an oblique one nothing: "Invalid direction cosines"); always in lossless JPEG 2000, one codestream a frame (GDCM's OpenJPEG, every pass kept);
-  - 40 elements: new identifiers from GDCM's root for the file, the study, the series and the frame of reference, the
-    time of writing, empty patient elements, the rescale of 0 and 1; in 3D the spacing and the orientation in
-    functional groups, the position nowhere; in 2D neither spacing nor position (a nominal scanned spacing of 1);
-  - no image whose codestream is longer than four bytes a pixel: GDCM's room for it is that large, so an image of 8 by 8 voxels
-    ends the program ("Could not change the Transfer Syntax for Compression").
-  A port needs identifiers and a time that do not change from run to run.
 
-## Which parts follow which source
+## What ITK writes
 
-| Part | GDCM's files |
-|---|---|
-| the stream, the elements, sequences, fragments, the readers of broken files | `gdcmReader`, `gdcmDataSet`, `gdcmDataElement`, `gdcmExplicitDataElement`, `gdcmImplicitDataElement`, `gdcmVR16ExplicitDataElement`, `gdcmUNExplicitDataElement`, `gdcmCP246ExplicitDataElement`, `gdcmSequenceOf*`, `gdcmFileMetaInformation` |
-| the geometry by storage class | `gdcmImageHelper`, `gdcmMediaStorage`, `gdcmPixmapReader`, `gdcmImageReader`, `gdcmOrientation` |
-| the pixels | `gdcmBitmap`, `gdcmPixelFormat`, `gdcmRescaler`, `gdcmLookupTable`, `gdcmImageApplyLookupTable`, `gdcmImageChange*`, `gdcmOverlay` |
-| run lengths, JPEG, JPEG 2000 | `gdcmRLECodec`, `gdcmJPEGCodec` (IJG 6b with K. Murchison's lossless mode), `gdcmJPEG2000Codec` (OpenJPEG 2.3.0) |
-| the dictionary's representations, the storage classes | generated from `gdcmDefaultDicts.cxx`, `gdcmMediaStorage.cxx` (`validation/investigations/itk-dicom/`) |
+Seen with ImageMath's `Byte`, `TriPlanarView` and `TensorColor` and with ResampleImage's pixel types, and read in
+`itkGDCMImageIO.cxx`, `gdcmImageWriter.cxx`, `gdcmPixmapWriter.cxx` and `gdcmImageHelper.cxx`:
+
+- **One slice** (2D, or 3D with one slice) is a secondary capture of any integer type up to 32 bits; its pixel size stands as the
+  *nominal scanned* pixel spacing (0018,2010), its position and orientation nowhere (ITK-135). **Several slices** are a multi-frame
+  secondary capture, of unsigned bytes, unsigned words or RGB only; spacing and orientation stand in the shared functional groups, the
+  position in each frame's. Floats are refused ("A Floating point buffer was passed ...").
+- **Gray pictures** are one lossless JPEG 2000 codestream a frame, by GDCM's OpenJPEG; `TensorColor`'s colours are written by a writer
+  without compression, in the implicit syntax.
+- **About 40 elements**, 7 of them new in every run: four identifiers from GDCM's root and random numbers, and the date and time.
+  *larmorx:* the identifiers are UUIDs made of the image itself under the standard's root for them (2.25), so the same image gives the
+  same file and another image other identifiers; date and time are empty, as the standard allows. Everything else is ITK's, byte for
+  byte.
+- Numbers are decimal strings of 16 characters, rounded for one more digit than the string then holds.
+
+Where it goes wrong:
+
+- **A series** (ITK-164): ITK hands GDCM the whole buffer and the size of the first three axes; GDCM divides the bytes by the slices, so
+  frame *k* begins `k · n` slices into the series of `n` volumes. *larmorx:* an error, as no reader here takes a multi-frame file for a
+  series.
+- **Left-handed axes** (ITK-165): only two axes are written, and each frame's position is computed along their cross product. In an image
+  whose first axis runs to the left (LAS, FSL's own order) the slices are placed on the other side of the first
+  one. *Shown without larmorx:* ANTs reads its own file of such a volume, and one slice of seven lies where it was. *larmorx:* the slices are
+  written from the last to the first, so that the axes are right-handed; ANTs reads every voxel at its place.
+- **Few pixels** (ITK-166): GDCM gives a frame's code four bytes a pixel, and its encoder a buffer of twice the samples: noise in 8 by 8
+  voxels ends the program, a picture of one row or column is refused. *larmorx:* written.
+- **32 bits** (ITK-167): a slice of 32-bit integers is compressed, but GDCM cannot read JPEG 2000 of 32 bits ("Failed to change to Implicit
+  Transfer Syntax"); and OpenJPEG shifts every coefficient up by six in 32 bits, so unsigned values lose the half they are measured from,
+  signed ones beyond 2²⁵ their highest bits. *larmorx:* such a slice is written without compression, which ANTs reads.

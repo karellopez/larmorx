@@ -81,6 +81,16 @@ fn named_type(t: i32) -> bool {
     .contains(&t)
 }
 
+/// Whether [`write`]'s `answer` for `name` says that the file is there: `NO_ERROR`, or for an STL
+/// file 1.
+pub fn written(g: &mut Globals, name: &str, answer: i32) -> bool {
+    if mris_file_name_type(g, name) == MRIS_STL_FILE {
+        answer != 0
+    } else {
+        answer == 0
+    }
+}
+
 /// `MRISwrite(mris, name)`: the surface written in the format its name says (`MRISfileNameType`):
 /// ASCII, VTK, movie.byu, icosahedron, STL, GIFTI; any other name, after `__MRISapplyFSGIIwrite`
 /// (which may make it a GIFTI name, or end the program when the other form exists), a triangle

@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_ca_register: the clean room
 
-**All cases agree.** 53 cases on the `standard` tier: 40 pass, 0 rejected by both, 13 expected divergences, 0 failures.
+**All cases agree.** 52 cases on the `standard` tier: 40 pass, 0 rejected by both, 12 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_ca_register (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_register, on the same input (oracle cache)
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-register-clean-room --tier standard`
-- **Original programs:** 37 runs: 35 from the oracle cache, 2 run; cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-register-clean-room --tier standard`
+- **Original programs:** 36 runs: 34 from the oracle cache, 2 run; cache `<workspace>/oracles/cache`, mode `use`
 
 **The trial** (tag r45, the program at commit 506ad8317): each head's seven runs against FreeSurfer's runs on the same inputs, the means over the seven; in brackets the limit from FreeSurfer's own spread (how far its morphs move when the input's voxels change by one unit, at 95 %). The last column counts the structures whose overlap or volume is outside that spread on this head: the rule allows eleven on a head, because so many checks at 95 % miss now and then by chance, and none on four heads or more:
 
@@ -38,7 +38,7 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| command | 23 | 10 | 0 | 13 | 0 |
+| command | 22 | 10 | 0 | 12 | 0 |
 | inverse | 3 | 3 | 0 | 0 | 0 |
 | path | 11 | 11 | 0 | 0 | 0 |
 | program | 1 | 1 | 0 | 0 | 0 |
@@ -60,7 +60,6 @@
 | `mask-unreadable` | FS-01: no NUL byte after an error's text |
 | `atlas-missing` | FS-01: no NUL byte after an error's text |
 | `two-inputs` | FS-01: no NUL byte after an error's text |
-| `diag-unmade` | FS-01: no NUL byte after an error's text |
 | `insert-21` | FS-01: no NUL byte after an error's text |
 | `ri-101` | FS-273: more than 100 -ri files end the program with a message; FreeSurfer writes past its table |
 
@@ -68,7 +67,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (63da7c46b26e) |
+| larmorx | 0.1.0rc1 (6a4b16e37ab8) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -128,7 +127,6 @@ A program-level clean room: it is judged on the whole program's outputs, not bit
 | `mask-unreadable` | expected-divergence | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: mask-unreadable |
 | `atlas-missing` | expected-divergence | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: atlas-missing |
 | `two-inputs` | expected-divergence | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: two-inputs |
-| `diag-unmade` | expected-divergence | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: diag-unmade |
 | `insert-21` | expected-divergence | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: insert-21 |
 | `ri-101` | expected-divergence | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: ri-101 |
 | `invert-missing` | pass | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: invert-missing |

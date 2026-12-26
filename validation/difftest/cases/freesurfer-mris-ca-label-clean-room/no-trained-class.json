@@ -1,0 +1,93 @@
+{
+ "defect": null,
+ "description": "random testing: fix, without a notice",
+ "expect": "pass",
+ "found": {
+  "detail": "fix, without a notice: exit status 252 / 0; standard output: one is longer; standard error: one is longer; files [] / ['out.annot']",
+  "n": 128,
+  "seed": "20261225",
+  "shrink_moves": [
+   "tool move 1"
+  ],
+  "signature": [
+   "fix, without a notice"
+  ]
+ },
+ "id": "no-trained-class",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "found by random testing 2026-12-25",
+ "recipe": {
+  "extra": {
+   "subject": {
+    "move": 0,
+    "noise": 0,
+    "seed": 1652423825
+   }
+  },
+  "features": {
+   "extreme": false,
+   "filter": 11,
+   "hops": 2,
+   "islands": 0.7,
+   "move": 0,
+   "noise": 0.1,
+   "option -aseg": false,
+   "option -f": false,
+   "option -l": false,
+   "option -long": false,
+   "option -minarea": false,
+   "option -nbrs": false,
+   "option -novar": false,
+   "option -orig": false,
+   "option -p": false,
+   "option -r": true,
+   "option -t": false,
+   "order": 75874,
+   "output": "./out.annot",
+   "shares": "p.mgz"
+  },
+  "groups": [
+   {
+    "args": [
+     "-r",
+     "given.annot"
+    ],
+    "name": "-r",
+    "optional": true
+   },
+   {
+    "args": [
+     "-seed",
+     "75874"
+    ],
+    "name": "-seed",
+    "optional": false
+   },
+   {
+    "args": [
+     "subj",
+     "lh",
+     "lh.sphere.reg",
+     "random.gcs",
+     "./out.annot"
+    ],
+    "name": "files",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 128,
+  "options": [
+   "-r"
+  ],
+  "seed": "20261225",
+  "tool": "freesurfer-mris-ca-label-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-mris-ca-label-clean-room",
+ "tier": "smoke",
+ "tool": "freesurfer-mris-ca-label-clean-room"
+}

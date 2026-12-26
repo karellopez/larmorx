@@ -83,16 +83,18 @@ pub fn update(
     input: &Mri,
     l: &Rows,
 ) -> Result<(), End> {
-    p.note(
-        &FS_1441,
-        "-exvivo's new means from the registration's own places (FreeSurfer's from the starting transform's)",
-    );
-    let from = if p.mode().reproduce() {
-        s.start.and_then(|m| single::inverse(&m))
-    } else {
-        single::inverse(l)
+    let of = |m: Option<Rows>| {
+        m.and_then(|m| single::inverse(&m))
+            .unwrap_or(single::IDENTITY)
     };
-    let inverse = from.unwrap_or(single::IDENTITY);
+    let (stale, own) = (of(s.start), of(Some(*l)));
+    if stale != own {
+        p.note(
+            &FS_1441,
+            "-exvivo's new means from the registration's own places (FreeSurfer's from the starting transform's)",
+        );
+    }
+    let inverse = if p.mode().reproduce() { stale } else { own };
     let g = &input.geom;
     let extent = [g.width, g.height, g.depth];
     let image = intensity::values(input);

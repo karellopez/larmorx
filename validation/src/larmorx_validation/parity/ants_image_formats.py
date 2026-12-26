@@ -11,6 +11,7 @@ PNG, JPEG, TIFF, LSM, BioRad and NIfTI's text header, DICOM, MINC, JPEG 2000, GE
   each doubled into a NIfTI file and normalized in place into an NRRD file, which holds every entry
   of ITK's dictionary.
 - ``programs``: each program reads one of these formats and writes another.
+- ``dicom-written``: DICOM files (:mod:`~larmorx_validation.parity.ants_dicom_written`).
 - ``dicom``, ``minc``, ``jpeg2000``, ``scanners``: every made file of these formats, which have more kinds than the others.
 - ``fields``: displacement fields in the formats that hold vectors, and what ANTs' build does not
   take (``.xfm``).
@@ -19,6 +20,7 @@ PNG, JPEG, TIFF, LSM, BioRad and NIfTI's text header, DICOM, MINC, JPEG 2000, GE
 from __future__ import annotations
 
 from larmorx_validation.parity import ants_dicom_files as dicom_files
+from larmorx_validation.parity import ants_dicom_written as dicom_written
 from larmorx_validation.parity import ants_jpeg2000_files as wavelets
 from larmorx_validation.parity import ants_minc_files as minc_files
 from larmorx_validation.parity import ants_scanner_files as scanner_files
@@ -428,22 +430,18 @@ def jpeg2000() -> list[AntsCase]:
             out.append(math("jpeg2000", f"write-{name}-{dim}d", what, dim, ending, "Byte", image))
         what = f"32-bit floats as {ending}: a file without a picture (ITK-159)"
         out.append(math("jpeg2000", f"write-{name}-float", what, "2", ending, "m", F2, "2"))
-    why = "larmorx does not write DICOM yet (docs/findings/itk-dicom-study.md)"
-    what = "an 8-bit volume as .dcm (of a tiny one ANTs writes beside its memory, of an oblique series nothing)"
-    out.append(
-        math(
-            "write",
-            "dcm-uchar-3d",
-            what,
-            "3",
-            ".dcm",
-            "Byte",
-            "{gen:thin-3-slices}",
-            expect="divergence",
-            reason=why,
-            nondeterministic="its identifiers are made of the time",
+        what = f"a tensor image's colours as {ending}: the first slice"
+        out.append(
+            math(
+                "jpeg2000",
+                f"write-{name}-colours",
+                what,
+                "3",
+                ending,
+                "TensorColor",
+                "{gen:tensors}",
+            )
         )
-    )
     return out
 
 
@@ -636,6 +634,7 @@ def all_cases() -> list[AntsCase]:
         *vectors(),
         *read(),
         *dicom(),
+        *dicom_written.cases(),
         *minc(),
         *jpeg2000(),
         *scanners(),

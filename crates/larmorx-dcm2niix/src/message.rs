@@ -73,6 +73,12 @@ impl<const N: usize> Piece for &[u8; N] {
     }
 }
 
+impl Piece for Vec<u8> {
+    fn put(&self, line: &mut Vec<u8>) {
+        line.extend_from_slice(self);
+    }
+}
+
 impl Piece for &Vec<u8> {
     fn put(&self, line: &mut Vec<u8>) {
         line.extend_from_slice(self);

@@ -59,3 +59,16 @@ parameterized = { is = "values: The values read from `map`.", path = "{surface:f
 "-nparam" = "a frame of `map` other than the first: use the command line"
 "-V" = "a vertex to report on"
 "--help, --usage, -?, -U, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-surfaces"
+record = "freesurfer-curvature"
+about = """
+With `upstream_defects="reproduce"` it gives every value of FreeSurfer's files and every line it prints: recon-all's calls on the recorded heads, and
+seeded surfaces with seeded options. By default it differs only where a defect below is corrected.
+
+**Not in it yet**, each refused by its name: `patch` (`-p`), `map` (`-param`), and on the command line `-curvs`, `-H`, `-K`, `-k1`, `-k2` and `-k1k2`.
+
+**Speed**, first estimates on a busy machine, one thread on both sides, recon-all's two calls: 0.24 s on the white surface (FreeSurfer 1.3 s) and 2.5 s
+on the inflated one (FreeSurfer 32 to 51 s).
+"""

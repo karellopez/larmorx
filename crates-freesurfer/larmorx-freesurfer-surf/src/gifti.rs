@@ -81,8 +81,8 @@ pub const GIFTI_FILE: i32 = 27;
 const NUM_VOLGEOM_META: i32 = 19;
 
 /// `OverlayInfoStruct` (`MRISurfOverlay.h`): one overlay the reader found (a shape array, or a
-/// run of statistics arrays of one intent), with its values in a one-frame `MRI_FLOAT` volume of
-/// one column per vertex.
+/// run of statistics arrays of one intent), with its values in an `MRI_FLOAT` volume of one column
+/// per vertex: one frame, or one for each array of the run (FS-394).
 #[derive(Debug)]
 pub struct OverlayInfo {
     /// `__foverlay`: the shape's name (its `Name` metadata's last part without `.gii`), the file's
@@ -542,6 +542,7 @@ pub fn mris_read_gifti_danum(
     let mut prev_stat_intent = -1;
     let mut stat_frame = 0;
     let mut stat_info: Option<OverlayInfo> = None;
+    let mut run: Option<StatRun> = None;
     let mut node_index: Option<usize> = None;
     let mut num_index_nodes: i64 = 0;
     for k in start..end {
@@ -682,6 +683,7 @@ pub fn mris_read_gifti_danum(
                     Vec::new()
                 }
             };
+            end_run(g, io, list, &mut run, target.nvertices, fname)?;
             list.push(OverlayInfo {
                 foverlay: base,
                 otype: FS_MRISURFOVERLAY_SHAPE,
@@ -813,14 +815,33 @@ pub fn mris_read_gifti_danum(
                     "INFO: {} data in array #{k} in file {fname} saved as MRI",
                     intent_to_string(intent)
                 );
-                omri = Some(Mri::new(
-                    g,
-                    io.out,
-                    io.err,
-                    &[target.nvertices, 1, 1, 1],
-                    MRI_FLOAT,
-                    true,
-                )?);
+                if g.notices.reproduce() {
+                    omri = Some(Mri::new(
+                        g,
+                        io.out,
+                        io.err,
+                        &[target.nvertices, 1, 1, 1],
+                        MRI_FLOAT,
+                        true,
+                    )?);
+                }
+            }
+            // FS-394: by default the arrays of one intent that follow one another are an overlay's frames
+            let mut frame: &mut [f32] = &mut [];
+            if g.notices.fix()
+                && let Some(list) = overlays.as_deref_mut()
+            {
+                if run.as_ref().is_some_and(|r| r.intent != intent) {
+                    end_run(g, io, list, &mut run, target.nvertices, fname)?;
+                }
+                let r = run.get_or_insert_with(|| StatRun {
+                    intent,
+                    values: Vec::new(),
+                });
+                let begin = r.values.len();
+                r.values
+                    .resize(begin + target.nvertices.max(0) as usize, 0.0);
+                frame = &mut r.values[begin..];
             }
             let n = if sparse.is_some() {
                 num_index_nodes as i32
@@ -843,6 +864,9 @@ pub fn mris_read_gifti_danum(
                 let v = target.vertex_mut(vno as usize);
                 v.val = a;
                 v.stat = b;
+                if let Some(place) = frame.get_mut(vno as usize) {
+                    *place = b;
+                }
                 if let Some(m) = &mut omri {
                     // the frame's number as the slice in the dense layout, as the frame in the
                     // sparse one (FS-394)
@@ -856,6 +880,9 @@ pub fn mris_read_gifti_danum(
             let Some(list) = overlays.as_deref_mut() else {
                 continue;
             };
+            if g.notices.fix() {
+                continue;
+            }
             if prev_stat_intent != intent {
                 stat_frame = 0;
                 if let Some(info) = stat_info.take() {
@@ -880,6 +907,9 @@ pub fn mris_read_gifti_danum(
             }
         }
     }
+    if let Some(list) = overlays {
+        end_run(g, io, list, &mut run, target.nvertices, fname)?;
+    }
     if stat_info.take().is_some() {
         g.notices.add(
             &FS_394,
@@ -887,6 +917,49 @@ pub fn mris_read_gifti_danum(
         );
     }
     Ok(result(new))
+}
+
+/// Statistics arrays of one intent, one after the other: their values, an array after the other.
+struct StatRun {
+    intent: i32,
+    values: Vec<f32>,
+}
+
+/// FS-394, by default: a run of statistics arrays becomes one overlay with a frame for each of them, in
+/// their order, as FreeSurfer's own writer writes a volume's frames. (FreeSurfer keeps the first array of
+/// a run, writes the third and later ones outside their volumes, and never adds the last run.)
+fn end_run(
+    g: &mut Globals,
+    io: &mut Io,
+    list: &mut Vec<OverlayInfo>,
+    run: &mut Option<StatRun>,
+    nvertices: i32,
+    fname: &str,
+) -> Result<(), Fatal> {
+    let Some(StatRun { intent, values }) = run.take() else {
+        return Ok(());
+    };
+    g.notices.add(
+        &FS_394,
+        format!("{fname}: statistics arrays are overlays with a frame for each array"),
+    );
+    let n = nvertices.max(1) as usize;
+    let shape = [nvertices, 1, 1, (values.len() / n) as i32];
+    let mut m = Mri::new(g, io.out, io.err, &shape, MRI_FLOAT, true)?;
+    for (i, &v) in values.iter().enumerate() {
+        let (vno, frame) = ((i % n) as i32, (i / n) as i32);
+        mri_set_vox_val(g, io.err, &mut m, vno, 0, 0, frame, v, 0)?;
+    }
+    list.push(OverlayInfo {
+        foverlay: Some(fname.as_bytes().to_vec()),
+        otype: FS_MRISURFOVERLAY_STATS,
+        gifti_intent: intent,
+        shapedatatype: Vec::new(),
+        format: GIFTI_FILE,
+        overlaymri: Some(m),
+        n_vals_per_vertex: 1,
+    });
+    Ok(())
 }
 
 /// The vertex number of a sparse array's `i`-th value (the node index's `i`-th, made an `int`)

@@ -11,6 +11,8 @@
 - ``disputes``: the entries a run disagreed with.
 - ``resolve KEY... --reason TEXT``: serve disputed entries again when their difference was none
   (something that changes from run to run the comparison did not mask); logged, never silent.
+- ``explain KEY... --reason TEXT``: say why a dispute stands (the original's result varies, its key
+  missed something): the entry stays unserved, its reason beside it (``disputes`` shows it).
 """
 
 from __future__ import annotations
@@ -39,7 +41,7 @@ def _complete(store: Store) -> list[dict]:
 
 
 def _print(o: Outcome) -> None:
-    mark = {"same": "same", "differs": "DIFFERS", "skipped": "skipped"}[o.status]
+    mark = {"differs": "DIFFERS"}.get(o.status, o.status)
     text = f"{mark:8s} {o.key[:16]} {o.seconds:8.1f} s"
     print(text + (f"  {o.detail}" if o.detail else ""), flush=True)
 
@@ -87,6 +89,12 @@ def cmd_verify(args: argparse.Namespace) -> int:
     )
     counts = Counter(o.status for o in outcomes)
     print(", ".join(f"{v} {k}" for k, v in sorted(counts.items())) or "nothing to verify")
+    if counts["unsure"]:
+        print(
+            f"{counts['unsure']} unsure: stored before 2026-12-24, laid out again from what their "
+            "entries say, not disputed; their suite with `refresh` decides",
+            file=sys.stderr,
+        )
     if counts["differs"]:
         print(
             f"VERIFY FOUND {counts['differs']} DIFFERENCE(S): the entries are disputed (never "
@@ -149,6 +157,9 @@ def cmd_stats(args: argparse.Namespace) -> int:
 def cmd_disputes(args: argparse.Namespace) -> int:
     store = _store(args)
     found = [e for e in store.entries() if e.get("disputed")]
+    explained = sum(1 for e in found if e["disputed"].get("reason"))
+    if args.unexplained:
+        found = [e for e in found if not e["disputed"].get("reason")]
     for e in found:
         d = e["disputed"]
         print(f"{e['key'][:16]} {e['parts']['oracle'].get('program')} ({e.get('case', '')})")
@@ -156,11 +167,13 @@ def cmd_disputes(args: argparse.Namespace) -> int:
         for line in d.get("differences", []):
             print(f"    - {line}")
         print(f"    record: {d.get('record')}")
-    print(f"{len(found)} disputed entries")
+        if d.get("reason"):
+            print(f"    why: {d['reason']}")
+    print(f"{len(found)} disputed entries shown; {explained} explained")
     return 0
 
 
-def cmd_resolve(args: argparse.Namespace) -> int:
+def cmd_resolve(args: argparse.Namespace, store: Store | None = None) -> int:
     """A dispute found to be no difference of the result (something that changes from run to
     run the comparison did not mask, fixed since): the entry is served again. The dispute's
     record stays, and the resolution is logged next to it (``findings.jsonl``) and in the
@@ -169,7 +182,7 @@ def cmd_resolve(args: argparse.Namespace) -> int:
 
     from larmorx_validation.oracle_cache.store import now
 
-    store = _store(args)
+    store = store or _store(args)
     status = 0
     for prefix in args.keys:
         found = [e for e in store.entries() if e["key"].startswith(prefix) and e.get("disputed")]
@@ -178,6 +191,14 @@ def cmd_resolve(args: argparse.Namespace) -> int:
             status = 1
             continue
         entry = found[0]
+        if args.recorded:
+            from larmorx_validation.oracle_cache.rerun import recorded_differences
+
+            left = recorded_differences(store, entry)
+            if left is None or left:
+                print(f"{prefix}: not resolved, still different: {left or 'no record'}")
+                status = 1
+                continue
         if args.check:
             from larmorx_validation.oracle_cache.rerun import rerun
 
@@ -192,11 +213,44 @@ def cmd_resolve(args: argparse.Namespace) -> int:
             entry = store.read(entry["key"])
             dispute = entry.pop("disputed")
             event = {"date": now(), "event": "resolved", "reason": args.reason, "dispute": dispute}
+            if args.take_fresh:
+                record = store.root / "disputes" / entry["key"] / Path(dispute["record"]).name
+                kept = json.loads(record.read_text(encoding="utf-8"))
+                entry["result"] = kept["fresh"]  # the stored one stays in the dispute's record
+                event["took"] = "the fresh result"
             entry.setdefault("history", []).append(event)
             store.write(entry)
         with (store.root / "findings.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps({"key": entry["key"], **event}, sort_keys=True) + "\n")
         print(f"resolved {entry['key'][:16]}: {args.reason}")
+    return status
+
+
+def cmd_explain(args: argparse.Namespace, store: Store | None = None) -> int:
+    """Why a dispute stands: the entry stays unserved (every call of it runs the original anew),
+    the reason is kept in the entry and logged (``findings.jsonl``)."""
+    import json
+
+    from larmorx_validation.oracle_cache.store import now
+
+    store = store or _store(args)
+    status = 0
+    for prefix in args.keys:
+        found = [e for e in store.entries() if e["key"].startswith(prefix) and e.get("disputed")]
+        if len(found) != 1:
+            print(f"{prefix}: {len(found)} disputed entries match", file=sys.stderr)
+            status = 1
+            continue
+        key = found[0]["key"]
+        event = {"date": now(), "event": "explained", "reason": args.reason}
+        with store.lock(key):
+            entry = store.read(key)
+            entry["disputed"]["reason"] = args.reason
+            entry.setdefault("history", []).append(event)
+            store.write(entry)
+        with (store.root / "findings.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"key": key, **event}, sort_keys=True) + "\n")
+        print(f"explained {key[:16]}: {args.reason}")
     return status
 
 
@@ -233,7 +287,14 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     s = sub.add_parser("stats", help="what the cache holds")
     s.set_defaults(oracle_func=cmd_stats)
     d = sub.add_parser("disputes", help="the entries a run disagreed with")
+    d.add_argument("--unexplained", action="store_true", help="only those without a reason yet")
     d.set_defaults(oracle_func=cmd_disputes)
+    x = sub.add_parser(
+        "explain", help="write why a dispute stands: the entry stays unserved, with its reason"
+    )
+    x.add_argument("keys", nargs="+", help="the entries' keys (a unique prefix)")
+    x.add_argument("--reason", required=True, help="why the two runs differ")
+    x.set_defaults(oracle_func=cmd_explain)
     r = sub.add_parser(
         "resolve",
         help="serve disputed entries again, when their difference was no difference of the "
@@ -245,6 +306,18 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         "--check",
         action="store_true",
         help="run each entry again first, and resolve it only if it gives the same result",
+    )
+    r.add_argument(
+        "--recorded",
+        action="store_true",
+        help="compare the dispute's two kept results again by today's rules first (nothing runs), "
+        "and resolve it only if nothing differs any more",
+    )
+    r.add_argument(
+        "--take-fresh",
+        action="store_true",
+        help="the dispute's fresh result takes the entry's place (the stored one was the run that "
+        "should not have had this key); the dispute's record keeps both",
     )
     r.add_argument("--timeout", type=float, default=4 * 3600)
     r.set_defaults(oracle_func=cmd_resolve)

@@ -17,6 +17,7 @@ The program is `mris_convert/mris_convert.cpp` (1,411 lines); the replica is
 - **FS-1965**: after `LabelRead` the test is `if (NULL == labelname)`, the name for the label: `label->n_points` of a `NULL`.
 - **FS-1966**: `char label[STRLEN]; float val;` are declared inside the loop and never set; `sscanf`'s count is not looked at. The stack keeps the
   line's before.
+- **FS-2145** (with FS-394, `freesurfer-surfio.md`): `MRISurfOverlay::separateGIFTIDataArray` writes a statistics overlay as `<folder>/<__foverlay>.gii`, and the reader gives every one the input's whole name: with a folder in it the file cannot be opened, without one each goes over the other; its intent comes from `getGIFTIIntent(200)`, which is none, so the file has no data array. Default: `<folder>/<file>.<kind>.gii`, whole (rule A).
 - **FS-1967**: `__splitGIFTI` returns `NULL`, `main` goes on to `MRISaddCommandLine(mris, ...)`.
 - **FS-1968**: `char name[100]` and `FileNameOnly(in_fname, name)`; `strncpy(hemi, cp-2, 2)`. A name of 123 bytes was measured to have no visible
   effect.

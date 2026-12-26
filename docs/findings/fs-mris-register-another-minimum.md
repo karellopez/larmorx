@@ -23,6 +23,10 @@ first rotation ends in one of two places whose errors differ by 0.4 to 3 %, and 
 two recorded runs of this head (1 and 4 threads) agree with each other bit for bit: nothing is random, the outcome hangs on the input's
 last digits.
 
+**Begun in the other place** (2026-12-25, `register.py job --variant t<k>` and `b<k>`). recon-all's own sphere turned as a whole to where seed 1's run ended, then registered with recon-all's call: the search turns it **back** (rotation (-14, 0.5, -7), error 234,879, lower than the 236,636
+it finds from the unturned sphere), and the run ends 1.2 to 1.8 mm from the recorded one; so do seven more such runs with a last bit changed. For recon-all's sphere the worse place is the one with the lower error: a finer search would not leave it. Without the search (`-norot`) twelve such
+runs stay in the other place, and correlate better with the atlas: 0.685 to 0.708 (sulcal depth), against 0.614 to 0.642.
+
 **What it means.**
 
 - **The recorded parcellation of this hemisphere is doubtful**: a quarter of its vertices have another `aparc` label than with the other

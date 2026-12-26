@@ -242,14 +242,18 @@ voxels made 0); unread: its message, status 1.
 19. `--fix-vol-topo`: `Fixing volume topology` (flushed), the topology fix (§4) of `binval`.
     FS-1021: when the volume is topologically correct already (its tessellation's Euler number 2)
     the fix gives the volume itself, which FreeSurfer frees and then writes (a crash, or memory
-    contents); larmorx keeps it (`reproduce`: status 139). FS-1025 when the fix gives none.
+    contents); larmorx keeps it (`reproduce`: status 139). What the freed memory holds decides **(observed**:
+    400 runs of one call on a volume that is one sphere: 199 crashed, 149 ended with status 0, 30 with 252,
+    22 had not ended after 20 s**)**: such a call is compared with nothing. FS-1025 when the fix gives none.
 20. The colour table: the input's, which the output has already with its header (step 10), again (a copy) when
     replacing only or with `--copy-ctab`: `--copy-ctab` changes nothing (**observed**); then `--ctab`'s when read.
 21. `--o`: `Writing output to <name>`, written (not written: status 1).
 22. `--surf`: `Creating surface <name>`, the tessellation (§5) of `binval`, its hemisphere "none";
     with `--surf-smooth n`, `n` passes of `MRISaverageVertexPositions`; `--reverse`: `Reversing face
     order`, the faces reversed and the metric properties computed again; written
-    (`specs/freesurfer-surfio.md`'s writer, by the name's type).
+    (`specs/freesurfer-surfio.md`'s writer, by the name's type). The faces' normals are those of the
+    tessellation until `--reverse` makes them anew: an `.stl` file, the only one that holds them, has after
+    `--surf-smooth` alone the normals of before the smoothing (FS-1748; by default those of the faces written).
 23. Unless `--noverbose` or replacing only: `Count: <n> <%lf> <nvox> <%lf>`: the count, the count
     times the voxel volume (the three sizes multiplied as `float`s, then `double`), the output's
     voxels (width times height times depth) and `100 * count / nvox`. `--count <file>`: the same

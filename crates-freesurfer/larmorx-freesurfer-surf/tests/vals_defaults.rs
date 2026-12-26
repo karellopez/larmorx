@@ -328,6 +328,43 @@ fn the_long_range_sampling_of_an_octahedron() {
     assert_eq!(s.vtotalsMightBeTooBig, 1);
 }
 
+/// Counts far above what the rings hold, whose sum passes the 32,767 neighbours a vertex can count,
+/// are answered as the whole rings (relay 83; FS-976 is for neighbours stored, not asked for).
+#[test]
+fn the_long_range_sampling_of_more_than_there_is() {
+    let (v, f) = octahedron();
+    let mut lists = Vec::new();
+    for asked in [1, 40_000] {
+        let mut r = Run::new(UpstreamDefects::Reproduce);
+        let mut s = r.surface(&v, &f);
+        let mut io = io!(r);
+        let rc = larmorx_freesurfer_surf::sampdist::sample_distances(
+            &mut r.g,
+            &mut io,
+            None,
+            &mut s,
+            &[0, 0, asked],
+            2,
+        )
+        .unwrap();
+        assert_eq!(rc, 0);
+        assert!(!r.noted("FS-976"));
+        lists.push(
+            (0..6)
+                .map(|vno| {
+                    let t = s.topology(vno);
+                    let n = t.vtotal as usize;
+                    (
+                        t.v.as_ref().unwrap()[..n].to_vec(),
+                        s.vertex(vno).dist_orig.as_ref().unwrap()[..n].to_vec(),
+                    )
+                })
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert_eq!(lists[0], lists[1]);
+}
+
 /// FS-976: counts that sum below 0: a clear error in both modes. FS-974: the progress report on a
 /// surface of fewer than 10 vertices: every vertex reported by default; `reproduce` ends with
 /// signal 8's status.

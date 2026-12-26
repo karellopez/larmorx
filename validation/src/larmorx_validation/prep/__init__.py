@@ -65,7 +65,7 @@ def run_step(run: Any, step: Any, settings: Any, folder: Path, twin: Any = None)
     again = step.recorded(twin) if twin is not None else {}
     rows = []
     for name, reference in recorded.items():
-        kind = name.removeprefix("standard ")
+        kind = name.split(": ")[-1].removeprefix("standard ")
         d = compare(kind, reference, ours[name])
         row = Row(run.short, step.name, name, d.verdict, d.text, seconds, d.numbers)
         if name in again:
@@ -82,7 +82,7 @@ def between(first: Any, second: Any, step: Any) -> list[Row]:
     a, b = step.recorded(first), step.recorded(second)
     rows = []
     for name in a:
-        d = compare(name.removeprefix("standard "), a[name], b[name])
+        d = compare(name.split(": ")[-1].removeprefix("standard "), a[name], b[name])
         rows.append(Row(first.short, step.name, name, d.verdict, d.text, None, d.numbers))
     return rows
 
@@ -133,7 +133,11 @@ def table(rows: Sequence[Row]) -> str:
 
 def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--run", nargs="+", default=[], help="recorded runs, or 'all'")
-    p.add_argument("--steps", nargs="+", help="steps (default: all but the long ones); 'all'")
+    p.add_argument(
+        "--steps",
+        nargs="+",
+        help="steps (default: the anatomy's but the long ones); 'all'; 'functional'",
+    )
     p.add_argument("--list", action="store_true", help="list the steps and stop")
     p.add_argument(
         "--between",
@@ -178,7 +182,9 @@ def cmd(args: argparse.Namespace) -> int:
 
         print(write([Path(f) for f in args.report], Path(args.out)))
         return 0
-    wanted = args.steps or [s.name for s in STEPS if not s.long]
+    wanted = args.steps or [s.name for s in STEPS if not s.long and not s.functional]
+    if wanted == ["functional"]:
+        wanted = [s.name for s in STEPS if s.functional and not s.long]
     wanted = names if wanted == ["all"] else wanted
     if unknown := set(wanted) - set(names):
         raise SystemExit(f"unknown steps {sorted(unknown)}: {', '.join(names)}")

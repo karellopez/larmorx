@@ -57,42 +57,6 @@ impl Neighbours {
         }
     }
 
-    /// How many pairs of a vertex and a neighbour there are.
-    pub fn count(&self) -> usize {
-        self.vertices.len()
-    }
-
-    /// The same in Workbench's order (observed: it decides where no length is known): first the neighbours
-    /// with lower numbers, then the others as the triangles' edges name them.
-    pub fn as_named(&self, triangles: &[[i32; 3]]) -> Neighbours {
-        let mut out = self.clone();
-        let mut next: Vec<u32> = (0..self.start.len() - 1)
-            .map(|v| self.start[v] + self.of(v).partition_point(|&w| (w as usize) < v) as u32)
-            .collect();
-        let first = next.clone();
-        for t in triangles {
-            for k in 0..3 {
-                let (a, b) = (t[k] as u32, t[(k + 1) % 3] as u32);
-                let (v, w) = (a.min(b) as usize, a.max(b));
-                let named = &mut out.vertices[first[v] as usize..=next[v] as usize];
-                if let Some((here, before)) = named.split_last_mut()
-                    && !before.contains(&w)
-                {
-                    *here = w;
-                    next[v] += 1;
-                }
-            }
-        }
-        out
-    }
-
-    /// The place of the pair of `v` and its neighbour `w` among all pairs.
-    pub fn place(&self, v: u32, w: u32) -> usize {
-        let mine = self.of(v as usize);
-        let i = mine.iter().position(|&n| n == w);
-        self.start[v as usize] as usize + i.expect("a neighbour")
-    }
-
     /// The neighbours of a vertex.
     pub fn of(&self, v: usize) -> &[u32] {
         &self.vertices[self.start[v] as usize..self.start[v + 1] as usize]
@@ -109,34 +73,33 @@ pub fn same_mesh(a: &Surface, b: &Surface) -> bool {
                 == Neighbours::new(b.points.len(), &b.triangles))
 }
 
-/// A triangle's area.
-fn area(t: &[i32; 3], points: &[[f32; 3]]) -> f64 {
-    let [a, b, c] = t.map(|v| points[v as usize].map(f64::from));
-    let (u, v): ([f64; 3], [f64; 3]) = (
-        std::array::from_fn(|k| b[k] - a[k]),
-        std::array::from_fn(|k| c[k] - a[k]),
-    );
-    let n = [
-        u[1] * v[2] - u[2] * v[1],
-        u[2] * v[0] - u[0] * v[2],
-        u[0] * v[1] - u[1] * v[0],
-    ];
-    0.5 * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt()
+/// A triangle's area: Heron's formula from the squares of its sides, those in single precision and the rest in
+/// double. (Workbench's bits, on thin triangles too, where the formula errs by thousands of last places:
+/// `validation/investigations/workbench-cleanroom/areas.py`.)
+fn area(t: &[i32; 3], points: &[[f32; 3]]) -> f32 {
+    let [p, q, r] = t.map(|v| points[v as usize]);
+    let square = |a: [f32; 3], b: [f32; 3]| {
+        let d: [f32; 3] = std::array::from_fn(|k| a[k] - b[k]);
+        f64::from(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+    };
+    let (a, b, c) = (square(p, q), square(r, p), square(q, r));
+    let rest = a + b - c;
+    ((4.0 * a * b - rest * rest).abs().sqrt() / 4.0) as f32
 }
 
-/// Each vertex's area: a third of that of each triangle around it.
+/// Each vertex's area: a third of that of each triangle around it, added in single precision.
 pub fn areas(surface: &Surface) -> Vec<f32> {
-    let third: Vec<f64> = surface
+    let third: Vec<f32> = surface
         .triangles
         .par_iter()
         .with_min_len(1 << 14)
         .map(|t| area(t, &surface.points) / 3.0)
         .collect();
-    let mut out = vec![0.0f64; surface.points.len()];
+    let mut out = vec![0.0f32; surface.points.len()];
     for (t, a) in surface.triangles.iter().zip(third) {
         t.iter().for_each(|&v| out[v as usize] += a);
     }
-    out.into_iter().map(|a| a as f32).collect()
+    out
 }
 
 /// The mean length of the triangles' sides.

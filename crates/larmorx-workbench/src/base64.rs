@@ -104,6 +104,10 @@ impl<'a> Decoder<'a> {
                     *o = [(v >> 16) as u8, (v >> 8) as u8, v as u8];
                     k += 1;
                 }
+                if k > 0 {
+                    self.met_blanks |= self.after_blanks;
+                    self.after_blanks = false;
+                }
                 self.text = &self.text[4 * k..];
                 n += 3 * k;
                 if n == out.len() {
@@ -146,6 +150,15 @@ impl<'a> Decoder<'a> {
         n
     }
 
+    /// Reads what is left: whether all of it is letters, `=` at the end, and blanks. (Workbench takes a text
+    /// apart before it looks at the bytes: one wrong character at its very end is enough to refuse it.)
+    pub fn sound(mut self) -> bool {
+        let mut some = [0; 3 * 1024];
+        while self.read(&mut some) == some.len() {}
+        let end = self.text.iter().skip_while(|&&c| c == b'=');
+        end.into_iter().all(|&c| blank(c))
+    }
+
     /// Whether letters are left (behind blanks, too).
     pub fn more(&self) -> bool {
         !self.done
@@ -183,6 +196,16 @@ mod tests {
             let n = Decoder::new(t.as_bytes(), false).read(&mut out);
             assert_eq!(&out[..n], b.as_bytes());
         }
+    }
+
+    #[test]
+    fn a_wrong_character_at_the_end_is_found() {
+        let sound = |t: &str| Decoder::new(t.as_bytes(), true).sound();
+        assert!(sound("Zm9vYmFy") && sound("Zm9vYg==") && sound("Zm9v\nYg==\n"));
+        assert!(!sound("Zm9vYg='") && !sound("Zm9vYmF'") && !sound("Zm9v'mFy"));
+        // (blanks between groups of four are noticed)
+        let mut d = Decoder::new(b"Zm9v\nYmFy", true);
+        assert_eq!((d.read(&mut [0; 6]), d.met_blanks), (6, true));
     }
 
     #[test]

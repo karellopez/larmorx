@@ -101,12 +101,15 @@ VF = "{gen:label-values-flat}"
 NONE = "{gen:regions-none}"
 
 
-def add(cid, category, description, op, *operands, out=None, outputs=None, **kw):
+def add(cid, category, description, op, *operands, out=None, outputs=None, cases=CASES, **kw):
     c = image_math(cid, category, description, op, *operands, **kw)
     if out:
-        outputs = tuple("{out:" + o + "}" for o in (outputs or (out,)))
+        outputs = (out,) if outputs is None else outputs
+        outputs = tuple("{out:" + o + "}" for o in outputs)
         c = replace(c, args=(c.args[0], "{out:" + out + "}", *c.args[2:]), outputs=outputs)
-    CASES.append(c)
+    elif outputs is not None:
+        c = replace(c, outputs=outputs)
+    cases.append(c)
 
 
 L = "label-stats"

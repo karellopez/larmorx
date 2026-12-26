@@ -32,7 +32,13 @@ import numpy as np
 
 from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_mgh as mgh
-from larmorx_validation.parity.freesurfer_file_names import Answer, available, larmorx, official
+from larmorx_validation.parity.freesurfer_file_names import (
+    Answer,
+    available,
+    larmorx,
+    official,
+    watching,
+)
 from larmorx_validation.parity.freesurfer_lines import CRASHES, capped, recon_all_log
 from larmorx_validation.parity.freesurfer_morph import morph
 from larmorx_validation.parity.harness import (
@@ -303,6 +309,8 @@ WAITS = re.compile(r"FStagsIO::skip_tag\(\): tag=.*failed to calloc")
 def compare(line: str, where: Path) -> tuple[str, str]:
     """:func:`compare_once`; a difference where FreeSurfer's own runs differ, or that waits for the
     library, is counted by that name."""
+    if word := watching("mri_info", shlex.split(line), {}):
+        return "", f"not asked of FreeSurfer ({word.lower()})"
     got = runs(line, where)
     problem, how = compare_once(got)
     if not problem:
@@ -537,17 +545,20 @@ def draw_line(rng: np.random.Generator, names: list[str]) -> str:
 
 
 def recorded() -> list[Path]:
-    """The recorded heads' folders of recon-all, FreeSurfer's ``fsaverage`` aside."""
+    """The recorded heads' folders of recon-all (links aside: FreeSurfer's ``fsaverage``, the subjects a longitudinal
+    run read)."""
     root = workspace()
     runs_ = (
         (root / "oracles" / "freesurfer-8.2.0" / "runs").glob("*/subjects/*/mri") if root else []
     )
-    return sorted(p.parent for p in runs_ if p.parent.name != "fsaverage")
+    return sorted(p.parent for p in runs_ if not p.parent.is_symlink())
 
 
-def logged(head: Path, volume: str) -> str:
-    """recon-all's log from what ``mri_info mri/<volume>`` printed on."""
+def logged(head: Path, volume: str) -> str | None:
+    """recon-all's log from what ``mri_info mri/<volume>`` printed on (``-base`` and ``-long`` ask it nothing)."""
     log = recon_all_log(head)
+    if f"\n{volume} ====" not in log:
+        return None
     return log[log.index("\n", log.index(f"\n{volume} ====") + 1) + 1 :]
 
 
@@ -562,9 +573,8 @@ def run_recorded(head: Path, checks: CheckList) -> None:
         with folder({}) as where:
             problem, how = compare(absolute, where)
             checks(f"mri_info {line}", not problem and how == "the same", detail=problem or how)
-            if " " not in line:
+            if " " not in line and (said := logged(head, Path(line).name)) is not None:
                 mine = larmorx("mri_info", [absolute], where, {}, "fix")[0][1]
-                said = logged(head, Path(line).name)
                 checks(f"{line}: recon-all.log's lines", said.startswith(mine), detail=said[:200])
 
 

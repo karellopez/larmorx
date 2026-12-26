@@ -8,15 +8,21 @@
 //!
 //! | Program | Spec | Module |
 //! |---|---|---|
+//! | `mris_autodet_gwstats` | `specs/mris_autodet_gwstats.md` | [`mris_autodet_gwstats`] |
+//! | `mris_curvature` | `specs/freesurfer-mris-curvature.md`, `specs/mris_curvature.md` | [`mris_curvature`] |
 //! | `mris_inflate` | `specs/freesurfer-mris-inflate.md`, `specs/mris_inflate.md` | [`mris_inflate`] |
 //! | `mris_register` | `specs/freesurfer-mris-register.md`, `specs/mris_register.md` | [`mris_register`] |
 //! | `mris_sphere` | `specs/freesurfer-mris-sphere.md`, `specs/mris_sphere.md` | [`mris_sphere`] |
+//! | `mris_smooth` | `specs/mris_smooth.md` | [`mris_smooth`] |
 //! | `mris_place_surface` | `specs/freesurfer-mris-place-surface.md`, `specs/mris_place_surface.md` | [`mris_place_surface`] |
 #![forbid(unsafe_code)]
 
+pub mod mris_autodet_gwstats;
+pub mod mris_curvature;
 pub mod mris_inflate;
 pub mod mris_place_surface;
 pub mod mris_register;
+pub mod mris_smooth;
 pub mod mris_sphere;
 
 use std::io::Write;
@@ -30,9 +36,12 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 
 /// The programs, by FreeSurfer's names.
 pub const PROGRAMS: &[(&str, Body)] = &[
+    ("mris_autodet_gwstats", mris_autodet_gwstats::program),
+    ("mris_curvature", mris_curvature::program),
     ("mris_inflate", mris_inflate::program),
     ("mris_place_surface", mris_place_surface::program),
     ("mris_register", mris_register::program),
+    ("mris_smooth", mris_smooth::program),
     ("mris_sphere", mris_sphere::program),
 ];
 

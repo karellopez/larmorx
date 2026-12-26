@@ -10,11 +10,12 @@
 //! same program), its own exit statuses 0 (success) and 2 (a usage error of this program), and
 //! the program's own statuses otherwise. larmorx's own options stand before the family
 //! (`larmorx-freesurfer [--n-threads N] [--upstream-defects fix|reproduce] [--rounding
-//! auto|exact|original] [--implementation replica] freesurfer <program> ...`, the user's decisions
-//! of 2026-11-11 and 2026-12-23, parsed by [`larmorx_core::cli::parse`]); each one given wins over
+//! auto|exact|original] [--personal-details keep|remove] [--implementation replica] freesurfer
+//! <program> ...`, the user's decisions of 2026-11-11, 2026-12-23 and 2026-12-24, parsed by [`larmorx_core::cli::parse`]); each one given wins over
 //! the variable it replaces: D13's choice over `LARMORX_UPSTREAM_DEFECTS` (`fix`, the default, or
 //! `reproduce`), the last bits of the C library's functions over `LARMORX_ROUNDING`
-//! ([`larmorx_core::math::Rounding`]), the thread count over `OMP_NUM_THREADS` (0, the default:
+//! ([`larmorx_core::math::Rounding`]), what is told of a DICOM file's person over
+//! `LARMORX_PERSONAL_DETAILS` ([`larmorx_core::personal`]), the thread count over `OMP_NUM_THREADS` (0, the default:
 //! every logical CPU; the results do not depend on it). A program whose original has its own
 //! thread option uses it when it is given, else the thread count. `--implementation` takes
 //! `replica` only, which changes nothing ([`larmorx_core::cli::FreesurferReplicas`]). `larmorx` passes its options to this program through
@@ -161,7 +162,8 @@ where
 fn usage_line(prog: &str) -> String {
     format!(
         "Usage: {prog} [--n-threads N] [--upstream-defects fix|reproduce] [--rounding \
-         auto|exact|original] [--implementation replica] <family> <program> [original arguments]"
+         auto|exact|original] [--personal-details keep|remove] [--implementation replica] <family> \
+         <program> [original arguments]"
     )
 }
 
@@ -205,6 +207,9 @@ Options (before the family; each one given wins over the environment variable it
   --n-threads N            threads, 0 = every logical CPU (default); replaces OMP_NUM_THREADS
   --upstream-defects MODE  fix (default) or reproduce; replaces LARMORX_UPSTREAM_DEFECTS
   --rounding MODE          auto (default), exact or original; replaces LARMORX_ROUNDING
+  --personal-details MODE  keep (default, as FreeSurfer) or remove: the name of the person and the day
+                           of the examination of a DICOM file in what a program prints and in the
+                           files dcm2niix writes for it; replaces LARMORX_PERSONAL_DETAILS
   --implementation replica changes nothing: this program runs the replicas only (auto and
                            clean-room are larmorx's choice: larmorx --implementation ...)
   -h, --help               Print this help
@@ -357,6 +362,28 @@ mod tests {
         }
     }
 
+    fn details_probe(_: &[String], s: &Settings, out: &mut dyn Write, _: &mut dyn Write) -> u8 {
+        let _ = write!(out, "{}", Globals::of(s).personal_details);
+        0
+    }
+
+    /// `--personal-details` reaches the program's globals.
+    #[test]
+    fn the_personal_details_reach_the_program() {
+        let table: &[Program] = &[Program {
+            name: "probe",
+            run: details_probe,
+        }];
+        for wanted in ["keep", "remove"] {
+            let args = ["larmorx-freesurfer", "--personal-details", wanted];
+            let args = [&args[..], &["freesurfer", "probe"]].concat();
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = run_programs(&args, table, &mut out, &mut err);
+            assert_eq!((code, err.len()), (0, 0));
+            assert_eq!(String::from_utf8(out).unwrap(), wanted);
+        }
+    }
+
     const PROBE: &[Program] = &[Program {
         name: "probe",
         run: probe,
@@ -426,9 +453,9 @@ mod tests {
     #[test]
     fn wrong_options_are_usage_errors() {
         let usage = "\n\nUsage: larmorx-freesurfer [--n-threads N] [--upstream-defects \
-                     fix|reproduce] [--rounding auto|exact|original] [--implementation replica] \
-                     <family> <program> [original arguments]\nRun 'larmorx-freesurfer --help' for \
-                     usage.\n";
+                     fix|reproduce] [--rounding auto|exact|original] [--personal-details \
+                     keep|remove] [--implementation replica] <family> <program> [original \
+                     arguments]\nRun 'larmorx-freesurfer --help' for usage.\n";
         for (args, message) in [
             (
                 &["--n-threads", "1.5", "freesurfer", "probe"][..],
@@ -445,6 +472,10 @@ mod tests {
             (
                 &["--rounding", "glibc", "freesurfer", "probe"][..],
                 "--rounding must be auto, exact or original, not 'glibc'",
+            ),
+            (
+                &["--personal-details", "hide", "freesurfer", "probe"][..],
+                "--personal-details must be keep or remove, not 'hide'",
             ),
         ] {
             let mut full = vec!["larmorx-freesurfer"];

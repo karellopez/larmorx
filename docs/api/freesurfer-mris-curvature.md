@@ -12,9 +12,21 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mris_curvature.md`](../../specs/mris_curvature.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-curvature.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-curvature.md).
+
+It has **a clean room** too (`crates/larmorx-fs-surfaces`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mris_curvature.md`](../../specs/mris_curvature.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-surfaces/PROVENANCE.md); [the record](../validation/freesurfer-curvature.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+With `upstream_defects="reproduce"` it gives every value of FreeSurfer's files and every line it prints: recon-all's calls on the recorded heads, and
+seeded surfaces with seeded options. By default it differs only where a defect below is corrected.
+
+**Not in it yet**, each refused by its name: `patch` (`-p`), `map` (`-param`), and on the command line `-curvs`, `-H`, `-K`, `-k1`, `-k2` and `-k1k2`.
+
+**Speed**, first estimates on a busy machine, one thread on both sides, recon-all's two calls: 0.24 s on the white surface (FreeSurfer 1.3 s) and 2.5 s
+on the inflated one (FreeSurfer 32 to 51 s).
 
 ## Python
 
@@ -84,7 +96,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-V` | | A vertex to report on. |
 | `--help`, `--usage`, `-?`, `-U`, `--version` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -97,6 +109,8 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-377**: the principal curvatures' outlier removal (MRIScomputeSecondFundamentalFormThresholded with a threshold of 0 or more; mris_curvature -thresh) of a surface whose unripped principal curvatures k1 (or k2) are all equal, or one of which is not finite (NaN, infinite), writes far outside its 1,000-bin histogram: a segmentation fault.
 - **FS-1006**: reading a patch from a GIFTI file name (MRISreadPatch, MRISreadPatchNoRemove: mris_convert, mri_surf2surf, mris_curvature and other programs given a patch) reads the file as a new surface that it never returns: the program's surface is left whole (not a patch) and the read reports success; a GIFTI file that cannot be read crashes the program.
 - **FS-974**: sampling a surface's long-range neighbours (MRISsampleDistances: mris_register, mris_sphere, mris_curvature) with the progress report on (Gdiag's heartbeat bit) divides by zero on a surface of fewer than 10 vertices: the program crashes (signal 8).
+- **FS-2260**: mris_curvature -stretch without the smoothwm surface beside the input crashes (status 139) after the reader's messages; larmorx ends with status 1 there by default (reproduce: status 139).
+- **FS-2261**: mris_curvature -distance without the sphere beside the input goes on: every vertex lies at the origin, is moved a little for want of a normal, and the neighbours are those that chance puts near; larmorx ends with the message for a sphere that does not read and its status by default (reproduce: FreeSurfer's neighbours).
 - **FS-1604**: mris_curvature -distance with a neighbourhood that reaches 5,000 vertices goes on writing neighbours past its room for 5,000 (memory the program does not own); larmorx stops the list at 5,000, in both modes, noted.
 - **FS-1605**: mris_curvature on a surface name without a dot ends with the message 'could not scan hemisphere from' followed by memory contents instead of the name; larmorx names the input by default and leaves the name empty in reproduce, noted.
 - **FS-1606**: mris_curvature -p with a patch name whose first dot is its first or second character takes the hemisphere from memory before the name (memory contents) to find the surface beside it; larmorx takes the part before the dot, in both modes, noted.

@@ -2,10 +2,12 @@
 //! The solid that belongs to a vertex between two surfaces of one mesh, and which points are inside
 //! (`specs/wb-volume-to-surface-mapping.md` §4.1).
 //!
-//! A solid is a list of triangles: its two caps, and each side face cut into two triangles both ways. For
-//! each triangle all points of a vertex's voxels are looked at together, lane by lane; whether a ray passes
-//! an edge on one side or the other is worked out from the edge alone, its ends in the order of their x, so
-//! the triangles that share it always agree.
+//! A solid is a list of triangles: its two caps, and each side face cut into two triangles both ways. A
+//! triangle's plane is solved from its three corners in single precision, as the specification has it to the
+//! last bit: points on a face are common where surfaces or voxels stand at round numbers, and which side
+//! they fall on is a matter of that rounding. For each triangle all points of a vertex's voxels are looked
+//! at together, lane by lane; what a rounded plane or edge can reach at most is worked out in the same
+//! arithmetic, so whatever is passed over could not have been met.
 
 use crate::mesh::Neighbours;
 
@@ -103,27 +105,27 @@ impl<'a> Ribbon<'a> {
             let t = self.triangles[t as usize].map(|v| v as usize);
             let k = usize::from(k);
             let at = |s: &[V3]| [s[v], s[t[(k + 1) % 3]], s[t[(k + 2) % 3]]];
-            let (low, high) = (at(self.inner), at(self.outer));
+            let ([p, a, b], [q, c, d]) = (at(self.inner), at(self.outer));
             if self.thin {
-                // the vertex, the middles of its two edges and the triangle's middle between them (that one
-                // the same for all three vertices: they share the faces around it)
-                let quarter = |c: [V3; 3], s: &[V3]| -> [V3; 4] {
-                    let half = |a: V3, b: V3| std::array::from_fn(|k| (a[k] + b[k]) / 2.0);
+                // the middles of the two edges and the triangle's middle between them (that one the same
+                // for all three vertices: they share the faces around it)
+                let half = |a: V3, b: V3| -> V3 { std::array::from_fn(|k| (a[k] + b[k]) / 2.0) };
+                let middle = |s: &[V3]| -> V3 {
                     let [p, q, r] = t.map(|v| s[v]);
-                    let middle = std::array::from_fn(|k| (p[k] + q[k] + r[k]) / 3.0);
-                    [c[0], half(c[0], c[1]), middle, half(c[0], c[2])]
+                    std::array::from_fn(|k| (p[k] + q[k] + r[k]) / 3.0)
                 };
-                let (low, high) = (quarter(low, self.inner), quarter(high, self.outer));
-                for c in [&low, &high] {
-                    out.cap([c[0], c[1], c[2]]);
-                    out.cap([c[0], c[2], c[3]]);
-                }
-                out.side(low[1], low[2], high[2], high[1]);
-                out.side(low[2], low[3], high[3], high[2]);
+                let (h, k, m) = (half(p, a), half(b, p), middle(self.inner));
+                let (i, l, n) = (half(q, c), half(d, q), middle(self.outer));
+                out.cap([p, k, m]);
+                out.cap([p, m, h]);
+                out.cap([q, i, n]);
+                out.cap([q, n, l]);
+                out.side(h, m, n, i);
+                out.side(m, k, l, n);
             } else {
-                out.cap(low);
-                out.cap(high);
-                out.side(low[1], low[2], high[2], high[1]);
+                out.cap([p, b, a]);
+                out.cap([q, c, d]);
+                out.side(a, b, d, c);
             }
         }
         out.cross();
@@ -139,7 +141,7 @@ impl Inside {
         });
     }
 
-    /// A side face with its corners in turn, cut both ways.
+    /// A side face with its corners in turn, two on the inner surface and two on the outer one, cut both ways.
     fn side(&mut self, a: V3, b: V3, c: V3, d: V3) {
         let four = [
             ([a, b, c], 1),
@@ -192,30 +194,77 @@ fn lanes_of(v: &[f32]) -> std::slice::Iter<'_, [f32; LANES]> {
     v.as_chunks::<LANES>().0.iter()
 }
 
-/// Turns the bits of a triangle's cuts for each point whose ray crosses it; whether there is one near.
+/// The plane z = A x + B y + C through three places: their three equations, x A + y B + C = z, solved by
+/// elimination over the whole system, column by column. Of equally large elements the first is the pivot, so
+/// the order of the places counts. None where a number of the three is none.
+#[inline(always)]
+fn plane(corners: &[V3; 3]) -> Option<V3> {
+    let mut rows = corners.map(|[x, y, z]| [x, y, 1.0, z]);
+    let mut done = 0;
+    for column in 0..4 {
+        if done == 3 {
+            break;
+        }
+        let (mut pivot, mut most) = (done, 0.0f32);
+        for (i, row) in rows.iter().enumerate().skip(done) {
+            if row[column].abs() > most {
+                (pivot, most) = (i, row[column].abs());
+            }
+        }
+        if most == 0.0 {
+            continue;
+        }
+        rows.swap(done, pivot);
+        let by = rows[done][column];
+        let own = rows[done].map(|v| v / by);
+        rows[done] = own;
+        for i in (0..3).filter(|&i| i != done) {
+            let times = rows[i][column];
+            for (v, o) in rows[i].iter_mut().zip(own) {
+                *v -= o * times;
+            }
+        }
+        done += 1;
+    }
+    let [a, b, c] = rows.map(|r| r[3]);
+    (a + b + c).is_finite().then_some([a, b, c])
+}
+
+/// Turns the bits of a triangle's cuts for each point that is under it; whether there is one near.
 #[inline(always)]
 fn crossed(face: &Face, points: &[Vec<f32>; 3], bits: &mut [u32]) -> bool {
     let [a, b, c] = face.corners;
-    let low = |k: usize| a[k].min(b[k]).min(c[k]);
-    let high = |k: usize| a[k].max(b[k]).max(c[k]);
-    let (from_x, to_x, from_y, to_y, top) = (low(0), high(0), low(1), high(1), high(2));
-    let normal = {
-        let u: V3 = std::array::from_fn(|k| b[k] - a[k]);
-        let v: V3 = std::array::from_fn(|k| c[k] - a[k]);
-        [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ]
-    };
-    if normal[2] == 0.0 || normal[2].is_nan() {
+    let (from_x, to_x) = (a[0].min(b[0]).min(c[0]), a[0].max(b[0]).max(c[0]));
+    let Some(plane) = plane(&face.corners) else {
         return false;
-    }
-    // the edges with their ends in the order of x, and the y they have at a point's x
+    };
+    // the edges, each from its end with the lower x, and the y they have at a point's x
     let edges = [(a, b), (b, c), (c, a)].map(|(p, q)| if q[0] < p[0] { (q, p) } else { (p, q) });
-    let slopes = edges.map(|(p, q)| (q[1] - p[1]) / (q[0] - p[0]));
-    // (z at a point on the plane, from the first corner)
-    let (dx, dy) = (-normal[0] / normal[2], -normal[1] / normal[2]);
+    let slopes = edges.map(|(p, q)| (p[1] - q[1]) / (p[0] - q[0]));
+    let edge = |i: usize, x: f32| slopes[i] * (x - edges[i].1[0]) + edges[i].1[1];
+    // How far up and down they go: rounding keeps the order of what is rounded, so the most is at an end.
+    let (mut from_y, mut to_y) = (f32::INFINITY, f32::NEG_INFINITY);
+    for (i, (p, q)) in edges.iter().enumerate().filter(|(_, (p, q))| p[0] < q[0]) {
+        for y in [edge(i, p[0]), edge(i, q[0])] {
+            (from_y, to_y) = (from_y.min(y), to_y.max(y));
+        }
+    }
+    let height = |x: f32, y: f32| x * plane[0] + y * plane[1] + plane[2];
+    let mut top = f32::NEG_INFINITY;
+    for (x, y) in [
+        (from_x, from_y),
+        (from_x, to_y),
+        (to_x, from_y),
+        (to_x, to_y),
+    ] {
+        // (no number, from numbers near the largest one: nothing is at or above it)
+        let z = height(x, y);
+        top = if z.is_nan() {
+            f32::INFINITY
+        } else {
+            top.max(z)
+        };
+    }
     let cuts = u32::from(face.cuts);
     let [x, y, z] = points;
     let lanes = bits
@@ -227,11 +276,8 @@ fn crossed(face: &Face, points: &[Vec<f32>; 3], bits: &mut [u32]) -> bool {
     for (bits, ((x, y), z)) in lanes {
         let mut any = false;
         for i in 0..LANES {
-            any |= (x[i] >= from_x)
-                & (x[i] <= to_x)
-                & (y[i] >= from_y)
-                & (y[i] <= to_y)
-                & (z[i] <= top);
+            any |=
+                (x[i] > from_x) & (x[i] <= to_x) & (y[i] >= from_y) & (y[i] < to_y) & (z[i] < top);
         }
         if !any {
             continue;
@@ -241,13 +287,13 @@ fn crossed(face: &Face, points: &[Vec<f32>; 3], bits: &mut [u32]) -> bool {
         for ((p, q), slope) in edges.iter().zip(slopes) {
             for i in 0..LANES {
                 let passes = (p[0] < x[i]) & !(q[0] < x[i]);
-                let below = y[i] < p[1] + (x[i] - p[0]) * slope;
-                inside[i] ^= u32::from(passes & below);
+                let above = slope * (x[i] - q[0]) + q[1] > y[i];
+                inside[i] ^= u32::from(passes & above);
             }
         }
         for i in 0..LANES {
-            let plane = a[2] + (x[i] - a[0]) * dx + (y[i] - a[1]) * dy;
-            bits[i] ^= cuts * (inside[i] & u32::from(z[i] < plane));
+            let plane = x[i] * plane[0] + y[i] * plane[1] + plane[2];
+            bits[i] ^= cuts * (inside[i] & u32::from(!(z[i] >= plane)));
         }
     }
     near

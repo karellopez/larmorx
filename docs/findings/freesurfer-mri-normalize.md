@@ -102,7 +102,7 @@ runs). The behaviour is `specs/mri_normalize.md` §3.
   MRIread(mask_orig_fname)` (`-mask_orig`: no check at all), `add_interior_points(..., mri_dst, ...)`
   in the `-no1d` branch where `mri_dst` is NULL after a failed `MRInormalize`, and `-r`/`-l`
   without their names (`MRIread(NULL)`: FS-1016 covers the option parser's side). FreeSurfer
-  dereferences NULL in each (a crash); both modes end with a clear error (status 1).
+  dereferences NULL in each (a crash): `reproduce` ends with its status (139) and nothing said, the default with a clear error (status 1); the same since relay 10 of track G for FS-1016.
 - `MRI3dUseLabelControlPoints` runs twice with `-surface` and a label (once before the
   renormalisation and surface branches, once in the surface branch): the second replaces the first's
   points with the same points. Kept.
@@ -234,3 +234,18 @@ replays of the 24 recorded steps in both modes and at 8 threads (24/24 each), `r
   rounding and the node's answer, as in FreeSurfer; the `release` profile's cost of the calls is
   noted for whoever times that profile (track A's `affine_mv`/`nint`, track C's
   `transform_with_matrix`: `#[inline]` would give `release` what `dist` has).
+
+## 6. A scan that shows only part of the head (relay 83, 2026-12-24)
+
+FS-590 and FS-600 (the one-dimensional normalisation starts from peaks at fixed places of its table, even when fewer were found) were "not measured".
+ds000005's `nu.mgz` cut to seven partial views (rows of the conformed volume, top to bottom, set to 0 outside) with recon-all's first call, both modes:
+
+| rows kept | peaks found | notices | `fix` against `reproduce` |
+|---|---|---|---|
+| 90 to 255, 110 to 255, 130 to 255 | 14 or more | none | the same volume |
+| 0 to 129 | 13 | FS-590, FS-600 | the same volume |
+| 0 to 109 | 9 | FS-590, FS-600 | the same volume |
+| 90 to 149 | 12 | FS-590, FS-600 | the same volume |
+| 100 to 139 | 8 | FS-590, FS-600 | the same volume |
+
+So a partial view takes the path, and on this head the entries that are no peaks change nothing.

@@ -96,6 +96,8 @@ pub(crate) struct Rules {
     /// The first place where the intensities fall most taken in place of a steeper one further out: by their first differences, by their
     /// second ones too.
     pub first_peak: [bool; 2],
+    /// The number of the vertex FreeSurfer tells about, in one of the lines.
+    pub watched: i32,
 }
 
 /// A target closer than this is not one of the volume's.
@@ -138,7 +140,11 @@ pub(crate) fn find<T: Voxel>(
             i32::from(rules.first_peak[0]),
             i32::from(rules.first_peak[1]),
             s.vertices(),
-            p.gdiag_no,
+            if rules.watched >= 0 {
+                rules.watched
+            } else {
+                p.gdiag_no
+            },
             s.vertices()
         )
         .as_bytes(),

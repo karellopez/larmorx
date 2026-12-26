@@ -1,0 +1,36 @@
+{
+ "tool": "mni152reg",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "bbregister's `--feat` (mni152reg, the whole script)",
+ "commit": "76e3709a2ef5",
+ "date": "2026-12-24",
+ "platform": "Linux x86_64",
+ "recorded_steps": [],
+ "open_probe": {
+  "counts": {
+   "reproduce": {
+    "SAME": 23
+   },
+   "fix": {
+    "SAME": 20,
+    "FIXED": 3
+   }
+  },
+  "default_notices": {
+   "FS-29": 2,
+   "FS-1274": 2
+  },
+  "passed": true
+ },
+ "golden": {
+  "reproduce": "40abeef9093c3bc519ecc0126f08c4cb43cdfabf86e17e38bda83321960769e1",
+  "fix": "d45e6db105051f2701b5e20da9c5ee31ead85548d8d9d8b86d9713400324fe54",
+  "passed": true
+ },
+ "memory": [],
+ "heads": [],
+ "spread": [],
+ "speed": {},
+ "speed_load": "no timing: FLIRT, FSL's program, takes nearly all of it"
+}

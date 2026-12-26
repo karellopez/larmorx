@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mri_segment` (replica)
 
-Status `experimental`. Generated 2026-11-24 on Linux x86_64 from commit `3cc0205e3bc5` with `validation/probes/fs-segment/record.py` (queue item 3.2-31; the whole program).
+Status `experimental`. Generated 2026-12-24 on Linux x86_64 from commit `5f2a1b12b5da` with `validation/probes/fs-segment/record.py` (queue item 3.2-31; the whole program).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-volumes (src/mri_segment/) on larmorx-freesurfer-filter (src/polv.rs, classify.rs, nonpar.rs), the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_segment ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_segment) and its recon-all runs' recorded mri_segment steps (oracles/freesurfer-8.2.0/runs/).
@@ -9,8 +9,8 @@ Status `experimental`. Generated 2026-11-24 on Linux x86_64 from commit `3cc0205
 
 recon-all's call (both streams: `mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz`) replayed by the replay tool on each recorded run (`wm.seg.mgz` and `segment.dat` compared, FreeSurfer's provenance aside):
 
-- `reproduce`: 12 steps of 12 runs, **12 reproduced**, 0 not; at one thread 782 s in all (recorded 512 s).
-- `fix`: 12 steps of 12 runs, **12 reproduced**, 0 not; at one thread 781 s in all (recorded 512 s).
+- `reproduce`: 12 steps of 12 runs, **12 reproduced**, 0 not; at one thread 534 s in all (recorded 512 s).
+- `fix`: 12 steps of 12 runs, **12 reproduced**, 0 not; at one thread 495 s in all (recorded 512 s).
 
 ## The whole program against the official binary (the open probe)
 
@@ -22,13 +22,13 @@ recon-all's call (both streams: `mri_segment -wsizemm 13 -mprage antsdn.brain.mg
 
 ## Golden cases
 
-`crates-freesurfer/larmorx-freesurfer-volumes/tests/mri_segment_golden.rs`: eight cases on 32^3 volumes made with integer arithmetic (recon-all's call, a `float` input with NaNs and infinities by their bits on `-thickenonly`, `-noauto -thicken 0`, `-seg`, `-fillbg -fillv` (FS-1227), `-keep` with `-b 0.5 -polvlen 2` (FS-1220), an output into a missing folder (FS-1226), an option without its value (FS-1219)), on every platform: `reproduce` `17f6257bbee705bc739dffa5d80c6545aefb99cf282f9a0f0c6009546cb38501`, the official program's value on the same inputs (`prog.py --golden`); the default `e3ff2e21bef7d31c481dda27bcfdcb2b0384bd58ea95392a86745eec8ae22207`.
+`crates-freesurfer/larmorx-freesurfer-volumes/tests/mri_segment_golden.rs`: nine cases on 32^3 volumes made with integer arithmetic (recon-all's call, a `float` input with NaNs and infinities by their bits on `-thickenonly`, `-noauto -thicken 0`, `-seg`, `-fillbg -fillv` (FS-1227), `-keep` with `-b 0.5 -polvlen 2` (FS-1220), an output into a missing folder (FS-1226), an option without its value (FS-1219), a head at the volume's far faces (FS-485)), on every platform: `reproduce` `3f2b20e2bfcd3e711484687fa3c9632d006578fece22faa1abb03a8e65668890`, the official program's value on the same inputs (`prog.py --golden`); the default `5ac9e912303dfcafc55012a49e809f51c9b4d5bf1a54c46edd453e3db1a8c243`.
 
 ## Memory
 
 `tests/parity/test_memory_peak.py` (`MRI_SEGMENT_CASES`: recon-all's call and `-seg`'s path on ds000005 sub-01's classic files, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- mri_segment recon-all (reproduce): 134 MiB, FreeSurfer 139 MiB.
-- mri_segment recon-all (fix): 134 MiB, FreeSurfer 139 MiB.
-- mri_segment seg (reproduce): 331 MiB, FreeSurfer 346 MiB.
-- mri_segment seg (fix): 331 MiB, FreeSurfer 346 MiB.
+- mri_segment recon-all (reproduce): 136 MiB, FreeSurfer 139 MiB.
+- mri_segment recon-all (fix): 136 MiB, FreeSurfer 139 MiB.
+- mri_segment seg (reproduce): 334 MiB, FreeSurfer 346 MiB.
+- mri_segment seg (fix): 334 MiB, FreeSurfer 346 MiB.

@@ -58,9 +58,26 @@ const fn surfaces(tool: &'static str) -> CleanRoom {
     }
 }
 
+/// A program of `crates/larmorx-fs-cortex`, which needs no data.
+const fn cortex(tool: &'static str) -> CleanRoom {
+    CleanRoom {
+        run: cortex_program,
+        ..volumes(tool)
+    }
+}
+
+/// A program of `crates/larmorx-fs-measures`, which needs no data.
+const fn measures(tool: &'static str) -> CleanRoom {
+    CleanRoom {
+        run: measure_program,
+        ..volumes(tool)
+    }
+}
+
 const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("AntsDenoiseImageFs"),
     volumes("AntsN4BiasFieldCorrectionFs"),
+    cortex("bbregister"),
     volumes("fs_temp_file"),
     volumes("getfullpath"),
     volumes("lta_convert"),
@@ -90,6 +107,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_cc"),
     volumes("mri_concat"),
     volumes("mri_convert"),
+    volumes("mri_coreg"),
     volumes("mri_edit_wm_with_aseg"),
     CleanRoom {
         tool: "mri_em_register",
@@ -104,14 +122,30 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_mask"),
     volumes("mri_normalize"),
     volumes("mri_pretess"),
+    volumes("mri_robust_register"),
+    volumes("mri_robust_template"),
     volumes("mri_segment"),
+    cortex("mri_segreg"),
     volumes("mri_segstats"),
+    cortex("mri_vol2surf"),
     volumes("mri_vol2vol"),
+    CleanRoom {
+        tool: "mris_ca_label",
+        no_replica: None,
+        run: mris_ca_label,
+        // the atlas is an argument, a file the caller has
+        data: |_| None,
+    },
     volumes("mris_calc"),
+    surfaces("mris_autodet_gwstats"),
+    surfaces("mris_curvature"),
     surfaces("mris_inflate"),
     surfaces("mris_place_surface"),
     surfaces("mris_register"),
     surfaces("mris_sphere"),
+    cortex("tkregister2_cmdl"),
+    surfaces("mris_smooth"),
+    measures("mris_volmask"),
     CleanRoom {
         tool: "talairach_avi",
         no_replica: Some(
@@ -173,6 +207,7 @@ pub const TOOLS: &[&str] = &[
     "mri_robust_register",
     "mri_robust_template",
     "mri_segment",
+    "mri_segreg",
     "mri_segstats",
     "mri_surf2surf",
     "mri_surf2volseg",
@@ -208,6 +243,7 @@ pub const TOOLS: &[&str] = &[
     "recon-all",
     "talairach_avi",
     "vertexvol",
+    "tkregister2_cmdl",
 ];
 
 /// Files to fetch before a run, each checked by its size and SHA-256.
@@ -387,6 +423,26 @@ fn surface_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err):
     larmorx_fs_surfaces::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
 }
 
+/// A program of `crates/larmorx-fs-cortex`: relative names start in this process's folder only.
+fn cortex_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err): Streams) -> i32 {
+    if run.dir.is_some() {
+        let _ = writeln!(err, "larmorx: {tool} runs in the current folder only");
+        return 1;
+    }
+    let args = bytes(run.args);
+    larmorx_fs_cortex::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
+}
+
+/// A program of `crates/larmorx-fs-measures`: relative names start in this process's folder only.
+fn measure_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err): Streams) -> i32 {
+    if run.dir.is_some() {
+        let _ = writeln!(err, "larmorx: {tool} runs in the current folder only");
+        return 1;
+    }
+    let args = bytes(run.args);
+    larmorx_fs_measures::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
+}
+
 fn talairach_avi(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
     let mut argv = vec![os_bytes(tool.as_ref())];
     argv.extend(bytes(run.args));
@@ -431,6 +487,17 @@ fn mri_ca_normalize(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): St
         place: larmorx_fs_atlas::mgh::Place(run.dir.clone()),
     };
     larmorx_fs_atlas::canorm::run(&argv, run.env.clone(), &options, out, err)
+}
+
+fn mris_ca_label(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
+    let mut argv = vec![os_bytes(tool.as_ref())];
+    argv.extend(bytes(run.args));
+    let options = larmorx_fs_atlas::cortex::Options {
+        mode,
+        threads: None,
+        place: larmorx_fs_atlas::mgh::Place(run.dir.clone()),
+    };
+    larmorx_fs_atlas::cortex::run(&argv, run.env.clone(), &options, out, err)
 }
 
 fn mri_em_register(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
@@ -590,6 +657,28 @@ mod tests {
             "{err}"
         );
         assert!(data(tool, &r).is_none());
+    }
+
+    #[test]
+    fn mris_ca_label_answers() {
+        let tool = "mris_ca_label";
+        let (code, out, _) = capture(tool, &["--version"], &[]);
+        assert_eq!(code, 0);
+        assert!(out.starts_with("mris_ca_label"), "{out}");
+        let here = [("SUBJECTS_DIR", ".")];
+        let (code, out, err) = capture(tool, &["subject", "lh"], &here);
+        assert_eq!((code, err.as_str()), (1, ""));
+        assert!(out.contains("NAME\n\tmris_ca_label\n"), "{out}");
+        let (code, _, err) = capture(tool, &["-aseg"], &here);
+        assert_eq!(code, 252);
+        assert!(err.contains("the option -aseg needs its value"), "{err}");
+        let call = ["subject", "lh", "lh.sphere.reg", "nothere.gcs", "o.annot"];
+        let (code, _, err) = capture(tool, &call, &here);
+        assert_eq!(code, 255);
+        assert!(
+            err.contains("mris_ca_label: could not read classifier from nothere.gcs"),
+            "{err}"
+        );
     }
 
     #[test]

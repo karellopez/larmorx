@@ -18,6 +18,7 @@
 //! | `mri_cc` | `specs/mri_cc.md` | [`mri_cc`] |
 //! | `mri_concat` | `specs/mri_concat.md` | [`mri_concat`] |
 //! | `mri_convert` | `specs/mri_convert.md` | [`mri_convert`] |
+//! | `mri_coreg` | `specs/mri_coreg.md` | [`mri_coreg`] |
 //! | `mri_edit_wm_with_aseg` | `specs/mri_edit_wm_with_aseg.md` | [`mri_edit_wm_with_aseg`] |
 //! | `mri_fill` | `specs/mri_fill.md` | [`mri_fill`] |
 //! | `mri_info` | `specs/mri_info.md` | [`mri_info`] |
@@ -25,6 +26,8 @@
 //! | `mri_mask` | `specs/mri_mask.md` | [`mri_mask`] |
 //! | `mri_normalize` | `specs/mri_normalize.md` | [`mri_normalize`] |
 //! | `mri_pretess` | `specs/mri_pretess.md` | [`mri_pretess`] |
+//! | `mri_robust_register` | `specs/mri_robust_register.md` | [`mri_robust_register`] |
+//! | `mri_robust_template` | `specs/mri_robust_template.md` | [`mri_robust_template`] |
 //! | `mri_segment` | `specs/mri_segment.md` | [`mri_segment`] |
 //! | `mri_segstats` | `specs/mri_segstats.md` | [`mri_segstats`] |
 //! | `mri_vol2vol` | `specs/mri_vol2vol.md` | [`mri_vol2vol`] |
@@ -51,6 +54,7 @@ pub mod mri_binarize;
 pub mod mri_cc;
 pub mod mri_concat;
 pub mod mri_convert;
+pub mod mri_coreg;
 pub mod mri_edit_wm_with_aseg;
 pub mod mri_fill;
 pub mod mri_info;
@@ -58,13 +62,17 @@ pub mod mri_make_uchar;
 pub mod mri_mask;
 pub mod mri_normalize;
 pub mod mri_pretess;
+pub mod mri_robust_register;
+pub mod mri_robust_template;
 pub mod mri_segment;
 pub mod mri_segstats;
 pub mod mri_vol2vol;
 pub mod mris_calc;
 pub mod regrid;
+pub mod robust;
 pub mod segmentation;
 pub mod series;
+pub mod spline;
 pub mod surface;
 pub mod surface_move;
 pub mod surface_text;
@@ -95,6 +103,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_cc", mri_cc::program),
     ("mri_concat", mri_concat::program),
     ("mri_convert", mri_convert::program),
+    ("mri_coreg", mri_coreg::program),
     ("mri_edit_wm_with_aseg", mri_edit_wm_with_aseg::program),
     ("mri_fill", mri_fill::program),
     ("mri_info", mri_info::program),
@@ -102,6 +111,8 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_mask", mri_mask::program),
     ("mri_normalize", mri_normalize::program),
     ("mri_pretess", mri_pretess::program),
+    ("mri_robust_register", mri_robust_register::program),
+    ("mri_robust_template", mri_robust_template::program),
     ("mri_segment", mri_segment::program),
     ("mri_segstats", mri_segstats::program),
     ("mri_vol2vol", mri_vol2vol::program),

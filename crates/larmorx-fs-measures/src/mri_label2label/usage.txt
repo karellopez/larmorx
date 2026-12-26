@@ -1,0 +1,62 @@
+USAGE: mri_label2label 
+
+   --srclabel     input label file 
+   --trglabel     output label file 
+
+   --erode  N     erode the label N times before writing
+   --open   N     open the label N times before writing
+   --close  N     close the label N times before writing
+   --dilate N    dilate the label N times before writing
+   --ring   N    dilate the label N times then remove the original before writing
+   --srcsubject   source subject
+   --trgsubject   target subject
+   --s subject : use for both target and source
+
+   --outmask      maskfile : save output label as a binary mask (surf only)
+   --outstat      statfile : save output label stat as a mask (surf only)
+   --sample       output subject surface : sample label onto surface 
+
+   --regmethod    registration method (surface, volume) 
+   --usepathfiles read from and write to a path file
+
+   --hemi        hemisphere (lh or rh) (with surface)
+   --srchemi     hemisphere (lh or rh) (with surface)
+   --trghemi     hemisphere (lh or rh) (with surface)
+   --srcicoorder when srcsubject=ico
+   --trgicoorder when trgsubject=ico
+   --direct <src annot> <trg annot>     use the [xyz] coords for src and trg surfaces to do direct lookup
+   --trgsurf     get xyz from this surface (white)
+   --surfreg     surface registration (sphere.reg)  
+   --srcsurfreg  source surface registration (sphere.reg)
+   --trgsurfreg  target surface registration (sphere.reg)
+   --srcsurfreg-file  specify full path to source reg
+   --trgsurfreg-file  specify full path to source reg
+
+   --paint dmax surfname : map to closest vertex on source surfname if d < dmax
+   --dmindmin overlayfile : bin mask with vertex of closest label point when painting
+   --baryfill surf surflabel delta outlabel
+   --label-cortex surface aseg KeepHipAmyg01 outlabel : create a label like ?h.cortex.label <entowm.mgz>
+   --surf-label2mask label surf mask : stand-alone way to convert a label to a binary mask
+   --annot-fill-holes surf inannot outannot : stand-alone option to fill holes in the annot/parc overlay segmentation
+
+   --srcmask     surfvalfile thresh <format>
+   --srcmasksign sign (<abs>,pos,neg)
+   --srcmaskframe 0-based frame number <0>
+
+   --xfm xfmfile : use xfm instead of computing tal xfm
+   --reg regfile : use register.dat file instead of computing tal xfm
+   --xfm-invert : invert xfm, or reg 
+
+   --projabs  dist project dist mm along surf normal
+   --projfrac frac project frac of thickness along surf normal
+
+   --sd subjectsdir : default is to use env SUBJECTS_DIR
+   --nohash : don't use hash table when regmethod is surface
+   --norevmap : don't use reverse mapping regmethod is surface
+   --to-scanner template : convert coords to scanner RAS (if needed) prior 
+       to other operations. template is the MRI volume that the label was created on
+   --to-tkr template : convert coords to tkregister RAS (if needed) prior 
+       to other operations. template is the MRI volume that the label was created on
+   --scanner : set output coordinate type to scanner
+       NOTE: --scanner does nothing more than change a string in the label file
+

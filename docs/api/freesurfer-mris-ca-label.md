@@ -14,9 +14,20 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mris_ca_label.md`](../../specs/mris_ca_label.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-ca-label.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-ca-label.md).
+
+It has **a clean room** too (`crates/larmorx-fs-atlas`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mris_ca_label.md`](../../specs/mris_ca_label.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-atlas/PROVENANCE.md); [the record](../validation/freesurfer-mris-ca-label-clean-room.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its annotations are FreeSurfer's vertex for vertex: recon-all's six calls on the six recorded heads, other atlases and the options on
+heads changed by a seed; by default it differs only where a defect below is corrected (0 to 6 vertices of some 120,000 in recon-all's
+calls). The annotations are the same for any number of threads.
+
+**Speed.** One of recon-all's calls, whole program, first estimates on a busy machine: 1.3 s on one thread, 0.7 on four, 0.65 on
+eight. FreeSurfer's takes 12 s in recon-all's log. It holds about 240 MB (FreeSurfer: 1,120).
 
 ## Python
 
@@ -77,7 +88,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--help`, `--usage`, `--version`, `-h`, `-u` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -85,6 +96,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 
 What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects="reproduce"`:
 
+- **FS-340**: mris_ca_label -aseg with a surface that reaches outside the segmentation's volume: the vertices outside it take their structure from memory the volume does not own (two runs of one call label some of them differently); larmorx takes them as part of no structure, in both modes, noted.
 - **FS-978**: the mode filter of a surface's annotations (MRISmodeFilterAnnotations, mris_ca_label) filters through the program's annotation table, which it sets from the surface's colour table only when the program has none and only after it has sized its counts: a surface whose annotations come from its own colour table is filtered through another table (the default table file's, or one the program used before), and when the program has no table and the default file cannot be read the filter changes nothing but the annotations it does not know (mris_ca_label sets the table from the same colour table first, so its results are not changed).
 - **FS-997**: the closest-vertex search of the surface hash table within one voxel (MHTfindClosestVertexNoXYZ: mri_surf2volseg, mri_vol2surf, mri_label2label, mris_ca_label, mris_place_surface, mris_register) returns no vertex (-1, at 1000 mm) for a point with no vertex within one voxel of the table, although its description promises a full search then; the programs take that answer as far from the surface, so it is kept.
 - **FS-1681**: mris_ca_label -ml-annot (an atlas's most likely labels on an icosahedron): FreeSurfer always ends with a failed assertion, before it writes anything; larmorx writes the annotation by default, noted; reproduce: the assertion's lines and the crash's status, 139.

@@ -120,9 +120,38 @@ fn resolutions(w: usize, h: usize) -> usize {
     (w.min(h).max(2).ilog2() as usize).min(6)
 }
 
-/// What stands before the picture in the codestream of a gray one of `bits` a sample (none: what OpenJPEG makes of a type
-/// it was not told).
-fn head((w, h): (usize, usize), bits: u32, signed: bool, writer: Writer) -> Vec<u8> {
+/// What a picture is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shape {
+    /// Width and height.
+    pub size: (usize, usize),
+    /// 1 for gray, 3 for colours.
+    pub components: usize,
+    /// Of a sample (0: what OpenJPEG makes of a type it was not told).
+    pub bits: u32,
+    pub signed: bool,
+}
+
+impl Shape {
+    /// A gray picture of unsigned samples.
+    pub fn gray(size: (usize, usize), bits: u32) -> Self {
+        Shape {
+            size,
+            components: 1,
+            bits,
+            signed: false,
+        }
+    }
+}
+
+/// What stands before the picture in the codestream.
+fn head(shape: Shape, writer: Writer) -> Vec<u8> {
+    let Shape {
+        size: (w, h),
+        components,
+        bits,
+        signed,
+    } = shape;
     let mut out = vec![0xff, 0x4f];
     let mut segment = |marker: u8, body: &[u8]| {
         out.extend_from_slice(&[0xff, marker]);
@@ -135,59 +164,111 @@ fn head((w, h): (usize, usize), bits: u32, signed: bool, writer: Writer) -> Vec<
         size.extend_from_slice(&(v as u32).to_be_bytes());
     }
     let depth = bits.wrapping_sub(1) as u8 | u8::from(signed) << 7;
-    size.extend_from_slice(&[0, 1, depth, 1, 1]);
+    size.extend_from_slice(&[0, components as u8]);
+    (0..components).for_each(|_| size.extend_from_slice(&[depth, 1, 1]));
     segment(0x51, &size);
-    segment(0x52, &[0, 0, 0, 1, 0, levels as u8, 4, 4, 0, 1]);
-    let mut steps = vec![(GUARD << 5) as u8, (bits << 3) as u8];
-    for _ in 0..levels {
-        steps.extend([1, 1, 2].map(|gain| ((bits + gain) << 3) as u8));
-    }
-    segment(0x5c, &steps);
+    let colours = u8::from(components == 3);
+    segment(0x52, &[0, 0, 0, 1, colours, levels as u8, 4, 4, 0, 1]);
+    segment(0x5c, &steps(levels, bits));
     segment(0x64, &[&[0, 1], writer.comment()].concat());
     out
 }
 
+/// The quantization of the reversible wavelet: every band's exponent (A.6.4).
+fn steps(levels: usize, bits: u32) -> Vec<u8> {
+    let mut out = vec![(GUARD << 5) as u8, (bits << 3) as u8];
+    for _ in 0..levels {
+        out.extend([1, 1, 2].map(|gain| ((bits + gain) << 3) as u8));
+    }
+    out
+}
+
+/// What ITK's OpenJPEG says once more in the tile's header for each colour after the first: how it is coded and quantized.
+fn repeated(shape: Shape, writer: Writer) -> Vec<u8> {
+    let mut out = Vec::new();
+    let levels = resolutions(shape.size.0, shape.size.1) - 1;
+    for c in (1..shape.components).filter(|_| writer == Writer::Itk) {
+        out.extend_from_slice(&[0xff, 0x53, 0, 9, c as u8, 0, levels as u8, 4, 4, 0, 1]);
+        let steps = steps(levels, shape.bits);
+        out.extend_from_slice(&[0xff, 0x5d, 0, steps.len() as u8 + 3, c as u8]);
+        out.extend_from_slice(&steps);
+    }
+    out
+}
+
 /// The codestream OpenJPEG leaves when it cannot write the picture: its header and its end.
-pub fn without_picture(size: (usize, usize), bits: u32, writer: Writer) -> Vec<u8> {
-    let mut out = head(size, bits, false, writer);
+pub fn without_picture(shape: Shape, writer: Writer) -> Vec<u8> {
+    let mut out = head(shape, writer);
     out.extend_from_slice(&[0xff, 0xd9]);
     out
 }
 
 /// Whether the OpenJPEG that ITK carries has room for the picture of this codestream (of [`encode`]): it gives a tile 1.3
 /// times its samples' bytes and nine.
-pub fn has_room(stream: &[u8], size: (usize, usize), bits: u32, writer: Writer) -> bool {
-    // The tile's header (14 bytes) and the end of the stream (2) stand around the packets.
-    let packets = stream.len() - head(size, bits, false, writer).len() - 16;
-    let room = ((size.0 * size.1) as f64 * f64::from(bits) * 0.1625) as usize;
+pub fn has_room(stream: &[u8], shape: Shape, writer: Writer) -> bool {
+    // The tile's header (14 bytes and more) and the end of the stream (2) stand around the packets.
+    let around = head(shape, writer).len() + repeated(shape, writer).len() + 16;
+    let packets = stream.len() - around;
+    let samples = shape.size.0 * shape.size.1 * shape.components;
+    let room = (samples as f64 * f64::from(shape.bits) * 0.1625) as usize;
     packets <= room + 9
 }
 
-/// The codestream of a gray picture of `bits` a sample.
-pub fn encode(
-    samples: &[i32],
-    (w, h): (usize, usize),
-    bits: u32,
-    signed: bool,
-    writer: Writer,
-) -> Result<Vec<u8>> {
-    if w == 0 || h == 0 || samples.len() != w * h || w > i32::MAX as usize || h > i32::MAX as usize
-    {
+/// The codestream of a picture whose `samples` stand pixel by pixel.
+///
+/// OpenJPEG computes in 32 bits and shifts each coefficient up by six for its rounding: a picture of 32-bit samples loses the
+/// six highest bits of its coefficients, and one of unsigned 32-bit samples the half they are measured from.
+pub fn encode(samples: &[i32], shape: Shape, writer: Writer) -> Result<Vec<u8>> {
+    let Shape {
+        size: (w, h),
+        components,
+        bits,
+        signed,
+    } = shape;
+    let all = w.checked_mul(h).and_then(|n| n.checked_mul(components));
+    if samples.is_empty() || all != Some(samples.len()) || w.max(h) > i32::MAX as usize {
         return fail("a picture without samples");
     }
     let levels = resolutions(w, h) - 1;
-    let shift = if signed { 0 } else { 1 << (bits - 1) };
-    let mut plane: Vec<i32> = samples.iter().map(|v| v - shift).collect();
+    let shift = if signed {
+        0
+    } else {
+        (1u32 << (bits - 1)) as i32
+    };
+    let mut planes: Vec<Vec<i32>> = (0..components)
+        .map(|c| {
+            samples[c..]
+                .iter()
+                .step_by(components)
+                .map(|v| v.wrapping_sub(shift))
+                .collect()
+        })
+        .collect();
+    if let [red, green, blue] = &mut planes[..] {
+        // The reversible colour transform (G.2).
+        for ((r, g), b) in red.iter_mut().zip(green).zip(blue) {
+            (*r, *g, *b) = ((*r + 2 * *g + *b) >> 2, *b - *g, *r - *g);
+        }
+    }
     let half = |n: usize, k: usize| n.div_ceil(1 << k);
     let sizes: Vec<(usize, usize)> = (0..=levels)
         .rev()
         .map(|k| (half(w, k), half(h, k)))
         .collect();
-    wavelet::forward(&mut plane, w, &sizes);
+    for plane in &mut planes {
+        wavelet::forward(plane, w, &sizes);
+        if bits == 32 {
+            plane.iter_mut().for_each(|v| *v = *v << 6 >> 6);
+        }
+    }
 
     // Every band's place in the plane, and its code-blocks.
     let mut packets = Vec::new();
-    for (r, &(rw, rh)) in sizes.iter().enumerate() {
+    let places = sizes
+        .iter()
+        .enumerate()
+        .flat_map(|r| planes.iter().map(move |p| (r, p)));
+    for ((r, &(rw, rh)), plane) in places {
         let (lw, lh) = if r == 0 { (0, 0) } else { sizes[r - 1] };
         let bands: &[u8] = if r == 0 { &[0] } else { &[1, 2, 3] };
         let mut head = Bits::default();
@@ -258,17 +339,26 @@ pub fn encode(
         packets.append(&mut body);
     }
 
-    let mut out = head((w, h), bits, signed, writer);
+    let mut out = head(shape, writer);
     out.extend_from_slice(&[0xff, 0x90, 0, 10, 0, 0]);
-    out.extend_from_slice(&(packets.len() as u32 + 14).to_be_bytes());
-    out.extend_from_slice(&[0, 1, 0xff, 0x93]);
+    let more = repeated(shape, writer);
+    out.extend_from_slice(&((packets.len() + more.len()) as u32 + 14).to_be_bytes());
+    out.extend_from_slice(&[0, 1]);
+    out.extend_from_slice(&more);
+    out.extend_from_slice(&[0xff, 0x93]);
     out.append(&mut packets);
     out.extend_from_slice(&[0xff, 0xd9]);
     Ok(out)
 }
 
-/// A gray picture of 8 bits as a `.jp2` file.
-pub fn boxed(codestream: &[u8], (w, h): (usize, usize), bits: u32) -> Vec<u8> {
+/// A codestream as a `.jp2` file.
+pub fn boxed(codestream: &[u8], shape: Shape) -> Vec<u8> {
+    let Shape {
+        size: (w, h),
+        components,
+        bits,
+        ..
+    } = shape;
     let mut out = SIGNATURE.to_vec();
     let mut add = |kind: &[u8; 4], body: &[u8]| {
         out.extend_from_slice(&(body.len() as u32 + 8).to_be_bytes());
@@ -279,8 +369,10 @@ pub fn boxed(codestream: &[u8], (w, h): (usize, usize), bits: u32) -> Vec<u8> {
     let mut header = b"\0\0\0\x16ihdr".to_vec();
     header.extend_from_slice(&(h as u32).to_be_bytes());
     header.extend_from_slice(&(w as u32).to_be_bytes());
-    header.extend_from_slice(&[0, 1, bits.wrapping_sub(1) as u8, 7, 0, 0]);
-    header.extend_from_slice(b"\0\0\0\x0fcolr\x01\0\0\0\0\0\x11");
+    header.extend_from_slice(&[0, components as u8, bits.wrapping_sub(1) as u8, 7, 0, 0]);
+    header.extend_from_slice(b"\0\0\0\x0fcolr\x01\0\0\0\0\0");
+    // sRGB, or gray.
+    header.push(if components == 3 { 16 } else { 17 });
     add(b"jp2h", &header);
     add(b"jp2c", codestream);
     out

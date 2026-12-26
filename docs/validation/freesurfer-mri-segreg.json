@@ -3,8 +3,8 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.5-25 (mri_segreg, the whole program)",
- "commit": "6112c4a896fc",
- "date": "2026-12-23",
+ "commit": "2320f68fb503",
+ "date": "2026-12-25",
  "platform": "Linux x86_64",
  "recorded_steps": [],
  "open_probe": {
@@ -13,11 +13,12 @@
     "SAME": 582
    },
    "fix": {
-    "SAME": 469,
-    "FIXED": 113
+    "SAME": 342,
+    "FIXED": 240
    }
   },
   "default_notices": {
+   "FS-2024": 160,
    "FS-01": 18,
    "FS-1930": 5,
    "FS-1929": 9,
@@ -44,21 +45,21 @@
  },
  "golden": {
   "reproduce": "8ee0e0305e9e8da43f663d32613cccdf017b63302e2934ae26d5a87f910e6858",
-  "fix": "d8aa38376df1db94665ab21b24d6cd65a8ecdc04c11bf70d26d9a494b28280b5",
+  "fix": "981bb85d60edb1a826adb9e2561d6367c8339d9c946785014aecb3ca6948607c",
   "passed": true
  },
  "memory": [
   {
    "case": "mri_segreg",
    "mode": "reproduce",
-   "larmorx_mib": 141.6,
-   "freesurfer_mib": 618.5
+   "larmorx_mib": 143.3,
+   "freesurfer_mib": 617.2
   },
   {
    "case": "mri_segreg",
    "mode": "fix",
-   "larmorx_mib": 141.3,
-   "freesurfer_mib": 618.5
+   "larmorx_mib": 143.7,
+   "freesurfer_mib": 617.2
   }
  ],
  "heads": [
@@ -293,6 +294,7 @@
    }
   }
  ],
+ "spread": [],
  "speed": {
   "bbregister's pass 1": {
    "1": {

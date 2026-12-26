@@ -152,9 +152,11 @@ product in float: `((M_i1 ⊗ x ⊕ M_i2 ⊗ y) ⊕ M_i3 ⊗ z) ⊕ M_i4`.
 
 ### 8.2 The still vertices
 
-**`--rip-label`**: every vertex that is not in the label (`reproduce`: the vertices of faces that still cross after a removal that could not end count as the label's, until the first scale's positioning is done: FS-2253). **`--rip-bg`** (on `--rip-surf`'s surface as read, whose normals are its own): each vertex of the three regions for which, at one of `d` = -2, -1.5, ... 2, the segmentation's voxel at `Q(p + d n)` (in double, the voxel rounded and clamped) is a putamen (12, 51), caudate (11, 50), claustrum (138, 139) or accumbens (26, 58). **247** the same way, on the unripped vertices.
+**`--rip-label`**: every vertex that is not in the label (`reproduce`: the vertices of faces that still cross after a removal that could not end count as the label's, until the first scale's positioning is done: FS-2253). **`--rip-bg`** (on `--rip-surf`'s surface as read, whose normals are its own): each vertex of the three regions for which, at one of `d` = -2, -1.5, ... 2, the label at `Q(p + d n)` (in double) is a putamen (12, 51), caudate (11, 50), claustrum (138, 139) or accumbens (26, 58). **247** the same way, on the unripped vertices.
 
-**The midline** (the first placement: once before the first scale and again at each; the others give `--rip-label` and leave it out). For each vertex not still, with `L(d)` the segmentation's voxel at `Q(p + d n)` (rounded, clamped):
+**The label at a point**, here and in the midline's search: 0 when one of its three voxel numbers, rounded half to even, lies outside the volume (below 0 or above `n - 1`); else the segmentation's voxel, each number rounded half away from zero and clamped. (So a surface that leaves the volume meets no label there.)
+
+**The midline** (the first placement: once before the first scale and again at each; the others give `--rip-label` and leave it out). For each vertex not still, with `L(d)` the label at `Q(p + d n)`:
 
 1. `d` = 0, 0.5, ... 2: for `d > 0` it ends at this hemisphere's cortex. A label of the options spec's list 1 *takes* the vertex; the search goes on.
 2. `d` = 0, 0.5, ... 2 inwards (`L(-d)`): for `d < 1` a lesion or hypointensity (25, 57, 77 to 79, 87 to 89) marks it. A putamen, accumbens or claustrum whose border faces the first voxel axis takes it (an accumbens: marks it, its distance 0) and ends this search.
@@ -276,7 +278,10 @@ The options spec's §10.4 says what is looked for; here is every number. §8's n
    distances to its 1s, limit 100.
 4. **`Dp`**: the same of the present positions averaged twice (surfio §18: still vertices stay and are left out of the means). **`n`, the normals of 9.4 and 9.5, are those of the averaged surface** (its metric properties; a still vertex keeps the normal it had). Then the positions are the present ones again.
 
-Distances are in mm, negative inside; a place outside a map's grid samples as 0.
+Distances are in mm, negative inside; **a place outside a map's grid (volume spec §15) samples as 100**, whatever the voxel size: far outside of everything.
+
+**The label of `L` at a place** (9.4 and 9.5; not as §8.2's): the three voxel numbers of `Q(x)`, each rounded half away from zero, `c`, `r`, `s`. A place past the volume's end has the label 0. **`reproduce`** (FS-2254): 0 when one of the three is below 0; else the voxel whose number, counted column by column, row by row, is `c + W (r + H s)`, `W` and `H` the volume's columns and rows, whether `c` and `r` lie
+within them or not: past the last column stands the next row's first voxel, past the last row the next slice's first row. Past the last voxel of all FreeSurfer reads what memory holds: 0 there, noted.
 
 ### 9.3 A vertex's limits
 
@@ -297,7 +302,7 @@ The vertices not still, by number. `lo_in, hi_in, lo_out, hi_out` start each sca
 1. `i = T(Q(x))`; `i <= 0`: next place.
 2. `a = Dw(Q(x))`; `a <= 0`: **the search ends, nothing found**; `a <= 1`: next place.
 3. No place has reached `lo_in` yet, `i < lo_in` and `i > nint(0.75 lo_out)`: next place. The first place with `i >= lo_in`: reached, and `i'`, the intensity before, becomes `i`. (`i'` is 0 until then.)
-4. `L` at the rounded, clamped voxel is of the other hemisphere (§8.3's list): **found**.
+4. The label is of the other hemisphere (§8.3's list): **found**.
 5. T2, `a > xsize`: `i < i'` and `i < m - 2s`: found; `i > i'` and `i > m + 2s` and `T(Q(q + (t + 1) u)) < lo_in`: found.
 6. `i' = i`; `i < lo_in` or `i > hi_in`: found.
 
@@ -312,10 +317,10 @@ Nothing found inside. `b' = Dp(Q(p))`; *out* no; *beyond* no; `t1 = 0`. For `t =
 3. `b > xsize / 2`: *beyond*. Else, *beyond* already and (`b < xsize / 2` or `b < b'`): given up. `b' = b`.
 4. *Out* and `a <= 0`: when `t - t1 > 0.5` given up, else `t1 = t`.
 5. `i < 0`: next place.
-6. `L` at the rounded, clamped voxel: of the other hemisphere: ends. Unknown (0, 255, 190, 191): ends when the other hemisphere's cortex is no farther than its own and 0.1 mm (`C3`, `C42` at `Q(x)`: `far <= own + 0.1`). 8 or 47: given up.
+6. The label: of the other hemisphere: ends. Unknown (0, 255, 190, 191): ends when the other hemisphere's cortex is no farther than its own and 0.1 mm (`C3`, `C42` at `Q(x)`: `far <= own + 0.1`; past the volume's end both are 100, so with the label 0 the search ends there). 8 or 47: given up.
 7. `i < lo_in` and `a > 1.2`, or `i > hi_in`: ends.
 
-**Given up, or `t > 3`**: at `x = p + 0.5 n`: when the voxel of `L` is neither 8 or 47 nor of the other hemisphere, and `lo_out <= T(Q(x)) <= hi_out`, `t = 0.5 + step`; else there is no target.
+**Given up, or `t > 3`**: at `x = p + 0.5 n`: when the label is neither 8 or 47 nor of the other hemisphere, and `lo_out <= T(Q(x)) <= hi_out`, `t = 0.5 + step`; else there is no target.
 
 **The target**: `p + (t - step) n` (double, then float), counted `out`: a search that ends at its first place gives a target 0.1 mm **inwards**. No target: `p` itself, when this vertex had a target (inside or outside) at this scale's or an earlier scale's search; else the place the input surface gave it (before a late smoothing, `--smooth-after-rip`).
 
@@ -363,7 +368,7 @@ The options spec's §10.3 says what each step is for. The mapping is made anew f
    to the rings of the `k`-th vertex that a point ever went to (since the program's start, in the order they first came), not to its own.
 3. **The holes**: the vertices not in the list, joined by links (still ones too), form groups; all but the one of the largest area (the vertices' areas, `specs/freesurfer-surfio.md` §41): each of their vertices, by number, is put at the end of the list with the target of the entry (those put there in this step too) nearest to it, the first of equals: `((float)(p_x - t_x)² ⊕ (float)(p_y - t_y)²) ⊕ (float)(p_z - t_z)²`, the squares in float.
 4. `δ = t - p` (double), `l = sqrt((δ_x² + δ_y²) + δ_z²)`, `c = ((δ_x n_x + δ_y n_y) + δ_z n_z) / l` kept within [-1, 1], its angle in degrees `acos(c) × 180 / π`: left out by angle when it is below 90 and above the limit, or above 90 with 180 less it above the limit (exactly 90 stays); by distance when `l` is below the limit.
-5. **The gradient**, in the list's order: each component `(float)(d + (w δ) / l)`. **The error**: `sse` plus `w × Σ l²` (after §9.1's location term). `w` is the weight as single precision holds it. The still vertices in the list do not move but count in the sum.
+5. **The gradient**, in the list's order: each component `(float)(d + (w δ) / l)`. **The error**: `sse` plus `w × Σ l²` (after §9.1's location term). `w` is the weight as single precision holds it. A still vertex in the list does not move but counts in the sum, and **the pull is added to its `d` too, which nothing clears** (§8.6, 1): its box grows from step to step, and with it the cells and the order of the moves around it.
 
 ## 12. The exact arithmetic of `--fit` (MUST)
 
@@ -383,6 +388,8 @@ Its calls are `white.preaparc` with `--restore-255 --rip-bg --rip-bg-no-annot --
 - **`--rip-bg-lof`** with the annotation: a fourth region, `lateralorbitofrontal`. Line: `Ripping lateralorbitofrontal`.
 
 ### 13.2 A longitudinal time point
+
+recon-all `-long`'s three calls a hemisphere: `white.preaparc` from `?h.orig` **without `--nsmooth`** (no smoothing) and with the midline's search as ever; `white` from `?h.orig_white`, which is `--rip-surf`'s surface too; `pial.T1` from `?h.orig_pial` with `--blend-surf .25 ../surf/?h.white` (the white surface just made). All three with `--max-cbv-dist 3.5`; the rest as §1's.
 
 - **`--blend-surf <w> <surface>`** (0.25): right after the reading, each coordinate `(w ⊗ theirs) ⊕ (w' ⊗ own)`, `w'` = `1 - w` rounded to single precision; everything of §8.1 follows on these positions.
 - **`--max-cbv-dist <d>`** (3.5): every 10 of §8.3's bracket is `2d` (single precision): inwards while `t > -2d`, outwards while `t < 2d`, both ended where `|t| + g > 2d`.
@@ -414,6 +421,7 @@ For the label's vertices `border_low` is `f × gray_mean + (1 - f) × white_mean
 | Call | Vertices | Differ | Lines | Differ |
 |---|---|---|---|---|
 | version 8's stream, recorded (six heads, both hemispheres, the three placements) | 4,854,750 | 0 | 2,922 | 0 |
+| a longitudinal time point, recorded (ds000114, both hemispheres, the three placements: §13.2; this row: relay 52) | 624,885 | 0 | 452 | 0 |
 | recon-all `-T2pial`, recorded (ds000256-sub-CTS203, both hemispheres) | 213,164 | 0 | 67 | 0 |
 | the same with other limits (90 to 220, 100 to 180; right) | 102,366 | 0 | 31 | 0 |
 | a FLAIR made from the T1 (left) | 110,798 | 0 | 28 | 0 |
@@ -433,6 +441,7 @@ For the label's vertices `border_low` is `f × gray_mean + (1 - f) × white_mean
 | `--cover-seg` with the segmentation itself, pial (right) (§15.3) | 102,366 | 0 | 133 | 0 |
 | `--cbv-zero`, white (right) (§15.4) | 102,366 | 0 | 91 | 0 |
 | `--neg-sign --rip-projection -1 3 0.4`, white (right) (§15.5) | 102,366 | 0 | 45 | 0 |
+| 24 made heads whose surface touches the volume's last column, last row, first slice or a corner, `--mmvol` with a T2 (`ends.py`; §9.2; this row: relay 52) | 24,624 | 0 | 4,710 | 0 |
 
 The volumes version 8's stream leaves (`mrisps.wpa.mgz`, `mrisps.white.mgz`, six heads): 0 voxels differ. The five white surfaces of the made calls are not recon-all's own (8,732 to 94,649 vertices lie elsewhere): the options were at work.
 
@@ -456,13 +465,13 @@ Once, at the start of the second scale, before its midline: `Shrinking big trian
 2. `k = 1 - sqrt(a / g)` (double). Each corner `p`, with the two others `p'`, `p''` in the face's order after it, all three where they lay before: `c = ((p ⊕ p') ⊕ p'') / 3` per axis, `w = c - p`, `m = sqrt((w_x² + w_y²) + w_z²)`, and it moves to `(float)(p + (k × m) × (w / m))` (double but for `⊕`). Still corners move too;
 3. the area of every face of the three corners made anew: `u = p_0 ⊖ p_2`, `v = p_1 ⊖ p_0`, the cross product's three numbers `(-v_y ⊗ u_z) ⊕ (u_y ⊗ v_z)`, `(v_x ⊗ u_z) ⊖ (u_x ⊗ v_z)`, `(-v_x ⊗ u_y) ⊕ (u_x ⊗ v_y)`, half its length (float). `b` the largest of them. (At an open edge: FS-1860.)
 
-until neither `g` nor `b` is above `θ`: **the last face shrunk is then one that was not above it.** `iter = <the times>`, the metric properties, `Shrink Post: ` and the five numbers again. The *white*, *other* and *pial* positions stay.
+until neither `g` nor `b` is above `θ`: **the last face shrunk is then one that was not above it.** (A `z` of 0, or one so small that the faces cannot all lie below `θ`, never ends: FS-2257. No face with three free corners: the sums are of nothing, `a = s = 0`, so `θ` is 0, and the lines are `Shrink Pre:  0 0 0 0 0` and `MRISshrinkFaces(): 0 0 <z> 0 0`; then FreeSurfer crashes: FS-2259.) `iter = <the times>`, the metric properties, `Shrink Post: ` and the five numbers again. The *white*, *other* and *pial* positions stay.
 
 ### 15.3 `--cover-seg <segmentation>`
 
 Read among the checks (`Reading in <file>`, no new line after it). At the first scale only, after the midline: a mask of 1 where the segmentation holds 2, 10, 11, 12, 13, 28, 4, 25, 26, 78, 81, 30 (left), 41, 49, 50, 51, 52, 60, 43, 57, 58, 79, 82, 62 (right), 16, 14 or 77 (both), and for a pial surface this hemisphere's cortex (3 or 42); its signed distances (`specs/freesurfer-filter.md` §6, limit 20, negative
 inside), times `(float)(100 / s_x)` for a white surface, `(float)(5 / s_x)` for a pial one. **This volume is `VT` in §8.3 from then on, at every scale**; `VT0` is the same volume (nothing stands for 255, no line about it). A place beyond it: 20 in `VT`, 0 in `VT0`. The limits stay those of the statistics. Every vertex not still has the target value 0 "from before" instead of -1. The movement's volume `VM` stays. Lines:
-`MRIScoverSeg(): hemi=<0 left, 1 right>, surftype=<1 white, 2 pial>`, `  Creating distance transform volume from segmentation`. FS-1865: but for a pial surface with `--wm` FreeSurfer crashes at the first positioning.
+`MRIScoverSeg(): hemi=<0 left, 1 right>, surftype=<1 white, 2 pial>`, `  Creating distance transform volume from segmentation`. FS-1865: but for a pial surface with `--wm` FreeSurfer ends at the first positioning: the volume is let go of before; it may print the settings of the positioning first (34 lines on a recorded head, `max_mm = 0` among them) and an error of the volume's size or memory (status 254) or end by a signal. By default the volume is kept and the surface placed.
 
 ### 15.4 `--cbv-zero`
 
@@ -480,7 +489,7 @@ inside), times `(float)(100 / s_x)` for a white surface, `(float)(5 / s_x)` for 
 ### 15.6 The statistics without `--adgws-in`
 
 Made after all the options and the checks, from `<SUBJECTS_DIR>/<subject>/mri/brain.finalsurfs.mgz`, `mri/wm.mgz` and `surf/<hemi>.orig`, by `specs/mris_autodet_gwstats.md` §5 and §6 with its starting values, its lines from `Auto detecting stats` on. A file that does not read ends the program with status 1 after the reader's lines (without `--s` the subject's name is `(null)`, so it always does). The limits given one by one are
-replaced, and nothing is rounded: a file's numbers have six decimals, these are the ones computed (the ten limits double, the means single) (**observed**: `--adgws-out` then writes, byte for byte, the file `mris_autodet_gwstats` makes of the same three files; a `--white_border_hi` given is gone). The white surface's `border_low`: FS-1555.
+replaced, and nothing is rounded: a file's numbers have six decimals, these are the ones computed (the ten limits double, the means single; the hemisphere's code 1 for `lh`, 2 for `rh`) (**observed**: `--adgws-out` then writes, byte for byte, the file `mris_autodet_gwstats` makes of the same three files; a `--white_border_hi` given is gone). The white surface's `border_low`: FS-1555.
 
 ## 16. The exact arithmetic of `--mm-refine` (MUST)
 
@@ -492,7 +501,7 @@ The options spec's §10.6 says what is looked for. §9.1 holds (the scales, `I`,
 3. **Which vertices move**, by number, together with 4 and 5. At its turn the vertex counts as still, whatever it was before the scale (a vertex outside `--rip-label` can move). It moves when `(δ_x ⊗ δ_x ⊕ δ_y ⊗ δ_y) ⊕ δ_z ⊗ δ_z > 1` and not all four points `(float)(p + (k / 2) × n / |n|)`, `k` = 1 to 4 (double), are *another's*: the nearest vertex to the point, among those not still at that moment that were not still at the scale's
    start (`MHTfindClosestVertexNoXYZ`, surfio §148.2, on a table with cubes of 10 mm), has a number above 0 and is not in `N1`. (None found is not another's.) A vertex that moves is not still any more from here on.
 4. **The line.** In the voxels of `V_1`: `c = Q(p)`, `u = Q(p ⊕ n) - c` divided by its length (the length in float); place `i` is `x_i = (float)(c + (u × (i - 12)) × 0.4f)` per axis. At each: `u_i` and `w_i`, the samples of `U` and `W` (float); `l_i`, the segmentation's rounded voxel; the slope `S_i = Σ_k |D_k| / K`, `D_k` the derivative of `V_k` along `u` (volume spec §28) at the scale 0.3f; the likeness
-   `L_i = Σ_k (1 - w) × (float)exp(-(v - M)² / (2 ⊗ s))`, `v` and `w` the samples in double; both sums kept in float. Read are the places 0 to 24, and on while `L_{i-1} > P` up to 60; the reading ends at the second place in a row whose likeness is exactly 0 once one was above 0.5. `P = 1 / 10^g`, `Q' = 1 / 10^(g / 3)` (double).
+   `L_i = Σ_k (1 - w) × (float)exp(-(v - M)² / (2 ⊗ s))`, `v` and `w` the samples in double; both sums kept in float. Read are the places 0 to 24, and on while `L_{i-1} > P` up to 60; the reading ends at the second place in a row whose likeness is exactly 0 once one was above 0.5. `P = 1 / 10^g`, `Q' = 1 / 10^(g ⊘ 3)`: `g` and its third in single precision, the powers in double (`g` 20: 1e-20 and 2.15444e-07).
 5. **The target**, for a vertex that moves; it is `p` at first, the best slope `B` 0, the last label `r` 0, the empty places `z` 0. For `i = 1, 2, ...` while `i <= 12`, or `L_{i-1} > P` and `i < 60`:
    - *met* and *crossed* as the options spec's *structure* and *other hemisphere*, from `l_i`, `w_i`, `u_{i+1}`, `w_{i+1}`, `l_{i+1}` and `r`; crossed is asked only when not met. `l_i = 0`: `z + 1`.
    - Looked at when `S_i > B` and `L_i > P`; or met; or crossed and `1.5 × S_i > B`; or crossed, `z < 3` and `B < 5`.
@@ -500,5 +509,5 @@ The options spec's §10.6 says what is looked for. §9.1 holds (the scales, `I`,
    - Taken: `B = S_i`, the target `x_i` through **`V_1`'s own** tkregister matrix from voxels to places (float products), not the surface's geometry.
    - Met or crossed: the search ends. `l_i` not 0: `r = l_i`, `z = 0`.
 
-   `u`, `w` and `l` of a place not read for this vertex are 0 by default; `reproduce`: what the vertices before it left there, over the whole scale (FS-1878). `S` and `L` are 0 there in both modes.
-6. `<out>.target` holds the targets of the scale just made (still vertices at their own places); then §9.1's positioning.
+   `u`, `w` and `l` of a place not read for this vertex are 0 by default; `reproduce`: what the vertices before it left there, over the whole scale (FS-1878): every vertex by number, **those that stay still too**, has its line read (with the moving ones' alone 186 of 56,998 targets of a recorded hemisphere were others, with every one's 0: **observed**). `S` and `L` are 0 there in both modes.
+6. `<out>.target` holds the targets of the scale just made (still vertices at their own places), with the surface's tags but without the list of the commands that made it (`specs/freesurfer-surfio.md`, tag 3), which `<out>` has; then §9.1's positioning.

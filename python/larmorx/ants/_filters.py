@@ -29,12 +29,15 @@ from larmorx import _core
 from larmorx.image import Image, as_image
 
 __all__ = [
+    "VOXEL_INTENTS",
     "FloatInput",
+    "described_image",
     "extra_spacing",
     "float_input",
     "mask_input",
     "memory_image",
     "result",
+    "voxel_intent",
 ]
 
 #: Seconds per NIfTI time unit, as ITK's reader scales a fourth axis.
@@ -153,6 +156,42 @@ def memory_image(image: Any) -> tuple[np.ndarray, np.ndarray, bytes | None, list
         descrip,
         extra_spacing(img.header, data.ndim),
     )
+
+
+#: The NIfTI intents of images of several values per voxel: symmetric matrices, displacement
+#: vectors, vectors, colours.
+VOXEL_INTENTS = (1005, 1006, 1007, 2003)
+
+
+def voxel_intent(image: Any) -> int:
+    """The intent of an in-memory image whose header says that its fifth axis holds the values of a
+    voxel, else 0."""
+    img = as_image(image)
+    intent = 0 if img.header is None else int(img.header.intent_code)
+    return intent if intent in VOXEL_INTENTS and np.ndim(img.data) == 5 else 0
+
+
+def described_image(
+    data: np.ndarray,
+    affine: np.ndarray,
+    intent: int,
+    spacing: Any,
+    origin: Any,
+) -> Image:
+    """An output whose header says what its array does not: the axes after the third and the
+    intent."""
+    from larmorx.io.nifti import NiftiHeader
+
+    if not intent and data.ndim <= 3:
+        return Image(data, affine, None)
+    fields = _core.nifti_header_for_image(list(data.shape), data.dtype.name, affine)
+    pixdim = list(fields["pixdim"])
+    for axis, value in enumerate(spacing[3:], 4):
+        pixdim[axis] = float(value)
+    fields["pixdim"] = pixdim
+    fields["toffset"] = float(origin[3]) if len(origin) > 3 else 0.0
+    fields["intent_code"] = int(intent)
+    return Image(data, affine, NiftiHeader.from_dict(fields))
 
 
 def result(data: np.ndarray, like: FloatInput) -> Image:

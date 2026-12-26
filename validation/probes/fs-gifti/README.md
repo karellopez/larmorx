@@ -43,6 +43,10 @@ scripts/orchestration/boxed.sh 12 <out>/fs-gifti <out> [scale] [--only scan|xml|
 
 Prints `VERIFY-PASS` or `VERIFY-FAIL` (exit status 1). Single-threaded, about 200 MB.
 
+`text_cuts.py <larmorx-freesurfer>` (GIFTI-01): a surface written as text, its header one byte longer each time, read by FreeSurfer's
+`mris_convert`, by larmorx's in both modes and by nibabel. 2026-12-25: 64 files, FreeSurfer loses a number in 20, `reproduce` gives its
+vertices in all, the default the file's in all.
+
 ## Results
 
 - 2026-11-13, at 9b9c4990, scale 1 (log `oracles/logs/fs-found-c-r6-gifti-all-1.log`): scan 20,000

@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
-use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::defects::{FS_37, FS_38, UpstreamDefects};
 use larmorx_fs_core::{Process, Stop};
 
 use super::affine::single;
@@ -114,7 +114,7 @@ pub struct Aligned {
 
 /// Bytes several writers add to.
 #[derive(Clone, Default)]
-struct Shared(Arc<Mutex<Vec<u8>>>);
+pub(crate) struct Shared(Arc<Mutex<Vec<u8>>>);
 
 impl Shared {
     fn add(&self, bytes: &[u8]) {
@@ -126,7 +126,7 @@ impl Shared {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 
-    fn take(&self) -> Vec<u8> {
+    pub(crate) fn take(&self) -> Vec<u8> {
         std::mem::take(&mut self.0.lock().unwrap_or_else(|e| e.into_inner()))
     }
 }
@@ -749,8 +749,11 @@ impl Minimiser<'_> {
                 return Ok(None);
             }
             p.put_out(&said);
+            // (FS-37 and FS-38 change nothing here: the rounds end as FreeSurfer's)
             for n in inner.take_notices().into_vec() {
-                p.note(n.defect, n.detail);
+                if n.defect.id != FS_37.id && n.defect.id != FS_38.id {
+                    p.note(n.defect, n.detail);
+                }
             }
             // (a gain that is not a number ends the rounds too)
             let gained = (old - value) / old > self.tolerance as f32;

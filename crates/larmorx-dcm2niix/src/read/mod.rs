@@ -24,6 +24,8 @@ mod window;
 use std::path::Path;
 
 use larmorx_core::defects::{self, Notice, Notices, UpstreamDefects};
+use larmorx_core::personal::PersonalDetails;
+use larmorx_io::itk_image::identifies_person;
 
 use crate::code::{Compression, Manufacturer};
 use crate::diffusion::Diffusion;
@@ -43,8 +45,10 @@ pub(crate) use window::held;
 pub struct Prefs {
     /// 0: quiet; 1: what was found; 2: every element.
     pub verbose: i32,
-    /// Whether the build decodes JPEG 2000 (dcm2niix's compress flag; FreeSurfer's build does not).
-    pub jpeg2000: bool,
+    /// JPEG 2000 and JPEG-LS are refused, as a build of dcm2niix without their decoders does; its own
+    /// releases have them. (FreeSurfer's build
+    /// has neither, whatever this says.)
+    pub refuse_newer: bool,
     /// Trigger delays and times are not used.
     pub ignore_trigger_times: bool,
     /// The reader as FreeSurfer builds it: an unknown inversion time is -1, the transfer syntax is
@@ -52,6 +56,42 @@ pub struct Prefs {
     pub freesurfer: bool,
     /// Whether dcm2niix's defects (`DCM-01` and on) are corrected or reproduced.
     pub defects: UpstreamDefects,
+    /// Whether what the files tell of a person is printed and written
+    /// ([`larmorx_core::personal`]): by the ANTs programs' list, [`identifies_person`].
+    pub details: PersonalDetails,
+}
+
+/// What a message shows in the place of a detail that is not to be told.
+const REMOVED: &[u8] = b"removed";
+
+impl Prefs {
+    /// Whether the element `tag` is one of those that are not to be told.
+    pub(crate) fn removes(&self, tag: u32) -> bool {
+        self.details == PersonalDetails::Remove && identifies_person(tag as u16, (tag >> 16) as u16)
+    }
+
+    /// The value of the element `tag` as a message tells it.
+    pub(crate) fn told(&self, tag: u32, value: impl AsRef<[u8]>) -> Vec<u8> {
+        if self.removes(tag) {
+            REMOVED.into()
+        } else {
+            value.as_ref().into()
+        }
+    }
+
+    /// Whether JPEG 2000 and JPEG-LS are decoded.
+    pub(crate) fn newer_codecs(&self) -> bool {
+        !(self.refuse_newer || self.freesurfer)
+    }
+
+    /// How the original's own build names itself behind its version: its decoders, compiler and processor.
+    pub(crate) fn build(&self) -> &'static str {
+        if self.newer_codecs() {
+            "  (JP2:OpenJPEG) (JP-LS:CharLS) GCC14.3.0 x86-64"
+        } else {
+            "  GCC14.3.0 x86-64"
+        }
+    }
 }
 
 /// What reading one file gives.
@@ -133,6 +173,8 @@ struct Reader<'p> {
     switch_to_big_endian: bool,
     icon: bool,
     icon_depth: i32,
+    /// The depth of a sequence that is not to be shown; -1: in none.
+    hidden_depth: i32,
     deid_sequence: bool,
     original_attributes_depth: i32,
     referenced_evidence: bool,
@@ -269,6 +311,7 @@ impl<'p> Reader<'p> {
             switch_to_big_endian: false,
             icon: false,
             icon_depth: -1,
+            hidden_depth: -1,
             deid_sequence: false,
             original_attributes_depth: -1,
             referenced_evidence: false,
@@ -760,9 +803,32 @@ impl<'p> Reader<'p> {
         }
     }
 
+    /// Whether an element's value is not to be shown (`--personal-details remove`): those of the list, by
+    /// the dictionary's representation or the file's own, private ones, whose makers alone know what is in
+    /// them, and all that lies in a sequence of these.
+    fn hides(&mut self, e: &Element, real: u32) -> bool {
+        if self.prefs.details == PersonalDetails::Keep {
+            return false;
+        }
+        if self.hidden_depth >= 0 && self.depth > self.hidden_depth {
+            return true;
+        }
+        self.hidden_depth = -1;
+        if (real & 0xffff) == tags::ITEM_TAG & 0xffff {
+            return false; // (an item's own marks)
+        }
+        let vr = self.d.is_explicit_vr && [b"PN", b"DA", b"TM", b"DT", b"LT"].contains(&&e.vr);
+        let hides = vr || real & 1 == 1 || self.prefs.removes(real);
+        if hides {
+            self.hidden_depth = self.depth;
+        }
+        hides
+    }
+
     /// The line that shows an element with `--verbose 2`.
     fn show_element(&mut self, e: &Element, real: u32, at: u64, window: &mut Window) {
         const ROOM: usize = crate::text::ROOM - 1;
+        let hidden = self.hides(e, real);
         let passed = if real == e.tag { ' ' } else { '~' };
         let width = (self.depth + 1).max(1) as usize;
         let mut line = format!(
@@ -791,6 +857,7 @@ impl<'p> Reader<'p> {
             }
             line.push(b' ');
             let value = match &e.vr {
+                _ if hidden => Vec::new(),
                 b"FD" => text![crate::message::G(v.f64()), " "],
                 b"FL" => text![crate::message::G(f64::from(v.f32())), " "],
                 b"SS" | b"SL" | b"US" | b"UL" => text![v.int(), " "],
@@ -821,6 +888,8 @@ impl<'p> Reader<'p> {
         }
         if e.len > 128 {
             self.log.out(text![&line, "<", e.len as i32, " bytes>\n"]);
+        } else if hidden {
+            self.log.out(text![&line, " ", REMOVED, "\n"]);
         } else if is_text {
             let mut t = v.text();
             if t.len() > 1 {

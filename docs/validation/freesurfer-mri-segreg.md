@@ -1,24 +1,24 @@
 # Validation: FreeSurfer's `mri_segreg` (replica)
 
-Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `6112c4a896fc` with `validation/probes/fs-blackbox-golden/record.py` (queue item 3.5-25 (mri_segreg, the whole program)).
+Status `experimental`. Generated 2026-12-25 on Linux x86_64 from commit `2320f68fb503` with `validation/probes/fs-blackbox-golden/record.py` (queue item 3.5-25 (mri_segreg, the whole program)).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-cortex (`src/mri_segreg/`) on larmorx-freesurfer-surf's `vol2surf` and larmorx-freesurfer-core's `numerics`; the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_segreg ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_segreg).
 
 ## The whole program against the official one
 
-The open probe `validation/investigations/freesurfer-mri-segreg-probe/compare.py` (its README): every option, message and failure on a made subject (two bumpy balls of 2,562 vertices, functional volumes around them), calls drawn at random, and `bbregister`'s two calls on a recorded head with fMRIPrep's BOLD reference (fMRIPrep's only use; seven cases, whose text holds what the official program's memory held, by their exit status only with `reproduce`); `seeded.py`: the calls with random numbers, from the seed the official program took; the exit status, both streams and every file: `reproduce` 582 the same, 0 different; `fix` 469 the same, 113 different with a notice, 0 without one (COMPARE-PASS).
+The open probe `validation/investigations/freesurfer-mri-segreg-probe/compare.py` (its README): every option, message and failure on a made subject (two bumpy balls of 2,562 vertices, functional volumes around them), calls drawn at random, and `bbregister`'s two calls on a recorded head with fMRIPrep's BOLD reference (fMRIPrep's only use; seven cases, whose text holds what the official program's memory held, by their exit status only with `reproduce`); `seeded.py`: the calls with random numbers, from the seed the official program took; the exit status, both streams and every file: `reproduce` 582 the same, 0 different; `fix` 342 the same, 240 different with a notice, 0 without one (COMPARE-PASS).
 
 ## Golden cases
 
-`crates-freesurfer/larmorx-freesurfer-cortex/tests/mri_segreg_golden.rs`: twenty calls on subdivided octahedra of 402 and 4,358 vertices in volumes of 32 x 18 x 18 voxels, made with exact numbers, and two with random numbers (the default's value only: FreeSurfer's seed is the clock's), on every platform: `reproduce` `8ee0e0305e9e8da43f663d32613cccdf017b63302e2934ae26d5a87f910e6858` (FreeSurfer's program on the same inputs: `golden.py`), `fix` `d8aa38376df1db94665ab21b24d6cd65a8ecdc04c11bf70d26d9a494b28280b5`.
+`crates-freesurfer/larmorx-freesurfer-cortex/tests/mri_segreg_golden.rs`: twenty calls on subdivided octahedra of 402 and 4,358 vertices in volumes of 32 x 18 x 18 voxels, made with exact numbers, and two with random numbers (the default's value only: FreeSurfer's seed is the clock's), on every platform: `reproduce` `8ee0e0305e9e8da43f663d32613cccdf017b63302e2934ae26d5a87f910e6858` (FreeSurfer's program on the same inputs: `golden.py`), `fix` `981bb85d60edb1a826adb9e2561d6367c8339d9c946785014aecb3ca6948607c`.
 
 ## Memory
 
 `tests/parity/test_memory_peak.py` (`FREESURFER_CORTEX_CASES`, ds000005 sub-01, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- `mri_segreg` (reproduce): larmorx 141.6 MiB, FreeSurfer 618.5 MiB.
-- `mri_segreg` (fix): larmorx 141.3 MiB, FreeSurfer 618.5 MiB.
+- `mri_segreg` (reproduce): larmorx 143.3 MiB, FreeSurfer 617.2 MiB.
+- `mri_segreg` (fix): larmorx 143.7 MiB, FreeSurfer 617.2 MiB.
 
 ## Speed
 
@@ -46,4 +46,4 @@ fMRIPrep's call of `bbregister` (from `mri_coreg`'s LTA, 6 parameters) on a BOLD
 
 ## Defects
 
-FS-1925 to FS-1939 and FS-2050 to FS-2053 (`docs/findings/upstream-defects.md`; the mechanisms in `docs/findings/freesurfer-mri-segreg.md`).
+FS-1925 to FS-1939, FS-2024 and FS-2050 to FS-2053 (`docs/findings/upstream-defects.md`; the mechanisms in `docs/findings/freesurfer-mri-segreg.md`).

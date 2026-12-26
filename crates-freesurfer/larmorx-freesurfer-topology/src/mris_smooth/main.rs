@@ -37,7 +37,7 @@
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_134, FS_1137, FS_1138, FS_1139};
+use larmorx_core::defects::{FS_134, FS_1137, FS_1138, FS_1139, FS_1884};
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, strtol10};
 use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{self, DIAG_SHOW, DIAG_WRITE, diag_init};
@@ -480,7 +480,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             soap::soap_bubble_vertex_positions(g, &mut io, &mut mris, 1000);
         }
         let _ = writeln!(io.out, "writing smoothed surface to {out_fname}");
-        readwrite::write(g, &mut io, r.dir, &mut mris, &out_fname)?;
+        let answer = readwrite::write(g, &mut io, r.dir, &mut mris, &out_fname)?;
+        let ok = readwrite::written(g, &out_fname, answer);
+        unwritten(g, if ok { None } else { Some(&out_fname) })?;
         return Err(Fatal::Exit(0));
     }
     o.gaussian_thresh = KTHRESH;
@@ -508,9 +510,12 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     let h = hemi(&mris);
     let fname = hemi_name(io.err, h, &o.curvature_fname, 348);
+    let mut failed = None;
     if !o.no_write {
         let _ = writeln!(io.err, "writing smoothed curvature to {path}/{fname}");
-        curvfile::write_curvature(g, &mut io, r.dir, &mut mris, &fname, None)?;
+        if curvfile::write_curvature(g, &mut io, r.dir, &mut mris, &fname, None)? != 0 {
+            failed = Some(format!("{path}/{fname}"));
+        }
         let fname = hemi_name(io.err, h, &o.area_fname, 358);
         let _ = writeln!(io.err, "writing smoothed area to {path}/{fname}");
         curvfile::write_area(g, &mut io, r.dir, &mut mris, &fname)?;
@@ -518,7 +523,25 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     if g.gdiag & DIAG_SHOW != 0 {
         let _ = writeln!(io.err, "writing smoothed surface to {out_fname}");
     }
-    readwrite::write(g, &mut io, r.dir, &mut mris, &out_fname)?;
+    let answer = readwrite::write(g, &mut io, r.dir, &mut mris, &out_fname)?;
+    if !readwrite::written(g, &out_fname, answer) {
+        failed = Some(out_fname);
+    }
+    unwritten(g, failed.as_deref())
+}
+
+/// FS-1884: a file that could not be written ends the program with status 1 (`reproduce`:
+/// FreeSurfer's 0).
+fn unwritten(g: &mut Globals, name: Option<&str>) -> Result<(), Fatal> {
+    if let Some(name) = name {
+        g.notices.add(
+            &FS_1884,
+            format!("{NAME}: {name} could not be written (FreeSurfer ends with status 0)"),
+        );
+        if g.notices.fix() {
+            return Err(Fatal::Exit(1));
+        }
+    }
     Ok(())
 }
 

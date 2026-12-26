@@ -14,7 +14,7 @@ $B band --variants s1,s2 --who mine --write                                     
 # the judging rule (the spec's section 6): a candidate named "mine", its seeds 1 to 5 on the twelve hemispheres
 $B queue --variants s1,s2,s3,s4,s5 --who mine | while read a; do $B job $a --command '<command line>'; $B white $a [--later '<a command that takes a program's name and its arguments>']; done
 R="scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-mris-fix-topology-compare/rule.py"
-$R measure --who mine --file mine.json                                            # each run against FreeSurfer's seven (3 minutes a hemisphere)
+$R measure --who mine --file mine.json                                            # each run against FreeSurfer's seven (3 minutes a hemisphere); what must be FreeSurfer's own (the rule's (a))
 $R trial --who mine --file mine.json                                              # the rule, item by item
 $R limits; $R chance                                                              # FreeSurfer's own spread (spread.json), the limits; how often a program as good passes
 ```
@@ -31,4 +31,4 @@ $R limits; $R chance                                                            
   Every defect file and everything outside the defects is the same in every run. Every file is one closed sphere, and every file holds crossing faces (2 to 1,288 pairs; `-int` gives the same file by FreeSurfer's program too, variant `n0`).
 - The next steps by larmorx's replicas under `reproduce` give the recorded `orig` and `white.preaparc` bit for bit (`white`, seed 1234).
 - **The rule tried on FreeSurfer's own method** (its program's options; the crossings aside): three generations instead of twenty-eight (`w1` to `w3`, twelve hemispheres): fails, in the fitness (-1.58) and in the white surfaces (0.123 mm, limit 0.117); thirty patches a generation (`b1`, `b2`, six hemispheres): passes (fitness +0.69, white surfaces 0.104 mm where FreeSurfer's lie 0.103 apart).
-  Three of FreeSurfer's own runs in the candidate's place: 95 % of the trials pass everything.
+  Three of FreeSurfer's own runs in the candidate's place: 94.5 % of the trials pass everything (since 2026-12-25 the last share counts six of FreeSurfer's runs on both sides: the spec's §6).

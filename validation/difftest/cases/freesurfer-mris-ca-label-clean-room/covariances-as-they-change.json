@@ -1,0 +1,118 @@
+{
+ "defect": null,
+ "description": "random testing: reproduce: FreeSurfer's",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: FreeSurfer's: standard output: '590 singular and 1 ill-conditioned covariance matrices regularized' / '591 singular and 0 ill-conditioned covariance matrices regularized'",
+  "n": 185,
+  "seed": "20261225",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: FreeSurfer's"
+  ]
+ },
+ "id": "covariances-as-they-change",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "found by random testing 2026-12-25",
+ "recipe": {
+  "extra": {
+   "subject": {
+    "move": 0,
+    "noise": 0,
+    "seed": 753834986
+   }
+  },
+  "features": {
+   "extreme": false,
+   "filter": 7,
+   "hops": 3,
+   "islands": 0.02,
+   "move": 0,
+   "noise": 0,
+   "option -aseg": true,
+   "option -f": false,
+   "option -l": true,
+   "option -long": false,
+   "option -minarea": false,
+   "option -nbrs": true,
+   "option -novar": false,
+   "option -orig": false,
+   "option -p": true,
+   "option -r": false,
+   "option -t": false,
+   "order": 7144,
+   "output": "out.annot",
+   "shares": "p.mgz"
+  },
+  "groups": [
+   {
+    "args": [
+     "-l",
+     "subj/label/lh.cortex.label"
+    ],
+    "name": "-l",
+    "optional": true
+   },
+   {
+    "args": [
+     "-aseg",
+     "subj/mri/aseg.presurf.mgz"
+    ],
+    "name": "-aseg",
+    "optional": true
+   },
+   {
+    "args": [
+     "-nbrs",
+     "3"
+    ],
+    "name": "-nbrs",
+    "optional": true
+   },
+   {
+    "args": [
+     "-p",
+     "p.mgz"
+    ],
+    "name": "-p",
+    "optional": true
+   },
+   {
+    "args": [
+     "-seed",
+     "7144"
+    ],
+    "name": "-seed",
+    "optional": false
+   },
+   {
+    "args": [
+     "subj",
+     "lh",
+     "lh.sphere.reg",
+     "random.gcs",
+     "out.annot"
+    ],
+    "name": "files",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 185,
+  "options": [
+   "-aseg",
+   "-l",
+   "-nbrs",
+   "-p"
+  ],
+  "seed": "20261225",
+  "tool": "freesurfer-mris-ca-label-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-mris-ca-label-clean-room",
+ "tier": "smoke",
+ "tool": "freesurfer-mris-ca-label-clean-room"
+}

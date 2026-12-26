@@ -64,3 +64,20 @@ r.output.data                                                          # the med
 "--test" = "the library's own tests"
 "--debug" = "what the program says and writes while it runs"
 "--help, --usage, -h, -u" = "FreeSurfer's texts"
+
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-robust-template"
+about = """
+Its template, transforms and every line of its report are FreeSurfer's, bit for bit, with `reproduce` and by default: sMRIPrep's calls (two and three
+scans, `--longitudinal` too), recon-all's (`-base` too) and every option of `specs/mri_robust_template.md`. By default it differs only where a defect
+below is corrected. FreeSurfer's program is taken with the correctly rounded complex square root that larmorx uses. The affine mean space
+(`affine` without `fixtp`) is the published method's: FreeSurfer's holds numbers of memory it does not own (FS-1311). The result is the same for
+any number of threads.
+
+**Speed.** First estimates on a very busy machine (a load of 65), whole program, each program on the same number of threads: two T1-weighted scans as sMRIPrep asks
+14 s on one thread and 7 on four (FreeSurfer 41 and 47); three scans 22 and 15 s (75 and 45), unbiased (`--longitudinal`) 68 and 45 s (236 and 155);
+recon-all's `-base` of two time points 17 and 16 s (52 and 57). Two thirds of FreeSurfer's memory.
+
+It needs nothing of a FreeSurfer installation."""

@@ -12,7 +12,8 @@ The changes on `main` since 0.1.0rc1, for the next release.
 
 ### Added
 
-- **larmorprepx's anatomy** (a preview, as Python functions; the command comes with the functional part): one T1w reference, the brain,
+- **`larmorprepx` runs the anatomy** (a preview: `larmorprepx BIDS_DIR OUTPUT_DIR participant --anat-only`, without surfaces; the functional images
+  come next): fMRIPrep's words where the meaning is the same, a run started again goes on from its results, and one participant that fails does not stop the others. One T1w reference, the brain,
   its tissues, the registration to the output spaces and the derivatives with fMRIPrep's names
   ([docs/larmorprepx/design.md](docs/larmorprepx/design.md)), compared with recorded fMRIPrep runs step by step
   ([docs/larmorprepx/comparison.md](docs/larmorprepx/comparison.md)).
@@ -23,13 +24,24 @@ The changes on `main` since 0.1.0rc1, for the next release.
   triangle turned over where the surface is a sphere. The sphere may arrive in any position; FreeSurfer's own
   files are read as they are; `--reference fsLR` fetches the standard once; a map or a half of the brain that
   does not fit is said (`--strict`: refused). A lesion's mask on the person's image takes the cortex it touches out of the fit
-  (`lx.surface.lesion_weight`, `--lesion`). *Experimental*; what was measured beside FreeSurfer's
+  (`lx.surface.lesion_weight`, `--lesion`). A surface that is no sphere, a map that says nothing and other wrong input are refused
+  in words. *Experimental*; what was measured beside FreeSurfer's
   registration and MSM: [docs/validation/surface-register.md](docs/validation/surface-register.md).
 
+- **DICOM to NIfTI: `larmorx dcm2niix`**, a port of the whole program dcm2niix (v1.0.20241211), every option, message and sidecar key, and
+  `lx.dicom.dcm2niix` ([docs/api/dcm2niix.md](docs/api/dcm2niix.md)): DICOM of every maker it knows, compressed as JPEG, JPEG-LS and JPEG 2000 too, Philips
+  PAR/REC and ECAT 7 files, also those larger than 2 GiB; NIfTI, NRRD, MGH and JNIfTI out. FreeSurfer's programs read DICOM through it, as FreeSurfer does.
+- **`--personal-details remove`**: what a DICOM file says of its person, its study and the place stays out of the files' names, sidecars, headers and
+  messages of `dcm2niix`, the ANTs programs and FreeSurfer's exact replicas, by one list for all. `keep`, as in the originals, is the default. It is no full
+  anonymisation: a face stays in the image.
+
 - **ANTs' programs on ITK's image formats**: every program reads and writes MetaImage, NRRD, HDF5, MINC, MGH, VTK, GIPL, MRC,
-  Stimulate, TIFF, LSM, PNG, JPEG, BMP, BioRad and JPEG 2000 files as ANTs does, beside NIfTI, and reads DICOM, GE Signa
-  and Bruker files ([docs/api/ants-image-formats.md](docs/api/ants-image-formats.md)). What a DICOM file says of a person goes
+  Stimulate, TIFF, LSM, PNG, JPEG, BMP, BioRad and JPEG 2000 files as ANTs does, beside NIfTI, reads and writes DICOM (a slice or a volume as a
+  secondary capture, for a DICOM viewer), and reads GE Signa and Bruker files ([docs/api/ants-image-formats.md](docs/api/ants-image-formats.md)). What a DICOM file says of a person goes
   into the headers of the files made of it, as with ANTs; `larmorx --personal-details remove ants ...` leaves it out.
+- **ImageMath is complete**: every operation of ANTs 2.6.5's program, in every dimension: labels grown by fast marching, edges, diffusion,
+  vectors and displacement fields, diffusion tensors, metrics between two images, tables, blobs and landmarks
+  ([docs/api/ants-image-math.md](docs/api/ants-image-math.md)).
 
 - **`larmorx-nc-tkregister2`, a fourth package**: FreeSurfer 8.2.0's `tkregister2_cmdl` ported exactly, one program
   under the FreeSurfer/CorTechs Software License Agreement (non-commercial internal research and education by
@@ -39,10 +51,10 @@ The changes on `main` since 0.1.0rc1, for the next release.
   `larmorx-freesurfer` (not released yet: built from `crates-freesurfer/`) where it is found, `recon-all` included, with
   larmorx's own options (`--rounding` too), and `lx.freesurfer`'s functions run it with `implementation="replica"`, or by
   default where it is found. The functions of its programs are written from one description a program, with their
-  types, docstrings, results and pages; the first seventeen: `recon_all`, `mri_convert`, `mri_vol2vol`, `bbregister`, `mri_coreg`,
-  `mri_robust_register`, `mri_robust_template`, `mri_vol2surf`, `mri_surf2surf`, `mri_label2label`, `mri_label2vol`, `mri_volsynth`,
-  `mris_convert`, `mris_inflate`, `mris_anatomical_stats`, `mri_watershed` and `mri_nu_correct_mni`. Surfaces, labels, annotations, values of vertices and tables of
-  statistics are Python objects (`lx.freesurfer.Surface`, `Label`, `Annotation`, `read_surface`, `read_label`, ...). No FreeSurfer
+  types, docstrings, results and pages: forty-nine so far, `recon_all` and nearly every program it runs, `bbregister`, `mri_segreg`,
+  `mri_vol2vol`, `mri_vol2surf`, `mri_surf2surf`, `mri_robust_register`, `mri_robust_template`, `mris_expand`, `mri_fwhm` and others
+  (each with its page in `docs/api/`). Surfaces, labels, annotations, values of vertices and tables of
+  statistics are Python objects (`lx.freesurfer.Surface`, `Label`, `Annotation`, `read_surface`, `read_label`, ...); surfaces are read from GIFTI too. No FreeSurfer
   needs to be installed for a call that reads none of its files (FS-2023).
 - **`lx.load` and `lx.save` read and write FreeSurfer's volumes**, `.mgz` and `.mgh` ([docs/api/io.md](docs/api/io.md)).
 - **Connectome Workbench's `wb_command`** (2.2.1; `larmorx workbench wb_command`, `lx.workbench`), a
@@ -144,6 +156,13 @@ The changes on `main` since 0.1.0rc1, for the next release.
 - **FreeSurfer's `mri_ca_normalize`** (`larmorx freesurfer mri_ca_normalize`): the step of recon-all between its two registrations
   to the atlas, which evens a head's brightness; every option. recon-all's result voxel for voxel on six heads, in 3 to 5
   seconds where FreeSurfer takes half a minute.
+- **FreeSurfer's `mris_ca_label`** (`larmorx freesurfer mris_ca_label`): every vertex of the cortex given its region, recon-all's
+  three parcellations; every option. recon-all's 36 annotations of six heads vertex for vertex, in about a second where FreeSurfer
+  takes twelve.
+- `mri_ca_label` does `-bigventricles -align` with a linear transform, `-wmsa -surf` and `-tl` too, and `-align` with a linear transform is
+  some twenty times faster than it was.
+- `mri_ca_label`, `mri_ca_register` and `mri_em_register` say at their end which of FreeSurfer's defects they met, where it changed
+  something.
 - **Wide vectors chosen at run time** (`larmorx_core::wide`): a loop can run in a copy compiled for AVX2 or AVX-512 when
   the processor has them, with the same bits as the ordinary one. `mri_ca_register` uses it; the exponentials of
   `larmorx_core::math::exp_in_place` (FAST's too) run eight at a time with AVX-512.
@@ -174,13 +193,27 @@ The changes on `main` since 0.1.0rc1, for the next release.
   of the program that measures a segmentation (`aseg.stats`, `wmparc.stats`) and of the one that stacks volumes and
   reduces their frames, with FreeSurfer's results, every digit. recon-all's `wmparc.stats` takes a third of a second
   instead of minutes. Surfaces (`--annot`, `--slabel`) are not there yet.
+- **FreeSurfer's `mri_segreg`** (`larmorx freesurfer mri_segreg`, `lx.freesurfer.mri_segreg`): a clean room of the program that registers
+  a volume by the contrast across the white surface (`bbregister` runs it twice): FreeSurfer's numbers, about ten times faster on one thread.
+- **FreeSurfer's `mri_vol2surf`** (`larmorx freesurfer mri_vol2surf`, `lx.freesurfer.mri_vol2surf`): a clean room of the program fMRIPrep samples every
+  functional series with: FreeSurfer's values and lines, a whole series five times faster on one thread and some twenty times on eight.
+- **FreeSurfer's `bbregister`** (`larmorx freesurfer bbregister`, `lx.freesurfer.bbregister`): a clean room of the script fMRIPrep registers every
+  functional series with: FreeSurfer's files, log and lines, the steps as functions of one program, about thirty times faster on one thread.
+- **FreeSurfer's `tkregister2_cmdl`** (`larmorx freesurfer tkregister2_cmdl`, `lx.freesurfer.tkregister2_cmdl`): a clean room under Apache-2.0 (FreeSurfer's
+  own is for non-commercial use): registrations read, made and written in FreeSurfer's, FSL's and MNI's forms.
 - **FreeSurfer's `mris_inflate`** (`larmorx freesurfer mris_inflate`, `lx.freesurfer.mris_inflate`): the first clean room
   of a surface program: the inflated surface and the sulcal depth, every coordinate and depth FreeSurfer's, in about a
   second a hemisphere instead of half a minute on the same busy machine; every surface format FreeSurfer reads and writes
   (GIFTI, VTK, text, quadrangles, STL, ...), the lines about a vertex, the log and the snapshots.
 - FreeSurfer's `mris_sphere` (a cortical surface spread over a sphere) in the main package, a clean room: recon-all's two calls in
   4 and 18 seconds a hemisphere on one thread (a busy machine) instead of one to six minutes and five to thirty, their spheres as
-  near to FreeSurfer's as FreeSurfer's own seeds are to each other; every other option gives FreeSurfer's sphere bit for bit.
+  near to FreeSurfer's as FreeSurfer's own seeds are to each other; every other option gives FreeSurfer's sphere bit for bit, and with
+  `upstream_defects="reproduce"` recon-all's two calls do too, at FreeSurfer's pace.
+- FreeSurfer's `mris_register` (a sphere laid on the average brain's folds) in the main package, a clean room: recon-all's call in 7 to
+  46 seconds a hemisphere on one thread (a busy machine) instead of four to seventeen minutes, its spheres as near to FreeSurfer's as
+  FreeSurfer's own are to each other when a last bit of the input changes (one of the fourteen conditions of its judged trial does not
+  hold: the page says which); FreeSurfer's own sphere bit for bit with `upstream_defects="reproduce"` and for nearly every other option.
+  Not yet: `-L`, `-annot`, `-addframe`, `-overlay`, `-distance`, `-reg`, `-w`.
 - **FreeSurfer's `mri_normalize` and `mri_segment`** (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`): clean
   rooms of the programs that make a head's white matter even (`T1.mgz`, `brain.mgz`) and find it (`wm.seg.mgz`), with
   FreeSurfer's results, every byte. recon-all's calls take some three seconds each instead of 40 to 80, on one thread.
@@ -205,6 +238,13 @@ The changes on `main` since 0.1.0rc1, for the next release.
 - **`mri_normalize -surface`**: the step that recon-all's `-T2pial` and `-FLAIRpial` need for the second image. **`mri_fill`
   without a segmentation** takes about a twentieth of FreeSurfer's time. The volume programs read and write **GIFTI, MINC 1 and
   GDF** volumes and read AFNI's, NRRD's and GE's ROI series.
+- **FreeSurfer's `mri_coreg`** (`larmorx freesurfer mri_coreg`): a clean room of the program that starts fMRIPrep's
+  registration of a functional run to the anatomy, with FreeSurfer's registration, every number, in about a twenty-fifth of
+  its time on the same count of threads. `mri_binarize --surf` writes GIFTI surfaces.
+- **FreeSurfer's `mri_robust_template` and `mri_robust_register`** (`larmorx freesurfer mri_robust_template`): clean rooms of the programs
+  that make one T1-weighted image out of several and register the scans of one head, with FreeSurfer's results, every number and every
+  voxel, in a quarter to a third of its time and two thirds of its memory. The cubic B-spline of `mri_convert` and `mri_vol2vol` is
+  faster too.
 
 ### Changed
 

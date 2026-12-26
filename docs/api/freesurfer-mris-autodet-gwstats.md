@@ -11,9 +11,19 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mris_autodet_gwstats.md`](../../specs/mris_autodet_gwstats.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-autodet-gwstats.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-autodet-gwstats.md).
+
+It has **a clean room** too (`crates/larmorx-fs-surfaces`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mris_autodet_gwstats.md`](../../specs/mris_autodet_gwstats.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-surfaces/PROVENANCE.md); [the record](../validation/freesurfer-gwstats.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+With `upstream_defects="reproduce"` it gives FreeSurfer's file byte for byte and every line it prints: recon-all's calls on the recorded heads, and seeded
+heads with seeded limits. By default it differs only where a defect below is corrected.
+
+**Speed**, first estimates on a busy machine, one thread on both sides, recon-all's call on one adult head: 1.1 s (FreeSurfer 3.1 s). Memory: 171 MiB
+(FreeSurfer 176 MiB).
 
 ## Python
 
@@ -66,7 +76,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--debug`, `--checkopts`, `--nocheckopts` | | What the program says or checks while it runs. |
 | `--help`, `--version` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 

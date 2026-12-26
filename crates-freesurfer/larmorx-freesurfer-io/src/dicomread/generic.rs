@@ -32,6 +32,7 @@ use larmorx_freesurfer_mri::mri::{
 use larmorx_freesurfer_mri::vol_geom::{p0_to_cras, reinit_cache};
 use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
 
+use super::detail;
 use super::dwi::dwi_params;
 use super::object::Reader;
 use super::siemens::{self, JPEG, RUN_LENGTHS, text};
@@ -137,7 +138,7 @@ fn numbers(r: &mut Reader, group: u16, element: u16, to: &mut [f64]) -> bool {
 /// FreeSurfer leaves it (a missing direction keeps the values `info` had). `Ok(false)`: it ended
 /// before its end, after the messages of a diffusion weighting it does not find (FS-2139).
 fn read_info(r: &mut Reader, file: &str, i: &mut Info, number: i32) -> Result<bool, Fatal> {
-    if !r.open(file) {
+    if !r.open(file)? {
         r.say("not DICOM images, sorry...");
         return Err(Fatal::Exit(1));
     }
@@ -309,8 +310,8 @@ fn scan_dir(r: &mut Reader, folder: &str) -> Option<Vec<String>> {
     Some(names.iter().map(|n| format!("{folder}/{n}")).collect())
 }
 
-fn is_dicom(r: &mut Reader, file: &str) -> bool {
-    dicom_probe::is_dicom(r.g, r.dir, r.env, r.out, r.err, file) != 0
+fn is_dicom(r: &mut Reader, file: &str) -> Result<bool, Fatal> {
+    Ok(dicom_probe::is_dicom(r.g, r.dir, r.env, r.out, r.err, file)? != 0)
 }
 
 /// `CompareDCMFileInfo`.
@@ -526,7 +527,7 @@ fn series(
 ) -> Result<(Vec<Info>, bool), Fatal> {
     let (mut list, mut whole) = (Vec::new(), true);
     for n in names {
-        if !is_dicom(r, n) {
+        if !is_dicom(r, n)? {
             continue;
         }
         whole &= read_info(r, n, last, 1)? && last.present.orientation;
@@ -563,10 +564,10 @@ fn read2(r: &mut Reader, file: &str, load: bool) -> Result<Option<Mri>, Fatal> {
     }
     let folder = fio_dirname(r.g, Some(file)).unwrap_or_default();
     r.say(&format!("dcmfile = {file}\ndcmdir = {folder}"));
-    if !is_dicom(r, file) {
+    if !is_dicom(r, file)? {
         let mut env = r.env.clone();
         env.set("FS_DICOM_DEBUG", "1");
-        dicom_probe::is_dicom(r.g, r.dir, &env, r.out, r.err, file);
+        dicom_probe::is_dicom(r.g, r.dir, &env, r.out, r.err, file)?;
         r.say(&format!(
             "ERROR: {file} is not a dicom file or some other problem"
         ));
@@ -827,7 +828,12 @@ fn read0(r: &mut Reader, file: &str) -> Result<Option<Mri>, Fatal> {
         r.report("ScanDir encountered an error");
         Vec::new()
     });
-    let files: Vec<String> = names.into_iter().filter(|n| is_dicom(r, n)).collect();
+    let mut files: Vec<String> = Vec::new();
+    for n in names {
+        if is_dicom(r, &n)? {
+            files.push(n);
+        }
+    }
     let n = files.len();
     if n == 0 {
         r.report("no DICOM files found. Exit");
@@ -960,6 +966,16 @@ fn read0(r: &mut Reader, file: &str) -> Result<Option<Mri>, Fatal> {
         made = Some(vol);
     }
     r.say(&format!("postread: nframes = {}", i.n_frames));
+    let details = r.g.personal_details;
+    for (text, element) in [
+        (&mut i.patient, (0x0010, 0x0010)),
+        (&mut i.study_date, (0x0008, 0x0020)),
+        (&mut i.study_time, (0x0008, 0x0030)),
+        (&mut i.series_time, (0x0008, 0x0031)),
+        (&mut i.acquisition_time, (0x0008, 0x0032)),
+    ] {
+        *text = detail(text, element, details);
+    }
     let t = report(&i, &present);
     let _ = r.out.write_all(t.as_bytes());
     Ok(made)

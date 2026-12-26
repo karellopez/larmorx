@@ -33,6 +33,7 @@ from larmorx.freesurfer._programs.mri_robust_template import (
     MriRobustTemplateResult,
     mri_robust_template,
 )
+from larmorx.freesurfer._programs.mri_segreg import MriSegregResult, mri_segreg
 from larmorx.freesurfer._programs.mri_surf2surf import MriSurf2surfResult, mri_surf2surf
 from larmorx.freesurfer._programs.mri_surf2volseg import MriSurf2volsegResult, mri_surf2volseg
 from larmorx.freesurfer._programs.mri_tessellate import MriTessellateResult, mri_tessellate
@@ -82,6 +83,7 @@ from larmorx.freesurfer._programs.mris_volmask import MrisVolmaskResult, mris_vo
 from larmorx.freesurfer._programs.mrisp_paint import MrispPaintResult, mrisp_paint
 from larmorx.freesurfer._programs.pctsurfcon import PctsurfconResult, pctsurfcon
 from larmorx.freesurfer._programs.recon_all import ReconAllResult, recon_all
+from larmorx.freesurfer._programs.tkregister2_cmdl import Tkregister2CmdlResult, tkregister2_cmdl
 from larmorx.freesurfer._programs.vertexvol import VertexvolResult, vertexvol
 
 __all__ = [
@@ -101,6 +103,7 @@ __all__ = [
     "MriRelabelHypointensitiesResult",
     "MriRobustRegisterResult",
     "MriRobustTemplateResult",
+    "MriSegregResult",
     "MriSurf2surfResult",
     "MriSurf2volsegResult",
     "MriTessellateResult",
@@ -132,6 +135,7 @@ __all__ = [
     "MrispPaintResult",
     "PctsurfconResult",
     "ReconAllResult",
+    "Tkregister2CmdlResult",
     "VertexvolResult",
     "bbregister",
     "defect2seg",
@@ -149,6 +153,7 @@ __all__ = [
     "mri_relabel_hypointensities",
     "mri_robust_register",
     "mri_robust_template",
+    "mri_segreg",
     "mri_surf2surf",
     "mri_surf2volseg",
     "mri_tessellate",
@@ -180,5 +185,6 @@ __all__ = [
     "mrisp_paint",
     "pctsurfcon",
     "recon_all",
+    "tkregister2_cmdl",
     "vertexvol",
 ]

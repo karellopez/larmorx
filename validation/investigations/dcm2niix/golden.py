@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The program's own hashes for ``crates/larmorx-dcm2niix/tests/header_golden.rs``,
-``image_golden.rs`` and ``series_golden.rs`` (each test into a folder of its own).
+``image_golden.rs``, ``series_golden.rs`` and ``foreign.rs`` (each test into a folder of its own).
 
     LARMORX_DCM_KEEP=<folder> cargo test --release -p larmorx-dcm2niix --test header_golden
     python -P validation/investigations/dcm2niix/golden.py <folder> [--oracle FOLDER]
@@ -51,6 +51,9 @@ SERIES = {
     "renamed": "-r y -v 1 -f %t/%s_%p/%4r_%u.dcm",
     "sidecars": "-b o -ba n -f %s_%r",
     "sidecars guessed": "-b y -y n -m y -c seen_twice -f %h",
+    # (tests/foreign.rs: PAR/REC and ECAT files.)
+    "foreign": "-b y -ba n -v 1 -f %p_%s_%i_%t_%d",
+    "foreign nrrd": "-b y -ba n -v 1 -f %p_%s_%i_%t_%d -e y",
 }
 
 # What the command prints of itself.
@@ -83,7 +86,8 @@ def series(program: Path, options: str, folder: Path) -> str:
             shutil.copy(folder / name, at / name)
         if listed:
             (at / "list.txt").write_text("".join(f"{at / n}\n" for n in names))
-        given = ["-b", "n", "-z", "n", *options.split(), "-s", "y", "-o", str(out)]
+        single = ["-s", "y"] if listed or "-r" in options.split() else []
+        given = ["-b", "n", "-z", "n", *options.split(), *single, "-o", str(out)]
         given.append(str(at / "list.txt" if listed else at))
         env = dict(os.environ) | {"HOME": scratch}
         done = subprocess.run([str(program), *given], capture_output=True, env=env)
@@ -131,7 +135,7 @@ def main() -> int:
         if (kept / f"{name}.txt").exists():
             ours = (kept / f"{name}.txt").read_text("utf-8")
             listed = [line[4:] for line in ours.splitlines() if line.startswith("=== ")]
-            program = args.oracle / "bin/dcm2niix"
+            program = args.oracle.with_name(f"{args.oracle.name}-codecs") / "bin/dcm2niix"
             text = "".join(series(program, options, kept / f"in{i}") for i in listed)
             different += told(name, len(listed), text, ours)
     for name, (program, options) in OPTIONS.items():

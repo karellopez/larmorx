@@ -112,6 +112,6 @@ surface variant) are not here: they need `MRISbinarizeVolume` (3.1-51's leftover
   (2278-2320), `SpatialINorm` (3109-3135), `fMRIspatialARN` (3144-3256); `utils/randomfields.cpp` `RFglobalStats` (313-345), `RFar1ToGStd`, `RFar1ToFWHM` (524-544). Changes: a row of voxels at a
   time, on threads (the same sums in the same order); whole numbers' statistics in integers (exact).
   `src/blur.rs`: `utils/mrifilter.cpp` `MRImedian` (2164-2283), `MRItemporalGSmooth` (6775-6806), `MRImotionBlur2D` (7021-7224; the nearest voxel only, as its one caller asks),
-  `MRImaskedGaussianSmooth` with `mri.h`'s mixture (FS-2076, FS-2231).
+  `MRImaskedGaussianSmooth` with `mri.h`'s mixture (FS-2076, FS-2231). `src/gaussmat.rs`: `MRIgaussianSmoothNI` (6518-6768) of a `float` volume, fast (its tests: `conv.rs`'s bits).
 - Relay 82 of track D (speed; the same bits): `norm::mri_build_voronoi_diagram` grows a `float` diagram with `grow_float` (larmorx's own
   arrangement: each voxel of a layer adds to its neighbours' sums, by slices on threads; `tests/voronoi_growth.rs`).

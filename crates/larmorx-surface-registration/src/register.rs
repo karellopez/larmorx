@@ -10,7 +10,7 @@ use crate::maps::{Field, LevelMap, moments, pyramid};
 use crate::metric::{Measured, sides};
 use crate::rotation::{self, Matrix, Search, around, matrix, nearest, search, turn, within};
 use crate::solve::Solver;
-use crate::surface::Surface;
+use crate::surface::{Change, Surface, change};
 use crate::untangle::{Untangled, untangle};
 use crate::vec3::{V3, add, dot, scale, sub, unit};
 use crate::{Error, fill, sum};
@@ -200,13 +200,16 @@ pub struct Registration {
     pub searched: Searched,
     /// How little the place found stands out: the energy a movement on the search's mesh comes to
     /// there, over the lowest one of the places tried elsewhere (more than [`ELSEWHERE`] degrees
-    /// away). Near 0 nothing else comes close; near 1 the maps say no more for this place than for
+    /// away), or, where every start came to this one place, over that of maps that do not agree at
+    /// all. Near 0 nothing else comes close; near 1 the maps say no more for this place than for
     /// another. `None` without a search.
     pub ambiguity: Option<f64>,
     pub reports: Vec<Report>,
     /// The last pass on the person's own mesh: the triangles it found turned over (a sphere may
     /// arrive with some) and laid out anew.
     pub untangled: Untangled,
+    /// How far the person's triangles changed, from the sphere as it arrived.
+    pub change: Change,
 }
 
 fn check(input: &Input, name: &str) -> Result<(), Error> {
@@ -252,6 +255,22 @@ pub fn register(
     if !options.stages.is_sorted_by(|a, b| a.level <= b.level) {
         return Err(Error::Input("the stages go from coarse to fine".to_owned()));
     }
+    let priced = |p: &Price| {
+        [p.shape, p.area, p.steep]
+            .iter()
+            .all(|v| (0.0..=1e9).contains(v))
+    };
+    if !options.stages.iter().all(|s| priced(&s.price)) {
+        return Err(Error::Input("a price is a number from 0 to 1e9".to_owned()));
+    }
+    let much = |m: usize| options.importance.get(m).copied().unwrap_or(1.0);
+    let mut each = (0..person.maps.len()).map(much);
+    if !each.clone().all(|v| (0.0..=1e9).contains(&v)) || !each.any(|v| v > 0.0) {
+        return Err(Error::Input(
+            "a map's importance is a number from 0 to 1e9, and one of them is more than 0"
+                .to_owned(),
+        ));
+    }
     larmorx_core::parallel::with_threads(options.n_threads, || run(person, reference, options))?
 }
 
@@ -265,6 +284,22 @@ fn standard(m: &LevelMap) -> LevelMap {
             .map(|v| (v - mean) / spread.max(1e-300))
             .collect(),
         weight: m.weight.clone(),
+    }
+}
+
+/// That each map says something at every level it is asked at: its values differ where the weight is not 0.
+fn telling(maps: &[Vec<LevelMap>], coarsest: usize, name: &str) -> Result<(), Error> {
+    let says = |m: &LevelMap| {
+        let (mean, spread) = moments(m);
+        spread.is_finite() && spread > 1e-9 * mean.abs() && spread > 1e-100
+    };
+    match maps.iter().position(|m| !m[coarsest..].iter().all(says)) {
+        Some(m) => Err(Error::Input(format!(
+            "{name}: map {} says nothing: where its weight is not 0 its values are all alike (or too \
+             large or too small to compare)",
+            m + 1
+        ))),
+        None => Ok(()),
     }
 }
 
@@ -297,6 +332,20 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
     let maps = all(&mesh, person);
     let target = Mesh::new(reference.sphere, "the reference's sphere")?;
     let targets = all(&target, reference);
+    let coarsest = options
+        .rotation
+        .as_ref()
+        .map_or(options.stages[0].level, |how| how.level);
+    telling(
+        &maps,
+        coarsest.min(options.stages[0].level),
+        "the person's sphere",
+    )?;
+    telling(
+        &targets,
+        coarsest.min(options.stages[0].level),
+        "the reference's sphere",
+    )?;
     let field = |m: usize, level: usize| {
         let map: &LevelMap = &targets[m][level];
         Field::new(&ico, level, &standard(map).value)
@@ -412,8 +461,16 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
         searched.tried.sort_by(|a, b| a.energy.total_cmp(&b.energy));
         rotation = searched.tried[0].rotation;
         let elsewhere = |t: &&Tried| !within(&t.rotation, &rotation, ELSEWHERE);
-        let other = searched.tried.iter().find(elsewhere);
-        ambiguity = Some(other.map_or(0.0, |t| (searched.tried[0].energy / t.energy).max(0.0)));
+        // (where every start came to one place: against maps that do not agree at all)
+        let asked = |&m: &usize| m == 0 || options.from.get(m).is_none_or(|&l| l <= how.level);
+        let much = |m: usize| options.importance.get(m).copied().unwrap_or(1.0);
+        let nothing = 0.5 * (0..maps.len()).filter(asked).map(much).sum::<f64>();
+        let other = searched
+            .tried
+            .iter()
+            .find(elsewhere)
+            .map_or(nothing, |t| t.energy);
+        ambiguity = Some((searched.tried[0].energy / other.max(1e-300)).max(0.0));
         rotated = rotation::refine(&ico, &c, &d, rotation, 0).1;
         ways = around(&ico, &rotation, &how.around)
             .iter()
@@ -461,7 +518,9 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
         scale(unit(p), 100.0)
     });
     let untangled = untangle(&mut points, &mesh.faces);
+    let change = change(&person.sphere.points, &points, &person.sphere.faces);
     Ok(Registration {
+        change,
         sphere: Surface {
             points,
             faces: person.sphere.faces.clone(),
@@ -823,5 +882,80 @@ mod tests {
             error(&h.map, None, &back),
             "the stages go from coarse to fine"
         );
+        assert_eq!(
+            error(&h.map, None, &quick(1e300)),
+            "a price is a number from 0 to 1e9"
+        );
+        let mut nothing = o.clone();
+        nothing.importance = vec![0.0];
+        assert!(error(&h.map, None, &nothing).ends_with("one of them is more than 0"));
+        // maps that say nothing: everywhere the same, nowhere of weight, beyond what can be squared
+        let n = h.map.len();
+        let mut one = vec![0.0; n];
+        one[7] = 1.0;
+        let huge: Vec<f64> = h.map.iter().map(|v| v * 1e200).collect();
+        for (map, weight) in [
+            (&vec![3.0; n], None),
+            (&h.map, Some(&vec![0.0; n])),
+            (&h.map, Some(&one)),
+            (&huge, None),
+        ] {
+            let said = error(map, weight.map(|w| &w[..]), &o);
+            assert!(
+                said.starts_with("the person's sphere: map 1 says nothing"),
+                "{said}"
+            );
+        }
+    }
+
+    #[test]
+    fn what_is_no_sphere_is_refused() {
+        let h = heads();
+        let error = |change: &dyn Fn(&mut Surface)| {
+            let mut odd = h.person.clone();
+            change(&mut odd);
+            let input = |sphere, map| Input {
+                sphere,
+                maps: vec![map],
+                weight: None,
+                measure: None,
+            };
+            let (person, reference) = (input(&odd, &h.map), input(&h.reference, &h.target));
+            register(&person, &reference, &quick(1.0))
+                .err()
+                .map(|e| e.to_string())
+        };
+        let says = |change: &dyn Fn(&mut Surface), what: &str| {
+            let said = error(change).expect(what);
+            assert!(said.contains(what), "{said}");
+        };
+        assert!(error(&|_| ()).is_none());
+        // a white surface given for the sphere, or a sphere that lies beside its centre
+        says(
+            &|s| s.points.iter_mut().for_each(|p| p[1] *= 1.4),
+            "not a sphere around the origin: its vertices lie between 37.0 and 51.8 mm",
+        );
+        says(
+            &|s| s.points.iter_mut().for_each(|p| p[0] += 5.0),
+            "not a sphere around the origin",
+        );
+        // a hundredth of the radius does not matter
+        assert!(error(&|s| s.points[3] = scale(s.points[3], 1.009)).is_none());
+        says(
+            &|s| s.points[0] = [0.0; 3],
+            "not a sphere around the origin",
+        );
+        says(
+            &|s| s.faces.iter_mut().for_each(|f| f.swap(0, 1)),
+            "face inwards",
+        );
+        says(
+            &|s| s.points.iter_mut().for_each(|p| p[0] = -p[0]),
+            "the sphere is mirrored",
+        );
+        // another surface's positions
+        says(&|s| s.points.reverse(), "are not one sphere's");
+        says(&|s| s.faces.truncate(5000), "not a closed surface");
+        says(&|s| s.faces[4][1] = s.faces[4][0], "the same vertex twice");
     }
 }

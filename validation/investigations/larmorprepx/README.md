@@ -29,3 +29,7 @@ apptainer exec --cleanenv --contain --env OPENBLAS_CORETYPE=Haswell -B FOLDER:/e
   between the two, the corrected one by 0.16; they lie 6.43 mm apart.
 - `functional_causes.py`: why the bias field and the template's brain of some functional runs differ from fMRIPrep's: ANTs' own programs with fMRIPrep's recorded words, on 1 and 6 threads, and with exactly rounded maths. ds002422-sub-02
   `task_arithm_run_01`, 2026-12-25: N4 as built gives the record, with exactly rounded maths larmorx's result; `antsAI` gives the record on 6 threads and another start on one.
+- `thread_spread.py`: how far fMRIPrep's own anatomy lies from itself when only the number of its threads changes (the recordings of 2026-12-25: four participants with 8, 2 and 1 threads), and where larmorprepx's kept chains
+  lie beside that.
+- `functional_wiring.py`: PIPE-103 and PIPE-104 shown with fMRIPrep's own functions in its image.
+- `n4_shrink.py`: PIPE-97 measured: the functional reference's bias field fitted on an image shrunk by 2 (what niworkflows meant) and by 4 (what it does), over every recorded run.

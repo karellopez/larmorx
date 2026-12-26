@@ -132,7 +132,11 @@ def _fieldmap(run: Recorded, b: str) -> Fieldmap | None:
     image = next(reference.parent.glob(re.sub(r"_desc-.*", "_desc-preproc_fieldmap.nii.gz", reference.name)))  # fmt: skip
     method = node.outputs["sdc_method"]
     kind = next(
-        (k for word, k in (("phase", "PHASEDIFF"), ("PEB", "PEPOLAR"), ("FLB", "ANAT")) if word in method),
+        (
+            k
+            for word, k in (("PEB", "PEPOLAR"), ("FLB", "ANAT"), ("phase", "PHASEDIFF"))
+            if word in method
+        ),
         "MAPPED",
     )  # fmt: skip
     return Fieldmap(

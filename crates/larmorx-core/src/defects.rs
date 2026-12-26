@@ -487,6 +487,10 @@ defects! {
         "the template's brain laid on the functional reference by an affine registration is N4's weight, and nothing looks whether it lies on the head: in images that cover a part of the head it often lies elsewhere, and the bias field is fitted there";
     PIPE_102 = "PIPE-102", "sMRIPrep _is_skull_stripped", true,
         "with --skull-strip-t1w auto an image whose borders are empty is taken for a brain: a whole head on a background of 0, a defaced one for instance, then keeps its skull and scalp in the brain mask";
+    PIPE_103 = "PIPE-103", "fMRIPrep init_bold_wf", true,
+        "--fallback-total-readout-time reaches the resampling into the run's own space and the T1w's, not the one into the templates: where the metadata give no readout time, the series there keep their distortion, without a message";
+    PIPE_105 = "PIPE-105", "sdcflows init_fmap_derivatives_wf", true,
+        "the RawSources of a field map's JSON file are the raw images' absolute paths on the computer that ran the pipeline";
     PD_01 = "PD-01", "pandas read_csv", true,
         "the default float parser (precise_xstrtod) keeps at most 17 digit characters, the leading zeros of 0.00... included, accumulates them in a double and divides by one power of ten, so most values to_csv writes (their shortest repr, up to 17 significant digits) are read back as another double, one or more units in the last place off";
     PD_02 = "PD-02", "pandas to_json", true,

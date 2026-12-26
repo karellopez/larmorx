@@ -17,6 +17,40 @@ defects have their rows in the [register](upstream-defects.md); the numbers are 
 - **N4's last bit.** The bias field differs from fMRIPrep's in some runs (at most 0.2 %) where glibc's `expf` or `logf` is not exactly rounded; larmorx equals ANTs run with exactly rounded
   maths ([ants-n4](../validation/ants-n4.md)). A few dozen voxels on the mask's rim follow it.
 
+## The fallback readout time does not reach the templates (PIPE-103)
+
+`--fallback-total-readout-time` is for data whose metadata give no readout time. `init_bold_wf` hands it to the workflow that resamples the run into the T1w's space
+(`bold_anat_wf`) and builds the ones for the templates (`bold_std_wf`, and `bold_MNI6_wf` for CIFTI) without it. Their `distortion_params` node then finds no readout time, passes on
+nothing, and the resampling leaves the field map out (PIPE-20's silence). *Verified* with fMRIPrep's own workflow built in its image
+(`validation/investigations/larmorprepx/functional_wiring.py`), a run with a field map and a fallback of 0.05 s:
+
+| Part | The fallback it was given |
+|---|---|
+| `bold_fit_wf`, `bold_native_wf`, `bold_anat_wf` | 0.05 |
+| `bold_std_wf` | none |
+
+So the reference, the run's own space and the T1w's are corrected and the series in MNI space are not, without a message. The same in 25.2.7 and in the
+development version (*read*). No recorded run used the option. Rule A: larmorprepx treats every space alike; `reproduce` keeps the template's series as they are, with the notice.
+
+## Two echoes give two runs of one name (PIPE-104)
+
+fMRIPrep cannot combine two echoes, and `init_single_subject_wf` has an error for them that says to choose one with `--echo-idx`. It is never reached: niworkflows' `group_multiecho`
+splits a run of two echoes into two single runs before. Each gets a workflow of its own, and `dismiss_echo` takes the echo out of the files' names. *Verified* in the image (the same tool):
+
+| The raw image | What it is written as |
+|---|---|
+| `sub-01_task-two_echo-1_bold.nii.gz` | `sub-01_task-two_desc-preproc_bold.nii.gz` |
+| `sub-01_task-two_echo-2_bold.nii.gz` | `sub-01_task-two_desc-preproc_bold.nii.gz` |
+
+Which echo's images, masks, transforms and confounds stay is chance, and they need not be the same one's. Rule B: larmorprepx stops before any work and says what to choose, in both modes: a result that depends on
+which process ends last is not reproduced.
+
+## Two masks of one run
+
+The mask of `enhance_and_skullstrip_bold_wf` and the published `desc-brain_mask` are the same file for a run without a field map. With one they are not: fMRIPrep takes the distortion out of the reference and makes the
+mask again from that image (`skullstrip_bold_wf`: BET, `3dUnifize`, `3dAutomask`, their common voxels). The first one only serves the registration of the field map. In the 20
+recorded runs with a field map the two overlap at Dice 0.93 to 0.98 (ds002422-sub-02 0.977 to 0.983, ds002603-sub-01 0.946 to 0.961), in the 16 without one they are equal. larmorprepx does the same and publishes the second; the comparison's `mask` is the first, `final mask` the second.
+
 ## The template's brain lies elsewhere in 3 of 26 functional runs (PIPE-101)
 
 The first step of the functional mask (`init_enhance_and_skullstrip_bold_wf`) lays the template's brain on the run's reference by `antsAI` and an affine registration, and

@@ -269,6 +269,7 @@ def _space(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str,
     files, templates, space = _files(run, b), _templates(run), parse_space(SPACE)
     head = templates.head(space, 2)
     several = len(_echo_nodes(run, b)) > 1
+    decay = _echoes_recorded(run, b).get("T2*")
     out = {}
     for name, target, mask, way in (
         ("space-T1w_", run.derivative("*_desc-preproc_T1w.nii.gz"), run.derivative("*_desc-brain_mask.nii.gz"), None),
@@ -286,7 +287,7 @@ def _space(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str,
             source, files["desc-coreg_boldref"], files["desc-brain_mask"], target, mask,
             files["from-boldref_to-T1w_mode-image_desc-coreg_xfm"], way,
             None if several else _moves(run, b), None if several else _correction(run, b),
-            native=way is None, t2star=files.get("space-boldref_T2starmap"),
+            native=way is None, t2star=decay,
             out_dir=place, settings=settings,
         )  # fmt: skip
         out |= {f"{name}{k}": getattr(made, v) for k, v in PARTS.items() if getattr(made, v)}

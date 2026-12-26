@@ -198,6 +198,23 @@ def test_the_references_brain(tmp_path, out, settings, monkeypatch):
     assert names[:2] == ["antsAI", "antsRegistration"] and "bet" in names
 
 
+def test_a_reference_whose_axes_are_rounded(tmp_path, out):
+    """A tilted image's axes are a few millionths shorter than the voxel size its header names: ITK refuses
+    the two together (ds002422-sub-02's resting run stopped here)."""
+    tilt = np.array([[0.9954, 0.0, 0.0958], [0.0, 1.0, 0.0], [-0.0958, 0.0, 0.9954]])
+    affine = AFFINE.copy()
+    affine[:3, :3] = tilt * ZOOM * np.array([1 - 4e-6, 1, 1])
+    path = _save(tmp_path / "ref.nii", _head(functional=True, seed=3), affine)
+    raw = bytearray(path.read_bytes())
+    raw[80:92] = np.full(3, ZOOM, np.float32).tobytes()  # pixdim
+    path.write_bytes(raw)
+    expected = Image(_inside().astype(np.float32), affine)
+    made = bold._without_bias(path, expected, out / "image.nii.gz", FIX)
+    assert [p.name for p in out.iterdir()] == ["image.nii.gz"]
+    values, before = (np.asarray(lx.load(p).data)[_inside()] for p in (made, path))
+    assert np.corrcoef(values, before)[0, 1] > 0.98
+
+
 def test_a_template_brain_that_lies_elsewhere(tmp_path):
     """PIPE-101: the image's own crude mask is the judge, and takes its place."""
     path = _save(tmp_path / "ref.nii.gz", _head(functional=True, seed=3))

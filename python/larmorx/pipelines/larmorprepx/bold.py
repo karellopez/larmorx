@@ -266,14 +266,18 @@ def _without_bias(reference: Path, expected: Image, path: Path, settings: Settin
     niworkflows means N4 to work on an image shrunk by 2 and hands the number to nipype's node, not
     to N4, which shrinks by its own 4 (PIPE-97: kept in both modes until it is measured)."""
     head = read(reference)
+    # both from files: ITK takes a file's voxel size from its header, an image's in memory from its axes, and refuses
+    # two that differ by a millionth
+    where = write_like(np.asarray(expected.data, np.float32), head, path.with_name("expected.nii"))
     even = ants.n4_bias_field_correction(
         reference,
-        weight=Image(expected.data, head.affine, head.header),
+        weight=where,
         shrink_factor=4,
         bspline_fitting=200,
         rescale_intensities=True,
         **settings.tool,
     ).corrected
+    where.unlink()
     # nipype stores N4's result in the input's type (PIPE-16); larmorx keeps N4's values
     kind = head.header.data_dtype if settings.reproduce and head.header else np.float32
     return write_like(even, head, path, dtype=kind)

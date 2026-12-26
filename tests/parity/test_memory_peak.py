@@ -7030,6 +7030,42 @@ def test_mris_volmask_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, 
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+@pytest.mark.parametrize(("way", "threads"), [("surface", 1), ("surface", 8), ("cortex", 1), ("cortex", 8)])  # fmt: skip
+def test_mri_label2label_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, way, threads):
+    """FreeSurfer's ``mri_label2label`` against its clean room through the Python entry point (2026-12-26): a label of 3,000 vertices taken from
+    one surface of 120,000 vertices to another, and the cortex's label from a segmentation of 256³ bytes."""
+    inflate = pytest.importorskip("larmorx_validation.parity.freesurfer_inflate")
+    info = pytest.importorskip("larmorx_validation.parity.freesurfer_mri_info")
+    if why := inflate.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    at, faces = _ring()
+    for name, size in (("src", 1.0), ("trg", 1.01)):
+        (tmp_path / name / "surf").mkdir(parents=True)
+        (tmp_path / name / "label").mkdir()
+        for which in ("white", "sphere.reg"):
+            (tmp_path / name / f"surf/lh.{which}").write_bytes(inflate.surface(at * size, faces, 1.0))  # fmt: skip
+    rows = "".join(f"{v} {at[v, 0]:.3f} {at[v, 1]:.3f} {at[v, 2]:.3f} 0.5\n" for v in range(3000))
+    (tmp_path / "a.label").write_text(f"#!ascii label  , from subject src vox2ras=TkReg\n3000\n{rows}")  # fmt: skip
+    if way == "surface":
+        words = "--srclabel a.label --srcsubject src --trgsubject trg --trglabel ./out.label --hemi lh --regmethod surface"
+    else:
+        x = np.arange(256) - 128
+        far = np.sqrt(x[:, None, None] ** 2 + x[:, None] ** 2 + x**2)
+        seg = np.where(far < 40, 2, np.where(far < 90, 3, 0)).astype(np.uint8)
+        info.mgh.write(tmp_path / "seg.mgz", info.mgh.mgh(seg, kind=info.mgh.UCHAR))
+        words = "--label-cortex src/surf/lh.white seg.mgz 1 ./out.label"
+    env = {**os.environ, "SUBJECTS_DIR": str(tmp_path)}
+    call = ["mri_label2label", *words.split()]
+    code, theirs, _ = _original_peak_of(call, tmp_path, SUBJECTS_DIR=str(tmp_path))
+    cmd = [sys.executable, "-m", "larmorx", "--n-threads", str(threads), "--implementation", "clean-room", "freesurfer", *call]  # fmt: skip
+    mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"mri_label2label {way} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 #: ``mris_place_surface``'s clean room (2026-12-24): the placements and the thickness on a made head of 128 voxels a side.
 MRIS_PLACE_SURFACE_CASES = [("first", 1, ""), ("pial", 4, ""), ("pial", 1, "--mmvol h/mri/T2.mgz T2"), ("pial", 1, "--mm-refine 2 T1 h/mri/brain.finalsurfs.mgz T2 h/mri/T2.mgz"), ("thickness", 1, "")]  # fmt: skip
 

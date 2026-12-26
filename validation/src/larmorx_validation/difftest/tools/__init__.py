@@ -86,6 +86,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "freesurfer-mris-volmask": ("freesurfer_probes", "MRIS_VOLMASK"),
     "freesurfer-mris-volmask-clean-room": ("freesurfer_measures", "MRIS_VOLMASK"),
     "freesurfer-mri-label2label-clean-room": ("freesurfer_measures", "MRI_LABEL2LABEL"),
+    "freesurfer-mri-surf2volseg-clean-room": ("freesurfer_measures", "MRI_SURF2VOLSEG"),
     "freesurfer-talairach-afd": ("freesurfer_probes", "TALAIRACH_AFD"),
     "freesurfer-mri-matrix-multiply": ("freesurfer_probes", "MRI_MATRIX_MULTIPLY"),
     "freesurfer-avi-qa": ("freesurfer_probes", "AVI_QA"),

@@ -119,6 +119,7 @@ PARITY_MODULES = {
     "freesurfer-place": "freesurfer_place",
     "freesurfer-volmask": "freesurfer_volmask",
     "freesurfer-label2label": "freesurfer_label2label",
+    "freesurfer-surf2volseg": "freesurfer_surf2volseg",
     "freesurfer-segstats": "freesurfer_segstats",
     "dcm2niix": "dcm2niix",
     "confounds-linalg": "confounds_linalg",

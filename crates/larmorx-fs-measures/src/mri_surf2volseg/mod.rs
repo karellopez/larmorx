@@ -7,7 +7,8 @@
 //! asked, and begins with what its neighbour found. Every voxel is a question of its own: the slices are shared out to the threads.
 
 use larmorx_core::defects::{
-    FS_530, FS_1947, FS_1948, FS_1949, FS_1950, FS_1951, FS_1952, FS_1953, FS_2433, FS_2434,
+    FS_530, FS_1947, FS_1948, FS_1949, FS_1950, FS_1951, FS_1952, FS_1953, FS_1954, FS_2433,
+    FS_2434,
 };
 use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::labels::Label;
@@ -26,7 +27,7 @@ mod options;
 mod voxels;
 
 use options::{Options, Task, parse};
-use voxels::{Counts, Hemisphere, Sheet, Work};
+use voxels::{Counts, Hemisphere, Last, Sheet, Work};
 
 const PROGRAM: &[u8] = b"mri_surf2volseg";
 const HELP: &[u8] = include_bytes!("help.txt");
@@ -93,7 +94,7 @@ fn run(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop> {
     let mut work = Work::new(p, &o, &segmentation, ribbon.as_ref(), hemispheres)?;
     if let Some(at) = o.voxel {
         let lines = work.one(at);
-        p.put_out(&lines);
+        p.put_out(lines.as_bytes());
         p.put_out(b"Done test\n");
         return Ok(0);
     }
@@ -490,6 +491,7 @@ fn ready<'a>(
             pial: pial.flatten(),
             marked,
             place,
+            code: side.annotation.as_ref().map_or(&[], |a| &a.of),
             vertices: side.white.position.len(),
             neighbours: side.white.mesh.neighbours(),
             offset: o.sides[k].offset,
@@ -535,7 +537,6 @@ fn label(
     sides: &[Option<Side>; 2],
     threads: usize,
 ) -> Result<(Mri, Counts), Stop> {
-    let _ = &FS_530;
     let g = &segmentation.geom;
     let [w, h, d] = [g.width, g.height, g.depth].map(|n| n.max(0) as usize);
     let (mut begun, mut unread) = (0, false);
@@ -578,18 +579,20 @@ fn label(
     let labels = voxels.as_chunks_mut::<4>().0;
     let mut counts = vec![Counts::default(); d.max(1)];
     if o.debug {
+        p.note(&FS_1954, "nan and 0");
+        let mut last = Last::default();
         for c in 0..w {
             if c >= begun {
                 columns(p, c, c + 1);
             }
-            let mut lines = Vec::new();
+            let mut lines = String::new();
             for r in 0..h {
                 for s in 0..d {
-                    let label = work.told([c, r, s], &mut counts[0], &mut lines);
+                    let label = work.told([c, r, s], &mut counts[0], &mut last, &mut lines);
                     labels[(s * h + r) * w + c] = label.to_le_bytes();
                 }
             }
-            p.put_out(&lines);
+            p.put_out(lines.as_bytes());
         }
     } else {
         columns(p, begun, w);
@@ -604,6 +607,13 @@ fn label(
         });
     }
     let counts = counts.into_iter().fold(Counts::default(), |a, b| a + b);
+    if o.hops < 1 && counts.lookups > 0 {
+        if p.mode().reproduce() {
+            p.note(&FS_530, "FreeSurfer's crash");
+            return Err(Stop::Exit(139));
+        }
+        p.note(&FS_530, "no vertex around looked at");
+    }
     if unread {
         for _ in 1..counts.lookups {
             p.read_annotation_table();

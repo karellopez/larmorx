@@ -175,24 +175,26 @@ impl<'a> Nearest<'a> {
 
     /// `MHTfindClosestVertexNoXYZ` (§148.2) in a table of cubes of `side` mm: the nearest vertex not farther than a side, and how far.
     pub fn in_table(&self, p: [f32; 3], side: f32, ties: &mut Vec<u32>) -> Option<(usize, f32)> {
-        self.beside(p.map(f64::from), side, None, ties)
+        self.beside(p.map(f64::from), side, f64::INFINITY, ties)
     }
 
-    /// [`Nearest::in_table`] of a point in double precision; `last`: a vertex that may be near.
+    /// The squared distance of a vertex.
+    pub fn square_to(&self, p: [f64; 3], v: u32) -> f64 {
+        let q = self.at.at(v as usize);
+        let d = [0, 1, 2].map(|k| f64::from(q[k]) - p[k]);
+        d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
+    }
+
+    /// [`Nearest::in_table`] of a point in double precision; `within`: a squared distance beyond which no vertex matters.
     pub fn beside(
         &self,
         p: [f64; 3],
         side: f32,
-        last: Option<u32>,
+        within: f64,
         ties: &mut Vec<u32>,
     ) -> Option<(usize, f32)> {
         let side = f64::from(side);
-        let mut limit = side * side;
-        if let Some(v) = last {
-            let q = self.at.at(v as usize);
-            let d = [0, 1, 2].map(|k| f64::from(q[k]) - p[k]);
-            limit = limit.min(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-        }
+        let limit = within.min(side * side);
         let square = self.search_within(p, limit, ties)?;
         let far = square.sqrt();
         // FreeSurfer puts a vertex into a cube in single precision, so one beside a cube's wall may lie in the next, and it ends its search

@@ -11,7 +11,7 @@ use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::VolOut;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::read::read_shape;
+use larmorx_fs_surf::read::{read_contents, read_shape};
 use larmorx_fs_surf::shape::{Shape, fours};
 use larmorx_fs_surf::{Columns, Mesh, Surface, names, positions};
 use larmorx_fs_volumes::formats::AnyFormat;
@@ -64,14 +64,23 @@ fn moved(s: &Surface) -> bool {
         .any(|&[x, y, z, faces]| faces > 0.0 && square([x, y, z]) < 0.01)
 }
 
+/// The measures of a surface that FreeSurfer's read moved vertices of; none for another.
+fn moved_shape(p: &mut Process, s: &Surface, threads: usize) -> Result<Option<Shape>, Stop> {
+    if !moved(s) {
+        return Ok(None);
+    }
+    // (the reader has said already what there is to say about the file)
+    let mut quiet = Process::silent(p.env.clone(), p.mode());
+    if read_contents(&mut quiet, &s.name)?.is_some_and(|c| c.position == s.position) {
+        return Ok(None);
+    }
+    Ok(read_shape(&mut quiet, &s.name, true, threads)?.map(|r| r.1))
+}
+
 /// The surface's normals and areas, as FreeSurfer has them once it has read it (the rings of neighbours, which cost more, left out).
 pub(crate) fn measured(p: &mut Process, s: &Surface, threads: usize) -> Result<Shape, Stop> {
-    if moved(s) {
-        // (the reader has said already what there is to say about the file)
-        let mut quiet = Process::silent(p.env.clone(), p.mode());
-        if let Some((_, shape)) = read_shape(&mut quiet, &s.name, true, threads)? {
-            return Ok(shape);
-        }
+    if let Some(shape) = moved_shape(p, s, threads)? {
+        return Ok(shape);
     }
     let mut shape = Shape::of(s, threads);
     shape.measure(p)?;
@@ -80,8 +89,8 @@ pub(crate) fn measured(p: &mut Process, s: &Surface, threads: usize) -> Result<S
 
 /// The vertices' unit normals.
 pub(crate) fn normals(p: &mut Process, s: &Surface, threads: usize) -> Result<Vec<[f32; 3]>, Stop> {
-    let shape = if moved(s) {
-        measured(p, s, threads)?
+    let shape = if let Some(shape) = moved_shape(p, s, threads)? {
+        shape
     } else {
         let mut shape = Shape::bare(s.mesh.clone(), fours(&s.position));
         shape.measure_normals_alone(p);

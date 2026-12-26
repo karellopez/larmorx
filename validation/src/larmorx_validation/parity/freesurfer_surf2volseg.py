@@ -152,7 +152,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         f"{RIB.replace('--i seg', '--i turned')} {BARE}", f"{RIB.replace('out.mgz', 'out.nii.gz')} {BARE}", f"{RIB} {BARE} --lh --rh",
     ]),
     "cortex": ("the cortex's regions", [
-        f"{CTX} {ALL}", f"{CTX} {sides('fine.')}", f"{CTX} {ALL} --lh", f"{CTX} {ALL} --rh", f"{CTX} --lh {sides(which='lh')}", f"{CTX} --rh {sides(which='rh')}", *(f"{CTX} {ALL} --nhops {k}" for k in (1, 2, 3, 20, "x")), *(f"{CTX} {ALL} --hashres {k}" for k in (0.5, 1, 3, 100, "x")), f"{CTX} {sides(annot='plain.annot')}",
+        f"{CTX} {ALL}", f"{CTX} {sides('fine.')}", f"{CTX} {ALL} --lh", f"{CTX} {ALL} --rh", f"{CTX} --lh {sides(which='lh')}", f"{CTX} --rh {sides(which='rh')}", *(f"{CTX} {ALL} --nhops {k}" for k in (1, 2, 3, 20, 0, -1, "x")), *(f"{CTX} {ALL} --hashres {k}" for k in (0.5, 1, 3, 100, "x")), f"{CTX} {sides(annot='plain.annot')}",
         f"{CTX} --rip-unknown {ALL}", f"{CTX.replace('--i seg', '--i turned')} {ALL}", f"{CTX.replace('--i seg', '--i float')} {ALL}", f"{CTX} {ALL} --src src.mgz", f"{CTX} {ALL} --src srcs.mgz", f"{CTX} {ALL} --ctab t.ctab --nthreads 3", f"{CTX} {ALL} --hypo-as-wm", f"{CTX} {ALL} --lh-annot lh.fine.p.annot 5",
         f"{CTX} {ALL.replace(' 1000', ' 11100').replace(' 2000', ' x')}", f"{CTX} {sides('fine.')} --hashres 1.5",
     ]),

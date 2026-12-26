@@ -128,6 +128,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_segment"),
     cortex("mri_segreg"),
     volumes("mri_segstats"),
+    measures("mri_surf2volseg"),
     cortex("mri_vol2surf"),
     volumes("mri_vol2vol"),
     CleanRoom {

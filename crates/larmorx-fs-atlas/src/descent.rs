@@ -1044,16 +1044,19 @@ fn register_pass(
                     f("%g", sigma)
                 ),
             );
-            let mut wl = format!("l_jacobian={} ", f("%2.2f", s.l_jacobian));
-            if s.l_label != 0.0 {
-                wl.push_str(&format!("l_label={} ", f("%2.2f", s.l_label)));
-            }
-            wl.push_str(&format!(
-                "l_log_likelihood={} l_smoothness={} ",
-                f("%2.2f", s.l_ll),
-                f("%2.2f", l_s)
-            ));
-            line(p, wl);
+            // (a weight of 0 is not named)
+            let named = [
+                ("jacobian", s.l_jacobian),
+                ("label", s.l_label),
+                ("log_likelihood", s.l_ll),
+                ("smoothness", l_s),
+            ];
+            let weights: String = named
+                .iter()
+                .filter(|(_, w)| *w != 0.0)
+                .map(|(name, w)| format!("l_{name}={} ", f("%2.2f", *w)))
+                .collect();
+            line(p, weights);
             let kind = match s.integration {
                 1 => 1,
                 2 => 0,

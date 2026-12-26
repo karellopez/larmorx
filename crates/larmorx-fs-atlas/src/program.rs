@@ -179,7 +179,7 @@ fn register(
     // the affine (§3.4), the identity without `-T`
     let affine = s.transform.as_ref().map_or(single::IDENTITY, |(_, m)| *m);
     let l = affine.map(|r| r.map(f64::from));
-    careg::atlas::change(p, s, &mut atlas, &mut volume, &affine, place)?;
+    let temporal = careg::atlas::change(p, s, &mut atlas, &mut volume, &affine, place)?;
     // the morph's nodes (§4.3): the affine's placement of the prior points, or an earlier morph's
     let mut given = match &s.from_morph {
         Some((name, by)) => Some(careg::given::read(
@@ -235,6 +235,7 @@ fn register(
             let (orig, invalid) = (std::mem::take(&mut g.orig), std::mem::take(&mut g.invalid));
             reg.given(orig, g.volume, invalid);
         }
+        reg.temporal = temporal;
         let run = Run {
             s,
             opts,
@@ -246,6 +247,14 @@ fn register(
         };
         if let Some(status) = registrations(p, &run, &mut atlas, &mut reg)? {
             return Ok(status);
+        }
+        if let Some(points) = reg
+            .temporal
+            .as_ref()
+            .filter(|_| !reg.temporal_at.is_empty())
+        {
+            let nodes = (&reg.temporal_at[..], reg.dims);
+            careg::temporal::write(p, points, nodes, &atlas, place)?;
         }
         morph.pos = std::mem::take(&mut reg.pos);
         morph.orig = std::mem::take(&mut reg.orig);

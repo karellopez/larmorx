@@ -141,6 +141,9 @@ pub struct Reg<'a> {
     pub label_term: crate::label::LabelTerm,
     pub label_dist: f64,
     pub dist: Vec<f64>,
+    /// `-TWM`'s points, and the positions of the last gradient that read them.
+    pub(crate) temporal: Option<crate::careg::temporal::Points>,
+    pub(crate) temporal_at: Vec<P3>,
     /// Buffers kept between calls (FREE: no fresh allocation, and so no page faults, per step):
     /// the gradient's, the Jacobian weights', the descent's saved positions, moves and trial
     /// positions.
@@ -330,6 +333,8 @@ impl<'a> Reg<'a> {
             label_term: Default::default(),
             label_dist: 10.0,
             dist: vec![0.0; n],
+            temporal: None,
+            temporal_at: Vec::new(),
             gpool: Vec::new(),
             spool: Default::default(),
             buf_saved: Vec::new(),
@@ -721,7 +726,7 @@ impl<'a> Reg<'a> {
         // the label energy of the last gradient's marks, when the label term is weighted (the fold
         // descent's RMS holds none, §4.7)
         e.label = if w.l_label != 0.0 {
-            self.label_energy
+            w.l_label * self.label_energy
         } else {
             0.0
         };
@@ -832,6 +837,9 @@ impl<'a> Reg<'a> {
         }
         let tl = Instant::now();
         let pt = crate::prof::start();
+        if labelled && self.temporal.is_some() {
+            self.temporal_at.clone_from(&self.pos);
+        }
         if labelled && let Some(atlas) = self.atlas.take() {
             let mut lt = std::mem::take(&mut self.label_term);
             self.label_energy = lt.compute(

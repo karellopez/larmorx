@@ -5221,6 +5221,8 @@ defects! {
         "mri_ca_register names the volume of -mask, or (null) without one, where the volume of -T2MASK or -AMASK cannot be read";
     FS_2321 = "FS-2321", "FreeSurfer", true,
         "mri_ca_register -cross-sequence-new with -L or -X asks the earlier morph where each voxel lies in the atlas before its inverse was made: an error a voxel (100 million lines on a head), and every scale stays 1";
+    FS_2322 = "FS-2322", "FreeSurfer", true,
+        "mri_ca_register -TWM with points but without -T (with -L or -X too, so in recon-all's longitudinal call) crashes where it looks for the points in the atlas";
     FS_2335 = "FS-2335", "FreeSurfer", true,
         "mris_register -sreg with a file that cannot be read ends without a message of its own, writes no surface and ends with status 0; larmorx names the file and ends with status 1 by default (reproduce: status 0)";
     FS_2336 = "FS-2336", "FreeSurfer", true,

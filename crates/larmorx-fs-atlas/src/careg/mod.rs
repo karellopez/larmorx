@@ -7,4 +7,5 @@
 pub(crate) mod atlas;
 pub(crate) mod given;
 pub(crate) mod inputs;
+pub(crate) mod temporal;
 mod uncompress;

@@ -6,6 +6,7 @@ use larmorx_fs_core::Process;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
 
+use super::temporal::Points;
 use crate::ca::field::Field;
 use crate::ca::program::to_the_inputs;
 use crate::ca::sequence::{self, Forth};
@@ -104,7 +105,7 @@ pub(crate) fn open(
 }
 
 /// The atlas's means and variances changed as the options say (§4.2 steps 3 and 4, §4.11): `l` the input's voxels
-/// to the atlas's.
+/// to the atlas's. The points of `-TWM`.
 pub(crate) fn change(
     p: &mut Process,
     s: &Settings,
@@ -112,7 +113,7 @@ pub(crate) fn change(
     input: &mut Mri,
     l: &Rows,
     place: &Place,
-) -> Result<(), End> {
+) -> Result<Option<Points>, End> {
     if !s.use_variance {
         model::no_variances(atlas);
     }
@@ -133,6 +134,17 @@ pub(crate) fn change(
         );
         change::tissue_file(p, atlas, name, of, place)?;
     }
+    let points = match &s.temporal_points {
+        Some(name) => Some(super::temporal::read(
+            p,
+            name,
+            input,
+            atlas,
+            (l, s.transform.is_some()),
+            place,
+        )?),
+        None => None,
+    };
     if s.regularize > 0.0 {
         for t in model::regularize_covariances(atlas, s.regularize) {
             line(p, t);
@@ -146,7 +158,7 @@ pub(crate) fn change(
     for one in &s.insertions {
         change::insert(p, atlas, one, l, extent);
     }
-    Ok(())
+    Ok(points)
 }
 
 /// `-histo-norm`, then the atlas scaled by the input's histograms (`-cross-sequence-new`, or `-cross-sequence` and

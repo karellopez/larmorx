@@ -113,6 +113,8 @@ pub struct Settings {
     pub by_tissue: bool,
     /// `-L`'s morph and transform, or `-X`'s morph.
     pub from_morph: Option<(Vec<u8>, Option<Vec<u8>>)>,
+    /// `-TWM`: points in the temporal lobe's white matter.
+    pub temporal_points: Option<Vec<u8>>,
     /// `-WM`: a first registration.
     pub white_first: bool,
     /// `-uncompress`, and `-rthresh`'s share of its first volume that a cell is freed below.
@@ -186,6 +188,7 @@ impl Default for Settings {
             by_label: false,
             by_tissue: false,
             from_morph: None,
+            temporal_points: None,
             white_first: false,
             uncompress: false,
             least_ratio: 0.1,
@@ -308,7 +311,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                         shown(&v)
                     ),
                 );
-                s.unsupported.push(opt.clone());
+                s.temporal_points = Some(v.unwrap_or_else(|| b"(null)".to_vec()));
             }
             "max_grad" => {
                 let v = atof(&num!());

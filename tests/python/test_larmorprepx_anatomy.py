@@ -257,6 +257,11 @@ def _head(shift=(0.0, 0.0, 0.0), scale=1.0, seed=0) -> tuple[np.ndarray, np.ndar
     return (image + noise).astype(np.float32), inside, white
 
 
+def _functional(head, inside, white) -> np.ndarray:
+    """The same head as a functional image: the brain bright, white matter darker than grey."""
+    return np.where(white, 500, np.where(inside, 700, head / 4)).astype(np.float32)
+
+
 HEAD_AFFINE = _affine((ZOOM,) * 3, [-(SIZE - 1) / 2 * ZOOM] * 3)
 
 
@@ -276,6 +281,8 @@ def templates(tmp_path_factory):
             "res-01_desc-brain_mask": inside.astype(np.uint8),
             "res-02_T1w": head,
             "res-02_desc-brain_mask": inside.astype(np.uint8),
+            "res-02_desc-fMRIPrep_boldref": _functional(head, inside, white),
+            "res-01_label-brain_probseg": inside.astype(np.float32),
         },
     }
     for name, images in files.items():
@@ -503,6 +510,63 @@ def test_the_command(tmp_path, templates, capsys):
     assert "normalization: there already" in said and "ITK-50" in said
     assert "Changing" not in said  # the data sink's own words
     assert {p: p.read_bytes() for p in (out / "sub-01" / "anat").iterdir()} == before
+
+
+def test_the_command_with_functional_images(tmp_path, templates, capsys):
+    """The same with a functional run; a participant without one is left out."""
+    raw = tmp_path / "data" / "raw"
+    head, inside, white = _head(shift=(0.6, -0.8, 0.4), scale=1.04, seed=7)
+    noise = np.random.default_rng(3).random((*head.shape, 8)) * 20
+    bold = _functional(head, inside, white)[..., None] + noise.astype(np.float32)
+    for name in ("01", "02"):
+        path = raw / f"sub-{name}" / "anat" / f"sub-{name}_T1w.nii.gz"
+        path.parent.mkdir(parents=True)
+        _save(path, head, HEAD_AFFINE)
+    func = raw / "sub-01" / "func"
+    func.mkdir()
+    _save(func / "sub-01_task-rest_bold.nii.gz", bold, HEAD_AFFINE)
+    about = {"RepetitionTime": 2.0, "TaskName": "rest", "ImageComments": "x"}
+    (func / "sub-01_task-rest_bold.json").write_text(json.dumps(about))
+    (raw / "dataset_description.json").write_text('{"Name": "x", "BIDSVersion": "1.9.0"}')
+    out, work = tmp_path / "elsewhere" / "out", tmp_path / "work"
+    line = [str(raw), str(out), "participant", "--sloppy", "--n-threads", "4", "-w", str(work)]
+    line += [
+        "--templates",
+        str(templates.folder),
+        "--output-spaces",
+        "MNI152NLin2009cAsym:res-2",
+        "func",
+    ]
+    assert cli.main(line) == 1
+    said = capsys.readouterr().err
+    assert "no surfaces yet: the volume alone" in said and "task-rest: no field map" in said
+    assert "sub-02 is left out: no functional run to process" in said and "1 of 2 done" in said
+    assert "1 functional run, 0 field maps; output spaces: " in said
+    # the raw dataset lies neither beside the output nor around it
+    assert "add DatasetLinks.raw" in said
+    names = {p.name.removeprefix("sub-01_task-rest_") for p in (out / "sub-01" / "func").iterdir()}
+    names = {n for n in names if not n.endswith(".json")}
+    space = "space-MNI152NLin2009cAsym_res-2_"
+    assert names == {
+        "desc-hmc_boldref.nii.gz", "desc-coreg_boldref.nii.gz", "desc-brain_mask.nii.gz",
+        "desc-preproc_bold.nii.gz", f"{space}desc-preproc_bold.nii.gz", f"{space}boldref.nii.gz",
+        f"{space}desc-brain_mask.nii.gz", "desc-confounds_timeseries.tsv",
+        "from-orig_to-boldref_mode-image_desc-hmc_xfm.txt",
+        "from-boldref_to-T1w_mode-image_desc-coreg_xfm.txt",
+    }  # fmt: skip
+    (log,) = (out / "sub-01" / "log").iterdir()
+    record = json.loads((log / "larmorprepx.json").read_text())
+    stages = ["reference", "brain", "tissues", "normalization", "standard", "boldref", "motion"]
+    stages += ["boldmask", "coreg", "native", "space", "confounds"]
+    assert [s["Name"] for s in record["Stages"]] == stages and record["Error"] is None
+    assert record["Inputs"]["bold"] == ["sub-01/func/sub-01_task-rest_bold.nii.gz"]
+    for text in [*log.iterdir(), *(out / "sub-01" / "func").glob("*.json")]:
+        assert str(tmp_path) not in text.read_text(encoding="utf-8"), text
+    # the brain in the template's space is where the template has it
+    laid = np.asarray(
+        lx.load(out / f"sub-01/func/sub-01_task-rest_{space}desc-brain_mask.nii.gz").data
+    )
+    assert _dice(laid > 0, _head(seed=5)[1]) > 0.8
 
 
 def test_image_without_its_skull(tmp_path):

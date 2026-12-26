@@ -244,7 +244,7 @@ impl Registration<'_> {
         for (i, sigma) in self.o.widths.clone().into_iter().enumerate() {
             self.extra.sigma = sigma.into();
             self.tell_width(p, &mut u, sigma);
-            let Some(parts) = self.parts(p, &mut u, &fields, &own, sigma)? else {
+            let Some((parts, wanted)) = self.parts(p, &mut u, &fields, &own, sigma)? else {
                 return Ok(false);
             };
             self.numbers = parts.first().map(|f| f.own.clone()).unwrap_or_default();
@@ -277,7 +277,7 @@ impl Registration<'_> {
             self.write_fields(
                 p,
                 &mut u,
-                fields.len(),
+                &wanted,
                 sigma,
                 own.last().filter(|_| i == 0).map(Vec::as_slice),
             )?;
@@ -407,7 +407,8 @@ impl Registration<'_> {
         Ok(Some(v))
     }
 
-    /// Every field's two maps of one width: the average brain's as this surface samples them, and the surface's own numbers.
+    /// Every field's two maps of one width: the average brain's as this surface samples them, and the surface's own numbers; the last
+    /// field's means as they were sampled.
     fn parts(
         &self,
         p: &mut Process,
@@ -415,7 +416,7 @@ impl Registration<'_> {
         fields: &[Field],
         own: &[Vec<f32>],
         sigma: f32,
-    ) -> Result<Option<Vec<Part>>, Stop> {
+    ) -> Result<Option<(Vec<Part>, Vec<f32>)>, Stop> {
         let s = &mut u.run.shape;
         let threads = s.threads;
         let atlas = &self.atlas;
@@ -546,6 +547,6 @@ impl Registration<'_> {
             normalized(p, s, &self.o, f, &mut v);
             parts[i].own = v;
         }
-        Ok(Some(parts))
+        Ok(Some((parts, held.pop().unwrap_or_default())))
     }
 }

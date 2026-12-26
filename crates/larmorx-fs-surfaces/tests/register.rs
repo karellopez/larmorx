@@ -5,190 +5,15 @@
 //! **larmorx's own way** (recon-all's call): one sphere for every number of threads, every vector width and every platform. How far that
 //! one is from FreeSurfer's is judged on heads (`validation/investigations/freesurfer-mris-register-compare/`).
 
-use std::io::Write;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
 
 use larmorx_core::defects::UpstreamDefects::{self, Fix, Reproduce};
 use larmorx_core::wide;
 use larmorx_fs_core::Environment;
 use sha2::{Digest, Sha256};
 
-#[derive(Clone, Default)]
-struct Text(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Text {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().expect("the text").extend_from_slice(b);
-        Ok(b.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-/// An octahedron of side `n` cut into triangles: its vertices as whole numbers, its faces.
-fn octahedron(n: i32) -> (Vec<[i32; 3]>, Vec<[u32; 3]>) {
-    let mut number = std::collections::HashMap::new();
-    let mut at = Vec::new();
-    let mut of = |p: [i32; 3]| {
-        *number.entry(p).or_insert_with(|| {
-            at.push(p);
-            at.len() as u32 - 1
-        })
-    };
-    let mut faces = Vec::new();
-    for side in 0..8 {
-        let s: [i32; 3] = std::array::from_fn(|k| if side >> k & 1 == 1 { -1 } else { 1 });
-        let turned = s[0] * s[1] * s[2] < 0;
-        for i in 0..n {
-            for j in 0..n - i {
-                let mut p = |i: i32, j: i32| of([s[0] * i, s[1] * j, s[2] * (n - i - j)]);
-                let mut add = |a: u32, b: u32, c: u32| {
-                    faces.push(if turned { [a, c, b] } else { [a, b, c] });
-                };
-                let (a, b, c) = (p(i, j), p(i + 1, j), p(i, j + 1));
-                add(a, b, c);
-                if i + j < n - 1 {
-                    let d = p(i + 1, j + 1);
-                    add(b, d, c);
-                }
-            }
-        }
-    }
-    (at, faces)
-}
-
-/// Between -1 and 1 and back every `every` steps.
-fn wave(x: i32, every: i32) -> f32 {
-    let x = x.rem_euclid(every) as f32 / every as f32;
-    (4.0 * x - 2.0).abs() - 1.0
-}
-
-/// A vertex of the ball pushed out to `r` mm, its three coordinates moved by up to `off` mm that whole numbers decide.
-fn out(p: [i32; 3], r: f32, off: f32) -> [f32; 3] {
-    let q = p.map(|c| c as f32);
-    let l = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]).sqrt();
-    std::array::from_fn(|k| {
-        let moved = wave(p[0] * 5 + p[1] * 11 + p[2] * 23 + 7 * k as i32, 13);
-        q[k] * (r / l) + off * moved
-    })
-}
-
-fn write_surface(path: &Path, at: &[[f32; 3]], faces: &[[u32; 3]]) {
-    let mut b = b"\xff\xff\xfecreated by larmorx\n\n".to_vec();
-    b.extend((at.len() as i32).to_be_bytes());
-    b.extend((faces.len() as i32).to_be_bytes());
-    b.extend(at.iter().flatten().flat_map(|v| v.to_be_bytes()));
-    b.extend(faces.iter().flatten().flat_map(|v| v.to_be_bytes()));
-    std::fs::write(path, b).expect("a surface");
-}
-
-fn write_values(path: &Path, v: &[f32], faces: usize) {
-    let mut b = vec![0xff; 3];
-    for n in [v.len() as i32, faces as i32, 1] {
-        b.extend(n.to_be_bytes());
-    }
-    b.extend(v.iter().flat_map(|v| v.to_be_bytes()));
-    std::fs::write(path, b).expect("the values");
-}
-
-/// A map of `cols` columns and twice as many rows for three features: the mean, the variance, the count, as a volume of nine slices.
-fn write_map(path: &Path, cols: i32) {
-    let rows = 2 * cols;
-    let times = cols / 32;
-    let mut b = Vec::new();
-    for n in [1, cols, rows, 9, 1, 3, 0] {
-        b.extend(i32::to_be_bytes(n));
-    }
-    b.resize(284, 0);
-    for k in 0..9 {
-        for v in 0..rows {
-            for u in 0..cols {
-                let x = match k % 3 {
-                    0 => {
-                        wave(u * 2 + v * 3 + 5 * k, 64 * times) + 0.5 * wave(v - 3 * u, 32 * times)
-                    }
-                    1 => 0.6 + 0.4 * wave(u + v + k, 16 * times),
-                    _ => 40.0,
-                };
-                b.extend(x.to_be_bytes());
-            }
-        }
-    }
-    std::fs::write(path, b).expect("the map");
-}
-
-/// A quarter of a turn about one axis, with a shift and a scale that count nothing.
-const TURN: &str = "type      = 1
-nxforms   = 1
-mean      = 0.0000 0.0000 0.0000
-sigma     = 10000.0000
-1 4 4
-0.0 -1.25 0.0 3.0
-1.25 0.0 0.0 -4.0
-0.0 0.0 1.25 5.0
-0.0 0.0 0.0 1.0
-src volume info
-valid = 1  # volume info valid
-filename = a.mgz
-volume = 64 64 64
-voxelsize = 1.0 1.0 1.0
-xras   = -1.0 0.0 0.0
-yras   = 0.0 0.0 -1.0
-zras   = 0.0 1.0 0.0
-cras   = 1.0 2.0 3.0
-dst volume info
-valid = 1  # volume info valid
-filename = b.mgz
-volume = 32 32 32
-voxelsize = 2.0 2.0 2.0
-xras   = -1.0 0.0 0.0
-yras   = 0.0 0.0 -1.0
-zras   = 0.0 1.0 0.0
-cras   = 0.0 0.0 0.0
-subject none
-";
-
-/// A folder with what a registration reads. `rough`: how far the sphere's vertices are from their places, mm; `cols`: the map's columns.
-fn folder(n: i32, rough: f32, cols: i32) -> (tempfile::TempDir, Vec<[u32; 3]>) {
-    let dir = tempfile::tempdir().expect("a folder");
-    let (at, faces) = octahedron(n);
-    let of = |f: &dyn Fn([i32; 3]) -> [f32; 3]| at.iter().map(|&p| f(p)).collect::<Vec<_>>();
-    let folds = |p: [i32; 3]| wave(p[0] * 2 + p[1] * 3 - p[2], 2 * n);
-    let path = |f: &str| dir.path().join(f);
-    write_surface(&path("lh.sphere"), &of(&|p| out(p, 100.0, rough)), &faces);
-    let white = of(&|p| out(p, 40.0 + 8.0 * folds(p), 0.5));
-    write_surface(&path("lh.smoothwm"), &white, &faces);
-    let depth: Vec<f32> = at.iter().map(|&p| 3.0 * folds(p) + 0.25).collect();
-    write_values(&path("lh.sulc"), &depth, faces.len());
-    let bend: Vec<f32> = at.iter().map(|&p| 0.1 * wave(p[1] * 3 - p[0], 9)).collect();
-    write_values(&path("lh.inflated.H"), &bend, faces.len());
-    let middle: Vec<f32> = at
-        .iter()
-        .map(|&p| 90.0 + 9.0 * wave(p[2] * 4 + p[1], 2 * n))
-        .collect();
-    write_values(&path("lh.graymid"), &middle, faces.len());
-    let far: Vec<f32> = at.iter().map(|&p| (3 * (p[0] - n)).abs() as f32).collect();
-    write_values(&path("lh.hippocampus_dist"), &far, faces.len());
-    std::fs::write(path("turn.lta"), TURN).expect("the transform");
-    write_map(&path("map.mgh"), cols);
-    let kept: Vec<_> = at
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| p[2] > -n / 2)
-        .collect();
-    let mut label = format!(
-        "#!ascii label  , from subject x vox2ras=TkReg\n{}\n",
-        kept.len()
-    );
-    for (v, [x, y, z]) in kept {
-        label += &format!("{v}  {x}.000  {y}.000  {z}.000 0.0000000000\n");
-    }
-    std::fs::write(path("lh.keep.label"), label).expect("the label");
-    (dir, faces)
-}
+mod register_parts;
+use register_parts::{Text, folder};
 
 /// The folder's own name (`%` in the words).
 fn own_name(dir: &Path) -> String {
@@ -651,9 +476,6 @@ fn ends() {
             "{words}"
         );
     }
-    let (status, _, err) = run(&format!("-w 5 {FILES}"), Fix);
-    assert_eq!(status, 1);
-    assert!(err.contains("larmorx does not do -w yet"), "{err}");
     // several fields: a number nobody knows, one twice, a place the map does not have, an overlay that is not there, too few frames, a
     // transform that is not there
     let one = "-n 1 -a 1 -dist 0 -norot";

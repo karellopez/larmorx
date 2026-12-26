@@ -37,11 +37,16 @@ Two trials before failed in one condition, on the one hemisphere where FreeSurfe
 ours was to fit the atlas less well than the worst of FreeSurfer's, which FreeSurfer's own runs do in a third of the cases. That condition was
 worded anew, from FreeSurfer's runs alone, before this trial on other spheres. The sphere is the same for any number of threads, and on every system.
 
+That hemisphere stays the one to look at: in a later check, with a sphere changed in another way, larmorx's registration ended 1.80 mm from
+FreeSurfer's, whose own second run ended 0.28 mm from its first; 95.8 % of the vertices had the same label of `aparc` (FreeSurfer's two runs:
+99.0 %). On the other hemisphere of that check larmorx's was as near to FreeSurfer's as FreeSurfer's own (1.16 and 1.28 mm).
+
 **With `upstream_defects="reproduce"`** recon-all's call gives FreeSurfer's own registered sphere, bit for bit.
 
 **Every other option** is worked out operation by operation as FreeSurfer does, and gives FreeSurfer's sphere bit for bit; by default
 it differs only where a defect below is corrected. Two exceptions: `scales` above 1 and `distances` above 3 rings draw their
-neighbours by the clock in FreeSurfer. Not in the clean room yet: `annotation`, `held_label` and snapshots (`-W`): an error says so.
+neighbours by the clock in FreeSurfer. What `-W` writes (a log, the features as they are compared, the surface every so many steps) is written
+from the specification alone: FreeSurfer's program is never run with it, as it would print its licence file.
 
 **Speed**, first estimates on a busy machine, whole program, one thread on both sides, the six heads' hemispheres: 7 to 46 s, half of
 them within 14 s (FreeSurfer 234 to 1,044 s). FreeSurfer's exact sphere: 147 to 207 s. Memory: 77 to 153 MiB.

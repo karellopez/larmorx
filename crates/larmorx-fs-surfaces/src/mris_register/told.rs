@@ -10,6 +10,7 @@ use larmorx_fs_surf::shape::{Four, Shape, set};
 use larmorx_fs_surf::values;
 
 use super::literal::Registration;
+use crate::mris_inflate::inflation::Part;
 use crate::mris_inflate::text;
 use crate::mris_sphere::literal::Unfolding;
 
@@ -188,17 +189,21 @@ impl Registration<'_> {
         }
     }
 
-    /// Several fields' numbers of one width, in files of the current folder: the last field's normalized means and every field's own.
+    /// Several fields' numbers of one width, in files of the current folder: the last field's means as the surface samples them (`wanted`),
+    /// and every field's own. `held`: what the surface holds at the first width, in a file beside it.
     pub(super) fn write_fields(
         &self,
         p: &mut Process,
         u: &mut Unfolding,
-        all: usize,
+        wanted: &[f32],
         sigma: f32,
-        last: Option<&[f32]>,
+        held: Option<&[f32]>,
     ) -> Result<(), Stop> {
-        if u.run.records.is_none() {
+        let Some(stem) = u.run.records.as_ref().map(|r| r.stem()) else {
             return Ok(());
+        };
+        if let Some(v) = held {
+            values::write_values(p, self.surface, v, &[&stem[..], b".target"].concat())?;
         }
         let side: &[u8] = if self.surface.hemisphere.code() == 1 {
             b"rh"
@@ -210,17 +215,19 @@ impl Registration<'_> {
             let end = format!(".{what}_{i}_{width}");
             [b"./", side, end.as_bytes()].concat()
         };
-        if let Some(v) = last {
-            p.put_err(format!("writing target curvature for field {all}\n").as_bytes());
-            values::write_values(p, self.surface, v, &name("target", all))?;
-        }
-        let parts = u.run.fitting.as_ref().map(|f| {
-            let there = f.parts.iter().filter(|q| q.weight + q.polar != 0.0);
-            there.map(|q| q.own.clone()).collect::<Vec<_>>()
-        });
-        for (i, own) in parts.unwrap_or_default().iter().enumerate() {
+        let parts = u.run.fitting.as_ref().map_or(&[][..], |f| &f.parts);
+        let there: Vec<&Part> = parts.iter().filter(|q| q.weight + q.polar != 0.0).collect();
+        // (all that were given at the first width, those that weigh something at the others)
+        let n = if held.is_some() {
+            self.o.fields.len()
+        } else {
+            there.len()
+        };
+        p.put_err(format!("writing target curvature for field {n}\n").as_bytes());
+        values::write_values(p, self.surface, wanted, &name("target", n))?;
+        for (i, q) in there.iter().enumerate() {
             p.put_err(format!("writing source curvature for field {i}\n").as_bytes());
-            values::write_values(p, self.surface, own, &name("source", i))?;
+            values::write_values(p, self.surface, &q.own, &name("source", i))?;
         }
         Ok(())
     }

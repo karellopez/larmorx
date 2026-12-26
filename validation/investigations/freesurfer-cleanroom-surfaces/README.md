@@ -37,7 +37,7 @@ Its two ways (term by term for every option, one pass over the neighbours for re
 
 Since 2026-12-24 also: surfaces as GIFTI, VTK, text (`.asc`), quadrangle, `.geo`, `.tri`/`.ico` and STL files, read and written ([the library's comparison](../freesurfer-cleanroom-surf/README.md)); the
 lines about a vertex (`-v`), the log and the snapshots (`-w`). The open tool's 70 cases and 17 diagnostic calls: 87 of 87 (`gifti-output` but for the date in the file). The parity suite's group `forms`: 41
-lines, 39 the same, 2 where FreeSurfer ends at a failed assertion. Left out, with an error: the snapshots of `-explode`, which need the surface's curvatures.
+lines, 39 the same, 2 where FreeSurfer ends at a failed assertion. The snapshots of `-explode` (a surface, a patch, a curvature file) are written from the text alone.
 
 ## `mris_sphere` (2026-12-24): as near to FreeSurfer's as its own seeds are to each other
 
@@ -165,7 +165,8 @@ precision and gave them something reasonable, so ds005454-sub-16's left hemisphe
 ### Operation by operation: FreeSurfer's own registered sphere
 
 Every other option, and every call with `--upstream-defects reproduce` or `FREESURFER_logSSE` in the environment, takes `literal.rs`: the options specification word by word. It gives **FreeSurfer's sphere bit for bit**: the recorded calls (one hemisphere of each of the seven recorded subjects), 157 chosen lines and 156 drawn by seed, every energy it prints among them (30,000 lines a call on 642 vertices).
-Options: all but `-L`, `-annot` and `-w`, each refused by its name. `-multi_scale` above 1 and `-vnum` above 3 draw far neighbours with a seed from the clock, and FreeSurfer writes over its own memory there (FS-1760): what comes before the draw agrees.
+Options: all of them. `-annot` leaves out the medial wall with every face that touches it; `-L` holds a label where a classifier's places know its region (`held.rs`: its error turns with the search for the first rotation, but not with the older search that several fields take). The older search for one
+field is there too, asked for by FreeSurfer's variable `FREESURFER_MRISrigidBodyAlignGlobal_useOld` (its largest angle is a float: whether a row's last angle is looked at hangs on its last bit). `-w` is written from the text alone and compared with nothing. `-multi_scale` above 1 and `-vnum` above 3 draw far neighbours with a seed from the clock, and FreeSurfer writes over its own memory there (FS-1760): what comes before the draw agrees.
 
 **Several fields at once** (`-addframe`, `-overlay`, `-distance`, `-init`; `fields.rs`): FreeSurfer's sphere bit for bit on 40 forms, with ripped vertices, two fields at one place, a template of one subject and every kind of overlay file. FreeSurfer's program ends with an error there unless `-dist 0` is given (FS-1763): by default larmorx keeps the original surface's distances.
 What no text said was found by letting three vertices move and one field weigh a million times more, so that the energy shows single roundings: the squares under the root of a sample's angle are floats, their difference a double.

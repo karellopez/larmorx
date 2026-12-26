@@ -270,6 +270,14 @@ What is left at 8 threads is mostly serial: the volume's preprocessing (about 3 
   next power of two of the vertices plus 16, its lowest bit set when the memory before is in use. That bit differed between two scales of one
   synthetic run: printed set, masked in the comparisons.
 - **FS-1881**: `GetMeanAndVariance` returns the square root (`varGrey = sqrt(varGrey)`), used as `2 * variance` in the exponent.
+- **FS-2254** (`--mmvol`; 2026-12-27): `MRIgetVoxVal(mri_aseg, xv, yv, zv, 0)` is asked for places outside the volume (`-1` gives 0; past the last column the
+  chunk's next voxel). `General::label` answers there with no label by default. `validation/probes/fs-place-surface/ends.py --ends`, 24 made heads that touch the
+  volume's end: `reproduce` gives FreeSurfer's surfaces and lines on all 24; the default differs on the 18 whose search passes the end (at most 0.2 mm).
+- **FS-2196** (`--tps-vector`; 2026-12-27): `SurfacePointSet::ConvertToTrack` adds the volume's centre to the surface's coordinates, and `DTKwriteTrackSet` writes
+  `(c + 0.5) * voxel size` of them, as if they were voxels; `DTK_HDR`'s matrix, version and size stay 0. By default a file of version 2: `vox_to_ras` from the
+  surface's volume geometry, `voxel_order` its axes' letters, `hdr_size` 1000, the places in that volume's voxels. `ends.py --tracks` (voxels of 1 mm, of 0.8 x 0.7 x 1.2 mm, a
+  volume turned by 20 degrees): `reproduce` writes FreeSurfer's file byte for byte; nibabel reads the default's within 5e-6 mm of the vertices and 5e-5 mm of the targets
+  (which are printed with four decimals), and refuses FreeSurfer's (`Invalid hdr_size: [0] instead of 1000`).
 - `ps[w - 1]` with `w` 0 reads the upper half of the same size field: 0.
 - **Threads**: FreeSurfer runs all of it on one. The port runs the intensities, the neighbourhoods (one list per vertex for all volumes), the
   lines and the searches on the run's threads; the two things that depend on the vertices' order are settled between them: the nearest

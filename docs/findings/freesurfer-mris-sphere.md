@@ -70,6 +70,12 @@ threads.
   `copeWithLogicProblem("FREESURFER_fix_mrisComputeDistanceError", ...)` does nothing without the variable and the
   loop reads `v->dist[n]` through NULL: `mris_sphere -adaptive` without `-q` (distance weight 1) always crashes at its
   first step (observed: status 139 after the parameters' log). `NonlinearDistanceSSE` would read them too.
+- **FS-2197** (class c; found by the clean room, energy by energy): the same second `MRIScomputeSSE` comes before `MRIScomputeMetricProperties`, so the
+  faces' areas are those of before the step: the energy differs from the first by thousandths or not at all, and the test that keeps, shortens or
+  takes back a step decides by chance. Rule A (2026-12-27): by default the metric properties are computed first, in `mris_sphere` and `mris_register`
+  alike. With `-q -adaptive -a 64` on a child's left hemisphere (ds000228, 4 threads): `reproduce` gives FreeSurfer's sphere, every coordinate; the
+  default's differs at 115,654 vertices, with 1,088 folded faces where FreeSurfer's has 1,052 (no step is taken back in either): a step is judged by
+  what it did, which is not a better sphere by itself. No script of FreeSurfer 8.2.0 gives the option.
 - **FS-1535** (class c): `SseTerms_MRIS::NonlinearDistanceSSE()` (`utils/mrisurf_sseTerms.cpp` 363-366) returns
   `SseTerms_Template_for_SurfaceFromMRIS::TangentialSpringEnergy()`, so `mrisComputeNonlinearDistanceSSE` (the
   `ELT` wrapper) gives the tangential spring energy; the template's own `NonlinearDistanceSSE` (215-237) is unused.

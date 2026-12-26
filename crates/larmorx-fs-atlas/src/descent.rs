@@ -13,6 +13,7 @@ use rayon::prelude::*;
 
 use crate::reg::dot;
 
+use crate::careg::terms::Extra;
 use crate::image::{Image, blur};
 use crate::reg::{D3, Energy, P3, Reg, Weights, along};
 
@@ -61,6 +62,12 @@ pub struct RegSettings {
     pub input_kind: i32,
     /// `-uncompress`: the share of its first volume that a cell is freed below.
     pub uncompress: Option<f64>,
+    /// The terms recon-all gives no weight.
+    pub extra: Extra,
+    /// `-RELABEL_AVGS`: the averages from which the image decides the nodes' labels, and `-RELABEL`: from a
+    /// registration's start on.
+    pub relabel_averages: i32,
+    pub relabel_first: bool,
 }
 
 /// The weights of a level.
@@ -72,6 +79,7 @@ fn weights(s: &RegSettings, l_smoothness: f64) -> Weights {
         l_label: s.l_label,
         exp_k: s.exp_k,
         max_grad: s.max_grad,
+        extra: s.extra,
     }
 }
 
@@ -257,6 +265,7 @@ impl Reg<'_> {
             l_label: 0.0,
             exp_k: w.exp_k,
             max_grad: w.max_grad,
+            extra: Extra::default(),
         };
         let mut neg = self.negative_count(&self.pos);
         let rms_at = |reg: &mut Self| {
@@ -964,12 +973,15 @@ pub fn unsupported_ushort(p: &mut Process) {
 }
 
 /// One registration (§4.5): levels of averages, two blurs each, a descent at each.
-pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) {
+pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &mut RegSettings) {
     let t0 = Instant::now();
     let pr = crate::prof::start();
     line(p, "Starting GCAMregister()");
-    p.flush();
-    p.put_err(b"label assignment complete, 0 changed (0.00%)\n");
+    if s.relabel_first && s.averages <= s.relabel_averages {
+        reg.labels_of_the_image(p);
+    } else {
+        reg.labels_of_the_atlas(p);
+    }
     let npasses = if s.scale_smoothness.is_some() { 2 } else { 1 };
     let scaled = s.scale_smoothness.is_none_or(|k| k != 0);
     line(p, format!("npasses = {npasses}, nlevels = {}", s.levels));
@@ -985,9 +997,10 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) 
         }
         register_pass(reg, p, image, s, pass, base, scaled);
         if !scaled && pass + 1 < npasses {
-            // FS-1484's pass: the smoothness (and elastic) weight divided by 4 (the distance
-            // weight's 16 not reached: `-DIST` is refused)
+            // the smoothness weight for this registration alone; FS-1484: the distance's by 16 for all that
+            // follow too
             base /= 4.0;
+            s.extra.distance /= 16.0;
         }
     }
     line(
@@ -1046,10 +1059,13 @@ fn register_pass(
             );
             // (a weight of 0 is not named)
             let named = [
+                ("map", s.extra.map),
                 ("jacobian", s.l_jacobian),
                 ("label", s.l_label),
+                ("dist", s.extra.distance),
                 ("log_likelihood", s.l_ll),
                 ("smoothness", l_s),
+                ("area", s.extra.area),
             ];
             let weights: String = named
                 .iter()
@@ -1065,7 +1081,7 @@ fn register_pass(
             line(
                 p,
                 format!(
-                    "tol={}, dt={}, exp_k={}, momentum={}, levels={}, niter={}, lbl_dist={}, avgs={a}, sigma={},type={kind}, relabel=0, neg={}",
+                    "tol={}, dt={}, exp_k={}, momentum={}, levels={}, niter={}, lbl_dist={}, avgs={a}, sigma={},type={kind}, relabel={}, neg={}",
                     f("%2.2e", s.tol),
                     f("%2.2e", s.dt),
                     f("%2.1f", s.exp_k),
@@ -1074,6 +1090,7 @@ fn register_pass(
                     s.niterations,
                     f("%2.2f", s.label_dist),
                     f("%2.1f", sigma),
+                    i32::from(a <= s.relabel_averages),
                     match s.noneg {
                         r if r > 0 => "no",
                         0 => "yes",
@@ -1082,6 +1099,9 @@ fn register_pass(
                 ),
             );
             line(p, "");
+            if a <= s.relabel_averages && level + 1 < s.levels {
+                reg.labels_of_the_image(p);
+            }
             if sigma.abs() < 1e-15 {
                 // `-S 0`: no blur and no line; the descent reads the input itself
                 reg.blurred = Arc::new(image.clone().for_sampling());

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The atlas before the registration, with every option that changes it, in FreeSurfer's order (its lines show it).
 
-use larmorx_core::defects::{FS_1411, FS_2321};
+use larmorx_core::defects::{FS_1411, FS_2321, FS_2324};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
@@ -119,6 +119,15 @@ pub(crate) fn change(
     }
     if let Some(sigma) = s.blur {
         super::inputs::blur(p, input, sigma);
+    }
+    if s.no_bright {
+        p.note(&FS_2324, "-NOBRIGHT ends the program");
+        p.flush();
+        if p.mode().reproduce() {
+            return Err(End::Status(139));
+        }
+        p.put_err(b"mri_ca_register: -NOBRIGHT: FreeSurfer 8.2.0's program crashes with it on every image; nothing is done\n");
+        return Err(End::Status(1));
     }
     if let Some(name) = &s.renormalize {
         change::renorm_file(p, atlas, name, "...", place)?;

@@ -133,7 +133,12 @@ fn whole(p: &mut Process, argv: &[Vec<u8>], env: &Environment, opts: &RunOptions
         p.flush();
         return 1;
     }
-    if let Some(o) = s.unsupported.first() {
+    let align = if s.align_before && !s.align_after && !(s.by_label || s.by_tissue) {
+        Some("align".to_owned())
+    } else {
+        None
+    };
+    if let Some(o) = s.unsupported.first().or(align.as_ref()) {
         p.flush();
         p.put_err(format!("mri_ca_register: -{o} is not supported yet\n").as_bytes());
         return 1;
@@ -149,9 +154,6 @@ fn whole(p: &mut Process, argv: &[Vec<u8>], env: &Environment, opts: &RunOptions
     p.flush();
     status
 }
-
-/// What FreeSurfer says when the nodes have their labels (its count is 0 in every run seen).
-const LABELS_DONE: &[u8] = b"label assignment complete, 0 changed (0.00%)\n";
 
 /// Everything after the command line: the exit status.
 fn register(
@@ -205,9 +207,9 @@ fn register(
         None => initial_morph(&atlas, &morph::invert4(&l), s.exp_k as f32),
     };
     let mut counters: Option<Counters> = None;
-    p.flush();
-    p.put_err(LABELS_DONE);
-    if opts.stage != Stage::InitialMorph {
+    if opts.stage == Stage::InitialMorph {
+        careg::relabel::told(p, 0, morph.len());
+    } else {
         let input = careg::inputs::values(&volume);
         if input.frames != 1 {
             p.flush();
@@ -245,6 +247,35 @@ fn register(
             affine: &affine,
             given: given.is_some(),
         };
+        reg.atlas = Some(atlas.clone());
+        if s.averages <= s.relabel_averages {
+            reg.labels_of_the_image(p);
+        } else {
+            careg::relabel::told(p, 0, reg.pos.len());
+        }
+        if let Some(name) = &s.temporal_lobe {
+            let ended = careg::lobe::register(p, &run, name)?;
+            if given.is_some() && p.mode().reproduce() {
+                // (FS-2323: the earlier morph is lost, the temporal lobe's taken)
+                given = None;
+                morph = initial_morph(&atlas, &morph::invert4(&l), s.exp_k as f32);
+                let (pos, label, class) = (
+                    std::mem::take(&mut morph.pos),
+                    std::mem::take(&mut morph.label),
+                    std::mem::take(&mut morph.class),
+                );
+                let gauss = Gaussians::new(&atlas);
+                reg = Reg::new(morph.dims, pos, label, class, gauss, &image);
+                reg.atlas = Some(atlas.clone());
+                if ended.len() == reg.pos.len() {
+                    reg.pos = ended;
+                }
+            }
+        }
+        let run = Run {
+            given: given.is_some(),
+            ..run
+        };
         if let Some(status) = registrations(p, &run, &mut atlas, &mut reg)? {
             return Ok(status);
         }
@@ -261,8 +292,6 @@ fn register(
         morph.label = std::mem::take(&mut reg.label);
         morph.class = std::mem::take(&mut reg.class);
         counters = Some(reg.counters.clone());
-    } else {
-        morph.orig.clone_from(&morph.pos);
     }
     // the morph written (§3.5)
     named(p, "writing output transformation to ", out_name, "...");
@@ -311,33 +340,12 @@ pub(crate) struct Run<'a> {
     pub given: bool,
 }
 
-/// The atlas has changed: the nodes' labels and classes are its own again, the energies read it.
-fn follow(reg: &mut Reg, atlas: &Atlas) {
-    let (label, class) = model::labels_and_classes_of(atlas, reg.dims);
-    reg.relabel(label, class, Gaussians::new(atlas));
-    reg.atlas = Some(atlas.clone());
-    reg.label_term = Default::default();
-}
-
-/// The registrations and what comes between them (§4.5): the exit status where the program ends there.
-fn registrations(
-    p: &mut Process,
-    run: &Run,
-    atlas: &mut Atlas,
-    reg: &mut Reg,
-) -> Result<Option<i32>, End> {
-    let Run { s, opts, image, .. } = *run;
-    let place = &opts.place;
-    let upto = match opts.stage {
-        Stage::Registrations(n) => n,
-        _ => 4,
-    };
-    let tol = s.tol.unwrap_or(0.05);
-    let l_s = s.l_smoothness.unwrap_or(2.0);
-    let align = s.align_after;
-    let mut rs = RegSettings {
-        tol,
-        l_smoothness_base: l_s,
+/// The settings the command line gives a registration that comes before `-align-after`'s own (§4.5).
+pub(crate) fn settings(run: &Run, atlas: &Atlas) -> RegSettings {
+    let s = run.s;
+    RegSettings {
+        tol: s.tol.unwrap_or(0.05),
+        l_smoothness_base: s.l_smoothness.unwrap_or(2.0),
         l_label: s.l_label,
         l_ll: s.l_log_likelihood,
         l_jacobian: s.l_jacobian,
@@ -361,7 +369,36 @@ fn registrations(
         scale_smoothness: s.scale_smoothness,
         input_kind: run.volume.kind,
         uncompress: s.uncompress.then_some(s.least_ratio),
+        extra: s.extra,
+        relabel_averages: s.relabel_averages,
+        relabel_first: s.relabel,
+    }
+}
+
+/// The atlas's means have changed: the energies read it again (the nodes keep their labels).
+fn follow(reg: &mut Reg, atlas: &Atlas) {
+    reg.set_gaussians(Gaussians::new(atlas));
+    reg.atlas = Some(atlas.clone());
+    reg.label_term = Default::default();
+}
+
+/// The registrations and what comes between them (§4.5): the exit status where the program ends there.
+fn registrations(
+    p: &mut Process,
+    run: &Run,
+    atlas: &mut Atlas,
+    reg: &mut Reg,
+) -> Result<Option<i32>, End> {
+    let Run { s, opts, image, .. } = *run;
+    let place = &opts.place;
+    let upto = match opts.stage {
+        Stage::Registrations(n) => n,
+        _ => 4,
     };
+    let tol = s.tol.unwrap_or(0.05);
+    let l_s = s.l_smoothness.unwrap_or(2.0);
+    let align = s.align_after;
+    let mut rs = settings(run, atlas);
     // The renormalisation's structures (§4.9 "The map", FS-1482) follow the affine's map, made before
     // registration 1 (in both modes, rule D until measured).
     let mut kept = (!run.given).then(|| {
@@ -372,17 +409,16 @@ fn registrations(
             map::prior_points_linear(run.affine, image.dims, atlas)
         }
     });
-    reg.atlas = Some(atlas.clone());
     if s.zero_nodes == 0 {
         line(p, "disabling zero nodes");
     }
     let mut changed = careg::atlas::by_histograms(p, s, atlas, run.volume, (run.base, place))?;
-    if s.white_first {
+    if s.white_first && s.temporal_lobe.is_none() {
         if std::mem::take(&mut changed) {
             follow(reg, atlas);
         }
         line(p, "initial white matter registration...");
-        descent::register(reg, p, image, &rs);
+        descent::register(reg, p, image, &mut rs);
         line(
             p,
             "initial white matter registration complete - full registration...",
@@ -428,14 +464,12 @@ fn registrations(
         rs.tol = tol * 5.0;
         rs.l_smoothness_base = l_s * 20.0;
     }
-    descent::register(reg, p, image, &rs);
+    descent::register(reg, p, image, &mut rs);
     if align {
         if let Err(status) = after_first(p, run, atlas, reg, kept.as_deref())? {
             return Ok(Some(status));
         }
-        reg.set_gaussians(Gaussians::new(atlas));
-        reg.atlas = Some(atlas.clone());
-        reg.label_term = Default::default();
+        follow(reg, atlas);
     }
     if align && rs.noneg < 2 {
         if upto < 2 {
@@ -445,7 +479,7 @@ fn registrations(
         rs.tol = tol;
         rs.l_smoothness_base = l_s;
         start_from(reg, 2);
-        descent::register(reg, p, image, &rs);
+        descent::register(reg, p, image, &mut rs);
         if upto < 3 {
             return Ok(None);
         }
@@ -461,14 +495,13 @@ fn registrations(
         // FreeSurfer's settings lines with -A 0, 4, 16 and 64)
         rs.averages = 256;
         start_from(reg, 3);
-        descent::register(reg, p, image, &rs);
+        descent::register(reg, p, image, &mut rs);
     }
     if upto < 4 || rs.l_label <= 0.0 {
         return Ok(None);
     }
     line(p, "Starting GCAMcomputeMaxPriorLabels()");
-    p.flush();
-    p.put_err(LABELS_DONE);
+    reg.labels_of_the_atlas(p);
     line(
         p,
         "Morphing with label term set to 0 *******************************",
@@ -480,7 +513,7 @@ fn registrations(
     rs.l_label = 0.0;
     descent::eval_diagnostic(reg, &rs);
     start_from(reg, 4);
-    descent::register(reg, p, image, &rs);
+    descent::register(reg, p, image, &mut rs);
     Ok(None)
 }
 

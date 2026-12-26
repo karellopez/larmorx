@@ -7,5 +7,8 @@
 pub(crate) mod atlas;
 pub(crate) mod given;
 pub(crate) mod inputs;
+pub(crate) mod lobe;
+pub(crate) mod relabel;
 pub(crate) mod temporal;
+pub(crate) mod terms;
 mod uncompress;

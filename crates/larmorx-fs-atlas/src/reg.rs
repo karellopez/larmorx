@@ -13,6 +13,7 @@ use std::time::Instant;
 use rayon::prelude::*;
 
 use crate::barrier::{BarrierRows, DirectionBufs, Originals, Plane, Row, Slabs, Start};
+use crate::careg::terms::Extra;
 use crate::gca::Atlas;
 use crate::image::{Image, convolve_axis_into, convolve_slowest_swapped, gaussian_kernel};
 use crate::likelihood::Nodes;
@@ -81,6 +82,8 @@ pub struct Weights {
     pub exp_k: f64,
     /// The length limit of every node's direction (§4.7 step 5, `-MAX_GRAD`).
     pub max_grad: f64,
+    /// The terms recon-all gives no weight.
+    pub extra: Extra,
 }
 
 /// §4.4's "unknown" labels: 0, 190, 191 and 255 (the likelihood's left-out neighbourhoods and the
@@ -141,6 +144,8 @@ pub struct Reg<'a> {
     pub label_term: crate::label::LabelTerm,
     pub label_dist: f64,
     pub dist: Vec<f64>,
+    /// Whether the nodes have other labels than the atlas's own.
+    pub(crate) relabelled: bool,
     /// `-TWM`'s points, and the positions of the last gradient that read them.
     pub(crate) temporal: Option<crate::careg::temporal::Points>,
     pub(crate) temporal_at: Vec<P3>,
@@ -274,8 +279,16 @@ pub struct Energy {
     pub jacobian: f64,
     pub smoothness: f64,
     pub label: f64,
+    /// The further terms' sum, weighted.
+    pub extra: f64,
     pub total: f64,
     pub negative: usize,
+}
+
+/// An energy's terms, each with its weight (the further ones' sum has them already).
+fn total(w: &Weights, e: &Energy) -> f64 {
+    let sum = w.l_ll * e.ll + w.l_jacobian * e.jacobian + w.l_smoothness * e.smoothness + e.label;
+    if e.extra == 0.0 { sum } else { sum + e.extra }
 }
 
 /// Where an energy's positions come from.
@@ -333,6 +346,7 @@ impl<'a> Reg<'a> {
             label_term: Default::default(),
             label_dist: 10.0,
             dist: vec![0.0; n],
+            relabelled: false,
             temporal: None,
             temporal_at: Vec::new(),
             gpool: Vec::new(),
@@ -612,16 +626,23 @@ impl<'a> Reg<'a> {
         if w.l_smoothness == 0.0 {
             return known;
         }
-        let only = Weights { l_ll: 0.0, ..*w };
+        let only = Weights {
+            l_ll: 0.0,
+            extra: Extra::default(),
+            ..*w
+        };
         let e = self.energy_by(
             Src::Pos(p),
             &only,
             None,
             Some((known.jacobian, known.negative)),
         );
-        let mut e = Energy { ll: known.ll, ..e };
-        e.total =
-            w.l_ll * e.ll + w.l_jacobian * e.jacobian + w.l_smoothness * e.smoothness + e.label;
+        let mut e = Energy {
+            ll: known.ll,
+            extra: known.extra,
+            ..e
+        };
+        e.total = total(w, &e);
         e
     }
 
@@ -682,7 +703,7 @@ impl<'a> Reg<'a> {
                 let mut fields = this.fields_pool.take(Ring::default);
                 let mut out = Vec::with_capacity(x1 - x0);
                 for x in x0..x1 {
-                    let ll = if w.l_ll != 0.0 {
+                    let ll = if w.l_ll != 0.0 || w.extra.likelihood != 0.0 {
                         let r = x * plane..(x + 1) * plane;
                         let (p, line) = match src {
                             Src::Pos(p) => (&p[r], None),
@@ -730,8 +751,18 @@ impl<'a> Reg<'a> {
         } else {
             0.0
         };
-        e.total =
-            w.l_ll * e.ll + w.l_jacobian * e.jacobian + w.l_smoothness * e.smoothness + e.label;
+        if w.extra.any() {
+            e.extra = w.extra.likelihood * e.ll
+                + match src {
+                    Src::Pos(p) => self.extra_energy(p, &w.extra),
+                    Src::Line { g, dt } => {
+                        let mut at = Vec::new();
+                        self.moved(g, dt, None, &mut at);
+                        self.extra_energy(&at, &w.extra)
+                    }
+                };
+        }
+        e.total = total(w, &e);
         self.counters.energy_calls += 1;
         self.counters.energy_secs[0] += t0.elapsed().as_secs_f64();
         e
@@ -900,6 +931,7 @@ impl<'a> Reg<'a> {
         let (smooth, barrier) = (w.l_smoothness != 0.0, w.l_jacobian != 0.0);
         let plane = ny * nz;
         let chunk = slab_chunk(nx);
+        let further = w.extra.any().then(|| this.extra_direction(&w.extra));
         let fill = |x: usize, q: &mut Plane| {
             let p = &this.pos[x * plane..(x + 1) * plane];
             q.fill(&this.start, x, nz, p, None);
@@ -927,6 +959,13 @@ impl<'a> Reg<'a> {
                         let pos = &this.pos[x * plane..(x + 1) * plane];
                         let images = [this.image, &this.blurred];
                         this.likelihood.direction(x, images, pos, w.l_ll, slab);
+                    }
+                    if let Some(all) = &further {
+                        for (g, v) in slab.iter_mut().zip(&all[x * plane..]) {
+                            for a in 0..3 {
+                                g[a] += v[a];
+                            }
+                        }
                     }
                     if smooth {
                         fields.at(x, d == 0, nx, &fill_fields);

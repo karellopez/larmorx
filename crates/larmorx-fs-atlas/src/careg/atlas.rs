@@ -1,19 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The atlas before the registration, with every option that changes it, in FreeSurfer's order (its lines show it).
 
-use larmorx_core::defects::FS_1411;
+use larmorx_core::defects::{FS_1411, FS_2321};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
 
+use crate::ca::field::Field;
 use crate::ca::program::to_the_inputs;
-use crate::ca::{acquisition, gaussian, several};
+use crate::ca::sequence::{self, Forth};
+use crate::ca::several::Densities;
+use crate::ca::table::Table;
+use crate::ca::{acquisition, gaussian, moved, several};
 use crate::cli::Settings;
 use crate::em::cli::Rows;
-use crate::em::program::{End, fatal, line, named};
+use crate::em::program::{End, fatal, line, matrix, named};
 use crate::em::{change, flash};
 use crate::gca::Atlas;
 use crate::mgh::Place;
+use crate::program::{Run, map_of};
+use crate::reg::Reg;
+use crate::renorm::{Bins, Order, Stores};
 use crate::{model, options, renorm};
 
 /// An atlas file read, its reader's lines and errors; `what` names it when it cannot be (then status 255).
@@ -156,4 +163,73 @@ pub(crate) fn by_histograms(
         acquisition::normalize(p, atlas, input, &priors, files)?;
     }
     Ok(s.by_subjects)
+}
+
+/// The atlas's means scaled to the input's histograms (`specs/mri_ca_label.md` §5.17): label by label
+/// (`-cross-sequence`, `-RENORM_MAP`), else by tissue (`-cross-sequence-new`). `kept`: each voxel's prior point,
+/// made here where nothing asked for it before.
+pub(crate) fn by_input(
+    p: &mut Process,
+    run: &Run<'_>,
+    atlas: &mut Atlas,
+    reg: &Reg<'_>,
+    kept: &mut Option<Vec<u32>>,
+) -> Result<(), End> {
+    let (s, input) = (run.s, run.image);
+    let nowhere;
+    let point: &[u32] = if kept.is_none() && p.mode().reproduce() {
+        // (FreeSurfer asks an earlier morph for a way back that it never made: every voxel falls at the
+        // atlas's first point, with an error each)
+        p.note(
+            &FS_2321,
+            "-cross-sequence-new from an earlier morph: its inverse",
+        );
+        p.errno = 2;
+        p.error_printf(
+            codes::UNSUPPORTED,
+            b"TransformSample: gcam has not been inverted!",
+        );
+        nowhere = vec![0; input.data.len() / atlas.ninputs];
+        &nowhere
+    } else {
+        if kept.is_none() {
+            p.note(
+                &FS_2321,
+                "-cross-sequence-new from an earlier morph: its inverse",
+            );
+        }
+        kept.get_or_insert_with(|| map_of(reg, input.dims, atlas.prior_dims))
+    };
+    let l = p.matrix_inverse(Some(&matrix(run.affine)), None)?;
+    let forth = Forth::Linear(moved::made(l).map_or(*run.affine, |m| moved::rows(&m)));
+    let every = point.len();
+    let stores = Stores::of(run.volume.kind);
+    for f in 0..atlas.ninputs {
+        line(p, format!("renormalizing input #{f}"));
+        let values = &input.data[f * every..][..every];
+        let bins = Bins::new(values, stores);
+        let (scales, order) = if !s.by_label {
+            let (table, forms) = (Table::new(atlas), Densities::new(p, atlas));
+            let field = Field {
+                atlas,
+                table: &table,
+                forms: &forms,
+                beside: None,
+                image: &input.data,
+                dims: input.dims,
+                point,
+            };
+            let sc = sequence::by_tissue(p, &field, values, &bins)?;
+            (sc, Order::Middle)
+        } else {
+            let priors = renorm::class_priors(atlas);
+            let on = (f, values, input.dims);
+            let sc = sequence::by_label(p, atlas, on, &bins, &forth, &priors)?;
+            (sc, Order::Priors)
+        };
+        atlas.with_input(f, |atlas| {
+            renorm::apply_scales_telling(atlas, &scales, order, None)
+        });
+    }
+    Ok(())
 }

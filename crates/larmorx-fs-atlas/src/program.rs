@@ -289,17 +289,17 @@ fn register(
 }
 
 /// What the registrations work with.
-struct Run<'a> {
-    s: &'a Settings,
-    opts: &'a RunOptions,
+pub(crate) struct Run<'a> {
+    pub s: &'a Settings,
+    pub opts: &'a RunOptions,
     /// The output's name without its folders and its last ending.
-    base: &'a [u8],
-    image: &'a Image,
-    volume: &'a Mri,
+    pub base: &'a [u8],
+    pub image: &'a Image,
+    pub volume: &'a Mri,
     /// The input's voxels to the atlas's.
-    affine: &'a Rows,
+    pub affine: &'a Rows,
     /// Whether the registration starts from an earlier morph.
-    given: bool,
+    pub given: bool,
 }
 
 /// The atlas has changed: the nodes' labels and classes are its own again, the energies read it.
@@ -355,7 +355,7 @@ fn registrations(
     };
     // The renormalisation's structures (§4.9 "The map", FS-1482) follow the affine's map, made before
     // registration 1 (in both modes, rule D until measured).
-    let affine_map = (!run.given).then(|| {
+    let mut kept = (!run.given).then(|| {
         if crate::diag::on("LARMORX_CAREG_MAP_DOUBLE") {
             let l = run.affine.map(|r| r.map(f64::from));
             renorm::affine_prior_points(atlas, &l, image.dims)
@@ -378,6 +378,18 @@ fn registrations(
             p,
             "initial white matter registration complete - full registration...",
         );
+    }
+    if s.by_label && run.given {
+        // (with an earlier morph the structures are aligned by it, not the labels' histograms)
+        let map = &*kept.get_or_insert_with(|| map_of(reg, image.dims, atlas.prior_dims));
+        let stores = renorm::Stores::of(run.volume.kind);
+        let mut found = renorm::Structures::new(atlas, image, map, stores, None, None);
+        let weights = renorm::class_priors(atlas);
+        renorm::align(p, atlas, &mut found, &weights, (run.base, place)).map_err(End::Status)?;
+        changed = true;
+    } else if s.by_label || s.by_tissue {
+        careg::atlas::by_input(p, run, atlas, reg, &mut kept)?;
+        changed = true;
     }
     if s.regularize_mean > 0.0 {
         model::regularize_means(atlas, s.regularize_mean);
@@ -409,7 +421,7 @@ fn registrations(
     }
     descent::register(reg, p, image, &rs);
     if align {
-        if let Err(status) = after_first(p, run, atlas, reg, affine_map.as_deref())? {
+        if let Err(status) = after_first(p, run, atlas, reg, kept.as_deref())? {
             return Ok(Some(status));
         }
         reg.set_gaussians(Gaussians::new(atlas));
@@ -463,6 +475,16 @@ fn registrations(
     Ok(None)
 }
 
+/// Each voxel's prior point through the inverse of the morph as it stands.
+pub(crate) fn map_of(reg: &Reg, image: [usize; 3], grid: [usize; 3]) -> Vec<u32> {
+    let nodes = map::Nodes {
+        pos: &reg.pos,
+        orig: &reg.orig,
+        dims: reg.dims,
+    };
+    map::prior_points(&nodes, image, grid)
+}
+
 /// The renormalisation by structure alignment after registration 1 (§4.9) and `-write_gca`'s file: `Err` the exit
 /// status where the program ends there.
 fn after_first(
@@ -470,19 +492,9 @@ fn after_first(
     run: &Run,
     atlas: &mut Atlas,
     reg: &Reg,
-    affine_map: Option<&[u32]>,
+    kept: Option<&[u32]>,
 ) -> Result<Result<(), i32>, End> {
     let (place, image) = (&run.opts.place, run.image);
-    // a diagnostic outside FreeSurfer's behaviour: FS-1482's intent (the inverse of the morph after
-    // registration 1), or the inverse of a morph file's positions
-    let of_registered = || {
-        let nodes = map::Nodes {
-            pos: &reg.pos,
-            orig: &reg.orig,
-            dims: reg.dims,
-        };
-        map::prior_points(&nodes, image.dims, atlas.prior_dims)
-    };
     let other;
     let map: &[u32] = if let Some(file) = crate::diag::switch("LARMORX_CAREG_RENORM_MORPH") {
         let Some(m) = crate::invert::read_morph(file.as_encoded_bytes(), &Place::default()) else {
@@ -493,11 +505,11 @@ fn after_first(
         other = map::prior_points(&(&m).into(), image.dims, m.dims);
         &other
     } else {
-        match affine_map {
+        match kept {
             Some(m) if crate::diag::switch("LARMORX_CAREG_RENORM_REGISTERED").is_none() => m,
-            // (with `-L` and `-X` no other map was made: the registered morph's)
+            // (with `-L` and `-X` no map was made before, unless a renormalisation asked for one)
             _ => {
-                other = of_registered();
+                other = map_of(reg, image.dims, atlas.prior_dims);
                 &other
             }
         }

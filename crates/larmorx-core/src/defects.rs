@@ -5219,6 +5219,8 @@ defects! {
         "mris_register whose curvature file cannot be read (?h.sulc missing) says so, writes no surface and ends with status 0: a script goes on without the registration; larmorx prints the same message and ends with status 1 by default (reproduce: status 0)";
     FS_2320 = "FS-2320", "FreeSurfer", true,
         "mri_ca_register names the volume of -mask, or (null) without one, where the volume of -T2MASK or -AMASK cannot be read";
+    FS_2321 = "FS-2321", "FreeSurfer", true,
+        "mri_ca_register -cross-sequence-new with -L or -X asks the earlier morph where each voxel lies in the atlas before its inverse was made: an error a voxel (100 million lines on a head), and every scale stays 1";
     FS_2335 = "FS-2335", "FreeSurfer", true,
         "mris_register -sreg with a file that cannot be read ends without a message of its own, writes no surface and ends with status 0; larmorx names the file and ends with status 1 by default (reproduce: status 0)";
     FS_2336 = "FS-2336", "FreeSurfer", true,

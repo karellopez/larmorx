@@ -145,6 +145,22 @@ def test_what_cannot_be_processed(tmp_path, caplog):
         _plan(data)
 
 
+@pytest.mark.parametrize(
+    ("words", "message"),
+    (
+        ({"SliceTiming": [0, 1, 0]}, "has 4 slices, and its metadata name 3 times"),
+        ({"SliceTiming": [0, 1, 0, 1], "SliceEncodingDirection": "j"}, "slices lie along 'j'"),
+    ),
+)
+def test_slice_times_that_fit_no_slice(tmp_path, words, message):
+    data, small = _dataset(tmp_path / "d"), np.zeros((4, 4, 4, 7), np.int16)
+    about = {"RepetitionTime": 2.0, **words}
+    _save(data / "sub-01/func/sub-01_task-a_bold.nii.gz", small, about)
+    with pytest.raises(participants.ParticipantError, match=f"{message}.*--ignore slicetiming"):
+        _plan(data)
+    assert len(_plan(data, functional.Options(slice_timing=False)).runs) == 1
+
+
 def test_echoes_of_different_sizes(tmp_path):
     data = _dataset(tmp_path / "d")
     for echo in (1, 2, 3):

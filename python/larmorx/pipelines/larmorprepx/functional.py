@@ -125,6 +125,10 @@ def plan(
                 raise ParticipantError(
                     f"the metadata of {path.name} have no {' and no '.join(missing)}"
                 )
+        if options.slice_timing and (problem := _untimed(run, shape)):
+            raise ParticipantError(
+                f"{problem} --ignore slicetiming leaves the slices' times as they are."
+            )
         runs.append(run)
     if not runs:
         what = f" of the task {options.task}" if options.task else ""
@@ -155,6 +159,19 @@ def plan(
             f"{exc} --ignore fieldmaps processes the functional images without field maps."
         ) from exc
     return Plan(tuple(runs), estimators, of_run)
+
+
+def _untimed(run: BoldRun, shape: Sequence[int]) -> str | None:
+    """Why the slices' times in a run's metadata cannot be corrected."""
+    times = run.metadata[0].get("SliceTiming")
+    if not times:
+        return None
+    way = run.metadata[0].get("SliceEncodingDirection", "k")
+    if way not in ("k", "k-"):
+        return f"{run.file.name}: its slices lie along {way!r}, and 3dTshift takes them along 'k' alone."
+    if len(times) != shape[2]:
+        return f"{run.file.name} has {shape[2]} slices, and its metadata name {len(times)} times."
+    return None
 
 
 def programs(todo: Plan) -> list[tuple[str, str, str]]:

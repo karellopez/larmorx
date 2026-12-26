@@ -168,7 +168,7 @@ impl<'a> Freeze<'a> {
             }
             let shape = Shape::measured(p, &surface, s.threads)?;
             let mut regions = None;
-            if let Some(name) = &o.parcellation {
+            if let Some(name) = &o.still_parcellation {
                 say(p, &[b"Reading in aparc ", name, b" for ripsurf"]);
                 regions = Some(Annotation::read(p, name, &surface)?);
             }

@@ -15,7 +15,8 @@ the spec's.
   folder is an input of the key). **No case gives a diagnostic setting**: no argument starting with
   `-w` (the program's own switch of the diagnostic writes), `-diag` or `--diag`, and no
   `DIAG*`/`diag` variable (the official program's licence check prints the licence file from a
-  diagnostic level of 1); the probe refuses such a case. (`-debug_voxel` only names a voxel.)
+  diagnostic level of 1); the probe refuses such a case. (`-debug_voxel`
+  neither, since 2026-12-24: no option of debugging is given to an official program.)
 - The candidate: `--candidate '<command line>'`, the program to check, given the case's arguments
   after its own; `{mode}` in it becomes `reproduce` (FreeSurfer's results, which it must give) and
   then `fix` (the default, which may differ only where it prints a `larmorx: upstream defect`
@@ -35,9 +36,9 @@ signalling NaNs, infinities and a negative zero written by their bits), `norm_in
 `filled_int.mgz` (`int`, with 1000), `empty.mgz`, `old.mgz` (an earlier output with edits),
 `old_float.mgz`, `old_small.mgz` and `norm_small.mgz` (16^3), `wm_2.mgz` and `norm_2.mgz` (2^3).
 
-It runs 88 command lines: no arguments, one, three, five (an option after the four); the help and
+It runs 81 command lines: no arguments, one, three, five (an option after the four); the help and
 version options (alone, first, last), unknown options, `-`, `-NOCORNERS` and `-Keep` (compared
-without case), `-debug_voxel` with none to three values (FS-1281) and given, each missing input,
+without case), each missing input,
 intensities of another extent, an output into a missing folder, a read-only folder; the labels
 `wm` in three cases, `wmx`, 255, 127, 80, 0, 110, 128, 255 on the white matter, 256, -1, -5, `abc`,
 `12abc`, the empty text, ` 110` (FS-1282), an empty segmentation (FS-1283); the runs: the

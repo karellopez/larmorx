@@ -375,15 +375,7 @@ pub(super) fn file_name(
         notices,
         dataset: None,
     };
-    let pattern = options.name.as_bytes();
-    let cut = pattern.len().saturating_sub(4);
-    let dcm = pattern[cut..].eq_ignore_ascii_case(b".dcm");
-    let pattern = if dcm { &pattern[..cut] } else { pattern };
-    let pattern = if pattern.is_empty() {
-        b"T%t_N%n_S%s"
-    } else {
-        pattern
-    };
+    let (pattern, dcm) = pattern(&options.name);
     namer.fill(pattern, log);
     let endings = endings(d, options, &namer.given);
     for (ending, _) in &endings {
@@ -415,10 +407,30 @@ pub(super) fn file_name(
         (folder, functional)
     });
     let told = endings.into_iter().filter(|e| e.1).map(|e| e.0);
+    let mut told = told.collect::<Vec<_>>().concat();
+    if notices.fix() && !told.is_ascii() {
+        // (A coil's name in a damaged file: with the letters the image's own name has.)
+        let mut plain = Vec::new();
+        letters(&told, notices, &mut |b| plain.push(b.unwrap_or(b'_')));
+        told = plain;
+    }
     Named {
         name,
-        endings: String::from_utf8_lossy(&told.collect::<Vec<_>>().concat()).into_owned(),
+        endings: String::from_utf8_lossy(&told).into_owned(),
         dataset,
+    }
+}
+
+/// The pattern a call's `-f` stands for, and whether it ended with `.dcm`.
+pub(super) fn pattern(name: &str) -> (&[u8], bool) {
+    let pattern = name.as_bytes();
+    let cut = pattern.len().saturating_sub(4);
+    let dcm = pattern[cut..].eq_ignore_ascii_case(b".dcm");
+    let pattern = if dcm { &pattern[..cut] } else { pattern };
+    if pattern.is_empty() {
+        (b"T%t_N%n_S%s", dcm)
+    } else {
+        (pattern, dcm)
     }
 }
 
@@ -543,6 +555,17 @@ fn there(path: &Path, kinds: &[&str]) -> bool {
     paths.any(|path| std::fs::File::open(path).is_ok())
 }
 
+/// The path of the image `name` in a folder.
+pub(super) fn joined(folder: &Path, name: &str) -> PathBuf {
+    let mut path = OsString::from(folder);
+    let ends = folder.as_os_str().as_encoded_bytes().last() == Some(&(MAIN_SEPARATOR as u8));
+    if !folder.as_os_str().is_empty() && !ends && !name.starts_with(MAIN_SEPARATOR) {
+        path.push(MAIN_SEPARATOR.to_string());
+    }
+    path.push(name);
+    path.into()
+}
+
 /// The path of an image named `name` in `folder`, whose own folders are made; what is there
 /// already is left, replaced or avoided. `None`: nothing is to be written.
 pub(super) fn path_in(
@@ -552,13 +575,7 @@ pub(super) fn path_in(
     log: &mut Messages,
     notices: &mut Notices,
 ) -> Option<PathBuf> {
-    let mut path = OsString::from(folder);
-    let ends = folder.as_os_str().as_encoded_bytes().last() == Some(&(MAIN_SEPARATOR as u8));
-    if !folder.as_os_str().is_empty() && !ends && !name.starts_with(MAIN_SEPARATOR) {
-        path.push(MAIN_SEPARATOR.to_string());
-    }
-    path.push(name);
-    let path = PathBuf::from(path);
+    let path = joined(folder, name);
     if name.contains(MAIN_SEPARATOR)
         && let Some(parent) = path.parent()
     {
@@ -566,13 +583,13 @@ pub(super) fn path_in(
     }
     // MGH and JNIfTI files of the same name: the original writes over them.
     let own = format.endings();
-    let unseen = Cell::new(false);
+    let (unseen, fix) = (Cell::new(false), notices.fix());
     let taken = |path: &Path| {
         let other = !SEEN.contains(&own[0]) && there(path, &own);
         unseen.set(unseen.get() || other);
-        there(path, &SEEN) || (other && notices.fix())
+        there(path, &SEEN) || (other && fix)
     };
-    let free = file_free(&path, conflict, &taken, log);
+    let free = file_free(&path, conflict, &taken, log, notices);
     if unseen.get() {
         notices.add(&defects::DCM_85, "an image whose name another one has");
     }
@@ -590,6 +607,7 @@ pub(super) fn file_free(
     conflict: Conflict,
     taken: &dyn Fn(&Path) -> bool,
     log: &mut Messages,
+    notices: &mut Notices,
 ) -> Option<PathBuf> {
     let shown = path.as_os_str().as_encoded_bytes();
     if !taken(path) {
@@ -616,7 +634,15 @@ pub(super) fn file_free(
         Conflict::AddLetter => {
             // (z is tried and given up, as in the original.)
             let free = ('a'..='y').map(|letter| with(path, &letter.to_string()));
-            let free = free.into_iter().find(|p| !taken(p));
+            let mut free = free.into_iter().find(|p| !taken(p));
+            if free.is_none() {
+                notices.add(&defects::DCM_124, "more than 26 images of one name");
+                if notices.fix() {
+                    let two = ('a'..='z').flat_map(|a| ('a'..='z').map(move |b| format!("{a}{b}")));
+                    let more = std::iter::once("z".to_owned()).chain(two);
+                    free = more.map(|m| with(path, &m)).find(|p| !taken(p));
+                }
+            }
             if free.is_none() {
                 log.error(text!["Too many NIFTI images with the name ", shown, "\n"]);
             }
@@ -656,6 +682,32 @@ mod tests {
                 assert_eq!(path.replace(MAIN_SEPARATOR, "/"), want);
                 assert_eq!(notices.as_slice().is_empty(), same);
             }
+        }
+    }
+
+    /// What damaged files give a name's endings, for FreeSurfer too: a coil's name with a letter that is
+    /// none in UTF-8, a trigger time beyond every whole number of 32 bits.
+    #[test]
+    fn endings_of_damaged_files() {
+        let d = DicomHeader {
+            is_coil_varies: true,
+            coil_name: Text::from_c(b"HE1-\xff"),
+            trigger_delay_time: 1e12,
+            manufacturer: Manufacturer::Siemens,
+            ..DicomHeader::default()
+        };
+        let options = Options {
+            name: "o".into(),
+            ..Options::default()
+        };
+        for (mode, wanted) in [
+            (Fix, "_cHE1-y_t-2147483648"),
+            (Reproduce, "_cHE1-\u{fffd}_t-2147483648"),
+        ] {
+            let (mut log, mut notices) = (Messages::default(), Notices::new(mode));
+            let named = file_name(&d, &options, b"", true, &mut log, &mut notices);
+            assert_eq!(named.endings, wanted);
+            assert_eq!(named.name, "o_cHE1-y_t-2147483648");
         }
     }
 }

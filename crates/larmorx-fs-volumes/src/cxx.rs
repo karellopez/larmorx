@@ -70,11 +70,10 @@ impl<'a> Stream<'a> {
         !self.failed
     }
 
-    /// `stream >> to` of a `float`: whether it read one. The variable is left alone where there is
-    /// nothing to read, 0 after text that is no number, the largest `float` beyond the range.
-    pub fn float(&mut self, to: &mut f32) -> bool {
+    /// The text of a number, as far as C++ takes it; none where there is nothing to read.
+    fn number(&mut self) -> Option<String> {
         if !self.begin() {
-            return false;
+            return None;
         }
         let mut number = String::new();
         let (mut digits, mut point, mut exponent) = (false, false, false);
@@ -90,6 +89,15 @@ impl<'a> Stream<'a> {
             number.push(char::from(c.to_ascii_lowercase()));
             self.at += 1;
         }
+        Some(number)
+    }
+
+    /// `stream >> to` of a `float`: whether it read one. The variable is left alone where there is
+    /// nothing to read, 0 after text that is no number, the largest `float` beyond the range.
+    pub fn float(&mut self, to: &mut f32) -> bool {
+        let Some(number) = self.number() else {
+            return false;
+        };
         let read = number.parse::<f32>();
         if let (Ok(v), Ok(exact)) = (&read, number.parse::<f64>()) {
             let mantissa = number.split('e').next().unwrap_or_default();
@@ -99,6 +107,17 @@ impl<'a> Stream<'a> {
         }
         self.failed = !read.as_ref().is_ok_and(|v| v.is_finite());
         *to = read.map_or(0.0, |v| v.clamp(-f32::MAX, f32::MAX));
+        !self.failed
+    }
+
+    /// The same of a `double`.
+    pub fn double(&mut self, to: &mut f64) -> bool {
+        let Some(number) = self.number() else {
+            return false;
+        };
+        let read = number.parse::<f64>();
+        self.failed = !read.as_ref().is_ok_and(|v| v.is_finite());
+        *to = read.map_or(0.0, |v| v.clamp(-f64::MAX, f64::MAX));
         !self.failed
     }
 

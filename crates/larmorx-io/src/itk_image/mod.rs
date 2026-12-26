@@ -50,6 +50,7 @@ mod vtk;
 mod tests;
 
 pub use dictionary::{Dictionary, Value};
+pub use gdcm::person::{identifies_person, identifying_elements};
 
 /// An image format ITK has an image IO for, in ANTs 2.6.5's build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -785,7 +786,8 @@ pub fn write(name: &str, format: Format, image: &Image<'_>, notices: &mut Notice
         Format::Stimulate => stimulate::write(name, image, notices),
         Format::Lsm | Format::Tiff => tiff::write(name, format, image, notices),
         Format::Vtk => vtk::write(name, image),
-        _ => unsupported(format!("{name}: writing DICOM files is not supported yet")),
+        Format::Gdcm => gdcm::write::write(name, image, notices),
+        _ => unsupported(format!("{name}: ITK's {} writes no files", format.class())),
     }?;
     if !format.holds_direction() && !axis_aligned(image.geometry) {
         notices.add(

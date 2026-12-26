@@ -16,6 +16,7 @@ from pathlib import Path
 import nibabel as nb
 import numpy as np
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+from PIL import Image
 
 AFFINE = np.array([[-2.0, 0, 0, 10], [0, 0, 2.5, -10], [0, -2.0, 0, 9], [0, 0, 0, 1]])
 
@@ -164,9 +165,15 @@ def formats(ws: Path, d: Path) -> None:
     _afni(d / "in+orig", v)
     _tiff(d / "in.tif", v[..., 0] % 256)
     shutil.copyfile(d / "in.tif", d / "in.tiff")
+    shutil.copyfile(d / "in.tif", d / "in.svs")
+    # MATLAB's version 4: a matrix of doubles named x
+    head = struct.pack("<5i", 0, 6, 5, 0, 2)
+    (d / "in.mat").write_bytes(head + b"x\0" + np.arange(30, dtype="<f8").tobytes())
     _curv(d / "lh.curv", 42)
     img = v[..., 0].astype(np.uint8)
     (d / "in.pgm").write_bytes(b"P5\n%d %d\n255\n" % (img.shape[1], img.shape[0]) + img.tobytes())
+    for name in ("in.jpg", "in.jpeg"):
+        Image.fromarray(img).save(d / name)
     rgb = np.repeat(img[..., None], 3, axis=2)
     (d / "in.ppm").write_bytes(b"P6\n%d %d\n255\n" % (img.shape[1], img.shape[0]) + rgb.tobytes())
     nb.save(nb.Nifti1Pair(v, np.diag([2.0, 2, 2, 1])), str(d / "a4.img"))
@@ -286,12 +293,41 @@ def head(ws: Path, d: Path) -> None:
     (d / "xopts.txt").write_text("mri_cc -force\n", encoding="utf-8")
 
 
+def fslregister(ws: Path, d: Path) -> None:
+    """The made subject of ``fslregister``'s own probe (BET needs a volume of some size)."""
+    import importlib.util
+
+    where = Path(__file__).resolve().parents[1] / "freesurfer-fslregister-probe/compare.py"
+    spec = importlib.util.spec_from_file_location("fslregister_probe", where)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.make_small(ws, d)
+
+
+def points(ws: Path, d: Path) -> None:
+    """Two subjects of small volumes with their transforms to MNI305 and their control points."""
+    for name in ("s", "fsaverage"):
+        (d / name / "mri/transforms").mkdir(parents=True)
+        (d / name / "tmp").mkdir()
+        x = np.arange(16**3, dtype=np.uint8).reshape(16, 16, 16)
+        affine = np.array(
+            [[-1.0, 0, 0, 8], [0, 0, 1, -8], [0, -1, 0, 8 if name == "s" else 9], [0, 0, 0, 1]]
+        )
+        nb.save(nb.MGHImage(x, affine), d / name / "mri/orig.mgz")
+        (d / name / "mri/transforms/talairach.xfm").write_text(XFM, encoding="utf-8")
+        for q in (d / name / "tmp/control.dat", d / f"{name}.dat"):
+            q.write_text("1 2 3\n-4 5.5 6\ninfo\nnumpoints 2\nuseRealRAS 1\n", encoding="utf-8")
+    (d / "list.txt").write_text("s\nfsaverage\n", encoding="utf-8")
+
+
 INPUTS: dict[str, Callable[[Path, Path], None]] = {
     "nothing": nothing,
     "volumes": volumes,
     "formats": formats,
     "gifti-subject": gifti_subject,
     "head": head,
+    "points": points,
+    "fslregister": fslregister,
     "normalize": normalize,
     "plain-subject": plain_subject,
     "feat": feat,

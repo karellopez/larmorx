@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_euler_number and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_euler_number"
+title = "the holes of a surface counted"
+does = "Counts the vertices, edges and triangles of a surface, and from them its holes."
+about = """
+A sphere has two more vertices and triangles than edges; each hole or handle takes two away. recon-all runs it on the corrected surface, for its log."""
+spec = "specs/mris_euler_number.md"
+records = ["freesurfer-mris-euler-number"]
+returns = "What it printed (`log`)."
+example = """
+r = lx.freesurfer.mris_euler_number("surf/lh.orig.nofix", holes_file=True)
+r.log                                     # euler # = v-e+f = 2g-2: 137006 - 411178 + 274096 = -76 --> 39 holes ...
+int(r.holes_file)                         # 39
+"""
+
+[arguments]
+surface = "surface: The surface."
+
+[options]
+"-O" = { is = "text: The number of holes.", name = "holes_file", out = true }
+"-P" = { is = "flag: Cuts the links between vertices that are too steep first, and counts the borders of what is left.", name = "patch" }
+"-T" = { is = "float: How steep: the height of a link over the surface, by the square of its length along it (2).", name = "threshold" }
+
+[also]
+edited = { is = "file: With `patch`: the surface without these links, a patch beside the surface's file.", path = "{surface:file}.edit" }
+
+[left_out]
+"--help, --usage, --version, -?, -H, -U" = "FreeSurfer's texts"

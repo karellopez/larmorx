@@ -228,25 +228,33 @@ pub(crate) fn by_label(
             ),
         );
         sc.scale[usize::from(l)] = f64::from(scale);
-        if l > 100 && p.mode().reproduce() {
+        if l > 100 && !ended {
             // (FreeSurfer's loop ends here: the scales of the labels after it are memory, 1 here)
+            ended = true;
             if labels.last().is_some_and(|&last| last > l) {
                 p.note(
                     &FS_1353,
-                    "a label the loop over the labels never reached: scaled by 1",
+                    if p.mode().reproduce() {
+                        "a label the loop over the labels never reached: scaled by 1"
+                    } else {
+                        "the labels after the first above 100 have their own scales"
+                    },
                 );
             }
-            ended = true;
-            break;
+            if p.mode().reproduce() {
+                break;
+            }
         }
     }
-    p.note(
-        &FS_1352,
-        "the labels' scales by the image's histograms: every label of the atlas is looked at",
-    );
-    if p.mode().reproduce() && !ended {
-        p.flush();
-        return Err(End::Status(139));
+    if !ended {
+        p.note(
+            &FS_1352,
+            "the labels' scales by the image's histograms: every label of the atlas is looked at",
+        );
+        if p.mode().reproduce() {
+            p.flush();
+            return Err(End::Status(139));
+        }
     }
     for (l, by) in [(5usize, 4usize), (44, 43)] {
         // (a single-precision number, and so its product: a printed tie shows it)

@@ -821,7 +821,7 @@ back.
 - FS-1744: `--downsample` by a factor that does not divide an extent: the last blocks reach past the volume's end, where FreeSurfer reads the voxels that lie there in memory. Those places are left out of the block's mean, both modes.
 - FS-1745: `--like` without a transform takes the input's place from its **file**: what the command line says of it (`-iis`, `-iid`, `-ic`, `-io`, `--left-right-reverse`, ...) is not seen. Default: it is used; `reproduce`: as FreeSurfer.
 - FS-2193: `--left-right-swap-label-table`: a second table that cannot be read crashes FreeSurfer at step 7 (status 139); a first one that cannot be read leaves the option as `--left-right-swap-label`, the second not looked at, status 0 **(observed)**.
-  Default (rule B): the reader's message, `mri_convert: could not read the label table <name>`, status 1; `reproduce`: as FreeSurfer.
+  Default (rule B): the reader's message, then `ERROR: --left-right-swap-label-table: cannot read <name>` on standard error, status 1; `reproduce`: as FreeSurfer.
 - FS-1053: the geometry printed after `--upsample`, `--conform` and `--downsample` has a `valid` line
   whose value FreeSurfer never sets (memory contents): the replica prints 0.
 

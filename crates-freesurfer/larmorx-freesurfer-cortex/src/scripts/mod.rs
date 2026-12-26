@@ -123,6 +123,9 @@ fn with(sh: &Sh, prog: &str, args: &[String], out: &mut dyn Write, err: &mut dyn
         env,
         dir: Some(PathBuf::from(sh.pwd())),
     };
+    if sh.trace {
+        let _ = writeln!(err, "larmorx: {}: {prog} {}", sh.name, args.join(" "));
+    }
     match tables().into_iter().flatten().find(|p| p.name == prog) {
         Some(p) => (p.run)(args, &settings, out, err),
         None => {

@@ -1511,7 +1511,7 @@ pub fn mp_unload(
                 let ang = arr(&mp.f_angle, "f_angle")[fno];
                 if mris.face(fno).angle.map(f32::to_bits) != ang.map(f32::to_bits) {
                     c.g.notices.add(
-                        &FS_120,
+                        const { &FS_120.on_request() },
                         "the faces' angles computed with the metric properties are kept in the surface",
                     );
                     mris.face_mut(fno).angle = ang;

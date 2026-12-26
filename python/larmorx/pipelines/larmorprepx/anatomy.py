@@ -24,12 +24,16 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
   unsigned type a lesion marked with any value above 1 (255, or a label) wraps to a large
   number, and the registration then *uses* the lesion it was told to leave out. Here every
   voxel that is not 0 is lesion.
+- PIPE-95: several T1w images are averaged as ``mri_robust_template`` registered them, unseen: an
+  image it turned away from the others spoils the reference and everything after it. Here an image that
+  agrees clearly less with the first one after its registration than where the scanner put it stays
+  where the scanner put it.
 """
 
 from __future__ import annotations
 
 import os
-import warnings
+import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,7 +53,7 @@ from larmorx.pipelines.larmorprepx.brain import (
 from larmorx.pipelines.larmorprepx.conform import conform, template_dimensions
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import Space, TemplateHead, Templates
-from larmorx.pipelines.larmorprepx.tools import Tool, check, own, port
+from larmorx.pipelines.larmorprepx.tools import Tool, check, own, port, whole_names
 from larmorx.pipelines.larmorprepx.work import Work, stage
 
 __all__ = [
@@ -62,7 +66,9 @@ __all__ = [
     "anatomical_reference",
     "astray",
     "fit_anatomy",
+    "memory",
     "normalize",
+    "programs",
     "segment_tissues",
     "standard_volumes",
 ]
@@ -89,7 +95,7 @@ class Reference:
     tools: tuple[Tool, ...] = ()
 
 
-@stage("reference", version=1)
+@stage("reference", version=2)
 def anatomical_reference(
     images: Sequence[Path], *, longitudinal: bool = False, out_dir: Path, settings: Settings
 ) -> Reference:
@@ -107,7 +113,8 @@ def anatomical_reference(
     average = conformed[0]
     tools = own("DenoiseImage")
     if len(conformed) > 1:
-        average, transforms, tool = _average(conformed, longitudinal, out, settings)
+        names = [p.name for p in grid.images]
+        average, transforms, tool = _average(conformed, longitudinal, out, settings, names)
         tools += (*own("N4BiasFieldCorrection"), tool)
     checked = validate_image(
         average,
@@ -140,20 +147,24 @@ def _denoised(image: Path, path: Path, settings: Settings) -> Path:
         command = _nipype.denoise_image(
             cwd=path.parent, input_image=os.fspath(image), noise_model="Rician"
         )
-        _nipype.run(command, **settings.tool)
+        _nipype.run(whole_names(command), **settings.tool)
         return Path(command.outputs["output_image"]).replace(path)
     clean = ants.denoise_image(image, "Rician", **settings.tool).denoised
     return write_like(clean, read(image), path, n_threads=settings.n_threads)
 
 
 def _average(
-    images: Sequence[Path], longitudinal: bool, out: Path, settings: Settings
+    images: Sequence[Path],
+    longitudinal: bool,
+    out: Path,
+    settings: Settings,
+    names: Sequence[str] = (),
 ) -> tuple[Path, tuple[Path, ...], Tool]:
     """Several images of one head, registered and averaged: a bias field of each removed first
     (the average of images with different fields has none that N4 could model), then
-    FreeSurfer's ``mri_robust_template``."""
+    FreeSurfer's ``mri_robust_template``. ``names``: the raw images', for the messages."""
     from larmorx.niworkflows.images import as_closest_canonical
-    from larmorx.pipelines.larmorprepx.robust import robust_template
+    from larmorx.pipelines.larmorprepx.robust import average_in_place, robust_template
     from larmorx.transforms._linalg import inv
     from larmorx.transforms.chain import _itk_linear_text
 
@@ -164,6 +175,32 @@ def _average(
     robust, matrices, tool = robust_template(
         corrected, out, unbiased=longitudinal, settings=settings
     )
+    if away := astray(corrected, matrices, settings):
+        those = ", ".join((names or [p.name for p in images])[i] for i in away)
+        detail = f"{len(away)} of {len(images)} T1w images agree less with the first one after "
+        detail += f"their registration to it than where the scanner put them ({those}): "
+        if settings.reproduce:
+            detail += "averaged all the same"
+        else:
+            detail += "left where the scanner put them"
+            here = [i for i in range(len(images)) if i not in away]
+            if longitudinal:  # the middle of all the images counted the astray ones
+                together = [np.eye(4)]
+                if len(here) > 1:
+                    kept = [corrected[i] for i in here]
+                    robust, together, _ = robust_template(
+                        kept, out, unbiased=True, settings=settings
+                    )
+                else:
+                    shutil.copyfile(corrected[here[0]], robust)
+                for i, matrix in zip(here, together, strict=True):
+                    matrices[i] = matrix
+            for i in away:
+                matrices[i] = matrices[0]
+            robust = average_in_place(corrected, matrices, robust, settings)
+        _defects.warn(
+            [("PIPE-95", "sMRIPrep init_anat_template_wf", settings.upstream_defects, detail)]
+        )
     average = out / "average.nii.gz"
     save_nibabel(as_closest_canonical(read(robust)), average, n_threads=settings.n_threads)
     transforms = []
@@ -172,33 +209,41 @@ def _average(
         path = out / f"to_reference{i}.txt"
         path.write_text(_itk_linear_text(inv(matrix)), encoding="utf-8", newline="\n")
         transforms.append(path)
-    for i in astray(corrected, transforms, settings):
-        warnings.warn(
-            f"{Path(images[i]).name}: mri_robust_template moved it away from the first image (they "
-            "agree better where the scanner put them): the T1w reference is an average of heads "
-            "that do not lie on each other. Give one of the images alone",
-            stacklevel=2,
-        )
     for f in (robust, *corrected):
         f.unlink()
     return average, tuple(transforms), tool
 
 
-def astray(images: Sequence[Path], transforms: Sequence[Path], settings: Settings) -> list[int]:
-    """The images that agree less with the first one after their registration to it than before:
-    by the correlation of the voxels where the first is above its mean. fMRIPrep does not look
-    (ds005454-sub-16: two versions of one MP2RAGE scan, r = 0.92 in place, turned by 29 degrees to
-    r = 0.06)."""
+#: How much an image's correlation with the first one may fall by its registration to it.
+#: Interpolation alone moves it by a few thousandths.
+ASTRAY = 0.02
+
+
+def astray(images: Sequence[Path], matrices: Sequence[np.ndarray], settings: Settings) -> list[int]:
+    """The images that agree clearly less with the first one where their registration put them than
+    where the scanner did: by the correlation of the voxels where the first is above its mean.
+    ``matrices``: each one's to the reference, in scanner coordinates."""
+    from larmorx.transforms._linalg import inv, matmul
+    from larmorx.transforms.itk import ItkTransform
+
     first = np.asarray(read(images[0]).data, dtype=np.float64)
     head = first > first.mean()
 
-    def agreement(data: np.ndarray) -> float:
-        return float(np.corrcoef(np.asarray(data, dtype=np.float64)[head], first[head])[0, 1])
+    def agreement(image: Path, matrix: np.ndarray) -> float:
+        """Of ``image`` moved by ``matrix``, a way from it to the first."""
+        turn = np.diag([-1.0, -1.0, 1.0, 1.0])  # ITK's coordinates
+        back = matmul(turn, matmul(inv(matrix), turn))
+        back = ItkTransform(
+            "AffineTransform_double_3_3", np.r_[back[:3, :3].ravel(), back[:3, 3]], np.zeros(3)
+        )
+        moved = ants.apply_transforms(image, images[0], [back], **settings.tool)
+        values = np.asarray(moved.data, dtype=np.float64)
+        return float(np.corrcoef(values[head], first[head])[0, 1])
 
     out = []
-    for i in range(1, len(images)):
-        moved = ants.apply_transforms(images[i], images[0], [transforms[i]], **settings.tool)
-        if agreement(moved.data) < agreement(read(images[i]).data):
+    for i, image in enumerate(images[1:], 1):
+        registered = matmul(inv(matrices[0]), matrices[i])
+        if agreement(image, registered) < agreement(image, np.eye(4)) - ASTRAY:
             out.append(i)
     return out
 
@@ -320,7 +365,7 @@ def normalize(
             **masks,
         )
         try:
-            _nipype.run(command, ants_random_seed=settings.ants_seed, **run)
+            _nipype.run(whole_names(command), ants_random_seed=settings.ants_seed, **run)
             break
         except RuntimeError as exc:
             failures.append(f"{name}: {exc}")
@@ -476,6 +521,25 @@ class Anatomy:
         raise KeyError(f"the anatomy was not registered to {space.name}")
 
 
+def programs(images: Sequence[Path]) -> list[tuple[str, str, str]]:
+    """The programs with a clean room and a replica, or a replica alone, that the anatomy of
+    ``images`` runs, and what for (:func:`.tools.check`)."""
+    needed = [("fsl", "fast", "the tissues")]
+    if len(images) > 1:
+        needed.append(("freesurfer", "mri_robust_template", f"{len(images)} T1w images to average"))
+    return needed
+
+
+def memory(images: Sequence[Path]) -> float:
+    """About how much memory the anatomy of ``images`` takes at its peak (GB, the brain extraction or the
+    normalisation): measured at 2.4 for a head of 12.6 million voxels and 2.7 for one of 14.7, the
+    templates' part included (docs/larmorprepx/comparison.md)."""
+    from larmorx.io import read_header
+
+    largest = max(int(np.prod(read_header(p).shape[:3])) for p in images)
+    return round(0.8 + 0.13 * largest / 1e6, 1)
+
+
 def fit_anatomy(
     images: Sequence[str | os.PathLike[str]],
     spaces: Sequence[Space],
@@ -484,7 +548,7 @@ def fit_anatomy(
     settings: Settings,
     *,
     lesion: str | os.PathLike[str] | None = None,
-    skull_strip: str = "auto",
+    skull_strip: str = "force",
     skull_strip_template: Space | None = None,
     longitudinal: bool = False,
 ) -> Anatomy:
@@ -492,23 +556,22 @@ def fit_anatomy(
 
     ``images``: the participant's T1w images. ``spaces``: the templates to register to (each
     once, whatever its resolutions). ``lesion``: a lesion mask (``*_label-lesion_roi``).
-    ``skull_strip``: ``"auto"`` (look at the images), ``"force"`` or ``"skip"``."""
+    ``skull_strip``: ``"force"`` (the heads have their skulls: fMRIPrep's default), ``"skip"`` (they are
+    brains already) or ``"auto"`` (look at the images)."""
     if skull_strip not in ("auto", "force", "skip"):
         raise ValueError(f"skull_strip must be 'auto', 'force' or 'skip', not {skull_strip!r}")
     paths = tuple(Path(i).absolute() for i in images)
     atlas = skull_strip_template or Space("OASIS30ANTs")
     # Everything the run needs before any work: a missing program or template stops it at once
-    needed = [("fsl", "fast", "the tissues")]
-    if len(paths) > 1:
-        needed.append(("freesurfer", "mri_robust_template", f"{len(paths)} T1w images to average"))
-    check(needed, settings)
+    check(programs(paths), settings)
     brain_template = templates.brain(atlas.template, atlas.cohort)
     quality = 2 if settings.sloppy else 1
     heads = {s.name: templates.head(s, quality) for s in reversed(spaces)}
 
     reference = work.run(anatomical_reference, paths, longitudinal=longitudinal, settings=settings)
     stripped = skull_strip == "skip" or (
-        skull_strip == "auto" and all(is_skull_stripped(p) for p in paths)
+        skull_strip == "auto"
+        and all(is_skull_stripped(p, settings.upstream_defects) for p in paths)
     )
     if stripped:
         brain = work.run(mask_stripped_brain, reference.image, settings=settings)

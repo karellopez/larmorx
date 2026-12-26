@@ -206,7 +206,7 @@ Then the noise seed: `--seed`'s, else the clock's (`specs/freesurfer-core.md`'s 
    geometry); a volume that does not read: status 1.
 3. `--soap`: the control volume binarised (1 and above: marked; its type kept), the moving volume smoothed
    (`specs/freesurfer-filter.md` §24's soap bubble, the iterations given, a least change of 0), written to `--o` (FS-1747 without one),
-   `#VMPC# mri_vol2vol VmPeak <kB>`, status 0. **A count below 0** is neither an error nor 0: the bubble's first phase is still made (a `float` input: the voxels within 2 of the control points' box take the mean of the control points in their 5 x 5 x 5 neighbourhood; a `short` one: 3 x 3 x 3) and
+   `#VMPC# mri_vol2vol VmPeak <kB>`, status 0. **A count below 0** is neither an error nor 0: the bubble's first phase is still made (a `float` input: the voxels within 2 of the control points' box take the mean of the control points in their 5 x 5 x 5 neighbourhood; a `short` one: 3 x 3 x 3; **the neighbourhood's positions are clamped at the volume's ends, so a control point there is counted once for every position that falls on it**) and
    no pass follows; another type stays as it is; a count of 0 copies the input of any type **(observed)**. A `float` input with a control volume that is not of bytes: `mriSoapBubbleFloat: ctrl must be UCHAR`, status 253 (but for a count of 0). With `--inv` the moving volume has no voxels (item 2): FS-2194.
 4. `--synth`: an empty line, `Replacing input data with synthetic white noise`: every voxel of the
    input `drand48`'s Gaussian (mean 0, deviation 1; a volume that is not `float` keeps its voxels).
@@ -353,7 +353,7 @@ FS-1189, FS-1190 and FS-1193 139; FS-1192 may abort, 134).
 - **FS-1193**: `--cost` without a segmentation `$SUBJECTS_DIR/<subject>/mri/regseg` of any of the
   names §10.4 tries: FreeSurfer crashes (139); by default `ERROR: --cost: cannot find the
   segmentation <stem> (.nii, .nii.gz, .mgh, .mgz, ...)`, status 1.
-- **FS-1747**: `--crop` or `--soap` with `--disp` and no `--o`: the work done, then a crash (139) at the write of an output without a name. By default `ERROR: --crop and --soap need --o`, status 1, before the work.
+- **FS-1747**: `--crop` or `--soap` with `--disp` and no `--o`: the work done, then a crash (139) at the write of an output without a name. By default FreeSurfer's own `ERROR: No output volume supplied.`, status 1, before the work.
 - **FS-2194**: `--soap` with `--inv`: the moving volume is read as a header only and has no voxels: FreeSurfer crashes (139) **(observed)**. By default `ERROR: --soap smooths the moving volume and cannot go with --inv`, status 1; `reproduce`: 139.
 - **FS-482**, **FS-930**, **FS-931** (`specs/freesurfer-volume.md`, `specs/freesurfer-io.md` §157):
   in `--gcam`'s resampling the voxel shift a refused map type never wrote, and a sample that failed

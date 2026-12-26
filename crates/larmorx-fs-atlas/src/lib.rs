@@ -15,7 +15,8 @@
 //! [`em`] is a second program of the same kind on the same atlas, `mri_em_register` (the affine
 //! registration that comes before), written from `specs/freesurfer-mri-em-register.md`.
 //! [`canorm`] is a third, `mri_ca_normalize` (the head's intensities evened between the two registrations),
-//! and [`ca`] a fourth, `mri_ca_label` (every voxel's structure after them).
+//! [`ca`] a fourth, `mri_ca_label` (every voxel's structure after them), and [`cortex`] a fifth on the surface atlases,
+//! `mris_ca_label` (every vertex's region).
 //!
 //! The defects of the spec's §8 are D13 switches ([`larmorx_core::defects`]).
 #![forbid(unsafe_code)]
@@ -26,6 +27,7 @@ mod barrier;
 pub mod ca;
 pub mod canorm;
 pub mod cli;
+pub mod cortex;
 pub mod descent;
 pub mod diag;
 pub mod em;
@@ -50,3 +52,29 @@ pub mod t2mask;
 mod unfold;
 
 pub use program::{RunOptions, Stage, run};
+
+/// Runs `work` without telling `quiet`, a defect whose correction changes nothing the caller uses.
+pub(crate) fn without<T>(
+    p: &mut larmorx_fs_core::Process,
+    quiet: &'static larmorx_core::defects::Defect,
+    work: impl FnOnce(&mut larmorx_fs_core::Process) -> T,
+) -> T {
+    let before = p.take_notices().into_vec();
+    let done = work(p);
+    let new = p.take_notices().into_vec();
+    for n in before
+        .into_iter()
+        .chain(new.into_iter().filter(|n| n.defect.id != quiet.id))
+    {
+        p.note(n.defect, n.detail);
+    }
+    done
+}
+
+/// The end of a program: what it wrote is on its way, then the defects met are told on standard error (each
+/// once: what larmorx corrected, or what it reproduced).
+pub(crate) fn told(p: &mut larmorx_fs_core::Process) {
+    p.flush();
+    let notices = p.take_notices();
+    notices.print(p.err());
+}

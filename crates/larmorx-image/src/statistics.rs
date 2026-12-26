@@ -192,6 +192,18 @@ impl Histogram {
     }
 }
 
+/// `itk::CompensatedSummation<double>`: Kahan's sum of the values, in their order.
+pub fn compensated_sum(values: impl IntoIterator<Item = f64>) -> f64 {
+    let (mut sum, mut compensation) = (0.0f64, 0.0f64);
+    for v in values {
+        let element = v - compensation;
+        let t = sum + element;
+        compensation = (t - sum) - element;
+        sum = t;
+    }
+    sum
+}
+
 /// `MinimumMaximumImageCalculator`: the smallest and largest value, starting from
 /// `(f32::MAX, −f32::MAX)` and comparing with `<` and `>` (so NaN is skipped, and an image of
 /// NaN gives the starting values).

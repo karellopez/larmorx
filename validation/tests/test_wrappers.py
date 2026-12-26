@@ -22,12 +22,14 @@ def test_the_files_are_written_from_the_descriptions() -> None:
 
 
 def _bare(option: str) -> str:
-    return option.lstrip("-").lower()
+    # (`-f...`: any option that begins with this letter)
+    return option.lstrip("-").rstrip(".").lower()
 
 
 def _table_options(spec: str) -> set[str]:
     """The options named in the first column of a specification's tables of options (the tables whose
-    head's first cell is ``option``), without their dashes and values."""
+    head's first cell is ``option``), without their dashes and values. In a cell that names one with its
+    dash, a word without one is something else (a default); ``-f...`` is every option with that letter."""
     out, inside = set(), False
     for line in spec.splitlines():
         if not line.startswith("|"):
@@ -37,10 +39,12 @@ def _table_options(spec: str) -> set[str]:
         if first.lower() == "option":
             inside = True
         elif inside and not set(first) <= {"-", ":", " "}:
-            for code in re.findall(r"`([^`]+)`", first):
-                word = code.split()[0]
+            words = [code.split()[0].rstrip(".") for code in re.findall(r"`([^`]+)`", first)]
+            dashed = [w for w in words if w.startswith("-")]
+            for word in dashed or words:
                 if re.fullmatch(r"-*[A-Za-z0-9?][\w+.?-]*", word):
-                    out.add(_bare(word))
+                    # (`--tril...`: every option that begins so)
+                    out.add(_bare(word).rstrip("."))
     return out
 
 
@@ -54,7 +58,8 @@ def test_a_description_names_its_specification_s_options(program: str) -> None:
     missing = sorted(_table_options(spec) - named)
     assert not missing, f"{d.path.name} says nothing of {missing} (an argument, or left_out)"
     codes = [c for p in re.split(r"\n(?=\n|\|)", spec) for c in re.findall(r"`([^`]+)`", p)]
-    words = {_bare(w.strip(",.;()")) for c in codes for w in c.lower().split()}
+    # (`-h...` is a spelling of its own: every option that begins so)
+    words = {_bare(v) for c in codes for w in c.lower().split() for v in (w, w.strip(",.;()"))}
     unknown = sorted(n for n in named if n not in words)
     # (a letter that stands before its values, `T <file>`, is a word of its own)
     assert not unknown, f"{d.path.name} names {unknown}, which {d.spec} does not"

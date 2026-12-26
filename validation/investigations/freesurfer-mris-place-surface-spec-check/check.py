@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """recon-all's three placements on the recorded heads: the model beside the recorded surfaces and the recorded lines (closed: README.md).
 
-    check.py --model <binary> --work <folder> [--v8] [--heads ds005454-sub-16,...] [--hemis lh,rh] [--which white,pial.T1]
+    check.py --model <binary> --work <folder> [--v8 | --long] [--heads ds005454-sub-16,...] [--hemis lh,rh] [--which white,pial.T1]
 
 The recorded subjects are only read. Exit status 1 when a coordinate or a line differs.
 """
@@ -42,6 +42,18 @@ def recorded_lines(subject: Path, hemi: str, which: str) -> list[str]:
     return []
 
 
+LONG = "ds000114-sub-01-classic-long"
+
+
+def longitudinal() -> Path:
+    """The recording's time point (in ``recording/`` until it is moved to ``runs/``)."""
+    root = sp.recorded(next(iter(HEADS))).parents[3]
+    for folder in ("runs", "recording"):
+        for p in sorted((root / folder / LONG / "subjects").glob("*.long.*")):
+            return p
+    raise SystemExit(f"no {LONG} below {root}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
     ap.add_argument("--model", required=True)
@@ -53,11 +65,16 @@ def main() -> int:
         action="store_true",
         help="the heads of version 8's stream, whose calls hold more options",
     )
+    ap.add_argument(
+        "--long",
+        action="store_true",
+        help="the longitudinal time point of ds000114 (its own input surfaces, --max-cbv-dist 3.5, --blend-surf .25)",
+    )
     ap.add_argument("--which", default="white.preaparc,white,pial.T1")
     args = ap.parse_args()
     bad = 0
-    for head in args.heads.split(","):
-        subject = sp.recorded(head)
+    for head in (LONG,) if args.long else args.heads.split(","):
+        subject = longitudinal() if args.long else sp.recorded(head)
         if args.v8:
             subject = subject.parents[2] / f"{head}-v8" / "subjects" / subject.name
         for hemi in args.hemis.split(","):
@@ -67,6 +84,11 @@ def main() -> int:
                 if args.v8:  # --restore-255; the basal ganglia: everywhere, then with the lateral orbitofrontal
                     changed = ["bg=1"] if which == "white.preaparc" else []
                     more = {"restore": True, "lof": which == "white"}
+                if args.long:  # from the base's surfaces, no smoothing; the pial one blended with a quarter of the new white one
+                    changed = ["cbv=3.5", "smooth=0"]
+                    more = {"given": {"white.preaparc": "orig", "white": "orig_white", "pial.T1": "orig_pial"}[which]}  # fmt: skip
+                    if which == "pial.T1":
+                        more["blend"] = (0.25, subject / "surf" / f"{hemi}.white")
                 one = argparse.Namespace(subject=str(subject), hemi=hemi, which=which, out=str(out), set=changed, more=more)  # fmt: skip
                 first = io.StringIO()
                 with contextlib.redirect_stdout(first):

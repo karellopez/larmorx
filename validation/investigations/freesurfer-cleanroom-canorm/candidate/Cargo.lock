@@ -106,6 +106,7 @@ dependencies = [
  "flate2",
  "larmorx-core",
  "larmorx-fs-core",
+ "larmorx-fs-surf",
  "larmorx-io",
  "rayon",
 ]
@@ -116,6 +117,16 @@ version = "0.1.0-rc.1"
 dependencies = [
  "flate2",
  "larmorx-core",
+ "larmorx-io",
+ "rayon",
+]
+
+[[package]]
+name = "larmorx-fs-surf"
+version = "0.1.0-rc.1"
+dependencies = [
+ "larmorx-core",
+ "larmorx-fs-core",
  "larmorx-io",
  "rayon",
 ]

@@ -8,7 +8,7 @@ use larmorx_core::cfmt::Streams;
 use larmorx_core::cscan::{sscanf_f32, sscanf_i32};
 use larmorx_core::defects::{
     Defect, FS_147, FS_381, FS_382, FS_383, FS_385, FS_386, FS_387, FS_389, FS_393, FS_395, FS_396,
-    Notices,
+    FS_397, FS_398, Notices,
 };
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::path_of;
@@ -180,6 +180,29 @@ impl Reader<'_> {
 
 /// `mrisReadGIFTIdanum(name)` into a new surface (§107).
 pub(crate) fn read(p: &mut Process, name: &[u8]) -> Result<Option<Surface>, Stop> {
+    Ok(match read_beside(p, name, None)? {
+        Some(Beside::New(s)) => Some(*s),
+        _ => None,
+    })
+}
+
+/// The numbers of a file's vertices into those of a surface that is there; false after a message. A file with a surface of its own keeps
+/// them for that one, which nobody sees.
+pub(crate) fn read_values(p: &mut Process, name: &[u8], to: &mut Values) -> Result<bool, Stop> {
+    Ok(read_beside(p, name, Some(to))?.is_some())
+}
+
+/// What a file gave: a surface, or numbers for the one that was there.
+enum Beside {
+    New(Box<Surface>),
+    Given,
+}
+
+fn read_beside(
+    p: &mut Process,
+    name: &[u8],
+    given: Option<&mut Values>,
+) -> Result<Option<Beside>, Stop> {
     let mut g = Gifti::new();
     let path = path_of(name);
     let there = opens(p, name);
@@ -234,16 +257,27 @@ pub(crate) fn read(p: &mut Process, name: &[u8]) -> Result<Option<Surface>, Stop
     };
     let arrays: Vec<&DataArray> = image.darray.iter().flatten().collect();
     let last = |i: i32| arrays.iter().rev().copied().find(|d| d.intent == i);
-    let (Some(coordinates), Some(faces)) =
-        (last(NIFTI_INTENT_POINTSET), last(NIFTI_INTENT_TRIANGLE))
-    else {
-        return r.no("mris is NULL! found when parsing file", "");
+    let mut new = None;
+    let mut fresh = Values::default();
+    let values = match (
+        last(NIFTI_INTENT_POINTSET),
+        last(NIFTI_INTENT_TRIANGLE),
+        given,
+    ) {
+        (Some(coordinates), Some(faces), _) => {
+            let Some(s) = r.surface(&g, coordinates, faces)? else {
+                return Ok(None);
+            };
+            fresh = Values::none(s.mesh.vertices());
+            new = Some(Box::new(s));
+            &mut fresh
+        }
+        (_, _, Some(values)) => values,
+        _ => return r.no("mris is NULL! found when parsing file", ""),
     };
-    let Some(mut s) = r.surface(&g, coordinates, faces)? else {
-        return Ok(None);
-    };
-    let mut values = Values::none(s.mesh.vertices());
-    values.table = table;
+    if table.is_some() || new.is_some() {
+        values.table = table;
+    }
     if let Some(t) = &values.table {
         let entries = t.entries.iter().flatten().count();
         let labels = image.labeltable.len();
@@ -255,15 +289,20 @@ pub(crate) fn read(p: &mut Process, name: &[u8]) -> Result<Option<Surface>, Stop
             return Ok(None);
         }
     }
-    if r.arrays(&g, &image, &arrays, &mut values)?.is_none() {
+    if r.arrays(&g, &image, &arrays, values)?.is_none() {
         return Ok(None);
     }
     if r.outside {
         r.p.note(&FS_383, "FreeSurfer's crash on a face outside the surface");
         return Err(Stop::Exit(139));
     }
-    s.values = Some(Box::new(values));
-    Ok(Some(s))
+    Ok(Some(match new {
+        Some(mut s) => {
+            s.values = Some(Box::new(fresh));
+            Beside::New(s)
+        }
+        None => Beside::Given,
+    }))
 }
 
 impl Reader<'_> {
@@ -972,4 +1011,118 @@ pub(crate) fn write_shape(p: &mut Process, v: &[f32], name: &[u8], called: Optio
     g.darray = vec![Some(da)];
     g.num_da = 1;
     save(p, g, name)
+}
+
+/// `mrisReadGIFTIdanum(name)` with a surface of `vertices` vertices given (§107): what the file says of each vertex, for
+/// `values::read_gifti`; nothing after a message.
+pub(crate) fn read_onto(
+    p: &mut Process,
+    name: &[u8],
+    vertices: usize,
+) -> Result<Option<Values>, Stop> {
+    let mut g = Gifti::new();
+    let path = path_of(name);
+    let image = if opens(p, name) {
+        with(p, |out, notices| {
+            g.read_image(&path, true, &FreeSurfer, out, notices)
+        })
+    } else {
+        p.put_err(&text(&[
+            b"** failed to open GIFTI XML file '",
+            name,
+            b"'\n",
+        ]));
+        None
+    };
+    let mut r = Reader {
+        p,
+        name,
+        outside: false,
+    };
+    let Some(mut image) = image else {
+        r.no::<()>("ERROR reading gifti", "")?;
+        return Ok(None);
+    };
+    if image.version.as_deref() == Some(b"1") {
+        image.version = Some(b"1.0".to_vec());
+    }
+    let fix = r.p.mode().fix();
+    let valid = with(r.p, |out, notices| {
+        g.valid_gifti_image(Some(&image), true, &FreeSurfer, fix, out, notices)
+    });
+    if !valid {
+        r.no::<()>("GIFTI file", " is invalid!")?;
+        return Ok(None);
+    }
+    let mut values = Values::none(vertices);
+    if !image.labeltable.is_empty() {
+        let Some(table) = r.label_table(&g, &image)? else {
+            return Ok(None);
+        };
+        values.table = Some(table);
+    }
+    let arrays: Vec<&DataArray> = image.darray.iter().flatten().collect();
+    Ok(r.arrays(&g, &image, &arrays, &mut values)?.map(|()| values))
+}
+
+/// `MRISwriteGIFTI(surface, NIFTI_INTENT_LABEL, name)` (§109.4): a region per vertex, by the table's colours.
+pub(crate) fn write_labels(
+    p: &mut Process,
+    regions: &[i32],
+    table: Option<&ColorTable>,
+    name: &[u8],
+) -> Result<i32, Stop> {
+    let Some(table) = table else {
+        p.note(&FS_398, "a surface without a colour table");
+        if p.mode().reproduce() {
+            return Err(Stop::Exit(139));
+        }
+        p.put_err(b"MRISwriteGIFTILabel: the surface has no colour table\n");
+        return Ok(codes::BAD_PARM);
+    };
+    let named: Vec<(usize, &ColorTableEntry)> = table
+        .entries
+        .iter()
+        .enumerate()
+        .filter_map(|(k, e)| e.as_ref().map(|e| (k, e)))
+        .filter(|(_, e)| !e.name.is_empty())
+        .collect();
+    if named.is_empty() {
+        p.put_err(b"MRISwriteGIFTILabel: colortable is empty!\n");
+        return Ok(codes::BAD_FILE);
+    }
+    let mut g = image(p);
+    let mut colours = Vec::with_capacity(4 * named.len());
+    for (k, e) in &named {
+        g.labeltable.key.push(*k as i32);
+        g.labeltable
+            .label
+            .push(Some(larmorx_io::gifti::cstr(&e.name)));
+        colours.extend([e.rgbaf[0], e.rgbaf[1], e.rgbaf[2], 1.0].map(Some));
+    }
+    let there = table.entries.iter().flatten().count();
+    if there > named.len() {
+        p.note(&FS_397, "a colour table's entry without a name left out");
+        if p.mode().reproduce() {
+            for _ in named.len()..there {
+                g.labeltable.key.push(0);
+                g.labeltable.label.push(None);
+                colours.extend([Some(0.0); 4]);
+            }
+        }
+    }
+    g.labeltable.rgba = Some(colours);
+    let bytes = regions
+        .iter()
+        .flat_map(|&r| larmorx_fs_core::labels::ctabops::find_annotation(table, r).to_le_bytes())
+        .collect();
+    let mut da = array(LABEL, NIFTI_TYPE_INT32, regions.len(), 1, bytes);
+    let called = match &named[..] {
+        [_, (_, second)] => second.name.clone(),
+        _ => b"node label".to_vec(),
+    };
+    add(&mut da.meta, "Name", &called);
+    g.darray = vec![Some(da)];
+    g.num_da = 1;
+    Ok(save(p, g, name))
 }

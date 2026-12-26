@@ -10,6 +10,7 @@ use larmorx_core::defects::{FS_841, FS_1489};
 use super::format::{cstr, ftype};
 use super::pargz::on_threads;
 use crate::clib::glob::glob_errno;
+use crate::clib::scan_d;
 use crate::maths::Returned;
 use crate::mri::{Mri, types};
 use crate::process::{Process, Stop, codes};
@@ -36,6 +37,22 @@ fn any_odd(v: &[u8], step: usize) -> bool {
 }
 
 impl Process {
+    /// The frame a file of values is read at from now on (`MRISsetReadFrame`, `specs/freesurfer-surfio.md` §47).
+    pub fn set_values_frame(&mut self, frame: i32) {
+        self.io.values_frame = Some(frame);
+    }
+
+    /// The frame a file of values is read at (`MRISgetReadFrame`): the one that was set, else the variable `MRIS_READVAL_FRAME`'s, else 0.
+    pub fn values_frame(&mut self) -> i32 {
+        if let Some(f) = self.io.values_frame.filter(|&f| f >= 0) {
+            return f;
+        }
+        let Some(t) = self.env.get("MRIS_READVAL_FRAME") else {
+            return 0;
+        };
+        scan_d(t).1.unwrap_or(0)
+    }
+
     /// `MRIread(name)` (§134): the volume whole, its non-finite voxels set to zero; none after the reader's
     /// messages. FreeSurfer's licence check comes before it (the caller's).
     pub fn mri_read_whole(&mut self, name: &[u8]) -> Result<Option<Mri>, Stop> {

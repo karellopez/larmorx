@@ -4,13 +4,14 @@
 
 import hashlib
 import json
+import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-R = (
-    Path(__file__).resolve().parents[4] / "oracles" / "freesurfer-8.2.0" / "runs"
-)  # the workspace beside this repository
+# the workspace beside this repository (from a worktree: LARMORX_WORKSPACE)
+WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE") or Path(__file__).resolve().parents[4])
+R = WORKSPACE / "oracles" / "freesurfer-8.2.0" / "runs"
 
 
 def sha(p):
@@ -26,7 +27,9 @@ for run in sys.argv[1:] or sorted(
     p.name for p in R.iterdir() if (p / "record/state.json").is_file()
 ):
     st = json.loads((R / run / "record/state.json").read_text())["files"]
-    sub = next((p for p in (R / run / "subjects").glob("sub-*")), None)
+    # (the longitudinal runs have links to the subjects they read beside their own)
+    own = (p for p in (R / run / "subjects").glob("sub-*") if not p.is_symlink())
+    sub = next(own, None)
 
     def one(k):
         p = sub / k[0]

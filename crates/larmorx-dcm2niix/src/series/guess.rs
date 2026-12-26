@@ -5,12 +5,15 @@
 
 use std::path::Path;
 
+use larmorx_core::defects::Notices;
+
 use super::protocol;
 use crate::code::{GE_POLARITY_UNFLIPPED, Manufacturer, Modality};
 use crate::matrix::nearly;
 use crate::message::{Messages, text};
 use crate::text::{ROOM, Text};
 use crate::{DicomHeader, Messages as Log};
+use crate::{Prefs, tags};
 
 /// A name's ending while it is put together.
 #[derive(Debug)]
@@ -100,7 +103,7 @@ fn keep(d: &mut DicomHeader, g: &Guess, name: String) {
     d.csa.bids_entity_suffix = Text::from(name.as_str());
 }
 
-fn siemens(d: &mut DicomHeader, files: usize, path: &Path, verbose: i32, log: &mut Messages) {
+fn siemens(d: &mut DicomHeader, files: usize, path: &Path, prefs: &Prefs, log: &mut Messages) {
     let mut p = protocol::Siemens::default();
     if d.csa.series_header_offset > 0 && d.csa.series_header_length > 0 {
         p = protocol::siemens(path, d, log);
@@ -252,7 +255,7 @@ fn siemens(d: &mut DicomHeader, files: usize, path: &Path, verbose: i32, log: &m
         ending(&g),
     ]
     .concat();
-    if verbose > 0 || g.folder.is_empty() {
+    if prefs.verbose > 0 || g.folder.is_empty() {
         log.out(text![
             "::autoBids:Siemens CSAseqFname:'",
             details,
@@ -266,7 +269,7 @@ fn siemens(d: &mut DicomHeader, files: usize, path: &Path, verbose: i32, log: &m
     keep(d, &g, whole);
 }
 
-fn philips(d: &mut DicomHeader, files: usize, verbose: i32, log: &mut Messages) {
+fn philips(d: &mut DicomHeader, files: usize, prefs: &Prefs, log: &mut Messages) {
     if d.modality != Modality::Mr {
         return;
     }
@@ -332,7 +335,7 @@ fn philips(d: &mut DicomHeader, files: usize, verbose: i32, log: &mut Messages) 
         ending(&g),
     ]
     .concat();
-    if verbose > 0 {
+    if prefs.verbose > 0 {
         log.out(text![
             "::autoBids:Philips pulseSeq:'",
             &d.pulse_sequence_name,
@@ -347,7 +350,13 @@ fn philips(d: &mut DicomHeader, files: usize, verbose: i32, log: &mut Messages) 
 }
 
 /// The sequence's name of the protocol joins the procedure step's description.
-fn describe_ge(d: &mut DicomHeader, path: &Path, verbose: i32, log: &mut Messages) {
+fn describe_ge(
+    d: &mut DicomHeader,
+    path: &Path,
+    prefs: &Prefs,
+    log: &mut Messages,
+    notices: &mut Notices,
+) {
     if d.modality != Modality::Mr {
         return;
     }
@@ -355,7 +364,7 @@ fn describe_ge(d: &mut DicomHeader, path: &Path, verbose: i32, log: &mut Message
         log.warning(text!["Missing GE protocol data block (0025,101B)\n"]);
         return;
     }
-    if let Some(p) = protocol::ge(path, d, verbose, log) {
+    if let Some(p) = protocol::ge(path, d, prefs, log, notices) {
         let sequence = p.sequence.as_bytes();
         let len = d.procedure_step_description.len();
         let room = (ROOM - 1).checked_sub(len).unwrap_or(usize::MAX);
@@ -364,8 +373,15 @@ fn describe_ge(d: &mut DicomHeader, path: &Path, verbose: i32, log: &mut Message
     }
 }
 
-fn ge(d: &mut DicomHeader, files: usize, path: &Path, verbose: i32, log: &mut Messages) {
-    describe_ge(d, path, verbose, log);
+fn ge(
+    d: &mut DicomHeader,
+    files: usize,
+    path: &Path,
+    prefs: &Prefs,
+    log: &mut Messages,
+    notices: &mut Notices,
+) {
+    describe_ge(d, path, prefs, log, notices);
     let internal = &d.phase_encoding_direction_displayed_uih;
     let name = if internal.is_empty() {
         &d.pulse_sequence_name
@@ -447,7 +463,7 @@ fn ge(d: &mut DicomHeader, files: usize, path: &Path, verbose: i32, log: &mut Me
         ending(&g),
     ]
     .concat();
-    if verbose > 0 || g.folder.is_empty() {
+    if prefs.verbose > 0 || g.folder.is_empty() {
         log.out(text![
             "::autoBids:GE usedSeqName:'",
             name,
@@ -456,11 +472,14 @@ fn ge(d: &mut DicomHeader, files: usize, path: &Path, verbose: i32, log: &mut Me
             "' internalSeqName:'",
             internal,
             "' seriesDesc:'",
-            &d.series_description,
+            prefs.told(tags::SERIES_DESCRIPTION, d.series_description.as_bytes()),
             "' scanSeq:'",
             &d.scanning_sequence,
             "' stepDesc:'",
-            &d.procedure_step_description,
+            prefs.told(
+                tags::PROCEDURE_STEP_DESCRIPTION,
+                d.procedure_step_description.as_bytes(),
+            ),
             "' bidsData:'",
             g.folder,
             "' bidsSuffix:'",
@@ -478,8 +497,9 @@ pub(super) fn guess(
     d: &mut DicomHeader,
     path: &Path,
     files: usize,
-    verbose: i32,
+    prefs: &Prefs,
     log: &mut Log,
+    notices: &mut Notices,
 ) -> bool {
     let kind = match d.modality {
         Modality::Pt => "PET",
@@ -502,11 +522,30 @@ pub(super) fn guess(
         d.csa.bids_entity_suffix = Text::new();
     }
     match d.manufacturer {
-        Manufacturer::Siemens => siemens(d, files, path, verbose, log),
-        Manufacturer::Philips => philips(d, files, verbose, log),
-        Manufacturer::Ge => ge(d, files, path, verbose, log),
+        Manufacturer::Siemens => siemens(d, files, path, prefs, log),
+        Manufacturer::Philips => philips(d, files, prefs, log),
+        Manufacturer::Ge => ge(d, files, path, prefs, log, notices),
         _ => {}
     }
     let folder = &d.csa.bids_data_type;
     !folder.contains("discard") && !folder.contains("derived")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A factor of a damaged file beyond every whole number of 32 bits: x86's answer, as the original's
+    /// (`mri_convert --createBIDS` gave another; found by the completeness table).
+    #[test]
+    fn a_factor_beyond_an_int() {
+        let of = |factor| {
+            let d = DicomHeader {
+                accel_factor_pe: factor,
+                ..DicomHeader::default()
+            };
+            acceleration(&d, 1.0)
+        };
+        assert_eq!([of(2.0), of(1e12), of(1.0)], ["p2", "p-2147483648", ""]);
+    }
 }

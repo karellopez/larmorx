@@ -68,12 +68,14 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         help="fs-robust check.py --family logm summaries",
     )
+    ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
+    ap.add_argument("--beside", default="", help="what ran beside the timed calls (a sentence)")
     a = ap.parse_args(argv)
     probes = []
     for p in a.probe:
         d = json.loads(p.read_text(encoding="utf-8"))
         probes.append({k: d.get(k, 0) for k in ("seed", "family", "preload", "cases",
-                       "reproduce_equal", "reproduce_differ", "skipped", "not_ported", "fix_differ",
+                       "reproduce_equal", "reproduce_differ", "skipped", "not_ported", "not_run", "fix_differ",
                        "fix_differ_without_notice", "official_sha256_skip",
                        "pade_reference_cases")})  # fmt: skip
     rebuild = None
@@ -118,7 +120,8 @@ def main(argv: list[str] | None = None) -> int:
         "upstream": "FreeSurfer 8.2.0",
         "status": "experimental",
         "queue": "3.2-14 and 3.2-15 (mri_robust_template, the whole program)",
-        "commit": commit(),
+        "commit": a.commit or commit(),
+        "beside": a.beside,
         "date": datetime.date.today().isoformat(),
         "platform": f"{platform.system()} {platform.machine()}",
         "probe": probes,
@@ -165,7 +168,9 @@ def main(argv: list[str] | None = None) -> int:
         "`validation/probes/fs-robust-template/real.py`: each fMRIPrep oracle run's N4-corrected T1w "
         "images (its `anat_template_wf/n4_correct`), each recipe; exit status, both streams (the "
         "time taken masked; larmorx's notices aside) and every file, byte for byte; times and peaks "
-        "at one thread:",
+        "at one thread"
+        + (f" (a first estimate; beside them: {a.beside})" if a.beside else "")
+        + "; at 1, 4 and 8 threads: `docs/validation/freesurfer-robust-threads.md`:",
         "",
     ]
     for r in rows:
@@ -187,14 +192,16 @@ def main(argv: list[str] | None = None) -> int:
         "calls on two and three inputs, the random target with and without `--seed`, `--inittp` 0, "
         "inside and past the inputs, `--fixtp`, the mean space, the global iterations, every average, "
         "every model, `--nomulti`, `--leastsquares`, double precision, subsampling, `--highit`, float "
-        "images, `--finalnearest`, `--cras`, `--frobnorm-thresh`, `--res-thresh`, `--debug`), inputs "
+        "images, `--finalnearest`, `--cras`, `--frobnorm-thresh`, `--res-thresh`), inputs "
         "of other voxel sizes, orientations, types and 2-D, empty images, one 4-D input with its mask, "
         "every output (LTAs, `--vox2vox`, the mapped inputs, one 4-D image, the moved headers, "
         "intensity files, weights, `--conform`, outputs that cannot be written), the test mode; then "
         "seeded sets of two to four head-like images of every type, extent and orientation (MGZ and "
         "NIfTI) with random options. Exit status, both streams and every file written, case by "
         "case; counted apart: the cases whose result in FreeSurfer is undefined (`check.py`'s "
-        "`SKIP`) and the paths not ported yet:",
+        "`SKIP`) and the paths not ported yet. Cases with `--debug` are not run: with a debug option "
+        "the official program would print the licence file (the rule of 2026-12-24, "
+        "`larmorx_validation.licence_words`), so larmorx's side of it is held by its own tests:",
         "",
     ]
     for p in probes:
@@ -208,7 +215,8 @@ def main(argv: list[str] | None = None) -> int:
         md.append(
             f"- seed {p['seed']}{fam}: {p['cases']} cases; `reproduce` {p['reproduce_equal']} "
             f"identical{pade}, {p['reproduce_differ']} different, {p['skipped']} undefined, "
-            f"{p['not_ported']} not ported; `fix` {p['fix_differ'] - p['fix_differ_without_notice']} "
+            f"{p['not_ported']} not ported, {p['not_run']} not run; "
+            f"`fix` {p['fix_differ'] - p['fix_differ_without_notice']} "
             f"different with a notice, {p['fix_differ_without_notice']} without."
         )
     if rebuild:

@@ -1,0 +1,68 @@
+{
+ "defect": null,
+ "description": "the mean over a voxel's points: single products, double sums",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: file out.func.gii:: reproduce: file out.func.gii: 2 of 18 vertices beyond the threshold; vertex 7, column 0: np.float32(92.47656) / np.float32(92.47666), limit 9.25e-05; no tie at vertex 7, column 0: [92.4765625] / [92.47666168]",
+  "n": 623,
+  "seed": "20261225",
+  "shrink_moves": [
+   "tool move 2",
+   "tool move 4",
+   "tool move 4",
+   "tool move 4"
+  ],
+  "signature": [
+   "reproduce: file out.func.gii:"
+  ]
+ },
+ "id": "sums-at-points",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 264737081
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn.nii.gz",
+     "drawn-mid.surf.gii",
+     "out.func.gii",
+     "-ribbon-constrained",
+     "drawn-in.surf.gii",
+     "drawn-out.surf.gii",
+     "-dilate-missing",
+     "0.835",
+     "-interpolate",
+     "ENCLOSING_VOXEL"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 623,
+  "options": [
+   "-bad-vertices-out",
+   "-dilate-missing",
+   "-interpolate",
+   "-ribbon-constrained",
+   "-volume-roi",
+   "-voxel-subdiv",
+   "-weighted"
+  ],
+  "seed": "20261225",
+  "tool": "workbench-volume-to-surface-mapping-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "workbench-volume-to-surface-mapping-clean-room",
+ "tier": "smoke",
+ "tool": "workbench-volume-to-surface-mapping-clean-room"
+}

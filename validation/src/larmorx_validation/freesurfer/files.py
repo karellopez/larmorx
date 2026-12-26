@@ -106,6 +106,30 @@ LOG_MASKS: tuple[str | tuple[str, str], ...] = (
     # uname -a: the kernel of the day
     (r"(?m)^(Linux \S+) \d\S* #.*$", r"\1 …"),
 )
+#: The lines FreeSurfer's programs print about their run, not its result: the clock, the peak of
+#: their memory, a noise seed drawn from the clock. Masked whenever the oracle cache compares two
+#: runs of a FreeSurfer program (``formats="freesurfer"``), whichever suite stored the first.
+RUN_LINES: tuple[str | tuple[str, str], ...] = (
+    # getrusage's report: "mri_ca_label utimesec    88.493709", "ru_maxrss ..."
+    (r"(?m)^((?:\S+ )?(?:utimesec|stimesec|ru_\w+) +)\S+$", r"\1…"),
+    (r"(?m)^(FSRUNTIME@ .*?) +[0-9.]+ hours", r"\1 … hours"),
+    (r"(?i)(VmPeak +(?:= )?)-?\d+", r"\1…"),
+    (r"(?m)^(#VMPC# \S+ +)-?\d+", r"\1…"),
+    (r"(?m)^(Calls to \w+ +\d+ tmin = )\S+$", r"\1…"),
+    (r"(\bdone in )[0-9.e-]+( min\b)", r"\1…\2"),
+    (r"(?m)^(exec_time_sec |[\w-]+-Run-Time-(?:Sec|Hours|Min) )\S+$", r"\1…"),
+    # a script's temporary folder, named after its process number
+    (r"(\btmp\.[\w-]+\.)\d{4,}\b", r"\1…"),
+    # ... or drawn at random (fs_temp_dir, fs_temp_file)
+    (r"(\btmp\.)[A-Za-z0-9]{6}(?![A-Za-z0-9])", r"\1…"),
+    (r"(\btsec )[0-9.e+-]+", r"\1…"),
+    (r"(\btook )\d+ minutes and \d+ seconds", r"\1…"),
+    (r"(\b(?:took|finished in) )[0-9.e-]+( (?:hours|minutes|seconds|min|sec)\b)", r"\1…\2"),
+    (r"(?m)^(p?pid )\d+$", r"\1…"),
+    (r"(?m)^(Time )[0-9.]+$", r"\1…"),
+    (r"(\bdone t = )[0-9.e+-]+", r"\1…"),
+    (r"(?m)^(SynthSeed +)-?\d+$", r"\1…"),
+)
 
 
 @dataclass(frozen=True)
@@ -574,6 +598,7 @@ __all__ = [
     "LOG_MASKS",
     "MISSING",
     "PROVENANCE",
+    "RUN_LINES",
     "VARIES",
     "Comparison",
     "Context",

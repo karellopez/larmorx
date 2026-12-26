@@ -40,8 +40,10 @@ it.
   nearest voxel lies just past the volume's far face is left out of the morph's inverse; the atlas's histograms are summed
   with z outermost; the distance from a class is in single precision throughout; and the first labelling adds the
   prior's logarithm in single precision and rounds the sum to it.
-- **`small.py`** (relay 43, 2026-12-24): 156 of 158 the same with `--mode reproduce`. The others: `-bigventricles` with
-  `-align` and an affine (not made yet) and a file that is no atlas (FreeSurfer crashes). `-write_probs`' images, real numbers that show the last
+- **`small.py`** (relay 45, 2026-12-25): 162 of 163 the same with `--mode reproduce`. The other: a file that is no atlas (FreeSurfer
+  crashes, FS-339: the status is its own, what it prints before is not reproduced). `-bigventricles` with `-align` and an affine
+  gave FreeSurfer's 1,268 lines, labels and four volumes at the first run, `-wmsa -surf` (made surfaces: round a hemisphere, with another
+  volume's geometry, beside the volume) its 670 voxels. `-write_probs`' images, real numbers that show the last
   digit of every posterior, are FreeSurfer's bit for bit; they showed that every logarithm of a prior is the C library's
   single-precision `logf`, and an atlas computed by the FLASH equation that the peak of a too bright pallidum is a
   single-precision number.

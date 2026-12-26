@@ -20,8 +20,8 @@ use sha2::{Digest, Sha256};
 /// Recorded 2026-11-25 (relay 52, from the clean commit 32e612e0) by `check.py --golden` from the
 /// official program on Linux x64: 6 cases, each identical with the port's `reproduce`.
 const OFFICIAL_SHA256: &str = "233a6061d1dbe00586051b1ca1b8ed03ae60a5e95de0e03acb66fd5a6292f979";
-/// The port's default on Linux x64 (one case differs from `reproduce`, with its notice).
-const FIX_SHA256: &str = "efa1a0ace764d7b93b9c900984c5bdab46c441d252c11b0f879fb7ecb242c012";
+/// The port's default on Linux x64 (two cases differ from `reproduce`, with their notices).
+const FIX_SHA256: &str = "f7c0b4b8373ad7642bb989c963ec6a9dca513859443d7406329e1f4b01db1d7c";
 
 /// The cases run side by side (each in its own folder, with its own state), hashed in order.
 fn cases_digest(mode: UpstreamDefects) -> String {

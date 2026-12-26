@@ -223,7 +223,16 @@ impl CsaHeader {
             }
             let mut rest = items();
             for _ in 0..count {
-                if rest.next().is_none() {
+                // (After a length below 0 the original goes back, and past the end on through its memory.)
+                let back = int_at(b, rest.at + 4).is_some_and(|len| len < -3);
+                let ends = rest.next().is_none();
+                if back || ends {
+                    notices.add(
+                        &defects::DCM_19,
+                        "a damaged length in the Siemens image header (0029,1010)",
+                    );
+                }
+                if ends {
                     break;
                 }
             }

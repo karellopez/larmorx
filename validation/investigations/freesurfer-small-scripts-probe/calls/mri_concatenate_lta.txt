@@ -1,0 +1,983 @@
+mri_concatenate_lta: FreeSurfer 8.2.0's answers (compare.py --program mri_concatenate_lta --table)
+
+## none
+$ mri_concatenate_lta
+status 1
+standard error:
+|
+| Usage: mri_concatenate_lta <options> lta_1 lta_2 lta_final <
+|
+| Short description: concatenates two consecutive LTA transformations <
+|                    into one overall transformation, Out = LTA2*LTA1
+| Required arguments
+|
+|   lta_1              maps some src1 to dst1 <
+|   lta_2              maps dst1(src2) to dst2 <
+|   lta_final          the combined LTA maps: src1 to dst2 = LTA2*LTA1
+|
+| Optional arguments
+|
+|   -tal file1 file2   if lta2 is talairach.xfm specify src (file1) and
+|                         template (file2) for the talairach xfm.
+|   -invert1           invert lta_1 before applying it
+|   -invert2           invert lta_2 before applying it
+|   -invertout         invert output lta
+|   -out_type          set final LTA type: 0 VOX2VOX (default)
+|                                          1 RAS2RAS
+|
+|   -subject subject : set subject in output lta
+|
+|   -rmsdiff radius outputfile : computes RMS diff between transforms using MJ's formula
+|    a radius of 70 is suggested. RMS will be saved in outputfile unless outputfile = nofile
+|    Eg, mri_concatenate_lta -rmsdiff 70 rms.dat lta1 lta2, note: no output lta
+|
+| You can use 'identity.nofile' as the filename for lta2
+|   e.g.: mri_concatenate_lta -invert1 lta1.lta identity.nofile inv1.lta
+|
+|
+| See Also
+|   mri_concatenate_gcam, mri_convert, lta_convert, mri_warp_convert
+|
+
+## help
+$ mri_concatenate_lta -help
+status 0
+|
+| Usage: mri_concatenate_lta <options> lta_1 lta_2 lta_final <
+|
+| Short description: concatenates two consecutive LTA transformations <
+|                    into one overall transformation, Out = LTA2*LTA1
+| Required arguments
+|
+|   lta_1              maps some src1 to dst1 <
+|   lta_2              maps dst1(src2) to dst2 <
+|   lta_final          the combined LTA maps: src1 to dst2 = LTA2*LTA1
+|
+| Optional arguments
+|
+|   -tal file1 file2   if lta2 is talairach.xfm specify src (file1) and
+|                         template (file2) for the talairach xfm.
+|   -invert1           invert lta_1 before applying it
+|   -invert2           invert lta_2 before applying it
+|   -invertout         invert output lta
+|   -out_type          set final LTA type: 0 VOX2VOX (default)
+|                                          1 RAS2RAS
+|
+|   -subject subject : set subject in output lta
+|
+|   -rmsdiff radius outputfile : computes RMS diff between transforms using MJ's formula
+|    a radius of 70 is suggested. RMS will be saved in outputfile unless outputfile = nofile
+|    Eg, mri_concatenate_lta -rmsdiff 70 rms.dat lta1 lta2, note: no output lta
+|
+| You can use 'identity.nofile' as the filename for lta2
+|   e.g.: mri_concatenate_lta -invert1 lta1.lta identity.nofile inv1.lta
+|
+|
+| See Also
+|   mri_concatenate_gcam, mri_convert, lta_convert, mri_warp_convert
+|
+
+## unknown
+$ mri_concatenate_lta -x a b c
+status 1
+standard error:
+| unknown option -x
+|
+| Usage: mri_concatenate_lta <options> lta_1 lta_2 lta_final <
+|
+| Short description: concatenates two consecutive LTA transformations <
+|                    into one overall transformation, Out = LTA2*LTA1
+| Required arguments
+|
+|   lta_1              maps some src1 to dst1 <
+|   lta_2              maps dst1(src2) to dst2 <
+|   lta_final          the combined LTA maps: src1 to dst2 = LTA2*LTA1
+|
+| Optional arguments
+|
+|   -tal file1 file2   if lta2 is talairach.xfm specify src (file1) and
+|                         template (file2) for the talairach xfm.
+|   -invert1           invert lta_1 before applying it
+|   -invert2           invert lta_2 before applying it
+|   -invertout         invert output lta
+|   -out_type          set final LTA type: 0 VOX2VOX (default)
+|                                          1 RAS2RAS
+|
+|   -subject subject : set subject in output lta
+|
+|   -rmsdiff radius outputfile : computes RMS diff between transforms using MJ's formula
+|    a radius of 70 is suggested. RMS will be saved in outputfile unless outputfile = nofile
+|    Eg, mri_concatenate_lta -rmsdiff 70 rms.dat lta1 lta2, note: no output lta
+|
+| You can use 'identity.nofile' as the filename for lta2
+|   e.g.: mri_concatenate_lta -invert1 lta1.lta identity.nofile inv1.lta
+|
+|
+| See Also
+|   mri_concatenate_gcam, mri_convert, lta_convert, mri_warp_convert
+|
+
+## two-names
+$ mri_concatenate_lta one.lta two.lta
+status 1
+standard error:
+|
+| Usage: mri_concatenate_lta <options> lta_1 lta_2 lta_final <
+|
+| Short description: concatenates two consecutive LTA transformations <
+|                    into one overall transformation, Out = LTA2*LTA1
+| Required arguments
+|
+|   lta_1              maps some src1 to dst1 <
+|   lta_2              maps dst1(src2) to dst2 <
+|   lta_final          the combined LTA maps: src1 to dst2 = LTA2*LTA1
+|
+| Optional arguments
+|
+|   -tal file1 file2   if lta2 is talairach.xfm specify src (file1) and
+|                         template (file2) for the talairach xfm.
+|   -invert1           invert lta_1 before applying it
+|   -invert2           invert lta_2 before applying it
+|   -invertout         invert output lta
+|   -out_type          set final LTA type: 0 VOX2VOX (default)
+|                                          1 RAS2RAS
+|
+|   -subject subject : set subject in output lta
+|
+|   -rmsdiff radius outputfile : computes RMS diff between transforms using MJ's formula
+|    a radius of 70 is suggested. RMS will be saved in outputfile unless outputfile = nofile
+|    Eg, mri_concatenate_lta -rmsdiff 70 rms.dat lta1 lta2, note: no output lta
+|
+| You can use 'identity.nofile' as the filename for lta2
+|   e.g.: mri_concatenate_lta -invert1 lta1.lta identity.nofile inv1.lta
+|
+|
+| See Also
+|   mri_concatenate_gcam, mri_convert, lta_convert, mri_warp_convert
+|
+
+## four-names
+$ mri_concatenate_lta one.lta two.lta o.lta x
+status 1
+standard error:
+|
+| Usage: mri_concatenate_lta <options> lta_1 lta_2 lta_final <
+|
+| Short description: concatenates two consecutive LTA transformations <
+|                    into one overall transformation, Out = LTA2*LTA1
+| Required arguments
+|
+|   lta_1              maps some src1 to dst1 <
+|   lta_2              maps dst1(src2) to dst2 <
+|   lta_final          the combined LTA maps: src1 to dst2 = LTA2*LTA1
+|
+| Optional arguments
+|
+|   -tal file1 file2   if lta2 is talairach.xfm specify src (file1) and
+|                         template (file2) for the talairach xfm.
+|   -invert1           invert lta_1 before applying it
+|   -invert2           invert lta_2 before applying it
+|   -invertout         invert output lta
+|   -out_type          set final LTA type: 0 VOX2VOX (default)
+|                                          1 RAS2RAS
+|
+|   -subject subject : set subject in output lta
+|
+|   -rmsdiff radius outputfile : computes RMS diff between transforms using MJ's formula
+|    a radius of 70 is suggested. RMS will be saved in outputfile unless outputfile = nofile
+|    Eg, mri_concatenate_lta -rmsdiff 70 rms.dat lta1 lta2, note: no output lta
+|
+| You can use 'identity.nofile' as the filename for lta2
+|   e.g.: mri_concatenate_lta -invert1 lta1.lta identity.nofile inv1.lta
+|
+|
+| See Also
+|   mri_concatenate_gcam, mri_convert, lta_convert, mri_warp_convert
+|
+
+## combine
+$ mri_concatenate_lta one.lta two.lta o.lta
+status 0
+| Read individual LTAs
+| Warning: dst volume of lta1 doesn't match src volume of lta2
+| Volume geometry for lta1-dst: <
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 3.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Volume geometry for lta2-src:
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 1.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Combining the two LTAs to get a RAS-to-RAS from src of LTA1 to dst of LTA2...
+| Writing combined LTA to file o.lta...
+| mri_concatenate_lta successful.
+files:
+  o.lta:
+  | type      = 0 # LINEAR_VOX_TO_VOX
+  | nxforms   = 1
+  | mean      = 0.0000 0.0000 0.0000
+  | sigma     = 1.0000
+  | 1 4 4
+  | 1.044999957084656e+00 9.700000286102295e-02 1.000000089406967e-01 -2.316667556762695e+00 <
+  | -1.050000041723251e-01 9.449999332427979e-01 5.249999836087227e-02 4.499998092651367e-01 <
+  | -1.100000068545341e-01 9.999998845160007e-03 1.000000000000000e+00 4.433333396911621e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = s.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = u.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 3.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | subject bert
+  | fscale 0.150000
+
+## ras
+$ mri_concatenate_lta one.lta ras.lta o.lta
+status 0
+| Read individual LTAs
+| Warning: dst volume of lta1 doesn't match src volume of lta2
+| Volume geometry for lta1-dst: <
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 3.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Volume geometry for lta2-src:
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 1.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Combining the two LTAs to get a RAS-to-RAS from src of LTA1 to dst of LTA2...
+| Writing combined LTA to file o.lta...
+| mri_concatenate_lta successful.
+files:
+  o.lta:
+  | type      = 0 # LINEAR_VOX_TO_VOX
+  | nxforms   = 1
+  | mean      = 0.0000 0.0000 0.0000
+  | sigma     = 1.0000
+  | 1 4 4
+  | 1.038333296775818e+00 1.550000011920929e-01 3.333333646878600e-03 3.916666507720947e+00 <
+  | -2.650000154972076e-01 8.849999904632568e-01 5.000000074505806e-02 -4.250000000000000e+00 <
+  | 0.000000000000000e+00 2.099999785423279e-02 1.049999952316284e+00 9.250001907348633e-01 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = s.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = u.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 3.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | subject bert
+  | fscale 0.150000
+
+## ras-first
+$ mri_concatenate_lta ras.lta one.lta o.lta
+status 0
+| Read individual LTAs
+| Warning: dst volume of lta1 doesn't match src volume of lta2
+| Volume geometry for lta1-dst: <
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 3.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : u.mgz
+| Volume geometry for lta2-src:
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 1.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : s.mgz
+| Combining the two LTAs to get a RAS-to-RAS from src of LTA1 to dst of LTA2...
+| Writing combined LTA to file o.lta...
+| mri_concatenate_lta successful.
+files:
+  o.lta:
+  | type      = 0 # LINEAR_VOX_TO_VOX
+  | nxforms   = 1
+  | mean      = 0.0000 0.0000 0.0000
+  | sigma     = 1.0000
+  | 1 4 4
+  | 1.029999971389771e+00 1.733333468437195e-01 0.000000000000000e+00 3.903333187103271e+00 <
+  | -2.300000041723251e-01 8.933333158493042e-01 5.249999836087227e-02 -4.016666412353516e+00 <
+  | -3.000000026077032e-03 1.999999955296516e-02 1.049999952316284e+00 8.370008468627930e-01 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = t.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = t.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 3.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | subject bert
+  | fscale 0.150000
+
+## out-ras
+$ mri_concatenate_lta -out_type 1 one.lta two.lta o.lta
+status 0
+| Read individual LTAs
+| Warning: dst volume of lta1 doesn't match src volume of lta2
+| Volume geometry for lta1-dst: <
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 3.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Volume geometry for lta2-src:
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 1.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Combining the two LTAs to get a RAS-to-RAS from src of LTA1 to dst of LTA2...
+| Writing combined LTA to file o.lta...
+| mri_concatenate_lta successful.
+standard error:
+| set final LTA type to 1
+files:
+  o.lta:
+  | type      = 1 # LINEAR_RAS_TO_RAS
+  | nxforms   = 1
+  | mean      = 0.0000 0.0000 0.0000
+  | sigma     = 1.0000
+  | 1 4 4
+  | 1.044999957084656e+00 -7.500000298023224e-02 1.455000042915344e-01 3.460500240325928e+00 <
+  | 1.466666758060455e-01 1.000000000000000e+00 -1.999999769032001e-02 7.699999809265137e+00 <
+  | -7.000000029802322e-02 -2.624999918043613e-02 9.449999332427979e-01 -2.499699592590332e-03 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = s.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = u.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 3.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | subject bert
+  | fscale 0.150000
+
+## out-register
+$ mri_concatenate_lta -OUT_TYPE 14 one.lta two.lta o.lta
+status 0
+| Read individual LTAs
+| Warning: dst volume of lta1 doesn't match src volume of lta2
+| Volume geometry for lta1-dst: <
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 3.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Volume geometry for lta2-src:
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 1.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Combining the two LTAs to get a RAS-to-RAS from src of LTA1 to dst of LTA2...
+| Writing combined LTA to file o.lta...
+| mri_concatenate_lta successful.
+standard error:
+| set final LTA type to 14
+files:
+  o.lta:
+  | type      = 14 # REGISTER_DAT
+  | nxforms   = 1
+  | mean      = 0.0000 0.0000 0.0000
+  | sigma     = 1.0000
+  | 1 4 4
+  | 9.380110502243042e-01 6.659670174121857e-02 -1.430144906044006e-01 -1.659076690673828e+00 <
+  | -1.362610161304474e-01 9.908816814422607e-01 4.195091128349304e-02 -7.650836944580078e+00 <
+  | 6.569728255271912e-02 3.245758265256882e-02 1.048772931098938e+00 -3.751010894775391e-01 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = s.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = u.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 3.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | subject bert
+  | fscale 0.150000
+
+## inverts
+$ mri_concatenate_lta -invert1 -invert2 -invertout one.lta two.lta o.lta
+status 0
+| Read individual LTAs
+| Warning: dst volume of lta1 doesn't match src volume of lta2
+| Volume geometry for lta1-dst: <
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 1.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : s.mgz
+| Volume geometry for lta2-src:
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 3.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : u.mgz
+| Combining the two LTAs to get a RAS-to-RAS from src of LTA1 to dst of LTA2...
+| Inverting output LTA
+| Writing combined LTA to file o.lta...
+| mri_concatenate_lta successful.
+standard error:
+| invert the first LTA before applying it <
+| invert the second LTA before applying it <
+| invert the output LTA
+files:
+  o.lta:
+  | type      = 0 # LINEAR_VOX_TO_VOX
+  | nxforms   = 1
+  | mean      = 0.0000 0.0000 0.0000
+  | sigma     = 10000.0000
+  | 1 4 4
+  | 1.044999957084656e+00 1.050000041723251e-01 1.099999770522118e-01 -2.616667747497559e+00 <
+  | -1.000000089406967e-01 9.449999928474426e-01 3.999999910593033e-02 9.833326339721680e-01 <
+  | -9.999999403953552e-02 2.099999785423279e-02 9.999999403953552e-01 4.530000686645508e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = t.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = t.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 3.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | subject bert
+  | fscale 0.150000
+
+## invert-unknown
+$ mri_concatenate_lta -invert1 unknown.lta two.lta o.lta
+status 252
+| Read individual LTAs
+| Warning: dst volume of lta1 doesn't match src volume of lta2
+| Volume geometry for lta1-dst: <
+| volume geometry: info is either not contained or not valid.
+| Volume geometry for lta2-src:
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 1.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Combining the two LTAs to get a RAS-to-RAS from src of LTA1 to dst of LTA2...
+standard error:
+| invert the first LTA before applying it <
+| WARNING:********************************************************
+| WARNING:dst or src volume is invalid.  Inverse likely wrong.
+| WARNING:********************************************************
+| error: LTAchangeType: src geometry must be valid
+|
+
+## subject
+$ mri_concatenate_lta -subject me one.lta two.lta o.lta
+status 0
+| Read individual LTAs
+| Warning: dst volume of lta1 doesn't match src volume of lta2
+| Volume geometry for lta1-dst: <
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 3.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Volume geometry for lta2-src:
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 1.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Combining the two LTAs to get a RAS-to-RAS from src of LTA1 to dst of LTA2...
+| Writing combined LTA to file o.lta...
+| mri_concatenate_lta successful.
+files:
+  o.lta:
+  | type      = 0 # LINEAR_VOX_TO_VOX
+  | nxforms   = 1
+  | mean      = 0.0000 0.0000 0.0000
+  | sigma     = 1.0000
+  | 1 4 4
+  | 1.044999957084656e+00 9.700000286102295e-02 1.000000089406967e-01 -2.316667556762695e+00 <
+  | -1.050000041723251e-01 9.449999332427979e-01 5.249999836087227e-02 4.499998092651367e-01 <
+  | -1.100000068545341e-01 9.999998845160007e-03 1.000000000000000e+00 4.433333396911621e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = s.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = u.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 3.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | subject me
+  | fscale 0.150000
+
+## identity
+$ mri_concatenate_lta one.lta identity.nofile o.lta
+status 0
+| Read individual LTAs
+| Writing  LTA to file o.lta...
+| mri_concatenate_lta successful.
+files:
+  o.lta:
+  | type      = 0 # LINEAR_VOX_TO_VOX
+  | nxforms   = 1
+  | mean      = 1.0000 2.0000 3.0000
+  | sigma     = 2.0000
+  | 1 4 4
+  | 1.100000023841858e+00 1.000000014901161e-01 0.000000000000000e+00 2.000000000000000e+00 <
+  | -1.000000014901161e-01 8.999999761581421e-01 5.000000074505806e-02 -1.000000000000000e+00 <
+  | 0.000000000000000e+00 1.999999955296516e-02 1.000000000000000e+00 5.000000000000000e-01 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = s.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = t.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 3.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | subject bert
+  | fscale 0.150000
+
+## identity-inverse
+$ mri_concatenate_lta -invert1 one.lta identity.nofile o.lta
+status 0
+| Read individual LTAs
+| Writing  LTA to file o.lta...
+| mri_concatenate_lta successful.
+standard error:
+| invert the first LTA before applying it <
+files:
+  o.lta:
+  | type      = 0 # LINEAR_VOX_TO_VOX
+  | nxforms   = 1
+  | mean      = 1.0000 2.0000 3.0000
+  | sigma     = 2.0000
+  | 1 4 4
+  | 8.999900221824646e-01 -1.001101285219193e-01 5.005506798624992e-03 -1.902592897415161e+00 <
+  | 1.001101285219193e-01 1.101211428642273e+00 -5.506057292222977e-02 9.285214543342590e-01 <
+  | -2.002202672883868e-03 -2.202422730624676e-02 1.001101255416870e+00 -5.185704827308655e-01 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = t.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 3.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = s.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | subject bert
+  | fscale 0.150000
+
+## identity-xfm
+$ mri_concatenate_lta one.lta identity.nofile o.xfm
+status 0
+| Read individual LTAs
+| mri_concatenate_lta successful.
+files:
+  o.xfm:
+  | MNI Transform File
+  | %Generated by mri_concatenate_lta src s.mgz dst t.mgz
+  |
+  | Transform_Type = Linear;
+  | Linear_Transform =
+  |       1.100000       0.000000       0.150000       -2.450000
+  |       0.000000       1.000000       -0.040000       1.160000
+  |       -0.066667       -0.025000       0.900000       1.616667;
+
+## identity-first
+$ mri_concatenate_lta identity.nofile one.lta o.lta
+status 252
+| Read individual LTAs
+| Warning: dst volume of lta1 doesn't match src volume of lta2
+| Volume geometry for lta1-dst: <
+| volume geometry: info is either not contained or not valid.
+| Volume geometry for lta2-src:
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 1.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : s.mgz
+| Combining the two LTAs to get a RAS-to-RAS from src of LTA1 to dst of LTA2...
+standard error:
+| error: LTAchangeType: src geometry must be valid
+|
+
+## xfm-out
+$ mri_concatenate_lta one.lta two.lta o.XFM
+status 0
+| Read individual LTAs
+| Warning: dst volume of lta1 doesn't match src volume of lta2
+| Volume geometry for lta1-dst: <
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 3.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Volume geometry for lta2-src:
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 1.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Combining the two LTAs to get a RAS-to-RAS from src of LTA1 to dst of LTA2...
+| mri_concatenate_lta successful.
+files:
+  o.XFM:
+  | MNI Transform File
+  | %Generated by mri_concatenate_lta src s.mgz dst u.mgz
+  |
+  | Transform_Type = Linear;
+  | Linear_Transform =
+  |       1.045000       -0.075000       0.145500       3.460500
+  |       0.146667       1.000000       -0.020000       7.700000
+  |       -0.070000       -0.026250       0.945000       -0.002500;
+
+## talairach
+$ mri_concatenate_lta -tal s.mgz u.mgz one.lta tal.xfm o.lta
+status 0
+| Read individual LTAs
+| Warning: dst volume of lta1 doesn't match src volume of lta2
+| Volume geometry for lta1-dst: <
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 3.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Volume geometry for lta2-src:
+| volume geometry:
+| extent  : (4, 5, 6)
+| voxel   : ( 1.0000,  1.0000,  1.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 0.0000,  0.0000,  0.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : @DIR@/s.mgz
+| Combining the two LTAs to get a RAS-to-RAS from src of LTA1 to dst of LTA2...
+| Writing combined LTA to file o.lta...
+| mri_concatenate_lta successful.
+standard error:
+| Talairach xfrm src file is s.mgz
+| Talairach xfrm dst file is u.mgz
+files:
+  o.lta:
+  | type      = 0 # LINEAR_VOX_TO_VOX
+  | nxforms   = 1
+  | mean      = 0.0000 0.0000 0.0000
+  | sigma     = 1.0000
+  | 1 4 4
+  | 9.075000286102295e-01 8.250000327825546e-02 0.000000000000000e+00 -4.125000000000000e+00 <
+  | -4.500000178813934e-02 4.069999754428864e-01 1.225000023841858e-01 -3.650000095367432e+00 <
+  | 5.000000353902578e-03 -2.099999785423279e-02 1.197499990463257e+00 -7.550000190734863e+00 <
+  | 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 1.000000000000000e+00 <
+  | src volume info
+  | valid = 1  # volume info valid
+  | filename = s.mgz
+  | volume = 10 12 14
+  | voxelsize = 1.500000000000000e+00 1.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = 1.000000000000000e+00 0.000000000000000e+00 -2.000000000000000e+00
+  | dst volume info
+  | valid = 1  # volume info valid
+  | filename = @DIR@/u.mgz
+  | volume = 4 5 6
+  | voxelsize = 2.000000000000000e+00 2.000000000000000e+00 2.000000000000000e+00
+  | xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+  | yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+  | zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+  | cras   = -2.000000000000000e+00 3.000000000000000e+00 -2.500000000000000e+00
+  | subject bert
+  | fscale 0.150000
+
+## talairach-no-volumes
+$ mri_concatenate_lta one.lta tal.xfm o.lta
+status 251
+| Read individual LTAs
+standard error:
+| error: mri_concatenate_lta: pls use -tal option to give talairach src and template filenames
+
+## talairach-inverse
+$ mri_concatenate_lta -invert2 one.lta tal.xfm o.lta
+status 251
+| Read individual LTAs
+standard error:
+| invert the second LTA before applying it <
+| error: mri_concatenate_lta: LTA2 is talairach.xfm, and shouldn't be inverted <
+
+## tal-missing
+$ mri_concatenate_lta -tal x.mgz u.mgz one.lta tal.xfm o.lta
+status 252
+standard error:
+| Talairach xfrm src file is x.mgz
+| Talairach xfrm dst file is u.mgz
+| error: mghRead(@DIR@/x.mgz, -1): could not open file
+| error: Could not read file x.mgz
+|
+
+## distance
+$ mri_concatenate_lta -rmsdiff 70 d.txt one.lta two.lta
+status 0
+| Read individual LTAs
+| rms        14.6547252547
+standard error:
+| Computing RMS diff Rad=70.000000
+files:
+  d.txt:
+  |        14.6547252547
+
+## distance-no-file
+$ mri_concatenate_lta -rmsdiff 50.5 nofile one.lta two.lta
+status 0
+| Read individual LTAs
+| rms        12.9741935028
+standard error:
+| Computing RMS diff Rad=50.500000
+
+## distance-three
+$ mri_concatenate_lta -rmsdiff 50.5 nofile one.lta two.lta o.lta
+status 1
+standard error:
+| Computing RMS diff Rad=50.500000
+|
+| Usage: mri_concatenate_lta <options> lta_1 lta_2 lta_final <
+|
+| Short description: concatenates two consecutive LTA transformations <
+|                    into one overall transformation, Out = LTA2*LTA1
+| Required arguments
+|
+|   lta_1              maps some src1 to dst1 <
+|   lta_2              maps dst1(src2) to dst2 <
+|   lta_final          the combined LTA maps: src1 to dst2 = LTA2*LTA1
+|
+| Optional arguments
+|
+|   -tal file1 file2   if lta2 is talairach.xfm specify src (file1) and
+|                         template (file2) for the talairach xfm.
+|   -invert1           invert lta_1 before applying it
+|   -invert2           invert lta_2 before applying it
+|   -invertout         invert output lta
+|   -out_type          set final LTA type: 0 VOX2VOX (default)
+|                                          1 RAS2RAS
+|
+|   -subject subject : set subject in output lta
+|
+|   -rmsdiff radius outputfile : computes RMS diff between transforms using MJ's formula
+|    a radius of 70 is suggested. RMS will be saved in outputfile unless outputfile = nofile
+|    Eg, mri_concatenate_lta -rmsdiff 70 rms.dat lta1 lta2, note: no output lta
+|
+| You can use 'identity.nofile' as the filename for lta2
+|   e.g.: mri_concatenate_lta -invert1 lta1.lta identity.nofile inv1.lta
+|
+|
+| See Also
+|   mri_concatenate_gcam, mri_convert, lta_convert, mri_warp_convert
+|
+
+## cannot-write
+$ mri_concatenate_lta one.lta two.lta none/o.lta
+status 251
+| Read individual LTAs
+| Warning: dst volume of lta1 doesn't match src volume of lta2
+| Volume geometry for lta1-dst: <
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 3.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Volume geometry for lta2-src:
+| volume geometry:
+| extent  : (10, 12, 14)
+| voxel   : ( 1.5000,  1.0000,  2.0000)
+| x_(ras) : (-1.0000,  0.0000,  0.0000)
+| y_(ras) : ( 0.0000,  0.0000, -1.0000)
+| z_(ras) : ( 0.0000,  1.0000,  0.0000)
+| c_(ras) : ( 1.0000,  0.0000, -2.0000)
+| shears  : ( 0.0000,  0.0000,  0.0000)
+| file    : t.mgz
+| Combining the two LTAs to get a RAS-to-RAS from src of LTA1 to dst of LTA2...
+| Writing combined LTA to file none/o.lta...
+standard error:
+| error: No such file or directory
+| error: mri_concatenate_lta: can't create file none/o.lta

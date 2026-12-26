@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.pctsurfcon and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "pctsurfcon"
+title = "the contrast between white and gray matter along the cortex"
+does = "Measures at each vertex how much brighter the white matter is than the gray matter above it, in percent."
+about = """
+A script of FreeSurfer's, which recon-all runs once a hemisphere: the image is read 1 mm inside the white surface and at 30 % of the cortex's thickness outside it. A poor contrast points
+at a poor image, or a surface in the wrong place."""
+spec = "specs/pctsurfcon.md"
+records = ["freesurfer-pctsurfcon"]
+returns = "The files of the map and of its table by region in the subject's folder."
+subjects = true
+example = """
+r = lx.freesurfer.pctsurfcon("sub-01", lh_only=True, subjects_dir="derivatives/freesurfer")          # recon-all's call
+lx.freesurfer.read_stats(r.lh_table).columns["Mean"]
+"""
+
+[options]
+"--s" = { is = "str: The subject's name in the folder of the subjects.", name = "subject", main = true }
+"--lh-only, --no-rh" = { is = "flag: The left hemisphere alone.", name = "lh_only" }
+"--rh-only, --no-lh" = { is = "flag: The right hemisphere alone.", name = "rh_only" }
+"--fsvol" = { is = "str: The image, by its name in the subject's `mri` (`rawavg`).", name = "volume_name" }
+"--mov" = { is = "volume: Another image instead.", name = "image" }
+"--reg" = { is = "transform: The registration from that image to the subject, a file; without it its scanner coordinates count.", name = "reg" }
+"--b" = { is = "str: The files' name (`w-g.pct`).", name = "name" }
+"--gm-proj-frac" = "float: Where the gray matter is read: at this part of the cortex's thickness (0.3)."
+"--gm-proj-abs" = "float: Or so many mm outside the white surface."
+"--wm-proj-abs" = "float: Where the white matter is read: so many mm inside it (1)."
+"--no-mask" = "flag: Also where there is no cortex."
+"--pial" = "flag: Around the outer surface instead of the white one."
+"--neg" = { is = "flag: Gray matter less white matter.", off = "--pos" }
+"--nearest" = "flag: Reads the nearest voxel, instead of between voxels."
+
+[also]
+lh_map = { is = "overlay: The left hemisphere's map.", path = "{subjects_dir}/{subject}/surf/lh.{name|w-g.pct}.mgh" }
+rh_map = { is = "overlay: The right hemisphere's.", path = "{subjects_dir}/{subject}/surf/rh.{name|w-g.pct}.mgh" }
+lh_table = { is = "stats: The left hemisphere's regions.", path = "{subjects_dir}/{subject}/stats/lh.{name|w-g.pct}.stats" }
+rh_table = { is = "stats: The right hemisphere's.", path = "{subjects_dir}/{subject}/stats/rh.{name|w-g.pct}.stats" }
+
+[left_out]
+"--mgh, --mgz, --nii.gz" = "the maps' format (`.mgh` here)"
+"--trilin, --trilinear" = "what it does without `nearest`"
+"--tmp, --tmpdir, --nocleanup, --nolog, --debug" = "for looking at its work"

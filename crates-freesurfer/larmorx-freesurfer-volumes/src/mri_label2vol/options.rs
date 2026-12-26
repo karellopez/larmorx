@@ -584,8 +584,12 @@ pub fn check_options(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<()
         return Err(Fatal::Exit(1));
     }
     if o.subjects_dir.is_none() {
+        // (by default the subjects' folder is asked for only where one of the subject's files is read:
+        // FS-2023)
+        let reads = o.surf_needed || o.use_aparc_plus_aseg || o.fill_ribbon;
         match r.env.get("SUBJECTS_DIR") {
             Some(v) => o.subjects_dir = Some(v.to_string_lossy().into_owned()),
+            None if g.notices.fix() && !reads => {}
             None => {
                 let _ = writeln!(r.out, "ERROR: SUBJECTS_DIR not defined in environment");
                 return Err(Fatal::Exit(1));

@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.defect2seg and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "defect2seg"
+title = "a surface's defects as a volume"
+does = "Makes a volume of the defects that the topology's correction found, each with a number of its own."
+about = """
+A script of FreeSurfer's for quality control: the defects of the left hemisphere are 1001, 1002, ..., those of the right one 2001, 2002, .... recon-all runs it once a head."""
+spec = "specs/defect2seg.md"
+records = ["freesurfer-defect2seg"]
+returns = "The volume's file, and each hemisphere's file of points, in the subject's folder."
+subjects = true
+example = """
+r = lx.freesurfer.defect2seg("sub-01", cortex=True, subjects_dir="derivatives/freesurfer")          # recon-all's call
+lx.load(r.volume).data
+"""
+
+[options]
+"--s, --subject" = { is = "str: The subject's name in the folder of the subjects.", name = "subject", main = true }
+"--cortex" = { is = "flag: Only what lies in the cortex.", off = "--no-cortex" }
+"--lh-only" = "flag: The left hemisphere alone."
+"--rh-only" = "flag: The right hemisphere alone."
+"--log" = "file: The log's file."
+
+[also]
+volume = { is = "volume: The defects.", path = "{subjects_dir}/{subject}/mri/surface.defects.mgz" }
+lh_points = { is = "file: The middle of each defect of the left hemisphere, as `mris_defects_pointset` writes it.", path = "{subjects_dir}/{subject}/surf/lh.defects.pointset" }
+rh_points = { is = "file: Those of the right one.", path = "{subjects_dir}/{subject}/surf/rh.defects.pointset" }
+
+[left_out]
+"--sd" = "`subjects_dir`"
+"--o, --t, --lh, --rh" = "each file by its own name, instead of a subject's: use the command line"
+"--nolog, --no-log, --tmp, --tmpdir, --cleanup, --nocleanup, --debug" = "for looking at its work"

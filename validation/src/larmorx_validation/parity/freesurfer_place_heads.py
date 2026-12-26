@@ -6,6 +6,7 @@ arithmetic. Shared by the suite ``freesurfer-place`` and by the black-box checks
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import nibabel as nib
@@ -85,6 +86,18 @@ def radius(u: np.ndarray, base: float, folds: float) -> np.ndarray:
     return base * (
         1 + folds * (4 * x * y * (3 * z * z - 1) + 6 * x * z * (x * x - 3 * y * y) + y * z)
     )
+
+
+def points(surface: Path, out: Path, space: str, count: int = 12, far: float = 1.2) -> None:
+    """A point set near some of a surface's vertices, for ``--tps``, by numbers of its own."""
+    at = nf.read_geometry(surface)[0]
+    rng = np.random.default_rng(1)
+    from_middle = at - at.mean(0)
+    k = rng.choice(len(at), count, replace=False)
+    way = from_middle[k] / np.linalg.norm(from_middle[k], axis=1)[:, None]
+    places = at[k] + way * rng.uniform(-far, far, (count, 1))
+    listed = [{"coordinates": dict(zip("xyz", map(float, q), strict=True))} for q in places]
+    out.write_text(json.dumps({"points": listed, "vox2ras": space}))
 
 
 CONFORMED = np.array([[-1.0, 0, 0], [0, 0, 1], [0, -1, 0]])
@@ -218,3 +231,5 @@ def make(home: Path, seed: int, size: int = 48, voxel: float = 1.0, axes: np.nda
             nib.MGHImage(overlay.reshape(-1, 1, 1), np.eye(4)), home / "surf" / "lh.overlay.mgz"
         )
     nf.write_annot(str(home / "label" / "lh.aparc.annot"), of, np.c_[colours, colours @ [1, 256, 65536, 0]], names, fill_ctab=False)  # fmt: skip
+    for space in ("tkreg", "scanner_ras"):
+        points(home / "surf" / "lh.white0", home / f"{space}.json", space, min(12, len(v) // 2))

@@ -8,10 +8,10 @@
 use larmorx_core::wide::{self, Kernel};
 
 use crate::lanes::LANES;
-use crate::threads::{each, pieces};
+use crate::threads::{each, filled, pieces};
 
 /// A face's box: its low and its high corner.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Bounds {
     pub low: [f32; 3],
     pub high: [f32; 3],
@@ -77,6 +77,9 @@ pub struct Closeby {
     large: Vec<(u32, Bounds)>,
 }
 
+/// How many boxes a thread takes at a time.
+const SHARE: usize = 16384;
+
 /// A place of the grid's lists that holds no face lies behind the last one: a comparison may read sixteen at once.
 const SPARE: usize = LANES;
 
@@ -90,16 +93,26 @@ impl Closeby {
         // one box in a thousand may be larger than the rest
         const STEPS: usize = 512;
         const PER_MM: f32 = 32.0;
+        // (each thread's share of the boxes: how many there are of each size, the box around them, their count)
+        let mut shares = vec![([0u32; STEPS], Bounds::NONE, 0u32); boxes.len().div_ceil(SHARE)];
+        each(threads, pieces(&mut shares, 1), |(k, to)| {
+            let (sizes, all, n) = &mut to[0];
+            for b in &boxes[k * SHARE..boxes.len().min((k + 1) * SHARE)] {
+                let l = long(b);
+                if l >= 0.0 {
+                    sizes[((l * PER_MM) as usize).min(STEPS - 1)] += 1;
+                    *all = all.and(b);
+                    *n += 1;
+                }
+            }
+        });
         let mut sizes = [0u32; STEPS];
         let mut all = Bounds::NONE;
         let mut n = 0;
-        for b in boxes {
-            let l = long(b);
-            if l >= 0.0 {
-                sizes[((l * PER_MM) as usize).min(STEPS - 1)] += 1;
-                all = all.and(b);
-                n += 1;
-            }
+        for (some, b, m) in &shares {
+            sizes.iter_mut().zip(some).for_each(|(a, b)| *a += b);
+            all = all.and(b);
+            n += m;
         }
         if n == 0 {
             return Closeby::default();
@@ -126,38 +139,71 @@ impl Closeby {
         };
         c.first = all.low.map(|l| c.cell(l));
         c.size = std::array::from_fn(|k| (c.cell(all.high[k]) - c.first[k] + 1) as usize);
-        let mut start = vec![0u32; c.size.iter().product::<usize>() + 2];
-        let mut cells = vec![u32::MAX; boxes.len()];
-        each(threads, pieces(&mut cells, 16384), |(first, to)| {
-            for (to, b) in to.iter_mut().zip(&boxes[first..]) {
-                let l = long(b);
-                if l >= 0.0 && l < reach {
-                    let i = [0, 1, 2].map(|k| (c.cell(b.low[k]) - c.first[k]) as usize);
-                    *to = ((i[0] * c.size[1] + i[1]) * c.size[2] + i[2]) as u32;
-                }
+        // the faces of each layer of cells, in their order, then each layer's by its cells
+        let layers = c.size[0];
+        let cells = c.size[1] * c.size[2];
+        let cell_of = filled(threads, boxes.len(), |f| {
+            let b = &boxes[f];
+            let l = long(b);
+            if l >= 0.0 && l < reach {
+                let i = [0, 1, 2].map(|k| (c.cell(b.low[k]) - c.first[k]) as usize);
+                ((i[0] * c.size[1] + i[1]) * c.size[2] + i[2]) as u32
+            } else {
+                u32::MAX
             }
         });
-        for (f, &cell) in cells.iter().enumerate() {
-            if cell != u32::MAX {
-                start[cell as usize + 2] += 1;
-            } else if long(&boxes[f]) >= 0.0 {
-                c.large.push((f as u32, boxes[f]));
+        let mut shares: Vec<Vec<Vec<u32>>> = Vec::new();
+        shares.resize_with(boxes.len().div_ceil(SHARE), Vec::new);
+        each(threads, pieces(&mut shares, 1), |(k, to)| {
+            // (one list more: the large ones)
+            let mut lists = vec![Vec::new(); layers + 1];
+            for f in k * SHARE..boxes.len().min((k + 1) * SHARE) {
+                match cell_of[f] {
+                    u32::MAX if long(&boxes[f]) >= 0.0 => lists[layers].push(f as u32),
+                    u32::MAX => {}
+                    cell => lists[cell as usize / cells].push(f as u32),
+                }
             }
-        }
-        for i in 2..start.len() {
-            start[i] += start[i - 1];
-        }
-        let listed = start[start.len() - 1] as usize;
+            to[0] = lists;
+        });
+        let large = shares.iter().flat_map(|s| &s[layers]);
+        c.large = large.map(|&f| (f, boxes[f as usize])).collect();
+        let count = |x: usize| shares.iter().map(|s| s[x].len()).sum::<usize>();
+        let listed = (0..layers).map(count).sum();
         c.face = vec![0; listed];
-        for (f, &cell) in cells.iter().enumerate() {
-            if cell != u32::MAX {
-                let to = &mut start[cell as usize + 1];
-                c.face[*to as usize] = f as u32;
-                *to += 1;
-            }
+        c.start = vec![listed as u32; layers * cells + 1];
+        let mut left = &mut c.face[..];
+        let mut before = 0;
+        let mut jobs = Vec::new();
+        for (x, start) in c.start.chunks_mut(cells).take(layers).enumerate() {
+            let (own, rest) = left.split_at_mut(count(x));
+            left = rest;
+            jobs.push((x, before, start, own));
+            before += count(x);
         }
-        start.pop();
-        c.start = start;
+        each(
+            threads,
+            jobs,
+            |(x, before, start, face): (usize, usize, &mut [u32], &mut [u32])| {
+                let own = || shares.iter().flat_map(|s| &s[x]);
+                let place = |f: u32| cell_of[f as usize] as usize - x * cells;
+                start.fill(0);
+                own().for_each(|&f| start[place(f)] += 1);
+                let mut at = 0;
+                for s in start.iter_mut() {
+                    at += std::mem::replace(s, at);
+                }
+                for &f in own() {
+                    let to = &mut start[place(f)];
+                    face[*to as usize] = f;
+                    *to += 1;
+                }
+                // (each cell's number is its list's end now: the next one's start)
+                start.rotate_right(1);
+                start[0] = 0;
+                start.iter_mut().for_each(|s| *s += before as u32);
+            },
+        );
         let column = |of: &(dyn Fn(usize) -> f32 + Sync), none: f32| {
             let mut v = vec![none; listed + SPARE];
             each(threads, pieces(&mut v[..listed], 16384), |(first, to)| {
@@ -170,9 +216,9 @@ impl Closeby {
         c.low = [0, 1, 2].map(|k| column(&|f| boxes[f].low[k], f32::INFINITY));
         c.high = [0, 1, 2].map(|k| column(&|f| boxes[f].high[k], f32::NEG_INFINITY));
         c.corner = [0, 1, 2].map(|k| {
-            let mut v: Vec<u32> = c.face.iter().map(|&f| faces[f as usize][k]).collect();
-            v.resize(listed + SPARE, u32::MAX);
-            v
+            filled(threads, listed + SPARE, |i| {
+                c.face.get(i).map_or(u32::MAX, |&f| faces[f as usize][k])
+            })
         });
         c
     }

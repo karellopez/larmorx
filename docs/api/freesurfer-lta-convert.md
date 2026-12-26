@@ -77,6 +77,7 @@ Options are taken in upper or lower case, with one dash or two.
   that is not 0 is then applied twice, and a file whose last section is `Parameters:` is refused. Each section is read
   once, and a last comment is a comment.
 - **FS-1162**: a word for a number in ITK's text: it never ends. An error in both modes.
+- **FS-1490**: ITK's text with several transforms: FreeSurfer takes the last one's numbers and says nothing. An error, exit status 1.
 - **FS-1163**: a file with a number missing: FreeSurfer uses the number of the row before. An error.
 - **FS-1164**: a matrix without an inverse: it goes on, and crashes or writes nothing. An error.
 - **FS-1165**: an FSL matrix or a `register.dat` that cannot be read crashes it. An error.

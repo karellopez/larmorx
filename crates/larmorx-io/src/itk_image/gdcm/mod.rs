@@ -8,6 +8,8 @@
 //! - [`read`]: the values: slope and intercept applied, `MONOCHROME1` inverted, palettes and YBR
 //!   turned to RGB, single bits as 0 and 255.
 //!
+//! - [`write`]: a slice or a volume of integers, or colours, as a secondary capture.
+//!
 //! The parser is [`file`] and [`element`], the image [`image`], [`geometry`] and [`pixel`], the
 //! compressed pixels [`codecs`].
 
@@ -34,6 +36,7 @@ mod stream;
 #[cfg(test)]
 mod tests;
 mod vr;
+pub(super) mod write;
 
 use codecs::Failure;
 use element::{DataSet, Element, UNDEFINED};

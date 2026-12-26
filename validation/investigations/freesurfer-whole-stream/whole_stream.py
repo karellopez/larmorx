@@ -229,14 +229,14 @@ def run_head(args: argparse.Namespace) -> int:
         if args.from_step:
             # the subject is there already, as the recording held it before the step
             command[at : at + 2] = []
+            command[command.index("-all")] = args.flags
+            command = shlex.split(" ".join(command))
         else:
             command[at + 1] = str(t1)
-    if args.from_step:
-        command[command.index("-all")] = args.flags
-        command = shlex.split(" ".join(command))
     for other in rec.info.get("reads", "").split():
         # (the longitudinal stream's other subjects: copies, the recorded ones are only read)
-        shutil.copytree(other, subjects / Path(other).name, symlinks=True)
+        name = Path(other).name  # (by the recording's own link: the run may have been moved)
+        shutil.copytree(rec.root / "subjects" / name, subjects / name, symlinks=True)
     treeinfo = json.loads((tree / "TREE.json").read_text())
     now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     info = [

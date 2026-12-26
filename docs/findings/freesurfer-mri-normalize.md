@@ -102,7 +102,7 @@ runs). The behaviour is `specs/mri_normalize.md` §3.
   MRIread(mask_orig_fname)` (`-mask_orig`: no check at all), `add_interior_points(..., mri_dst, ...)`
   in the `-no1d` branch where `mri_dst` is NULL after a failed `MRInormalize`, and `-r`/`-l`
   without their names (`MRIread(NULL)`: FS-1016 covers the option parser's side). FreeSurfer
-  dereferences NULL in each (a crash); both modes end with a clear error (status 1).
+  dereferences NULL in each (a crash): `reproduce` ends with its status (139) and nothing said, the default with a clear error (status 1); the same since relay 10 of track G for FS-1016.
 - `MRI3dUseLabelControlPoints` runs twice with `-surface` and a label (once before the
   renormalisation and surface branches, once in the surface branch): the second replaces the first's
   points with the same points. Kept.

@@ -18,8 +18,8 @@
 //! `--implementation` takes ([`ImplementationOption`]): a replica program runs its replicas
 //! only, so it takes `replica` and refuses the rest ([`ReplicaOnly`]). `--rounding` is
 //! FreeSurfer's exact replicas' ([`FreesurferReplicas`]); every other program takes its `auto`,
-//! which changes nothing, and refuses the rest. `--personal-details remove` is the ANTs programs'
-//! ([`crate::personal`]); every other program takes `keep` and refuses `remove`, so that nobody
+//! which changes nothing, and refuses the rest. `--personal-details remove` belongs to the
+//! programs that read DICOM files ([`crate::personal`]); every other program takes `keep` and refuses `remove`, so that nobody
 //! believes them gone.
 
 use crate::defects::{BadMode, UpstreamDefects};
@@ -87,6 +87,8 @@ pub struct FreesurferReplicas;
 impl ImplementationOption for FreesurferReplicas {
     const VALUES: &'static str = ReplicaOnly::VALUES;
     const TAKES_ROUNDING: bool = true;
+    // (their readers print what a DICOM file tells, dcm2niix's files among it)
+    const TAKES_PERSONAL_DETAILS: bool = true;
 
     fn from_option(value: &str) -> Result<Self, String> {
         ReplicaOnly::from_option(value).map(|ReplicaOnly| FreesurferReplicas)
@@ -222,9 +224,10 @@ pub fn rounding_refused(r: Rounding) -> String {
 /// The message of `--personal-details remove` given to a program whose tools do not write the
 /// details of a DICOM file, or do not take the option.
 pub fn personal_details_refused() -> String {
-    "--personal-details remove: only the ANTs programs have this choice (larmorx \
-     --personal-details remove ants <program> ...); here --personal-details takes keep (or is \
-     left out)"
+    "--personal-details remove: only the programs that read DICOM files have this choice: dcm2niix, \
+     the ANTs programs and FreeSurfer's exact replicas (larmorx --personal-details remove dcm2niix \
+     ..., ... ants <program> ..., ... freesurfer <program> ...); here --personal-details takes keep \
+     (or is left out)"
         .to_owned()
 }
 

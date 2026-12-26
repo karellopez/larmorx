@@ -14,6 +14,9 @@ use larmorx_fs_core::mri::ctab::{ColorTable, ColorTableEntry};
 
 use crate::mgh::{Geometry, Place};
 
+/// How the message ends of an atlas of the layout before version 4.0, which FreeSurfer's programs crash on.
+pub const NO_PRIORS: &[u8] = b"holds no prior points";
+
 /// The atlas's grids, classes and priors.
 #[derive(Clone, Debug)]
 pub struct Atlas {
@@ -317,7 +320,8 @@ impl Atlas {
         if version < 4.0 {
             return Err(msg(
                 &format!(
-                    "): a version {version:.1} atlas (the layout before 4.0) holds no prior points"
+                    "): a version {version:.1} atlas (the layout before 4.0) {}",
+                    String::from_utf8_lossy(NO_PRIORS)
                 ),
                 0,
             ));

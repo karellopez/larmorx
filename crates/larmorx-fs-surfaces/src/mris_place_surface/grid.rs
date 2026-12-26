@@ -170,6 +170,8 @@ impl Axis {
 pub(crate) struct Grid<T> {
     pub size: [usize; 3],
     pub voxels: Vec<T>,
+    /// What a point beyond the volume has.
+    pub outside: f64,
 }
 
 impl<T: Voxel> Grid<T> {
@@ -208,11 +210,15 @@ impl<T: Voxel> Grid<T> {
                 all
             }
         };
-        Ok(Grid { size, voxels })
+        Ok(Grid {
+            size,
+            voxels,
+            outside: 0.0,
+        })
     }
 
     #[inline(always)]
-    fn voxel(&self, [x, y, z]: [usize; 3]) -> T {
+    pub fn voxel(&self, [x, y, z]: [usize; 3]) -> T {
         self.voxels[(z * self.size[1] + y) * self.size[0] + x]
     }
 
@@ -242,11 +248,11 @@ impl<T: Voxel> Grid<T> {
         }))
     }
 
-    /// The volume at a point, between its voxels linearly; 0 outside.
+    /// The volume at a point, between its voxels linearly.
     #[inline(always)]
     pub fn at(&self, q: [f64; 3]) -> f64 {
         if !self.holds(q) {
-            return 0.0;
+            return self.outside;
         }
         if q.iter().all(|c| (c.trunc() - c).abs() < EPSILON) {
             return self.nearest(q).number();

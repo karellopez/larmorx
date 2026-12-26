@@ -795,6 +795,40 @@ fn write_files<T: Element>(
     })?
 }
 
+/// Writes `header` as it is (its data type, `bitpix` and `dim` set by the caller) and the voxels'
+/// bytes `data`, in the machine's byte order: for a data type no [`Element`] stands for (RGB24).
+/// Like [`write_with_extender`] for a pair.
+pub(crate) fn write_raw(
+    path: &Path,
+    header: &NiftiHeader,
+    data: &[u8],
+    options: &WriteOptions,
+) -> Result<()> {
+    let paths = checked_paths(path)?;
+    let mut hdr = header.clone();
+    hdr.magic = hdr.version.magic(paths.is_single());
+    hdr.vox_offset = if paths.is_single() {
+        hdr.version.min_vox_offset() as f64
+    } else {
+        0.0
+    };
+    let mut head = header_bytes(&hdr).map_err(io_err(path))?;
+    if !paths.is_single() {
+        head.extend_from_slice(&[0; 4]);
+    }
+    let level = options.compression_level;
+    parallel::with_threads(options.n_threads, || match &paths {
+        NiftiPaths::Single(p) => with_output(p, level, |w| {
+            w.write_all(&head)?;
+            w.write_all(data)
+        }),
+        NiftiPaths::Pair { header, image } => {
+            with_output(header, level, |w| w.write_all(&head))?;
+            with_output(image, level, |w| w.write_all(data))
+        }
+    })?
+}
+
 /// [`write`] for an array whose element type is known at run time.
 pub fn write_dyn(
     path: impl AsRef<Path>,

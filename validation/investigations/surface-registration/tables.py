@@ -920,6 +920,7 @@ def main() -> None:
             *SPREAD,
             *LADDER,
             "timing",
+            "memory",
             *(f"distance-{a}-{b}" for a, b in DISTANCES),
             *(f"function-film-{n}" for n in ("all", "msm", "two")),
             *(f"function-follow-{n}" for n in ("film18", "six", "msm", "two")),

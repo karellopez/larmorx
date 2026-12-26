@@ -1378,9 +1378,15 @@ depends on it. The mechanisms behind the defects:
 - **FS-394**: lines 1140-1186: `statInfo` is pushed only when the intent changes, so the last run is
   never added; each array allocates its own `overlayMRI`, only the run's first is kept in `statInfo`;
   the dense branch passes `nStatIntentFrame` as the slice, the sparse one as the frame, into a
-  one-frame volume of depth 1 (outside from the run's third array). Rule D: `MRISurfOverlay`'s
-  readers (mris_convert's `--merge-gifti` and the overlay tools) are its only users; measured when
-  they are ported.
+  one-frame volume of depth 1 (outside from the run's third array; and the frame's number is set back
+  only after the next run's first array is written, so that one is outside too where the run before had
+  two arrays or more). Its only user is `mris_convert --splitgifti`: a file with one kind of statistics
+  gives no overlay, `TTEST, TTEST, TTEST, TTEST, ZSCORE` and `NONE, NONE, ZSCORE, NONE` crash (signal
+  11), `TTEST, ZSCORE` gives one file without a data array. Rule A (track G's look at the recorded runs
+  found no call that reads one; decided 2026-12-24): by default a run is one overlay with a frame for
+  each array, as FreeSurfer's own writer writes a volume's frames, and `--splitgifti` writes each with
+  its kind (**FS-2145**: `separateGIFTIDataArray` names every one by the whole input's name, and
+  `getGIFTIIntent` knows no intent for the reader's generic type).
 - **FS-396**: line 981 `label_data` is `darray->data`, `NULL` when gifticlib could not decode the
   values (its `** decode_ascii cannot decode type 768` for ASCII `UINT32`); `*(label_data + da_index)`
   crashes (gdb: the load in `mrisReadGIFTIdanum`, `<scratch>/D/relay21/c1.txt`).

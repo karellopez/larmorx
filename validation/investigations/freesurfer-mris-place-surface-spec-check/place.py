@@ -76,7 +76,7 @@ def frozen(p: np.ndarray, faces: np.ndarray, seg: np.ndarray, to_voxel, names: l
 def prep(args: argparse.Namespace) -> int:
     """``args.more``, recon-all's optional calls: ``restore`` (``--restore-255``), ``lof`` (``--rip-bg-lof``), ``numbers`` (the segmentation
     numbers held still), ``blend`` (weight, surface), ``stop`` (``--stopmask``'s file), ``low`` (``--alt-border-low``'s label and factor),
-    ``raw`` (``--cbv-zero``: the volume as it was read), ``along`` (``--rip-projection``'s three numbers)."""
+    ``raw`` (``--cbv-zero``: the volume as it was read), ``along`` (``--rip-projection``'s three numbers), ``given`` (the input surface's name)."""
     more = getattr(args, "more", {})
     s, h, out = Path(args.subject), args.hemi, Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -85,6 +85,7 @@ def prep(args: argparse.Namespace) -> int:
     given = {"white.preaparc": "orig", "white": "white.preaparc", "pial.T1": "white"}.get(
         args.which, "pial.T1"
     )
+    given = more.get("given", given)
     stats = dict(x.split()[:2] for x in (s / "surf" / f"autodet.gw.stats.{h}.dat").read_text().splitlines())  # fmt: skip
     img = nib.load(str(s / "mri" / "brain.finalsurfs.mgz"))
     t1, wm = (np.asarray(nib.load(str(s / "mri" / f)).dataobj) for f in ("brain.finalsurfs.mgz", "wm.mgz"))  # fmt: skip

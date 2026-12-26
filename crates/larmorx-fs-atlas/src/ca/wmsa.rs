@@ -2,6 +2,8 @@
 //! `-wmsa` (`specs/mri_ca_label.md` §5.9): the white matter's hypointensities found once more, side by side:
 //! white matter deep in the white matter and as dark as they are, then three growths around them.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use larmorx_core::defects::{FS_1435, FS_1436};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::process::codes;
@@ -60,11 +62,9 @@ pub fn relabel(
     labels: &mut [u16],
     priors: &[f32],
 ) -> Result<(), End> {
-    p.note(
-        &FS_1435,
-        "-wmsa: the white matter's own variance (FreeSurfer takes the caudate's)",
-    );
-    p.note(&FS_1436, "-wmsa: a voxel outside the atlas keeps its label");
+    // (whether each of the two defects would have changed something)
+    let (spread, outside) = (AtomicBool::new(false), AtomicBool::new(false));
+    let own = "-wmsa: the white matter's own variance (FreeSurfer takes the caudate's)";
     let reproduce = p.mode().reproduce();
     let before = labels.to_vec();
     for [white, hypo, caudate] in [[2u16, 78, 11], [41, 79, 50]] {
@@ -87,15 +87,29 @@ pub fn relabel(
             Err(fatal(p, codes::BAD_PARM, &text, b""))
         };
         let mut w = of(white, white)?;
+        let mut other = w;
         if reproduce {
             // (the caudate's covariance, told as the white matter's where there is none)
             w.variance = of(caudate, white)?.variance;
         }
         let h = of(hypo, hypo)?;
-        let c = of(caudate, caudate)?;
+        let c = of(caudate, caudate);
+        let c = match c {
+            Ok(c) => c,
+            Err(e) => {
+                p.note(&FS_1435, own);
+                return Err(e);
+            }
+        };
+        if !reproduce {
+            other.variance = c.variance;
+        }
         let u = of(0, 0)?;
         let may = |o: usize| {
             let p = f.point[o];
+            if p == NONE {
+                outside.store(true, Ordering::Relaxed);
+            }
             p != NONE
                 && f.listed(p).any(|e| match f.atlas.prior_label[e] {
                     2 | 41 => f64::from(f.atlas.prior_value[e]) > 0.1,
@@ -129,13 +143,19 @@ pub fn relabel(
                     return None;
                 }
                 let v = f64::from(f.image[o]);
-                let darker = l == white
-                    && h.density(v) > w.density(v)
-                    && w.far(v) > h.far(v)
-                    && w.off(v) > h.off(v)
-                    && ((v - h.mean).abs() < (v - w.mean).abs()
-                        || (2.0 * h.far(v) < w.far(v) && 2.0 * h.off(v) < w.off(v)));
-                Some((o, if darker { hypo } else { l }))
+                let darker = |w: Tissue| {
+                    l == white
+                        && h.density(v) > w.density(v)
+                        && w.far(v) > h.far(v)
+                        && w.off(v) > h.off(v)
+                        && ((v - h.mean).abs() < (v - w.mean).abs()
+                            || (2.0 * h.far(v) < w.far(v) && 2.0 * h.off(v) < w.off(v)))
+                };
+                let is = darker(w);
+                if is != darker(other) {
+                    spread.store(true, Ordering::Relaxed);
+                }
+                Some((o, if is { hypo } else { l }))
             })
             .collect();
         for (o, l) in deep {
@@ -144,6 +164,12 @@ pub fn relabel(
         for _ in 0..3 {
             grow(f, labels, [white, hypo, caudate], [w, h, c, u], &may);
         }
+    }
+    if spread.into_inner() {
+        p.note(&FS_1435, own);
+    }
+    if outside.into_inner() {
+        p.note(&FS_1436, "-wmsa: a voxel outside the atlas keeps its label");
     }
     Ok(())
 }

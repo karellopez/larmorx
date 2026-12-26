@@ -6023,7 +6023,16 @@ fn r21_vxn(cx: &mut Ctx, t: &mut Toks, o: &mut Out, cmd: &str) -> Result<(), Fat
         o.f(mv::mri_voxel_dy(g, b, &m, x, y, z)?);
         o.f(mv::mri_voxel_dz(g, b, &m, x, y, z)?);
         o.f(mv::mri_voxel_mean(g, b, &m, x, y, z, w, f)?);
-        o.f(mv::mri_voxel_direction(g, b, &m, x, y, z, w)?);
+        o.f(mv::mri_voxel_direction(
+            g,
+            b,
+            &m,
+            x,
+            y,
+            z,
+            w,
+            &mut mv::DirectionWindow::default(),
+        )?);
         o.f(mv::mri_voxel_gradient_dir_2nd_derivative(
             g, b, &m, x, y, z, w,
         )?);

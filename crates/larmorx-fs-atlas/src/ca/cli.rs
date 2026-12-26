@@ -103,6 +103,8 @@ pub struct Settings {
     pub temporal_lobe: Option<Vec<u8>>,
     /// `-wmsa`.
     pub hypointensities: bool,
+    /// `-surf`: the folder and the name of the surfaces that `-wmsa` looks into.
+    pub surfaces: Option<[Vec<u8>; 2]>,
     /// `-histo-norm`.
     pub by_subjects: bool,
     /// The first option given whose method is not made yet.
@@ -170,6 +172,7 @@ impl Default for Settings {
             by_histograms: None,
             temporal_lobe: None,
             hypointensities: false,
+            surfaces: None,
             by_subjects: false,
             later: None,
         }
@@ -689,7 +692,7 @@ fn option(
             format!("inserting fixed white matter segmentation from {}", text(0))
         }
         "SURF" => {
-            later = true;
+            s.surfaces = Some([values[0].clone(), values[1].clone()]);
             format!("using surfaces ?h.{} in directory {}", text(1), text(0))
         }
         "HISTO-NORM" => {
@@ -725,9 +728,7 @@ fn option(
             format!("Writing WMSA probabilities to file {}", text(0))
         }
         "TL" => {
-            // (FreeSurfer's program always crashes in it: FS-1440)
             s.temporal_lobe = Some(values[0].clone());
-            later = !p.mode().reproduce();
             format!("using gca {} to label thin temporal lobe...", text(0))
         }
         "EXPAND" => {

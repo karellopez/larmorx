@@ -82,6 +82,11 @@ pub struct Reading<'a> {
 }
 
 impl<'a> Reading<'a> {
+    /// Voxels of the frame.
+    pub fn count(&self) -> usize {
+        self.count
+    }
+
     /// (A frame the volume does not have: what the library makes of it.)
     pub fn of(p: &mut Process, m: &'a Mri, f: i32) -> Result<Self, Stop> {
         let values = Values::of(m).filter(|_| (0..m.nframes).contains(&f));

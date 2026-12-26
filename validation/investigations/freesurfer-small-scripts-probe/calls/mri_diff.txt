@@ -1,0 +1,1077 @@
+mri_diff: FreeSurfer 8.2.0's answers (compare.py --program mri_diff --table)
+
+## none
+$ mri_diff
+status 1
+| USAGE: mri_diff <options> vol1file vol2file <options> <
+|
+|
+|    --notallow-res  : do not check for resolution diffs
+|    --notallow-acq  : do not check for acq param diffs
+|    --notallow-geo  : do not check for geometry diffs
+|    --notallow-prec : do not check for precision diffs
+|    --notallow-pix  : do not check for pixel diffs
+|    --notallow-ori  : do not check for orientation diffs
+|    --notallow-type  : do not check for file type diffs
+|    --no-exit-on-diff : do not exit on diff (runs thru everything)
+|
+|    --qa         : check res, acq, precision, and orientation only
+|    --pix-only   : only check pixel data
+|    --absdiff    : take abs of diff (default)
+|    --no-absdiff : do not take abs of diff
+|    --diffabs    : take abs before computing diff
+|    --diffpct    : 100*(v1-v2)/((v1+v2)/2)
+|    --rss        : save sqrt sum squares with --diff
+|    --ssd        : print sum squared differences over all voxel
+|    --rms        : print root mean squared diff. over all non-zero voxel
+|    --count      : print number of differing voxels
+|
+|    --thresh thresh     : pix diffs must be greater than this <
+|    --res-thresh thresh : resolution diffs must be greater than this <
+|    --geo-thresh thresh : geometry diffs must be greater than this <
+|    --count-thresh nvox : there must be at least this many voxels that are diff
+|    --log DiffFile : store diff info in this file. <
+|    --diff DiffVol : save difference image. <
+|    --diff_label_suspicious DiffVol : differing voxels replaced
+|                                      with label SUSPICIOUS
+|                                      (for comparing aseg.mgz's)
+|
+|    --segdiff labelIDX DiffASEG : diff on voxels with labelIDX
+|                                  output image: 0 not in both,
+|                                  1 only in 1st, 2 only in 2nd
+|                                  3 in both (for aseg.mgz)
+|                                  if labelIDX==-1 diff on all labels:
+|                                   show labels from vol1 at voxels
+|                                   that differ in vol2
+|
+|    --merge-edits newauto oldauto manedits mergedvol
+|    --avg-diff avgdiff.txt : save average difference <
+|
+|    --debug     turn on debugging
+|    --verbose   print out info on all differences found
+|    --checkopts don't run anything, just check options and exit
+|    --help      print out information on how to use this program
+|    --version   print out version and exit
+|
+| 8.2.0
+|
+
+## help
+$ mri_diff --help
+status 1
+| USAGE: mri_diff <options> vol1file vol2file <options> <
+|
+|
+|    --notallow-res  : do not check for resolution diffs
+|    --notallow-acq  : do not check for acq param diffs
+|    --notallow-geo  : do not check for geometry diffs
+|    --notallow-prec : do not check for precision diffs
+|    --notallow-pix  : do not check for pixel diffs
+|    --notallow-ori  : do not check for orientation diffs
+|    --notallow-type  : do not check for file type diffs
+|    --no-exit-on-diff : do not exit on diff (runs thru everything)
+|
+|    --qa         : check res, acq, precision, and orientation only
+|    --pix-only   : only check pixel data
+|    --absdiff    : take abs of diff (default)
+|    --no-absdiff : do not take abs of diff
+|    --diffabs    : take abs before computing diff
+|    --diffpct    : 100*(v1-v2)/((v1+v2)/2)
+|    --rss        : save sqrt sum squares with --diff
+|    --ssd        : print sum squared differences over all voxel
+|    --rms        : print root mean squared diff. over all non-zero voxel
+|    --count      : print number of differing voxels
+|
+|    --thresh thresh     : pix diffs must be greater than this <
+|    --res-thresh thresh : resolution diffs must be greater than this <
+|    --geo-thresh thresh : geometry diffs must be greater than this <
+|    --count-thresh nvox : there must be at least this many voxels that are diff
+|    --log DiffFile : store diff info in this file. <
+|    --diff DiffVol : save difference image. <
+|    --diff_label_suspicious DiffVol : differing voxels replaced
+|                                      with label SUSPICIOUS
+|                                      (for comparing aseg.mgz's)
+|
+|    --segdiff labelIDX DiffASEG : diff on voxels with labelIDX
+|                                  output image: 0 not in both,
+|                                  1 only in 1st, 2 only in 2nd
+|                                  3 in both (for aseg.mgz)
+|                                  if labelIDX==-1 diff on all labels:
+|                                   show labels from vol1 at voxels
+|                                   that differ in vol2
+|
+|    --merge-edits newauto oldauto manedits mergedvol
+|    --avg-diff avgdiff.txt : save average difference <
+|
+|    --debug     turn on debugging
+|    --verbose   print out info on all differences found
+|    --checkopts don't run anything, just check options and exit
+|    --help      print out information on how to use this program
+|    --version   print out version and exit
+|
+| 8.2.0
+|
+|
+| Determines whether two volumes differ. See below for what <
+| 'differ' means. <
+|
+| The basic usage is something like:
+|
+| mri_diff vol1 vol2
+|
+| It then prints to the terminal whether they differ or not.
+|
+| NOTE: stuff might get printed to the terminal regardless of whether
+| the volumes are different or not, so you cannot just use the <
+| presence or absence of terminal output to determine whether they
+| are different as you can with unix diff.
+|
+| There are three ways to determine whether they are different:
+| 1. Look for 'volumes differ' in the terminal output
+| 2. Program exits with status > 100
+| 3. Create a log file
+|
+| To create a log file, add --log yourlogfile any where in the
+| command line, eg:
+|
+| mri_diff vol1 vol2 --log yourlogfile
+|
+| If yourlogfile exists, it will be immediately deleted when the <
+| program starts. If a difference is detected, yourlogfile will
+| be created, and information about the difference will be
+| printed to it. If there is no difference, yourlogfile will
+| not exist when the program finishes.
+|
+| Volumes can differ in six ways:
+|   1. Dimension,               return status = 101
+|   2. Resolutions,             return status = 102
+|   3. Acquisition Parameters,  return status = 103
+|   4. Geometry,                return status = 104
+|   5. Precision,               return status = 105
+|   6. Pixel Data,              return status = 106
+|   7. m3z 3D Morph,            return status = 201
+|   8. Color Talbe,             return status = 202
+|
+| Dimension is number of rows, cols, slices, and frames.
+| Resolution is voxel size.
+| Acqusition parameters are: flip angle, TR, TE, and TI.
+| Geometry checks the vox2ras matrices for equality.
+| Precision is int, float, short, etc.
+|
+| By default, all of these are checked, but some can be turned off
+| with certain command-line flags:
+|
+| --notallow-res  : turns off resolution checking
+| --notallow-acq  : turns off acquistion parameter checking
+| --notallow-geo  : turns off geometry checking
+| --notallow-prec : turns off precision checking
+| --notallow-pix  : turns off pixel checking
+|
+| In addition, the minimum difference in pixel value required
+| to be considered different can be controlled with --thresh.
+| Eg, if two volumes differ by .00001, and you do not consider
+| this to be significant, then --thresh .00002 will prevent
+| that difference from being considered different. The default
+| threshold is 0.
+|
+| --diff diffvol
+|
+| Saves difference image to diffvol.
+|
+| QUALITY ASSURANCE
+|
+| mri_diff can be used to check that two volumes where acquired in the
+| same way with the --qa flag. This turns on Res, Acq, and Prec, and
+| turns off Geo and Pix. Instead of checking geometry, it checks for the
+| basic orientation of the volumes (eg, RAS, LPI, etc). The idea here is
+| that the pixel data and exact geometry may be different, but other
+| things should be the same.
+|
+| EXIT STATUS
+|
+| 0   Volumes are not different and there were no errors
+| 1   Errors encounted. Volumes may or may not be different
+| 101 Volumes differ in dimension
+| 102 Volumes differ in resolution
+| 103 Volumes differ in acquisition parameters
+| 104 Volumes differ in geometry
+| 105 Volumes differ in precision
+| 106 Volumes differ in pixel data
+| 107 Volumes differ in orientation
+| 201 m3z 3D Morph differ
+| 202 Volumes differ in Color Table
+|
+
+## version-later
+$ mri_diff a --version
+status 1
+| mri_diff freesurfer 8.2.0
+| ERROR: need to spec volume 2
+
+## version-capitals
+$ mri_diff a --Version
+status 1
+| 8.2.0
+
+## one
+$ mri_diff a.mgz
+status 1
+| ERROR: need to spec volume 2
+
+## v2-only
+$ mri_diff --v2 a.mgz
+status 1
+| ERROR: need to spec volume 1
+
+## three
+$ mri_diff a b c
+status 255
+standard error:
+| ERROR: Option c unknown
+
+## three-one-dash
+$ mri_diff a b -c
+status 255
+standard error:
+| ERROR: Option -c unknown
+|        Did you really mean --c ?
+
+## v1-last
+$ mri_diff --v1
+status 255
+standard error:
+| ERROR: --v1 flag needs 1 argument
+
+## thresh-last
+$ mri_diff --thresh
+status 255
+standard error:
+| ERROR: --thresh flag needs 1 argument
+
+## diff-last
+$ mri_diff --diff
+status 255
+standard error:
+| ERROR: --diff flag needs 1 argument
+
+## log-last
+$ mri_diff --log
+status 255
+standard error:
+| ERROR: --log flag needs 1 argument
+
+## segdiff-one
+$ mri_diff --segdiff 2
+status 255
+standard error:
+| ERROR: --segdiff flag needs 1 argument
+
+## merge-three
+$ mri_diff --merge-edits a b c
+status 255
+standard error:
+| ERROR: --merge-edits flag needs 4 arguments
+
+## checkopts
+$ mri_diff a b --checkopts
+status 0
+
+## missing
+$ mri_diff a.mgz x.mgz
+status 1
+| mri_diff a.mgz x.mgz <
+standard error:
+| error: mghRead(@DIR@/x.mgz, -1): could not open file
+
+## missing-first
+$ mri_diff x.mgz a.mgz
+status 1
+| mri_diff x.mgz a.mgz <
+standard error:
+| error: mghRead(@DIR@/x.mgz, -1): could not open file
+
+## morph-and-volume
+$ mri_diff x.m3z a.mgz
+status 1
+| mri_diff x.m3z a.mgz <
+| Input files x.m3z and a.mgz are different types
+
+## same
+$ mri_diff a.mgz copy.mgz
+status 0
+| mri_diff a.mgz copy.mgz <
+| diffcount 0
+
+## same-log
+$ mri_diff a.mgz copy.mgz --log l.txt
+status 0
+| mri_diff a.mgz copy.mgz --log l.txt <
+| diffcount 0
+
+## dimension
+$ mri_diff a.mgz short.mgz --log l.txt --no-exit-on-diff
+status 101
+| mri_diff a.mgz short.mgz --log l.txt --no-exit-on-diff <
+| Volumes differ in dimension
+| v1dim 4 5 6 1
+| v2dim 4 5 5 1
+files:
+  l.txt:
+  |
+  | 8.2.0
+  | mri_diff
+  | FREESURFER_HOME @FS@
+  | cwd       @DIR@
+  | cmdline   mri_diff a.mgz short.mgz --log l.txt --no-exit-on-diff <
+  | timestamp <timestamp>
+  | sysname   <sysname>
+  | hostname  <hostname>
+  | machine   <machine>
+  | user      <user>
+  | v1        a.mgz
+  | v2        short.mgz
+  | pixthresh 0.000000
+  | resthresh 0.000000
+  | geothresh 0.000000
+  | checkres  1
+  | checkacq  1
+  | checkpix  1
+  | checkgeo  1
+  | checkori  1
+  | checkprec 1
+  | absdiff   1
+  | diffabs   0
+  | diffpct   0
+  | rss       0
+  | ssd       0
+  | rms       0
+  | logfile   l.txt
+  | v1dim 4 5 6 1
+  | v2dim 4 5 5 1
+  | Volumes differ in dimension
+
+## frames
+$ mri_diff a.mgz frames.mgz
+status 101
+| mri_diff a.mgz frames.mgz <
+| Volumes differ in dimension
+| v1dim 4 5 6 1
+| v2dim 4 5 6 3
+
+## resolution
+$ mri_diff a.mgz size.mgz --log l.txt
+status 102
+| mri_diff a.mgz size.mgz --log l.txt <
+| Volumes differ in resolution
+| v1res 1.000000 1.000000 1.000000
+| v2res 1.000000 1.500000 1.000000
+| diff 0.000000 -0.500000 0.000000
+files:
+  l.txt:
+  |
+  | 8.2.0
+  | mri_diff
+  | FREESURFER_HOME @FS@
+  | cwd       @DIR@
+  | cmdline   mri_diff a.mgz size.mgz --log l.txt <
+  | timestamp <timestamp>
+  | sysname   <sysname>
+  | hostname  <hostname>
+  | machine   <machine>
+  | user      <user>
+  | v1        a.mgz
+  | v2        size.mgz
+  | pixthresh 0.000000
+  | resthresh 0.000000
+  | geothresh 0.000000
+  | checkres  1
+  | checkacq  1
+  | checkpix  1
+  | checkgeo  1
+  | checkori  1
+  | checkprec 1
+  | absdiff   1
+  | diffabs   0
+  | diffpct   0
+  | rss       0
+  | ssd       0
+  | rms       0
+  | logfile   l.txt
+  | v1res 1.000000 1.000000 1.000000
+  | v2res 1.000000 1.500000 1.000000
+  | Volumes differ in resolution
+
+## resolution-thresh
+$ mri_diff a.mgz size.mgz --res-thresh 0.6 --notallow-geo
+status 0
+| mri_diff a.mgz size.mgz --res-thresh 0.6 --notallow-geo <
+| diffcount 0
+
+## acquisition
+$ mri_diff a.mgz scan.mgz --log l.txt
+status 103
+| mri_diff a.mgz scan.mgz --log l.txt <
+| Volumes differ in acquisition parameters
+| v1acq fa=0.100000 tr=2300.000000 te=3.000000 ti=900.000000
+| v2acq fa=0.200000 tr=2300.000000 te=3.000000 ti=900.000000
+files:
+  l.txt:
+  |
+  | 8.2.0
+  | mri_diff
+  | FREESURFER_HOME @FS@
+  | cwd       @DIR@
+  | cmdline   mri_diff a.mgz scan.mgz --log l.txt <
+  | timestamp <timestamp>
+  | sysname   <sysname>
+  | hostname  <hostname>
+  | machine   <machine>
+  | user      <user>
+  | v1        a.mgz
+  | v2        scan.mgz
+  | pixthresh 0.000000
+  | resthresh 0.000000
+  | geothresh 0.000000
+  | checkres  1
+  | checkacq  1
+  | checkpix  1
+  | checkgeo  1
+  | checkori  1
+  | checkprec 1
+  | absdiff   1
+  | diffabs   0
+  | diffpct   0
+  | rss       0
+  | ssd       0
+  | rms       0
+  | logfile   l.txt
+  | v1acq fa=0.100000 tr=2300.000000 te=3.000000 ti=900.000000
+  | v2acq fa=0.200000 tr=2300.000000 te=3.000000 ti=900.000000
+  | Volumes differ in acquisition parameters
+
+## geometry
+$ mri_diff a.mgz moved.mgz --log l.txt
+status 104
+| mri_diff a.mgz moved.mgz --log l.txt <
+| Volumes differ in geometry row=2 col=4 diff=0.250000 (0.25)
+files:
+  l.txt:
+  |
+  | 8.2.0
+  | mri_diff
+  | FREESURFER_HOME @FS@
+  | cwd       @DIR@
+  | cmdline   mri_diff a.mgz moved.mgz --log l.txt <
+  | timestamp <timestamp>
+  | sysname   <sysname>
+  | hostname  <hostname>
+  | machine   <machine>
+  | user      <user>
+  | v1        a.mgz
+  | v2        moved.mgz
+  | pixthresh 0.000000
+  | resthresh 0.000000
+  | geothresh 0.000000
+  | checkres  1
+  | checkacq  1
+  | checkpix  1
+  | checkgeo  1
+  | checkori  1
+  | checkprec 1
+  | absdiff   1
+  | diffabs   0
+  | diffpct   0
+  | rss       0
+  | ssd       0
+  | rms       0
+  | logfile   l.txt
+  | v1 vox2ras ----------
+  | -1.00000   0.00000   0.00000   2.00000;
+  |  0.00000   0.00000   1.00000  -3.00000;
+  |  0.00000  -1.00000   0.00000   2.50000;
+  |  0.00000   0.00000   0.00000   1.00000;
+  | v2 vox2ras ---------
+  | -1.00000   0.00000   0.00000   2.00000;
+  |  0.00000   0.00000   1.00000  -2.75000;
+  |  0.00000  -1.00000   0.00000   2.50000;
+  |  0.00000   0.00000   0.00000   1.00000;
+  | Volumes differ in geometry vox2ras r=2 c=4 0.250000
+
+## geometry-thresh
+$ mri_diff a.mgz moved.mgz --geo-thresh 0.3
+status 0
+| mri_diff a.mgz moved.mgz --geo-thresh 0.3 <
+| diffcount 0
+
+## geometry-all
+$ mri_diff a.mgz turned.mgz --no-exit-on-diff --log l.txt
+status 107
+| mri_diff a.mgz turned.mgz --no-exit-on-diff --log l.txt <
+| Volumes differ in geometry row=1 col=1 diff=1.000000 (1)
+| Volumes differ in geometry row=1 col=3 diff=1.000000 (1)
+| Volumes differ in geometry row=2 col=1 diff=1.000000 (1)
+| Volumes differ in geometry row=2 col=3 diff=1.000000 (1)
+| diffcount 0
+| Volumes differ in orientation LIA AIL
+files:
+  l.txt:
+  |
+  | 8.2.0
+  | mri_diff
+  | FREESURFER_HOME @FS@
+  | cwd       @DIR@
+  | cmdline   mri_diff a.mgz turned.mgz --no-exit-on-diff --log l.txt <
+  | timestamp <timestamp>
+  | sysname   <sysname>
+  | hostname  <hostname>
+  | machine   <machine>
+  | user      <user>
+  | v1        a.mgz
+  | v2        turned.mgz
+  | pixthresh 0.000000
+  | resthresh 0.000000
+  | geothresh 0.000000
+  | checkres  1
+  | checkacq  1
+  | checkpix  1
+  | checkgeo  1
+  | checkori  1
+  | checkprec 1
+  | absdiff   1
+  | diffabs   0
+  | diffpct   0
+  | rss       0
+  | ssd       0
+  | rms       0
+  | logfile   l.txt
+  | Volumes differ in orientation LIA AIL
+
+## precision
+$ mri_diff a.mgz short-type.mgz --log l.txt
+status 105
+| mri_diff a.mgz short-type.mgz --log l.txt <
+| Volumes differ in precision 0 4
+files:
+  l.txt:
+  |
+  | 8.2.0
+  | mri_diff
+  | FREESURFER_HOME @FS@
+  | cwd       @DIR@
+  | cmdline   mri_diff a.mgz short-type.mgz --log l.txt <
+  | timestamp <timestamp>
+  | sysname   <sysname>
+  | hostname  <hostname>
+  | machine   <machine>
+  | user      <user>
+  | v1        a.mgz
+  | v2        short-type.mgz
+  | pixthresh 0.000000
+  | resthresh 0.000000
+  | geothresh 0.000000
+  | checkres  1
+  | checkacq  1
+  | checkpix  1
+  | checkgeo  1
+  | checkori  1
+  | checkprec 1
+  | absdiff   1
+  | diffabs   0
+  | diffpct   0
+  | rss       0
+  | ssd       0
+  | rms       0
+  | logfile   l.txt
+  | Volumes differ in precision 0 4
+
+## orientation
+$ mri_diff a.mgz turned.mgz --notallow-geo --log l.txt
+status 107
+| mri_diff a.mgz turned.mgz --notallow-geo --log l.txt <
+| diffcount 0
+| Volumes differ in orientation LIA AIL
+files:
+  l.txt:
+  |
+  | 8.2.0
+  | mri_diff
+  | FREESURFER_HOME @FS@
+  | cwd       @DIR@
+  | cmdline   mri_diff a.mgz turned.mgz --notallow-geo --log l.txt <
+  | timestamp <timestamp>
+  | sysname   <sysname>
+  | hostname  <hostname>
+  | machine   <machine>
+  | user      <user>
+  | v1        a.mgz
+  | v2        turned.mgz
+  | pixthresh 0.000000
+  | resthresh 0.000000
+  | geothresh 0.000000
+  | checkres  1
+  | checkacq  1
+  | checkpix  1
+  | checkgeo  0
+  | checkori  1
+  | checkprec 1
+  | absdiff   1
+  | diffabs   0
+  | diffpct   0
+  | rss       0
+  | ssd       0
+  | rms       0
+  | logfile   l.txt
+  | Volumes differ in orientation LIA AIL
+
+## values
+$ mri_diff a.mgz b.mgz --log l.txt
+status 106
+| mri_diff a.mgz b.mgz --log l.txt <
+| diffcount 3
+| Volumes differ in pixel data
+| maxdiff  48.00000000 at 3 4 5 0
+files:
+  l.txt:
+  |
+  | 8.2.0
+  | mri_diff
+  | FREESURFER_HOME @FS@
+  | cwd       @DIR@
+  | cmdline   mri_diff a.mgz b.mgz --log l.txt <
+  | timestamp <timestamp>
+  | sysname   <sysname>
+  | hostname  <hostname>
+  | machine   <machine>
+  | user      <user>
+  | v1        a.mgz
+  | v2        b.mgz
+  | pixthresh 0.000000
+  | resthresh 0.000000
+  | geothresh 0.000000
+  | checkres  1
+  | checkacq  1
+  | checkpix  1
+  | checkgeo  1
+  | checkori  1
+  | checkprec 1
+  | absdiff   1
+  | diffabs   0
+  | diffpct   0
+  | rss       0
+  | ssd       0
+  | rms       0
+  | logfile   l.txt
+  | maxdiff  48.00000000 at 3 4 5 0
+  | Volumes differ in pixel value
+  | diffcount 3
+
+## values-verbose
+$ mri_diff a.mgz b.mgz --verbose --ssd --rms --count
+status 106
+| mri_diff a.mgz b.mgz --verbose --ssd --rms --count <
+| diff      1  -5.00000000 at 1 2 3 0  10 15
+| diff      2   7.00000000 at 3 0 0 0  20 13
+| diff      3  48.00000000 at 3 4 5 0  48 0
+| 2378.000000 sum of squared differences
+| 4.508302 root mean squared differences
+| diffcount 3
+| Volumes differ in pixel data
+| maxdiff  48.00000000 at 3 4 5 0
+
+## values-thresh
+$ mri_diff a.mgz b.mgz --thresh 6
+status 106
+| mri_diff a.mgz b.mgz --thresh 6 <
+| diffcount 2
+| Volumes differ in pixel data
+| maxdiff  48.00000000 at 3 4 5 0
+
+## values-thresh-above
+$ mri_diff a.mgz b.mgz --thresh 1000
+status 0
+| mri_diff a.mgz b.mgz --thresh 1000 <
+| diffcount 0
+
+## values-count-thresh
+$ mri_diff a.mgz b.mgz --count-thresh 3 --log l.txt
+status 0
+| mri_diff a.mgz b.mgz --count-thresh 3 --log l.txt <
+| diffcount 3
+| Volumes differ in pixel data
+| maxdiff  48.00000000 at 3 4 5 0
+| But diff count does not exceed diff count thresh 3
+files:
+  l.txt:
+  |
+  | 8.2.0
+  | mri_diff
+  | FREESURFER_HOME @FS@
+  | cwd       @DIR@
+  | cmdline   mri_diff a.mgz b.mgz --count-thresh 3 --log l.txt <
+  | timestamp <timestamp>
+  | sysname   <sysname>
+  | hostname  <hostname>
+  | machine   <machine>
+  | user      <user>
+  | v1        a.mgz
+  | v2        b.mgz
+  | pixthresh 0.000000
+  | resthresh 0.000000
+  | geothresh 0.000000
+  | checkres  1
+  | checkacq  1
+  | checkpix  1
+  | checkgeo  1
+  | checkori  1
+  | checkprec 1
+  | absdiff   1
+  | diffabs   0
+  | diffpct   0
+  | rss       0
+  | ssd       0
+  | rms       0
+  | logfile   l.txt
+  | maxdiff  48.00000000 at 3 4 5 0
+  | Volumes differ in pixel value
+  | diffcount 3
+
+## values-count-thresh-below
+$ mri_diff a.mgz b.mgz --count-thresh 2
+status 106
+| mri_diff a.mgz b.mgz --count-thresh 2 <
+| diffcount 3
+| Volumes differ in pixel data
+| maxdiff  48.00000000 at 3 4 5 0
+
+## no-absdiff
+$ mri_diff a.mgz b.mgz --no-absdiff --diff d.mgz --avg-diff m.txt
+status 106
+| mri_diff a.mgz b.mgz --no-absdiff --diff d.mgz --avg-diff m.txt <
+| diffcount 3
+| Volumes differ in pixel data
+| maxdiff  48.00000000 at 3 4 5 0
+files:
+  d.mgz: >f4 (4, 5, 6), 368f441feb08, the last values:counts -5:1 0:117 7:1 48:1
+  m.txt:
+  | 0.416667
+
+## signed-smaller
+$ mri_diff smaller.mgz a.mgz --no-absdiff --notallow-prec
+status 0
+| mri_diff smaller.mgz a.mgz --no-absdiff --notallow-prec <
+| diffcount 118
+
+## diffabs
+$ mri_diff float.mgz float2.mgz --diffabs --diff d.mgz --diff_label_suspicious s.mgz
+status 106
+| mri_diff float.mgz float2.mgz --diffabs --diff d.mgz --diff_label_suspicious s.mgz <
+| diffcount 120
+| Volumes differ in pixel data
+| maxdiff   1.50000000 at 0 0 0 0
+files:
+  d.mgz: >f4 (4, 5, 6), ca85739901e2, the last values:counts 0.75:54 1:3 1.5:63
+  s.mgz: >f4 (4, 5, 6), 6d96ece3d445, the last values:counts 999:120
+
+## diffpct
+$ mri_diff float.mgz float2.mgz --diffpct --diff d.mgz
+status 106
+| mri_diff float.mgz float2.mgz --diffpct --diff d.mgz <
+| diffcount 120
+| Volumes differ in pixel data
+| maxdiff 300.00000000 at 1 3 5 0
+files:
+  d.mgz: >f4 (4, 5, 6), b8beed1bb13b, the last values:counts 27.2727:1 33.3333:1 42.8571:2 60:1 100:2 300:1
+
+## rss
+$ mri_diff frames.mgz frames2.mgz --rss --diff d.mgz --avg-diff m.txt --diff_label_suspicious s.mgz
+status 106
+| mri_diff frames.mgz frames2.mgz --rss --diff d.mgz --avg-diff m.txt --diff_label_suspicious s.mgz <
+| diffcount 123
+| Volumes differ in pixel data
+| maxdiff  49.00000000 at 3 4 5 2
+files:
+  d.mgz: >f4 (4, 5, 6), 14af35b723d6, the last values:counts 1:117 6.40312:1 10.6301:1 68.593:1
+  m.txt:
+  | 1.688552
+  s.mgz: >f4 (4, 5, 6, 3), c2ab78573f70, the last values:counts 92:2 93:2 94:2 95:2 96:2 999:123
+
+## frames-diff
+$ mri_diff frames.mgz frames2.mgz --diff d.mgz --avg-diff m.txt --ssd --rms
+status 106
+| mri_diff frames.mgz frames2.mgz --diff d.mgz --avg-diff m.txt --ssd --rms <
+| 4976.000000 sum of squared differences
+| 3.759836 root mean squared differences
+| diffcount 123
+| Volumes differ in pixel data
+| maxdiff  49.00000000 at 3 4 5 2
+files:
+  d.mgz: >f4 (4, 5, 6, 3), eddde7521191, the last values:counts 4:1 5:1 7:1 8:1 48:1 49:1
+  m.txt:
+  | 0.661111
+
+## complex-real
+$ mri_diff complex.mgz complex2.mgz
+status 0
+| mri_diff complex.mgz complex2.mgz <
+| diffcount 0
+
+## complex-imaginary-units
+$ mri_diff complex.mgz complex2.mgz --diff-imag --diff d.mgz
+status 106
+| mri_diff complex.mgz complex2.mgz --diff-imag --diff d.mgz <
+| Compare imaginary units ...
+| diffcount 3
+| Volumes differ in pixel data
+| maxdiff  48.00000000 at 3 4 5 0
+files:
+  d.mgz: >f4 (4, 5, 6), 3c2efa338b99, the last values:counts 0:117 5:1 7:1 48:1
+
+## pix-only
+$ mri_diff a.mgz all.mgz --pix-only
+status 106
+| mri_diff a.mgz all.mgz --pix-only <
+| diffcount 3
+| Volumes differ in pixel data
+| maxdiff  48.00000000 at 3 4 5 0
+
+## notallow-pix
+$ mri_diff a.mgz b.mgz --notallow-pix
+status 0
+| mri_diff a.mgz b.mgz --notallow-pix <
+
+## qa
+$ mri_diff a.mgz b.mgz --qa
+status 0
+| mri_diff a.mgz b.mgz --qa <
+
+## everything
+$ mri_diff a.mgz all.mgz --no-exit-on-diff --log l.txt --diff-ctab
+status 107
+| mri_diff a.mgz all.mgz --no-exit-on-diff --log l.txt --diff-ctab <
+| Volumes differ in resolution
+| v1res 1.000000 1.000000 1.000000
+| v2res 2.000000 1.000000 1.000000
+| diff -1.000000 0.000000 0.000000
+| Volumes differ in acquisition parameters
+| v1acq fa=0.100000 tr=2300.000000 te=3.000000 ti=900.000000
+| v2acq fa=0.000000 tr=1.000000 te=0.000000 ti=0.000000
+| Volumes differ in geometry row=1 col=1 diff=1.000000 (1)
+| Volumes differ in geometry row=1 col=3 diff=1.000000 (1)
+| Volumes differ in geometry row=2 col=1 diff=2.000000 (2)
+| Volumes differ in geometry row=2 col=3 diff=1.000000 (1)
+| Volumes differ in precision 0 4
+| diffcount 3
+| Volumes differ in pixel data
+| maxdiff  48.00000000 at 3 4 5 0
+| Volumes differ in orientation LIA AIL
+|
+| Diff embedded colortables ...
+| [INFO] No colortables to diff
+| ****** No difference found!
+files:
+  l.txt:
+  |
+  | 8.2.0
+  | mri_diff
+  | FREESURFER_HOME @FS@
+  | cwd       @DIR@
+  | cmdline   mri_diff a.mgz all.mgz --no-exit-on-diff --log l.txt --diff-ctab <
+  | timestamp <timestamp>
+  | sysname   <sysname>
+  | hostname  <hostname>
+  | machine   <machine>
+  | user      <user>
+  | v1        a.mgz
+  | v2        all.mgz
+  | pixthresh 0.000000
+  | resthresh 0.000000
+  | geothresh 0.000000
+  | checkres  1
+  | checkacq  1
+  | checkpix  1
+  | checkgeo  1
+  | checkori  1
+  | checkprec 1
+  | absdiff   1
+  | diffabs   0
+  | diffpct   0
+  | rss       0
+  | ssd       0
+  | rms       0
+  | logfile   l.txt
+  | Volumes differ in orientation LIA AIL
+
+## everything-no-error
+$ mri_diff a.mgz all.mgz --no-exit-on-error --thresh 2.5 --res-thresh 0.1 --geo-thresh 0.001 --log l.txt --ssd --rms --diffpct
+status 107
+| mri_diff a.mgz all.mgz --no-exit-on-error --thresh 2.5 --res-thresh 0.1 --geo-thresh 0.001 --log l.txt --ssd --rms --diffpct <
+| Volumes differ in resolution
+| v1res 1.000000 1.000000 1.000000
+| v2res 2.000000 1.000000 1.000000
+| diff -1.000000 0.000000 0.000000
+| Volumes differ in acquisition parameters
+| v1acq fa=0.100000 tr=2300.000000 te=3.000000 ti=900.000000
+| v2acq fa=0.000000 tr=1.000000 te=0.000000 ti=0.000000
+| Volumes differ in geometry row=1 col=1 diff=1.000000 (1)
+| Volumes differ in geometry row=1 col=3 diff=1.000000 (1)
+| Volumes differ in geometry row=2 col=1 diff=2.000000 (2)
+| Volumes differ in geometry row=2 col=3 diff=1.000000 (1)
+| Volumes differ in precision 0 4
+| 2378.000000 sum of squared differences
+| 4.508302 root mean squared differences
+| diffcount 3
+| Volumes differ in pixel data
+| maxdiff 200.00000000 at 3 4 5 0
+| Volumes differ in orientation LIA AIL
+files:
+  l.txt:
+  |
+  | 8.2.0
+  | mri_diff
+  | FREESURFER_HOME @FS@
+  | cwd       @DIR@
+  | cmdline   mri_diff a.mgz all.mgz --no-exit-on-error --thresh 2.5 --res-thresh 0.1 --geo-thresh 0.001 --log l.txt --ssd --rms --diffpct <
+  | timestamp <timestamp>
+  | sysname   <sysname>
+  | hostname  <hostname>
+  | machine   <machine>
+  | user      <user>
+  | v1        a.mgz
+  | v2        all.mgz
+  | pixthresh 2.500000
+  | resthresh 0.100000
+  | geothresh 0.001000
+  | checkres  1
+  | checkacq  1
+  | checkpix  1
+  | checkgeo  1
+  | checkori  1
+  | checkprec 1
+  | absdiff   1
+  | diffabs   0
+  | diffpct   1
+  | rss       0
+  | ssd       1
+  | rms       1
+  | logfile   l.txt
+  | Volumes differ in orientation LIA AIL
+
+## notallow-all
+$ mri_diff a.mgz all.mgz --notallow-res --notallow-acq --notallow-geo --notallow-prec --notallow-pix --notallow-ori --notallow-type
+status 0
+| mri_diff a.mgz all.mgz --notallow-res --notallow-acq --notallow-geo --notallow-prec --notallow-pix --notallow-ori --notallow-type <
+
+## log-cannot
+$ mri_diff a.mgz b.mgz --log none/l.txt
+status 1
+| mri_diff a.mgz b.mgz --log none/l.txt <
+| diffcount 3
+| Volumes differ in pixel data
+| maxdiff  48.00000000 at 3 4 5 0
+| ERROR: could not open none/l.txt
+
+## diff-cannot
+$ mri_diff a.mgz b.mgz --diff none/d.mgz
+status 106
+| mri_diff a.mgz b.mgz --diff none/d.mgz <
+| diffcount 3
+| Volumes differ in pixel data
+| maxdiff  48.00000000 at 3 4 5 0
+standard error:
+| error: mghWrite(none/d.mgz, -1): could not open file
+
+## segdiff
+$ mri_diff seg.mgz seg2.mgz --segdiff 17 o.mgz
+status 0
+| mri_diff seg.mgz seg2.mgz --segdiff 17 o.mgz <
+|
+| Computing difference for label 17 ...
+|
+| Diff on label 17
+| 42  identical
+| 0  only in first
+| 6  only in second
+| 48 - 42 = 6 difference (second-first)
+files:
+  o.mgz: >i4 (4, 5, 6), fc806fc8cc52, the last values:counts 0:72 2:6 3:42
+
+## segdiff-all
+$ mri_diff seg.mgz seg2.mgz --segdiff -1 o.mgz
+status 0
+| mri_diff seg.mgz seg2.mgz --segdiff -1 o.mgz <
+|
+| Computing difference for all labels ...
+|
+| Diff:
+| 113  identical
+| 7  different
+files:
+  o.mgz: >i4 (4, 5, 6), aa4ec39c6b94, the last values:counts 0:113 2:7
+
+## segdiff-off
+$ mri_diff seg.mgz seg2.mgz --segdiff -2 o.mgz
+status 0
+| mri_diff seg.mgz seg2.mgz --segdiff -2 o.mgz <
+
+## table-none
+$ mri_diff a.mgz table.mgz --diff-ctab
+status 0
+| mri_diff a.mgz table.mgz --diff-ctab <
+| diffcount 0
+|
+| Diff embedded colortables ...
+| [INFO] No colortables to diff
+| ****** No difference found!
+
+## table-same
+$ mri_diff table.mgz table.mgz --diff-ctab
+status 0
+| mri_diff table.mgz table.mgz --diff-ctab <
+| diffcount 0
+|
+| Diff embedded colortables ...
+| ****** No difference found!
+
+## table-differ
+$ mri_diff table.mgz table2.mgz --diff-ctab --verbose
+status 202
+| mri_diff table.mgz table2.mgz --diff-ctab --verbose <
+| diffcount 0
+|
+| Diff embedded colortables ...
+| [INFO] differ at entry     2, label name (Left-White) vs (Left-Other)
+| [INFO] differ at entry     4, colortable #1 has no entry
+| [INFO] differ at entry     5, RGBi (196, 58, 250, 255)
+|                                    (196, 58, 250, 246)
+| ****** Found 3 differences between color tables
+
+## table-shorter
+$ mri_diff table.mgz table3.mgz --diff-ctab --verbose
+status 0
+| mri_diff table.mgz table3.mgz --diff-ctab --verbose <
+| diffcount 0
+|
+| Diff embedded colortables ...
+| [WARN] colortab number of entries (6 and 3) do not match. First 3 entries will be compared.
+| ****** No difference found!
+
+## merge-edits
+$ mri_diff --merge-edits a.mgz copy.mgz b.mgz m.mgz
+status 0
+| MRIapplyEdits(): copying 3 from man to new
+files:
+  m.mgz: uint8 (4, 5, 6), 6c4071174ba3, the last values:counts 91:1 92:1 93:1 94:1 95:1 96:1
+
+## merge-edits-new
+$ mri_diff --merge-edits b.mgz a.mgz seg.mgz m.mgz
+status 0
+| MRIapplyEdits(): copying 118 from man to new
+files:
+  m.mgz: uint8 (4, 5, 6), 1a92628be488, the last values:counts 0:40 2:38 17:42
+
+## merge-edits-cannot
+$ mri_diff --merge-edits a.mgz copy.mgz b.mgz none/m.mgz
+status 252
+| MRIapplyEdits(): copying 3 from man to new
+standard error:
+| error: mghWrite(none/m.mgz, -1): could not open file

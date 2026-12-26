@@ -48,7 +48,8 @@ pub fn modify(
         } else {
             nearest = nearest.min(length);
             farthest = farthest.max(length);
-            *p = p.map(|v| v / length * radius);
+            let factor = radius / length;
+            *p = p.map(|v| v * factor);
         }
     }
     if farthest < nearest {

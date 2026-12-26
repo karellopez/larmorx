@@ -1,0 +1,60 @@
+avi2talxfm: FreeSurfer 8.2.0's answers (compare.py --program avi2talxfm --table)
+
+## none
+$ avi2talxfm
+status 1
+| av2talxfm InVol Targ Vox2Vox XFMOut
+
+## three
+$ avi2talxfm a b c
+status 1
+| av2talxfm InVol Targ Vox2Vox XFMOut
+
+## good
+$ avi2talxfm in.mgz targ.mgz v.txt o.xfm
+status 0
+| avi2talxfm done
+files:
+  o.xfm:
+  | MNI Transform File
+  | % avi2talxfm
+  |
+  | Transform_Type = Linear;
+  | Linear_Transform = <
+  | 1.818182 0.000000 0.000000 2.000000
+  | 0.000000 1.483516 -0.164835 1.285714
+  | 0.000000 0.109890 1.098901 -1.071428;
+
+## missing-matrix
+$ TMPDIR=@DIR@ avi2talxfm in.mgz targ.mgz x.txt o.xfm
+status 0
+| avi2talxfm done
+standard error:
+| cat: x.txt: No such file or directory
+files:
+  o.xfm:
+  | MNI Transform File
+  | % avi2talxfm
+  |
+  | Transform_Type = Linear;
+  | Linear_Transform = <
+  | -1.000000 0.000000 0.000000 2.000000
+  | 0.000000 0.000000 -1.000000 2.500000
+  | 0.000000 1.000000 0.000000 3.000000;
+
+## missing-volume
+$ TMPDIR=@DIR@ avi2talxfm x.mgz targ.mgz v.txt o.xfm
+status 0
+| avi2talxfm done
+standard error:
+| error: mghRead(@DIR@/x.mgz, -1): could not open file
+files:
+  o.xfm:
+  | MNI Transform File
+  | % avi2talxfm
+  |
+  | Transform_Type = Linear;
+  | Linear_Transform = <
+  | -2.000000 0.000000 0.000000 2.000000
+  | 0.000000 0.000000 1.500000 -3.000000
+  | 0.000000 -1.000000 0.000000 2.500000;

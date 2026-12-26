@@ -100,7 +100,11 @@ pub(crate) fn prepare(
     let (Some(voxels), Some(white)) = (brain.voxels.take(), wm.voxels.take()) else {
         return Err(Stop::Exit(1));
     };
-    let mut image = Grid { size, voxels };
+    let mut image = Grid {
+        size,
+        voxels,
+        outside: 0.0,
+    };
     let mut brightest = Vec::new();
     if restore {
         for (k, v) in image.voxels.chunks(64).enumerate() {

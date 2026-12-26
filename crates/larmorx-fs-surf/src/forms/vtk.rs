@@ -53,6 +53,31 @@ fn fail(p: &mut Process, name: &[u8], before: &str, after: &str) -> Option<Surfa
 
 /// `MRISreadVTK` into a new surface (§62).
 pub(crate) fn read(p: &mut Process, name: &[u8]) -> Result<Option<Surface>, Stop> {
+    read_beside(p, name, None)
+}
+
+/// The numbers of a file's vertices into those of a surface that is there, whose vertices and faces must be the file's; false after a
+/// message.
+pub(crate) fn read_values(
+    p: &mut Process,
+    name: &[u8],
+    given: &Surface,
+    to: &mut Values,
+) -> Result<bool, Stop> {
+    let Some(s) = read_beside(p, name, Some((given, to)))? else {
+        return Ok(false);
+    };
+    if let Some(v) = s.values {
+        *to = *v;
+    }
+    Ok(true)
+}
+
+fn read_beside(
+    p: &mut Process,
+    name: &[u8],
+    given: Option<(&Surface, &mut Values)>,
+) -> Result<Option<Surface>, Stop> {
     let fp = match CFile::open_whole(name) {
         Ok(f) => f,
         Err(e) => {
@@ -85,6 +110,12 @@ pub(crate) fn read(p: &mut Process, name: &[u8]) -> Result<Option<Surface>, Stop
             "error reading",
             &format!(", invalid nvertices={nv}\n"),
         ));
+    }
+    if let Some((s, _)) = &given
+        && s.mesh.vertices() != nv as usize
+    {
+        let after = format!(", mismatched nvertices={}/{nv}\n", s.mesh.vertices());
+        return Ok(fail(p, name, "error reading", &after));
     }
     let n = nv as usize;
     let mut last = [0f32; 3];
@@ -129,7 +160,13 @@ pub(crate) fn read(p: &mut Process, name: &[u8]) -> Result<Option<Surface>, Stop
     if total != nf.wrapping_mul(4) {
         return Ok(fail(p, name, "error reading", ", invalid POLYGON data\n"));
     }
-    let mut faces = Vec::with_capacity((nf as usize).min(1 << 24));
+    if let Some((s, _)) = &given
+        && s.mesh.faces().len() != nf as usize
+    {
+        let after = format!(", mismatched nfaces={}/{nf}\n", s.mesh.faces().len());
+        return Ok(fail(p, name, "error reading", &after));
+    }
+    let mut faces: Vec<[u32; 3]> = Vec::with_capacity((nf as usize).min(1 << 24));
     let mut corners = 0;
     for _ in 0..nf {
         corners = t.int().unwrap_or(corners);
@@ -138,7 +175,7 @@ pub(crate) fn read(p: &mut Process, name: &[u8]) -> Result<Option<Surface>, Stop
             return Ok(fail(p, name, "error reading", ", facepoints != 3\n"));
         }
         let mut face = [0u32; 3];
-        for to in &mut face {
+        for (k, to) in face.iter_mut().enumerate() {
             let v = t.int().unwrap_or(-1);
             if v < 0 || v >= nv {
                 let msg = text(&[
@@ -150,8 +187,23 @@ pub(crate) fn read(p: &mut Process, name: &[u8]) -> Result<Option<Surface>, Stop
                 return Ok(None);
             }
             *to = v as u32;
+            if let Some((s, _)) = &given {
+                let own = s.mesh.faces()[faces.len()][k];
+                if own != *to {
+                    let after = format!(", mismatched faces={own}/{v}\n");
+                    return Ok(fail(p, name, "error reading", &after));
+                }
+            }
         }
         faces.push(face);
+    }
+    if let Some((given, values)) = given {
+        let mut s = Surface::new(
+            given.mesh.clone(),
+            Columns::from_triples(std::iter::empty()),
+        );
+        s.values = Some(Box::new(values.clone()));
+        return fields(p, &mut t, &mut s, name).map(|whole| whole.then_some(s));
     }
     if let Some(v) = too_many_faces(p, nv as usize, &faces) {
         let what = format!(", vertex {v} is in more than 255 faces");

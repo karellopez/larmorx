@@ -17,6 +17,7 @@ use super::buckets::Buckets;
 use super::edges::{self, Edges};
 use super::grid::{Grid, Voxel, Way, eight, gauss};
 use super::packs::{MOST, Packs, ZERO, dots, fetch, fetch_own, many};
+use super::points::Points;
 use super::targets::Target;
 
 /// The weights of one placement, each surface's own repulsion decided.
@@ -34,6 +35,8 @@ pub(crate) struct Terms {
     pub normal_spring: f32,
     pub repulsion: f32,
     pub other_repulsion: f32,
+    /// The longest way a step takes towards a target's place, mm.
+    pub longest: f64,
 }
 
 /// A surface the vertices are pushed away from.
@@ -111,6 +114,8 @@ pub(crate) struct Sources<'a, T> {
     /// The surface's edges and their mean length, when a force of theirs is asked for; the step's number.
     pub edges: Option<&'a (Edges, f32)>,
     pub step: i32,
+    /// The points the surface shall pass through, given to its vertices as it stands now.
+    pub points: Option<&'a Points>,
 }
 
 /// Every free vertex's pull; 0 for the still ones.
@@ -165,7 +170,8 @@ pub(crate) fn pull<T: Voxel>(
         if terms.location != 0.0 {
             for (i, d) in to.iter_mut().enumerate() {
                 if !s.is_ripped(first + i) {
-                    *d = towards(&s.at[first + i], &of.targets[first + i].at, terms.location);
+                    let to = &of.targets[first + i].at;
+                    *d = towards(&s.at[first + i], to, terms.location, terms.longest);
                 }
             }
         }
@@ -205,6 +211,9 @@ pub(crate) fn pull<T: Voxel>(
             }
         }
     });
+    if let Some(points) = of.points {
+        points.pull(s, false, &mut to);
+    }
     // T:pull-image
     match of.rings {
         Some((order, packs)) if of.averages > 0 => {
@@ -315,16 +324,13 @@ fn draw_together(s: &Shape, weight: f32, scale: f32, pulls: &mut [Four]) {
     }
 }
 
-/// The longest way towards a target's place, mm.
-const LONGEST: f64 = 0.25;
-
 /// The pull towards a target's place, the whole way when it is short.
-fn towards(from: &Four, to: &[f32; 3], weight: f32) -> Four {
+fn towards(from: &Four, to: &[f32; 3], weight: f32, longest: f64) -> Four {
     let d: [f32; 3] = std::array::from_fn(|k| to[k] - from[k]);
     let mut d = d.map(f64::from);
     let long = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-    if long > LONGEST {
-        d = d.map(|c| c / long * LONGEST);
+    if long > longest {
+        d = d.map(|c| c / long * longest);
     }
     let [x, y, z] = d.map(|c| (f64::from(weight) * c) as f32);
     [x, y, z, 0.0]
@@ -901,33 +907,47 @@ pub(crate) fn errors<T: Voxel>(
     );
     for &v in &packs.apart {
         let v = v as usize;
-        let (mut sum, mut far) = (0f64, 0f64);
+        let (mut sum, mut far, mut least) = (0f64, 0f64, f32::INFINITY);
         for (i, &w) in s.rings.within(v, in_use(s)).iter().enumerate() {
             let e = less(&s.at[w as usize], &s.at[v]);
             far += f64::from(length(e));
+            least = least.min(length(e));
             if i < s.rings.within(v, 1).len() {
                 sum += f64::from(beside(e, three(&s.normal[v])));
             }
         }
         parts[v][1] = scale * sum;
-        // (a number of its own beside the others: its sum may be rounded)
-        reaches[0].0 += far;
-        reaches[0].1 = 0.0;
+        let own = &mut reaches[v / PIECE];
+        *own = (own.0 + far, own.1.min(least));
     }
     // T:er-missed
     if terms.repulsion > 0.0 {
         let mut sum: f64 = reaches.iter().map(|r| r.0).sum();
         let least = reaches.iter().fold(f32::INFINITY, |a, r| a.min(r.1));
+        // T:er-sums
         let free = || (0..n).filter(|&v| !s.is_ripped(v));
         let count: usize = free().map(|v| s.rings.within(v, in_use(s)).len()).sum();
-        // (numbers of 24 bits: when the smallest is large enough no sum of 53 bits is ever rounded, and every order gives the same)
-        if f64::from(least) < sum * 2f64.powi(-28) {
-            sum = free()
-                .flat_map(|v| s.rings.within(v, in_use(s)).iter().map(move |&w| (v, w)))
-                .fold(0.0, |sum, (v, w)| {
-                    sum + f64::from(length(less(&s.at[w as usize], &s.at[v])))
-                });
+        // (numbers of 24 bits: when the smallest is large enough no sum of 53 bits is ever rounded, and every order gives the same. Else
+        // the pieces one after the other: whole where that holds of a piece and nothing is lost when it is added, number by number elsewhere)
+        let enough = sum * 2f64.powi(-28);
+        if f64::from(least) < enough {
+            sum = 0.0;
+            for (k, (part, low)) in reaches.iter().enumerate() {
+                let next = sum + part;
+                let added = next - sum;
+                let lost = (sum - (next - added)) + (part - added);
+                if f64::from(*low) >= enough && lost == 0.0 {
+                    sum = next;
+                    continue;
+                }
+                for v in (k * PIECE..n.min((k + 1) * PIECE)).filter(|&v| !s.is_ripped(v)) {
+                    for &w in s.rings.within(v, in_use(s)) {
+                        sum += f64::from(length(less(&s.at[w as usize], &s.at[v])));
+                    }
+                }
+            }
         }
+        // T:er-count
         // cubes as wide as the neighbours in use are far, on average
         let make = if field.bounded {
             Buckets::bounded

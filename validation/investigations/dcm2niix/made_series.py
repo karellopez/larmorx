@@ -522,7 +522,7 @@ def folder(at: Path, i: int, seed: int, clean: bool, told: bool = False) -> str:
 def damage(at: Path, r: random.Random) -> None:
     """Changes some bytes of some files: numbers, lengths, tags."""
     files = sorted(at.glob("*.dcm"))
-    for path in r.sample(files, max(1, len(files) // 2)):
+    for path in r.sample(files, max(1, len(files) // 2) if files else 0):
         data = bytearray(path.read_bytes())
         for _ in range(r.randint(1, 6)):
             k = r.randrange(132, len(data))

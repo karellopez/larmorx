@@ -42,7 +42,7 @@ files, `--s`, `--segvolname`, `--involname`, `--cbv-zero` and `--debug-vertex`.
 
 ## Python
 
-`lx.freesurfer.mris_place_surface(surface=None, output=None, *, white=False, pial=False, lh=False, rh=False, invol=None, wm=None, seg=None, adgws_in=None, aparc=None, nsmooth=None, smooth_after_rip=False, repulse_surf=None, white_surf=None, pin_medial_wall=None, blend_surf=None, mmvol=None, mm_min_inside=None, mm_max_inside=None, mm_min_outside=None, mm_max_outside=None, restore_255=False, no_intensity_proc=False, fill_lat_vents=None, stopmask=None, cover_seg=None, max_cbv_dist=None, first_peak_d1=None, first_peak_d2=None, neg_sign=False, cbv_zero=None, alt_border_low=None, white_border_hi=None, white_border_low=None, white_border_low_factor=None, white_inside_hi=None, white_outside_hi=None, white_outside_low=None, pial_border_hi=None, pial_border_low=None, pial_inside_hi=None, pial_outside_hi=None, pial_outside_low=None, rip_label=None, rip_overlay=None, rip_surf=None, rip_midline=None, rip_bg=None, rip_bg_lof=None, rip_bg_no_annot=False, rip_freeze=None, rip_lesion=None, rip_wmsa=None, no_rip=False, rip_projection=None, intensity=None, curv=None, spring=None, tspring=None, nspring=None, repulse=None, surf_repulse=None, hinge=None, spring_nzr=None, location=None, location_mov_len=None, n_averages=None, subiters=None, shrink=None, target_points=None, target_points_used=False, target_vertices=False, target_mask=False, target_vectors=False, target_patch=False, prepared=False, adgws_out=False, ripflag=False, local_max=False, target=False, subjects_dir=None, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
+`lx.freesurfer.mris_place_surface(surface=None, output=None, *, white=False, pial=False, lh=False, rh=False, invol=None, wm=None, seg=None, adgws_in=None, aparc=None, nsmooth=None, smooth_after_rip=False, repulse_surf=None, white_surf=None, pin_medial_wall=None, blend_surf=None, mmvol=None, mm_min_inside=None, mm_max_inside=None, mm_min_outside=None, mm_max_outside=None, restore_255=False, no_intensity_proc=False, fill_lat_vents=None, stopmask=None, cover_seg=None, max_cbv_dist=None, first_peak_d1=None, first_peak_d2=None, neg_sign=False, cbv_zero=None, alt_border_low=None, white_border_hi=None, white_border_low=None, white_border_low_factor=None, white_inside_hi=None, white_outside_hi=None, white_outside_low=None, pial_border_hi=None, pial_border_low=None, pial_inside_hi=None, pial_outside_hi=None, pial_outside_low=None, rip_label=None, rip_overlay=None, rip_surf=None, rip_midline=None, rip_bg=None, rip_bg_lof=None, rip_bg_no_annot=False, rip_freeze=None, rip_lesion=None, rip_wmsa=None, no_rip=False, rip_projection=None, intensity=None, curv=None, spring=None, tspring=None, nspring=None, repulse=None, surf_repulse=None, hinge=None, spring_nzr=None, location=None, location_mov_len=None, n_averages=None, subiters=None, shrink=None, target_points=None, target_points_used=False, target_vertices=False, target_mask=False, target_vectors=False, target_patch=False, prepared=False, prepared_only=False, adgws_out=False, ripflag=False, local_max=False, target=False, thickness=None, curv_map=None, area_map=None, fit=None, subjects_dir=None, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -70,10 +70,15 @@ It returns a `MrisPlaceSurfaceResult`: an output that was given a name is its fi
 | `target_vectors` | `Path` or `None` | Lines from the vertices to the points, a file of tracts. |
 | `target_patch` | `Path` or `None` | The part of the surface around these vertices. |
 | `prepared` | `Image` or `Path` or `None` | The image after its preparation. |
+| `prepared_only` | `Image` or `Path` or `None` | The same, and nothing else. |
 | `adgws_out` | `Path` or `None` | The intensities of the tissues that were used. |
 | `ripflag` | `np.ndarray` or `Path` or `None` | The vertices that stayed (1). |
 | `local_max` | `np.ndarray` or `Path` or `None` | The vertices whose place is a strongest change of the image (1). |
 | `target` | `Surface` or `Path` or `None` | The places found, as a surface. |
+| `thickness` | `np.ndarray` or `Path` or `None` | Measures the cortex's thickness, and nothing else: the white surface, the outer one, how many rings of neighbours the nearest vertex is looked for in (recon-all: 20), and the largest thickness (5 mm). |
+| `curv_map` | `np.ndarray` or `Path` or `None` | Measures a surface's mean curvature, and nothing else: the surface, over how many rings of neighbours (2), averaged how many times (10). |
+| `area_map` | `np.ndarray` or `Path` or `None` | Measures the area at each vertex, and nothing else: the surface. |
+| `fit` | `Surface` or `Path` or `None` | Moves a surface by four weights alone (location, hinge, spring_nzr, repulse), so many times: the surface, a volume whose voxel size counts, a surface that is not read, the weights, the times. |
 | `log`, `messages` | `str` | What the program printed on its two outputs. A corrected defect is a `larmorx.UpstreamDefectWarning`. |
 | `implementation` | `larmorx.Implementation` | What ran, with its version and licence. |
 
@@ -162,11 +167,15 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--tps-vector` | `target_vectors` | Lines from the vertices to the points, a file of tracts. |
 | `--tps-patch` | `target_patch` | The part of the surface around these vertices. |
 | `--outvol` | `prepared` | The image after its preparation. `True`: in memory. |
+| `--outvol-only` | `prepared_only` | The same, and nothing else. `True`: in memory. |
 | `--adgws-out` | `adgws_out` | The intensities of the tissues that were used. |
 | `--ripflag-out` | `ripflag` | The vertices that stayed (1). `True`: in memory. |
 | `--local-max` | `local_max` | The vertices whose place is a strongest change of the image (1). `True`: in memory. |
 | `--target` | `target` | The places found, as a surface. `True`: in memory. |
-| `--outvol-only`, `--thickness`, `--curv-map`, `--area-map`, `--fit` | | Measures or work of their own, without a new surface: use the command line. |
+| `--thickness` | `thickness` | Measures the cortex's thickness, and nothing else: the white surface, the outer one, how many rings of neighbours the nearest vertex is looked for in (recon-all: 20), and the largest thickness (5 mm). With a file's name as one value more it is written there, else it comes back in memory. |
+| `--curv-map` | `curv_map` | Measures a surface's mean curvature, and nothing else: the surface, over how many rings of neighbours (2), averaged how many times (10). With a file's name as one value more it is written there, else it comes back in memory. |
+| `--area-map` | `area_map` | Measures the area at each vertex, and nothing else: the surface. With a file's name as one value more it is written there, else it comes back in memory. |
+| `--fit` | `fit` | Moves a surface by four weights alone (location, hinge, spring_nzr, repulse), so many times: the surface, a volume whose voxel size counts, a surface that is not read, the weights, the times. With a file's name as one value more it is written there, else it comes back in memory. |
 | `--threads`, `--nthreads`, `--max-threads`, `--max-threads-1`, `--max-threads-minus-1` | `n_threads` | |
 | `--sd` | `subjects_dir` | |
 | `--s` | | The files by their names in a subject's folder: name them. |
@@ -237,6 +246,12 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2251**: mris_place_surface --rip-overlay does not check that the overlay holds a value for every vertex: a smaller one is read past its end (memory); larmorx ends with an error, in both modes, noted.
 - **FS-2252**: mris_place_surface --spring_nzr crashes (status 139) before the first scale when no edge has all four corners free (every vertex frozen, on a small surface); larmorx takes the mean length of all edges for the resting one by default (reproduce: status 139).
 - **FS-2253**: mris_place_surface --rip-label takes the vertices of faces that still cross for vertices of the label when the input surface's crossings could not all be removed: outside the label they stay free (for the first scale with --rip-midline of a white surface, for all of them otherwise); larmorx freezes them by default.
-- **FS-2254**: mris_place_surface --mmvol: where the search from a vertex passes the end of the volume, FreeSurfer's answer hangs on what lies in memory there (on a made head it changes with the length of an output file's name); larmorx takes the intensity 0 and the label of the volume's last voxel, in both modes, noted.
+- **FS-2254**: mris_place_surface --mmvol: where the search from a vertex passes the end of the volume, FreeSurfer reads the label of another voxel (past a row's end the next row's first), and past the last voxel of all what lies in memory; larmorx finds no label there by default (reproduce: FreeSurfer's voxel, 0 past the last), noted.
+- **FS-2196**: mris_place_surface --tps-vector writes scanner millimetres where a TrackVis file holds voxels, and a header without a matrix, version and size: other readers refuse the file, and with voxels other than 1 mm the lines stand beside the surface; larmorx writes a file of version 2 that every reader places alike by default (reproduce: FreeSurfer's bytes), noted.
+- **FS-2255**: mris_place_surface without --adgws-in detects the intensities' statistics after its options are read, so the limits given one by one (--white_border_hi and the nine others) are lost without a word; larmorx keeps the given ones by default (reproduce: lost), noted.
+- **FS-2256**: mris_place_surface --tps crashes (status 139) with 0 rings or fewer around the vertices nearest to a point; larmorx pulls those vertices alone by default (reproduce: status 139), noted.
+- **FS-2257**: mris_place_surface --shrink with a limit so near the faces' mean area that they cannot all lie below it (0 deviations) shrinks one face after another and never ends; larmorx stops after 1,000 times as many as the surface has faces, in both modes, noted.
+- **FS-2258**: mris_place_surface --s takes the subject's own intensity volume, white matter, segmentation and parcellation in place of those --invol, --wm, --seg and --aparc name, without a word, but for the surface of --rip-surf, which gets the parcellation --aparc names or none; larmorx uses the files given by default, the subject's own where none is, for both surfaces (reproduce: FreeSurfer's), noted.
+- **FS-2259**: mris_place_surface --shrink with every face beside a frozen vertex (--mm-refine freezes them all where the surface lies on the white one) takes the mean area of no face, 0, for its limit, draws the whole surface to points and crashes (status 139); larmorx shrinks nothing by default (reproduce: status 139), noted.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

@@ -58,6 +58,27 @@ BINARY_OPS = (
     "MO",
     "MC",
 )
+#: The operations on a tensor image, with what follows it.
+TENSORS = {
+    "TensorFA": (),
+    "TensorFANumerator": (),
+    "TensorFADenominator": (),
+    "TensorMeanDiffusion": (),
+    "TensorRadialDiffusion": (),
+    "TensorAxialDiffusion": (),
+    "TensorIOTest": (),
+    "TensorToPhysicalSpace": (),
+    "TensorToLocalSpace": (),
+    "ValidTensor": (),
+    "ITKTensorToFSL": (),
+    "TensorEigenvalue": ("0", "1", "2"),
+    "TensorToVector": ("0", "1", "2"),
+    "TensorToVectorComponent": ("0", "2", "3", "5", "8"),
+    "ExtractComponentFrom3DTensor": ("xx", "xy", "xz", "yy", "yz", "zz"),
+    "SmoothTensorImage": ("0.8", "2"),
+}
+#: The operations on images of vectors.
+VECTORS = ("vm", "v+", "v-", "ExtractVectorComponent", "InvId", "Lipschitz", "KinematicTensor")
 #: Operations on values, grids and series (2026-12-23), by the dimensions drawn for them.
 MORE = {
     "Byte": (2, 3, 4),
@@ -103,6 +124,24 @@ MORE = {
     "ClusterThresholdVariate": (2, 3, 4),
     "CorrelationVoting": (2, 3),
     "PureTissueN4WeightMask": (2, 3, 4),
+    "PropagateLabelsThroughMask": (3, 2, 4),
+    "oldPropagateLabelsThroughMask": (3, 2, 4),
+    "Sharpen": (2, 3, 4),
+    "Canny": (3, 2, 4),
+    "PeronaMalik": (2, 3, 4),
+    "Convolve": (2, 3, 4),
+    "InPaint": (2, 3, 4),
+    "PoissonDiffusion": (3, 2),
+    "NeighborhoodCorrelation": (3, 2),
+    "NormalizedCorrelation": (3, 2),
+    "Mattes": (3, 2),
+    "ConvertImageSetToMatrix": (3, 2, 4),
+    "FuseNImagesIntoNDVectorField": (3, 2, 4),
+    "CompareHeadersAndImages": (2, 3, 4),
+    "BlobDetector": (3, 2),
+    **{op: (2, 3, 4) for op in ("vm", "v+", "v-", "ExtractVectorComponent", "InvId", "Lipschitz")},
+    "KinematicTensor": (3, 2),
+    **dict.fromkeys(TENSORS, (3,)),
 }
 #: Of these, the ones that write a table: what they add to the output's name, and its ending.
 TABLES = {
@@ -112,7 +151,7 @@ TABLES = {
     "LabelStats": "o.csv",
 }
 #: Of these, the ones that print their result and write nothing.
-PRINTS = ("PearsonCorrelation",)
+PRINTS = ("PearsonCorrelation", "NeighborhoodCorrelation", "NormalizedCorrelation", "Mattes")
 #: Of these, the ones whose images are labels.
 LABELS = (
     "MajorityVoting",
@@ -164,8 +203,12 @@ WEIGHTS = (
 
 
 def _operands(d: gen.Draw, op: str, main: dict, inputs: dict) -> list[str]:
-    def other_image(name: str = "b", **kw) -> str:
-        if d.chance("operand on another grid", 0.1):
+    def other_image(name: str = "b", grid: dict | None = None, **kw) -> str:
+        if grid is not None:
+            inputs[name] = _ants.image(
+                d.child(name), len(main["shape"]), weights=None, **grid, **kw
+            )
+        elif d.chance("operand on another grid", 0.1):
             inputs[name] = _ants.image(d.child(name), len(main["shape"]), **kw)
         else:
             inputs[name] = _ants.same_grid(main, d.child(name), **kw)
@@ -367,11 +410,93 @@ def _more(d: gen.Draw, op: str, main: dict, other_image, opt) -> list[str]:
         return [*images, *labels, number("radius", "1", "2", "3")]
     if op == "PureTissueN4WeightMask":
         return [other_image(f"b{k}") for k in range(d.integer("images", 0, 2))]
+    if op in ("PropagateLabelsThroughMask", "oldPropagateLabelsThroughMask"):
+        labels = other_image("labels", contents=("labels", "sparse"), **PLAIN)
+        return [labels, *opt("stop", (None, "3", "20", ("100", "1"), ("50", "2"), ("100", "0")))]
+    if op == "Sharpen":
+        return opt("use the spacing", (None, "0", "1"))
+    if op == "Canny":
+        return [number("sigma", "0.5", "1", "2"), *d.choice("thresholds", (("1", "5"), ("0", "0.5"), ("10", "30")))]  # fmt: skip
+    if op == "PeronaMalik":
+        return [number("iterations", "1", "3", "10"), *opt("conductance", (None, "0.5", "2"))]
+    if op == "Convolve":
+        lo = {"lo": 1, "hi": 5} if ndim > 2 else {"shape": [3, 4]}
+        return [other_image("kernel", contents=("blobs", "noise"), grid=lo), *opt("normalize", (None, "0", "1"))]  # fmt: skip
+    if op == "InPaint":
+        return [number("iterations", "1", "4"), *opt("reach", (None, "2", "3.5"))]
+    if op == "PoissonDiffusion":
+        labels = other_image("labels", contents=("labels",), **PLAIN)
+        return [labels, *opt("diffusion", (None, ("0.8",), ("1", "2"), ("1.5", "1", "30"), ("1", "1", "80", "1e-3")))]  # fmt: skip
+    if op == "NeighborhoodCorrelation":
+        return [other_image(), *opt("radius", (None, "1", "2", "4"))]
+    if op == "NormalizedCorrelation":
+        return [other_image()]
+    if op == "Mattes":
+        return [other_image(), *opt("bins", (None, "8", "20", "64"))]
+    if op == "ConvertImageSetToMatrix":
+        return [other_image("b")] * d.integer("images", 1, 2)
+    if op == "FuseNImagesIntoNDVectorField":
+        return [other_image(f"b{k}") for k in range(ndim - 1)]
+    if op == "CompareHeadersAndImages":
+        return [other_image()]
+    if op == "BlobDetector":
+        return [number("blobs", "1", "5", "30")]
+    if op in TENSORS:
+        return [number("which", *TENSORS[op])] if TENSORS[op] else []
     raise ValueError(op)
+
+
+def _draw_vectors(d: gen.Draw, op: str) -> dict:
+    """An operation on images of vectors or tensors."""
+    from larmorx_validation.difftest.tools.ants_apply_transforms import _values
+
+    dim = d.choice("vector dimension", MORE[op])
+    source = d.child("a")
+    if op in TENSORS:
+        main = _values(source, 3, 6, 1005)
+        main["dtype"] = source.choice("tensor dtype", ("float32", "float64"))
+        main["tensor"] = {
+            "seed": source.seed(),
+            "scale": 4096,
+            "background": source.choice("background", (0.0, 0.2)),
+        }
+    else:
+        main = _values(source, dim, dim, source.choice("intent", (1006, 1007)))
+    inputs = {"a": main}
+
+    def second(name: str) -> str:
+        inputs[name] = main | {
+            "content": {"type": "noise", "seed": d.child(name).seed()},
+        }
+        return "{in:" + name + "}"
+
+    if op in TENSORS:
+        operands = _more(d, op, main, None, None)
+    elif op in ("vm", "v+", "v-"):
+        operands = [second("b") if d.chance("vectors", 0.6) else d.choice("number", ("2", "-0.5"))]
+    elif op == "ExtractVectorComponent":
+        operands = [str(d.integer("component", 0, dim - 1))]
+    elif op == "InvId":
+        operands = [second("b")]
+    elif op == "KinematicTensor":
+        operands = [d.choice("strain", ("d", "l", "e", "rc", "lc", "rs", "ls"))]
+    else:
+        operands = []
+    groups = [
+        required("dimension", str(dim)),
+        required("output", "{out}"),
+        required("operation", op),
+        required("image", "{in:a}"),
+        *([required("operands", *operands)] if operands else []),
+    ]
+    options = [op, f"{op} ({len(operands)} operands)", f"dimension {dim}"]
+    return {"groups": groups, "inputs": inputs, "options": options}
 
 
 def draw(d: gen.Draw) -> dict:
     op = d.choice("operation", OPERATIONS, [WEIGHTS[o] for o in OPERATIONS])
+    if op in TENSORS or op in VECTORS:
+        return _draw_vectors(d, op)
     dim = d.choice("dimension", (3, 2, 4), (0.7, 0.15, 0.15))
     if op in ("vtotal", "total", "mean") and dim == 4:
         dim = 3
@@ -391,7 +516,7 @@ def draw(d: gen.Draw) -> dict:
         kw = {"contents": ("labels",), "weights": None} | PLAIN
     main = _ants.image(d.child("a"), ndim, **kw)
     inputs = {"a": main}
-    if op in ("TimeSeriesMask", "TimeSeriesToMatrix", "ThreeTissueConfounds"):
+    if op in ("TimeSeriesMask", "TimeSeriesToMatrix", "ThreeTissueConfounds", "ConvertImageSetToMatrix"):  # fmt: skip
         inputs["mask"] = _ants.mask_of(main, d.child("mask"))
     operands = _operands(d, op, main, inputs)
     return {
@@ -400,6 +525,11 @@ def draw(d: gen.Draw) -> dict:
             required("output", ("{out:o.csv}" if op in TABLES else "{out}")),
             required("operation", op),
             *([required("threshold", "0.2")] if op == "MostLikely" else []),
+            *(
+                [required("rows", d.choice("rows", ("0", "1"))), required("mask", "{in:mask}")]
+                if op == "ConvertImageSetToMatrix"
+                else []
+            ),
             required("image", "{in:a}"),
             *([required("operands", *operands)] if operands else []),
         ],
@@ -412,6 +542,8 @@ def case(recipe: dict, impl: str, **kw):
     operation = recipe["options"][0]
     if operation in PRINTS:
         kw |= {"outputs": (), "stdout": True}
+    if operation == "BlobDetector":
+        kw["ants_threads"] = 1
     if operation in TABLES:
         kw |= {"outputs": ("{out:" + TABLES[operation] + "}",)}
     return _ants.ants_case(recipe, "ImageMath", **kw)

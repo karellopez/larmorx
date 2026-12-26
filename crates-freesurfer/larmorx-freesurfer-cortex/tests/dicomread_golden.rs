@@ -34,3 +34,80 @@ fn print_digests() {
     println!("reproduce {}", GOLDEN.reproduce_digest());
     println!("fix {}", GOLDEN.fix_digest());
 }
+
+/// `--personal-details remove`: neither the person's name nor the day and time of the examination, nor what
+/// else is on the one list of every program, in what the program prints and in the files it writes; the
+/// images as before. What asks for more is refused.
+#[test]
+fn personal_details_are_removed() {
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_freesurfer_core::run::{Environment, Settings};
+
+    let tmp = tempfile::tempdir().expect("a folder");
+    let dir = tmp.path();
+    (GOLDEN.inputs)(dir);
+    let run = |details: &str, args: &str| {
+        let env = [
+            ("USER", "golden"),
+            ("FREESURFER_HOME", "home"),
+            ("LARMORX_PERSONAL_DETAILS", details),
+        ];
+        let settings = Settings {
+            threads: 1,
+            mode: UpstreamDefects::Fix,
+            env: Environment::from_pairs(env),
+            dir: Some(dir.to_path_buf()),
+        };
+        let args: Vec<String> = args.split(' ').map(str::to_owned).collect();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = (GOLDEN.run)(&args, &settings, &mut out, &mut err);
+        out.extend(err);
+        let mut files = Vec::new();
+        for entry in std::fs::read_dir(dir).expect("a folder").flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let made = [".txt", ".json", ".mgh"].iter().any(|e| name.ends_with(e));
+            if made && !name.contains("list") {
+                let bytes = std::fs::read(&path).expect("read");
+                if name.ends_with(".mgh") {
+                    files.push((name, bytes));
+                } else {
+                    out.extend(bytes);
+                }
+                std::fs::remove_file(path).expect("removed");
+            }
+        }
+        (status, String::from_utf8_lossy(&out).into_owned(), files)
+    };
+    let details = ["Nobody", "20200102", "101112", "101113", "101114"];
+    let told = |text: &str| details.iter().any(|d| text.contains(d));
+    let bids = "--dcm2niix --dcm2niix-createBIDS --dcm2niix-outdir . --dcm2niix-info-dump info.txt";
+    for args in [
+        "--no-dcm2niix slices/a00 o.mgh",
+        "--no-dcm2niix -dicomread0 slices/a00 o.mgh",
+        &format!("{bids} slices/a00 o.mgh"),
+        &format!("{bids} --dcm2niix-opts v=2 slices/a00 o.mgh"),
+    ] {
+        let (status, before, images) = run("keep", args);
+        assert_eq!(
+            (status, told(&before), images.len()),
+            (0, true, 1),
+            "{args}"
+        );
+        let (status, after, same) = run("remove", args);
+        assert_eq!((status, told(&after)), (0, false), "{args}: {after}");
+        assert!(after.contains("removed"), "{args}: {after}");
+        assert!(same == images, "{args}");
+    }
+    let asked = format!("{bids} --dcm2niix-opts ba=n,f=%s_%n slices/a00 o.mgh");
+    let (status, said, _) = run("remove", &asked);
+    assert_eq!(status, 1, "{said}");
+    for what in [
+        "--personal-details remove",
+        "%n in the images' names",
+        "-ba n",
+    ] {
+        assert!(said.contains(what), "{said}");
+    }
+    assert_eq!(run("keep", &asked).0, 0);
+}

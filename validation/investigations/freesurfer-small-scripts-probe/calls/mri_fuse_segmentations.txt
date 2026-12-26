@@ -1,0 +1,304 @@
+mri_fuse_segmentations: FreeSurfer 8.2.0's answers (compare.py --program mri_fuse_segmentations --table)
+
+## none
+$ mri_fuse_segmentations
+status 1
+| 				Help
+|
+| NAME
+| 	mri_fuse_segmentations -- fuse a set of segmentations (asegs)
+|
+| SYNOPSIS
+| 	mri_fuse_segmentations -a <aseg.mgz> ... -c <aseg.auto_noCCseg.mgz> <
+| 	... -n <norm.mgz> ... [options] <input> <output>
+|
+| DESCRIPTION
+| 	This program fuses a group of cross-sectional segmentations (asegs) <
+| 	into an initial estimate of a longitudinal one. See Sabuncu et al., <
+| 	MICCA 2009 (SNIP paper).
+|
+| POSITIONAL ARGUMENTS
+| 	input
+| 		Input norm.mgz file
+|
+| 	output
+| 		Fused output aseg.fused.mgz file
+|
+| REQUIRED FLAGGED ARGUMENTS
+| 	-a, --aseg <asegs>
+| 		Path to aseg.mgz files, one per TP
+|
+| 	-c, --nocc <no-CC asegs>
+| 		Path to aseg.auto_noCCseg.mgz files without CC labels, one per
+| 		TP
+|
+| 	-n, --norm <norm volumes>
+| 		Path to norm.mgz files, one per TP
+|
+| OPTIONAL FLAGGED ARGUMENTS
+| 	-t, --trx  <transforms>
+| 		Transform files from each TP to the input norm.mgz, can be <
+| 		LTA, M3Z or identity.nofile
+|
+| 	-s, --sigma <sigma>
+| 		Cross-time sigma (default 3.0)
+|
+| OUTPUTS
+| 	aseg.fused.mgz
+| 		Resulting fused segmentation
+|
+| EXAMPLE 1
+| 	mri_fuse_segmentations \
+| 	   --aseg $SUBJECTS_DIR/tp{1,2,3}/mri/aseg.mgz \
+| 	   --nocc $SUBJECTS_DIR/tp{1,2,3}/mri/aseg.auto_noCCseg.mgz \
+| 	   --norm $SUBJECTS_DIR/tp{1,2,3}/mri/norm.mgz \
+| 	   norm.mgz aseg.fused.mgz
+|
+| BUGS
+| 	None
+|
+| REPORTING
+| 	Report bugs to <freesurfer@nmr.mgh.harvard.edu>
+|
+| SEE ALSO
+| 	mri_concatenate_lta, mri_concatenate_gcam
+|
+|
+
+## one
+$ mri_fuse_segmentations x
+status 252
+standard error:
+| error: ERROR: positional arguments not specified
+
+## option-last
+$ mri_fuse_segmentations in.mgz -s
+status 252
+standard error:
+| error: ERROR: positional arguments not specified
+
+## no-asegs
+$ mri_fuse_segmentations in.mgz out.mgz
+status 252
+| Input volume: in.mgz
+| Output aseg: out.mgz
+standard error:
+| error: ERROR: no asegs specified
+
+## norms-differ
+$ mri_fuse_segmentations -a x y -n z in.mgz out.mgz
+status 252
+| Input volume: in.mgz
+| Output aseg: out.mgz
+standard error:
+| error: ERROR: number of asegs and norm volumes do not match
+
+## plain-differ
+$ mri_fuse_segmentations -a x -n z in.mgz out.mgz
+status 252
+| Input volume: in.mgz
+| Output aseg: out.mgz
+standard error:
+| error: ERROR: number of asegs and no-CC-label asegs do not match
+
+## transforms-differ
+$ mri_fuse_segmentations -a x -n z -c w -t p q -s 2 in.mgz out.mgz
+status 252
+| Input volume: in.mgz
+| Output aseg: out.mgz
+standard error:
+| error: ERROR: number of asegs and transforms do not match
+
+## no-sigma
+$ mri_fuse_segmentations -s -a x in.mgz out.mgz
+status 252
+| Input volume: in.mgz
+| Output aseg: out.mgz
+standard error:
+| error: ERROR: no cross-time sigma specified
+
+## unknown
+$ mri_fuse_segmentations -x in.mgz out.mgz
+status 252
+| Input volume: in.mgz
+| Output aseg: out.mgz
+standard error:
+| error: ERROR: unknown argument -x
+
+## three
+$ mri_fuse_segmentations -a a1.mgz a2.mgz a3.mgz -c c1.mgz c2.mgz c3.mgz -n n1.mgz n2.mgz n3.mgz in.mgz out.mgz
+status 0
+| Input volume: in.mgz
+| Output aseg: out.mgz
+| No transforms: assuming images are in same space
+| Loading data for TP 1
+| Loading data for TP 2
+| Loading data for TP 3
+| Fusing...
+| Smoothing temporal bias field with sigma = 3.0
+| Relabeled 166 CC labels
+| Writing fused segmentation to out.mgz
+| Fusing took <time>
+| #VMPC# mri_fuse_segmentations VmPeak  <n>
+| mri_fuse_segmentations done
+files:
+  out.mgz: uint8 (6, 7, 5), 67177dd36325, the last values:counts 0:18 2:89 10:15 41:88
+
+## three-int
+$ mri_fuse_segmentations --aseg a1.mgz --aseg a2.mgz a3.mgz --nocc c1.mgz c2.mgz c3.mgz --norm n1.mgz n2.mgz n3.mgz --sigma 8 int.mgz out.mgz
+status 0
+| Input volume: int.mgz
+| Output aseg: out.mgz
+| No transforms: assuming images are in same space
+| Loading data for TP 1
+| Loading data for TP 2
+| Loading data for TP 3
+| Fusing...
+| Smoothing temporal bias field with sigma = 8.0
+| Relabeled 170 CC labels
+| Writing fused segmentation to out.mgz
+| Fusing took <time>
+| #VMPC# mri_fuse_segmentations VmPeak  <n>
+| mri_fuse_segmentations done
+files:
+  out.mgz: >i4 (6, 7, 5), d7dca7560525, the last values:counts 0:26 2:87 10:13 41:84
+
+## three-float
+$ mri_fuse_segmentations -a a1.mgz a2.mgz a3.mgz -c c1.mgz c2.mgz c3.mgz -n n1.mgz n2.mgz n3.mgz -s 20 float.mgz out.mgz
+status 0
+| Input volume: float.mgz
+| Output aseg: out.mgz
+| No transforms: assuming images are in same space
+| Loading data for TP 1
+| Loading data for TP 2
+| Loading data for TP 3
+| Fusing...
+| Smoothing temporal bias field with sigma = 20.0
+| Relabeled 170 CC labels
+| Writing fused segmentation to out.mgz
+| Fusing took <time>
+| #VMPC# mri_fuse_segmentations VmPeak  <n>
+| mri_fuse_segmentations done
+files:
+  out.mgz: >f4 (6, 7, 5), 2406615199af, the last values:counts 0:23 2:84 10:9 41:94
+
+## sigma-0
+$ mri_fuse_segmentations -a a1.mgz a2.mgz a3.mgz -c c1.mgz c2.mgz c3.mgz -n n1.mgz n2.mgz n3.mgz -s 0 in.mgz out.mgz
+status 0
+| Input volume: in.mgz
+| Output aseg: out.mgz
+| No transforms: assuming images are in same space
+| Loading data for TP 1
+| Loading data for TP 2
+| Loading data for TP 3
+| Fusing...
+| Smoothing temporal bias field with sigma = 0.0
+| Relabeled 157 CC labels
+| Writing fused segmentation to out.mgz
+| Fusing took <time>
+| #VMPC# mri_fuse_segmentations VmPeak  <n>
+| mri_fuse_segmentations done
+files:
+  out.mgz: uint8 (6, 7, 5), c97859475ecc, the last values:counts 0:204 2:3 41:3
+
+## identity
+$ mri_fuse_segmentations -a a1.mgz a2.mgz a3.mgz -c c1.mgz c2.mgz c3.mgz -n n1.mgz n2.mgz n3.mgz -t identity.nofile identity.nofile identity.nofile in.mgz out.mgz
+status 0
+| Input volume: in.mgz
+| Output aseg: out.mgz
+| Loading data for TP 1
+| Passing on identity.nofile for TP 1
+| Loading data for TP 2
+| Passing on identity.nofile for TP 2
+| Loading data for TP 3
+| Passing on identity.nofile for TP 3
+| Fusing...
+| Smoothing temporal bias field with sigma = 3.0
+| Relabeled 166 CC labels
+| Writing fused segmentation to out.mgz
+| Fusing took <time>
+| #VMPC# mri_fuse_segmentations VmPeak  <n>
+| mri_fuse_segmentations done
+files:
+  out.mgz: uint8 (6, 7, 5), 67177dd36325, the last values:counts 0:18 2:89 10:15 41:88
+
+## callosum-stays
+$ mri_fuse_segmentations -a cc.mgz -c seven.mgz -n n1.mgz int.mgz out.mgz
+status 0
+| Input volume: int.mgz
+| Output aseg: out.mgz
+| No transforms: assuming images are in same space
+| Loading data for TP 1
+| Fusing...
+| Smoothing temporal bias field with sigma = 3.0
+| ERROR: could not determine a label for relabeling
+| CC label (251) at xyz 0 0 0
+| ERROR: could not determine a label for relabeling
+| CC label (251) at xyz 0 0 1
+| ERROR: could not determine a label for relabeling
+| CC label (251) at xyz 0 0 2
+| ... (415 lines)
+| Writing fused segmentation to out.mgz
+| Fusing took <time>
+| #VMPC# mri_fuse_segmentations VmPeak  <n>
+| mri_fuse_segmentations done
+files:
+  out.mgz: >i4 (6, 7, 5), cf5b364955bf, the last values:counts 251:210
+
+## far
+$ mri_fuse_segmentations -a a1.mgz -c c1.mgz -n far.mgz in.mgz out.mgz
+status 0
+| Input volume: in.mgz
+| Output aseg: out.mgz
+| No transforms: assuming images are in same space
+| Loading data for TP 1
+| Fusing...
+| Smoothing temporal bias field with sigma = 3.0
+| Relabeled 49 CC labels
+| Writing fused segmentation to out.mgz
+| Fusing took <time>
+| #VMPC# mri_fuse_segmentations VmPeak  <n>
+| mri_fuse_segmentations done
+files:
+  out.mgz: uint8 (6, 7, 5), 9b00b8930d66, the last values:counts 0:210
+
+## missing
+$ mri_fuse_segmentations -a a1.mgz a2.mgz -c c1.mgz x.mgz -n n1.mgz n2.mgz in.mgz out.mgz
+status 1
+| Input volume: in.mgz
+| Output aseg: out.mgz
+| No transforms: assuming images are in same space
+| Loading data for TP 1
+| Loading data for TP 2
+standard error:
+| error: mghRead(@DIR@/x.mgz, -1): could not open file
+
+## no-transform
+$ mri_fuse_segmentations -a a1.mgz -c c1.mgz -n n1.mgz -t x.lta in.mgz out.mgz
+status 255
+| Input volume: in.mgz
+| Output aseg: out.mgz
+| Loading data for TP 1
+| Resampling data for TP 1
+standard error:
+| error: No such file or directory
+| error: ltaReadFile(x.lta): can't open file
+| error: No such file or directory
+| error: ERROR: could not read transform x.lta
+
+## cannot-write
+$ mri_fuse_segmentations -a a1.mgz -c c1.mgz -n n1.mgz in.mgz none/out.mgz
+status 0
+| Input volume: in.mgz
+| Output aseg: none/out.mgz
+| No transforms: assuming images are in same space
+| Loading data for TP 1
+| Fusing...
+| Smoothing temporal bias field with sigma = 3.0
+| Relabeled 57 CC labels
+| Writing fused segmentation to none/out.mgz
+| Fusing took <time>
+| #VMPC# mri_fuse_segmentations VmPeak  <n>
+| mri_fuse_segmentations done
+standard error:
+| error: mghWrite(none/out.mgz, -1): could not open file

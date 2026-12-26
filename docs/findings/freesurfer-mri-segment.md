@@ -174,7 +174,8 @@ opened is skipped silently (`if (fp)`).
   step, since the ventricles' search finds its two too-small segments only so): about 6 s per test
   in a debug build instead of 15 (each full run about 2 s; and the inputs written as new files, not
   truncated and rewritten, which ext4 flushes to the disk when they are closed: up to 1.3 s per
-  case on a busy disk). `reproduce` = official `17f6257b...`, default `e3ff2e21...`.
+  case on a busy disk). `reproduce` = official `3f2b20e2...`, default
+  `5ac9e912...` (nine cases since 2026-12-24: a head at the far faces, FS-485, `docs/findings/freesurfer-volume.md`).
 - Memory (`tests/parity/test_memory_peak.py`, `MRI_SEGMENT_CASES`): recon-all's call on ds000005
   classic 134.8 MiB (FreeSurfer 139.0 in the same measurement), `-seg` 330.4 MiB (346.0).
 - Speed: 95 s at relay 56's first build (FreeSurfer 37 s), 53 s after the planar holes' candidate

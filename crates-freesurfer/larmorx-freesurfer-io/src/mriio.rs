@@ -37,7 +37,7 @@ use std::path::Path;
 
 use larmorx_core::defects::{
     FS_53, FS_76, FS_167, FS_249, FS_253, FS_254, FS_255, FS_256, FS_257, FS_421, FS_432, FS_666,
-    FS_672, FS_717, FS_841, FS_842, FS_1485,
+    FS_672, FS_717, FS_841, FS_842, FS_1485, FS_1489,
 };
 use larmorx_freesurfer_core::diag::{self, DIAG_INFO, DIAG_SHOW};
 use larmorx_freesurfer_core::globals::Globals;
@@ -391,6 +391,17 @@ fn mri_read_ex_frames(
     let name = utils::file_name_from_wildcard(dir, fname);
     if name != fname {
         fits(g, who, &name);
+    }
+    if frame < -1 {
+        // (FS-1489: FreeSurfer reads the voxels before the volume's own)
+        g.notices
+            .add(&FS_1489, format!("{who}: frame {frame} of {name}"));
+        return Ok(fail0(
+            g,
+            err,
+            ERROR_BADPARM,
+            &format!("mri_read(): frame ({frame}) is less than zero\n"),
+        ));
     }
     let m = mri_read_into(
         g,

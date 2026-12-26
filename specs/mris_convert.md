@@ -69,6 +69,7 @@ Status 0 (FS-1964).
 - FS-1965: `--label` that cannot be read: a crash; a vertex outside the surface: memory; larmorx prints an error, status 1.
 - FS-1966: a line of `--parcstats` without a name and a number: the line before's; larmorx passes over it.
 - FS-1967: `--splitgifti` of a file without a surface: a crash; larmorx as any surface that cannot be read.
+- FS-394, FS-2145: `--splitgifti` and the file's statistics (arrays that are neither surface, shape, label, vector, colour nor matrix; `specs/freesurfer-surfio.md` §107.4): FreeSurfer keeps the first array of each run of one intent, never the last run, and writes what it keeps as `<folder>/<the input's name as given>.gii`, one file over the other, with the surface's metadata and no data array **(observed)**; larmorx writes each run whole, one array a frame with its intent, as `<folder>/<the input's last name without .gii>.<intent without NIFTI_INTENT_, small letters>.gii`, `...-2.gii`, `-3` where an intent comes again.
 - FS-1968: a patch's name of 100 bytes or more, or without two letters before its first dot: memory.
 - FS-1969: a text of fewer than two lines into a paint file: a crash; larmorx reports an error, status 255.
 - FS-1970: `--angle` without a geometry: a crash; larmorx prints an error, status 1.

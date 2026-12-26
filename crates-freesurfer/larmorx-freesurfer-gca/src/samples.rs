@@ -46,8 +46,8 @@ use crate::covar::{
     MIN_DET, covariance_determinant, load_covariance_matrix, load_inverse_covariance_matrix,
 };
 use crate::gca::{
-    Gc1d, Gca, gca_copy_dc_to_mri, gca_prior_to_node, gca_template_point_to_prior, get_prior,
-    voxel_to_prior_matrix,
+    Gc1d, Gca, GcaPrior, gca_copy_dc_to_mri, gca_prior_to_node, gca_template_point_to_prior,
+    get_prior, voxel_to_prior_matrix,
 };
 
 /// `MAX_DIFFERENT_LABELS` (`utils/gca.cpp`).
@@ -838,6 +838,64 @@ fn gca_region_stats(
     Ok(())
 }
 
+/// The most likely label of a prior point as [`different_nbr_max_labels`] takes it: the last of the
+/// largest priors, from the first one on (`None`: the point has no label).
+fn nbr_max_label(gcap: &GcaPrior) -> Option<i32> {
+    let nl = (gcap.nlabels.max(0) as usize).min(gcap.labels.len());
+    if nl == 0 {
+        return None;
+    }
+    let mut max_p = f64::from(gcap.priors[0]);
+    let mut max_label = i32::from(gcap.labels[0]);
+    for n in 1..nl {
+        if f64::from(gcap.priors[n]) >= max_p {
+            max_label = i32::from(gcap.labels[n]);
+            max_p = f64::from(gcap.priors[n]);
+        }
+    }
+    Some(max_label)
+}
+
+/// Whether [`different_nbr_max_labels`] of label 0 is above 0 at each prior point (by column, row and
+/// slice, the slices innermost): the points of another most likely label, spread by `wsize` points along
+/// one axis after the other, so that the work does not grow with the neighbourhood.
+fn near_other_labels(gca: &Gca, wsize: i32) -> Vec<bool> {
+    let dims = [gca.prior_width, gca.prior_height, gca.prior_depth].map(|n| n.max(0) as usize);
+    let mut near = Vec::with_capacity(dims.iter().product());
+    for x in 0..gca.prior_width {
+        for y in 0..gca.prior_height {
+            near.extend((0..gca.prior_depth).map(|z| {
+                let label = gca.prior(x, y, z).and_then(nbr_max_label);
+                wsize >= 0 && label.is_some_and(|l| l != 0)
+            }));
+        }
+    }
+    let w = wsize.max(0) as usize;
+    let strides = [dims[1] * dims[2], dims[2], 1];
+    for (axis, &stride) in strides.iter().enumerate() {
+        let n = dims[axis];
+        // the lines along this axis begin where its index is 0
+        for start in (0..near.len()).filter(|i| i / stride % n == 0) {
+            let line: Vec<bool> = (0..n).map(|k| near[start + k * stride]).collect();
+            // how many steps a point's value still reaches, forwards and then backwards
+            for backwards in [false, true] {
+                let mut left = 0;
+                for k in 0..n {
+                    let k = if backwards { n - 1 - k } else { k };
+                    if line[k] {
+                        left = w + 1;
+                    }
+                    if left > 0 {
+                        near[start + k * stride] = true;
+                        left -= 1;
+                    }
+                }
+            }
+        }
+    }
+    near
+}
+
 /// `different_nbr_max_labels(gca, x, y, z, wsize, label)`: the prior points within `wsize` of
 /// `(x, y, z)` whose most likely label (the last of the largest priors) is not `label`.
 pub fn different_nbr_max_labels(gca: &Gca, x: i32, y: i32, z: i32, wsize: i32, label: i32) -> i32 {
@@ -857,22 +915,8 @@ pub fn different_nbr_max_labels(gca: &Gca, x: i32, y: i32, z: i32, wsize: i32, l
                 if zi < 0 || zi >= gca.prior_depth {
                     continue;
                 }
-                let Some(gcap) = gca.prior(xi, yi, zi) else {
-                    continue;
-                };
-                let nl = (gcap.nlabels.max(0) as usize).min(gcap.labels.len());
-                if nl == 0 {
-                    continue;
-                }
-                let mut max_p = f64::from(gcap.priors[0]);
-                let mut max_label = i32::from(gcap.labels[0]);
-                for n in 1..nl {
-                    if f64::from(gcap.priors[n]) >= max_p {
-                        max_label = i32::from(gcap.labels[n]);
-                        max_p = f64::from(gcap.priors[n]);
-                    }
-                }
-                if max_label != label {
+                let max_label = gca.prior(xi, yi, zi).and_then(nbr_max_label);
+                if max_label.is_some_and(|l| l != label) {
                     nbrs += 1;
                 }
             }
@@ -1134,10 +1178,11 @@ pub fn gca_find_stable_samples(
                 )?;
                 let unknown_ok = exclude_list.is_some_and(|e| e[0] == 0);
                 let mut best_label: i32 =
-                    if different_nbr_max_labels(gca, xi, yi, zi, unknown_nbr_spacing, 0) > 0
-                        && unknown_ok
+                    // (the neighbourhood last: it is the long one)
+                    if unknown_ok
                         && priors[0] >= min_prior
                         && f64::from(priors[0]) >= 0.5 * f64::from(max_priors[0])
+                        && different_nbr_max_labels(gca, xi, yi, zi, unknown_nbr_spacing, 0) > 0
                     {
                         0
                     } else {
@@ -1440,9 +1485,11 @@ pub fn gca_find_all_samples(
     let ncov = nu * (nu + 1) / 2;
     let mut gcas = Vec::new();
     let mut badcount = 0;
+    let mut near = near_other_labels(gca, unknown_nbr_spacing).into_iter();
     for x in 0..gca.prior_width {
         for y in 0..gca.prior_height {
             for z in 0..gca.prior_depth {
+                let near_other = near.next().expect("a value a prior point");
                 let Some(gcap) = gca.prior(x, y, z) else {
                     continue;
                 };
@@ -1461,9 +1508,7 @@ pub fn gca_find_all_samples(
                 if exclude_list.is_some_and(|e| e.get(max_label as usize).is_some_and(|&v| v > 0)) {
                     continue;
                 }
-                if is_unknown(max_label)
-                    && different_nbr_max_labels(gca, x, y, z, unknown_nbr_spacing, 0) == 0
-                {
+                if is_unknown(max_label) && !near_other {
                     continue;
                 }
                 let ps = gca.prior_spacing;
@@ -1529,5 +1574,60 @@ pub fn tissue_class(label: i32) -> i32 {
         6
     } else {
         7
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The spread map says of every prior point what the search around it says: points without a label
+    /// among them, equal and missing (NaN) priors, neighbourhoods up to wider than the grid, one that is
+    /// empty, and priors cut short in the file.
+    #[test]
+    fn near_other_labels_is_the_search_around_each_point() {
+        let mut seed = 7u32;
+        let mut next = |n: u32| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 16) % n
+        };
+        for (dims, known, cut) in [([9, 7, 11], 40, 0), ([5, 12, 6], 6, 25), ([1, 8, 3], 3, 0)] {
+            let n = (dims[0] * dims[1] * dims[2]) as usize;
+            let priors = (0..n - cut).map(|_| {
+                let nl = if next(9) == 0 { 0 } else { 1 + next(3) };
+                let labels = (0..nl)
+                    .map(|_| if next(known) == 0 { 17 } else { 0 })
+                    .collect();
+                let values = (0..nl).map(|_| match next(8) {
+                    0 => f32::from_bits(0x7fc0_0000),
+                    k => (k / 2) as f32 * 0.25,
+                });
+                GcaPrior {
+                    labels,
+                    priors: values.collect(),
+                    nlabels: nl as i16,
+                    ..GcaPrior::default()
+                }
+            });
+            let gca = Gca {
+                prior_width: dims[0],
+                prior_height: dims[1],
+                prior_depth: dims[2],
+                priors: priors.collect(),
+                ..Gca::default()
+            };
+            for wsize in [-1, 0, 1, 2, 5, 20] {
+                let mut near = near_other_labels(&gca, wsize).into_iter();
+                for x in 0..dims[0] {
+                    for y in 0..dims[1] {
+                        for z in 0..dims[2] {
+                            let around = different_nbr_max_labels(&gca, x, y, z, wsize, 0) > 0;
+                            assert_eq!(near.next(), Some(around), "{wsize} at {x} {y} {z}");
+                        }
+                    }
+                }
+                assert_eq!(near.next(), None);
+            }
+        }
     }
 }

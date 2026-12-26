@@ -460,7 +460,7 @@ impl Shape {
     }
 
     /// The mean distance between neighbours, and its deviation (§41).
-    fn measure_mean_distance(&mut self) {
+    pub fn measure_mean_distance(&mut self) {
         type E = Exact;
         let mut sums = self.distance_sums::<Plain>();
         if sums.iter().any(|s| s.is_nan()) {

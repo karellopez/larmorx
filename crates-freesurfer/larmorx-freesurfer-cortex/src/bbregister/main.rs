@@ -14,8 +14,9 @@
 //! The ported programs run in this process ([`Script::run`]). `tkregister2_cmdl` has another licence and is a
 //! program of its own, never linked: larmorx's (`larmorx-nc-tkregister2`: `LARMORX_NC_TKREGISTER2_BIN`, else beside this
 //! program, else in `PATH`), else the `tkregister2_cmdl` in `PATH`;
-//! `fslregister`, `spmregister` and `mni152reg`, which only options fMRIPrep never gives reach, are taken from
-//! `PATH` as well (they start FSL's and SPM's own programs). FreeSurfer's small scripts `IsLTA`, `reg2subject` and `stem2fname` are functions here.
+//! `fslregister` and `mni152reg` (`--init-fsl`, `--feat`) are this crate's too and start FSL's programs
+//! ([`crate::fslregister::fsl`]); `spmregister` (`--init-spm`) is taken from `PATH`: all it does is start MATLAB with SPM.
+//! FreeSurfer's small scripts `IsLTA`, `reg2subject` and `stem2fname` are functions here.
 //!
 //! Kept: `--feat` asks for FSL's first registration but leaves `mri_coreg`'s on, whose result is the one used;
 //! the left hemisphere's displacements are written into `rh.rms` too; a failed step leaves the temporary
@@ -37,6 +38,7 @@ use larmorx_freesurfer_volumes::script::{Flow, Log, Sh};
 use larmorx_freesurfer_volumes::seg2cc::main::{asks, dollar0};
 
 use super::options::{self, Options};
+use crate::fslregister::fsl::Found;
 
 /// The script's name.
 pub const NAME: &str = "bbregister";
@@ -137,9 +139,13 @@ pub fn reg2subject(sh: &mut Sh, file: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_owned())
 }
 
-/// The programs run by name in this process: this crate's and the volume programs.
-fn tables() -> [&'static [Program]; 2] {
-    [crate::PROGRAMS, larmorx_freesurfer_volumes::PROGRAMS]
+/// The programs run by name in this process: this crate's, the volume programs, the classic stream's.
+pub(crate) fn tables() -> [&'static [Program]; 3] {
+    [
+        crate::PROGRAMS,
+        larmorx_freesurfer_volumes::PROGRAMS,
+        larmorx_freesurfer_classic::PROGRAMS,
+    ]
 }
 
 fn is_ported(prog: &str) -> bool {
@@ -147,7 +153,13 @@ fn is_ported(prog: &str) -> bool {
 }
 
 /// A ported program with these streams, in the script's folder and environment: its status.
-fn with(sh: &Sh, prog: &str, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+pub(crate) fn with(
+    sh: &Sh,
+    prog: &str,
+    args: &[String],
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
     let mut env = sh.env.clone();
     env.set("PWD", sh.cwd.as_os_str());
     let settings = Settings {
@@ -156,6 +168,9 @@ fn with(sh: &Sh, prog: &str, args: &[String], out: &mut dyn Write, err: &mut dyn
         env,
         dir: Some(PathBuf::from(sh.pwd())),
     };
+    if sh.trace {
+        let _ = writeln!(err, "larmorx: {}: {prog} {}", sh.name, args.join(" "));
+    }
     let p = tables().into_iter().flatten().find(|p| p.name == prog);
     p.map_or(1, |p| (p.run)(args, &settings, out, err))
 }
@@ -174,6 +189,41 @@ impl Write for Both<'_> {
     }
 }
 
+/// `lta_convert`'s standard output in a pipe it shares with its standard error (the pipe's text, what the program still
+/// holds): the C++ stream passes on the lines about its options and the transform's type at once, the C library's lines wait.
+struct LtaOut<'a>(&'a RefCell<(Vec<u8>, Vec<u8>)>);
+struct LtaErr<'a>(&'a RefCell<(Vec<u8>, Vec<u8>)>);
+
+impl Write for LtaOut<'_> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        let (text, held) = &mut *self.0.borrow_mut();
+        held.extend_from_slice(b);
+        if held.ends_with(b"\n") {
+            let line = held[..held.len() - 1].rsplit(|&c| c == b'\n').next();
+            let line = line.unwrap_or_default();
+            if line.is_empty() || line.starts_with(b"--") || line.starts_with(b" LTA read") {
+                text.append(held);
+            }
+        }
+        Ok(b.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Write for LtaErr<'_> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.borrow_mut().0.extend_from_slice(b);
+        Ok(b.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// larmorx's notice lines, and the rest.
 fn without_notices(text: &[u8]) -> (Vec<u8>, Vec<u8>) {
     let (notes, rest): (Vec<&[u8]>, Vec<&[u8]>) = text
@@ -183,7 +233,7 @@ fn without_notices(text: &[u8]) -> (Vec<u8>, Vec<u8>) {
 }
 
 /// A program of `PATH` (on Windows also `<name>.exe`).
-fn which(sh: &mut Sh, prog: &str) -> Option<String> {
+pub(crate) fn which(sh: &mut Sh, prog: &str) -> Option<String> {
     let mut names = vec![prog.to_owned()];
     if cfg!(windows) {
         names.push(format!("{prog}.exe"));
@@ -216,7 +266,8 @@ fn tkregister2(sh: &mut Sh) -> Option<(String, Vec<String>)> {
 
 /// A program of another licence or that is not ported, in a process of its own: its status and its output, with
 /// `merged` its two streams in one pipe, else its standard error to the script's.
-fn outside(sh: &mut Sh, prog: &str, args: &[String], merged: bool) -> (u8, Vec<u8>) {
+pub(crate) fn outside(sh: &mut Sh, prog: &str, args: &[String], merged: bool) -> (u8, Vec<u8>) {
+    sh.starts(prog, args);
     let missing = |sh: &mut Sh| {
         let line = format!("{prog}: Command not found.\n").into_bytes();
         if merged {
@@ -228,7 +279,11 @@ fn outside(sh: &mut Sh, prog: &str, args: &[String], merged: bool) -> (u8, Vec<u
     let ours = if prog == "tkregister2_cmdl" {
         tkregister2(sh)
     } else {
-        None
+        match crate::fslregister::fsl::program(sh, prog) {
+            Found::At(path, before) => Some((path, before)),
+            Found::ByName => None,
+            Found::Nowhere => return missing(sh),
+        }
     };
     let found = ours.or_else(|| which(sh, prog).map(|p| (p, Vec::new())));
     let Some((path, before)) = found else {
@@ -285,28 +340,28 @@ fn outside(sh: &mut Sh, prog: &str, args: &[String], merged: bool) -> (u8, Vec<u
 }
 
 /// A command's words.
-struct Cmd(Vec<String>);
+pub(crate) struct Cmd(pub Vec<String>);
 
 impl Cmd {
-    fn new(text: &str) -> Cmd {
+    pub(crate) fn new(text: &str) -> Cmd {
         Cmd(words(text))
     }
 
     /// `set cmd = ($cmd <option> $value)`.
-    fn add(&mut self, option: &str, value: &str) {
+    pub(crate) fn add(&mut self, option: &str, value: &str) {
         self.0.extend(words(option));
         if !value.is_empty() {
             self.0.push(value.to_owned());
         }
     }
 
-    fn add_if(&mut self, option: &str, value: Option<&String>) {
+    pub(crate) fn add_if(&mut self, option: &str, value: Option<&String>) {
         if let Some(v) = value {
             self.add(option, v);
         }
     }
 
-    fn word(&mut self, when: bool, word: &str) {
+    pub(crate) fn word(&mut self, when: bool, word: &str) {
         if when {
             self.0.extend(words(word));
         }
@@ -327,7 +382,7 @@ struct Script {
 }
 
 /// A command's end: its line when a signal ended it, the script's end when it (or `tee`) failed.
-fn ended(sh: &mut Sh, status: u8, tee: u8) -> Flow {
+pub(crate) fn ended(sh: &mut Sh, status: u8, tee: u8) -> Flow {
     if status >= 128 {
         sh.signal_line(status);
     }
@@ -337,31 +392,46 @@ fn ended(sh: &mut Sh, status: u8, tee: u8) -> Flow {
     Ok(())
 }
 
+/// `$cmd |& tee -a $LF` (`merged`; else `$cmd | tee -a $LF`): the program's status and `tee`'s. A ported program runs in
+/// this process; scripts and `mri_robust_register`'s C++ streams follow each other in the pipe as they are written.
+pub(crate) fn piped(sh: &mut Sh, lf: &Log, cmd: &Cmd, merged: bool) -> (u8, u8) {
+    let (prog, args) = (cmd.0[0].clone(), &cmd.0[1..]);
+    let as_written = ["mri_robust_register", "fslregister", "mni152reg"].contains(&prog.as_str());
+    if merged && prog == "lta_convert" {
+        let pipe = RefCell::new((Vec::new(), Vec::new()));
+        let status = with(sh, &prog, args, &mut LtaOut(&pipe), &mut LtaErr(&pipe));
+        let (mut text, held) = pipe.into_inner();
+        text.extend(held);
+        let (notes, text) = without_notices(&text);
+        let _ = sh.err.write_all(&notes);
+        return (status, sh.tee(lf, &text));
+    }
+    if merged && is_ported(&prog) && !as_written {
+        return sh.tee_merged(lf, &tables(), &prog, args, false);
+    }
+    let (status, text) = if !is_ported(&prog) {
+        outside(sh, &prog, args, merged)
+    } else if merged {
+        let pipe = RefCell::new(Vec::new());
+        let status = with(sh, &prog, args, &mut Both(&pipe), &mut Both(&pipe));
+        let (notes, text) = without_notices(&pipe.into_inner());
+        let _ = sh.err.write_all(&notes);
+        (status, text)
+    } else {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = with(sh, &prog, args, &mut out, &mut err);
+        let _ = sh.err.write_all(&err);
+        (status, out)
+    };
+    let t = sh.tee(lf, &text);
+    (status, t)
+}
+
 impl Script {
     /// `echo $cmd | tee -a $LF; $cmd |& tee -a $LF; if($status) exit 1;` (`merged`; else `$cmd | tee`).
     fn run(&self, sh: &mut Sh, cmd: &Cmd, merged: bool) -> Flow {
         sh.tee_echo(&self.lf, &cmd.0);
-        let (prog, args) = (cmd.0[0].clone(), &cmd.0[1..]);
-        if merged && is_ported(&prog) && prog != "mri_robust_register" {
-            let (status, t) = sh.tee_merged(&self.lf, &tables(), &prog, args, false);
-            return ended(sh, status, t);
-        }
-        let (status, text) = if !is_ported(&prog) {
-            outside(sh, &prog, args, merged)
-        } else if merged && prog == "mri_robust_register" {
-            // (its C++ streams follow each other in the pipe as they are written)
-            let pipe = RefCell::new(Vec::new());
-            let status = with(sh, &prog, args, &mut Both(&pipe), &mut Both(&pipe));
-            let (notes, text) = without_notices(&pipe.into_inner());
-            let _ = sh.err.write_all(&notes);
-            (status, text)
-        } else {
-            let (mut out, mut err) = (Vec::new(), Vec::new());
-            let status = with(sh, &prog, args, &mut out, &mut err);
-            let _ = sh.err.write_all(&err);
-            (status, out)
-        };
-        let t = sh.tee(&self.lf, &text);
+        let (status, t) = piped(sh, &self.lf, cmd, merged);
         ended(sh, status, t)
     }
 

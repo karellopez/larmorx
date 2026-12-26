@@ -7,7 +7,7 @@ messages, for the clean room, which works from this file, the library modules' s
 (`specs/freesurfer-core.md`: version options, matrices, error messages, help pages;
 `freesurfer-io.md`: volumes, control points, colour tables; `freesurfer-mri.md`: geometries, transform
 arrays, voxels; `freesurfer-volume.md`: transform files and conversions; the morphs:
-`freesurfer-mri-ca-register.md`) and black-box runs of the official programs.
+`freesurfer-mri-ca-register.md`) and black-box runs of the official programs. The scripts that call them: `specs/freesurfer-small-scripts.md`.
 
 Conventions: `%d`, `%f`, `%g`, `%12.8f` are C's formats; standard output unless said otherwise; a number
 "read with `sscanf`" keeps its value when the text holds none; `ErrorExit(c)` writes `error: <message>` on
@@ -64,7 +64,7 @@ The transform that applies the first and then the second one.
    <file>`, an empty line, `Transform_Type = Linear;`, `Linear_Transform =`, three rows: six blanks, then four `%f`
    with seven blanks between, `;` after the third; for a voxel transform the RAS-to-RAS matrix as in step 8, for
    another type no rows. FS-2088: a file that cannot be made. Any other name: the transform changed to
-   `-out_type`, `Writing combined LTA to file <..>...`, then the array's text without the two lines of comment that
+   `-out_type` (`LTAchangeType`, `specs/freesurfer-volume.md`: with a volume that is not known status 252), `Writing combined LTA to file <..>...`, then the array's text without the two lines of comment that
    other programs put first; a file that cannot be made: `ErrorExit(-9)`, `<program>: can't create file <..>`.
    `<program> successful.`, status 0.
 
@@ -138,9 +138,9 @@ One volume of every edit made by hand.
    `brainmask.mgz` where it differs from `brainmask.auto.mgz` (5), `brain.finalsurfs.mgz` (6, 7), `aseg.mgz` where it differs from
    `aseg.auto.mgz` (8). A volume (or its pair) that is not there gives its reader's message and is passed over. The
    first volume read gives the output its size, type and header; every other must have its size (`ErrorExit(-4)`, `ERROR:
-   <program>-MRIcheckVolDims: volume1 <height|width|depth>=<a> != volume2 <..>=<b>.`). A later kind replaces an earlier one.
+   <program>-MRIcheckVolDims: volume1 <height|width|depth>=<a> != volume2 <..>=<b>.`, the first of the three that differs, volume 1 the later one, and an empty line). A later kind replaces an earlier one.
    Each count above 0: `Found <n> OFF edits in <name>.mgz`, `... ON edits ...`, or `Found <n> edits in ...`.
-3. No volume, or no edit: `0 mri_compile_edits_found`, status 0. Else `<total> mri_compile_edits_found, saving results to <output>`
+3. When a volume was read, the seed's line on standard error, `mri_compile_edi supposed to be reproducible but seed not set` (in both modes, by default with FS-04's notice; no number of chance is in the result). No volume, or no edit: `0 mri_compile_edits_found`, status 0. Else `<total> mri_compile_edits_found, saving results to <output>`
    (`edits.mgz` without a name), the volume with a colour table of nine entries (opaque): 0 Unknown (0 0 0), 1 wm-OFF (0
    0 255), 2 wm-ON (255 0 0), 3 brain-OFF (0 255 255), 4 brain-ON (255 255 0), 5 brainmask-CHANGED (0 64 255), 6
    brain.finalsurf-OFF (0 128 255), 7 brain.finalsurfs-ON (255 128 0), 8 aseg-CHANGED (255 255 128); `Colortable saved to
@@ -155,18 +155,18 @@ Whether two volumes, or two morphs, differ.
    the volumes, one more: `ERROR: Option <..> unknown` (and for one dash `       Did you really mean -<..> ?`) on standard error,
    status 255; an option without its values: `ERROR: <..> flag needs <n> argument(s)`, status 255 (`--segdiff` says 1).
    - `--v1 <f>`, `--v2 <f>`; `--checkopts` (stop after the options, status 0), `--nocheckopts`; `--help` (the usage and the help,
-     status 1), `--version` (`8.2.0`, status 1); `--debug` (from the next word on, `<words left> <word>`; more lines later),
+     status 1), `--version` (`8.2.0`, status 1; reached only in other capitals, `--Version`: the version options before it take the small ones); `--debug` (from the next word on, `<words left> <word>`; more lines later),
      `--verbose`;
    - checks left out: `--notallow-res`, `-acq`, `-geo`, `-prec`, `-pix`, `-ori` (`--notallow-type`: nothing); `--qa`: no values, no
      geometry; `--pix-only`, `--pixonly`, `--po`: values only; `--count`: values;
-   - thresholds (`sscanf`): `--thresh` (values), `--count-thresh` (a whole number), `--res-thresh` and `--geo-thresh` (both also
-     turn the voxel sizes' check on), `--rgb-thresh` (nothing);
+   - thresholds (`sscanf`; every one 0 without its option): `--thresh` (values), `--count-thresh` (a whole number), `--res-thresh` and `--geo-thresh` (both also
+     turn the voxel sizes' check on, the second one not the geometry's), `--rgb-thresh` (nothing);
    - values: `--no-absdiff`, `--absdiff`, `--diffabs`, `--diffpct`, `--rss`, `--ssd`, `--rms` (turns the values' check on), `--diff-imag`;
    - files: `--log`, `--diff-file <text>`; `--diff <volume>` (turns the values' check on); `--avg-diff <text>`; `--diff_label_suspicious <volume>`;
    - `--no-exit-on-diff`, `--no-exit-on-error`; `--diff-ctab`; `--segdiff <label> <volume>` (no values, no geometry; the other checks on);
    - `--merge-edits <new> <old> <edited> <out>`: at once, the edited volume where it differs from the old one, else the new
-     one (`MRIapplyEdits(): copying <n> from man to new`), written; the writer's status. FS-2102.
-2. `ERROR: need to spec volume 1` (then `2`), status 1. With `--debug` the report of step 9. The command line. The log file, if there, is
+     one (`MRIapplyEdits(): copying <n> from man to new`), written; the writer's status (252 for a file that cannot be made). FS-2102.
+2. `ERROR: need to spec volume 1` (then `2`), status 1. With `--debug` the report of step 9. The call as it was given (`mri_diff a.mgz b.mgz `, a blank at its end). The log file, if there, is
    deleted (`ERROR: could not delete <..>`, status 1).
 3. Volume 1's name ends in `.m3z` or `.m3d`: step 8 (volume 2 of another kind: `Input files <..> and <..> are different types`, status 1).
    Else both volumes are read (status 1 when one does not).
@@ -197,22 +197,25 @@ Whether two volumes, or two morphs, differ.
    empty line, `Diff on label <l>`, `<n>  identical`, `<n>  only in first`, `<n>  only in second`, `<b> - <a> = <b - a> difference (second-first)` (a, b: the
    label's voxels in each). Label -1: `... for all labels ...`, the first volume's value where the two differ; `Diff:`, `<n>  identical`,
    `<n>  different`.
-7. `Diff embedded colortables ...` after an empty line; a table missing: `[INFO] No colortables to diff`; other counts: `[WARN] colortab number of entries
-   (<a> and <b>) do not match. First <n> entries will be compared.`; an entry in one only, another name, or another colour or opacity
-   counts (`--verbose` says which); `****** Found <n> differences between color tables` or `****** No difference found!`.
-8. Morphs: `Diff MGH_MORPH <1> and <2> using threshold = <%.10f>` (FS-2101: one that does not read). Said, without a status: `Dimensions differ: ..`,
-   `Spacing differ: ..`, `exp_k differ: ..`. Over the grid they share, nodes whose original place, place (any axis more than the threshold), atlas
-   node, validity or label differ are counted, each kind on a line (the place with its largest differences per axis; `--verbose`: each
-   node; without it `use --verbose to print the details`); then `Status differ:  ..`, the image's and the atlas's geometries, `Types differ: ..`, and
-   the affine matrices' elements above `--geo-thresh` (each prints both matrices; the first one ends the program) or a
-   matrix in one only (`<file> doesn't contain m_affine matrix`); each of these: 201.
-9. The log and `--debug`'s report: an empty line, `8.2.0`, the program, `FREESURFER_HOME`, `cwd`, `cmdline`, `timestamp`, `sysname`, `hostname`, `machine`,
-   `user`, the volumes, the thresholds, the checks and switches, `logfile` (black box: `--debug`), then the difference's own lines
-   (for the geometry both matrices).
+7. An empty line, `Diff embedded colortables ...`; a table missing: `[INFO] No colortables to diff`; other counts: `[WARN] colortab number of entries
+   (<a> and <b>) do not match. First <n> entries will be compared.`; an entry in one only, another name, or else another colour or opacity
+   counts, with `--verbose` a line: `[INFO] differ at entry <%5d>, colortable #<1|2, the one without it> has no entry`; `..., label name (<n1>) vs (<n2>)`; `..., RGBi (<r>, <g>, <b>, <a>)` and,
+   35 blanks in, `(<the second's>)` (a the opacity, 255 less the file's number). `****** Found <n> differences between color tables` or `****** No difference found!`.
+8. Morphs: `Diff MGH_MORPH <1> and <2> using threshold = <%.10f>` (FS-2101: one that does not read). Said, without a status: `Dimensions differ: (<w> x <h> x <d>) vs (..)`,
+   `Spacing differ: <a> vs <b>`, `exp_k differ: <%.2f> vs <%.2f>`. Over the grid they share (x, then y, then z), five things of each node are compared, with `--verbose` a line each: its original place, `(origx, origy, origz) differ at (<%03d>,<%03d>,<%03d>): (<%.6f x3>) vs (<%.6f x3>)`;
+   its place, any axis more than the threshold, `(x, y, z) differ at ...` the same way; its atlas node, `(xn, yn, zn) differ at ...: (<%d x3>) vs (..)`; its validity, `Invalid differ at ...: <%c> vs <%c>` (the flag as a character: a byte 0 or 1); its label, `Labels differ at ...: <a> vs <b>`. Then for each kind that was met
+   `(origx, origy, origz) diff counts = <n>`; `(x, y, z)             diff counts = <n>` and, 22 blanks in, `max diffx = <%.6f>, max diffy = .., max diffz = ..`; `(xn, yn, zn)          diff counts = <n>`; `invalid flag          diff counts = <n>`; `label flag            diff counts = <n>`; without `--verbose`
+   `use --verbose to print the details`. Then `Status differ:  <a> vs <b>` (two blanks); `image VOL_GEOMs differ:`, `<file> geometry:` and the volume's lines for each file, the same with `atlas`; `Types differ: <a> vs <b>`;
+   the affine matrices: each element more than `--geo-thresh` apart: `m_affine matrix differ in geometry row=<r> col=<c> diff=<%f> (<%g>)`, `v1 m_affine (det = <%.3f>) ----------`, the matrix, `v2 m_affine (det = <%.3f>) ---------`, the matrix (the first one ends the program), or a
+   matrix in one only (`<file> doesn't contain m_affine matrix`); neither: nothing. Each of these but the first three: 201.
+9. **The log** (`--log`), written anew at each difference of step 4 but `--segdiff` and the tables, so the last one's stands: an empty line; `8.2.0`; `mri_diff`; `FREESURFER_HOME <it>`; then names filled with blanks to ten characters, and their values: `cwd`, `cmdline` (the call, a blank at its end), `timestamp`, `sysname`, `hostname`, `machine`, `user`, `v1`,
+   `v2`, `pixthresh`, `resthresh`, `geothresh` (`%f`), `checkres`, `checkacq`, `checkpix`, `checkgeo`, `checkori`, `checkprec`, `absdiff`, `diffabs`, `diffpct`, `rss`, `ssd`, `rms` (0 or 1), `logfile`. Then the difference's own lines as printed, `Volumes differ in ...` **last**, without the sizes' `diff` line; for the geometry `v1 vox2ras ----------`, the matrix, `v2
+   vox2ras ---------`, the matrix, `Volumes differ in geometry vox2ras r=<r> c=<c> <%f>`; for the values `maxdiff ...`, `Volumes differ in pixel value`, `diffcount <n>` (also when the count does not exceed its threshold). A matrix is four rows, each number as `% .5f` (a blank where a plus sign would stand), two blanks between, `;` at each row's end. A log that cannot be made: `ERROR:
+   could not open <..>`, status 1, after the difference was printed. `--debug` prints the same report before the call's line (never asked of an official program).
 
 ## 6. Validation plan
 
-- `validation/probes/fs-longitudinal/`'s cases are the replica's; a clean room makes its own from this file: every option, every
-  message, every pair of inputs of one kind, volumes of a few voxels, and random command lines, against the official programs.
+- `validation/investigations/freesurfer-small-scripts-probe/` (open): 134 calls of the five programs on made volumes, transforms and points, with FreeSurfer's answers as tables, and the tool that asks a candidate the same. `validation/probes/fs-longitudinal/`'s cases are the replica's (closed).
+  A clean room adds morphs (`.m3z`: none is made there) and random command lines, against the official programs.
 - Real data: section 3 and 5 on a recorded head's `norm.mgz`, `nu.mgz`, `aseg.mgz`, its morphs; section 4 on a subject with edits.
 - The volumes and texts are identical with `reproduce`; times and memory are the machine's.

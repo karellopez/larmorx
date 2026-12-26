@@ -370,10 +370,11 @@ impl Job {
                 }
             }
         }
-        other.join(&near.near(1));
         let before = control.count();
         control.leave_out(&other);
         let n = before - control.count();
+        // (the points beside a ventricle go too, and are not counted)
+        control.leave_out(&near.near(1));
         p.put_out(format!("{n} non wm control points removed\n").as_bytes());
         Ok(())
     }

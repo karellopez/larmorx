@@ -166,7 +166,7 @@ impl<'a> Unlikely<'a> {
         field: &'a Field<'a>,
         labels: &'a mut [u16],
         independent: &'a [u16],
-        least: f32,
+        (least, reach): (f32, usize),
     ) -> Unlikely<'a> {
         let [w, h, d] = field.dims;
         let count = [w, h, d].map(|n| n.div_ceil(4));
@@ -183,10 +183,14 @@ impl<'a> Unlikely<'a> {
             inside: Vec::new(),
             out: Vec::new(),
         };
+        let near = s.near_unknown(reach);
         s.matter = (0..s.labels.len() as u32)
             .into_par_iter()
             .with_min_len(4096)
-            .filter(|&o| s.matters(o as usize))
+            .filter(|&o| {
+                let o = o as usize;
+                s.matters(o) && (!s.is_still(o) || near[s.cube_of(o).0])
+            })
             .collect();
         s.now = s.matter.iter().map(|&o| s.labels[o as usize]).collect();
         // the unlikely voxels among them (an unlikely one matters), cube by cube and label by label
@@ -194,7 +198,10 @@ impl<'a> Unlikely<'a> {
             .matter
             .par_iter()
             .with_min_len(1024)
-            .filter(|&&o| s.is_unlikely(o as usize, s.labels[o as usize]))
+            .filter(|&&o| {
+                let o = o as usize;
+                s.is_unlikely(o, s.labels[o]) && !s.is_still(o)
+            })
             .map(|&o| {
                 let (cube, bit) = s.cube_of(o as usize);
                 (cube as u32, s.labels[o as usize], bit as u8)
@@ -301,6 +308,53 @@ impl<'a> Unlikely<'a> {
         }
     }
 
+    /// Whether voxel `o` is an unlikely one that keeps its label when it changes: unknown, outside the atlas. Such
+    /// voxels add nothing to a window; they count among those that changed with it.
+    fn is_still(&self, o: usize) -> bool {
+        self.field.point[o] == NONE && self.labels[o] == 0
+    }
+
+    /// The cubes within `reach` voxels of one that holds an unlikely voxel labelled unknown (as they are at the start:
+    /// there are only fewer later).
+    fn near_unknown(&self, reach: usize) -> Vec<bool> {
+        let count = self.count;
+        let holds: Vec<bool> = (0..count[0] * count[1] * count[2])
+            .into_par_iter()
+            .map(|cube| {
+                let [w, h, d] = self.field.dims;
+                (0..64).any(|b| {
+                    let at = [
+                        4 * (cube % count[0]) + b % 4,
+                        4 * (cube / count[0] % count[1]) + b / 4 % 4,
+                        4 * (cube / (count[0] * count[1])) + b / 16,
+                    ];
+                    let o = (at[2] * h + at[1]) * w + at[0];
+                    at[0] < w
+                        && at[1] < h
+                        && at[2] < d
+                        && self.labels[o] == 0
+                        && self.field.point[o] != NONE
+                        && self.is_unlikely(o, 0)
+                })
+            })
+            .collect();
+        let by = reach.div_ceil(4);
+        (0..holds.len())
+            .into_par_iter()
+            .map(|cube| {
+                let at = [
+                    cube % count[0],
+                    cube / count[0] % count[1],
+                    cube / (count[0] * count[1]),
+                ];
+                let range = |a: usize| at[a].saturating_sub(by)..(at[a] + by + 1).min(count[a]);
+                range(2).any(|z| {
+                    range(1).any(|y| range(0).any(|x| holds[(z * count[1] + y) * count[0] + x]))
+                })
+            })
+            .collect()
+    }
+
     /// Whether a visit of voxel `o` can do anything.
     fn matters(&self, o: usize) -> bool {
         let l = self.labels[o];
@@ -358,6 +412,19 @@ impl<'a> Unlikely<'a> {
             }
         }
         let mut n = 0.0;
+        if label == 0 {
+            // (those that change without another label count too)
+            for z in win.low[2]..=win.high[2] {
+                for y in win.low[1]..=win.high[1] {
+                    for x in win.low[0]..=win.high[0] {
+                        let [w, h, _] = self.field.dims;
+                        if self.is_still((z * h + y) * w + x) {
+                            n += win.times([x, y, z], self.field.dims);
+                        }
+                    }
+                }
+            }
+        }
         for &c in set.iter() {
             let c = c as usize;
             n += win.times(self.at(c), self.field.dims);

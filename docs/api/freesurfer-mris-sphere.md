@@ -29,21 +29,24 @@ that spread by a rule fixed before it was written: 72 spheres of six heads, each
 
 | | larmorx's to FreeSurfer's | FreeSurfer's to itself, other seeds |
 |---|---|---|
-| full call: the same vertex on the two spheres | 1.31 mm | 1.33 mm |
-| the same vertex after the registration to the average brain | 0.64 mm | 0.64 mm |
-| vertices with the same label of `aparc`; of `aparc.a2009s` | 98.2 %; 95.7 % | 98.2 %; 95.7 % |
-| triangles still folded, 36 spheres | 86 | 819 |
+| full call: the same vertex on the two spheres | 1.29 mm | 1.33 mm |
+| the same vertex after the registration to the average brain | 0.60 mm | 0.64 mm |
+| vertices with the same label of `aparc`; of `aparc.a2009s` | 98.3 %; 95.8 % | 98.2 %; 95.7 % |
+| triangles still folded, 36 spheres | 117 | 819 |
 | quick call: the same vertex on the two spheres | 0.46 mm | 0.41 mm |
 | the surface with its holes repaired | 0.008 mm | 0.009 mm |
 
 The sphere is the same for any number of threads, and on every system.
 
-**Every other option** is worked out operation by operation as FreeSurfer does, and gives FreeSurfer's sphere bit for bit; so
-do recon-all's calls when the variable `FREESURFER_logSSE` is set, which prints every energy: the kept spheres of
-one hemisphere of each of the six heads, for both calls. By default it differs only where a defect below is corrected.
+**With `upstream_defects="reproduce"`** recon-all's two calls give FreeSurfer's own sphere, bit for bit, at FreeSurfer's pace:
+the kept spheres of one hemisphere of each of the six heads, for both calls.
+
+**Every other option** is worked out operation by operation as FreeSurfer does, and gives FreeSurfer's sphere bit for bit; by
+default it differs only where a defect below is corrected. So do recon-all's calls when the variable `FREESURFER_logSSE` is
+set, which prints every energy.
 
 **Speed**, first estimates on a busy machine, whole program, one thread on both sides. A hemisphere of 123,000 vertices: the
-full call 18 s (FreeSurfer 286 to 1,713 s on the recorded heads), the quick call 4.4 s (FreeSurfer 91 s). FreeSurfer's exact
+full call 17 to 22 s (FreeSurfer 286 to 1,713 s on the recorded heads), the quick call 4.4 s (FreeSurfer 91 s). FreeSurfer's exact
 sphere of a full call: 147 s on 80,000 vertices (FreeSurfer 522 to 1,027 s). Memory for the full call at 120,000 vertices:
 223 MiB (FreeSurfer 237).
 

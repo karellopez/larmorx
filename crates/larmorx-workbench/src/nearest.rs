@@ -20,12 +20,16 @@
 //! `validation/investigations/workbench-cleanroom/triangle.py`): it gives Workbench's shares bit for bit.
 //!
 //! The answer is the triangle at the least distance, of equal ones the one with the lowest number: it
-//! depends neither on the order of the points nor on the threads.
+//! depends neither on the order of the points nor on the threads. Where equally near triangles give
+//! different answers, or one counts that reaches out of its own corners, Workbench's order of asking decides:
+//! [`Cells`] has it, made only when it is needed.
 
 use larmorx_core::wide::{self, Kernel};
+use std::sync::OnceLock;
+
 use rayon::prelude::*;
 
-use crate::cells::{self, Cells};
+use crate::cells::{Cells, Look};
 
 /// Lanes of a leaf and of a node.
 const LANES: usize = 8;
@@ -49,6 +53,8 @@ struct Leaf {
     triangle: [u32; LANES],
     /// The second corner and the third one in space (not a number: the triangle is its edges).
     others: [[[f32; LANES]; 3]; 2],
+    /// A bit for each triangle whose own distances err by more than the others': they are worked out one by one.
+    loose: u8,
 }
 
 /// A triangle in its own plane: its first corner, the direction to its second one, and the one at right
@@ -97,9 +103,129 @@ pub struct Nearest<'a> {
     flat: Vec<u32>,
     /// Those of them that count as half-lines or half-planes: they are in no leaf.
     open: Vec<u32>,
-    /// The boxes of the cells Workbench has them in: it asks one only when such a box is nearer than what it
-    /// has found already (observed).
-    cells: Vec<(u32, V3, V3)>,
+    /// How far the distances of thin triangles may be off, whose two directions are not quite at right angles.
+    slack: f32,
+    /// Some triangle has a corner that is no place.
+    spoilt: bool,
+    /// Workbench's order of asking.
+    cells: OnceLock<Cells>,
+}
+
+/// Which equally near triangles are told apart by the order they are asked in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ties {
+    /// None: the distance alone counts.
+    Distance,
+    /// Those whose nearest places have other corners, or other shares of them.
+    Places,
+    /// Those whose nearest places are of other parts: a face, an edge, a corner.
+    Parts,
+}
+
+/// A surface's triangles as straight ways meet them.
+pub struct Faces {
+    /// Each one's normal, of length 1; 0 without an area.
+    pub normals: Vec<V3>,
+    /// Those that each axis lies in, but for a little.
+    edge_on: [Vec<u32>; 3],
+}
+
+impl Faces {
+    pub fn new(points: &[V3], triangles: &[[i32; 3]]) -> Faces {
+        let normals: Vec<V3> = triangles
+            .par_iter()
+            .map(|t| normal(&t.map(|v| points[v as usize])))
+            .collect();
+        let edge_on = std::array::from_fn(|k| {
+            let seen = normals.iter().map(|n| n[k].abs() <= 1e-4);
+            (0..).zip(seen).filter(|s| s.1).map(|s| s.0).collect()
+        });
+        Faces { normals, edge_on }
+    }
+}
+
+/// A triangle's normal: from its second corner's two sides in single precision, else in double precision.
+pub fn normal([a, b, c]: &[V3; 3]) -> V3 {
+    let (u, v) = (sub(*c, *b).map(f64::from), sub(*a, *b).map(f64::from));
+    let n = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
+    let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    // (no number from a corner that is none; 0 without an area)
+    n.map(|v| {
+        if length == 0.0 {
+            0.0
+        } else {
+            (v / length) as f32
+        }
+    })
+}
+
+/// A straight way that may meet triangles.
+///
+/// Whether it passes a triangle inside the outline is seen along the axis it mostly goes along. From there a
+/// triangle that this axis lies in is a line, and nothing but rounding says whether it is met; so the
+/// arithmetic is Workbench's to the last bit, worked out from its answers for pairs of triangles, one of them
+/// edge-on (2026-12-25, `validation/investigations/workbench-cleanroom/signs.py`).
+struct Way {
+    from: V3,
+    along: V3,
+    length: f32,
+    /// The axis it mostly goes along, and the two others in the order in which the outline is asked.
+    main: usize,
+    others: [usize; 2],
+}
+
+impl Way {
+    fn new(from: V3, to: V3) -> Way {
+        let (along, length) = unit(sub(to, from));
+        let size = along.map(f32::abs);
+        let (mut main, mut others) = (0, [1, 2]);
+        if size[1] >= size[0] {
+            (main, others[0]) = (1, 0);
+        }
+        if size[2] >= size[main] {
+            (main, others[1]) = (2, main);
+        }
+        Way {
+            from,
+            along,
+            length,
+            main,
+            others,
+        }
+    }
+
+    /// How far away it meets a triangle, and whether that place is outside of the triangle's own box, so that
+    /// it is met by rounding alone.
+    fn meets(&self, corners: &[V3; 3], normal: V3) -> Option<(f32, bool)> {
+        let slope = dot(normal, self.along);
+        if slope == 0.0 {
+            return None;
+        }
+        let far = dot(normal, sub(corners[0], self.from)) / slope;
+        if !(far >= 0.0) {
+            return None;
+        }
+        let at: V3 = std::array::from_fn(|k| self.from[k] + self.along[k] * far);
+        let [i, j] = self.others;
+        let mut inside = false;
+        for k in 0..3 {
+            let (a, b) = (&corners[k], &corners[(k + 1) % 3]);
+            if (a[i] < at[i]) != (b[i] < at[i]) {
+                let (a, b) = if a[i] < b[i] { (a, b) } else { (b, a) };
+                inside ^= (a[j] - b[j]) / (a[i] - b[i]) * (at[i] - b[i]) + b[j] > at[j];
+            }
+        }
+        let (low, high) = around(*corners);
+        let beside = (0..3).any(|k| {
+            let wide = 1e-6 * (low[k].abs() + high[k].abs());
+            at[k] < low[k] - wide || at[k] > high[k] + wide
+        });
+        inside.then_some((far, beside))
+    }
 }
 
 /// The place on a surface nearest to a point.
@@ -108,6 +234,9 @@ pub struct Spot {
     pub triangle: u32,
     /// The shares of the triangle's three vertices.
     pub weights: [f32; 3],
+    /// Where in the triangle it is, a bit for each of its corners: all three for its inside, two for an edge, one
+    /// for a corner. (A place on an edge can be so near a corner that its share of the other one is 0.)
+    pub part: u8,
     /// How far the place is from the point.
     pub distance: f32,
 }
@@ -133,14 +262,10 @@ fn cross(a: V3, b: V3) -> V3 {
     ]
 }
 
-/// A vector's direction and length; no direction (0) without a length.
+/// A vector's direction and length; one of length 0 is its own direction.
 fn unit(a: V3) -> (V3, f32) {
     let l = dot(a, a).sqrt();
-    if l > 0.0 {
-        (a.map(|v| v / l), l)
-    } else {
-        ([0.0; 3], l)
-    }
+    (if l == 0.0 { a } else { a.map(|v| v / l) }, l)
 }
 
 fn dot2(a: V2, b: V2) -> f32 {
@@ -149,11 +274,23 @@ fn dot2(a: V2, b: V2) -> f32 {
 
 fn unit2(a: V2) -> (V2, f32) {
     let l = dot2(a, a).sqrt();
-    if l > 0.0 {
-        (a.map(|v| v / l), l)
-    } else {
-        ([0.0; 2], l)
+    (if l == 0.0 { a } else { a.map(|v| v / l) }, l)
+}
+
+/// All three corners: a place inside.
+const INSIDE: u8 = 7;
+
+/// A place of a triangle, its shares and its part.
+type Place = (V3, V3, u8);
+
+/// How far a triangle's nearest places may be off, by the angle between its two directions.
+fn slack(f: &Frame) -> f32 {
+    if !f.right {
+        // (it is its edges)
+        return 0.0;
     }
+    let size = |v: V2| dot2(v, v).sqrt();
+    dot(f.along, f.across).abs() * size(f.places[1]).max(size(f.places[2]))
 }
 
 /// The edges in the order they are asked: of two that are equally near the first one counts.
@@ -197,41 +334,51 @@ impl Frame {
     }
 
     /// The place of the triangle nearest to `p`, and the three shares there; `c`: its corners.
-    fn nearest(&self, p: V3, c: &[V3; 3]) -> (V3, V3) {
+    fn nearest(&self, p: V3, c: &[V3; 3]) -> Place {
         let to = sub(p, self.corner);
         let x = [dot(to, self.along), dot(to, self.across)];
         if self.well_inside(x) {
             return self.inside(x, c);
         }
-        let mut best: Option<(f32, V3, V3)> = None;
+        // (the corner that waits for the edges that follow)
+        let mut waits: Option<(f32, Place)> = None;
         for (i, j) in EDGES {
             let (a, b, k) = (self.places[i], self.places[j], self.places[3 - i - j]);
             let (n, side) = unit2([a[0] - b[0], a[1] - b[1]]);
             let from = [x[0] - b[0], x[1] - b[1]];
             let across = [k[0] - b[0], k[1] - b[1]];
             let t = dot2(across, n);
-            let inwards = [across[0] - n[0] * t, across[1] - n[1] * t];
+            let inwards = if side == 0.0 {
+                across
+            } else {
+                [across[0] - n[0] * t, across[1] - n[1] * t]
+            };
             let outside = dot2(from, inwards) < 0.0;
             if !outside {
                 continue;
             }
+            if side == 0.0 {
+                return (c[j], shares(i, j, 0.0), 1 << j);
+            }
             let t = dot2(from, n);
-            let (place, at, share) = if t <= 0.0 {
-                (b, c[j], 0.0)
+            let (place, there) = if t <= 0.0 {
+                (b, (c[j], shares(i, j, 0.0), 1 << j))
             } else if t >= side {
-                (a, c[i], 1.0)
+                (a, (c[i], shares(i, j, 1.0), 1 << i))
             } else {
                 let at = self.point([b[0] + n[0] * t, b[1] + n[1] * t]);
-                return (at, shares(i, j, share(at, c[i], c[j])));
+                return (at, shares(i, j, share(at, c[i], c[j])), 1 << i | 1 << j);
             };
             let far = [x[0] - place[0], x[1] - place[1]];
             let far = dot2(far, far);
-            if best.is_none_or(|b| far < b.0) {
-                best = Some((far, at, shares(i, j, share)));
+            match waits {
+                None => waits = Some((far, there)),
+                Some(first) if far < first.0 => return there,
+                Some(first) => return first.1,
             }
         }
-        if let Some((_, at, shares)) = best {
-            return (at, shares);
+        if let Some((_, there)) = waits {
+            return there;
         }
         self.inside(x, c)
     }
@@ -246,7 +393,7 @@ impl Frame {
     }
 
     /// The shares at a place inside: the areas between it and two corners each, over their sum.
-    fn inside(&self, x: V2, c: &[V3; 3]) -> (V3, V3) {
+    fn inside(&self, x: V2, c: &[V3; 3]) -> Place {
         let q = self.point(x);
         let to = c.map(|c| sub(c, q));
         let area = |i: usize, j: usize| {
@@ -255,31 +402,31 @@ impl Frame {
         };
         let areas = [area(1, 2), area(0, 2), area(0, 1)];
         let all = areas[0] + areas[1] + areas[2];
-        (q, areas.map(|a| a / all))
+        (q, areas.map(|a| a / all), INSIDE)
     }
 }
 
 /// The place of a triangle's edges nearest to `p`, and the three shares there.
-fn nearest_edge(p: V3, c: &[V3; 3]) -> (V3, V3) {
-    let mut best = (f32::INFINITY, c[0], [f32::NAN; 3]);
+fn nearest_edge(p: V3, c: &[V3; 3]) -> Place {
+    let mut best = (f32::INFINITY, (c[0], [f32::NAN; 3], INSIDE));
     for (i, j) in EDGES {
         let (n, side) = unit(sub(c[i], c[j]));
         let t = dot(sub(p, c[j]), n);
-        let (at, first) = if t <= 0.0 {
-            (c[j], 0.0)
+        let (at, first, part) = if !(side > 0.0) || t <= 0.0 {
+            (c[j], 0.0, 1 << j)
         } else if t >= side {
-            (c[i], 1.0)
+            (c[i], 1.0, 1 << i)
         } else {
             let at = std::array::from_fn(|k| c[j][k] + n[k] * t);
-            (at, share(at, c[i], c[j]))
+            (at, share(at, c[i], c[j]), 1 << i | 1 << j)
         };
         let r = sub(p, at);
         let far = dot(r, r);
         if far < best.0 {
-            best = (far, at, shares(i, j, first));
+            best = (far, (at, shares(i, j, first), part));
         }
     }
-    (best.1, best.2)
+    best.1
 }
 
 /// The place of a point along the curve: ten bits of each coordinate, one after the other (Morton).
@@ -376,11 +523,12 @@ impl Leaf {
         if c[1][0].is_nan() || !frame.well_inside(x) {
             return None;
         }
-        let (q, weights) = frame.inside(x, &c);
+        let (q, weights, _) = frame.inside(x, &c);
         let r = sub(p, q);
         Some(Spot {
             triangle: self.triangle[i],
             weights,
+            part: INSIDE,
             distance: dot(r, r).sqrt(),
         })
     }
@@ -406,6 +554,7 @@ const NO_TRIANGLES: Leaf = Leaf {
     third: [[0.0; LANES]; 2],
     triangle: [u32::MAX; LANES],
     others: [[[f32::NAN; LANES]; 3]; 2],
+    loose: 0,
 };
 
 /// The least and the greatest coordinates of something.
@@ -452,6 +601,10 @@ impl<'a> Nearest<'a> {
             block *= LANES;
         }
         arrange(&mut order, block);
+        let largest = points
+            .as_flattened()
+            .iter()
+            .fold(0.0f32, |m, v| if v.abs() > m { v.abs() } else { m });
         let (leaves, boxes): (Vec<Leaf>, Vec<Box3>) = order
             .par_chunks(LANES)
             .with_min_len(1 << 10)
@@ -460,6 +613,7 @@ impl<'a> Nearest<'a> {
                 for (i, &(_, t)) in some.iter().enumerate() {
                     let c = corners(t);
                     let mut frame = Frame::of(c);
+                    leaf.loose |= u8::from(slack(&frame) > 2.5e-7 * largest) << i;
                     if !frame.right || thin.binary_search(&t).is_ok() {
                         // (its longest edge)
                         let (a, b) = longest(c).0;
@@ -502,26 +656,40 @@ impl<'a> Nearest<'a> {
                 .collect();
             levels.push(gathered(&below));
         }
-        let cells = if open.is_empty() {
-            Vec::new()
-        } else {
-            Cells::boxes(points, triangles, &open)
-        };
         Nearest {
             points,
             triangles,
             leaves,
             levels,
+            slack: order
+                .par_iter()
+                .with_min_len(1 << 14)
+                .map(|&(_, t)| slack(&Frame::of(corners(t))))
+                .reduce(|| 0.0, |a, b| if b > a { b } else { a }),
             flat: thin,
             open,
-            cells,
+            spoilt: points.par_iter().any(|p| p.iter().any(|v| !v.is_finite()))
+                && !(0..triangles.len() as u32).all(placed),
+            cells: OnceLock::new(),
         }
+    }
+
+    /// The cells that Workbench's order of asking rests on.
+    pub fn cells(&self) -> &Cells {
+        // (made on one thread: others may wait for them)
+        self.cells
+            .get_or_init(|| Cells::divided(self.points, self.triangles))
     }
 
     /// Whether there are triangles that count as half-lines (WB-11) and as half-planes (WB-25).
     pub fn half_lines(&self) -> [bool; 2] {
         let line = |t: &u32| self.half_line(*t);
         [self.open.iter().any(line), !self.open.iter().all(line)]
+    }
+
+    /// Whether any triangle counts as a half-line or a half-plane here.
+    pub fn opens(&self) -> bool {
+        !self.open.is_empty()
     }
 
     /// Whether a triangle counts as a half-line here (WB-11).
@@ -554,28 +722,36 @@ impl<'a> Nearest<'a> {
         out
     }
 
-    /// Whether Workbench's own search never ends on this surface (WB-19): 50 triangles or more at one
-    /// place, nearly all of them nothing but that place (observed: some that only touch it do no harm).
+    /// Whether Workbench's own search never ends on this surface, whose cells would be divided without end
+    /// (WB-19): it needs 50 triangles or more around one place.
     pub fn crowded(&self) -> bool {
-        let corners = |t: &u32| self.triangles[*t as usize].map(|v| self.points[v as usize]);
-        let mut places: Vec<V3> = self
-            .flat
-            .iter()
-            .map(corners)
-            .filter(|c| c[0] == c[1] && c[0] == c[2])
-            .map(|c| c[0])
-            .collect();
-        if places.len() < 30 {
+        const PLACES: usize = 1 << 20;
+        if self.triangles.len() < 50 {
             return false;
         }
-        places.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        places.chunk_by(|a, b| a == b).any(|some| {
-            let touching = |t: &&[i32; 3]| t.iter().any(|&v| self.points[v as usize] == some[0]);
-            some.len() >= 30 && {
-                let all = self.triangles.iter().filter(touching).count();
-                all >= 50 && 4 * some.len() >= 3 * all
-            }
-        })
+        // (places are told apart by a number from their coordinates' bits: two that share one are looked at
+        // for nothing, no more)
+        let number = |p: &V3| {
+            let bits = p.map(|v| u64::from((v + 0.0).to_bits()));
+            let mixed = bits.into_iter().fold(0u64, |n, b| {
+                (n ^ b).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29)
+            });
+            (mixed >> 40) as usize % PLACES
+        };
+        let numbers: Vec<u32> = self
+            .points
+            .par_iter()
+            .with_min_len(1 << 14)
+            .map(|p| number(p) as u32)
+            .collect();
+        let mut around = vec![0u8; PLACES];
+        let mut most = 0;
+        for &v in self.triangles.as_flattened() {
+            let n = &mut around[numbers[v as usize] as usize];
+            *n = n.saturating_add(1);
+            most = most.max(*n);
+        }
+        most >= 50 && self.cells().endless
     }
 
     /// The place nearest to `p` in triangle `t`.
@@ -584,7 +760,7 @@ impl<'a> Nearest<'a> {
         let frame = Frame::of(c);
         let edges = !frame.right
             || (self.flat.binary_search(&t).is_ok() && self.open.binary_search(&t).is_err());
-        let (at, weights) = if edges {
+        let (at, weights, part) = if edges {
             nearest_edge(p, &c)
         } else {
             frame.nearest(p, &c)
@@ -594,57 +770,39 @@ impl<'a> Nearest<'a> {
             triangle: t,
             // (the last bits can take a share below 0: it is none)
             weights: weights.map(|w| if w < 0.0 { 0.0 } else { w }),
+            part,
             distance: dot(r, r).sqrt(),
         }
     }
 
-    /// The first triangle that the way from `from` to `to` meets before its end; `normal`: a triangle's.
-    pub fn first_met(
-        &self,
-        from: [f64; 3],
-        to: [f64; 3],
-        normal: impl Fn(u32) -> [f64; 3],
-    ) -> Option<u32> {
-        let minus = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-        let across = |a: [f64; 3], b: [f64; 3]| {
-            [
-                a[1] * b[2] - a[2] * b[1],
-                a[2] * b[0] - a[0] * b[2],
-                a[0] * b[1] - a[1] * b[0],
-            ]
-        };
-        let way = minus(to, from);
-        // (the end lies in a triangle of its own: that one is not met)
-        let mut best = (1.0 - 1e-6, None);
-        let mut look = |t: u32| {
-            let c = self.triangles[t as usize].map(|v| self.points[v as usize].map(f64::from));
-            let n = normal(t);
-            let slope = dot(way, n);
-            if slope == 0.0 {
+    /// The first triangle that the way from `p` to `to` meets before its end, as single precision has it: where
+    /// the end lies in a triangle, or in several, it may be that one, of equally far ones the first. `faces`:
+    /// the surface's triangles as such ways see them.
+    pub fn first_met(&self, p: V3, to: V3, faces: &Faces) -> Option<u32> {
+        let way = Way::new(p, to);
+        let mut best = (way.length, None);
+        let look = |t: u32, best: &mut (f32, Option<u32>)| {
+            let corners = self.triangles[t as usize].map(|v| self.points[v as usize]);
+            let Some((far, beside)) = way.meets(&corners, faces.normals[t as usize]) else {
                 return;
-            }
-            let at = dot(minus(c[0], from), n) / slope;
-            if !(at >= 0.0 && (at < best.0 || (at == best.0 && best.1.is_some_and(|b| t < b)))) {
-                return;
-            }
-            let p: [f64; 3] = std::array::from_fn(|k| from[k] + way[k] * at);
-            let inside = (0..3).all(|k| {
-                let (a, b) = (c[k], c[(k + 1) % 3]);
-                dot(across(minus(b, a), minus(p, a)), n) >= 0.0
-            });
-            if inside {
-                best = (at, Some(t));
+            };
+            let first = far < best.0 || (far == best.0 && best.1.is_some_and(|b| t < b));
+            if first && (!beside || self.cells().along(p, way.along, way.length, t)) {
+                *best = (far, Some(t));
             }
         };
+        // (what is seen edge-on may count as met far from where it is)
+        faces.edge_on[way.main]
+            .iter()
+            .for_each(|&t| look(t, &mut best));
+        let from = p.map(f64::from);
+        let along = way.along.map(f64::from);
         let mut stack = vec![(self.levels.len(), 0usize)];
         while let Some((level, at)) = stack.pop() {
             if level == 0 {
                 if let Some(leaf) = self.leaves.get(at) {
-                    leaf.triangle
-                        .iter()
-                        .filter(|&&t| t != u32::MAX)
-                        .for_each(|&t| look(t));
+                    let there = leaf.triangle.iter().filter(|&&t| t != u32::MAX);
+                    there.for_each(|&t| look(t, &mut best));
                 }
                 continue;
             }
@@ -653,17 +811,18 @@ impl<'a> Nearest<'a> {
             };
             for i in 0..LANES {
                 // where the way is inside the box, a little wider
-                let (mut first, mut last) = (0.0f64, 1.0f64);
+                let (mut first, mut last) = (0.0f64, f64::from(best.0));
                 for k in 0..3 {
                     let (l, h) = (f64::from(node.low[k][i]), f64::from(node.high[k][i]));
-                    let wide = 1e-6 * (l.abs() + h.abs());
+                    let wide = 1e-6 * (l.abs() + h.abs() + from[k].abs());
                     let (a, b) = (l - wide - from[k], h + wide - from[k]);
-                    if way[k] == 0.0 {
+                    if along[k] == 0.0 {
                         if a > 0.0 || b < 0.0 || a.is_nan() {
-                            first = 2.0;
+                            first = f64::INFINITY;
+                            last = 0.0;
                         }
                     } else {
-                        let (x, y) = (a / way[k], b / way[k]);
+                        let (x, y) = (a / along[k], b / along[k]);
                         first = first.max(x.min(y));
                         last = last.min(x.max(y));
                     }
@@ -678,30 +837,37 @@ impl<'a> Nearest<'a> {
 
     /// The place of the surface nearest to each of `points`.
     pub fn all(&self, points: &[V3]) -> Vec<Spot> {
-        let mut out = self.below(points, f32::INFINITY);
-        if let Some(cells) = Cells::new(self.points, self.triangles, points) {
+        let mut out = self.asked(points, None, Ties::Places);
+        // (the first triangle asked counts whatever its distance: when that is no number, no other is nearer)
+        let mut look = |spoilt: bool| {
             out.par_iter_mut()
                 .zip(points)
-                .for_each(|(s, &p)| match cells.first(p) {
-                    Some((triangle, true)) => {
-                        *s = Spot {
-                            triangle,
-                            ..NOWHERE
-                        }
+                .filter(|(_, p)| spoilt || p.iter().any(|v| !v.is_finite()))
+                .for_each(|(s, &p)| {
+                    let first = self.cells().first(p).map(|t| self.within(p, t));
+                    if let Some(first) = first.filter(|f| f.distance.is_nan()) {
+                        *s = first;
+                    } else if p.iter().any(|v| !v.is_finite()) {
+                        *s = self.in_order(&mut Look::Divided(self.cells()), p, None);
                     }
-                    Some((triangle, false)) => *s = self.within(p, triangle),
-                    None => {}
                 });
+        };
+        if self.spoilt || points.par_iter().any(|p| p.iter().any(|v| !v.is_finite())) {
+            look(self.spoilt);
         }
         out
     }
 
     /// The same where only distances below `limit` count (others may be given all the same, larger ones): no
     /// first triangle without a place then stands in the way of the others.
-    pub fn below(&self, points: &[V3], limit: f32) -> Vec<Spot> {
+    pub fn below(&self, points: &[V3], limit: f32, ties: Ties) -> Vec<Spot> {
+        self.asked(points, Some(limit), ties)
+    }
+
+    fn asked(&self, points: &[V3], limit: Option<f32>, ties: Ties) -> Vec<Spot> {
         let order = sorted(points);
         let largest = |p: &[V3]| p.as_flattened().iter().fold(0.0f32, |m, v| m.max(v.abs()));
-        let rounding = 1e-6 * largest(points).max(largest(self.points)).min(1e18);
+        let rounding = 1e-6 * largest(points).max(largest(self.points)).min(1e18) + self.slack;
         let found: Vec<Vec<Spot>> = order
             .par_chunks(SOME)
             .map(|some| {
@@ -710,44 +876,126 @@ impl<'a> Nearest<'a> {
                     points,
                     some,
                     rounding,
-                    limit,
+                    ties,
                 })
             })
             .collect();
         let mut out = vec![NOWHERE; points.len()];
+        let mut later = Vec::new();
         for (&i, s) in order.iter().zip(found.into_iter().flatten()) {
-            out[i as usize] = s;
+            if s.triangle == LATER {
+                later.push(i as usize);
+            } else {
+                out[i as usize] = s;
+            }
+        }
+        // the points where the order of asking decides
+        if later.is_empty() {
+            return out;
+        }
+        if later.len() <= SEVERAL {
+            let mut cells = Cells::new(self.points, self.triangles);
+            for i in later {
+                out[i] = self.in_order(&mut Look::AsNeeded(&mut cells), points[i], limit);
+            }
+        } else {
+            let some: Vec<Spot> = later
+                .par_iter()
+                .map(|&i| self.in_order(&mut Look::Divided(self.cells()), points[i], limit))
+                .collect();
+            later.into_iter().zip(some).for_each(|(i, s)| out[i] = s);
         }
         out
     }
 
+    /// The nearest triangle as Workbench's order of asking has it.
+    fn in_order(&self, cells: &mut Look, p: V3, limit: Option<f32>) -> Spot {
+        let ask = |t: u32| {
+            let s = self.within(p, t);
+            (s.distance, s)
+        };
+        cells.nearest(p, limit, ask).map_or(NOWHERE, |b| b.1)
+    }
+
     /// The nearest of some triangles, by their distances as Workbench's arithmetic has them; each by its
-    /// leaf and lane.
-    fn nearest_of(&self, p: V3, some: impl Iterator<Item = (u32, u8)>, limit: f32) -> Spot {
-        let in_leaves = some.map(|(leaf, i)| {
+    /// leaf and lane. `rounding`: distances that much larger than the least one may be equal to it. Where the
+    /// order of asking decides: [`ASK_LATER`].
+    fn nearest_of(
+        &self,
+        p: V3,
+        some: impl Iterator<Item = (u32, u8)>,
+        rounding: f32,
+        ties: Ties,
+        found: &mut Vec<Spot>,
+    ) -> Spot {
+        found.clear();
+        found.extend(some.take(MANY + 1).map(|(leaf, i)| {
             let leaf = &self.leaves[leaf as usize];
             let found = leaf.inside(usize::from(i), p);
             found.unwrap_or_else(|| self.within(p, leaf.triangle[usize::from(i)]))
-        });
-        let mut best = nearer(in_leaves);
-        if self.open.is_empty() {
-            return best;
+        }));
+        if found.len() > MANY || self.open.len() > MANY {
+            return ASK_LATER;
         }
-        let mut boxes: Vec<(f32, u32)> = self
-            .cells
-            .iter()
-            .map(|&(t, low, high)| (cells::nearest(p, low, high).sqrt(), t))
-            .collect();
-        boxes.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        for (far, t) in boxes {
-            // (a cell is looked through whole: one that holds the nearest triangle so far may be as far away)
-            if far < limit && !(far > best.distance * (1.0 + 1e-6)) {
-                best = nearer([best, self.within(p, t)].into_iter());
+        let best = nearer(found.iter().copied());
+        // (from an open triangle's cell on, it depends on the order whether it is asked at all)
+        let mut open = self.open.iter().map(|&t| self.within(p, t).distance);
+        if open.any(|d| !(d > best.distance + rounding)) {
+            return ASK_LATER;
+        }
+        // (all that are as near as each other but for rounding count, whatever their own distances say: those of
+        // thin triangles err by more)
+        if ties != Ties::Distance && found.len() > 1 {
+            let differ = |s: &Spot| match ties {
+                Ties::Parts => self.corners(&best) != self.corners(s),
+                _ => self.differ(&best, s),
+            };
+            if found.iter().any(differ) {
+                return ASK_LATER;
             }
         }
         best
     }
+
+    /// Whether a place is in a triangle's inside.
+    pub fn on_face(&self, s: &Spot) -> bool {
+        s.part == INSIDE
+    }
+
+    /// The vertices of the part that a place is in, in their order.
+    pub fn corners(&self, s: &Spot) -> [i32; 3] {
+        let corners = self.triangles[s.triangle as usize];
+        let mut out = [0, 1, 2].map(|k| if s.part >> k & 1 == 1 { corners[k] } else { -1 });
+        out.sort_unstable_by(|a, b| b.cmp(a));
+        out
+    }
+
+    /// Whether two triangles' nearest places have other corners, or other shares of them.
+    fn differ(&self, a: &Spot, b: &Spot) -> bool {
+        if a.triangle == b.triangle {
+            return false;
+        }
+        let shares = |s: &Spot| {
+            let corners = self.triangles[s.triangle as usize];
+            [0, 1, 2].map(|k| (corners[k], s.weights[k]))
+        };
+        let (a, b) = (shares(a), shares(b));
+        let of = |v: i32, s: &[(i32, f32); 3]| s.iter().find(|c| c.0 == v).map_or(0.0, |c| c.1);
+        let other = |a: &[(i32, f32); 3], b: &[(i32, f32); 3]| {
+            a.iter().any(|&(v, w)| {
+                let there = of(v, b);
+                (w != 0.0) != (there != 0.0) || !((w - there).abs() <= 1e-4)
+            })
+        };
+        other(&a, &b) || other(&b, &a)
+    }
 }
+
+/// For so many points cells are divided as they are needed; for more, all of them at once.
+const SEVERAL: usize = 4000;
+
+/// So many triangles near one place, or open ones on a surface, are asked in Workbench's order at once.
+const MANY: usize = 64;
 
 /// The least distance's, of equal ones the one of the triangle with the lowest number.
 fn nearer(some: impl Iterator<Item = Spot>) -> Spot {
@@ -768,7 +1016,16 @@ fn nearer(some: impl Iterator<Item = Spot>) -> Spot {
 const NOWHERE: Spot = Spot {
     triangle: 0,
     weights: [f32::NAN; 3],
+    part: INSIDE,
     distance: f32::NAN,
+};
+
+/// The number of no triangle: the point's answer is a matter of the order of asking.
+const LATER: u32 = u32::MAX;
+
+const ASK_LATER: Spot = Spot {
+    triangle: LATER,
+    ..NOWHERE
 };
 
 /// The two corners farthest from each other, and whether the triangle has no inside.
@@ -808,7 +1065,7 @@ struct Search<'a> {
     some: &'a [u32],
     /// How far two distances may be apart and count as one until they are worked out alone.
     rounding: f32,
-    limit: f32,
+    ties: Ties,
 }
 
 /// Neighbouring points that look for the boxes near them together.
@@ -833,11 +1090,12 @@ impl Kernel for Search<'_> {
             near: Vec::with_capacity(32),
         };
         let mut close = Close::default();
+        let mut found = Vec::with_capacity(32);
         for group in self.some.chunks(TOGETHER) {
             let first = tree.leaves.get(best.leaf as usize);
             let together = first.is_some_and(|leaf| {
                 best.begin();
-                best.look(self.points[group[0] as usize], leaf, best.leaf);
+                best.look(self.points[group[0] as usize], tree, leaf, best.leaf);
                 close.gather(
                     tree,
                     group.iter().map(|&i| self.points[i as usize]),
@@ -849,7 +1107,7 @@ impl Kernel for Search<'_> {
                 let hint = best.leaf;
                 best.begin();
                 if let Some(leaf) = tree.leaves.get(hint as usize) {
-                    best.look(p, leaf, hint);
+                    best.look(p, tree, leaf, hint);
                     if together {
                         for (boxes, nodes) in close.boxes.iter().zip(close.nodes.chunks(LANES)) {
                             let far = distances(p, boxes);
@@ -864,7 +1122,13 @@ impl Kernel for Search<'_> {
                     }
                 }
                 let near = best.near.iter().filter(|n| n.0 <= best.bound);
-                out.push(tree.nearest_of(p, near.map(|n| (n.1, n.2)), self.limit));
+                out.push(tree.nearest_of(
+                    p,
+                    near.map(|n| (n.1, n.2)),
+                    0.5 * self.rounding,
+                    self.ties,
+                    &mut found,
+                ));
             }
         }
         out
@@ -968,7 +1232,7 @@ impl Best {
                 && at != done
                 && let Some(leaf) = tree.leaves.get(at as usize)
             {
-                self.look(p, leaf, at);
+                self.look(p, tree, leaf, at);
             }
         }
     }
@@ -1005,8 +1269,15 @@ impl Best {
     }
 
     #[inline(always)]
-    fn look(&mut self, p: V3, leaf: &Leaf, at: u32) {
-        let far = leaf_distances(p, leaf);
+    fn look(&mut self, p: V3, tree: &Nearest, leaf: &Leaf, at: u32) {
+        let mut far = leaf_distances(p, leaf);
+        if leaf.loose != 0 {
+            for (i, d) in far.iter_mut().enumerate() {
+                if leaf.loose >> i & 1 == 1 {
+                    *d = tree.within(p, leaf.triangle[i]).distance.powi(2);
+                }
+            }
+        }
         let least = far
             .iter()
             .fold(f32::INFINITY, |a, &b| if b < a { b } else { a });
@@ -1135,12 +1406,16 @@ mod tests {
                     points: &asked,
                     some: &some,
                     rounding: 1.5e-6 * size,
-                    limit: f32::INFINITY,
+                    ties: Ties::Places,
                 };
-                assert!(wide::run_at(w, search) == found);
+                let same = |(a, b): (&Spot, &Spot)| a == b || a.triangle == LATER;
+                assert!(wide::run_at(w, search).iter().zip(&found).all(same));
             }
             for (p, f) in asked.iter().zip(&found) {
-                assert_eq!(nearer((0..m as u32).map(|t| tree.within(*p, t))), *f);
+                let all = nearer((0..m as u32).map(|t| tree.within(*p, t)));
+                assert_eq!(all.distance, f.distance);
+                let again = tree.in_order(&mut Look::Divided(tree.cells()), *p, None);
+                assert!(all == *f || again == *f);
                 assert!((f.weights.iter().sum::<f32>() - 1.0).abs() < 1e-6);
                 assert!(f.weights.iter().all(|w| (0.0..=1.0).contains(w)));
             }

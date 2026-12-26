@@ -110,8 +110,9 @@ environment`, status 1) and `FREESURFER_HOME` (none: `ERROR: FREESURFER_HOME not
 environment`, status 1) printed as `SUBJECTS_DIR    <dir>` and `FREESURFER_HOME <dir>`. By default larmorx
 needs `FREESURFER_HOME` only for an icosahedron (FS-2023, `specs/mergeseg.md` §2).
 
-`Loading source label.`, the label read (unreadable: `ERROR reading <file>` on standard error, status
-1). With `--usepathfiles` instead: `INFO: Attempting to read a path file.`; the file must be a path
+`Loading source label.`, the label read (unreadable: the label reader's lines, for a file that does not open `No such file or
+directory`, `error: Invalid argument` and `error: <program>: could not open label file <file>`, then `ERROR reading <file>`, on
+standard error, status 1). With `--usepathfiles` instead of that line: `INFO: Attempting to read a path file.`; the file must be a path
 file (§7.3; else `ERROR: <file> is not a path file`, standard error, status 1) and read (else its
 messages and `ERROR reading <file>`, standard error, status 1); `WARNING: Multiple paths read, only
 using first one.` for more than one path (FS-1499); the label is the first path's points (positions
@@ -132,12 +133,13 @@ Note: a target label made with a subject name needs `SUBJECTS_DIR` in the enviro
    blank), unreadable `ERROR: could not read <file>` (standard error, status 1). Its white positions
    from `white` in its folder. The label's points without a vertex (vertex below 0, or the vertex
    count or more) are given one (§7.2, with the white positions). Unless painting, `Rescaling ... `,
-   the surface scaled about the origin by `100 / r` (`float`; `r` the average radius as `float`:
+   the surface scaled by `100 / r` around the middle of its bounding box, which stays where it is (`specs/freesurfer-surfio.md` §16's
+   anisotropic scale with one factor; `float`; `r` the average radius as `float`:
    the mean distance of the vertices from their bounding box's centre), ` original radius = <r %g>`.
    For `ico`: `Reading icosahedron, order = <n>, radius = <100 %g>` and the icosahedron file
    `<FREESURFER_HOME>/lib/bem/ic<n>.tri` scaled to radius 100 (`   Reading icosahedron <file>`;
-   unreadable: `ERROR: ReadIcoByOrder: failed reading icosahedron file` then `ERROR reading
-   icosahedron`, status 1).
+   unreadable: the reader's line and `ERROR: ReadIcoByOrder: failed reading icosahedron file` on standard error, `ERROR reading
+   icosahedron` on standard output, status 1).
 2. **Target surfaces.** For a subject: `<SD>/<trgsubject>/surf/<trghemi>.<trgsurface>` (`Reading
    target surface \n <file>`), then the registration (`Reading target registration \n <file>`):
    the file given, else `<SD>/<trgsubject>/surf/<trghemi>.<trgsurfreg>` for the same hemisphere,
@@ -164,7 +166,7 @@ Note: a target label made with a subject name needs `SUBJECTS_DIR` in the enviro
    without hashing the brute-force closest vertex); the new point: that vertex, the target
    surface's position plus the projection (`float`: `d * n` per component, `d` the absolute distance
    or the fraction times the vertex's curvature), the statistic. `INFO: found  <m> nlabel points`
-   (two blanks).
+   (two blanks; `<m>` the points made, in paint mode those painted).
 7. **Reverse mapping** (unless `--norevmap` or paint): `Performing mapping from target back to the
    source label <target vertex count>`; for each unripped target vertex in order not yet in the
    target label (any of its points): the closest source registration vertex to its registration
@@ -175,14 +177,15 @@ Note: a target label made with a subject name needs `SUBJECTS_DIR` in the enviro
    that vertex is in the source label (its first point), a point appended: the target vertex, its
    projected position, that point's statistic. `Number of reverse mapping hits = <k>`.
 8. No source point had a vertex other than 0: `---------------------------------------------`,
-   `WARNING: all source vertex numbers were zero.`, `Make sure that the source label is
-   surface-based.`, the dashes again.
+   `WARNING: all source vertex numbers were zero.`, the line `Make sure that the source label is surface-based.`, the
+   dashes again.
 9. `Checking for and removing duplicates`: later points repeating an earlier point's vertex (or,
    without vertices, its position) flagged deleted (not written).
 10. `--trg-invert`: `Inverting target label`, the target registration surface's other vertices.
 11. Morphology on the target surface, in this order: `--ring n` (the label dilated n times, then its
     original points removed), `--dilate n`, `--erode n`, `--close n` (dilate then erode), `--open n`
-    (erode then dilate).
+    (erode then dilate). A count of 0 does nothing; one below 0 is called too and prints the operation's error (`LabelDilate:
+    num_times < 1`, `LabelErode: num_times < 1`), the label as it was, and the program goes on.
 12. `--outmask`/`--outstat`: `Creating output <file>`; a float volume of one voxel per target
     registration vertex, 1 at the label's vertices; with `--outstat` `Saving output statistic` and
     each point's statistic at its vertex (deleted points included); written (its status ignored).
@@ -192,8 +195,9 @@ Note: a target label made with a subject name needs `SUBJECTS_DIR` in the enviro
 The painted surface `<SD>/<srcsubject>/surf/<srchemi>.<name>` (`Painting onto <file>`; unreadable
 `ERROR: could not read <file>` (out), status 1), with its hash table. Each source point's position:
 the closest painted vertex and its distance (`--debug`: `<n %3d> <v %6d> (<x %5.2f>,<y>,<z>) <d %g>`);
-farther than dmax: skipped; the smallest distance kept with its vertex; that vertex number used as a
-source registration vertex. After the loop `dminmin = <%lf> at source vertex <v>`; `--dminmin`: an
+farther than dmax: skipped; the smallest distance kept with its vertex (from 10^11 at vertex 0: `dminmin = 99999997952.000000 at source vertex 0` when nothing is
+painted); that vertex number used as a source registration vertex. After the loop, and after §3.6's `INFO: found` line, `dminmin = <%lf> at
+source vertex <v>`; `--dminmin`: an
 `int` volume of one voxel per source registration vertex, 1 at that vertex, written (a failure:
 status 1). See FS-1456 and FS-1457.
 
@@ -219,8 +223,10 @@ kept; the first five printed `<n %3d>  <x %6.4f> <y> <z>    <x'> <y'> <z'>`.
 
 ## 5. The direct annotation mapping
 
-`Starting direct surface-based mapping`; the source registration surface (§3.1's name) and its
-annotation (unreadable: `error: <program>: could not read annotation from <file>`, status 255); the
+§1.1's checks and §2 come first: `--srclabel` and `--trglabel` must be given too, and the source label is read, though neither is
+used. `Starting direct surface-based mapping`; the source registration surface (§3.1's name; no line says that it is read) and its
+annotation (a name with or without a folder, and `.annot` or not: `specs/freesurfer-surfio.md`'s annotation reader looks for `label/<hemi>.<name>.annot`
+beside the surface's folder; unreadable: `error: <program>: could not read annotation from <file>`, status 255); the
 target registration (§3.2's name; `Reading target registration \n <file>`); `Building source
 registration hash (res=<%g>).`; the target takes the source's colour table; each target vertex the
 annotation of the closest source vertex to its current position (none: `trg vertex <v> could not be
@@ -233,13 +239,18 @@ mapped!`); `writing mapped annotation to <file>`, written (status ignored); stat
 2. `--label-cortex surf aseg keep label [entowm]`: surface and segmentation read (status 1 when
    either does not read); the surface's metric properties; `keep` `%d` (FS-1455); with `entowm`:
    `Reading in entowm seg <file>` and the segmentation's entorhinal white matter fixed (level 3,
-   values 2 and 41); the cortex label (§7.1) eroded 4 times, dilated 4 times, its largest connected
-   piece of area 1 or more kept; written; the write's status. Fewer than four arguments: `ERROR: when
+   values 2 and 41); the cortex label (§7.1) eroded 4 times, dilated 4 times (`specs/freesurfer-surfio.md` §128.3), then of its connected
+   pieces of area 1 mm2 or more all taken away but the one with the most vertices (the first of equals; a piece below 1 mm2 is not
+   looked at and stays); written; the write's status. Fewer than four arguments: `ERROR: when
    using --label-cortex, the usage is:` and `  --label-cortex surf aseg KeepHipAmyg01 outlabel
    <entowm.mgz>` (out), status 1.
-3. `--annot-fill-holes surf annot out`: `Found <n> segids` (the annotation volume's distinct values
+3. `--annot-fill-holes surf annot out`: the surface read, then the annotation as a volume by its name as given (FreeSurfer's volume
+   reader on an annotation file, `specs/freesurfer-io.md` §119: its lines `colortable with <n> entries read ...` and `ReadAnnotAsMRISeg():
+   nhits = <n>`; a name that is only in the subject's `label` folder is not found: `ERROR: could not read <file>` on standard
+   output, status 1); `Found <n> segids` (the annotation volume's distinct values
    in increasing order); per value a label of its vertices (current positions) with its holes on the
-   surface filled; an `int` volume (the annotation's colour table) of each filled label's value at
+   surface filled (`LabelRemoveHolesSurf`, `specs/freesurfer-surfio.md` §132.7, which prints the cluster table of the label's inversion:
+   its dashes, rows, counts and `n = <k> <count>` for every value); an `int` volume (the annotation's colour table) of each filled label's value at
    its vertices, later values over earlier; written; the write's status.
 4. `--baryfill surf label delta out`: the surface (unreadable: status 1) and the label (unreadable:
    status 1) read; `delta` read with `%lf` (FS-1501); `delta = <%lf>`; the filled label (§7.6;
@@ -250,26 +261,36 @@ mapped!`); `writing mapped annotation to <file>`, written (status ignored); stat
 
 ### 7.1 The cortex label (`--label-cortex`)
 
+(Checked: `validation/investigations/freesurfer-label-cortex-spec-check/`.)
 `FS_NUCACC_IS_MEDIAL_WALL` (`%d`, default 0). Prints ` Generating cortex label... RemoveHipAmgy=<keep>`,
 ` NucAccIsMedialWall=<n>`, ` mris->useRealRAS=<0|1>`. On a copy of the segmentation the last four
 slices (by the bounding box's z extent, `start + extent - 4` to `start + extent - 1`) of each lateral
-ventricle's box lose that ventricle's voxels. Every unripped vertex marked. For each unripped vertex
+ventricle's box (4, then 43; the value without its fraction) lose that ventricle's voxels: a ventricle of four slices or fewer is gone. Every unripped vertex marked. For each unripped vertex
 not already cortex, in order: `d = 0, 0.5, ..., 2` (`double`) along its normal, the point `p + d n`
-(`double`) as a voxel (tkregister RAS, or scanner RAS for a surface in scanner coordinates; the
-voxel coordinates `float`), the nearest voxel's label (`nint`); the label at `d = 0` is the base;
-unmarked when the label is: a lateral ventricle, the third ventricle, a caudate, a pallidum, the
-corpus callosum, a thalamus, the brain stem, a ventral DC, a hippocampus or amygdala unless `keep`,
-an accumbens with `FS_NUCACC_IS_MEDIAL_WALL`, or white matter of another kind than the base's white
-matter; a lesion label unmarks and records the vertex as a lesion. Then the vertex's voxel (rounded)
-and the counts of left and right thalamus within 2 voxels (a 5^3 window): the larger side's lateral
-ventricle within 2 voxels unmarks it. Then 21 samples straight up (`z + d`, `d = 0 ... 10`): putamen
-in more than half and within 1.5 mm unmarks it. Still marked: no cortex label (left or right) within
-5 voxels of the voxel (truncated) unmarks it. Then the marks inverted (non-cortex), dilated once,
-eroded once; the connected non-cortex segments found (`<n> non-cortical segments detected`); a
+(`double`) as a voxel by the **segmentation's** own tkregister matrix (its scanner matrix for a surface in scanner coordinates; the
+voxel coordinates `float`), the nearest voxel's label (`nint`; 0 when the place rounded is outside the volume); the label at `d = 0` is the base;
+unmarked when the label is: a lateral ventricle (4, 43) or its inferior horn (5, 44), the third ventricle (14), a caudate (11, 50), a pallidum (13,
+52), the corpus callosum (251 to 255), a thalamus (10, 49), the brain stem (16), a ventral DC (28, 60), a hippocampus or amygdala (17, 53, 18, 54) unless
+`keep`, an accumbens (26, 58) with `FS_NUCACC_IS_MEDIAL_WALL`, or white matter of another kind than the base's white
+matter (both of 2, 41, 186, 187, 7, 46, 28, 60, 251 to 255 and not the same number); a lesion label (25, 57; hypointensities, 77, are none) unmarks and
+records the vertex as a lesion.
+
+**The vertex's own voxel** is another map: the vertex from tkregister RAS to scanner RAS by the **surface's** volume geometry when it is
+valid (else by the segmentation's), then to the segmentation's voxels by its scanner matrix (as `specs/freesurfer-surfio.md` §126.2). The two agree when
+the surface's geometry is the segmentation's, as in recon-all, and are apart by the difference of the two centres (and axes) otherwise: a
+surface of centre (1, 2, 3) on a volume of centre (0, 0, 0) has its windows 3 mm above, 2 in front and 1 to the right of the vertex, whatever the normal.
+
+Then that voxel (`nint`) and the counts `l` of 10 and `r` of 49 within 2 voxels of it on every axis (a 5^3 window): when `l` is above 0 and
+not below `r`, a 4 in the same window unmarks the vertex; else when `r` is above 0 and not below `l`, a 43 does (an inferior horn does not
+count here). Then 21 samples straight up (`z + d`, `d = 0, 0.5, ..., 10`, by the samples' map): putamen (12, 51)
+in more than half of them and in one with `d` below 1.5 unmarks it. Still marked: no cortex label (3 or 42) within
+5 voxels of the vertex's own voxel (its coordinates without their fractions, not rounded) unmarks it. Then the marks inverted (non-cortex), dilated once,
+eroded once; the connected non-cortex segments found (each from its lowest vertex, in that order) (`<n> non-cortical segments detected`); a
 negative minimum size becomes the largest segment's size (`only using segment with <n> vertices`);
 each smaller segment (`erasing segment <k> (vno[0] = <v>)`) becomes cortex except its lesion
 vertices; the marks inverted back; the label of the marked vertices in vertex order (current
-positions, `stat`). The windows read voxels through the index tables (edge-clamped); a voxel's label
+positions, `stat`). The windows read voxels through the index tables: a place outside the volume counts as the nearest voxel of its edge (once for every
+place, so an edge voxel may count many times), up to 500 voxels away; farther away is memory. A voxel's label
 is `nint` of its value. FS-1451, FS-1452.
 
 ### 7.2 Points without a vertex
@@ -284,7 +305,8 @@ the whole surface; duplicates flagged; `Couldn't assign <n> vertices.` for those
 ### 7.3 Path files
 
 A path file is text read line by line (C's `getline`: a line with its newline; at the end of the
-file nothing is read and the line buffer keeps the previous line). **The check:** the file opens and
+file nothing is read and the line buffer keeps the previous line). Every read that meets the end prints `error: Couldn't read file`, so a
+good file prints it once, when the read looks for more; the message ends with a newline of its own, which stands before FS-01's byte. **The check:** the file opens and
 a line starting with `#` and containing `Path` comes before its end (each read that finds the end:
 `error: Couldn't read file` on standard error). **The read**, line by line (the line number counts
 every line read, the failed read at the end included): a line starting with `#` is skipped; a line
@@ -305,7 +327,7 @@ file that does not open: `error: Couldn't open <f>` (`errno`'s text first).
 
 `Loading surface source data <file> as <format>` (`(null)` without one: FS-1495). By the format:
 `curv`: the curvature file `<SD>/<subject>/surf/<hemi>.<file>` (the template surface's subject name
-and hemisphere, `lh` or `rh`; `<SD>`: FS-1496), `Reading curvature file <name>`, read into the
+and hemisphere, `lh` or `rh`; FreeSurfer has neither the folder nor the subject's name here: `(null)//surf/<hemi>.<file>`, FS-1496), `Reading curvature file <name>`, read into the
 surface (else `ERROR: reading curvature`); `paint` or `w`: the surface's values file read (a volume
 of one value per vertex, a curvature file or a w file; FS-1497); any other: a volume read in that
 format (`string_to_type`'s names; unknown: `ERROR: typestring <t> unrecognized`; unreadable: its
@@ -379,7 +401,8 @@ The default corrects; `reproduce` gives the official program's behaviour:
   status 1, in both modes.
 - **FS-1495**: `--srcmask` without a format: crash (status 139); by default the format the file's
   name says.
-- **FS-1496**: the `curv` format looks under `(null)/<subject>/surf/`; by default under `SUBJECTS_DIR`.
+- **FS-1496**: the `curv` format looks under `(null)//surf/`, the subject's name empty too, with a relative and with an absolute subjects'
+  folder; by default under `SUBJECTS_DIR` and the source subject.
 - **FS-1497**: a `paint`/`w` file that does not read: the vertices' values as they were (0); by
   default `ERROR: could not read <file>`, status 1.
 - **FS-1498**: a kept point takes the position and statistic of the source point at the kept count
@@ -387,7 +410,7 @@ The default corrects; `reproduce` gives the official program's behaviour:
 - **FS-1499**: the multiple-paths warning for one path too; no path: crash (status 139); by default
   the warning only for more than one, and `ERROR: <f> holds no path`, status 1.
 - **FS-1500**: `--baryfill`'s step is always 0.1; by default `delta` (a step not above 0: `ERROR:
-  LabelBaryFill: a step of <d> never ends`, status 1, both modes).
+  LabelBaryFill: a step of <d> never ends`, status 1; FreeSurfer, whose step is 0.1 whatever is given, ends well, and so does `reproduce`).
 - **FS-1501**: `--baryfill` with a delta that does not read prints a value never set; by default
   `ERROR: --baryfill: delta '<w>' is not a number`, status 1; `reproduce` prints `delta = 0.000000`.
 - **FS-1502**: `--baryfill` with a label point at a negative vertex: the official program writes before

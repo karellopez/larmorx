@@ -42,6 +42,18 @@ pub struct Stored {
     pub range: Option<(f64, f64)>,
 }
 
+impl Stored {
+    /// Whether two values are written as different ones.
+    pub fn apart(self, a: f32, b: f32, fix: bool) -> bool {
+        let written = |v: f32| {
+            let mut out = Vec::new();
+            numbers(&[v], self, scale(self).2, fix, &mut out);
+            out
+        };
+        a.to_bits() != b.to_bits() && written(a) != written(b)
+    }
+}
+
 /// Slope and intercept, in double precision as Workbench has them (observed: a value that falls between two
 /// whole numbers tells).
 #[derive(Clone, Copy)]
@@ -97,9 +109,21 @@ fn rotation(grid: &Grid, sizes: [f32; 3], report: &mut Report) -> Option<([f32; 
     };
     let mut m = [column(0), column(1), column(2)];
     let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let cross = [
+        m[0][1] * m[1][2] - m[0][2] * m[1][1],
+        m[0][2] * m[1][0] - m[0][0] * m[1][2],
+        m[0][0] * m[1][1] - m[0][1] * m[1][0],
+    ];
+    let volume = dot(cross, m[2]);
+    let left = volume < 0.0;
+    if left {
+        m[2] = m[2].map(|v| -v);
+    }
+    // (with the third axis turned: which angles count as obtuse hangs on it)
     let products = [dot(m[0], m[1]), dot(m[0], m[2]), dot(m[1], m[2])];
-    // (an axis without a length has no angle)
-    if products.iter().any(|&p| p > 1e-4 || p.is_nan()) {
+    // (an axis without a length has no angle; a lean box of less than nine tenths is refused by itself: observed,
+    // `qforms.py`)
+    if products.iter().any(|&p| p > 1e-4 || p.is_nan()) || volume.abs() < 0.9 {
         return None;
     }
     if products.iter().any(|&p| p < -1e-4) {
@@ -110,15 +134,6 @@ fn rotation(grid: &Grid, sizes: [f32; 3], report: &mut Report) -> Option<([f32; 
         if report.fix() {
             return None;
         }
-    }
-    let cross = [
-        m[0][1] * m[1][2] - m[0][2] * m[1][1],
-        m[0][2] * m[1][0] - m[0][0] * m[1][2],
-        m[0][0] * m[1][1] - m[0][1] * m[1][0],
-    ];
-    let left = dot(cross, m[2]) < 0.0;
-    if left {
-        m[2] = m[2].map(|v| -v);
     }
     let at = |r: usize, c: usize| m[c][r];
     let trace = at(0, 0) + at(1, 1) + at(2, 2);

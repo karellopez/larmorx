@@ -470,7 +470,9 @@ and §21), `MRIhistogram` and `MRIhistogramRegion` `specs/freesurfer-volume.md` 
 5. **The fit's check.** `HISTOrobustGaussianFit(smoothed, 0.3)`: `robust fit to distribution - %2.0f +- %2.1f`. When
    its standard deviation is above `10 x mean / W` (`FS_HISTO_STD_THRESH` in the environment replaces the 10 and is
    printed, `FS_HISTO_STD_THRESH found in the environment resetting from 10 to %2.1f`, before the fit's line; voxels below 0.9 mm double it): `distribution too broad for accurate scaling - disabling`, and the peak is
-   the bin of `W` itself: a scale of 1 **(observed**: ds004173-sub-603309, both calls**)**.
+   the bin of `W` (`specs/freesurfer-maths.md` §5.5's find bin on the smoothed histogram), its **value** then the peak as in item 6: a scale of 1 where that value is `W` cut to a whole number
+   **(observed**: ds004173-sub-603309, both calls**)**, but not where the bins are wider or the input holds fractions (105 / 104 = 1.0096). Where that bin lies outside the histogram (bins of size 1, `W` past the last): `WARNING2: ...` with that
+   bin as `mri_peak`, the peak 0, `after smoothing, mri peak at 0, scaling input intensities by inf`, and the program ends (§2.4) **(observed)**.
 6. **The scale** `s = W / peak` (`float`; the peak a whole number, cut: a `float` input's bin of 98.6 gives 98): `after smoothing, mri peak at %d, scaling input intensities by %2.3f`,
    `scaling channel 0 by %g`. A peak of 0 ends the program (§2.4); a peak outside the histogram prints
    `WARNING: gca.c::GCAhistoScaleImageIntensities: h_mri->nbins=%d, mri_peak=%d` (`WARNING2: ...` for the second peak)

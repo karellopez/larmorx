@@ -1,0 +1,48 @@
+{
+ "defect": null,
+ "description": "a text that begins with ]]> behind an end tag passes",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: status: reproduce: status 255 / 0; \"\\nWhile running:\\nwb_command -metric-mask drawn.func.gii roi.gii out.func.gii\\n\\nERROR: NAME OF FILE: drawn.func.gii\\n   File is not a valid GIFTI file: ']]>' in the text\\n\\n\" / ''",
+  "n": 3580,
+  "seed": "20261225b",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: status"
+  ]
+ },
+ "id": "closes-nothing",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 1510118687
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn.func.gii",
+     "roi.gii",
+     "out.func.gii"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 3580,
+  "options": [],
+  "seed": "20261225b",
+  "tool": "workbench-metric-mask-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "workbench-metric-mask-clean-room",
+ "tier": "smoke",
+ "tool": "workbench-metric-mask-clean-room"
+}

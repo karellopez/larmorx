@@ -6,7 +6,7 @@
 for the clean room, which works from this file, `specs/freesurfer-core.md` (version options, matrices,
 histograms, the help's rendering, temporary folders), `specs/freesurfer-volume.md` (reading transforms)
 and black-box runs. `%s`, `%d`, `%.4f`, `%f`, `%e` are C's formats; standard output unless said
-otherwise.
+otherwise. Which text holds which of recon-all's small programs: `specs/freesurfer-small-scripts.md` §0.
 
 ## 1. `talairach_afd`
 
@@ -80,7 +80,11 @@ the product of the input matrices in the order given (`-iim`: inverted), written
 
 `fs_temp_dir [-b|--base <dir>] [--scratch]`: a new empty folder `<base>/tmp.` and six random letters or
 digits, its name printed. The base: `--base`'s; else `$FS_TMPDIR`; else with `--scratch` `/scratch`; else
-the library's choice. Not made: the library's message, status 1. `--help`, wrong options:
+the library's choice (`specs/freesurfer-core.md` §18, whose order holds for the first two too: the
+variables in turn, the first that names a folder that can be written). Not made: the library's message, status 1.
+**FS-2203**: a `--base` that does not exist, cannot be written or is a file is passed over and nothing says so: the
+folder is made in the next variable's place, else in `/tmp`, status 0. larmorx, as for `fs_temp_file` (FS-1171, `specs/fs_temp_file.md` §3):
+`Can not write to temporary directory <base>`, status 1. `--help`, wrong options:
 `specs/freesurfer-core.md`'s argument parser.
 
 ## 4. `avi2talxfm`
@@ -105,7 +109,7 @@ holding `second partial in parameter space`: g one more, k = 0. At the end p_0 t
 ## 6. The defects (`larmorx_core::defects`)
 
 FS-1672 to FS-1674 and FS-1680 (`talairach_afd`), FS-1675 to FS-1678 (`mri_matrix_multiply`, and
-`avi2talxfm` through it), FS-1679 (the awk script). Each with its `reproduce` switch as `defects.rs` says.
+`avi2talxfm` through it), FS-1679 (the awk script), FS-2203 (`fs_temp_dir`). Each with its `reproduce` switch as `defects.rs` says.
 
 ## 7. Validation plan (for the clean room)
 

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_jacobian and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_jacobian"
+title = "how much a map changed each vertex's area"
+does = "Measures how much larger or smaller each vertex's area is on one surface than on another with the same vertices."
+about = """
+Between a white surface and its registered sphere it says how much the cortex was stretched to meet the atlas; both areas are taken by the surfaces' whole. recon-all runs it once a
+hemisphere (`?h.jacobian_white`)."""
+spec = "specs/mris_jacobian.md"
+records = ["freesurfer-mris-jacobian"]
+returns = "One value a vertex (`output`)."
+example = """
+r = lx.freesurfer.mris_jacobian("surf/lh.white.preaparc", "surf/lh.sphere.reg")
+r.output                                                                         # 1 where nothing changed
+"""
+
+[arguments]
+surface = "surface: The surface."
+mapped = "surface: The same vertices elsewhere, a file (`lh.sphere.reg`)."
+output = { is = "values: The second area by the first.", out = true, main = true }
+
+[options]
+"-log" = "flag: Its logarithm (to the base 10)."
+"-invert" = "flag: Values below 1 become -1 by the value."
+"-N" = { is = "flag: The areas as they are, not by the surfaces' whole.", name = "noscale" }
+
+[left_out]
+"-V" = "a vertex to report on"
+"-help, -usage, -version, -?, -H, -U" = "FreeSurfer's texts"

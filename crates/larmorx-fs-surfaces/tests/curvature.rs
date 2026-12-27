@@ -286,3 +286,48 @@ fn numbers_that_are_none() {
         assert_eq!(values(file), [[0xff, 0xc0, 0, 0]; 36], "{name}");
     }
 }
+
+/// A flat patch whose middle has two faces up and two faces down has no normal there (FS-121), not the one of the surface it was cut from:
+/// nothing is bent, as in FreeSurfer's maps.
+#[test]
+fn a_flat_patch_folded_over_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    // an octahedron with a dent, and the four faces around its first vertex laid flat, two of them over the two others
+    let at = [
+        [0.3, -0.2, 3.0],
+        [4.0, 0.0, 0.5],
+        [0.0, 4.0, -0.5],
+        [-4.0, 0.0, 0.0],
+        [0.0, -4.0, 0.7],
+        [0.0, 0.0, -5.0],
+    ];
+    let around = |k: u32| (k % 4 + 1, (k + 1) % 4 + 1);
+    let faces: Vec<[u32; 3]> = (0..4)
+        .map(|k| [0, around(k).0, around(k).1])
+        .chain((0..4).map(|k| [5, around(k).1, around(k).0]))
+        .collect();
+    std::fs::write(dir.path().join("lh.orig"), file(&at, &faces)).unwrap();
+    let flat = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, 1.5]];
+    let mut patch = [-1i32, 5]
+        .iter()
+        .flat_map(|n| n.to_be_bytes())
+        .collect::<Vec<u8>>();
+    for (v, [x, y]) in (1i32..).zip(flat) {
+        patch.extend((if v == 1 { 1 } else { -v }).to_be_bytes());
+        patch.extend([x, y, 0f32].iter().flat_map(|c| c.to_be_bytes()));
+    }
+    std::fs::write(dir.path().join("lh.patch"), patch).unwrap();
+    if let Some(to) = std::env::var_os("FS_CURVATURE_DUMP") {
+        for name in ["lh.orig", "lh.patch"] {
+            std::fs::copy(dir.path().join(name), Path::new(&to).join(name)).unwrap();
+        }
+        return;
+    }
+    let (status, said, files) = curvature(dir.path(), "-p -w -max -min lh.patch", 1);
+    assert_eq!(status, 0, "{said}");
+    assert!(said.contains("FS-121"), "{said}");
+    assert_eq!(files.len(), 4, "{said}");
+    for (name, map) in &files {
+        assert_eq!(values(map), [[0; 4]; 6], "{name}");
+    }
+}

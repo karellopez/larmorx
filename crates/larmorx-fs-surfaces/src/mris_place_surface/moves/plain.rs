@@ -61,6 +61,9 @@ impl Listing {
         self.cells.resize_with(self.size.iter().product(), Vec::new);
         let mut list = Vec::new();
         for (f, face) in s.mesh.faces().iter().enumerate() {
+            if s.is_face_ripped(f) {
+                continue;
+            }
             voxels_as_wide(&corners(&s.at, face), self.wide, &mut list);
             for &v in &list {
                 if let Some(c) = self.cell(v) {
@@ -82,7 +85,10 @@ impl Listing {
                 .collect();
             order.sort_unstable_by_key(|&v| t.turn[v]);
             for v in order {
-                let star = || s.mesh.corners().of(v).iter().map(|c| c.face());
+                let star = || {
+                    (s.mesh.corners().of(v).iter().map(|c| c.face()))
+                        .filter(|&f| !s.is_face_ripped(f))
+                };
                 for f in star() {
                     self.take_out(f as u32, &corners(&at, &faces[f]), &mut list);
                 }
@@ -230,6 +236,9 @@ impl Hands<'_> {
         let p = self.s.at[v];
         for c in mesh.corners().of(v) {
             let f = c.face();
+            if self.s.is_face_ripped(f) {
+                continue;
+            }
             let t = corners(&self.s.at, &faces[f]);
             self.listing.take_out(f as u32, &t, &mut self.list);
         }
@@ -292,6 +301,9 @@ impl Hands<'_> {
     fn put_back(&mut self, v: usize) {
         for c in self.s.mesh.corners().of(v) {
             let f = c.face();
+            if self.s.is_face_ripped(f) {
+                continue;
+            }
             let t = corners(&self.s.at, &self.s.mesh.faces()[f]);
             self.listing.add(f as u32, &t, &mut self.list);
         }

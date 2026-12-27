@@ -296,9 +296,9 @@ impl<'a> Follow<'a> {
         }
     }
 
-    /// The face a point projects into with the nearest centroid, within `reach` mm and as many voxels, else the face with the nearest centroid
-    /// of all, a third of each corner where the point lies beside it; `last`: the face to begin with.
-    pub fn place(&self, last: u32, p: [f32; 3], reach: i32) -> Option<Place> {
+    /// The face a point projects into with the nearest centroid, within `reach` mm and as many voxels; else, and `false` with it, the face
+    /// with the nearest centroid of all, a third of each corner where the point lies beside it. `last`: the face to begin with.
+    pub fn place(&self, last: u32, p: [f32; 3], reach: i32) -> Option<(Place, bool)> {
         let q = p.map(f64::from);
         let limit = f64::from(reach).min(f64::from(reach) * self.table.wide());
         let (mut lost, mut inside) = (true, true);
@@ -333,11 +333,11 @@ impl<'a> Follow<'a> {
             }
             if room > 0.0 && weights[least] >= INSIDE {
                 if self.square(f, &q).sqrt() <= limit {
-                    return Some(Place { face: f, weights });
+                    return Some((Place { face: f, weights }, true));
                 }
             } else if let Ok(found) = self.around(f, &q, limit) {
-                if found.is_some() {
-                    return found;
+                if let Some(found) = found {
+                    return Some((found, true));
                 }
                 inside = false;
             }
@@ -351,16 +351,18 @@ impl<'a> Follow<'a> {
                 && square.sqrt() > limit
                 && !self.odd[f as usize]
             {
-                return Some(self.beside(f, q));
+                return Some((self.beside(f, q), false));
             }
         }
         let inside = inside.then(|| self.table.find(p, reach.into(), Some(reach), true));
-        inside
-            .flatten()
-            .or_else(|| match nearest.or_else(|| self.nearest(last, &q)) {
-                Some((_, f)) if !self.odd[f as usize] => Some(self.beside(f, q)),
-                _ => self.table.find(p, FARTHEST, None, false),
-            })
+        if let Some(found) = inside.flatten() {
+            return Some((found, true));
+        }
+        let all = match nearest.or_else(|| self.nearest(last, &q)) {
+            Some((_, f)) if !self.odd[f as usize] => Some(self.beside(f, q)),
+            _ => self.table.find(p, FARTHEST, None, false),
+        };
+        all.map(|place| (place, false))
     }
 
     /// A point's place in a face it may lie beside.
@@ -461,16 +463,15 @@ mod tests {
                     let long = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]).sqrt();
                     q = q.map(|c| c * (20.0 / long));
                     for reach in [4, 8] {
-                        let want = table
-                            .find(q, reach.into(), Some(reach), true)
-                            .or_else(|| table.find(q, FARTHEST, None, false))
-                            .unwrap();
-                        let got = follow.place(last, q, reach).unwrap();
-                        assert_eq!(got, want, "{noise} {hole}: {q:?} from {last}");
+                        let inside = table.find(q, reach.into(), Some(reach), true);
+                        let all = || table.find(q, FARTHEST, None, false);
+                        let want = inside.or_else(all).unwrap();
+                        let (got, within) = follow.place(last, q, reach).unwrap();
+                        let same = got == want && within == inside.is_some();
+                        assert!(same, "{noise} {hole}: {q:?} from {last}: {got:?}");
                         asked += 1;
-                        quick += u32::from(
-                            f32::from_bits(follow.room[got.face as usize].load(Relaxed)) > 0.0,
-                        );
+                        let room = follow.room[got.face as usize].load(Relaxed);
+                        quick += u32::from(f32::from_bits(room).abs() > 0.0);
                         last = got.face;
                     }
                 }

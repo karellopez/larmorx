@@ -162,9 +162,7 @@ pub(super) fn draw_to_farthest(s: &Shape, d: &mut [Four], weight: f64) {
         let p = &s.at[v];
         let (mut most, mut way) = (-1f32, [0f32; 3]);
         for &w in s.rings.within(v, 1) {
-            if s.is_ripped(w as usize) {
-                continue;
-            }
+            // (one that is left out counts too)
             let q = &s.at[w as usize];
             let e = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
             let long = ((e[0] * e[0] + e[1] * e[1]) + e[2] * e[2]).sqrt();

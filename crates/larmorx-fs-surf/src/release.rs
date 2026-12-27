@@ -26,6 +26,15 @@ impl Shape {
         self.ripped = None;
     }
 
+    /// The corners of every face that does not take part are marked as a border.
+    pub fn mark_border_of_left_out(&mut self) {
+        if let Some(out) = &self.ripped_faces {
+            for (f, _) in self.mesh.faces().iter().zip(out).filter(|(_, o)| **o) {
+                f.iter().for_each(|&v| self.border[v as usize] = true);
+            }
+        }
+    }
+
     /// Every face takes part again.
     pub fn release_faces(&mut self) {
         self.ripped_faces = None;

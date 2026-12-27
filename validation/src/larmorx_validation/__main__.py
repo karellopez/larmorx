@@ -116,6 +116,7 @@ PARITY_MODULES = {
     "freesurfer-gwstats": "freesurfer_gwstats",
     "freesurfer-curvature": "freesurfer_curvature",
     "freesurfer-smooth": "freesurfer_smooth",
+    "freesurfer-expand": "freesurfer_expand",
     "freesurfer-place": "freesurfer_place",
     "freesurfer-volmask": "freesurfer_volmask",
     "freesurfer-label2label": "freesurfer_label2label",

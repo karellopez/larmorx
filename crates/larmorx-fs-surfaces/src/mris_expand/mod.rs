@@ -349,7 +349,7 @@ fn snapshot(
     surface: &Surface,
     s: &Shape,
     output: &[u8],
-    step: i32,
+    step: i64,
 ) -> Result<(), Stop> {
     let mut there = surface.clone();
     (there.position, there.centre) = (columns(&s.at), s.bounds.centre);

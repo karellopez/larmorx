@@ -26,7 +26,7 @@ pub(super) struct Drawn {
 
 /// A vertex stops where a volume falls to a value.
 pub(super) struct Intensity {
-    pub value: f32,
+    pub value: f64,
     pub volume: Mri,
 }
 
@@ -43,6 +43,23 @@ pub(super) struct Weights {
     pub longest_spring: f32,
     pub tangential_spring: f32,
     pub angle: f32,
+}
+
+impl Weights {
+    /// No weight but the pull's to the targets and the plain spring's.
+    pub fn only_location(&self) -> bool {
+        let others = [
+            self.convexity,
+            self.normalized_spring,
+            self.normal_spring,
+            self.push,
+            self.curvature,
+            self.longest_spring,
+            self.tangential_spring,
+            self.angle,
+        ];
+        others == [0.0; 8]
+    }
 }
 
 pub(super) struct Options {
@@ -355,7 +372,7 @@ fn option(p: &mut Process, o: &mut Options, word: &str, v: &mut Values) -> Resul
         }
         "intensity" => {
             let of = v.take(p, 2, "a value and a volume")?;
-            let (value, name) = (atof(&of[0]) as f32, &of[1][..]);
+            let (value, name) = (atof(&of[0]), &of[1][..]);
             let Some(volume) = p.mri_read_whole(name)? else {
                 // (FreeSurfer's own message is made of one argument too few)
                 p.note(&FS_2065, "the program and the volume named");
@@ -364,7 +381,7 @@ fn option(p: &mut Process, o: &mut Options, word: &str, v: &mut Values) -> Resul
             };
             let t = format!(
                 "cropping target locations to at intensity {} in ",
-                text("%2.0f", value.into())
+                text("%2.0f", value)
             );
             p.put_out(&[t.as_bytes(), name, b"\n"].concat());
             o.intensity = Some(Intensity { value, volume });

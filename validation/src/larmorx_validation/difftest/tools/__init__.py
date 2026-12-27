@@ -70,6 +70,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "freesurfer-gwstats": ("freesurfer_gwstats", "TOOL"),
     "freesurfer-curvature": ("freesurfer_curvature", "TOOL"),
     "freesurfer-smooth": ("freesurfer_smooth", "TOOL"),
+    "freesurfer-expand": ("freesurfer_expand", "TOOL"),
     "freesurfer-place": ("freesurfer_place", "TOOL"),
     "freesurfer-mris-ca-label-clean-room": ("freesurfer_cortex_clean_room", "TOOL"),
     # FreeSurfer's programs by their black-box probes (difftest/probes.py): a line here, a line there

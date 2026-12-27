@@ -124,7 +124,7 @@ fn onto(p: [f32; 3], radius: f64) -> [f32; 3] {
 impl Aim<'_> {
     /// The point of the outer surface at a place in the voxels around it, else in the nearest face; `last`: a face near it.
     fn point(&self, last: u32, q: [f32; 3], reach: i32) -> Option<(u32, [f32; 3])> {
-        let Place { face, weights } = self.follow.place(last, q, reach)?;
+        let (Place { face, weights }, _) = self.follow.place(last, q, reach)?;
         let to = weighted(&self.pial, &self.faces[face as usize], &weights);
         Some((face, to))
     }
@@ -535,7 +535,10 @@ pub(super) fn aim(
         } else {
             onto(q, RADIUS)
         };
-        if let Some((_, [x, y, z])) = a.point(a.last[v], q, 8) {
+        if let Some((Place { face, weights }, within)) = a.follow.place(a.last[v], q, 8) {
+            // (the middle of the nearest face, wherever in it the place lies, when none was found in the voxels around)
+            let l = if within { weights } else { [1.0 / 3.0; 3] };
+            let [x, y, z] = weighted(&a.pial, &a.faces[face as usize], &l);
             a.pial[v] = [x, y, z, 0.0];
         }
     }

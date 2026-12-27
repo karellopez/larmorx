@@ -92,6 +92,8 @@ struct Way<'a> {
     holds: Option<Holds>,
     /// The width of the table's voxels in this step, mm.
     wide: f32,
+    /// Nothing in a step but where the vertices are is looked at (sMRIPrep's call): no normal, no area.
+    lean: bool,
 }
 
 impl Way<'_> {
@@ -104,9 +106,9 @@ impl Way<'_> {
                     let v = first + k;
                     if !s.is_ripped(v) {
                         let t = &self.target[v];
-                        let by = self.holds.as_ref().map_or(1.0, |h| h.by[v]);
                         *d = towards(&s.at[v], &[t[0], t[1], t[2]], w.location.into(), PULL);
                         // (a held vertex's stronger pull is worked out from the pull itself, rounded twice)
+                        let by = self.holds.as_ref().map_or(1.0, |h| h.by[v]);
                         if by != 1.0 {
                             *d = d.map(|c| (f64::from(c) * by) as f32);
                         }
@@ -135,8 +137,12 @@ impl Way<'_> {
     }
 
     fn step(&mut self, p: &mut Process, s: &mut Shape, averages: i32) -> Result<(), Stop> {
-        s.measure(p)?;
-        self.wide = spacing(s) as f32;
+        self.wide = if self.lean {
+            s.measure_spacing(p)?
+        } else {
+            s.measure(p)?;
+            s.spacing()
+        } as f32;
         if let Some(h) = &mut self.holds {
             h.look(s, &self.start, &mut self.target);
         }
@@ -162,27 +168,12 @@ impl Way<'_> {
     }
 }
 
-/// The mean distance from a vertex to its neighbours in use, those left out not counted.
-fn spacing(s: &Shape) -> f64 {
-    let Some(d) = s.distance.values() else {
-        return 1.0;
-    };
-    let (mut sum, mut n) = (0.0, 0u64);
-    for v in (0..s.vertices()).filter(|&v| !s.is_ripped(v)) {
-        for i in s.rings.places(v, s.rings.used(v)) {
-            sum += f64::from(d[i]);
-            n += 1;
-        }
-    }
-    sum / n as f64
-}
-
 /// The places a share of the way to the outer points; a vertex whose point is its own place is left out from here on.
 fn part_way(
     s: &mut Shape,
     start: &[Four],
     outer: &[Four],
-    share: impl Fn(Option<&f32>) -> f64,
+    share: impl Fn(Option<&f32>, f64) -> f64,
     shares: Option<&[f32]>,
 ) -> Vec<Four> {
     let mut target = start.to_vec();
@@ -199,7 +190,7 @@ fn part_way(
             s.rip(v);
             continue;
         }
-        let far = share(shares.map(|s| &s[v])) * long;
+        let far = share(shares.map(|s| &s[v]), long);
         for k in 0..3 {
             to[k] = (o[k] + far * (d[k] / long)) as f32;
         }
@@ -265,13 +256,16 @@ pub(super) fn expand(
     let mut outer = Vec::new();
     let mut shares = None;
     if let Some(mut share) = share {
-        shares = share.shares;
+        // (the shares of a map are for `-tmap`; after a `-thickness` behind it nobody takes them)
+        shares = share.shares.filter(|_| o.own);
         aim(p, s, share.sphere, &mut share.pial, share.wide)?;
         outer = share.pial;
         // every vertex takes part from here on, those without a thickness too; those outside the label stay where they are
         if share.outside.is_some() {
             let how = if p.mode().reproduce() {
                 share.outside = None;
+                // (the vertices of the faces that were out are a border from then on, where no spring pulls)
+                s.mark_border_of_left_out();
                 s.release_faces();
                 "the vertices outside the label move too"
             } else {
@@ -280,11 +274,14 @@ pub(super) fn expand(
             p.note(&FS_2059, how);
         }
         s.leave_out(share.outside);
+        // (the angles to keep are the surface's own from here on, whatever `-o` named: with a share `-angle` changes nothing)
+        s.original_angle.clone_from(&s.angle);
     }
     let plan = plan(p, o, distance)?;
     p.put_out(format!("nrounds = {}\n", plan.rounds).as_bytes());
     let across =
         f64::from(surface.geometry.xsize + surface.geometry.ysize + surface.geometry.zsize);
+    let w = &o.weights;
     let mut way = Way {
         o,
         target: Vec::new(),
@@ -297,12 +294,18 @@ pub(super) fn expand(
             None => None,
         },
         wide: 1.0,
+        lean: o.share && plan.spring == 0.0 && w.only_location(),
     };
     let mut layout = Layout::default();
+    // (FreeSurfer's count of steps goes on from one surface to the next, less the steps of the rounds planned: not all of them come)
+    let mut done = 0i64;
+    let all = i64::from(plan.rounds) * i64::from(plan.steps);
     for k in 1..=o.surfaces {
         way.target = if o.share {
-            let far = |v: Option<&f32>| {
-                f64::from(k) * f64::from(v.copied().unwrap_or(distance)) / f64::from(o.surfaces)
+            // (the surface's number times the share is a number of single precision)
+            let far = |v: Option<&f32>, long: f64| {
+                let share = k as f32 * v.copied().unwrap_or(distance);
+                f64::from(share) * long / f64::from(o.surfaces)
             };
             part_way(s, &way.start, &outer, far, shares.as_deref())
         } else {
@@ -320,16 +323,16 @@ pub(super) fn expand(
         if o.snapshots.is_some() {
             write_targets(p, surface, s, &way.target, output, k)?;
         }
-        let mut done = 0;
         let mut averages = o.averages[0];
-        let all = i64::from(plan.rounds) * i64::from(plan.steps);
         while averages >= o.averages[1] {
             p.put_out(format!("***************** integrating with averages = {averages}, niter = {}, l_spring = {} ***********************\n", plan.steps, text("%2.3f", plan.spring.into())).as_bytes());
             for _ in 0..plan.steps {
                 done += 1;
                 p.put_out(format!("\rstep {done} of {all}     ").as_bytes());
                 way.step(p, s, averages)?;
-                if o.snapshots.is_some_and(|n| n > 0 && done % n == 0) {
+                if o.snapshots
+                    .is_some_and(|n| n > 0 && done % i64::from(n) == 0)
+                {
                     snapshot(p, surface, s, output, done)?;
                 }
             }
@@ -338,6 +341,7 @@ pub(super) fn expand(
             }
             averages /= 2;
         }
+        done -= all;
         p.put_out(b"\n");
         if way.tries.is_away() {
             let how = if p.mode().reproduce() {

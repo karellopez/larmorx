@@ -139,6 +139,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mris_calc"),
     surfaces("mris_autodet_gwstats"),
     surfaces("mris_curvature"),
+    surfaces("mris_expand"),
     surfaces("mris_inflate"),
     surfaces("mris_place_surface"),
     surfaces("mris_register"),

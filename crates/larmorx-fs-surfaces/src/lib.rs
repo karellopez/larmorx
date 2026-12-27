@@ -10,6 +10,7 @@
 //! |---|---|---|
 //! | `mris_autodet_gwstats` | `specs/mris_autodet_gwstats.md` | [`mris_autodet_gwstats`] |
 //! | `mris_curvature` | `specs/freesurfer-mris-curvature.md`, `specs/mris_curvature.md` | [`mris_curvature`] |
+//! | `mris_expand` | `specs/mris_expand.md` | [`mris_expand`] |
 //! | `mris_inflate` | `specs/freesurfer-mris-inflate.md`, `specs/mris_inflate.md` | [`mris_inflate`] |
 //! | `mris_register` | `specs/freesurfer-mris-register.md`, `specs/mris_register.md` | [`mris_register`] |
 //! | `mris_sphere` | `specs/freesurfer-mris-sphere.md`, `specs/mris_sphere.md` | [`mris_sphere`] |

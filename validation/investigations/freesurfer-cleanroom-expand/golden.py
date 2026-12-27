@@ -27,13 +27,18 @@ def positions(b: bytes) -> np.ndarray:
 
 
 def main() -> int:
+    def give(where: Path) -> None:
+        for p in dump.iterdir():
+            if p.suffix != ".out" and p.name != "calls":
+                shutil.copyfile(p, where / p.name)
+
     dump = Path(sys.argv[1])
     good = total = 0
-    with lines.folder(lambda where: shutil.copyfile(dump / "lh.a", where / "lh.a")) as at:  # fmt: skip
+    with lines.folder(give) as at:
         for k, call in enumerate((dump / "calls").read_text().splitlines()):
             if any(WATCHING.fullmatch(w) for w in call.split()):
                 raise SystemExit(f"never given to FreeSurfer's program: {call}")
-            code, _, err = lines.official("mris_expand", call.split(), at.where, {}, 600)  # fmt: skip
+            code, _, err = lines.official("mris_expand", call.split(), at.where, {}, 3000)  # fmt: skip
             if code:
                 raise SystemExit(f"{call}: status {code}: {err[-300:]}")
             theirs = positions((at.where / "lh.out").read_bytes())
@@ -42,6 +47,7 @@ def main() -> int:
             same = theirs.tobytes() == mine.tobytes()
             moved = np.linalg.norm(mine - positions((dump / "lh.a").read_bytes()), axis=1)  # fmt: skip
             good, total = good + same, total + 1
+            print(flush=True, end="")
             print(f"{call}: {'the same' if same else 'OTHER'} (largest difference {off:.2g} mm; moved {moved.max():.2f} mm at most)")  # fmt: skip
     print(f"{good} of {total} the same")
     return 0 if good == total else 1

@@ -534,6 +534,67 @@ impl Shape {
         Ok(())
     }
 
+    /// What a step looks at that needs no direction of a vertex or a face: the mean distance from a vertex to its neighbours in use, those
+    /// left out not counted, with the box; the numbers of [`Shape::measure`], of which all others stay as they were. The vertices without a
+    /// normal move as there.
+    pub fn measure_spacing(&mut self, p: &mut Process) -> Result<f64, Stop> {
+        let lacks = |s: &Four| {
+            let n = three(s).map(Single);
+            // (a NaN has no direction either)
+            !(length(n).0 > 0.0)
+        };
+        let plain = crate::distance::along_sphere(self.kind) == Some(false);
+        let whole = plain && self.ripped_faces.is_none() && {
+            let sums = self.corner_sums();
+            let mut some = vec![false; sums.len().div_ceil(8192)];
+            each(self.threads, pieces(&mut some, 1), |(k, to)| {
+                let first = k * 8192;
+                let part = sums[first..].iter().take(8192).enumerate();
+                to[0] = part
+                    .filter(|(_, s)| lacks(s))
+                    .any(|(i, _)| !self.is_ripped(first + i) && self.has_face(first + i));
+            });
+            !some.contains(&true)
+        };
+        if let Some(mean) = whole.then(|| self.spacing_now()).flatten() {
+            self.forget_distances();
+            self.measure_bounds();
+            return Ok(mean);
+        }
+        self.measure(p)?;
+        Ok(self.spacing())
+    }
+
+    /// The mean of the distances to the neighbours in use, those left out not counted; 1 without distances.
+    pub fn spacing(&self) -> f64 {
+        let Some(d) = self.distance.values() else {
+            return 1.0;
+        };
+        let (mut sum, mut n) = (0.0, 0u64);
+        for v in (0..self.vertices()).filter(|&v| !self.is_ripped(v)) {
+            for i in self.rings.places(v, self.rings.used(v)) {
+                sum += f64::from(d[i]);
+                n += 1;
+            }
+        }
+        sum / n as f64
+    }
+
+    /// [`Shape::spacing`] of the present places, worked out in any order: the sum of single-precision numbers in double precision is exact
+    /// while none is below 2^-7 and their sum below 2^22 (they are multiples of 2^-30 then); none where that is not so.
+    fn spacing_now(&self) -> Option<f64> {
+        let n = self.vertices();
+        let mut parts = vec![(0f64, 0u64, true); n.div_ceil(4096)];
+        each(self.threads, pieces(&mut parts, 1), |(k, to)| {
+            let range = k * 4096..n.min((k + 1) * 4096);
+            to[0] = wide::run(Spacing { s: self, range });
+        });
+        let sum = parts.iter().fold(0.0, |s, p| s + p.0);
+        let count: u64 = parts.iter().map(|p| p.1).sum();
+        let exact = count > 0 && sum < 4_194_304.0 && parts.iter().all(|p| p.2);
+        exact.then(|| sum / count as f64)
+    }
+
     fn measure_what(&mut self, p: &mut Process, distances: bool, all: bool) -> Result<(), Stop> {
         type E = Exact;
         self.forget_distances();
@@ -675,6 +736,51 @@ impl Shape {
         (0..self.face.len())
             .filter(|&f| !self.is_face_ripped(f) && self.face[f][3] < 0.0)
             .count()
+    }
+}
+
+/// The sum of some vertices' distances to their neighbours in use, their number, and whether each is one that adds up exactly.
+struct Spacing<'a> {
+    s: &'a Shape,
+    range: std::ops::Range<usize>,
+}
+
+impl Kernel for Spacing<'_> {
+    type Out = (f64, u64, bool);
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> (f64, u64, bool) {
+        let s = self.s;
+        let (mut sum, mut count, mut exact) = (0.0, 0, true);
+        for v in self.range {
+            if s.is_ripped(v) {
+                continue;
+            }
+            let p = &s.at[v];
+            let near = s.rings.within(v, s.rings.used(v));
+            count += near.len() as u64;
+            for some in near.chunks(LANES) {
+                let mut at = [[0f32; LANES]; 3];
+                for (l, &w) in some.iter().enumerate() {
+                    let q = &s.at[w as usize];
+                    (at[0][l], at[1][l], at[2][l]) = (q[0], q[1], q[2]);
+                }
+                let mut d = [0f32; LANES];
+                for l in 0..LANES {
+                    let (x, y, z) = (at[0][l] - p[0], at[1][l] - p[1], at[2][l] - p[2]);
+                    d[l] = (z * z + (y * y + x * x)).sqrt();
+                }
+                let (mut own, mut good) = (0.0, true);
+                for (l, &d) in d.iter().enumerate() {
+                    // (what lies beyond the list counts nothing)
+                    let there = l < some.len();
+                    own += if there { f64::from(d) } else { 0.0 };
+                    good &= !there | (d >= 0.007_812_5);
+                }
+                sum += own;
+                exact &= good;
+            }
+        }
+        (sum, count, exact)
     }
 }
 

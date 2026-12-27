@@ -7117,6 +7117,25 @@ def test_mris_smooth_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, w
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+@pytest.mark.parametrize("words", ["-thickness -navgs 1 0", "-navgs 1 0 -s 0.2"])
+def test_mris_expand_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, words):
+    """FreeSurfer's ``mris_expand`` against its clean room (2026-12-27) through the Python entry point: a share of the thickness and a
+    distance on a made surface of 16,386 vertices, two rounds each."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_expand")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    suite.make(tmp_path / "h", "lh", 3, steps=6)
+    call = ["mris_expand", *words.split(), "h/lh.white", "0.2", "h/lh.out"]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"mris_expand {words}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 #: ``mris_sphere``'s clean room (2026-12-24): recon-all's two calls on a closed surface a third as large as a hemisphere, one step at each number
 #: of averages (the lists it keeps are the same for twenty-five).
 MRIS_SPHERE_CLEAN_CASES = [

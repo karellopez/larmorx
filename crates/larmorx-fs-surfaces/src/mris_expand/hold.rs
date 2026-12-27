@@ -29,7 +29,7 @@ impl Holds {
         }
         let n = surface.mesh.vertices();
         Ok(Some(Holds {
-            value: i.value.into(),
+            value: i.value,
             grid: Grid::new(p, &i.volume, |v| v)?,
             way: Way::new(p, &surface.geometry, &i.volume)?,
             held: vec![false; n],
@@ -60,7 +60,7 @@ impl Holds {
                 self.held[v] = true;
                 target[v] = s.at[v];
             }
-            let off = now.map_or(0.0, |now| f64::from((now as f32 - self.value as f32).abs()));
+            let off = now.map_or(0.0, |now| (f64::from(now as f32) - self.value).abs());
             // (a held vertex that is back above the value it started above is pulled as any other)
             self.by[v] = if reached && off > OFF {
                 (off / OFF).min(OFF)

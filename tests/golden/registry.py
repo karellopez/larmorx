@@ -13160,7 +13160,7 @@ def _(ctx: Context) -> dict[str, Any]:
     # (the last: a temporary colour table's name)
     hide = (
         r"(?:# )?(?:sysname|hostname|machine|user|cmdline) |# +\w+TimeStamp "
-        r"|.*tmp\.\w{6}\.ctab"
+        r"|# ColorTable (?=.*tmp\.\w{6}\.ctab)"
     )
     os.environ["SUBJECTS_DIR"] = "subjects"
     _parcelled(ctx.dir / "parcelled")

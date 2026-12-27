@@ -8,7 +8,7 @@
 //! links are not kept while edges are split (nobody asks for them before the tables are made again), and the lengths and the normals are
 //! measured on threads.
 
-use larmorx_core::defects::FS_1520;
+use larmorx_core::defects::{FS_1520, FS_2341};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::threads::{each, pieces};
 
@@ -817,7 +817,7 @@ impl Remesher {
                 *n = times(*n, 1.0 / l);
             }
             for i in 0..self.points.len() {
-                if self.border[i] {
+                if self.border[i] || !normal[i][0].is_finite() && self.keeps_unplaced(p) {
                     continue;
                 }
                 let near = self.links.of(i as u32);
@@ -847,6 +847,23 @@ impl Remesher {
             }
             self.measures = measured;
         }
+    }
+
+    /// A point whose triangles' normals cancel out stays where it is; FreeSurfer gives it no place (FS-2341).
+    fn keeps_unplaced(&self, p: &mut Process) -> bool {
+        if p.mode().reproduce() {
+            return false;
+        }
+        p.note(
+            &FS_2341,
+            "a point whose triangles' normals cancel out left where it is (FreeSurfer loses it, then crashes)",
+        );
+        true
+    }
+
+    /// Whether a point has lost its place.
+    pub fn lost(&self) -> bool {
+        self.points.iter().flatten().any(|c| !c.is_finite())
     }
 
     fn tell_without_normal(&self, p: &mut Process, v: u32, measured: &[(f64, Point)]) {

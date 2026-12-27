@@ -2,7 +2,7 @@
 //! `mris_remesh`: a surface's triangles made even, to an edge length, to a count of vertices or to a mean face's area
 //! (`specs/mris_remesh.md`).
 
-use larmorx_core::defects::{FS_1521, FS_1522};
+use larmorx_core::defects::{FS_1521, FS_1522, FS_2341};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::Shape;
 use larmorx_fs_surf::surface::Surface;
@@ -98,6 +98,10 @@ fn run(p: &mut Process, given: &Given, threads: usize) -> Result<i32, Stop> {
         );
     }
     drop(s);
+    if p.mode().reproduce() && r.lost() {
+        p.note(&FS_2341, "FreeSurfer's crash");
+        return Err(Stop::Exit(139));
+    }
     let surface = made(&input, &r);
     drop(r);
     finish(p, surface, vertices, given.text(OUTPUT), threads)
@@ -171,16 +175,23 @@ fn finish(
     s.remove_crossings(p);
     let now = s.vertices();
     let by = now as f32 / before as f32;
-    say(
-        p,
-        &format!(
-            "Remeshed surface quality stats nv0 = {before}  nv = {now}  {}\n",
-            g(by.into())
-        ),
+    let line = format!(
+        "Remeshed surface quality stats nv0 = {before}  nv = {now}  {}\n",
+        g(by.into())
     );
     let at = s.at.clone();
     s.measure_but_distances(p)?;
-    quality::tell(p, &s, &at);
+    // (FreeSurfer's crash loses this line)
+    if p.mode().fix() {
+        p.put_out(line.as_bytes());
+        if quality::has_edges(p, &s)? {
+            quality::tell(p, &s, &at);
+        }
+    } else {
+        quality::has_edges(p, &s)?;
+        p.put_out(line.as_bytes());
+        quality::tell(p, &s, &at);
+    }
     p.flush();
     surface.position = larmorx_fs_surf::shape::columns(&s.at);
     let output = output.unwrap_or_default();

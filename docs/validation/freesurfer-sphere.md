@@ -1,6 +1,6 @@
 # Parity: FreeSurfer mris_sphere: the clean room
 
-**All cases agree.** 67 cases on the `standard` tier: 67 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 76 cases on the `standard` tier: 76 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_sphere (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_sphere, run beside larmorx in a folder made for the case; recon-all's own files
@@ -25,7 +25,7 @@
 |---|---|---|---|---|---|
 | lines | 7 | 7 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
-| recorded | 58 | 58 | 0 | 0 | 0 |
+| recorded | 67 | 67 | 0 | 0 | 0 |
 
 ## Environment
 
@@ -61,6 +61,15 @@ The clean room was written from `specs/freesurfer-mris-sphere.md`, `specs/mris_s
 | `near-quick-ds005454-sub-16-classic-1thread` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds005454-sub-16-classic-1thread` | pass | 4/4 | recon-all's full call on a recorded head |
 | `exact-quick-ds005454-sub-16-classic-1thread` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
+| `near-quick-ds000114-sub-01-classic-tp1` | pass | 3/3 | recon-all's quick call on a recorded head |
+| `near-full-ds000114-sub-01-classic-tp1` | pass | 4/4 | recon-all's full call on a recorded head |
+| `exact-quick-ds000114-sub-01-classic-tp1` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
+| `near-quick-ds000114-sub-01-classic-base` | pass | 3/3 | recon-all's quick call on a recorded head |
+| `near-full-ds000114-sub-01-classic-base` | pass | 4/4 | recon-all's full call on a recorded head |
+| `exact-quick-ds000114-sub-01-classic-base` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
+| `near-quick-ds000114-sub-01-classic-tp2` | pass | 3/3 | recon-all's quick call on a recorded head |
+| `near-full-ds000114-sub-01-classic-tp2` | pass | 4/4 | recon-all's full call on a recorded head |
+| `exact-quick-ds000114-sub-01-classic-tp2` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds000228-sub-pixar008-v8` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds000228-sub-pixar008-v8` | pass | 4/4 | recon-all's full call on a recorded head |
 | `exact-quick-ds000228-sub-pixar008-v8` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |

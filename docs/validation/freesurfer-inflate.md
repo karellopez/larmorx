@@ -1,6 +1,6 @@
 # Parity: FreeSurfer mris_inflate: the clean room
 
-**All cases agree.** 29 cases on the `standard` tier: 29 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 32 cases on the `standard` tier: 32 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_inflate (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_inflate, run beside larmorx in a folder made for the case; recon-all's own files
@@ -24,7 +24,7 @@
 |---|---|---|---|---|---|
 | lines | 8 | 8 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
-| recorded | 19 | 19 | 0 | 0 | 0 |
+| recorded | 22 | 22 | 0 | 0 | 0 |
 
 ## Environment
 
@@ -58,6 +58,9 @@ The clean room was written from `specs/freesurfer-mris-inflate.md`, `specs/mris_
 | `calls-ds000005-sub-01-classic` | pass | 8/8 | recon-all's four calls on a recorded head |
 | `calls-ds000005-sub-01-classic-1thread` | pass | 8/8 | recon-all's four calls on a recorded head |
 | `calls-ds000005-sub-01-v8` | pass | 8/8 | recon-all's four calls on a recorded head |
+| `calls-ds000114-sub-01-classic-base` | pass | 8/8 | recon-all's four calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp1` | pass | 8/8 | recon-all's four calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp2` | pass | 8/8 | recon-all's four calls on a recorded head |
 | `calls-ds000228-sub-pixar008-classic` | pass | 8/8 | recon-all's four calls on a recorded head |
 | `calls-ds000228-sub-pixar008-classic-1thread` | pass | 8/8 | recon-all's four calls on a recorded head |
 | `calls-ds000228-sub-pixar008-v8` | pass | 8/8 | recon-all's four calls on a recorded head |

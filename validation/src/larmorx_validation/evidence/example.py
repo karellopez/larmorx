@@ -419,20 +419,29 @@ def poster_diff(
 #: half and half with the grey level, and the mask's edge in the slice (AFNI's deeper pastel).
 MASK_FILL = (227, 199, 121)
 MASK_EDGE = (152, 126, 46)
+#: The tints of a labels volume's other values (an overlay's ``tints``: value -> name), as the site's viewer draws them.
+TINTS = {
+    "second": ((120, 160, 228), (58, 98, 172)),
+    "third": ((228, 146, 92), (168, 88, 36)),
+}
 
 
 def poster_overlay(
-    ctx: Context, base: np.ndarray, mask: np.ndarray, shown: np.ndarray, lo: float, hi: float
-) -> str:
+    ctx: Context, base: np.ndarray, mask: np.ndarray, shown: np.ndarray, lo: float, hi: float, tints: dict | None = None,
+) -> str:  # fmt: skip
     """A still mask over the image it was made from: grey levels of ``base`` in the window, the
     voxels where ``mask`` is not zero tinted, its edge in this slice drawn in full, transparent
-    outside ``shown`` (lossless WebP)."""
+    outside ``shown`` (lossless WebP). ``tints``: some values of a volume of labels with a tint of their own
+    (value -> a name of :data:`TINTS`)."""
+    fill, edge = (np.broadcast_to(np.array(c, dtype=np.float64), (*mask.shape, 3)).copy() for c in (MASK_FILL, MASK_EDGE))  # fmt: skip
+    for value, name in (tints or {}).items():
+        fill[mask == float(value)], edge[mask == float(value)] = TINTS[name]
     g = np.clip((base.astype(np.float64) - lo) * 255.0 / ((hi - lo) or 1.0), 0, 255)[..., None]
     on = (mask != 0) & shown
-    rgb = np.where(on[..., None], g + (np.array(MASK_FILL) - g) * 0.5, np.repeat(g, 3, axis=2))
+    rgb = np.where(on[..., None], g + (fill - g) * 0.5, np.repeat(g, 3, axis=2))
     pad = np.pad(on, 1)
     inner = pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:]
-    rgb = np.where((on & ~inner)[..., None], np.array(MASK_EDGE, dtype=np.float64), rgb)
+    rgb = np.where((on & ~inner)[..., None], edge, rgb)
     rgba = np.dstack([np.rint(rgb).astype(np.uint8), np.where(shown, 255, 0).astype(np.uint8)])
     return _webp(rgba, ctx)
 

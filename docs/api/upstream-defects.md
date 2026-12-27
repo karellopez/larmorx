@@ -637,7 +637,7 @@ nothing. Where one touched the result, the notice says so and promises no other 
 | FS-1292 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | an option without its values crashes it, or it goes on without them | an error, exit status 1 |
 | FS-1293 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | voxels below 0.5 mm, or of 15 mm and more, without a segmentation: memory that is not its own | an error, in both modes |
 | FS-1295 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | `-D` whose file cannot be opened crashes it | an error, exit status 1 |
-| FS-1296 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | settings on which it never ends | an error, in both modes |
+| FS-1296 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | fillings that count voxels and change none, so that it never ends | an error, in both modes |
 | FS-1298 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | a step that gives no volume crashes it | an error, exit status 1 |
 | FS-1299 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | exit status 0 when the output cannot be written | exit status 1 |
 | FS-1300 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | volumes that are no cubes, or whose sides go on to the edge: voxels past the ends of rows, or a crash | the volume's own voxels alone |

@@ -2572,7 +2572,7 @@ defects! {
     FS_1295 = "FS-1295", "FreeSurfer", true,
         "mri_fill -D (the cutting planes' statistics appended to cc.log and pons.log in the working folder) crashes when such a file cannot be opened: larmorx ends with an error, exit status 1";
     FS_1296 = "FS-1296", "FreeSurfer", true,
-        "mri_fill never ends on some settings: -T 27 or more (the hole filling fills holes with 0 again and again), equal fill values for the two hemispheres when they overlap (or two that differ by 1: the voxels of both get the value between them), or a fill value that does not change a voxel stored as a byte (256, or below 5) where degenerate locations are filled: larmorx ends with an error in both modes";
+        "mri_fill never ends where a filling counts voxels and changes none: equal fill values for the two hemispheres when they overlap (or two that differ by 1: the voxels of both get the value between them), a fill value that does not change a voxel stored as a byte where degenerate locations are filled, -T 27 or more where no voxel near the holes is on (a fill value of 0 in a very small volume; elsewhere -T 27 or more ends once the box around the matter is full); larmorx ends with an error there in both modes";
     FS_1297 = "FS-1297", "FreeSurfer", true,
         "mri_fill without a segmentation looks for voxels joined diagonally along x and y only: its test along z compares each voxel with itself; larmorx tests along z too by default (measured on five heads: 3 of 237 holes fewer in the surfaces made of the fill, none more; reproduce: FreeSurfer's fill), noted";
     FS_1298 = "FS-1298", "FreeSurfer", true,

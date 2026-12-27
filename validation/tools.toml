@@ -1093,6 +1093,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mris_inflate", "lx.freesurfer.mris_inflate"]
 how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mris_inflate.md` but the snapshots of the exploding form; the replica in `larmorx-freesurfer`, not released yet; FS-1303, FS-1305, FS-1307, FS-1308, FS-1310, FS-1883 corrected by default)"
 validation = "[{freesurfer-inflate.pass} of {freesurfer-inflate.compared}](record:freesurfer-inflate) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's four calls on the recorded heads, every coordinate and depth"
+page = "/evidence/freesurfer-mris-inflate/"
 
 [[record]]
 id = "freesurfer-inflate"
@@ -1123,6 +1124,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mris_curvature"]
 how = "clean room, `experimental` (2026-12-25: recon-all's two calls to the last bit, every map, neighbourhood, cut, average and normalization of `specs/mris_curvature.md`; not there yet, refused by name: patches (`-p`), `-param` and the `-curvs` volumes; the replica in `larmorx-freesurfer`, not released yet; FS-1604 to FS-1608, FS-2260 and FS-2261 corrected by default)"
 validation = "[{freesurfer-curvature.pass} of {freesurfer-curvature.compared}](record:freesurfer-curvature) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's four calls on the recorded heads, every byte of the maps and every line"
+page = "/evidence/freesurfer-mris-curvature/"
 
 [[record]]
 id = "freesurfer-curvature"
@@ -1138,6 +1140,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mris_smooth"]
 how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/mris_smooth.md`, but the lines about a vertex of `-v`; `-w`'s snapshots from the specification alone; the replica in `larmorx-freesurfer`, not released yet; FS-1136 to FS-1139 and FS-1884 corrected by default)"
 validation = "[{freesurfer-smooth.pass} of {freesurfer-smooth.compared}](record:freesurfer-smooth) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's four calls on the recorded heads, every byte of the surfaces but their dates and every line"
+page = "/evidence/freesurfer-mris-smooth/"
 
 [[record]]
 id = "freesurfer-smooth"
@@ -1167,6 +1170,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mris_sphere"]
 how = "clean room, `experimental` (2026-12-24: recon-all's two calls on a way of its own, as near to FreeSurfer's spheres as FreeSurfer's seeds are to each other; every other option operation by operation, FreeSurfer's own numbers; the replica in `larmorx-freesurfer`, not released yet; FS-1531 to FS-1540, FS-1751, FS-1882, FS-2197 corrected by default)"
 validation = "[{freesurfer-sphere.pass} of {freesurfer-sphere.compared}](record:freesurfer-sphere) cases: every option with the same exit status, output (every energy), messages and sphere with `reproduce`, by default the same or the defect named; recon-all's calls on the recorded heads bit for bit operation by operation, and near on the fast way"
+page = "/evidence/freesurfer-mris-sphere/"
 
 [[record]]
 id = "freesurfer-sphere"
@@ -1195,6 +1199,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mri_edit_wm_with_aseg", "lx.freesurfer.mri_edit_wm_with_aseg"]
 how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_edit_wm_with_aseg.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1237 to FS-1240 corrected by default)"
 validation = "[{freesurfer-edit-wm.pass} of {freesurfer-edit-wm.compared}](record:freesurfer-edit-wm) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's calls on 12 recordings"
+page = "/evidence/freesurfer-mri-edit-wm-with-aseg/"
 
 [[record]]
 id = "freesurfer-edit-wm"
@@ -1273,6 +1278,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mri_normalize", "lx.freesurfer.mri_normalize"]
 how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_normalize.md`, a T2-weighted image with the white surfaces among them; the replica in `larmorx-freesurfer`, not released yet; FS-590 to FS-600 and FS-1014 to FS-1017 corrected by default)"
 validation = "[{freesurfer-normalize.pass} of {freesurfer-normalize.compared}](record:freesurfer-normalize) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `T1.mgz` and `brain.mgz` of 12 recordings: every byte"
+page = "/evidence/freesurfer-mri-normalize/"
 
 [[record]]
 id = "freesurfer-normalize"
@@ -1287,6 +1293,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mri_segment", "lx.freesurfer.mri_segment"]
 how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_segment.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1216 to FS-1231 corrected by default)"
 validation = "[{freesurfer-segment.pass} of {freesurfer-segment.compared}](record:freesurfer-segment) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `wm.seg.mgz` of 12 recordings: every byte"
+page = "/evidence/freesurfer-mri-segment/"
 
 [[record]]
 id = "freesurfer-segment"
@@ -1357,6 +1364,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mri_fill", "lx.freesurfer.mri_fill"]
 how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_fill.md` but `-topofix` and `-atlas`'s ventricles; without a segmentation one seeded volume in about two thousand is cut elsewhere through the pons; the replica in `larmorx-freesurfer`, not released yet; FS-1291 to FS-1302 corrected by default)"
 validation = "[{freesurfer-fill.pass} of {freesurfer-fill.compared}](record:freesurfer-fill) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `filled.mgz` and `ponscc.cut.log` of 12 recordings: every byte"
+page = "/evidence/freesurfer-mri-fill/"
 
 [[tool]]
 id = "freesurfer-cc"

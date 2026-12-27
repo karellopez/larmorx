@@ -14732,10 +14732,11 @@ def _many_forms(folder: Path) -> None:
 
 
 def _unsigned(name: str, b: bytes) -> bytes:
-    """A surface's or a GIFTI file's content without its writer, its day and the commands that made it; a GIFTI file's numbers unpacked."""
+    """A surface's or a GIFTI file's content without its writer, its day, the commands that made it and its
+    volume's whole name; a GIFTI file's numbers unpacked."""
     if name.endswith(".gii"):
         b = re.sub(rb"<Data>([^<]*)</Data>", lambda m: b"<Data>" + zlib.decompress(base64.b64decode(m[1])).hex().encode() + b"</Data>", b)  # fmt: skip
-        return re.sub(rb"(\[(?:UserName|Date|TAG_CMDLINE#\d+)\]\]></Name>\s*<Value><!\[CDATA\[)[^\]]*", rb"\1", b)  # fmt: skip
+        return re.sub(rb"(\[(?:UserName|Date|VolGeomFname|TAG_CMDLINE#\d+)\]\]></Name>\s*<Value><!\[CDATA\[)[^\]]*", rb"\1", b)  # fmt: skip
     if b[:3] == b"\xff\xff\xfe":
         # (the tags after the numbers: what says how the file was made, last)
         b = b[:3] + b[b.index(b"\n") :]

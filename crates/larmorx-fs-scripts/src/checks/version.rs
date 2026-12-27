@@ -229,7 +229,7 @@ fn never(
     f.tell(&[b"FREESURFER_HOME ", home.unwrap_or_default()]);
     f.tell(&[b"SUBJECTS_DIR ", subjects]);
     f.tell(&[b"  fs-check-verion ", &args.join(&b' ')]);
-    f.tell(&[b"  subject ", subject.unwrap_or_default()]);
+    f.tell(&[b"  subject ", subject.unwrap_or(b"not specified")]);
     f.tell(&[b"  REQ = ", UNSET]);
     f.tell(&[b"  fsav ", list]);
     f.tell(&[b"  fsav does not exist"]);

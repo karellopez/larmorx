@@ -50,6 +50,10 @@ def volumes(where: Path, rng: np.random.Generator) -> None:
 def hide(text: str) -> str:
     """The names of temporary folders and a program's largest memory hidden, beside what every script's suite hides."""
     text = re.sub(r"(?m)^(#VMPC# \S+ VmPeak +)\d+$", r"\1*", text)
+    # (`mris_calc` with two volumes that hold no numbers names the first voxel once; its clean room still names each volume's)
+    text = re.sub(
+        r"(NaN found at voxel.*\n(?:(?!#VMPC#).*\n)*?)NaN found at voxel.*\n", r"\1", text
+    )
     # (the clock's seed, which a constant volume does not use)
     text = re.sub(r"(?m)^seed 1[789]\d{8}$", "seed *", text)
     return re.sub(r"\btmp\.[A-Za-z0-9]{6}\b(?!\.)", "tmp.******", mask(text))

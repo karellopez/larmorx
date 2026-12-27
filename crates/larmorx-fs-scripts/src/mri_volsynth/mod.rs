@@ -118,10 +118,14 @@ fn run(p: &mut Process, mut o: Options) -> Result<i32, Stop> {
     if template.is_some() && o.spike > 0 && o.spike >= size[3] {
         return Err(no_such_frame(p, o.spike, size[3]));
     }
+    if template.is_some() && (o.sized || o.resized) {
+        // (FreeSurfer makes a header of that size, with a message for a size of 0)
+        p.mri_alloc_header(size[0], size[1], size[2], types::FLOAT, size[3].max(1))?;
+    }
     let points = converted(p, &o, template.as_ref())?;
     p.put_out(b"Synthesizing\n");
     p.srand48(o.seed);
-    if template.is_none() && size.iter().any(|&n| n <= 0) {
+    if size.iter().any(|&n| n <= 0) {
         if p.mode().fix() {
             p.note(&FS_2009, "an error, status 1");
             return Err(refused(

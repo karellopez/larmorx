@@ -70,7 +70,7 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
     "grids": ("the size, the voxels, the directions, the place", lines(
         *(f"{G} {x}" for x in ("--res 2 3 1.5 4", "--tr 5", "--cdircos 0 1 0 --rdircos 1 0 0 --sdircos 0 0 -1", "--c_ras 1 2 3", "--p0 1 2 3", "--p0 1 2 3 --res 2 1 1 5", "--nframes 4", "--vox-size 2 2 2", "--vox-size 2 2 2 9")), "--dim-surf lh.white --o out.mgz --seed 1".replace("lh.white", "s1/surf/lh.white"), "--dim-surf s1/surf/lh.white --nframes 3 --o out.mgz --seed 1",
         *(f"{t} {x}" for t in (T, F) for x in ("--res 2 3 1.5 4", "--tr 5", "--TR 5 --nframes 2", "--nframes 4", "--dim 4 4 4 2", "--dim 4 4 4 2 --nframes 3", "--vox-size 2 2 2", "--vox-size 2 2 2 --pdf const", "--vox-size 1 1 1 3", "--c_ras 1 2 3", "--p0 1 2 3")), "--template int.mgz --o out.mgz --seed 1", "--template t.mgz --o out.nii.gz --seed 1", "--template t.mgz --o out.img nii --seed 1", "--temp t.mgz mgz --vol out.mgh --seed 1",
-        *(f"{F} --nframes 4 --pdf {x}" for x in ("voxcrs", "crs", "sliceno", "indexno", "boundingbox")), f"{T} --nframes 2 --pdf voxcrs", "--dim 0 4 4 1 --o out.mgz --seed 1", "--nframes 4 --dim 5 4 3 2 --o out.mgz --seed 1", "--template t.mgz --pdf const --o out.mgz")),
+        *(f"{F} --nframes 4 --pdf {x}" for x in ("voxcrs", "crs", "sliceno", "indexno", "boundingbox")), f"{T} --nframes 2 --pdf voxcrs", "--dim 0 4 4 1 --o out.mgz --seed 1", "--nframes 4 --dim 5 4 3 2 --o out.mgz --seed 1", "--template t.mgz --pdf const --o out.mgz", f"{T} --vox-size 40 1 1 1")),
     "afterwards": ("what is done to the values", lines(
         *(f"{g} --fwhm 3 {x}" for g in (T, F) for x in ("", "--rescale", "--pdf z --rescale", "--pdf t --rescale", "--pdf chi2 --dof 5 --rescale", "--pdf F --dof-num 5 --dof-den 12 --rescale", "--pdf tr --rescale", "--pdf Fr --dof-num 5 --rescale", "--rescale --norescale", "--nogmnnorm")),
         *(f"{F} {x}" for x in ("--hsc 0.5 2", "--hsc 1 1 --pdf const", "--offset", "--offset-mid", "--offset --dim 3 3 3 2", "--spike 1", "--spike 0", "--spike 2 --abs", "--spike 3", "--spike 9", "--abs", "--precision uchar", "--precision SHORT --gstd 50", "--precision int --gstd 50", "--precision float", "--ctab lut.txt", "--ctab none.txt", "--sum2 out.txt", "--no-output", "--abs --hsc 1 3 --offset-mid --precision short")),
@@ -105,7 +105,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 
 #: FS-2007: FreeSurfer reads outside a volume whose sizes are different powers of 2. A distribution without a mean or a deviation: the sign of a NaN is not compared.
-LINES = Lines(PROGRAM, fill, GROUPS, {"smoke": (25, 1), "standard": (400, 2)}, draw, {"mask": hide, "memory": ("FS-2007", "FS-2003", "FS-2004", "FS-2519")})  # fmt: skip
+LINES = Lines(PROGRAM, fill, GROUPS, {"smoke": (25, 1), "standard": (400, 2)}, draw, {"mask": hide, "memory": ("FS-2007", "FS-2003", "FS-2004", "FS-2009", "FS-2519")})  # fmt: skip
 
 
 def opened(made: Callable[[Path], None]) -> contextlib.AbstractContextManager[Kept]:

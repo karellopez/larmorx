@@ -727,6 +727,8 @@ impl<'a> Search<'a> {
         let replaced = tenth(m).min(m - elite.min(m));
         let children = m.saturating_sub(elite + replaced);
         let [mean, sd] = Search::spread(&all);
+        // (rounding may leave less than nothing under the root: 0 here, no number in the generations' lines)
+        let sd = if sd.is_nan() { 0.0 } else { sd };
         let place = (0..m).fold(0, |b, i| {
             if all[i].fitness > all[b].fitness {
                 i

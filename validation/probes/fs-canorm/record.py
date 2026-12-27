@@ -6,13 +6,13 @@ CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it reads the replica's probe and r
 Reads the probe's summaries (``check.py --json``), the replay tool's reports of the recorded steps
 (``larmorx_validation freesurfer-replay run --json``, one file per run and mode: only their verdicts and
 exit statuses are kept, never their paths), the golden values, the memory figures of
-``tests/parity/test_memory_peak.py`` (its printed lines) and the speed logs of
-``validation/probes/fs-speed/time_ca_normalize.sh`` (one per head: medians of each thread count), and writes
+``tests/parity/test_memory_peak.py`` (its printed lines) and ``validation/probes/fs-speed/time_steps.py``'s
+JSON files (its ``--base`` the clean room), and writes
 the record with the commit the runs were made from (a clean one: a record stamped ``-dirty`` is redone).
 
     python -P validation/probes/fs-canorm/record.py --probe <s1.json> <s2.json> \\
         --replay reproduce:<dir> fix:<dir> --memory <memory.log> \\
-        --speed <head>:<time.log> ... --golden <official sha> --golden-fix <sha> [--commit <sha>] \\
+        --speed <times.json> ... --speed-note <text> --golden <official sha> --golden-fix <sha> [--commit <sha>] \\
         [--morph <open probe's morph cases, compare.py --json>]
 """
 
@@ -23,12 +23,16 @@ import datetime
 import json
 import platform
 import re
-import statistics
 import subprocess
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "validation" / "src"))
+
+from larmorx_validation.freesurfer import record_cases  # noqa: E402
+
 NAME = "freesurfer-mri-ca-normalize"
 
 
@@ -58,29 +62,37 @@ def replays(mode: str, d: Path) -> list[dict]:
     return rows
 
 
-def speed(head: str, log: Path) -> dict:
-    per: dict[int, dict[str, list[float]]] = {}
-    for line in log.read_text(encoding="utf-8").splitlines():
-        m = re.match(
-            r"\d+ (\w+) threads=(\d+) \| official rc=0 ([\d.]+) \| port rc=0 ([\d.]+) \| same", line
-        )
-        if not m:
-            continue
-        t = int(m.group(2))
-        per.setdefault(t, {"official": [], "port": []})
-        per[t]["official"].append(float(m.group(3)))
-        per[t]["port"].append(float(m.group(4)))
-    return {
-        "head": head,
-        "threads": {
-            str(t): {
-                "runs": len(v["port"]),
-                "official_median_s": round(statistics.median(v["official"]), 1),
-                "port_median_s": round(statistics.median(v["port"]), 1),
-            }
-            for t, v in sorted(per.items())
-        },
-    }
+#: recon-all's one call, in both streams: what it is and its command.
+CALL = (
+    "recon-all's call: the head as bright as the atlas",
+    "mri_ca_normalize -c ctrl_pts.mgz -mask brainmask.mgz nu.mgz RB_all_2020-01-02.gca transforms/talairach.lta norm.mgz",
+)
+
+
+def case_list(steps: list[dict], probes: list[dict]) -> list[dict]:
+    """Every comparison, one entry each, for the documentation site: the probes' cases once each (they share the first ones)."""
+    out = record_cases.recorded(steps, {"": CALL}, corrected="FS-1461 (a control point moved to the voxel beside it that was found)")  # fmt: skip
+    seen: set[str] = set()
+    for p in probes:
+        for r in p["rows"]:
+            cmd = record_cases.command("mri_ca_normalize", [a if len(a) < 60 else f"{a[:8]}…({len(a)} letters)" for a in r["args"]])  # fmt: skip
+            kind, code = r["official"][0], r["official"][1]
+            if (key := f"{cmd} {r['case'] if r['case'] < 73 else p['seed'] * 1000 + r['case']}") in seen:  # fmt: skip
+                continue
+            seen.add(key)
+            ids = ", ".join(dict.fromkeys(r["fix_ids"]))
+            if r["undefined"]:
+                outcome, why = "expected-divergence", f"FreeSurfer reads or writes memory it does not own ({', '.join(dict.fromkeys(r['ids']))}): its answer is not one to compare"  # fmt: skip
+            elif not r["same"]:
+                outcome, why = "fail", "not the same"
+            else:
+                outcome = (
+                    "corrected" if kind == "CRASH" else "both-error" if code != "0" else "pass"
+                )
+                why = "FreeSurfer's exit status, lines and files, every one, in `reproduce`" + ("; in `fix` the same" if r["fix_same"] else f"; in `fix` the corrections it names: {ids}")  # fmt: skip
+            out.append(record_cases.entry(f"options/{p['seed']}-{r['case']:03d}", "options" if r["case"] < 73 else "random", "a small made head and atlas", cmd, outcome,
+                                          "0/1" if outcome == "fail" else "1/1", why))  # fmt: skip
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -88,7 +100,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--probe", type=Path, nargs="+", required=True)
     ap.add_argument("--replay", nargs="+", required=True, help="<mode>:<folder of reports>")
     ap.add_argument("--memory", type=Path, required=True)
-    ap.add_argument("--speed", nargs="+", required=True, help="<head>:<time log>")
+    ap.add_argument("--speed", type=Path, nargs="+", required=True, help="time_steps.py's files")
+    ap.add_argument(
+        "--speed-note", required=True, help="where and beside what the times were taken"
+    )
     ap.add_argument("--golden", required=True)
     ap.add_argument("--golden-fix", required=True)
     ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
@@ -107,9 +122,8 @@ def main(argv: list[str] | None = None) -> int:
     keys = ("seed", "family", "cases", "reproduce_equal", "reproduce_differ", "skipped",
             "skipped_but_identical", "not_ported", "fix_differ", "fix_differ_without_notice",
             "official_sha256_skip")  # fmt: skip
-    probes = [
-        {k: json.loads(p.read_text(encoding="utf-8")).get(k, 0) for k in keys} for p in a.probe
-    ]
+    raw = [json.loads(p.read_text(encoding="utf-8")) for p in a.probe]
+    probes = [{k: p.get(k, 0) for k in keys} for p in raw]
     steps = []
     for r in a.replay:
         mode, _, d = r.partition(":")
@@ -122,10 +136,7 @@ def main(argv: list[str] | None = None) -> int:
         {"case": c, "mode": m, "larmorx_mib": float(x), "freesurfer_mib": float(y)}
         for c, m, x, y in mem
     ]
-    speeds = []
-    for s in a.speed:
-        head, _, log = s.partition(":")
-        speeds.append(speed(head, Path(log)))
+    speeds = record_cases.speed_from(a.speed, {"1": "recon-all's call"}, steps)
     rec = {
         "tool": "mri_ca_normalize",
         "upstream": "FreeSurfer 8.2.0",
@@ -135,10 +146,13 @@ def main(argv: list[str] | None = None) -> int:
         "date": datetime.date.today().isoformat(),
         "platform": f"{platform.system()} {platform.machine()}",
         "probe": probes,
+        "steps": steps,
         "recorded_steps": steps,
+        "cases": case_list(steps, raw),
         "golden": {"reproduce": a.golden, "fix": a.golden_fix},
         "memory": memory,
         "speed": speeds,
+        "speed_note": a.speed_note,
         "memory_speed_measured": a.measured,
     }
     if a.morph:
@@ -160,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         "larmorx-freesurfer-volume and -filter, the larmorx-freesurfer program (`larmorx-freesurfer "
         "[--upstream-defects reproduce|fix] freesurfer mri_ca_normalize ...`).",
         "- **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_ca_normalize) "
-        "and recon-all's recorded calls on the six FreeSurfer reference heads.",
+        "and recon-all's recorded calls on the FreeSurfer reference heads.",
         "",
         "## recon-all's recorded steps",
         "",
@@ -267,21 +281,11 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Speed",
         "",
-        "`validation/probes/fs-speed/time_ca_normalize.sh`: recon-all's call (with `XFORM=talairach.m3z` "
-        "the head's nonlinear morph), both programs "
-        "alternating in one memory box, the same thread count on both sides (FreeSurfer's "
-        "`OMP_NUM_THREADS`), medians in seconds (other agents ran beside them)"
-        + (f"; {a.measured}" if a.measured else "")
-        + ":",
+        "`validation/probes/fs-speed/time_steps.py`: recon-all's call, FreeSurfer, the replica and the clean room, "
+        f"the same thread count for all. {a.speed_note}",
         "",
+        *record_cases.speed_lines(speeds),
     ]
-    for s in speeds:
-        parts = [
-            f"{t} thread{'s' if t != '1' else ''}: FreeSurfer {v['official_median_s']} s, larmorx "
-            f"{v['port_median_s']} s ({v['runs']} runs)"
-            for t, v in s["threads"].items()
-        ]
-        md.append(f"- {s['head']}: " + "; ".join(parts) + ".")
     md += [
         "",
         "## Defects",

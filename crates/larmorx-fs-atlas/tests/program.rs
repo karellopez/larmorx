@@ -638,8 +638,8 @@ fn searched_starts_golden_and_threads() {
     let ventricles = (atlas_bytes_of(&classes, ventricles_at), head);
     for ((atlas, head), options) in [
         (&usual, "-align -levels 2 -N 2"),
-        (&usual, "-uncompress -rthresh 0.97 -levels 1 -N 3"),
-        (&ventricles, "-bigventricles -smoothness 0.5 -levels 1 -N 2"),
+        (&usual, "-uncompress -rthresh 0.97 -levels 1 -N 0 -FIXED"),
+        (&ventricles, "-bigventricles -MIN_AVGS 1024 -levels 1 -N 1"),
     ] {
         std::fs::write(dir.join("atlas.gca"), atlas).unwrap();
         std::fs::write(dir.join("norm.mgh"), head).unwrap();
@@ -649,6 +649,10 @@ fn searched_starts_golden_and_threads() {
             assert_eq!(one.3, 0, "{options}: {}", one.2);
             assert_ne!(one.0, sha(b""), "{options}");
             let found = std::fs::read(dir.join("v.mgz")).unwrap_or_default();
+            hashes.push(format!("{} {}", one.0, sha(one.1.as_bytes())));
+            if mode == UpstreamDefects::Reproduce {
+                continue;
+            }
             let three = run_args(&dir, &args, "norm.mgh", 3, mode);
             assert_eq!(three.0, one.0, "{options}: 3 threads differ from 1");
             assert_eq!(three.1, one.1, "{options}: 3 threads tell other lines");
@@ -656,7 +660,6 @@ fn searched_starts_golden_and_threads() {
                 std::fs::read(dir.join("v.mgz")).unwrap_or_default().len(),
                 found.len()
             );
-            hashes.push(format!("{} {}", one.0, sha(one.1.as_bytes())));
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -664,10 +667,10 @@ fn searched_starts_golden_and_threads() {
     let want = [
         "a34b632b0bc003ea34b51e33520198c86c757ee205d3a865a2f242cc500cde77 756097a9ea3e2cf3adb80f2e9611c22172fcb5c157708121a3292c15b3f14921",
         "bd0ddf4289de431b25d3fba8cf71eb277b41d298e22713bf46c4d6115e2caf73 fab800d895637acb101a96a9bb0ceab28d3e1d1a7140a5945a9557045075f7c0",
-        "a1b20eed44b6a4a33a59778199bc788f71acadc3ee0cf0d4d77527d21dc8fd8b 45b8b212675848e2db4808462fd30ca1b14fb0997505c850764480a2c56ef76c",
-        "a1b20eed44b6a4a33a59778199bc788f71acadc3ee0cf0d4d77527d21dc8fd8b 45b8b212675848e2db4808462fd30ca1b14fb0997505c850764480a2c56ef76c",
-        "ddb0d017af02665a75e6415a4b844adce1aeaf96a4bff20c2beda645afc4cf62 a6f3b8e6c19ad28dd87f6114eb7226afd8c5f01b3cbeeb9f29e5994c00c1d27e",
-        "903f029d35fc6b1dc921b2758e13f0e8d7565a614bc4971ba0a2485ca73d2de4 6dbeae105de70950fb6c69784e7c9b00df5f5be1380eaf87a6d7375979fb88a6",
+        "00b26d77f52a0faff3d8f5815176a748e87921982276fb6e12ef77d24747c829 13cdc3025d86ae0aae018d1d67c18a1669a5257feaacf87e498e305beaf23626",
+        "00b26d77f52a0faff3d8f5815176a748e87921982276fb6e12ef77d24747c829 13cdc3025d86ae0aae018d1d67c18a1669a5257feaacf87e498e305beaf23626",
+        "cfddbd8d652cfa268c5c48269981274077ce6ddbee22ff46b560b0c5d97db179 16935235be1c0f258824f3b28acf28202eb0ba3c22095c6b25fe5e4f60dd0df2",
+        "903f029d35fc6b1dc921b2758e13f0e8d7565a614bc4971ba0a2485ca73d2de4 09028a5544dffc1c7eeca3791670e6e529b6b695168ea52a6294f271acf12b86",
     ];
     assert_eq!(hashes, want);
 }

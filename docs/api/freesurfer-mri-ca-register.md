@@ -185,8 +185,9 @@ Every option gives FreeSurfer's files on the small heads of the validation (`--u
 the same bytes but for the nodes' places, which agree to 0.0002 voxel where the steps have a fixed size.
 `-uncompress` and `-bigventricles` choose the size of each step by a search, which the last bits of its
 numbers decide: there the nodes agree to 0.003 and to 0.02 voxel, and where the search is long (many
-compressed nodes, a whole head's ventricles) the two programs' ways part as two runs of FreeSurfer do when a
-last bit of the head changes.
+compressed nodes, a whole head's ventricles) the two programs' ways part. On a head with ventricles of 154 mL
+(ds002422) FreeSurfer's morph lies as far from larmorx's as larmorx's own do from each other when the last
+digit of the linear transform changes: 0.5 to 0.9 voxel in the brain.
 
 ### Examples of `mri_ca_register`
 

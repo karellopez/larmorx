@@ -61,8 +61,8 @@ which process ends last is not reproduced.
 ## Two masks of one run
 
 The mask of `enhance_and_skullstrip_bold_wf` and the published `desc-brain_mask` are the same file for a run without a field map. With one they are not: fMRIPrep takes the distortion out of the reference and makes the
-mask again from that image (`skullstrip_bold_wf`: BET, `3dUnifize`, `3dAutomask`, their common voxels). The first one only serves the registration of the field map. In the 20
-recorded runs with a field map the two overlap at Dice 0.93 to 0.98 (ds002422-sub-02 0.977 to 0.983, ds002603-sub-01 0.946 to 0.961), in the 16 without one they are equal. larmorprepx does the same and publishes the second; the comparison's `mask` is the first, `final mask` the second.
+mask again from that image (`skullstrip_bold_wf`: BET, `3dUnifize`, `3dAutomask`, their common voxels). The first one only serves the registration of the field map. In the 18
+recorded runs with a field map the two overlap at Dice 0.93 to 0.98 (ds002422-sub-02 0.977 to 0.983, ds002603-sub-01 0.946 to 0.961), in the 18 without one they are equal. larmorprepx does the same and publishes the second; the comparison's `mask` is the first, `final mask` the second.
 
 ## The template's brain lies elsewhere in 3 of 26 functional runs (PIPE-101)
 

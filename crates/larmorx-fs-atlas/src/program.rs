@@ -2,7 +2,8 @@
 //! The program (spec §1 to §5): the command line, the files, the model, the registration and the
 //! messages in their order.
 
-use std::io::Write;
+use std::io::{self, Write};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use larmorx_core::defects::{FS_2326, UpstreamDefects};
@@ -56,6 +57,43 @@ pub struct RunOptions {
     pub place: Place,
 }
 
+/// The status a shell gives a program that a signal 11 ended.
+pub(crate) const CRASH: i32 = 139;
+
+/// Standard output, held back while the options are read: a crash there loses what they have said, which FreeSurfer's
+/// program had still in its buffer.
+#[derive(Clone)]
+struct Held(Arc<Mutex<(Option<Vec<u8>>, Box<dyn Write + Send>)>>);
+
+impl Held {
+    fn new(out: Box<dyn Write + Send>) -> Held {
+        Held(Arc::new(Mutex::new((Some(Vec::new()), out))))
+    }
+
+    /// What was held back is written, and all that follows as it comes.
+    fn go_on(&self) {
+        let mut to = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(said) = to.0.take() {
+            let _ = to.1.write_all(&said);
+        }
+    }
+}
+
+impl Write for Held {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let mut to = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match &mut to.0 {
+            Some(said) => said.write(bytes),
+            None => to.1.write(bytes),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        let mut to = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if to.0.is_some() { Ok(()) } else { to.1.flush() }
+    }
+}
+
 /// The output morph's base name: without its folders and its last extension (§2.1 step 5).
 pub fn base_name(out: &[u8]) -> Vec<u8> {
     let file = match last_separator(out) {
@@ -95,22 +133,35 @@ pub fn run(
     err: Box<dyn Write + Send>,
 ) -> i32 {
     let env_copy = env.clone();
-    let mut p = Process::new(env, opts.mode, out, err);
+    let out = Held::new(out);
+    let mut p = Process::new(env, opts.mode, Box::new(out.clone()), err);
     p.progname = b"mri_ca_register".to_vec();
-    let status = whole(&mut p, argv, &env_copy, opts);
+    let status = whole(&mut p, argv, &env_copy, opts, &out);
     crate::told(&mut p);
     status
 }
 
 /// The whole program: its exit status.
-fn whole(p: &mut Process, argv: &[Vec<u8>], env: &Environment, opts: &RunOptions) -> i32 {
+fn whole(
+    p: &mut Process,
+    argv: &[Vec<u8>],
+    env: &Environment,
+    opts: &RunOptions,
+    said: &Held,
+) -> i32 {
     let start = Instant::now();
     let (removed, left) = p.handle_version_option(argv, b"mri_ca_register");
     if removed > 0 && left.len() <= 1 {
+        said.go_on();
         p.flush();
         return 0;
     }
-    let s = match cli::parse(p, &left, &opts.place) {
+    let parsed = cli::parse(p, &left, &opts.place);
+    if matches!(parsed, Parsed::Exit(CRASH)) {
+        return CRASH;
+    }
+    said.go_on();
+    let s = match parsed {
         Parsed::Exit(status) => {
             p.flush();
             return status;

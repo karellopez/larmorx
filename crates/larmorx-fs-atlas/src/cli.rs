@@ -269,7 +269,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
         let opt = String::from_utf8_lossy(&arg[1..]).into_owned();
         let name = opt.to_ascii_lowercase();
         let mut a = Args { argv, next: i + 1 };
-        // FS-271: a number (or a file read at once) missing ends the program in both modes.
+        // FS-271: a number (or a file read at once) missing ends the program.
         macro_rules! num {
             () => {
                 match a.take() {
@@ -574,7 +574,8 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
             }
             "t2mask" => {
                 let v = kept!();
-                let t = atof(&num!());
+                // (without a name its number is looked for past the arguments' end: 0, as what stands there is none)
+                let t = if v.is_some() { atof(&num!()) } else { 0.0 };
                 out(
                     p,
                     format!(
@@ -592,7 +593,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
             "amask" => {
                 let v = kept!();
                 let w = kept!();
-                let t = atof(&num!());
+                let t = if w.is_some() { atof(&num!()) } else { 0.0 };
                 out(
                     p,
                     format!(
@@ -791,7 +792,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                 );
             }
             "read_intensities" | "ri" => {
-                let v = num!();
+                let v = kept!().unwrap_or_else(|| b"(null)".to_vec());
                 if s.intensity_files.len() >= 100 {
                     // FS-273 (rule B, both modes)
                     p.error_printf(
@@ -870,8 +871,9 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                 s.least_ratio = v;
             }
             "invert-and-save" => {
-                let m = num!();
-                let o = num!();
+                let named = |v: Option<Vec<u8>>| v.unwrap_or_else(|| b"(null)".to_vec());
+                let m = named(kept!());
+                let o = named(kept!());
                 s.invert_and_save = Some((m, o));
                 // §2.5: handled while the options are read; options after it are not read.
                 return Parsed::Done(Box::new(s));
@@ -1020,18 +1022,20 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
     Parsed::Done(Box::new(s))
 }
 
-/// FS-271: an option given fewer arguments than it takes (rule B, both modes).
+/// FS-271: an option given fewer arguments than it takes (rule B); `reproduce`: FreeSurfer's crash.
 fn needs_more(p: &mut Process, arg: &[u8]) -> Parsed {
+    p.note(
+        &larmorx_core::defects::FS_271,
+        "an option given fewer arguments than it takes ends the program with a message (FreeSurfer reads past the arguments and crashes)",
+    );
+    if p.mode().reproduce() {
+        return Parsed::Exit(crate::program::CRASH);
+    }
     let mut m = b"mri_ca_register: option ".to_vec();
     m.extend_from_slice(arg);
     m.extend_from_slice(b" needs more arguments\n");
     p.flush();
     p.put_err(&m);
-    p.note(
-        &larmorx_core::defects::FS_271,
-        "an option given fewer arguments than it takes ends the program (FreeSurfer reads past the arguments)",
-    );
-    p.flush();
     Parsed::Exit(1)
 }
 

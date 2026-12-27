@@ -22,6 +22,8 @@ use crate::reg::{D3, P3, Reg, Weights, along};
 const SHARE: f32 = 0.1;
 /// A linear step goes on while it gains more than this share of `-tol`.
 const LINEAR_TOL: f64 = 0.1;
+/// A direction whose share of the drawn nodes' spread is below this is left open by them.
+const OPEN: f64 = 1e-11;
 
 /// The place a node is drawn to; `NaN` where nothing draws it.
 type Place = [f32; 3];
@@ -36,7 +38,7 @@ fn wide_place(p: Place) -> P3 {
 }
 
 /// The least-squares affine from the nodes that are drawn (`pos`) to their places: with `reproduce` by the
-/// pseudo-inverse in single precision, as FreeSurfer takes it; else by the normal equations in double.
+/// pseudo-inverse in single precision, as FreeSurfer takes it; else from the sums in double.
 fn fit(p: &mut Process, pos: &[P3], to: &[Place]) -> Result<Rows, End> {
     if p.mode().reproduce() {
         let n = to.iter().filter(|t| !t[0].is_nan()).count() as i32;
@@ -60,19 +62,20 @@ fn fit(p: &mut Process, pos: &[P3], to: &[Place]) -> Result<Rows, End> {
         let row = |r: i32| std::array::from_fn(|c| m.at(r + 1, c as i32 + 1));
         return Ok([row(0), row(1), row(2), single::IDENTITY[3]]);
     }
-    // (the sums a chunk at a time, added in the chunks' order: one answer for any thread count)
+    // the least change of the identity, `T = I + (V - U) U^+`: what the drawn nodes leave open (all of them in one
+    // plane, say) stays as it is; the sums a chunk at a time, added in the chunks' order: one answer for any thread count
     let parts: Vec<[Mat; 2]> = pos
         .par_chunks(1 << 14)
         .zip(to.par_chunks(1 << 14))
         .map(|(pos, to)| {
             let mut s = [[[0.0f64; 4]; 4]; 2];
             for (at, t) in pos.iter().zip(to).filter(|(_, t)| !t[0].is_nan()) {
-                let (u, v) = ([at[0], at[1], at[2], 1.0], wide_place(*t));
+                let u = [at[0], at[1], at[2], 1.0];
                 for r in 0..4 {
                     for c in 0..4 {
                         s[0][r][c] += u[r] * u[c];
                         if r < 3 {
-                            s[1][r][c] += v[r] * u[c];
+                            s[1][r][c] += (f64::from(t[r]) - u[r]) * u[c];
                         }
                     }
                 }
@@ -81,20 +84,27 @@ fn fit(p: &mut Process, pos: &[P3], to: &[Place]) -> Result<Rows, End> {
         })
         .collect();
     let mut s = [[[0.0f64; 4]; 4]; 2];
-    for (a, b) in parts
-        .iter()
-        .flat_map(|q| q.as_flattened().as_flattened().iter().enumerate())
-    {
-        s.as_flattened_mut().as_flattened_mut()[a] += b;
+    for q in &parts {
+        for (a, b) in s.as_flattened_mut().iter_mut().zip(q.as_flattened()) {
+            for c in 0..4 {
+                a[c] += b[c];
+            }
+        }
     }
-    let flat = larmorx_core::vnl_fixed::inverse::<f64>(s[0].as_flattened(), 4);
-    if flat.iter().any(|v| !v.is_finite()) {
-        return Ok(single::IDENTITY);
-    }
-    let inverse: Mat = std::array::from_fn(|r| std::array::from_fn(|c| flat[4 * r + c]));
-    let mut m = affine::narrow(&affine::mul(&s[1], &inverse));
-    m[3] = single::IDENTITY[3];
-    Ok(m)
+    let (values, vectors) = larmorx_core::linalg::symmetric_eigen(&s[0]);
+    let least = OPEN * values.iter().copied().fold(0.0, f64::max);
+    let inverse: Mat = std::array::from_fn(|r| {
+        std::array::from_fn(|c| {
+            (0..4)
+                .filter(|&k| values[k] > least)
+                .map(|k| vectors[r][k] * vectors[c][k] / values[k])
+                .sum()
+        })
+    });
+    let change = affine::mul(&s[1], &inverse);
+    Ok(std::array::from_fn(|r| {
+        std::array::from_fn(|c| (f64::from(single::IDENTITY[r][c]) + change[r][c]) as f32)
+    }))
 }
 
 /// `(1 - SHARE) I + SHARE t`.

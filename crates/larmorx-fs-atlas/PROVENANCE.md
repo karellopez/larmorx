@@ -66,13 +66,17 @@ black-box runs of the official program on the small atlas and heads of
 | an earlier morph (`-L`, `-X`): what is taken from its file, its nodes without a volume (`careg/given.rs`) | 47 |
 | the changes of the atlas before the registration (`careg/atlas.rs`; the methods are `mri_ca_label`'s and `mri_em_register`'s) | 47 |
 | the renormalisation by structure alignment before the registration, twice, and the transforms' file (`careg/align.rs`, `ca/aligned.rs`) | 47 |
-| control points (`careg/temporal.rs`), the temporal lobes' atlas (`careg/lobe.rs`), the labels taken anew (`careg/relabel.rs`), compressed nodes (`careg/uncompress.rs`) | 47 |
+| control points (`careg/temporal.rs`), the temporal lobes' atlas (`careg/lobe.rs`), the labels taken anew (`careg/relabel.rs`) | 47 |
 | the terms `-MAP`, `-DIST`, `-area` and `-LIKELIHOOD` (`careg/terms.rs`, `careg/slopes.rs`) | 47 |
 | several images (`careg/forms.rs`) | 47 |
 | the morph written and read as a warp volume (`morph.rs`, `invert.rs`, through `larmorx-fs-core`) | 47 |
 
-Not yet: `-bigventricles`, and `-align`'s new linear start (without `-no-re-init`): their methods are asked for. The
-sizes of `-uncompress`' steps differ from FreeSurfer's by up to 5 %.
+The last three options follow the specification's §4.12 to §4.14 (relay 48): squeezed nodes relieved
+(`careg/uncompress.rs`), `-align`'s new linear start (`careg/start.rs`), the ventricles registered first
+(`careg/ventricles.rs`). Black-box runs on made heads with larger ventricles (`.../freesurfer-cleanroom-careg/made.py`)
+then settled what the text left open: a voxel's class point is the one that holds its rounded prior point, the grid's
+faces keep their own direction in the ventricles' descent and in the new start's own steps, the change of a step is
+taken in single precision, and the first number of a ventricles' call is measured with the whole smoothness.
 
 The prior of a label at a prior point is weighed by `specs/freesurfer-io.md` §132 item 6's rule (an unseen label
 `0.1 / total`; the spec's §3.3 since its relay 29).

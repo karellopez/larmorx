@@ -34,8 +34,37 @@ fn priors_at(x: i32, y: i32, z: i32) -> Vec<(i32, f32)> {
     }
 }
 
+type Priors = fn(i32, i32, i32) -> Vec<(i32, f32)>;
+
 /// A small atlas file (version 5.0, no neighbour statistics).
 fn atlas_bytes() -> Vec<u8> {
+    atlas_bytes_of(&[(0, 2.0f32), (2, 105.0), (3, 62.0), (17, 76.0)], priors_at)
+}
+
+/// Whether a voxel (`half` 1) or a prior point (`half` 2) lies in a ventricle, `more` voxels larger than the atlas's.
+fn in_a_ventricle([x, y, z]: [i32; 3], half: i32, more: i32) -> bool {
+    let within = |v: i32, from: i32, to: i32| (from - more..to + more).contains(&(v * half));
+    within(x, 6, 10) && within(y, 4, 12) && within(z, 6, 10)
+}
+
+/// An atlas's ventricles in the middle, their caudates beside them, white matter around.
+fn ventricles_at(x: i32, y: i32, z: i32) -> Vec<(i32, f32)> {
+    let left = x >= 4;
+    if in_a_ventricle([x, y, z], 2, 0) {
+        return vec![(if left { 4 } else { 43 }, 0.8), (2, 0.2)];
+    }
+    if (2..6).contains(&x) && (2..6).contains(&y) && (2..6).contains(&z) {
+        return vec![(2, 0.1), (if left { 11 } else { 50 }, 0.9)];
+    }
+    let inside = (1..7).contains(&x) && (1..7).contains(&y) && (1..7).contains(&z);
+    vec![
+        (0, if inside { 0.1 } else { 0.9 }),
+        (2, if inside { 0.9 } else { 0.1 }),
+    ]
+}
+
+/// The atlas of `classes` (at every point the same ones, their means and variances a little different).
+fn atlas_bytes_of(classes: &[(i32, f32)], priors_at: Priors) -> Vec<u8> {
     let mut b = Vec::new();
     put_f32(&mut b, 5.0);
     put_f32(&mut b, 2.0);
@@ -51,10 +80,9 @@ fn atlas_bytes() -> Vec<u8> {
     for x in 0..4 {
         for y in 0..4 {
             for z in 0..4 {
-                let classes = [(0, 2.0f32), (2, 105.0), (3, 62.0), (17, 76.0)];
                 put_i32(&mut b, classes.len() as i32);
                 put_i32(&mut b, 40);
-                for (l, m) in classes {
+                for &(l, m) in classes {
                     put_i32(&mut b, l);
                     put_f32(&mut b, m + ((x + 2 * y + 3 * z) % 5) as f32);
                     put_f32(&mut b, 20.0 + (x + y + z) as f32);
@@ -575,6 +603,73 @@ fn rare_options_golden_and_threads() {
     // recorded on Linux x64 (relay 47)
     let want = "06416cac3c0bbcaa430da2ee0a713ad07be58e9b33995b84dcba9d724265ee99 6d0423c6a1ea7043955d05d6ef598d83d26dd08739e44fd9474a1e147e133db5 47dd2212aecc3a37e1e7379797242ce6c93a91891942d15da034131d09a92eea 3af59a7d5bc8df0b6f5d931ca46793f49c2c8a86b100a2ae645bde2a9b6eb5bb";
     assert_eq!(hashes.join(" "), want);
+}
+
+/// The searched ways of `-align` without `-no-re-init` and of `-bigventricles` (§4.13, §4.14), with FreeSurfer's
+/// defects and without: the morphs, the ventricles found, and the squeezed nodes' relief from a tight ratio.
+#[test]
+fn searched_starts_golden_and_threads() {
+    let _cwd = CWD.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-start-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let classes = [
+        (0, 2.0),
+        (2, 105.0),
+        (4, 30.0),
+        (11, 70.0),
+        (43, 30.0),
+        (50, 70.0),
+    ];
+    let mut head = volume_bytes(false);
+    for (i, v) in head[284..284 + 4096].iter_mut().enumerate() {
+        let i = i as i32;
+        let [x, y, z] = [i % 16, i / 16 % 16, i / 256];
+        *v = match () {
+            _ if *v == 0 => 0,
+            _ if in_a_ventricle([x, y, z], 1, 2) => 28 + ((x * 7 + y * 5 + z * 3) % 5) as u8,
+            _ if (3..13).contains(&x) && (3..13).contains(&y) => 68 + ((x + z * 5) % 6) as u8,
+            _ => 100 + ((x * 5 + y + z * 11) % 13) as u8,
+        };
+    }
+    std::fs::write(dir.join("brainmask.mgh"), volume_bytes(true)).unwrap();
+    std::env::set_current_dir(&dir).unwrap();
+    let mut hashes = Vec::new();
+    let usual = (atlas_bytes(), volume_bytes(false));
+    let ventricles = (atlas_bytes_of(&classes, ventricles_at), head);
+    for ((atlas, head), options) in [
+        (&usual, "-align -levels 2 -N 2"),
+        (&usual, "-uncompress -rthresh 0.97 -levels 1 -N 3"),
+        (&ventricles, "-bigventricles -smoothness 0.5 -levels 1 -N 2"),
+    ] {
+        std::fs::write(dir.join("atlas.gca"), atlas).unwrap();
+        std::fs::write(dir.join("norm.mgh"), head).unwrap();
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            let args: Vec<&str> = options.split(' ').collect();
+            let one = run_args(&dir, &args, "norm.mgh", 1, mode);
+            assert_eq!(one.3, 0, "{options}: {}", one.2);
+            assert_ne!(one.0, sha(b""), "{options}");
+            let found = std::fs::read(dir.join("v.mgz")).unwrap_or_default();
+            let three = run_args(&dir, &args, "norm.mgh", 3, mode);
+            assert_eq!(three.0, one.0, "{options}: 3 threads differ from 1");
+            assert_eq!(three.1, one.1, "{options}: 3 threads tell other lines");
+            assert_eq!(
+                std::fs::read(dir.join("v.mgz")).unwrap_or_default().len(),
+                found.len()
+            );
+            hashes.push(format!("{} {}", one.0, sha(one.1.as_bytes())));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    // recorded on Linux x64 (relay 48)
+    let want = [
+        "a34b632b0bc003ea34b51e33520198c86c757ee205d3a865a2f242cc500cde77 756097a9ea3e2cf3adb80f2e9611c22172fcb5c157708121a3292c15b3f14921",
+        "bd0ddf4289de431b25d3fba8cf71eb277b41d298e22713bf46c4d6115e2caf73 fab800d895637acb101a96a9bb0ceab28d3e1d1a7140a5945a9557045075f7c0",
+        "a1b20eed44b6a4a33a59778199bc788f71acadc3ee0cf0d4d77527d21dc8fd8b 45b8b212675848e2db4808462fd30ca1b14fb0997505c850764480a2c56ef76c",
+        "a1b20eed44b6a4a33a59778199bc788f71acadc3ee0cf0d4d77527d21dc8fd8b 45b8b212675848e2db4808462fd30ca1b14fb0997505c850764480a2c56ef76c",
+        "ddb0d017af02665a75e6415a4b844adce1aeaf96a4bff20c2beda645afc4cf62 a6f3b8e6c19ad28dd87f6114eb7226afd8c5f01b3cbeeb9f29e5994c00c1d27e",
+        "903f029d35fc6b1dc921b2758e13f0e8d7565a614bc4971ba0a2485ca73d2de4 6dbeae105de70950fb6c69784e7c9b00df5f5be1380eaf87a6d7375979fb88a6",
+    ];
+    assert_eq!(hashes, want);
 }
 
 /// Every name whole, as the system writes it: the label intensities and the log take the output's name without its

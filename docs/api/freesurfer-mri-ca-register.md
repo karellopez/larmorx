@@ -131,8 +131,9 @@ A run that fails raises `RuntimeError` with the program's messages, and a missin
 | `-RESET` | `reset` | the same before the first and the last registration |
 | `-REGULARIZE <v>`, `-REGULARIZE_MEAN <v>` | `regularize`, `regularize_mean` | how much the classes' variances and means are drawn to the atlas's average (0; 0.5 with `-align-after`) |
 | `-USEVAR`, `-NOVAR` | `use_variance` | the atlas's own variances instead of one for all |
-| `-align` | `align_before` | the atlas's brightness matched before the first registration, each structure moved onto the head by a transform of its own (written as `<name>_array.lta`), or by the earlier morph with `-L` and `-X`. **Only with `-no-re-init`**, an earlier morph or several images (see below) |
+| `-align` | `align_before` | the atlas's brightness matched before the first registration, each structure moved onto the head by a transform of its own (written as `<name>_array.lta`), or by the earlier morph with `-L` and `-X`. Without an earlier morph the nodes are then drawn to where their structures were found |
 | `-no-re-init` | `same_start` | with `-align`: the nodes stay where they are after the matching |
+| `-bigventricles` | `big_ventricles` | for enlarged ventricles: before the other registrations the ventricles are found in the head (written as `v.mgz` in the working folder) and the nodes around them are moved out over them |
 | `-secondpassrenorm` | `second_pass` | with `-align`: the matching done twice |
 | `-read_lta` | (command line only) | with `-align`: asks for `<name>_array.lta`; its transforms are not used, as in FreeSurfer |
 | `-RENORM_MAP`, `-cross-sequence` | `renormalize="map"` | the atlas's brightness matched before the registration by each structure's histogram, or, with an earlier morph, structure by structure |
@@ -153,7 +154,7 @@ A run that fails raises `RuntimeError` with the program's messages, and a missin
 | `-area <w>` | `area` | the weight of the volume around each node |
 | `-RELABEL <0 or 1>` | `relabel` | each node takes the likeliest structure at its place before a level |
 | `-RELABEL_AVGS <n>` | `relabel_averages` | the same from `n` averages down |
-| `-uncompress` | `uncompress` | compressed nodes are freed before a level and after every step (the sizes of these steps are not FreeSurfer's to the digit: see below) |
+| `-uncompress` | `uncompress` | nodes whose cells are compressed are freed before a level and after every step |
 | `-rthresh <r>` | `compression_ratio` | how small a node's volume may become before that |
 | `-WM` | `white_matter_first` | a first registration of the white matter's nodes alone |
 | `-TL <atlas>` | `temporal_lobe_atlas` | a first registration to an atlas of the temporal lobes. FreeSurfer throws its result away; larmorx too |
@@ -177,15 +178,15 @@ FreeSurfer's options that do nothing in its version 8.2.0 (`-F`, `-P`, `-SAMPLES
 `-WRITE_MEAN`, `-rusage`), its default `-nobigventricles` and those that only write diagnostic images are
 accepted with FreeSurfer's messages.
 
-**Not supported yet**, each ending the command with a message and exit status 1: `-bigventricles` (a
-registration of enlarged ventricles before the others; recon-all's `-bigventricles` flag asks for it), and
-`-align` without `-no-re-init` for a head without an earlier morph (FreeSurfer then moves all the nodes by one
-new linear transform). `-NOBRIGHT` ends with a message too: FreeSurfer's program crashes with it on every
-head.
+Every option is supported. `-NOBRIGHT` alone ends with a message: FreeSurfer's program crashes with it on
+every head.
 
-With `-uncompress` the steps that free the compressed nodes have sizes up to 5 % from FreeSurfer's. Every
-other option gives FreeSurfer's files on the small heads of the validation (`--upstream-defects reproduce`,
-steps of a fixed size): the same bytes but for the nodes' places, which agree to 0.0002 voxel.
+Every option gives FreeSurfer's files on the small heads of the validation (`--upstream-defects reproduce`):
+the same bytes but for the nodes' places, which agree to 0.0002 voxel where the steps have a fixed size.
+`-uncompress` and `-bigventricles` choose the size of each step by a search, which the last bits of its
+numbers decide: there the nodes agree to 0.003 and to 0.02 voxel, and where the search is long (many
+compressed nodes, a whole head's ventricles) the two programs' ways part as two runs of FreeSurfer do when a
+last bit of the head changes.
 
 ### Examples of `mri_ca_register`
 
@@ -215,6 +216,9 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
 
 - **FS-271**: an option without its number or file. FreeSurfer reads past the end of the command line: it
   crashes, or goes on with the name `(null)`. Here the command ends with a message.
+- **FS-20**: with `-bigventricles` a voxel whose value is a bin's own is not counted in the ventricles' and
+  caudates' histograms, so on a head of whole numbers, which every `norm.mgz` is, both stay empty and the
+  ventricles are not grown at all. Here they are counted.
 - **FS-273**: more than 100 `-ri` files are written past a table of 100. Here the command ends with a
   message, in both modes.
 - **FS-280**: `-VF` with a file that cannot be made crashes after the last registration, before the
@@ -242,6 +246,8 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
   place, and none near a last face. Here the node's own.
 - **FS-2328**: an atlas that holds the head's derivatives beside its values: FreeSurfer does not make them and
   goes on with the values alone, or crashes with several images. Here the atlas is refused.
+- **FS-2460**: after `-align` FreeSurfer draws the nodes to where their structures were found, but loses those
+  places after its first step, a tenth of the way. Here they are kept.
 
 Several other behaviours are kept in both modes, because pipelines may rely on them or because
 correcting them has not been measured yet. The specification lists them

@@ -110,8 +110,8 @@ Each option takes a fixed count of arguments (the tables) and takes them as they
 itself start with `-`. **FS-271**: an option given fewer arguments than it takes (necessarily the last argument):
 FreeSurfer reads past the arguments. Where the missing argument is a number or a file read at once (`-T`, `-DIAG`,
 `-invert-and-save`) it crashes (**(observed)**: `-dt` alone and `-T` alone end with signal 11 and print nothing);
-both modes print the messages up to there and end with `mri_ca_register: option <argument> needs more arguments`
-(standard error, status 1). A missing name the option only keeps (FreeSurfer goes on: it prints the name as
+by default the messages up to there and `mri_ca_register: option <argument> needs more arguments`
+(standard error, status 1); `reproduce`: status 139 and nothing printed (what the options had said was still waiting; relay 58, the second chain's 489). A missing name the option only keeps (FreeSurfer goes on: it prints the name as
 `(null)`, **(observed)**: `-mask` alone prints `using MR volume (null) to mask input volume...`, then the help,
 status 1; `-L a.m3z` prints `reading previously computed atlas xform a.m3z and applying inverse registration
 (null)`, then the help): **by default the same message** `mri_ca_register: option <argument> needs more arguments`,
@@ -2480,7 +2480,7 @@ prints the two programs' `init RMS` values side by side with their relative diff
 unreadable transform, input, mask and atlas, a RAS-to-RAS transform, two inputs for a one-input atlas, an unmade
 diagnostic file, 21 insertions, 101 `-ri`, `-invert-and-save` of a missing morph, every descent setting with its
 message) through the cache and compares status, standard output and standard error with the candidate's. Expected
-differences: FS-271's crashes (the candidate's message instead), FS-273.
+differences by default: FS-271's crashes (the candidate's message instead), FS-273.
 
 ### 6.7 The steps per descent (relay 29)
 
@@ -2581,7 +2581,7 @@ and 181.9 s (10.0 times). FreeSurfer gains 2.1 times from one to four threads an
 
 | ID | What FreeSurfer does | Default | `reproduce` |
 |---|---|---|---|
-| FS-271 | an option given fewer arguments than it takes: reads past the arguments (a crash for numbers and files read at once; a name the option only keeps printed as `(null)` and the program goes on) | `mri_ca_register: option <argument> needs more arguments`, status 1, for both kinds (rule B; relay 34: the kept names too, as the replica) | the message where FreeSurfer crashes (its crash is not reproduced); FreeSurfer's `(null)` and what follows for a kept name |
+| FS-271 | an option given fewer arguments than it takes: reads past the arguments (a crash for numbers and files read at once; a name the option only keeps printed as `(null)` and the program goes on) | `mri_ca_register: option <argument> needs more arguments`, status 1, for both kinds (rule B; relay 34: the kept names too, as the replica) | status 139 and nothing printed where FreeSurfer crashes (since relay 58); FreeSurfer's `(null)` and what follows for a kept name (not what lies past the arguments, which `-AMASK`, `-EXAMPLE` and `-L` without names print) |
 | FS-273 | a 101st `-ri` writes past the table of 100 names; the count's check then does not fire (§2.7) | `mri_ca_register: too many intensity files specified (max 100)`, status 253 | the same (rule B; memory contents) |
 | FS-272 | the Jacobian barrier gives 0 for a first parallelepiped inverted beyond −10 times its original volume but 200 for the second (§4.4) | rule D: kept in both modes; no accepted state of FreeSurfer's runs comes near it (relay 28), its trial states wait for the replica's count | the same |
 | FS-274 | the renormalisation's MR histogram places bin `i` at `(i + 1) b`, one bin above the values it counts: the windows keep `lo − 1` to `hi − 1` (and the top value), the peak's position used in the range checks and printed is one above its value (§4.9 steps 2 and 3.4) | rule D: FreeSurfer's kept in both modes until measured | the same |

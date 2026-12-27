@@ -35,7 +35,7 @@ recon-all's call (both streams: `mri_segment -wsizemm 13 -mprage antsdn.brain.mg
 
 ## Speed
 
-`validation/probes/fs-speed/time_steps.py`: recon-all's call, the programs in turns in one memory box, the same thread count on every side, the medians in seconds. FreeSurfer, the replica and the clean room in turns, beside other work (load 25 to 45): a first estimate.
+`validation/probes/fs-speed/time_steps.py`: recon-all's call, the programs in turns in one memory box, the same thread count on every side, the medians in seconds. FreeSurfer, the replica and the clean room in turns, beside other work (load 25 to 65): a first estimate.
 
 - recon-all's call, ds000005-sub-01: 1 thread: FreeSurfer 46.86 s, larmorx 30.14 s, the clean room 5.63 s (3 runs each); 4 threads: FreeSurfer 52.69 s, larmorx 18.45 s, the clean room 2.63 s (3 runs each).
 - recon-all's call, ds000228-sub-pixar008: 1 thread: FreeSurfer 55.24 s, larmorx 20.6 s, the clean room 4.45 s (3 runs each); 4 threads: FreeSurfer 50.04 s, larmorx 16.09 s, the clean room 2.36 s (3 runs each).

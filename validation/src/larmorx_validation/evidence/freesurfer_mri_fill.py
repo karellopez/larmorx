@@ -49,7 +49,7 @@ STRUCTURES = (
     ("Cortex, hippocampus and amygdala, left", (3, 17, 18), "voxels of the border, on the left"),
     ("Cortex, hippocampus and amygdala, right", (42, 53, 54), "voxels of the border, on the right"),
     ("Brain stem", (16,), "taken out: it hangs on both halves"),
-    ("Cerebellum", (7, 8, 46, 47), "taken out"),
+    ("Cerebellum", (7, 8, 46, 47), "taken out; the program before left almost nothing of it"),
     ("The third and fourth ventricle, and between them", (14, 15, 24, 72, 85), "to the nearer side"),
     ("No label", (0,), ""),
 )  # fmt: skip
@@ -79,12 +79,13 @@ def by_structure(ex_id: str, seg: np.ndarray, wm: np.ndarray, out: np.ndarray) -
         rows.append({"head": "Other labels", "sub": "", "cells": [{"v": v, "fmt": "count"} for v in rest]})  # fmt: skip
     rows.append({"head": "Together", "sub": "", "class": "is-total", "cells": [{"v": v, "fmt": "count"} for v in total]})  # fmt: skip
     return {"id": f"{ex_id}-structures", "title": f"What becomes of the white matter, structure by structure: {ORIGINAL}",
-            "columns": [{"label": "The segmentation's label"}, *({"label": x, "num": True} for x in ("White matter before", "In the left half", "In the right half", "Taken out", "Holes filled"))],
+            "columns": [{"label": "The segmentation's label"}, *({"label": x, "num": True} for x in ("White matter before", "In the left half", "In the right half", "Taken out", "Filled in"))],
             "rows": rows, "note": f"Voxels of 1 mm³, counted in the files (`{IN}`, `{OUT}`, `aseg.presurf.mgz`)."}  # fmt: skip
 
 
 def example(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str, shows: str, view: str, plane: str, at_label: tuple[int, ...],
-            caption: str) -> tuple[dict, object]:  # fmt: skip
+            caption: str, before: str = "") -> tuple[dict, object, str]:  # fmt: skip
+    """``before``: the voxels filled in an example shown above, for this one's text."""
     import nibabel as nib
     from scipy import ndimage
 
@@ -126,7 +127,7 @@ def example(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str
     fs.exact_verdicts(diffs[:-1], same, f"`{OUT}`", PROGRAM)
     table = by_structure(ex_id, seg, wm, arrays["fs"])
     _was, left, right, gone, filled = (c["v"] for c in table["rows"][-1]["cells"])
-    effect["reason"] = f"What the program does beyond looking up each voxel's label: it takes {gone:,} voxels out (blue), fills {filled:,} holes (apricot) and gives a side to those whose label has none."  # fmt: skip
+    effect["reason"] = f"What the program does beyond looking up each voxel's label: it takes {gone:,} voxels out (blue), fills holes of {filled:,} voxels in all (apricot) and gives a side to those whose label has none."  # fmt: skip
     effect["range"] = {out: 255.0}
     # in the slice with the most of the label's changed voxels, the one with the most of its kind around it
     s = exm.PLANE_AXES[plane][0]
@@ -152,6 +153,7 @@ def example(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str
         "right": f"{right:,}",
         "gone": f"{gone:,}",
         "filled": f"{filled:,}",
+        "before": before,
     }
     return {
         "id": ex_id, "title": title, "summary": summary,
@@ -172,25 +174,24 @@ def example(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str
         "order": fs.order(parts["panels"], diffs, [["The original against its input: what the program changed", ["fs-own"]]]),
         "shows": {"text": shows.format(**told) + " Both ports give FreeSurfer's volume, every voxel, in both modes." if ok else "The outputs differ; see the metrics.",
                   "verdicts": [{"diff": f"{p}-fix-fs", "port": by[f"{p}-fix-fs"]["port"], "verdict": by[f"{p}-fix-fs"]["verdict"]} for p in ("replica", "clean")]},
-    }, entry  # fmt: skip
+    }, entry, told["filled"]  # fmt: skip
 
 
 def examples(ctx: core.Context) -> tuple[list[dict], list]:
-    made = [
-        example(ctx, "fill-ds000005", "ds000005-sub-01-classic", title="recon-all's call on ds000005: one white matter, two halves", view="volume", plane="coronal", at_label=(16,),
-                caption="the crosshair in the brain stem, which the program takes out.",
-                shows="The two halves hang together at the corpus callosum and at the brain stem. The program cuts them apart, takes {gone} voxels out, most of them the brain stem's and the cerebellum's, and fills {filled} holes.",
-                summary="The second panel is the input with each voxel on the side its label names; where the label has no side it is drawn faintly. The first difference panel shows what the program does to that: blue where it takes voxels out, apricot where it fills a hole or gives a side to a voxel that had none."),
-        example(ctx, "fill-ds000228", "ds000228-sub-pixar008-classic", title="The cut through the corpus callosum: a child's head", view="slices", plane="axial", at_label=(251, 252, 253, 254, 255),
-                caption="the crosshair in the corpus callosum, whose voxels go to the nearer side.",
-                shows="The corpus callosum joins the two halves and belongs to neither. Each of its voxels goes to the side whose labelled voxels are nearer, so the cut runs along the middle, one voxel sharp.",
-                summary="The three slices go through the corpus callosum."),
-        example(ctx, "fill-ds005003", "ds005003-sub-RS001-classic", title="The call on a brain with a glioma", view="slices", plane="coronal", at_label=(2, 3, 77, 78, 0),
-                caption="the crosshair where the program changes most in the left half.",
-                shows="A tumour leaves gaps in the white matter that is found. The halves must be solid all the same: a gap that is closed all around is filled; one that opens to the outside stays, and the surface goes into it.",
-                summary="The same command on a head with a 70 ml frontal glioma."),
-    ]  # fmt: skip
-    return [e for e, _ in made], [c for _, c in made]
+    adult = example(ctx, "fill-ds000005", "ds000005-sub-01-classic", title="recon-all's call on ds000005: one white matter, two halves", view="volume", plane="coronal", at_label=(16,),
+                    caption="the crosshair in the brain stem, which the program takes out.",
+                    shows="The two halves hang together at the corpus callosum and at the brain stem. The program cuts them apart, takes {gone} voxels out, nearly all of them the brain stem's, and fills the holes left in each half, {filled} voxels in all.",
+                    summary="The second panel is the input with each voxel on the side its label names; where the label has no side it is drawn faintly. The first difference panel shows what the program does to that: blue where it takes voxels out, apricot where it fills a hole or gives a side to a voxel that had none.")  # fmt: skip
+    child = example(ctx, "fill-ds000228", "ds000228-sub-pixar008-classic", title="The cut through the corpus callosum: a child's head", view="slices", plane="axial", at_label=(251, 252, 253, 254, 255),
+                    caption="the crosshair in the corpus callosum, whose voxels go to the nearer side.",
+                    shows="The corpus callosum joins the two halves and belongs to neither. Each of its voxels goes to the side whose labelled voxels are nearer, so the cut runs along the middle.",
+                    summary="The three slices go through the corpus callosum.")  # fmt: skip
+    glioma = example(ctx, "fill-ds005003", "ds005003-sub-RS001-classic", title="The call on a brain with a glioma", view="slices", plane="coronal", at_label=(2, 3, 77, 78, 0), before=adult[2],
+                     caption="the crosshair where the program changes most in the left half.",
+                     shows="A tumour leaves gaps in the white matter that was found. The halves must be solid all the same: gaps that are closed all around are filled, {filled} voxels here against {before} in the adult above. A gap that opens to the outside stays, and the surface will go into it.",
+                     summary="The same command on a head with a 70 ml frontal glioma.")  # fmt: skip
+    made = [adult, child, glioma]
+    return [m[0] for m in made], [m[1] for m in made]
 
 
 def export(ctx: core.Context) -> dict:

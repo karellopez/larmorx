@@ -78,8 +78,8 @@ fn add_face(c: &mut Corrected, t: [u32; 3]) {
         c.corners[v as usize].push(corner(f, k));
     }
     for k in 0..3 {
-        let q = c.faces[f].map(|v| &c.sphere[v as usize]);
-        if looks_inwards(q, k) {
+        let [at, q] = [&c.current, &c.sphere].map(|of| c.faces[f].map(|v| &of[v as usize]));
+        if looks_inwards(at, q, k) {
             swap(c, f, (k + 2) % 3, (k + 1) % 3);
         }
     }

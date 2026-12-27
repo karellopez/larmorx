@@ -402,6 +402,8 @@ struct Clock {
 fn find(p: &mut Process, f: &Files, g: &mut Given, threads: usize) -> Result<Vec<Defect>, Stop> {
     p.put_err(b"\nCorrection of the Topology\n");
     let s = &mut g.shape;
+    // (from the positions kept, not from those the measures moved a vertex without a direction to: observed)
+    s.back(p, set::CANONICAL)?;
     s.centre_sphere(p)?;
     s.save(p, set::CANONICAL)?;
     p.put_err(b"marking ambiguous vertices...\n");

@@ -2,7 +2,7 @@
 //! Each defect's best patch looked for and built into the corrected surface (`specs/mris_fix_topology.md` §4 steps 5 to 7, §4d step 4,
 //! §4f).
 
-use larmorx_core::defects::{FS_1561, FS_1569, FS_1570, FS_1572, FS_2209, FS_2400};
+use larmorx_core::defects::{FS_1561, FS_1569, FS_1570, FS_1572, FS_2207, FS_2209, FS_2400};
 use larmorx_fs_core::clib::{atof, atoi};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
@@ -196,7 +196,16 @@ fn patch(
         weigh(p, w.how, &mut run.weights);
     }
     let volume = if run.weights[3] > f64::from(f32::EPSILON) && !in_order {
-        let v = Volume::new(c, b, w.image, &around, o.resolution, s.threads);
+        let reproduce = p.mode().reproduce();
+        p.note(
+            &FS_2207,
+            if reproduce {
+                "a face's obtuse corners weighed as right ones"
+            } else {
+                "a face's obtuse corners weighed by their own angles (FreeSurfer: as right ones)"
+            },
+        );
+        let v = Volume::new(c, b, w.image, &around, o.resolution, reproduce, s.threads);
         Some(v)
     } else {
         None

@@ -257,6 +257,8 @@ pub(crate) struct Bench {
     pub global: Vec<u32>,
     pub at: Vec<Four>,
     pub sphere: Vec<Four>,
+    /// Where the vertices were before the surface was smoothed.
+    pub before: Vec<Four>,
     /// The normals of the patch's vertices before any patch, and the numbers they were reached by in the patches before.
     pub normal: Vec<Four>,
     pub reached: Vec<u32>,
@@ -407,6 +409,7 @@ impl Bench {
             patch: list.len(),
             listed,
             at: global.iter().map(|&v| c.original[v as usize]).collect(),
+            before: global.iter().map(|&v| c.current[v as usize]).collect(),
             normal: list.iter().map(|&v| c.normal[v as usize]).collect(),
             reached: list.iter().map(|&v| c.reached[v as usize]).collect(),
             global,

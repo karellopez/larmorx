@@ -54,9 +54,11 @@ fn at_corner(q: [&Four; 3], k: usize) -> [f32; 3] {
     ]
 }
 
-/// Whether a face looks inwards at its corner `k`, seen from the sphere's middle to the face's.
-pub(crate) fn looks_inwards(q: [&Four; 3], k: usize) -> bool {
-    let n = at_corner(q, k);
+/// Whether a new face is to be turned at its corner `k`: its direction there on the original surface (`at`), seen from the sphere's middle
+/// to the face's on the sphere (`q`). So half of the faces are turned for no reason of theirs, and turned again by [`is_turned`]; what is
+/// left of it is which corner stands first in a face whose corners lie nearly on a line.
+pub(crate) fn looks_inwards(at: [&Four; 3], q: [&Four; 3], k: usize) -> bool {
+    let n = at_corner(at, k);
     let c: [f32; 3] = std::array::from_fn(|a| ((q[1][a] + q[2][a]) / 2.0 + q[0][a]) / 2.0);
     (n[0] * c[0] + n[1] * c[1]) + n[2] * c[2] < 0.0
 }

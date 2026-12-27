@@ -43,7 +43,7 @@ pub(crate) struct Volume {
     own: Vec<Option<u32>>,
     /// Per vertex of the bench the sum of its faces' directions by their angles there.
     pseudo: Vec<Point>,
-    glibc: bool,
+    angles: Angles,
 }
 
 /// A face of the bench whose sides may hang on the patch.
@@ -90,14 +90,22 @@ fn three(q: &Four) -> Point {
     [q[0], q[1], q[2]]
 }
 
-/// A face's angle at its corner `k`, a right one for every obtuse one (its cosine is cut to 0: observed).
-fn angle(q: [&Four; 3], k: usize, glibc: bool) -> f32 {
+/// How a face's angles are taken.
+#[derive(Clone, Copy, Debug)]
+struct Angles {
+    glibc: bool,
+    /// The least cosine: FreeSurfer's is 0, so that it takes a right angle for every obtuse one (FS-2207).
+    least: f32,
+}
+
+/// A face's angle at its corner `k`.
+fn angle(q: [&Four; 3], k: usize, how: Angles) -> f32 {
     let o = three(q[k]);
     let a = less(three(q[(k + 1) % 3]), o);
     let b = less(three(q[(k + 2) % 3]), o);
     // (by one length after the other: observed where the directions cancel)
-    let c = (dot(a, b) / dot(a, a).sqrt() / dot(b, b).sqrt()).clamp(0.0, 1.0);
-    if glibc {
+    let c = (dot(a, b) / dot(a, a).sqrt() / dot(b, b).sqrt()).clamp(how.least, 1.0);
+    if how.glibc {
         math::acosf_glibc(c)
     } else {
         math::acosf(c)
@@ -281,6 +289,7 @@ impl Volume {
         image: &Image,
         around: &Around,
         per_mm: i32,
+        reproduce: bool,
         threads: usize,
     ) -> Volume {
         let (low, size) = Volume::corner(b, per_mm);
@@ -301,7 +310,10 @@ impl Volume {
             rim: Vec::new(),
             own: Vec::new(),
             pseudo: Vec::new(),
-            glibc: super::GLIBC,
+            angles: Angles {
+                glibc: super::GLIBC,
+                least: if reproduce { 0.0 } else { -1.0 },
+            },
         };
         let mut seen = vec![false; n];
         let row = size[0];
@@ -364,7 +376,7 @@ impl Volume {
             let mut n = [0f32; 3];
             for k in &c.corners[v as usize] {
                 let t = c.faces[k.face()];
-                let a = angle(t.map(q), k.place(), self.glibc);
+                let a = angle(t.map(q), k.place(), self.angles);
                 n = plus(n, normal(k.face()).map(|c| c * a));
             }
             n
@@ -457,7 +469,7 @@ impl Volume {
         for (i, t) in patch.faces.iter().enumerate() {
             let n = three(&lay.face[first + i]);
             for (k, &v) in t.iter().enumerate() {
-                let a = angle(t.map(|v| &lay.at[v as usize]), k, self.glibc);
+                let a = angle(t.map(|v| &lay.at[v as usize]), k, self.angles);
                 let to = &mut field.pseudo[v as usize];
                 *to = plus(*to, n.map(|c| c * a));
             }

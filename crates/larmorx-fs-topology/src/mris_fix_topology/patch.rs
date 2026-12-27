@@ -372,7 +372,8 @@ impl Patch {
         // turned outwards, looked at from each corner
         for k in 0..3 {
             let t = self.faces[f - self.given];
-            if looks_inwards(t.map(|v| &b.sphere[v as usize]), k) {
+            let [at, q] = [&b.before, &b.sphere].map(|of| t.map(|v| &of[v as usize]));
+            if looks_inwards(at, q, k) {
                 self.swap(f, (k + 2) % 3, (k + 1) % 3);
             }
         }

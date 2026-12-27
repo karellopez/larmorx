@@ -3712,8 +3712,9 @@ array sets them.
    data array in file <file>: nvertices=<rows> ncols=<the first array's columns> expected
    num_vertices=<n>` (as `int`s), `NULL`. FS-521: FreeSurfer chooses correctly only when every array
    of the file has that intent; otherwise it counts the arrays of every intent of the list (applying
-   the same size check across them) and then uses an intent read from memory it never wrote (in the
-   probe's runs one no array had: every value 0, the printed name `NIFTI_INTENT_NONE`). By default the
+   the same size check across them) and then uses an intent read from memory it never wrote (mostly 0, which is
+   `NIFTI_INTENT_NONE` itself: the arrays of that intent are read and the other frames stay 0, or, in other runs of the same call, every
+   value is 0; the printed name `NIFTI_INTENT_NONE` in both). By default the
    first intent found is chosen and only its arrays counted.
 5. No array of these intents: `MRISreadGiftiAsMRI: no overlay data found in file <file>`, `NULL`.
 6. `INFO: Found <frames> <gifticlib's name of the intent> DataArray` on standard output.

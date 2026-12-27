@@ -388,7 +388,8 @@ def _drawn(rng: np.random.Generator, where: Path) -> str:
 
 
 CALLED = {k: (what, [_here(x) for x in lines]) for k, (what, lines) in LINES.items()}
-CALLED["messages"][1].extend([_here(f"{A} {T}").replace(" SUBJECTS_DIR=sd", ""), f"SUBJECTS_DIR=sd {A} {T}"])  # fmt: skip
+# (FreeSurfer's programs always run with FREESURFER_HOME here: larmorx's answer without it is the specification's)
+CALLED["messages"][1].append(_here(f"{A} {T}").replace(" SUBJECTS_DIR=sd", ""))
 LINES_OF = Lines(PROGRAM, fill, CALLED, RANDOM, _drawn, {"mask": mask, "memory": ("FS-49", "FS-1455", "FS-1492", "FS-1493"), "aborts": True})  # fmt: skip
 
 

@@ -14648,7 +14648,7 @@ def _(ctx: Context) -> dict[str, Any]:
         j = lx.freesurfer.mris_jacobian(ctx.dir / "src/surf/lh.white", ctx.dir / "src/surf/lh.sphere.reg", **room)  # fmt: skip
         s = lx.freesurfer.mri_brainvol_stats("sub", subjects_dir=ctx.dir, **room)
     table = lx.freesurfer.read_stats(s.table)
-    return {"regions": a.output.labels, "ratio": np.asarray(j.output), "volumes": np.array([m.value for m in table.measures.values()])}  # fmt: skip
+    return {"regions": a.output.regions, "ratio": np.asarray(j.output), "volumes": np.array([m.value for m in table.measures.values()])}  # fmt: skip
 
 
 @case("py.freesurfer.mris_sphere", covers=("lx.freesurfer.mris_sphere",))

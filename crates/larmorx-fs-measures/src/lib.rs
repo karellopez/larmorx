@@ -67,7 +67,8 @@ pub fn run(
     let mut process = Process::new(env, mode, out, err);
     process.progname = argv[0].clone();
     process.set_io_threads(thread_count(process.env.get("OMP_NUM_THREADS")));
-    let status = body(&mut process, &argv).unwrap_or_else(Stop::status);
+    // (what the system keeps of a status: one byte)
+    let status = body(&mut process, &argv).unwrap_or_else(Stop::status) & 0xff;
     let notices = process.take_notices();
     notices.print(process.err());
     process.flush();

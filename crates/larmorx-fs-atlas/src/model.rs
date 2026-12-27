@@ -24,6 +24,16 @@ pub fn no_variances(atlas: &mut Atlas) {
     }
 }
 
+/// The determinant of class `c`'s covariance, in single precision (`specs/freesurfer-maths.md` §8.8).
+pub fn determinant(atlas: &Atlas, c: usize) -> f32 {
+    let (n, ncov) = (atlas.ninputs, atlas.ncov());
+    let tri = &atlas.class_cov[c * ncov..(c + 1) * ncov];
+    if n == 1 {
+        return tri[0];
+    }
+    larmorx_core::vnl_fixed::determinant::<f32>(&crate::em::criteria::matrix(tri, n, true), n)
+}
+
 /// The full covariance matrix of class `c` (row-major, `n x n`, `f64`).
 pub fn covariance(atlas: &Atlas, c: usize) -> Vec<f64> {
     let n = atlas.ninputs;
@@ -98,7 +108,7 @@ pub fn regularize_covariances(atlas: &mut Atlas, r: f64) -> Vec<String> {
     for c in 0..nclass {
         let ntrain = atlas.class_ntrain[c];
         let enough = if ntrain == 0 {
-            det_inverse(&covariance(atlas, c), n).0 > 1.0
+            determinant(atlas, c) > 1.0
         } else {
             (ntrain as f64) * (n as f64) > enough_limit
         };

@@ -68,7 +68,21 @@ fn run_canny(ctx: &mut Context<'_>) -> Result<(), OpError> {
     };
     let (lower, upper) = (threshold(ctx, 6), threshold(ctx, 7));
     let image: AntsImage<f32> = ctx.read(&name)?;
-    if sigma != 1.0 {
+    let mode = ctx.notices.mode();
+    let edges = filters::canny(image.view(), sigma, lower, upper, mode, ctx.n_threads)?;
+    // Where the two may agree (no edge at all, or a small image) the other one is computed too.
+    let named = sigma != 1.0
+        && (image.len() > 1 << 20 && edges.iter().any(|e| *e != 0.0)
+            || edges
+                != filters::canny(
+                    image.view(),
+                    sigma,
+                    lower,
+                    upper,
+                    super::labels::other(mode),
+                    ctx.n_threads,
+                )?);
+    if named {
         ctx.notices.add(
             &defects::ANTS_227,
             if ctx.fix() {
@@ -80,8 +94,6 @@ fn run_canny(ctx: &mut Context<'_>) -> Result<(), OpError> {
             },
         );
     }
-    let mode = ctx.notices.mode();
-    let edges = filters::canny(image.view(), sigma, lower, upper, mode, ctx.n_threads)?;
     ctx.write(&output, image.derived(edges))?;
     Ok(())
 }

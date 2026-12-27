@@ -24,13 +24,30 @@ import datetime
 import json
 import platform
 import re
-import statistics
 import subprocess
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "validation" / "src"))
+sys.path.insert(0, str(HERE))
+
+import check as probe  # noqa: E402
+from larmorx_validation.freesurfer import record_cases  # noqa: E402
+
 NAME = "freesurfer-mris-smooth"
+FIRST = (
+    "recon-all's first call: the surface as it was cut out of the voxels",
+    "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+)
+SECOND = (
+    "recon-all's second call: the white surface, smoothed a little",
+    "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+)
+#: recon-all's four calls a run, in its order: what they do, the command
+CALLS = {"1": FIRST, "2": FIRST, "3": SECOND, "4": SECOND}
+LABELS = {"1": "the first call, left", "2": "the first call, right", "3": "the second call, left", "4": "the second call, right"}  # fmt: skip
 
 
 def commit() -> str:
@@ -87,42 +104,15 @@ def check_probe(log: Path) -> dict:
     return {"same": same, "port_only": only, "differ": differ, "passed": passed}
 
 
-def speed(js: Path) -> list[dict]:
-    rows = json.loads(js.read_text(encoding="utf-8"))
-    per: dict[tuple[str, int], dict[str, float]] = {}
-    runs: dict[tuple[str, int], int] = {}
-    for r in rows:
-        k = (r["run"], int(r["threads"]))
-        p = per.setdefault(k, {"official": 0.0, "port": 0.0})
-        p["official"] += statistics.median(r["freesurfer"])
-        p["port"] += statistics.median(r["port"])
-        runs[k] = len(r["port"])
-    out = []
-    for run in sorted({k[0] for k in per}):
-        out.append(
-            {
-                "head": run,
-                "threads": {
-                    str(t): {
-                        "runs": runs[(run, t)],
-                        "official_s": round(per[(run, t)]["official"], 2),
-                        "port_s": round(per[(run, t)]["port"], 2),
-                    }
-                    for (h, t) in sorted(per)
-                    if h == run
-                },
-            }
-        )
-    return out
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--open", type=Path, required=True)
     ap.add_argument("--check", type=Path, required=True)
     ap.add_argument("--replay", nargs="+", required=True, help="<mode>:<folder of reports>")
     ap.add_argument("--memory", type=Path, required=True)
-    ap.add_argument("--speed", type=Path, required=True)
+    ap.add_argument("--speed", type=Path, nargs="+", required=True)
+    ap.add_argument("--speed-note", default="", help="where and beside what the times were taken")
+    ap.add_argument("--threads", type=int, default=1, help="the replays' threads")
     ap.add_argument("--golden", required=True)
     ap.add_argument("--golden-fix", required=True)
     ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
@@ -157,7 +147,16 @@ def main(argv: list[str] | None = None) -> int:
         "recorded_steps": steps,
         "golden": {"reproduce": a.golden, "fix": a.golden_fix},
         "memory": memory,
-        "speed": speed(a.speed),
+        "speed": record_cases.speed_from(a.speed, LABELS, steps),
+        "speed_note": a.speed_note,
+        "cases": record_cases.recorded(steps, CALLS)
+        + record_cases.check_log(
+            a.check.read_text(encoding="utf-8", errors="replace"),
+            {c[0]: c[1] for c in probe.CASES},
+            "mris_smooth",
+            "a small cortical surface (10,242 vertices)",
+            "a call that FreeSurfer never ends (FS-1137): there is no answer to compare",
+        ),
         "memory_speed_measured": a.measured,
     }
     out = REPO / "docs" / "validation" / f"{NAME}.json"
@@ -177,14 +176,14 @@ def main(argv: list[str] | None = None) -> int:
         "larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] "
         "freesurfer mris_smooth ...`).",
         "- **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_smooth) and "
-        "recon-all's recorded calls on the six FreeSurfer reference heads.",
+        f"recon-all's recorded calls on {len({re.sub(r'-(classic|v8).*$', '', s['run']) for s in steps})} FreeSurfer reference heads.",
         "",
         "## recon-all's recorded steps",
         "",
         "The replay tool (`larmorx_validation freesurfer-replay`): recon-all's four `mris_smooth` calls "
         "per run (`-nw -seed 1234 <hemi>.orig.nofix <hemi>.smoothwm.nofix` and `-n 3 -nw -seed 1234 "
         "<hemi>.white.preaparc <hemi>.smoothwm`, both hemispheres; both streams), replayed with the "
-        "port at one thread; the output surface (its command lines aside) and the exit status "
+        f"port at {a.threads} thread{'' if a.threads == 1 else 's'}; the output surface (its command lines aside) and the exit status "
         "compared:",
         "",
     ]
@@ -247,19 +246,13 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Speed",
         "",
-        "`validation/probes/fs-speed/time_steps.py`: recon-all's four calls per head, both programs "
-        "alternating in one memory box, the same thread count on both sides (FreeSurfer's "
-        "`OMP_NUM_THREADS`), the sum of the four calls' medians in seconds (other agents ran beside "
-        "them)" + (f"; {a.measured}" if a.measured else "") + ":",
+        "`validation/probes/fs-speed/time_steps.py`: recon-all's calls, the programs in turns "
+        "in one memory box, the same thread count on every side (FreeSurfer's "
+        "`OMP_NUM_THREADS`), the medians in seconds a call (other work ran beside them: a first "
+        "estimate)" + (f"; {a.measured}" if a.measured else "") + ":",
         "",
     ]
-    for s in rec["speed"]:
-        parts = [
-            f"{t} thread{'s' if t != '1' else ''}: FreeSurfer {v['official_s']} s, larmorx "
-            f"{v['port_s']} s ({v['runs']} runs each)"
-            for t, v in s["threads"].items()
-        ]
-        md.append(f"- {s['head']}: " + "; ".join(parts) + ".")
+    md += record_cases.speed_lines(rec["speed"])
     md += [
         "",
         "## Defects",

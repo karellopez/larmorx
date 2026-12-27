@@ -43,3 +43,15 @@ nu = lx.freesurfer.mri_nu_correct_mni("mri/orig.mgz", "nu.mgz", uchar="mri/trans
 "--tmp, --tmpdir, --cleanup, --no-cleanup" = "the temporary folder, which is the call's own"
 "--debug" = "the shell's trace, which larmorx's script does not have"
 "-h, -u, -usage, --usage, -help, --help, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-mri-nu-correct-clean-room"
+about = """
+Its files, its log and both its streams are FreeSurfer's byte for byte with `reproduce`: recon-all's two calls on the recorded heads, and every option on small
+volumes. By default the logarithms and exponentials of ANTs' N4 are rounded correctly: about 100 of a head's 16.8 million voxels differ by 1 (a few by 2 before
+the volume is made one of bytes). The volume is the same for any number of threads. Without `--ants-n4` it runs MNI's own `nu_correct`, which FreeSurfer
+8.2.0 does not bring.
+
+**Speed.** recon-all's call that gives `nu.mgz`, whole program, first estimates on a busy machine: 4.2 s on one thread, 2.4 on four, 2.0 on eight; FreeSurfer
+takes 159 s on one thread beside the same load. It holds about 320 MiB (FreeSurfer: 600)."""

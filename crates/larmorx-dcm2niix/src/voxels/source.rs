@@ -7,10 +7,11 @@ use larmorx_core::defects;
 use larmorx_io::jpeg2000;
 
 use super::lossless::{self, Place};
-use super::{Load, Plan, Source, Stored, jpeg_ls, lossy, run_lengths};
+use super::{Load, Plan, Source, Stored, lossy, run_lengths};
 use crate::code::Compression;
 use crate::message::text;
 use crate::nifti::{self, NiftiHeader};
+use larmorx_io::jpeg_ls;
 
 /// A decoded frame of a JPEG image.
 struct Decoded {

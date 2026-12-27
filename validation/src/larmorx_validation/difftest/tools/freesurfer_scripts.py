@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The clean rooms of ``crates/larmorx-fs-scripts`` under random testing: `rca-surfreg`, `label-cortex`, `mri_mergelabels`, `fscalc`, `mergeseg`,
-`seg2cc`, `mri_cor2label`, `mri_relabel_hypointensities` and `mri_volsynth`, by their implementers (FreeSurfer's scripts and programs are run, never opened).
+`seg2cc`, `mri_cor2label`, `mri_relabel_hypointensities`, `mri_volsynth`, the small scripts of names, tables and parameters and those of the
+longitudinal stream, by their implementers (FreeSurfer's scripts and programs are run, never opened).
 
 A case is a line of options as the script's suite draws them, in a folder made for the case from a seed: other surfaces, spheres and atlases for
 `rca-surfreg`, other surfaces and segmentations for `label-cortex` (its label then differs from case to case), other label files, some of them
@@ -199,6 +200,46 @@ def _tool(script: str, weight: float, timeout: int) -> Tool:
     )  # fmt: skip
 
 
+def _several(name: str, title: str, module: str, weight: float) -> Tool:
+    """The scripts of a suite that draws the script too: the line with the file that it reads, or on heads made for the case."""
+
+    def draw(d: gen.Draw) -> dict:
+        seed = int(d.rng.integers(2**31))
+        suite, rng = _suite(module), np.random.default_rng(seed)
+        made = {}
+        if hasattr(suite, "draw_script"):
+            script, line, made = suite.draw_script(rng, "r")
+        else:
+            script, line = suite.draw_line(rng)
+        extra = {"script": script, "line": line, "files": made, "world": seed}
+        return {"groups": [group(script, line)], "options": [script], "extra": extra}
+
+    def case(recipe: dict, impl: str, **kw):
+        from larmorx_validation.parity.harness import Case
+
+        del impl, kw
+        return Case(recipe_id(recipe), "random", "a line drawn, with the files made for it", ("recipe", recipe))  # fmt: skip
+
+    def run_case(case, checks) -> None:
+        suite, extra = _suite(module), case.payload[1]["extra"]
+        # (the files that a line needs, or the movements of the heads)
+        world = extra["files"] if hasattr(suite, "draw_script") else np.random.default_rng(extra["world"] + 1)  # fmt: skip
+        if isinstance(world, dict):
+            suite.compare_all(extra["script"], [extra["line"]], world, checks)
+        else:
+            suite.compare_all(extra["script"], [extra["line"]], checks, world)
+
+    def unavailable() -> str:
+        return _suite("freesurfer_file_names").available()
+
+    return Tool(
+        name=name, title=title, suite=_suite(module).SUITE, implementations=("clean-room",), draw=draw, case=case,
+        run=lambda impl: run_case, exact=lambda impl: False, exact_checks=(), timeout=600, weight=weight, unavailable=unavailable, family="freesurfer",
+    )  # fmt: skip
+
+
+SMALL_SCRIPTS = _several("freesurfer-small-scripts-clean-room", "fname2stem, csvprint, rca-config and rca-config2csh (the clean rooms)", "freesurfer_small_scripts", 1.0)  # fmt: skip
+LONGITUDINAL = _several("freesurfer-longitudinal-clean-room", "make_upright, longmc, rca-base-init and rca-long-tp-init (the clean rooms)", "freesurfer_longitudinal", 1.0)  # fmt: skip
 RCA_SURFREG = _tool("rca-surfreg", 1.0, 900)
 LABEL_CORTEX = _tool("label-cortex", 1.0, 300)
 MERGELABELS = _tool("mri_mergelabels", 0.5, 300)

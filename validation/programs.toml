@@ -712,6 +712,24 @@ next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
+name = "csvprint"
+command = "larmorx freesurfer csvprint"
+does = "Prints columns of a table, of the rows wanted."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-small-scripts-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "fname2stem"
+command = "larmorx freesurfer fname2stem"
+does = "Takes the extension off a file's name."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-small-scripts-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
 name = "fs-check-os"
 command = "larmorx freesurfer fs-check-os"
 does = "Says whether this system is one of those a study allows."
@@ -748,11 +766,74 @@ next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
+name = "fsr-getxopts"
+command = "larmorx freesurfer fsr-getxopts"
+does = "Gives the expert options that files hold for a program."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-small-scripts-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "longmc"
+command = "larmorx freesurfer longmc"
+does = "Puts a time point's images into the space of its base."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-longitudinal-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "make_upright"
+command = "larmorx freesurfer make_upright"
+does = "Turns a head upright, by its own left-right mirror."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-longitudinal-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
 name = "mergeseg"
 command = "larmorx freesurfer mergeseg"
 does = "Puts one segmentation into another."
 api = "docs/api/freesurfer-scripts.md"
 records = { replica = ["freesurfer-mergeseg"], clean-room = ["freesurfer-mergeseg-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "rca-base-init"
+command = "larmorx freesurfer rca-base-init"
+does = "Begins a base: the average head of a person's time points."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-longitudinal-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "rca-config"
+command = "larmorx freesurfer rca-config"
+does = "Reads recon-all's parameters, changes those that arguments name, writes them."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-small-scripts-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "rca-config2csh"
+command = "larmorx freesurfer rca-config2csh"
+does = "Gives recon-all's parameters as lines of the shell."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-small-scripts-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "rca-long-tp-init"
+command = "larmorx freesurfer rca-long-tp-init"
+does = "Begins a time point anew from its base."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-longitudinal-clean-room"] }
 next_release = ["replica", "clean-room"]
 
 [[program]]

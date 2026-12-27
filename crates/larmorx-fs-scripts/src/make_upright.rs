@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `make_upright` (`specs/freesurfer-small-scripts.md` §6): a head turned upright, registered to its own left-right mirror and moved half of the way.
 
-use larmorx_core::defects::FS_2082;
+use larmorx_core::defects::{FS_1277, FS_2082};
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Process, Stop};
 
@@ -18,6 +18,10 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Ok(1);
     };
     as_given(p, &argv[1..4]);
+    if !cfg!(windows) && argv[1..4].iter().any(|name| name.contains(&b'\\')) {
+        // (the shell reads the names again, and a backslash is lost)
+        p.note(&FS_1277, "every name as given");
+    }
     let own = format!("/tmp.make_upright.{}", std::process::id());
     let folder = unused([folder_of(turned), own.as_bytes()].concat());
     make_folder(p, &folder);

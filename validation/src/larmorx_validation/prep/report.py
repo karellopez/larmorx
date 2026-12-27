@@ -242,9 +242,10 @@ def _surfaces(rows: Sequence[Mapping[str, Any]]) -> list[str]:
         ("clean-room fix", "### The same, larmorprepx's defaults"),
     ):
         found: dict[str, dict[str, Mapping[str, Any]]] = {}
-        for row in rows:
+        for row in sorted(rows, key=lambda r: SURFACES.index(r["step"])):
             if row["mode"] == mode:
                 name = row["result"].split(": ")[-1].removesuffix(" L").removesuffix(" R")
+                name = f"FreeSurfer's head {name}" if row["step"] == "fs-way" else name
                 found.setdefault(name, {})[f"{row['run']} {row['result']}"] = row
         if found:
             lines += [title, "", *_furthest(found), ""]

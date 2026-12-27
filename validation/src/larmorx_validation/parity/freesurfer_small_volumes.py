@@ -17,7 +17,11 @@ from pathlib import Path
 import numpy as np
 
 from larmorx_validation.parity import freesurfer_mgh as mgh
-from larmorx_validation.parity import freesurfer_morph, freesurfer_small
+from larmorx_validation.parity import (
+    freesurfer_morph,
+    freesurfer_recorded_calls,
+    freesurfer_small,
+)
 from larmorx_validation.parity.freesurfer_file_names import available
 from larmorx_validation.parity.freesurfer_lines import Lines
 from larmorx_validation.parity.harness import Case, CheckList, Suite
@@ -503,12 +507,55 @@ PROGRAMS: freesurfer_small.Programs = {
 }  # fmt: skip
 
 
+# ---------------------------------------------------------------- on recorded heads
+
+HEAD_RUN = "ds000005-sub-01-classic/sub-01"
+LONG = "ds000114-sub-01-classic-long"
+
+
+def fill_head(where: Path) -> None:
+    freesurfer_small.head(HEAD_RUN, where)
+    for name in ("sub-01_ses-test", "sub-01_ses-retest", "sub-01_base", "sub-01_ses-test.long.sub-01_base"):  # fmt: skip
+        freesurfer_small.head(f"{LONG}/{name}", where, name)
+    (where / "o").mkdir()
+
+
+def fuse_call() -> str:
+    """recon-all's call of ``mri_fuse_segmentations`` in a longitudinal run."""
+    lists = [f"-{o} " + " ".join(f"sub-01_{s}/mri/{file}.mgz" for s in ("ses-test", "ses-retest")) for o, file in (("a", "aseg.presurf"), ("c", "aseg.auto_noCCseg"), ("n", "norm"))]  # fmt: skip
+    ltas = " ".join(f"sub-01_base/mri/transforms/sub-01_{s}_to_sub-01_base.lta" for s in ("ses-test", "ses-retest"))  # fmt: skip
+    return " ".join(
+        [*lists, "-t", ltas, "sub-01_ses-test.long.sub-01_base/mri/norm.mgz o/fused.mgz"]
+    )
+
+
+M = "h/mri"
+ON_A_HEAD: dict[str, list[str]] = {
+    "mri_diff": [
+        f"{M}/norm.mgz {M}/norm.mgz", f"{M}/norm.mgz {M}/nu.mgz --ssd --rms --diff o/d.mgz --avg-diff o/m.txt", f"{M}/nu.mgz {M}/brain.mgz --no-exit-on-diff --thresh 3 --count-thresh 1000 --log o/l.log", f"{M}/aseg.auto.mgz {M}/aseg.mgz --segdiff -1 o/s.mgz", f"{M}/aseg.mgz {M}/wmparc.mgz --pix-only --diff_label_suspicious o/s.mgz",
+        f"{M}/transforms/talairach.m3z {M}/transforms/talairach.m3z", "--notallow-pix --notallow-geo sub-01_ses-retest/mri/rawavg.mgz sub-01_ses-test/mri/rawavg.mgz", "--pix-only --ssd sub-01_base/mri/norm.mgz sub-01_ses-test.long.sub-01_base/mri/norm.mgz",
+    ],
+    "mri_seg_diff": [f"{S} --seg1 {M}/aseg.auto.mgz --seg2 {M}/aseg.mgz --diff o/d.mgz --diff-force", f"{S} --seg {M}/aseg.auto.mgz --diff-in {M}/aparc+aseg.mgz --merged o/m.mgz", f"{S} --seg1 {M}/aseg.presurf.mgz --seg2 {M}/wmparc.mgz --diff o/d.mgz"],
+    "mri_compile_edits": [f"{S} {s} o/e.mgz" for s in ("h", "sub-01_ses-test", "sub-01_base", "sub-01_ses-test.long.sub-01_base")],
+    "mri_fuse_segmentations": [fuse_call(), fuse_call().replace("-t ", "-s 8 -t ")],
+}  # fmt: skip
+
+
+def on_a_head() -> freesurfer_small.Programs:
+    """The programs' calls on recorded heads."""
+    what = "calls on recorded heads, volumes of 256³ voxels"
+    return {f"{p} on a head": Lines(p, fill_head, {"calls": (what, lines)}, {}, PROGRAMS[p].draw, PROGRAMS[p].more) for p, lines in ON_A_HEAD.items()}  # fmt: skip
+
+
 def cases(tier: str) -> list[Case]:
-    return freesurfer_small.cases(PROGRAMS, tier)
+    out = freesurfer_small.cases(PROGRAMS, tier)
+    if tier != "smoke" and freesurfer_recorded_calls.heads():
+        out += freesurfer_small.cases(on_a_head(), tier)
+    return out
 
 
 def run_case(case: Case, checks: CheckList) -> None:
-    freesurfer_small.run_case(PROGRAMS, case, checks)
+    freesurfer_small.run_case(PROGRAMS | on_a_head(), case, checks)
 
 
 def suite() -> Suite:

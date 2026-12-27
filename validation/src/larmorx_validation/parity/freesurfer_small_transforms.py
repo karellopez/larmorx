@@ -17,7 +17,7 @@ import numpy as np
 
 from larmorx_validation.freesurfer_unit import freesurfer_env
 from larmorx_validation.parity import freesurfer_lta_convert as lta
-from larmorx_validation.parity import freesurfer_small
+from larmorx_validation.parity import freesurfer_recorded_calls, freesurfer_small
 from larmorx_validation.parity.freesurfer_file_names import available
 from larmorx_validation.parity.freesurfer_lines import Lines
 from larmorx_validation.parity.harness import Case, CheckList, Suite
@@ -330,7 +330,12 @@ PROGRAMS: freesurfer_small.Programs = {
 
 
 def cases(tier: str) -> list[Case]:
-    return freesurfer_small.cases(PROGRAMS, tier)
+    out = freesurfer_small.cases(PROGRAMS, tier)
+    if tier != "smoke" and not available():
+        # (recon-all's own calls)
+        out += freesurfer_small.recorded("talairach_afd", freesurfer_recorded_calls.heads())
+        out += freesurfer_small.recorded("mri_concatenate_lta", ["ds000114-sub-01-classic-base"])
+    return out
 
 
 def run_case(case: Case, checks: CheckList) -> None:

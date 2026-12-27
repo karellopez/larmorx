@@ -42,7 +42,7 @@ def main() -> int:
     module, _, one = args.suite.partition(":")
     suite = importlib.import_module(f"larmorx_validation.parity.{module}")
     # (a suite of several programs: <module>:<program>)
-    of = suite.PROGRAMS[one] if one else suite.LINES_OF
+    of = suite.LINES_OF if not one else (suite.PROGRAMS | getattr(suite, "on_a_head", dict)())[one]
 
     def candidate(program, words, where, env, mode):
         given = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", **freesurfer_env(), **env}

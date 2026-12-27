@@ -118,9 +118,6 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 
 What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects="reproduce"`:
 
-- **FS-1062**: with `--subsample` every other voxel's place enters the system for the turn, the scale and the shear halved. Each
-  voxel's own place: on nine pairs of heads always nearer to the registration without subsampling (0.0003 to 0.26 degrees from it
-  instead of 0.0019 to 0.42).
 - **FS-1065**: the robust location estimate of a set of values (Tukey's biweight, `mri_robust_template --average 2`) crashes unless the values are all almost equal; larmorx computes it in both modes.
 - **FS-1080**: mri_robust_template with an option that takes an argument or a list given last dies of a segmentation fault (--template aborts instead); by default an error naming the option.
 - **FS-1081**: mri_robust_template runs the inputs' registrations on several threads when it may: its printed lines and the sums of the inputs' centres then depend on the run; larmorx always gives the one-thread order.

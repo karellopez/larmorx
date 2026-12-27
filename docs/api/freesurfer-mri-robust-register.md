@@ -137,9 +137,6 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 
 What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects="reproduce"`:
 
-- **FS-1062**: with `--subsample` every other voxel's place enters the system for the turn, the scale and the shear halved. Each
-  voxel's own place: on nine pairs of heads always nearer to the registration without subsampling (0.0003 to 0.26 degrees from it
-  instead of 0.0019 to 0.42).
 - **FS-1070**: mri_robust_register given an option that takes an argument as its last argument crashes: it aborts (an uncaught std::logic_error, status 134) for a name and dies of a segmentation fault for a number; by default an error naming the option, status 1.
 - **FS-1071**: mri_robust_register given an --lta name of 1,024 bytes or more aborts (*** buffer overflow detected ***, status 134) after printing its results, without writing the transform; by default the name is used.
 - **FS-1072**: mri_robust_register given a non-linear initial transform (--ixform of a morph) reads the morph as a linear transform array: memory it does not own; an error in both modes.

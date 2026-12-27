@@ -41,20 +41,129 @@ def _module(name: str, path: Path):
     return module
 
 
-label_small = _module("careg_label_small", HERE.parent / "freesurfer-cleanroom-calabel" / "small.py")
-compare = _module("careg_compare", HERE.parent / "freesurfer-mri-ca-register-compare" / "compare.py")
+label_small = _module(
+    "careg_label_small", HERE.parent / "freesurfer-cleanroom-calabel" / "small.py"
+)
+compare = _module(
+    "careg_compare", HERE.parent / "freesurfer-mri-ca-register-compare" / "compare.py"
+)
 from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.parity import freesurfer_words  # noqa: E402
 
 #: How far a node may lie from FreeSurfer's, in voxels.
 NEAR = 2e-4
 
-#: A registration of two fixed steps a level.
+#: Files of this module's own, beside those of ``label_small``: control points in the temporal lobes, one a line.
+POINTS = "8 2 2\n-8 2 2\n6 6 -8\ninfo\nnumpoints 3\nuseRealRAS 0\n"
+OWN = {"points.dat": POINTS.encode()}
+
+#: A registration of two fixed steps; the same with the nodes' displacements and class means written as text.
 F = "-levels 1 -N 2 -FIXED"
+V = f"{F} -VF v.txt"
 END = "-T h.lta h.mgh a.gca o.m3z"
+TWO = "-T h.lta h.mgh h2.mgh two.gca o.m3z"
+GIVEN = "h.mgh a.gca o.m3z"
 #: Each case's arguments.
 CASES = {
-    "plain": f"{F} -VF v.txt {END}",
+    "plain": f"{V} {END}",
+    # the input
+    "without-transform": f"{V} {GIVEN}",
+    "float-input": f"{V} -T h.lta f.mgh a.gca o.m3z",
+    "short-input": f"{V} -T h.lta s.mgh a.gca o.m3z",
+    "small-input": f"{V} -T h.lta small.mgh a.gca o.m3z",
+    "another-head": f"{V} -T h.lta g.mgh a.gca o.m3z",
+    "mask": f"{V} -mask m.mgh {END}",
+    "blur": f"{V} -B 1 {END}",
+    "t2-mask": f"{V} -T2MASK h2.mgh 100 {END}",
+    "aseg-mask": f"{V} -AMASK k.mgh h2.mgh 100 {END}",
+    "t2-mask-missing": f"{F} -T2MASK none.mgh 100 {END}",
+    "ras-transform": f"{F} -T ras.lta {GIVEN}",
+    "missing-atlas": f"{F} -T h.lta h.mgh none.gca o.m3z",
+    # the start
+    "earlier-morph": f"{V} -X h.m3z {GIVEN}",
+    "longitudinal": f"{V} -L h.m3z identity.nofile {GIVEN}",
+    "longitudinal-moved": f"{V} -L h.m3z h.lta {GIVEN}",
+    "longitudinal-ras": f"{V} -L h.m3z ras.lta {GIVEN}",
+    "longitudinal-aligned": f"{V} -levels 2 -align-after -L h.m3z h.lta {GIVEN}",
+    "longitudinal-missing": f"{F} -L none.m3z h.lta {GIVEN}",
+    "longitudinal-missing-transform": f"{F} -L h.m3z none.lta {GIVEN}",
+    "white-matter-first": f"{V} -WM {END}",
+    "temporal-lobe": f"{V} -TL a.gca {END}",
+    "temporal-lobe-earlier": f"{V} -TL a.gca -L h.m3z identity.nofile {GIVEN}",
+    # the atlas
+    "smooth-atlas": f"{V} -GSMOOTH 4 {END}",
+    "left-smooth": f"{V} -LH -NOCEREBELLUM -GSMOOTH 3 {END}",
+    "right": f"{V} -RH {END}",
+    "own-variances": f"{V} -USEVAR {END}",
+    "regular": f"{V} -REGULARIZE .3 -REGULARIZE_MEAN .4 {END}",
+    "intensities": f"{V} -RENORM r.txt {END}",
+    "example": f"{V} -EXAMPLE h.mgh seg.mgh {END}",
+    "flash-parameters": f"{V} -FLASH_PARMS fp.txt -TR 20 -TE 3 -ALPHA 30 {END}",
+    "flash": f"{V} -FLASH -T h.lta t.mgh pd.gca o.m3z",
+    "insert": f"{V} -INSERT 17 100 20 30 30 2 {END}",
+    "subjects-histograms": f"{V} -histo-norm {END}",
+    "scales": f"{V} -ri i.txt -ri j.txt {END}",
+    "sequence": f"{V} -cross-sequence {END}",
+    "sequence-new": f"{V} -cross-sequence-new {END}",
+    "sequence-new-given": f"{V} -cross-sequence-new -L h.m3z identity.nofile {GIVEN}",
+    "map-means": f"{V} -RENORM_MAP {END}",
+    "map-means-given": f"{V} -RENORM_MAP -align-after -L h.m3z identity.nofile {GIVEN}",
+    "no-bright": f"{F} -NOBRIGHT {END}",
+    # the renormalisation by structure alignment
+    "aligned-after": f"{V} -align-after -write_gca q.gca {END}",
+    "aligned": f"{V} -align -no-re-init -write_gca q.gca {END}",
+    "aligned-float": f"{V} -align -no-re-init -T h.lta f.mgh a.gca o.m3z",
+    "aligned-twice": f"{V} -align -no-re-init -secondpassrenorm -write_gca q.gca {END}",
+    "aligned-given": f"{V} -align -secondpassrenorm -L h.m3z identity.nofile {GIVEN}",
+    "aligned-missing-array": f"{V} -align -no-re-init -read_lta {END}",
+    "aligned-ends": f"EXIT_AFTER_INT=1 {F} -align -secondpassrenorm -no-re-init {END}",
+    "aligned-after-ends": f"EXIT_AFTER_INT=1 {F} -align-after {END}",
+    # the terms
+    "map": f"{V} -MAP .5 {END}",
+    "distance": f"{V} -DIST 1 {END}",
+    "area": f"{V} -area 1 {END}",
+    "likelihood": f"{V} -LIKELIHOOD .5 {END}",
+    "likelihood-alone": f"-levels 2 -N 2 -FIXED -VF v.txt -LL 0 -LIKELIHOOD .5 {END}",
+    "two-likelihoods": f"{F} -LIKELIHOOD .5 {TWO}",
+    "control-points": f"{V} -TWM points.dat {END}",
+    "relabelled": f"-levels 2 -N 2 -FIXED -RELABEL 1 -VF v.txt {END}",
+    "relabelled-later": f"-levels 2 -N 2 -FIXED -RELABEL_AVGS 64 -VF v.txt {END}",
+    # the schedule
+    "reset": f"-levels 2 -N 1 -FIXED -RESET -RESET_AVGS 64 -VF v.txt {END}",
+    "two-passes": f"-levels 2 -N 1 -FIXED -scale_smoothness 1 -VF v.txt {END}",
+    "unscaled": f"-levels 2 -N 1 -FIXED -scale_smoothness 0 -VF v.txt {END}",
+    "folds-allowed": f"{V} -NEG 1 {END}",
+    "zero-nodes": f"{V} -Z 0 {END}",
+    "no-blur": f"{V} -S 0 {END}",
+    # several images
+    "two": f"{V} {TWO}",
+    "three": f"{V} -T h.lta h.mgh h2.mgh h3.mgh three.gca o.m3z",
+    "two-own-variances": f"{V} -USEVAR {TWO}",
+    "two-float": f"{V} -T h.lta h.mgh h2f.mgh two.gca o.m3z",
+    "two-map": f"{V} -MAP .5 {TWO}",
+    "two-relabelled": f"-levels 2 -N 2 -FIXED -RELABEL 1 -VF v.txt {TWO}",
+    "two-aligned": f"{V} -align-after -write_gca q.gca {TWO}",
+    "two-aligned-before": f"{V} -align -secondpassrenorm {TWO}",
+    "two-sequence-new": f"{V} -cross-sequence-new {TWO}",
+    "two-inserted": f"{F} -INSERT 17 100 20 30 30 2 {TWO}",
+    "two-intensities": f"{F} -RENORM r.txt {TWO}",
+    "one-of-two": f"{F} -T h.lta h.mgh two.gca o.m3z",
+    # what is written
+    "plain-file": f"{F} -T h.lta h.mgh a.gca o.m3d",
+    "volume-mgz": f"{F} -T h.lta h.mgh a.gca o.mgz",
+    "volume-nifti": f"{F} -T h.lta h.mgh a.gca o.nii.gz",
+    "volume-given": f"{F} -L h.m3z identity.nofile h.mgh a.gca o.mgz",
+    "another-ending": f"{F} -T h.lta h.mgh a.gca o.xyz",
+    "no-folder": f"{F} -T h.lta h.mgh a.gca none/o.m3z",
+    "no-folder-volume": f"{F} -T h.lta h.mgh a.gca none/o.mgz",
+    "inverse": "-invert-and-save h.m3z o.m3z",
+    "inverse-volume": "-invert-and-save h.m3z o.mgz",
+    "inverse-nifti": "-invert-and-save h.m3z o.nii.gz",
+    "inverse-another-ending": "-invert-and-save h.m3z o.xyz",
+    "inverse-of-a-volume": "-invert-and-save h.mgh o.m3z",
+    "inverse-of-a-transform": "-invert-and-save h.lta o.m3z",
+    "inverse-missing": "-invert-and-save none.m3z o.m3z",
+    "inverse-no-folder": "-invert-and-save h.m3z none/o.m3z",
 }
 
 
@@ -66,12 +175,12 @@ def call(name: str) -> tuple[dict[str, str], list[str]]:
 
 def names(argv: list[str]) -> list[str]:
     """The made files a run may depend on: those its arguments name."""
-    known = {*label_small.COMMON, *label_small.RARE}
+    known = {*label_small.COMMON, *label_small.RARE, *OWN}
     return sorted({n for n in argv if n in known})
 
 
 def data_of(name: str) -> bytes:
-    return label_small.data_of(name)
+    return OWN[name] if name in OWN else label_small.data_of(name)
 
 
 def inputs(d: Path, argv: list[str]) -> None:

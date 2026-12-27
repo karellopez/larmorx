@@ -147,7 +147,7 @@ impl Reg<'_> {
         mean(a1, a2) - mean(self.a1o[i], self.a2o[i])
     }
 
-    /// The weighted sum of the terms at the positions `p` (without `-LIKELIHOOD`'s, the likelihood's own sum).
+    /// The weighted sum of the terms at the positions `p` (without `-LIKELIHOOD`'s, which is the likelihood's own).
     pub(crate) fn extra_energy(&self, p: &[P3], w: &Extra) -> f64 {
         let atlas = self.atlas.as_ref().filter(|_| w.map != 0.0);
         let plane = (self.dims[1] * self.dims[2]).max(1);
@@ -198,18 +198,18 @@ impl Reg<'_> {
                     self.mixture(atlas, i, of);
                     self.along_slopes(p[i], w.map, &of.pull, g);
                 }
-                if let Some(atlas) =
-                    atlas.filter(|_| w.likelihood != 0.0 && !self.skip[i] && !self.label_node[i])
+                if let Some(atlas) = atlas.filter(|_| w.likelihood != 0.0 && !self.label_node[i])
+                    && let Some(slopes) = &self.slopes
                     && self.class[i] != NO_CLASS
                 {
                     let c = self.class[i] as usize;
                     let mean = f64::from(atlas.class_mean[c * atlas.ninputs]);
                     let var = f64::from(atlas.class_cov[c * atlas.ncov()]);
-                    let d = mean - self.image.sample(p[i]);
-                    if d != 0.0 {
-                        let by = w.likelihood * d.signum() / var.sqrt();
-                        add(g, by, self.blurred.gradient(p[i]));
-                    }
+                    add(
+                        g,
+                        -w.likelihood / var.sqrt(),
+                        slopes.at(self.image, p[i], mean),
+                    );
                 }
                 if w.distance != 0.0 {
                     // (the energy counts the ways to neighbours without a volume, but not the ways from a node

@@ -14,7 +14,10 @@ use rayon::prelude::*;
 use crate::gca::Atlas;
 use crate::image::Image;
 use crate::model::{self, NO_CLASS};
-use crate::reg::{D3, P3, PLACE_INVALID, Reg, along, dot, is_unknown};
+use crate::reg::{D3, P3, PLACE_INVALID, Reg, Weights, along, dot, is_unknown};
+
+/// Linux's number of `Numerical result out of range`.
+const ERANGE: i32 = 34;
 
 /// The classes' means, inverse covariances and `log det`.
 #[derive(Clone, Debug, Default)]
@@ -131,12 +134,27 @@ impl Reg<'_> {
         if !(0..self.pos.len()).any(|i| self.likely(i) && flat(i)) {
             return false;
         }
-        p.flush();
         p.errno = 0;
-        p.error_printf(codes::BAD_PARM, b"singular covariance matrix!");
-        p.flush();
-        self.failed = Some(larmorx_fs_core::messages::exit_status(codes::BAD_PARM));
+        self.fails(p, codes::BAD_PARM, b"singular covariance matrix!");
         true
+    }
+
+    /// `-LIKELIHOOD` with several inputs, which FreeSurfer refuses at the first step.
+    pub(crate) fn stops_at_several_likelihoods(&mut self, p: &mut Process, w: &Weights) -> bool {
+        if !self.several() || w.extra.likelihood == 0.0 {
+            return false;
+        }
+        p.errno = ERANGE;
+        let text = b"vector-based likelihood not written yet";
+        self.fails(p, codes::UNSUPPORTED, text);
+        true
+    }
+
+    fn fails(&mut self, p: &mut Process, code: i32, text: &[u8]) {
+        p.flush();
+        p.error_printf(code, text);
+        p.flush();
+        self.failed = Some(larmorx_fs_core::messages::exit_status(code));
     }
 
     fn likely(&self, i: usize) -> bool {

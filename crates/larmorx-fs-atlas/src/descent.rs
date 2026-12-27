@@ -7,12 +7,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
+use larmorx_core::defects::FS_2327;
 use larmorx_fs_core::Process;
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use rayon::prelude::*;
 
 use crate::reg::dot;
 
+use crate::careg::slopes::Slopes;
 use crate::careg::terms::Extra;
 use crate::image::{Image, blur};
 use crate::reg::{D3, Energy, P3, Reg, Weights, along};
@@ -425,6 +427,9 @@ impl Reg<'_> {
             p,
             format!("GCAMRegisterLevel(): init RMS {}", f("%g", rms_last)),
         );
+        if self.stops_at_several_likelihoods(p, w) {
+            return;
+        }
         let base = ((averages.max(0) as f64).sqrt() + 1.0) * s.dt;
         let n = self.pos.len();
         let both = s.integration == 0;
@@ -1124,6 +1129,10 @@ fn register_pass(
                     reg.blurred_more = blurred.collect();
                 }
             }
+            if s.extra.likelihood != 0.0 {
+                p.note(&FS_2327, "-LIKELIHOOD near the faces of the image");
+                reg.slopes = Slopes::new(sigma, p.mode().reproduce());
+            }
             if let Some(n) =
                 crate::diag::text("LARMORX_CAREG_BENCH").and_then(|v| v.parse::<usize>().ok())
             {
@@ -1135,6 +1144,9 @@ fn register_pass(
                 return;
             }
             reg.descent(p, s, &w, a);
+            if reg.failed.is_some() {
+                return;
+            }
             sigma /= 4.0;
             sub += 1;
             // at most as many sub-levels as the schedule has levels (§4.5 step 3, relay 34)

@@ -14,6 +14,7 @@ use rayon::prelude::*;
 
 use crate::barrier::{BarrierRows, DirectionBufs, Originals, Plane, Row, Slabs, Start};
 use crate::careg::forms::Forms;
+use crate::careg::slopes::Slopes;
 use crate::careg::terms::Extra;
 use crate::gca::Atlas;
 use crate::image::{Image, convolve_axis_into, convolve_slowest_swapped, gaussian_kernel};
@@ -149,6 +150,8 @@ pub struct Reg<'a> {
     /// too where a term asks for them).
     pub(crate) more: Vec<Image>,
     pub(crate) blurred_more: Vec<Arc<Image>>,
+    /// `-LIKELIHOOD`'s slopes of the image, for the blur that runs.
+    pub(crate) slopes: Option<Slopes>,
     pub(crate) forms: Option<Forms>,
     /// The exit status of a registration that could not go on.
     pub(crate) failed: Option<i32>,
@@ -295,7 +298,10 @@ pub struct Energy {
 
 /// An energy's terms, each with its weight (the further ones' sum has them already).
 fn total(w: &Weights, e: &Energy) -> f64 {
-    let sum = w.l_ll * e.ll + w.l_jacobian * e.jacobian + w.l_smoothness * e.smoothness + e.label;
+    // (the likelihood counts once, by the larger of its two weights)
+    let likelihood = w.l_ll.max(w.extra.likelihood);
+    let sum =
+        likelihood * e.ll + w.l_jacobian * e.jacobian + w.l_smoothness * e.smoothness + e.label;
     if e.extra == 0.0 { sum } else { sum + e.extra }
 }
 
@@ -356,6 +362,7 @@ impl<'a> Reg<'a> {
             dist: vec![0.0; n],
             more: Vec::new(),
             blurred_more: Vec::new(),
+            slopes: None,
             forms: None,
             failed: None,
             relabelled: false,
@@ -771,15 +778,14 @@ impl<'a> Reg<'a> {
             };
         }
         if w.extra.any() {
-            e.extra = w.extra.likelihood * e.ll
-                + match src {
-                    Src::Pos(p) => self.extra_energy(p, &w.extra),
-                    Src::Line { g, dt } => {
-                        let mut at = Vec::new();
-                        self.moved(g, dt, None, &mut at);
-                        self.extra_energy(&at, &w.extra)
-                    }
-                };
+            e.extra = match src {
+                Src::Pos(p) => self.extra_energy(p, &w.extra),
+                Src::Line { g, dt } => {
+                    let mut at = Vec::new();
+                    self.moved(g, dt, None, &mut at);
+                    self.extra_energy(&at, &w.extra)
+                }
+            };
         }
         e.total = total(w, &e);
         self.counters.energy_calls += 1;

@@ -5231,6 +5231,8 @@ defects! {
         "mri_ca_register -INSERT with an atlas of several images gives the structure a covariance of 25 in every place, which has no inverse: the registration ends with 'singular covariance matrix!'";
     FS_2326 = "FS-2326", "FreeSurfer", true,
         "mri_ca_register with an output name that is no morph's (no .m3z, .m3d, .mgz, .mgh, .nii or .nii.gz at its end) runs the whole registration, writes nothing and ends with status 0";
+    FS_2327 = "FS-2327", "FreeSurfer", true,
+        "mri_ca_register -LIKELIHOOD takes the slope at a node near a first face of the image from another place, and none near a last face (its window of blurred voxels is moved inside the image, or not made)";
     FS_2335 = "FS-2335", "FreeSurfer", true,
         "mris_register -sreg with a file that cannot be read ends without a message of its own, writes no surface and ends with status 0; larmorx names the file and ends with status 1 by default (reproduce: status 0)";
     FS_2336 = "FS-2336", "FreeSurfer", true,

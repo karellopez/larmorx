@@ -241,13 +241,23 @@ pre-weight is set (§3.0).
    FS-1658). With a basin prior: `Basin Prior`, each basin's prior (the sum of its voxels' brain
    priors), each auxiliary basin whose mean prior is above the basin prior merged into the main
    one, ` <n> basins merged thanks to atlas `. With the analysis on, the auxiliary basins whose
-   voxels look like white matter (9 or more of a voxel's 27 neighbours, main or of the same basin,
-   within the white matter's half bounds; 6 or more of its neighbours of the same basin so marked)
-   and whose marked count reaches `t size^(1/3) / 100` merge, repeatedly until none does:
+   voxels look like white matter merge (§3.7: the passes, exactly), repeatedly until none does:
    `\n      ambiguous basin, merged: at least <a> ambiguous voxels; size: <s> voxels` each;
    `\n      ***** <n> basin(s) merged in <q> iteration(s)\n      ***** <m> voxel(s) added to the main
    basin\n`; the others `      ambiguous basin, non merged: <a> ambiguous voxels; size: <s>
    voxels`. `done.\n`
+
+### 3.7 The auxiliary basins' merging, pass by pass (relay 56, for the fourth chain's 162 merges in place of 161)
+
+All passes go over the inner volume (2 voxels from each face) in scan order (slices outermost, then rows, then columns). A basin's **own voxel** is the one its record hangs on: the voxel that started it (of merged basins, the one they were merged into). Every other voxel points to it.
+Each basin has a count `m`, 0 at first, **which is never set back**. A round:
+
+1. **Marking.** Each voxel of an auxiliary basin that is not marked yet: of the 27 voxels around it (itself among them) those count that are the main basin's (as it stood before the merging began: voxels of basins merged since do not count), or that are **marked** and point to the same own voxel, and whose value lies within the white matter's half bounds (both included). With 9 or more it is marked, at once: the next voxels of the pass see it. (For an own voxel only the main basin's count:
+   it points to no voxel, and the others of its basin do not see it either.)
+2. **Merging.** Each marked voxel: when its basin was merged meanwhile, it joins. Else, when at least 6 of the 27 around it are marked and point to the same own voxel (never so for an own voxel), `m` grows by 1, and once `m >= t size^(1/3) / 100` (`pow`, `size` the basin's voxels) the basin is merged there and then, with its line. So the marked voxels of the rounds before count again in each round.
+3. A round that merged none is the last; `<q>` counts it too.
+
+Then the last pass, in scan order: a voxel whose own voxel is merged joins the main basin; a basin not merged goes, with its line when `m` is above 0 or its own voxel is marked, **but where its own voxel is marked that voxel joins the main basin, and so does every voxel of the basin that comes after it in scan order** (those before it do not): FS-2399, kept in both modes until its effect is measured (rule D).
 
 ### 3.3a The white matter's numbers from the table (no T1 volume)
 
@@ -417,11 +427,11 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    the largest value itself kept only where a rounding leaves the weight 1: `(unsigned long)(a k + b)`
    with a = 1 / (max - 3c), b = 3c / (3c - max), for k up to 3c; then 0). A place past 255 in these
    searches ends the program: `ERROR<n>: mri_watershed::analyseCSF - k outside array bounds`, status
-   1 (3c above 256).
+   1 (3c above 256). (c is the value before this step, for every region; when the largest value lies at 3c or past it, everything from the largest value on is 0.)
    The CSF value becomes the whole brain's peak. One line per region:
    `\n <name>   CSF_MIN=.., CSF_intensity=.., CSF_MAX=.. , nb = <counts>` (names `  GLOBAL   `,
    ` RIGHT_CER `, ` LEFT_CER  `, `RIGHT_BRAIN`, `LEFT_BRAIN `, `   OTHER   `; FS-1660).
-4. **The grey matter's histograms:** for each vertex, the first depth h = 0..25 at which the 36
+4. **The grey matter's histograms:** (the white matter's bounds as step 2 left them, 10 wider on each side, also in "below the white matter's minimum" and the like from here on) for each vertex, the first depth h = 0..25 at which the 36
    values at x - (h + c) n + a n1 + b n2 (c = 0..3) are white matter: their mean within the widened
    bounds, their standard deviation (divided by 36) at most the white matter's variance. Then back
    out: the first h' from h down whose value on the normal is below the white matter's minimum less
@@ -432,8 +442,8 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
 5. **Each region's grey matter** (more than 10 counts; else the whole brain's; in the order GLOBAL,
    1 to 5), from its histogram G, its fluid's F (as step 3 left it) and the **basins' histogram** B
    (§3.6's counts of the main basins' values; it is changed by every region in turn):
-   G is smoothed (as in 3); r = (the sum of G at c-2..c+2) / (that of F); G below c becomes 0, from c
-   on `max(0, G - r F)` (each `(sum_G F) / sum_F`), truncated. B likewise, with its own sum. FS-1662,
+   **c is now the whole brain's peak, for every region.** G is smoothed (as in 3); r = (the sum of G at c-2..c+2) / (that of F); G below c becomes 0, from c
+   on `max(0, G - r F)` (each `(sum_G F) / sum_F`), truncated, all in `float`. B likewise, with its own sum. FS-1662,
    FS-1663. The peak g of B and its half minimum (the last entry of the run down from g, above 0, at
    half its count or more; 0 when g is 0): a line through B from there to g gives the least grey
    value (`(int) max(0, -b / a)`) or `\n Problem with the least square interpolation in GM_MIN
@@ -442,6 +452,8 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    matter's minimum (kept when T is 0 there); L = one less than the last entry of the run down from it
    at a quarter of its count or more; L' = max(0, 3 L / 2 - g / 2) (whole-number quotients); a line
    through T from L' to g gives the least grey value again (`\n (2) Problem ...` when it cannot).
+   Where the clean room's least grey values lie 1 or 2 away (its question), these are read otherwise than one expects: c is the whole brain's new peak; the white matter's minimum, for T's peak too, is the widened one (10 lower); B is what the regions before left, smoothed once more by each; a voxel outside the volume counts as 0 in the 36 values' mean and deviation and is left out of the histograms.
+   *The lines' arithmetic*: the four sums are `float`s, each addition rounded (T's products and sums in `double` first), and so is everything after them (of 2,000 made histograms none gave another whole number in `double`).
 6. **The bounds.** `\n   \n                     CSF_MAX  TRANSITION  GM_MIN  GM`; for each region (the
    whole brain alone without the regions), with F the fluid's peak, M its largest value, H its half
    maximum, m the least grey value, g the grey value, all whole numbers: the transition t = F + ((g -
@@ -637,7 +649,7 @@ without a region), FS-1662 (values before the histograms), FS-1663 (a division o
 (the marks' erosion: no switch, FreeSurfer's behaviour in both modes), FS-1665 (the labels' coordinates), FS-1666 (long surface names); the
 program's: FS-1667 (`-keep`'s slices), FS-1668 and FS-1669 (the atlas's transform), FS-1670 (`-dark`
 below 0), FS-1671 (more than 20 exclusion masks: a crash, status 139; every mask applied by default).
-Each with its `reproduce` switch as `defects.rs` says.
+FS-2399 (§3.7: a basin refused joins in part). Each with its `reproduce` switch as `defects.rs` says.
 
 ## 9. Validation plan (for the clean room)
 

@@ -234,12 +234,7 @@ status 1.
 | `P` | `f` | `using top %2.1f%% wm points as control points....` (`100 f`) | stored; no effect in 8.2.0 |
 | `M` | `m` | `momentum = %2.2f` | the momentum (default 0.9) |
 
-The options whose methods this spec does not state yet (`-GSMOOTH`, `-bigventricles`, `-uncompress`, `-NOBRIGHT`,
-`-TL`, `-WM`, `-TWM`, `-L`/`-X`, `-FLASH`, `-FLASH_PARMS`, `-EXAMPLE`, `-RENORM`, `-RENORM_MAP`, `-align`,
-`-cross-sequence(-new)`, `-histo-norm`, `-T2MASK`/`-AMASK`, `-INSERT`, `-area`, `-DIST`, `-LIKELIHOOD`, `-MAP`): no
-recorded call uses them; a clean room accepts them (their messages and arguments as above) and, until a later part
-of this spec gives their methods, ends with `mri_ca_register: <option> is not supported yet` (standard error, status
-1) after the parsing's messages. Diagnostic options (`-FROM_ATLAS`, `-write_grad`, `-W`, `-ISIZE`, `-DEBUG_NODE`,
+The methods of the options no recorded call uses stand in §4.11 to §4.15. Diagnostic options (`-FROM_ATLAS`, `-write_grad`, `-W`, `-ISIZE`, `-DEBUG_NODE`,
 `-DEBUG_VOXEL`, `-SNAPSHOTS`) may print their parsing message and otherwise be ignored (FREE): they write only
 diagnostic files.
 **Methods stated since**: `-uncompress` §4.12, `-align`'s new linear start §4.13, `-bigventricles` §4.14. **Elsewhere** (the same functions; their place among this program's steps is not stated yet): `-GSMOOTH` (`specs/mri_ca_label.md` §5.20), `-RENORM_MAP` and `-cross-sequence(-new)` (§5.17 there), `-histo-norm` (§5.19), `-align` with an affine (§4.9a here),
@@ -838,7 +833,7 @@ whose direction is FreeSurfer's own (MUST: it decides where the registration goe
 1. **Label term** `λ_L · δ` (§4.8) first.
 2. **Likelihood** (`λ_LL`), at each node with a class or without one, skipping the nodes §4.4's `E_LL` skips: `u` the
    unit vector of the blurred input's spatial gradient at `φ(p)` (central differences of trilinear samples of the
-   blurred input **as §4.5 step 3 stores it: bytes, rounded after each pass, for recon-all's input** (MUST; relay
+   blurred input, a neighbour past one of the volume's faces taken as 0, **as §4.5 step 3 stores it: bytes, rounded after each pass, for recon-all's input** (MUST; relay
    34, the clean room's item 213), `specs/freesurfer-volume.md` §27's gradient sampler; the gradient is divided by
    its length when that length is at least `FLT_EPSILON` (2⁻²³), and left as it is when shorter, so a gradient of
    exactly 0, where the blurred bytes are flat, adds nothing), `e = Σ⁻¹ (μ −
@@ -1666,6 +1661,36 @@ Right before registration 1 (after `-ri`'s and `-RENORM`'s changes): the morph i
 2. The step: the search with `d = (√a + 1) dt₀`; when it finds none (below 2⁻²³): `d` itself, and **fixed steps of `d` from here to the level's end**. The move, then §4.7's unfolding (with its fold descent; what cannot be unfolded: the line and the saved positions).
 3. The RMS with these weights (`c = 100 (last - rms) / last`): below 0: `rms increased (dt=%2.4f) - undoing step...`, the saved positions, no momentum, **and the level ends** (its RMS for the next level is measured anew).
 At the end `end_rms %2.3f, pct change = %2.1f%%` (`100 (start - end) / (start + end)`) and `ventricular registration complete`. With `-W` the log's lines are §5's step lines after `expanding ventricular system`, the settings and `ventricle registration, pass 1 of ventricular alignment`.
+
+### 4.15 The options recon-all does not use, one by one **(observed)** (relay 56; from the second chain's relay 47)
+
+Found by the clean room with black-box runs of FreeSurfer's program on small made data (64³ voxels, 32³ nodes, 95 calls: `validation/investigations/freesurfer-cleanroom-careg/small.py`), where its files are FreeSurfer's with `reproduce` in every case. In the order the program takes them:
+
+- **The order of the options.** inputs; `-mask`; `-T2MASK`/`-AMASK`; "reading GCA"; `-LH`/`-RH`/`-NOCEREBELLUM`; `-GSMOOTH`; FLASH and parameter atlases brought to the inputs; "freeing gibbs priors"; `-RENORM` (first time); `-EXAMPLE`; `-FLASH_PARMS`; `-TWM`; the covariances (`-REGULARIZE`, NOVAR); `-RH`'s line; `-INSERT`; the morph made, or read (`-L`, `-X`); `-TL` (then no `-WM`); `-Z`'s line; `-histo-norm`; `-WM`; then one of: labels' histograms (`-cross-sequence`, `-RENORM_MAP`), tissues' (`-cross-sequence-new`), `-align`; the means' regularisation; `-RESET`; `-ri`; `-RENORM` again; `-bigventricles`; registration 1. Of `-align` and `-align-after` the last one given counts.
+- The affine's map of voxels to prior points is made in single precision (the printed voxel counts then are FreeSurfer's), and a peak is a single-precision number after its last product. With both, `talairach.label_intensities.txt` is FreeSurfer's on seven recorded heads of seven.
+- Without `-T` the morph's file holds the identity as its affine. The names in the file lie over the word `unknown` (a short name leaves its last letters behind the name's zero byte); after `-L`/`-X` over what the earlier file's fields held.
+- `-Z 0` prints one line more and has no effect; `-NEG` prints the rule it gives; the weights' line names the weights that are not 0, in the order `l_map l_jacobian l_label l_dist l_log_likelihood l_smoothness l_area` (`-LIKELIHOOD`'s never).
+- **A slope beside the volume's faces**: a neighbour past a face samples as 0 (§4.7 step 2 said: the node's own value).
+- **`-L <morph> <lta>`, `-X <morph>`**: positions, starts and grid are the file's; geometry, spacing and labels the input's and the atlas's; the type of the positions stays. `-L`'s transform: its inverse moves the positions (another type is converted first, with its lines). The original volumes: spacing³ over the determinant of the file's affine for every node (each node's own where |det| is about 0, spacing³ without an affine). The nodes on the grid's faces have no volume: no barrier energy, not counted as folds, but their cells push the others. `<base>.invalid.mgz`, `<base>.status.mgz` (all 0) written.
+- With `-L`/`-X`: `-RENORM_MAP`, `-cross-sequence` and `-align` find the structures through the morph's inverse; `-cross-sequence-new` finds no voxel (two error lines a voxel) and scales by 1 (FS-2321).
+- **`-TWM`**: the input's voxel at each point takes the mean of class 2 or 41 at its node (the side whose labels' priors add up to more there; the right one if equal), 100 where the node has no such class. The label term: a node put by hand and the one above it are never outliers; the one below may be; a node taken away does not take a neighbour put by hand along. `twm.morphed.mgz`: the points at the last label gradient. Without `-T` a crash (FS-2322).
+- The label term's energy is weighted twice: λ Σ|λ d|.
+- **`-MAP w`**: energy: over all nodes, -log of the sum of the densities of the labels listed at the prior point (no priors; a sum below 2⁻²³ counts as 1e-6). Direction: Σ p_l (μ_l - I)/var_l over Σ p_l, times the blurred image's unit slope and w; none where the sum is below 1e-15.
+- **`-DIST w`**: energy: Σ over a node's 26 neighbours (held inside the grid) of (|d| - |d0|)², d and d0 the ways now and at the start. Direction: Σ (|d| - |d0|) d/|d| over the neighbours that have a volume.
+- **`-area w`**: energy (a - a0)², a the mean of a node's two volumes (the one it has at a face). Direction, s = a - a0 of the cell's own node: + s(p) unit(n1+n2+n3) of the next cell, - s(p) unit(n1+n2+n3) of the previous cell, and for each axis k: - s(p-e_k) unit(n_k of p-e_k's next cell) + s(p+e_k) unit(n_k of p+e_k's previous cell); n the cross products of the cell's edges. Unit vectors, not the gradient.
+- The nodes at the six edges between a first and a last face of the grid have no volume: they are no neighbours in item 459's direction (though pulled themselves), their ways are not in its energy (the ways TO them are), and item 460 neither counts nor pulls them; after `-L`/`-X` it pulls every node.
+- **`-LIKELIHOOD w`**: energy: §4.4's likelihood counted once, weighted by the larger of `-LL` and `-LIKELIHOOD`. Direction: minus w times the slope of |I - μ|/sd (the node's own class), taken in a window of the unblurred image: half width R = (nint(4 S) + 1)/2 (whole division; S the sub-level's σ; none for R = 0), centre the nearest voxel (floor(p + 0.5)); the window blurred by §9's kernel with its OWN edge voxels repeated; the central difference at its centre over the voxel's size. Near a first face the window is moved inside (centre max(c, R)); where c + R is past the volume there is no pull (FS-2327). Nodes at empty voxels are pulled too, those of the label term are not. Several inputs: `vector-based likelihood not written yet`, status 253, after the first `init RMS`.
+- **`-RELABEL r`, `-RELABEL_AVGS n`**: at levels of n averages or fewer (`-RELABEL`: every level; else not a registration's first one) each node takes, before every descent, the label of largest prior times density at its place; every registration starts from the atlas's labels again. The standard error's counts say how many changed.
+- **`-TL`**: an ordinary registration to that atlas as read (its own variances); its result is thrown away, but after `-L`/`-X` the whole starts from its end and the earlier morph is lost (FS-2323).
+- **`-scale_smoothness 0`** divides `-DIST`'s weight by 16 for good (FS-1484's family).
+- **`-align`** without an earlier morph: each structure moved by its own affine (§4.9a); the cortex takes its side's white matter's. The transforms of the labels whose fit was kept (without 3 and 42, in the labels' order) go to `<base>_array.lta` (type 0, σ 10000, no geometries), `<n> transforms computed`; then `-write_gca`. Of several inputs only the last one's fits count for the array: 0 on every trial.
+- **`-secondpassrenorm`**: the first pass moves the cortex by the identity; `2nd pass renormalization with updated intensity distributions`; the second on the changed atlas, the cortex with the white matter; the products of the scales are written again after `saving sequentially combined intensity scales to <file>`.
+- `-read_lta` asks for `<base>_array.lta` and does not use it. `EXIT_AFTER_INT` ends each of these renormalisations' first pass with status 0.
+- **Several inputs**: every term, blur, relabelling and renormalisation works on all of them as `mri_ca_label`'s rules say (FS-279, FS-341, FS-1721). `-INSERT` gives a covariance of 25 in every place, which has no inverse: `singular covariance matrix!`, status 252, before the first `init RMS` (FS-2325). Derivative atlases: each derivative's copy fails with a line and the registration runs as with the first input.
+- `-FLASH_PARMS`: the flip angle in radians is a single-precision number.
+- **The output's name** (GCAMwrite's rules, `freesurfer-io.md` §145): `.m3z`, `.m3d`; `.mgz`, `.mgh`, `.nii`, `.nii.gz` as a warp volume of format 0; any other: `mri_ca_register: GCAMwrite(<name>) failed` with status 0 (FS-2326); a volume that cannot be written: status 0 (FS-856). `-invert-and-save` follows the same rules, status 252 for another ending; it reads warp volumes too.
+- `-T2MASK`/`-AMASK`: a missing volume is told as `(null)` (FS-2320); FS-615's crash comes only where a voxel is left.
+- `-NOBRIGHT` crashes on every head tried (FS-2324).
 
 ## 5. Standard output (MUST: the forms)
 

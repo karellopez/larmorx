@@ -61,7 +61,7 @@ pub use steps::{StandIns, stand_in};
 
 use std::io::Write;
 
-use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::defects::{Notices, UpstreamDefects};
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::{Environment, Process, Stop};
 
@@ -103,6 +103,13 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("seg2cc", seg2cc::program),
 ];
 
+/// The programs that are no scripts in FreeSurfer: their standard output goes out in blocks, and what one that crashes still held is lost.
+const COMPILED: [&str; 3] = [
+    "mri_cor2label",
+    "mri_relabel_hypointensities",
+    "mri_volsynth",
+];
+
 /// Runs the script `name` with FreeSurfer's arguments: its exit status, `None` for a script this crate does not have. The
 /// notices of the defects met are written on standard error at the end.
 pub fn run(
@@ -110,12 +117,26 @@ pub fn run(
     args: &[Vec<u8>],
     env: Environment,
     mode: UpstreamDefects,
-    out: Box<dyn Write + Send>,
-    err: Box<dyn Write + Send>,
+    mut out: Box<dyn Write + Send>,
+    mut err: Box<dyn Write + Send>,
 ) -> Option<i32> {
     let (_, body) = PROGRAMS.iter().find(|(n, _)| *n == name)?;
     let mut argv = vec![name.as_bytes().to_vec()];
     argv.extend_from_slice(args);
+    if COMPILED.contains(&name) {
+        let ended = steps::launch(&argv, &env, mode, |from, text| {
+            let to = match from {
+                steps::Stream::Out => &mut out,
+                steps::Stream::Err => &mut err,
+            };
+            // (a stream that is closed is no error of the program's)
+            let _ = to.write_all(text).and_then(|()| to.flush());
+        })?;
+        let mut notices = Notices::new(mode);
+        notices.extend(ended.notices);
+        notices.print(&mut err);
+        return Some(ended.status);
+    }
     let mut process = Process::new(env, mode, out, err);
     process.progname = argv[0].clone();
     process.set_io_threads(thread_count(process.env.get("OMP_NUM_THREADS")));

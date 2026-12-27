@@ -29,14 +29,17 @@ python -m larmorx_validation evidence all --site ../larmorx_documentation   # ev
 |---|---|
 | `<tool>`, `summary`, `panel` or `all` | a tool of `larmorx_validation.evidence.TOOLS`; `summary` writes the Validation page's matrix of every tool; `panel` the Data panel page's data (`static/evidence/panel.json`, from larmorx-testdata's `panel.toml` and catalog); `all` does every tool, then the summary and the panel |
 | `sizes` | prints the published site's size, page by page, against the budgets (below), and fails when one is exceeded; writes nothing |
+| `commits` | looks for commits of this repository that the site's pages or the records name and nobody else can look up (not in the published `main`, not behind `HEAD`), and fails when there are any; writes nothing. Run it before a site part is handed over |
 | `--site DIR` | the site's checkout: writes `static/evidence/<tool>.json`, `static/evidence/summary.json`, the images in `static/evidence/blobs/` and their manifest `static/evidence/blobs.sha256`, and removes the blobs no JSON refers to any more |
 | `--cache DIR` | the figures cache (default: `LARMORX_FIGURES_CACHE`, else the workspace's `oracles/figures-cache`) |
 | `--no-compute` | never compute a missing cache entry: skip the tools that need one |
 
 Every export ends with the **size guard**: it prints the table of `evidence sizes` and fails
 (exit status 1, naming the largest pages and examples) when the published site would exceed
-**500 MB** (GitHub Pages publishes at most 1 GB) or one page its budget: **40 MB** by default
-(its JSON and the images it names; about 25 tool pages fit the site at 20 MB on average), or a
+**900 MB** (GitHub Pages publishes at most 1 GB; 500 MB until 2026-12-27) or one page its budget: **40 MB**
+for the pages there were on 2026-12-27 (its JSON and the images it names), **8 MB** for a newer one (aim
+at 6: some 50 programs are still to come; fewer, better chosen examples, slices, and for a surface the
+compact form, `surface.Surface(compact=True)`, a third of the room), or a
 raised one, with its reason, in `sizes.PAGE_BUDGETS` (N4's page: 60 MB, its ANTS-40 example being
 a 40 MB whole volume). **The guard never removes content** (the user, 2026-10-24: the site never
 shows less, or lower quality, than it did): a page over its budget gets its budget raised, with

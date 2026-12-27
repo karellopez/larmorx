@@ -678,7 +678,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ev.add_argument(
         "tool",
         help="a tool (larmorx_validation.evidence.TOOLS), 'summary', 'panel' (the Data panel "
-        "page), 'all', or 'sizes' (the published site's size per page, against the budgets)",
+        "page), 'all', 'sizes' (the published site's size per page, against the budgets) or "
+        "'commits' (the commits the site and the records name that nobody else can look up)",
     )
     ev.add_argument("--site", required=True, help="the documentation site's checkout")
     ev.add_argument(

@@ -17,7 +17,10 @@ What an example of this kind holds beside the volume examples' parts (:mod:`exam
   the sphere after the best rotation; or the two values' difference), its average, 95th percentile and
   largest size and where that is.
 
-Coordinates are the files' own float32 values, so what the reader sees is exact."""
+Coordinates are the files' own float32 values, so what the reader sees is exact. A **compact** example
+(:mod:`surface_store`; the newer pages) keeps them to 1/256 mm, in a third of the room; its numbers and
+verdicts still come from the files' values. ``cut`` (:mod:`surface_cut`): the image cut through the
+chosen vertex, with the surfaces' lines."""
 
 from __future__ import annotations
 
@@ -26,7 +29,7 @@ from collections.abc import Iterable
 
 import numpy as np
 
-from larmorx_validation.evidence import core
+from larmorx_validation.evidence import core, surface_store
 
 #: The camera's directions: name -> (the viewer's right, up and towards, in the surface's coordinates:
 #: x to the subject's right, y to the front, z up), for a left hemisphere.
@@ -140,8 +143,18 @@ def still(ctx: core.Context, rgba: np.ndarray) -> str:
 class Surface:
     """A surface example being exported."""
 
-    def __init__(self, ctx: core.Context, hemisphere: str, faces: np.ndarray):
+    def __init__(
+        self,
+        ctx: core.Context,
+        hemisphere: str,
+        faces: np.ndarray,
+        compact: bool = False,
+        exact: Iterable[str] = (),
+    ):
+        """``compact``: coordinates and paints stored as :mod:`surface_store` says, but the arrays
+        named ``exact`` (values a program wrote, which the reader looks up)."""
         self.ctx, self.hemisphere, self.faces = ctx, hemisphere, faces.astype("<i4")
+        self.compact, self.exact = compact, set(exact)
         self.shapes: list[dict] = []
         self.paints: list[dict] = []
         self.values: dict[str, np.ndarray] = {}  # "panel:array", "shapes:<id>", "paints:<id>"
@@ -163,7 +176,19 @@ class Surface:
                 and b.tobytes() == a.tobytes()
             ):
                 return {"same": k, "dtype": core.dtype_code(a)}
+        name = key.split(":")[1]
+        if self.compact and name not in self.exact:
+            if key.startswith("shapes:") or name == "position":
+                return core.blob(self.ctx, surface_store.near(a, self.faces), pack="near", scale=surface_store.STEP)  # fmt: skip
+            low, high = self.span(name)
+            packed, scale, inter = surface_store.paint(a, low, high)
+            return core.blob(self.ctx, packed, scale=scale, inter=inter)
         return core.blob(self.ctx, a.reshape(-1))
+
+    def span(self, paint: str) -> tuple[float, float]:
+        """The values a paint's colours reach over."""
+        p = next(x for x in self.paints if x["id"] == paint)
+        return (0.0 if p["palette"] == "sequential" else -p["range"]), p["range"]
 
     def shape(self, sid: str, label: str, xyz: np.ndarray | None, ball: bool = False) -> None:
         """A surface the panels can be drawn on; ``None``: each panel's own coordinates (``ball``: a sphere,
@@ -196,8 +221,8 @@ class Surface:
             **({"else": instead} if instead else {}),
             **({"ends": list(ends)} if ends else {}),
         }
-        d |= {"own": True} if value is None else self._store(f"paints:{pid}", value.astype("<f4"))
         self.paints.append(d)
+        d |= {"own": True} if value is None else self._store(f"paints:{pid}", value.astype("<f4"))
 
     def add(
         self,
@@ -214,13 +239,17 @@ class Surface:
         })  # fmt: skip
 
     def describe(self) -> dict:
-        flat = self.faces.reshape(-1)
-        delta = np.diff(flat, prepend=0).astype("<i4")
+        if self.compact:
+            parts = surface_store.fan(self.faces, self.count)
+            mesh = {"pack": "fan", "parts": {k: core.blob(self.ctx, a) for k, a in parts.items()}}
+        else:
+            delta = np.diff(self.faces.reshape(-1), prepend=0).astype("<i4")
+            mesh = {**core.blob(self.ctx, delta), "delta": True}
         return {
             "hemisphere": self.hemisphere,
             "vertices": self.count,
             "faces": len(self.faces),
-            "mesh": {**core.blob(self.ctx, delta), "delta": True},
+            "mesh": mesh,
             "shapes": self.shapes,
             "paints": self.paints,
         }

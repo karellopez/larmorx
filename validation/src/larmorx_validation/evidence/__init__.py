@@ -61,7 +61,7 @@ TOOLS: dict[str, str] = {
 
 
 #: Targets of ``evidence`` that are not a tool.
-OTHER = ("summary", "panel", "sizes", "difftest", "all")
+OTHER = ("summary", "panel", "sizes", "commits", "difftest", "all")
 
 #: Modules renamed by the documentation revision (2026-11-12): ``<name>_original`` named a clean
 #: room, ``<name>_clean_room`` now. The old names still import (``from larmorx_validation.evidence import
@@ -89,6 +89,10 @@ def main(args) -> int:
     from larmorx_validation.evidence.core import Context, prune, write_tool
     from larmorx_validation.figures.core import REPO, default_cache
 
+    if args.tool == "commits":
+        from larmorx_validation.evidence import commits
+
+        return commits.main(REPO, Path(args.site))
     if args.tool == "sizes":
         rep = sizes.report(Path(args.site))
         print(sizes.table(rep))

@@ -234,3 +234,87 @@ def test_a_probe_s_log_as_cases():
     got = record_cases.check_log(log, args, "p", "small", "no answer")
     assert [c["verdict"] for c in got] == ["bit-identical", "both-reject", "divergence", "open"]
     assert [c["command"] for c in got] == ["p -n 1", "p in", "p", "p yyyyyyyy…(80 letters)"]
+
+
+def test_the_compact_form_gives_the_same_mesh_and_places():
+    from larmorx_validation.evidence import surface_store as store
+
+    xyz, faces = ball(9)
+    kept = store.fan(faces, len(xyz))
+    back = store.unfan(kept)
+    first = lambda f: {tuple(np.roll(t, -int(np.argmin(t))).tolist()) for t in f}  # noqa: E731
+    assert len(back) == len(faces) and first(back) == first(faces)
+    # one array a face, and one more where a run of faces begins: fewer than half begin one
+    assert len(kept["c"]) == len(faces) > 2 * len(kept["b"])
+    # the places are those of any order of the same faces
+    p = store.near(xyz, faces)
+    assert np.array_equal(p, store.near(xyz, back))
+    assert np.abs(store.far(p, back) - xyz).max() <= store.STEP / 2
+    # a difference past the type's end comes back too
+    far = np.where(np.arange(len(xyz))[:, None] % 2, -127.9, 127.9) * np.ones((1, 3))
+    assert np.abs(store.far(store.near(far, faces), faces) - far).max() <= store.STEP / 2
+    with pytest.raises(ValueError, match="128 mm"):
+        store.near(xyz * 1.5, faces)
+    v, scale, low = store.paint(np.array([-3.0, 0.0, 1.0, 9.0, np.nan]), -1.0, 1.0)
+    assert np.allclose(v * scale + low, [-1, 0, 1, 1, -1], atol=scale / 2)
+
+
+def test_a_plane_cuts_a_surface_in_closed_lines():
+    from larmorx_validation.evidence import surface_cut as cut
+
+    xyz, faces = ball(9)
+    lines = cut.section(xyz, faces, 2, 12.5)
+    assert len(lines) == 1
+    (line,) = lines
+    assert np.allclose(line[:, 2], 12.5, atol=1e-6)
+    assert np.allclose(line[0], line[-1])  # it closes
+    assert np.allclose(np.hypot(line[:, 0], line[:, 1]), np.sqrt(100**2 - 12.5**2), rtol=0.02)
+    assert cut.section(xyz, faces, 2, 101.0) == []
+    # dashes: 1 mm of every 4, from 2 mm on
+    straight = np.array([[0.0, 0.0], [5.0, 0.0], [10.0, 0.0]])
+    dashes = cut._dashed(straight, (1.0, 3.0, 2.0))
+    assert [(round(d[0, 0], 6), round(d[-1, 0], 6)) for d in dashes] == [(2, 3), (6, 7)]
+
+
+def test_the_cut_an_example_stores(tmp_path):
+    nib = pytest.importorskip("nibabel")
+    pytest.importorskip("PIL")
+    from larmorx_validation.evidence import surface_cut as cut
+
+    ctx = core.Context(repo=tmp_path, site=tmp_path, cache=tmp_path)
+    xyz, faces = ball(9)
+    xyz = xyz * 0.1  # 10 mm
+    # a volume as FreeSurfer keeps them: columns to the left, rows down, slices to the front
+    data = np.zeros((40, 40, 40), dtype=np.uint8)
+    data[10, 15, 22] = 200
+    img = nib.MGHImage(data, np.eye(4))
+    nib.save(img, tmp_path / "t1.mgz")
+    v, origin, side = cut.volume(tmp_path / "t1.mgz")
+    tkr = img.header.get_vox2ras_tkr() @ [10, 15, 22, 1]
+    at = np.rint((tkr[:3] - origin) / side).astype(int)
+    assert v[tuple(at)] == 200
+    s = surface.Surface(ctx, "lh", faces, compact=True)
+    s.shape("own", "Its own", None)
+    s.paint("height", "Height", None, 10.0, "diverging")
+    s.add("fs", "original", "FreeSurfer", "", {"position": xyz, "height": xyz[:, 2]})
+    s.add("replica", "replica", "replica", "", {"position": xyz.copy(), "height": xyz[:, 2]})
+    assert s.panels[1]["arrays"]["position"]["same"] == "fs:position"
+    assert s.panels[0]["arrays"]["height"]["dtype"] == "u1"
+    assert s.describe()["mesh"]["pack"] == "fan"
+    made, still = cut.store(
+        ctx,
+        cut.Cut(
+            [cut.Image("t1", "T1", "", tmp_path / "t1.mgz", (0, 100))],
+            [cut.Line("fs", "FreeSurfer", "original"), cut.Line("replica", "replica", "replica")],
+        ),
+        {"fs": xyz, "replica": xyz},
+        faces,
+        5,
+    )
+    assert made["lines"][0]["of"] == "fs:position" and made["follow"] == "fs:position"
+    (image,) = made["images"]
+    raw = np.frombuffer(zlib.decompress((ctx.blobs / image["blob"]).read_bytes()), "u1")
+    part = raw.reshape(image["shape"], order="F")
+    again = np.rint((tkr[:3] - image["origin"]) / image["spacing"]).astype(int)
+    assert part[tuple(again)] == 200
+    assert (ctx.blobs / still).stat().st_size > 1000

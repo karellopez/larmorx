@@ -5,8 +5,8 @@ A page is one evidence file (``static/evidence/<tool>.json``) with the blobs it 
 two pages share counts in each page and once in the site. The site is every file of ``static/``
 it publishes (the blobs no JSON names are not published) plus the built HTML (``_site/``, when
 it has been built). GitHub Pages publishes at most 1 GB; the guard keeps the site under
-:data:`SITE_BUDGET` and each page under :data:`PAGE_BUDGET`, and names the largest items when
-either is exceeded.
+:data:`SITE_BUDGET`, each page that was there on 2026-12-27 under :data:`PAGE_BUDGET` and each newer
+one under :data:`NEW_PAGE_BUDGET`, and names the largest items when one is exceeded.
 
 ``python -m larmorx_validation evidence sizes --site <site>`` prints the table.
 """
@@ -18,11 +18,59 @@ import json
 import re
 from pathlib import Path
 
-#: The whole published site (GitHub Pages allows 1 GB; half of it leaves room).
-SITE_BUDGET = 500_000_000
+#: The whole published site (GitHub Pages allows 1 GB). 500 MB until 2026-12-27, when 39 pages took 487
+#: and some 50 programs more were to come.
+SITE_BUDGET = 900_000_000
 #: One page: its JSON and the images of its examples (about 25 tool pages fit the site budget
 #: at 20 MB on average; a page holds two or three examples as full volumes, the rest as slices).
 PAGE_BUDGET = 40_000_000
+#: A page made after 2026-12-27: about 6 MB, with fewer, better chosen examples and the forms that take less room
+#: (``surface_store``, slices). No page that was online then loses anything.
+NEW_PAGE_BUDGET = 8_000_000
+#: The pages there were then.
+EARLIER = frozenset(
+    [
+        "afni-automask",
+        "afni-tshift",
+        "afni-unifize",
+        "afni-volreg",
+        "ants-ai",
+        "ants-apply-transforms",
+        "ants-atropos",
+        "ants-denoise",
+        "ants-n4",
+        "ants-programs",
+        "ants-registration",
+        "confounds",
+        "dcm2niix",
+        "difftest",
+        "freesurfer-mri-edit-wm-with-aseg",
+        "freesurfer-mri-fill",
+        "freesurfer-mri-normalize",
+        "freesurfer-mri-segment",
+        "freesurfer-mris-curvature",
+        "freesurfer-mris-inflate",
+        "freesurfer-mris-smooth",
+        "freesurfer-mris-sphere",
+        "fsl-bet",
+        "fsl-fast",
+        "fsl-flirt",
+        "fsl-maths",
+        "fsl-prelude",
+        "fsl-stats",
+        "fsl-topup",
+        "itk-hdf5",
+        "mri-hmc",
+        "nifti-io",
+        "panel",
+        "resample-series",
+        "sdcflows-estimation",
+        "sdcflows-fieldmap",
+        "summary",
+        "surface-register",
+        "tedana-t2smap",
+    ]
+)
 #: Pages whose budget is raised, with the reason. The guard never removes content (the user,
 #: 2026-10-24: the site never shows less than it did): a page over the default budget gets a
 #: raised one here, its reason printed with the sizes.
@@ -48,8 +96,8 @@ PAGE_BUDGETS: dict[str, tuple[int, str]] = {
 
 
 def budget(page: str) -> int:
-    """A page's budget: :data:`PAGE_BUDGET`, or its raised one."""
-    return PAGE_BUDGETS.get(page, (PAGE_BUDGET, ""))[0]
+    """A page's budget: that of its time, or its raised one."""
+    return PAGE_BUDGETS.get(page, (PAGE_BUDGET if page in EARLIER else NEW_PAGE_BUDGET, ""))[0]
 
 
 BLOB_NAME = re.compile(r"\b[0-9a-f]{24}\.(?:bin|webp)\b")
@@ -144,7 +192,8 @@ def table(rep: dict) -> str:
             if rep["unused_blobs"]
             else ""
         )
-        + f"; budgets: site {SITE_BUDGET / 1e6:.0f} MB, page {PAGE_BUDGET / 1e6:.0f} MB"
+        + f"; budgets: site {SITE_BUDGET / 1e6:.0f} MB, page {PAGE_BUDGET / 1e6:.0f} MB, "
+        f"one made after 2026-12-27 {NEW_PAGE_BUDGET / 1e6:.0f} MB"
     )
     for name, (b, why) in PAGE_BUDGETS.items():
         rows.append(f"budget of {name} raised to {b / 1e6:.0f} MB: {why}")
@@ -173,6 +222,8 @@ def write_manifest(site: Path) -> Path:
 
 
 __all__ = [
+    "EARLIER",
+    "NEW_PAGE_BUDGET",
     "PAGE_BUDGET",
     "PAGE_BUDGETS",
     "SITE_BUDGET",

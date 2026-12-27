@@ -99,7 +99,7 @@ impl Run<'_> {
         let mut head = format!("\n{map:>10} bin size = {}\n", text("%f", size));
         head.push_str(&format!("{map:>10} surface vertices = {}\n", sorted.len()));
         let ulps = self.o.steps;
-        let near = |a: f32, b: f64| ulps != 0 && steps(a, b as f32) <= ulps;
+        let near = |a: f32, b: f64| ulps.is_some_and(|n| steps(a, b as f32) <= n);
         let mut counts = vec![0u32; n as usize];
         let (mut begin, mut total) = (0, 0);
         'bins: for (i, count) in counts.iter_mut().enumerate() {

@@ -55,7 +55,7 @@ def fill(where: Path) -> None:
     (surf / "lh.white").write_bytes(surface(at * 1.1, f, 1.0))
     ball, _ = sphere(3)
     (surf / "lh.ball").write_bytes(surface(ball * 40, f, 1.0))
-    values = {"one": np.ones(n), "zero": np.zeros(n), "minus": -np.abs(rng.normal(size=n)), "large": rng.normal(size=n) * 1e6, "short": rng.normal(size=n - 9), "steps": np.arange(n) % 7 - 3.0}  # fmt: skip
+    values = {"one": np.ones(n), "zero": np.zeros(n), "minus": -np.abs(rng.normal(size=n)), "large": rng.normal(size=n) * 1e6, "short": rng.normal(size=n - 9), "steps": np.arange(n) % 7 - 3.0, "hundredths": np.round(rng.uniform(-0.7, 0.7, n), 2)}  # fmt: skip
     values["nan"] = rng.normal(size=n)
     values["nan"][[0, 40]] = np.nan
     values["inf"] = rng.normal(size=n)
@@ -116,8 +116,8 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"--{o} {x} {m} s lh curv" for o in LONG[:4] for x in ("0.5", "-0.5", "0") for m in ("", "-m")), "--lowPassFilter 1 --highPassFilter 0.25 -m s lh curv sulc", "--lowPassFilter 1 -G -m s lh", "--lowPassFilter 1 -G -m s lh curv", "--highPassFilter 1 -G s lh curv sulc", "--lowPassFilterGaussian 0.01 -G -m s lh curv", "--highPassFilterGaussian 0.001 -G s lh", "--lowPassFilter 1 --regionalPercentages -m s lh curv", "--lowPassFilter 0.7 -l lh.part -m s lh curv sulc", "--lowPassFilter 1 s lh nan", "--lowPassFilter 1 --filterLabel f.label s lh curv", "--lowPassFilter x s lh curv", "--highPassFilter 99 -m s lh curv", "--lowPassFilter 1 -c 2 -n -m s lh curv",
     ]),
     "histograms": ("histograms", [
-        *(f"{h} s lh {c}" for h in ("-h 5", "-p 5", "-h 1", "-h 100") for c in ("curv", "sulc", "steps", "one", "large", "minus")), *(f"-h 6 {o} s lh curv" for o in ("-b 0.5", "-b 3", "-b 0", "-b -1", "-i -1", "-j 1", "-i -1 -j 1", "-i -99", "-j 99", "-i 2 -j 1", "-i 1 -j -1", "-q 1", "-q 100", "-n", "-c 2", "-o t", "-o t -n", "-o t -c 2", "-o t -d 0 -e 1", "-m")),
-        "-h 6 -G s lh", "-p 9 -G --shapeIndex -o t s lh curv", "-h 6 -G -o t s lh", "-h 6 -l lh.part s lh curv", "-p 6 -l lh.part -o t s lh curv", "-h 6 --lowPassFilter 1 s lh curv", "-h 6 -G --continuous -o t s lh curv sulc", "-h 6 s lh nan", "-h 6 s lh inf", "-h 50 -q 3 s lh sulc", "-p 4 -o no/t s lh curv",
+        *(f"{h} s lh {c}" for h in ("-h 5", "-p 5", "-h 1", "-h 100") for c in ("curv", "sulc", "steps", "one", "large", "minus")), *(f"-h 6 {o} s lh curv" for o in ("-b 0.5", "-b 3", "-b 0", "-b -1", "-i -1", "-j 1", "-i -1 -j 1", "-i -99", "-j 99", "-i 2 -j 1", "-i 1 -j -1", "-q 1", "-q 0", "-q -1", "-q 100", "-n", "-c 2", "-o t", "-o t -n", "-o t -c 2", "-o t -d 0 -e 1", "-m")),
+        "-h 6 -G s lh", "-p 9 -G --shapeIndex -o t s lh curv", "-h 6 -G -o t s lh", "-h 6 -l lh.part s lh curv", "-p 6 -l lh.part -o t s lh curv", "-h 6 --lowPassFilter 1 s lh curv", "-h 6 -G --continuous -o t s lh curv sulc", "-h 6 s lh nan", "-h 6 s lh inf", "-h 50 -q 3 s lh sulc", *(f"-h {n} {q} s lh hundredths" for n in (7, 14, 30) for q in ("", "-q 0", "-q 1")), "-p 4 -o no/t s lh curv",
     ]),
 }  # fmt: skip
 #: Seeded lines of each tier: their count and seed.

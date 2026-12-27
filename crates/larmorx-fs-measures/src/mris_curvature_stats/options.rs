@@ -70,7 +70,8 @@ pub(super) struct Options {
     pub start: Option<f32>,
     pub end: Option<f32>,
     pub zero: Option<i32>,
-    pub steps: i32,
+    /// How many steps of a float beside a border still count (`-q`; without it a value counts by its double alone).
+    pub steps: Option<i32>,
     pub normalize: bool,
     pub extremes: bool,
     pub write: bool,
@@ -100,7 +101,7 @@ impl Default for Options {
             start: None,
             end: None,
             zero: None,
-            steps: 0,
+            steps: None,
             normalize: false,
             extremes: false,
             write: false,
@@ -379,8 +380,9 @@ fn short(p: &mut Process, o: &mut Options, w: &mut Words, arg: &[u8]) -> Result<
             columns(p, "Setting zero vertex index", n.to_string().as_bytes());
         }
         Some(b'Q') => {
-            o.steps = w.whole(p, arg)?;
-            columns(p, "Setting maxUlps", o.steps.to_string().as_bytes());
+            let n = w.whole(p, arg)?;
+            o.steps = Some(n);
+            columns(p, "Setting maxUlps", n.to_string().as_bytes());
         }
         Some(b'N') => {
             o.normalize = true;

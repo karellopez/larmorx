@@ -6,11 +6,10 @@ use std::sync::Arc;
 use larmorx_core::defects::{FS_1912, FS_1916, FS_1918, FS_1919, FS_2366, FS_2367};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::{file_exists, has_folder};
-use larmorx_fs_core::io::{CFile, ftype};
+use larmorx_fs_core::io::CFile;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::BUILD_ROOT;
-use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::fours;
 use larmorx_fs_surf::surface::Values;
@@ -106,18 +105,7 @@ impl Run<'_> {
     /// A volume of one voxel a vertex, in any shape.
     fn read(&mut self, kind: i32, n: usize) -> Result<Mri, Stop> {
         let name = self.o.values.clone().unwrap_or_default();
-        let read = match kind {
-            ftype::ANNOT => annotation::as_volume(self.p, &name)?,
-            ftype::GCA | ftype::VTK | ftype::LABEL => {
-                self.p
-                    .put_err(format!("mri_read(): type = {kind}\n").as_bytes());
-                self.p.errno = 0;
-                let text = b"mri_read(): code inconsistency (file type recognized but not caught)";
-                self.p.error_printf(codes::BAD_PARM, text);
-                None
-            }
-            _ => self.p.read_volume(&name, kind, true)?,
-        };
+        let read = files::of_kind(self.p, &name, kind)?;
         let Some(mut m) = read else {
             if told(self.p, &FS_1912, "FreeSurfer's crash", "an error") {
                 return Err(CRASHED);

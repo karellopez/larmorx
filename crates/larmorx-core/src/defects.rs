@@ -5501,6 +5501,36 @@ defects! {
         "mris_preproc with a registration .lta whose first line names the subject: FreeSurfer's reader crashes, and the words of that line are taken for subjects; larmorx takes the subject named by default, noted";
     FS_2375 = "FS-2375", "FreeSurfer", true,
         "mris_preproc --xhemi with volumes (--iv, --sf) or files (--is): the mirrored subjects are counted, but nothing is asked for them, so files are taken for the wrong ones until the shell ends with 'Subscript out of range.', after the first subjects' work; larmorx ends with an error before it by default (rule B), noted";
+    FS_2376 = "FS-2376", "FreeSurfer", true,
+        "mri_surfcluster --csd with a file that holds no simulation (or its header alone): the probabilities are divided by 0 (inf, nan in the table) under messages of a mathematical library; larmorx ends with an error by default (rule B), noted; reproduce: the same numbers";
+    FS_2377 = "FS-2377", "FreeSurfer", true,
+        "mri_surfcluster --fwhm (random fields): when the probabilities put the clusters in another order than their areas did, only the table is sorted again: the numbers of --ocn, the annotation and the labels are those of the first order, --cwsig gives a cluster another's significance, and a label of more vertices than the table's cluster of that number overruns its memory (a crash); corrected: one numbering, the table's, noted; reproduce: the two orders, status 134 at such a label";
+    FS_2381 = "FS-2381", "FreeSurfer", true,
+        "mri_surfcluster --csd: the lower limit of the probability of a cluster that every simulation passes (a probability of 1) is -1 over the number of simulations, a number below 0; corrected: 1, noted; reproduce: the number below 0";
+    FS_2382 = "FS-2382", "FreeSurfer", true,
+        "mri_surfcluster --maxcwpval writes 1.0 when exactly one cluster is found, however certain that cluster is; corrected: its own probability, noted; reproduce: 1.0";
+    FS_2383 = "FS-2383", "FreeSurfer", true,
+        "mri_surfcluster --maxareafile without any cluster writes an area read from memory that is not the program's (mostly 0); larmorx writes 0 in both modes, noted";
+    FS_2384 = "FS-2384", "FreeSurfer", true,
+        "mri_surfcluster --cwsig without simulations (--csd) or a smoothness (--fwhm): every cluster gets the significance 50 (or -50), as if it were certain; larmorx ends with an error by default (rule B), noted; reproduce: the map of 50";
+    FS_2385 = "FS-2385", "FreeSurfer", true,
+        "mri_surfcluster --mask-sign pos or neg has no effect: the mask's values are always taken by their size; corrected: by their sign, noted; reproduce: by their size";
+    FS_2386 = "FS-2386", "FreeSurfer", true,
+        "mri_surfcluster --surfpath with a file that cannot be read: the message names memory never written instead of the file; larmorx names the file in both modes, noted";
+    FS_2387 = "FS-2387", "FreeSurfer", true,
+        "mri_surfcluster --clabel or --mask with a vertex that the surface does not have (a label of another subject, a label's points without vertices): the program writes outside the surface; larmorx ends with an error that names the vertex in both modes, noted";
+    FS_2388 = "FS-2388", "FreeSurfer", true,
+        "mri_surfcluster --olab after --ocn or --cwsig: the labels' statistic is not the map's value but the cluster's number or its significance, by which other output was asked for; corrected: always the value, noted; reproduce: the other output's";
+    FS_2389 = "FS-2389", "FreeSurfer", true,
+        "mri_surfcluster --csd with a file whose simulations come before their count (nrepetitions) or outnumber it: the program writes where it owns no memory (a crash, or numbers from elsewhere); larmorx ends with an error by default, noted; reproduce: status 139 without a count, the simulations beyond the count left out";
+    FS_2390 = "FS-2390", "FreeSurfer", true,
+        "mri_surfcluster ends with status 0 although an output could not be written (--csdpdf, --o, --ocn, --cwsig, --vwsig, --olab, --oannot), or crashes (--maxcwpval, --maxareafile, --vwsigmax in a folder that is not there); corrected: the message and status 1, noted; reproduce: FreeSurfer's end";
+    FS_2391 = "FS-2391", "FreeSurfer", true,
+        "mri_surfcluster --vwsig: a vertex whose value is beyond every simulation gets an infinite significance (a probability of 0), while a cluster's probability is at least that of one simulation; kept in both modes (rule C), noted";
+    FS_2392 = "FS-2392", "FreeSurfer", true,
+        "mri_surfcluster with --surfpath alone (no subject, so no transform): every place in the table is 0.0 0.0 0.0; corrected: the places on the surface itself, noted; reproduce: zeros";
+    FS_2393 = "FS-2393", "FreeSurfer", true,
+        "mri_surfcluster --fwhm: with a threshold below 0.30103 (a probability above a half) the formula gives numbers without a meaning (far below 0), and the doubling for a two-sided test can pass 1; corrected: an error for such a threshold, at most 1 after the doubling, noted; reproduce: FreeSurfer's numbers";
     FS_2394 = "FS-2394", "FreeSurfer", true,
         "mris_preproc --area and --tal-xyz alone always end with an error: a measure without a name is looked for; larmorx measures the surface by default, as the usage says, noted";
     FS_2395 = "FS-2395", "FreeSurfer", true,

@@ -195,19 +195,20 @@ pre-weight is set (§3.0).
    the mean (in `float`) of the 27 variances around it; the smallest such mean so far (a tie
    included) with a mean of 0 adds the voxel's rounded mean to a white matter sum; the counts and
    the variance sums per rounded mean; each value with at least 100 voxels gets `count² / sum`,
-   the others 0. For a T1 volume the white matter values are fixed (intensity, half bounds, max,
-   min 110, variance 5); otherwise the peak of that table and its half-height bounds give the
-   white matter's intensity, its bounds by least-squares line fits on each side (§7: the messages
-   when they fail). White matter darker than c: a box of stars, `White matter intensity <w> is
+   the others 0 (counts of whole numbers, sums and the table in `double`; the voxels of 1000 count
+   in the sums like the others). For a T1 volume the white matter values are fixed (intensity, half
+   bounds, max, min 110, variance 5); otherwise §3.3a finds them in the table. White matter darker
+   than c: a box of stars, `White matter intensity <w> is
    lower than CSF intensity <c>.`, `Please examine input images.  Will terminate ...`, and the
-   strip fails (§2.6). The variance: the root of the mean (integer) of `(int)(count / table)` over
-   the half-height bounds. Too dark (intensity + variance below 80): the volume scaled so that the
+   strip fails (§2.6). The variance and the last word on the minimum: §3.3a, 6. Too dark (intensity + variance below 80): the volume scaled so that the
    white matter's maximum becomes 160 (`\nmean intensity too low !`, `\nModification of the image:
    intensity*<scale %2.2f>`; each voxel `min(255, scale v)` truncated) and §3.2 again; already
    scaled (scale within 0.1 % of 1): the strip fails.
-4. **The global minimum and the seeds.** The cube voxel whose mean equals the white matter's
-   upper half bound with the least variance mean becomes the global minimum (its value set to
-   `Imax`; out of the volume: `\nWM coord (i, j, k) out of bounds (W, H, D), normalization
+4. **The global minimum and the seeds.** Of the cube's voxels not on its faces whose mean **equals** the
+   white matter's upper half bound (a `float`, not rounded), the one with the least variance mean (it
+   must lie below the largest of all; of equal ones the first by slice, row, column) becomes the
+   global minimum: the voxel in the middle of its block (its value set to
+   `Imax`; with none, the centre's own three numbers stand in for its place in the cube; out of the volume: `\nWM coord (i, j, k) out of bounds (W, H, D), normalization
    failed?\n` and `Error("indices out of bounds\n")`). With the atlas's seed points: the
    cerebellum's mean and standard deviation (in `float`) over the voxels whose cerebellar prior is
    above 0; `\n      Looking for seedpoints `; two seeds in the cerebellum (value within half a
@@ -220,7 +221,10 @@ pre-weight is set (§3.0).
    z=.., Imax=..`, `\n      CSF=.., WM_intensity=.., WM_VARIANCE=..`, `\n      WM_MIN=..,
    WM_HALF_MIN=.., WM_HALF_MAX=.., WM_MAX=.. `; a variance above 20: `\n Possible problem with the
    variance too big` (it becomes 15); a minimum at most 2c: `\n Possible problem with WM_MIN too
-   small` and new bounds. `\n      preflooding height equal to <h> percent`.
+   small`, the minimum becomes `(int)max(w / 2, w - 1.5 variance)` (w the intensity, w / 2 whole) and the
+   lower half bound the larger of itself and w less the variance (both after the lines above). Where the
+   smallest variance mean of the cube is 0, the mean of the rounded means there (whole) is 110 and the
+   maximum is 110: intensity 110, variance 5, before the lines. `\n      preflooding height equal to <h> percent`.
 5. **Flooding.** The inner voxels above 0 by value, from `Imax - 1` down to 1, in scan order
    within a value: each looks at its six face neighbours' basins; with none, it starts a basin of
    its own (depth its value); else it joins the deepest, and the neighbouring basins whose depth
@@ -244,6 +248,33 @@ pre-weight is set (§3.0).
    `\n      ***** <n> basin(s) merged in <q> iteration(s)\n      ***** <m> voxel(s) added to the main
    basin\n`; the others `      ambiguous basin, non merged: <a> ambiguous voxels; size: <s>
    voxels`. `done.\n`
+
+### 3.3a The white matter's numbers from the table (no T1 volume)
+
+`t(k)`, k from 0 to 255, is §3.3's table; halves and thirds are in `double`, `/` between whole numbers cuts towards 0.
+
+0. After the volume was scaled (too dark): `t(k) = 0` from `k = (int)min(max x scale, 256)` on, `max` the number of
+   step 4 in the first round, the product in `float`.
+1. **The intensity w**: the first k with the largest t. Above 240: an error (§7).
+2. **The floor.** From w downwards, to 1 at the lowest, as long as `t(k) >= t(w) / 2`: the last such k is `l`
+   (1: an error). The mean of `t(0) ... t(l - 1)` (their sum over `l`) is **taken off the whole table**, and what falls
+   below 0 becomes 0. **Everything from here on, the variance too, reads the lowered table.**
+3. **The upper half bound H**: from w upwards, to 254 at the most, while `t(k) >= t(w) / 2` (254: an error).
+4. **The maximum**: from H upwards, to 254 at the most, while `t(k) >= t(H) / 3` (254: an error): the last such k, M. When
+   `w < M`: the least-squares line through the points `(k, t(k))` for k from w to `M + 1`, both counted; the maximum is
+   the place where it crosses 0, cut to a whole number. A slope of 0 or none: an error.
+5. **The lower half bound h**: from w downwards, to 2 at the lowest, while `t(k) >= t(w) / 2` (2: an error). **The minimum**:
+   from h downwards, to 1 at the lowest, while `t(k) >= t(h) / 2`: one below the last such k, m (2: an error). When
+   `w > m`: `m' = 3 m / 2 - w / 2` (each part cut), the line through the points from `m'` to w, and the minimum is
+   where it crosses 0, at least 0, cut (a k below 0 counts as an empty value: FS-1653).
+6. **The variance V**: for each k from h to H `(int)(count(k) / t(k))` with the lowered t; their sum over their number
+   (whole), the square root, cut. Then the minimum becomes `(minimum + V) / 2`, and where that is at most `h - 3 V / 2` it
+   is `h - 3 V / 2` (3 V first, then halved and cut).
+7. When w and H both lie within 2 of 110 and V is below 3: minimum and h are at most 110, w and H are 110, the maximum
+   is the larger of the minimum and 110.
+8. `w + V` below 80 is "too dark".
+
+A program written from this section alone gives FreeSurfer's eight numbers on 22 volumes of 22 (heads turned, cut, with noise and made darker; four of them "too dark" and scaled) **(observed)**.
 
 ## 4. The watershed only (`-wat`)
 

@@ -33,7 +33,7 @@ use crate::annotation;
 use crate::files;
 use crate::speech::{CRASHED, number, refuse, say, told};
 
-use hits::{Depths, Grid, Hits, MOST, Point};
+use hits::{Depths, Grid, Hits, Point};
 use options::{Along, Options, parse, possible};
 
 const PROGRAM: &str = "mri_label2vol";
@@ -497,7 +497,6 @@ impl Run<'_> {
                 "counts past 32,767 wrapped",
                 "counts stopped at 32,767",
             );
-        debug_assert!(MOST == i16::MAX as u32);
         if let (Some(m), Some(name)) = (&mut stat, &o.stat)
             && self.p.write_named(m, name)? != 0
         {

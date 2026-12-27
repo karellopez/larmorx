@@ -11,7 +11,7 @@ use rayon::slice::ParallelSliceMut;
 /// The points of a job.
 const PIECE: usize = 2048;
 /// The greatest count FreeSurfer's 16 bits hold.
-pub(super) const MOST: u32 = 32_767;
+const MOST: u32 = i16::MAX as u32;
 
 /// A label's point.
 #[derive(Clone, Copy, Debug)]

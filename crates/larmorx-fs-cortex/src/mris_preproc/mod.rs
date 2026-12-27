@@ -9,20 +9,27 @@
 mod options;
 mod sessions;
 
+use std::collections::{BTreeMap, HashSet};
+use std::fs::OpenOptions;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::SystemTime;
 
 use larmorx_core::defects::{
-    FS_1274, FS_1277, FS_2375, FS_2394, FS_2395, FS_2396, FS_2397, FS_2398,
+    Defect, FS_1274, FS_1277, FS_2375, FS_2394, FS_2395, FS_2396, FS_2397, FS_2398, UpstreamDefects,
 };
 use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::io::errno_of;
+use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::version::BUILD_STAMP;
 use larmorx_fs_core::{Environment, Process, Stop, system};
 
 use crate::script::{
     Log, also, date, folder_of, installed, listed, make_folder, uname, with, words,
 };
+use crate::shared::Shared;
 use crate::speech::{refuse, say, told};
 use crate::steps::{Notices, launch};
 use options::{Kind, Options, PAIRS, parse};
@@ -278,6 +285,114 @@ struct Step {
     argv: Vec<Vec<u8>>,
 }
 
+/// What a step gave.
+struct Done {
+    status: i32,
+    text: Vec<u8>,
+    notices: Notices,
+}
+
+/// Something the script does for a subject.
+enum Item {
+    /// A line on standard output and in the log.
+    Tell(Vec<u8>),
+    /// A subject's first line: it ends with the date.
+    Subject(Vec<u8>),
+    /// A line on standard output alone.
+    Say(Vec<u8>),
+    /// The shell's own words.
+    Shell(Vec<u8>),
+    Note(&'static Defect, &'static str),
+    Step(Step),
+    /// The script's end, status 1.
+    End,
+}
+
+/// What is said and made of a subject, known before the first step is made.
+#[derive(Default)]
+struct Plan {
+    items: Vec<Item>,
+    /// The files its steps write.
+    made: Vec<Vec<u8>>,
+    /// Its map.
+    map: Option<Vec<u8>>,
+}
+
+impl Plan {
+    fn apart(&mut self) {
+        self.items.push(Item::Tell(b"\n\n".to_vec()));
+    }
+
+    fn step(&mut self, step: Step, to: Vec<u8>) {
+        self.items.push(Item::Step(step));
+        self.made.push(to);
+    }
+
+    /// The steps made, up to one that fails.
+    fn done(&self, env: &Environment, mode: UpstreamDefects, shared: &Shared) -> Vec<Done> {
+        let mut all = Vec::new();
+        for item in &self.items {
+            let Item::Step(step) = item else { continue };
+            let mut text = Vec::new();
+            let (status, notices) = made(step, env, mode, shared, |piece| {
+                text.extend_from_slice(piece)
+            });
+            all.push(Done {
+                status,
+                text,
+                notices,
+            });
+            if status != 0 {
+                break;
+            }
+        }
+        all
+    }
+}
+
+/// A file as it was before a step that writes it.
+struct Before {
+    name: Vec<u8>,
+    held: Option<(Vec<u8>, Option<SystemTime>)>,
+}
+
+impl Before {
+    fn of(name: &[u8]) -> Before {
+        let path = path_of(name);
+        let when = || std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        Before {
+            name: name.to_vec(),
+            held: std::fs::read(&path).ok().map(|text| (text, when())),
+        }
+    }
+
+    /// The file made what it was.
+    fn again(self) {
+        let path = path_of(&self.name);
+        let Some((text, when)) = self.held else {
+            let _ = std::fs::remove_file(path);
+            return;
+        };
+        if std::fs::write(&path, text).is_ok()
+            && let (Some(when), Ok(file)) = (when, OpenOptions::new().append(true).open(&path))
+        {
+            let _ = file.set_modified(when);
+        }
+    }
+}
+
+/// Whether no subject's steps write what another's read or write.
+fn independent(plans: &[Plan], people: &[Person], o: &Options) -> bool {
+    let read = people
+        .iter()
+        .filter_map(|p| p.file.as_ref())
+        .chain(&o.files);
+    let read: HashSet<&Vec<u8>> = read.collect();
+    let mut written = HashSet::new();
+    let mut made = plans.iter().flat_map(|p| &p.made);
+    made.all(|n| !read.contains(n) && written.insert(n))
+}
+
 struct Script<'a> {
     p: &'a mut Process,
     o: &'a Options,
@@ -289,6 +404,8 @@ struct Script<'a> {
     tmp: Vec<u8>,
     tmp_made: bool,
     left: Vec<Vec<u8>>,
+    threads: usize,
+    shared: Arc<Shared>,
 }
 
 impl<'a> Script<'a> {
@@ -348,8 +465,11 @@ impl<'a> Script<'a> {
             true => Log::append(&name),
             false => Log::default(),
         };
+        let folder = o.folder.clone().unwrap_or_default();
+        let shared = Shared::new(&folder, &o.target);
+        let threads = p.env.get("OMP_NUM_THREADS").map(<[u8]>::to_vec);
         Ok(Script {
-            folder: o.folder.clone().unwrap_or_default(),
+            folder,
             p,
             o,
             args,
@@ -358,6 +478,8 @@ impl<'a> Script<'a> {
             tmp,
             tmp_made,
             left: Vec::new(),
+            threads: thread_count(threads.as_deref()),
+            shared: Arc::new(shared),
         })
     }
 
@@ -436,24 +558,27 @@ impl<'a> Script<'a> {
         env
     }
 
-    /// A step told and made; one that fails ends the script.
-    fn step(&mut self, step: &Step) -> Result<(), Stop> {
+    /// A step told and made; one that fails ends the script. `done`: what it gave, where it was made before its turn.
+    fn step(&mut self, step: &Step, done: Option<Done>) -> Result<(), Stop> {
         self.tell(&[RULE]);
         self.tell(&[&step.argv.join(&b' ')]);
         self.log.begin(self.p);
         self.p.flush();
-        let mut status = 0;
-        if !self.o.dry {
+        let (status, notices) = if self.o.dry {
+            (0, Notices::new())
+        } else if let Some(done) = done {
+            self.log.pass(self.p, &done.text);
+            (done.status, done.notices)
+        } else {
             let (env, mode) = (self.environment(), self.p.mode());
             let (p, log) = (&mut *self.p, &mut self.log);
-            let notices: Notices;
-            (status, notices) = made(step, &env, mode, |text| {
+            made(step, &env, mode, &self.shared, |text| {
                 log.pass(p, text);
                 p.flush();
-            });
-            notices
-                .into_iter()
-                .for_each(|n| self.p.note(n.defect, n.detail));
+            })
+        };
+        for n in notices {
+            self.p.note(n.defect, n.detail);
         }
         match status == 0 && !self.log.failed() {
             true => Ok(()),
@@ -461,59 +586,151 @@ impl<'a> Script<'a> {
         }
     }
 
+    /// What was planned of a subject said and made. `done`: its steps' answers, where they were made before their turn.
+    fn carried_out(&mut self, plan: &Plan, done: Vec<Done>) -> Result<(), Stop> {
+        let mut done = done.into_iter();
+        for item in &plan.items {
+            match item {
+                Item::Tell(text) => self.tell(&[text]),
+                Item::Subject(head) => {
+                    let now = self.date();
+                    self.tell(&[head, b" ", &now, b" --------------"]);
+                }
+                Item::Say(text) => say(self.p, &[text]),
+                Item::Shell(text) => self.p.put_err(text),
+                Item::Note(defect, what) => self.p.note(defect, *what),
+                Item::Step(step) => self.step(step, done.next())?,
+                Item::End => return Err(Stop::Exit(1)),
+            }
+        }
+        Ok(())
+    }
+
     /// Each subject's map on the common surface: their files (§3, point 3).
     fn subjects(&mut self) -> Result<Vec<Vec<u8>>, Stop> {
         let mut maps = Vec::new();
-        for (k, person) in self.people.iter().enumerate() {
-            self.apart();
-            self.tell(&[LONG_RULE]);
-            let now = self.date();
-            let head = format!("#@# {}/{} ", k + 1, self.people.len());
-            self.tell(&[
-                head.as_bytes(),
-                &person.name,
-                b" ",
-                &now,
-                b" --------------",
-            ]);
-            maps.extend(self.subject(k, person)?);
+        let people = self.people;
+        let many = self.threads.min(people.len());
+        if many > 1 && self.o.volumes.is_empty() && !self.o.dry {
+            let plans: Vec<Plan> = (0..people.len()).map(|k| self.plan(k)).collect();
+            if independent(&plans, people, self.o) {
+                self.side_by_side(&plans, many)?;
+                return Ok(plans.into_iter().filter_map(|p| p.map).collect());
+            }
+        }
+        for k in 0..people.len() {
+            let plan = self.plan(k);
+            self.left.extend_from_slice(&plan.made);
+            self.carried_out(&plan, Vec::new())?;
+            maps.extend(plan.map);
         }
         Ok(maps)
     }
 
-    fn subject(&mut self, k: usize, person: &Person) -> Result<Option<Vec<u8>>, Stop> {
+    /// The subjects' steps on as many threads, a subject on each; their lines in the subjects' order. Where one fails, what those after it
+    /// had made is taken back: FreeSurfer's script never comes to them.
+    fn side_by_side(&mut self, plans: &[Plan], many: usize) -> Result<(), Stop> {
+        let mut env = self.environment();
+        let each = (self.threads / many).max(1).to_string();
+        env.set(b"OMP_NUM_THREADS", each.as_bytes());
+        let mode = self.p.mode();
+        let shared = Arc::clone(&self.shared);
+        let (next, over) = (AtomicUsize::new(0), AtomicBool::new(false));
+        let (send, receive) = mpsc::channel();
+        let (status, turn, before) = std::thread::scope(|scope| {
+            for _ in 0..many {
+                let (send, env, shared) = (send.clone(), &env, &shared);
+                let (next, over) = (&next, &over);
+                scope.spawn(move || {
+                    while !over.load(Ordering::Relaxed) {
+                        let k = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(plan) = plans.get(k) else { break };
+                        let before: Vec<Before> = plan.made.iter().map(|n| Before::of(n)).collect();
+                        let done = plan.done(env, mode, shared);
+                        // (the receiver outlives the subjects)
+                        let _ = send.send((k, before, done));
+                    }
+                });
+            }
+            drop(send);
+            let mut waiting = BTreeMap::new();
+            let mut before = BTreeMap::new();
+            let mut status = Ok(());
+            let mut turn = 0;
+            for (k, own, done) in &receive {
+                waiting.insert(k, done);
+                before.insert(k, own);
+                while let Some(done) = waiting.remove(&turn).filter(|_| status.is_ok()) {
+                    self.left.extend_from_slice(&plans[turn].made);
+                    status = self.carried_out(&plans[turn], done);
+                    turn += 1;
+                }
+                if status.is_err() {
+                    over.store(true, Ordering::Relaxed);
+                }
+            }
+            (status, turn, before)
+        });
+        if status.is_err() {
+            before
+                .into_iter()
+                .filter(|(k, _)| *k >= turn)
+                .for_each(|(_, files)| {
+                    files.into_iter().for_each(Before::again);
+                });
+        }
+        status
+    }
+
+    /// What is to be said and made of a subject.
+    fn plan(&mut self, k: usize) -> Plan {
+        let person = &self.people[k];
+        let mut plan = Plan::default();
+        plan.apart();
+        plan.items.push(Item::Tell(LONG_RULE.to_vec()));
+        let head = format!("#@# {}/{} ", k + 1, self.people.len());
+        plan.items
+            .push(Item::Subject([head.as_bytes(), &person.name].concat()));
+        plan.map = self.subject(k, person, &mut plan);
+        plan
+    }
+
+    /// The same of its map: the file; none where the plan ends or the map is there.
+    fn subject(&mut self, k: usize, person: &Person, plan: &mut Plan) -> Option<Vec<u8>> {
         let o = self.o;
         let etiv = match o.etiv {
-            true => Some(self.cranial(&person.name)?),
+            true => Some(self.cranial(&person.name, plan)?),
             false => None,
         };
         let cache = o.cache.as_ref().map(|c| self.cache_of(&person.name, c));
         if let (true, Some((bare, whole))) = (o.update, &cache)
-            && self.kept(bare, whole)
+            && self.kept(bare, whole, plan)
         {
-            return Ok(None);
+            return None;
         }
         let map = match (&o.cached, &person.file) {
             (Some(_), Some(file)) => file.clone(),
-            _ => self.resampled(k, person, etiv)?,
+            _ => self.resampled(k, person, etiv, plan)?,
         };
-        if let Some((_, to)) = &cache {
-            let step = self.smoothed(&map, to).unwrap_or_else(|| Step {
+        if let Some((_, to)) = cache {
+            let step = self.smoothed(&map, &to).unwrap_or_else(|| Step {
                 argv: [b"cp".to_vec(), map.clone(), to.clone()].to_vec(),
             });
-            self.step(&step)?;
-            self.apart();
+            plan.step(step, to);
+            plan.apart();
         }
-        Ok(Some(map))
+        Some(map)
     }
 
     /// The intracranial volume of a subject, as its statistics' file writes it.
-    fn cranial(&mut self, name: &[u8]) -> Result<Vec<u8>, Stop> {
+    fn cranial(&self, name: &[u8], plan: &mut Plan) -> Option<Vec<u8>> {
         let file = [&self.folder[..], b"/", name, b"/stats/aseg.stats"].concat();
         let Ok(text) = std::fs::read(path_of(&file)) else {
             // (not in the log)
             let text: [&[u8]; 3] = [b"ERROR: cannot find ", &file, b", needed for --etiv"];
-            return Err(refuse(self.p, &text));
+            plan.items.push(Item::Say(text.concat()));
+            plan.items.push(Item::End);
+            return None;
         };
         let of = |line: &[u8]| {
             let words = line.split(|c| b" \t".contains(c)).filter(|w| !w.is_empty());
@@ -528,8 +745,9 @@ impl<'a> Script<'a> {
             .filter(|w| !w.is_empty())
             .collect();
         let etiv = found.join(&b' ');
-        self.tell(&[name, b" ETIV = ", &etiv]);
-        Ok(etiv)
+        plan.items
+            .push(Item::Tell([name, b" ETIV = ", &etiv].concat()));
+        Some(etiv)
     }
 
     /// Where a subject's map is kept (`--cache-out`): the name without its ending, and with it.
@@ -557,14 +775,14 @@ impl<'a> Script<'a> {
     }
 
     /// `--cache-out-update`: whether a subject's map is there (FS-2397).
-    fn kept(&mut self, bare: &[u8], whole: &[u8]) -> bool {
+    fn kept(&self, bare: &[u8], whole: &[u8], plan: &mut Plan) -> bool {
         let (bare, whole) = (path_of(bare).exists(), path_of(whole).exists());
         if bare == whole {
             return bare;
         }
         let corrected = "the map's own name looked for";
-        match told(
-            self.p,
+        match self.told(
+            plan,
             &FS_2397,
             "the name without its ending looked for",
             corrected,
@@ -574,13 +792,28 @@ impl<'a> Script<'a> {
         }
     }
 
+    /// The notice of a defect in its place: whether FreeSurfer's behaviour is reproduced.
+    fn told(
+        &self,
+        plan: &mut Plan,
+        defect: &'static Defect,
+        reproduced: &'static str,
+        corrected: &'static str,
+    ) -> bool {
+        let reproduce = self.p.mode().reproduce();
+        let what = if reproduce { reproduced } else { corrected };
+        plan.items.push(Item::Note(defect, what));
+        reproduce
+    }
+
     /// A subject's values on the common surface.
     fn resampled(
         &mut self,
         k: usize,
         person: &Person,
         etiv: Option<Vec<u8>>,
-    ) -> Result<Vec<u8>, Stop> {
+        plan: &mut Plan,
+    ) -> Option<Vec<u8>> {
         let o = self.o;
         let side = |s: &Option<Vec<u8>>| s.clone().unwrap_or_default();
         let ending = o.ending.as_bytes();
@@ -592,41 +825,50 @@ impl<'a> Script<'a> {
             with(&mut a, "--srcreg", &v.registration);
             with(&mut a, "--hemi", &side(&o.source_side));
             with(&mut a, "--out", &own);
-            self.along(&mut a);
+            self.along(&mut a, plan);
             also(&mut a, "--cortex", o.masked);
             if o.noise {
                 with(&mut a, "--srcsynth", b"-1");
             }
             self.shaped(&mut a);
-            self.left.push(own.clone());
-            self.step(&Step { argv: a })?;
+            plan.step(Step { argv: a }, own.clone());
             from = Some(own);
         } else if let Some(file) = &person.file {
-            let line = listed(self.p, file);
-            self.tell(&[&line[..line.len() - 1]]);
+            let mut line = listed(self.p, file);
+            line.pop();
+            plan.items.push(Item::Tell(line));
         } else if o.files.is_empty() {
             // a surface's areas or places alone
-            if told(
-                self.p,
+            if self.told(
+                plan,
                 &FS_2394,
                 "a file without a name looked for",
                 "measured",
             ) {
                 let place = o.measures.as_ref().unwrap_or(&o.surfaces);
-                let own: [&[u8]; 6] = [&self.folder, b"/", &person.name, b"/", place, b"/"];
-                let own = own.concat();
-                self.tell(&[b"ERROR: cannot find ", &own, &side(&o.source_side), b"."]);
-                return Err(Stop::Exit(1));
+                let own: [&[u8]; 8] = [
+                    b"ERROR: cannot find ",
+                    &self.folder,
+                    b"/",
+                    &person.name,
+                    b"/",
+                    place,
+                    b"/",
+                    &side(&o.source_side),
+                ];
+                plan.items
+                    .push(Item::Tell([&own.concat()[..], b"."].concat()));
+                plan.items.push(Item::End);
+                return None;
             }
         } else if from.is_none() {
-            self.p.put_err(b"isplist: Subscript out of range.\n");
-            return Err(Stop::Exit(1));
+            let text = b"isplist: Subscript out of range.\n";
+            plan.items.push(Item::Shell(text.to_vec()));
+            plan.items.push(Item::End);
+            return None;
         }
-        let name: Vec<u8> = person
-            .name
-            .iter()
-            .map(|&c| if c == b'/' { b'.' } else { c })
-            .collect();
+        let point = |&c: &u8| if c == b'/' { b'.' } else { c };
+        let name: Vec<u8> = person.name.iter().map(point).collect();
         let number = format!(".{}.", k + 1);
         let map = [&self.tmp[..], b"/", &name, number.as_bytes(), ending].concat();
         let mut a = words(&["mri_surf2surf"]);
@@ -663,32 +905,27 @@ impl<'a> Script<'a> {
         self.shaped(&mut a);
         also(&mut a, "--nohash", o.no_hash);
         self.cortical(&mut a);
-        self.left.push(map.clone());
-        self.step(&Step { argv: a })?;
-        Ok(map)
+        plan.step(Step { argv: a }, map.clone());
+        Some(map)
     }
 
     /// Where between the surfaces a volume is read.
-    fn along(&mut self, a: &mut Vec<Vec<u8>>) {
+    fn along(&self, a: &mut Vec<Vec<u8>>, plan: &mut Plan) {
         let o = self.o;
         if let Some(x) = &o.part {
             with(a, "--projfrac", x);
         }
-        let mut range = |p: &mut Process, option: &str, r: &[Vec<u8>; 3], wrong: &str| {
-            let reproduce = told(p, &FS_2395, wrong, "as asked");
-            if !reproduce || option == "--projfrac-max" {
-                a.push(option.as_bytes().to_vec());
-                a.extend_from_slice(r);
-            }
-            if reproduce && option == "--projfrac-max" {
-                a.push(b"--projfrac-avg".to_vec());
-            }
-        };
         if let Some(r) = &o.most {
-            range(self.p, "--projfrac-max", r, "an option too much");
+            a.push(b"--projfrac-max".to_vec());
+            a.extend_from_slice(r);
+            let wrong = self.told(plan, &FS_2395, "an option too much", "as asked");
+            also(a, "--projfrac-avg", wrong);
         }
-        if let Some(r) = &o.mean_along {
-            range(self.p, "--projfrac-avg", r, "on the white surface");
+        if let Some(r) = &o.mean_along
+            && !self.told(plan, &FS_2395, "on the white surface", "as asked")
+        {
+            a.push(b"--projfrac-avg".to_vec());
+            a.extend_from_slice(r);
         }
     }
 
@@ -748,10 +985,10 @@ impl<'a> Script<'a> {
             }
         }
         also(&mut a, "--no-prune", o.no_prune);
-        self.step(&Step { argv: a })?;
+        self.step(&Step { argv: a }, None)?;
         self.apart();
         if let Some(step) = self.smoothed(&out, &out) {
-            self.step(&step)?;
+            self.step(&step, None)?;
             self.apart();
         }
         Ok(())
@@ -805,7 +1042,8 @@ fn free_name(place: &[u8]) -> Vec<u8> {
 fn made(
     step: &Step,
     env: &Environment,
-    mode: larmorx_core::defects::UpstreamDefects,
+    mode: UpstreamDefects,
+    shared: &Shared,
     mut text: impl FnMut(&[u8]),
 ) -> (i32, Notices) {
     if step.argv[0] == b"cp" {
@@ -820,7 +1058,7 @@ fn made(
             }
         };
     }
-    let (status, notices) = launch(&step.argv, env, mode, |_, piece| text(piece));
+    let (status, notices) = launch(&step.argv, env, mode, Some(shared), |_, piece| text(piece));
     match status {
         crate::CRASHED => text(b"Segmentation fault\n"),
         crate::ABORTED => text(b"Abort\n"),

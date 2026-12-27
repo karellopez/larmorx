@@ -15,6 +15,7 @@ mod values;
 
 use larmorx_core::defects::{FS_1914, FS_1920, FS_1921, FS_1922, FS_1923, FS_2368, FS_2370};
 use larmorx_fs_core::clib::printf::sprintf_f64;
+use larmorx_fs_core::files::has_folder;
 use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::labels::label::Label;
 use larmorx_fs_core::maths::matrix::Matrix;
@@ -27,7 +28,8 @@ use larmorx_fs_volumes::formats::AnyFormat;
 
 use crate::mapping::Mapping;
 use crate::mri_vol2surf::row_like;
-use crate::nearest::{Cells, Search};
+use crate::nearest::Search;
+use crate::shared::{self, Read, Shared};
 use crate::speech::{CRASHED, fail, no_surface, number, refuse, say, told};
 use crate::{blur, files};
 
@@ -41,6 +43,15 @@ const RADIUS: f32 = 100.0;
 
 /// The program.
 pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
+    with(p, argv, None)
+}
+
+/// The program as a step of a script whose steps share what they read of a common subject.
+pub(crate) fn with(
+    p: &mut Process,
+    argv: &[Vec<u8>],
+    shared: Option<&Shared>,
+) -> Result<i32, Stop> {
     let mut o = options::parse(p, argv)?;
     let kinds = options::checked(p, &mut o)?;
     let subjects = p.env.get("SUBJECTS_DIR").unwrap_or_default().to_vec();
@@ -59,6 +70,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let mut run = Run {
         p,
         o: &o,
+        shared,
         kinds,
         subjects,
         threads,
@@ -120,6 +132,7 @@ fn settings(p: &mut Process, o: &Options, subjects: &[u8]) {
 struct Run<'a> {
     p: &'a mut Process,
     o: &'a Options,
+    shared: Option<&'a Shared>,
     kinds: Kinds,
     subjects: Vec<u8>,
     threads: usize,
@@ -155,6 +168,31 @@ enum Side {
 
 fn bytes(m: &mut Mri) -> &mut [u8] {
     m.voxels.as_deref_mut().unwrap_or_default()
+}
+
+/// Which vertices a label names (FS-1920: one that the surface does not have).
+fn marked(p: &mut Process, label: &Label, n: usize) -> Result<Option<Vec<bool>>, Stop> {
+    let mut kept = vec![false; n];
+    for point in label.points() {
+        if let Some(k) = usize::try_from(point.vno)
+            .ok()
+            .and_then(|v| kept.get_mut(v))
+        {
+            *k = true;
+        } else if point.vno >= 0 {
+            let text = format!(
+                "ERROR: MRISlabel2Mask(): label vertex {} is >= nvertices {n}\n",
+                point.vno
+            );
+            p.put_out(text.as_bytes());
+            p.flush();
+            if told(p, &FS_1920, "the label left out", "an error") {
+                return Ok(None);
+            }
+            return Err(Stop::Exit(1));
+        }
+    }
+    Ok(Some(kept))
 }
 
 /// The numbers of a volume of `float`s.
@@ -221,7 +259,7 @@ impl Run<'_> {
         } else {
             self.p.put_out(b"INFO: trgsubject = srcsubject\n");
         }
-        let on = target.as_ref().unwrap_or(&source);
+        let on: &Surface = target.as_deref().unwrap_or(&source);
         self.smoothed(&mut values, on, Side::Target, kept.as_ref())?;
         if let Some(a) = &self.averages {
             self.p.put_out(b"INFO: Readjusting Frame Power\n");
@@ -233,8 +271,14 @@ impl Run<'_> {
             self.p.flush();
             return Err(CRASHED);
         }
-        let surface = target.unwrap_or(source);
-        self.written(values, surface)
+        let surface = match target {
+            Some(target) => {
+                drop(source);
+                target
+            }
+            None => source,
+        };
+        self.written(values, &surface)
     }
 
     /// Whether the target is another surface than the source.
@@ -299,7 +343,7 @@ impl Run<'_> {
         })
     }
 
-    fn source_sphere(&mut self) -> Result<Surface, Stop> {
+    fn source_sphere(&mut self) -> Result<Read, Stop> {
         let o = self.o;
         let end = &o.source;
         if end.subject.as_deref() == Some(ICO) {
@@ -318,7 +362,7 @@ impl Run<'_> {
             let s = self.icosahedron(self.source_order, true)?;
             let text = format!("Source Ico Order = {}\n", self.source_order);
             self.p.put_out(text.as_bytes());
-            return Ok(s);
+            return Ok(Read::own(s));
         }
         let name = if o.both_hemispheres {
             let other = o.target.hemisphere.as_deref().unwrap_or_default();
@@ -328,7 +372,7 @@ impl Run<'_> {
         };
         let file = self.file(end, "surf", &name);
         say(self.p, &[b"Reading source surface reg ", &file]);
-        match read::mris_read(self.p, &file, true)? {
+        match shared::surface(self.p, self.shared, &file)? {
             Some(s) => {
                 if let Some(v) = o.vertex.filter(|&v| v > 0) {
                     report::vertex(self.p, v, &s)?;
@@ -345,16 +389,16 @@ impl Run<'_> {
         }
     }
 
-    fn target_sphere(&mut self) -> Result<Surface, Stop> {
+    fn target_sphere(&mut self) -> Result<Read, Stop> {
         let end = &self.o.target;
         if end.subject.as_deref() == Some(ICO) {
             let s = self.icosahedron(end.order, false)?;
             self.p.put_out(b"Done\n");
-            return Ok(s);
+            return Ok(Read::own(s));
         }
         let file = self.file(end, "surf", &end.sphere);
         say(self.p, &[b"Reading target surface reg ", &file]);
-        let read = read::mris_read(self.p, &file, true)?;
+        let read = shared::surface(self.p, self.shared, &file)?;
         let Some(s) = read else {
             return Err(no_surface(self.p, -1, &file)?);
         };
@@ -363,10 +407,10 @@ impl Run<'_> {
     }
 
     /// The values on the target's vertices.
-    fn mapped(&mut self, source: &Surface, target: &Surface, v: &Mri) -> Result<Mri, Stop> {
+    fn mapped(&mut self, source: &Read, target: &Read, v: &Mri) -> Result<Mri, Stop> {
         let o = self.o;
         let how = if o.table { Search::Table } else { Search::All };
-        let cells = Cells::new(&source.position).zip(Cells::new(&target.position));
+        let cells = source.cells().zip(target.cells());
         let Some((from, to)) = cells else {
             return Err(self.lost(0));
         };
@@ -449,10 +493,18 @@ impl Run<'_> {
             return Ok(end.passes);
         }
         let file = self.file(end, "surf", b"white");
-        let Some(white) = read::mris_read(self.p, &file, true)? else {
+        let count = |p: &mut Process| {
+            let white = read::mris_read(p, &file, true)?;
+            Ok(white.map(|white| blur::times(p, &white, end.fwhm)))
+        };
+        let known = shared::passes(self.p, self.shared, &file, end.fwhm, count);
+        let n = match known {
+            Some(n) => Some(n),
+            None => count(self.p)?,
+        };
+        let Some(n) = n else {
             return Err(refuse(self.p, &[b"ERROR: could not read ", &file]));
         };
-        let n = blur::times(self.p, &white, end.fwhm);
         let fwhm = sprintf_f64(b"%lf", end.fwhm);
         let std = sprintf_f64(b"%lf", gaussian::deviation(end.fwhm));
         // (the target's second line begins with a blank)
@@ -475,11 +527,34 @@ impl Run<'_> {
             return Ok(None);
         };
         say(self.p, &[title, name]);
-        let label = files::label(self.p, end.subject.as_deref(), name)?;
-        let label = label.ok_or(Stop::Exit(1))?;
         let n = on.position.len();
+        let read = |p: &mut Process| {
+            let label = files::label(p, end.subject.as_deref(), name)?;
+            marked(p, &label.ok_or(Stop::Exit(1))?, n)
+        };
+        let file = match has_folder(name) {
+            true => name.clone(),
+            false => {
+                let stem = name.strip_suffix(b".label").unwrap_or(name);
+                let subject = end.subject.as_deref().unwrap_or_default();
+                [
+                    &self.subjects[..],
+                    b"/",
+                    subject,
+                    b"/label/",
+                    stem,
+                    b".label",
+                ]
+                .concat()
+            }
+        };
+        let known = shared::label(self.p, self.shared, &file, n, read);
         let invert = o.invert && side == Side::Source;
-        let Some(mut kept) = self.marked(&label, n)? else {
+        let kept = match known {
+            Some(kept) => Some(kept),
+            None => read(self.p)?,
+        };
+        let Some(mut kept) = kept else {
             if invert {
                 return Err(CRASHED);
             }
@@ -489,31 +564,6 @@ impl Run<'_> {
             self.p.put_out(b"Inverting label\n");
             for k in &mut kept {
                 *k = !*k;
-            }
-        }
-        Ok(Some(kept))
-    }
-
-    /// Which vertices a label names (FS-1920: one that the surface does not have).
-    fn marked(&mut self, label: &Label, n: usize) -> Result<Option<Vec<bool>>, Stop> {
-        let mut kept = vec![false; n];
-        for point in label.points() {
-            if let Some(k) = usize::try_from(point.vno)
-                .ok()
-                .and_then(|v| kept.get_mut(v))
-            {
-                *k = true;
-            } else if point.vno >= 0 {
-                let text = format!(
-                    "ERROR: MRISlabel2Mask(): label vertex {} is >= nvertices {n}\n",
-                    point.vno
-                );
-                self.p.put_out(text.as_bytes());
-                self.p.flush();
-                if told(self.p, &FS_1920, "the label left out", "an error") {
-                    return Ok(None);
-                }
-                return Err(Stop::Exit(1));
             }
         }
         Ok(Some(kept))

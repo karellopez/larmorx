@@ -37,6 +37,7 @@ pub mod paint;
 mod parts;
 mod patch;
 mod script;
+mod shared;
 mod speech;
 mod steps;
 mod streams;

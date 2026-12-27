@@ -219,7 +219,7 @@ impl<'a> Script<'a> {
         self.p.flush();
         let env = self.environment();
         let (p, log) = (&mut *self.p, &mut self.log);
-        let (status, notices) = launch(argv, &env, p.mode(), |from, text| {
+        let (status, notices) = launch(argv, &env, p.mode(), None, |from, text| {
             if from == Stream::Err && !errors {
                 p.put_err(text);
                 return;
@@ -370,7 +370,7 @@ impl<'a> Script<'a> {
         with(&mut argv, "--inlta", start);
         with(&mut argv, "--outlta", &probe);
         let env = self.environment();
-        let (status, _) = launch(&argv, &env, self.p.mode(), |_, _| ());
+        let (status, _) = launch(&argv, &env, self.p.mode(), None, |_, _| ());
         let _ = std::fs::remove_file(path_of(&probe));
         let is = if status == 0 { "1" } else { "0" };
         self.tell(&[is.as_bytes()]);

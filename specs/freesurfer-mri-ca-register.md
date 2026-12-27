@@ -126,7 +126,7 @@ Each prints its line (standard output) when it is read. Numbers in messages as t
 | Name(s) | Arguments | Message | Effect |
 |---|---|---|---|
 | `DIST`, `DISTANCE` | `d` | `l_dist = %2.2f` | the distance term's weight (§4.4; 0 by default) |
-| `GSMOOTH` | `σ` | `smoothing atlas with a Gaussian with sigma = %2.2f mm` | the atlas's classes smoothed with σ (atlas smoothing; method NOT READY) |
+| `GSMOOTH` | `σ` | `smoothing atlas with a Gaussian with sigma = %2.2f mm` | the atlas's classes smoothed with σ (`specs/mri_ca_label.md` §5.20) |
 | `REGULARIZE` | `r` | `regularizing variance to be sigma+%2.1fC(noise)` | the covariance regularisation's weight (§4.2 step 4; 0, the default, or below: no regularisation and no `average std` line) |
 | `TWM` | file | `specifying temporal white matter using control points in <file>` | temporal-lobe white-matter control points (§2.4's note) |
 | `MAX_GRAD` | `g` | `limiting max grad to be %2.2f (scaling gradients that exceed this norm)` | **the gradient's length limit** (§4.7 step 5; default 0.3; relay 31: an earlier version of this row said "no effect", which was wrong) |
@@ -140,9 +140,9 @@ Each prints its line (standard output) when it is read. Numbers in messages as t
 | `REGULARIZE_MEAN` | `m` | `regularizing means to be %2.2f u(global) + %2.2f u(r)` (`m`, `1 - m`) | the mean regularisation's weight (§4.2 step 6; 0, the default, or below: none) |
 | `scale_smoothness` | `k` | `%sscaling smooothness coefficient (default=1), and setting npasses=%d` (`""` or `"not "`, then 2) | two passes per registration; `k` 0: no scaling of the smoothness weight by the averages (§4.11) |
 | `NOBRIGHT` | | `removing bright non-brain structures...` | bright non-brain voxels removed from the input before the registration |
-| `bigventricles` | | `handling expanded ventricles...` | the ventricles' extra registration before the main one (method NOT READY) |
+| `bigventricles` | | `handling expanded ventricles...` | the ventricles' registration before the main one (§4.14) |
 | `nobigventricles` | | `not handling expanded ventricles...` | the default |
-| `uncompress` | | `parms.uncompress=1...` | compressed nodes removed during the descent (method NOT READY) |
+| `uncompress` | | `parms.uncompress=1...` | squeezed nodes relieved during the descent (§4.12) |
 | `secondpassrenorm` | | `performing 2nd-pass renormalization...` | a second renormalisation pass (with `-align`) |
 | `RENORM_MAP`, `RENORMALIZE_MAP` | | `renormalizing GCA to MAP estimate of means` | the atlas's means renormalised before the registration |
 | `read_lta` | | `reading LTA from <base-name>.lta` | the structures' transforms read from `<base>_array.lta` (with `-align`) |
@@ -202,7 +202,7 @@ Each prints its line (standard output) when it is read. Numbers in messages as t
 | `avgs` | `n` | `applying mean filter %d times to conditional densities...` (standard error) | stored; no effect in 8.2.0 |
 | `cross-sequence`, `cross_sequence` | | `registering sequences, equivalent to:` then `\t-renormalize`, `\t-avgs 2`, `\t-regularize 0.500` | regularisation 0.5 and the MAP renormalisation |
 | `align-cross-sequence`, `align`, `align-after` | | `renormalizing sequences with structure alignment, equivalent to:` then `\t-renormalize`, `\t-regularize_mean 0.500`, `\t-regularize 0.500` | regularisation 0.5 of the covariances and of the means; the compression-ratio threshold 1e-6; `align` and `align-cross-sequence` renormalise by structure alignment *before* the registration (with re-initialisation), `align-after` *after* its first registration (§4.5, recon-all's) |
-| `no-re-init`, `no-reinit`, `no_re_init` | | (none) | no re-initialisation after `-align`'s renormalisation |
+| `no-re-init`, `no-reinit`, `no_re_init` | | (none) | no new linear start after `-align`'s renormalisation (§4.13) |
 | `cross-sequence-new`, `cross_sequence_new` | | as `cross-sequence` | the renormalisation by tissue class |
 | `area` | `w` | `using l_area=%2.3f` | the area term's weight |
 | `rthresh` | `r` | `using compression ratio threshold = %2.3f...` | the compression-ratio threshold |
@@ -242,7 +242,7 @@ of this spec gives their methods, ends with `mri_ca_register: <option> is not su
 1) after the parsing's messages. Diagnostic options (`-FROM_ATLAS`, `-write_grad`, `-W`, `-ISIZE`, `-DEBUG_NODE`,
 `-DEBUG_VOXEL`, `-SNAPSHOTS`) may print their parsing message and otherwise be ignored (FREE): they write only
 diagnostic files.
-**Methods stated elsewhere since** (the same functions; their place among this program's steps is not stated yet): `-GSMOOTH` (`specs/mri_ca_label.md` §5.20), `-RENORM_MAP` and `-cross-sequence(-new)` (§5.17 there), `-histo-norm` (§5.19), `-align` with an affine (§4.9a here),
+**Methods stated since**: `-uncompress` §4.12, `-align`'s new linear start §4.13, `-bigventricles` §4.14. **Elsewhere** (the same functions; their place among this program's steps is not stated yet): `-GSMOOTH` (`specs/mri_ca_label.md` §5.20), `-RENORM_MAP` and `-cross-sequence(-new)` (§5.17 there), `-histo-norm` (§5.19), `-align` with an affine (§4.9a here),
 `-FLASH`, `-FLASH_PARMS`, `-EXAMPLE`, `-RENORM` (`specs/mri_em_register.md` §2, §2a), `-INSERT` (its §3), `-T2MASK`/`-AMASK` (`specs/freesurfer-filter.md` §37).
 
 ### 2.5 `-invert-and-save <morph> <inverse>` (v8's use)
@@ -1609,6 +1609,63 @@ double precision; the original positions are those of the last reset, §4.5 step
 the last registration, so the field is that level's motion, as §3.5's file holds), and the mean of the **node's own
 class** (§4.3: the class its label was given at the start of the last registration) in the **first frame**, as the
 atlas holds it then (after §4.9 and `-ri`), or 0 when the node has no class. A file that cannot be made: FS-280.
+
+### 4.12 `-uncompress`: squeezed nodes relieved during the descent (relay 56, for the second chain's relay 47)
+
+A node is **squeezed** at the ratio `q` when it is valid (neither position- nor area-invalid) and one of its two volumes (§4.4.1; one whose original volume is below 1e-15 left out) over its original one, a single-precision quotient, is **below** `q`. `q` is `-rthresh`'s number: 0.1 without one, or 0.000001 with `-align`, `-align-after`, `-align-cross-sequence` (whichever of the four stands last on the line decides).
+
+**When a relief runs**: before the RMS of §4.6 item 1; after **every** step's move, before the fold retries of §4.6 step 4 (so a retry starts from the saved positions and what the relief did is gone, and **it moves along the relief's last direction**, which stands in the nodes in place of the step's); at every switch from momentum to searched steps. Likewise what a momentum step takes as `Δ_last` after a relief is the relief's last move. One rule of the descent changes with `-uncompress`: a step with `c ≤ 0` is undone, but the end mark stays as it is (§4.7's exact rule, item 2: no `e := 1`).
+
+**The relief** (nothing, and no line, without a squeezed node):
+- Weights, averages and borders as in §4.7's fold descent (the Jacobian term alone with `λ_J` 1, no averaging, the length limit, the borders), but **the folding rule stays the registration's** (1 by default: the search's scan ends at a candidate that folds, and the refinement keeps none that does). The barrier's `k` stays the registration's 20 (`-K`): the function sets a `k` of its own, 5, that nothing reads.
+- ` starting rms=%2.5f, compressed=<n>, removing compressions in lattice....` (a blank first).
+- Rounds from 1, at most 150; the first is a searched one ("O"):
+  1. the direction; its longest length over all nodes, `m` (`double`; below 1e-15: 1);
+  2. a searched round: the step search (§4.7, `a` = 0) **around `d = min(0.1 v, 0.01 v / m)`**, `v` the smallest of the atlas's three voxel sizes (1 mm for recon-all's atlas; not the nodes' spacing). As the scan's sizes are `d / 2560` times powers of 4, `m` moves every candidate: **this `d` is what makes FreeSurfer's step sizes**; a fixed round ("F"): the step `0.1 v` (1e-6 when that is smaller), with the momentum of §4.6 (0.9 times the last move: only a search clears it);
+  3. the move, the RMS (these weights), the count of squeezed nodes. When nodes are negative now, none was when the relief began and the folding rule is exactly 1, the move is taken back (subtracted, the momentum cleared) and RMS and count are the last round's;
+  4. `  iter <i>, <O or F> dt=%2.6f: new compressed <n>, old_compressed <n>, delta <old - new>, rms=%2.5f`; with no squeezed node left the relief ends;
+  5. `c = 100 (r_before - r) / r_before`. **When `c` is below the registration's tolerance and `delta` is 0 or less**: after a searched round `switching integration type to fixed` and fixed rounds follow (their count from 0); after a fixed round the small rounds are counted, and from the third in a row on: when no round since the last switch (or the start) was a good one, the relief ends after this round; in any case `switching integration type to optimal`, searched rounds follow. Any other round is a good one and sets the small rounds to 0 (a switch does not).
+  6. After the eleventh fixed round since the last switch to them: `switching integration type to optimal`, searched rounds, no good round so far (also when item 5 has just said the same).
+- Then the registration's own weights, step and settings come back.
+
+With a log file (`-W`): `starting: ` and, when any count is not 0, `<n> nodes compressed > 0.5, <n> > 0.25, <n> > .1, <n> > 0.025` (the squeezed nodes at these four ratios); at the end `ending <i>: ` and the same (an empty rest of the line when all are 0).
+
+### 4.13 `-align` (without `-no-re-init`): a new linear start from the structures' affines (relay 56, for the second chain's relay 47)
+
+After the renormalisation of §4.9a and the array file, **when no `-L`/`-X` morph was given** and `-no-re-init` was not: the nodes are drawn towards where their structures' affines put them. No line says that it begins. `M_l` is the array's transform of label `l` (voxel to voxel, §4.9a: the labels whose fit was kept, without 3 and 42; the first of a label counts).
+
+1. The nodes' spacing becomes the atlas's prior spacing and the log (with `-W`) gets `0000: dt=0.000000, rms=%2.3f, neg=<n>, invalid=<n>`.
+2. **The targets**, once: each node whose label (§4.3) has a transform: `t = M_l φ` (the position as `float`s, §8.1's product); the others have none (they are carried along).
+3. The current positions become the original ones, with the volumes at them (`φ⁰`, and `a⁰` for the smoothness; the barrier's as in 5).
+4. **Levels**: the averages `a` = 256 (`-A`), divided by 4 after each level (whole numbers), while they are 1 or more and at most `-LEVELS` + 1 levels are done. In a level, over and over:
+   1. **Linear steps**, until one gains 0.1 times `-tol` (percent) or less: `T` the least-squares affine from the nodes with a target (their positions now) to their targets: `T = V U⁺`, `U` and `V` the 4 x n matrices with a last row of 1 (n in the nodes' order, x outermost), `U⁺` `specs/freesurfer-maths.md` §17.5's "SVD pseudo-inverse", everything in `float` (another least-squares solution differs in the last digits only); its last row set to `0 0 0 1`; then **`T := 0.9 I + 0.1 T`** (0.9 and 0.1 as `float`s). The RMS before, with the smoothness weight 0; every node (all, whether it has a target or not) `φ := T φ` in `float`; the RMS after, with the same weights;
+      `c = 100 (before - after) / before` (`float`s). `c ≤ 0`: `rms increased - undoing step...`, every node moved by `T⁻¹`, the RMS shown is that with **all** weights, and `T` is the identity from here on. The line `<%04d>: dt=0.000000, rms=%2.3f (%2.3f%%), neg=<n>, invalid=<n>, LIN` on standard output (and in the log), its number one higher with each line and each step of 2, from 0. The label energy counts nothing here (no label term has run).
+      **During the first level's first run of linear steps only**, after each one: the current positions become the original ones and **the barrier's original volumes `a⁰` are computed anew at them** (the exception to §4.4's "never recomputed"), the morph's affine `A` (what the file's affine tag holds) becomes `T A` (`float`), and `det of total affine transform updated to be %2.3f` (its determinant).
+   2. **One step of the nodes on their own**: the direction `t - φ` for a node with a target, 0 for the others, plus the smoothness term with the base weight `λ_S` (2; not divided by the averages) and the Jacobian term; the length limit; the smoothing by `a` averages; the step search with `d = dt₀` and, in its factor `(√a + 1)`, **`-A`'s 256 at every level**; the move; `-uncompress`'s relief. Its change `c = 100 (before - after) / before` with all weights (`float`s). Its line (`..., PA, navgs=<a>`) goes to the log only. While `c` is above `-tol`, back to 1 (its linear steps then never touch the original positions, `a⁰` or `A`).
+5. The step `dt₀` is set back; the line numbers go on into registration 1's snapshots. Then the atlas's means are regularised (§4.2 step 6), and what follows is the program's usual way.
+
+The morph file's affine tag then holds `A` as 4.1 left it. (§4.12 to §4.14 are from FreeSurfer's source; no program written from this text has been compared with FreeSurfer's yet.)
+
+### 4.14 `-bigventricles`: the ventricles registered first (relay 56)
+
+Right before registration 1 (after `-ri`'s and `-RENORM`'s changes): the morph is inverted **once** as for §4.9 (the image's voxels are mapped to the atlas by that inverse in everything below, though the nodes move), then `registering ventricular system...` and the procedure below **three times**, with these settings: `λ_LL` 0.05, `λ_L` 0, `λ_S` 1, `λ_J` as given, tolerance 0.01 (%), 16,384 averages, searched steps only (no "both"), folding rule 0, no `-uncompress`, squeeze ratio 0.25. After the third: the settings come back, `!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! resetting metric properties !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!`, the current positions become the original ones (`φ⁰` and its volumes; the barrier's `a⁰` stay). One setting is **not** set back between the three: the descent's base step `dt₀` of the second and third call is the size of the last step of the call before.
+
+**A. Where the ventricles are.**
+1. `V` the mean of the two sides' lateral ventricles' (4, 43) global means (§4.2 step 6's), `C` that of the caudates' (11, 50); `s_V`, `s_C` the roots of the means of the two sides' variances (the label's prior-weighted mean variance; with several inputs the sum of its covariance row from the diagonal on). `θ = (V + C) / 2` as a `float`. `using threshold %2.1f from atlas ventricle (%2.1f +- %2.1f) and caudate (%2.1f +- %2.1f) distributions for initial ventricular estimate`.
+2. **On the node grid**: each node whose label is a ventricle (4, 43, 5, 44, 14, 15) and where the image (trilinear at the node) is at most `θ`: its **most likely label** is the label of its prior point with the largest posterior (the first of equal ones), where the posterior of `l` is `prior(l) density(l)` over the sum over the prior point's labels: the values of the image at the prior point's place (the nearest node's position), the classes those of the node-grid point to which the inverse
+   takes that place, its coordinates cut to whole voxels first (a label without a trained class there: §4.3's nearest class; none: 0), all in `float`. A node whose most likely label is 4, 43, 5 or 44 goes into that label's own volume. Of each of the four, the largest 6-connected piece (`specs/freesurfer-filter.md` §22) is kept: the atlas's estimate `G`.
+3. **In the image**: every voxel, mapped by the inverse to its node-grid point (clamped): the label whose class there has the largest density at the voxel's value (the first of equal ones; no priors): a ventricle's value goes into the ventricles' histogram, a caudate's (11, 50) into the caudates' (both of `ceil(largest value)` bins of width 1 from 0; **FS-20**: a value exactly at a bin's place is not counted in FreeSurfer, so on whole-numbered images both stay empty). The voxel belongs to the ventricles `X` when its prior point lies in the grid, is in `G`, and its value is at most `θ`.
+4. **The threshold**: both histograms' robust Gaussian fits (`specs/freesurfer-maths.md` §8, share 0.1) give `(V, s_V)` and `(C, s_C)` anew. `C < V + 2 s_V`: `C` is the atlas's again, `θ' = min(V + 3 s_V, (3 V + 2 C) / 5)`, `caudate distribution could not be robustly estimated - using atlas caudate (%2.1f) and ventricle density (%2.1f + 2*%2.1f) to set threshold %2.1f` (C, V, s_V, θ'). Else `θ' = (s_C V + s_V C) / (s_C + s_V)`, `using robust Gaussian fitting - new thresh at %2.1f (V: %2.1f +- %2.1f, C: %2.1f +- %2.1f, )`. `θ'` holds when it is below `θ + 4 s` (`s` item 1's `s_V`); otherwise `θ + 4 s`, `reducing threshold to %2.1f`.
+   (With FS-20's empty histograms a fit is `0 +- 0.1`: always the first way, `θ'` 0.3.)
+5. `X` is eroded once (3 x 3 x 3 minimum), then **grown twice**, with `h` = 3 and `h` = 4, the threshold **cut to a whole number**: passes with a window of `w = 2 h + 1`: every voxel of the rim (`X` dilated once, less `X`) whose `w x w x w` neighbourhood (half-width `(w - 1) / 2`, whole; the image's edge repeated) holds no value at or above the threshold joins `X` (all judged on the rim of the pass's start; the largest value cut to a whole number); `pass <n> complete, <k> added` (n from 0); until a pass adds nothing; then one pass each with `w` = 2 h, ..., 1 (an even `w` looks as far as the odd one below it), n going on. Each of the two growths writes `X` to **`v.mgz` in the working folder**.
+6. The histogram of the image under `X` is made and not used, but **with no voxel in `X` the program ends there** (`HISTOalloc(<negative number>): could not allocate histogram`, status 254).
+
+**B. The descent.** The nodes' labels as at a registration's start (§4.3). `pass 1 of ventricular alignment` (there is one pass only). Averages `a` = 16384, 4096, ..., 4, 1, 0 (divided by 4), with the smoothness weight `1 / (√a + 1)`; after the first level at or below `-MIN_AVGS` (0) the pass ends. In a level, steps until one's change is at most 0.01 (%) or is a rise:
+1. The direction, from 0: **the ventricles' pull** (below); then the likelihood with the image blurred by `-S`'s σ (2; once for the whole call), smoothness, Jacobian, the length limit, the smoothing by `a` (§4.7).
+   *The pull*: the nodes labelled 4, 43, 5, 44, 14 or 15 make a volume on the node grid (voxel size the atlas's times the spacing); `D` its signed distance (`specs/freesurfer-filter.md` §6, no limit), `∇D` its Sobel gradient (§13 there). A node where `X` (trilinear at the node) is above 0: when its label is none of 4, 43, 5, 44, its direction is `∇D` at the node (outwards: the ventricles grow over it); when it is and the image there is above `V + 2 s_V` of the atlas (`float`s), it is `-∇D`; else, and everywhere else, none. (Then a line with a run time: `<path>/gcamorph.cpp:16792 interval took <n> msec`, on standard output, each time.)
+2. The step: the search with `d = (√a + 1) dt₀`; when it finds none (below 2⁻²³): `d` itself, and **fixed steps of `d` from here to the level's end**. The move, then §4.7's unfolding (with its fold descent; what cannot be unfolded: the line and the saved positions).
+3. The RMS with these weights (`c = 100 (last - rms) / last`): below 0: `rms increased (dt=%2.4f) - undoing step...`, the saved positions, no momentum, **and the level ends** (its RMS for the next level is measured anew).
+At the end `end_rms %2.3f, pct change = %2.1f%%` (`100 (start - end) / (start + end)`) and `ventricular registration complete`. With `-W` the log's lines are §5's step lines after `expanding ventricular system`, the settings and `ventricle registration, pass 1 of ventricular alignment`.
 
 ## 5. Standard output (MUST: the forms)
 

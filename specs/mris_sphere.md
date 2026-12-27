@@ -372,7 +372,8 @@ negative triangles`; one smoothing step: the metric properties; the marks cleare
 negative area marks its corners and sets their areas to −1; the marks dilated `dilation` times (§99); each marked
 vertex's gradient the mean of `p_j − p` over its unripped 1-hop neighbours (double, from float positions; stored as
 float); the current distances freed; each unripped marked vertex moved to `(float)(p + d × dt)` (double); the marks
-cleared. The step count raised; the projection back; the metric properties; the negative faces counted. A new lowest
+cleared. **"Cleared" is §99.2's: of the unripped vertices only** (relay 57). A ripped vertex that was once a corner of a negative face keeps its mark until the program ends; it does not move, and while the dilation is 0 nothing comes of it, but from
+`expanding nbhd size to 1` on the dilation reads it: its unripped neighbours are marked, and moved, at **every** later step, whether a face there is negative or not (`mris_register -keep-label` and `-annot`, whose ripped vertices come here). The step count raised; the projection back; the metric properties; the negative faces counted. A new lowest
 count is remembered with its step; otherwise every 10th step after it `dt × 0.95` (while `dt > 0.01`), or, more than
 50 steps after it and more than 25 after the last widening, the dilation raised to 1 once (`expanding nbhd size to 1`,
 `dt` 0.99). More than 1,000 steps after the lowest: `terminating loop due to lack of progress`, the end. An unchanged

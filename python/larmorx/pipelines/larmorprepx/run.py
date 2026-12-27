@@ -88,7 +88,7 @@ class Request:
     one (fMRIPrep's ``--subject-anatomical-reference``: ``"first-lex"``, ``"unbiased"``, or
     ``"sessionwise"``, each session alone); ``functional``: how the functional images are processed
     (``None``: only the anatomy); ``native``, ``in_t1w``: write them in the run's own space, in the T1w's; ``surfaces``: on
-    these of FreeSurfer's (``"fsnative"``, ``"fsaverage5"``);
+    these surfaces (``"fsnative"``, ``"fsaverage5"``, ``"onavg:den-10k"``);
     ``memory``: what it may use (GB; ``None``: not said);
     ``skull_strip``: ``"force"``, ``"skip"`` or ``"auto"``; ``reconstructions``: FreeSurfer's folder of participants, whose
     surfaces are then used (``None``: the volume alone); ``cifti``: write CIFTI files of this kind (``"91k"``, ``"170k"``);
@@ -163,7 +163,9 @@ def run(request: Request) -> list[Outcome]:
         needed |= dict.fromkeys(
             p
             for t in plans.values()
-            for p in functional.programs(t, cortex=cortex, surfaces=bool(r.surfaces))
+            for p in functional.programs(
+                t, cortex=cortex, surfaces=any(":" not in s for s in r.surfaces)
+            )
         )
         check(needed, r.settings)
         spaces = _spaces(r)

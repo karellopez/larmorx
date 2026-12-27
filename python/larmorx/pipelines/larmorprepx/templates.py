@@ -162,13 +162,15 @@ class FsLR:
 
 @dataclass(frozen=True)
 class SurfaceSpace:
-    """A surface of FreeSurfer's the functional images are written on, by fMRIPrep's ``name`` of it: ``"fsnative"``, the
-    participant's own, or fsaverage with its vertices or some of them (:data:`FSAVERAGE`), whose left and right ``sphere`` and
-    ``parcels`` (which tell the cortex from the middle wall) come from the template."""
+    """A surface the functional images are written on, by fMRIPrep's ``name`` of it: ``"fsnative"``, FreeSurfer's of the
+    participant; fsaverage with its vertices or some of them (:data:`FSAVERAGE`), whose left and right ``sphere`` and
+    ``parcels`` (which tell the cortex from the middle wall) come from the template; or a template's with a ``density``
+    (:data:`BY_FSLR`: ``"onavg"``, ``"10k"``), whose ``sphere`` lies on fsLR's."""
 
     name: str
     sphere: tuple[Path, Path] | None = None
     parcels: tuple[Path, Path] | None = None
+    density: str | None = None
 
 
 #: fsaverage's names in FreeSurfer, with TemplateFlow's word for how many vertices each has. (``fsaverage3``, of
@@ -176,10 +178,18 @@ class SurfaceSpace:
 FSAVERAGE = {"fsaverage": "164k", "fsaverage6": "41k", "fsaverage5": "10k", "fsaverage4": "3k"}
 
 
+#: The templates whose vertices TemplateFlow has on fsLR's sphere: a surface of theirs is ``<name>:den-<density>``.
+BY_FSLR = ("fsLR", "onavg")
+
+
 def parse_surfaces(text: str) -> tuple[str, ...]:
-    """The surfaces one of ``--output-spaces`` names (``fsnative``, ``fsaverage5``, ``fsaverage:den-10k:den-164k``), by
-    FreeSurfer's names; empty when it names none."""
+    """The surfaces one of ``--output-spaces`` names (``fsnative``, ``fsaverage5``, ``fsaverage:den-10k:den-164k``,
+    ``onavg:den-10k``), fsaverage's by FreeSurfer's names; empty when it names none."""
     name, *modifiers = text.rstrip(":").split(":")
+    if name in BY_FSLR:
+        if not modifiers or not all(m.startswith("den-") for m in modifiers):
+            raise ValueError(f"output space {text!r}: say how many vertices, {name}:den-<density> (32k for fsLR, 10k for onavg)")  # fmt: skip
+        return tuple(f"{name}:{m}" for m in modifiers)
     if name != "fsnative" and not re.fullmatch(r"fsaverage\d*", name):
         return ()
     known = {den: k for k, den in FSAVERAGE.items()}
@@ -448,10 +458,15 @@ class Templates:
         return left, right
 
     def surface(self, name: str, *, parcels: bool = False) -> SurfaceSpace:
-        """The surface ``name`` (:data:`FSAVERAGE`, or ``"fsnative"``); ``parcels``: with what tells its middle wall. Its sphere
-        holds the same numbers as FreeSurfer's own ``fsaverage/surf/lh.sphere.reg``, so no FreeSurfer is needed."""
+        """The surface ``name`` (one of :func:`parse_surfaces`'); ``parcels``: with what tells fsaverage's middle wall. fsaverage's
+        sphere holds the same numbers as FreeSurfer's own ``fsaverage/surf/lh.sphere.reg``, so no FreeSurfer is needed."""
         if name == "fsnative":
             return SurfaceSpace(name)
+        template, _, density = name.partition(":den-")
+        if density:
+            space = {"space": None if template == "fsLR" else "fsLR", "desc": None}
+            sphere = self._pair(template, density=density, suffix="sphere", extension=".surf.gii", **space)  # fmt: skip
+            return SurfaceSpace(template, sphere, density=density)
         common: dict[str, Any] = {"density": FSAVERAGE[name], "desc": None}
         sphere = self._pair("fsaverage", suffix="sphere", extension=".surf.gii", **common)
         known = {"atlas": "Destrieux2009", "suffix": "dseg", "extension": ".label.gii"}

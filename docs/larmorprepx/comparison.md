@@ -111,13 +111,36 @@ Three participants were recorded with FreeSurfer 7.3.2 and `--cifti-output 91k` 
   which is tested on made-up spheres and has not been compared on a head.
 - **The defaults differ where an error is corrected**: 637 voxels more in the mask of the child whose head reaches the image's border (PIPE-107), and a run's way to the T1w by 0.0004 to 0.08 mm, whose two halves fMRIPrep multiplies in the wrong order (PIPE-108;
   [the findings](../findings/fmriprep-surfaces.md)). The files' metadata name neither the computer nor its user (PIPE-106).
-- **A CIFTI file of larmorprepx is not, vertex by vertex, fMRIPrep's usual one.** fMRIPrep refines the way to fsLR by the folds with MSM, unless it is told `--no-msm`; larmorx does not have MSM, so larmorprepx's way is that of `--no-msm`, and the command says so. The same vertex then lies 3 to 4 mm away on the cortex (the most 17), and its time course
-  agrees with fMRIPrep's usual one at only 0.46 to 0.52 (median, ds002422-sub-02's three runs, the command from the shell); below the cortex, which MSM does not touch, at 0.998 or more. All of it is MSM's: fMRIPrep's own data, put on fsLR by fMRIPrep's own sphere of before MSM, lie as far from its record, and larmorprepx's files agree with those at
-  0.9965 to 0.999 on the cortex, the surfaces to 0.02 mm (`without_msm.py`). For the steps above and the runs below, the steps after MSM were given fMRIPrep's refined sphere.
+- **A CIFTI file of larmorprepx is not, vertex by vertex, fMRIPrep's**: the way to fsLR is laid by another method than MSM ("The way to fsLR", below). For the steps above and the runs below, the steps after it were given fMRIPrep's own sphere.
 - **The whole functional run from the raw images** (fMRIPrep's anatomy, surfaces and field map; seven runs), with the defaults: a run's way to the T1w, by `bbregister` on the cortex, ends 0.09 to 0.40 mm from fMRIPrep's on a head's outside; in the CIFTI file a vertex' or voxel's time course correlates at 0.997 to 0.999 (median of each run; 0.979 to 0.996 for
   the lowest twentieth); masks overlap at Dice 0.979 to 0.994, the confounds' table has the same columns but for one to three components in three runs. As fMRIPrep does it, head motion is equal in all seven, and what follows ANTs' start of the mask moves as in the other runs:
   masks at 0.992 to 0.9997, the way to the T1w 0.005 to 0.16 mm away, the CIFTI file's time courses at 0.9991 or more.
 - **`--project-goodvoxels`**, which no recorded run used, finds the same 42,475 voxels as fMRIPrep's own workflow run in its image on ds002422-sub-02's `task-rest` (`goodvoxels_check.py`).
+- **On FreeSurfer's surfaces** (`--output-spaces fsnative fsaverage5 fsaverage`), which no recorded run asked for either, every value is fMRIPrep's bit for bit, against its own workflow run in its image on ds002422-sub-02's `task-rest` (ten volumes, both hemispheres), with the replica and with the
+  clean room, and without any file of FreeSurfer's fsaverage. `--medial-surface-nan`, which does nothing in fMRIPrep 25.2.6 (PIPE-111), empties the middle wall. The same for the surfaces of other templates (`onavg:den-10k`, `fsLR:den-32k`): bit for bit (`surface_series_check.py`).
+
+### The way to fsLR
+
+Everything on fsLR (the CIFTI files, the maps of curvature, depth and thickness) goes there by one sphere. fMRIPrep lays it with FreeSurfer's registration and refines it by the folds with MSM. larmorx does not have MSM ([why](../msm-patents.md)); since 2026-12-28 larmorprepx refines it with larmorx's own
+registration ([`lx.surface.register`](../api/surface-register.md), at its *gentle* distortion), and `--no-msm` leaves FreeSurfer's as it is, as in fMRIPrep. Measured on the three recorded participants, from their recorded spheres, surfaces and functional images (`fslr_ways.py`; both hemispheres, seven functional runs; each number is the
+mean over the participants, or over the runs).
+
+@@NEAR@@
+
+- **With the refinement larmorprepx's files lie about twice as near to fMRIPrep's as without it**, in each of the three participants and each of the seven runs. They are still not the same files: a vertex lies 2 mm from MSM's place on average.
+@@BIT@@- A time course's correlation says more about the neighbourhood than about the registration: where a vertex reads the next fold, or the other bank of a sulcus, its course is another one. A run's mean image, which changes slowly along the cortex, agrees at 0.96.
+- larmorx's other setting, *moderate*, lays the folds better on each other and lies further from MSM; larmorprepx does not use it.
+
+What does not need fMRIPrep, from the same spheres: how well the three people lie on each other, in the folds and in what no method saw, and what it costs in distortion ([what each number is](../../validation/investigations/surface-registration/README.md)).
+
+@@PEOPLE@@
+
+- **Beside MSM** larmorx's is as good or better in all but two of these: less distortion, better folds, thickness and place, no triangle turned over; the curvature and the grey-white contrast agree a little less (by 0.01 and 0.003).
+- **Beside FreeSurfer's registration alone it is a trade, the same one MSM makes**: a third of the change of area and half of the change of shape, for folds that agree less and a little less in thickness and place (0.005 in r, 0.1 mm; three people cannot tell such differences from chance).
+  On more people ([the registration's own record](../validation/surface-register.md), ninety of them) the same point of two heads lies nearer after larmorx's than after FreeSurfer's, and people who saw one film agree best in their signals after this very setting, then after larmorx's stronger one, MSM's and FreeSurfer's. The parcels drawn by hand and the
+  curvature speak for FreeSurfer's.
+- So it is the default: what lies on fsLR is mostly function, users compare it with fMRIPrep's, and in both it is ahead of the way without it. Who compares folds or thickness between people may prefer `--no-msm`.
+- **It takes 2 to 4 seconds a hemisphere**, MSM half an hour.
 
 ### Memory and time
 

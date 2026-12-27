@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A functional run on FreeSurfer's surfaces (docs/larmorprepx/design.md): the participant's own (``fsnative``), and the
-average of forty people that FreeSurfer calls ``fsaverage``, whole or with fewer vertices.
+"""A functional run on surfaces, as GIFTI files (docs/larmorprepx/design.md): FreeSurfer's own (the participant's, ``fsnative``, and the
+average of forty people it calls ``fsaverage``, whole or with fewer vertices), and other templates' (``onavg``, ``fsLR``).
 
-:func:`on_surface`: at every vertex the run's volumes in the T1w's space are read at six points through the cortex and averaged; for
+:func:`on_surface`, by FreeSurfer: at every vertex the run's volumes in the T1w's space are read at six points through the cortex and averaged; for
 fsaverage each of its vertices then takes the values of the participant's vertices that FreeSurfer's registration puts there.
+:func:`on_template`, by Workbench, like a CIFTI file's cortex: every voxel counts by how much of it lies between the white and the
+pial surface, and the way leads over fsLR.
 
-Ported from fMRIPrep 25.2.6 (Apache-2.0, the NiPreps developers): ``workflows/bold/resampling.py`` (``init_bold_surf_wf``), and
-niworkflows 1.15.2's ``interfaces/surf.py`` (``GiftiSetAnatomicalStructure``).
+Ported from fMRIPrep 25.2.6 (Apache-2.0, the NiPreps developers): ``workflows/bold/resampling.py`` (``init_bold_surf_wf``,
+``init_wb_vol_surf_wf``, ``init_wb_surf_surf_wf``), and niworkflows 1.15.2's ``interfaces/surf.py`` (``GiftiSetAnatomicalStructure``).
 
 Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 
 - PIPE-111: with ``--medial-surface-nan`` nothing happens: the step that should put "not a number" on the middle wall looks for
   the surface's name in the file's name, where it has not stood since fMRIPrep names the file after the run.
+- PIPE-112: the images on other templates' surfaces are written with ``--cifti-output`` alone, and left out in silence without it
+  (:func:`.functional.process_run`).
 - PIPE-106: the files say who made them on which computer (:mod:`.surfaces`).
 """
 
@@ -26,12 +30,20 @@ import numpy as np
 from larmorx import _defects
 from larmorx.pipelines.larmorprepx import _gifti, _lta
 from larmorx.pipelines.larmorprepx.settings import Settings
-from larmorx.pipelines.larmorprepx.surfaces import HEMISPHERES, Pair, Reconstruction, _clean, _way
+from larmorx.pipelines.larmorprepx.surfaces import (
+    HEMISPHERES,
+    Pair,
+    Reconstruction,
+    _clean,
+    _finish,
+    _way,
+    _workbench,
+)
 from larmorx.pipelines.larmorprepx.templates import SurfaceSpace
 from larmorx.pipelines.larmorprepx.tools import Tool, freesurfer_variables, port
 from larmorx.pipelines.larmorprepx.work import stage
 
-__all__ = ["OnSurface", "on_surface", "programs"]
+__all__ = ["OnSurface", "on_surface", "on_template", "programs"]
 
 #: Where the cortex is read: from the white matter's surface to the outer one, every fifth of the way.
 THROUGH_THE_CORTEX = (0.0, 1.0, 0.2)
@@ -46,10 +58,12 @@ def programs() -> list[tuple[str, str, str]]:
 
 @dataclass(frozen=True)
 class OnSurface:
-    """The run on ``space``, one GIFTI file a hemisphere (``.func.gii``, one array a volume)."""
+    """The run on ``space`` (with its ``density``, a template's of :data:`.templates.BY_FSLR`), one GIFTI file a hemisphere
+    (``.func.gii``, one array a volume)."""
 
     space: str
     files: Pair
+    density: str | None = None
     tools: tuple[Tool, ...] = ()
 
 
@@ -117,7 +131,7 @@ def on_surface(
         files.append(_gifti.write(series, path))
     shutil.rmtree(subjects)
     way.unlink()
-    return OnSurface(space.name, (files[0], files[1]), (tool,))
+    return OnSurface(space.name, (files[0], files[1]), tools=(tool,))
 
 
 def _wall(made: Reconstruction, space: SurfaceSpace, i: int, count: int) -> np.ndarray:
@@ -130,3 +144,40 @@ def _wall(made: Reconstruction, space: SurfaceSpace, i: int, count: int) -> np.n
         return wall
     parcels = _gifti.read(space.parcels[i])
     return np.isin(parcels.arrays[0].data, [e.key for e in parcels.labels if e.name in WALL])
+
+
+@stage("onmesh", version=1)
+def on_template(
+    in_t1w: Path,
+    white: Pair,
+    pial: Pair,
+    midthickness: Pair,
+    to_fslr: Pair,
+    space: SurfaceSpace,
+    *,
+    good_voxels: Path | None = None,
+    out_dir: Path,
+    settings: Settings,
+) -> OnSurface:
+    """``in_t1w``: the run's volumes in the T1w's space; ``to_fslr``: the participant's sphere on fsLR; ``good_voxels``: only these voxels give
+    their values."""
+    from larmorx import workbench
+
+    if space.sphere is None or space.density is None:
+        raise ValueError(f"{space.name} has no sphere on fsLR")
+    words, tool = _workbench(settings)
+    files = []
+    for i, (_, h) in enumerate(HEMISPHERES):
+        middle, there = midthickness[i], Path(out_dir) / f"{h}.middle.surf.gii"
+        workbench.surface_resample(middle, to_fslr[i], space.sphere[i], "BARYCENTRIC", out=there, **words)  # fmt: skip
+        ribbon = workbench.RibbonConstrained(white[i], pial[i], volume_roi=good_voxels)
+        on_cortex = workbench.volume_to_surface_mapping(in_t1w, middle, ribbon, **words)
+        filled = workbench.metric_dilate(on_cortex, middle, 10, "nearest", **words)
+        path = Path(out_dir) / f"{h}.bold.func.gii"
+        workbench.metric_resample(
+            filled, to_fslr[i], space.sphere[i], "ADAP_BARY_AREA", area_surfs=(middle, there), out=path, **words
+        )  # fmt: skip
+        _finish(path, settings)
+        there.unlink()
+        files.append(path)
+    return OnSurface(space.name, (files[0], files[1]), space.density, (tool,))

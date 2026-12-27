@@ -5,6 +5,11 @@ map each gets (:func:`plan`), the field maps (:func:`field_maps`), and one run a
 The order of the stages and what is written when are fMRIPrep 25.2.6's (Apache-2.0, the NiPreps
 developers): ``workflows/base.py`` (``init_single_subject_wf``) and ``workflows/bold/base.py``
 (``init_bold_wf``), without the report.
+
+Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
+
+- PIPE-112: the images on other templates' surfaces (``--output-spaces onavg:den-10k``, ``fsLR:den-32k``) are written only with
+  ``--cifti-output``; without it they are left out, and nothing says so.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from larmorx import _defects
 from larmorx.pipelines.larmorprepx import bold, distortion, onsurface, series
 from larmorx.pipelines.larmorprepx.anatomy import Anatomy
 from larmorx.pipelines.larmorprepx.bold import BoldFit
@@ -24,7 +30,7 @@ from larmorx.pipelines.larmorprepx.derivatives import Derivatives, RunDerivative
 from larmorx.pipelines.larmorprepx.distortion import Correction, Estimator, Fieldmap, Head
 from larmorx.pipelines.larmorprepx.fieldmaps import fieldmap_jacobian
 from larmorx.pipelines.larmorprepx.grayordinates import good_voxels, on_grayordinates
-from larmorx.pipelines.larmorprepx.onsurface import on_surface
+from larmorx.pipelines.larmorprepx.onsurface import on_surface, on_template
 from larmorx.pipelines.larmorprepx.participants import (
     BoldRun,
     Group,
@@ -32,6 +38,7 @@ from larmorx.pipelines.larmorprepx.participants import (
     functional_runs,
 )
 from larmorx.pipelines.larmorprepx.settings import Settings
+from larmorx.pipelines.larmorprepx.surfaces import Cortex
 from larmorx.pipelines.larmorprepx.templates import (
     BoldTemplate,
     FsLR,
@@ -39,6 +46,7 @@ from larmorx.pipelines.larmorprepx.templates import (
     SurfaceSpace,
     TemplateHead,
 )
+from larmorx.pipelines.larmorprepx.tools import Tool
 from larmorx.pipelines.larmorprepx.work import Work
 
 __all__ = [
@@ -332,31 +340,11 @@ def process_run(
             t.head.head, t.head.brain_mask, t.space.resolution == "native", t.to_template
         )
         files.in_space(found, tools, t.space, t.head, t.to_template)
-    for space in surfaces:
-        if made.cortex is None:
-            raise ValueError(
-                f"the functional images on {space.name} need the participant's surfaces"
-            )
-        found = work.run(
-            on_surface, on_head.image, made.cortex.made, made.cortex.way.to_t1w, space,
-            wall_nan=options.wall_nan, settings=settings,
-        )  # fmt: skip
-        files.on_surface(found, tools, made.cortex.way.to_t1w)
-    if cifti is not None:
-        cortex = made.cortex
-        if cortex is None or cortex.on_fslr is None:
-            raise ValueError("a CIFTI file needs the participant's surfaces on fsLR")
-        below = in_space(cifti.mask, cifti.mask, False, cifti.to_template)
-        there, good = cortex.surfaces, None
-        if options.good_voxels:
-            good = work.run(good_voxels, on_head.image, cortex.ribbon, settings=settings)
-            good = files.good_voxels(good)
-        gray = work.run(
-            on_grayordinates, on_head.image, below.image, there.white, there.pial, there.midthickness,
-            cortex.on_fslr.midthickness, cortex.to_fslr, cortex.vertices, cifti.template, about["RepetitionTime"],
-            good_voxels=good, settings=settings,
-        )  # fmt: skip
-        files.grayordinates(gray, tools, cifti.template.name)
+    if cifti is not None or surfaces:
+        below = (
+            None if cifti is None else in_space(cifti.mask, cifti.mask, False, cifti.to_template)
+        )
+        _on_surfaces(on_head, below, made.cortex, surfaces, cifti, files, tools, about["RepetitionTime"], work, options, settings)  # fmt: skip
     signals = work.run(
         series.confounds, whole.image, fit.brain.mask, fit.reference.image,
         fit.motion.transforms, fit.reference.dummy_scans, made.brain.mask,
@@ -366,6 +354,59 @@ def process_run(
     )  # fmt: skip
     files.confounds(signals)
     return files.written
+
+
+def _on_surfaces(
+    on_head: series.SeriesInSpace,
+    below: series.SeriesInSpace | None,
+    cortex: Cortex | None,
+    spaces: Sequence[SurfaceSpace],
+    cifti: OnCortex | None,
+    files: RunDerivatives,
+    tools: tuple[Tool, ...],
+    repetition_time: float,
+    work: Work,
+    options: Options,
+    settings: Settings,
+) -> None:
+    """The run on surfaces, from its volumes in the T1w's space (``on_head``), and for a CIFTI file ``below``: in the space of the
+    structures below the cortex."""
+    if cortex is None or (cifti is not None and cortex.on_fslr is None):
+        raise ValueError("the functional images on surfaces need the participant's reconstruction")
+    there = cortex.surfaces
+    templates = [s for s in spaces if s.density is not None]
+    if templates and cifti is None:
+        names = ", ".join(f"{s.name}:den-{s.density}" for s in templates)
+        detail = f"{names}: " + (
+            "left out without --cifti-output"
+            if settings.reproduce
+            else "written without --cifti-output too"
+        )
+        _defects.warn([("PIPE-112", "fMRIPrep init_bold_wf", settings.upstream_defects, detail)])
+        templates = [] if settings.reproduce else templates
+    for space in spaces:
+        if space.density is None:
+            found = work.run(
+                on_surface, on_head.image, cortex.made, cortex.way.to_t1w, space, wall_nan=options.wall_nan, settings=settings,
+            )  # fmt: skip
+            files.on_surface(found, tools, cortex.way.to_t1w)
+    good = None
+    if options.good_voxels and (templates or cifti is not None):
+        good = work.run(good_voxels, on_head.image, cortex.ribbon, settings=settings)
+        good = files.good_voxels(good)
+    for space in templates:
+        found = work.run(
+            on_template, on_head.image, there.white, there.pial, there.midthickness, cortex.to_fslr, space,
+            good_voxels=good, settings=settings,
+        )  # fmt: skip
+        files.on_surface(found, tools, cortex.way.to_t1w)
+    if cifti is not None and below is not None and cortex.on_fslr is not None:
+        gray = work.run(
+            on_grayordinates, on_head.image, below.image, there.white, there.pial, there.midthickness,
+            cortex.on_fslr.midthickness, cortex.to_fslr, cortex.vertices, cifti.template, repetition_time,
+            good_voxels=good, settings=settings,
+        )  # fmt: skip
+        files.grayordinates(gray, tools, cifti.template.name)
 
 
 def _jacobian(fieldmap: Fieldmap | None, options: Options) -> bool:

@@ -251,8 +251,10 @@ def test_words_about_the_surfaces(tmp_path, caplog):
     assert request(*heads, "--cifti-output", "170k").cifti == "170k"
     assert not made.functional.good_voxels
     assert request(*heads, "--cifti-output", "--project-goodvoxels").functional.good_voxels
-    with pytest.raises(ValueError, match="needs --cifti-output"):
+    with pytest.raises(ValueError, match="needs --cifti-output, or onavg:den-10k"):
         request(*heads, "--project-goodvoxels")
+    made = request(*heads, "--project-goodvoxels", "--output-spaces", "onavg:den-10k")
+    assert made.functional.good_voxels and made.surfaces == ("onavg:den-10k",)
     assert request(*heads, "--fs-no-reconall").reconstructions is None
     # MSM's place: larmorx's own registration unless it is told not to
     assert request(*heads).folds and request(*heads, "--msm").folds

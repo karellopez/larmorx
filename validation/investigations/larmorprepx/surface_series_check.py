@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A functional run on FreeSurfer's surfaces (``--output-spaces fsnative fsaverage5 fsaverage``), which no recorded run asked for:
-fMRIPrep's own workflow in its image, and larmorprepx's stage, on the same recorded volumes in the T1w's space.
+"""A functional run on surfaces as GIFTI files (``--output-spaces fsnative fsaverage5 fsaverage onavg:den-10k fsLR:den-32k``), which no
+recorded run asked for: fMRIPrep's own workflows in its image, and larmorprepx's stages, on the same recorded volumes in the T1w's space.
 
     LARMORX_FMRIPREP_RUNS=.../fmriprep-25.2.6-yardstick python -P surface_series_check.py prepare FOLDER ds002422-sub-02-surfaces task_rest
     apptainer exec --cleanenv --contain -B FOLDER:/export -B .:/code -B LICENCE:/opt/license.txt:ro --env FS_LICENSE=/opt/license.txt \\
         --env TEMPLATEFLOW_HOME=/home/fmriprep/.cache/templateflow fmriprep-25.2.6.sif python /code/surface_series_check.py original /export
     ... surface_series_check.py compare FOLDER
 
-``prepare`` copies the run's first ten volumes, the participant's FreeSurfer files and the way between the two. ``original`` runs
-``init_bold_surf_wf`` twice, without and with ``--medial-surface-nan``.
+``prepare`` copies the run's first ten volumes, the participant's FreeSurfer files, fMRIPrep's surfaces and the way between the two. ``original``
+runs ``init_bold_surf_wf`` twice, without and with ``--medial-surface-nan``, and once the three workflows of Workbench's surfaces. (onavg has to be
+in the image's TemplateFlow, or bind another: ``-B FOLDER:/tf --env TEMPLATEFLOW_HOME=/tf``.)
 """
 
 import json
@@ -17,6 +18,7 @@ import sys
 from pathlib import Path
 
 SPACES = ("fsnative", "fsaverage5", "fsaverage")
+TEMPLATES = (("onavg", "10k"), ("fsLR", "32k"))
 FILES = ("surf/{h}.white", "surf/{h}.thickness", "surf/{h}.sphere.reg", "label/{h}.cortex.label")
 
 
@@ -41,6 +43,10 @@ def prepare(folder: Path, name: str, b: str) -> None:
         to = folder / "subjects" / made.name / file
         to.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(made / file, to)
+    native, sphere = surface_steps._native(run), surface_steps._sphere(run)
+    for name, pair in (("white", native.white), ("pial", native.pial), ("midthickness", native.midthickness), ("sphere", sphere)):  # fmt: skip
+        for letter, path in zip("LR", pair, strict=True):
+            shutil.copyfile(path, folder / f"{letter}.{name}.surf.gii")
     about = {"subject": made.name, "TR": float(np.asarray(image.header.get_zooms())[3])}
     (folder / "about.json").write_text(json.dumps(about), "utf-8")
 
@@ -82,6 +88,39 @@ def original(folder: Path) -> None:
             if "sampler" in n.name:
                 print(*(r.cmdline for r in n.result.runtime), sep="\n")
         print(sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()))
+    templates(folder)
+
+
+def templates(folder: Path) -> None:
+    """``bold/base.py``'s part for the templates' surfaces, but for the data sink."""
+    from fmriprep.workflows.bold.resampling import init_wb_surf_surf_wf, init_wb_vol_surf_wf
+    from nipype.pipeline import engine as pe
+    from smriprep.workflows.surfaces import init_resample_surfaces_wf
+
+    def pair(name: str) -> list[str]:
+        return [str(folder / f"{h}.{name}.surf.gii") for h in "LR"]
+
+    (bold,) = folder.glob("*bold*.nii.gz")
+    wf = pe.Workflow("templates", base_dir=str(folder / "work-templates"))
+    onto = init_wb_vol_surf_wf(omp_nthreads=1, mem_gb=1, dilate=True)
+    node = onto.inputs.inputnode
+    node.bold_file = str(bold)
+    node.white, node.pial, node.midthickness = pair("white"), pair("pial"), pair("midthickness")
+    for template, density in TEMPLATES:
+        there = init_resample_surfaces_wf(surfaces=["midthickness"], template=template, density=density, name=f"there_{template}")  # fmt: skip
+        on = init_wb_surf_surf_wf(template=template, density=density, omp_nthreads=1, mem_gb=1)
+        for w in (there, on):
+            w.inputs.inputnode.midthickness = pair("midthickness")
+            w.inputs.inputnode.sphere_reg_fsLR = pair("sphere")
+        wf.connect([
+            (onto, on, [("outputnode.bold_fsnative", "inputnode.bold_fsnative")]),
+            (there, on, [(f"outputnode.midthickness_{template}", "inputnode.midthickness_resampled")]),
+        ])  # fmt: skip
+    wf.run(plugin="Linear")
+    for template, _ in TEMPLATES:
+        for h in "LR":
+            (made,) = Path(wf.base_dir).rglob(f"wb_surf_native_{template}_*/_hemi_{h}/resample_to_template/*_sphere.surf.out")  # fmt: skip
+            shutil.copyfile(made, folder / f"{h}.{template}.func.gii")
 
 
 def compare(folder: Path) -> None:
@@ -89,7 +128,9 @@ def compare(folder: Path) -> None:
     import tempfile
     import warnings
 
-    from larmorx.pipelines.larmorprepx import onsurface, surfaces
+    import numpy as np
+
+    from larmorx.pipelines.larmorprepx import _gifti, onsurface, surfaces
     from larmorx.pipelines.larmorprepx.settings import FMRIPREP_25_2_6, Settings
     from larmorx.pipelines.larmorprepx.templates import Templates
 
@@ -114,6 +155,19 @@ def compare(folder: Path) -> None:
                     ]
                 option = " --medial-surface-nan" if nan else ""
                 print(f"{words}{option}, {space}: {'; '.join(said)}")
+        white, pial, middle, sphere = (
+            (folder / f"L.{n}.surf.gii", folder / f"R.{n}.surf.gii") for n in ("white", "pial", "midthickness", "sphere")
+        )  # fmt: skip
+        for template, density in TEMPLATES:
+            with tempfile.TemporaryDirectory() as scratch:
+                space = Templates().surface(f"{template}:den-{density}")
+                found = onsurface.on_template(bold, white, pial, middle, sphere, space, out_dir=Path(scratch), settings=settings)  # fmt: skip
+                said = []
+                for h, path in zip("LR", found.files, strict=True):
+                    ours, theirs = (_gifti.read(f) for f in (path, folder / f"{h}.{template}.func.gii"))  # fmt: skip
+                    same = all(np.array_equal(a.data, b.data) for a, b in zip(ours.arrays, theirs.arrays, strict=True))  # fmt: skip
+                    said.append(f"{h}: {'the same numbers' if same else 'OTHER NUMBERS'}, {len(ours.arrays)} volumes; {ours.metadata}")  # fmt: skip
+            print(f"{words}, {template}:den-{density}: {'; '.join(said)}")
 
 
 def _beside(path: Path, folder: Path, kind: str, letter: str, space: str, subject: str) -> str:

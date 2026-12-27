@@ -568,13 +568,15 @@ class RunDerivatives:
             )  # fmt: skip
 
     def on_surface(self, made: OnSurface, tools: Sequence[Tool], from_fsnative: Path) -> None:
-        """The series on one of FreeSurfer's surfaces, a file a hemisphere. ``from_fsnative``: the way from FreeSurfer's space to
-        the T1w's, as it was written."""
+        """The series on a surface, a file a hemisphere. ``from_fsnative``: the way from FreeSurfer's space to the T1w's, as it was
+        written."""
         sources = [self.run.file, self.written["motion"], self.written["to T1w"], from_fsnative]
+        name = made.space if made.density is None else f"{made.space}:{made.density}"
         for h, path in zip("LR", made.files, strict=True):
             self._write(
-                f"series {made.space} {h}", path, (*tools, *made.tools), sources,
-                metadata=self.times, hemi=h, space=made.space, suffix="bold", extension=".func.gii",
+                # (fMRIPrep names no Sources of the images on other templates' surfaces)
+                f"series {name} {h}", path, (*tools, *made.tools), sources if made.density is None else None,
+                metadata=self.times, hemi=h, space=made.space, density=made.density, suffix="bold", extension=".func.gii",
             )  # fmt: skip
 
     def confounds(self, made: Confounds) -> None:

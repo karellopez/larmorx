@@ -61,6 +61,12 @@ option, and the values are those without it. Rule A: larmorprepx empties the mid
 
 On the same volumes larmorprepx's values are fMRIPrep's bit for bit on the three surfaces, with `mri_vol2surf`'s replica and with its clean room.
 
+## Surfaces of other templates, left out in silence (PIPE-112)
+
+`--output-spaces onavg:den-10k` or `fsLR:den-32k` asks for the functional images on that template's surface, by way of fsLR's sphere and Workbench. In 25.2.6 the steps for them stand inside the branch of `--cifti-output` (`init_bold_wf`), so without that option nothing is written and nothing is said, though
+the branch of the "goodvoxels" mask, a few lines above, reckons with them alone (`cifti_output or surf_std`). *Read*, in 25.2.6 and the development version. Rule A: larmorprepx writes them whenever they are asked for; `reproduce` leaves them out with a notice.
+With `--cifti-output` fMRIPrep's three workflows for them, run in its image, give larmorprepx's values bit for bit on `onavg:den-10k` and `fsLR:den-32k` (the same check as above).
+
 ## Smaller ones
 
 - **PIPE-109**: niworkflows' `GenerateCifti` writes, into the CIFTI file and its JSON file, which surfaces the rows belong to under `CIFTI_STRUCTURE_LEFT_CORTEX` and `CIFTI_STRUCTURE_RIGHT_CORTEX`. The format's names, and those

@@ -27,6 +27,7 @@ from larmorx.pipelines.larmorprepx import (
 )
 from larmorx.pipelines.larmorprepx._images import read
 from larmorx.pipelines.larmorprepx.derivatives import Derivatives
+from larmorx.pipelines.larmorprepx.functional import Options
 from larmorx.pipelines.larmorprepx.settings import FMRIPREP_25_2_6, Settings
 from larmorx.pipelines.larmorprepx.templates import (
     FINE,
@@ -517,11 +518,61 @@ def test_a_run_on_freesurfers_surfaces(tmp_path, name, settings):
             np.testing.assert_allclose(values[:, ~empty[0]], np.tile(course[:, None], (~empty[0]).sum()), atol=1e-4)  # fmt: skip
 
 
+def _swinging(tmp_path: Path) -> tuple[Path, np.ndarray]:
+    """A run whose cortex swings and whose surroundings do not."""
+    r = np.minimum(_radius(0), _radius(1))
+    course = np.array([1.0, 2.0, 3.0], dtype=np.float32)
+    inside = ((r > 6) & (r < 18)).astype(np.float32)
+    return _volume(tmp_path / "t1w.nii", inside[..., None] * course), course
+
+
+@pytest.mark.parametrize("settings", [FIX, REPRODUCE], ids=["fix", "reproduce"])
+def test_a_run_on_a_templates_surface(tmp_path, cortex, template, settings, monkeypatch):
+    """By way of fsLR; and without --cifti-output, where fMRIPrep leaves it out (PIPE-112)."""
+    from larmorx.pipelines.larmorprepx import functional
+    from larmorx.pipelines.larmorprepx.series import SeriesInSpace
+    from larmorx.pipelines.larmorprepx.work import Work
+
+    settings = dataclasses.replace(settings, implementation="clean-room")
+    way, _, vertices = _on_template(cortex, template, tmp_path)
+    in_t1w, course = _swinging(tmp_path)
+    space = SurfaceSpace("onavg", template.sphere, density="10k")
+    made = surfaces.Cortex(None, surfaces.HeadWay(in_t1w, in_t1w), None, None, cortex, None, vertices, way)  # fmt: skip
+    written = []
+
+    class Files:
+        def on_surface(self, found, tools, way):
+            written.append(found)
+
+    head = SeriesInSpace(in_t1w, in_t1w, in_t1w)
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        functional._on_surfaces(head, None, made, (space,), None, Files(), (), 2.0, Work(tmp_path / "w"), Options(), settings)  # fmt: skip
+    (notice,) = [str(w.message) for w in said if "PIPE-112" in str(w.message)]
+    if settings.reproduce:
+        assert not written and "onavg:den-10k: left out without --cifti-output" in notice
+        return
+    (found,) = written
+    assert found.density == "10k" and "written without --cifti-output too" in notice
+    assert len([p for p in found.files[0].parent.iterdir() if p.suffix == ".gii"]) == 2
+    for path in found.files:
+        series = _gifti.read(path)
+        values = np.stack([a.data for a in series.arrays])
+        np.testing.assert_allclose(values, np.tile(course[:, None], 162), atol=1e-4)
+        assert "UserName" not in series.metadata and "WorkingDirectory" not in series.metadata
+    with pytest.raises(ValueError, match="need the participant's reconstruction"):
+        functional._on_surfaces(head, None, None, (space,), None, Files(), (), 2.0, Work(tmp_path / "w"), Options(), settings)  # fmt: skip
+
+
 def test_the_surfaces_among_the_output_spaces():
     assert parse_surfaces("fsnative") == ("fsnative",)
     assert parse_surfaces("fsaverage") == parse_surfaces("fsaverage:den-164k") == ("fsaverage",)
     assert parse_surfaces("fsaverage:den-10k:den-41k") == ("fsaverage5", "fsaverage6")
-    assert parse_surfaces("MNI152NLin2009cAsym:res-2") == parse_surfaces("fsLR:den-32k") == ()
+    assert parse_surfaces("onavg:den-10k:den-41k") == ("onavg:den-10k", "onavg:den-41k")
+    assert parse_surfaces("MNI152NLin2009cAsym:res-2") == ()
+    for text in ("fsLR", "onavg:res-2"):
+        with pytest.raises(ValueError, match="say how many vertices"):
+            parse_surfaces(text)
     for text in ("fsaverage3", "fsaverage:den-30k", "fsaverage:res-2", "fsaverage5:den-10k"):
         with pytest.raises(ValueError, match="the surfaces there are fsaverage, fsaverage6"):
             parse_surfaces(text)
@@ -836,7 +887,7 @@ def test_the_command_with_surfaces(tmp_path, monkeypatch, template, capsys):
             "res-02_desc-fMRIPrep_boldref": volume, "res-01_label-brain_probseg": brain,
         },
         "MNI152NLin6Asym": {"res-01_T1w": head, "res-01_desc-brain_mask": brain, "res-02_T1w": head, "res-02_desc-brain_mask": brain},
-        "fsaverage": {},
+        "fsaverage": {}, "onavg": {},
     }  # fmt: skip
     for name, images in files.items():
         (tmp_path / "templates" / f"tpl-{name}").mkdir(parents=True)
@@ -860,6 +911,7 @@ def test_the_command_with_surfaces(tmp_path, monkeypatch, template, capsys):
         parcels = _gifti.Array("NIFTI_INTENT_LABEL", np.arange(162) // 100, type="NIFTI_TYPE_INT32")
         table = [_gifti.Label(0, "G_cuneus", {}), _gifti.Label(1, "Medial_wall", {})]
         _gifti.write(_gifti.Gifti([parcels], {}, table), average / f"tpl-fsaverage_hemi-{letter}_den-10k_atlas-Destrieux2009_dseg.label.gii")  # fmt: skip
+        _surface(tmp_path / f"templates/tpl-onavg/tpl-onavg_space-fsLR_hemi-{letter}_den-10k_sphere.surf.gii", few * 100, some, SIDES[i])  # fmt: skip
     labels = np.zeros((SIZE,) * 3, np.int16)
     labels[20, 20, 17:20] = 16
     below = _volume(tmp_path / "tpl-MNI152NLin6Asym_res-02_atlas-HCP_dseg.nii.gz", labels)
@@ -914,19 +966,18 @@ def test_the_command_with_surfaces(tmp_path, monkeypatch, template, capsys):
         "T1w",
         "fsnative",
         "fsaverage:den-10k",
-        "fsLR:den-32k",
+        "onavg:den-10k",
         "--medial-surface-nan",
         "--project-goodvoxels",
     ]
     line += ["--fs-subjects-dir", str(tmp_path / "fs"), "--cifti-output"]
     assert cli.main(line) == 0, capsys.readouterr().err
     said = capsys.readouterr().err
-    assert "FreeSurfer's surfaces; output spaces: T1w, fsnative, fsaverage5, fsLR (91k CIFTI files)" in said  # fmt: skip
+    assert "FreeSurfer's surfaces; output spaces: T1w, fsnative, fsaverage5, onavg:den-10k, fsLR (91k CIFTI files)" in said  # fmt: skip
     assert (
         "in the place of fMRIPrep's MSM" in said
     )  # not where a user's CIFTI files from fMRIPrep lie
     assert "fsLR: the folds agree with the average's at 1.00 and 1.00" in said
-    assert "fsLR:den-32k: the functional images are written on fsLR as CIFTI files" in said
     made = {p.name.removeprefix("sub-1_") for p in (out / "sub-1").rglob("*.*")}
     assert {
         "hemi-L_white.surf.gii", "hemi-R_space-fsLR_desc-reg_sphere.surf.gii", "desc-ribbon_mask.nii.gz", "desc-aseg_dseg.nii.gz",
@@ -934,6 +985,7 @@ def test_the_command_with_surfaces(tmp_path, monkeypatch, template, capsys):
         "task-a_space-T1w_desc-goodvoxels_mask.nii.gz", "from-T1w_to-MNI152NLin6Asym_mode-image_xfm.h5",
         "hemi-R_space-fsLR_desc-larmorxsulc_sphere.surf.gii", "task-a_hemi-L_space-fsnative_bold.func.gii",
         "task-a_hemi-R_space-fsaverage5_bold.func.gii", "task-a_hemi-R_space-fsaverage5_bold.json",
+        "task-a_hemi-R_space-onavg_den-10k_bold.func.gii",
     } <= made  # fmt: skip
     assert (out / "desc-aseg_dseg.tsv").read_text("utf-8") == names
     assert (out / "desc-aparcaseg_dseg.tsv").read_text("utf-8") == names
@@ -952,7 +1004,7 @@ def test_the_command_with_surfaces(tmp_path, monkeypatch, template, capsys):
     assert way["GeneratedBy"][0]["Tools"][0]["Name"] == "mri_coreg" and "FinalCost" in way
 
     # FreeSurfer's registration alone: another way to fsLR, on the work that is there
-    plain = [w for w in line if w not in ("fsnative", "fsaverage:den-10k", "fsLR:den-32k")]
+    plain = [w for w in line if w not in ("fsnative", "fsaverage:den-10k", "onavg:den-10k")]
     plain[1] = str(tmp_path / "plain")
     assert cli.main([*plain, "--no-msm"]) == 0
     said = capsys.readouterr().err

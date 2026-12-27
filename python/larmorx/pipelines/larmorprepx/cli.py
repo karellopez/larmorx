@@ -187,7 +187,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="templates to write the results in, by TemplateFlow's names: MNI152NLin2009cAsym:res-2, "
         "MNIPediatricAsym:cohort-3 (without res-: the T1w's own voxel size). "
         "Default: MNI152NLin2009cAsym. T1w (or anat): the functional images in the T1w's space; func: in their "
-        "own; fsnative, fsaverage, fsaverage6, fsaverage5, fsaverage4: on FreeSurfer's surfaces (with --fs-subjects-dir). "
+        "own; fsnative, fsaverage, fsaverage6, fsaverage5, fsaverage4: on FreeSurfer's surfaces, onavg:den-10k, fsLR:den-32k: on "
+        "these templates' (with --fs-subjects-dir). "
         "The anatomy is always written in the T1w's",
     )  # fmt: skip
     g.add_argument(
@@ -210,7 +211,7 @@ def build_parser() -> argparse.ArgumentParser:
     )  # fmt: skip
     g.add_argument(
         "--project-goodvoxels", action="store_true",
-        help="for the CIFTI files: voxels whose signal varies much more than the cortex' near them give nothing to the surface",
+        help="for the CIFTI files and the templates' surfaces: voxels whose signal varies much more than the cortex' near them give nothing to the surface",
     )  # fmt: skip
     g.add_argument(
         "--medial-surface-nan", action="store_true",
@@ -375,9 +376,6 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         if names := parse_surfaces(text):
             on += [n for n in names if n not in on]
             continue
-        if text.partition(":")[0] == "fsLR":
-            log.warning("%s: the functional images are written on fsLR as CIFTI files (--cifti-output)", text)  # fmt: skip
-            continue
         for space in parse_spaces(text):
             if space.template in OWN_SPACES:
                 own.add(space.template)
@@ -402,8 +400,11 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         reconstructions = args.fs_subjects_dir.absolute()
         if not reconstructions.is_dir():
             raise ValueError(f"--fs-subjects-dir: there is no folder {args.fs_subjects_dir}")
-    if args.project_goodvoxels and args.cifti_output is None:
-        raise ValueError("--project-goodvoxels is for CIFTI files: it needs --cifti-output")
+    if args.project_goodvoxels and args.cifti_output is None and not any(":" in n for n in on):
+        raise ValueError(
+            "--project-goodvoxels is for CIFTI files and the templates' surfaces: it needs --cifti-output, or "
+            "onavg:den-10k or fsLR:den-32k among --output-spaces"
+        )
     if args.cifti_output is not None and reconstructions is None:
         raise ValueError(f"--cifti-output needs the participants' surfaces: {NO_SURFACES}")
     if on and args.anat_only:
@@ -412,7 +413,7 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         # (fMRIPrep with --fs-no-reconall leaves them out and says nothing)
         log.warning("%s: left out, as the participants' surfaces are not there. %s", ", ".join(on), NO_SURFACES)  # fmt: skip
         on = []
-    if args.medial_surface_nan and not on:
+    if args.medial_surface_nan and all(":" in n for n in on):
         log.info(
             "--medial-surface-nan: no effect without fsnative or fsaverage among --output-spaces"
         )

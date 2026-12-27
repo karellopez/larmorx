@@ -45,7 +45,7 @@ part from FreeSurfer's finished reconstruction on; `recon-all` itself, the repor
 | `BoldFit` | the five above: all that is needed to resample the run | `fit_bold` | `process_run` |
 | `Series`, `Combined`, `SeriesInSpace` | the volumes in the run's own space; several echoes as one series and T2*; the volumes, reference and mask in the T1w's space or a template's | the stages of `series.py` | the derivatives, the confounds, the report |
 | `Grayordinates` | the run on fsLR's cortex and in the structures below it: a CIFTI file | `on_grayordinates` | the derivatives |
-| `SurfaceSpace`, `OnSurface` | a surface of FreeSurfer's (the participant's own, fsaverage); the run on it | `Templates.surface`, `on_surface` | the derivatives |
+| `SurfaceSpace`, `OnSurface` | a surface: FreeSurfer's (the participant's own, fsaverage) or another template's (onavg, fsLR); the run on it | `Templates.surface`, `on_surface`, `on_template` | the derivatives |
 | `Confounds` | the table, what its columns are, and the voxels the components come from | `series.confounds` | the derivatives, the report |
 
 ## The volume part, step by step
@@ -107,9 +107,10 @@ read it, and every functional run is registered on the cortex' boundary. A parti
 | A functional run's way to the T1w (`bbreg_wf`, in place of `flirt`) | `mri_coreg`, `bbregister --t2`; the first kept when the second goes astray | `register_to_cortex` | exact |
 | A run on the cortex and below it (`bold_fsLR_resampling_wf`, `bold_MNI6_wf`, `bold_grayords_wf`) | `-volume-to-surface-mapping -ribbon-constrained`, `-metric-dilate`, `-metric-mask`, `-metric-resample`; `GenerateCifti` | `on_grayordinates`, `series_in_space` | exact |
 | A run on the participant's own surface and on fsaverage (`bold_surf_wf`: `--output-spaces fsnative fsaverage5`) | `mri_vol2surf --projfrac-avg 0 1 0.2 --interp trilinear --trgsubject` | `on_surface` | exact (on no record: against fMRIPrep's own workflow in its image); `--medial-surface-nan` works (PIPE-111) |
+| A run on another template's surface (`init_wb_vol_surf_wf`, `init_wb_surf_surf_wf`: `--output-spaces onavg:den-10k fsLR:den-32k`) | as for the CIFTI file, without the cortex' mask | `on_template` | exact (on no record: against fMRIPrep's own workflows in its image); written without `--cifti-output` too (PIPE-112) |
 | Voxels with an unsteady signal left out of it (`--project-goodvoxels`, `goodvoxels_bold_mask_wf`) | `fslmaths`, `fslstats` | `good_voxels` | exact (on no record: against fMRIPrep's own workflow in its image) |
 
-Not there yet: `recon-all` itself (how it will be: below), a T2w or FLAIR image for the outer surface, and the functional images on other templates' surfaces as GIFTI files (`--output-spaces onavg:den-10k`, `fsLR:den-32k`).
+Not there yet: `recon-all` itself (how it will be: below), and a T2w or FLAIR image for the outer surface.
 
 **The way to fsLR.** Curvature, depth, thickness and every run reach fsLR by one sphere, the participant's, laid on fsLR's. fMRIPrep takes FreeSurfer's registration to fsaverage, carries it on to fsLR, and starts MSM from there, which lays the folds
 anew on the average person's. larmorprepx has the first two steps and larmorx's own registration in MSM's place. It starts from the sphere before any registration, finds the best rotation itself, and then moves the cortex until its folds
@@ -172,7 +173,7 @@ larmorprepx BIDS_DIR OUTPUT_DIR participant [--participant-label 01 02] [--sessi
 ```
 
 Without `--fs-subjects-dir` every run is what fMRIPrep's is with `--fs-no-reconall`, the volume alone, as larmorprepx does not run `recon-all` yet; `--cifti-output` needs the folder, and the surfaces among
-`--output-spaces` (`fsnative`, `fsaverage`, `fsaverage6`, `fsaverage5`, `fsaverage4`) are left out without it, with a message. `--nprocs`, `--nthreads` and `--n-cpus` are `--n-threads`; `--omp-nthreads` is the most one tool may take.
+`--output-spaces` (`fsnative`, `fsaverage`, `fsaverage6`, `fsaverage5`, `fsaverage4`, `onavg:den-10k`, `fsLR:den-32k`) are left out without it, with a message. `--nprocs`, `--nthreads` and `--n-cpus` are `--n-threads`; `--omp-nthreads` is the most one tool may take.
 Options of fMRIPrep's that make no sense here (`--notrack`, `--fs-license-file`, `--use-plugin`) are accepted and named in one line, so an
 existing command line runs. What does not exist yet (`--derivatives`, `--reports-only`, `--config-file`) is refused.
 

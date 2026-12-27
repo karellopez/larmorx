@@ -169,6 +169,16 @@ impl<'a> Cells<'a> {
         self.first_listed(p, q, least)
     }
 
+    /// The distance from a point to a vertex.
+    pub fn distance(&self, vertex: u32, p: [f32; 3]) -> f64 {
+        squared(self.at.at(vertex as usize), p.map(f64::from)).sqrt()
+    }
+
+    /// Whether FreeSurfer's table alone, without comparing all, finds this vertex from that point.
+    pub fn in_reach(&self, vertex: u32, p: [f32; 3]) -> bool {
+        self.distance(vertex, p) <= REACH
+    }
+
     /// Of the vertices at the distance `least` squared the one FreeSurfer's table gives.
     fn first_met(&self, q: [f64; 3], least: f64, vertex: u32) -> u32 {
         let mut many = 0;

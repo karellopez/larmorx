@@ -30,6 +30,8 @@ pub struct Tissue {
     least: i32,
     pub fluid: i32,
     half: i32,
+    /// Where going out ends (see `the_fluid`).
+    fall: i32,
     pub max: i32,
     /// Between the fluid and the grey matter.
     pub transition: i32,
@@ -265,15 +267,28 @@ pub fn measure(
         eprintln!("  H {:?}", of.map(|t| [t.least, t.fluid, t.half, t.max]));
     }
     // §5.4.4
-    let wide = if bit(6) {
-        [white.min, white.max]
-    } else {
-        [white.min - 10, white.max + 10]
-    }
-    .map(|v| v as f32);
-    let lowest = if bit(2) { white.min - 10 } else { white.min };
+    let wide = [white.min - 10, white.max + 10].map(|v| v as f32);
+    let lowest = white.min - 10;
     let below = lowest - white.variance / 2;
+    if let Ok(to) = std::env::var("LX_PV") {
+        let mut out = Vec::new();
+        for v in 0..b.vertices() {
+            let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
+            out.push(regions[v]);
+            for h in -3..32 {
+                out.push(
+                    b.grid
+                        .value(source, [0, 1, 2].map(|k| x[k] - h as f32 * n[k])),
+                );
+                for ab in NINE {
+                    out.push(b.grid.value(source, across(x, n, planes[v], h as f32, ab)));
+                }
+            }
+        }
+        std::fs::write(to, out).unwrap();
+    }
     let mut grey = [[0u64; 256]; region::COUNT];
+    let k_ = super::balloon::mode();
     for v in 0..b.vertices() {
         let r = usize::from(regions[v]);
         let own = if r < region::COUNT { r } else { 0 };
@@ -283,111 +298,57 @@ pub fn measure(
             let mut values = [0f32; 36];
             for c in 0..4 {
                 for (k, ab) in NINE.into_iter().enumerate() {
-                    let at = across(x, n, planes[v], (h + c) as f32, ab);
+                    let at = if k_ & 1 == 0 {
+                        across(x, n, planes[v], (h + c) as f32, ab)
+                    } else {
+                        across_wide(x, n, planes[v], (h + c) as f32, ab)
+                    };
                     values[c as usize * 9 + k] = f32::from(b.grid.value(source, at));
                 }
             }
-            let mean = values.iter().sum::<f32>() / 36.0;
-            let spread = values.iter().fold(0f32, |s, v| s + (v - mean) * (v - mean)) / 36.0;
-            let m = MODE.with(|m| *m);
-            let (lo, hi) = (wide[0] - EDGE.with(|e| e.0), wide[1] + EDGE.with(|e| e.1));
-            let ok = match m {
-                10 => mean >= lo && mean <= hi && spread.sqrt() <= white.variance as f32,
-                1 => {
-                    mean >= wide[0]
-                        && mean <= wide[1]
-                        && spread.sqrt() <= white.variance as f32 + 1.0
-                }
-                2 => {
-                    mean >= wide[0]
-                        && mean <= wide[1]
-                        && spread.sqrt() <= white.variance as f32 - 1.0
-                }
-                3 => {
-                    mean >= wide[0] + 5.0
-                        && mean <= wide[1] - 5.0
-                        && spread.sqrt() <= white.variance as f32
-                }
-                4 => {
-                    mean >= wide[0] - 5.0
-                        && mean <= wide[1] + 5.0
-                        && spread.sqrt() <= white.variance as f32
-                }
-                5 => {
-                    mean.trunc() >= wide[0]
-                        && mean.trunc() <= wide[1]
-                        && spread.sqrt() <= white.variance as f32 + 0.999
-                }
-                6 => mean > wide[0] && mean < wide[1] && spread.sqrt() < white.variance as f32,
-                7 => mean >= wide[0] && mean <= wide[1] && spread <= white.variance as f32,
-                8 => {
-                    mean >= wide[0]
-                        && mean <= wide[1]
-                        && spread.sqrt() <= white.variance as f32 + 2.0
-                }
-                9 => mean >= wide[0] && spread.sqrt() <= white.variance as f32,
-                _ => mean >= wide[0] && mean <= wide[1] && spread.sqrt() <= white.variance as f32,
-            };
-            if !ok
-                && std::env::var("LX_D").is_ok()
-                && mean >= wide[0] - 3.0
-                && mean < wide[0]
-                && spread.sqrt() <= white.variance as f32
-            {
-                eprintln!(
-                    "  V {v} region {r} h {h} mean {mean} std {} n {:?} n1 {:?} n2 {:?}",
-                    spread.sqrt(),
-                    n,
-                    planes[v][0],
-                    planes[v][1]
-                );
-            }
+            let mean = values.iter().map(|&v| f64::from(v)).sum::<f64>() / 36.0;
+            let spread = (values
+                .iter()
+                .fold(0f64, |s, &v| s + (f64::from(v) - mean).powi(2))
+                / 36.0)
+                .sqrt();
+            let ok = mean >= f64::from(wide[0])
+                && mean <= f64::from(wide[1])
+                && spread <= f64::from(white.variance);
             if ok {
                 deep = Some(h);
                 break;
             }
         }
-        if deep.is_none() && bit(13) {
-            deep = Some(26);
-        }
-        if deep.is_none() && bit(14) {
-            deep = Some(25);
-        }
         let Some(deep) = deep else { continue };
         let on_normal = |h: i32| {
-            i32::from(
-                b.grid
-                    .value(source, [0, 1, 2].map(|k| x[k] - h as f32 * n[k])),
-            )
+            i32::from(b.grid.value(
+                source,
+                [0, 1, 2].map(|k| {
+                    if k_ & 4 == 0 {
+                        x[k] - h as f32 * n[k]
+                    } else {
+                        (f64::from(x[k]) - f64::from(h) * f64::from(n[k])) as f32
+                    }
+                }),
+            ))
         };
         let mut inner = deep;
         while inner >= 0 && on_normal(inner) >= below {
             inner -= 1;
         }
         let mut outer = inner;
-        let stop = of[own].half - SHIFT.with(|s| *s);
+        let stop = of[own].fall;
         while outer >= 0 && on_normal(outer) >= stop {
             outer -= 1;
         }
-        for h in if bit(15) {
-            (if outer >= 0 { outer - 1 } else { outer })..inner
-        } else if bit(16) {
-            (if outer < 0 { outer - 1 } else { outer })..inner
-        } else if bit(17) {
-            outer.max(0)..inner
-        } else if bit(10) {
-            outer..inner + 1
-        } else if bit(11) {
-            outer - 1..inner
-        } else if bit(3) {
-            outer + 1..inner + 1
-        } else if bit(4) {
-            outer + 1..inner
-        } else {
-            outer..inner
-        } {
+        for h in outer..inner {
             for ab in NINE {
-                let at = across(x, n, planes[v], h as f32, ab);
+                let at = if k_ & 2 == 0 {
+                    across(x, n, planes[v], h as f32, ab)
+                } else {
+                    across_wide(x, n, planes[v], h as f32, ab)
+                };
                 let value = b.grid.value(source, at);
                 if i32::from(value) > lowest / 4 && i32::from(value) < below {
                     grey[0][usize::from(value)] += 1;
@@ -400,10 +361,9 @@ pub fn measure(
     }
     // §5.4.5
     let mut basins = doubles(basins);
-    let csf = if bit(5) { found.csf } else { csf };
+
     for r in 0..count {
         if grey[r].iter().sum::<u64>() > 10 {
-            let csf = if bit(8) { of[r].fluid } else { csf };
             the_grey(
                 p,
                 &mut of[r],
@@ -434,6 +394,11 @@ fn the_fluid(p: &mut Process, counts: &mut Counts, c3: i32) -> Result<Tissue, St
     }
     let whole = |v: f64, by: f64| (v / by).floor();
     let half = end(&h, peak, 1, whole(h[peak as usize], 2.0), limit) - 1;
+    // (one before the last count above half the peak's)
+    let fall = (peak..limit)
+        .find(|&k| h[k as usize] <= h[peak as usize] / 2.0)
+        .unwrap_or(limit)
+        - 2;
     let mut max = end(&h, half, 1, whole(h[half as usize], 2.0), 256) - 1 + 2;
     if max > 255 {
         p.put_out(b"\n Problem with CSF_MAX\n");
@@ -451,24 +416,16 @@ fn the_fluid(p: &mut Process, counts: &mut Counts, c3: i32) -> Result<Tissue, St
     }
     let a = 1.0 / (max - c3) as f32;
     let b = c3 as f32 / (c3 - max) as f32;
-    if bit(23) {
-        return Ok(Tissue {
-            least,
-            fluid: peak,
-            half,
-            max,
-            ..Tissue::default()
-        });
-    }
     for k in max.max(0)..=c3.min(255) {
         // (whole weights: 1 at most at the largest value itself, 0 after it)
         counts[k as usize] *= (a * k as f32 + b) as u64;
     }
-    counts[(c3 + 1).clamp(0, 256) as usize..].fill(0);
+    counts[(c3 + 1).max(max).clamp(0, 256) as usize..].fill(0);
     Ok(Tissue {
         least,
         fluid: peak,
         half,
+        fall,
         max,
         ..Tissue::default()
     })
@@ -516,12 +473,7 @@ fn the_grey(
     };
     let mut grey = doubles(&smoothed(counts));
     without(&mut grey);
-    if bit(1) {
-        *basins = doubles(&smoothed(&basins.map(|v| v as u64)));
-    }
-    if bit(9) {
-        *basins = doubles(&smoothed(&basins.map(|v| v as u64)));
-    }
+    *basins = doubles(&smoothed(&basins.map(|v| v as u64)));
     without(basins);
     let peak = (0..256).fold(0, |best, k| if basins[k] > basins[best] { k } else { best }) as i32;
     let half = if peak == 0 {
@@ -630,9 +582,3 @@ fn bounds(p: &mut Process, o: &Options, of: &mut [Tissue], white: i32) {
         (t.max, t.half, t.transition, t.grey_least, t.grey) = (max, half, mid, m, g);
     }
 }
-
-thread_local! { static SHIFT: i32 = std::env::var("LX_S").ok().and_then(|v| v.parse().ok()).unwrap_or(0); }
-
-thread_local! { static MODE: i32 = std::env::var("LX_M").ok().and_then(|v| v.parse().ok()).unwrap_or(0); }
-
-thread_local! { static EDGE: (f32, f32) = { let g = |n: &str| std::env::var(n).ok().and_then(|v| v.parse().ok()).unwrap_or(0.0); (g("LX_A"), g("LX_B")) }; }

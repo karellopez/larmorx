@@ -175,15 +175,7 @@ pub fn data_needed(args: &[String]) -> Option<freesurfer::Data> {
         return Some(freesurfer::Data {
             what: "the fsLR standard sphere and its sulcal depth",
             folder,
-            files: files
-                .into_iter()
-                .map(|f| assets::ToFetch {
-                    name: f.name,
-                    url: f.url,
-                    bytes: f.bytes,
-                    sha256: f.sha256,
-                })
-                .collect(),
+            files,
         });
     }
     if family != "freesurfer" || globals.implementation == Some(Implementation::Replica) {

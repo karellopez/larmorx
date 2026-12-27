@@ -8,24 +8,20 @@
 //! notice); larmorx holds no copy of them. The same bytes are in sMRIPrep's package.
 //!
 //! Nothing is downloaded here: [`missing`] says what to fetch, from where and into which folder,
-//! and larmorx's Python package does it at the first use.
+//! and the `larmorx` command and larmorx's Python package do it at the first use, by the library's one
+//! service ([`larmorx_core::assets`], whose table has the files' addresses, sizes and SHA-256).
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use sha2::{Digest, Sha256};
+use larmorx_core::assets::{self, table};
+pub use larmorx_core::assets::{CACHE_ENV, ToFetch};
 
 use crate::Error;
 use crate::surface::{Surface, read_map};
 
 /// The names.
 pub const NAMES: &[&str] = &["fsLR"];
-
-/// The environment variable that names larmorx's data cache (every tool's).
-pub const CACHE_ENV: &str = "LARMORX_DATA_DIR";
-
-const FOLDER: &str = "fsLR-164k";
-const SOURCE: &str = "https://raw.githubusercontent.com/Washington-University/HCPpipelines/v5.0.0/global/templates/standard_mesh_atlases/";
 
 /// A half of the brain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,82 +75,14 @@ impl Hemisphere {
     }
 }
 
-struct Known {
-    name: &'static str,
-    bytes: u64,
-    sha256: &'static str,
-}
-
-/// Each half's sphere and its sulcal map.
-const KNOWN: [[Known; 2]; 2] = [
-    [
-        Known {
-            name: "fsaverage.L_LR.spherical_std.164k_fs_LR.surf.gii",
-            bytes: 3_614_784,
-            sha256: "6968ef7d9638de54ade78cdbb7f0c6f25025c60477f72456ab2fb77c53a85cfa",
-        },
-        Known {
-            name: "L.refsulc.164k_fs_LR.shape.gii",
-            bytes: 846_142,
-            sha256: "10f5e3fd775bb2f77278b0b69126f6f67abefb3c76de6f1233128d9914ddcb5c",
-        },
-    ],
-    [
-        Known {
-            name: "fsaverage.R_LR.spherical_std.164k_fs_LR.surf.gii",
-            bytes: 3_492_005,
-            sha256: "85e718e424a1d87521fb0f3942538db16d8c745fe5b9ee20405baac2aff1dbb1",
-        },
-        Known {
-            name: "R.refsulc.164k_fs_LR.shape.gii",
-            bytes: 847_311,
-            sha256: "4eefc7807cdd9076cfc9ffc933da3d0c100a4770d5359c3e5f4fb37d71097520",
-        },
-    ],
-];
-
-/// A file to fetch.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ToFetch {
-    /// Its name in the folder.
-    pub name: String,
-    pub url: String,
-    pub bytes: u64,
-    pub sha256: &'static str,
-}
-
-/// The folder of the files in larmorx's data cache: `$LARMORX_DATA_DIR`, else the platform's
-/// user cache folder (`$XDG_CACHE_HOME` or `~/.cache` on Linux, `~/Library/Caches` on macOS,
-/// `%LOCALAPPDATA%` on Windows) with `larmorx` in it. `env` reads the environment.
+/// The folder of the files in larmorx's data cache ([`assets::cache_dir`]). `env` reads the environment.
 pub fn folder(env: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    let var = |n: &str| env(n).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let base = var(CACHE_ENV).or_else(|| {
-        if cfg!(windows) {
-            var("LOCALAPPDATA").map(|d| d.join("larmorx").join("cache"))
-        } else if cfg!(target_os = "macos") {
-            var("HOME").map(|d| d.join("Library").join("Caches").join("larmorx"))
-        } else {
-            var("XDG_CACHE_HOME")
-                .or_else(|| var("HOME").map(|d| d.join(".cache")))
-                .map(|d| d.join("larmorx"))
-        }
-    })?;
-    Some(base.join(FOLDER))
+    Some(assets::cache_dir(env)?.join(table::FSLR.folder))
 }
 
 /// The files that are not in `folder` yet, both halves'.
 pub fn missing(folder: &Path) -> Vec<ToFetch> {
-    KNOWN
-        .iter()
-        .flatten()
-        .filter(|k| !folder.join(k.name).is_file())
-        .map(|k| ToFetch {
-            name: k.name.to_owned(),
-            url: format!("{SOURCE}{}", k.name),
-            bytes: k.bytes,
-            sha256: k.sha256,
-        })
-        .collect()
+    assets::to_fetch(&table::FSLR, folder, |_| true)
 }
 
 /// `name`'s sphere and sulcal map of one half, from `folder`; each file is checked against its
@@ -175,22 +103,26 @@ pub fn read(
             "no folder for larmorx's data cache: set {CACHE_ENV}"
         ))
     })?;
-    let [sphere, map] = &KNOWN[half as usize];
-    let mut paths = [sphere, map].map(|k| (k, folder.join(k.name)));
+    // (the table's files: the left half's sphere and sulcal map, then the right half's)
+    let k = 2 * half as usize;
+    let mut paths = [k, k + 1].map(|k| {
+        (
+            &table::FSLR.files[k],
+            folder.join(table::FSLR.files[k].path),
+        )
+    });
     for (known, path) in &mut paths {
         let Ok(bytes) = std::fs::read(&*path) else {
             return Err(Error::Input(format!(
-                "{name}'s file {} is not in {}: larmorx's Python package fetches it at the first \
-                 use; without it save {SOURCE}{} there",
-                known.name,
+                "{name}'s file {} is not in {}: larmorx fetches it at the first use (`larmorx fetch \
+                 {}` ahead of it); by hand, save {} there",
+                known.path,
                 folder.display(),
-                known.name,
+                table::FSLR.name,
+                known.url().unwrap_or_default(),
             )));
         };
-        let sum: String = Sha256::digest(&bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let sum = assets::sha256(&bytes);
         if sum != known.sha256 {
             return Err(Error::File(
                 path.display().to_string(),
@@ -234,6 +166,14 @@ mod tests {
         let env = |n: &str| (n == CACHE_ENV).then(|| cache.path().as_os_str().to_owned());
         let at = folder(&env).unwrap();
         assert!(at.starts_with(cache.path()) && at.ends_with("fsLR-164k"));
+        for (half, k) in [("L", 0), ("R", 2)] {
+            let [sphere, map] = [k, k + 1].map(|k| table::FSLR.files[k].path);
+            assert!(
+                sphere.starts_with(&format!("fsaverage.{half}_LR.spherical")),
+                "{sphere}"
+            );
+            assert!(map.starts_with(&format!("{half}.refsulc.")), "{map}");
+        }
         assert!(folder(&|_| None).is_none());
         let all = missing(&at);
         assert_eq!(all.len(), 4);

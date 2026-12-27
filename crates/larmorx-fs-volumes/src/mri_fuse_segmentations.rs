@@ -221,6 +221,8 @@ fn point(
         } else {
             p.put_out(format!("Resampling data for TP {}\n", k + 1).as_bytes());
             let mut t = transform(p, name, &norm, input)?;
+            // (the intensities between voxels are kept as they come out, not rounded to the volume's own type)
+            norm = as_floats(p, norm)?;
             for (m, how) in [
                 (&mut labels, NEAREST),
                 (&mut plain, NEAREST),
@@ -246,6 +248,27 @@ fn point(
         p.note(&FS_2093, "the voxels where the volumes have them");
     }
     Ok([labels, plain, norm])
+}
+
+/// The volume with its values in single precision.
+fn as_floats(p: &mut Process, m: Mri) -> Result<Mri, Stop> {
+    if m.kind == types::FLOAT {
+        return Ok(m);
+    }
+    let threads = p.io_threads();
+    let mut out = like(p, &m, types::FLOAT, m.nframes)?;
+    for f in 0..m.nframes {
+        let from = Reading::of(p, &m, f)?;
+        store(
+            p,
+            &mut out,
+            f,
+            (threads, SOME),
+            || (),
+            |(), k, to| from.read(k, to),
+        )?;
+    }
+    Ok(out)
 }
 
 /// A volume's first frame on the input's grid.

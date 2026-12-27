@@ -314,6 +314,7 @@ FUSE: dict[str, tuple[str, list[str]]] = {
         "-a frames.mgz -c frames.mgz -n frames.mgz in.mgz out.mgz", f"{ONE} frames.mgz out.mgz", "-a table.mgz -c c1.mgz -n n1.mgz table.mgz out.mgz",
     ]),
     "transforms": ("time points in other spaces", [f"-a b{s} -c b{s} -n m{s} -t {t} {o} in.mgz out.mgz".replace("  ", " ") for s, t in ((".mgz", "to.lta"), (".mgz", "back.lta"), (".mgz", "ras.lta"), (".mgz", "two.lta"), (".mgz", "other.lta"), (".mgz", "missing.lta"), (".mgz", "bad.lta"), (".mgz", "m.m3z"), (".mgz", "back.m3z"), (".mgz", "other.m3z"), (".mgz", "missing.m3z"), (".mgz", "tk.lta")) for o in ("", "-s 20")]
+        + [f"-a b.mgz -c b.mgz -n bytes.mgz -t {t} {o} in.mgz out.mgz".replace("  ", " ") for t in ("to.lta", "back.lta", "ras.lta", "m.m3z") for o in ("", "-s 20")]
         + [f"{THREE} -t identity.nofile identity.nofile identity.nofile in.mgz out.mgz", f"{ONE} -t sub/identity.nofile in.mgz out.mgz", "-a a1.mgz b.mgz -c c1.mgz b.mgz -n n1.mgz m.mgz -t identity.nofile to.lta in.mgz out.mgz"]),
     "outputs": ("kinds of output and files that cannot be written", [f"{THREE} in.mgz {o}" for o in ("none/out.mgz", "out.nii.gz", "out.txt", "dir", "in.mgz")]),
 }  # fmt: skip
@@ -405,6 +406,18 @@ def fill_fuse(where: Path) -> None:
         (where / f"{name}.m3z").write_bytes(freesurfer_morph.morph(*sides))
 
 
+def small_move(rng: np.random.Generator, size: tuple[int, ...]) -> str:
+    """A transform's file between two volumes of one size at one place: a small shift and turn."""
+    from larmorx_validation.parity.freesurfer_lta_convert import rows
+
+    m = np.eye(4)
+    m[:3, :3] += rng.normal(0, 0.02, (3, 3))
+    m[:3, 3] = rng.normal(0, 0.7, 3)
+    side = f"valid = 1\nfilename = x.mgz\nvolume = {size[0]} {size[1]} {size[2]}\nvoxelsize = 1 1 1\nxras = -1 0 0\nyras = 0 0 -1\nzras = 0 1 0\ncras = 0 0 0\n"
+    head = f"type      = {rng.integers(0, 2)}\nnxforms   = 1\nmean      = 0.0 0.0 0.0\nsigma     = 1.0\n1 4 4\n"
+    return f"{head}{rows(m, '%.15e')}src volume info\n{side}dst volume info\n{side}subject b\nfscale 0.1\n"
+
+
 def draw_fuse(rng: np.random.Generator, where: Path) -> str:
     """Several time points of random labels and intensities, at a random width."""
     size = tuple(int(n) for n in rng.integers(1, 14, 3))
@@ -414,11 +427,17 @@ def draw_fuse(rng: np.random.Generator, where: Path) -> str:
         labels, plain = timepoint(rng, size)
         if rng.random() < 0.2:
             labels = np.where(rng.random(size) < 0.2, 1002, labels)
-        for name, v, kind in (("a", labels, mgh.INT), ("c", plain, mgh.UCHAR), ("n", base + rng.normal(0, rng.choice([1, 15]), size), mgh.FLOAT)):  # fmt: skip
+        for name, v, kind in (("a", labels, mgh.INT), ("c", plain, mgh.UCHAR), ("n", base + rng.normal(0, rng.choice([1, 15]), size), int(rng.choice([mgh.FLOAT, mgh.UCHAR])))):  # fmt: skip
+            v = np.clip(np.round(v), 0, 255) if kind == mgh.UCHAR else v
             mgh.write(where / f"r{name}{k}.mgz", mgh.mgh(v, kind=kind))
     kind = int(rng.choice([mgh.UCHAR, mgh.INT, mgh.FLOAT]))
     mgh.write(where / "r.mgz", mgh.mgh(np.round(base) if kind != mgh.FLOAT else base, kind=kind))
     lists = [f"-{o} " + " ".join(f"r{o}{k}.mgz" for k in range(n)) for o in "acn"]
+    if rng.random() < 0.5:
+        # (every time point moved a little, by a transform one way or the other)
+        for k in range(n):
+            (where / f"r{k}.lta").write_text(small_move(rng, size))
+        lists.append("-t " + " ".join(f"r{k}.lta" for k in range(n)))
     width = f"-s {rng.uniform(0.3, 12):.2f}" if rng.random() < 0.7 else ""
     return " ".join([*lists, width, "r.mgz out.mgz"])
 

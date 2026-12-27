@@ -14959,7 +14959,7 @@ def _(ctx: Context) -> dict[str, Any]:
     return _small_lines(ctx, {
         "mri_concatenate_lta": ["one.lta two.lta out.lta", "-invert1 -invert2 -out_type 1 two.lta one.lta out.lta", "-invert1 one.lta identity.nofile out.xfm", "-tal float.mgh other.mgh one.lta t.xfm out.lta", "-rmsdiff 50 out.txt one.lta two.lta", "one.lta t.xfm out.lta", "", "-x", "-tal", "one.lta none.lta out.lta"],
         "mri_map_cpdat": ["-in p.dat -out out.dat -lta one.lta", "-in p.dat -out out.dat -lta two.lta", "-in p.dat", "-x y"],
-        "mri_matrix_multiply": ["-im a.dat -iim t.xfm -im a.dat -om out.dat -om out.xfm", "!-im a.dat -im t.xfm -om out.dat", "-fsl -im t.mat -iim m.txt -om out", "-fsl -bin -im t.mat -om out", "", "-im a.dat", "-im none.dat -om out.dat"],
+        "mri_matrix_multiply": ["-im a.dat -iim t.xfm -im a.dat -om out.dat -om out.xfm", "!-im a.dat -im t.xfm -om out.dat", "-fsl -im t.mat -iim t.mat -im t.mat -om out", "-fsl -bin -im t.mat -om out", "", "-im a.dat", "-im none.dat -om out.dat"],
         "avi2talxfm": ["float.mgh other.mgh m.txt out.xfm", "float.mgh none.mgh m.txt out.xfm", ""],
         "talairach_afd": ["-xfm t.xfm -afd set", "-xfm t.xfm -afd set -T 0.9", "-subj subjects/s -afd set", "-xfm none.xfm -afd set", "-xfm t.xfm -afd none", "", "-x"],
     })  # fmt: skip
@@ -15016,7 +15016,7 @@ def _(ctx: Context) -> dict[str, Any]:
         d / "aseg.mgh", seg2=d / "plain.mgh", diff=True, subjects_dir=d, **room
     ).diff.data
     out["edits"] = fs.mri_compile_edits("s", subjects_dir=d / "subjects", **room).output.data
-    out["fused"] = fs.mri_fuse_segmentations(d / "base.mgh", **points, **room).output.data
+    out["fused"] = fs.mri_fuse_segmentations(**points, input=d / "base.mgh", **room).output.data
     out["both"] = fs.mri_concatenate_lta(d / "one.lta", d / "two.lta", **room).output.matrix
     out["points"] = fs.mri_map_cpdat(d / "p.dat", lta=d / "one.lta", **room).output.split(
         "written"

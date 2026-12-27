@@ -29,9 +29,9 @@ Its volumes are FreeSurfer's, byte for byte, on any number of threads; by defaul
 import larmorx as lx
 
 r = lx.freesurfer.mri_fuse_segmentations(
-    "tp1.long.base/mri/norm.mgz", "aseg.fused.mgz",
     aseg=["tp1/mri/aseg.mgz", "tp2/mri/aseg.mgz"], nocc=["tp1/mri/aseg.auto_noCCseg.mgz", "tp2/mri/aseg.auto_noCCseg.mgz"],
-    norm=["tp1/mri/norm.mgz", "tp2/mri/norm.mgz"], trx=["tp1_to_base.lta", "tp2_to_base.lta"])
+    norm=["tp1/mri/norm.mgz", "tp2/mri/norm.mgz"], trx=["tp1_to_base.lta", "tp2_to_base.lta"],
+    input="tp1.long.base/mri/norm.mgz", output="aseg.fused.mgz")
 ```
 
 Volumes are files (`.mgz`, `.mgh` and NIfTI are read as they are) or images in memory, surfaces files or `lx.freesurfer.Surface`, values

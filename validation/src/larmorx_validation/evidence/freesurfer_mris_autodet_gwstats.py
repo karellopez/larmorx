@@ -90,9 +90,7 @@ def measured(ctx: core.Context) -> tuple[list[dict], dict, list]:
             for label, mark, d in (("1 mm inside the surface", "original", -1.0), ("1 mm outside it", "input", 1.0)):  # fmt: skip
                 h = np.bincount(np.rint(bright(volume, xyz + d * n)).astype(int), minlength=256)
                 lines.append({"label": label, "mark": mark, "y": [round(float(100 * c / len(xyz)), 4) for c in h[x[0] : x[-1] + 1]]})  # fmt: skip
-            panels.append(
-                {"label": f"{who}: % of the vertices with each brightness", "series": lines}
-            )
+            panels.append({"label": f"{who}, % of vertices", "series": lines})
     apart = {
         m["who"]: m["of"]["white_mode"] - m["of"]["gray_mode"] for m in made if m["hemi"] == "lh"
     }

@@ -89,9 +89,6 @@ pub struct Settings {
     pub reset: bool,
     /// `-VF`'s file.
     pub vector_field: Option<Vec<u8>>,
-    /// Options accepted whose methods this program does not have yet (they end the run after the
-    /// parsing's messages: spec §2.4).
-    pub unsupported: Vec<String>,
     /// `-DIAG`'s file (made and left empty).
     pub diag: Option<Vec<u8>>,
     /// `-INSERT`: structures put into the atlas.
@@ -126,6 +123,8 @@ pub struct Settings {
     /// `-align`: the renormalisation by structure alignment before the registration; `-no-re-init`: without a new
     /// start after it; `-secondpassrenorm`, `-read_lta`.
     pub align_before: bool,
+    /// `-bigventricles`: the ventricles registered before everything.
+    pub big_ventricles: bool,
     pub same_start: bool,
     pub second_pass: bool,
     pub read_transforms: bool,
@@ -190,7 +189,6 @@ impl Default for Settings {
             scale_smoothness: None,
             reset: false,
             vector_field: None,
-            unsupported: Vec::new(),
             diag: None,
             insertions: Vec::new(),
             smooth_atlas: None,
@@ -210,6 +208,7 @@ impl Default for Settings {
             temporal_lobe: None,
             no_bright: false,
             align_before: false,
+            big_ventricles: false,
             same_start: false,
             second_pass: false,
             read_transforms: false,
@@ -403,9 +402,12 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
             }
             "bigventricles" => {
                 out(p, "handling expanded ventricles...".into());
-                s.unsupported.push(opt.clone());
+                s.big_ventricles = true;
             }
-            "nobigventricles" => out(p, "not handling expanded ventricles...".into()),
+            "nobigventricles" => {
+                out(p, "not handling expanded ventricles...".into());
+                s.big_ventricles = false;
+            }
             "uncompress" => {
                 out(p, "parms.uncompress=1...".into());
                 s.uncompress = true;

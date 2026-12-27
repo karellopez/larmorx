@@ -444,7 +444,7 @@ def run_small(case: Case, checks: CheckList) -> None:
             small.inputs(folder, argv)
             code, out, err = larmorx(argv, folder, mode=mode, given=given)
             got = small.read(folder, argv, subprocess.CompletedProcess([], code, out, err))
-            off = small.differences(official, got)
+            off = small.differences(official, got, name)
             excused = mode == "fix" and reason is not None
             text = "; ".join(f"{k}: {v.strip()}" for k, v in off.items())
             checks(f"{mode}: exit status, both streams and {len(official) - 3} files", not off or excused,

@@ -137,11 +137,6 @@ fn whole(p: &mut Process, argv: &[Vec<u8>], env: &Environment, opts: &RunOptions
         p.flush();
         return 1;
     }
-    if let Some(o) = s.unsupported.first() {
-        p.flush();
-        p.put_err(format!("mri_ca_register: -{o} is not supported yet\n").as_bytes());
-        return 1;
-    }
     let threads = thread_count(opts, &s, env);
     let status = larmorx_core::parallel::with_threads(threads, || {
         match register(p, &s, opts, threads, start) {
@@ -220,6 +215,7 @@ fn register(
         None => initial_morph(&atlas, &morph::invert4(&l), s.exp_k as f32),
     };
     let mut counters: Option<Counters> = None;
+    let mut own_tag = affine;
     if opts.stage == Stage::InitialMorph {
         careg::relabel::told(p, 0, morph.len());
     } else {
@@ -293,7 +289,7 @@ fn register(
             given: given.is_some(),
             ..run
         };
-        if let Some(status) = registrations(p, &run, &mut atlas, &mut reg)? {
+        if let Some(status) = registrations(p, &run, &mut atlas, &mut reg, &mut own_tag)? {
             return Ok(status);
         }
         if let Some(points) = reg
@@ -319,7 +315,7 @@ fn register(
     }
     let (tag, kind) = match &given {
         Some(g) => (g.affine, g.kind),
-        None => (Some(affine), 2),
+        None => (Some(own_tag), 2),
     };
     let ends = morph::Ends {
         image: (&careg::inputs::geometry(&volume), &inputs[0]),
@@ -398,6 +394,13 @@ pub(crate) fn settings(run: &Run, atlas: &Atlas) -> RegSettings {
         scale_smoothness: s.scale_smoothness,
         input_kind: run.volume.kind,
         uncompress: s.uncompress.then_some(s.least_ratio),
+        voxel: f64::from(
+            atlas
+                .geometry
+                .sizes
+                .into_iter()
+                .fold(f32::INFINITY, f32::min),
+        ),
         extra: s.extra,
         relabel_averages: s.relabel_averages,
         relabel_first: s.relabel,
@@ -414,12 +417,14 @@ fn follow(reg: &mut Reg, atlas: &Atlas) {
     }
 }
 
-/// The registrations and what comes between them (§4.5): the exit status where the program ends there.
+/// The registrations and what comes between them (§4.5): the exit status where the program ends there. `tag`: the
+/// affine that the morph's file holds (without an earlier morph).
 fn registrations(
     p: &mut Process,
     run: &Run,
     atlas: &mut Atlas,
     reg: &mut Reg,
+    tag: &mut Rows,
 ) -> Result<Option<i32>, End> {
     let Run { s, opts, image, .. } = *run;
     let place = &opts.place;
@@ -471,17 +476,16 @@ fn registrations(
         careg::atlas::by_input(p, run, atlas, reg, &mut kept)?;
         changed = true;
     } else if s.align_before {
-        // (of several inputs no transform is kept: the nodes stay where they are)
-        if !s.same_start && !run.given && atlas.ninputs == 1 {
-            p.flush();
-            p.put_err(b"mri_ca_register: -align's new start of the nodes is not supported yet: give -no-re-init too\n");
-            return Ok(Some(1));
-        }
-        if let Next::Ends = careg::align::before(p, run, atlas, reg, &mut kept)? {
+        let Some(structures) = careg::align::before(p, run, atlas, reg, &mut kept)? else {
             p.flush();
             return Ok(Some(0));
-        }
+        };
         changed = true;
+        // (of several inputs no transform is kept: the nodes stay where they are)
+        if !s.same_start && !run.given && !structures.is_empty() {
+            follow(reg, atlas);
+            careg::start::draw(p, reg, &rs, &structures, tag)?;
+        }
     }
     if s.regularize_mean > 0.0 {
         model::regularize_means(atlas, s.regularize_mean);
@@ -503,6 +507,9 @@ fn registrations(
     }
     if changed {
         follow(reg, atlas);
+    }
+    if s.big_ventricles {
+        careg::ventricles::register(p, run, reg, atlas, &rs)?;
     }
     // §4.5's settings per registration (relay 34, item 214): registration 1 with `5 t` and `20 s` under
     // `-align-after`; 2 and 3 only with `-align-after` and a folding rule below 2; 4 only with a label term;

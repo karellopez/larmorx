@@ -5449,6 +5449,8 @@ defects! {
         "mri_surf2volseg with a cortex mask (--lh-cortex-mask, --rh-cortex-mask) that has a point at a vertex the surface does not have writes outside its memory and crashes (signal 11); corrected: an error, status 1; reproduce: the crash";
     FS_2434 = "FS-2434", "FreeSurfer", true,
         "mri_surf2volseg with an annotation without a colour table, when FreeSurfer's own (Simple_surface_labels2009.txt) cannot be read, takes every region for unknown (0, 5001, 5002), with status 0 and a message for every colour looked up; corrected: an error, status 1; reproduce: as FreeSurfer";
+    FS_2436 = "FS-2436", "FreeSurfer", true,
+        "mris_curvature_stats -G with no vertex to look at (an empty label, filters that leave none) stops with a failed assertion about distances (signal 11); corrected: an error, status 1; reproduce: the assertion";
     DCM_01 = "DCM-01", "dcm2niix", true,
         "dcm2niix takes RF spoiling (0018,9016 = RF) for RF and gradient spoiling, which its sidecar then tells; corrected: RF is RF (reproduce: both)";
     DCM_02 = "DCM-02", "dcm2niix", true,

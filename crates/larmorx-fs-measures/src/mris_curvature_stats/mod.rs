@@ -10,7 +10,9 @@ mod table;
 use std::cell::Cell;
 use std::f64::consts::PI;
 
-use larmorx_core::defects::{FS_375, FS_1625, FS_1626, FS_1627, FS_1628, FS_1631, FS_1632};
+use larmorx_core::defects::{
+    FS_375, FS_1625, FS_1626, FS_1627, FS_1628, FS_1631, FS_1632, FS_2436,
+};
 use larmorx_core::math::{atan2, atanf_glibc};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::sse::{add32, add64, div32, div64, mul32, narrow, sqrt64, sub32, widen};
@@ -473,6 +475,17 @@ impl<'a> Run<'a> {
             "Calculating Continuous Principal Curvatures..."
         };
         left(p, what);
+        if self.there().next().is_none() {
+            if p.mode().fix() {
+                p.note(&FS_2436, "an error");
+                p.put_err(b"\nmris_curvature_stats: no vertex is left to look at\n");
+                return Err(Stop::Exit(1));
+            }
+            // (the neighbours of nobody have no distances)
+            p.note(&FS_2436, "FreeSurfer's failed assertion");
+            self.shape.set_hops(p, 2)?;
+            return Err(Stop::Exit(139));
+        }
         if let Some(c) = bent(p, self.o, &mut self.shape)? {
             self.bends = c;
         }

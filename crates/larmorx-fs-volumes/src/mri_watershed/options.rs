@@ -115,6 +115,14 @@ impl Default for Options {
     }
 }
 
+impl Options {
+    /// (while this is written: the bounds that FreeSurfer printed, from LX_T)
+    pub fn debug_tissues(&self) -> Option<Vec<i32>> {
+        let t = std::env::var("LX_T").ok()?;
+        Some(t.split(',').filter_map(|v| v.parse().ok()).collect())
+    }
+}
+
 fn mode(p: &mut Process, what: &str) {
     p.put_out(format!("Mode:          {what}\n").as_bytes());
 }

@@ -2,7 +2,8 @@
 //! The template deformation (`specs/mri_watershed.md` §5): the brain as what a sphere holds that was fitted to the basins,
 //! then to the tissues.
 
-use larmorx_fs_core::mri::VolGeom;
+use larmorx_core::math::tanh_glibc;
+use larmorx_fs_core::mri::{Mri, VolGeom};
 use larmorx_fs_core::{Process, Stop};
 
 use super::balloon::{Balloon, Grid, Until, along, held, reach, three};
@@ -10,7 +11,7 @@ use super::basins::Watershed;
 use super::guide::Guide;
 use super::options::{Options, Template};
 use super::tissues;
-use super::{Size, error};
+use super::{Size, error, local, template};
 use crate::text::doubles;
 
 /// The brain of the input by the last surface: 1 inside.
@@ -21,10 +22,11 @@ pub fn fitted(
     found: &Watershed,
     [input, weighted]: [&[u8]; 2],
     size: Size,
-    geometry: &VolGeom,
+    volume: &Mri,
     guide: Option<&Guide>,
     threads: usize,
 ) -> Result<Vec<u8>, Stop> {
+    let geometry = &volume.geom;
     let mut source = input.to_vec();
     if found.scale != 1.0 {
         for v in &mut source {
@@ -108,8 +110,229 @@ pub fn fitted(
     let outside = coarse.outside(0.0);
     outside.places().for_each(|k| source[k] = 0);
     p.put_out(b"\n      mri_strip_skull: done peeling brain");
-    let _ = (tissues, csf);
-    Ok(brain)
+    let tissues = match o.debug_tissues() {
+        Some(t) if t.len() == 3 => tissues.map(|_| tissues::Tissue::given([t[0], t[1], t[2]])),
+        Some(t) => {
+            std::array::from_fn(|r| tissues::Tissue::given([t[3 * r], t[3 * r + 1], t[3 * r + 2]]))
+        }
+        None => tissues,
+    };
+    let (mut fine, middle) = finer(p, &coarse, grid.clone())?;
+    let passes = second(p, o, &mut fine, &source, &tissues, split)?;
+    if passes > 0 {
+        p.put_out(format!("{passes} iterations").as_bytes());
+    }
+    let _ = middle;
+    let _ = template::check(p, o, &mut fine, &grid)?;
+    p.put_out(b"\n\n********FINAL ITERATIVE TEMPLATE DEFORMATION********");
+    p.put_out(b"\nCompute Local values csf/gray");
+    let image = local::Image::of(input, size);
+    let mut csf = csf;
+    let mut whole = tissues[0];
+    fine.normals(p);
+    let own = local::values(p, &fine, volume, &image, &mut csf, &mut whole)?;
+    p.put_out(b"\nFine Segmentation...");
+    let passes = local::last(p, &mut fine, &source, &own, found.white.max + 25)?;
+    p.put_out(format!("{passes} iterations\n").as_bytes());
+    local::darkest(p, &mut fine, &image, o.dark)?;
+    Ok(held_by(p, &fine, input, geometry))
+}
+
+/// §5.1: the fine sphere where the coarse surface lies; its middle in the surface's coordinates.
+fn finer(p: &mut Process, coarse: &Balloon, grid: Grid) -> Result<(Balloon, [f64; 3]), Stop> {
+    let mut fine = Balloon::read(p, "ic5.tri", grid)?;
+    let n = coarse.vertices();
+    let mut middle = [0f64; 3];
+    let mut low = coarse.grid.size.map(f64::from);
+    let mut high = [0f64; 3];
+    for at in &coarse.shape.at {
+        for a in 0..3 {
+            let v = f64::from(at[a]);
+            middle[a] += v;
+            low[a] = low[a].min(v);
+            high[a] = high[a].max(v);
+        }
+    }
+    let middle = middle.map(|v| v / n as f64);
+    let half = [0, 1, 2].map(|a| (high[a] - middle[a]).min(middle[a] - low[a]));
+    fine.place(half.map(|v| v as f32), middle);
+    p.put_out(
+        format!(
+            "\n      highly tesselated surface with {} vertices",
+            fine.vertices()
+        )
+        .as_bytes(),
+    );
+    Ok((fine, middle))
+}
+
+/// How strongly the second and the last fit pull a vertex along its normal to where its neighbours lie, by how the
+/// surface bends there (§5.5).
+pub fn smooth(bend: f64, far: f64) -> f64 {
+    const E: f64 = (1.0 / 3.33 + 1.0 / 10.0) / 2.0;
+    const F: f64 = 6.0 / (1.0 / 3.33 - 1.0 / 10.0);
+    let r = far * far / (2.0 * bend.abs());
+    (1.0 + tanh_glibc(F * (1.0 / r - E))) / 2.0
+}
+
+/// §5.5: the fine sphere fitted to the tissues.
+fn second(
+    p: &mut Process,
+    o: &Options,
+    fine: &mut Balloon,
+    source: &[u8],
+    tissues: &[tissues::Tissue],
+    guide: Option<&Guide>,
+) -> Result<i32, Stop> {
+    if o.template == Template::Smoothed {
+        let until = Until {
+            measure: 1.0,
+            least: 10,
+            most: 60,
+            more: 1,
+        };
+        fine.fit(
+            p,
+            &until,
+            |b, v, around, _| {
+                let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
+                let f = if b.grid.value(source, x) != 0 {
+                    0.25
+                } else {
+                    -0.25
+                };
+                let (t, s) = (around.tangent, around.normal);
+                [0, 1, 2].map(|k| {
+                    (0.8 * f64::from(t[k]) + 0.5 * f64::from(s[k]) + f * f64::from(n[k])) as f32
+                })
+            },
+            |_, _, _| Ok(()),
+        )?;
+        return Ok(0);
+    }
+    p.put_out(b"\n      matching...");
+    fine.normals(p);
+    let regions = tissues::regions(p, fine, guide);
+    let mut planes = Vec::new();
+    let until = Until {
+        measure: 1.0,
+        least: 20,
+        most: 100,
+        more: 9,
+    };
+    let mut flat = false;
+    let planes = std::cell::RefCell::new(&mut planes);
+    let passes = fine.fit(
+        p,
+        &until,
+        |b, v, around, _| {
+            let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
+            let t = tissues[usize::from(regions[v]) % tissues.len()];
+            let s = around.to;
+            let c = f64::from(s[0]) * f64::from(n[0])
+                + f64::from(s[1]) * f64::from(n[1])
+                + f64::from(s[2]) * f64::from(n[2]);
+            flat |= c == 0.0;
+            let q = smooth(c, f64::from(around.far));
+            let samples = Samples::of(b, source, x, n, planes.borrow()[v]);
+            let f = samples.pull(t.max, t.transition, t.grey) + tanh_glibc(0.1 * c);
+            let t = held(around.tangent);
+            [0, 1, 2].map(|k| {
+                (0.8 * f64::from(t[k]) + q * f64::from(around.normal[k]) + f * f64::from(n[k]))
+                    as f32
+            })
+        },
+        |b, _, _| {
+            **planes.borrow_mut() = tissues::planes(b);
+            Ok(())
+        },
+    )?;
+    if flat {
+        return Err(error(p, "\n Problem with the normal component being zero"));
+    }
+    Ok(passes)
+}
+
+/// The values around a vertex: four layers of nine from its place inwards (§5.3).
+pub struct Samples([[f32; 9]; 4]);
+
+impl Samples {
+    pub fn of(b: &Balloon, v: &[u8], x: [f32; 3], n: [f32; 3], planes: [[f32; 3]; 2]) -> Samples {
+        let layer = |h: usize| {
+            tissues::NINE
+                .map(|ab| f32::from(b.grid.value(v, tissues::across(x, n, planes, h as f32, ab))))
+        };
+        Samples([layer(0), layer(1), layer(2), layer(3)])
+    }
+
+    fn mean(&self, h: usize) -> f32 {
+        let l = &self.0[h];
+        (2.0 * l[4] + l[1] + l[3] + l[5] + l[7]) / 6.0
+    }
+
+    /// The force along the normal by the fluid's largest value, the transition and the grey matter's value.
+    fn pull(&self, max: i32, transition: i32, grey: i32) -> f64 {
+        let v = self.first();
+        if v == 0.0 {
+            return -0.25;
+        }
+        if v <= max as f32 {
+            return -0.1;
+        }
+        if v < transition as f32 {
+            return 0.0;
+        }
+        self.tissue(transition, grey, 0.1)
+    }
+
+    /// The value at the vertex.
+    pub fn first(&self) -> f32 {
+        self.0[0][4]
+    }
+
+    /// The force of what lies further in; `none` where nothing is clear.
+    pub fn tissue(&self, transition: i32, grey: i32, none: f64) -> f64 {
+        let (t, g) = (transition as f32, grey as f32);
+        let m = [0, 1, 2, 3].map(|h| self.mean(h));
+        if m[1] < t && m[2] < t {
+            return if 100.0 * m[0] > 90.0 * m[1] && 100.0 * m[1] > 90.0 * m[2] {
+                -0.1
+            } else {
+                0.0
+            };
+        }
+        let greys = m.iter().filter(|&&m| m >= g).count();
+        let darks = m.iter().filter(|&&m| m < t).count();
+        if darks >= 3 {
+            return -0.2;
+        }
+        if greys >= 3 && m[0] > t {
+            return 0.7;
+        }
+        if greys == 2 && m[0] > t {
+            return 0.5;
+        }
+        if darks == 0 {
+            return 0.3;
+        }
+        let all = self.0.iter().flatten();
+        let greys = all.clone().filter(|&&v| v >= g).count();
+        let darks = all.filter(|&&v| v < t).count();
+        let others = 36 - greys - darks;
+        if darks >= 18 {
+            -0.3
+        } else if greys >= 18 {
+            0.5
+        } else if greys >= 15 {
+            0.3
+        } else if greys > 9 && darks < 9 {
+            0.5
+        } else if others > 30 {
+            none
+        } else {
+            0.0
+        }
+    }
 }
 
 /// What a surface holds, and how much (§5.0.3).

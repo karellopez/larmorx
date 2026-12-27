@@ -9,8 +9,10 @@ mod balloon;
 mod basins;
 mod fitted;
 mod guide;
+mod local;
 mod masks;
 mod options;
+mod template;
 mod tissues;
 mod white;
 
@@ -250,7 +252,7 @@ fn strip(
     let on = if o.template == Template::None {
         alone(&found, &v, size)
     } else {
-        fitted::fitted(p, o, &found, [input, &v], size, g, guide, threads)?
+        fitted::fitted(p, o, &found, [input, &v], size, m, guide, threads)?
     };
     let mut out = crate::voxels::like(p, m, types::UCHAR, 1)?;
     let voxels = out.voxels.as_deref_mut().ok_or(CRASHED)?;

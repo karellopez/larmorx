@@ -37,6 +37,17 @@ pub struct Tissue {
     pub grey: i32,
 }
 
+impl Tissue {
+    pub fn given([max, transition, grey]: [i32; 3]) -> Tissue {
+        Tissue {
+            max,
+            transition,
+            grey,
+            ..Tissue::default()
+        }
+    }
+}
+
 /// The planes across the normals: two unit vectors a vertex.
 pub fn planes(b: &Balloon) -> Vec<[V3; 2]> {
     let mut directions = Vec::with_capacity(26);

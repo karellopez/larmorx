@@ -11,14 +11,17 @@
 //! |---|---|---|
 //! | `mri_label2label` | `specs/mri_label2label.md` | [`mri_label2label`] |
 //! | `mri_surf2volseg` | `specs/mri_surf2volseg.md` | [`mri_surf2volseg`] |
+//! | `mris_label2annot` | `specs/mris_label2annot.md` | [`mris_label2annot`] |
 //! | `mris_volmask` | `specs/mris_volmask.md` | [`mris_volmask`] |
 #![forbid(unsafe_code)]
 
+mod about;
 mod annotation;
 mod bits;
 mod held;
 pub mod mri_label2label;
 pub mod mri_surf2volseg;
+pub mod mris_label2annot;
 pub mod mris_volmask;
 mod nearest;
 mod on_surface;
@@ -36,6 +39,7 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_label2label", mri_label2label::program),
     ("mri_surf2volseg", mri_surf2volseg::program),
+    ("mris_label2annot", mris_label2annot::program),
     ("mris_volmask", mris_volmask::program),
 ];
 

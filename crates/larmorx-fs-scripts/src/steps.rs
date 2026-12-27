@@ -2,8 +2,9 @@
 //! FreeSurfer's programs as steps of a script: functions of this process, each with streams of its own.
 //!
 //! A step's standard output is held back as the C library holds what goes into a pipe (in blocks of 4,096 bytes, or until the program
-//! flushes it) and its standard error is not, so the lines come in the order in which a script's log has them. A program that crashes
-//! loses what it held.
+//! flushes it: what comes after that is held again) and its standard error is not, so the lines come in the order in which a script's log
+//! has them. A program that crashes loses what it held. `validation/investigations/freesurfer-cleanroom-scripts/order.py` compares the
+//! order with FreeSurfer's, program by program.
 
 use std::io::Write;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
@@ -29,8 +30,12 @@ pub fn stand_in(find: StandIns) {
     let _ = STAND_INS.set(find);
 }
 
-/// The programs that write their output out at the end of every line (observed: beside them no line of standard error stands inside a line).
-const LINE_BY_LINE: [&str; 2] = ["mri_robust_register", "mri_robust_template"];
+/// The programs that write their output out at the end of every line (observed: a line of standard error stands behind all that was said before it).
+const LINE_BY_LINE: [&str; 3] = [
+    "mri_map_cpdat",
+    "mri_robust_register",
+    "mri_robust_template",
+];
 
 /// The clean rooms a script can run.
 fn body(name: &[u8]) -> Option<Body> {
@@ -120,7 +125,7 @@ impl Pipe {
 /// Standard output into a pipe.
 struct Held {
     pipe: Pipe,
-    /// The program has written its output out once: from then on FreeSurfer's programs do it line by line (observed in a script's log).
+    /// The program is one of [`LINE_BY_LINE`]: nothing is held.
     free: bool,
 }
 
@@ -137,7 +142,6 @@ impl Write for Held {
 
     fn flush(&mut self) -> std::io::Result<()> {
         self.pipe.pass(b"", |n| n);
-        self.free = true;
         Ok(())
     }
 }

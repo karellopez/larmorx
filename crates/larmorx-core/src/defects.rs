@@ -5382,7 +5382,7 @@ defects! {
     FS_1971 = "FS-1971", "FreeSurfer", true,
         "mris_convert --upsample gives the finer surface the name of a temporary file, another in every run, and no hemisphere: a GIFTI or text output names it so; larmorx keeps the input's name and hemisphere by default (reproduce: the temporary name)";
     FS_1972 = "FS-1972", "FreeSurfer", true,
-        "mri_mergelabels says 'getpwdcmd: Command not found.' on standard error in every run (it asks for a program FreeSurfer 8.2.0 does not have, and does not use the answer); corrected: nothing said";
+        "mri_mergelabels says 'getpwdcmd: Command not found.' on standard error in every run without FreeSurfer's fsfast/bin on the PATH (it asks for a program of that folder, and does not use the answer); corrected: nothing said";
     FS_1973 = "FS-1973", "FreeSurfer", true,
         "mri_mergelabels joins the last line of a label file that ends without a new line and the first vertex of the next one in one line: one vertex wrong and one lost; corrected: each file's lines start on their own line";
     FS_1974 = "FS-1974", "FreeSurfer", true,

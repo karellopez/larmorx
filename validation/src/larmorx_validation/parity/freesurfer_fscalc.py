@@ -59,6 +59,14 @@ def hide(text: str) -> str:
     return re.sub(r"\btmp\.[A-Za-z0-9]{6}\b(?!\.)", "tmp.******", mask(text))
 
 
+def one_order(text: str) -> str:
+    """The log of a script that takes both streams of ``fscalc`` from one pipe. ``fscalc`` passes its steps' standard output on through `tee` and their
+    standard error past it, so FreeSurfer's own log has `mris_calc`'s line on standard error in one of several places (three in eight runs of one
+    call): it is put behind the command here."""
+    step = r"(?m)(^mris_calc -o .*\n)((?:(?!-{22}$).*\n)*?)( *Saving result to '.*\n)"
+    return re.sub(step, r"\1\3\2", text)
+
+
 def lines(*texts: str) -> list[str]:
     return [f"FREESURFER_HOME=fs TZ=UTC {t}" for t in texts]
 

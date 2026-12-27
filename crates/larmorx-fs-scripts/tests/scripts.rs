@@ -259,6 +259,19 @@ fn labels_merged() {
     );
 }
 
+/// FS-1972: the message about a program that is not on the `PATH`, and none where it is.
+#[test]
+fn a_program_that_is_not_there() {
+    let at = folder();
+    let said = |mode, path: &str| run(at.path(), mode, &[("PATH", path)], "mri_mergelabels").2;
+    let message = |text: String| text.contains("getpwdcmd: Command not found.");
+    assert!(message(said(Reproduce, "@/fs/bin")));
+    assert!(!message(said(Fix, "@/fs/bin")));
+    fs::create_dir_all(at.path().join("fs/bin")).unwrap();
+    fs::write(at.path().join("fs/bin/getpwdcmd"), "").unwrap();
+    assert!(!message(said(Reproduce, "@/fs/bin")));
+}
+
 /// Without FreeSurfer's folder (FS-2023): its end with `reproduce`, the work by default.
 #[test]
 fn without_freesurfer() {
@@ -306,4 +319,41 @@ fn a_crash_loses_what_was_held() {
     let (status, out, err) = run(at.path(), Fix, &[], line);
     assert_eq!(status, 1);
     assert!(out.contains("Synthesizing") && err.contains("needs --template"));
+}
+
+/// Where a program's two streams meet in a script's log: standard output is held until the program writes it out, and what comes after that
+/// is held again.
+#[test]
+fn the_order_of_a_log() {
+    let at = folder();
+    let made = "mri_volsynth --o @/v.mgz --dim 4 4 4 1 --pdf const --val-a 1";
+    assert_eq!(run(at.path(), Fix, &[], made).0, 0);
+    let name = |n: &str| at.path().join(n).to_str().unwrap().replace('\\', "/");
+    let argv = [
+        "mri_cor2label",
+        "--i",
+        &name("v.mgz"),
+        "--id",
+        "1",
+        "--l",
+        &name("v.label"),
+    ];
+    let argv = argv.map(|w| w.as_bytes().to_vec());
+    let mut log = Vec::new();
+    let env = Environment::from_pairs([(b"SUBJECTS_DIR".to_vec(), name("").into_bytes())]);
+    let status = larmorx_fs_scripts::as_step(&argv, &env, Reproduce, &mut log);
+    assert_eq!(status, Some(0));
+    let log = String::from_utf8(log).unwrap();
+    let said = [
+        "Loading mri",
+        "8.2.0",
+        "Vox2RAS",
+        "Scanning",
+        "SUCCESSFULLY",
+        "Found 64",
+        "Writing label",
+        "Centroid",
+    ];
+    let places = said.map(|what| log.find(what).unwrap_or_else(|| panic!("{what}: {log}")));
+    assert!(places.is_sorted(), "{log}");
 }

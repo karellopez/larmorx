@@ -5,6 +5,9 @@
 //! With `STAND_IN_FOLDER` (the open probe's variable, `validation/investigations/freesurfer-small-scripts-probe/`) a script's steps are the
 //! stand-ins in that folder's `bin`, started as the programs that they stand for: FreeSurfer's script and this one are then compared by the
 //! commands that they give.
+//!
+//! With `AS_A_STEP` the program (any that a script can start) runs as a step does, its two streams together on standard output in the order that
+//! a script's log has them (`validation/investigations/freesurfer-cleanroom-scripts/order.py`).
 
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -71,6 +74,10 @@ fn main() {
     let rest = args.get(1..).unwrap_or_default();
     if std::env::var_os("STAND_IN_FOLDER").is_some() {
         larmorx_fs_scripts::stand_in(stand_in);
+    }
+    if std::env::var_os("AS_A_STEP").is_some() {
+        let status = larmorx_fs_scripts::as_step(&args, &env, mode, &mut std::io::stdout());
+        std::process::exit(status.unwrap_or(2));
     }
     let status = larmorx_fs_scripts::run(&name.unwrap_or_default(), rest, env, mode, out, err);
     std::process::exit(status.unwrap_or(2));

@@ -113,6 +113,10 @@ pub(super) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
                 });
             }
             b"--surf-path" => {
+                if p.mode().reproduce() {
+                    // (the name is copied here, one with a subject when it is put together)
+                    super::fits(p, &given[0])?;
+                }
                 o.surface = Some(match o.surface.take() {
                     Some(Named::Subject(_, hemi, name)) => {
                         let reproduce = p.mode().reproduce();

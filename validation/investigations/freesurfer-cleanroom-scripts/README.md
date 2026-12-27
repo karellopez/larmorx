@@ -20,4 +20,21 @@ python -P $P/compare.py --program longmc --candidate 'env LARMORX_UPSTREAM_DEFEC
 
 (There `rca-base-init` differs in one file, the stand-ins' own list of calls: larmorx gives `mri_concatenate_lta` its files by their whole names, as its programs stay in the folder that the script starts in.)
 
+## The order of a log's lines (2026-12-28)
+
+A script collects both streams of its programs from one pipe. There a program's standard output comes in blocks, or when the program writes it out, and its standard error at once: the lines of the log stand in
+another order than on a terminal. `order.py` gives FreeSurfer's program and larmorx's (as a step of a script) one pipe each and compares the lines in their order: the calls that the scripts make on a small made
+head, or the chosen lines of a program's own suite.
+
+```bash
+scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-cleanroom-scripts/order.py                                # 23 programs, a minute
+scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-cleanroom-scripts/order.py --suite freesurfer_cor2label   # one program's lines
+```
+
+What it showed: after a program has written its output out, what follows is held again (`mri_cor2label`: "Loading surf" comes after "SUCCESSFULLY"), as the C library does it; larmorx had passed it on line by
+line from then on. Three programs write at the end of every line (`LINE_BY_LINE` in `crates/larmorx-fs-scripts/src/steps.rs`). What still differs: a seed from the clock, and calls where FreeSurfer reads memory.
+
+One line has no fixed place in FreeSurfer's own logs: `fscalc` passes its steps' standard output on through `tee` and their standard error past it, so in `label-cortex --fix-ga`'s log the line
+"Saving result to" of `mris_calc` stood in three places in eight runs of one call. The suites put it in one place (`one_order` in `freesurfer_fscalc.py`).
+
 FreeSurfer's scripts are text files: they are run, never opened, and never with an option of debugging. Open to clean-room implementers.

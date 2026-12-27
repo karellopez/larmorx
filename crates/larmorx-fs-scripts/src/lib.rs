@@ -110,6 +110,21 @@ const COMPILED: [&str; 3] = [
     "mri_volsynth",
 ];
 
+/// Runs any program that a script can start as the script starts it, both its streams together in `out` as they stand in the script's log: its
+/// exit status, `None` for a program without a clean room here. How a comparison sees the order of the lines.
+#[doc(hidden)]
+pub fn as_step(
+    argv: &[Vec<u8>],
+    env: &Environment,
+    mode: UpstreamDefects,
+    out: &mut dyn Write,
+) -> Option<i32> {
+    let ended = steps::launch(argv, env, mode, |_, text| {
+        let _ = out.write_all(text);
+    })?;
+    Some(ended.status)
+}
+
 /// Runs the script `name` with FreeSurfer's arguments: its exit status, `None` for a script this crate does not have. The
 /// notices of the defects met are written on standard error at the end.
 pub fn run(

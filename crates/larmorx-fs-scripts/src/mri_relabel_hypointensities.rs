@@ -38,8 +38,12 @@ const DEEP: f32 = 1.0;
 pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let (versions, words) = p.handle_version_option(argv, PROGRAM.as_bytes());
     let args = words.get(1..).unwrap_or_default();
-    if versions > 0 && args.is_empty() {
-        return Ok(0);
+    if versions > 0 {
+        // (said before all that follows)
+        p.flush();
+        if args.is_empty() {
+            return Ok(0);
+        }
     }
     p.diag_init();
     let (sides, names) = parse(p, args)?;

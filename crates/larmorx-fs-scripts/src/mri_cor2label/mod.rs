@@ -36,8 +36,12 @@ const BUFFER: usize = 2000;
 pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let (versions, words) = p.handle_version_option(argv, PROGRAM.as_bytes());
     let args = words.get(1..).unwrap_or_default();
-    if versions > 0 && args.is_empty() {
-        return Ok(0);
+    if versions > 0 {
+        // (said before all that follows)
+        p.flush();
+        if args.is_empty() {
+            return Ok(0);
+        }
     }
     if args.is_empty() {
         let end = HELP
@@ -158,6 +162,20 @@ fn at_best(p: &mut Process, reader: &mut Reader, best: &Best, m: &mut Mri) -> Re
 /// A surface, and its measures where they are asked for (FreeSurfer's reading makes them always, and can end at them).
 type Read = (Surface, Option<Shape>);
 
+/// FS-1961: a surface's name that FreeSurfer's buffer does not hold.
+fn fits(p: &mut Process, name: &[u8]) -> Result<(), Stop> {
+    if name.len() < BUFFER {
+        return Ok(());
+    }
+    if p.mode().fix() {
+        p.note(&FS_1961, "the name as it is");
+        return Ok(());
+    }
+    p.note(&FS_1961, "FreeSurfer's abort");
+    p.put_err(b"*** buffer overflow detected ***: terminated\n");
+    Err(Stop::Exit(ABORTED))
+}
+
 /// The surface of the values, `measured` for its patches.
 fn read_surface(p: &mut Process, named: &Named, m: &Mri, measured: bool) -> Result<Read, Stop> {
     let file = match named {
@@ -168,14 +186,7 @@ fn read_surface(p: &mut Process, named: &Named, m: &Mri, measured: bool) -> Resu
             [folder, b"/", &own].concat()
         }
     };
-    if file.len() >= BUFFER {
-        let reproduce = p.mode().reproduce();
-        let told = ["the name as it is", "FreeSurfer's abort"];
-        p.note(&FS_1961, told[usize::from(reproduce)]);
-        if reproduce {
-            return Err(Stop::Exit(ABORTED));
-        }
-    }
+    fits(p, &file)?;
     p.put_out(&[b"Loading surf ", &file[..], b"\n"].concat());
     let threads = p.io_threads();
     let read = if measured || p.mode().reproduce() {

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The golden cases of ``crates/larmorx-fs-cortex/tests/segreg.rs``, ``vol2surf.rs``, ``surf2surf.rs`` and ``label2vol.rs`` beside FreeSurfer's programs: the test writes each case's subject,
+"""The golden cases of ``crates/larmorx-fs-cortex/tests/segreg.rs``, ``vol2surf.rs``, ``surf2surf.rs``, ``label2vol.rs`` and ``preproc.rs`` beside FreeSurfer's programs: the test writes each case's subject,
 volumes, words and answers into a folder, FreeSurfer's program (a black box) runs on the same files, and its status, every line and every
 file are compared (what the machine and the moment say aside).
 
-    FS_CORTEX_GOLDEN_DUMP=<folder> cargo test --release -p larmorx-fs-cortex --test segreg --test vol2surf --test surf2surf --test label2vol golden
+    FS_CORTEX_GOLDEN_DUMP=<folder> cargo test --release -p larmorx-fs-cortex --test segreg --test vol2surf --test surf2surf --test label2vol --test preproc golden
     PYTHONPATH=validation/src python -P golden.py <folder>
 """
 
@@ -47,10 +47,68 @@ def undated(b: bytes) -> bytes:
     return re.sub(rb".{12}ProgramName: [^\0]*\0", b"", b, flags=re.DOTALL)
 
 
+def steady_script(text: str) -> str:
+    """``preproc.rs``'s ``steady``: the lines of ``mris_preproc`` without the system's line, dates, the process's number, files' users and times."""
+    to, script, folder = [], 0, False
+    for line in text.splitlines(True):
+        if "bin/mris_preproc " in line:
+            script = 3
+            to.append("mris_preproc " + line.split("bin/mris_preproc ", 1)[1])
+            continue
+        script = max(script - 1, 0)
+        here, folder = folder, line.startswith("tmpdir is ")
+        if here and not line.startswith("Src "):
+            continue
+        words = line.split()
+        if script == 1 or line.startswith(OWN[:5] + ("larmorx: ",)):
+            continue
+        if len(words) == 6 and words[0] in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"):
+            line = "<date>\n"
+        elif line.startswith("#@# "):
+            line = " ".join(words[:3]) + "\n"
+        elif len(words) == 9 and line.startswith("-r"):
+            line = f"{words[4]} {words[8]}\n"
+        to.append(line)
+    return re.sub(r"tmp\.mris_preproc\.\d+", "tmp.mris_preproc.*", "".join(to))
+
+
+def script(case: Path) -> list[str]:
+    """What differs of a case of ``preproc.rs``: every file made, changed or taken away in the whole folder is compared."""
+    words, status, out, err = (case / "said").read_bytes().decode().split("\n=====\n")
+    skip = ("mine", "said", "program")
+    listed = lambda at: {str(p.relative_to(at)) + "/" * p.is_dir(): b"" if p.is_dir() else p.read_bytes() for p in at.rglob("*")}  # noqa: E731
+    with tempfile.TemporaryDirectory() as folder:
+        at = Path(folder)
+        for p in case.iterdir():
+            if p.name not in skip:
+                (shutil.copytree if p.is_dir() else shutil.copyfile)(p, at / p.name)
+        (at / "o").mkdir()
+        before = listed(at)
+        env = {"SUBJECTS_DIR": folder, "FREESURFER_HOME": folder, "TZ": "UTC", "OMP_NUM_THREADS": "1"}  # fmt: skip
+        with capped():
+            code, *streams = official("mris_preproc", [w.replace("@", folder) for w in words.split()], at, env)  # fmt: skip
+        after = listed(at)
+        plain = lambda t: steady_script(t.replace("\0", "").replace(folder, "@"))  # noqa: E731
+        theirs = {steady_script(n): plain(b.decode()).encode() if n.endswith(".log") else b for n, b in after.items() if before.get(n) != b}  # fmt: skip
+        theirs |= {n: b"gone" for n in before if n not in after and not n.endswith("/")}
+    mine = listed(case / "mine")
+    # (a folder that was taken away is a file `gone` here; one that holds a file of ours is there because of it)
+    mine = {n: b for n, b in mine.items() if not n.endswith("/") or n in theirs}
+    bad = [n for n, a, b in (("output", streams[0], out), ("errors", streams[1], err)) if plain(a) != b]  # fmt: skip
+    bad += ["status"] if code != int(status) else []
+    bad += sorted(theirs.keys() ^ mine.keys())
+    return bad + [n for n in sorted(theirs.keys() & mine.keys()) if theirs[n] != mine[n]]
+
+
 def main() -> int:
     wrong = 0
     for case in sorted(Path(sys.argv[1]).iterdir()):
         words, status, out, err = (case / "said").read_bytes().decode().split("\n=====\n")
+        if (case / "program").exists() and (case / "program").read_text() == "mris_preproc":
+            bad = script(case)
+            wrong += bool(bad)
+            print(case.name, repr(words), ", ".join(bad) or "the same")
+            continue
         with tempfile.TemporaryDirectory() as folder:
             at = Path(folder)
             shutil.copytree(case, at, dirs_exist_ok=True)

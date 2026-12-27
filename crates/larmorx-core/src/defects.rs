@@ -5462,7 +5462,7 @@ defects! {
     FS_2394 = "FS-2394", "FreeSurfer", true,
         "mris_preproc --area and --tal-xyz alone always end with an error: a measure without a name is looked for; larmorx measures the surface by default, as the usage says, noted";
     FS_2395 = "FS-2395", "FreeSurfer", true,
-        "mris_preproc --projfrac-avg has no effect (the volume is read on the white surface), and --projfrac-max always ends with an error of mri_vol2surf's: an option too much is passed on; larmorx passes both on as they are asked for by default, noted";
+        "mris_preproc --projfrac-avg has no effect (the volume is read on the white surface), and --projfrac-max always ends with an error of the program that reads the volume: an option too much is passed on; larmorx passes both on as they are asked for by default, noted";
     FS_2396 = "FS-2396", "FreeSurfer", true,
         "mris_preproc removes the folder of --tmpdir and of --cache-out-only at its end with everything it held before, although the usage says that --tmpdir implies --nocleanup; larmorx removes the run's own files by default and keeps a folder that was there, noted";
     FS_2397 = "FS-2397", "FreeSurfer", true,

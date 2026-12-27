@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """The clean rooms of ``crates/larmorx-fs-cortex`` under random testing: `mri_segreg`, `bbregister`, `tkregister2_cmdl`, `mri_vol2surf`,
-`mri_surf2surf` and `mri_label2vol`, by their implementers (FreeSurfer's programs are run, never opened).
+`mri_surf2surf`, `mri_label2vol` and `mris_preproc`, by their implementers (FreeSurfer's programs are run, never opened).
 
 A case is a line of options as the program's suite draws them, in a folder made for the case from a seed: another moving volume (its
 grid's size, voxels, axes, turn and centre, its contrast, noise, frames and the type of its values), other registrations to begin with,
-for `tkregister2_cmdl` other targets, for `mri_vol2surf` volumes of any grid and type and another subject's sphere, for `mri_label2vol` any grid, labels, regions and segmentations. The suite's own comparison decides
+for `tkregister2_cmdl` other targets, for `mri_vol2surf` volumes of any grid and type and another subject's sphere, for `mri_label2vol` any grid, labels, regions and segmentations, for `mris_preproc` other measures, maps, volumes and spheres of a group. The suite's own comparison decides
 (:func:`larmorx_validation.parity.freesurfer_lines.compare`): with ``reproduce`` everything as FreeSurfer's, by default the same
 or the defect named.
 """
@@ -212,6 +212,44 @@ def _labelled(folder: Path, r: np.random.Generator) -> None:
     (folder / "tk.dat").write_text("".join([*text[:4], *rows, "0 0 0 1\nround\n"]))
 
 
+def _group(folder: Path, r: np.random.Generator) -> None:
+    """Other values of a group for `mris_preproc`: the subjects' measures and labels' codes, maps made before, files of values, volumes of any grid, the
+    subjects' registered spheres turned otherwise."""
+    import nibabel as nib
+
+    from larmorx_validation.parity.freesurfer_segreg import ball
+    from larmorx_validation.parity.freesurfer_vol2surf import surface, turned, volumes
+
+    unit, faces = ball(3)
+    for s in ("s1", "s3"):
+        for at in (folder / s, folder / s / "xhemi"):
+            for h in ("lh", "rh"):
+                for name in ("thickness", "area", "volume", "depth"):
+                    v = r.gamma(2, r.choice([0.1, 1, 400]), 642) * (
+                        r.random(642) > r.choice([0, 0.2])
+                    )
+                    nib.freesurfer.write_morph_data(at / f"surf/{h}.{name}", v.astype(np.float32))
+                for name in ("sphere.reg", "s2.sphere.reg"):
+                    surface(
+                        at / f"surf/{h}.{name}",
+                        100 * unit @ turned(tuple(r.normal(0, 9, 3))),
+                        faces,
+                    )
+                made = r.normal(0, 3, 642).astype(np.float32) * (r.random(642) > 0.1)
+                nib.save(
+                    nib.MGHImage(made[:, None, None].astype(np.float32), np.eye(4)),
+                    at / f"surf/{h}.made.mgh",
+                )
+                codes = r.integers(0, r.integers(1, 40), 642).astype(np.float32)
+                nib.save(nib.MGHImage(codes[:, None, None], np.eye(4)), at / f"label/{h}.codes.mgz")
+                nib.freesurfer.write_morph_data(at / f"label/{h}.codes", codes)
+    for name in ("v1", "one"):
+        v = r.normal(0, 1, (642, 1, 1, int(r.integers(1, 4)))).astype(np.float32)
+        nib.save(nib.MGHImage(v if name == "v1" else v[..., 0], np.eye(4)), folder / f"{name}.mgh")
+    volumes(folder, r, tuple(int(x) for x in r.integers(6, 24, 3)), "-all")
+    volumes(folder, r, tuple(int(x) for x in r.integers(4, 16, 3)), "")
+
+
 def _tool(name: str, title: str, module: str, world, weight: float, timeout: float) -> Tool:
     def draw(d: gen.Draw) -> dict:
         seed = int(d.rng.integers(2**31))
@@ -225,7 +263,7 @@ def _tool(name: str, title: str, module: str, world, weight: float, timeout: flo
             if w.startswith("--"):
                 groups.append([])
             groups[-1].append(w)
-        kept = ("--mov", "--out-reg", "--reg", "--s", "--regheader", "--init-reg", "--bold", "--t1", "--targ", "--hemi", "--o", "--srcsubject", "--trgsubject", "--srchemi", "--trghemi", "--sval", "--tval", "--tval-xyz", "--temp", "--seg", "--annot", "--identity", "--fill-ribbon", "--defects")  # fmt: skip
+        kept = ("--mov", "--out-reg", "--reg", "--s", "--regheader", "--init-reg", "--bold", "--t1", "--targ", "--hemi", "--o", "--srcsubject", "--trgsubject", "--srchemi", "--trghemi", "--sval", "--tval", "--tval-xyz", "--temp", "--seg", "--annot", "--identity", "--fill-ribbon", "--defects", "--f", "--fsgd", "--qdec", "--iv", "--is", "--meas", "--label", "--cache-in")  # fmt: skip
         return {
             "groups": [(required if g[0] in kept else group)(g[0].lstrip("-"), *g) for g in groups],
             "options": [g[0] for g in groups],
@@ -268,7 +306,7 @@ def _tool(name: str, title: str, module: str, world, weight: float, timeout: flo
 
 
 def _suite_name(module: str) -> str:
-    return {"freesurfer_segreg": "freesurfer-segreg", "freesurfer_bbregister": "freesurfer-bbr", "freesurfer_tkregister2": "freesurfer-tkreg", "freesurfer_vol2surf": "freesurfer-vol2surf", "freesurfer_surf2surf": "freesurfer-surf2surf", "freesurfer_label2vol": "freesurfer-label2vol"}[module]  # fmt: skip
+    return {"freesurfer_segreg": "freesurfer-segreg", "freesurfer_bbregister": "freesurfer-bbr", "freesurfer_tkregister2": "freesurfer-tkreg", "freesurfer_vol2surf": "freesurfer-vol2surf", "freesurfer_surf2surf": "freesurfer-surf2surf", "freesurfer_label2vol": "freesurfer-label2vol", "freesurfer_mris_preproc": "freesurfer-preproc"}[module]  # fmt: skip
 
 
 SEGREG = _tool("freesurfer-mri-segreg-clean-room", "mri_segreg (the clean room)", "freesurfer_segreg", _functional, 1.0, 600)  # fmt: skip
@@ -277,3 +315,4 @@ TKREGISTER2 = _tool("freesurfer-tkregister2-clean-room", "tkregister2_cmdl (the 
 VOL2SURF = _tool("freesurfer-mri-vol2surf-clean-room", "mri_vol2surf (the clean room)", "freesurfer_vol2surf", _sampled, 1.0, 300)  # fmt: skip
 SURF2SURF = _tool("freesurfer-mri-surf2surf-clean-room", "mri_surf2surf (the clean room)", "freesurfer_surf2surf", _mapped, 1.0, 300)  # fmt: skip
 LABEL2VOL = _tool("freesurfer-mri-label2vol-clean-room", "mri_label2vol (the clean room)", "freesurfer_label2vol", _labelled, 1.0, 300)  # fmt: skip
+PREPROC = _tool("freesurfer-mris-preproc-clean-room", "mris_preproc (the clean room)", "freesurfer_mris_preproc", _group, 1.0, 600)  # fmt: skip

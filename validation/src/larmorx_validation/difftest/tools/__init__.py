@@ -95,6 +95,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "freesurfer-mri-vol2surf-clean-room": ("freesurfer_cortex", "VOL2SURF"),
     "freesurfer-mri-surf2surf-clean-room": ("freesurfer_cortex", "SURF2SURF"),
     "freesurfer-mri-label2vol-clean-room": ("freesurfer_cortex", "LABEL2VOL"),
+    "freesurfer-mris-preproc-clean-room": ("freesurfer_cortex", "PREPROC"),
     # Connectome Workbench's wb_command, by the lines its suites draw (tools/workbench.py)
     "workbench-metric-mask": ("workbench", "METRIC_MASK"),
     "workbench-metric-fill-holes": ("workbench", "METRIC_FILL_HOLES"),

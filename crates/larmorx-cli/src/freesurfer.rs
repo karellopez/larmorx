@@ -147,6 +147,10 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     surfaces("mris_sphere"),
     cortex("tkregister2_cmdl"),
     surfaces("mris_smooth"),
+    CleanRoom {
+        no_replica: Some("larmorx has none yet"),
+        ..cortex("mris_preproc")
+    },
     measures("mris_volmask"),
     CleanRoom {
         tool: "talairach_avi",
@@ -233,6 +237,7 @@ pub const TOOLS: &[&str] = &[
     "mris_jacobian",
     "mris_label2annot",
     "mris_place_surface",
+    "mris_preproc",
     "mris_register",
     "mris_remesh",
     "mris_remove_intersection",
@@ -589,7 +594,8 @@ mod tests {
         }
         for tool in TOOLS {
             let r = crate::replica::lookup("freesurfer", tool);
-            assert_eq!(r.is_none(), *tool == "talairach_avi", "{tool}");
+            let alone = matches!(*tool, "talairach_avi" | "mris_preproc");
+            assert_eq!(r.is_none(), alone, "{tool}");
             assert!(r.is_none_or(|r| r.original == clean_room(tool).is_some()));
         }
         assert!(no_replica("talairach_avi").is_some_and(|w| w.contains("4dfp")));

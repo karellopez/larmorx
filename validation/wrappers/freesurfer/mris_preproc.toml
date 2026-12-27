@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_preproc and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_preproc"
+title = "a group's maps on one surface, for its statistics"
+does = "Takes a map of each subject of a group, such as the thickness of the cortex, to a common surface and puts them together in one file, a frame a subject."
+about = """
+Each subject's values are taken to the common subject's vertices by the registered spheres (`mri_surf2surf`), a volume's after it was read at
+the subject's own surface (`mri_vol2surf`); the maps are put one behind the other, or their mean, their spread or the differences of pairs is
+taken (`mri_concat`), and the result is smoothed on the common surface. Vertices outside the cortex are 0 and stay out of the smoothing.
+
+It prepares a group for `mri_glmfit`. `recon-all -qcache` runs it once for each hemisphere and measure."""
+spec = "specs/mris_preproc.md"
+records = []
+returns = "The group's map (`output`): an array `(vertices, subjects)`; one frame for a mean or a spread, one a pair for differences."
+subjects = true
+example = """
+r = lx.freesurfer.mris_preproc(["sub-01", "sub-02", "sub-03"], hemisphere="lh", meas="thickness", fwhm=10,
+                               subjects_dir="derivatives/freesurfer")
+r.output.shape                                                         # (163842, 3): fsaverage's vertices, the subjects
+lx.freesurfer.mris_preproc(["sub-01", "sub-02"], hemisphere="rh", meas="area", target="fsaverage5", mean=True,
+                           output="rh.area.mean.mgh", subjects_dir="derivatives/freesurfer")
+"""
+
+[options]
+"--s, --subject" = { is = "str: The subjects, by the names of their folders, in the order of the frames.", name = "subjects", many = true, place = true }
+"--hemi" = { is = "str: The hemisphere.", name = "hemisphere", choices = ["lh", "rh"] }
+"--meas" = "str: The measure: a file of the subject's `surf` folder without the hemisphere (`thickness`, `area`, `volume`, `sulc`)."
+"--out, --o" = { is = "overlay: The group's map.", name = "output", out = true, main = true }
+"--target" = "str: The common subject (`fsaverage`). For one whose name does not begin so, the subjects' spheres are those registered to it (`<target>.sphere.reg`)."
+"--f" = { is = "file: A file that names the subjects, as many as it has words.", name = "subjects_file" }
+"--fsgd" = "file: A group's descriptor file: the subjects of its lines `Input`."
+"--qdec" = "file: A table with the subjects in its first column."
+"--qdec-long" = "file: The same with a time point and its base in the first two columns: `<time point>.long.<base>`."
+"--measdir" = "str: The folder of the measure in the subject's, when it is not `surf`."
+"--surfdir" = "str: The folder of the measure and of the maps kept (`surf`)."
+"--label" = "str: Takes a file of the subject's `label` folder, an annotation or a volume of codes: each vertex gets the nearest vertex's."
+"--area" = "str: Takes the area at each vertex of this surface (`white`); the total area stays the same."
+"--tal-xyz" = "str: Takes the vertices' positions on this surface in MNI305 space, three frames a subject."
+"--is, --isp" = { is = "file: A file of values for each subject, in the subjects' order.", name = "surface_values", many = true }
+"--srcfmt" = "str: The format of those files, when their names do not say it (`curv`, `w`)."
+"--iv, --ivp" = { is = "volume file: A volume for each subject, and the registration that names the subject.", name = "volumes", many = true }
+"--projfrac" = "float: Reads the volumes at this part of the thickness (0, the white surface)."
+"--projfrac-max" = "float float float: Takes the largest value along the thickness: from, to, step."
+"--projfrac-avg" = "float float float: Takes the mean along the thickness: from, to, step."
+"--no-mask-non-cortex" = "flag: Reads the volumes outside the cortex too."
+"--sf" = { is = "file: FS-FAST's sessions: a file with their names.", name = "session_file" }
+"--df, --sd" = { is = "file: The folders the sessions are in.", name = "session_folders" }
+"--analysis, --a" = "folder: FS-FAST's analysis."
+"--contrast, --c" = "str: The contrast of that analysis."
+"--map" = "str: The map of that contrast (`ces`)."
+"--cvar" = "flag: Takes the contrast's variance (`cesvar`)."
+"--offset" = "flag: Takes the analysis' mean offset (`h-offset`)."
+"--cache-in" = "str: Takes maps that an earlier run kept on the common surface, by the name it gave them."
+"--cache-out" = "str: Keeps each subject's map in its `surf` folder under this name, smoothed."
+"--cache-out-only" = { is = "folder: Only that; this folder holds the files on the way.", instead = true }
+"--cache-out-update" = { is = "folder: Only the maps that are missing.", instead = true }
+"--srchemi" = "str: The subjects' hemisphere, when it is another."
+"--trghemi" = "str: The common subject's hemisphere."
+"--dual-hemi" = "flag: The subjects' spheres are those registered across the hemispheres (`lh.rh.sphere.reg`)."
+"--xhemi" = "flag: Each subject and its mirrored self (`<subject>/xhemi`), one after the other."
+"--xhemi-only" = "flag: The mirrored ones alone."
+"--surfreg" = "str: The registered spheres' name (`sphere.reg`)."
+"--srcsurfreg" = "str: The subjects', when it is another."
+"--trgsurfreg" = "str: The common subject's."
+"--jac" = { is = "flag: Keeps the total of the values, not their mean (it does for `area`, `area.mid`, `area.pial` and `volume`).", off = "--no-jac" }
+"--etiv" = "flag: Divides each subject's values by its intracranial volume."
+"--fwhm, --fwhm-targ" = "float: Smooths the result on the common surface, by so many mm."
+"--niters, --niters-targ" = { is = "int: Smooths it by so many averages with the neighbours instead.", name = "smoothing_steps" }
+"--fwhm-src" = "float: Smooths each subject's values on its own surface first, by so many mm."
+"--niters-src" = { is = "int: The same by so many averages.", name = "source_smoothing_steps" }
+"--cortex-only, --smooth-cortex-only" = { is = "flag: Only the cortex counts (it does).", off = "--no-cortex-only" }
+"--mean" = "flag: The mean of the subjects."
+"--std" = "flag: Their standard deviation."
+"--paired-diff" = "flag: The first subject less the second, the third less the fourth, and so on."
+"--paired-diff-norm" = "flag: Those differences over the pair's mean."
+"--paired-diff-norm1" = "flag: Over the pair's first."
+"--paired-diff-norm2" = "flag: Over its second."
+"--no-prune" = "flag: A vertex that is 0 in one subject keeps the others' values."
+"--mgz" = "flag: The files between, and the maps kept, are compressed."
+"--reshape" = "flag: The result's vertices are spread over three dimensions."
+"--synth" = "flag: Noise instead of the values."
+"--no-hash" = "flag: Every vertex compared with every other: slow, the same."
+"--tmpdir" = "folder: The folder for the files on the way."
+"--nocleanup" = { is = "flag: Keeps that folder.", name = "keep_temporary" }
+"--log" = { is = "file: The log's name.", name = "log_file" }
+"--nolog" = "flag: No log beside the result."
+
+[left_out]
+"--SUBJECTS_DIR" = "`subjects_dir`"
+"--no-smooth-cortex-only" = "`cortex_only=False`"
+"--mgh" = "what it does without a word"
+"--cleanup" = "what it does without a word"
+"--dontrun" = "prints the calls it would make"
+"--debug" = "the shell's trace"
+"--help, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-cortex"
+record = "freesurfer-preproc"
+about = """
+The script's steps are functions here: no shell, no other program is started. The common subject's sphere, its search structure and its labels are read once,
+and the subjects are taken on as many threads as there are; their lines come in their order. The files, the log and every line are FreeSurfer's, also on real
+heads; by default it differs only where a defect of the script is corrected: `area` and `tal_xyz` work alone, `projfrac_avg` and `projfrac_max` do what they say,
+a folder given as `tmpdir` keeps what was in it, `cache_out_update` finds the maps that are there, a list of subjects may be a Windows text file.
+
+It does not write a result as `.gii` yet (`mri_concat`'s writer)."""

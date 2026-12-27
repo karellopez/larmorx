@@ -70,6 +70,7 @@ from larmorx.freesurfer._programs.mris_place_surface import (
     MrisPlaceSurfaceResult,
     mris_place_surface,
 )
+from larmorx.freesurfer._programs.mris_preproc import MrisPreprocResult, mris_preproc
 from larmorx.freesurfer._programs.mris_register import MrisRegisterResult, mris_register
 from larmorx.freesurfer._programs.mris_remesh import MrisRemeshResult, mris_remesh
 from larmorx.freesurfer._programs.mris_remove_intersection import (
@@ -125,6 +126,7 @@ __all__ = [
     "MrisJacobianResult",
     "MrisLabel2annotResult",
     "MrisPlaceSurfaceResult",
+    "MrisPreprocResult",
     "MrisRegisterResult",
     "MrisRemeshResult",
     "MrisRemoveIntersectionResult",
@@ -175,6 +177,7 @@ __all__ = [
     "mris_jacobian",
     "mris_label2annot",
     "mris_place_surface",
+    "mris_preproc",
     "mris_register",
     "mris_remesh",
     "mris_remove_intersection",

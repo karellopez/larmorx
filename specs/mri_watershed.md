@@ -349,8 +349,10 @@ each coordinate `((m0 x + m1 y) + m2 z) + m3`; its **voxel** is `(int)(t + 0.5)`
   brain's centre in voxels becomes the mean's.
   `\n      highly tesselated surface with <n> vertices`.
 
-Vertex normals are the area-weighted ones of `specs/freesurfer-surfio.md` (the metric
-properties' normals), recomputed after every move of the surface.
+Vertex normals are those of `specs/freesurfer-surfio.md` §40 (the sum of the faces' unit **corner** normals, not weighted by
+area). A **fit** computes them anew after each of its passes, and so does a move by h. A **smoothing** (n times) computes them at
+the **start** of each of its passes and not after the last one: what follows it (a move by h, the tissues' or the local values)
+takes normals that are one small move old (relay 57; the fourth chain's, to the bit on 10,242 vertices).
 
 ### 5.2 Peeling
 
@@ -610,7 +612,7 @@ its ending.
   out by 3 mm, smoothed 5 times; `_outer_skin_surface`: `ic5.tri` scaled by 1.8 times the radius at
   the brain's centre, `\n      outer skin surface matching...`, fitted to the input (below), smoothed 3
   times; `_outer_skull_surface`: that smoothed 3 times, moved in 3 mm, smoothed 5 times.
-- The skin's fit: D = 0.8 St (`double`) + 0.5 Sn + f n; B = min(white matter's intensity / 3, M), t the
+- The skin's fit, exactly (relay 57): D = `(float)(((double) St * 0.8 + (double)(0.5f Sn)) + (double)(n f))`: **`n f` is a `float` product of its own, rounded before it is widened** (it makes no difference for f = -0.25, 0.5 or 0, and does for -0.2, -0.1, 0.1, 0.3, 0.7, -0.3, that is where the surface touches the image), f a `float`. B = min(white matter's intensity / 3, M), **a division of whole numbers**, then a `float` (B/2 too); t the
   whole brain's transition; v = 0: -0.25; v <= B/2: -0.1; M_0 and M_1 below B: -0.2; else §5.5's
   comparison with B in place of t and t in place of g (M_0 compared with t; 25 in place of T >= 18). It
   ends at the pass that meets the measure below 1 past pass 20, or past pass 200. `<n> iterations`.

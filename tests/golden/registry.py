@@ -13461,6 +13461,7 @@ def _(ctx: Context) -> dict[str, Any]:
     "py.freesurfer.cortex",
     covers=(
         "lx.freesurfer.mri_segreg", "lx.freesurfer.bbregister", "lx.freesurfer.tkregister2_cmdl", "lx.freesurfer.mri_vol2surf",
+        "lx.freesurfer.mri_surf2surf",
     ),
 )  # fmt: skip
 def _(ctx: Context) -> dict[str, Any]:
@@ -13488,7 +13489,13 @@ def _(ctx: Context) -> dict[str, Any]:
         cortex=True,
         **more,
     )
+    white = (ctx.dir / "s/surf/lh.white").read_bytes()
+    (ctx.dir / "s/surf/lh.sphere.reg").write_bytes(white)
+    smooth = lx.freesurfer.mri_surf2surf(
+        subject="s", hemisphere="lh", sval=values.output, nsmooth_out=2, cortex=True, **more
+    )
     return {
+        "mri_surf2surf": smooth.output,
         "mri_vol2surf": values.output,
         "mri_segreg": one.output.matrix,
         "bbregister": whole.output.matrix,

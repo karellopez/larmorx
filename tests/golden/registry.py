@@ -11850,6 +11850,39 @@ def _car_head() -> tuple[np.ndarray, np.ndarray]:
     return np.where(inside, v, 0).astype(np.uint8), np.where(inside, 80, 0).astype(np.uint8)
 
 
+def _car_ventricles(folder: Path) -> None:
+    """An atlas with ventricles in the middle and caudates beside them, and a head whose ventricles are two voxels
+    larger on every side."""
+    folder.mkdir()
+    out = struct.pack(">3f8i", 5, 2, 4, 8, 8, 8, 4, 4, 4, 1, 1)
+    for x, y, z in np.ndindex(4, 4, 4):
+        out += struct.pack(">2i", 6, 40)
+        for label, mean in ((0, 2), (2, 105), (4, 30), (11, 70), (43, 30), (50, 70)):
+            out += struct.pack(">i2f", label, mean + (x + 2 * y + 3 * z) % 5, 20 + x + y + z)
+    for x, y, z in np.ndindex(8, 8, 8):
+        left = x >= 4
+        if x in (3, 4) and 2 <= y < 6 and z in (3, 4):
+            priors = ((4 if left else 43, 0.8), (2, 0.2))
+        elif all(2 <= v < 6 for v in (x, y, z)):
+            priors = ((2, 0.1), (11 if left else 50, 0.9))
+        else:
+            inside = all(1 <= v < 7 for v in (x, y, z))
+            priors = ((0, 0.1), (2, 0.9)) if inside else ((0, 0.9), (2, 0.1))
+        out += struct.pack(">2i", 2, 30)
+        for label, prior in priors:
+            out += struct.pack(">if", label, prior)
+    out += struct.pack(">5i", 0xAB2C, 2, 1, 0, 3)
+    out += struct.pack(">12f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+    out += struct.pack(">3i3f", 16, 16, 16, 1, 1, 1)
+    (folder / "atlas.gca").write_bytes(out)
+    x, y, z = np.indices((16, 16, 16))
+    held = (x >= 4) & (x < 12) & (y >= 2) & (y < 14) & (z >= 4) & (z < 12)
+    beside = (x >= 3) & (x < 13) & (y >= 3) & (y < 13)
+    v = np.where(beside, 68 + (x + z * 5) % 6, 100 + (x * 5 + y + z * 11) % 13)
+    v = np.where(held, 28 + (x * 7 + y * 5 + z * 3) % 5, v)
+    _car_mgh(folder / "norm.mgh", np.where(_car_head()[1] > 0, v, 0).astype(np.uint8))
+
+
 #: The head's geometry: the conformed axes, 1 mm, its centre at (0.5, -0.25, 0).
 _CAR_AFFINE = np.array([[-1.0, 0, 0, 8.5], [0, 0, 1, -8.25], [0, -1, 0, 8], [0, 0, 0, 1]])
 
@@ -11924,10 +11957,11 @@ def _(ctx: Context) -> dict[str, Any]:
 def _(ctx: Context) -> dict[str, Any]:
     """The options recon-all does not use: the other terms with the labels taken anew; an earlier morph, its compressed
     nodes freed, written as a volume; the atlas matched before the registration, twice, each structure by its own
-    transform; by tissues, with a structure put in and the white matter registered first; two images; an atlas of T1 and
+    transform; once, the nodes drawn to those; the ventricles registered first; by tissues, with a structure put in and the white matter registered first; two images; an atlas of T1 and
     PD brought to a FLASH image behind a T2 mask; what is refused."""
     _car_atlas(ctx.dir / "atlas.gca")
     _car_mgh(ctx.dir / "norm.mgh", _car_head()[0])
+    _car_ventricles(ctx.dir / "large")
     small = ctx.dir / "two"
     small.mkdir()
     _emr_files(small)
@@ -11967,7 +12001,8 @@ def _(ctx: Context) -> dict[str, Any]:
             ("tissues", ["--n-threads", "3"], [*few, *tissues, *one, "tissues.m3d"]),
             ("two", ["--n-threads", "2"], [*few, "-align-after", "two/head.mgh", "two/mask.mgh", "two/two.gca", "two.m3d"]),
             ("flash", ["--n-threads", "2"], [*few, "-FLASH", "-T2MASK", "two/head.mgh", "110", "two/flash.mgh", "two/tissue.gca", "flash.m3d"]),
-            ("ventricles", [], ["-bigventricles", *one, "x.m3d"]),
+            ("start", ["--n-threads", "2"], [*few, "-align", *one, "start.m3d"]),
+            ("ventricles", ["--n-threads", "2"], [*few, "-bigventricles", "large/norm.mgh", "large/atlas.gca", "ventricles.m3d"]),
             ("ending", ["--n-threads", "1"], [*one, "x.txt"]),
         ):  # fmt: skip
             code, *streams = _core.cli_main(["larmorx", "--implementation", "clean-room", *globals_, "freesurfer", "mri_ca_register", *argv], [], None)  # fmt: skip

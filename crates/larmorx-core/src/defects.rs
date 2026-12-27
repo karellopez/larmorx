@@ -5295,6 +5295,8 @@ defects! {
         "mri_ca_register -LIKELIHOOD takes the slope at a node near a first face of the image from another place, and none near a last face (its window of blurred voxels is moved inside the image, or not made)";
     FS_2328 = "FS-2328", "FreeSurfer", true,
         "mri_ca_register with an atlas that holds the image's derivatives does not make them: it registers with the first image's values alone, or crashes with several images";
+    FS_2460 = "FS-2460", "FreeSurfer", true,
+        "mri_ca_register -align (without -no-re-init) draws the nodes to where their structures' affines put them, but loses those places after its first linear step: a tenth of one affine is all the new start makes; larmorx keeps them by default (reproduce: loses them)";
     FS_2335 = "FS-2335", "FreeSurfer", true,
         "mris_register -sreg with a file that cannot be read ends without a message of its own, writes no surface and ends with status 0; larmorx names the file and ends with status 1 by default (reproduce: status 0)";
     FS_2336 = "FS-2336", "FreeSurfer", true,

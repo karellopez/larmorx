@@ -145,8 +145,8 @@ The changes on `main` since 0.1.0rc1, for the next release.
   which larmorx does not ship; the replica will be in `larmorx-freesurfer`.
   Its other options are there too: recon-all's longitudinal call, which starts from the morph of the subject's template (19 s on four
   threads for one head; FreeSurfer 26 min), atlases of several images, the atlas matched in other ways, the terms recon-all leaves out, and
-  the morph written as a volume (`.mgz`, NIfTI). On small heads and with steps of a fixed size they give FreeSurfer's files. Not yet:
-  `-bigventricles`, and `-align` without `-no-re-init`.
+  the morph written as a volume (`.mgz`, NIfTI), and enlarged ventricles registered first (`-bigventricles`). Every option is there; on
+  small heads they give FreeSurfer's files, the nodes to 0.0002 voxel where the steps have a fixed size, to 0.02 where a search finds them.
 - **FreeSurfer's affine registration to its atlas** (`larmorx freesurfer mri_em_register`,
   `lx.freesurfer.mri_em_register`): the transforms recon-all's skull stripping and subcortical steps start from. A clean
   room of the whole program (`crates/larmorx-fs-atlas`, Apache-2.0), experimental, that takes seconds where FreeSurfer's

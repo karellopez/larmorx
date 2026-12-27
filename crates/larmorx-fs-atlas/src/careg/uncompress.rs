@@ -1,18 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `-uncompress`: before a descent and after each of its steps, the nodes whose cells are pressed below a share of
-//! their volume at the start (`-rthresh`, a tenth) are freed by a descent on the barrier alone, as the folds are
-//! (§4.7's fold descent; found by running FreeSurfer's program).
+//! `-uncompress` (§4.12): before a descent, after each of its steps' moves and where it goes back to searched steps,
+//! the squeezed nodes (a volume below the share `-rthresh` of its original) are relieved by a descent of its own on
+//! the barrier alone.
 
 use larmorx_fs_core::Process;
 use rayon::prelude::*;
 
+use crate::careg::terms::Extra;
+use crate::descent::RegSettings;
 use crate::em::cli::f;
 use crate::em::program::line;
 use crate::reg::{D3, Reg, Weights, along};
 
+/// A relief makes at most so many rounds, and so many fixed ones before it searches again.
+const ROUNDS: usize = 150;
+const FIXED_ROUNDS: usize = 11;
+/// So many small fixed rounds in a row, with no good round since the last switch, end it.
+const SMALL_ROUNDS: usize = 3;
+
+/// The longest of the directions; 1 where all are nothing.
+fn longest(g: &[D3]) -> f64 {
+    let square = |v: &D3| v.iter().map(|&c| f64::from(c) * f64::from(c)).sum::<f64>();
+    let most = g
+        .par_iter()
+        .with_min_len(4096)
+        .map(square)
+        .reduce(|| 0.0, f64::max)
+        .sqrt();
+    if most < 1e-15 { 1.0 } else { most }
+}
+
 impl Reg<'_> {
-    /// The nodes that count, one of whose volumes is below `ratio` of its original.
-    pub(crate) fn compressed(&self, ratio: f64) -> usize {
+    /// The squeezed nodes at the ratio `q`.
+    pub(crate) fn squeezed(&self, q: f64) -> usize {
         let [_, ny, nz] = self.dims;
         (0..self.pos.len())
             .into_par_iter()
@@ -22,41 +42,50 @@ impl Reg<'_> {
                     return false;
                 }
                 let (a1, a2) = self.node_volumes(&self.pos, i / (ny * nz), (i / nz) % ny, i % nz);
+                // (a comparison with NaN, a volume the node does not have, is false)
                 let below = |a: f64, o: f64| {
                     let (a, o) = (a as f32, o as f32);
-                    o > 0.0 && f64::from(a / o) < ratio
+                    o >= 1e-15 && f64::from(a / o) < q
                 };
                 below(a1, self.a1o[i]) || below(a2, self.a2o[i])
             })
             .count()
     }
 
-    /// Frees the compressed nodes, with the program's lines; the last round's move goes into `last`.
-    pub(crate) fn uncompress(
+    /// The relief of the squeezed nodes, with its lines, where there are any: whether it did anything. `g` and `last`
+    /// become its last direction and its last move, as they stand in the nodes for what follows.
+    pub(crate) fn relieve(
         &mut self,
         p: &mut Process,
         w: &Weights,
-        ratio: f64,
-        last: Option<&mut [D3]>,
-    ) {
-        let mut count = self.compressed(ratio);
+        s: &RegSettings,
+        g: &mut Vec<D3>,
+        last: &mut Vec<D3>,
+    ) -> bool {
+        let Some(q) = s.uncompress else {
+            return false;
+        };
+        let mut count = self.squeezed(q);
         if count == 0 {
-            return;
+            return false;
         }
         let alone = Weights {
             l_ll: 0.0,
             l_jacobian: 1.0,
             l_smoothness: 0.0,
             l_label: 0.0,
+            extra: Extra::default(),
             ..*w
         };
         let rms_at = |reg: &mut Self| {
             let pos = std::mem::take(&mut reg.pos);
             let e = reg.energy(&pos, &alone);
             reg.pos = pos;
-            reg.rms(&e)
+            (reg.rms(&e), e.negative)
         };
-        let mut rms = rms_at(self);
+        let (mut rms, negative) = rms_at(self);
+        // (a round that folds nodes where none was is taken back under the rule that allows none)
+        let no_folds = negative == 0 && s.noneg == 1;
         line(
             p,
             format!(
@@ -64,39 +93,86 @@ impl Reg<'_> {
                 f("%2.5f", rms)
             ),
         );
-        let mut moved = Vec::new();
-        for round in 1..=100 {
-            let g = self.gradient(&alone, 0);
-            let (dt, _) = self.searched_step(&g, &alone, 0.1, 0, 0, None);
-            moved.resize(g.len(), [0.0; 3]);
+        let found = self.search_from;
+        last.resize(self.pos.len(), [0.0; 3]);
+        let (mut searched, mut fixed, mut small, mut good) = (true, 0, 0, false);
+        for round in 1..=ROUNDS {
+            let now = self.gradient(&alone, 0);
+            self.recycle(std::mem::replace(g, now));
+            let dt = if searched {
+                let centre = (0.1 * s.voxel).min(0.01 * s.voxel / longest(g));
+                self.searched_step(g, &alone, centre, 0, s.noneg, None).0
+            } else {
+                (0.1 * s.voxel).max(1e-6)
+            };
+            let kept = if searched { 0.0 } else { s.momentum as f32 };
             self.pos
                 .par_iter_mut()
-                .zip(moved.par_iter_mut())
-                .zip(&g)
+                .zip(last.par_iter_mut())
+                .zip(&g[..])
                 .with_min_len(4096)
-                .for_each(|((o, d), g)| {
-                    *d = g.map(|v| dt as f32 * v);
-                    *o = along(*o, *d, 1.0);
+                .for_each(|((at, d), g)| {
+                    let step = g.map(|v| dt as f32 * v);
+                    *d = std::array::from_fn(|a| match searched {
+                        true => step[a],
+                        false => step[a] + kept * d[a],
+                    });
+                    *at = along(*at, *d, 1.0);
                 });
-            self.recycle(g);
-            let (now, new_rms) = (self.compressed(ratio), rms_at(self));
+            let mut now = self.squeezed(q);
+            let (mut new_rms, folded) = rms_at(self);
+            if no_folds && folded > 0 {
+                self.pos
+                    .par_iter_mut()
+                    .zip(last.par_iter_mut())
+                    .with_min_len(4096)
+                    .for_each(|(at, d)| {
+                        *at = along(*at, *d, -1.0);
+                        *d = [0.0; 3];
+                    });
+                (now, new_rms) = (count, rms);
+            }
+            let fewer = count as i64 - now as i64;
             line(
                 p,
                 format!(
-                    "  iter {round}, O dt={}: new compressed {now}, old_compressed {count}, delta {}, rms={}",
+                    "  iter {round}, {} dt={}: new compressed {now}, old_compressed {count}, delta {fewer}, rms={}",
+                    if searched { "O" } else { "F" },
                     f("%2.6f", dt),
-                    count as i64 - now as i64,
                     f("%2.5f", new_rms)
                 ),
             );
             let change = 100.0 * (rms - new_rms) / rms;
             (count, rms) = (now, new_rms);
-            if count == 0 || change <= 0.01 {
+            if count == 0 {
+                break;
+            }
+            let was_fixed = !searched;
+            fixed += usize::from(was_fixed);
+            let mut ends = false;
+            if change < s.tol && fewer <= 0 {
+                if was_fixed {
+                    small += 1;
+                    ends = small >= SMALL_ROUNDS && !good;
+                    line(p, "switching integration type to optimal");
+                } else {
+                    line(p, "switching integration type to fixed");
+                    fixed = 0;
+                }
+                searched = was_fixed;
+                good = false;
+            } else {
+                (good, small) = (true, 0);
+            }
+            if was_fixed && fixed >= FIXED_ROUNDS {
+                line(p, "switching integration type to optimal");
+                (searched, good, fixed) = (true, false, 0);
+            }
+            if ends {
                 break;
             }
         }
-        if let Some(last) = last {
-            last.copy_from_slice(&moved);
-        }
+        self.search_from = found;
+        true
     }
 }

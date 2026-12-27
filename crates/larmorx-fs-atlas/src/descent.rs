@@ -62,8 +62,10 @@ pub struct RegSettings {
     pub scale_smoothness: Option<i32>,
     /// The input's voxel type (`crate::mgh::kind`): the type each blur is stored in (§4.5 step 3).
     pub input_kind: i32,
-    /// `-uncompress`: the share of its first volume that a cell is freed below.
+    /// `-uncompress` (§4.12): the share of its original volume below which a cell is relieved, and the smallest of
+    /// the atlas's three voxel sizes, which its steps are measured by.
     pub uncompress: Option<f64>,
+    pub voxel: f64,
     /// The terms recon-all gives no weight.
     pub extra: Extra,
     /// `-RELABEL_AVGS`: the averages from which the image decides the nodes' labels, and `-RELABEL`: from a
@@ -410,9 +412,21 @@ impl Reg<'_> {
         self.clear_label_nodes();
         self.label_energy = 0.0;
         self.label_dist = s.label_dist;
-        if let Some(ratio) = s.uncompress {
-            self.uncompress(p, w, ratio, None);
-        }
+        let n = self.pos.len();
+        let mut last = std::mem::take(&mut self.buf_last);
+        last.resize(n, [0.0; 3]);
+        last.par_iter_mut()
+            .with_min_len(4096)
+            .for_each(|v| *v = [0.0; 3]);
+        // a relief's last move stands for the last step's (§4.12)
+        let mut have_last = {
+            let mut g = Vec::new();
+            let did = self.relieve(p, w, s, &mut g, &mut last);
+            if did {
+                self.recycle(g);
+            }
+            did
+        };
         let pd = crate::prof::start();
         let pt = crate::prof::start();
         let pos = std::mem::take(&mut self.pos);
@@ -431,19 +445,12 @@ impl Reg<'_> {
             return;
         }
         let base = ((averages.max(0) as f64).sqrt() + 1.0) * s.dt;
-        let n = self.pos.len();
         let both = s.integration == 0;
         let fixed = s.integration == 1;
         // the kind of step: searched (true) or momentum / fixed steps (false)
         let mut searched = !fixed;
         let mut mom_dt = base;
         let mut last_searched_dt = 0.0f64;
-        let mut last = std::mem::take(&mut self.buf_last);
-        last.resize(n, [0.0; 3]);
-        last.par_iter_mut()
-            .with_min_len(4096)
-            .for_each(|v| *v = [0.0; 3]);
-        let mut have_last = false;
         let mut small = 0;
         let mut end_mark = 0;
         let mut good = false;
@@ -457,7 +464,7 @@ impl Reg<'_> {
                 (s.tol, s.nsmall)
             };
             let was_searched = searched;
-            let g = self.gradient(w, averages);
+            let mut g = self.gradient(w, averages);
             // a searched step's energy is known but for the last bits of its smoothness (FREE)
             let mut there = None;
             let (mut dt, use_last) = if searched {
@@ -487,6 +494,10 @@ impl Reg<'_> {
                 &mut delta,
             );
             crate::prof::add(7, pt);
+            // (a retry of the step then follows the relief's last direction, §4.12)
+            if self.relieve(p, w, s, &mut g, &mut delta) {
+                there = None;
+            }
             let pt = crate::prof::start();
             // the energy where the step leads (FREE: before its folds are looked for, relay 39): it counts
             // the negative nodes, and without one there is nothing to retry or unfold
@@ -580,12 +591,6 @@ impl Reg<'_> {
                 );
                 copy_par(&mut self.pos, &saved);
             }
-            if let Some(ratio) = s.uncompress
-                && self.compressed(ratio) > 0
-            {
-                self.uncompress(p, w, ratio, Some(&mut last));
-                after = None;
-            }
             crate::prof::add(8, pt);
             let pt = crate::prof::start();
             let e = after.take().unwrap_or_else(|| {
@@ -621,7 +626,9 @@ impl Reg<'_> {
                 } else {
                     copy_par(&mut self.pos, &saved);
                 }
-                end_mark = 1;
+                if s.uncompress.is_none() {
+                    end_mark = 1;
+                }
                 // (the positions are the step's first again: their barrier's sum and negative nodes)
                 let again = before.filter(|_| !experiment("UNDOSUB"));
                 let pos = std::mem::take(&mut self.pos);
@@ -655,6 +662,9 @@ impl Reg<'_> {
                             good = false;
                             small = 0;
                             have_last = false;
+                            if searched && self.relieve(p, w, s, &mut g, &mut last) {
+                                known = None;
+                            }
                         }
                     } else {
                         ended = true;

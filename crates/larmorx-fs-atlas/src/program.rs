@@ -2,7 +2,8 @@
 //! The program (spec §1 to §5): the command line, the files, the model, the registration and the
 //! messages in their order.
 
-use std::io::Write;
+use std::io::{self, Write};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use larmorx_core::defects::{FS_2326, UpstreamDefects};
@@ -56,6 +57,45 @@ pub struct RunOptions {
     pub place: Place,
 }
 
+/// The status a shell gives a program that a signal 11 ended.
+pub(crate) const CRASH: i32 = 139;
+
+/// Standard output, held back while the options are read: a crash there loses what they have said, which FreeSurfer's
+/// program had still in its buffer.
+#[derive(Clone)]
+struct Held(Arc<Mutex<(Option<Vec<u8>>, Out)>>);
+
+type Out = Box<dyn Write + Send>;
+
+impl Held {
+    fn new(out: Out) -> Held {
+        Held(Arc::new(Mutex::new((Some(Vec::new()), out))))
+    }
+
+    /// What was held back is written, and all that follows as it comes.
+    fn go_on(&self) {
+        let mut to = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(said) = to.0.take() {
+            let _ = to.1.write_all(&said);
+        }
+    }
+}
+
+impl Write for Held {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let mut to = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match &mut to.0 {
+            Some(said) => said.write(bytes),
+            None => to.1.write(bytes),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        let mut to = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if to.0.is_some() { Ok(()) } else { to.1.flush() }
+    }
+}
+
 /// The output morph's base name: without its folders and its last extension (§2.1 step 5).
 pub fn base_name(out: &[u8]) -> Vec<u8> {
     let file = match last_separator(out) {
@@ -95,22 +135,35 @@ pub fn run(
     err: Box<dyn Write + Send>,
 ) -> i32 {
     let env_copy = env.clone();
-    let mut p = Process::new(env, opts.mode, out, err);
+    let out = Held::new(out);
+    let mut p = Process::new(env, opts.mode, Box::new(out.clone()), err);
     p.progname = b"mri_ca_register".to_vec();
-    let status = whole(&mut p, argv, &env_copy, opts);
+    let status = whole(&mut p, argv, &env_copy, opts, &out);
     crate::told(&mut p);
     status
 }
 
 /// The whole program: its exit status.
-fn whole(p: &mut Process, argv: &[Vec<u8>], env: &Environment, opts: &RunOptions) -> i32 {
+fn whole(
+    p: &mut Process,
+    argv: &[Vec<u8>],
+    env: &Environment,
+    opts: &RunOptions,
+    said: &Held,
+) -> i32 {
     let start = Instant::now();
     let (removed, left) = p.handle_version_option(argv, b"mri_ca_register");
     if removed > 0 && left.len() <= 1 {
+        said.go_on();
         p.flush();
         return 0;
     }
-    let s = match cli::parse(p, &left, &opts.place) {
+    let parsed = cli::parse(p, &left, &opts.place);
+    if matches!(parsed, Parsed::Exit(CRASH)) {
+        return CRASH;
+    }
+    said.go_on();
+    let s = match parsed {
         Parsed::Exit(status) => {
             p.flush();
             return status;
@@ -135,11 +188,6 @@ fn whole(p: &mut Process, argv: &[Vec<u8>], env: &Environment, opts: &RunOptions
     if s.names.len() < 3 {
         p.put_out(HELP.as_bytes());
         p.flush();
-        return 1;
-    }
-    if let Some(o) = s.unsupported.first() {
-        p.flush();
-        p.put_err(format!("mri_ca_register: -{o} is not supported yet\n").as_bytes());
         return 1;
     }
     let threads = thread_count(opts, &s, env);
@@ -220,6 +268,7 @@ fn register(
         None => initial_morph(&atlas, &morph::invert4(&l), s.exp_k as f32),
     };
     let mut counters: Option<Counters> = None;
+    let mut own_tag = affine;
     if opts.stage == Stage::InitialMorph {
         careg::relabel::told(p, 0, morph.len());
     } else {
@@ -293,7 +342,7 @@ fn register(
             given: given.is_some(),
             ..run
         };
-        if let Some(status) = registrations(p, &run, &mut atlas, &mut reg)? {
+        if let Some(status) = registrations(p, &run, &mut atlas, &mut reg, &mut own_tag)? {
             return Ok(status);
         }
         if let Some(points) = reg
@@ -319,7 +368,7 @@ fn register(
     }
     let (tag, kind) = match &given {
         Some(g) => (g.affine, g.kind),
-        None => (Some(affine), 2),
+        None => (Some(own_tag), 2),
     };
     let ends = morph::Ends {
         image: (&careg::inputs::geometry(&volume), &inputs[0]),
@@ -398,6 +447,13 @@ pub(crate) fn settings(run: &Run, atlas: &Atlas) -> RegSettings {
         scale_smoothness: s.scale_smoothness,
         input_kind: run.volume.kind,
         uncompress: s.uncompress.then_some(s.least_ratio),
+        voxel: f64::from(
+            atlas
+                .geometry
+                .sizes
+                .into_iter()
+                .fold(f32::INFINITY, f32::min),
+        ),
         extra: s.extra,
         relabel_averages: s.relabel_averages,
         relabel_first: s.relabel,
@@ -414,12 +470,14 @@ fn follow(reg: &mut Reg, atlas: &Atlas) {
     }
 }
 
-/// The registrations and what comes between them (§4.5): the exit status where the program ends there.
+/// The registrations and what comes between them (§4.5): the exit status where the program ends there. `tag`: the
+/// affine that the morph's file holds (without an earlier morph).
 fn registrations(
     p: &mut Process,
     run: &Run,
     atlas: &mut Atlas,
     reg: &mut Reg,
+    tag: &mut Rows,
 ) -> Result<Option<i32>, End> {
     let Run { s, opts, image, .. } = *run;
     let place = &opts.place;
@@ -471,17 +529,16 @@ fn registrations(
         careg::atlas::by_input(p, run, atlas, reg, &mut kept)?;
         changed = true;
     } else if s.align_before {
-        // (of several inputs no transform is kept: the nodes stay where they are)
-        if !s.same_start && !run.given && atlas.ninputs == 1 {
-            p.flush();
-            p.put_err(b"mri_ca_register: -align's new start of the nodes is not supported yet: give -no-re-init too\n");
-            return Ok(Some(1));
-        }
-        if let Next::Ends = careg::align::before(p, run, atlas, reg, &mut kept)? {
+        let Some(structures) = careg::align::before(p, run, atlas, reg, &mut kept)? else {
             p.flush();
             return Ok(Some(0));
-        }
+        };
         changed = true;
+        // (of several inputs no transform is kept: the nodes stay where they are)
+        if !s.same_start && !run.given && !structures.is_empty() {
+            follow(reg, atlas);
+            careg::start::draw(p, reg, &rs, &structures, tag)?;
+        }
     }
     if s.regularize_mean > 0.0 {
         model::regularize_means(atlas, s.regularize_mean);
@@ -503,6 +560,9 @@ fn registrations(
     }
     if changed {
         follow(reg, atlas);
+    }
+    if s.big_ventricles {
+        careg::ventricles::register(p, run, reg, atlas, &rs)?;
     }
     // §4.5's settings per registration (relay 34, item 214): registration 1 with `5 t` and `20 s` under
     // `-align-after`; 2 and 3 only with `-align-after` and a folding rule below 2; 4 only with a label term;

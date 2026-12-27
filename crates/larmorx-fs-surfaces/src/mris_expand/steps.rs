@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The way to the targets (`specs/mris_expand.md` §4): rounds with ever fewer averages of the pull, each of the same number of steps.
 
-use larmorx_core::defects::{FS_1861, FS_2060};
+use larmorx_core::defects::{FS_1861, FS_2059, FS_2060};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Surface;
 use larmorx_fs_surf::areas::AreaWeights;
@@ -236,6 +236,18 @@ pub(super) fn expand(
         shares = share.shares;
         aim(p, o, s, share.sphere, &mut share.pial, share.wide)?;
         outer = share.pial;
+        // every vertex takes part from here on, those without a thickness too; those outside the label stay where they are
+        if share.outside.is_some() {
+            let how = if p.mode().reproduce() {
+                share.outside = None;
+                s.release_faces();
+                "the vertices outside the label move too"
+            } else {
+                "the vertices outside the label stay where they are"
+            };
+            p.note(&FS_2059, how);
+        }
+        s.leave_out(share.outside);
     }
     let plan = plan(p, o, distance)?;
     p.put_out(format!("nrounds = {}\n", plan.rounds).as_bytes());

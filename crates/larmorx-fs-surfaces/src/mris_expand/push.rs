@@ -3,6 +3,7 @@
 //! the pull towards its farthest neighbour (`-max_spring`).
 
 use larmorx_core::math::Libm;
+use larmorx_core::vnl_svd_f32::vnl_svd_f32;
 use larmorx_fs_core::Process;
 use larmorx_fs_surf::crossing::{Triangle, corners};
 use larmorx_fs_surf::face_table::FaceTable;
@@ -15,37 +16,77 @@ const NEAR: f64 = 0.1;
 /// The strongest push.
 const MOST: f64 = 3.0;
 
-/// Where a ray meets a triangle.
-fn meets(from: [f64; 3], along: [f64; 3], t: &Triangle) -> Option<[f64; 3]> {
-    let less = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    let (u, v) = (less(t[1], t[0]), less(t[2], t[0]));
-    let n = [
-        u[1] * v[2] - u[2] * v[1],
-        u[2] * v[0] - u[0] * v[2],
-        u[0] * v[1] - u[1] * v[0],
-    ];
-    let (a, b) = (-dot(n, less(from, t[0])), dot(n, along));
-    if n == [0.0; 3] || b.abs() < 1e-8 {
-        return None;
-    }
-    let r = a / b;
-    if r < 0.0 {
-        return None;
-    }
-    let at: [f64; 3] = std::array::from_fn(|k| from[k] + r * along[k]);
-    let w = less(at, t[0]);
-    let (uu, uv, vv, wu, wv) = (dot(u, u), dot(u, v), dot(v, v), dot(w, u), dot(w, v));
-    let d = uv * uv - uu * vv;
-    let s = (uv * wv - vv * wu) / d;
-    if !(0.0..=1.0).contains(&s) {
-        return None;
-    }
-    let t = (uv * wu - uu * wv) / d;
-    (t >= 0.0 && s + t <= 1.0).then_some(at)
+type Point = [f64; 3];
+
+fn less(a: Point, b: Point) -> Point {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-/// How far the nearest face that is none of a vertex's own lies along its normal, as FreeSurfer's table shows it.
+fn dot(a: Point, b: Point) -> f64 {
+    (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2]
+}
+
+fn cross(a: Point, b: Point) -> Point {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+/// A direction of length 1; none for one of hardly any length.
+fn unit(a: Point) -> Option<Point> {
+    let long = dot(a, a).sqrt();
+    (long >= f64::from(f32::EPSILON)).then(|| a.map(|c| c / long))
+}
+
+/// The inverse of a matrix, by rows, from its singular values in single precision (`MatrixSVDInverse`, `specs/freesurfer-maths.md` §17.5).
+fn inverse(m: &[f32; 9]) -> Option<[f32; 9]> {
+    if m.iter().all(|c| f64::from(c.abs()) <= 1e-11) {
+        return None;
+    }
+    // (both by columns)
+    let (u, w, v) = vnl_svd_f32(m, 3, 3)?;
+    let most = w.iter().fold(0f32, |m, &w| if w > m { w } else { m });
+    let least = (1e-4 * f64::from(most)) as f32;
+    let by: [f32; 3] = std::array::from_fn(|i| if w[i] < least { 0.0 } else { 1.0 / w[i] });
+    let sum = |t: [f32; 3]| ((0.0 + t[0]) + t[1]) + t[2];
+    // (a factor of 0 times each other row stands in every sum of FreeSurfer's products, and changes none)
+    let wu: [f32; 9] = std::array::from_fn(|k| by[k / 3] * u[k / 3 * 3 + k % 3]);
+    Some(std::array::from_fn(|k| {
+        sum(std::array::from_fn(|i| {
+            v[i * 3 + k / 3] * wu[i * 3 + k % 3]
+        }))
+    }))
+}
+
+/// Where a ray meets a triangle (`specs/freesurfer-surfio.md` §136.6a). How far the triangle's plane lies is worked out in single precision: the
+/// last digits of what comes of it are FreeSurfer's only so.
+fn meets(from: Point, along: Point, t: &Triangle) -> Option<Point> {
+    let b1 = less(t[1], t[0]);
+    let b2 = cross(b1, cross(b1, less(t[2], t[0])));
+    let (b1, b2) = (unit(b1)?, unit(b2)?);
+    let row = |k: usize| [b1[k] as f32, b2[k] as f32, -along[k] as f32];
+    let [a, b, c] = [row(0), row(1), row(2)];
+    let m = inverse(&[a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]])?;
+    let w = less(from, t[0]).map(|c| c as f32);
+    let far = f64::from(((0.0 + m[6] * w[0]) + m[7] * w[1]) + m[8] * w[2]);
+    let at: Point = std::array::from_fn(|k| from[k] + far * along[k]);
+    for k in 0..3 {
+        let (a, b, c) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
+        let l = unit(less(b, a))?;
+        let c = less(c, a);
+        let by = dot(l, c);
+        let foot = l.map(|l| l * by);
+        // (on the third corner's side of the edge, or on it)
+        if dot(less(c, foot), less(less(at, a), foot)) <= -1e-15 {
+            return None;
+        }
+    }
+    Some(at)
+}
+
+/// How far the nearest face that is none of a vertex's own lies along its normal, as FreeSurfer's table shows it, when it is near.
 fn ahead(s: &Shape, table: &FaceTable, v: usize, wide: f64) -> Option<f64> {
     let (p, n) = (&s.at[v], &s.normal[v]);
     let faces = s.mesh.faces();
@@ -68,13 +109,14 @@ fn ahead(s: &Shape, table: &FaceTable, v: usize, wide: f64) -> Option<f64> {
                 continue;
             };
             let o: [f32; 3] = std::array::from_fn(|k| (at[k] - from[k]) as f32);
-            let long = f64::from((o[0] * o[0] + o[1] * o[1]) + o[2] * o[2]).sqrt();
+            let long = f64::from(((o[0] * o[0] + o[1] * o[1]) + o[2] * o[2]).sqrt());
             let dot = (o[0] * n[0] + o[1] * n[1]) + o[2] * n[2];
             if dot >= 0.0 && long < nearest {
                 (nearest, found) = (long, true);
             }
         }
-        if found {
+        // (one that is not near is passed over, the next place asked)
+        if found && nearest < NEAR {
             return Some(nearest);
         }
         far += wide / 2.0;
@@ -95,12 +137,13 @@ pub(super) fn push(p: &mut Process, s: &Shape, d: &mut [Four], weight: f64, wide
             if s.is_ripped(v) {
                 continue;
             }
-            let Some(far) = ahead(s, &table, v, wide.into()).filter(|far| *far < NEAR) else {
+            let Some(far) = ahead(s, &table, v, wide.into()) else {
                 continue;
             };
-            let by = (weight * maths.exp(1.0 / (20.0 * far / NEAR))).min(MOST);
+            let near = (NEAR - far) / NEAR;
+            let by = (weight * maths.exp(1.0 / (20.0 * (1.0 - near)))).min(MOST);
             for (d, n) in d[..3].iter_mut().zip(&s.normal[v]) {
-                *d -= (by * f64::from(*n)) as f32;
+                *d = (f64::from(*d) - by * f64::from(*n)) as f32;
             }
         }
     });

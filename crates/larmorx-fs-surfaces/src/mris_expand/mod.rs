@@ -152,6 +152,8 @@ struct Share {
     wide: f32,
     /// Each vertex's own share.
     shares: Option<Vec<f32>>,
+    /// The vertices outside the label.
+    outside: Option<Vec<bool>>,
 }
 
 fn share(
@@ -187,6 +189,7 @@ fn share(
         vec![[0.0; 4]; pial.len()]
     };
     let g = &surface.geometry;
+    let outside = s.left_out();
     for (v, q) in pial.iter().enumerate() {
         if (0..3).all(|k| (s.at[v][k] - q[k]).abs() < f32::EPSILON) {
             s.rip(v);
@@ -199,6 +202,7 @@ fn share(
         sphere,
         wide,
         shares,
+        outside,
     })
 }
 

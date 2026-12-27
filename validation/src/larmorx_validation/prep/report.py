@@ -233,7 +233,17 @@ def _is_functional(row: Mapping[str, Any]) -> bool:
 def write(files: Sequence[Path], folder: Path) -> Path:
     """``comparison.md`` and its numbers (``.json``) in ``folder``."""
     every = [json.loads(line) for f in files for line in Path(f).read_text("utf-8").splitlines()]
+    if dirty := {r["larmorx"] for r in every if str(r.get("larmorx", "")).endswith("-dirty")}:
+        raise SystemExit(f"rows of a tree with changes that were not committed: {sorted(dirty)}")
     from larmorx_validation.prep.measure import MAIN
+
+    # of a result measured again the last one counts
+    every = list(
+        {
+            tuple(r.get(k) for k in ("mode", "run", "participant", "step", "result")): r
+            for r in every
+        }.values()
+    )
 
     for r in every:  # (rows of before the main confounds were judged alone)
         n = r.get("numbers") or {}
@@ -245,8 +255,6 @@ def write(files: Sequence[Path], folder: Path) -> Path:
     spread = [r for r in every if "pairs" in r]
     every = [r for r in every if "pairs" not in r]
     functional = [r for r in every if _is_functional(r) and r["verdict"] != "FAILED"]
-    if dirty := {r["larmorx"] for r in every if str(r.get("larmorx", "")).endswith("-dirty")}:
-        raise SystemExit(f"rows of a tree with changes that were not committed: {sorted(dirty)}")
     rows = [r for r in every if not _is_functional(r) and r["verdict"] != "FAILED"]
     cells: dict[str, dict[str, dict[str, str]]] = {}
     for row in rows:
@@ -270,7 +278,9 @@ def write(files: Sequence[Path], folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     page = folder / "comparison.md"
     keep = [{k: v for k, v in r.items() if k != "own"} for r in [*rows, *functional]]
-    (folder / "comparison.json").write_text(json.dumps(keep + spread, indent=0) + "\n", "utf-8")
+    (folder / "comparison.json").write_text(
+        "[\n" + ",\n".join(json.dumps(r) for r in [*keep, *spread]) + "\n]\n", "utf-8"
+    )
     old = page.read_text("utf-8") if page.exists() else "<!-- tables -->\n"
     page.write_text(old.split("<!-- tables -->")[0] + "<!-- tables -->\n\n" + text, "utf-8")
     return page

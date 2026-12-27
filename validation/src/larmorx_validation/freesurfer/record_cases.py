@@ -202,8 +202,11 @@ def speed_from(files: Iterable, labels: dict[str, str], steps: list[dict]) -> li
     """:func:`speed_rows` of ``time_steps.py``'s JSON files."""
     import json
 
+    # (a file may hold several programs' steps: those of ``steps`` count)
+    of = {(s["run"], s["step"]) for s in steps}
     per = {}
     for f in files:
         for r in json.loads(f.read_text(encoding="utf-8")):
-            per[(r["run"], r["step"], int(r["threads"]))] = r
+            if (r["run"], r["step"]) in of:
+                per[(r["run"], r["step"], int(r["threads"]))] = r
     return speed_rows(per, labels, steps)

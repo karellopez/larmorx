@@ -1087,3 +1087,11 @@ records' fix passes show each correction where it applies.
 | FS-2513 | `rca-surfreg` with a relative `SUBJECTS_DIR` or `--log`: the log is looked for from the subject's `surf` folder when the link is made, so that the script ends with `ERROR:` after the first hemisphere, or some lines go to another file | the log's name from the folder the script starts in, noted; `reproduce`: FreeSurfer's end |
 | FS-2514 | `label-cortex --o <folder> --hip-amyg` where the cortex labels are newer than what they are made from: the label with the hippocampus and the amygdala is not made, status 0 | it is made, noted; `reproduce`: `Cortex label update not needed` |
 | FS-2431 | `mris_volmask` on a small surface with a face without area: FreeSurfer mostly ends with an error about the face | the voxels labelled, in both modes, noted |
+
+<!-- the eighth clean-room chain, relay 2: place these three rows in FreeSurfer's table by their number -->
+| FS-2432 | `mri_label2label --annot-fill-holes` with an annotation (or volume) of another number of vertices than the surface: with fewer FreeSurfer crashes, with more it takes the first ones | an error, status 1, noted; `reproduce`: the crash, or the first vertices |
+| FS-2433 | `mri_surf2volseg` with a cortex mask that has a point at a vertex the surface does not have: FreeSurfer crashes | an error, status 1, noted; `reproduce`: the crash |
+| FS-2434 | `mri_surf2volseg` with an annotation without a colour table when FreeSurfer's own cannot be read: every region unknown, status 0, a message for every colour looked up | an error, status 1, noted; `reproduce`: as FreeSurfer |
+
+<!-- the eighth clean-room chain, relay 3: place this row in FreeSurfer's table by its number -->
+| FS-2436 | `mris_curvature_stats -G` with no vertex to look at (filters that leave none): FreeSurfer stops with a failed assertion about distances (signal 11) | an error, status 1, noted; `reproduce`: the assertion |

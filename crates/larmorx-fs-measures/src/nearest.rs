@@ -27,6 +27,11 @@ const MOST: f64 = 4e6;
 
 impl<'a> Nearest<'a> {
     pub fn new(at: &'a Columns) -> Nearest<'a> {
+        Nearest::among(at, |_| true)
+    }
+
+    /// The vertices that are `kept` alone.
+    pub fn among(at: &'a Columns, kept: impl Fn(usize) -> bool) -> Nearest<'a> {
         let mut low = [f64::INFINITY; 3];
         let mut high = [f64::NEG_INFINITY; 3];
         for v in at.triples().filter(finite) {
@@ -55,8 +60,9 @@ impl<'a> Nearest<'a> {
         };
         let cube: Vec<u32> = at
             .triples()
-            .map(|v| {
-                if finite(&v) {
+            .enumerate()
+            .map(|(k, v)| {
+                if finite(&v) && kept(k) {
                     near.cube(v.map(f64::from)) as u32
                 } else {
                     u32::MAX
@@ -120,13 +126,18 @@ impl<'a> Nearest<'a> {
 
     /// The squared distance of the vertex nearest to `p`, when it is at most `limit`, and the vertices exactly as far.
     fn search(&self, p: [f64; 3], limit: f64, ties: &mut Vec<u32>) -> Option<f64> {
+        self.search_within(p, limit * limit, ties)
+    }
+
+    /// [`Nearest::search`] below a squared distance.
+    fn search_within(&self, p: [f64; 3], limit: f64, ties: &mut Vec<u32>) -> Option<f64> {
         ties.clear();
         if !p.iter().all(|v| v.is_finite()) {
             return None;
         }
         let c = self.cell(p);
         // how far outside the cubes the point is: no vertex is nearer
-        let mut best = limit * limit;
+        let mut best = limit;
         let side = 1.0 / self.per;
         // (from the point to the nearest wall of its own cube, seen from inside)
         let inside = [0, 1, 2]
@@ -164,10 +175,34 @@ impl<'a> Nearest<'a> {
 
     /// `MHTfindClosestVertexNoXYZ` (§148.2) in a table of cubes of `side` mm: the nearest vertex not farther than a side, and how far.
     pub fn in_table(&self, p: [f32; 3], side: f32, ties: &mut Vec<u32>) -> Option<(usize, f32)> {
+        self.beside(p.map(f64::from), side, f64::INFINITY, ties)
+    }
+
+    /// The squared distance of a vertex.
+    pub fn square_to(&self, p: [f64; 3], v: u32) -> f64 {
+        let q = self.at.at(v as usize);
+        let d = [0, 1, 2].map(|k| f64::from(q[k]) - p[k]);
+        d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
+    }
+
+    /// [`Nearest::in_table`] of a point in double precision; `within`: a squared distance beyond which no vertex matters.
+    pub fn beside(
+        &self,
+        p: [f64; 3],
+        side: f32,
+        within: f64,
+        ties: &mut Vec<u32>,
+    ) -> Option<(usize, f32)> {
         let side = f64::from(side);
-        let p = p.map(f64::from);
-        let square = self.search(p, side, ties)?;
+        let limit = within.min(side * side);
+        let square = self.search_within(p, limit, ties)?;
         let far = square.sqrt();
+        // FreeSurfer puts a vertex into a cube in single precision, so one beside a cube's wall may lie in the next, and it ends its search
+        // when the nearest vertex of the first eight cubes is not farther than half a side: seen only where a distance is that or a whole side
+        let close = |limit: f64| (far - limit).abs() < side * 1e-3;
+        if close(side / 2.0) || close(side) {
+            return self.cube_by_cube(p, side);
+        }
         if far > side {
             return None;
         }
@@ -180,6 +215,68 @@ impl<'a> Nearest<'a> {
                 .unwrap_or(&ties[0])
         };
         Some((v as usize, far as f32))
+    }
+
+    /// The nearest vertex that `right` says yes to, wherever it is, the first of several equally near, and how far.
+    pub fn first_right(
+        &self,
+        p: [f64; 3],
+        mut right: impl FnMut(u32, [f64; 3]) -> bool,
+    ) -> Option<(usize, f64)> {
+        if !p.iter().all(|v| v.is_finite()) {
+            return None;
+        }
+        let c = self.cell(p);
+        let side = 1.0 / self.per;
+        let last = (0..3)
+            .map(|k| c[k].max(self.count[k] as i64 - 1 - c[k]))
+            .max()
+            .unwrap_or(0);
+        let mut best = (f64::INFINITY, u32::MAX);
+        for r in 0..=last {
+            let reach = (r - 1).max(0) as f64 * side;
+            if reach * reach > best.0 * (1.0 + 1e-9) {
+                break;
+            }
+            self.ring(c, r, |v, q| {
+                let way = [0, 1, 2].map(|k| p[k] - f64::from(q[k]));
+                let d = way[0] * way[0] + way[1] * way[1] + way[2] * way[2];
+                if (d < best.0 || (d == best.0 && v < best.1)) && right(v, way) {
+                    best = (d, v);
+                }
+            });
+        }
+        (best.1 != u32::MAX).then_some((best.1 as usize, best.0.sqrt()))
+    }
+
+    /// The table's search as FreeSurfer does it.
+    fn cube_by_cube(&self, p: [f64; 3], side: f64) -> Option<(usize, f32)> {
+        let c = self.cell(p);
+        let rings = (side * 1.01 * self.per).ceil() as i64 + 1;
+        // the best of the first eight cubes, and of all twenty-seven: the squared distance, the turn, the vertex
+        let mut best = [(f64::INFINITY, [0i64; 4], u32::MAX); 2];
+        for r in 0..=rings {
+            self.ring(c, r, |v, q| {
+                let d = [0, 1, 2].map(|k| f64::from(q[k]) - p[k]);
+                let d = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+                let turn = self.turn(v, p, side);
+                if turn[1..].iter().any(|t| t.abs() > 1) {
+                    return;
+                }
+                for b in best.iter_mut().skip(turn[0] as usize) {
+                    if d < b.0 || (d == b.0 && (turn, v) < (b.1, b.2)) {
+                        *b = (d, turn, v);
+                    }
+                }
+            });
+        }
+        let found = if best[0].0.sqrt() <= side / 2.0 {
+            best[0]
+        } else {
+            best[1]
+        };
+        let far = found.0.sqrt();
+        (found.2 != u32::MAX && far <= side).then_some((found.2 as usize, far as f32))
     }
 
     /// When the table's search comes to a vertex's cube: the eight cubes nearest to the point first, then the others around it.
@@ -245,6 +342,28 @@ mod tests {
             );
             let near = Nearest::new(&at);
             let mut ties = Vec::new();
+            // (a table's search in cubes of so many mm, every cube looked at)
+            let by_cubes = |p: [f64; 3], side: f64| {
+                let mut best = [(f64::INFINITY, [0i64; 4], 0u32); 2];
+                for v in 0..n as u32 {
+                    let turn = near.turn(v, p, side);
+                    let q = at.at(v as usize).map(f64::from);
+                    let d: f64 = (0..3).map(|k| (q[k] - p[k]) * (q[k] - p[k])).sum();
+                    if turn[1..].iter().all(|t| t.abs() < 2) {
+                        for b in best.iter_mut().skip(turn[0] as usize) {
+                            if (d, turn, v) < *b {
+                                *b = (d, turn, v);
+                            }
+                        }
+                    }
+                }
+                let b = if best[0].0.sqrt() <= side / 2.0 {
+                    best[0]
+                } else {
+                    best[1]
+                };
+                (b.0.sqrt() <= side).then_some(b.2 as usize)
+            };
             for _ in 0..60 {
                 let p = [0, 1, 2].map(|_| draw(2 * wide + 20) as f32 / 2.0 - 10.0);
                 let far = |v: usize| {
@@ -259,6 +378,16 @@ mod tests {
                 if let Some((v, d)) = found {
                     assert_eq!((far(v), d), (least, least.sqrt() as f32));
                 }
+                let q = p.map(f64::from);
+                for side in [2.0f32, 6.0] {
+                    let found = near.in_table(p, side, &mut ties).map(|v| v.0);
+                    assert_eq!(found, by_cubes(q, side.into()), "{p:?} in cubes of {side}");
+                }
+                // the nearest with an odd number
+                let odd = near.first_right(q, |v, _| v % 2 == 1).map(|v| v.0);
+                let mut want: Vec<usize> = (0..n).filter(|v| v % 2 == 1).collect();
+                want.sort_by(|&a, &b| far(a).total_cmp(&far(b)).then(a.cmp(&b)));
+                assert_eq!(odd, want.first().copied());
             }
         }
     }

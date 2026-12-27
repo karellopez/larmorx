@@ -5527,6 +5527,14 @@ defects! {
         "mris_volmask --cap_distance with a number of 2^31 or more (or inf): no voxel gets a distance and the masks are empty, with status 0; larmorx measures the distances by default, noted; reproduce: the empty masks";
     FS_2431 = "FS-2431", "FreeSurfer", false,
         "mris_volmask on a small surface (some thousand faces or fewer) with a face without area: FreeSurfer mostly ends with an error about a face (status 1), sometimes not, by how its boxes fall; larmorx labels the voxels, in both modes, noted";
+    FS_2432 = "FS-2432", "FreeSurfer", true,
+        "mri_label2label --annot-fill-holes with an annotation (or volume) of another number of vertices than the surface's: with fewer FreeSurfer crashes, with more it takes the first ones, status 0; corrected: an error, status 1; reproduce: the crash, or the first vertices";
+    FS_2433 = "FS-2433", "FreeSurfer", true,
+        "mri_surf2volseg with a cortex mask (--lh-cortex-mask, --rh-cortex-mask) that has a point at a vertex the surface does not have writes outside its memory and crashes (signal 11); corrected: an error, status 1; reproduce: the crash";
+    FS_2434 = "FS-2434", "FreeSurfer", true,
+        "mri_surf2volseg with an annotation without a colour table, when FreeSurfer's own (Simple_surface_labels2009.txt) cannot be read, takes every region for unknown (0, 5001, 5002), with status 0 and a message for every colour looked up; corrected: an error, status 1; reproduce: as FreeSurfer";
+    FS_2436 = "FS-2436", "FreeSurfer", true,
+        "mris_curvature_stats -G with no vertex to look at (an empty label, filters that leave none) stops with a failed assertion about distances (signal 11); corrected: an error, status 1; reproduce: the assertion";
     FS_2510 = "FS-2510", "FreeSurfer", true,
         "rca-surfreg --threads with anything but a number above 0: mris_register's thread library takes it for a count of billions and ends the program ('libgomp: Out of memory allocating ...', then ERROR:, status 1) after the log was begun; larmorx says so before anything is written, in both modes (rule B)";
     FS_2511 = "FS-2511", "FreeSurfer", true,

@@ -100,6 +100,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("lta_convert"),
     volumes("mri_add_xform_to_header"),
     volumes("mri_binarize"),
+    measures("mri_brainvol_stats"),
     CleanRoom {
         tool: "mri_ca_label",
         no_replica: None,
@@ -136,6 +137,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_fill"),
     volumes("mri_info"),
     cortex("mri_label2vol"),
+    measures("mri_label2label"),
     volumes("mri_make_uchar"),
     script("mri_mergelabels"),
     volumes("mri_mask"),
@@ -148,6 +150,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     cortex("mri_segreg"),
     volumes("mri_segstats"),
     cortex("mri_surf2surf"),
+    measures("mri_surf2volseg"),
     cortex("mri_vol2surf"),
     volumes("mri_vol2vol"),
     CleanRoom {
@@ -162,7 +165,10 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     surfaces("mris_autodet_gwstats"),
     surfaces("mris_curvature"),
     topology("mris_fix_topology"),
+    measures("mris_curvature_stats"),
     surfaces("mris_inflate"),
+    measures("mris_jacobian"),
+    measures("mris_label2annot"),
     surfaces("mris_place_surface"),
     surfaces("mris_register"),
     surfaces("mris_sphere"),
@@ -170,6 +176,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     cortex("tkregister2_cmdl"),
     surfaces("mris_smooth"),
     measures("mris_volmask"),
+    measures("mrisp_paint"),
     CleanRoom {
         tool: "talairach_avi",
         no_replica: Some(
@@ -246,6 +253,7 @@ pub const TOOLS: &[&str] = &[
     "mris_calc",
     "mris_convert",
     "mris_curvature",
+    "mris_curvature_stats",
     "mris_defects_pointset",
     "mris_euler_number",
     "mris_expand",

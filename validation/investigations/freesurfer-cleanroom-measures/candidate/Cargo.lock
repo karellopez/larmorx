@@ -100,6 +100,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "larmorx-fs-atlas"
+version = "0.1.0-rc.1"
+dependencies = [
+ "flate2",
+ "larmorx-core",
+ "larmorx-fs-core",
+ "larmorx-fs-surf",
+ "larmorx-io",
+ "rayon",
+]
+
+[[package]]
 name = "larmorx-fs-core"
 version = "0.1.0-rc.1"
 dependencies = [
@@ -116,6 +128,7 @@ dependencies = [
  "larmorx-core",
  "larmorx-fs-core",
  "larmorx-fs-surf",
+ "larmorx-fs-volumes",
 ]
 
 [[package]]
@@ -129,10 +142,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "larmorx-fs-volumes"
+version = "0.1.0-rc.1"
+dependencies = [
+ "larmorx-core",
+ "larmorx-fs-atlas",
+ "larmorx-fs-core",
+ "larmorx-fs-surf",
+ "larmorx-image",
+ "larmorx-io",
+ "rayon",
+]
+
+[[package]]
 name = "larmorx-hdf5"
 version = "0.1.0-rc.1"
 dependencies = [
  "flate2",
+ "larmorx-core",
+ "rayon",
+ "thiserror",
+]
+
+[[package]]
+name = "larmorx-image"
+version = "0.1.0-rc.1"
+dependencies = [
  "larmorx-core",
  "rayon",
  "thiserror",

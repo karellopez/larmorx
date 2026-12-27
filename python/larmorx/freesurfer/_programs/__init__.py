@@ -52,6 +52,10 @@ from larmorx.freesurfer._programs.mris_autodet_gwstats import (
 from larmorx.freesurfer._programs.mris_ca_label import MrisCaLabelResult, mris_ca_label
 from larmorx.freesurfer._programs.mris_convert import MrisConvertResult, mris_convert
 from larmorx.freesurfer._programs.mris_curvature import MrisCurvatureResult, mris_curvature
+from larmorx.freesurfer._programs.mris_curvature_stats import (
+    MrisCurvatureStatsResult,
+    mris_curvature_stats,
+)
 from larmorx.freesurfer._programs.mris_defects_pointset import (
     MrisDefectsPointsetResult,
     mris_defects_pointset,
@@ -117,6 +121,7 @@ __all__ = [
     "MrisCaLabelResult",
     "MrisConvertResult",
     "MrisCurvatureResult",
+    "MrisCurvatureStatsResult",
     "MrisDefectsPointsetResult",
     "MrisEulerNumberResult",
     "MrisExpandResult",
@@ -168,6 +173,7 @@ __all__ = [
     "mris_ca_label",
     "mris_convert",
     "mris_curvature",
+    "mris_curvature_stats",
     "mris_defects_pointset",
     "mris_euler_number",
     "mris_expand",

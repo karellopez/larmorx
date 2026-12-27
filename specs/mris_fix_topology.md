@@ -418,7 +418,7 @@ defect vertices its edges reach), "kept" a defect vertex not discarded. All arit
    - `n_f` the face normal, `ei = x(i+1) - xi`, `ni = n_f x ei`, `vali = vi . ni`; all three 0 or more: the
      distance is `n_f . ((v0 + v1 + v2) * 0.3333333)`; else for each edge `i` with `vali <= 0`: `t = vi . ei`; `t < 0`:
      the squared distance `|vi|²` signed by the corner's pseudo-normal (the sum of its faces' normals weighted by
-     their angles there: `acosf` of the cosine cut to **0..1**, so an obtuse corner weighs as a right one; the cosine the `float` dot product of the
+     their angles there: `acosf` of the cosine cut to **0..1**, so an obtuse corner weighs as a right one (**FS-2207**: `reproduce`; by default the cosine is cut to -1..1 and the corner weighs what it is); the cosine the `float` dot product of the
      two sides, to the next corner and to the previous one, over the first's `sqrtf` length, then over the second's) dotted with `vi`; `t < |ei|²`: `max(0, |vi|² - t² / |ei|²)`
      signed by (n_f + the other face on that edge's normal) . `vi`; else the next corner's as the first case; the
      first such edge sets the candidate, a later one replaces it only when strictly nearer. The candidate updates the
@@ -701,7 +701,7 @@ FreeSurfer writes past its lists; larmorx: the lists grow, both modes), FS-1563 
 smoothing: kept), FS-1564 (the remaining parents' weights not relative to the best: kept), FS-1565 (a rank never given:
 larmorx reads the first patch, both modes), FS-1566 (no second parent: FreeSurfer loops forever; larmorx: an error),
 FS-1567 (the elimination's count of unused vertices: kept), FS-1568 (the elimination's early end by place: kept),
-FS-1756 (the crossing faces taken out of positions that are not written: by default out of the written ones; `reproduce`: FreeSurfer's file), FS-2207 (the volume term's corner weights take an obtuse corner for a right one, §4c 7: kept in both modes until its effect is measured, rule D), FS-2208 (the two
+FS-1756 (the crossing faces taken out of positions that are not written: by default out of the written ones; `reproduce`: FreeSurfer's file), FS-2207 (the volume term's corner weights take an obtuse corner for a right one, §4c 7: by default its own angle, `reproduce` as FreeSurfer. Measured on 2026-12-27 by the rule of `specs/freesurfer-mris-fix-topology.md` §6 (b) to (e), written down before: a copy of FreeSurfer's program with this one change, recon-all's call on the twelve recorded hemispheres, 410 defects: every hemisphere gets another surface, and every one of the ten measures lies within FreeSurfer's own spread: the patches' fitness 0.037 above its mean, 9.5 % of them less fit than each of its seven runs (its own runs: 11.7 %), the patches 0.130 mm from its own (its runs from each other: 0.133), the white surfaces near them 0.113 mm (0.115)), FS-2208 (the two
 `face area` lines without numbers: the face areas' mean, spread, least and largest by default; `reproduce` FreeSurfer's line), FS-2209 (`-correct_defect`
 ends with status 252 though it did what it was asked: the same words and status 0 by default; `reproduce` 252), FS-2206 (`-wi` writes the original surface's positions as read, the patches' matched ones inside them, under the inflated surface's name: by
 default the kept vertices' inflated positions, noted; `reproduce` FreeSurfer's), FS-1755 (the edge table's cost knows no intensity for a defect vertex: kept, both modes), FS-1569 (more than 1,000 patches: FreeSurfer writes past its room; larmorx's grows), FS-1570 (a negative patch count:

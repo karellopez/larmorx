@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Beside the made subject: values of its vertices, another subject, registered spheres, registrations, an icosahedron.
-#![allow(dead_code)]
 
 use std::path::Path;
 

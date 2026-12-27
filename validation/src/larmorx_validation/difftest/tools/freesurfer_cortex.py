@@ -245,7 +245,8 @@ def _group(folder: Path, r: np.random.Generator) -> None:
                 nib.freesurfer.write_morph_data(at / f"label/{h}.codes", codes)
     for name in ("v1", "one"):
         v = r.normal(0, 1, (642, 1, 1, int(r.integers(1, 4)))).astype(np.float32)
-        nib.save(nib.MGHImage(v if name == "v1" else v[..., 0], np.eye(4)), folder / f"{name}.mgh")
+        v = v if name == "v1" and v.shape[-1] > 1 else v[..., 0]
+        nib.save(nib.MGHImage(v, np.eye(4)), folder / f"{name}.mgh")
     volumes(folder, r, tuple(int(x) for x in r.integers(6, 24, 3)), "-all")
     volumes(folder, r, tuple(int(x) for x in r.integers(4, 16, 3)), "")
 

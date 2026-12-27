@@ -79,7 +79,7 @@ impl Run<'_> {
             return self.as_surface(&values, on.clone(), &out);
         }
         if let Some((super::Field::Annotation, _)) = o.field {
-            return self.as_annotation(&values, &on, &out);
+            return self.as_annotation(&values, on, &out);
         }
         if let Some(cut) = &o.patch {
             return self.as_patch(&values, cut, &out);

@@ -149,7 +149,9 @@ class Recorded:
         found = [
             p
             for p in (self.run.root / "out").rglob(pattern)
-            if p.parent.name == "anat" and ("space-" in pattern or "_space-" not in p.name)
+            if p.parent.name == "anat"
+            and ("space-" in pattern or "_space-" not in p.name)
+            and ("desc-" in pattern or "_desc-" not in p.name)
         ]
         if len(found) != 1:
             raise FileNotFoundError(f"{self.name}: {len(found)} derivatives fit {pattern}")

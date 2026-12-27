@@ -3930,7 +3930,7 @@ defects! {
     FS_1061 = "FS-1061", "FreeSurfer", false,
         "a robust registration step of an image with more than 2,147,483,647 voxels and frames gives some voxels the weights of others; unreachable in practice (it needs more than 60 GB of memory), noted, computed as FreeSurfer computes it";
     FS_1062 = "FS-1062", "FreeSurfer", true,
-        "a subsampled robust registration step (`--subsample`) estimates its rotation, scale and shear parameters as if every voxel position were halved; by default each voxel's own place in the image (measured on nine pairs of heads: nearer to the registration without subsampling on every one)";
+        "mri_robust_register and mri_robust_template with --subsample estimate a step's rotation, scale and shear as if every voxel's place were halved; by default each voxel's own place in the image (on nine pairs of heads nearer to the registration without subsampling every time: 0.0003 to 0.26 degrees from it instead of 0.0019 to 0.42)";
     FS_1063 = "FS-1063", "FreeSurfer", true,
         "the robust registration in double precision with an intensity scale (`--doubleprec --iscale`) builds each step's transformation from memory contents instead of the step's solution, and the Powell registration (`--cost` other than ROB) with an intensity scale (`--iscale`) builds each evaluation's transformation of some models (translation 3-D, rigid 2-D, isotropic scale 3-D) from memory contents instead of its parameters; larmorx uses the solution, and the parameters, in both modes";
     FS_1064 = "FS-1064", "FreeSurfer", true,

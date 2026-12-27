@@ -23,9 +23,8 @@ from pathlib import Path
 
 import nibabel as nib
 import numpy as np
-from scipy import ndimage
-
 from larmorx_validation.parity.freesurfer_robust_register import subject_of
+from scipy import ndimage
 
 RESULTS = Path(__file__).resolve().parent / "results" / "subsample-places.json"
 # (the scan itself where it is large enough, else the head on 256 voxels a side)

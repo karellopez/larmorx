@@ -114,6 +114,18 @@ places (FreeSurfer keeps each point's beside their sum). The compressed GIFTI fi
 same matches (level 2: files as large as zlib's level 6 makes them, 136.6 MB; level 1 158 MB in 0.7 s less). For the largest series the reading of the
 2.5 GB file is what is left.
 
+**A long series as a stream** (2026-12-27, `mri_vol2surf/stream.rs`; on one thread). Where the points fall is known from the series' header, the registration and the surface: they are
+found first, in silence, then the file goes by two megabytes at a time and leaves the touched voxels' values in the table. sub-16's series on `fsaverage5`'s vertices, a calmer moment (load
+28 on 32 threads):
+
+| sub-16, 280 volumes of 160 x 160 x 96 voxels | 1 thread | 4 threads | 8 threads | memory |
+|---|---|---|---|---|
+| the volume read whole | 7.4 s (6.4 s of the processor and 1.0 of the system) | 3.4 s | 1.8 s | 2,862 MiB |
+| the stream (kept on one thread) | 7.5 s (6.9 and 0.5) | 7.2 s | 7.1 s | 233 MiB |
+
+The library unpacks a file on several threads, each piece straight into its place in the volume; a stream can be unpacked on one only until the library hands such pieces on. A thread of
+its own for the unpacking gained nothing (7.1 s): what the other one does is little.
+
 ## `mri_surf2surf` (2026-12-27): equal
 
 580 chosen lines and some thousands of drawn ones on three small made subjects, the open probe (`freesurfer-mri-surf2surf-probe`: `COMPARE-PASS` with 400 drawn calls), the 26

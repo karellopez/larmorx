@@ -27,14 +27,16 @@ def heads() -> list[str]:
     return sorted(p.name for p in folder.iterdir() if p.name.endswith("-classic"))
 
 
-def cases(tier: str) -> list[Case]:
-    """A case a head, on 1 to 8 threads; the smoke tier: one call of the first head."""
+def cases(tier: str, first: int | None = None) -> list[Case]:
+    """A case a head, on 1 to 8 threads, with the ``first`` calls of the program or all of them; the smoke tier: one call of the first head."""
     named = heads()
     few = tier == "smoke"
     what = "recon-all's calls on a recorded head"
     threads = [2, 1, 4, 3, 8]
     return [
-        Case(f"recorded-{h}", "recorded", what, ("recorded", h, threads[k % 5], few))
+        Case(
+            f"recorded-{h}", "recorded", what, ("recorded", h, threads[k % 5], 1 if few else first)
+        )
         for k, h in enumerate(named[:1] if few else named)
     ]
 
@@ -47,11 +49,10 @@ def steps(head: str, program: str) -> list[str]:
 
 def run(program: str, case: Case, checks: CheckList) -> None:
     """Each recorded call in both modes: every file FreeSurfer left, what tells of the run itself aside."""
-    _, head, threads, few = case.payload
-    which = steps(head, program)
+    _, head, threads, _ = case.payload
+    which = steps(head, program)[: case.payload[3]]
     # (the package that is tested, whatever the replay tool's environment holds)
     package = Path(larmorx.__file__).resolve().parents[1]
-    which = which[:1] if few else which
     for mode in ("fix", "reproduce"):
         wrong = []
         for step in which:

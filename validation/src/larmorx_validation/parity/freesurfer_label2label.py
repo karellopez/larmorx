@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from larmorx_validation.freesurfer_unit import freesurfer_env
+from larmorx_validation.parity import freesurfer_recorded_calls
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
 from larmorx_validation.parity.freesurfer_inflate import sphere, surface
 from larmorx_validation.parity.freesurfer_lines import Lines, folder, folder_then, undated
@@ -341,7 +342,8 @@ def calls(head: Path) -> list[tuple[str, str]]:
     out = []
     for p in sorted((head / "label").glob("?h.*.label")):
         hemi, name = p.name.split(".", 1)
-        if (head.parent / "fsaverage/label" / p.name).is_file():
+        # (the cortex's label is made on the head itself, by --label-cortex)
+        if (head.parent / "fsaverage/label" / p.name).is_file() and not name.startswith("cortex"):
             out.append((hemi, name))
     return out
 
@@ -396,7 +398,9 @@ LINES_OF = Lines(PROGRAM, fill, CALLED, RANDOM, _drawn, {"mask": mask, "memory":
 def run_case(case: Case, checks: CheckList) -> None:
     if why := available():
         raise Outcome(SKIPPED, why)
-    if case.payload[0] == "recorded":
+    if case.id.startswith("recorded-"):
+        freesurfer_recorded_calls.run(PROGRAM, case, checks)
+    elif case.payload[0] == "recorded":
         run_head(Path(case.payload[1]), *case.payload[2:], checks)
     else:
         LINES_OF.run(case, checks)
@@ -409,10 +413,21 @@ def cases(tier: str) -> list[Case]:
     few = tier == "smoke"
     heads = heads[:1] if few else heads
     what = "labels of fsaverage on a recorded head"
-    return LINES_OF.cases(tier) + [
-        Case(f"calls-{h.parent.parent.name}", "recorded", what, ("recorded", os.fspath(h), t, few))
-        for h, t in zip(heads, ["2", "1", "4", "3", "8"] * len(heads), strict=False)
-    ]
+    # (the first four calls of a head: the cortex's label, with and without the hippocampus and the amygdala)
+    recorded_calls = freesurfer_recorded_calls.cases(tier, 4)
+    return (
+        LINES_OF.cases(tier)
+        + recorded_calls
+        + [
+            Case(
+                f"calls-{h.parent.parent.name}",
+                "recorded",
+                what,
+                ("recorded", os.fspath(h), t, few),
+            )
+            for h, t in zip(heads, ["2", "1", "4", "3", "8"] * len(heads), strict=False)
+        ]
+    )
 
 
 def suite() -> Suite:

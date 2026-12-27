@@ -416,7 +416,7 @@ def _middle(made: Reconstruction, h: str, out: Path, settings: Settings) -> tupl
     # the program looks for the other files beside the surface it is given
     beside = out / "expand"
     beside.mkdir(exist_ok=True)
-    for name in ("white", "pial", "thickness"):
+    for name in ("white", "pial", "thickness", "sphere"):
         shutil.copyfile(made[f"surf/{h}.{name}"], beside / f"{h}.{name}")
     path = out / f"{h}.midthickness"
     with freesurfer_variables(settings):

@@ -475,6 +475,35 @@ def test_the_surfaces_as_files(tmp_path):
         assert "somebody" not in text and "UserName" not in text and "CMDLINE" not in text, f.name
 
 
+@pytest.mark.skipif(
+    not _can("mris_convert", "mris_expand"), reason="the replicas are not installed"
+)
+@pytest.mark.parametrize("settings", [FIX, REPRODUCE], ids=["fix", "reproduce"])
+def test_a_reconstruction_without_a_middle_surface(tmp_path, settings):
+    """It is made halfway through the cortex, and nothing is written into FreeSurfer's folder."""
+    folder = _reconstructed(tmp_path / "sub-1")
+    for h in ("lh", "rh"):
+        (folder / "surf" / f"{h}.midthickness").unlink()
+    before = sorted(folder.rglob("*"))
+    way = tmp_path / "to_t1w.txt"
+    way.write_text(
+        "#Insight Transform File V1.0\n#Transform 0\nTransform: AffineTransform_float_3_3\n"
+        "Parameters: 1 0 0 0 1 0 0 0 1 0 0 0\nFixedParameters: 0 0 0\n",
+        "utf-8",
+    )
+    out = tmp_path / "out"
+    out.mkdir()
+    settings = dataclasses.replace(settings, implementation="replica")
+    found = surfaces.native_surfaces(
+        surfaces.reconstruction(folder), way, out_dir=out, settings=settings
+    )
+    for i, path in enumerate(found.midthickness):
+        points = _gifti.read(path).of("POINTSET").data
+        assert abs(np.linalg.norm(points - CENTRES[i], axis=1).mean() - 12) < 0.3
+    assert sorted(folder.rglob("*")) == before and len(list(out.iterdir())) == 18
+    assert "mris_expand" in [t.name for t in found.tools]
+
+
 def test_the_ways_order(tmp_path, monkeypatch):
     """A point of the T1w goes to FreeSurfer's space first, from there to the run's (PIPE-108)."""
     from larmorx import freesurfer

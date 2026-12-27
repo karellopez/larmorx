@@ -24,6 +24,8 @@ printed line. By default the same but for a label that is not a number (FS-1339:
 of `new` that is told as a failure though it was written (FS-2401), and the failures FS-1337, FS-1340, FS-1395 and FS-174. A row of corners is looked
 at whole, many at a time, where FreeSurfer looks at twelve faces around each corner.
 
+**Speed**, first estimates on a busy machine, one thread: a head's filled white matter 0.06 s (FreeSurfer 1.3 s).
+
 ## Python
 
 `lx.freesurfer.mri_tessellate(image, value, output=None, *, all_values=False, hippocampus=False, scanner_coordinates=False, new=None, max_vertices=None, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`

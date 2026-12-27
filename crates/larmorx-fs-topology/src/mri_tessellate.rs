@@ -194,7 +194,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.error_exit(codes::NO_FILE, &t)?;
         return Ok(255);
     };
-    let m = if m.kind == types::UCHAR {
+    let mut m = if m.kind == types::UCHAR {
         m
     } else {
         p.put_out(b"changing type of input volume to 8 bits/voxel...\n");
@@ -203,7 +203,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     };
     let size = [m.geom.width, m.geom.height, m.geom.depth].map(|n| n.max(0) as usize);
     let n = size.iter().product::<usize>();
-    let mut bytes = m.voxels.clone().unwrap_or_default();
+    let mut bytes = m.voxels.take().unwrap_or_default();
     bytes.truncate(n);
     if o.hippocampus {
         // (the hippocampus' other parts have numbers no byte holds)

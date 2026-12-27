@@ -39,6 +39,7 @@ pub mod energy;
 mod forms;
 pub mod fundamental;
 pub mod globe;
+pub mod images;
 pub mod lanes;
 mod links;
 pub mod map;

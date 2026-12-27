@@ -15,6 +15,7 @@
 //! | `mris_jacobian` | `specs/mris_jacobian.md` | [`mris_jacobian`] |
 //! | `mris_label2annot` | `specs/mris_label2annot.md` | [`mris_label2annot`] |
 //! | `mris_volmask` | `specs/mris_volmask.md` | [`mris_volmask`] |
+//! | `mrisp_paint` | `specs/mrisp_paint.md` | [`mrisp_paint`] |
 #![forbid(unsafe_code)]
 
 mod about;
@@ -28,6 +29,7 @@ pub mod mri_surf2volseg;
 pub mod mris_jacobian;
 pub mod mris_label2annot;
 pub mod mris_volmask;
+pub mod mrisp_paint;
 mod nearest;
 mod numbers;
 mod on_surface;
@@ -49,6 +51,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mris_jacobian", mris_jacobian::program),
     ("mris_label2annot", mris_label2annot::program),
     ("mris_volmask", mris_volmask::program),
+    ("mrisp_paint", mrisp_paint::program),
 ];
 
 /// Runs the program `name` with FreeSurfer's arguments: its exit status, `None` for a program this crate does not have. The

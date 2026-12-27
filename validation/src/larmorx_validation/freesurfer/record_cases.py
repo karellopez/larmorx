@@ -104,6 +104,24 @@ def probe_cases(program: str, probes: list[dict], memory: tuple[str, ...]) -> li
     return out
 
 
+def black_box(program: str, rows: list[dict], what: dict[str, str]) -> list[dict]:
+    """The command lines of an open probe (``blackbox.py --json``'s rows), one case each. ``what``: the probe's kinds of
+    inputs in words ("" for the others)."""
+    out = []
+    for r in rows:
+        rep, fix = r["reproduce"], r.get("fix") or r["reproduce"]
+        ids = ", ".join(dict.fromkeys(re.findall(r"FS-\d+", " ".join(map(str, fix["notices"])))))
+        ok = rep["verdict"] == "SAME"
+        crash = r["exit"] in (134, 136, 139) or r["exit"] < 0
+        outcome = "fail" if not ok else "corrected" if crash and fix["differ"] else "both-error" if r["exit"] else "pass"  # fmt: skip
+        why = "FreeSurfer's exit status, lines and files, every one, in `reproduce`"
+        why += f"; in `fix` the corrections it names: {ids}" if fix["differ"] and ids else "; in `fix` the same" if not fix["differ"] else "; `fix` says what it corrects"  # fmt: skip
+        args = [a if len(a) < 60 else f"{a[:8]}…({len(a)} letters)" for a in r["args"]]
+        out.append(entry(f"options/{r['case']}", "options", what.get(r["inputs"], what[""]), command(program, args), outcome,
+                         "1/1" if ok else "0/1", why if ok else "; ".join(rep["differ"])[:240]))  # fmt: skip
+    return out
+
+
 def kinds(steps: list[dict]) -> dict[tuple[str, str], str]:
     """Each recorded step's place among its run's steps of the program: "1", "2", ..."""
     out = {}

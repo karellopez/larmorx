@@ -5,7 +5,8 @@ CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it reads the replica's probe and r
 
 Reads the log of one validation run (``golden.py``, the memory test, the open probe's ``compare.py``, one after the
 other), the replay tool's reports (one JSON file per run, a folder per mode) and ``time_steps.py``'s times (or a
-file of the same form), and writes the record with the commit the runs were made from (a clean one: a
+file of the same form), and writes the record; ``--cases`` (the probe's ``--json``) lists every comparison for the
+documentation site, and ``--times`` (``time_steps.py`` with the clean room as its ``--base``) gives its speed chart. It writes with the commit the runs were made from (a clean one: a
 record stamped ``-dirty`` is redone). What is said of the program is in ``records.toml``.
 
     python -P validation/probes/fs-blackbox-golden/record.py <program> --log <run.log>
@@ -20,11 +21,15 @@ import json
 import platform
 import re
 import statistics
+import sys
 import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "validation" / "src"))
+
+from larmorx_validation.freesurfer import record_cases  # noqa: E402
 
 
 def registrations(heads: list[dict]) -> list[str]:
@@ -101,7 +106,16 @@ def main() -> int:
         "--heads", type=Path, help="fs-segreg/heads.py's distances, or fs-expand/heads.py's"
     )
     ap.add_argument("--spread", type=Path, help="fs-expand/spread.py's distances")
-    ap.add_argument("--load", required=True)
+    ap.add_argument("--cases", type=Path, help="the open probe's --json: every line's comparison")
+    ap.add_argument(
+        "--times",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="time_steps.py's files, its --base the clean room",
+    )
+    ap.add_argument("--times-note", default="", help="where and beside what these were taken")
+    ap.add_argument("--load", default="")
     ap.add_argument("--commit", required=True)
     a = ap.parse_args()
     say = tomllib.loads((HERE / "records.toml").read_text(encoding="utf-8"))[a.program]
@@ -157,6 +171,14 @@ def main() -> int:
         "speed": speed,
         "speed_load": a.load,
     }  # fmt: skip
+    if a.cases:
+        calls = {str(k): tuple(v) for k, v in say["calls"].items()}
+        rec["steps"] = steps
+        rec["cases"] = record_cases.recorded(steps, calls)
+        rec["cases"] += record_cases.black_box(a.program, json.loads(a.cases.read_text(encoding="utf-8")), say["inputs"])  # fmt: skip
+    if a.times:
+        rec["speed"] = record_cases.speed_from(a.times, {k: v[0] for k, v in say["calls"].items()}, steps)  # fmt: skip
+        rec["speed_note"] = a.times_note
     out = REPO / "docs" / "validation"
     (out / f"{name}.json").write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
 
@@ -214,7 +236,10 @@ def main() -> int:
         *[f"- `{m['case']}` ({m['mode']}): larmorx {m['larmorx_mib']} MiB, FreeSurfer {m['freesurfer_mib']} MiB." for m in memory],
         "",
     ]  # fmt: skip
-    if speed:
+    if a.times:
+        md += ["## Speed", "", f"`validation/probes/fs-speed/time_steps.py`: FreeSurfer, the replica and the clean room. {a.times_note}", "",
+               *record_cases.speed_lines(rec["speed"]), ""]  # fmt: skip
+    elif speed:
         md += [
             "## Speed",
             "",

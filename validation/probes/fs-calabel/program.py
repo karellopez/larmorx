@@ -580,7 +580,7 @@ def main(argv: list[str] | None = None) -> int:
         sub = SUBFOLDER.get(name)
         do = prepare(root, f"{name}/official", sets[which], sub)
         off = run_official(ws, do, args, extra)
-        row = {"case": name, "status": off["status"]}
+        row = {"case": name, "status": off["status"], "args": [str(x) for x in args]}
         counts["official_ok"] += off["status"] == 0
         for mode in a.modes.split(","):
             dp = prepare(root, f"{name}/{mode}", sets[which], sub)

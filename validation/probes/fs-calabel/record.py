@@ -7,13 +7,13 @@ Reads the whole program's case summaries (``program.py --json``), the step-by-st
 --json``), the replay tool's reports of recon-all's recorded step (``larmorx_validation
 freesurfer-replay run --json``, one file per run and mode: only their verdicts and exit statuses are
 kept, never their paths), the memory figures of ``tests/parity/test_memory_peak.py`` (its printed
-lines) and the speed log of ``validation/probes/fs-speed/time_ca_label.sh`` (each line one pair), and
+lines) and ``validation/probes/fs-speed/time_steps.py``'s JSON files (its ``--base`` the clean room), and
 writes the record with the commit the runs were made from (a clean one: a record stamped ``-dirty`` is
 redone). A head whose recorded step the default reproduces has no label changed by it.
 
     python -P validation/probes/fs-calabel/record.py --program <p1.json> <p4.json> \\
         --sets <set.json> ... --replay reproduce:<dir> fix:<dir> --memory <memory.log> \\
-        --speed <time.log> ... [--commit <sha>] [--measured <text>] [--out <folder>]
+        --speed <times.json> ... --speed-note <text> [--commit <sha>] [--out <folder>]
 """
 
 from __future__ import annotations
@@ -23,12 +23,16 @@ import datetime
 import json
 import platform
 import re
-import statistics
 import subprocess
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "validation" / "src"))
+
+from larmorx_validation.freesurfer import record_cases  # noqa: E402
+
 NAME = "freesurfer-mri-ca-label"
 
 
@@ -58,7 +62,7 @@ def program(p: Path) -> dict:
 
 def replays(mode: str, d: Path) -> list[dict]:
     rows = []
-    for f in sorted(d.glob(f"cal-*-{mode}.json")):
+    for f in sorted(d.glob("*.json")):
         for step in json.loads(f.read_text(encoding="utf-8")):
             rows.append(
                 {
@@ -72,39 +76,27 @@ def replays(mode: str, d: Path) -> list[dict]:
     return rows
 
 
-def speed(logs: list[Path]) -> list[dict]:
-    per: dict[tuple[int, str], dict[str, list[float]]] = {}
-    for log in logs:
-        for line in log.read_text(encoding="utf-8").splitlines():
-            m = re.match(
-                r"\d+ ca_label threads=(\d+) \| official rc=0 ([\d.]+) s (\d+) kB \| "
-                r"port \((\w+)\) rc=0 ([\d.]+) s (\d+) kB \| same",
-                line,
-            )
-            if not m:
-                continue
-            v = per.setdefault(
-                (int(m.group(1)), m.group(4)),
-                {"official": [], "port": [], "official_kib": [], "port_kib": []},
-            )
-            v["official"].append(float(m.group(2)))
-            v["official_kib"].append(float(m.group(3)))
-            v["port"].append(float(m.group(5)))
-            v["port_kib"].append(float(m.group(6)))
-    return [
-        {
-            "threads": t,
-            "mode": mode,
-            "runs": len(v["port"]),
-            "official_s": v["official"],
-            "port_s": v["port"],
-            "official_median_s": round(statistics.median(v["official"]), 1),
-            "port_median_s": round(statistics.median(v["port"]), 1),
-            "official_peak_mib": round(statistics.median(v["official_kib"]) / 1024, 1),
-            "port_peak_mib": round(statistics.median(v["port_kib"]) / 1024, 1),
-        }
-        for (t, mode), v in sorted(per.items())
-    ]
+#: recon-all's one call: what it is and its command.
+CALL = (
+    "recon-all's call: a label for every voxel of the brain",
+    "mri_ca_label -relabel_unlikely 9 .3 -prior 0.5 -align norm.mgz transforms/talairach.m3z RB_all_2020-01-02.gca aseg.auto_noCCseg.mgz",
+)
+
+
+def case_list(steps: list[dict], cases: list[dict]) -> list[dict]:
+    """Every comparison, one entry each, for the documentation site."""
+    out = record_cases.recorded(steps, {"": CALL})
+    for c in cases:
+        end = str(c["status"])
+        good = c["reproduce"]["verdict"] == "identical"
+        noted = c["fix"]["verdict"] == "noted"
+        outcome = "fail" if not good else "corrected" if end.startswith("CRASH") else "both-error" if end != "0" else "pass"  # fmt: skip
+        why = "FreeSurfer crashes; `reproduce` writes the same files and messages before it and ends with the same status" if end.startswith("CRASH") else "FreeSurfer's exit status, lines and files, every one, in `reproduce`"  # fmt: skip
+        ids = ", ".join(dict.fromkeys(re.findall(r"FS-\d+", " ".join(map(str, c["fix"]["notes"])))))
+        why += f"; the default corrects {ids}" if noted and ids else "; the default says what it corrects" if noted else "; the default gives the same"  # fmt: skip
+        out.append(record_cases.entry(f"options/{c['case']}", "options", "a small made atlas and image", record_cases.command("mri_ca_label", c["args"]), outcome,
+                                      "1/1" if good else "0/1", why if good else str(c["reproduce"]["why"])[:240]))  # fmt: skip
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -115,7 +107,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--memory", type=Path, required=True)
     ap.add_argument("--speed", type=Path, nargs="+", required=True)
     ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
-    ap.add_argument("--measured", default="", help="what ran beside the timings, and their build")
+    ap.add_argument(
+        "--speed-note", required=True, help="where and beside what the times were taken"
+    )
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
     a = ap.parse_args(argv)
     programs = [program(p) for p in a.program]
@@ -142,11 +136,13 @@ def main(argv: list[str] | None = None) -> int:
         "platform": f"{platform.system()} {platform.machine()}",
         "program": programs,
         "sets": sets,
+        "steps": steps,
         "recorded_steps": steps,
+        "cases": case_list(steps, json.loads(a.program[-1].read_text(encoding="utf-8"))["cases"]),
         "labels_changed_by_default": changed,
         "memory": memory,
-        "speed": speed(a.speed),
-        "speed_measured": a.measured,
+        "speed": record_cases.speed_from(a.speed, {"1": "recon-all's call"}, steps),
+        "speed_note": a.speed_note,
     }
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{NAME}.json").write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
@@ -250,19 +246,11 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Speed",
         "",
-        "`validation/probes/fs-speed/time_ca_label.sh`: recon-all's whole call on ds000005, both "
-        "programs one after the other in one memory box, the same thread count on both sides "
-        "(FreeSurfer runs it on one thread whatever the count)"
-        + (f"; {a.measured}" if a.measured else "")
-        + ":",
+        "`validation/probes/fs-speed/time_steps.py`: recon-all's whole call, FreeSurfer, the replica and the "
+        f"clean room (FreeSurfer runs it on one thread whatever the count). {a.speed_note}",
         "",
+        *record_cases.speed_lines(rec["speed"]),
     ]
-    for v in rec["speed"]:
-        md.append(
-            f"- {threads(v['threads'])} ({v['mode']}): FreeSurfer {v['official_median_s']} s, "
-            f"larmorx {v['port_median_s']} s ({v['runs']} run{'s' if v['runs'] != 1 else ''}; peaks "
-            f"{v['official_peak_mib']} and {v['port_peak_mib']} MiB)."
-        )
     md += [
         "",
         "## Defects",

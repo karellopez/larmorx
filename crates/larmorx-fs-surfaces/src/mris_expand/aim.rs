@@ -297,7 +297,9 @@ impl Aim<'_> {
             }
         }
         let first = tried[0];
-        let (t, _) = tried[1..].iter().fold(first, |a, &b| if b.1 < a.1 { b } else { a });
+        let (t, _) = tried[1..]
+            .iter()
+            .fold(first, |a, &b| if b.1 < a.1 { b } else { a });
         self.go(d, t);
         Ok(())
     }

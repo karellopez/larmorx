@@ -3,7 +3,8 @@
 ``specs/mris_curvature.md``) against FreeSurfer 8.2.0's program, by the clean-room implementers (FreeSurfer's program is run, never
 opened).
 
-A case is one small made surface (:func:`larmorx_validation.parity.freesurfer_curvature.make`) and a call that measures it. Judged as
+A case is one small made surface (:func:`larmorx_validation.parity.freesurfer_curvature.make`), or a patch of it in one of its five
+kinds of file, and a call that measures it. Judged as
 the suite judges a line. Inputs are written under ``TMPDIR``; no run is stored in the oracle-output cache.
 """
 
@@ -42,8 +43,13 @@ def draw(d: gen.Draw) -> dict:
 
         words = suite.spelled(choice, number).split()
         groups.append(group(words[0], *words))
+    of = "in"
+    if d.chance("-p", 0.3):
+        groups.append(group("-p", "-p"))
+        of = d.choice("patch", ("patch", "old", "text.asc", "some.label", "some.mgz"))
     options = [g["args"][0] for g in groups]
-    return {"groups": groups, "inputs": {}, "options": options, "extra": {"surface": surface}}
+    extra = {"surface": surface, "of": of}
+    return {"groups": groups, "inputs": {}, "options": options, "extra": extra}
 
 
 def _run(case, checks) -> None:
@@ -54,7 +60,10 @@ def _run(case, checks) -> None:
     if why := suite.available():
         raise Outcome("skipped", why)
     recipe = case.payload["recipe"]
-    line = " ".join([*arguments(recipe), "r/lh.in"])
+    # (a patch only where its option stands: a case made shorter may have lost it)
+    words = arguments(recipe)
+    of = recipe["extra"].get("of", "in") if "-p" in words else "in"
+    line = " ".join([*words, f"r/lh.{of}"])
     ways: Counter[str] = Counter()
     with folder(lambda where: suite.make(where / "r", **recipe["extra"]["surface"])) as at:
         wrong = compare_lines(suite.PROGRAM, [line], at, ways, memory=suite.MEMORY, crashes=suite.CRASHES)  # fmt: skip

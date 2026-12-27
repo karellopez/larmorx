@@ -68,6 +68,13 @@ OF_THE_RUN = (
 MEMORY = ("FS-308", "FS-309", "FS-504", "FS-307", "FS-310", "FS-167")
 
 
+#: How many grey levels ``nu.mgz`` may lie from the recorded one by default. FreeSurfer's own script with correctly rounded
+#: maths lies as far from it (ds000114's three heads: 21 to 61 voxels by up to 3) and is the default's volume, voxel for
+#: voxel; one voxel of the head a grey level brighter moves another by 3 too
+#: (``validation/investigations/freesurfer-cleanroom-nu-correct/spread.py``).
+GREY = 3
+
+
 def mask(text: str) -> str:
     for a, b in OF_THE_RUN:
         text = re.sub(a, b, text)
@@ -267,7 +274,8 @@ def run_case(case: Case, checks: CheckList) -> None:
 def run_recorded(where: Path, checks: CheckList) -> None:
     """recon-all's own calls, against the volumes the recording kept (FreeSurfer ran N4 on one thread): every byte of
     header and voxels with ``reproduce``; by default, whose logarithms and exponentials are rounded correctly, a voxel
-    in some hundred thousand by 1 in N4's result (``freesurfer-ants-n4``'s record says it of the filter), by 2 once scaled."""
+    in some hundred thousand by 1 in N4's result (``freesurfer-ants-n4``'s record says it of the filter), by :data:`GREY`
+    once scaled."""
     calls = logged_calls(where, PROGRAM)
     checks("recon-all's calls in the log", bool(calls), metric="calls", value=len(calls), threshold="reported")  # fmt: skip
     for words in calls:
@@ -291,7 +299,7 @@ def run_recorded(where: Path, checks: CheckList) -> None:
                 continue
             apart = np.abs(mine[284:n].astype(np.int16) - kept[284:n])
             count, most = int(np.count_nonzero(apart)), int(apart.max())
-            allowed = (0, 0) if mode == "reproduce" else (n // 100_000, 2)
+            allowed = (0, 0) if mode == "reproduce" else (n // 100_000, GREY)
             checks(f"{told}: the recorded volume", count <= allowed[0] and most <= allowed[1], metric="voxels that differ",
                    value=count, threshold=allowed[0], detail=f"by {most} at most")  # fmt: skip
 
@@ -332,7 +340,7 @@ def suite() -> Suite:
         thresholds=[
             ("exit status, standard output, standard error, the log, the files written", "identical with `reproduce`"),
             ("the default", "identical but for FS-01's byte 0, or the spec's answer with the defect named, or the C library's last bits as N4 shows them on a few voxels"),
-            ("recon-all's calls", "the recorded volumes, every byte of header and voxels, with `reproduce`; by default 1 in 100,000 voxels by 2 at most"),
+            ("recon-all's calls", "the recorded volumes, every byte of header and voxels, with `reproduce`; by default 1 in 100,000 voxels by 3 at most: FreeSurfer's own with correctly rounded maths"),
         ],
         cases=cases,
         run_case=run_case,

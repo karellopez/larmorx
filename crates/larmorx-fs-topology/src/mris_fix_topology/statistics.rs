@@ -317,7 +317,7 @@ impl Spread {
         inside: &[bool],
     ) -> Result<Spread, Stop> {
         let logs = Logs {
-            glibc: p.mode().reproduce(),
+            glibc: super::GLIBC,
         };
         let pairs = curvature_pairs(curvatures);
         let h = normal_dots(p, dots)?;

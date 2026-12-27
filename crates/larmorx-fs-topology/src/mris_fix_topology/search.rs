@@ -538,9 +538,8 @@ impl<'a> Search<'a> {
         chosen: usize,
         children: usize,
     ) -> Vec<usize> {
-        let glibc = self.p.mode().reproduce();
         let exp = |x: f64| {
-            if glibc {
+            if super::GLIBC {
                 math::exp_glibc(x)
             } else {
                 math::exp(x)

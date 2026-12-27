@@ -196,7 +196,7 @@ fn patch(
         weigh(p, w.how, &mut run.weights);
     }
     let volume = if run.weights[3] > f64::from(f32::EPSILON) && !in_order {
-        let v = Volume::new(p, c, b, w.image, &around, o.resolution, s.threads);
+        let v = Volume::new(c, b, w.image, &around, o.resolution, s.threads);
         Some(v)
     } else {
         None
@@ -217,7 +217,7 @@ fn patch(
             fit: o.fit,
             curvatures: l.spread.curvatures,
             middle: (around.means[0] + around.means[1]) / 2.0,
-            glibc: p.mode().reproduce(),
+            glibc: super::GLIBC,
         },
         weights: run.weights,
         volume: volume.as_ref().filter(|v| !v.is_small()),

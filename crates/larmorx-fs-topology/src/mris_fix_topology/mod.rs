@@ -47,6 +47,11 @@ use grid::{Grid, Image, Way};
 use options::{Options, Search, help, parse, tell, text};
 use search::Run;
 
+/// Logarithms, exponentials and the like with the C library's last digits, by default too: the search asks thousands of times whether one
+/// patch is fitter than another, and one answer that falls otherwise changes every defect after it (the program-level spec, §4). With
+/// them the default makes FreeSurfer's patches, and is not one more draw among the many FreeSurfer might have given.
+const GLIBC: bool = true;
+
 const PROGRAM: &str = "mris_fix_topology";
 const HELP: &[u8] = include_bytes!("help.txt");
 
@@ -550,9 +555,8 @@ fn end(
             &FS_1756,
             "the crossing faces taken out of positions that are not written",
         );
-        let mut s = Shape::new(mesh.clone(), std::mem::take(&mut c.current), threads);
-        s.remove_crossings(p);
-        c.current = s.at;
+        // (its answer is not kept: `-wi` writes the positions as they were too)
+        Shape::new(mesh.clone(), c.current.clone(), threads).remove_crossings(p);
     } else if o.uncross {
         uncross(p, &mesh, &mut c.original, outside, threads);
     }

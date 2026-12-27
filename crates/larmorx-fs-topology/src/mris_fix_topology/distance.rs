@@ -8,7 +8,6 @@
 
 use larmorx_core::math;
 use larmorx_core::wide::{self, Kernel};
-use larmorx_fs_core::Process;
 use larmorx_fs_surf::shape::Four;
 use larmorx_fs_surf::threads::{each, pieces};
 
@@ -277,7 +276,6 @@ impl Volume {
 
     /// The box around the bench's patches.
     pub fn new(
-        p: &Process,
         c: &Corrected,
         b: &Bench,
         image: &Image,
@@ -303,7 +301,7 @@ impl Volume {
             rim: Vec::new(),
             own: Vec::new(),
             pseudo: Vec::new(),
-            glibc: p.mode().reproduce(),
+            glibc: super::GLIBC,
         };
         let mut seen = vec![false; n];
         let row = size[0];

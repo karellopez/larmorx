@@ -247,7 +247,11 @@ pre-weight is set (§3.0).
    basin\n`; the others `      ambiguous basin, non merged: <a> ambiguous voxels; size: <s>
    voxels`. `done.\n`
 
-### 3.7 The auxiliary basins' merging, pass by pass (relay 56, for the fourth chain's 162 merges in place of 161)
+### 3.7 The auxiliary basins' merging, pass by pass (relay 56)
+
+**Thanks to the atlas** (the basin prior), exactly: each basin's prior is the `double` sum, in scan order over the inner volume, of the brain map's `float`s at its voxels' prior voxels: §3.0's T and `floor`, only where all three numbers are above 0 and below 128 (no clamping here). A basin is merged when that sum over its size (`double`) is **above the prior as a `float`**: without `-b` 0.32 is 0.319999992847..., so a mean of exactly 0.32 passes. The main basin's size grows by each; no other basin's numbers change.
+
+**By their likeness to white matter** (the analysis on)
 
 All passes go over the inner volume (2 voxels from each face) in scan order (slices outermost, then rows, then columns). A basin's **own voxel** is the one its record hangs on: the voxel that started it (of merged basins, the one they were merged into). Every other voxel points to it.
 Each basin has a count `m`, 0 at first, **which is never set back**. A round:
@@ -257,7 +261,7 @@ Each basin has a count `m`, 0 at first, **which is never set back**. A round:
 2. **Merging.** Each marked voxel: when its basin was merged meanwhile, it joins. Else, when at least 6 of the 27 around it are marked and point to the same own voxel (never so for an own voxel), `m` grows by 1, and once `m >= t size^(1/3) / 100` (`pow`, `size` the basin's voxels) the basin is merged there and then, with its line. So the marked voxels of the rounds before count again in each round.
 3. A round that merged none is the last; `<q>` counts it too.
 
-Then the last pass, in scan order: a voxel whose own voxel is merged joins the main basin; a basin not merged goes, with its line when `m` is above 0 or its own voxel is marked, **but where its own voxel is marked that voxel joins the main basin, and so does every voxel of the basin that comes after it in scan order** (those before it do not): FS-2399, kept in both modes until its effect is measured (rule D).
+Then the last pass, in scan order: a voxel whose own voxel is merged joins the main basin; a basin not merged goes, with its line when `m` is above 0 or its own voxel is marked, **but where its own voxel is marked that voxel joins the main basin, and so does every voxel of the basin that comes after it in scan order** (those before it do not): FS-2399 (by default the whole basin goes). On the six recorded heads no basin is refused, in recon-all's call and with `-wat` on T1 and on `nu.mgz`, and nothing changes **(observed)**.
 
 ### 3.3a The white matter's numbers from the table (no T1 volume)
 

@@ -203,7 +203,7 @@ pub(super) fn convolve(
                 for (f, to) in to.iter_mut().enumerate() {
                     let x = from[f * n + u as usize];
                     *to = if odd {
-                        add32(*to, narrow(mul64(weight, widen(x))))
+                        add32(*to, narrow(mul64(widen(x), weight)))
                     } else {
                         *to + (weight * f64::from(x)) as f32
                     };

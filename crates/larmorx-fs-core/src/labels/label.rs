@@ -413,6 +413,7 @@ impl Process {
                 self.errno = e;
                 let mut m = strerror(e).into_bytes();
                 m.push(b'\n');
+                self.errno_after_perror();
                 self.put_err(&m);
                 let m = self.label_message(&[b"could not open label file ", &file[..]].concat());
                 self.error_printf(codes::NO_FILE, &m);

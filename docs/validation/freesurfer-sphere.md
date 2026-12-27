@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer mris_sphere (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_sphere, run beside larmorx in a folder made for the case; recon-all's own files
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-sphere --tier standard`
+- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-sphere --tier standard`
 - **Original programs:** 486 runs: 0 from the oracle cache, 486 run (486 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 224 chosen lines (every option, kind of surface and failure), seeded surfaces with seeded options, every energy the program computes among them, and recon-all's calls on the recorded heads.
@@ -31,7 +31,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (50c6733a3ebd) |
+| larmorx | 0.1.0rc1 (22f718c2e6ae) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

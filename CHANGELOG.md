@@ -218,8 +218,12 @@ The changes on `main` since 0.1.0rc1, for the next release.
 - FreeSurfer's `mris_register` (a sphere laid on the average brain's folds) in the main package, a clean room: recon-all's call in 7 to
   46 seconds a hemisphere on one thread (a busy machine) instead of four to seventeen minutes, its spheres as near to FreeSurfer's as
   FreeSurfer's own are to each other when a last bit of the input changes (84 runs of six heads, every condition of its judged trial);
-  FreeSurfer's own sphere bit for bit with `upstream_defects="reproduce"` and for every other option, several fields at once included.
-  Not yet: `-L`, `-annot`, `-w`.
+  FreeSurfer's own sphere bit for bit with `upstream_defects="reproduce"` and for every other option: several fields at once, the medial
+  wall left out (`-annot`), labels a classifier holds in place (`-L`), FreeSurfer's older search for the first rotation; `-w`'s log and
+  files from the specification.
+- **FreeSurfer's `mris_anatomical_stats`** (`larmorx freesurfer mris_anatomical_stats`, `lx.freesurfer.mris_anatomical_stats`): a clean room of
+  the program that measures the cortex region by region (recon-all's `?h.aparc.stats` and their like). Every line of FreeSurfer's tables
+  but the time's, the machine's and the folder's, in about an eighth of its time (first estimates on a busy machine).
 - `mris_sphere`'s clean room has every option: the log and snapshots (`-W`), a watched vertex (`-V`), `-debug`, `-expand`. `mris_inflate`
   ends with status 1 when a file cannot be written.
 - **FreeSurfer's `mri_normalize` and `mri_segment`** (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`): clean

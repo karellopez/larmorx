@@ -14426,6 +14426,62 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+def _anatomical_subject(where: Path) -> None:
+    """A subject ``s`` for ``mris_anatomical_stats``: two hemispheres of whole numbers and eighths, their thickness, an annotation of four
+    regions, a label of the cortex, the brain's volumes and the transform to the atlas."""
+    big = lambda *v: np.array(v, ">i4").tobytes()  # noqa: E731
+    word = lambda t: big(len(t) + 1) + t.encode() + b"\0"  # noqa: E731
+    for d in ("surf", "label", "stats", "mri/transforms"):
+        (where / "s" / d).mkdir(parents=True)
+    for seed, side in enumerate(("lh", "rh"), 3):
+        at, faces = _fs_octahedron(7, seed)
+        for name, by in (("white", 3), ("pial", 3.75)):
+            body = (at * by).astype(">f4").tobytes() + faces.astype(">i4").tobytes()
+            (where / f"s/surf/{side}.{name}").write_bytes(b"\xff\xff\xfecreated by larmorx\n\n" + big(len(at), len(faces)) + body)  # fmt: skip
+        thick = (np.random.default_rng(seed).integers(4, 40, len(at)) / 8).astype(">f4")
+        (where / f"s/surf/{side}.thickness").write_bytes(b"\xff\xff\xff" + big(len(at), len(faces), 1) + thick.tobytes())  # fmt: skip
+        colours = {"unknown": (25, 5, 25), "one": (10, 200, 30), "corpuscallosum": (120, 70, 50), "two": (200, 20, 60)}  # fmt: skip
+        number = [r | g << 8 | b << 16 for r, g, b in colours.values()]
+        of = np.array(number)[(at[:, 0] > 0) * 1 + (at[:, 1] > 2) * 2]
+        table = big(1, -2, 4) + word("made.ctab") + big(4) + b"".join(big(k) + word(n) + big(*c, 0) for k, (n, c) in enumerate(colours.items()))  # fmt: skip
+        body = np.stack([np.arange(len(at)), of], 1).astype(">i4").tobytes()
+        (where / f"s/label/{side}.regions.annot").write_bytes(big(len(at)) + body + table)
+        kept = np.flatnonzero(at[:, 2] > -3)
+        (where / f"s/label/{side}.cortex.label").write_text(f"#!ascii label  , from subject s vox2ras=TkReg\n{len(kept)}\n" + "".join(f"{v}  0  0  0 0\n" for v in kept))  # fmt: skip
+    names = ("BrainSeg, BrainSegVol", "BrainSegNotVent, BrainSegVolNotVent", "SupraTentorial, SupraTentorialVol", "SupraTentorialNotVent, SupraTentorialVolNotVent", "SubCortGray, SubCortGrayVol", "lhCortex, lhCortexVol", "rhCortex, rhCortexVol", "Cortex, CortexVol", "TotalGray, TotalGrayVol",
+             "lhCerebralWhiteMatter, lhCerebralWhiteMatterVol", "rhCerebralWhiteMatter, rhCerebralWhiteMatterVol", "CerebralWhiteMatter, CerebralWhiteMatterVol", "Mask, MaskVol", "SupraTentorialNotVentVox, SupraTentorialVolNotVentVox", "BrainSegNotVentSurf, BrainSegVolNotVentSurf", "VentricleChoroidVol, VentricleChoroidVol")  # fmt: skip
+    (where / "s/stats/brainvol.stats").write_text("".join(f"# Measure {n}, a volume, {1000 * k}.500000, mm^3\n" for k, n in enumerate(names, 1)))  # fmt: skip
+    (where / "s/mri/transforms/talairach.xfm").write_text("MNI Transform File\n\nTransform_Type = Linear;\nLinear_Transform =\n 1.25 0 0 1\n 0 1.125 0 -2\n 0 0 1.25 3;\n")  # fmt: skip
+
+
+def _anatomical_lines(text: str) -> str:
+    """What ``mris_anatomical_stats`` writes without its times, the machine and the folder."""
+    own = ("Time ", "exec_time_sec", "# CreationTime", "# sysname", "# hostname", "# machine", "# user", "# AnnotationFileTimeStamp", "# SUBJECTS_DIR", "# cmdline")  # fmt: skip
+    return "".join(x for x in text.splitlines(True) if not x.startswith(own))
+
+
+@case("cli.freesurfer.mris_anatomical_stats", covers=("cli:freesurfer mris_anatomical_stats",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_anatomical_stats``: recon-all's call, each vertex's own volume, a smoothed thickness in a range, a label
+    with its log, the whole hemisphere, messages (FS-1635, FS-1636, FS-1638)."""
+    out: dict[str, Any] = {}
+    lines = [
+        "-no-th3 -mgz -cortex s/label/lh.cortex.label -f t.txt -b -a s/label/lh.regions.annot -c c.txt s lh white", "-b -a regions -nsmooth 2 -i 1 3 -f t.txt -noglobal s rh pial",
+        "-l s/label/lh.cortex.label -log l.txt -crosscheck -cortex s/label/lh.cortex.label -f t.txt s lh", "s rh pial", "-t none s lh", "-nsmooth", "s", "-l none s lh",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        _anatomical_subject(ctx.dir)
+        os.environ["SUBJECTS_DIR"] = "."
+        given = {p.name for p in ctx.dir.iterdir()}
+        for k, line in enumerate(lines):
+            code, said, err = _core.cli_main(["larmorx", "--n-threads", "3", "freesurfer", "mris_anatomical_stats", *line.split()], [], None)  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, _anatomical_lines(said), err)))
+            for path in sorted(p for p in ctx.dir.iterdir() if p.name not in given):
+                out[f"{k}:{path.name}"] = _anatomical_lines(path.read_text()).encode()
+                path.unlink()
+    return out
+
+
 @case("cli.freesurfer.mris_smooth", covers=("cli:freesurfer mris_smooth",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mris_smooth``: recon-all's two calls, the maps and their names, the rescaling, the vertices that bend most
@@ -14452,6 +14508,19 @@ def _(ctx: Context) -> dict[str, Any]:
                 out[f"{k}:{path.name}"] = np.frombuffer(b, np.uint8)
                 path.unlink()
     return out
+
+
+@case("py.freesurfer.mris_anatomical_stats", covers=("lx.freesurfer.mris_anatomical_stats",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_anatomical_stats`` of an annotation's regions: the table's columns, the brain's measures, the colours."""
+    _anatomical_subject(ctx.dir)
+    room: dict[str, Any] = {"subjects_dir": ctx.dir, "n_threads": 2, "implementation": "clean-room"}
+    r = lx.freesurfer.mris_anatomical_stats("s", "lh", surface="white", annotation=ctx.dir / "s/label/lh.regions.annot", cortex=ctx.dir / "s/label/lh.cortex.label", color_table=True, th3=False, **room)  # fmt: skip
+    names = " ".join(str(n) for n in r.table.columns["StructName"])
+    out: dict[str, Any] = {"names": names.encode(), "colours": str(r.color_table).encode()}
+    out |= {k: np.asarray(v) for k, v in r.table.columns.items() if k != "StructName"}
+    measures = {k: float(m.value) for k, m in r.table.measures.items()}
+    return out | {"measures": np.array([measures[k] for k in sorted(measures)])}
 
 
 @case("py.freesurfer.mris_autodet_gwstats", covers=("lx.freesurfer.mris_autodet_gwstats",))

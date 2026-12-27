@@ -30,6 +30,7 @@
 pub mod areas;
 pub mod around;
 pub mod average;
+pub mod brain;
 pub mod closeby;
 pub mod columns;
 pub mod crossing;

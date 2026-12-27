@@ -197,18 +197,23 @@ def run_head(sub: Path, side: str, checks: CheckList) -> None:
         if call is None:
             continue
         words = shlex.split(call)[3:]
+        # (the calls of the exvivo labels run beside them)
+        place = "label" if any(w.startswith("./") for w in words) else "scripts"
+        inside = lambda w, place=place: os.path.normpath(f"{place}/{w}")  # noqa: E731
+        named = [inside(w) for w in words if w.startswith(("./", "../"))]
+        colours = next((inside(words[k + 1]) for k, w in enumerate(words) if w == "-c"), None)
+        given = [f"surf/{side}.{n}" for n in ("white", "pial", "thickness")]
+        given += ["stats/brainvol.stats", "mri/transforms/talairach.xfm"]
+        given += [n for n in named if n.startswith("label/") and n != colours]
         for mode, threads in (("reproduce", "1"), ("fix", "4")):
             with folder(lambda where: None) as at:
                 mine = at.where / sub.name
                 for d in ("scripts", "stats", "label", "surf", "mri/transforms"):
                     (mine / d).mkdir(parents=True)
-                for name in (*(f"surf/{side}.{n}" for n in ("white", "pial", "thickness")), "stats/brainvol.stats", "mri/transforms/talairach.xfm", *(w[3:] for w in words if w.startswith("../label/") and (sub / w[3:]).is_file())):  # fmt: skip
+                for name in given:
                     shutil.copyfile(sub / name, mine / name)
-                colours = next((words[k + 1][3:] for k, w in enumerate(words) if w == "-c"), None)
-                if colours:
-                    (mine / colours).unlink(missing_ok=True)
                 env = {"SUBJECTS_DIR": str(at.where), "OMP_NUM_THREADS": threads}
-                (code, _, err), _ = larmorx(PROGRAM, words, mine / "scripts", env, mode)
+                (code, _, err), _ = larmorx(PROGRAM, words, mine / place, env, mode)
                 wrong = [] if code == 0 else [f"status {code}: {err[-300:]}"]
                 table = mine / "stats" / kept.name
                 if not table.is_file() or steady(table.read_text()) != steady(kept.read_text()):

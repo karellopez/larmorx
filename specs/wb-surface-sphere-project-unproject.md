@@ -34,7 +34,7 @@ After the three files are read, in this order:
    vertex's share is the area of the triangle that q makes with the two others; on an edge, by the
    distance along it; at a vertex, 1.
 3. The new place is the mean of the same triangle's vertices in *unproject-from*, with these weights,
-   brought to a distance of 100 from the origin.
+   brought to a distance of 100 from the origin (all in `float`).
 
 Where two triangles are equally near, q lies on their common edge or vertex, and the same three
 places come out of either but for the rounding, so the choice does not matter. It does where

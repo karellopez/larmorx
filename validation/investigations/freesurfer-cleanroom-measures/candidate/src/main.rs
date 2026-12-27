@@ -15,8 +15,15 @@ fn main() {
         Ok("reproduce") => UpstreamDefects::Reproduce,
         _ => UpstreamDefects::Fix,
     };
-    let status = larmorx_fs_measures::run(
-        &String::from_utf8_lossy(&name),
+    let name = String::from_utf8_lossy(&name);
+    // (a program of the crate of volume programs, or of the measures')
+    let run = if larmorx_fs_volumes::PROGRAMS.iter().any(|(n, _)| *n == name) {
+        larmorx_fs_volumes::run
+    } else {
+        larmorx_fs_measures::run
+    };
+    let status = run(
+        &name,
         &args,
         Environment::from_process(),
         mode,

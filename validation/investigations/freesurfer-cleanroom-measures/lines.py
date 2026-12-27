@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A parity suite's lines with a candidate program in place of the installed package: quick rounds while a program is written.
 
-python -P lines.py <suite's module, freesurfer_volmask> --candidate '<program>' [--group <name>] [--seeded <n>] [--show <n>]
+python -P lines.py <suite's module, freesurfer_volmask, or freesurfer_small_volumes:mri_diff> --candidate '<program>' [--group <name>] [--seeded <n>] [--show <n>]
 """
 
 from __future__ import annotations
@@ -22,9 +22,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fs
 
 
-def refuse(line: str) -> None:
+def refuse(program: str, line: str) -> None:
     words, env = fl.words_of(line)
-    fs.refuse(["", *words], env)
+    # (mri_diff's --verbose is its list of what differs, by its specification)
+    fs.refuse(["", *(w for w in words if (program, w) != ("mri_diff", "--verbose"))], env)
 
 
 def main() -> int:
@@ -38,7 +39,10 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--show", type=int, default=12)
     args = ap.parse_args()
-    suite = importlib.import_module(f"larmorx_validation.parity.{args.suite}")
+    module, _, one = args.suite.partition(":")
+    suite = importlib.import_module(f"larmorx_validation.parity.{module}")
+    # (a suite of several programs: <module>:<program>)
+    of = suite.PROGRAMS[one] if one else suite.LINES_OF
 
     def candidate(program, words, where, env, mode):
         given = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", **freesurfer_env(), **env}
@@ -60,11 +64,10 @@ def main() -> int:
 
     fl.official = counted
     fl.larmorx = candidate
-    of = suite.LINES_OF
     # (no line that would make an official program print the licence file; the drawn ones are looked at below)
     for _, lines in of.groups.values():
         for line in lines:
-            refuse(line)
+            refuse(of.program, line)
     total = wrong = 0
     with fl.folder(of.fill) as at:
         for name, (_, lines) in of.groups.items():
@@ -78,7 +81,7 @@ def main() -> int:
         rng = np.random.default_rng(args.seed)
         for _ in range(args.seeded):
             line = of.draw(rng, at.where)
-            refuse(line)
+            refuse(of.program, line)
             at.freeze()
             bad = fl.compare_lines(of.program, [line], at, Counter(), **of.more)
             total, wrong = total + 1, wrong + len(bad)

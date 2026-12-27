@@ -95,6 +95,8 @@ def undated(b: bytes) -> bytes:
     file so; a file of a recording is compared with one of them through this function too."""
     b = re.sub(rb"(?m)^(# created by .* on ).*$", rb"\1*", content(b))
     b = re.sub(rb"\A(\xff\xff\xfecreated by .* on ).*", rb"\1*", b)
+    # (the last line of a file of control points)
+    b = re.sub(rb"(?m)^(written by .* on ).*$", rb"\1*", b)
     if b"<GIFTI" in b[:300]:
         b = plain_gifti(b)
     return re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)

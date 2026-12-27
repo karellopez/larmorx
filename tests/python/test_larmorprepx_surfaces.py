@@ -710,6 +710,9 @@ def test_the_command_with_surfaces(tmp_path, monkeypatch, template, capsys):
     assert cli.main(line) == 0, capsys.readouterr().err
     said = capsys.readouterr().err
     assert "FreeSurfer's surfaces; output spaces: T1w, fsLR (91k CIFTI files)" in said
+    assert (
+        "fsLR: the way of fMRIPrep's --no-msm" in said
+    )  # not where a user's CIFTI files from fMRIPrep lie
     made = {p.name.removeprefix("sub-1_") for p in (out / "sub-1").rglob("*.*")}
     assert {
         "hemi-L_white.surf.gii", "hemi-R_space-fsLR_desc-reg_sphere.surf.gii", "desc-ribbon_mask.nii.gz", "desc-aseg_dseg.nii.gz",
@@ -728,8 +731,7 @@ def test_the_command_with_surfaces(tmp_path, monkeypatch, template, capsys):
 
     # a participant whose reconstruction is not finished is left out
     (folder / "surf" / "lh.pial").unlink()
-    assert cli.main(line) == 2
-    assert (
-        "is no complete FreeSurfer reconstruction: it has no surf/lh.pial"
-        in capsys.readouterr().err
-    )
+    assert cli.main([*line, "--no-msm"]) == 2
+    said = capsys.readouterr().err
+    assert "is no complete FreeSurfer reconstruction: it has no surf/lh.pial" in said
+    assert "fsLR: the way of" not in said  # the user has asked for it

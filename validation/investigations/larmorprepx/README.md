@@ -42,3 +42,4 @@ apptainer exec --cleanenv --contain --env OPENBLAS_CORETYPE=Haswell -B FOLDER:/e
 - `t1w_fit.py`: how well a functional run lies on the T1w, fMRIPrep's and larmorprepx's kept whole runs, the same voxels for all.
 - `goodvoxels_check.py`: `--project-goodvoxels`, which no recorded run used, against fMRIPrep's own workflow in its image. ds002422-sub-02's `task-rest`, 2026-12-27: the same 42,475 voxels of 95,940, with the replicas and with the defaults.
 - `acompcor_masks.py`: PIPE-79 measured: the masks aCompCor's components come from, made fMRIPrep's way with FreeSurfer and its way without, on the seven recorded functional runs with surfaces.
+- `without_msm.py`: what MSM alone changes on fsLR, and what is left between the `larmorprepx` command's CIFTI files and fMRIPrep's without it. ds002422-sub-02, 2026-12-27: all of the difference is MSM's.

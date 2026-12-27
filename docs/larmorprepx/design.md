@@ -99,7 +99,7 @@ read it, and every functional run is registered on the cortex' boundary. A parti
 | The cortical ribbon (`anat_ribbon_wf`) | `wb_command -create-signed-distance-volume` | `cortical_ribbon` | exact |
 | The cortex' vertices (`cortex_masks_wf`) | `-metric-fill-holes`, `-metric-remove-islands` | `cortex_masks` | exact |
 | The way to fsLR (`fsLR_reg_wf`) | `-surface-sphere-project-unproject` through the HCP's atlas | `register_to_fslr` | exact |
-| The same refined by the folds (`msm_sulc_wf`) | `msm` | not run: fMRIPrep's `--no-msm`, until larmorx's own registration is as good | |
+| The same refined by the folds (`msm_sulc_wf`) | `msm` | not run: fMRIPrep's `--no-msm`, until larmorx's own registration is as good; what it means for a CIFTI file: [comparison.md](comparison.md), "The surfaces" | |
 | Surfaces on fsLR (`resample_surfaces_wf`) | `-surface-resample ... BARYCENTRIC` | `surfaces_on_fslr` | exact |
 | Curvature, depth and thickness there (`hcp_morphometrics_wf`, `morph_grayords_wf`) | `-metric-dilate 10 -nearest`, `-metric-resample ... ADAP_BARY_AREA` | `maps_on_fslr` | exact |
 | A functional run's way to the T1w (`bbreg_wf`, in place of `flirt`) | `mri_coreg`, `bbregister --t2`; the first kept when the second goes astray | `register_to_cortex` | exact |

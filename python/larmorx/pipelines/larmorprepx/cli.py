@@ -207,7 +207,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument(
         "--cifti-output", nargs="?", choices=("91k", "170k"), const="91k", metavar="KIND",
         help="write the functional images on fsLR's cortex and in the structures below it as CIFTI files too (91k: 2 mm, the "
-        "default; 170k: 1.6 mm), with the surfaces and their curvature, depth and thickness there; needs --fs-subjects-dir",
+        "default; 170k: 1.6 mm), with the surfaces and their curvature, depth and thickness there; needs --fs-subjects-dir. "
+        "The way to fsLR is that of fMRIPrep's --no-msm",
     )  # fmt: skip
     g.add_argument(
         "--project-goodvoxels", action="store_true",
@@ -518,6 +519,11 @@ def _main(args: argparse.Namespace, words: Sequence[str], log: logging.Logger) -
         log.info(
             "no surfaces: the volume alone, as fMRIPrep's --fs-no-reconall (--fs-subjects-dir gives them)"
         )
+    if args.cifti_output is not None and "--no-msm" not in args.no_meaning:
+        log.info(
+            "fsLR: the way of fMRIPrep's --no-msm. fMRIPrep refines it with MSM unless told otherwise, which larmorx does not "
+            "have: a vertex of the CIFTI files lies some millimetres from the same vertex of fMRIPrep's usual ones"
+        )  # fmt: skip
     try:
         request = _request(args, words)
         outcomes = run(request)

@@ -23,7 +23,7 @@ impl std::fmt::Display for Fatal {
 impl std::error::Error for Fatal {}
 
 #[rustfmt::skip]
-pub(super) const TABLE: [&str; 124] = [
+pub(super) const TABLE: [&str; 126] = [
     "Bogus message code %d", // JMSG_NOMESSAGE
     "Sorry, there are legal restrictions on arithmetic coding", // JERR_ARITH_NOTIMPL
     "ALIGN_TYPE is wrong, please fix", // JERR_BAD_ALIGN_TYPE
@@ -148,6 +148,9 @@ pub(super) const TABLE: [&str; 124] = [
     "Corrupt JPEG data: found marker 0x%02x instead of RST%d", // JWRN_MUST_RESYNC
     "Invalid SOS parameters for sequential JPEG", // JWRN_NOT_SEQUENTIAL
     "Application transferred too many scanlines", // JWRN_TOO_MUCH_DATA
+    // Release 9f's, of its arithmetic decoder.
+    "Arithmetic table 0x%02x was not defined", // JERR_NO_ARITH_TABLE
+    "Corrupt JPEG data: bad arithmetic code", // JWRN_ARITH_BAD_CODE
 ];
 
 /// The message codes (`jerror.h`'s enumeration), every one kept with its text.
@@ -277,6 +280,8 @@ mod codes {
     pub(crate) const JWRN_MUST_RESYNC: usize = 121;
     pub(crate) const JWRN_NOT_SEQUENTIAL: usize = 122;
     pub(crate) const JWRN_TOO_MUCH_DATA: usize = 123;
+    pub(crate) const JERR_NO_ARITH_TABLE: usize = 124;
+    pub(crate) const JWRN_ARITH_BAD_CODE: usize = 125;
 }
 pub(super) use codes::*;
 

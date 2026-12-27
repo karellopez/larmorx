@@ -51,7 +51,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "histo.reproduce",
-        "e9d0bdb4e7ba75e86e92a86b0cb802f0781609541c95ab95c3f57512745953b6",
+        "1c44f0506ae64056a0e37ba347923a2d7b6eb686f4eafda647e7edce07953c1c",
     ),
     (
         "matrix-old.fix",

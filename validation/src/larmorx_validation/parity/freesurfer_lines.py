@@ -358,14 +358,18 @@ def recon_all_log(head: Path) -> str:
 
 def logged_calls(head: Path, program: str) -> list[list[str]]:
     """recon-all's own calls of a program on a recorded head, from its log: their arguments, the
-    files of the head's ``mri`` folder by their whole names."""
+    files of the head's ``mri`` folder by their whole names. A recording made in one folder and kept in
+    another names its own files where they were: they are looked for where they are."""
     log = recon_all_log(head)
+    own = head.parents[1]
+    moved = re.compile(rf"^/\S*/{re.escape(own.name)}/(?=subjects/)")
     calls = re.findall(
         rf"^ ?(?:/\S*/)?{re.escape(program)} (.*(?:-|/|\.mgz).*)$", log, re.MULTILINE
     )
     out = []
     for call in calls:
-        words = [str(head / "mri" / w) if (head / "mri" / w).is_file() else w for w in call.split()]
+        words = [moved.sub(f"{own}/", w) for w in call.split()]
+        words = [str(head / "mri" / w) if (head / "mri" / w).is_file() else w for w in words]
         if words not in out:
             out.append(words)
     return out

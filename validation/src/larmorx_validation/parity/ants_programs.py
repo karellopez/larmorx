@@ -840,8 +840,14 @@ def fix_pass(
                 other.append(f"header {', '.join(fields)}")
             change = change + defects.Change.of(_values(fixed), _values(rep_))
     entries = defects.notices_in(err)
+    # A run that ends with an error in both modes has no output a correction could show in.
+    failed = entries if code != 0 and r_code != 0 else ()
     check = defects.add_fix_check(
-        checks, entries, change, other_changes="; ".join(other), silent_ok=c.silent_ok
+        checks,
+        entries,
+        change,
+        other_changes="; ".join(other),
+        silent_ok=(*c.silent_ok, *failed),
     )
     if c.fix_expect is not None:
         if ok:

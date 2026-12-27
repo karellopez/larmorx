@@ -30,6 +30,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import dataclasses
+import datetime
 import functools
 import gzip
 import hashlib
@@ -800,9 +801,29 @@ def _system_words(release: str) -> re.Pattern[bytes]:
 _SYSTEM = _system_words(platform.release())
 
 
+def _day_words(day: datetime.date) -> re.Pattern[bytes]:
+    """What an output holds only on ``day``: its date with the year, or a line that begins with its weekday."""
+    dates = {
+        day.strftime(f)
+        for f in ("%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%m/%d/%Y", "%b %d %Y", "%b %e %Y")
+    }
+    weekday = "(?m:^)" + day.strftime("%a") + r"(?= |$)"
+    return re.compile("|".join([*map(re.escape, sorted(dates)), weekday]).encode())
+
+
+def names_the_day(outputs: dict[str, Any]) -> list[str]:
+    """The outputs that hold today's date or weekday, each with its line: tomorrow they differ (2026-12-26:
+    `bbregister`'s case had kept the word ``Fri``)."""
+    return _found(outputs, _day_words(datetime.datetime.now().date()))
+
+
 def names_the_system(outputs: dict[str, Any]) -> list[str]:
     """The outputs whose text names the system it runs on, each with its line: no other platform can
     give them (2026-12-25: `bbregister` printed ``Linux``, and GitHub's macOS and Windows runs failed)."""
+    return _found(outputs, _SYSTEM)
+
+
+def _found(outputs: dict[str, Any], words: re.Pattern[bytes]) -> list[str]:
     found = []
     for name, value in outputs.items():
         if isinstance(value, str):
@@ -811,7 +832,7 @@ def names_the_system(outputs: dict[str, Any]) -> list[str]:
             text = value.tobytes()
         else:
             text = value if isinstance(value, bytes) else b""
-        if m := _SYSTEM.search(text):
+        if m := words.search(text):
             begin = text.rfind(b"\n", 0, m.start()) + 1
             found.append(f"{name}: {text[begin:][:100].splitlines()[0].decode('latin-1')}")
     return found
@@ -2112,6 +2133,185 @@ def _(ctx: Context) -> dict[str, Any]:
         slice_ = ctx.out(f"slice{kind}.dcm")
         cli(*one[:3], "ResampleImage", "2", flat, slice_, "24x20", "1", "1", kind)
         out[f"DICOM written, a slice of type {kind}"] = File(slice_)
+    return out
+
+
+def _tiff(path: str, values: np.ndarray, bits: int, photometric: int, **layout: Any) -> None:
+    """A little-endian TIFF picture of ``values`` (rows, columns, samples): in tiles of 16 by 16 (``tiles``) or one
+    strip, its samples side by side or in ``planes``; ``tags`` {tag: 16-bit numbers}."""
+    rows, columns, samples = values.shape
+    whole = layout.get("planes", False)
+    parts = [values[..., k : k + 1] for k in range(samples)] if whole else [values]
+    chunks = []
+    for part in parts:
+        side = (16, 16) if layout.get("tiles") else (rows, columns)
+        for y in range(0, rows, side[0]):
+            for x in range(0, columns, side[1]):
+                block = np.zeros((*side, part.shape[2]), values.dtype)
+                piece = part[y : y + side[0], x : x + side[1]]
+                block[: piece.shape[0], : piece.shape[1]] = piece
+                if bits < 8:
+                    each = np.unpackbits(block.astype("u1").reshape(side[0], -1, 1), axis=2)
+                    data = np.packbits(each[..., 8 - bits :].reshape(side[0], -1), axis=1)
+                else:
+                    data = block.astype(f"<u{bits // 8}")
+                chunks.append(data.tobytes())
+    out = bytearray(b"II\x2a\0" + bytes(4))
+    offsets = []
+    for chunk in chunks:
+        offsets.append(len(out))
+        out += chunk + bytes(len(chunk) % 2)
+    tags = {
+        256: ("I", [columns]),
+        257: ("I", [rows]),
+        258: ("H", [bits] * samples),
+        259: ("H", [1]),
+    }
+    tags |= {262: ("H", [photometric]), 277: ("H", [samples]), 284: ("H", [2 if whole else 1])}
+    if layout.get("tiles"):
+        tags |= {322: ("I", [16]), 323: ("I", [16])}
+    where = (324, 325) if layout.get("tiles") else (273, 279)
+    tags |= {where[0]: ("I", offsets), where[1]: ("I", [len(c) for c in chunks])}
+    tags |= {k: ("H", v) for k, v in layout.get("tags", {}).items()}
+    entries = b""
+    for tag, (kind, numbers) in sorted(tags.items()):
+        data = struct.pack(f"<{len(numbers)}{kind}", *numbers)
+        if len(data) > 4:
+            data, at = struct.pack("<I", len(out)), data
+            out += at
+        entries += struct.pack("<HHI", tag, 3 if kind == "H" else 4, len(numbers)) + data.ljust(
+            4, b"\0"
+        )
+    out[4:8] = struct.pack("<I", len(out))
+    Path(path).write_bytes(bytes(out) + struct.pack("<H", len(tags)) + entries + bytes(4))
+
+
+def _jpeg(
+    path: str, size: tuple[int, int], factors: Sequence[tuple[int, int]], ids: bytes, draw: Any
+) -> None:
+    """A baseline JPEG file of components with these sampling factors whose coefficients are drawn, not transformed
+    (``draw(n)``: a number from 0 to n - 1), with a code of 8 or 9 bits for every symbol."""
+    width, height = size
+    big = max(h for h, _ in factors), max(v for _, v in factors)
+    code = lambda s: format(s, "08b") if s < 200 else format(400 + s - 200, "09b")  # noqa: E731
+    lengths = lambda s: format(s, "05b")  # noqa: E731
+    bits: list[str] = []
+    last = [0] * len(factors)
+
+    def number(v: int) -> tuple[int, str]:
+        n = abs(v).bit_length()
+        return n, format(v if v > 0 else v + (1 << n) - 1, f"0{n}b") if n else ""
+
+    for _ in range(-(-width // (8 * big[0])) * -(-height // (8 * big[1]))):
+        for c, (h, v) in enumerate(factors):
+            for _ in range(h * v):
+                level = draw(120) - 60
+                n, more = number(level - last[c])
+                last[c] = level
+                bits.append(lengths(n) + more)
+                for _ in range(3):
+                    n, more = number(draw(31) - 15 or 1)
+                    bits.append(code(draw(6) << 4 | n) + more)
+                bits.append(code(0))
+    text = "".join(bits)
+    text += "1" * (-len(text) % 8)
+    data = int(text, 2).to_bytes(len(text) // 8, "big").replace(b"\xff", b"\xff\0")
+    out = b"\xff\xd8\xff\xdb\0\x43\0" + bytes([9] * 64)
+    out += b"\xff\xc0" + struct.pack(">HBHHB", 8 + 3 * len(ids), 8, height, width, len(ids))
+    out += b"".join(bytes([i, h << 4 | v, 0]) for i, (h, v) in zip(ids, factors, strict=True))
+    for kind, counts, symbols in (
+        (0, [0] * 4 + [16] + [0] * 11, 16),
+        (0x10, [0] * 7 + [200, 56] + [0] * 7, 256),
+    ):
+        out += (
+            b"\xff\xc4"
+            + struct.pack(">HB", 19 + symbols, kind)
+            + bytes(counts)
+            + bytes(range(symbols))
+        )
+    out += b"\xff\xda" + struct.pack(">HB", 6 + 2 * len(ids), len(ids))
+    out += b"".join(bytes([i, 0]) for i in ids) + b"\0\x3f\0" + data + b"\xff\xd9"
+    Path(path).write_bytes(out)
+
+
+@case("cli.ants.image_formats.pictures", covers=("cli:ants ImageMath",))
+def _(ctx: Context) -> dict[str, Any]:
+    """TIFF pictures in tiles, in planes and of few bits, read as they are and as ITK's 8-bit colours; JPEG pictures
+    whose colours have half the size, or four inks."""
+    out: dict[str, Any] = {}
+    y, x = np.indices((21, 35))
+    gray = ((x * 1877 + y * 911 + x * y * 13) % 65536).astype("u2")[..., None]
+    rgb = np.concatenate([(gray >> k) % 256 for k in (0, 3, 6)], -1)
+    pictures = {
+        "tiles of 16 bits": (gray, 16, 1, {"tiles": True}),
+        "planes": (rgb, 8, 2, {"planes": True}),
+        "tiles with alpha": (np.concatenate([rgb, gray % 251], -1), 8, 2, {"tiles": True, "tags": {338: [2]}}),
+        "four levels": (gray % 4, 2, 0, {}),
+        "palette of 16": (gray % 16, 4, 3, {"tags": {320: [(k * 977) % 65536 for k in range(48)]}}),
+        "inks": (np.concatenate([rgb, gray % 200], -1), 8, 5, {}),
+    }  # fmt: skip
+    for k, (name, (values, bits, photometric, layout)) in enumerate(pictures.items()):
+        path = ctx.out(f"p{k}.tif")
+        _tiff(path, values, bits, photometric, **layout)
+        for mode in (
+            ("fix", "reproduce") if values.shape[2] == 1 and photometric < 3 else ("reproduce",)
+        ):
+            back = ctx.out(f"p{k}-{mode}.nii")
+            cli("--upstream-defects", mode, "ants", "ImageMath", "2", back, "m", path, "1")
+            out[f"TIFF, {name}, {mode}"] = Nifti(back)
+    state = 7
+
+    def draw(n: int) -> int:
+        nonlocal state
+        state = (state * 1103515245 + 12345) % (1 << 31)
+        return (state >> 16) % n
+
+    for k, (name, factors, ids) in enumerate(
+        (
+            ("colours of half the size", [(2, 2), (1, 1), (1, 1)], b"\1\2\3"),
+            ("colours of half and a quarter", [(4, 1), (1, 1), (2, 1)], b"\1\2\3"),
+            ("four inks from luma", [(1, 2), (1, 1), (1, 1), (1, 2)], b"\1\2\3\4"),
+        )
+    ):
+        path, back = ctx.out(f"j{k}.jpg"), ctx.out(f"j{k}.nii")
+        _jpeg(path, (37, 29), factors, ids, draw)
+        cli("--upstream-defects", "reproduce", "ants", "ImageMath", "2", back, "m", path, "1")
+        out[f"JPEG, {name}"] = Nifti(back)
+    return out
+
+
+@case("cli.ants.ImageMath.thin", covers=("cli:ants ImageMath",))
+def _(ctx: Context) -> dict[str, Any]:
+    """Images one or two voxels wide (ITK-95) and images of another size (ANTS-07), both ways ANTs' and ours."""
+    out: dict[str, Any] = {}
+
+    def save(name: str, shape: tuple[int, ...], step: int) -> str:
+        n = math.prod(shape)
+        values = np.array([(k * step) % 23 for k in range(n)], np.float32)
+        path = ctx.out(name)
+        lx.save(lx.Image(values.reshape(shape, order="F"), np.eye(4)), path)
+        return path
+
+    thin, flat = save("thin.nii", (1, 9, 7), 5), save("flat.nii", (6, 2, 5), 7)
+    big, small = save("big.nii", (8, 9, 6), 3), save("small.nii", (9, 11, 7), 11)
+    calls = {
+        "GD": ("GD", thin, "0"),
+        "GC": ("GC", thin, "0"),
+        "statistics": ("NeighborhoodStats", flat, "3", "1"),
+        "clusters": ("ClusterThresholdVariate", big, small, "3"),
+        "votes": ("CorrelationVoting", big, small, big, small, small, "1"),
+        "labels grown": ("PropagateLabelsThroughMask", big, small, "20"),
+        "ratio": ("MTR", big, small, small),
+    }
+    for name, (op, *args) in calls.items():
+        back = ctx.out(f"{name.replace(' ', '-')}.nii")
+        one = ("--n-threads", "1", "--upstream-defects", "reproduce")
+        cli(*one, "ants", "ImageMath", "3", back, op, *args)
+        out[f"{name}, as ANTs"] = Nifti(back)
+        if args[0] in (thin, flat):
+            own = ctx.out(f"{name}-own.nii")
+            cli("--n-threads", "1", "ants", "ImageMath", "3", own, op, *args)
+            out[name] = Nifti(own)
     return out
 
 
@@ -12956,7 +13156,9 @@ def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> 
             )
         b = re.sub(rf"(?m)^({hide}).*$".encode(), rb"\1 *", b) if hide else b
         # (`uname`'s line begins with the system's name)
-        return re.sub(rb"(?m)^(Linux|Darwin|Windows_NT)  \*$", b"<system> *", b)
+        b = re.sub(rb"(?m)^(Linux|Darwin|Windows_NT)  \*$", b"<system> *", b)
+        # (and `date`'s with the day of the week)
+        return re.sub(rb"(?m)^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)  \*$", b"<day> *", b)
 
     with _fs_files(ctx):
         _fs_inputs(ctx.dir)
@@ -14411,8 +14613,9 @@ def _(ctx: Context) -> dict[str, Any]:
     energies = "FREESURFER_logSSE"
     lines = [
         "-seed 1234 lh.a lh.out", "-q -p 6 -a 128 -seed 1234 lh.a lh.out", "+-seed 1 -a 4 lh.b lh.out", "+-q -seed 1 -a 4 -in 20 lh.b lh.out", "-seed 1 -lm -n 2 -a 1 lh.b lh.out", "-seed 1 -m 0.5 -n 2 -a 1 -curv 0.2 -parea 0.1 -angle 0.1 lh.b lh.out",
-        "-seed 1 -n 1 -a 0 -left-right-reverse -radius 60 -no-vol-geom lh.b lh.out", "-seed 1 -a 0 -n 1 -nldist 0.5 lh.b lh.out", "", "-zzz", "-a", "!-a", "-w 3 lh.b lh.out", "lh.none lh.out",
+        "-seed 1 -n 1 -a 0 -left-right-reverse -radius 60 -no-vol-geom lh.b lh.out", "-seed 1 -a 0 -n 1 -nldist 0.5 lh.b lh.out", "", "-zzz", "-a", "!-a", "-w 3 -seed 1 -q -in 4 -n 1 -a 0 lh.b lh.out", "lh.none lh.out",
         "!-seed 1234 -a 16 lh.a lh.out", "!-q -p 6 -a 16 -seed 1234 lh.a lh.out",
+        "-debug -v 20 -seed 1 -a 0 -n 1 lh.b lh.out", "-expand 0.3 -q -seed 1 -in 2 -n 1 -a 0 lh.b lh.out",
     ]  # fmt: skip
     with _fs_files(ctx):
         for seed, name in enumerate(("lh.a", "lh.b", "lh.smoothwm"), 2):
@@ -14436,6 +14639,10 @@ def _(ctx: Context) -> dict[str, Any]:
                 many = 8 + 12 * sum(np.frombuffer(b, ">i4", 2, at))
                 out[f"{k}:sphere"] = np.frombuffer(b[at : at + int(many)], np.uint8)
                 path.unlink()
+            log = ctx.dir / "lh.out.out"
+            if log.is_file():
+                out[f"{k}:log"] = np.frombuffer(re.sub(r"took .*", "", log.read_text()).encode(), np.uint8)  # fmt: skip
+                log.unlink()
     return out
 
 
@@ -14460,6 +14667,10 @@ def _fs_registration(where: Path, n: int, cols: int) -> None:
         maps += [mean, 0.6 + 0.4 * wave(u + v + k, every), np.full_like(mean, 40)]
     size = np.array([1, cols, 2 * cols, 9, 1, 3, 0], ">i4").tobytes().ljust(284, b"\0")
     (where / "map.mgh").write_bytes(size + np.stack(maps).astype(">f4").tobytes())
+    # (a quarter of a turn, with a shift and a scale)
+    rows = "0 -1.25 0 3\n1.25 0 0 -4\n0 0 1.25 5\n0 0 0 1\n"
+    ends = "".join(f"{w} volume info\nvalid = 1  # volume info valid\nfilename = {w}.mgz\nvolume = 64 64 64\nvoxelsize = 1 1 1\nxras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = {c} 2 3\n" for w, c in (("src", 1), ("dst", 4)))  # fmt: skip
+    (where / "turn.lta").write_text(f"type      = 1\nnxforms   = 1\nmean      = 0 0 0\nsigma     = 10000\n1 4 4\n{rows}{ends}subject none\n", newline="\n")  # fmt: skip
 
 
 @case("cli.freesurfer.mris_register", covers=("cli:freesurfer mris_register",))
@@ -14472,6 +14683,7 @@ def _(ctx: Context) -> dict[str, Any]:
     lines = [
         f"-curv {files}", f"-n 3 -a 64 -norot -nocurv {files}", f"+-n 2 -a 4 {small}", f"!+-n 1 -a 16 -median -norot {small}", f"+-n 1 -a 256 -inflated -jacobian lh.jac {small}", f"-n 1 -a 4 -search -reverse -nocurv {small}",
         f"-n 1 -a 4 -m 0.5 -spring 0.2 -corr 2 -sigma 2 -nosulc -norot {small}", "", "-zzz", "-a", "!-a", "-vector", f"-overlay x 1 {small}", f"-curv1 none {small}", f"!-curv1 none {small}", f"-sreg none {small}", f"lh.none {small}",
+        f"-n 1 -a 1 -norot -reg turn.lta {small}", f"+-n 1 -a 1 -norot -addframe 1 2 1 0 -addframe 2 0 1 0 {small}", f"!-n 1 -a 1 -dist 0 -addframe 1 1 1 0 {small}", f"+-n 1 -a 1 -dist 0 -sigma 2 -init -nangles 2 -min_degrees 8 -addframe 1 1 1 0.2 {small}",
     ]  # fmt: skip
     with _fs_files(ctx):
         (ctx.dir / "large").mkdir()

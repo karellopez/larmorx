@@ -1,0 +1,160 @@
+{
+ "defect": "ITK-95",
+ "description": "NeighborhoodStats with radius 0 on an image one voxel wide ends ANTs",
+ "expect": "pass",
+ "found": {
+  "detail": "both succeed: ANTs killed by signal 11: ; larmorx exit 0: ",
+  "n": 3255,
+  "seed": "50505",
+  "shrink_moves": [],
+  "signature": [
+   "both succeed"
+  ]
+ },
+ "id": "statistics-end-the-program",
+ "implementations": [
+  "port"
+ ],
+ "reason": "ANTs dies: reproduce says so and names the defect",
+ "recipe": {
+  "extra": {},
+  "features": {
+   "axis0": 0.95,
+   "axis1": 0.75,
+   "axis2": 0.95,
+   "blobs": 2,
+   "centre0": 2.5,
+   "centre1": -5.5,
+   "centre2": -1.5,
+   "content": "blobs",
+   "dimension": 3,
+   "dtype": "float32",
+   "extreme": false,
+   "operation": "NeighborhoodStats",
+   "orientation": "oblique",
+   "origin0": 42.25,
+   "origin1": -42.5,
+   "origin2": 0.0,
+   "qfac": 1,
+   "qform_code": 1,
+   "radius": "0",
+   "range": "plain",
+   "sform": "same",
+   "sform_code": 4,
+   "shape": "1x1x11",
+   "size": 18.5,
+   "spacing0": 1.2,
+   "spacing1": 2.0,
+   "spacing2": 2.0,
+   "statistic": 3,
+   "suffix": ".nii.gz",
+   "units": "unknown"
+  },
+  "groups": [
+   {
+    "args": [
+     "3"
+    ],
+    "name": "dimension",
+    "optional": false
+   },
+   {
+    "args": [
+     "{out}"
+    ],
+    "name": "output",
+    "optional": false
+   },
+   {
+    "args": [
+     "NeighborhoodStats"
+    ],
+    "name": "operation",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:a}"
+    ],
+    "name": "image",
+    "optional": false
+   },
+   {
+    "args": [
+     "3",
+     "0"
+    ],
+    "name": "operands",
+    "optional": false
+   }
+  ],
+  "inputs": {
+   "a": {
+    "content": {
+     "axes": [
+      0.95,
+      0.75,
+      0.95
+     ],
+     "centre": [
+      2.5,
+      -5.5,
+      -1.5
+     ],
+     "n": 2,
+     "seed": 2035061485,
+     "size": 18.5,
+     "type": "blobs"
+    },
+    "dtype": "float32",
+    "geometry": {
+     "origin": [
+      42.25,
+      -42.5,
+      0.0
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      23,
+      1,
+      -1,
+      1
+     ],
+     "sform": "same",
+     "sform_code": 4,
+     "spacing": [
+      1.2,
+      1.2,
+      1.2
+     ],
+     "units": "unknown"
+    },
+    "scaling": null,
+    "shape": [
+     1,
+     1,
+     11
+    ],
+    "suffix": ".nii.gz",
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   }
+  },
+  "n": 3255,
+  "options": [
+   "NeighborhoodStats",
+   "NeighborhoodStats (2 operands)",
+   "dimension 3"
+  ],
+  "seed": "50505",
+  "tool": "ants-image-math"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "ants-image-math",
+ "tier": "smoke",
+ "tool": "ants-image-math"
+}

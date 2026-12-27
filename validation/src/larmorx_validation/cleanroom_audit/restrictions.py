@@ -239,6 +239,7 @@ CLEANROOM_CRATES = (
     "crates/larmorx-fs-measures/",
     "crates/larmorx-fs-surf/",
     "crates/larmorx-fs-surfaces/",
+    "crates/larmorx-fs-topology/",
     "crates/larmorx-fs-volumes/",
     "crates/larmorx-surface-registration/",
     "crates/larmorx-workbench/",

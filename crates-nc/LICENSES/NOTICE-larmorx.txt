@@ -1184,7 +1184,7 @@ crates/larmorx-dcm2niix, since 2026-12-23) - MIT License
   Translated into Rust, modified from the original (crates/larmorx-dcm2niix/src/voxels/lossy.rs).
 
 CharLS (inside dcm2niix v1.0.20241211: console/charls/; the JPEG-LS decoder of
-crates/larmorx-dcm2niix, since 2026-12-25) - BSD-3-Clause
+crates/larmorx-dcm2niix and of ITK's DICOM files, since 2026-12-25) - BSD-3-Clause
   Copyright (c) 2007-2010, Jan de Vaan
   All rights reserved.
   Redistribution and use in source and binary forms, with or without
@@ -1207,7 +1207,7 @@ crates/larmorx-dcm2niix, since 2026-12-25) - BSD-3-Clause
   ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
   (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
   SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-  Translated into Rust, modified from the original (crates/larmorx-dcm2niix/src/voxels/jpeg_ls.rs).
+  Translated into Rust, modified from the original (crates/larmorx-io/src/jpeg_ls.rs).
 
 cJSON (inside dcm2niix v1.0.20241211: console/cJSON.cpp; how the numbers and texts of JNIfTI files are
 written by crates/larmorx-dcm2niix, since 2026-12-24) - MIT License
@@ -1259,11 +1259,12 @@ comes from where: crates/larmorx-io/PROVENANCE.md):
   Cosmin Truta, (c) 2000-2002, 2004, 2006-2018 Glenn Randers-Pehrson, (c) 1996-1997 Andreas Dilger,
   (c) 1995-1996 Guy Eric Schalnat, Group 42, Inc. Its licence is LICENSES/libpng-2.0.txt.
 
-  The Independent JPEG Group's software, release 9f of 14-Jan-2024 (jpeg.rs): Copyright (C)
+  The Independent JPEG Group's software, release 9f of 14-Jan-2024 (jpeg.rs, and in
+  crates/larmorx-io/src/jpeg/ scaled.rs, arithmetic.rs and what decode.rs says): Copyright (C)
   1991-2024, Thomas G. Lane, Guido Vollbeding. This software is based in part on the work of the
   Independent JPEG Group; the conditions are those of LICENSES/IJG.txt.
 
-  libtiff 4.0.3 (tiff.rs): Copyright (c) 1988-1997 Sam Leffler, Copyright (c) 1991-1997 Silicon
+  libtiff 4.0.3 (tiff.rs, tiff/rgba.rs): Copyright (c) 1988-1997 Sam Leffler, Copyright (c) 1991-1997 Silicon
   Graphics, Inc., under the notice given above for libtiff (LICENSES/libtiff.txt).
 
   GDCM 3.0, "Grassroots DICOM" (gdcm/) - BSD-3-Clause

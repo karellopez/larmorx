@@ -3,6 +3,8 @@
 //! `Normalize`, `RescaleImage`, `ThresholdAtMean` and `ReplaceVoxelValue`
 //! (`ImageMath_Templates.hxx`, ANTs v2.6.5).
 
+use larmorx_core::defects;
+
 use super::{Context, OpError, Operation};
 use crate::cli::cstd::{atof, stoi};
 use crate::image::AntsImage;
@@ -10,6 +12,7 @@ use crate::image_math::{
     Normalization, TruncateOptions, normalize, replace_voxel_value, rescale, threshold_at_mean,
     truncate_image_intensity,
 };
+use crate::n4_bias_field_correction::congruent;
 
 const ALL: &[usize] = &[2, 3, 4];
 
@@ -84,6 +87,15 @@ fn run_truncate(ctx: &mut Context<'_>) -> Result<(), OpError> {
             image.size()
         )));
     }
+    // ITK's statistics refuse a mask elsewhere in space; an eighth argument has it moved there.
+    if let Some(m) = &mask
+        && ctx.arg(9).is_none()
+        && !congruent(&image.geometry, &m.geometry)
+    {
+        return Err(OpError::crash(
+            "larmorx: TruncateImageIntensity: Inputs do not occupy the same physical space! (the image and the mask; ANTs aborts here; one more argument after the mask skips the check)",
+        ));
+    }
     let options = TruncateOptions {
         lower_quantile,
         upper_quantile,
@@ -117,12 +129,25 @@ fn run_normalize(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let image: AntsImage<f32> = ctx.read(&fn1)?;
     let mode = match &mask {
         Some(m) => {
-            if m.size() != image.size() {
-                return Err(OpError::crash(format!(
-                    "larmorx: the mask size {:?} differs from the image size {:?} (ANTs reads outside one of them): an error (ANTS-163)",
+            // ANTs walks over both in memory order until the mask ends: a mask of one volume takes
+            // the mean from the first volume of a series.
+            let one_volume = m.size().last() == Some(&1)
+                && m.size()[..ctx.dim - 1] == image.size()[..ctx.dim - 1];
+            if m.size() != image.size() && !one_volume {
+                let sizes = format!(
+                    "the mask size {:?} differs from the image size {:?}",
                     m.size(),
                     image.size()
-                )));
+                );
+                if ctx.fix() || m.len() > image.len() {
+                    return Err(OpError::crash(format!(
+                        "larmorx: {sizes} (ANTs pairs their voxels in memory order, or reads outside the image): an error (ANTS-163)"
+                    )));
+                }
+                ctx.notices.add(
+                    &defects::ANTS_163,
+                    format!("{sizes}: their voxels are paired in memory order, as in ANTs"),
+                );
             }
             Normalization::MaskMean(&m.data)
         }

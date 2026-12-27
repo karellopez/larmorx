@@ -268,6 +268,16 @@ at their time limit (FreeSurfer hangs on an image it has freed, FS-2103) and 27 
 that is no number, a line of FreeSurfer's older loaders, a b-value stored as text, the width of an infinite voxel size, a notice lost where a series gives no image), and six of the converter's port, all but one on damaged files, open for it (`validation/difftest/triage.toml`). Most of the
 27 are the memory behind GE's protocol text, masked since.
 
+## ImageMath on images of several sizes and thin images (2026-12-25)
+
+A trial of 15,954 calls of ImageMath (seed 50505) had 189 differences and 213 notices of a correction that changed nothing. The harness
+had lost the notices of every run whose standard error it streams (since 2026-11-11), and so took reads beyond an image's memory (ANTS-07) for
+differences: mended. `validation/investigations/difftest/again.py` runs a finding's own call three times with ANTs, twice with its memory filled
+beforehand: 113 answers were defined, and `reproduce` gives them now (images one voxel wide: ITK-95, ITK-170; a second image of another
+size read inside its memory). Each notice now stands on a comparison of the two results. The same seed again: 19,060 calls of ImageMath and
+9,749 of the image formats, no difference, no empty notice, 134 undefined (memory, named with the number of reads beyond it), 11 explained (the C
+library's last digit). A new seed (60606): 37,747 and 18,962 calls, no difference, 48 empty notices of three kinds, mended after it.
+
 ## Memory and time limits; heavy cases
 
 On 2026-10-25 one random N4BiasFieldCorrection case of the first night (a 4D image whose header

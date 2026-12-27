@@ -5,7 +5,9 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1581, FS_1586, FS_1587, FS_1590, FS_1760, FS_1761, FS_1762};
+use larmorx_core::defects::{
+    FS_1581, FS_1586, FS_1587, FS_1590, FS_1760, FS_1761, FS_1762, FS_2339,
+};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::energy::Weights;
@@ -29,29 +31,32 @@ const FIRST: i32 = 16_384;
 
 /// A surface on its way over the sphere to an average one.
 pub(super) struct Registration<'a> {
-    o: Options,
-    surface: &'a Surface,
-    atlas: Map,
-    steps: Steps,
-    shape: Option<Shape>,
-    extra: Extra,
+    pub(super) o: Options,
+    pub(super) surface: &'a Surface,
+    pub(super) atlas: Map,
+    pub(super) steps: Steps,
+    pub(super) shape: Option<Shape>,
+    pub(super) extra: Extra,
     /// Where the vertices were before the first movement, in the file's order.
-    from: Arc<Vec<Four>>,
+    pub(super) from: Arc<Vec<Four>>,
     /// The settings were told in full.
-    told: bool,
+    pub(super) told: bool,
     /// No movement was made yet.
-    fresh: bool,
+    pub(super) fresh: bool,
     /// The steps made so far, the energies told.
-    done: i32,
-    energies: Option<i32>,
+    pub(super) done: i32,
+    pub(super) energies: Option<i32>,
     /// The vertices' last numbers, in the file's order.
-    numbers: Vec<f32>,
+    pub(super) numbers: Vec<f32>,
 }
 
 /// The numbers of a map made of these at the vertices themselves: all that `-nonmax` does.
 fn suppressed(p: &mut Process, s: &mut Shape, own: &[f32]) -> Vec<f32> {
     p.note(&FS_1586, "each number its own map's, nothing suppressed");
     let t = Target {
+        radius: s.radius as f32,
+        exact: false,
+        least: 0.0,
         cols: COLUMNS,
         rows: 2 * COLUMNS,
         mean: Map::of_surface(p, s, own, COLUMNS, 2 * COLUMNS),
@@ -189,7 +194,9 @@ impl<'a> Registration<'a> {
                 p.note(&FS_1761, "nothing written past a list's end");
             }
         }
-        let fine = if self.o.scales > 0 {
+        let fine = if !self.o.fields.is_empty() {
+            self.by_fields(p)?
+        } else if self.o.scales > 0 {
             self.by_scales(p, listed)?
         } else {
             self.once(p, listed)?
@@ -251,7 +258,7 @@ impl<'a> Registration<'a> {
     }
 
     /// Neighbours far away drawn on the original surface, whose distances are kept as well (`-vnum`).
-    fn reach(&self, p: &mut Process, s: &mut Shape) -> Result<(), Stop> {
+    pub(super) fn reach(&self, p: &mut Process, s: &mut Shape) -> Result<(), Stop> {
         let o = &self.o;
         if o.rings <= 3 {
             return Ok(());
@@ -293,9 +300,6 @@ impl<'a> Registration<'a> {
         let mean = s.mean_neighbours;
         s.reset_hops(p, 1)?;
         self.reach(p, &mut s)?;
-        if !p.env.is_set("MRIS_REGISTER_NEW_BEHAVIOR") {
-            s.mean_neighbours = mean;
-        }
         p.put_err(first_settings(p, &self.steps, &o.weights, s.hops, self.extra).as_bytes());
         let first = if o.no_depth {
             p.put_err(b"will not use the sulcal depth map\nwill not rigidly align the surface\n");
@@ -312,6 +316,10 @@ impl<'a> Registration<'a> {
         if !o.bend {
             // (without the depth there is nothing left)
             last = last.min(if o.no_depth { 1 } else { first });
+        }
+        // (without a feature nothing divides the distances' pull but the ring that is in use)
+        if first <= last && !p.env.is_set("MRIS_REGISTER_NEW_BEHAVIOR") {
+            s.mean_neighbours = mean;
         }
         let steps = self.steps.clone();
         let mut u = Unfolding::new(Inflation::on_the_way(p, s), &steps, self.surface.hemisphere);
@@ -374,7 +382,17 @@ impl<'a> Registration<'a> {
                 break;
             }
         }
-        if o.steps > 0 && u.run.shape.faces_inside_out() > 0 {
+        if u.run.shape.faces_inside_out() > 0 {
+            if u.run.fitting.is_none() && u.run.weights.correlation != 0.0 {
+                if p.mode().reproduce() {
+                    p.note(&FS_2339, "FreeSurfer's crash");
+                    return Err(Stop::Exit(139));
+                }
+                p.note(
+                    &FS_2339,
+                    "the folds taken out without a map (FreeSurfer crashes)",
+                );
+            }
             let w = &mut u.run.weights;
             u.run.tolerance *= 0.1;
             w.nonlinear_area *= 100.0;
@@ -443,14 +461,16 @@ impl<'a> Registration<'a> {
             };
             let mut v = u.arranged(&v);
             norm(p, &u.run.shape, &self.o, &mut v);
-            let t = self.o.threshold;
-            if t > 0.0 {
-                for x in &mut v {
-                    *x = f32::from(i8::from(*x > t) - i8::from(*x < -t));
-                }
-            }
             if self.o.nonmax {
                 v = suppressed(p, &mut u.run.shape, &v);
+            }
+            let t = self.o.threshold;
+            if t > 0.0 {
+                for (i, x) in v.iter_mut().enumerate() {
+                    if !u.run.shape.is_ripped(i) {
+                        *x = f32::from(i8::from(*x > t) - i8::from(*x < -t));
+                    }
+                }
             }
             return Ok(Some(v));
         }
@@ -520,12 +540,16 @@ impl<'a> Registration<'a> {
         let uneven = self.o.uneven.then(|| before.unwrap_or_else(new));
         u.run.fitting = Some(Fitting {
             target: Target {
+                radius: u.run.shape.radius as f32,
+                exact: false,
+                least: 0.0,
                 cols,
                 rows: self.atlas.rows,
                 mean,
                 variance,
             },
             own,
+            parts: Vec::new(),
             from: self.from.clone(),
             uneven,
         });
@@ -593,7 +617,7 @@ impl Unfolding<'_> {
     }
 
     /// What there is to say of the surface at other places (in the file's order), over the neighbours of three rings; the surface as it was.
-    fn elsewhere(
+    pub(super) fn elsewhere(
         &mut self,
         p: &mut Process,
         at: &[Four],

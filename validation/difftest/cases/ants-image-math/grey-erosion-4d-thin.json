@@ -1,0 +1,184 @@
+{
+ "defect": "ITK-95",
+ "description": "GE in 4D on an image of two voxels in y",
+ "expect": "pass",
+ "found": {
+  "detail": "values (bit-identical): 2 of 352 values differ; max |diff| 1 (1.0e+00 of max |ANTs|), at most 1065353216 ulp",
+  "n": 5742,
+  "seed": "50505",
+  "shrink_moves": [],
+  "signature": [
+   "values (bit-identical)"
+  ]
+ },
+ "id": "grey-erosion-4d-thin",
+ "implementations": [
+  "port"
+ ],
+ "reason": "reproduce gave the true values, not ITK's",
+ "recipe": {
+  "extra": {},
+  "features": {
+   "axis0": 1.0,
+   "axis1": 1.15,
+   "axis2": 0.85,
+   "bias0": 0.0075,
+   "bias1": 0.01,
+   "bias2": -0.0075,
+   "bias3": -0.0025,
+   "centre0": 1.5,
+   "centre1": -1.0,
+   "centre2": -1.0,
+   "content": "head",
+   "dimension": 4,
+   "dtype": "uint16",
+   "extreme": false,
+   "image dimension differs": false,
+   "labels for grey morphology": false,
+   "noise": 1.0,
+   "operation": "GE",
+   "orientation": "axes",
+   "origin0": -15.75,
+   "origin1": 21.0,
+   "origin2": -46.0,
+   "qfac": 1,
+   "qform_code": 0,
+   "radius": "1",
+   "range": "plain",
+   "sform": "same",
+   "sform_code": 0,
+   "shape": "22x2x1x8",
+   "size": 28.5,
+   "spacing0": 1.0,
+   "spacing1": 0.8,
+   "spacing2": 1.2,
+   "specials": 1,
+   "suffix": ".nii",
+   "tissues": "t1",
+   "tr": 3.0,
+   "tunits": "msec",
+   "units": "mm"
+  },
+  "groups": [
+   {
+    "args": [
+     "4"
+    ],
+    "name": "dimension",
+    "optional": false
+   },
+   {
+    "args": [
+     "{out}"
+    ],
+    "name": "output",
+    "optional": false
+   },
+   {
+    "args": [
+     "GE"
+    ],
+    "name": "operation",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:a}"
+    ],
+    "name": "image",
+    "optional": false
+   },
+   {
+    "args": [
+     "1"
+    ],
+    "name": "operands",
+    "optional": false
+   }
+  ],
+  "inputs": {
+   "a": {
+    "content": {
+     "axes": [
+      1.0,
+      1.15,
+      0.85
+     ],
+     "bias": [
+      0.0075,
+      0.01,
+      -0.0075,
+      -0.0025
+     ],
+     "centre": [
+      1.5,
+      -1.0,
+      -1.0
+     ],
+     "noise": 1.0,
+     "seed": 495084891,
+     "size": 28.5,
+     "tissues": "t1",
+     "type": "head"
+    },
+    "dtype": "uint16",
+    "geometry": {
+     "origin": [
+      -15.75,
+      21.0,
+      -46.0
+     ],
+     "qfac": 1,
+     "qform_code": 0,
+     "quaternion": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "sform": "same",
+     "sform_code": 0,
+     "spacing": [
+      1.0,
+      0.8,
+      1.2
+     ],
+     "units": "mm"
+    },
+    "scaling": null,
+    "shape": [
+     22,
+     2,
+     1,
+     8
+    ],
+    "suffix": ".nii",
+    "timing": {
+     "slice_code": 0,
+     "tr": 3000.0,
+     "tunits": "msec"
+    },
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0,
+     "specials": [
+      "outlier"
+     ]
+    }
+   }
+  },
+  "n": 5742,
+  "options": [
+   "GE",
+   "GE (1 operands)",
+   "dimension 4"
+  ],
+  "seed": "50505",
+  "tool": "ants-image-math"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "ants-image-math",
+ "tier": "smoke",
+ "tool": "ants-image-math"
+}

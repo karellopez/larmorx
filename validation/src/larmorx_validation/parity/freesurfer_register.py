@@ -19,8 +19,10 @@ import shutil
 import struct
 from pathlib import Path
 
+import nibabel as nib
 import nibabel.freesurfer as nf
 import numpy as np
+from nibabel.gifti import GiftiDataArray, GiftiImage
 
 from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
@@ -96,6 +98,24 @@ def more(rng: np.random.Generator, where: Path) -> None:
         ("label/lh.di", 7 * np.abs(np.cos(q[:, 0]))),
     ):
         (where / name).write_bytes(values(v, faces))
+
+
+def pictures(rng: np.random.Generator, where: Path) -> None:
+    """Overlays as GIFTI files and as volumes, some that do not fit; and a sphere so dented that folds are left beside a label's border."""
+    v = nf.read_morph_data(where / "a" / "lh.sulc").astype(np.float32)
+    one = lambda v, kind: GiftiDataArray(v, intent=f"NIFTI_INTENT_{kind}")  # noqa: E731
+    for name, arrays in (
+        ("ov", [one(v, "SHAPE")]),
+        ("two", [one(v, "TIME_SERIES"), one(v * 2, "TIME_SERIES")]),
+        ("long", [one(np.tile(v, 2), "SHAPE")]),
+        ("bad", [one(v, "SHAPE"), one(v[:9], "SHAPE")]),
+        ("vec", [one(np.zeros((len(v), 3), np.float32), "VECTOR")]),
+    ):
+        nib.save(GiftiImage(darrays=arrays), where / "label" / f"lh.{name}.gii")
+    for name, k in (("ov", 1), ("big", 4)):
+        mgh.write(where / "label" / f"lh.{name}.mgh", mgh.mgh(np.tile(v, k).reshape(-1, 1, 1), kind=mgh.FLOAT))  # fmt: skip
+    subject(rng, where / "d", 3, 9.0)
+    keep(np.random.default_rng(1), where, "d", 60)
 
 
 def transform(kind: int, source: tuple[float, ...], destination: tuple[float, ...]) -> str:
@@ -178,6 +198,7 @@ def fill(where: Path) -> None:
     mgh.write(where / "m.mgz", atlas(rng, 48))
     more(rng, where)
     regions(where)
+    pictures(np.random.default_rng(6), where)
     for name, features, subjects in (("m1.mgh", 1, 40), ("m2.mgh", 2, 40), ("m4.mgh", 4, 40), ("one.mgh", 1, 1)):  # fmt: skip
         mgh.write(where / name, atlas(rng, 32, features, subjects))
     own, other = (1, 2, 3), (5, 6, 7)  # (the surfaces' own volume, another one)
@@ -204,7 +225,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
     "messages": ("the command line: the help, versions, unknown options, missing names and values", [
         "", "a/lh.sphere m.mgh", "--help", "-help", "-usage", "-h", "-u", "-?", "--version", "--all-info", "-vector", "-zzz", f"-zzz {A}", f"-tol x {A}", "-tol", "-a", "-vnum 7", "-rotate 1 2", "-sreg", f"- {A}", " ".join(["-sigma 1"] * 11) + f" {A}"]),
     "failures": ("files that are not there or are something else", [
-        "a/none m.mgh lh.o", "a/lh.sulc m.mgh lh.o", "a/lh.sphere none.mgh lh.o", "a/lh.sphere none.tif lh.o", "n/lh.sphere m.mgh lh.o", f"-o none {A}", f"-curv1 none {A}", f"-curv1 smoothwm {A}", f"-sreg none {A}", f"{SHORT} -canon lh.sphere {A}"]),
+        "a/none m.mgh lh.o", "a/lh.sulc m.mgh lh.o", "a/lh.sphere none.mgh lh.o", *(f"a/lh.sphere {name} lh.o" for name in ("none.tif", "none", "-a", "none.xyz", "none.jpg", "none.PGM", "none.mat", "none#2")), "n/lh.sphere m.mgh lh.o", f"-o none {A}", f"-curv1 none {A}", f"-curv1 smoothwm {A}", f"-sreg none {A}", f"{SHORT} -canon lh.sphere {A}"]),
     "options": ("every option with a value, every energy told", [told_all(f"{SHORT} -{o} {v} {A}") for o, given in VALUES.items() for v in given]),
     "flags": ("the options without a value, and several together", [told_all(f"{x} {A}") for x in (
         "-curv", *(f"{SHORT} {o}" for o in ("-nocurv", "-norot", "-nosulc", "-median", "-nonorm", "-reverse", "-lm", "-search", "-m 0.5", "-noinflated", "-init")), "-n 1 -a 256 -inflated", "-n 1 -a 1024 -inflated -norot",
@@ -213,7 +234,8 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"{SHORT} -1 {o} a/lh.sphere b/lh.sphere lh.o" for o in ("", "-s 0.25", "-surf2 white -nonmax", "-curv2 sulc", "-curv0 none", "-curv1 none", "-surf2 none")), f"{SHORT} -1 -nocurv a/lh.sphere r/rh.sphere lh.o",
         "-1 a/lh.sphere none lh.o", "-1 a/lh.sphere b/lh.none lh.o")]),
     "label": ("a label's vertices alone", [told_all(f"{x} {A}") for x in (
-        *(f"{SHORT} -keep-label a/lh.keep.label {o}" for o in ("", "-median", "-nonmax -nocurv", "-lap 0.5", "-search", "-jacobian jac", "-trinarize 0.4 -nonmax")), "-keep-label a/lh.odd.label", "-keep-label none", f"{SHORT} -nocurv -nonmax -keep-label a/lh.apart.label", f"{SHORT} -nocurv -nonmax -keep-label a/lh.two.label")]),
+        *(f"{SHORT} -keep-label a/lh.keep.label {o}" for o in ("", "-median", "-nonmax -nocurv", "-lap 0.5", "-search", "-jacobian jac", "-trinarize 0.4 -nonmax")), "-keep-label a/lh.odd.label", "-keep-label none", f"{SHORT} -nocurv -nonmax -keep-label a/lh.apart.label", f"{SHORT} -nocurv -nonmax -keep-label a/lh.two.label")]
+        + [told_all(f"{x} -keep-label d/lh.some.label d/lh.sphere m.mgh lh.o") for x in ("-n 1 -a 1", "-n 1 -a 1 -norot -lap 0.4", f"{SHORT} -median -nocurv")]),
     "surfaces": ("recon-all's call on every kind of sphere, and other maps", [told_all(x) for x in (
         f"-curv -threads 1 {F}", f"-curv -threads 1 {R}", f"{SHORT} e/lh.sphere m.mgh lh.o", "-n 3 -a 16 b/lh.sphere m.mgz lh.o", "-n 5 -a 64 f/lh.sphere m.mgz lh.o", f"-n 4 -a 1 {F}", f"{SHORT} -nosulc {F}", f"{SHORT} -remove_negative 0 {F}")]),
     "transform": ("the rotation of a transform first (-reg)", [
@@ -224,7 +246,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
             "-addframe 1 1 1 0 -addframe 1 2 1 0", "-addframe 16 1 1 0", "-addframe -1 1 1 0", "-addframe 3 1 1 0 -addframe 1 1 1 0", "-keep-label a/lh.keep.label -addframe 3 1 1 0 -addframe 8 2 1 0", "-lap 0.4 -vsmooth -addframe 3 1 1 0",
             "-topology -addframe 3 1 1 0.2", "-median -addframe 3 1 1 0", "-nonorm -addframe 4 1 0.1 0", "-multi_scale 2 -addframe 3 1 1 0", "-init -addframe 3 1 1 0 -addframe 8 2 1 0", "-init -addframe 8 0 1 0")),
         "-nangles 2 -min_degrees 8 -sigma 2 -init -addframe 3 0 1 0 -addframe 1 3 2 0 a/lh.sphere m4.mgh lh.o", "-sigma 3 -sigma 1 -min_degrees 16 -nangles 4 -addframe 1 1 1 0 a/lh.sphere m4.mgh lh.o", "-norot -sigma 2 -overlay ov 0 a/lh.sphere m1.mgh lh.o",
-        "-norot -sigma 2 -overlay ov 0 a/lh.sphere one.mgh lh.o", "-norot -sigma 2 -distance di 0 -ocorr 3 -overlay ov 0 a/lh.sphere m2.mgh lh.o", "-norot -sigma 2 -overlay-dir a -overlay graymid 0 a/lh.sphere m1.mgh lh.o", "-norot -overlay lost 0 a/lh.sphere m1.mgh lh.o",
+        "-norot -sigma 2 -overlay ov 0 a/lh.sphere one.mgh lh.o", "-norot -sigma 2 -distance di 0 -ocorr 3 -overlay ov 0 a/lh.sphere m2.mgh lh.o", "-norot -sigma 2 -overlay-dir a -overlay graymid 0 a/lh.sphere m1.mgh lh.o", *(f"-norot -sigma 2 -overlay {name} 0 a/lh.sphere m1.mgh lh.o" for name in ("lost", "ov.gii", "two.gii", "long.gii", "bad.gii", "vec.gii", "lost.gii", "ov.mgh", "big.mgh")),
         "-norot -overlay ov 0 a/lh.sphere m2.mgh lh.o", "-norot -sigma 2 -1 -s 0.25 -overlay ov 0 -distance di 0 a/lh.sphere a/lh.sphere lh.o", "-norot -1 -overlay lost 0 a/lh.sphere a/lh.sphere lh.o")] + ["-n 1 -a 1 -norot -addframe 1 1 1 0 a/lh.sphere m4.mgh lh.o"]),
     "regions": ("the medial wall left out (-annot), labels a classifier holds in place (-L, -E)", [told_all(x) for x in (
         *(f"{SHORT} -annot a/{o} {A}" for o in ("wall.annot", "half.annot", "wall.annot -keep-label a/lh.keep.label", "wall.annot -jacobian jac -nonmax", "wall.annot -multi_scale 1", "wall.annot -topology", "wall.annot -lap 1 -reverse", "none")),
@@ -241,6 +263,17 @@ LINES: dict[str, tuple[str, list[str]]] = {
 }  # fmt: skip
 #: Seeded subjects of each tier, each with one line: their count and seed.
 RANDOM = {"smoke": (6, 1), "standard": (150, 2)}
+
+
+def keep(rng: np.random.Generator, where: Path, name: str = "a", most: float = 90) -> None:
+    """A label of the subject's sphere without a cap and a few more vertices, as a cortex has them."""
+    at = nf.read_geometry(where / name / "lh.sphere")[0]
+    away = rng.normal(size=3)
+    kept = at @ away / np.linalg.norm(away) > rng.uniform(-most, 60)
+    kept &= rng.random(len(at)) > rng.choice([0, 0, 0.1])
+    vs = np.flatnonzero(kept)
+    head = f"#!ascii label  , from subject x vox2ras=TkReg\n{len(vs)}\n"
+    (where / name / "lh.some.label").write_text(head + "".join(f"{v}  0  0  0 0\n" for v in vs))
 
 
 def draw(rng: np.random.Generator, where: Path) -> str:
@@ -279,6 +312,9 @@ def draw(rng: np.random.Generator, where: Path) -> str:
         for name in rng.choice(["top", "end"], size=rng.integers(0, 3), replace=False):
             words.append(f"-L {name}.label c.gcs {rng.choice(['one', 'two'])}")
         words += ["-E", str(rng.integers(1, 5000))] if rng.random() < 0.3 else []
+    elif rng.random() < 0.3:
+        keep(rng, where)
+        words.append("-keep-label a/lh.some.label")
     return told_all(" ".join([*before, *words, "a/lh.sphere", "m.mgh", "lh.o"]))
 
 

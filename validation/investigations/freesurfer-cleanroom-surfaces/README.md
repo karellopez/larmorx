@@ -171,6 +171,12 @@ field is there too, asked for by FreeSurfer's variable `FREESURFER_MRISrigidBody
 **Several fields at once** (`-addframe`, `-overlay`, `-distance`, `-init`; `fields.rs`): FreeSurfer's sphere bit for bit on 40 forms, with ripped vertices, two fields at one place, a template of one subject and every kind of overlay file. FreeSurfer's program ends with an error there unless `-dist 0` is given (FS-1763): by default larmorx keeps the original surface's distances.
 What no text said was found by letting three vertices move and one field weigh a million times more, so that the energy shows single roundings: the squares under the root of a sample's angle are floats, their difference a double.
 
+**The vertices a label leaves out** (`-keep-label`). When the last folds are taken out, a vertex that was left out and was once a corner of a folded face keeps its mark to the end, and once the marks are widened by a ring its neighbours are
+smoothed at every step after that (`specs/freesurfer-surfio.md` §99.2: ripped vertices keep their marks). Found on a recorded head with dents beside its medial wall (102 of 172,151 vertices up to 1.5 mm off; 0 now, and 0 of 170 seeded spheres with a label).
+
+**One log for both streams.** `one_log.py` runs FreeSurfer's program and the candidate with both streams in one pipe and compares the order of the lines: 33 forms of call, every one in FreeSurfer's order. FreeSurfer flushes standard output after the
+settings, before a file's format is looked for by its content, before the warning about a sphere off its centre, and after the registration.
+
 ### Speed and memory (first estimates: a busy machine, load 45)
 
 | | one thread | FreeSurfer, one thread |

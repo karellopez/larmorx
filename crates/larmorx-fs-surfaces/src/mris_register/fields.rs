@@ -42,9 +42,6 @@ pub(super) const NAMES: [Option<&str>; 16] = [
     Some("overlay"),
     Some("distance_transform"),
 ];
-/// Every field's maps of one width, and the last one's means as they were sampled.
-type Width = (Vec<Part>, Vec<f32>);
-
 /// The most fields there may be.
 const MOST: usize = 50;
 
@@ -205,7 +202,9 @@ impl Registration<'_> {
                 s.mean_neighbours = mean;
             }
         }
-        let mut fields: Vec<Field> = o.fields.iter().filter(|f| f.counts()).cloned().collect();
+        let numbered = o.fields.iter().enumerate().filter(|(_, f)| f.counts());
+        let (given, mut fields): (Vec<usize>, Vec<Field>) =
+            numbered.map(|(i, f)| (i, f.clone())).unzip();
         if fields.is_empty() {
             self.shape = Some(s);
             return Ok(true);
@@ -243,13 +242,19 @@ impl Registration<'_> {
                 "one vector in the place of every vertex's pull, as in FreeSurfer",
             );
         }
+        // (what the surface holds when the first width's files are written: the last numbers read)
+        let read = fields.iter().rposition(Field::counts);
+        let mut held = own[read.unwrap_or(own.len() - 1)].clone();
         let mut stay = stay;
         for (i, sigma) in self.o.widths.clone().into_iter().enumerate() {
             self.extra.sigma = sigma.into();
             self.tell_width(p, &mut u, sigma);
-            let Some((parts, wanted)) = self.parts(p, &mut u, &fields, &own, sigma)? else {
+            let Some(mut parts) = self.parts(p, &mut u, &fields, &own, sigma)? else {
                 return Ok(false);
             };
+            for (q, &i) in parts.iter_mut().zip(&given) {
+                q.given = i;
+            }
             self.numbers = parts.first().map(|f| f.own.clone()).unwrap_or_default();
             if let Some(wall) = self.wall {
                 p.put_out(held::SAID);
@@ -277,13 +282,16 @@ impl Registration<'_> {
                 from: self.from.clone(),
                 uneven: self.o.uneven.then(|| Uneven::new(n)),
             });
-            self.write_fields(
-                p,
-                &mut u,
-                &wanted,
-                sigma,
-                own.last().filter(|_| i == 0).map(Vec::as_slice),
-            )?;
+            self.write_fields(p, &mut u, &held, sigma, i == 0)?;
+            let parts = &u.run.fitting.as_ref().expect("the fields").parts;
+            let weighs = |q: &&Part| q.weight + q.polar != 0.0;
+            if let Some(q) = parts
+                .iter()
+                .find(weighs)
+                .filter(|_| u.run.records.is_some())
+            {
+                held.clone_from(&q.own);
+            }
             if !stay {
                 stay = true;
                 let range = [o.least_angle, o.largest_angle];
@@ -410,8 +418,7 @@ impl Registration<'_> {
         Ok(Some(v))
     }
 
-    /// Every field's two maps of one width: the average brain's as this surface samples them, and the surface's own numbers; the last
-    /// field's means as they were sampled.
+    /// Every field's two maps of one width: the average brain's as this surface samples them, and the surface's own numbers.
     fn parts(
         &self,
         p: &mut Process,
@@ -419,7 +426,7 @@ impl Registration<'_> {
         fields: &[Field],
         own: &[Vec<f32>],
         sigma: f32,
-    ) -> Result<Option<Width>, Stop> {
+    ) -> Result<Option<Vec<Part>>, Stop> {
         let s = &mut u.run.shape;
         let threads = s.threads;
         let atlas = &self.atlas;
@@ -521,6 +528,7 @@ impl Registration<'_> {
                 own: Vec::new(),
                 weight: f.weight,
                 polar: f.polar,
+                given: i,
             });
             held.push(v);
         }
@@ -550,6 +558,6 @@ impl Registration<'_> {
             normalized(p, s, &self.o, f, &mut v);
             parts[i].own = v;
         }
-        Ok(Some((parts, held.pop().unwrap_or_default())))
+        Ok(Some(parts))
     }
 }

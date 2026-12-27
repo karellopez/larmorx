@@ -243,3 +243,97 @@ fn a_map_that_is_not_there() {
     assert_eq!(read("m.jpg", Fix), (Err(255), own));
     assert_eq!(read("m.rgb", Reproduce), (Err(139), String::new()));
 }
+
+/// A TIFF file of three pages of 2 columns and 3 rows, FreeSurfer's way up: page `n` holds `10 n` to `10 n + 5`.
+fn pages() -> Vec<u8> {
+    let mut b = b"II*\0\0\0\0\0".to_vec();
+    let mut link = 4;
+    for page in 0..3u32 {
+        let at = b.len() as u32;
+        for k in 0..6u32 {
+            b.extend(((10 * page + k) as f32).to_le_bytes());
+        }
+        let next = (b.len() as u32).to_le_bytes();
+        b[link..link + 4].copy_from_slice(&next);
+        let tags = [
+            (256u16, 2u32),
+            (257, 3),
+            (258, 32),
+            (259, 1),
+            (262, 1),
+            (273, at),
+            (274, 4),
+            (277, 1),
+            (278, 3),
+            (279, 24),
+            (284, 1),
+            (339, 3),
+        ];
+        b.extend((tags.len() as u16).to_le_bytes());
+        for (tag, value) in tags {
+            let long = matches!(tag, 256 | 257 | 273 | 278 | 279);
+            b.extend(tag.to_le_bytes());
+            b.extend(if long { 4u16 } else { 3 }.to_le_bytes());
+            b.extend(1u32.to_le_bytes());
+            b.extend(value.to_le_bytes());
+        }
+        link = b.len();
+        b.extend([0; 4]);
+    }
+    b
+}
+
+/// A `#n` at the end of a TIFF file's name: the map from page `n` on (`specs/mris_curvature.md` §6, `specs/freesurfer-io.md` §122, §148).
+#[test]
+fn a_map_from_a_page_on() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let dir = dir.path();
+    for name in ["m.tif", "m", "m.xyz"] {
+        std::fs::write(dir.join(name), pages()).expect("a map");
+    }
+    let read = |name: &str, mode| {
+        let (mut p, t) = process(mode);
+        // (the mark is no part of a folder's name here)
+        let at = format!("{}/{name}", dir.display());
+        let r = Map::read(&mut p, at.as_bytes());
+        let r = r.map(|m| m.map(|m| (m.cols, m.rows, m.frames.iter().map(|f| f[0]).collect())));
+        (r.map_err(Stop::status), said(&t, dir), noted(&p))
+    };
+    type Frames = Option<(usize, usize, Vec<f32>)>;
+    let whole: Frames = Some((2, 3, vec![0.0, 10.0, 20.0]));
+    let line =
+        "TiffReadStrippedImage(): read strip image 2 x 3, nsamples = 1, bits_per_sample = 32\n";
+    let none: Vec<&str> = Vec::new();
+    for mode in [Fix, Reproduce] {
+        for name in ["m.tif", "m.tif#0", "m.tif#-2", "m.tif#x"] {
+            let r = read(name, mode);
+            assert_eq!(r, (Ok(whole.clone()), line.repeat(3), none.clone()));
+        }
+        // (the ending counts wherever the last point is)
+        for name in ["m.tif#1", "m#1.tif"] {
+            let two = Some((2, 3, vec![10.0, 20.0]));
+            assert_eq!(read(name, mode), (Ok(two), line.repeat(2), none.clone()));
+        }
+        // no file, and a TIFF under another ending
+        let last = |name: &str| format!("error: MRISPread({name}): could not open file\n");
+        let (r, t, _) = read("none.tif#2", mode);
+        let own = "TIFFOpen: none.tif: Cannot open.\nerror: No such file or directory\n";
+        assert_eq!((r, t), (Ok(None), own.to_owned() + &last("none.tif#2")));
+        let (r, t, _) = read("m.xyz#1", mode);
+        assert_eq!((r, t), (Ok(None), last("m.xyz#1")));
+    }
+    // a page that is not there (FS-864)
+    for n in [3, 5] {
+        let (r, t, ids) = read(&format!("m.tif#{n}"), Fix);
+        let own = format!(
+            "error: TiffReadImage(m.tif): frames {n} to 2 asked of a file of 3 pages\nerror: MRISPread(m.tif#{n}): could not open file\n"
+        );
+        assert_eq!((r, t, ids), (Ok(None), own, vec!["FS-864"]));
+    }
+    let (r, t, ids) = read("m.tif#3", Reproduce);
+    let empty = Some((2, 3, Vec::new()));
+    assert_eq!((r, t, ids), (Ok(empty), String::new(), vec!["FS-864"]));
+    let (r, t, ids) = read("m.tif#5", Reproduce);
+    let own = "error: Cannot allocate memory\nerror: ImageAlloc: could not allocate 3x2 buffer\n\n";
+    assert_eq!((r, t, ids), (Err(0), own.to_owned(), vec!["FS-864"]));
+}

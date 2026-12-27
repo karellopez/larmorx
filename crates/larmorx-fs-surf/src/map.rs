@@ -6,7 +6,7 @@
 use std::f64::consts::PI;
 
 use larmorx_core::cfmt::Streams;
-use larmorx_core::defects::{FS_1582, FS_2336};
+use larmorx_core::defects::{FS_864, FS_1582, FS_2336};
 use larmorx_core::libtiff::TiffMessages;
 use larmorx_core::math::Libm;
 use larmorx_fs_core::atan;
@@ -93,7 +93,10 @@ impl Map {
             }));
         }
         let map = match ending(name) {
-            (_, _, kind) if TIFF.contains(&&kind[..]) => Map::from_tiff(p, name)?,
+            // (`#n` at the name's end: from page n on, all of them below 0)
+            (file, first, kind) if TIFF.contains(&&kind[..]) => {
+                Map::from_tiff(p, file, first.max(0) as u32)?
+            }
             other => {
                 picture(p, other)?;
                 None
@@ -106,8 +109,8 @@ impl Map {
         Ok(map)
     }
 
-    /// The pages of a TIFF file from page `first` on (`specs/freesurfer-io.md` §148) as frames: strips of one float a pixel. A page's rows are the map's from
-    /// the last to the first when it says that its first row is the lowest one, which FreeSurfer's do.
+    /// The pages of a TIFF file from page `first` on (`specs/freesurfer-io.md` §148) as frames: strips of one float a pixel. A page's rows
+    /// are the map's from the last to the first when it says that its first row is the lowest one, which FreeSurfer's do.
     fn from_tiff(p: &mut Process, name: &[u8], first: u32) -> Result<Option<Map>, Stop> {
         let file = String::from_utf8_lossy(name).into_owned();
         let options = tiff::Options {

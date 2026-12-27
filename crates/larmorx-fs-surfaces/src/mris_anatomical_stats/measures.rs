@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What is measured of each structure (`specs/mris_anatomical_stats.md` §3).
 
+use larmorx_fs_surf::fundamental::Curvatures;
 use larmorx_fs_surf::shape::{Four, Shape};
-
-use crate::mris_curvature::fit::Curvatures;
 
 /// A structure's numbers.
 #[derive(Clone, Copy, Debug, Default)]

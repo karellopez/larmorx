@@ -388,7 +388,9 @@ fn cortex(
     let segments = connected(mesh, &not);
     p.put_out(format!("{} non-cortical segments detected\n", segments.len()).as_bytes());
     let most = segments.iter().map(Vec::len).max().unwrap_or(0);
-    p.put_out(format!("only using segment with {most} vertices\n").as_bytes());
+    // (the size that FreeSurfer begins with is -1, and stays without a segment)
+    let shown = if segments.is_empty() { -1 } else { most as i64 };
+    p.put_out(format!("only using segment with {shown} vertices\n").as_bytes());
     for (k, list) in segments.iter().enumerate() {
         if list.len() < most {
             p.put_out(format!("erasing segment {k} (vno[0] = {})\n", list[0]).as_bytes());

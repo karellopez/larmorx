@@ -30,6 +30,28 @@ LARMORX_KEEP_TOPOLOGY=<folder> cargo test --release -p larmorx-fs-topology --tes
 - **Faces of no area**: in 1,200 pairs of small triangles the crossing test of `larmorx-fs-surf` gives the official answer on all 591 proper pairs; where one triangle's corners lie on a line it says "crossing" in 255 pairs of 559 where FreeSurfer says "none" (FreeSurfer: only where the line runs through the other triangle, or lies in its plane as the second of the two).
   The greedy search makes such faces from a surface of whole half millimetres: other counts in the lines, the same corrected surface.
 
+### What the default changes on the recorded heads (`default_moves.py`, 2026-12-27)
+
+The faces that cross in FreeSurfer's file drawn apart (FS-1756). *off*: how far the brain's intensity at the moved vertices lies from the middle between white and gray around them, in FreeSurfer's file and in larmorx's.
+
+| hemisphere | vertices moved | mean, farthest (mm) | defects they lie at | off before | off after |
+|---|---|---|---|---|---|
+| ds000005-sub-01 lh | 28 | 0.79, 2.30 | 2 of 15 | 6.9 | 7.6 |
+| ds000005-sub-01 rh | 35 | 1.23, 14.84 | 3 of 15 | 8.0 | 3.9 |
+| ds000228-sub-pixar008 lh | 36 | 0.71, 1.75 | 3 of 28 | 10.9 | 8.8 |
+| ds000228-sub-pixar008 rh | 205 | 0.92, 4.59 | 12 of 27 | 5.6 | 5.5 |
+| ds002422-sub-02 lh | 480 | 1.52, 8.91 | 17 of 35 | 15.4 | 17.1 |
+| ds002422-sub-02 rh | 609 | 1.92, 11.54 | 11 of 40 | 3.7 | 8.4 |
+| ds004173-sub-603309 lh | 954 | 1.34, 11.70 | 28 of 96 | 3.9 | 7.1 |
+| ds004173-sub-603309 rh | 724 | 1.04, 8.35 | 20 of 78 | 3.5 | 5.7 |
+| ds005003-sub-RS001 lh | 573 | 1.16, 9.38 | 11 of 28 | 2.4 | 3.5 |
+| ds005003-sub-RS001 rh | 39 | 0.95, 2.32 | 5 of 17 | 7.2 | 5.9 |
+| ds005454-sub-16 lh | 78 | 0.95, 3.58 | 4 of 15 | 7.0 | 8.8 |
+| ds005454-sub-16 rh | 53 | 0.59, 2.39 | 3 of 16 | 5.7 | 6.2 |
+
+Every moved vertex is one of a patch or lies within 5 mm of a defect. **The surface no longer cuts itself, but the vertices are not nearer to the image for it**: farther on eight hemispheres of twelve. The way it is done (FreeSurfer's own: 100 rounds of smoothing on the vertices of crossing faces, until none is left) moves some of them far;
+a way that moves them less is worth looking for. recon-all goes on with an even mesh and takes crossing faces out again right after this program.
+
 ## Results (relay 1, 2026-12-25; `reproduce`)
 
 - **The corrected surface and the three defect files are FreeSurfer's, bit for bit, on the twelve recorded hemispheres** (the surface's provenance aside), and every line of the runs on nine; on the other three one generation's line each differs in its last digit.

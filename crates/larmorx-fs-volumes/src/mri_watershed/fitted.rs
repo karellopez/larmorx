@@ -6,12 +6,12 @@ use larmorx_core::math::tanh_glibc;
 use larmorx_fs_core::mri::{Mri, VolGeom};
 use larmorx_fs_core::{Process, Stop};
 
-use super::balloon::{Balloon, Grid, Until, along, held, reach, three};
+use super::balloon::{Balloon, Grid, Until, along, bitw, displaced, held, reach, three};
 use super::basins::Watershed;
 use super::guide::Guide;
 use super::options::{Options, Template};
 use super::tissues;
-use super::{Size, error, local, template};
+use super::{Size, error, local, surfaces, template};
 use crate::text::doubles;
 
 /// The brain of the input by the last surface: 1 inside.
@@ -64,7 +64,7 @@ pub fn fitted(
         p.put_out(format!("\n      modification of the brain radius to {r}").as_bytes());
     }
     let middle = to_surface(&grid, centre);
-    let scale = (0.8 * f64::from(radius)) as f32;
+    let scale = f64::from((0.8 * f64::from(radius)) as f32);
     coarse.place([scale; 3], middle);
     let until = Until {
         measure: 5.0,
@@ -118,11 +118,22 @@ pub fn fitted(
         None => tissues,
     };
     let (mut fine, middle) = finer(p, &coarse, grid.clone())?;
+    if std::env::var("LX_SK").is_ok() {
+        let head = surfaces::Head {
+            input,
+            geometry,
+            radius,
+            middle,
+            tissue: tissues[0],
+            white: found.white.value,
+        };
+        surfaces::save(p, o, &fine, &head)?;
+        return Ok(brain);
+    }
     let passes = second(p, o, &mut fine, &source, &tissues, split)?;
     if passes > 0 {
         p.put_out(format!("{passes} iterations").as_bytes());
     }
-    let _ = middle;
     let _ = template::check(p, o, &mut fine, &grid)?;
     p.put_out(b"\n\n********FINAL ITERATIVE TEMPLATE DEFORMATION********");
     p.put_out(b"\nCompute Local values csf/gray");
@@ -132,9 +143,21 @@ pub fn fitted(
     fine.normals(p);
     let own = local::values(p, &fine, volume, &image, &mut csf, &mut whole)?;
     p.put_out(b"\nFine Segmentation...");
-    let passes = local::last(p, &mut fine, &source, &own, found.white.max + 25)?;
+    let passes = local::last(p, &mut fine, &source, &own, found.white.max + 10 + 25)?;
     p.put_out(format!("{passes} iterations\n").as_bytes());
     local::darkest(p, &mut fine, &image, o.dark)?;
+    let on = held_by(p, &fine, input, geometry);
+    let head = surfaces::Head {
+        input,
+        geometry,
+        radius,
+        middle,
+        tissue: tissues[0],
+        white: found.white.value,
+    };
+    surfaces::save(p, o, &fine, &head)?;
+    return Ok(on);
+    #[allow(unreachable_code)]
     Ok(held_by(p, &fine, input, geometry))
 }
 
@@ -155,7 +178,7 @@ fn finer(p: &mut Process, coarse: &Balloon, grid: Grid) -> Result<(Balloon, [f64
     }
     let middle = middle.map(|v| v / n as f64);
     let half = [0, 1, 2].map(|a| (high[a] - middle[a]).min(middle[a] - low[a]));
-    fine.place(half.map(|v| v as f32), middle);
+    fine.place(half, middle);
     p.put_out(
         format!(
             "\n      highly tesselated surface with {} vertices",
@@ -202,16 +225,16 @@ fn second(
                     -0.25
                 };
                 let (t, s) = (around.tangent, around.normal);
-                [0, 1, 2].map(|k| {
-                    (0.8 * f64::from(t[k]) + 0.5 * f64::from(s[k]) + f * f64::from(n[k])) as f32
-                })
+                displaced(t, s, 0.5, n, f)
             },
             |_, _, _| Ok(()),
         )?;
         return Ok(0);
     }
     p.put_out(b"\n      matching...");
-    fine.normals(p);
+    if !bitw(0) {
+        fine.normals(p);
+    }
     let regions = tissues::regions(p, fine, guide);
     let mut planes = Vec::new();
     let until = Until {
@@ -237,10 +260,29 @@ fn second(
             let samples = Samples::of(b, source, x, n, planes.borrow()[v]);
             let f = samples.pull(t.max, t.transition, t.grey) + tanh_glibc(0.1 * c);
             let t = held(around.tangent);
-            [0, 1, 2].map(|k| {
-                (0.8 * f64::from(t[k]) + q * f64::from(around.normal[k]) + f * f64::from(n[k]))
-                    as f32
-            })
+            if bitw(2) {
+                displaced(t, around.normal, q as f32, n, f as f32)
+            } else {
+                [0, 1, 2].map(|k| {
+                    (0.8 * f64::from(t[k])
+                        + if bitw(3) {
+                            q * f64::from(around.normal[k]) + f * f64::from(n[k])
+                        } else if bitw(4) {
+                            f64::from(
+                                (q * f64::from(around.normal[k]) + f * f64::from(n[k])) as f32,
+                            )
+                        } else if bitw(5) {
+                            f64::from(q as f32 * around.normal[k]) + f * f64::from(n[k])
+                        } else {
+                            q * f64::from(around.normal[k])
+                        }
+                        + if bitw(3) || bitw(4) || bitw(5) {
+                            0.0
+                        } else {
+                            f * f64::from(n[k])
+                        }) as f32
+                })
+            }
         },
         |b, _, _| {
             **planes.borrow_mut() = tissues::planes(b);
@@ -267,7 +309,12 @@ impl Samples {
 
     fn mean(&self, h: usize) -> f32 {
         let l = &self.0[h];
-        (2.0 * l[4] + l[1] + l[3] + l[5] + l[7]) / 6.0
+        match super::balloon::mode() {
+            64 => (l[4] + l[1] + l[3] + l[5] + l[7]) / 5.0,
+            65 => ((2.0 * l[4] + l[1] + l[3] + l[5] + l[7]) / 6.0).trunc(),
+            66 => l.iter().sum::<f32>() / 9.0,
+            _ => (2.0 * l[4] + l[1] + l[3] + l[5] + l[7]) / 6.0,
+        }
     }
 
     /// The force along the normal by the fluid's largest value, the transition and the grey matter's value.
@@ -285,9 +332,94 @@ impl Samples {
         self.tissue(transition, grey, 0.1)
     }
 
+    pub fn log(&self, v: usize, bone: i32, transition: i32) {
+        use std::io::Write;
+        static W: std::sync::LazyLock<Option<std::sync::Mutex<std::io::BufWriter<std::fs::File>>>> =
+            std::sync::LazyLock::new(|| {
+                std::env::var("LX_BR").ok().map(|n| {
+                    std::sync::Mutex::new(std::io::BufWriter::new(
+                        std::fs::File::create(n).unwrap(),
+                    ))
+                })
+            });
+        if let Some(w) = &*W {
+            let m = [0, 1, 2, 3].map(|h| self.mean(h));
+            let mut b = Vec::with_capacity(64);
+            for q in [v as f32, bone as f32, transition as f32]
+                .iter()
+                .chain(&m)
+                .chain(self.0.iter().flatten())
+            {
+                b.extend(q.to_le_bytes());
+            }
+            w.lock().unwrap().write_all(&b).unwrap();
+        }
+    }
+
     /// The value at the vertex.
     pub fn first(&self) -> f32 {
         self.0[0][4]
+    }
+
+    /// The force on the skin's surface by the bone's value and the transition.
+    pub fn skin(&self, bone: i32, transition: i32) -> f64 {
+        let k = super::balloon::mode();
+        let v = self.first();
+        let b = bone as f32;
+        if v == 0.0 {
+            return -0.25;
+        }
+        if if k == 62 {
+            v < (bone / 2) as f32
+        } else if k == 63 {
+            v <= b / 3.0
+        } else {
+            v <= (bone / 2) as f32
+        } {
+            return -0.1;
+        }
+        let m = [0, 1, 2, 3].map(|h| self.mean(h));
+        if if k == 7 {
+            m[1] < b && m[2] < b
+        } else if k == 8 {
+            m[0] < b && m[1] < b && m[2] < b
+        } else if k == 9 {
+            false
+        } else {
+            m[0] < b && m[1] < b
+        } {
+            return -0.2;
+        }
+        let t = transition as f32;
+        if k == 1 && m[1] < b && m[2] < b {
+            return if 100.0 * m[0] > 90.0 * m[1] && 100.0 * m[1] > 90.0 * m[2] {
+                -0.1
+            } else {
+                0.0
+            };
+        }
+        if k == 10 && m[1] < b && m[2] < b {
+            return 0.0;
+        }
+        if k == 11 && m[1] < b && m[2] < b {
+            return -0.1;
+        }
+        self.compared(
+            &m,
+            [
+                b,
+                if k == 4 {
+                    60.0
+                } else if k == 5 {
+                    46.0
+                } else {
+                    t
+                },
+            ],
+            t,
+            if k == 6 { 26 } else { 25 },
+            if k == 12 { 0.0 } else { 0.1 },
+        )
     }
 
     /// The force of what lies further in; `none` where nothing is clear.
@@ -301,33 +433,61 @@ impl Samples {
                 0.0
             };
         }
-        let greys = m.iter().filter(|&&m| m >= g).count();
-        let darks = m.iter().filter(|&&m| m < t).count();
+        self.compared(&m, [t, g], t, 18, none)
+    }
+
+    /// The layers, then the samples, by a dark and a bright value; `first` is what the first layer has to be above, `many` how
+    /// many dark samples decide.
+    fn compared(&self, m: &[f32; 4], [t, g]: [f32; 2], first: f32, many: usize, none: f64) -> f64 {
+        let k = super::balloon::mode();
+        let greys = m
+            .iter()
+            .filter(|&&m| if k == 40 { m > g } else { m >= g })
+            .count();
+        let darks = m
+            .iter()
+            .filter(|&&m| if k == 41 { m <= t } else { m < t })
+            .count();
         if darks >= 3 {
             return -0.2;
         }
-        if greys >= 3 && m[0] > t {
+        let over = |v: f32| if k == 42 { v >= first } else { v > first };
+        if k == 67 && greys == 4 {
             return 0.7;
         }
-        if greys == 2 && m[0] > t {
+        if k == 68 && greys >= 3 && m[0] <= first {
+            return 0.0;
+        }
+        if greys >= 3 && over(m[0]) {
+            return 0.7;
+        }
+        if greys == 2 && over(m[0]) {
             return 0.5;
         }
         if darks == 0 {
             return 0.3;
         }
         let all = self.0.iter().flatten();
-        let greys = all.clone().filter(|&&v| v >= g).count();
-        let darks = all.filter(|&&v| v < t).count();
+        let greys = all
+            .clone()
+            .filter(|&&v| if k == 43 { v > g } else { v >= g })
+            .count();
+        let darks = all
+            .filter(|&&v| if k == 44 { v <= t } else { v < t })
+            .count();
         let others = 36 - greys - darks;
-        if darks >= 18 {
+        let up = |n: usize, l: usize, w: u32| if k == w { n > l } else { n >= l };
+        if up(darks, many, 45) {
             -0.3
-        } else if greys >= 18 {
+        } else if up(greys, 18, 46) {
             0.5
-        } else if greys >= 15 {
+        } else if up(greys, 15, 47) {
             0.3
-        } else if greys > 9 && darks < 9 {
+        } else if (if k == 48 { greys >= 9 } else { greys > 9 })
+            && (if k == 49 { darks <= 9 } else { darks < 9 })
+        {
             0.5
-        } else if others > 30 {
+        } else if if k == 50 { others >= 30 } else { others > 30 } {
             none
         } else {
             0.0
@@ -351,7 +511,7 @@ fn held_by(p: &mut Process, b: &Balloon, input: &[u8], g: &VolGeom) -> Vec<u8> {
 }
 
 /// A place in voxels as the surface's coordinates.
-fn to_surface(grid: &Grid, at: [f64; 3]) -> [f64; 3] {
+pub fn to_surface(grid: &Grid, at: [f64; 3]) -> [f64; 3] {
     let [x, y, z] = at.map(|v| v as f32);
     grid.to_surface
         .map(|r| f64::from(((r[0] * x + r[1] * y) + r[2] * z) + r[3]))

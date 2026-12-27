@@ -12,6 +12,7 @@ mod guide;
 mod local;
 mod masks;
 mod options;
+mod surfaces;
 mod template;
 mod tissues;
 mod white;

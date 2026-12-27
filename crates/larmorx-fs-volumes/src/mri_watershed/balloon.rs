@@ -26,6 +26,22 @@ pub fn length(a: V3) -> f32 {
 /// `v` divided by its length where that is above 1.
 pub fn held(v: V3) -> V3 {
     let l = length(v);
+    if mode() == 70 {
+        let l = v
+            .iter()
+            .map(|c| f64::from(*c) * f64::from(*c))
+            .sum::<f64>()
+            .sqrt();
+        return if l > 1.0 {
+            v.map(|c| (f64::from(c) / l) as f32)
+        } else {
+            v
+        };
+    }
+    if mode() == 72 {
+        let i = 1.0 / l;
+        return if l > 1.0 { v.map(|c| c * i) } else { v };
+    }
     if l > 1.0 { v.map(|c| c / l) } else { v }
 }
 
@@ -56,6 +72,10 @@ impl Grid {
         })
     }
 
+    pub fn inverse(&self) -> &Rows {
+        &self.to_voxel
+    }
+
     #[inline(always)]
     pub fn at(&self, [x, y, z]: V3) -> V3 {
         self.to_voxel
@@ -65,7 +85,13 @@ impl Grid {
     /// The voxel of a point; none outside the volume.
     #[inline(always)]
     pub fn voxel(&self, at: V3) -> Option<[i32; 3]> {
-        let v = self.at(at).map(|v| (f64::from(v) + 0.5) as i32);
+        let v = if mode() == 56 {
+            self.at(at).map(|v| (v + 0.5f32) as i32)
+        } else if mode() == 61 {
+            self.at(at).map(|v| (f64::from(v) + 0.5).floor() as i32)
+        } else {
+            self.at(at).map(|v| (f64::from(v) + 0.5) as i32)
+        };
         let inside = (0..3).all(|a| v[a] >= 0 && v[a] < self.size[a]);
         inside.then_some(v)
     }
@@ -86,6 +112,16 @@ impl Grid {
 #[inline(always)]
 pub fn along(x: V3, h: f32, n: V3) -> V3 {
     [0, 1, 2].map(|a| h * n[a] + x[a])
+}
+
+pub fn bitw(k: u32) -> bool {
+    static V: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| {
+        std::env::var("LX_W")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    });
+    *V >> k & 1 != 0
 }
 
 pub fn bit(k: u32) -> bool {
@@ -144,6 +180,20 @@ impl Balloon {
         }
         let read = read::read_shape(p, &file, true, 1)?;
         let (surface, shape) = read.ok_or(Stop::Exit(1))?;
+        if let Ok(to) = std::env::var("LX_NB") {
+            let t: String = (0..shape.at.len())
+                .map(|v| {
+                    shape
+                        .rings
+                        .within(v, 1)
+                        .iter()
+                        .map(|j| format!("{j} "))
+                        .collect::<String>()
+                        + "\n"
+                })
+                .collect();
+            std::fs::write(format!("{to}.{}", shape.at.len()), t).unwrap();
+        }
         Ok(Balloon {
             shape,
             surface,
@@ -152,10 +202,10 @@ impl Balloon {
     }
 
     /// Scaled along each axis and moved.
-    pub fn place(&mut self, scale: V3, to: [f64; 3]) {
+    pub fn place(&mut self, scale: [f64; 3], to: [f64; 3]) {
         for at in &mut self.shape.at {
             for a in 0..3 {
-                at[a] = (f64::from(scale[a]) * f64::from(at[a]) + to[a]) as f32;
+                at[a] = (scale[a] * f64::from(at[a]) + to[a]) as f32;
             }
         }
     }
@@ -166,6 +216,10 @@ impl Balloon {
 
     /// The normals of the vertices as they lie now.
     pub fn normals(&mut self, p: &mut Process) {
+        if mode() == 71 {
+            let _ = self.shape.measure(p);
+            return;
+        }
         self.shape.measure_normals_alone(p);
     }
 
@@ -182,8 +236,21 @@ impl Balloon {
             far += length(d);
         }
         let k = near.len() as f32;
-        let to = to.map(|v| v / k);
-        let bend = dot(to, n);
+        let to = if mode() == 92 {
+            let i = 1.0 / k;
+            to.map(|v| v * i)
+        } else {
+            to.map(|v| v / k)
+        };
+        let bend = if mode() == 93 {
+            (0..3)
+                .map(|a| f64::from(to[a]) * f64::from(n[a]))
+                .sum::<f64>() as f32
+        } else if mode() == 94 {
+            to[2] * n[2] + to[1] * n[1] + to[0] * n[0]
+        } else {
+            dot(to, n)
+        };
         let normal = n.map(|n| bend * n);
         Around {
             to,
@@ -220,7 +287,14 @@ impl Balloon {
                 let around = self.around(v);
                 far += around.far;
                 let d = pull(self, v, &around, last[v]);
-                let step = held([0, 1, 2].map(|a| 0.8 * last[v][a] + 0.9 * d[a]));
+                let step = if mode() == 91 {
+                    held(
+                        [0, 1, 2]
+                            .map(|a| (0.8 * f64::from(last[v][a]) + 0.9 * f64::from(d[a])) as f32),
+                    )
+                } else {
+                    held([0, 1, 2].map(|a| 0.8 * last[v][a] + 0.9 * d[a]))
+                };
                 steps.push(step);
                 let place = &mut places[v];
                 place[i as usize % 4] = three(&self.shape.at[v]);
@@ -348,4 +422,27 @@ pub fn reach(p: &mut Process, brain: &[u8], [w, h, _]: Size) -> Result<([f64; 3]
         high[2] - centre[2],
     ];
     Ok((centre, far.iter().map(|v| *v as i32).max().unwrap_or(0)))
+}
+
+pub fn mode() -> u32 {
+    static V: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| {
+        std::env::var("LX_K")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    });
+    *V
+}
+
+/// A pass's displacement: the tangent's share in double precision, the bend's and the force's summed in single.
+#[inline(always)]
+pub fn displaced(t: V3, s: V3, q: f32, n: V3, f: f32) -> V3 {
+    match mode() {
+        90 => [0, 1, 2].map(|k| 0.8 * t[k] + (q * s[k] + f * n[k])),
+        95 => [0, 1, 2]
+            .map(|k| (f64::from(0.8f32) * f64::from(t[k]) + f64::from(q * s[k] + f * n[k])) as f32),
+        96 => [0, 1, 2].map(|k| (0.8 * f64::from(t[k])) as f32 + (q * s[k] + f * n[k])),
+        99 => [0, 1, 2].map(|k| (0.8 * f64::from(t[k]) + f64::from(f * n[k] + q * s[k])) as f32),
+        _ => [0, 1, 2].map(|k| (0.8 * f64::from(t[k]) + f64::from(q * s[k] + f * n[k])) as f32),
+    }
 }

@@ -57,7 +57,12 @@ pub fn planes(b: &Balloon) -> Vec<[V3; 2]> {
                 if [x, y, z] != [0, 0, 0] {
                     let v = [x, y, z].map(|v| v as f32);
                     let l = length(v);
-                    directions.push(v.map(|v| v / l));
+                    directions.push(if super::balloon::mode() == 58 {
+                        let q = 1.0 / f64::from((x * x + y * y + z * z) as f32).sqrt();
+                        v.map(|v| (f64::from(v) * q) as f32)
+                    } else {
+                        v.map(|v| v / l)
+                    });
                 }
             }
         }
@@ -67,8 +72,56 @@ pub fn planes(b: &Balloon) -> Vec<[V3; 2]> {
             let n = three(&b.shape.normal[v]);
             let mut best = (f32::MAX, [0.0; 3]);
             for &d in &directions {
-                let s = dot(d, n).abs();
-                if s < best.0 {
+                let raw = d.map(|v| if v == 0.0 { 0.0 } else { v.signum() });
+                let count = raw.iter().map(|v| v * v).sum::<f32>();
+                let s = match super::balloon::mode() {
+                    110 => dot(raw, n).abs() / count.sqrt(),
+                    111 => {
+                        ((0..3)
+                            .map(|k| f64::from(raw[k]) * f64::from(n[k]))
+                            .sum::<f64>()
+                            .abs()
+                            / f64::from(count).sqrt()) as f32
+                    }
+                    112 => {
+                        let q = dot(raw, n);
+                        q * q / count
+                    }
+                    113 => {
+                        let q = 1.0 / count.sqrt();
+                        dot(raw.map(|v| v * q), n).abs()
+                    }
+                    114 => {
+                        let q = if count == 3.0 {
+                            0.57735f32
+                        } else if count == 2.0 {
+                            0.70711
+                        } else {
+                            1.0
+                        };
+                        dot(raw.map(|v| v * q), n).abs()
+                    }
+                    115 => {
+                        let q = if count == 3.0 {
+                            0.577f32
+                        } else if count == 2.0 {
+                            0.707
+                        } else {
+                            1.0
+                        };
+                        dot(raw.map(|v| v * q), n).abs()
+                    }
+                    116 => (0..3)
+                        .map(|k| f64::from(d[k]) * f64::from(n[k]))
+                        .sum::<f64>()
+                        .abs() as f32,
+                    _ => dot(d, n).abs(),
+                };
+                if if super::balloon::mode() == 100 {
+                    s <= best.0
+                } else {
+                    s < best.0
+                } {
                     best = (s, d);
                 }
             }
@@ -79,6 +132,19 @@ pub fn planes(b: &Balloon) -> Vec<[V3; 2]> {
                 n[0] * a[1] - n[1] * a[0],
             ];
             let l = length(c);
+            if super::balloon::mode() == 57 {
+                let l = (0..3)
+                    .map(|k| f64::from(c[k]) * f64::from(c[k]))
+                    .sum::<f64>()
+                    .sqrt();
+                return [a, c.map(|v| (f64::from(v) / l) as f32)];
+            }
+            if super::balloon::mode() == 59 {
+                return [a, c];
+            }
+            if super::balloon::mode() == 60 {
+                return [a, c.map(|v| -v / l)];
+            }
             [a, c.map(|v| v / l)]
         })
         .collect()
@@ -87,7 +153,18 @@ pub fn planes(b: &Balloon) -> Vec<[V3; 2]> {
 /// `x - h n + a n1 + b n2`.
 #[inline(always)]
 pub fn across(x: V3, n: V3, [u, w]: [V3; 2], h: f32, [a, b]: [f32; 2]) -> V3 {
-    [0, 1, 2].map(|k| ((x[k] - h * n[k]) + a * u[k]) + b * w[k])
+    match super::balloon::mode() {
+        51 => [0, 1, 2].map(|k| x[k] + ((-h * n[k] + a * u[k]) + b * w[k])),
+        52 => [0, 1, 2].map(|k| (x[k] - h * n[k]) + (a * u[k] + b * w[k])),
+        53 => [0, 1, 2].map(|k| {
+            (f64::from(x[k]) - f64::from(h) * f64::from(n[k])
+                + f64::from(a) * f64::from(u[k])
+                + f64::from(b) * f64::from(w[k])) as f32
+        }),
+        54 => [0, 1, 2].map(|k| ((x[k] - h * n[k]) + b * w[k]) + a * u[k]),
+        55 => [0, 1, 2].map(|k| ((x[k] + a * u[k]) + b * w[k]) - h * n[k]),
+        _ => [0, 1, 2].map(|k| ((x[k] - h * n[k]) + a * u[k]) + b * w[k]),
+    }
 }
 
 /// The nine places of a layer.
@@ -233,7 +310,7 @@ pub fn measure(
     let mut of = [Tissue::default(); region::COUNT];
     let count = if split { region::COUNT } else { 1 };
     for r in 0..count {
-        let above: u64 = fluid[r][1..].iter().sum();
+        let above: u64 = fluid[r].iter().sum();
         if above <= 10 {
             if r == 0 {
                 return Err(error(p, "\n GLOBAL region of the brain empty !"));

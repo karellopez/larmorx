@@ -36,9 +36,10 @@ pub fn middle(s: &Shape) -> [f64; 3] {
     sum.map(|v| v / s.at.len() as f64)
 }
 
-/// Each vertex halfway to its neighbours' mean, all at once, so many times.
-pub fn smoothed(b: &mut Balloon, times: usize) {
+/// Each vertex halfway to its neighbours' mean, all at once, so many times; the normals are those before the last of them.
+pub fn smoothed(p: &mut Process, b: &mut Balloon, times: usize) {
     for _ in 0..times {
+        b.normals(p);
         let at: Vec<_> = (0..b.vertices())
             .map(|v| {
                 let near = b.shape.rings.within(v, 1);
@@ -49,12 +50,99 @@ pub fn smoothed(b: &mut Balloon, times: usize) {
                 }
                 let k = near.len() as f32;
                 let x = b.shape.at[v];
-                [
-                    (x[0] + sum[0] / k) / 2.0,
-                    (x[1] + sum[1] / k) / 2.0,
-                    (x[2] + sum[2] / k) / 2.0,
-                    x[3],
-                ]
+                {
+                    let n = b.shape.normal[v];
+                    let r: [f32; 3] = [0, 1, 2].map(|a| match super::balloon::mode() {
+                        80 => ((f64::from(x[a]) + f64::from(sum[a]) / f64::from(k)) / 2.0) as f32,
+                        103 => {
+                            (x[a] + {
+                                let i = 1.0 / k;
+                                sum[a] * i
+                            }) * 0.5
+                        }
+                        104 => 0.5 * x[a] + 0.5 * (sum[a] / k),
+                        105 => {
+                            let mut s = 0f64;
+                            for &j in near {
+                                s += f64::from(b.shape.at[j as usize][a]);
+                            }
+                            let m = (s / f64::from(k)) as f32;
+                            (x[a] + m) / 2.0
+                        }
+                        106 => {
+                            let mut s = 0f64;
+                            for &j in near {
+                                s += f64::from(b.shape.at[j as usize][a]) / f64::from(k);
+                            }
+                            ((f64::from(x[a]) + s) / 2.0) as f32
+                        }
+                        107 => {
+                            let mut s = 0f32;
+                            for &j in near {
+                                s += b.shape.at[j as usize][a] / k;
+                            }
+                            (x[a] + s) / 2.0
+                        }
+                        108 => {
+                            let mut s = 0f32;
+                            for &j in near {
+                                s += b.shape.at[j as usize][a] - x[a];
+                            }
+                            x[a] + s / (2.0 * k)
+                        }
+                        109 => {
+                            let mut s = 0f32;
+                            for &j in near {
+                                s += b.shape.at[j as usize][a] - x[a];
+                            }
+                            s /= k;
+                            (0.5 * s) + x[a]
+                        }
+                        81 => {
+                            let s: f64 = near
+                                .iter()
+                                .map(|&j| f64::from(b.shape.at[j as usize][a]))
+                                .sum();
+                            ((f64::from(x[a]) + s / f64::from(k)) / 2.0) as f32
+                        }
+                        82 => {
+                            let mut s = 0f32;
+                            for &j in near {
+                                s += b.shape.at[j as usize][a] - x[a];
+                            }
+                            x[a] + 0.5 * (s / k)
+                        }
+                        83 => {
+                            let mut s = 0f32;
+                            for &j in near {
+                                s += b.shape.at[j as usize][a] - x[a];
+                            }
+                            (f64::from(x[a]) + 0.5 * f64::from(s / k)) as f32
+                        }
+                        84 | 85 | 86 | 87 => {
+                            let mut s = [0f32; 3];
+                            for &j in near {
+                                let y = b.shape.at[j as usize];
+                                (0..3).for_each(|a| s[a] += y[a] - x[a]);
+                            }
+                            let s = s.map(|v| v / k);
+                            let c = (s[0] * n[0] + s[1] * n[1]) + s[2] * n[2];
+                            let nn = c * n[a];
+                            let t = s[a] - nn;
+                            match super::balloon::mode() {
+                                84 => x[a] + (0.5 * t + 0.5 * nn),
+                                85 => {
+                                    (f64::from(x[a]) + 0.5 * f64::from(t) + 0.5 * f64::from(nn))
+                                        as f32
+                                }
+                                86 => x[a] + 0.5 * t + 0.5 * nn,
+                                _ => x[a] + ((0.5 * f64::from(t) + 0.5 * f64::from(nn)) as f32),
+                            }
+                        }
+                        _ => (x[a] + sum[a] / k) / 2.0,
+                    });
+                    [r[0], r[1], r[2], x[3]]
+                }
             })
             .collect();
         b.shape.at = at;
@@ -103,7 +191,7 @@ pub fn check(p: &mut Process, o: &Options, b: &mut Balloon, grid: &Grid) -> Resu
     for at in &mut sphere.shape.at {
         (0..3).for_each(|a| at[a] = (f64::from(at[a]) * scale) as f32);
     }
-    smoothed(b, 10);
+    smoothed(p, b, 10);
     let mut copy = b.shape.clone();
     copy.set_hops(p, 2)?;
     copy.measure(p)?;

@@ -70,8 +70,10 @@ impl Run<'_> {
         if !theirs {
             let end = min + f64::from(n) * size;
             let own = self.o.bin_size.is_some();
-            let beyond =
-                own && (!(size > 0.0) || end - max > 1e-10 && end - max > 1e-9 * (max - min));
+            let beyond = own
+                && (size.is_nan()
+                    || size <= 0.0
+                    || end - max > 1e-10 && end - max > 1e-9 * (max - min));
             if refused && !own {
                 p.note(&FS_1634, "the bins");
             }

@@ -297,7 +297,8 @@ fn sgi(p: &mut Process, name: &[u8]) -> Result<Option<Picture>, Stop> {
                     unpack(from, size, &low, &mut values);
                 }
             }
-            for (to, &v) in out.bytes[3 * w * y..].chunks_exact_mut(3).zip(&values) {
+            let pixels = out.bytes[3 * w * y..].as_chunks_mut::<3>().0;
+            for (to, &v) in pixels.iter_mut().zip(&values) {
                 to[colour] = v;
             }
         }
@@ -496,7 +497,9 @@ fn pixels(line: &[u8], samples: u32, bits: u32) -> std::borrow::Cow<'_, [u8]> {
     match samples {
         1 if bits == 1 => bits_apart(line).into(),
         4 => line
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .flat_map(|q| [q[0], q[1], q[2]])
             .collect(),
         _ => line.into(),
@@ -663,12 +666,16 @@ mod tests {
             let name = larmorx_fs_core::env::os_bytes(file.as_os_str());
             super::read(&mut p, &name)
         };
-        let whole = read(&picture(false), "a.rgb").expect("a picture").expect("a picture");
+        let whole = read(&picture(false), "a.rgb")
+            .expect("a picture")
+            .expect("a picture");
         assert_eq!((whole.cols, whole.rows, whole.frames), (6, 4, 1));
         assert_eq!(whole.pixel, Pixel::Rgb);
         // (row 1, column 4: red, green and blue)
         assert_eq!(whole.bytes[3 * 10..][..3], [10, 50, 90]);
-        let runs = read(&picture(true), "b.rgb").expect("a picture").expect("a picture");
+        let runs = read(&picture(true), "b.rgb")
+            .expect("a picture")
+            .expect("a picture");
         assert_eq!(runs.bytes, whole.bytes);
         let cut = &picture(false)[..530];
         assert!(matches!(read(cut, "c.rgb"), Err(Stop::Exit(1))));

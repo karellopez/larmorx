@@ -1162,6 +1162,21 @@ reference = "FreeSurfer 8.2.0's `mris_fix_topology`, run beside larmorx in a fol
 status = "`experimental` ({freesurfer-fix-topology.pass} of {freesurfer-fix-topology.compared} cases identical)"
 
 [[tool]]
+id = "freesurfer-remesh"
+title = "FreeSurfer's mris_remesh, clean room (a surface's triangles made even, to an edge length, a count of vertices or a mean area)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_remesh"]
+how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mris_remesh.md`; the replica in `larmorx-freesurfer`, not released yet; FS-535, FS-1520 to FS-1522 and FS-2341 corrected by default)"
+validation = "[{freesurfer-remesh.pass} of {freesurfer-remesh.compared}](record:freesurfer-remesh) cases: the same exit status, output, messages and surface with `reproduce`; by default the same, or the defect named; recon-all's call on every recorded head, every coordinate and face of the surfaces it kept, in both modes, on one thread and on four"
+
+[[record]]
+id = "freesurfer-remesh"
+larmorx = "`larmorx freesurfer mris_remesh` (clean room, `crates/larmorx-fs-surfaces`)"
+reference = "FreeSurfer 8.2.0's `mris_remesh`, run beside larmorx in a folder made for the case; recon-all's own surfaces"
+status = "`experimental` ({freesurfer-remesh.pass} of {freesurfer-remesh.compared} cases identical)"
+
+
+[[tool]]
 id = "freesurfer-smooth"
 title = "FreeSurfer's mris_smooth, clean room (a surface's vertices averaged with their neighbours, with the curvature and area of what comes out)"
 eco = "freesurfer"

@@ -42,9 +42,9 @@ impl Shape {
                     E::mul64(d, d)
                 });
                 let square = E::add64(E::add64(square[0], square[1]), square[2]);
-                sum_here = E::add64(sum_here, E::mul64(scale, square));
+                sum_here = E::add64(sum_here, square);
             }
-            sum = E::add64(sum, sum_here);
+            sum = E::add64(sum, E::mul64(scale, sum_here));
         }
         sum
     }

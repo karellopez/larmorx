@@ -14826,6 +14826,32 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+@case("cli.freesurfer.mris_remesh", covers=("cli:freesurfer mris_remesh",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_remesh``: recon-all's call, an edge length, a count of vertices and one that is not reached (FS-1520), a
+    mean area, an open surface (FS-535), messages (FS-1521, FS-1522)."""
+    out: dict[str, Any] = {}
+    lines = [
+        "--remesh --iters 3 -i lh.a -o lh.out", "--edge-len 2 --iters 2 -i lh.a -o lh.out", "--nvert 60 --iters 2 -i lh.a -o lh.out", "--nvert 40 --iters 0 -i lh.a -o lh.out", "--desired-face-area 9 -i lh.a -o lh.out",
+        "--remesh --iters 1 -i lh.open -o lh.out", "--desired-face-area 0 -i lh.a -o lh.out", "--remesh --iters 1 -i lh.a -o no/lh.out", "--remesh -i lh.none -o lh.out", "-i lh.a -o lh.out", "--remesh", "--nvert x -i lh.a -o lh.out",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        at, faces = _fs_octahedron(6, 5)
+        for name, kept in (("lh.a", faces), ("lh.open", faces[2:])):
+            head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(at), len(kept)], ">i4").tobytes()  # fmt: skip
+            (ctx.dir / name).write_bytes(head + at.astype(">f4").tobytes() + kept.astype(">i4").tobytes())  # fmt: skip
+        for k, line in enumerate(lines):
+            r = _core.cli_main(["larmorx", "--n-threads", "3", "freesurfer", "mris_remesh", *line.split()], [], None)  # fmt: skip
+            out.update(_status_outputs(f"{k}", r))
+            made = ctx.dir / "lh.out"
+            if made.is_file():
+                b = made.read_bytes()
+                # (its first line names who made it)
+                out[f"{k}:lh.out"] = b[b.index(b"\n\n") :]
+                made.unlink()
+    return out
+
+
 @case("cli.freesurfer.mris_smooth", covers=("cli:freesurfer mris_smooth",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mris_smooth``: recon-all's two calls, the maps and their names, the rescaling, the vertices that bend most
@@ -14900,6 +14926,17 @@ def _(ctx: Context) -> dict[str, Any]:
     names = ("mean", "gaussian", "maximum", "minimum", "difference", "ratio", "contrast")
     drawn_out = {"drawn mean": drawn.mean, "drawn gaussian": drawn.gaussian}
     return {k: getattr(r, k) for k in names} | drawn_out | {"mapped": mapped.parameterized, "patch mean": Path(part.mean).read_bytes()}  # fmt: skip
+
+
+@case("py.freesurfer.mris_remesh", covers=("lx.freesurfer.mris_remesh",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_remesh`` of a surface in memory: even triangles, then fewer of them."""
+    at, faces = _fs_octahedron(6, 5)
+    given = lx.freesurfer.Surface(at, faces, "lh")
+    room: dict[str, Any] = {"implementation": "clean-room", "n_threads": 2}
+    even = lx.freesurfer.mris_remesh(given, remesh=True, iters=3, **room).output
+    fewer = lx.freesurfer.mris_remesh(even, nvert=60, iters=2, **room).output
+    return {"vertices": even.vertices, "faces": even.faces, "fewer": fewer.vertices, "fewer_faces": fewer.faces}  # fmt: skip
 
 
 @case("py.freesurfer.mris_smooth", covers=("lx.freesurfer.mris_smooth",))

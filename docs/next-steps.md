@@ -2782,7 +2782,7 @@ results and `cbrtf_glibc`'s alike.
   gives FreeSurfer's sphere bit for bit (`-w`, `-debug`, `-v` and `-expand` since 2026-12-25). `mris_register` followed on 2026-12-25: recon-all's call in 7 to 46 s, thirteen of its judged trial's
   fourteen conditions; the fourteenth was worded anew by the specification's author from FreeSurfer's runs alone, and a third trial, on other
   spheres, passed every condition the same day. Every other option is bit for bit (`-w` from the specification alone, 2026-12-27);
-  `mris_sphere` and `mris_inflate` are whole. `mris_anatomical_stats` too (2026-12-27), with the brain's older volumes in `larmorx_fs_surf::brain`.
+  `mris_sphere` and `mris_inflate` are whole. `mris_anatomical_stats` too (2026-12-27), with the brain's older volumes in `larmorx_fs_surf::brain`; and `mris_remesh` (2026-12-27).
 
 ## Deferred (decide later)
 

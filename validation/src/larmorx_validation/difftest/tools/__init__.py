@@ -69,6 +69,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "freesurfer-mri-ca-normalize": ("freesurfer_canorm_clean_room", "TOOL"),
     "freesurfer-anatomical-stats": ("freesurfer_anatomical_stats", "TOOL"),
     "freesurfer-mri-nu-correct": ("freesurfer_nu_correct_clean_room", "TOOL"),
+    "freesurfer-remesh": ("freesurfer_remesh", "TOOL"),
     "freesurfer-gwstats": ("freesurfer_gwstats", "TOOL"),
     "freesurfer-curvature": ("freesurfer_curvature", "TOOL"),
     "freesurfer-smooth": ("freesurfer_smooth", "TOOL"),

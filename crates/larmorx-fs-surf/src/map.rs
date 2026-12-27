@@ -6,13 +6,12 @@
 use std::f64::consts::PI;
 
 use larmorx_core::cfmt::Streams;
-use larmorx_core::defects::{FS_864, FS_1582};
+use larmorx_core::defects::{FS_1582, FS_2336};
 use larmorx_core::libtiff::TiffMessages;
 use larmorx_core::math::Libm;
 use larmorx_fs_core::atan;
-use larmorx_fs_core::clib::atoi;
-use larmorx_fs_core::clib::printf::sprintf_f64;
-use larmorx_fs_core::io::ftype;
+use larmorx_fs_core::clib::{printf::sprintf_f64, scan_d};
+use larmorx_fs_core::io::{CFile, ftype};
 use larmorx_fs_core::process::{Process, Stop, codes};
 use larmorx_io::tiff::{self, Tiff, Value, tag};
 
@@ -93,13 +92,13 @@ impl Map {
                 frames,
             }));
         }
-        // (`#n` at the name's end: from page n on)
-        let mark = name.iter().rposition(|&b| b == b'#');
-        let (file, first) = match mark {
-            Some(i) => (&name[..i], atoi(&name[i + 1..]).max(0) as u32),
-            None => (name, 0),
+        let map = match ending(name) {
+            (_, _, kind) if TIFF.contains(&&kind[..]) => Map::from_tiff(p, name)?,
+            other => {
+                picture(p, other)?;
+                None
+            }
         };
-        let map = Map::from_tiff(p, file, first)?;
         if map.is_none() {
             let t = text(&[b"MRISPread(", name, b"): could not open file"]);
             p.error_printf(codes::NO_FILE, &t);
@@ -259,6 +258,62 @@ impl Maths {
     }
 }
 
+/// A TIFF file's endings.
+const TIFF: [&[u8]; 3] = [b"TIF", b"TIFF", b"SVS"];
+
+/// A picture's name as FreeSurfer takes it apart (`specs/freesurfer-io.md` §122): the file, the frame a `#` asks for (-1: none), the
+/// ending in capitals that says what the file is.
+fn ending(name: &[u8]) -> (&[u8], i32, Vec<u8>) {
+    let hash = name.iter().rposition(|&c| c == b'#');
+    let file = &name[..hash.unwrap_or(name.len())];
+    let frame = hash.and_then(|i| scan_d(&name[i + 1..]).1);
+    let dot = name
+        .iter()
+        .rposition(|&c| c == b'.')
+        .map_or(name.len(), |i| i + 1);
+    let kind = file.get(dot..).or_else(|| Some(&name[dot..]));
+    let kind = kind.unwrap_or_default().to_ascii_uppercase();
+    (file, frame.unwrap_or(-1), kind)
+}
+
+/// Whether FreeSurfer would look for a map in a file of this name: a volume, or a TIFF by its ending.
+pub fn may_be_a_map(p: &mut Process, name: &[u8]) -> bool {
+    matches!(p.mri_identify(name), ftype::MGH | ftype::NII)
+        || TIFF.contains(&&ending(name).2[..])
+        || matches!(&ending(name).2[..], b"PGM" | b"PPM" | b"PBM")
+}
+
+/// What is said of a file that is no TIFF by its name's ending: no map comes of it.
+fn picture(p: &mut Process, (file, frame, kind): (&[u8], i32, Vec<u8>)) -> Result<(), Stop> {
+    let there = CFile::open_whole(file);
+    if let Err(e) = &there {
+        p.errno = *e;
+    }
+    match &kind[..] {
+        b"PGM" | b"PPM" | b"PBM" => {
+            let kind = kind.to_ascii_lowercase();
+            p.error_printf(codes::UNSUPPORTED, &text(&[&kind, b" not supported"]));
+        }
+        b"JPG" | b"JPEG" if there.is_err() => {
+            let t = b"JPEGReadImage:  Input file does not exist\n";
+            p.error_exit(codes::NO_FILE, t)?;
+        }
+        b"RGB" if there.is_err() && p.mode().reproduce() => {
+            p.note(&FS_2336, "FreeSurfer's crash");
+            return Err(Stop::Exit(139));
+        }
+        _ if there.is_err() => {
+            let t = match &kind[..] {
+                b"MAT" => ") failed\n".to_owned(),
+                _ => format!(", {frame}) failed\n"),
+            };
+            p.error_printf(codes::NO_FILE, &text(&[b"ImageRead(", file, t.as_bytes()]));
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Where a surface's vertices lie on a map (`theta` around z, `phi` from its +z end).
 struct Angles(Vec<[f32; 2]>);
 
@@ -274,6 +329,7 @@ pub fn warn_off_centre(p: &mut Process, s: &mut Shape) -> bool {
         return false;
     }
     let d = String::from_utf8_lossy(&sprintf_f64(b"%g", far.into())).into_owned();
+    p.flush();
     p.put_err(format!("warning: Sphere is not centered (distance = {d}). Moving center to origin - this might be unstable.\n").as_bytes());
     true
 }
@@ -596,7 +652,8 @@ impl Target {
         m.tell(p, "atan2f");
         let odd = odd.into_inner();
         if odd != usize::MAX {
-            let t = format!("mrisComputeCorrelationTerm: delta is not finite at vno {odd}");
+            let of = if self.exact { "Vector" } else { "" };
+            let t = format!("mrisCompute{of}CorrelationTerm: delta is not finite at vno {odd}");
             p.error_exit(codes::BAD_PARM, t.as_bytes())?;
         }
         Ok(())

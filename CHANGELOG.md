@@ -243,6 +243,9 @@ The changes on `main` since 0.1.0rc1, for the next release.
   FreeSurfer's own sphere bit for bit with `upstream_defects="reproduce"` and for every other option: several fields at once, the medial
   wall left out (`-annot`), labels a classifier holds in place (`-L`), FreeSurfer's older search for the first rotation; `-w`'s log and
   files from the specification.
+- **FreeSurfer's `mris_remesh`** (`larmorx freesurfer mris_remesh`, `lx.freesurfer.mris_remesh`): a clean room of the program that makes a
+  surface's triangles even (recon-all's `?h.orig`), with every option. FreeSurfer's own surface, every coordinate and triangle, by default too,
+  in about a tenth of its time on one thread (a first estimate on a busy machine).
 - **FreeSurfer's `mris_anatomical_stats`** (`larmorx freesurfer mris_anatomical_stats`, `lx.freesurfer.mris_anatomical_stats`): a clean room of
   the program that measures the cortex region by region (recon-all's `?h.aparc.stats` and their like). Every line of FreeSurfer's tables
   but the time's, the machine's and the folder's, in about an eighth of its time (first estimates on a busy machine).

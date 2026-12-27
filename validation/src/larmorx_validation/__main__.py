@@ -117,6 +117,7 @@ PARITY_MODULES = {
     "freesurfer-surfcluster": "freesurfer_surfcluster",
     "freesurfer-inflate": "freesurfer_inflate",
     "freesurfer-register": "freesurfer_register",
+    "freesurfer-remesh": "freesurfer_remesh",
     "freesurfer-sphere": "freesurfer_sphere",
     "freesurfer-anatomical-stats": "freesurfer_anatomical_stats",
     "freesurfer-gwstats": "freesurfer_gwstats",

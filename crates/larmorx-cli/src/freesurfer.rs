@@ -185,6 +185,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     measures("mris_label2annot"),
     surfaces("mris_place_surface"),
     surfaces("mris_register"),
+    surfaces("mris_remesh"),
     surfaces("mris_sphere"),
     script("rca-surfreg"),
     script("seg2cc"),

@@ -54,7 +54,7 @@ from larmorx.pipelines.larmorprepx._images import data_path, read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.surfaces import Cortex, Reconstruction
 from larmorx.pipelines.larmorprepx.templates import BoldTemplate
-from larmorx.pipelines.larmorprepx.tools import Tool, freesurfer_home, own, port, whole_names
+from larmorx.pipelines.larmorprepx.tools import Tool, freesurfer_variables, own, port, whole_names
 from larmorx.pipelines.larmorprepx.work import Work, stage
 from larmorx.transforms._linalg import inv, matmul
 
@@ -489,16 +489,17 @@ def register_to_cortex(
     whose = {"subject": made.folder.name, "subjects_dir": made.folder.parent}
     implementation, coreg = port("freesurfer", "mri_coreg", settings)
     start = out / "coreg.lta"
-    freesurfer.mri_coreg(
-        reference, output=start, dof=dof, separations=(4,), ftol=1e-4, linmintol=0.01,
-        implementation=implementation, **whose, **run,
-    )  # fmt: skip
+    with freesurfer_variables(settings, made.folder.parent):
+        freesurfer.mri_coreg(
+            reference, output=start, dof=dof, separations=(4,), ftol=1e-4, linmintol=0.01,
+            implementation=implementation, **whose, **run,
+        )  # fmt: skip
     way, method, tools, distance = _lta.read_way(start), "mri_coreg", (coreg,), None
     cost = None
     if boundary is not False:
         implementation, boundary_program = port("freesurfer", "bbregister", settings)
         found, costs = out / "bbregister.lta", [out / "start.cost"]
-        with freesurfer_home(settings):
+        with freesurfer_variables(settings, made.folder.parent):
             freesurfer.bbregister(
                 reference, output=found, t2=True, init_reg=start, nolog=True, initcost=costs[0], **{f"dof{dof}": True},
                 implementation=implementation, **whose, **run,

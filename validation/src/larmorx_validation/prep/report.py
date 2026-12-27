@@ -56,7 +56,7 @@ def _measure(n: Mapping[str, Any], text: str) -> str:
         return f"{n['worst'].replace('_', ' ')} r = {n['ncc']:.4f}"
     if "mean_mm" in n:
         text = f"{n['mean_mm']:.2f} mm (95 %: {n['p95_mm']:.2f})"
-    elif n.get("dice") is not None:
+    elif n.get("dice") is not None and len(n.get("dice_labels") or ()) <= 4:
         labels = n.get("dice_labels")
         text = "Dice " + (
             ", ".join(f"{v:.4f}" for v in labels.values()) if labels else f"{n['dice']:.4f}"
@@ -226,8 +226,66 @@ def _spread(rows: Sequence[Mapping[str, Any]]) -> list[str]:
     return [*lines, ""]
 
 
+#: The surface part's steps, a table of their own.
+SURFACES = ("fs-way", "fs-mask", "fs-labels", "surfaces", "middle", "ribbon", "fslr-way", "fslr", "bold-bbr", "bold-gray")  # fmt: skip
+
+
 def _is_functional(row: Mapping[str, Any]) -> bool:
     return row["step"].startswith("bold-") or row["step"] == "fieldmaps"
+
+
+def _surfaces(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The surface part, each step on fMRIPrep's input: once as fMRIPrep does it, once with the defaults."""
+    lines: list[str] = []
+    for mode, title in (
+        ("replica reproduce", "### The surfaces, each step on fMRIPrep's input"),
+        ("clean-room fix", "### The same, larmorprepx's defaults"),
+    ):
+        found: dict[str, dict[str, Mapping[str, Any]]] = {}
+        for row in rows:
+            if row["mode"] == mode:
+                name = row["result"].split(": ")[-1].removesuffix(" L").removesuffix(" R")
+                found.setdefault(name, {})[f"{row['run']} {row['result']}"] = row
+        if found:
+            lines += [title, "", *_furthest(found), ""]
+    return lines
+
+
+def _own_maps(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The runs whose field map comes from images of opposite phase encoding, on larmorprepx's own map: by the newest
+    sdcflows and by fMRIPrep 25.2.6's."""
+    ways = {"clean-room fix": "2.17.1 (default)", "clean-room fix fmriprep-25.2.6": "2.15.1"}
+    found: dict[tuple[str, str], dict[str, Mapping[str, Any]]] = {}
+    for row in rows:
+        run, result = row["result"].split(": ", 1)
+        found.setdefault((f"{row['run']} {run}", row["mode"]), {})[result] = row["numbers"]
+    if not found:
+        return []
+
+    def brain(n: Mapping[str, Any]) -> str:
+        if "brain_mean_image" not in n:
+            return "every value" if n.get("n_diff") == 0 else ""
+        return f"{n['brain_mean_image']:.3f}, {n['brain_courses'][0]:.3f}"
+
+    lines = [
+        "### The whole run on larmorprepx's own field map from images of opposite phase encoding, defaults", "",
+        "*sdcflows*: whose way to the map (`--releases`). *Field*: the map's distance from fMRIPrep's in the brain, as a whole (median) and "
+        "besides. Of each series, inside the brain: the correlation of the mean images, and the median correlation of a voxel's time course. *To the "
+        "T1w*: how far the registration ends from fMRIPrep's on a head's outside.", "",
+        "| Run | sdcflows | Field (Hz) | The run's own space | T1w's space | The template's | To the T1w (mm) |",
+        "|---|---|---|---|---|---|---:|",
+    ]  # fmt: skip
+    for run in dict.fromkeys(k[0] for k in found):
+        for mode, name in ways.items():
+            if (run, mode) not in found:
+                continue
+            r = found[run, mode]
+            field = r["field map"]
+            series = [brain(r.get(f"{s}desc-preproc_bold", {})) for s in ("", "space-T1w_", "space-MNI152NLin2009cAsym_res-2_")]  # fmt: skip
+            way = r["from-boldref_to-T1w_mode-image_desc-coreg_xfm"].get("mean_mm", 0.0)
+            cells = (run, name, f"{field.get('median_hz', 0):+.1f}, {field.get('rest_hz', 0):.1f}", *series, f"{way:.2f}")  # fmt: skip
+            lines.append("| " + " | ".join(cells) + " |")
+    return [*lines, ""]
 
 
 def write(files: Sequence[Path], folder: Path) -> Path:
@@ -252,6 +310,11 @@ def write(files: Sequence[Path], folder: Path) -> Path:
             n["worst"] = min(main, key=lambda k: main[k])
             n["ncc"], n["columns"] = main[n["worst"]], main
         n.pop("fields", None)
+    every = [r for r in every if r.get("verdict") != "FAILED"]
+    maps = [r for r in every if r.get("step") == "bold-chain-map"]
+    cortex = [r for r in every if r.get("step") in SURFACES]
+    apart = [*maps, *cortex]
+    every = [r for r in every if r.get("step") not in (*SURFACES, "bold-chain-map")]
     spread = [r for r in every if "pairs" in r]
     every = [r for r in every if "pairs" not in r]
     functional = [r for r in every if _is_functional(r) and r["verdict"] != "FAILED"]
@@ -263,7 +326,8 @@ def write(files: Sequence[Path], folder: Path) -> Path:
         if column == ALONE and row["step"] == "brain":
             continue
         cells.setdefault(row["run"], {}).setdefault(_name(row), {})[column] = short(row)
-    lines = _summary(rows) + _ways(rows) + _spread(spread) + _functional(functional)
+    lines = _summary(rows) + _ways(rows) + _spread(spread) + _surfaces(cortex)
+    lines += _functional(functional) + _own_maps(maps)
     for run in sorted(cells):
         if not {THEIRS, DEFAULT, OWN} & {c for v in cells[run].values() for c in v}:
             continue
@@ -273,11 +337,11 @@ def write(files: Sequence[Path], folder: Path) -> Path:
         for name, found in cells[run].items():
             lines.append(f"| {name} | " + " | ".join(found.get(c, "") for c in used) + " |")
         lines.append("")
-    commits = sorted({r["larmorx"] for r in every if r.get("larmorx")})
+    commits = sorted({r["larmorx"] for r in [*every, *apart] if r.get("larmorx")})
     text = f"larmorx {', '.join(commits)}; fMRIPrep 25.2.6's recorded runs.\n\n" + "\n".join(lines)
     folder.mkdir(parents=True, exist_ok=True)
     page = folder / "comparison.md"
-    keep = [{k: v for k, v in r.items() if k != "own"} for r in [*rows, *functional]]
+    keep = [{k: v for k, v in r.items() if k != "own"} for r in [*rows, *functional, *apart]]
     (folder / "comparison.json").write_text(
         "[\n" + ",\n".join(json.dumps(r) for r in [*keep, *spread]) + "\n]\n", "utf-8"
     )

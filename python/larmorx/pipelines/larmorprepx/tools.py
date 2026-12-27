@@ -15,12 +15,21 @@ import tempfile
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Literal
 
 from larmorx import _nipype, _replica
 from larmorx.pipelines.larmorprepx.settings import Settings
 
-__all__ = ["MissingToolError", "Tool", "check", "freesurfer_home", "own", "port", "whole_names"]
+__all__ = [
+    "MissingToolError",
+    "Tool",
+    "check",
+    "freesurfer_variables",
+    "own",
+    "port",
+    "whole_names",
+]
 
 _LOGGER = logging.getLogger("larmorx.larmorprepx")
 _said: set[tuple[str, str]] = set()
@@ -96,15 +105,27 @@ def whole_names(command: _nipype.Command) -> _nipype.Command:
 
 
 @contextmanager
-def freesurfer_home(settings: Settings) -> Iterator[None]:
-    """With ``"reproduce"`` some of FreeSurfer's programs stop when ``FREESURFER_HOME`` is not set, though they read nothing
-    there for what the pipeline asks: an empty folder stands for it, so that no FreeSurfer has to be installed."""
-    if not settings.reproduce or "FREESURFER_HOME" in os.environ:
+def freesurfer_variables(settings: Settings, subjects: Path | None = None) -> Iterator[None]:
+    """With ``"reproduce"`` some of FreeSurfer's programs stop, or crash, when ``FREESURFER_HOME`` or ``SUBJECTS_DIR`` is not
+    set, or a script of FreeSurfer's or its table of colours is not there, though nothing of it goes into what the pipeline asks:
+    a folder with an empty script and a table of two colours stands for FreeSurfer's, so that none has to be installed
+    (``subjects``: the second variable). What this process's variables say is put back afterwards."""
+    if not settings.reproduce:
         yield
         return
     with tempfile.TemporaryDirectory(prefix="fs") as folder:
-        os.environ["FREESURFER_HOME"] = folder
+        (Path(folder) / "sources.csh").touch()
+        (Path(folder) / "FreeSurferColorLUT.txt").write_text(
+            "0 Unknown 0 0 0 0\n1 Known 1 1 1 0\n", "utf-8"
+        )
+        before = {k: os.environ.get(k) for k in ("FREESURFER_HOME", "SUBJECTS_DIR")}
+        os.environ["FREESURFER_HOME"] = before["FREESURFER_HOME"] or folder
+        os.environ["SUBJECTS_DIR"] = folder if subjects is None else os.fspath(subjects)
         try:
             yield
         finally:
-            del os.environ["FREESURFER_HOME"]
+            for name, value in before.items():
+                if value is None:
+                    del os.environ[name]
+                else:
+                    os.environ[name] = value

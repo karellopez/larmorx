@@ -43,7 +43,7 @@ from larmorx.pipelines.larmorprepx import _cifti, _gifti, _lta
 from larmorx.pipelines.larmorprepx._images import read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import FsLR
-from larmorx.pipelines.larmorprepx.tools import Tool, freesurfer_home, port
+from larmorx.pipelines.larmorprepx.tools import Tool, freesurfer_variables, port
 from larmorx.pipelines.larmorprepx.work import Work, stage
 
 __all__ = [
@@ -174,9 +174,10 @@ def register_reconstruction(head: Path, t1w: Path, *, out_dir: Path, settings: S
     out = Path(out_dir)
     implementation, tool = port("freesurfer", "mri_robust_register", settings)
     found = out / "way.lta"
-    freesurfer.mri_robust_register(
-        head, t1w, found, satit=True, iscale=True, implementation=implementation, **settings.tool
-    )
+    with freesurfer_variables(settings):
+        freesurfer.mri_robust_register(
+            head, t1w, found, satit=True, iscale=True, implementation=implementation, **settings.tool
+        )  # fmt: skip
     way = _lta.read_way(found)
     files = [(way, out / "to_t1w.txt"), (inv(way), out / "from_t1w.txt")]
     for matrix, path in files:
@@ -206,7 +207,7 @@ def _on_t1w(
     implementation, tool = port("freesurfer", "mri_vol2vol", settings)
     way = path.with_name(f"{path.name.partition('.')[0]}.lta")
     _lta.write_way(_way(to_t1w), way, moving=head, target=t1w)
-    with freesurfer_home(settings):
+    with freesurfer_variables(settings):
         freesurfer.mri_vol2vol(
             segmentation, t1w, path, lta=way, interp="nearest", implementation=implementation, **settings.tool
         )  # fmt: skip
@@ -352,9 +353,10 @@ def native_surfaces(
 
         path = file(name, h, "surf.gii")
         raw = out / f"{h}.{source.name.partition('.')[2]}.gii"
-        freesurfer.mris_convert(
-            source, raw, to_scanner=anatomical, implementation=implementation, **settings.tool
-        )
+        with freesurfer_variables(settings):
+            freesurfer.mris_convert(
+                source, raw, to_scanner=anatomical, implementation=implementation, **settings.tool
+            )
         _placed(raw, path, way if anatomical else None, source, settings)
         raw.unlink()
         return path
@@ -363,9 +365,10 @@ def native_surfaces(
         from larmorx import freesurfer
 
         path = file(name, h, "shape.gii")
-        freesurfer.mris_convert(
-            made[f"surf/{h}.white"], path, overlays=[source], implementation=implementation, **settings.tool
-        )  # fmt: skip
+        with freesurfer_variables(settings):
+            freesurfer.mris_convert(
+                made[f"surf/{h}.white"], path, overlays=[source], implementation=implementation, **settings.tool
+            )  # fmt: skip
         if not settings.reproduce:
             gifti = _gifti.read(path)
             _clean(gifti, source)
@@ -416,16 +419,12 @@ def _middle(made: Reconstruction, h: str, out: Path, settings: Settings) -> tupl
     for name in ("white", "pial", "thickness"):
         shutil.copyfile(made[f"surf/{h}.{name}"], beside / f"{h}.{name}")
     path = out / f"{h}.midthickness"
-    freesurfer.mris_expand(
-        beside / f"{h}.white",
-        0.5,
-        path,
-        thickness=True,
-        thickness_name=os.fspath(beside / f"{h}.thickness"),
-        pial_name=os.fspath(beside / f"{h}.pial"),
-        implementation=implementation,
-        **settings.tool,
-    )
+    with freesurfer_variables(settings):
+        freesurfer.mris_expand(
+            beside / f"{h}.white", 0.5, path, thickness=True,
+            thickness_name=os.fspath(beside / f"{h}.thickness"), pial_name=os.fspath(beside / f"{h}.pial"),
+            implementation=implementation, **settings.tool,
+        )  # fmt: skip
     shutil.rmtree(beside)
     return path, tool
 

@@ -12,6 +12,7 @@ mod options;
 mod reading;
 mod sample;
 mod slow;
+mod stream;
 
 use larmorx_core::defects::{
     FS_1978, FS_1980, FS_1982, FS_1983, FS_1984, FS_1987, FS_1993, FS_2362, FS_2363, FS_2365,
@@ -46,7 +47,7 @@ use crate::{blur, gifti, paint};
 use options::{Interpolation, Name, Options, format_of, parse, points};
 pub(crate) use reading::row_like;
 use reading::{How, Source, differs, rows};
-use sample::{Gather, Place, Rounding, Voxels};
+use sample::{Gather, Place, Rounding, Table, Voxels};
 
 const PROGRAM: &str = "mri_vol2surf";
 /// A format of a file that is no volume: the values of vertices alone.
@@ -76,6 +77,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         threads,
         colours: None,
         status: 0,
+        table: None,
     };
     run.go()
 }
@@ -208,6 +210,15 @@ fn settings(p: &mut Process, o: &Options) {
     line("GetProjMax", &whole(i32::from(o.along.largest)));
 }
 
+/// `--float2int`.
+fn rounding(o: &Options) -> Rounding {
+    match o.float2int.as_deref() {
+        Some(b"floor") => Rounding::Floor,
+        Some(b"tkreg") => Rounding::Tkregister,
+        _ => Rounding::Round,
+    }
+}
+
 struct Run<'a> {
     p: &'a mut Process,
     o: &'a Options,
@@ -219,6 +230,8 @@ struct Run<'a> {
     colours: Option<ColorTable>,
     /// How the program ends once the output is written.
     status: i32,
+    /// A long series' values, read as a stream.
+    table: Option<Table>,
 }
 
 /// A surface with what the sampling needs of it.
@@ -228,7 +241,7 @@ struct Ground {
     thickness: Option<Vec<f32>>,
 }
 
-impl Run<'_> {
+impl<'a> Run<'a> {
     /// `<subjects>/<subject>/<rest>`.
     fn path(&mut self, subject: &[u8], rest: &[&[u8]]) -> Result<Vec<u8>, Stop> {
         let mut b = [&self.subjects[..], b"/", subject].concat();
@@ -256,11 +269,7 @@ impl Run<'_> {
 
     fn go(&mut self) -> Result<i32, Stop> {
         let o = self.o;
-        let rounding = match o.float2int.as_deref() {
-            Some(b"floor") => Rounding::Floor,
-            Some(b"tkreg") => Rounding::Tkregister,
-            _ => Rounding::Round,
-        };
+        let rounding = rounding(o);
         let mut code = rounding as i32;
         if code != 0 {
             let text = format!(
@@ -273,11 +282,7 @@ impl Run<'_> {
         let mut volume = self.volume()?;
         self.colours.clone_from(&volume.ct);
         let (subject, mut registration) = self.registration(&volume)?;
-        for (turn, given) in [(true, o.turn), (false, o.shift)] {
-            if let Some(v) = given {
-                registration = self.changed(registration, turn, v)?;
-            }
-        }
+        registration = self.moved(registration)?;
         volume = self.frame(volume)?;
         let mut rounding = rounding;
         if o.fix && rounding == Rounding::Tkregister {
@@ -374,6 +379,96 @@ impl Run<'_> {
         self.written(values)
     }
 
+    /// `--rot`, `--trans`.
+    fn moved(&mut self, mut registration: Matrix) -> Result<Matrix, Stop> {
+        for (turn, given) in [(true, self.o.turn), (false, self.o.shift)] {
+            if let Some(v) = given {
+                registration = self.changed(registration, turn, v)?;
+            }
+        }
+        Ok(registration)
+    }
+
+    /// A long series' values at the voxels that the points touch ([`stream`]): the steps up to there in silence, on a process of their own.
+    /// None where the series is read whole, or where one of the steps fails (it then fails again where it is told).
+    fn streamed(&mut self, name: &[u8], kind: i32) -> Option<Table> {
+        let o = self.o;
+        let how = Interpolation::of(&o.interpolation);
+        let known = matches!(how, Some(Interpolation::Nearest | Interpolation::Trilinear));
+        let changed = o.fwhm > 0.0 || o.fractions.is_some() || o.shift_map.is_some();
+        let named = name.ends_with(b".nii") || name.ends_with(b".nii.gz");
+        if self.threads > 1 || !known || changed || o.frame_given || !named {
+            return None;
+        }
+        let nowhere = || Box::new(std::io::sink());
+        let mut p = Process::new(self.p.env.clone(), self.p.mode(), nowhere(), nowhere());
+        p.progname.clone_from(&self.p.progname);
+        let mut quiet = Run {
+            p: &mut p,
+            o,
+            formats: Formats { ..self.formats },
+            seed: self.seed,
+            subjects: self.subjects.clone(),
+            threads: self.threads,
+            colours: None,
+            status: 0,
+            table: None,
+        };
+        quiet.table_of(name, kind).ok().flatten()
+    }
+
+    fn table_of(&mut self, name: &[u8], kind: i32) -> Result<Option<Table>, Stop> {
+        let head = self.p.read_volume(name, kind, false)?;
+        let long = |m: &Mri| m.nframes > 1 && m.bytes_total >= stream::LONG;
+        let Some(head) = head.filter(|m| long(m) && Voxels::plain(m.kind)) else {
+            return Ok(None);
+        };
+        let (subject, registration) = self.registration(&head)?;
+        let mut registration = self.moved(registration)?;
+        let mut rounding = rounding(self.o);
+        if self.o.fix && rounding == Rounding::Tkregister {
+            registration = self.fixed(&head, registration)?;
+            rounding = Rounding::Round;
+        }
+        let g = self.ground(&subject)?;
+        let steps = points(self.p, &self.o.along)?;
+        let how = self.how(&steps, rounding);
+        let source = Source {
+            volume: &head,
+            table: None,
+            map: None,
+            registration: &registration,
+            surface: &g.surface,
+            normal: &g.normal,
+            thickness: g.thickness.as_deref(),
+        };
+        how.streamed(self.p, &source, name)
+    }
+
+    /// How the volume is read at the points.
+    fn how<'b>(&mut self, steps: &'b [f32], rounding: Rounding) -> How<'b>
+    where
+        'a: 'b,
+    {
+        let o = self.o;
+        let taken_for_other = options::mistaken(self.p, o) && self.p.mode().reproduce();
+        How {
+            points: steps,
+            distance: o.along.distance != taken_for_other,
+            gather: if o.along.largest {
+                Gather::Largest
+            } else {
+                Gather::Mean
+            },
+            interpolation: Interpolation::of(&o.interpolation).unwrap_or(Interpolation::Nearest),
+            rounding,
+            new_way: o.new_way,
+            axis: o.shift_axis,
+            then: o.shift_reg.as_ref(),
+            threads: self.threads,
+        }
+    }
+
     /// The volume, or noise in its shape.
     fn volume(&mut self) -> Result<Mri, Stop> {
         let o = self.o;
@@ -382,7 +477,8 @@ impl Run<'_> {
         if o.noise || o.numbers {
             return self.made(name, kind, seed);
         }
-        let read = self.p.read_volume(name, kind, true)?;
+        self.table = self.streamed(name, kind);
+        let read = self.p.read_volume(name, kind, self.table.is_none())?;
         let mut m = self.there(read, name, kind)?;
         if m.kind != types::FLOAT {
             self.p.put_out(b"INFO: changing type to float\n");
@@ -764,22 +860,7 @@ impl Run<'_> {
             &[b"Projecting ", &text[0], b" ", &text[1], b" ", &text[2]],
         );
         let steps = points(self.p, &o.along)?;
-        let taken_for_other = options::mistaken(self.p, o) && self.p.mode().reproduce();
-        let how = How {
-            points: &steps,
-            distance: o.along.distance != taken_for_other,
-            gather: if o.along.largest {
-                Gather::Largest
-            } else {
-                Gather::Mean
-            },
-            interpolation: Interpolation::of(&o.interpolation).unwrap_or(Interpolation::Nearest),
-            rounding,
-            new_way: o.new_way,
-            axis: o.shift_axis,
-            then: o.shift_reg.as_ref(),
-            threads: self.threads,
-        };
+        let how = self.how(&steps, rounding);
         for (k, at) in steps.iter().enumerate() {
             let line = format!("{:2} ", k + 1).into_bytes();
             let at = number(f64::from(*at));
@@ -799,6 +880,7 @@ impl Run<'_> {
         }
         let source = Source {
             volume,
+            table: self.table.take(),
             map: map.as_ref(),
             registration,
             surface: &g.surface,

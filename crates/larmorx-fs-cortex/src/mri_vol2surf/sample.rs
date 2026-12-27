@@ -160,16 +160,55 @@ pub(crate) struct Wanted<'a> {
 }
 
 /// The voxels' frames side by side: `rows[k * frames ..][.. frames]` those of the `k`-th voxel touched.
-struct Table {
+pub(super) struct Table {
     /// The number of each voxel's row; none: each voxel has its own number (a single frame).
     row: Option<Vec<u32>>,
     values: Vec<f32>,
-    frames: usize,
+    pub(super) frames: usize,
 }
 
 impl Table {
+    /// A table without its values, and the voxels it has rows for, in the volume's order.
+    pub(super) fn bare(extent: [usize; 3], frames: usize, w: &Wanted) -> (Table, Vec<usize>) {
+        const TOUCHED: u32 = 1;
+        let mut row = vec![0u32; extent.iter().product()];
+        for p in w.places.iter().filter(|p| p.is_read(w.trilinear)) {
+            if w.trilinear {
+                corners(extent, p)
+                    .into_iter()
+                    .for_each(|c| row[c] = TOUCHED);
+            } else {
+                row[p.voxel] = TOUCHED;
+            }
+        }
+        let mut touched = Vec::new();
+        for (c, r) in row.iter_mut().enumerate() {
+            if *r == TOUCHED {
+                *r = touched.len() as u32;
+                touched.push(c);
+            }
+        }
+        let table = Table {
+            row: Some(row),
+            values: larmorx_core::pages::zeros(touched.len() * frames),
+            frames,
+        };
+        (table, touched)
+    }
+
+    /// Puts some volumes' values of all its voxels, a volume after the other, into the frames from `first` on.
+    pub(super) fn put(&mut self, first: usize, volumes: &[f32]) {
+        let n = self.values.len() / self.frames.max(1);
+        for (k, row) in self.values.chunks_mut(self.frames).enumerate() {
+            for (x, v) in row[first..].iter_mut().zip(volumes[k..].iter().step_by(n)) {
+                *x = *v;
+            }
+        }
+    }
+
+    /// A voxel's frames.
     #[inline(always)]
-    fn of(&self, voxel: usize) -> &[f32] {
+    pub(super) fn of(&self, voxel: usize) -> &[f32] {
         let k = match &self.row {
             None => voxel,
             Some(r) => r[voxel] as usize,
@@ -177,7 +216,8 @@ impl Table {
         &self.values[k * self.frames..][..self.frames]
     }
 
-    fn new(v: &Voxels, w: &Wanted, threads: usize) -> Table {
+    /// Out of a volume that is read whole.
+    pub(super) fn new(v: &Voxels, w: &Wanted, threads: usize) -> Table {
         match v.kind {
             types::UCHAR => Table::read(v, w, threads, |[b]: [u8; 1]| f32::from(b)),
             types::SHORT => Table::read(v, w, threads, |b| f32::from(i16::from_le_bytes(b))),
@@ -204,28 +244,10 @@ impl Table {
                 frames: 1,
             };
         }
-        // which voxels, in the volume's order
-        const TOUCHED: u32 = 1;
-        let mut row = vec![0u32; n];
-        for p in w.places.iter().filter(|p| p.is_read(w.trilinear)) {
-            if w.trilinear {
-                corners(v.extent, p)
-                    .into_iter()
-                    .for_each(|c| row[c] = TOUCHED);
-            } else {
-                row[p.voxel] = TOUCHED;
-            }
-        }
-        let mut touched = Vec::new();
-        for (c, r) in row.iter_mut().enumerate() {
-            if *r == TOUCHED {
-                *r = touched.len() as u32;
-                touched.push(c);
-            }
-        }
-        let mut values = larmorx_core::pages::zeros(touched.len() * frames);
+        let (mut table, touched) = Table::bare(v.extent, frames, w);
         let some = 256;
-        let jobs = touched.chunks(some).zip(values.chunks_mut(some * frames));
+        let values = table.values.chunks_mut(some * frames);
+        let jobs = touched.chunks(some).zip(values);
         each(threads, jobs.collect(), |(voxels, values)| {
             // (a few frames at a time: as many streams as the processor follows)
             for first in (0..frames).step_by(LANES) {
@@ -237,11 +259,7 @@ impl Table {
                 }
             }
         });
-        Table {
-            row: Some(row),
-            values,
-            frames,
-        }
+        table
     }
 }
 
@@ -414,8 +432,7 @@ impl Wanted<'_> {
     }
 
     /// The values: `vertices` numbers a frame, as a volume's bytes.
-    pub fn values(&self, v: &Voxels, to: &mut [u8], threads: usize) {
-        let table = Table::new(v, self, threads);
+    pub(super) fn values(&self, table: &Table, extent: [usize; 3], to: &mut [u8], threads: usize) {
         let (n, frames) = (self.vertices, table.frames);
         let to = to.as_chunks_mut::<4>().0;
         // each job's vertices in every frame
@@ -442,8 +459,8 @@ impl Wanted<'_> {
                     let first_vertex = k * BLOCK + first;
                     wide::run(Few {
                         of: self,
-                        table: &table,
-                        extent: v.extent,
+                        table,
+                        extent,
                         first: first_vertex,
                         to: some,
                     });
@@ -451,7 +468,7 @@ impl Wanted<'_> {
                         for (i, x) in frame[first..first + few].iter_mut().enumerate() {
                             let mut value = some[i * frames + f];
                             if !value.is_finite() {
-                                value = self.odd(&table, v.extent, first_vertex + i, f);
+                                value = self.odd(table, extent, first_vertex + i, f);
                             }
                             if mean {
                                 value = narrow(mul64(part, widen(value)));

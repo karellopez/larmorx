@@ -664,6 +664,7 @@ fn alternative(p: &mut Process, o: &Options, w: &[Vec<u8>]) -> Result<i32, Stop>
         p.put_out(b"MRItoBSpline degree 3\n");
     }
     let source = Source {
+        table: None,
         volume: &volume,
         map: map.as_ref(),
         registration: &registration,

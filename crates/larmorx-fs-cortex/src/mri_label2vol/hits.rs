@@ -234,9 +234,7 @@ mod tests {
         };
         assert_eq!(grid.voxel([0.5, 1.5, 2.5]), ([0, 2, 2], true));
         assert!(grid.voxel([-0.5, 0.0, 3.4]).1);
-        assert_eq!(
-            grid.voxel([f32::NAN, 0.0, 3e9]),
-            ([i32::MIN, 0, i32::MIN], false)
-        );
+        assert_eq!(grid.voxel([f32::NAN; 3]), ([i32::MIN; 3], false));
+        assert_eq!(grid.voxel([1.0, -2.0, 3e9]), ([1, -2, i32::MIN], false));
     }
 }

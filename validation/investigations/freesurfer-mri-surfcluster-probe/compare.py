@@ -19,8 +19,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from larmorx_validation.freesurfer import blackbox  # noqa: E402
-from larmorx_validation.freesurfer.blackbox import RUNS, Case, Probe  # noqa: E402
+from larmorx_validation.freesurfer import blackbox
+from larmorx_validation.freesurfer.blackbox import RUNS, Case, Probe
 
 _spec = importlib.util.spec_from_file_location(
     "surf2surf_probe",

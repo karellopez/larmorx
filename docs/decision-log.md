@@ -3037,7 +3037,15 @@ stop at the same 87 and ask about the same 108 entries.
   we test if that download works and if we get what we need?"
 - **It works** (`validation/investigations/freesurfer-data-download/`): 109 files of the classic stream, all right; of 192 recorded steps of a whole recon-all, 173 by the clean rooms give what FreeSurfer recorded with the installed folder and with the
   downloaded files alone, no value other with the download; the 19 others are OTHER both ways (17 of programs that build did not have). With batch 180's programs 182 steps, eight of the ten others of programs without a clean room yet. The list lacked eight meshes of `lib/bem` (`mri_watershed` and `mris_ca_label` open three of them in every run): listed since.
-- **What follows**: with `recon-all` inside larmorprepx, `larmorx fetch` brings all of them at once (for a computer without a network later on); the test again with batch 180's programs and before a release.
+- **What follows**: the next entry; the download test again before a release.
+
+## 2026-12-27: outside files belong to larmorx, not to larmorprepx: automatic for every program, and one command for all of them (the user)
+- **The user**: "Remember that larmorx goes beyond preprocessing pipeline. So a User may only want to use recon-all without larmorprepx. So we should also have an automatic way to fetch things. And also a command that user can run to
+  download Every necessary asset from any software family, not only Freesurfer. So, user get external assets at once and everything works smoothly after."
+- **So**: (1) every program of the library, `recon-all` first, finds its files by itself: those of an installed original, else larmorx's cache, else fetched on first use from their owner, checked by SHA-256; larmorprepx uses the same service.
+  (2) `larmorx fetch all` brings everything every family needs at once, `larmorx fetch <family>` one family's; a list shows each set's size, licence, owner and whether it is there.
+- **Today** five places download on their own (FSL's standard images, the Talairach atlas, sdcflows' prior, fsLR for our surface registration, TemplateFlow's templates), and `larmorx fetch` knows FSL's images only. They become one table and one service.
+- The rules of 2026-11-04 and 2026-11-12 stay: nothing restricted is shipped by us, each file keeps its owner's licence, which is shown.
 
 ## 2026-12-27: how many relays a day (the orchestrator, by the user's rule that the week must last)
 29 relays and everything around them took 26 % of the week in 17 hours; so about 13 relays a day, not 20, from 2026-12-28 until the week ends (2027-01-02 23:00). The live figure is read before each launch.

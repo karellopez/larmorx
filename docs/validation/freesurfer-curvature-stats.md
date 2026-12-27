@@ -6,9 +6,9 @@
 - **Reference:** FreeSurfer 8.2.0's mris_curvature_stats, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-curvature-stats --tier standard`
-- **Original programs:** 483 runs: 0 from the oracle cache, 483 run (483 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 494 runs: 0 from the oracle cache, 494 run (494 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 268 chosen lines (every option, kind of curvature, label and failure) and seeded surfaces with seeded calls: exit status, both streams and the files written.
+**Compared:** 279 chosen lines (every option, kind of curvature, label and failure) and seeded surfaces with seeded calls: exit status, both streams and the files written.
 
 ## Thresholds
 
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (a6033171b716) |
+| larmorx | 0.1.0rc1 (ad6623af3de7) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

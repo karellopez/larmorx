@@ -27,6 +27,8 @@ scratch folders. The inputs were:
 | `mris_label2annot` (`mris_label2annot/`; its usage and help as the program prints them) | `specs/mris_label2annot.md`; `specs/freesurfer-surfio.md` §81, §124.11 | 2 |
 | `mris_jacobian` (`mris_jacobian/`; its help as the program prints it) | `specs/mris_jacobian.md` | 2 |
 | `mri_brainvol_stats` (`mri_brainvol_stats.rs`) | `specs/mri_brainvol_stats.md`; `specs/freesurfer-volume.md` (the statistics' file) | 2 |
+| `mrisp_paint` (`mrisp_paint/`; its help as the program prints it): a map in a file of any kind (`chart.rs`, on `larmorx_fs_surf::images` and `map`) | `specs/mrisp_paint.md`; `specs/freesurfer-io.md` §122, §146, §148; `specs/freesurfer-surfio.md` §22, §116 | 3 |
+| `mris_curvature_stats` (`mris_curvature_stats/`; its help as the program prints it): the table (`table.rs`), the histograms (`histogram.rs`), the files (`files.rs`) | `specs/mris_curvature_stats.md`; `specs/freesurfer-surfio.md` §22, §34, §99, §102, §103, §116, §150.1; `specs/glibc-qsort.md` | 3 |
 
 Published methods used where black-box runs showed that they alone give FreeSurfer's last bits: D. Eberly, "Distance Between Point and Triangle in 3D"
 (Geometric Tools, 1999), for a voxel's distance; D. Badouel, "An Efficient Ray-Polygon Intersection" (Graphics Gems, 1990), for a crossing.

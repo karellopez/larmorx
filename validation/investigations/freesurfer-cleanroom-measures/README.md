@@ -34,6 +34,10 @@ bit of that division decides whether a voxel gets a second look; the labels are 
 first eight cubes is not farther than half a cube: with a cube of 2 mm a vertex some 0.0001 mm behind a wall is overlooked. `--ctab` is read where it stands among the options; FreeSurfer's own table right after the
 segmentation, not at all with `--src`, whose volume keeps its own. With several threads and an annotation without a colour table, FreeSurfer's threads read the table at once and mostly crash.
 
+**And of `mrisp_paint` and `mris_curvature_stats`** (2026-12-27): a TIFF file's pages are followed twice and the file is opened once more before the first page is read (a page with a field that the library does not know is warned of 3 + 3 `n` - 1 times for `n` pages); with
+`reproduce`, a tile's rows are cut at the picture's edge, and the tiles are counted `width / tile + 1` in a row, so that they shift where the picture ends with a tile. The discrete curvatures leave each vertex's faces in their order around it: the vertices' areas, added up again after a filter, then have
+other last bits. A share is `100 a / b` in single precision. A weight by the areas gives a map its extremes anew, beginning with the first vertex's number from before.
+
 | File | What it does |
 |---|---|
 | `both.py` | the official program's streams and files, and the candidate's, for lines of a suite's folder |

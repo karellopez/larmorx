@@ -606,3 +606,72 @@ fn tiles(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_fs_core::Environment;
+
+    use super::*;
+
+    /// An SGI picture of 6 x 4 pixels: whole, or in runs.
+    fn picture(runs: bool) -> Vec<u8> {
+        let (w, h) = (6u16, 4u16);
+        let value = |plane: usize, y: usize, x: usize| (7 * y + 40 * plane + x.min(3)) as u8;
+        let mut b = Vec::new();
+        for v in [474, if runs { 0x101 } else { 1 }, 3, w, h, 3] {
+            b.extend(v.to_be_bytes());
+        }
+        b.resize(512, 0);
+        let rows = (0..3).flat_map(|plane| (0..4).map(move |y| (plane, y)));
+        let lines: Vec<Vec<u8>> = rows
+            .map(|(plane, y)| {
+                let line = (0..6).map(|x| value(plane, y, x));
+                if runs {
+                    // (three values as they are, the rest one run)
+                    let mut l = vec![0x83];
+                    l.extend(line.take(3));
+                    l.extend([3, value(plane, y, 5), 0]);
+                    l
+                } else {
+                    line.collect()
+                }
+            })
+            .collect();
+        if runs {
+            let mut at = 512 + 8 * lines.len() as u32;
+            for l in &lines {
+                b.extend(at.to_be_bytes());
+                at += l.len() as u32;
+            }
+            for l in &lines {
+                b.extend((l.len() as u32).to_be_bytes());
+            }
+        }
+        b.extend(lines.concat());
+        b
+    }
+
+    #[test]
+    fn pictures_whole_in_runs_and_cut() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let sink = || Box::new(std::io::sink());
+        let mut p = Process::new(Environment::new(), UpstreamDefects::Fix, sink(), sink());
+        let mut read = |bytes: &[u8], name: &str| {
+            let file = folder.path().join(name);
+            std::fs::write(&file, bytes).expect("a picture");
+            let name = larmorx_fs_core::env::os_bytes(file.as_os_str());
+            super::read(&mut p, &name)
+        };
+        let whole = read(&picture(false), "a.rgb").expect("a picture").expect("a picture");
+        assert_eq!((whole.cols, whole.rows, whole.frames), (6, 4, 1));
+        assert_eq!(whole.pixel, Pixel::Rgb);
+        // (row 1, column 4: red, green and blue)
+        assert_eq!(whole.bytes[3 * 10..][..3], [10, 50, 90]);
+        let runs = read(&picture(true), "b.rgb").expect("a picture").expect("a picture");
+        assert_eq!(runs.bytes, whole.bytes);
+        let cut = &picture(false)[..530];
+        assert!(matches!(read(cut, "c.rgb"), Err(Stop::Exit(1))));
+        assert!(read(b"", "d.pgm").expect("no end").is_none());
+    }
+}

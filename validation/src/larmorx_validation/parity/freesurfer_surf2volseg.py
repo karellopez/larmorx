@@ -49,6 +49,11 @@ def on_any_threads(text: str) -> str:
     return re.sub(r"(processors, using )\d+", r"\1*", mask(text, True))
 
 
+def counted(text: str) -> str:
+    """How many voxels were relabelled hidden: FreeSurfer always says 0, larmorx by default their number."""
+    return re.sub(r"(nrelabeled = )\d+", r"\1*", text)
+
+
 def colours(rng: np.random.Generator, count: int) -> list[tuple]:
     return [(k, f"r{k}", *(int(v) for v in rng.integers(1, 250, 3)), 0) for k in range(count)]
 
@@ -217,7 +222,7 @@ def run_case(case: Case, checks: CheckList) -> None:
     if why := available():
         raise Outcome(SKIPPED, why)
     if case.payload[0] == "recorded":
-        freesurfer_recorded_calls.run(PROGRAM, case, checks, on_any_threads)
+        freesurfer_recorded_calls.run(PROGRAM, case, checks, on_any_threads, corrected=counted)
     else:
         LINES_OF.run(case, checks)
 

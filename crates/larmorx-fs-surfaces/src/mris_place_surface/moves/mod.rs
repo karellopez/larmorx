@@ -38,6 +38,8 @@ mod plain;
 pub(crate) struct Rule {
     pub longest: f64,
     pub voxel: f32,
+    /// Steps get shorter and shorter: the pairs of faces near each other are worth keeping from one to the next.
+    pub short: bool,
 }
 
 impl Default for Rule {
@@ -47,6 +49,7 @@ impl Default for Rule {
             // (a number of single precision)
             longest: 0.3f32.into(),
             voxel: 1.0,
+            short: false,
         }
     }
 }
@@ -1526,7 +1529,7 @@ pub(crate) fn step(
     // the pairs near each other, those of a step before while they serve
     let mut nearby = tries.nearby.take();
     let mut strays = nearby.as_ref().and_then(|n| n.strays(&paths, threads));
-    if strays.is_none() {
+    if strays.is_none() && tries.rule.short {
         // (how far the vertices go in a step, but for the few that go furthest)
         let mut far = filled(threads, paths.len(), |v| paths[v][1][3].max(step[v][3]));
         let most = far.len().saturating_sub(1 + STRAYS / 2);
@@ -1754,6 +1757,7 @@ mod tests {
                 Rule {
                     longest: 0.1,
                     voxel: 0.7371,
+                    short: true,
                 },
             ][case / 4 % 2];
             let mut start = ball(n, noise, &mut draw);
@@ -1833,6 +1837,7 @@ mod tests {
             let rule = Rule {
                 longest: 0.1,
                 voxel: 0.7371,
+                short: true,
             };
             let n = start.vertices();
             let pulls: Vec<Vec<Four>> = (0..14)

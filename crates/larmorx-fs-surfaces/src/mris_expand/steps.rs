@@ -6,6 +6,7 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Surface;
 use larmorx_fs_surf::areas::AreaWeights;
 use larmorx_fs_surf::shape::{Four, Shape};
+use larmorx_fs_surf::spacing::Spacer;
 use larmorx_fs_surf::threads::{each, pieces};
 
 use super::aim::aim;
@@ -92,8 +93,8 @@ struct Way<'a> {
     holds: Option<Holds>,
     /// The width of the table's voxels in this step, mm.
     wide: f32,
-    /// Nothing in a step but where the vertices are is looked at (sMRIPrep's call): no normal, no area.
-    lean: bool,
+    /// What measures the spacing alone, when a step looks at nothing else (sMRIPrep's call): at no normal, at no area.
+    spacer: Option<Spacer>,
 }
 
 impl Way<'_> {
@@ -137,8 +138,8 @@ impl Way<'_> {
     }
 
     fn step(&mut self, p: &mut Process, s: &mut Shape, averages: i32) -> Result<(), Stop> {
-        self.wide = if self.lean {
-            s.measure_spacing(p)?
+        self.wide = if let Some(spacer) = &self.spacer {
+            spacer.measure(p, s)?
         } else {
             s.measure(p)?;
             s.spacing()
@@ -150,6 +151,7 @@ impl Way<'_> {
         self.tries.rule = Rule {
             longest: LONGEST,
             voxel: self.wide,
+            short: true,
         };
         self.tries.begin(s);
         moves::step(
@@ -281,7 +283,6 @@ pub(super) fn expand(
     p.put_out(format!("nrounds = {}\n", plan.rounds).as_bytes());
     let across =
         f64::from(surface.geometry.xsize + surface.geometry.ysize + surface.geometry.zsize);
-    let w = &o.weights;
     let mut way = Way {
         o,
         target: Vec::new(),
@@ -294,7 +295,7 @@ pub(super) fn expand(
             None => None,
         },
         wide: 1.0,
-        lean: o.share && plan.spring == 0.0 && w.only_location(),
+        spacer: None,
     };
     let mut layout = Layout::default();
     // (FreeSurfer's count of steps goes on from one surface to the next, less the steps of the rounds planned: not all of them come)
@@ -319,6 +320,8 @@ pub(super) fn expand(
             };
             way.start.iter().zip(&s.normal).map(to).collect()
         };
+        let lean = o.share && plan.spring == 0.0 && o.weights.only_location();
+        way.spacer = if lean { Spacer::new(s) } else { None };
         way.tries = Tries::new(across, p.mode().reproduce(), layout, s);
         if o.snapshots.is_some() {
             write_targets(p, surface, s, &way.target, output, k)?;

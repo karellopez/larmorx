@@ -57,5 +57,6 @@ about = """
 With `upstream_defects="reproduce"` it gives every value of FreeSurfer's files and every line it prints: sMRIPrep's call on recorded heads, made surfaces
 with every option, and seeded heads with seeded options. By default it differs only where a defect below is corrected.
 
-**Speed**, first estimates on a busy machine, sMRIPrep's call on one hemisphere of a real head: @SPEED@
+**Speed**, first estimates on a busy machine, sMRIPrep's call on one hemisphere of a real head: 17 to 22 s on one thread
+and 8 to 16 s on four (FreeSurfer 1,000 s on one).
 """

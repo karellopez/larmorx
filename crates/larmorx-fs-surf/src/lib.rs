@@ -65,6 +65,7 @@ pub mod sample;
 mod settle;
 pub mod shape;
 mod space;
+pub mod spacing;
 pub mod surface;
 mod tags;
 mod talairach;

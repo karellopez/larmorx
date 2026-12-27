@@ -180,7 +180,7 @@ def _tool(script: str, weight: float, timeout: int) -> Tool:
         recipe = case.payload[1]
 
         def fill(folder: Path) -> None:
-            suite.fill(folder)
+            suite.LINES.fill(folder)
             world(folder, np.random.default_rng(recipe["extra"]["world"] + 1))
 
         line = f"{env} {shlex.join(arguments(recipe))}"

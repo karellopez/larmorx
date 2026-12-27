@@ -44,7 +44,7 @@ def volumes(where: Path, rng: np.random.Generator) -> None:
     (where / "empty.mgz").write_bytes(b"")
     (where / "text.mgh").write_text("no volume\n")
     (where / "file").write_text("x\n")
-    (where / "d").mkdir()
+    (where / "d").mkdir(exist_ok=True)
 
 
 def hide(text: str) -> str:

@@ -13853,11 +13853,67 @@ def _(ctx: Context) -> dict[str, Any]:
     ], r"MRIseg2SegPVF\(\): (?:Initilizing|done)")  # fmt: skip
 
 
+def _cortex_clusters(folder: Path) -> None:
+    """Beside :func:`_cortex`'s subject: its transform to Talairach space, maps of hills and hollows (``map.mgh``, two frames), of many small
+    clusters (``many.mgh``) and of one vertex (``lone.mgh``), a mask, a map of the smoothness, files of simulations."""
+    white = (folder / "s/surf/lh.white").read_bytes()
+    begin = white.index(b"\n\n") + 2
+    count = struct.unpack(">i", white[begin : begin + 4])[0]
+    at = np.frombuffer(white, ">f4", 3 * count, begin + 8).reshape(-1, 3).astype(np.float32)
+    v = np.arange(count)
+
+    def save(name: str, *frames: np.ndarray) -> None:
+        axes = (1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+        head = struct.pack(">7ih15f", 1, count, 1, 1, len(frames), 3, 0, 1, *axes)
+        body = b"".join(np.asarray(f, ">f4").tobytes() for f in frames)
+        (folder / name).write_bytes(head.ljust(284, b"\0") + body + bytes(20))
+
+    hills = v * 7919 % 5 / 16
+    for x, y, z, top in ((-14, 0, 8, 5), (-20, 2, 0, -4), (-8, -3, 0, 3.5), (-14, -7, -2, -2.75)):
+        far = np.maximum(abs(top) - np.abs(at - (x, y, z)).sum(1) / 2, 0)
+        hills = hills + np.sign(top) * far
+    save("map.mgh", hills, hills[::-1])
+    save("many.mgh", v * 7919 % 97 / 16 - 3)
+    save("lone.mgh", np.where(v == 40, 3, 0))
+    save("mask.mgh", np.where(at[:, 1] > 0, 1, -0.75))
+    save("wide.mgh", v * 31 % 7 + 2)
+    (folder / "s/mri/transforms").mkdir()
+    rows = "1.125 0 0 2\n0 0.875 0.0625 -5\n0 0 1.25 3.5;\n"
+    (folder / "s/mri/transforms/talairach.xfm").write_bytes(f"MNI Transform File\n\nTransform_Type = Linear;\nLinear_Transform =\n{rows}".encode())  # fmt: skip
+    for name, seed, n, sign in (("a", 7, 40, 0), ("b", 8, 25, 0), ("neg", 9, 30, -1), ("small", 10, 20, 0)):  # fmt: skip
+        k = np.arange(n) * 7919 * seed
+        sizes = k % 353 / 128 if name == "small" else k % 4099 / 8
+        text = f"# simtype null-z\n# anattype surface  s lh\n# contrast    osgm\n# seed        {seed}\n# thresh      1.5\n# threshsign  {sign}\n# searchspace 1868.25\n# nullfwhm    5\n# varfwhm     0\n# nrepetitions {n}\n# nreps       -1\n"
+        text += "".join(f"{i} {i % 9} {a} {(-1) ** i * (b % 64 + 16) / 16} 3.5\n" for i, (a, b) in enumerate(zip(sizes, k // 7, strict=True)))  # fmt: skip
+        (folder / f"{name}.csd").write_bytes(text.encode())
+
+
+@case("cli.freesurfer.mri_surfcluster", covers=("cli:freesurfer mri_surfcluster",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_surfcluster``: clusters by a threshold and by a false discovery rate, of either sign, within a label or a mask, with
+    the probabilities of simulations and of random fields, corrected and pruned, a surface of its own, every map, label and annotation, messages."""
+    _cortex(ctx.dir)
+    _cortex_clusters(ctx.dir)
+    on, to = "--in map.mgh --subject s --hemi lh", "--sum out.sum"
+    maps = "--o out.o.mgh --ocn out.n.mgh --cwsig out.p.mgh --olab ./out --oannot ./out.annot --pointset out.s"
+    own = {"FREESURFER_HOME": ".", "SUBJECTS_DIR": ".", "FREESURFER_SEED": "7"}
+    with mock.patch.dict(os.environ, own):
+        return _fs_lines(ctx, "mri_surfcluster", [
+        f"{on} --thmin 1.5 {to} --annot aparc --maxareafile out.a", f"{on} --csd a.csd {to} {maps} --maxcwpval out.c", f"!{on} --csd a.csd --csd b.csd --csd-out out.c --csdpdf out.d --bonferroni 2 --cwpvalthresh 0.9 --vwsig out.v.mgh --vwsigmax out.w {to} {maps}",
+        f"{on} --csd neg.csd --frame 1 --csdpdf out.d --vwsig out.v.mgh --centroid {to}", f"{on} --thmin 1 --fwhm 6 --mask mask.mgh --mask-inv {to} --o out.o.w --ocn out.n.w", f"--in many.mgh --subject s --hemi lh --thmin 2 --fwhm 2 --fwhm-map wide.mgh {to} --ocn out.n.mgh",
+        f"!--in many.mgh --subject s --hemi lh --thmin 2 --fwhm 2 --fwhm-map wide.mgh --cwpvalthresh 0.9 {to} --ocn out.n.mgh", f"{on} --fdr 0.1 --sign neg --minarea 10 --nofixmni --sig2p-max --bonferroni-max 3 {to}", f"{on} --thmin 0.5 --thmax 3 --nclusters-max 2 --cortex --clabelinv {to} --ocn out.n.mgh",
+        f"{on} --thmin 1.5 --no-fix-vertex-area --use-avg-vertex-area {to}", f"--in map.mgh --surfpath s/surf/lh.white --thmin 1.5 {to}", f"!--in map.mgh --surfpath s/surf/lh.white --thmin 1.5 {to} --olab ./out --ocn out.n.mgh", f"{on} --csd small.csd {to}", f"!{on} --csd small.csd {to}",
+        f"--in lone.mgh --subject s --hemi lh --csd a.csd --maxcwpval out.c {to}", f"--in s/surf/lh.thickness --subject s --hemi lh --thmin 3 --mask mask.mgh --mask-sign neg {to}",
+        "", "--version", "--sum", "--foo", "--in x", on, f"{on} --thmin 1 --cwsig out.p.mgh", f"{on} --thmin 0.2 --fwhm 6", "--csd a.csd --csd neg.csd", f"{on} --thmin 1 --clabel none", f"{on} --thmin 1 --o none/x.mgh", f"{on} --csd a.csd --pointset none/x", f"!{on} --csd a.csd --maxcwpval none/x",
+    ], "# (?:CreationTime|cmdline|cwd|sysname |hostname |machine )")  # fmt: skip
+
+
 @case(
     "py.freesurfer.cortex",
     covers=(
         "lx.freesurfer.mri_segreg", "lx.freesurfer.bbregister", "lx.freesurfer.tkregister2_cmdl", "lx.freesurfer.mri_vol2surf",
         "lx.freesurfer.mri_surf2surf", "lx.freesurfer.mri_label2vol", "lx.freesurfer.mris_preproc",
+        "lx.freesurfer.mri_surfcluster",
     ),
 )  # fmt: skip
 def _(ctx: Context) -> dict[str, Any]:
@@ -13906,7 +13962,14 @@ def _(ctx: Context) -> dict[str, Any]:
     group = lx.freesurfer.mris_preproc(
         ["s", "u"], hemisphere="lh", meas="thickness", fwhm=5, **more
     )
+    _cortex_clusters(ctx.dir)
+    clusters = lx.freesurfer.mri_surfcluster(
+        values.output, subject="s", hemisphere="lh", thmin=100, ocn=True, **more
+    )
+    rows = [r.split() for r in clusters.output.splitlines() if not r.startswith("#")]
     return {
+        "mri_surfcluster": np.array(rows, float),
+        "mri_surfcluster numbers": clusters.ocn,
         "mris_preproc": group.output,
         "mri_label2vol": filled.output.data,
         "mri_label2vol hits": filled.hits.data,

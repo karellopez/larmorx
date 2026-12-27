@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_surfcluster and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_surfcluster"
+title = "the clusters of a map on a surface"
+does = "Finds the clusters of a map on a surface, connected vertices whose value passes a threshold, and lists them with their size, their place and their probability."
+about = """
+A map of a group analysis (mostly -log10 of a probability at each vertex) is cut at a threshold (`thmin`, or a false discovery rate, `fdr`); vertices above it
+that are neighbours make a cluster. The table lists each cluster's largest value and its vertex, its area in mm², where the largest value is in Talairach space,
+the count of its vertices and, with an annotation, the region the largest value is in.
+
+A cluster's probability is counted in simulations of noise that `mri_glmfit --sim` made (`csd`: the share of them whose largest cluster was at least as large), or
+comes from the theory of Gaussian random fields for a map of a known smoothness (`fwhm`). The clusters can be written as maps, as labels and as an annotation.
+`mri_glmfit-sim` runs it for every contrast of a group analysis."""
+spec = "specs/mri_surfcluster.md"
+records = []
+returns = "The table of the clusters as text (`output`): lines that begin with `#` say what was done, and a row a cluster."
+subjects = true
+example = """
+r = lx.freesurfer.mri_surfcluster("glm/age/sig.mgh", subject="fsaverage", hemisphere="lh", csd=["glm/csd/mc-z.abs.th13-age.csd"],
+                                  annot="aparc", cwsig="age.cluster.mgh", subjects_dir="derivatives/freesurfer")
+print(r.output)                                                        # the clusters, the most certain first
+lx.freesurfer.mri_surfcluster("sig.mgh", subject="fsaverage", hemisphere="rh", fdr=0.05, sign="pos", ocn="clusters.mgh",
+                              output="clusters.txt", subjects_dir="derivatives/freesurfer")
+"""
+
+[options]
+"--in, --src" = { is = "overlay: The map: a value a vertex, in a volume or as an array.", name = "values", main = true, place = true }
+"--subject, --srcsubj" = "str: The subject whose surface the map is on (`fsaverage`)."
+"--hemi" = { is = "str: The hemisphere.", name = "hemisphere", choices = ["lh", "rh"] }
+"--sum" = { is = "text: The table of the clusters.", name = "output", out = true, main = true }
+"--surf, --srcsurf" = "str: The surface (`white`)."
+"--surfpath" = "surface: A surface of its own instead of a subject's; the places in the table are then the surface's own."
+"--frame, --srcframe" = "int: The map's frame (0)."
+"--thmin" = "float: The threshold: values of at least this size."
+"--thmax" = "float: And of at most this size."
+"--sign, --thsign" = { is = "str: Which values count: by their size (`abs`), the positive or the negative ones.", choices = ["abs", "pos", "neg"] }
+"--no-adjust" = { is = "flag: Takes the threshold as it is for one sign too. Without it log10(2) is taken off: the map is read as -log10 of a two-sided test's probability.", name = "no_adjust" }
+"--fdr" = "float: The threshold by this false discovery rate instead of `thmin`; the map holds -log10 of probabilities."
+"--fdr-log10" = "float: The same, the rate given as its -log10."
+"--minarea" = "float: Leaves out clusters smaller than this, in mm²; not with `csd`."
+"--nclusters-max" = "int: Only the largest clusters, at most so many."
+"--clabel" = "label: Looks only at the vertices of this label."
+"--cortex" = "flag: Looks only at the subject's cortex."
+"--mask" = "overlay: Looks only where this map's values are above `mask_thresh`."
+"--mask-thresh" = "float: The mask's threshold (0.5)."
+"--mask-sign" = { is = "str: Whether the mask's values count by their size or by their sign.", choices = ["abs", "pos", "neg"] }
+"--mask-inv" = "flag: Looks outside the label or the mask instead."
+"--csd" = { is = "file: Files of simulations of `mri_glmfit --sim`: each cluster gets its probability with its 90 % limits.", many = true }
+"--csd-out" = { is = "text: Those files put together as one.", out = true }
+"--csdpdf" = { is = "text: How the largest clusters and values of the simulations are spread, as a table.", out = true }
+"--fwhm" = "float: The map's smoothness in mm: each cluster gets its probability by the theory of random fields."
+"--fwhmdat" = "file: The same, the first number of a file."
+"--fwhm-map" = "overlay: A map of the smoothness: areas count less where it is smoother than its mean."
+"--bonferroni" = "int: Corrects the probabilities for so many maps (2 for two hemispheres)."
+"--cwpvalthresh" = "float: Leaves out clusters with a larger probability."
+"--annot" = "str: Names the region of each cluster's largest value by this annotation (`aparc`)."
+"--centroid" = "flag: The table has the mean place of each cluster's vertices, not that of its largest value."
+"--sig2p-max" = "flag: The table has each largest value as a probability."
+"--bonferroni-max" = "int: Those probabilities times this number."
+"--o" = { is = "overlay: The map with 0 outside the clusters.", name = "thresholded", out = true }
+"--ocn" = { is = "overlay: The number of each vertex' cluster.", out = true }
+"--cwsig, --ocp" = { is = "overlay: Four frames: -log10 of the cluster's probability with the sign of its largest value, the map, the map inside the clusters, the clusters' numbers. It needs `csd` or `fwhm`.", out = true }
+"--vwsig" = { is = "overlay: Each vertex' own significance, corrected by the simulations' largest values; it needs `csd`.", out = true }
+"--vwsigmax" = { is = "text: The largest of those.", out = true }
+"--olab" = { is = "str: Writes a label for each cluster: `<this>-0001.label` and on; without a folder into the subject's.", name = "labels" }
+"--oannot" = { is = "annotation: The clusters as an annotation of random colours.", out = true }
+"--pointset" = { is = "text: Where the largest values are, for freeview.", out = true }
+"--maxareafile" = { is = "text: The first cluster's area.", out = true }
+"--maxcwpval" = { is = "text: The first cluster's probability; 1.0 without a cluster.", out = true }
+"--xfm" = "str: The transform to Talairach space in the subject's `mri/transforms` (`talairach.xfm`)."
+"--fixmni" = { is = "flag: Turns the MNI305 places into Talairach's (it does).", off = "--nofixmni" }
+"--use-avg-vertex-area" = { is = "flag: Every vertex counts the surface's mean area.", off = "--no-use-avg-vertex-area" }
+"--no-fix-vertex-area" = { is = "flag: A vertex' area is half its triangles', not a third, as in older versions.", name = "no_fix_vertex_area" }
+
+[left_out]
+"--sd, --subjectsdir" = "`subjects_dir`"
+"--clabelinv" = "`mask_inv`"
+"--no-fixmni" = "`fixmni=False`"
+"--csdpdf-only" = "ends after `csdpdf`: use the command line"
+"--really-use-average7" = "for a subject of older versions"
+"--nth, --synth" = "read, and without an effect"
+"--debug, --diag" = "text for the program's authors"
+"--help, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-cortex"
+record = "freesurfer-surfcluster"
+about = """
+It is to be described."""

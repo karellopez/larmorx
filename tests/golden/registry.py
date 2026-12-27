@@ -13578,8 +13578,8 @@ def _(ctx: Context) -> dict[str, Any]:
         **more,
     )
     return {
-        "mri_label2vol": filled.output,
-        "mri_label2vol hits": filled.hits,
+        "mri_label2vol": filled.output.data,
+        "mri_label2vol hits": filled.hits.data,
         "mri_surf2surf": smooth.output,
         "mri_vol2surf": values.output,
         "mri_segreg": one.output.matrix,

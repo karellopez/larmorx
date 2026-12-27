@@ -60,7 +60,8 @@ def _labels(folder: Path, r: np.random.Generator) -> None:
     for path in [*folder.glob("*.label"), *(folder / "d").glob("*.label")]:
         if r.random() < 0.4:
             continue
-        rows = int(r.integers(0, 40))
+        # (few: with an output that is a later input, more than 4,096 bytes of them keep FreeSurfer's script writing until the disk is full)
+        rows = int(r.integers(0, 9))
         count = str(r.choice([str(rows), f" {rows} ", str(rows + 1), f"{rows}.5", "x1", ""], p=[0.6, 0.15, 0.1, 0.05, 0.05, 0.05]))  # fmt: skip
         first = str(
             r.choice(["#!ascii label  , from subject s vox2ras=TkReg", "", "  a \t b ", "#"])

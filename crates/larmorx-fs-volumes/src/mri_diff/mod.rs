@@ -12,6 +12,7 @@ mod values;
 use larmorx_core::cscan::{sscanf_f64, sscanf_i32};
 use larmorx_core::defects::{FS_2088, FS_2102};
 use larmorx_fs_core::maths::matrix::Matrix;
+use larmorx_fs_core::messages::exit_status;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::sse::{sub32, widen};
 use larmorx_fs_core::version::VERSION;
@@ -332,7 +333,7 @@ fn options(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> {
                     orientation: true,
                 };
             }
-            b"--merge-edits" => return Err(Stop::Exit(merge(p, values)?)),
+            b"--merge-edits" => return Err(Stop::Exit(exit_status(merge(p, values)?))),
             b"--v1" => o.volumes[0] = Some(values[0].clone()),
             b"--v2" => o.volumes[1] = Some(values[0].clone()),
             _ => match o.volumes.iter_mut().find(|v| v.is_none()) {

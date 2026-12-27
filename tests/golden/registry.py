@@ -14936,7 +14936,7 @@ def _(ctx: Context) -> dict[str, Any]:
     log = "--no-exit-on-diff --log out.log"
     return _small_lines(ctx, {"mri_diff": [
         f"base.mgh n1.mgh {log} --ssd --rms --diff out.mgh --avg-diff out.txt --diff_label_suspicious outs.mgh", "n1.mgh n2.mgh --rss --diff out.mgh --avg-diff out.txt", "base.mgh n1.mgh --no-absdiff", "!base.mgh n1.mgh --no-absdiff --diffpct --thresh 90", "base.mgh n1.mgh --diffabs --verbose --thresh 2 --count-thresh 500",
-        f"float.mgh seg.mgh {log} --diff-ctab", "float.mgh other.mgh --log out.log", "frames.mgz frames.mgz", "aseg.mgh plain.mgh --segdiff 251 out.mgh", "aseg.mgh plain.mgh --segdiff -1 out.mgh", "m1.m3z m2.m3z --verbose --thresh 0.5", "m1.m3z m2.m3z", "m1.m3z m1.m3z", "--merge-edits n1.mgh base.mgh n2.mgh out.mgh",
+        f"float.mgh seg.mgh {log} --diff-ctab", "float.mgh other.mgh --log out.log", "frames.mgz frames.mgz", "aseg.mgh plain.mgh --segdiff 251 out.mgh", "aseg.mgh plain.mgh --segdiff -1 out.mgh", "m1.m3z m2.m3z --verbose --thresh 0.5", "m1.m3z m2.m3z", "m1.m3z m1.m3z", "--merge-edits n1.mgh base.mgh n2.mgh out.mgh", "--merge-edits n1.mgh base.mgh n2.mgh none/out.mgh",
         "base.mgh n1.mgh --diff none/out.mgh", "", "--help", "base.mgh", "base.mgh --zz -y", "--thresh",
     ]})  # fmt: skip
 

@@ -5605,6 +5605,8 @@ defects! {
         "mris_preproc --cache-out-update looks for a subject's kept map without its ending: every map is made again, or none where a file of that bare name is there; larmorx looks for the map itself by default, noted";
     FS_2398 = "FS-2398", "FreeSurfer", true,
         "mris_preproc --label with a name whose file ends in .annot or .mgz: not found, although the usage promises both; larmorx finds it by default, noted";
+    FS_2380 = "FS-2380", "FreeSurfer", true,
+        "mris_expand -thickness (or -tmap) goes on when there is no sphere beside the surface: its positions were never set (all 0), and the surface ends millimetres from where it belongs, status 0; larmorx says that the sphere is missing by default, status 1 (reproduce: FreeSurfer's surface), noted";
     FS_2430 = "FS-2430", "FreeSurfer", true,
         "mris_volmask --cap_distance with a number of 2^31 or more (or inf): no voxel gets a distance and the masks are empty, with status 0; larmorx measures the distances by default, noted; reproduce: the empty masks";
     FS_2431 = "FS-2431", "FreeSurfer", false,

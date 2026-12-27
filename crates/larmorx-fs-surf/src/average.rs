@@ -9,9 +9,11 @@
 //! own vertices. The sums run over each vertex's neighbours in FreeSurfer's order, so the numbers are FreeSurfer's, for every
 //! numbering and every count of threads.
 
+use std::sync::{Arc, Mutex, PoisonError};
+
 use larmorx_core::wide::{self, Kernel};
 
-use crate::mesh::{Mesh, Order};
+use crate::mesh::{Lists, Mesh, Order};
 use crate::real::{Exact, Real};
 use crate::shape::{Four, Shape};
 use crate::threads::each;
@@ -231,7 +233,11 @@ fn runs_of(list: &[u32], first: usize, at: &mut u32, near: impl Fn(u32) -> usize
 impl Arrangement {
     /// The vertices of a mesh at the positions `at` along a curve, each block by its vertices' numbers of neighbours.
     pub fn new(mesh: &Mesh, at: &[Four]) -> Arrangement {
-        let near = mesh.neighbours();
+        Arrangement::of(mesh.neighbours(), at)
+    }
+
+    /// The same for lists of neighbours that are not a mesh's.
+    fn of(near: &Lists<u32>, at: &[Four]) -> Arrangement {
         let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
         for p in at {
             for k in 0..3 {
@@ -617,12 +623,36 @@ fn one(s: &Shape, from: &[Four], v: usize, divided: bool) -> Option<Four> {
     })
 }
 
+/// The vertices that do not take part, and the arrangement of those that do (each of the others a mean of itself alone).
+type Part = (Vec<bool>, Arc<Arrangement>);
+
+/// The last such arrangement.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Partly(Arc<Mutex<Option<Part>>>);
+
 impl Shape {
+    /// The arrangement without the vertices that do not take part, kept for the next time; none where all do.
+    fn partly(&self) -> Option<Arc<Arrangement>> {
+        let out = self.ripped.as_ref().filter(|r| r.contains(&true))?;
+        let mut kept = self.partly.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((of, a)) = &*kept
+            && of == out
+        {
+            return Some(a.clone());
+        }
+        let near = self.mesh.neighbours().without(out);
+        let a = Arc::new(Arrangement::of(&near, &self.at));
+        *kept = Some((out.clone(), a.clone()));
+        Some(a)
+    }
+
     fn smooth(&self, values: &mut Vec<Four>, passes: usize, divided: bool) {
-        let plain = self.ripped.is_none() && values.iter().flatten().all(|c| c.is_finite());
+        let plain = values.iter().flatten().all(|c| c.is_finite());
         if plain && passes > 0 {
             let start = values.clone();
-            let a = self.mesh.arrangement(&self.at);
+            let part = self.partly();
+            let a = part.as_deref();
+            let a = a.unwrap_or_else(|| self.mesh.arrangement(&self.at));
             let mut v = a.order.arranged(values);
             if divided {
                 a.smooth::<Divided>(&mut v, passes, self.threads);
@@ -635,7 +665,7 @@ impl Shape {
             }
             *values = start;
         }
-        // ripped vertices, or numbers that are none
+        // numbers that are none
         for _ in 0..passes {
             let next = (0..values.len())
                 .map(|v| {

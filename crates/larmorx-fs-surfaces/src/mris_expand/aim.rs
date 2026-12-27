@@ -2,14 +2,17 @@
 //! The point of the outer surface that belongs to each vertex (`specs/mris_expand.md` §6): the vertices are moved over the sphere the surface
 //! was unfolded on until the lines from the inner surface to the outer one run side by side.
 
-use larmorx_core::defects::FS_2067;
+use larmorx_core::defects::{FS_2066, FS_2067};
 use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::areas::AreaWeights;
+use larmorx_fs_surf::average::Arrangement;
 use larmorx_fs_surf::face_table::{FaceTable, Place};
-use larmorx_fs_surf::shape::{Four, Shape, form};
-use larmorx_fs_surf::threads::{each, filled, pieces};
+use larmorx_fs_surf::follow::Follow;
+use larmorx_fs_surf::mesh::{Mesh, Order};
+use larmorx_fs_surf::shape::{Four, Shape};
+use larmorx_fs_surf::threads::{each, filled};
 
-use super::options::{Options, refused};
+use super::options::{CRASH, refused};
 use crate::mris_curvature::text;
 use crate::mris_inflate::line::lowest_of;
 
@@ -17,19 +20,64 @@ use crate::mris_inflate::line::lowest_of;
 const SHARPNESS: f64 = 10.0;
 /// How far along its pull a vertex looks whether the energy falls there, mm.
 const AHEAD: f64 = 0.2;
-/// A step that lowers the energy by a smaller share is the last.
-const GAIN: f64 = 0.001;
+/// A step that lowers the energy by a smaller share, %, is the last.
+const GAIN: f64 = 0.1;
+
+/// The neighbours of a vertex looked at together at most.
+const MANY: usize = 32;
 
 /// The line from a vertex to its point of the outer surface: its direction, and the fourth number 1; all 0 for a line of no length.
 type Line = Four;
 
-/// The vertices on the sphere, each with its point.
+/// The neighbours of every vertex, one list after the other.
+struct Near {
+    start: Vec<u32>,
+    items: Vec<u32>,
+}
+
+impl Near {
+    fn new(s: &Shape, order: &Order) -> Near {
+        let (mut start, mut items) = (vec![0], Vec::new());
+        for &v in order.old_of() {
+            let near = s.rings.within(v as usize, 1).iter();
+            items.extend(near.map(|&w| order.new_of()[w as usize]));
+            start.push(items.len() as u32);
+        }
+        Near { start, items }
+    }
+
+    #[inline(always)]
+    fn places(&self, v: usize) -> std::ops::Range<usize> {
+        self.start[v] as usize..self.start[v + 1] as usize
+    }
+
+    #[inline(always)]
+    fn of(&self, v: usize) -> &[u32] {
+        &self.items[self.places(v)]
+    }
+}
+
+/// The vertices on the sphere, each with its point. All but the shape goes by numbers of its own, near vertices and faces near each other in
+/// memory: most of a search's time is spent on fetching what lies around a place.
 struct Aim<'a> {
     g: Shape,
-    table: &'a FaceTable,
-    white: &'a [Four],
-    pial: &'a [Four],
+    order: &'a Order,
+    faces: &'a [[u32; 3]],
+    /// Which face a place lies in.
+    follow: Follow<'a>,
+    /// The one each vertex was last in.
+    last: Vec<u32>,
+    at: Vec<Four>,
+    white: Vec<Four>,
+    pial: Vec<Four>,
     lines: Vec<Line>,
+    near: Near,
+    /// How far each vertex's line is off that of each of its neighbours.
+    aparts: Vec<f32>,
+    /// The vertices whose neighbours, and theirs, all have a line.
+    whole: Vec<bool>,
+    /// Two directions a vertex's slope is taken along.
+    axes: Vec<[[f32; 3]; 2]>,
     radius: f64,
 }
 
@@ -56,9 +104,9 @@ fn line(from: &Four, to: [f32; 3]) -> Line {
 
 /// How far two lines are from running side by side.
 #[inline(always)]
-fn apart(own: &Line, near: &Line) -> f64 {
-    let e = 1.0 - ((near[0] * own[0] + near[1] * own[1]) + near[2] * own[2]);
-    f64::from((e * e).sqrt())
+fn apart(own: &Line, near: &Line) -> f32 {
+    // (FreeSurfer's root of the square, which is this)
+    (1.0 - ((near[0] * own[0] + near[1] * own[1]) + near[2] * own[2])).abs()
 }
 
 /// A place moved along its ray onto the sphere.
@@ -74,22 +122,11 @@ fn onto(p: [f32; 3], radius: f64) -> [f32; 3] {
 }
 
 impl Aim<'_> {
-    /// The face a place lies in.
-    fn face(&self, q: [f32; 3], reach: i32) -> Option<Place> {
-        self.table
-            .find(q, reach.into(), Some(reach), true)
-            // (no such face: the nearest one, its middle when the place lies beside it)
-            .or_else(|| self.table.find(q, 1000.0, None, false))
-    }
-
-    /// The point of the outer surface at a place.
-    fn point(&self, q: [f32; 3]) -> Option<[f32; 3]> {
-        let Place { face, weights } = self.face(q, 4)?;
-        Some(weighted(
-            self.pial,
-            &self.g.mesh.faces()[face as usize],
-            &weights,
-        ))
+    /// The point of the outer surface at a place in the voxels around it, else in the nearest face; `last`: a face near it.
+    fn point(&self, last: u32, q: [f32; 3], reach: i32) -> Option<(u32, [f32; 3])> {
+        let (Place { face, weights }, _) = self.follow.place(last, q, reach)?;
+        let to = weighted(&self.pial, &self.faces[face as usize], &weights);
+        Some((face, to))
     }
 
     /// A vertex's own share of the energy: the mean of what its line is off its neighbours'; `own`: its line.
@@ -98,10 +135,10 @@ impl Aim<'_> {
             return 0.0;
         }
         let (mut sum, mut n) = (0.0, 0);
-        for &w in self.g.rings.within(v, 1) {
+        for &w in self.near.of(v) {
             let l = line(w);
             if l[3] != 0.0 {
-                sum += apart(own, &l);
+                sum += f64::from(apart(own, &l));
                 n += 1;
             }
         }
@@ -110,6 +147,27 @@ impl Aim<'_> {
 
     /// The energy around a vertex: the mean of its own and its neighbours', with its line `own` in place of the one it has.
     fn around(&self, v: usize, own: &Line) -> f32 {
+        let near = self.near.of(v);
+        // (nearly every vertex: every line there is)
+        if own[3] != 0.0 && self.whole[v] && near.len() <= MANY {
+            let mut new = [0f32; MANY];
+            let mut sum = 0.0;
+            for (new, &w) in new.iter_mut().zip(near) {
+                *new = apart(own, &self.lines[w as usize]);
+                sum += f64::from(*new);
+            }
+            let mut all = f64::from((sum / near.len() as f64) as f32);
+            for (new, &w) in new.iter().zip(near) {
+                let places = self.near.places(w as usize);
+                let (theirs, aparts) = (&self.near.items[places.clone()], &self.aparts[places]);
+                let mut sum = 0.0;
+                for (&u, old) in theirs.iter().zip(aparts) {
+                    sum += f64::from(if u as usize == v { *new } else { *old });
+                }
+                all += f64::from((sum / theirs.len() as f64) as f32);
+            }
+            return (all / (near.len() + 1) as f64) as f32;
+        }
         let line = |w: u32| {
             if w as usize == v {
                 *own
@@ -117,7 +175,6 @@ impl Aim<'_> {
                 self.lines[w as usize]
             }
         };
-        let near = self.g.rings.within(v, 1);
         let mut sum = f64::from(self.off(v, own, line));
         for &w in near {
             sum += f64::from(self.off(w as usize, &line(w), line));
@@ -125,53 +182,96 @@ impl Aim<'_> {
         (sum / (near.len() + 1) as f64) as f32
     }
 
-    /// Every vertex along its ray onto the sphere.
-    fn project(&mut self) {
-        let at = filled(self.g.threads, self.g.vertices(), |v| {
-            let q = &self.g.at[v];
-            let [x, y, z] = onto([q[0], q[1], q[2]], self.radius);
-            [x, y, z, 0.0]
+    /// How far each vertex's line is off its neighbours', and which vertices have lines all around them.
+    fn compare_lines(&mut self) {
+        let (near, lines, threads) = (&self.near, &self.lines, self.g.threads);
+        let n = lines.len();
+        let mut left = &mut self.aparts[..];
+        let mut jobs = Vec::new();
+        for first in (0..n).step_by(4096) {
+            let last = n.min(first + 4096);
+            let long = near.start[last] - near.start[first];
+            let (own, rest) = left.split_at_mut(long as usize);
+            left = rest;
+            jobs.push((first..last, own));
+        }
+        each(threads, jobs, |(range, to): (_, &mut [f32])| {
+            let mut to = to.iter_mut();
+            for v in range {
+                for (&w, to) in near.of(v).iter().zip(&mut to) {
+                    *to = apart(&lines[v], &lines[w as usize]);
+                }
+            }
         });
-        self.g.place(at);
+        let all_of = |there: &(dyn Fn(usize) -> bool + Sync)| {
+            filled(threads, n, |v| {
+                there(v) && near.of(v).iter().all(|&w| there(w as usize))
+            })
+        };
+        let own = all_of(&|v| lines[v][3] != 0.0);
+        self.whole = all_of(&|v| own[v]);
     }
 
-    /// The energy where the vertices are, once they are back on the sphere, and FreeSurfer's line about it.
-    fn energy(&mut self, p: &mut Process) -> Result<f64, Stop> {
-        self.project();
-        self.g.measure(p)?;
-        let n = self.g.vertices();
-        let lines = filled(self.g.threads, n, |v| {
-            let q = &self.g.at[v];
-            let q = [q[0], q[1], q[2]];
-            // (the face is the one it lies in, its point read at the vertex as it stands)
-            let own = self.face(q, 8)?;
-            let l = self.table.weights(own.face, q);
-            let to = weighted(self.pial, &self.g.mesh.faces()[own.face as usize], &l);
-            Some(line(&self.white[v], to))
+    /// Every vertex along its ray onto the sphere, its line to the outer surface where it lies then.
+    fn settle(&mut self) -> Result<(), i32> {
+        let (threads, n) = (self.g.threads, self.g.vertices());
+        let radius = self.radius;
+        self.at = filled(threads, n, |v| {
+            let q = &self.g.at[self.order.old_of()[v] as usize];
+            let [x, y, z] = onto([q[0], q[1], q[2]], radius);
+            [x, y, z, 0.0]
         });
-        let Some(lines) = lines.into_iter().collect::<Option<Vec<_>>>() else {
+        self.g.place(filled(threads, n, |v| {
+            self.at[self.order.new_of()[v] as usize]
+        }));
+        let lines = filled(threads, n, |v| {
+            let q = &self.at[v];
+            let (face, to) = self.point(self.last[v], [q[0], q[1], q[2]], 8)?;
+            Some((face, line(&self.white[v], to)))
+        });
+        let found: Option<(Vec<_>, Vec<_>)> = lines.into_iter().collect();
+        (self.last, self.lines) = found.ok_or(0)?;
+        self.compare_lines();
+        Ok(())
+    }
+
+    /// The energy around a vertex with the vertex at another place.
+    fn around_at(&self, v: usize, q: [f32; 3]) -> f32 {
+        let there = self.point(self.last[v], onto(q, self.radius), 4);
+        self.around(v, &line(&self.white[v], there.unwrap_or_default().1))
+    }
+
+    /// The energy where the vertices are, and FreeSurfer's line about it: the faces' areas as they were last measured, then the lines with
+    /// every vertex back on the sphere.
+    fn energy(&mut self, p: &mut Process) -> Result<f64, Stop> {
+        let area = self.g.sharp_area_error(p, SHARPNESS);
+        if self.settle().is_err() {
+            if p.mode().reproduce() {
+                p.note(&FS_2066, "FreeSurfer's crash");
+                return Err(Stop::Exit(CRASH));
+            }
+            p.note(&FS_2066, "refused");
             return Err(refused(
                 p,
                 "a vertex of the sphere has no face within a metre",
             ));
-        };
-        self.lines = lines;
+        }
+        let n = self.g.vertices();
         let off = filled(self.g.threads, n, |v| {
-            let q = &self.g.at[v];
-            let to = self.point(onto([q[0], q[1], q[2]], self.radius));
-            self.around(v, &line(&self.white[v], to.unwrap_or_default()))
+            let q = &self.at[v];
+            self.around_at(v, [q[0], q[1], q[2]])
         });
-        let sum = off.iter().fold(0.0, |s, e| s + f64::from(*e));
+        // (in the file's order)
+        let new_of = self.order.new_of().iter();
+        let sum = new_of.fold(0.0, |s, &v| s + f64::from(off[v as usize]));
         let parallel = 0.5 * sum;
-        let area = self.g.sharp_area_error(p, SHARPNESS);
         p.put_out(format!("min=0.000, parallel={}, normal=0.0000, spring=0.0000, ashburner=0.000, tsmooth=0.000\n", text("%2.4f", parallel / n as f64)).as_bytes());
         Ok(parallel + area)
     }
 
-    /// The pull that makes the lines more alike.
-    fn pull(&self, p: &mut Process) -> Result<Vec<Four>, Stop> {
-        let s = &self.g;
-        let mut d = vec![[0f32; 4]; s.vertices()];
+    /// The pull that makes the lines more alike, and keeps the faces' areas.
+    fn pull(&mut self, p: &mut Process) -> Result<Vec<Four>, Stop> {
+        let mut d = vec![[0f32; 4]; self.g.vertices()];
         let w = AreaWeights {
             area: 0.0,
             parallel: 0.0,
@@ -179,47 +279,43 @@ impl Aim<'_> {
             nonlinear: 1.0,
             sharpness: SHARPNESS,
         };
-        s.pull_to_areas_sharply(p, &mut d, &w);
-        let axes = s.curvatures(p)?.map(|c| c.planes).unwrap_or_default();
-        let step = 0.1 * s.totals.distance;
-        let radius = self.radius;
-        let there = |v: usize, by: [f64; 3]| -> f32 {
-            let q = &s.at[v];
-            let q: [f32; 3] = std::array::from_fn(|k| (f64::from(q[k]) + by[k]) as f32);
-            let to = self.point(onto(q, radius)).unwrap_or_default();
-            self.around(v, &line(&self.white[v], to))
-        };
-        each(s.threads, pieces(&mut d, 256), |(first, d)| {
-            for (i, d) in d.iter_mut().enumerate() {
-                let v = first + i;
-                let [e1, e2] = axes[v].map(|e| e.map(f64::from));
-                let slope = |e: [f64; 3]| {
-                    let far = there(v, e.map(|c| c * step));
-                    let back = there(v, e.map(|c| c * -step));
-                    f64::from(far - back) / (2.0 * step)
-                };
-                let (a, b) = (slope(e1), slope(e2));
-                let mut m: [f64; 3] = std::array::from_fn(|k| -(a * e1[k] + b * e2[k]));
-                let long = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt();
-                if long > 1.0 {
-                    m = m.map(|c| c / long);
-                }
-                for k in 0..3 {
-                    m[k] += f64::from(d[k]);
-                }
-                // (never uphill: turned round, or left out, where a step that way would not lower the energy)
-                let now = there(v, [0.0; 3]);
-                let helps = |m: &[f64; 3]| there(v, m.map(|c| AHEAD * c)) < now;
-                if !helps(&m) {
-                    m = m.map(|c| -c);
-                    if !helps(&m) {
-                        m = [0.0; 3];
-                    }
-                }
-                *d = [m[0] as f32, m[1] as f32, m[2] as f32, 0.0];
+        self.g.pull_to_areas_sharply(p, &mut d, &w);
+        let _ = self.settle();
+        let step = 0.1 * self.g.totals.distance;
+        let pulls = filled(self.g.threads, d.len(), |v| self.pull_of(v, step));
+        for (d, &v) in d.iter_mut().zip(self.order.new_of()) {
+            for (d, p) in d.iter_mut().zip(pulls[v as usize]) {
+                *d += p;
             }
-        });
+        }
         Ok(d)
+    }
+
+    /// The way downhill of a vertex, looked for `step` mm along its axes.
+    fn pull_of(&self, v: usize, step: f64) -> [f32; 3] {
+        let q = &self.at[v];
+        let there = |e: &[f32; 3], by: f64| {
+            let c = |k: usize| (f64::from(q[k]) + f64::from(e[k]) * by) as f32;
+            self.around_at(v, [c(0), c(1), c(2)])
+        };
+        let [e1, e2] = &self.axes[v];
+        let slope =
+            |e: &[f32; 3]| (f64::from(there(e, step) - there(e, -step)) / (2.0 * step)) as f32;
+        let (mut a, mut b) = (slope(e1), slope(e2));
+        let long = (a * a + b * b).sqrt();
+        if long > 1.0 {
+            (a, b) = (a / long, b / long);
+        }
+        let m: [f32; 3] = std::array::from_fn(|k| -(a * e1[k] + b * e2[k]));
+        // (never uphill: turned round, or left out, where the energy rises that way)
+        let now = there(&m, 0.0);
+        if there(&m, AHEAD) <= now {
+            m
+        } else if there(&m, -AHEAD) < now {
+            m.map(|c| -c)
+        } else {
+            [0.0; 3]
+        }
     }
 }
 
@@ -229,21 +325,21 @@ fn none(v: f64) -> bool {
 }
 
 impl Aim<'_> {
-    /// The vertices a step along `d` further.
-    fn go(&mut self, d: &[Four], t: f64) {
+    /// The vertices a step along `d` further, and the measures there.
+    fn go(&mut self, p: &mut Process, d: &[Four], t: f64) -> Result<(), Stop> {
         let at = filled(self.g.threads, d.len(), |v| {
             let (q, d) = (&self.g.at[v], &d[v]);
             let c = |k: usize| (f64::from(q[k]) + t * f64::from(d[k])) as f32;
             [c(0), c(1), c(2), 0.0]
         });
         self.g.place(at);
-        self.project();
+        self.g.measure(p)
     }
 
     /// The energy a step along `d` further; the vertices stay.
     fn energy_at(&mut self, p: &mut Process, d: &[Four], t: f64) -> Result<f64, Stop> {
         let at = self.g.at.clone();
-        self.go(d, t);
+        self.go(p, d, t)?;
         let e = self.energy(p)?;
         self.g.place(at);
         Ok(e)
@@ -251,7 +347,7 @@ impl Aim<'_> {
 
     /// One step along `d` of the length that gives the lowest energy of the few tried (`specs/mris_inflate.md` §4b): powers of ten, half as
     /// far and half again as far as the best of them, and where the parabola through these three is lowest.
-    fn minimize(&mut self, p: &mut Process, d: &[Four]) -> Result<(), Stop> {
+    fn minimize(&mut self, p: &mut Process, d: &[Four]) -> Result<f64, Stop> {
         let (mut most, mut sum) = (0f64, 0f64);
         for d in d {
             let q = f64::from((d[0] * d[0] + d[1] * d[1]) + d[2] * d[2]).sqrt();
@@ -259,15 +355,12 @@ impl Aim<'_> {
             most = if q > most { q } else { most };
         }
         if none(most) {
-            return Ok(());
+            return Ok(0.0);
         }
         let mean = sum / d.len() as f64;
         let longest = f64::from(122f32 / 10.0) / mean;
         let shortest = 0.001 / mean;
-        // (looked at once more on the sphere, the places left as they were)
-        let kept = self.g.at.clone();
         let here = self.energy(p)?;
-        self.g.place(kept);
         let (mut best, mut lowest) = (0.0, here);
         let mut t = shortest;
         while t < longest {
@@ -300,14 +393,13 @@ impl Aim<'_> {
         let (t, _) = tried[1..]
             .iter()
             .fold(first, |a, &b| if b.1 < a.1 { b } else { a });
-        self.go(d, t);
-        Ok(())
+        self.go(p, d, t)?;
+        Ok(t)
     }
 
     /// The corners of folded faces moved to the middle of their neighbours until none is folded (`specs/mris_sphere.md` §10).
     fn unfold(&mut self, p: &mut Process) -> Result<(), Stop> {
         const STEPS: i32 = 1000;
-        self.g.measure(p)?;
         let mut folded = self.g.faces_inside_out();
         let peak = p.vm_peak();
         p.put_out(
@@ -323,7 +415,7 @@ impl Aim<'_> {
                 .as_bytes(),
             );
             self.smooth(dt);
-            self.project();
+            let _ = self.settle();
             self.g.measure(p)?;
             folded = self.g.faces_inside_out();
             t += 1;
@@ -367,35 +459,64 @@ impl Aim<'_> {
 /// The outer surface's positions replaced, vertex by vertex, by the points that belong to the inner one's vertices.
 pub(super) fn aim(
     p: &mut Process,
-    _o: &Options,
     s: &Shape,
     canonical: Vec<Four>,
     pial: &mut [Four],
     wide: f32,
 ) -> Result<(), Stop> {
-    let table = FaceTable::new(&s.mesh, &canonical, wide, |_| true, s.threads);
+    const RADIUS: f64 = 100.0;
+    // the axes: how the sphere bends at a vertex, looked at in the inner surface's tangent plane there
     let mut g = s.clone();
+    g.place(canonical.clone());
+    let axes = g.curvatures(p)?.map(|c| c.planes).unwrap_or_default();
     g.release_all();
-    g.kind = form::SPHERE;
-    g.radius = 100.0;
-    g.place(canonical);
+    g.release_faces();
+    // (it keeps the kind it was read with: chords for distances, no scale for the pull to the areas)
+    g.radius = RADIUS;
+    // everything by numbers of its own, along a curve over the sphere
+    let order = &Arrangement::new(&s.mesh, &canonical).order;
+    let new = |f: &[u32; 3]| f.map(|v| order.new_of()[v as usize]);
+    let mut file: Vec<u32> = (0..s.mesh.faces().len() as u32).collect();
+    file.sort_unstable_by_key(|&f| {
+        let [a, b, c] = new(&s.mesh.faces()[f as usize]);
+        (a.min(b).min(c), f)
+    });
+    let faces = file.iter().map(|&f| new(&s.mesh.faces()[f as usize]));
+    let mesh = Mesh::new(s.vertices(), faces.collect());
+    let at = order.arranged(&canonical);
+    let there = |f: usize| !s.is_face_ripped(file[f] as usize);
+    let table = FaceTable::new(&mesh, &at, wide, there, s.threads).listed_by(&file);
+    let near = Near::new(s, order);
+    let first = |v: usize| {
+        let corner = mesh.corners().of(v).first();
+        corner.map_or(0, |c| c.face() as u32)
+    };
     let mut a = Aim {
         g,
-        table: &table,
-        white: &s.at,
-        pial,
+        order,
+        faces: mesh.faces(),
+        follow: Follow::new(&table, &mesh, &at, there, RADIUS),
+        // (a vertex begins at the corner of a face of its own)
+        last: (0..at.len()).map(first).collect(),
+        at: Vec::new(),
+        white: order.arranged(&s.at),
+        pial: order.arranged(pial),
         lines: Vec::new(),
-        radius: 100.0,
+        aparts: vec![0.0; near.items.len()],
+        near,
+        whole: Vec::new(),
+        axes: order.arranged(&axes),
+        radius: RADIUS,
     };
+    a.g.measure(p)?;
     let mut last = a.energy(p)?;
     loop {
         let d = a.pull(p)?;
-        a.project();
-        a.minimize(p, &d)?;
+        let step = a.minimize(p, &d)?;
         let now = a.energy(p)?;
-        let gain = (last - now) / last;
+        let gain = 100.0 * (last - now) / now;
         last = now;
-        if gain.is_nan() || gain < GAIN {
+        if step == 0.0 || gain.is_nan() || gain < GAIN {
             break;
         }
     }
@@ -403,23 +524,25 @@ pub(super) fn aim(
     a.unfold(p)?;
     let end = a.energy(p)?;
     p.put_out(format!("ending sse = {}\n", text("%f", end)).as_bytes());
-    let places = std::mem::take(&mut a.g.at);
     // (one after the other: a later vertex's point is read from positions that are points already)
-    for (v, q) in places.iter().enumerate() {
-        let q = [q[0], q[1], q[2]];
-        let Some(Place { face, .. }) = table
-            .find(q, 8.0, Some(8), true)
-            .or_else(|| table.find(q, 1000.0, None, false))
-        else {
-            continue;
+    for &v in order.new_of() {
+        let v = v as usize;
+        let q = [a.at[v][0], a.at[v][1], a.at[v][2]];
+        let far = ((q[0] * q[0] + q[1] * q[1]) + q[2] * q[2]).sqrt();
+        // (projected once more unless its distance from the middle is the radius to the last digit)
+        let q = if none(f64::from(far) - RADIUS) {
+            q
+        } else {
+            onto(q, RADIUS)
         };
-        let [x, y, z] = weighted(
-            pial,
-            &s.mesh.faces()[face as usize],
-            &table.weights(face, q),
-        );
-        pial[v] = [x, y, z, 0.0];
+        if let Some((Place { face, weights }, within)) = a.follow.place(a.last[v], q, 8) {
+            // (the middle of the nearest face, wherever in it the place lies, when none was found in the voxels around)
+            let l = if within { weights } else { [1.0 / 3.0; 3] };
+            let [x, y, z] = weighted(&a.pial, &a.faces[face as usize], &l);
+            a.pial[v] = [x, y, z, 0.0];
+        }
     }
+    pial.copy_from_slice(&order.restored(&a.pial));
     p.note(
         &FS_2067,
         "kept: a few vertices' points are read from points already found [as the original]",

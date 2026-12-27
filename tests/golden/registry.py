@@ -14834,6 +14834,63 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+def _expand_head(where: Path) -> tuple[np.ndarray, np.ndarray]:
+    """A surface for ``mris_expand`` with what its folder needs: the one outside it (at one place along a cap), the sphere it was unfolded
+    on, the thickness; a map of shares, a label, a volume bright inside. Whole numbers, quotients and roots only."""
+    at, faces = _fs_octahedron(6, 5)
+    counts = np.array([len(at), len(faces)], ">i4").tobytes()
+    geometry = ["valid = 1", "filename = t1.mgh", "volume = 24 24 24", "voxelsize = 1 1 1", "xras   = -1 0 0", "yras   = 0 0 -1", "zras   = 0 1 0", "cras   = 0 0 0", ""]  # fmt: skip
+    tag = np.array([2, 0, 20], ">i4").tobytes() + "\n".join(geometry).encode()
+    far = np.where(at[:, 1] > 4, np.float32(0), np.float32(0.25))
+    turned = at + at[:, [2, 0, 1]] * np.array([1, -1, 1], np.float32) / 16
+    sphere = turned / np.sqrt((turned * turned).sum(1))[:, None] * np.float32(100)
+    for name, x in (("lh.a", at), ("lh.pial", at + at * far[:, None]), ("lh.sphere", sphere)):
+        (where / name).write_bytes(b"\xff\xff\xfecreated by larmorx\n\n" + counts + x.astype(">f4").tobytes() + faces.astype(">i4").tobytes() + tag)  # fmt: skip
+    (where / "lh.thickness").write_bytes(b"\xff\xff\xff" + counts + np.array([1], ">i4").tobytes() + (far * 6).astype(">f4").tobytes())  # fmt: skip
+    way = b"\0\1" + np.array([1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0], ">f4").tobytes()
+    square = sum(c * c for c in np.meshgrid(*[np.arange(24) - 12] * 3, indexing="ij"))
+    for name, size, kind, x in (("map.mgh", (len(at), 1, 1), 3, (np.arange(len(at)) % 5 / 8 + 0.25).astype(">f4")), ("t1.mgh", (24, 24, 24), 0, np.clip(170 - 3 * square, 0, 150).astype(np.uint8))):  # fmt: skip
+        (where / name).write_bytes((np.array([1, *size, 1, kind, 0], ">i4").tobytes() + way).ljust(284, b"\0") + x.tobytes(order="F"))  # fmt: skip
+    inside = np.flatnonzero(at[:, 0] > -2)
+    (where / "part.label").write_bytes("\n".join(["#!ascii label", str(len(inside)), *(f"{v}  0.0  0.0  0.0 0.0" for v in inside), ""]).encode())  # fmt: skip
+    return at, faces
+
+
+@case("cli.freesurfer.mris_expand", covers=("cli:freesurfer mris_expand",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_expand``: sMRIPrep's call, each vertex's own share with two surfaces on the way, every weight at once, a
+    label (FS-2059), the intensity a vertex stops at, the shares behind ``-thickness``, no averages (FS-2060), a surface without a sphere (FS-2380),
+    messages (FS-2062, FS-2063)."""
+    out: dict[str, Any] = {}
+    lines = [
+        "-thickness lh.a 0.5 lh.out", "-tmap map.mgh -navgs 1 0 -n 2 -a 1 lh.a 0.5 lh.part", "-navgs 4 1 -s 0.2 -curv 0.3 -nspring 0.1 -tspring 0.1 -spring_norm 0.1 -angle 0.05 -convex 0.1 -norm 0.2 -max_spring 0.05 lh.a 1 lh.out",
+        "-thickness -navgs 1 0 -label part.label lh.a 1 lh.out", "-thickness -navgs 1 1 -s 0.1 -intensity 60 t1.mgh lh.a 1 lh.out", "-tmap map.mgh -thickness -navgs 1 0 -t 0.5 lh.a -0.5 lh.out", "-navgs 0 0 lh.a 0.5 lh.out", "-w 9 -v 3 -navgs 1 0 lh.a 0.3 lh.out",
+        "-thickness other/lh.a 0.5 lh.out", "-n 0 lh.a 1 lh.out", "-navgs 3", "-zz lh.a 1 lh.out", "",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        at, _faces = _expand_head(ctx.dir)
+        (ctx.dir / "other").mkdir()
+        for name in ("lh.a", "lh.pial", "lh.thickness"):
+            shutil.copyfile(ctx.dir / name, ctx.dir / "other" / name)
+        given = {p.name for p in ctx.dir.iterdir()}
+        for k, line in enumerate(lines):
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "3", "freesurfer", "mris_expand", *line.split()], [], None)  # fmt: skip
+            # (the time it took and its peak memory)
+            streams = [re.sub(r"VmPeak \d+|took .*", "*", s) for s in streams]
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for path in sorted(p for p in ctx.dir.iterdir() if p.name not in given):
+                b = path.read_bytes()
+                if path.suffix == ".mgz":
+                    b = gzip.decompress(b)[284 : 284 + 4 * len(at)]
+                else:
+                    # (the first line names the user and the hour, the tags the machine)
+                    at_ = b.index(b"\n\n") + 10
+                    b = b[at_ : at_ + 12 * len(at)]
+                out[f"{k}:{path.name}"] = np.frombuffer(b, np.uint8)
+                path.unlink()
+    return out
+
+
 def _anatomical_subject(where: Path) -> None:
     """A subject ``s`` for ``mris_anatomical_stats``: two hemispheres of whole numbers and eighths, their thickness, an annotation of four
     regions, a label of the cortex, the brain's volumes and the transform to the atlas."""
@@ -14990,6 +15047,16 @@ def _(ctx: Context) -> dict[str, Any]:
     names = ("mean", "gaussian", "maximum", "minimum", "difference", "ratio", "contrast")
     drawn_out = {"drawn mean": drawn.mean, "drawn gaussian": drawn.gaussian}
     return {k: getattr(r, k) for k in names} | drawn_out | {"mapped": mapped.parameterized, "patch mean": Path(part.mean).read_bytes()}  # fmt: skip
+
+
+@case("py.freesurfer.mris_expand", covers=("lx.freesurfer.mris_expand",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_expand``: half the thickness of a subject's surface, as fMRIPrep has it; a surface in memory by a distance."""
+    at, faces = _expand_head(ctx.dir)
+    room: dict[str, Any] = {"implementation": "clean-room", "n_threads": 2}
+    middle = lx.freesurfer.mris_expand(ctx.dir / "lh.a", 0.5, thickness=True, averages=(2, 0), **room)  # fmt: skip
+    moved = lx.freesurfer.mris_expand(lx.freesurfer.Surface(at, faces, "lh"), 0.75, spring=0.2, averages=(2, 1), **room)  # fmt: skip
+    return {"middle": middle.output.vertices, "moved": moved.output.vertices}
 
 
 @case("py.freesurfer.mris_remesh", covers=("lx.freesurfer.mris_remesh",))

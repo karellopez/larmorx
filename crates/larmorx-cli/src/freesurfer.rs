@@ -198,6 +198,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     topology("mris_extract_main_component"),
     topology("mris_fix_topology"),
     measures("mris_curvature_stats"),
+    surfaces("mris_expand"),
     surfaces("mris_inflate"),
     measures("mris_jacobian"),
     measures("mris_label2annot"),

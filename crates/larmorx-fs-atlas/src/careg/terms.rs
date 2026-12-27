@@ -58,6 +58,12 @@ impl Reg<'_> {
         self.invalid.get(i).is_none_or(|&v| v != PLACE_INVALID)
     }
 
+    /// Whether the terms pull at node `i`: it counts, and has a volume (at an edge between a first and a last face of
+    /// the grid it has none).
+    fn pulls(&self, i: usize) -> bool {
+        self.counts(i) && !(self.a1o[i].is_nan() && self.a2o[i].is_nan())
+    }
+
     fn at(&self, i: usize) -> [usize; 3] {
         let [_, ny, nz] = self.dims;
         [i / (ny * nz), i / nz % ny, i % nz]
@@ -155,13 +161,13 @@ impl Reg<'_> {
                         let sum = self.mixture(atlas, i, of);
                         s[0] -= larmorx_core::math::log(sum);
                     }
-                    if w.distance != 0.0 && self.counts(i) {
+                    if w.distance != 0.0 && self.pulls(i) {
                         for q in self.around(i).filter(|&q| self.placed(q)) {
                             let (t, _) = self.stretch(p, i, q);
                             s[1] += t * t;
                         }
                     }
-                    if w.area != 0.0 && self.counts(i) {
+                    if w.area != 0.0 && self.pulls(i) {
                         let t = self.swelling(p, i);
                         s[2] += t * t;
                     }
@@ -206,13 +212,14 @@ impl Reg<'_> {
                     }
                 }
                 if w.distance != 0.0 {
-                    // (the energy counts the ways to area-invalid neighbours, the direction does not)
-                    for q in self.around(i).filter(|&q| self.counts(q)) {
+                    // (the energy counts the ways to neighbours without a volume, but not the ways from a node
+                    // without one; the direction the other way round)
+                    for q in self.around(i).filter(|&q| self.pulls(q)) {
                         let (t, d) = self.stretch(p, i, q);
                         add(g, w.distance * t, unit(d));
                     }
                 }
-                if w.area != 0.0 {
+                if w.area != 0.0 && self.pulls(i) {
                     self.area_direction(i, w.area, g);
                 }
             });

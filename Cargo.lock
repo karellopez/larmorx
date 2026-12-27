@@ -256,6 +256,7 @@ dependencies = [
  "larmorx-fs-core",
  "larmorx-fs-cortex",
  "larmorx-fs-measures",
+ "larmorx-fs-scripts",
  "larmorx-fs-surfaces",
  "larmorx-fs-volumes",
  "larmorx-fsl",

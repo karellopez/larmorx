@@ -41,6 +41,7 @@ impl Ended {
 
 /// Standard output into a pipe.
 struct Held {
+    free: bool,
     held: Vec<u8>,
     to: mpsc::Sender<Vec<u8>>,
 }
@@ -57,7 +58,9 @@ impl Held {
 impl Write for Held {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
         self.held.extend_from_slice(b);
-        if self.held.len() > BLOCK {
+        if self.free {
+            self.send(self.held.len());
+        } else if self.held.len() > BLOCK {
             self.send(self.held.len() / BLOCK * BLOCK);
         }
         Ok(b.len())
@@ -65,6 +68,7 @@ impl Write for Held {
 
     fn flush(&mut self) -> std::io::Result<()> {
         self.send(self.held.len());
+        self.free = true;
         Ok(())
     }
 }
@@ -96,6 +100,7 @@ pub(crate) fn launch(
     std::thread::scope(|scope| {
         let step = scope.spawn(move || {
             let out = Held {
+                free: false,
                 held: Vec::new(),
                 to: to.clone(),
             };

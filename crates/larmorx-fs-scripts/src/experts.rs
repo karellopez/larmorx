@@ -52,8 +52,8 @@ pub(crate) fn options(p: &mut Process, files: &[Experts], program: &str) -> Vec<
     let lines = files.iter().flat_map(|f| &f.0);
     let of_it = lines.filter(|l| l.first().is_some_and(|w| w == program.as_bytes()));
     let words: Vec<Vec<u8>> = of_it.flat_map(|l| l[1..].iter().cloned()).collect();
-    let borrowed: Vec<&[u8]> = words.iter().map(Vec::as_slice).collect();
-    let printed = echo(&borrowed);
+    // (printed as one word: `-n` is lost only when it is alone)
+    let printed = echo(&[&words.join(&b' ')]);
     let read: Vec<Vec<u8>> = printed
         .split(|&c| matches!(c, b' ' | b'\t' | b'\n'))
         .filter(|w| !w.is_empty())

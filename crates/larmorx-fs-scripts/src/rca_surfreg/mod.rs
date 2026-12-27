@@ -169,11 +169,14 @@ impl Work {
         env.set(b"SUBJECTS_DIR", &self.subjects);
         env.set(b"OMP_NUM_THREADS", &self.threads);
         env.set(b"FS_OMP_NUM_THREADS", &self.threads);
-        if !env.is_set("USER")
-            && let Some(user) = system::effective_user()
-        {
-            // (the script's shell sets it)
-            env.set(b"USER", &user);
+        // (the script's shell sets both)
+        for (name, value) in [
+            ("USER", system::effective_user()),
+            ("HOST", system::host_name()),
+        ] {
+            if let Some(value) = value.filter(|_| !env.is_set(name)) {
+                env.set(name.as_bytes(), &value);
+            }
         }
         env
     }

@@ -82,6 +82,7 @@ from larmorx.freesurfer._programs.mris_topo_fixer import MrisTopoFixerResult, mr
 from larmorx.freesurfer._programs.mris_volmask import MrisVolmaskResult, mris_volmask
 from larmorx.freesurfer._programs.mrisp_paint import MrispPaintResult, mrisp_paint
 from larmorx.freesurfer._programs.pctsurfcon import PctsurfconResult, pctsurfcon
+from larmorx.freesurfer._programs.rca_surfreg import RcaSurfregResult, rca_surfreg
 from larmorx.freesurfer._programs.recon_all import ReconAllResult, recon_all
 from larmorx.freesurfer._programs.tkregister2_cmdl import Tkregister2CmdlResult, tkregister2_cmdl
 from larmorx.freesurfer._programs.vertexvol import VertexvolResult, vertexvol
@@ -134,6 +135,7 @@ __all__ = [
     "MrisVolmaskResult",
     "MrispPaintResult",
     "PctsurfconResult",
+    "RcaSurfregResult",
     "ReconAllResult",
     "Tkregister2CmdlResult",
     "VertexvolResult",
@@ -184,6 +186,7 @@ __all__ = [
     "mris_volmask",
     "mrisp_paint",
     "pctsurfcon",
+    "rca_surfreg",
     "recon_all",
     "tkregister2_cmdl",
     "vertexvol",

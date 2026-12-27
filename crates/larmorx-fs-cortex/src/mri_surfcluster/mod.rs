@@ -230,6 +230,8 @@ impl Map {
         if o.format.as_deref() == Some(b"curv") {
             let file = o.file(p, "surf", &name);
             say(p, &[b"Reading curvature file ", &file]);
+            // (FreeSurfer's program writes out here what it has said, and where it reads such a file as a volume)
+            p.flush();
             let mut to = Values::none(n);
             if values::read_values(p, s, &file, &mut to)? != 0 {
                 return Err(Stop::Exit(1));
@@ -251,6 +253,9 @@ impl Map {
             Some(k) if k != ftype::UNKNOWN => k,
             _ => p.mri_identify(&name),
         };
+        if kind == ftype::CURV {
+            p.flush();
+        }
         let Some(mut m) = files::of_kind(p, &name, kind)? else {
             let format = o.format.clone().unwrap_or_default();
             let text: [&[u8]; 4] = [b"ERROR: could not read ", &name, b" as type ", &format];
@@ -328,6 +333,7 @@ impl Run<'_> {
         for &v in points {
             let Some(k) = usize::try_from(v).ok().and_then(|v| inside.get_mut(v)) else {
                 self.p.note(&FS_2387, format!("vertex {v}: an error"));
+                self.p.flush();
                 let text = format!(
                     "ERROR: vertex {v} of the label or mask is none of the surface's {n} vertices"
                 );

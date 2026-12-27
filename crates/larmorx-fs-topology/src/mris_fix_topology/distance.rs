@@ -5,7 +5,7 @@
 //! Most of the surface near a defect is the same for every patch: its faces are measured once. How far a voxel lies from it is the same for
 //! every patch; on which side it lies is so too, but for the voxels nearest to a corner or an edge a patch may join, whose direction hangs
 //! on the patch: these voxels are listed by corner and edge, and only their sides are asked for each patch. The patch's own faces are
-//! measured sixteen voxels at a time, and only where a face can be nearer than what a voxel has already: the ball around the face says so.
+//! measured sixteen voxels at a time, and only where a face can be nearer than what a voxel has already: the disc around the face says so.
 //! A voxel holds its distance and side as one whole number, the smaller of two of which is the nearer, the outer one of two equal ones.
 
 use larmorx_core::math;
@@ -247,16 +247,26 @@ fn see(f: &Sides, xs: &[f32; LANES], py: f32, pz: f32) -> ([u32; LANES], [u32; L
     (keys, parts)
 }
 
-/// A ball around a face, a little larger than it need be: no voxel is nearer to the face than to the ball.
+/// A disc that holds a face, a little larger than it need be: no voxel is nearer to the face than to the disc.
 #[derive(Clone, Copy)]
-struct Ball {
+struct Disc {
     middle: Point,
+    n: Point,
     reach: f32,
+    /// More than rounding can move a distance.
+    more: f32,
 }
 
-impl Ball {
-    /// None for a face so thin that its direction, and with it the distances FreeSurfer has, may be anything: the whole space there.
-    fn around(f: &Facet) -> Ball {
+/// A row of voxels as a disc sees it: how far off its middle (squared) and how high above it the row lies, without the way along the row.
+#[derive(Clone, Copy)]
+struct Beside {
+    far: f32,
+    up: f32,
+}
+
+impl Disc {
+    /// Without an end for a face so thin that its direction, and with it the distances FreeSurfer has, may be anything.
+    fn around(f: &Facet) -> Disc {
         let q = f.q;
         let middle: Point = std::array::from_fn(|k| (q[0][k] + q[1][k] + q[2][k]) / 3.0);
         let far = q.map(|q| dot(less(q, middle), less(q, middle)));
@@ -269,32 +279,47 @@ impl Ball {
         ];
         let is_whole =
             dot(n, n) > 1e-6 * (dot(x, x) * dot(y, y)) && (dot(f.n, f.n) - 1.0).abs() < 1e-3;
-        Ball {
+        Disc {
             middle,
-            // (a hundredth more than rounding can move a distance)
-            reach: if is_whole {
-                1.01 * far + 0.01
-            } else {
-                f32::INFINITY
-            },
+            n: f.n,
+            reach: if is_whole { far } else { f32::INFINITY },
+            more: 0.01 + 0.01 * far,
         }
     }
 
-    /// Which of the first `many` of sixteen voxels could be nearer to the face than what they have, and whether any could.
+    #[inline(always)]
+    fn beside(&self, py: f32, pz: f32) -> Beside {
+        let (y, z) = (py - self.middle[1], pz - self.middle[2]);
+        Beside {
+            far: y * y + z * z,
+            up: self.n[1] * y + self.n[2] * z,
+        }
+    }
+
+    /// Which of the first `many` of sixteen voxels could be nearer to the face than what they have, and whether any could. (A voxel at the
+    /// height `h` above the disc's plane and `l` off its axis is `sqrt(h² + (l - r)²)` away from it, where `l` is more than `r`.)
     #[inline(always)]
     fn may_be_nearer(
         &self,
         keys: &[u32; LANES],
         xs: &[f32; LANES],
-        beside: f32,
+        beside: Beside,
         many: usize,
     ) -> ([bool; LANES], bool) {
+        let wide = self.reach * self.reach;
         let mut may = [false; LANES];
         let mut any = false;
         for i in 0..LANES {
-            let near = f32::from_bits(keys[i] >> 1) + self.reach;
+            let near = f32::from_bits(keys[i] >> 1) + self.more;
             let x = xs[i] - self.middle[0];
-            may[i] = (i < many) & (keys[i] != 0) & !(x * x + beside > near * near);
+            let far = x * x + beside.far;
+            let up = self.n[0] * x + beside.up;
+            let off = far - up * up;
+            // sqrt(off) more than r, and up² + (sqrt(off) - r)² more than near²
+            let left = (far + wide) - near * near;
+            let farther = (off > wide) & (left > 0.0) & (left * left > 4.0 * wide * off);
+            let above = up * up > near * near;
+            may[i] = (i < many) & (keys[i] != 0) & !(farther | above);
             any |= may[i];
         }
         (may, any)
@@ -306,7 +331,7 @@ struct Nearer<'a> {
     keys: &'a mut [u32],
     rows: Rows<'a>,
     f: &'a Facet,
-    ball: Ball,
+    disc: Disc,
 }
 
 impl Kernel for Nearer<'_> {
@@ -318,14 +343,14 @@ impl Kernel for Nearer<'_> {
             keys,
             rows,
             f,
-            ball,
+            disc,
         } = self;
         let f = Sides::of(f);
-        rows.each_piece(ball, |at, xs, beside, py, pz, many| {
+        rows.each_piece(disc, |at, xs, beside, py, pz, many| {
             let Some(keys) = keys[at..].first_chunk_mut::<LANES>() else {
                 return;
             };
-            let (may, any) = ball.may_be_nearer(keys, xs, beside, many);
+            let (may, any) = disc.may_be_nearer(keys, xs, beside, many);
             if any {
                 let (mine, _) = see(&f, xs, py, pz);
                 for i in 0..LANES {
@@ -342,7 +367,7 @@ struct Nearest<'a> {
     keys: &'a [u32],
     rows: Rows<'a>,
     f: &'a Facet,
-    ball: Ball,
+    disc: Disc,
     found: &'a mut Vec<([u32; 3], Point)>,
 }
 
@@ -355,15 +380,15 @@ impl Kernel for Nearest<'_> {
             keys,
             rows,
             f,
-            ball,
+            disc,
             found,
         } = self;
         let f = Sides::of(f);
-        rows.each_piece(ball, |at, xs, beside, py, pz, many| {
+        rows.each_piece(disc, |at, xs, beside, py, pz, many| {
             let Some(keys) = keys[at..].first_chunk::<LANES>() else {
                 return;
             };
-            let (may, any) = ball.may_be_nearer(keys, xs, beside, many);
+            let (may, any) = disc.may_be_nearer(keys, xs, beside, many);
             if any {
                 let (mine, parts) = see(&f, xs, py, pz);
                 for i in 0..LANES {
@@ -377,20 +402,19 @@ impl Kernel for Nearest<'_> {
 }
 
 impl Rows<'_> {
-    /// Each piece of a row of the span: its first voxel, its places along the row, how far off the ball's middle the row lies (squared),
-    /// the row's other two places, and how many of the piece's voxels are the span's.
+    /// Each piece of a row of the span: its first voxel, its places along the row, how the disc sees the row, the row's
+    /// other two places, and how many of the piece's voxels are the span's.
     #[inline(always)]
     fn each_piece(
         &self,
-        ball: Ball,
-        mut work: impl FnMut(usize, &[f32; LANES], f32, f32, f32, usize),
+        disc: Disc,
+        mut work: impl FnMut(usize, &[f32; LANES], Beside, f32, f32, usize),
     ) {
         let (low, high) = (self.span.low, self.span.high);
         for z in low[2]..=high[2] {
             for y in low[1]..=high[1] {
                 let (py, pz) = (self.places[1][y], self.places[2][z]);
-                let (dy, dz) = (py - ball.middle[1], pz - ball.middle[2]);
-                let beside = dy * dy + dz * dz;
+                let beside = disc.beside(py, pz);
                 let row = (z * self.up + y) * self.stride;
                 let mut x = low[0];
                 while x <= high[0] {
@@ -672,12 +696,12 @@ impl Volume {
             if f.n == [0.0; 3] {
                 flatten(keys, rows, f.q);
             } else if !hangs(joint) {
-                let ball = Ball::around(f);
+                let disc = Disc::around(f);
                 wide::run(Nearer {
                     keys,
                     rows,
                     f,
-                    ball,
+                    disc,
                 });
             }
         }
@@ -691,7 +715,7 @@ impl Volume {
                 keys: &mut all,
                 rows: self.rows(*span),
                 f,
-                ball: Ball::around(f),
+                disc: Disc::around(f),
             });
         }
         let mut waiting: Vec<(Joint, Waiting)> = Vec::new();
@@ -702,7 +726,7 @@ impl Volume {
                 keys: &all,
                 rows: self.rows(*span),
                 f,
-                ball: Ball::around(f),
+                disc: Disc::around(f),
                 found: &mut found,
             });
             for &([voxel, key, part], p) in &found {
@@ -805,7 +829,7 @@ impl Volume {
                 keys,
                 rows,
                 f: &f,
-                ball: Ball::around(&f),
+                disc: Disc::around(&f),
             });
         }
         let mut sums = self.mean_logs;

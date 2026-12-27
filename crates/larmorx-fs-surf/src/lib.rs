@@ -37,6 +37,7 @@ pub mod discrete;
 pub mod distance;
 mod drift;
 pub mod energy;
+pub mod face_table;
 mod forms;
 pub mod fundamental;
 pub mod globe;

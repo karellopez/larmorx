@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A file of parameters read as YAML 1.1 (yaml.org/spec/1.1): block and flow collections, plain, quoted and block text, comments, anchors.
+//! A file of parameters read as YAML 1.1 (yaml.org/spec/1.1): block and flow collections, plain, quoted and block text, comments, anchors, the tags of
+//! text, numbers and dates (not `!!set`, `!!omap`, `!!pairs` and `!!binary`, which no file of parameters has: a fault), one document.
 //! What is wrong with a file is said in the words of PyYAML's errors, as the official scripts print them (black-box runs).
 
 use super::value::{Value, plain};
+use crate::python::repr;
 
 /// A place in the text: the character's number, its line and its column, all from 0.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -184,7 +186,7 @@ impl Reader<'_> {
                 let from = self.here;
                 if c == Some('!') {
                     // (a key may have a tag)
-                    self.word(|c| !" \t\n\r,[]{}".contains(c));
+                    self.tag();
                     while self.peek(0) == Some(' ') {
                         self.step(1);
                     }
@@ -236,7 +238,12 @@ impl Reader<'_> {
             }
             Some('!') => {
                 let from = self.here;
-                let tag = self.word(|c| !" \t\n\r,[]{}".contains(c));
+                if self.key()?.is_some() {
+                    self.here = start;
+                    return self.map(column);
+                }
+                self.here = start;
+                let tag = self.tag();
                 let line = self.here.line;
                 self.next_token();
                 let same = inline && line == self.here.line;
@@ -247,7 +254,7 @@ impl Reader<'_> {
                 let problem = "mapping keys are not allowed here";
                 return Err(self.fault("scanner.ScannerError", None, problem, self.here));
             }
-            Some('?') if self.space(1) && !inline => return self.map(column),
+            Some('?' | ':') if self.space(1) && !inline => return self.map(column),
             _ => {}
         }
         let from = self.here;
@@ -287,6 +294,17 @@ impl Reader<'_> {
             return Err(self.fault("scanner.ScannerError", context, &problem, self.here));
         }
         Ok(name)
+    }
+
+    /// A tag without its first mark: `!str` for YAML's own.
+    fn tag(&mut self) -> String {
+        if self.peek(1) == Some('<') {
+            let whole = self.word(|c| !" \t\n\r>".contains(c));
+            self.step(1);
+            let own = whole.strip_prefix("<tag:yaml.org,2002:");
+            return own.map_or_else(|| whole[1..].to_owned(), |own| format!("!{own}"));
+        }
+        self.word(|c| !" \t\n\r,[]{}".contains(c))
     }
 
     /// The characters after a mark that belong to its name.
@@ -330,8 +348,23 @@ impl Reader<'_> {
         Ok(match (tag, &value) {
             ("!str", Value::List(_) | Value::Map(_)) | ("!seq", _) | ("!map", _) => value,
             ("!str", _) => Value::Text(own),
+            ("", _) => value,
             ("!null", _) => Value::None,
-            ("!int" | "!float" | "!bool" | "!timestamp", _) => plain(&own)?,
+            ("!int" | "!float" | "!bool", _) => match (tag, plain(&own)?) {
+                ("!int", n @ Value::Whole(_)) | ("!bool", n @ Value::Bool(_)) => n,
+                ("!float", Value::Whole(n)) => Value::Number(n.parse().unwrap_or(f64::NAN)),
+                ("!float", x @ Value::Number(_)) => x,
+                ("!bool", _) => return Err(format!("KeyError: {}", repr(&own))),
+                (kind, _) => {
+                    let what = if kind == "!int" {
+                        "invalid literal for int() with base 10"
+                    } else {
+                        "could not convert string to float"
+                    };
+                    return Err(format!("ValueError: {what}: {}", repr(&own)));
+                }
+            },
+            ("!timestamp", _) => plain(&own)?,
             _ => {
                 let full = match tag.strip_prefix('!') {
                     Some(own) => format!("tag:yaml.org,2002:{own}"),
@@ -348,7 +381,19 @@ impl Reader<'_> {
         let line = self.here.line;
         let value = match self.peek(0) {
             Some('?' | '-' | ':') if self.space(1) => return Ok(None),
-            Some('|' | '>' | '!') | None => return Ok(None),
+            Some('|' | '>') | None => return Ok(None),
+            Some('!') => {
+                let from = self.here;
+                let tag = self.tag();
+                while self.peek(0) == Some(' ') {
+                    self.step(1);
+                }
+                let at = self.here;
+                return match self.key()? {
+                    Some(key) => self.typed(&tag, from, at, key).map(Some),
+                    None => Ok(None),
+                };
+            }
             Some('&') => {
                 let name = self.name("an anchor")?;
                 while self.peek(0) == Some(' ') {
@@ -415,6 +460,7 @@ impl Reader<'_> {
                 key
             } else if (self.peek(0) == Some('-') && self.space(1))
                 || matches!(self.peek(0), Some(',' | ']' | '}'))
+                || (self.peek(0) == Some(':') && self.space(1))
             {
                 break;
             } else {
@@ -890,7 +936,7 @@ impl Reader<'_> {
                 Ok(value)
             }
             Some('!') => {
-                let tag = self.word(|c| !" \t\n\r,[]{}".contains(c));
+                let tag = self.tag();
                 self.next_token();
                 let at = self.here;
                 let value = self.item_or_nothing(depth)?;
@@ -991,6 +1037,10 @@ mod tests {
             ("a: 1\na: 2\n1: x\nyes: y\n", "{'a': 2, 1: 'y'}"),
             ("---\na: b\n...\n", "{'a': 'b'}"),
             ("a: !!str 007\n", "{'a': '007'}"),
+            (
+                "! a: ! 1\n!!str 2: !!float 3\n!<tag:yaml.org,2002:int> 4: !\n",
+                "{'a': 1, '2': 3.0, 4: None}",
+            ),
         ] {
             assert_eq!(shown(text), value, "{text}");
         }

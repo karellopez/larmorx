@@ -177,7 +177,10 @@ pub(super) fn take(
     given: &[String],
     columns: Option<&str>,
 ) -> Result<Vec<String>, Wrong> {
-    if !known.iter().all(|p| matches!(p.name, Value::Text(_))) {
+    if !known
+        .iter()
+        .all(|p| matches!(p.name, Value::Text(_) | Value::None))
+    {
         let text = "TypeError: hasattr(): attribute name must be string";
         return Err(Wrong::Python(text.into()));
     }
@@ -288,7 +291,22 @@ pub(super) fn take(
         };
         at += taken;
     }
-    Ok(left)
+    // (a parameter without a name gets its flag's, which the script then does not find)
+    match known.iter().find(|p| p.name == Value::None) {
+        Some(p) => {
+            let name = repr(&called(&p.name, &p.flags[0]));
+            Err(Wrong::Python(format!("KeyError: {name}")))
+        }
+        None => Ok(left),
+    }
+}
+
+/// A parameter's name for its values, by its flag where it has none.
+fn called(name: &Value, flag: &str) -> String {
+    match name {
+        Value::None => flag.trim_start_matches('-').replace('-', "_"),
+        name => name.text(),
+    }
 }
 
 fn expected(n: usize) -> String {
@@ -302,17 +320,19 @@ fn usage(known: &[Parameter], columns: Option<&str>) -> String {
     const FIRST: &str = "usage: ";
     let mut parts = Vec::new();
     for p in known {
-        let name = p.name.text().to_uppercase();
-        let words = match p.taking {
-            Taking::Switch(_) => String::new(),
-            Taking::One => format!(" {name}"),
-            Taking::Exactly(n) => format!(" {}", vec![&name[..]; n].join(" ")),
-            Taking::AtMostOne => format!(" [{name}]"),
-            Taking::Any => format!(" [{name} [{name} ...]]"),
-            Taking::Some => format!(" {name} [{name} ...]"),
-            Taking::Rest => " ...".to_owned(),
-        };
-        parts.extend(p.flags.iter().map(|flag| format!("[{flag}{words}]")));
+        for flag in &p.flags {
+            let name = called(&p.name, flag).to_uppercase();
+            let words = match p.taking {
+                Taking::Switch(_) => String::new(),
+                Taking::One => format!(" {name}"),
+                Taking::Exactly(n) => format!(" {}", vec![&name[..]; n].join(" ")),
+                Taking::AtMostOne => format!(" [{name}]"),
+                Taking::Any => format!(" [{name} [{name} ...]]"),
+                Taking::Some => format!(" {name} [{name} ...]"),
+                Taking::Rest => " ...".to_owned(),
+            };
+            parts.push(format!("[{flag}{words}]"));
+        }
     }
     let wide = usize::try_from(formatter_width(columns, None))
         .unwrap_or(0)

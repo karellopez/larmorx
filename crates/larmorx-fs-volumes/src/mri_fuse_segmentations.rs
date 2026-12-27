@@ -48,12 +48,8 @@ struct Options {
     sigma: f64,
 }
 
-/// One time point: its two segmentations and its intensities on the input's grid.
-struct Point {
-    labels: Vec<i32>,
-    plain: Vec<i32>,
-    norm: Vec<f32>,
-}
+/// One time point on the input's grid: its segmentation, the one without the corpus callosum, its intensities.
+type Point = [Mri; 3];
 
 fn stop<T>(p: &mut Process, code: i32, what: &[&[u8]]) -> Result<T, Stop> {
     p.error_exit(code, &[b"ERROR: ", &what.concat()[..]].concat())?;
@@ -105,9 +101,10 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         &[o.sigma],
     ));
     let (mut labels, mut relabelled) = voted(p, &first, &points, o.sigma)?;
+    drop(points);
     let bytes = first.kind == types::UCHAR;
     let mut kind = first.kind;
-    if bytes && labels.iter().any(|&l| l > 255) {
+    if bytes && labels.par_iter().any(|&l| l > 255) {
         if p.mode().fix() {
             p.note(&FS_2095, "whole numbers written");
             kind = types::INT;
@@ -129,7 +126,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         || (),
         |(), k, to| {
             for (to, &l) in to.iter_mut().zip(&labels[k..]) {
-                *to = l as f32;
+                *to = f32::from(l);
             }
         },
     )?;
@@ -248,25 +245,14 @@ fn point(
         }
         p.note(&FS_2093, "the voxels where the volumes have them");
     }
-    Ok(Point {
-        labels: on(p, &labels, input)?
-            .into_iter()
-            .map(|v| v as i32)
-            .collect(),
-        plain: on(p, &plain, input)?
-            .into_iter()
-            .map(|v| v as i32)
-            .collect(),
-        norm: on(p, &norm, input)?,
-    })
+    Ok([labels, plain, norm])
 }
 
 /// A volume's first frame on the input's grid.
-fn on(p: &mut Process, m: &Mri, input: &Mri) -> Result<Vec<f32>, Stop> {
+fn on<'a>(p: &mut Process, m: &'a Mri, input: &Mri) -> Result<Reading<'a>, Stop> {
     let g = &input.geom;
     if [m.geom.width, m.geom.height, m.geom.depth] == [g.width, g.height, g.depth] {
-        let threads = p.io_threads();
-        return crate::voxels::frame(p, m, 0, threads);
+        return Reading::of(p, m, 0);
     }
     let mut out = Vec::new();
     for z in 0..g.depth {
@@ -274,7 +260,7 @@ fn on(p: &mut Process, m: &Mri, input: &Mri) -> Result<Vec<f32>, Stop> {
             out.extend((0..g.width).map(|x| m.inside_vox_val(x, y, z, 0).unwrap_or_default()));
         }
     }
-    Ok(out)
+    Ok(Reading::of_floats(out))
 }
 
 /// The time point's transform, to the input's space.
@@ -322,28 +308,32 @@ fn moved(p: &mut Process, t: &mut Transform, m: &mut Mri, how: i32) -> Result<Mr
     }
 }
 
-/// The voices of the labels at a voxel, few and mostly one.
-#[derive(Default)]
-struct Voices(Vec<(i32, f64)>);
-
-impl Voices {
-    fn add(&mut self, label: i32, p: f64) {
-        match self.0.iter_mut().find(|v| v.0 == label) {
-            Some(v) => v.1 += p,
-            None => self.0.push((label, p)),
-        }
-    }
-
-    /// The label with the largest voice above 0, the smallest of several; 0 without one.
-    fn winner(&mut self) -> i32 {
-        let mut best = (0, 0.0);
-        for (label, p) in self.0.drain(..) {
-            if p > best.1 || (p == best.1 && p > 0.0 && label < best.0) {
-                best = (label, p);
+/// The label with the largest voice above 0, the smallest of several; 0 without one. `votes`: each time point's label and
+/// voice, in their order.
+fn winner(votes: impl Iterator<Item = (u16, f64)> + Clone) -> u16 {
+    let mut best = (0, 0.0);
+    let mut first = true;
+    let mut rest = votes;
+    while let Some((label, voice)) = rest.next() {
+        // (a label that has been counted from an earlier time point on has a larger voice there, or the same)
+        let mut sum = voice;
+        let mut alone = true;
+        for (other, more) in rest.clone() {
+            if other == label {
+                sum += more;
+            } else {
+                alone = false;
             }
         }
-        best.0
+        if sum > best.1 || (sum == best.1 && sum > 0.0 && label < best.0) {
+            best = (label, sum);
+        }
+        if first && alone {
+            break;
+        }
+        first = false;
     }
+    best.0
 }
 
 /// The vote at every voxel, and how many labels of the corpus callosum gave way to the segmentation without it.
@@ -352,38 +342,50 @@ fn voted(
     input: &Mri,
     points: &[Point],
     sigma: f64,
-) -> Result<(Vec<i32>, usize), Stop> {
+) -> Result<(Vec<u16>, usize), Stop> {
     let values = Reading::of(p, input, 0)?;
-    let odd = points
+    let threads = p.io_threads();
+    let mut sides = Vec::new();
+    for point in points {
+        let [labels, plain, norm] = point;
+        sides.push([
+            on(p, labels, input)?,
+            on(p, plain, input)?,
+            on(p, norm, input)?,
+        ]);
+    }
+    if !sides
         .iter()
-        .flat_map(|t| &t.labels)
-        .find(|l| !(0..=LARGEST).contains(*l));
-    if let Some(l) = odd {
+        .all(|[labels, ..]| labels.all_of(threads, |v| (0..=LARGEST).contains(&(v as i32))))
+    {
         p.note(&FS_2094, "an error (FreeSurfer writes past its table)");
-        return Err(failed(
-            p,
-            &[format!("ERROR: a label of {l}: only 0 to {LARGEST} can be fused").as_bytes()],
-        ));
+        let what = format!("ERROR: only labels from 0 to {LARGEST} can be fused");
+        return Err(failed(p, &[what.as_bytes()]));
     }
     let power = if p.mode().reproduce() { exp_glibc } else { exp };
     let sharp = sigma.abs() < 1e-7;
     let twice = mul64(mul64(2.0, sigma), sigma);
-    let threads = p.io_threads();
-    let mut out = vec![0i32; values.count()];
-    let some = |(k, to): (usize, &mut [i32])| -> usize {
+    let mut out = vec![0u16; values.count()];
+    let room = || vec![(0u16, 0f64); SOME * sides.len()];
+    let some = |votes: &mut Vec<(u16, f64)>, (k, to): (usize, &mut [u16])| -> usize {
         let start = k * SOME;
+        let n = to.len();
         let mut v = [0f32; SOME];
-        values.read(start, &mut v[..to.len()]);
-        let (mut voices, mut changed) = (Voices::default(), 0);
-        for (i, to) in to.iter_mut().enumerate() {
-            for t in points {
-                let mut label = t.labels[start + i];
-                let plain = t.plain[start + i];
+        values.read(start, &mut v[..n]);
+        let mut read = [[0f32; SOME]; 3];
+        let mut changed = 0;
+        for (point, votes) in sides.iter().zip(votes.chunks_mut(SOME)) {
+            for (side, to) in point.iter().zip(&mut read) {
+                side.read(start, &mut to[..n]);
+            }
+            let [labels, plain, norm] = &read;
+            for (i, vote) in votes[..n].iter_mut().enumerate() {
+                let (mut label, plain) = (labels[i] as i32, plain[i] as i32);
                 if CALLOSUM.contains(&label) && WHITE.contains(&plain) {
                     label = plain;
                     changed += 1;
                 }
-                let d = sub64(widen(t.norm[start + i]), widen(v[i]));
+                let d = sub64(widen(norm[i]), widen(v[i]));
                 let voice = if sharp {
                     f64::from(u8::from(d.abs() < 1e-7))
                 } else if d == 0.0 {
@@ -391,28 +393,33 @@ fn voted(
                 } else {
                     power(div64(-mul64(d, d), twice))
                 };
-                voices.add(label, voice);
+                *vote = (label as u16, voice);
             }
-            *to = voices.winner();
+        }
+        for (i, to) in to.iter_mut().enumerate() {
+            *to = winner(votes.chunks(SOME).map(|point| point[i]));
         }
         changed
     };
     let changed = parallel(threads, || {
-        out.par_chunks_mut(SOME).enumerate().map(some).sum()
+        out.par_chunks_mut(SOME)
+            .enumerate()
+            .map_init(room, some)
+            .sum()
     });
     Ok((out, changed))
 }
 
 /// The corpus callosum's voxels that are left made the white matter that most of their neighbours are, x outermost and
 /// each seen by the next; how many.
-fn without_callosum(p: &mut Process, input: &Mri, labels: &mut [i32]) -> usize {
+fn without_callosum(p: &mut Process, input: &Mri, labels: &mut [u16]) -> usize {
     let [w, h, d] =
         [input.geom.width, input.geom.height, input.geom.depth].map(|n| n.max(0) as usize);
     let place = |[x, y, z]: [usize; 3]| x + w * (y + h * z);
     let mut left: Vec<[usize; 3]> = labels
         .iter()
         .enumerate()
-        .filter(|(_, l)| CALLOSUM.contains(*l))
+        .filter(|(_, l)| CALLOSUM.contains(&i32::from(**l)))
         .map(|(k, _)| [k % w, k / w % h, k / w / h])
         .collect();
     left.sort_unstable();
@@ -425,16 +432,16 @@ fn without_callosum(p: &mut Process, input: &Mri, labels: &mut [i32]) -> usize {
                 for z in near(at[2], d) {
                     let l = labels[place([x, y, z])];
                     for (n, white) in sides.iter_mut().zip(WHITE) {
-                        *n += usize::from(l == white);
+                        *n += usize::from(i32::from(l) == white);
                     }
                 }
             }
         }
         let l = &mut labels[place(at)];
         if sides[0] > sides[1] {
-            *l = WHITE[0];
+            *l = WHITE[0] as u16;
         } else if sides[1] > 0 {
-            *l = WHITE[1];
+            *l = WHITE[1] as u16;
         } else {
             let [x, y, z] = at;
             said.extend_from_slice(b"ERROR: could not determine a label for relabeling\n");

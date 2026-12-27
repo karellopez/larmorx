@@ -273,7 +273,7 @@ fn training(p: &mut Process, folder: &[u8]) -> Result<Training, Stop> {
     for (c, w) in (1..).zip(&words_of_mean) {
         mean.set(1, c, number(w));
     }
-    for (r, row) in (1..).zip(rows.chunks_exact(N)) {
+    for (r, row) in (1..).zip(rows.as_chunks::<N>().0) {
         for (c, w) in (1..).zip(row) {
             covariance.set(r, c, number(w));
         }

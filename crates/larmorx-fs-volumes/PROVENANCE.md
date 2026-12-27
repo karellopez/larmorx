@@ -74,6 +74,12 @@ folders. The inputs were:
 | `mri_nu_correct.mni` (`mri_nu_correct.rs`; its help as the script prints it), the script around this crate's programs, and what tcsh's scripts do around theirs (`script.rs`): lines, logs, the two streams in one pipe, `bc`'s quotient (written by the second FreeSurfer clean-room chain, relay 46) | `specs/mri_nu_correct.mni.md`, `specs/seg2cc.md` §2, `specs/mergeseg.md` §2 | 46 (chain 2) |
 | sets of voxels, a bit each (`bits.rs`), and the fill of `mri_fill` on them (`mri_fill/flood.rs`) | larmorx's own | 7, 8, 10, 13 |
 | the parser's numbers and lists (`argparse.rs`) | `specs/freesurfer-argparse.md` §2, §3 | 7 |
+| the small programs of linear transforms: `mri_concatenate_lta`, `mri_map_cpdat` (`mri_concatenate_lta.rs`, `mri_map_cpdat.rs`; their usage texts as the programs print them) | `specs/freesurfer-longitudinal.md` §1, §2, with `specs/freesurfer-volume.md` §54, §62 to §64 and `specs/freesurfer-io.md` §79 | the eighth chain's 5 |
+| `mri_matrix_multiply`, `avi2talxfm`, `talairach_afd` (`mri_matrix_multiply.rs`, `avi2talxfm.rs`, `talairach_afd.rs`; the usage texts); the training set of `talairach_afd` is read in the user's FreeSurfer folder, never shipped | `specs/freesurfer-classic-small.md` §1, §2, §4; what a file's gaps keep after an inverse, how a MATLAB matrix of another size is taken, the bin of a probability: runs of FreeSurfer's programs | the eighth chain's 5 |
+| `mri_diff` (`mri_diff/`: the headers, the log, the values, the colour tables, morphs; its usage and help) | `specs/freesurfer-longitudinal.md` §5 | the eighth chain's 5 |
+| `mri_seg_diff`, `mri_compile_edits`, `mri_fuse_segmentations` (a file each; the usage texts) | `specs/freesurfer-small-scripts.md` §15; `specs/freesurfer-longitudinal.md` §3, §4 | the eighth chain's 5 |
+| `mri_add_new_tp` (`mri_add_new_tp.rs`, on `script.rs`; its usage) | `specs/freesurfer-small-scripts.md` §1, §5 | the eighth chain's 5 |
+| how a small program ends where the original crashes (`ends.rs`) | the spec's defects | the eighth chain's 5 |
 
 The commands (`crates/larmorx-cli/src/freesurfer.rs`), their binding (`crates/larmorx-py/src/freesurfer.rs`) and the
 Python functions (`python/larmorx/freesurfer/`) are larmorx's own code, by the same implementers.

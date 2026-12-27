@@ -14858,6 +14858,180 @@ def _measured(ctx: Context, program: str, lines: Sequence[str], hide: Callable[[
     return out
 
 
+# ---------------------------------------------------------------- FreeSurfer's small programs of volumes and transforms
+# (the clean rooms of ``crates/larmorx-fs-volumes``; ``specs/freesurfer-longitudinal.md``, ``freesurfer-classic-small.md``, ``freesurfer-small-scripts.md``)
+
+
+def _fs_lta(rows: str, kind: int, src: tuple[int, int, int], dst: tuple[int, int, int]) -> str:
+    """A linear transform's file between two of :func:`_fs_volume`'s grids."""
+    text = f"type      = {kind}\nnxforms   = 1\nmean      = 0.0 0.0 0.0\nsigma     = 1.0\n1 4 4\n{rows}\n"
+    for name, size in (("src", src), ("dst", dst)):
+        text += f"{name} volume info\nvalid = 1\nfilename = {name}.mgh\nvolume = {size[0]} {size[1]} {size[2]}\nvoxelsize = 1.5 1 0.75\n"
+        text += "xras   = -0.75 0.5 0.25\nyras   = 0.25 -0.125 -0.875\nzras   = 0 0.9375 -0.25\ncras   = 3.25 -7.5 11\n"
+    return text + "subject bert\nfscale 0.25\n"
+
+
+def _small_inputs(folder: Path) -> None:
+    """What the small programs read besides :func:`_fs_inputs`: transforms, matrices, points, segmentations, morphs, a subject with edits."""
+    _fs_inputs(folder)
+    whole, part = (14, 12, 10), (9, 11, 8)
+    rows = "1 0.125 0 2\n-0.125 0.875 0.25 -1\n0 0 1.25 0.5\n0 0 0 1"
+    texts = {
+        "one.lta": _fs_lta(rows, 0, whole, part), "two.lta": _fs_lta(rows.replace("0.125", "0.0625"), 1, part, whole), "back.lta": _fs_lta("1 0 0 1\n0 1 0 -2\n0 0 1 0\n0 0 0 1", 0, whole, whole),
+        "a.dat": f"bert\n1.25\n2.5\n0.15\n{rows}\nround\n", "m.txt": f"# made\n{rows}\n", "p.dat": "1.5 2 3\n-10 20.25 30\ninfo\nnumpoints 2\nuseRealRAS 0\n",
+        "set/TalairachingMean.adf": "# m\n1 0 0 0 1 0 0 0 1\n", "set/TalairachingCovariance.adf": "\n".join(" ".join("0.25" if i == j else "0" for j in range(9)) for i in range(9)) + "\n", "set/TalairachingProbas.adf": "# nrows 4\n0.25\n0.5\n0.0625\n0.75\n",
+    }  # fmt: skip
+    (folder / "set").mkdir(exist_ok=True)
+    for name, text in texts.items():
+        (folder / name).write_text(text, newline="\n")
+    rng = np.random.default_rng(35)
+    labels = rng.choice([0, 2, 10, 41, 251, 253, 1002], whole)
+    base = rng.integers(0, 100, whole)
+    _fs_volume(folder / "aseg.mgh", labels.astype(np.int32), 1)
+    _fs_volume(folder / "plain.mgh", np.where((labels > 250) & (labels < 256), 2 + 39 * (base % 2), labels).astype(np.int32), 1)  # fmt: skip
+    for k, name in enumerate(("base.mgh", "n1.mgh", "n2.mgh")):
+        _fs_volume(folder / name, (base + rng.integers(-3, 4, whole) * k).clip(0, 255).astype(np.uint8), 0)  # fmt: skip
+    mri = folder / "subjects/s/mri"
+    for name, marks in (("brain", (1, 255)), ("wm", (1, 255)), ("brainmask", (9, 9)), ("brainmask.auto", ()), ("brain.finalsurfs", (1, 255)), ("aseg", (7, 8)), ("aseg.auto", ())):  # fmt: skip
+        v = (base + 2).astype(np.uint8)
+        for k, mark in enumerate(marks):
+            v[len(name) % 5 + k, 3, 2] = mark
+        _fs_volume(mri / f"{name}.mgz", v, 0)
+    node = np.stack(np.meshgrid(*[np.arange(n) for n in (3, 4, 2)], indexing="ij"), -1).reshape(
+        -1, 3
+    )
+    for name, shift in (("m1.m3z", 0.0), ("m2.m3z", 0.25)):
+        nodes = np.zeros(len(node), dtype=[("place", ">f4", 6), ("own", ">i4", 3)])
+        nodes["place"], nodes["own"] = np.concatenate([node, node * 1.5 + shift], 1), node
+        b = (
+            struct.pack(">f4if", 1.0, 3, 4, 2, 1, 20.0)
+            + nodes.tobytes()
+            + struct.pack(">2i", 11, 2)
+        )
+        (folder / name).write_bytes(gzip.compress(b, 6, mtime=0))
+
+
+_SMALL_HIDE = (
+    r"(?:cwd|cmdline|timestamp|sysname|hostname|machine|user) |#VMPC# |written by|# created by"
+)
+
+
+def _small_lines(
+    ctx: Context, lines: dict[str, Sequence[str]], home: str = "subjects"
+) -> dict[str, Any]:
+    """:func:`_fs_lines` of several small programs."""
+    out: dict[str, Any] = {}
+    _small_inputs(ctx.dir)
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": home}):
+        for program, some in lines.items():
+            given = _fs_lines(ctx, program, some, _SMALL_HIDE)
+            out.update({f"{program}:{k}": v for k, v in given.items()})
+    return out
+
+
+@case("cli.freesurfer.mri_diff", covers=("cli:freesurfer mri_diff",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_diff``: every check with its log, the measures and the volumes of the values, a label, morphs, edits
+    put together, FS-2098, messages."""
+    log = "--no-exit-on-diff --log out.log"
+    return _small_lines(ctx, {"mri_diff": [
+        f"base.mgh n1.mgh {log} --ssd --rms --diff out.mgh --avg-diff out.txt --diff_label_suspicious outs.mgh", "n1.mgh n2.mgh --rss --diff out.mgh --avg-diff out.txt", "base.mgh n1.mgh --no-absdiff", "!base.mgh n1.mgh --no-absdiff --diffpct --thresh 90", "base.mgh n1.mgh --diffabs --verbose --thresh 2 --count-thresh 500",
+        f"float.mgh seg.mgh {log} --diff-ctab", "float.mgh other.mgh --log out.log", "frames.mgz frames.mgz", "aseg.mgh plain.mgh --segdiff 251 out.mgh", "aseg.mgh plain.mgh --segdiff -1 out.mgh", "m1.m3z m2.m3z --verbose --thresh 0.5", "m1.m3z m2.m3z", "m1.m3z m1.m3z", "--merge-edits n1.mgh base.mgh n2.mgh out.mgh",
+        "base.mgh n1.mgh --diff none/out.mgh", "", "--help", "base.mgh", "base.mgh --zz -y", "--thresh",
+    ]})  # fmt: skip
+
+
+@case("cli.freesurfer.small_volumes", covers=("cli:freesurfer mri_seg_diff", "cli:freesurfer mri_compile_edits", "cli:freesurfer mri_fuse_segmentations"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer``'s ``mri_seg_diff``, ``mri_compile_edits`` and ``mri_fuse_segmentations``: their work, FS-2095, a time point
+    in another space, messages."""
+    points = "-a aseg.mgh seg.mgh -c plain.mgh seg.mgh -n n1.mgh n2.mgh"
+    return _small_lines(ctx, {
+        "mri_seg_diff": ["--seg1 aseg.mgh --seg2 plain.mgh --diff out.mgh", "--seg aseg.mgh --diff-in plain.mgh --merged out.mgz", "--seg1 seg.mgh --seg2 seg.mgh --diff out.mgh --diff-force", "--seg1 seg.mgh --seg2 other.mgh --diff out.mgh", "", "--help", "--seg1 a", "-seg1"],
+        "mri_compile_edits": ["s out.mgz", "-sdir none s out.mgz", "", "-x"],
+        "mri_fuse_segmentations": [f"{points} base.mgh out.mgh", f"!{points} base.mgh out.mgh", f"{points} -s 1.5 float.mgh out.mgh", f"{points} -t back.lta identity.nofile base.mgh out.mgh", f"{points} -t two.lta one.lta base.mgh out.mgh", "", "-a x base.mgh out.mgh", "-x base.mgh out.mgh"],
+    })  # fmt: skip
+
+
+@case("cli.freesurfer.small_transforms", covers=("cli:freesurfer mri_concatenate_lta", "cli:freesurfer mri_map_cpdat", "cli:freesurfer mri_matrix_multiply", "cli:freesurfer avi2talxfm", "cli:freesurfer talairach_afd"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer``'s small programs of linear transforms: their work, FS-1675, messages."""
+    return _small_lines(ctx, {
+        "mri_concatenate_lta": ["one.lta two.lta out.lta", "-invert1 -invert2 -out_type 1 two.lta one.lta out.lta", "-invert1 one.lta identity.nofile out.xfm", "-tal float.mgh other.mgh one.lta t.xfm out.lta", "-rmsdiff 50 out.txt one.lta two.lta", "one.lta t.xfm out.lta", "", "-x", "-tal", "one.lta none.lta out.lta"],
+        "mri_map_cpdat": ["-in p.dat -out out.dat -lta one.lta", "-in p.dat -out out.dat -lta two.lta", "-in p.dat", "-x y"],
+        "mri_matrix_multiply": ["-im a.dat -iim t.xfm -im a.dat -om out.dat -om out.xfm", "!-im a.dat -im t.xfm -om out.dat", "-fsl -im t.mat -iim m.txt -om out", "-fsl -bin -im t.mat -om out", "", "-im a.dat", "-im none.dat -om out.dat"],
+        "avi2talxfm": ["float.mgh other.mgh m.txt out.xfm", "float.mgh none.mgh m.txt out.xfm", ""],
+        "talairach_afd": ["-xfm t.xfm -afd set", "-xfm t.xfm -afd set -T 0.9", "-subj subjects/s -afd set", "-xfm none.xfm -afd set", "-xfm t.xfm -afd none", "", "-x"],
+    })  # fmt: skip
+
+
+def _plain_file(name: str, b: bytes) -> bytes:
+    """A file without the names and the hour that FreeSurfer's formats keep."""
+    b = gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b
+    b = re.sub(
+        rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*",
+        b"<command line>",
+        b,
+        flags=re.DOTALL,
+    )
+    return re.sub(rb"(?m)^(# created by ).*$", rb"\1*", b)
+
+
+@case("cli.freesurfer.mri_add_new_tp", covers=("cli:freesurfer mri_add_new_tp",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_add_new_tp``: a third time point of a small head, what is not there, messages."""
+    x, y, z = np.indices((24, 26, 22))
+    ball = 170 - (x - 13) ** 2 - (y - 12) ** 2 - (z - 11) ** 2
+    head = (ball.clip(0) + (ball > 0) * ((x * 7 + y * 5 + z * 3) % 11)).astype(np.uint8)
+    for name, by in (("b", 0), ("one", 1), ("two", -1), ("three", 2)):
+        (ctx.dir / name / "mri/transforms").mkdir(parents=True)
+        _fs_grid(ctx.dir / "grid.mgh", np.roll(head, by, axis=1), 0, 4)
+        norm = gzip.compress((ctx.dir / "grid.mgh").read_bytes(), 1, mtime=0)
+        (ctx.dir / name / "mri/norm.mgz").write_bytes(norm)
+    for name, by in (("one", -1), ("two", 1)):
+        text = _fs_lta(f"1 0 0 0\n0 1 0 {by}\n0 0 1 0\n0 0 0 1", 0, head.shape, head.shape)
+        # (this head's own grid)
+        for old, new in (("size = 1.5 1 0.75", "size = 4 4 4"), ("-0.75 0.5 0.25", "-1 0 0"), ("0.25 -0.125 -0.875", "0 0 -1"), ("0 0.9375 -0.25", "0 1 0"), ("3.25 -7.5 11", "0 0 0")):  # fmt: skip
+            text = text.replace(old, new)
+        (ctx.dir / f"b/mri/transforms/{name}_to_b.lta").write_text(text, newline="\n")
+    (ctx.dir / "b/base-tps").write_text("one\ntwo\n", newline="\n")
+    hide = lambda text: re.sub(r"took .* (seconds|minutes)", "took", text)  # noqa: E731
+    out = _measured(ctx, "mri_add_new_tp", ["b three", "b one", "b none", "c three", ""], hide, _plain_file)  # fmt: skip
+    return out | {"list": (ctx.dir / "b/base-tps").read_text()}
+
+
+@case("py.freesurfer.small_programs", covers=("lx.freesurfer.mri_diff", "lx.freesurfer.mri_seg_diff", "lx.freesurfer.mri_compile_edits", "lx.freesurfer.mri_fuse_segmentations", "lx.freesurfer.mri_add_new_tp", "lx.freesurfer.mri_concatenate_lta", "lx.freesurfer.mri_map_cpdat", "lx.freesurfer.mri_matrix_multiply", "lx.freesurfer.avi2talxfm", "lx.freesurfer.talairach_afd"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer``'s functions of the small programs, of files; ``mri_add_new_tp`` that finds no base."""
+    _small_inputs(ctx.dir)
+    d, fs, room = ctx.dir, lx.freesurfer, {"implementation": "clean-room", "n_threads": 2}
+    points = {"aseg": [d / "aseg.mgh"], "nocc": [d / "plain.mgh"], "norm": [d / "n1.mgh"]}
+    r = fs.mri_diff(d / "base.mgh", d / "n1.mgh", ssd=True, diff=True, **room)
+    out = {
+        "diff": r.diff.data,
+        "status": str(r.status),
+        "same": str(fs.mri_diff(d / "base.mgh", d / "base.mgh", **room).status),
+    }
+    out["seg_diff"] = fs.mri_seg_diff(
+        d / "aseg.mgh", seg2=d / "plain.mgh", diff=True, subjects_dir=d, **room
+    ).diff.data
+    out["edits"] = fs.mri_compile_edits("s", subjects_dir=d / "subjects", **room).output.data
+    out["fused"] = fs.mri_fuse_segmentations(d / "base.mgh", **points, **room).output.data
+    out["both"] = fs.mri_concatenate_lta(d / "one.lta", d / "two.lta", **room).output.matrix
+    out["points"] = fs.mri_map_cpdat(d / "p.dat", lta=d / "one.lta", **room).output.split(
+        "written"
+    )[0]
+    fs.mri_matrix_multiply(d / "o.dat", im=[d / "a.dat"], iim=[d / "t.xfm"], **room)
+    out["product"] = (d / "o.dat").read_text()
+    out["talairach"] = fs.avi2talxfm(d / "float.mgh", d / "other.mgh", d / "m.txt", **room).output
+    out["outlier"] = fs.talairach_afd(xfm=d / "t.xfm", afd=d / "set", **room).log.split("(")[1]
+    try:
+        fs.mri_add_new_tp("none", "s", subjects_dir=d / "subjects", **room)
+    except RuntimeError as e:
+        out["no base"] = str(e).splitlines()[0]
+    return {k: np.asarray(v) if not isinstance(v, str) else v for k, v in out.items()}
+
+
 @case("cli.freesurfer.mris_label2annot", covers=("cli:freesurfer mris_label2annot",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mris_label2annot``: recon-all's call, labels that overlap, a threshold, "unknown" with a value, a label dilated (FS-1944), the

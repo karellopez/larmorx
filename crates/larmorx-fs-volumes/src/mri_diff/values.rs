@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `mri_diff`'s comparison of the voxels (§5, items 5 and 6), and `--merge-edits`.
 //!
-//! FreeSurfer goes through a volume with the column outermost, which a sum of rounded numbers and the first of several
-//! largest differences depend on, and which crosses the memory once a voxel. Here blocks of columns are gathered on threads
-//! and each is compared in that order; what the columns found is joined in their order.
+//! FreeSurfer goes through a volume with the column outermost, which crosses the memory once a voxel. Here the values are
+//! compared in the memory's order on threads: of several largest differences the one FreeSurfer meets first is told by its
+//! place. A sum of whole numbers has one answer in any order; one of rounded numbers is taken in FreeSurfer's.
 
 use larmorx_core::defects::{FS_2088, FS_2098, FS_2100};
 use larmorx_fs_core::io::cstream::CFile;
@@ -20,8 +20,11 @@ use crate::segmentation::parallel;
 use crate::text::doubles;
 use crate::voxels::{PIECE, Reading, Values, in_pieces, like, store};
 
-/// The columns gathered at once.
+/// The columns gathered at once for a sum in FreeSurfer's order.
 const BLOCK: usize = 16;
+/// Whole numbers up to this are summed as such, and up to this sum a `f64` holds every sum on the way.
+const WHOLE: f64 = 1e15;
+const EXACT: i128 = 1 << 53;
 /// What `--diff_label_suspicious` writes where two volumes differ.
 const SUSPICIOUS: f32 = 999.0;
 
@@ -66,7 +69,7 @@ struct Largest {
     at: Place,
 }
 
-/// What some columns, one after the other, have found.
+/// What a part of the values has shown.
 #[derive(Clone, Debug, Default)]
 struct Found {
     count: usize,
@@ -77,32 +80,43 @@ struct Found {
     filled: usize,
     /// Differences to be listed.
     listed: Vec<(Place, f64, [f32; 2])>,
+    /// The sums of the squares and of the measures, as long as every number is a whole one.
+    whole: Option<[i128; 2]>,
+}
+
+/// Of two largest measures the larger one, of two alike the one met first.
+fn larger(a: Option<Largest>, b: Option<Largest>, size: fn(f64) -> f64) -> Option<Largest> {
+    match (a, b) {
+        (Some(x), Some(y)) => {
+            let (u, v) = (size(x.value), size(y.value));
+            Some(if v > u || (v == u && y.at < x.at) {
+                y
+            } else {
+                x
+            })
+        }
+        (x, None) => x,
+        (None, y) => y,
+    }
 }
 
 impl Found {
     fn meets(&mut self, value: f64, at: Place) {
-        if self.theirs.is_none_or(|l| value > l.value) {
-            self.theirs = Some(Largest { value, at });
-        }
-        if self.ours.is_none_or(|l| value.abs() > l.value.abs()) {
-            self.ours = Some(Largest { value, at });
-        }
+        let this = Some(Largest { value, at });
+        self.theirs = larger(self.theirs, this, |v| v);
+        self.ours = larger(self.ours, this, f64::abs);
     }
 
-    fn then(mut self, next: Found) -> Found {
-        self.count += next.count;
-        self.filled += next.filled;
-        self.listed.extend(next.listed);
-        if let Some(l) = next.theirs
-            && self.theirs.is_none_or(|k| l.value > k.value)
-        {
-            self.theirs = Some(l);
-        }
-        if let Some(l) = next.ours
-            && self.ours.is_none_or(|k| l.value.abs() > k.value.abs())
-        {
-            self.ours = Some(l);
-        }
+    fn with(mut self, other: Found) -> Found {
+        self.count += other.count;
+        self.filled += other.filled;
+        self.listed.extend(other.listed);
+        self.theirs = larger(self.theirs, other.theirs, |v| v);
+        self.ours = larger(self.ours, other.ours, f64::abs);
+        self.whole = match (self.whole, other.whole) {
+            (Some(a), Some(b)) => Some([a[0] + b[0], a[1] + b[1]]),
+            _ => None,
+        };
         self
     }
 }
@@ -168,7 +182,7 @@ impl Pair<'_> {
     }
 
     /// The columns from `first` on of both volumes: for each column its values, the row outermost and the frame innermost.
-    fn gather(&self, first: usize, to: &mut [Vec<f32>; 2]) -> usize {
+    fn gather(&self, first: usize, to: &mut [Vec<f32>; 2]) {
         let [w, h, d] = self.size;
         let (n, frames) = (BLOCK.min(w - first), self.frames());
         for (side, to) in self.sides.iter().zip(to) {
@@ -185,28 +199,27 @@ impl Pair<'_> {
                 }
             }
         }
-        n
     }
 
-    /// The columns of a block, one after the other.
-    fn block(&self, first: usize, [a, b]: &[Vec<f32>; 2]) -> Found {
-        let [_, h, d] = self.size;
-        let frames = self.frames();
-        let mut found = Found::default();
+    /// A piece of a frame's values compared, from its `start`th on.
+    fn piece(&self, f: usize, start: usize, [a, b]: [&[f32]; 2], summed: bool, found: &mut Found) {
+        let [w, h, _] = self.size;
         for (k, (&a, &b)) in a.iter().zip(b).enumerate() {
             let (plain, m) = measured(self.measure, a, b);
             let place = || {
-                [
-                    first + k / (h * d * frames),
-                    k / (d * frames) % h,
-                    k / frames % d,
-                    k % frames,
-                ]
+                let k = start + k;
+                [k % w, k / w % h, k / w / h, f]
             };
             found.filled += usize::from(a != 0.0 && b != 0.0);
             // (a percentage of two zeros is no number, and never the largest)
             if m != 0.0 && !m.is_nan() {
-                found.meets(m, place());
+                let (theirs, ours) = (
+                    found.theirs.map(|l| l.value),
+                    found.ours.map(|l| l.value.abs()),
+                );
+                if theirs.is_none_or(|v| m >= v) || ours.is_none_or(|v| m.abs() >= v) {
+                    found.meets(m, place());
+                }
             }
             if plain.abs() > self.thresh {
                 found.count += 1;
@@ -214,8 +227,16 @@ impl Pair<'_> {
                     found.listed.push((place(), plain, [a, b]));
                 }
             }
+            if summed && let Some(sums) = &mut found.whole {
+                let is = |v: f64| v.fract() == 0.0 && v.abs() < WHOLE;
+                if is(plain) && is(m) {
+                    sums[0] += plain as i128 * plain as i128;
+                    sums[1] += m as i128;
+                } else {
+                    found.whole = None;
+                }
+            }
         }
-        found
     }
 
     /// The sums over a block, added to those before it.
@@ -237,32 +258,71 @@ impl Pair<'_> {
         }
     }
 
-    /// Every column compared, and the sums when they are asked for.
+    /// Every value compared, and the sums when they are asked for.
     fn whole(&self, threads: usize, summed: bool) -> (Found, Sums) {
-        let starts: Vec<usize> = (0..self.size[0]).step_by(BLOCK).collect();
-        let (mut found, mut sums) = (Found::default(), Sums::default());
-        let threads = threads.max(1);
-        let mut held: Vec<[Vec<f32>; 2]> = vec![Default::default(); threads.min(starts.len())];
-        for some in starts.chunks(threads) {
-            let one = |(&first, to): (&usize, &mut [Vec<f32>; 2])| {
-                self.gather(first, to);
-                self.block(first, to)
-            };
-            let each: Vec<Found> = if threads > 1 {
-                parallel(threads, || {
-                    some.par_iter().zip(&mut held).map(one).collect()
-                })
-            } else {
-                some.iter().zip(&mut held).map(one).collect()
-            };
-            found = each.into_iter().fold(found, Found::then);
-            if summed {
-                held.iter()
-                    .take(some.len())
-                    .for_each(|block| self.add(block, &mut sums));
+        let n = self.size.iter().product::<usize>();
+        let pieces: Vec<(usize, usize)> = (0..self.frames())
+            .flat_map(|f| (0..n).step_by(PIECE).map(move |k| (f, k)))
+            .collect();
+        let start = || {
+            (
+                Found {
+                    whole: Some([0; 2]),
+                    ..Default::default()
+                },
+                [[0f32; PIECE]; 2],
+            )
+        };
+        let one = |(mut found, mut values): (Found, [[f32; PIECE]; 2]),
+                   &(f, k): &(usize, usize)| {
+            let some = PIECE.min(n - k);
+            for (side, to) in self.sides.iter().zip(&mut values) {
+                side.frames[f].read(k, &mut to[..some]);
             }
+            let [a, b] = &values;
+            self.piece(f, k, [&a[..some], &b[..some]], summed, &mut found);
+            (found, values)
+        };
+        let whole = || Found {
+            whole: Some([0; 2]),
+            ..Default::default()
+        };
+        let mut found = parallel(threads, || {
+            pieces
+                .par_iter()
+                .fold(start, one)
+                .map(|(found, _)| found)
+                .reduce(whole, Found::with)
+        });
+        found.listed.sort_unstable_by_key(|l| l.0);
+        if !summed {
+            return (found, Sums::default());
         }
-        (found, sums)
+        let short = found
+            .whole
+            .filter(|s| s[0] < EXACT && s[1].abs() < EXACT && !self.roots);
+        if let Some([squares, measures]) = short
+            && (self.measure != Measure::Difference { signed: true } || squares < EXACT)
+        {
+            return (
+                found,
+                Sums {
+                    squares: squares as f64,
+                    measures: measures as f64,
+                },
+            );
+        }
+        (found, self.sums())
+    }
+
+    /// The sums of rounded numbers, one after the other in FreeSurfer's order.
+    fn sums(&self) -> Sums {
+        let (mut sums, mut held) = (Sums::default(), <[Vec<f32>; 2]>::default());
+        for first in (0..self.size[0]).step_by(BLOCK) {
+            self.gather(first, &mut held);
+            self.add(&held, &mut sums);
+        }
+        sums
     }
 
     /// The measure of every voxel of a frame, or the root of the squares over the frames.

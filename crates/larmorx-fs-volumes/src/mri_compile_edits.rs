@@ -7,11 +7,13 @@ use larmorx_fs_core::mri::ctab::{ColorTable, ColorTableEntry};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::sse::narrow;
 use larmorx_fs_core::{Process, Stop};
+use rayon::prelude::*;
 
 use crate::ends::crash;
 use crate::formats::AnyFormat;
 use crate::input::Reader;
-use crate::voxels::{PIECE, Reading, in_pieces, like, store};
+use crate::segmentation::parallel;
+use crate::voxels::{PIECE, Reading, like, store};
 
 const USAGE: &[u8] = b"usage: mri_compile_edits [options] <subject name> <output volume>
 program to create a single volume showing
@@ -119,7 +121,7 @@ struct Run {
     mri: Vec<u8>,
     /// Each voxel's kind.
     kinds: Vec<u8>,
-    /// The first volume read: the output's grid, type and header.
+    /// The first volume read without its voxels: the output's grid, type and header.
     first: Option<Mri>,
     total: usize,
     reader: Reader,
@@ -153,11 +155,15 @@ impl Run {
 
     /// The edits in one volume.
     fn volume(&mut self, p: &mut Process, name: &str, edits: Edits) -> Result<(), Stop> {
-        let Some(m) = self.read(p, name)? else {
+        let Some(mut m) = self.read(p, name)? else {
             return Ok(());
         };
         // (the output's header is the first volume's, though the one it is compared with is not there)
-        self.first.get_or_insert_with(|| m.clone());
+        if self.first.is_none() {
+            let voxels = m.voxels.take();
+            self.first = Some(m.clone());
+            m.voxels = voxels;
+        }
         let before = match edits {
             Edits::Against(auto, _) => match self.read(p, auto)? {
                 Some(m) => Some(m),
@@ -177,29 +183,32 @@ impl Run {
         };
         self.kinds.resize(a.count(), 0);
         let threads = p.io_threads();
-        let mut found = vec![0u8; a.count()];
-        in_pieces(threads, &mut found, |k, to| {
+        let some = |(k, to): (usize, &mut [u8])| -> [usize; KINDS.len()] {
             let mut values = [[0f32; PIECE]; 2];
-            a.read(k, &mut values[0][..to.len()]);
+            a.read(k * PIECE, &mut values[0][..to.len()]);
             if let Some(b) = &b {
-                b.read(k, &mut values[1][..to.len()]);
+                b.read(k * PIECE, &mut values[1][..to.len()]);
             }
+            let mut counts = [0; KINDS.len()];
             for (i, to) in to.iter_mut().enumerate() {
-                *to = match edits {
+                let kind = match edits {
                     Edits::Marked(off, _) if values[0][i] == 1.0 => off,
                     Edits::Marked(_, on) if values[0][i] == 255.0 => on,
                     Edits::Against(_, kind) if values[0][i] != values[1][i] => kind,
-                    _ => 0,
+                    _ => continue,
                 };
-            }
-        });
-        let mut counts = [0usize; KINDS.len()];
-        for (to, &kind) in self.kinds.iter_mut().zip(&found) {
-            counts[usize::from(kind)] += 1;
-            if kind > 0 {
+                counts[usize::from(kind)] += 1;
                 *to = kind;
             }
-        }
+            counts
+        };
+        let counts = parallel(threads, || {
+            let pieces = self.kinds.par_chunks_mut(PIECE).enumerate();
+            pieces.map(some).reduce(
+                || [0; KINDS.len()],
+                |a, b| std::array::from_fn(|k| a[k] + b[k]),
+            )
+        });
         let said: &[(u8, &str)] = match edits {
             Edits::Marked(off, on) => &[(off, "OFF "), (on, "ON ")],
             Edits::Against(_, kind) => &[(kind, "")],

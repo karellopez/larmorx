@@ -24,7 +24,7 @@ from typing import Any, Protocol
 import numpy as np
 
 from larmorx import _defects
-from larmorx._replica import Implementation
+from larmorx._replica import CLEAN_ROOM, Implementation, ReplicaError
 from larmorx.freesurfer import _run, formats
 from larmorx.freesurfer.formats import Annotation, Label, Surface
 from larmorx.freesurfer.transforms import LinearTransform, _lta, lta_convert
@@ -67,7 +67,7 @@ class Argument:
     turns a flag off, ``out`` says that the program writes the file (with several kinds: the last one,
     from the values before it), ``main`` that it always does (without a name it comes back in memory),
     ``many`` that the option may be given many times, ``instead`` that the program then does this alone,
-    and makes no main output.
+    and makes no main output, ``absent`` that a run may have nothing to write into it.
     """
 
     name: str
@@ -79,6 +79,7 @@ class Argument:
     many: bool = False
     choices: tuple[str, ...] = ()
     instead: bool = False
+    absent: bool = False
 
 
 @dataclass(frozen=True)
@@ -97,12 +98,14 @@ class Also:
 @dataclass(frozen=True)
 class Program:
     """A program: its name and arguments, in the order of its command line; ``subjects`` says that
-    it reads the folder of the subjects."""
+    it reads the folder of the subjects; ``answers``: the exit statuses besides 0 that are an answer and no
+    failure (that two volumes differ), which the result then has as its ``status``."""
 
     tool: str
     arguments: tuple[Argument, ...]
     also: tuple[Also, ...] = ()
     subjects: bool = False
+    answers: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, eq=False, kw_only=True)
@@ -388,29 +391,36 @@ def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, A
             path = os.path.normpath(_place(also.path, given, known))
             memory = path.startswith(os.path.join(os.path.normpath(folder), ""))
             outputs[also.name] = (also.kind, path, memory)
-        out, err, implementation = _run.run_chosen(
-            program.tool,
-            words,
-            chosen,
-            # (a clean room runs in this process, in its folder: every name above is absolute)
-            cwd=None if chosen is None else folder,
-            settings=settings,
-            n_threads=options["n_threads"],
-            rounding=options["rounding"],
-            upstream_defects=options["upstream_defects"],
-            above=2,
-        )
+        status: dict[str, Any] = {"status": 0} if program.answers else {}
+        try:
+            out, err, implementation = _run.run_chosen(
+                program.tool,
+                words,
+                chosen,
+                # (a clean room runs in this process, in its folder: every name above is absolute)
+                cwd=None if chosen is None else folder,
+                settings=settings,
+                n_threads=options["n_threads"],
+                rounding=options["rounding"],
+                upstream_defects=options["upstream_defects"],
+                above=2,
+            )
+        except (_run.ProgramError, ReplicaError) as e:
+            if e.returncode not in program.answers:
+                raise
+            out, err, status["status"] = e.stdout, e.stderr, e.returncode
+            implementation = CLEAN_ROOM if chosen is None else chosen.implementation()
         if said is None and unnamed:
             # (a surface whose name says no hemisphere: the program names the one it takes it for)
             for also in program.also:
                 other = os.path.normpath(_place(also.path, given, {**known, "hemi": "rh"}))
                 if os.path.exists(other):
                     outputs[also.name] = (also.kind, other, True)
-        named = {a.name for a in program.arguments if a.main and not instead}
+        named = {a.name for a in program.arguments if a.main and not instead and not a.absent}
         found: dict[str, Any] = {a.name: None for a in program.arguments if a.out}
         for name, (kind, path, memory) in outputs.items():
             if not os.path.exists(path):
-                if name in named:
+                if name in named and not status.get("status"):
                     raise RuntimeError(
                         f"larmorx freesurfer {program.tool} ended without an error and without "
                         f"its output {path}:\n{out}{err}".rstrip()
@@ -420,4 +430,4 @@ def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, A
                 # (what no reader reads, beside an input that was in memory: nothing to give back)
                 read = _READ.get(kind, lambda path: None)
                 found[name] = read(path) if memory else Path(path)
-    return result(**found, log=out, messages=err, implementation=implementation)
+    return result(**found, **status, log=out, messages=err, implementation=implementation)

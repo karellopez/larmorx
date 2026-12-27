@@ -58,7 +58,7 @@ _IMPORTS = {
 }
 #: The names that every function has.
 COMMON = ("n_threads", "implementation", "rounding", "upstream_defects")
-_FIELDS = {"is", "name", "off", "out", "main", "many", "choices", "optional", "place", "instead"}
+_FIELDS = {"is", "name", "off", "out", "main", "many", "choices", "optional", "place", "instead", "absent"}
 
 
 class DescriptionError(ValueError):
@@ -97,6 +97,7 @@ class Argument:
     optional: bool = False
     place: bool = False
     instead: bool = False
+    absent: bool = False
 
     @property
     def required(self) -> bool:
@@ -139,7 +140,7 @@ class Argument:
     def result_type(self) -> str:
         read = KINDS[self.written][1]
         types = [read, "Path"] if read else ["Path"]
-        return " | ".join(types if self.main else [*types, "None"])
+        return " | ".join(types if self.main and not self.absent else [*types, "None"])
 
 
 @dataclass
@@ -364,7 +365,7 @@ def _literal(d: Description) -> str:
         more = ""
         if a.off:
             more += f', off="{a.off}"'
-        for name in ("out", "main", "many", "instead"):
+        for name in ("out", "main", "many", "instead", "absent"):
             if getattr(a, name):
                 more += f", {name}=True"
         if a.choices:
@@ -590,6 +591,8 @@ def page_source(d: Description, repo: Path = REPO) -> str:
     ]
     outs = sorted((a for a in d.arguments if a.out), key=lambda a: not a.main)
     results = [f"| `{o.name}` | {_cell(' or '.join(f'`{t}`' for t in o.result_type().split(' | ')))} | {_cell(o.text)} |" for o in [*outs, *d.also]]  # fmt: skip
+    if d.answers:
+        results.append(f"| `status` | `int` | {_cell(d.status)} |")
     records = ", ".join(f"[the record](../validation/{r}.md)" for r in d.records)
     defects = _defects(repo, d.program)
     places = " ".join(f"<{a.name}>" for a in d.arguments if not a.spellings)

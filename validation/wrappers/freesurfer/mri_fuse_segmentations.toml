@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_fuse_segmentations and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_fuse_segmentations"
+title = "one segmentation from those of all time points"
+does = "Fuses the segmentations of a subject's time points into the first estimate of a longitudinal one."
+about = """
+At each voxel every time point votes for its label, the more the nearer its intensity is to the input's (Sabuncu et al., MICCAI 2009). `recon-all -long` starts the segmentation of
+a time point from it (`aseg.fused.mgz`)."""
+spec = "specs/freesurfer-longitudinal.md"
+records = ["freesurfer-longitudinal"]
+returns = "The fused segmentation (`output`)."
+example = """
+r = lx.freesurfer.mri_fuse_segmentations(
+    "tp1.long.base/mri/norm.mgz", "aseg.fused.mgz",
+    aseg=["tp1/mri/aseg.mgz", "tp2/mri/aseg.mgz"], nocc=["tp1/mri/aseg.auto_noCCseg.mgz", "tp2/mri/aseg.auto_noCCseg.mgz"],
+    norm=["tp1/mri/norm.mgz", "tp2/mri/norm.mgz"], trx=["tp1_to_base.lta", "tp2_to_base.lta"])
+"""
+
+[options]
+"--aseg, -a" = { is = "volume: Each time point's segmentation.", many = true, main = true }
+"--nocc, -c" = { is = "volume: Each time point's segmentation without the corpus callosum.", many = true, main = true }
+"--norm, -n" = { is = "volume: Each time point's intensities.", many = true, main = true }
+"--trx, -t" = { is = "transform: Each time point's transform to the input (`identity.nofile`: none); left out where all are in one space.", many = true }
+"--sigma, -s" = "float: How far an intensity may be from the input's: the width of a normal curve (3)."
+
+[arguments]
+input = "volume: The intensities of the time point the result is for, or the base's."
+output = { is = "volume: The segmentation.", out = true, main = true }
+
+[left_out]
+"--debug, -d" = "a voxel to report on, with which FreeSurfer's program does nothing"
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-small-volumes"
+about = """
+Its volumes are FreeSurfer's, byte for byte, on any number of threads; by default it differs only where a defect below is corrected (cortical labels in a volume of bytes)."""

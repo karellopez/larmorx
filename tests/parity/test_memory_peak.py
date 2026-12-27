@@ -7236,6 +7236,52 @@ def test_measures_clean_rooms_need_no_more_memory_than_freesurfer(tmp_path, name
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+#: The clean rooms of FreeSurfer's small programs of volumes (``crates/larmorx-fs-volumes``, 2026-12-27), on volumes of 256³ voxels as recon-all's.
+SMALL_CASES = {
+    "the same": "mri_diff a.mgz a.mgz",
+    "values": "mri_diff a.mgz b.mgz --ssd --rms --diff out.mgz",
+    "floats": "mri_diff f.mgz g.mgz --ssd --avg-diff m.txt",
+    "morphs": "mri_diff m.m3z m.m3z",
+    "changes": "mri_seg_diff --seg1 a.mgz --seg2 b.mgz --diff out.mgz",
+    "edits": "mri_compile_edits s out.mgz",
+    "fused": "mri_fuse_segmentations -a s1.mgz s2.mgz s1.mgz -c s1.mgz s2.mgz s1.mgz -n a.mgz b.mgz a.mgz a.mgz out.mgz",
+}
+
+
+@pytest.mark.parametrize("threads", [1, 8])
+@pytest.mark.parametrize("name", SMALL_CASES)
+def test_small_programs_clean_rooms_need_no_more_memory_than_freesurfer(tmp_path, name, threads):
+    small = pytest.importorskip("larmorx_validation.parity.freesurfer_small_volumes")
+    if why := small.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    mgh, rng = small.mgh, np.random.default_rng(3)
+    size = (256, 256, 256)
+    a = np.repeat(rng.integers(2, 250, (256, 256, 32), np.uint8), 8, axis=2)
+    b = np.where(rng.random((256, 256, 1)) < 0.1, 255, a).astype(np.uint8)
+    (tmp_path / "s/mri").mkdir(parents=True)
+    for file, v in {"a": a, "b": b, "s1": a % 50, "s2": b % 50}.items():
+        mgh.write(tmp_path / f"{file}.mgz", mgh.mgh(v, kind=mgh.UCHAR))
+    if name == "floats":
+        for file, v in {"f": a / 7, "g": b / 7}.items():
+            mgh.write(tmp_path / f"{file}.mgz", mgh.mgh(v))
+    for file in ("brain", "wm", "brainmask", "brainmask.auto", "brain.finalsurfs", "aseg", "aseg.auto"):  # fmt: skip
+        (tmp_path / f"s/mri/{file}.mgz").symlink_to(tmp_path / ("a.mgz" if "auto" in file else "b.mgz"))  # fmt: skip
+    if name == "morphs":
+        geometry = (size, (1, 1, 1), mgh.CORONAL, (0, 0, 0))
+        made = small.freesurfer_morph.morph(geometry, geometry, spacing=2, size=(128, 128, 128))
+        (tmp_path / "m.m3z").write_bytes(made)
+    call = SMALL_CASES[name].split()
+    code, theirs, _ = _original_peak_of(call, tmp_path, SUBJECTS_DIR=str(tmp_path))
+    env = {**os.environ, "SUBJECTS_DIR": str(tmp_path)}
+    cmd = [sys.executable, "-m", "larmorx", "--n-threads", str(threads), "--implementation", "clean-room", "freesurfer", *call]  # fmt: skip
+    mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
+    assert code == mine_code
+    print(f"{name} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 #: ``mris_place_surface``'s clean room (2026-12-24): the placements and the thickness on a made head of 128 voxels a side.
 MRIS_PLACE_SURFACE_CASES = [("first", 1, ""), ("pial", 4, ""), ("pial", 1, "--mmvol h/mri/T2.mgz T2"), ("pial", 1, "--mm-refine 2 T1 h/mri/brain.finalsurfs.mgz T2 h/mri/T2.mgz"), ("thickness", 1, "")]  # fmt: skip
 

@@ -31,7 +31,7 @@ No argument: the usage (an empty line, `USAGE: mris_prepoc`, so spelled, ...), s
 | `--cortex-only`, `--smooth-cortex-only`; `--no-cortex-only`, `--no-smooth-cortex-only` | only the cortex's label (on) |
 | `--projfrac <x>`; `--projfrac-max <a> <b> <step>`; `--projfrac-avg <a> <b> <step>`; `--no-mask-non-cortex` | for volumes: where between the surfaces (FS-2395); without the cortex's label |
 | `--etiv` | each value over the subject's intracranial volume |
-| `--mean`; `--std`; `--paired-diff`; `--paired-diff-norm`, `-norm1`, `-norm2`; `--no-prune` | what is made of the subjects (§4) |
+| `--mean`; `--std`; `--paired-diff`; `--paired-diff-norm`, `--paired-diff-norm1`, `--paired-diff-norm2`; `--no-prune` | what is made of the subjects (§4) |
 | `--xhemi`; `--xhemi-only` | each subject and its mirrored self `<s>/xhemi` (for `rh` the mirrored one first); the mirrored one alone |
 | `--o`, `--out <file>` | the output: `mgh`, `mgz`, `nii`, `nii.gz`, `img` (`fname2stem`'s list): `ERROR: format for <file> not recognized` |
 | `--cache-out <name>`; `--cache-out-only <dir>`; `--cache-out-update <dir>` | each subject's map kept; only that, in this temporary folder; only the missing ones, in `<dir>/tmp.mris_preproc.<process>` (each of the two prints `tmpdir <dir>`) |

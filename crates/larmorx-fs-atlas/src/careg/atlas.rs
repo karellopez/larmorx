@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The atlas before the registration, with every option that changes it, in FreeSurfer's order (its lines show it).
 
-use larmorx_core::defects::{FS_1411, FS_2321, FS_2324, FS_2325};
+use larmorx_core::defects::{FS_1411, FS_2321, FS_2324, FS_2325, FS_2328};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
@@ -102,6 +102,38 @@ pub(crate) fn open(
     }
     line(p, "freeing gibbs priors...done.");
     Ok(atlas)
+}
+
+/// An atlas that holds the image's derivatives beside its values: this program does not make them (FS-2328).
+pub(crate) fn without_derivatives(
+    p: &mut Process,
+    atlas: &Atlas,
+    images: usize,
+) -> Result<(), End> {
+    let all = atlas.ninputs;
+    if several::images(atlas) == all {
+        return Ok(());
+    }
+    if !p.mode().reproduce() {
+        p.note(&FS_2328, "an atlas with the image's derivatives is refused");
+        let text = b"mri_ca_register: the atlas holds the image's derivatives, which this program does not make";
+        return Err(fatal(p, codes::BAD_PARM, text));
+    }
+    p.note(
+        &FS_2328,
+        "the derivatives are not made: the first image's values alone count",
+    );
+    // (of several images the crash comes after the first)
+    for frame in images..if images > 1 { images + 1 } else { all } {
+        p.errno = 0;
+        let text = format!("MRIcopyFrame: dst frame #{frame} out of range (nframes={images})\n");
+        p.error_printf(codes::BAD_PARM, text.as_bytes());
+    }
+    if images > 1 {
+        p.flush();
+        return Err(End::Status(139));
+    }
+    Ok(())
 }
 
 /// The atlas's means and variances changed as the options say (§4.2 steps 3 and 4, §4.11): `l` the input's voxels

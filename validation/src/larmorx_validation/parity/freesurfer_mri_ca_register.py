@@ -411,6 +411,8 @@ _WHY = {
     "FS-2325: the structure's inputs vary by themselves; FreeSurfer's covariance has no inverse": ("two-inserted",),
     "FS-2326: a name that is no morph's is refused at once; FreeSurfer registers, writes nothing and ends with status 0": (
         "another-ending", "inverse-another-ending"),
+    "FS-2328: an atlas of derivatives is refused; FreeSurfer goes on with the first image alone, or crashes": (
+        "derivative", "derivatives", "derivative-aligned", "derivatives-of-two"),
     "FS-856: a volume that cannot be written gives its status; FreeSurfer's is 0": ("no-folder-volume",),
 }  # fmt: skip
 BY_DEFAULT = {name: why for why, names in _WHY.items() for name in names}

@@ -240,6 +240,8 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
   Here the name is refused at once.
 - **FS-2327**: `-LIKELIHOOD` takes the slope at a node near a first face of the head's volume from another
   place, and none near a last face. Here the node's own.
+- **FS-2328**: an atlas that holds the head's derivatives beside its values: FreeSurfer does not make them and
+  goes on with the values alone, or crashes with several images. Here the atlas is refused.
 
 Several other behaviours are kept in both modes, because pipelines may rely on them or because
 correcting them has not been measured yet. The specification lists them

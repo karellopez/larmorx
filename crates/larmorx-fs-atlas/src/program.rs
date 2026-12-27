@@ -188,6 +188,7 @@ fn register(
     let (mut volume, sequences) = careg::inputs::read(p, inputs, place)?;
     careg::inputs::mask(p, s, &mut volume, place)?;
     let mut atlas = careg::atlas::open(p, s, atlas_name, (&mut volume, &sequences), place)?;
+    careg::atlas::without_derivatives(p, &atlas, inputs.len())?;
     // the affine (§3.4), the identity without `-T`
     let affine = s.transform.as_ref().map_or(single::IDENTITY, |(_, m)| *m);
     let l = affine.map(|r| r.map(f64::from));

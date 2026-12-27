@@ -149,6 +149,12 @@ CASES = {
     "two-aligned": f"{V} -align-after -write_gca q.gca {TWO}",
     "two-aligned-before": f"{V} -align -secondpassrenorm {TWO}",
     "two-sequence-new": f"{V} -cross-sequence-new {TWO}",
+    "derivative": f"{V} -T h.lta h.mgh x.gca o.m3z",
+    "derivatives": f"{V} -T h.lta h.mgh xyz.gca o.m3z",
+    "derivative-aligned": f"{F} -align-after -T h.lta h.mgh x.gca o.m3z",
+    "derivatives-of-two": f"{F} -T h.lta h.mgh h2.mgh pairs.gca o.m3z",
+    "two-flash": f"{V} -FLASH -T h.lta t.mgh t.mgh pd.gca o.m3z",
+    "two-for-one": f"{F} -T h.lta h.mgh h2.mgh a.gca o.m3z",
     "two-inserted": f"{F} -INSERT 17 100 20 30 30 2 {TWO}",
     "two-intensities": f"{F} -RENORM r.txt {TWO}",
     "one-of-two": f"{F} -T h.lta h.mgh two.gca o.m3z",
@@ -206,7 +212,8 @@ MASKS = (
 
 def masked(text: str, d: Path) -> str:
     # (FreeSurfer writes a NUL byte after an error's text: FS-01)
-    text = freesurfer_words.untold(text).replace(str(d), "<folder>").replace("\0", "")
+    # (a run given its folder, as the suite's in this process, tells some names whole)
+    text = freesurfer_words.untold(text).replace(f"{d}/", "").replace("\0", "")
     # (one a voxel, which larmorx tells once: FS-2321)
     text = text.replace(
         "error: No such file or directory\nerror: TransformSample: gcam has not been inverted!\n",
@@ -230,7 +237,7 @@ def read(d: Path, argv: list[str], p) -> dict[str, str | bytes]:
                 data = b"\n".join(v for v in data.splitlines() if int(v.split()[0]) < 64)
             if f.name.endswith(".lta"):
                 data = re.sub(rb"(?m)^# created by .*$", b"# created", data)
-            out[f.name] = data.replace(str(d).encode(), b"<folder>")
+            out[f.name] = data.replace(f"{d}/".encode(), b"")
     return out
 
 

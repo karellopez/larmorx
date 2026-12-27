@@ -6,13 +6,14 @@
 use std::time::Instant;
 
 use larmorx_fs_core::Process;
+use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::ltaread::TransformInputs;
 
 use crate::ca::aligned::{self, Apart, How, Of};
-use crate::ca::moved;
+use crate::ca::{moved, several};
 use crate::cli::From;
 use crate::em::cli::{Rows, f};
-use crate::em::program::{End, file_name, line};
+use crate::em::program::{End, fatal, file_name, line};
 use crate::gca::Atlas;
 use crate::image::Image;
 use crate::options;
@@ -37,6 +38,18 @@ fn once(
     map: &[u32],
     apart: Option<(&mut Vec<(u16, Rows)>, bool)>,
 ) -> Result<Option<Scales>, End> {
+    if several::images(atlas) != atlas.ninputs {
+        // (reached with `reproduce` alone: FS-2328)
+        line(p, "renormalizing by structure alignment....");
+        line(p, "renormalizing input #0");
+        p.flush();
+        p.errno = 0;
+        let text = format!(
+            "GCAbuildMostLikelyVolume: mri->frames (1) does not match gca->ninputs ({})",
+            atlas.ninputs
+        );
+        return Err(fatal(p, codes::BAD_PARM, text.as_bytes()));
+    }
     let mut images: Vec<&Image> = vec![run.image];
     images.extend(&reg.more);
     let weights = renorm::class_priors(atlas);

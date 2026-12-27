@@ -140,7 +140,6 @@ def _fieldmap(run: Recorded, b: str) -> Fieldmap | None:
         mask=mask,
         folder=run.run.root / "out",
         files=(),
-        sources=(),
     )
 
 

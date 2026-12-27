@@ -172,7 +172,6 @@ class Fieldmap:
     mask: Path
     folder: Path = field(metadata=_NOT_IN_KEY)
     files: tuple[Path, ...] = field(metadata=_NOT_IN_KEY)
-    sources: tuple[Path, ...] = field(metadata=_NOT_IN_KEY)
     tools: tuple[Tool, ...] = ()
 
 
@@ -255,9 +254,6 @@ def estimate_fieldmap(
         mask=Path(mask),
         folder=out / "derivatives",
         files=tuple(sorted(p for p in (out / "derivatives").rglob("*") if p.is_file())),
-        sources=tuple(
-            p for p in estimator.sources if not p.name.endswith(("_T1w.nii", "_T1w.nii.gz"))
-        ),
         tools=tools,
     )
 

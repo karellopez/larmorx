@@ -239,7 +239,7 @@ def _field(folder: Path, name: str = "auto_00000") -> Fieldmap:
     mask = _save(folder / "fmap_mask.nii.gz", (RADIUS < 33**2).astype(np.uint8))
     files = (reference, coefficients, mask)
     return Fieldmap(
-        name, "PHASEDIFF", "made up", reference, reference, (coefficients,), mask, folder, files, ()
+        name, "PHASEDIFF", "made up", reference, reference, (coefficients,), mask, folder, files
     )
 
 

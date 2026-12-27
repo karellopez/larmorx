@@ -16,7 +16,8 @@
 # data/ecosystems.yml of the same name), `name`, `original` (what its ports are compared with),
 # `summary` (what it holds, for the home page), `planned` (a text, for software with no port yet).
 # Fields of a program: `group`, `name` (the command's own spelling; a module's name), `command`
-# (absent for a module), `also` (another command that runs the same port), `python`, `does` (one
+# (absent for a module), `also` (another command that runs the same port), `python` (absent for a
+# script that is a command alone), `does` (one
 # sentence, in the words of its API page; absent where the API page holds the program's reference
 # block, whose first sentence of what it does is taken instead), `api`, `evidence` (its evidence page on the site),
 # `records` (per port: the records whose status it has; a module with no record takes the status
@@ -699,6 +700,69 @@ records = { clean-room = ["freesurfer-talairach"] }
 ports = ["clean-room"]
 next_release = ["clean-room"]
 
+
+[[program]]
+group = "freesurfer"
+name = "UpdateNeeded"
+command = "larmorx freesurfer UpdateNeeded"
+does = "Says whether a file is missing or older than one of those it is made from."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-checks-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "fs-check-os"
+command = "larmorx freesurfer fs-check-os"
+does = "Says whether this system is one of those a study allows."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-checks-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "fs-check-version"
+command = "larmorx freesurfer fs-check-version"
+does = "Says whether this version of FreeSurfer may work on a subject."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-checks-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "fscalc"
+command = "larmorx freesurfer fscalc"
+does = "Does operations on a volume, one after another, with numbers and volumes."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-fscalc"], clean-room = ["freesurfer-fscalc-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "fsr-checkxopts"
+command = "larmorx freesurfer fsr-checkxopts"
+does = "Says whether a file of expert options names a program twice."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-checks-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mergeseg"
+command = "larmorx freesurfer mergeseg"
+does = "Puts one segmentation into another."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-mergeseg"], clean-room = ["freesurfer-mergeseg-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "seg2cc"
+command = "larmorx freesurfer seg2cc"
+does = "Puts the corpus callosum's labels into a subject's segmentation."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-seg2cc"], clean-room = ["freesurfer-seg2cc-clean-room"] }
+next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"

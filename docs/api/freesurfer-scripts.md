@@ -6,13 +6,16 @@ below. The scripts with a Python function have pages of their own: [`rca-surfreg
 [`mri_mergelabels`](freesurfer-mri-mergelabels.md).
 
 ```bash
-larmorx freesurfer fscalc a.mgz sub b.mgz div a.mgz mul 100 -o percent.nii.gz        # one operation after another; numbers and volumes
+larmorx freesurfer fscalc a.mgz sub b.mgz div a.mgz mul 100 -o percent.nii.gz
 larmorx freesurfer fscalc 3 mul mask.mgz -o three.mgz
 larmorx freesurfer mergeseg --src aseg.mgz --merge lesion.mgz --segid 25 --o aseg+lesion.mgz
-larmorx --n-threads 4 freesurfer seg2cc --s sub-01                                    # recon-all's call: aseg.auto_noCCseg.mgz to aseg.auto.mgz
-larmorx freesurfer UpdateNeeded brain.mgz norm.mgz                                    # 1 where the first must be made again, else 0
-larmorx freesurfer fs-check-version --s sub-01 --o answer.txt                         # may this version work on this subject?
+larmorx --n-threads 4 freesurfer seg2cc --s sub-01
+larmorx freesurfer UpdateNeeded brain.mgz norm.mgz
+larmorx freesurfer fs-check-version --s sub-01 --o answer.txt
 ```
+
+In this order: how much `a.mgz` lies above `b.mgz`, in percent; a mask of 3; a lesion put into a segmentation; recon-all's own call of `seg2cc`, which makes
+`aseg.auto.mgz` from `aseg.auto_noCCseg.mgz`; 1 where `brain.mgz` must be made again, else 0; whether this version may work on the subject.
 
 | Command | What it does | In Python |
 |---|---|---|
@@ -33,8 +36,8 @@ written: it says so and ends with status 1.
 
 ## Speed
 
-First estimates on a busy machine, on a recorded head: `seg2cc` 1.6 s on one thread and 1 s on four (FreeSurfer: 18 s); `fscalc` with two operations on volumes of 256³ voxels
-0.5 s of the processor's time (FreeSurfer: 4 s); `mergeseg --segid` 0.5 s (FreeSurfer: 7 s).
+First estimates on a busy machine, on a recorded head, on one thread: `seg2cc` 1.4 s (FreeSurfer: 23 s); `fscalc` with three operations on volumes of 256³ voxels 0.8 s of the
+processor's time (FreeSurfer: 7 s); `mergeseg --segid` 0.9 s (FreeSurfer: 11 s).
 
 ## What FreeSurfer does wrong
 

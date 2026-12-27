@@ -3,7 +3,8 @@
 ``specs/mris_label2annot.md``) with FreeSurfer 8.2.0's program, which is run, never opened.
 
 Each line runs in a folder with one subject made for it: a folded ball, labels that overlap, with values above and below 0, a vertex twice, colour
-tables with holes in their numbers. recon-all's own calls are run again on the recorded heads by the replay tool. ``--debug`` is never given (with a setting of debugging the
+tables with holes in their numbers. recon-all's own calls are run again on the recorded heads
+(:mod:`~larmorx_validation.parity.freesurfer_recorded_calls`). ``--debug`` is never given (with a setting of debugging the
 official program can print the licence file).
 """
 
@@ -16,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from larmorx_validation.freesurfer_unit import freesurfer_env
+from larmorx_validation.parity import freesurfer_recorded_calls
 from larmorx_validation.parity.freesurfer_file_names import available
 from larmorx_validation.parity.freesurfer_inflate import sphere, surface
 from larmorx_validation.parity.freesurfer_lines import Lines
@@ -141,11 +143,16 @@ LINES_OF = Lines(PROGRAM, fill, CALLED, RANDOM, _drawn, {"mask": mask, "aborts":
 def run_case(case: Case, checks: CheckList) -> None:
     if why := available():
         raise Outcome(SKIPPED, why)
-    LINES_OF.run(case, checks)
+    if case.payload[0] == "recorded":
+        freesurfer_recorded_calls.run(PROGRAM, case, checks)
+    else:
+        LINES_OF.run(case, checks)
 
 
 def cases(tier: str) -> list[Case]:
-    return [] if available() else LINES_OF.cases(tier)
+    if available():
+        return []
+    return LINES_OF.cases(tier) + freesurfer_recorded_calls.cases(tier)
 
 
 def suite() -> Suite:
@@ -157,6 +164,7 @@ def suite() -> Suite:
         thresholds=[
             ("exit status, standard output, standard error, the files written", "identical with `reproduce`"),
             ("the default", "identical but for FS-01's byte 0, or the spec's answer with the defect named"),
+            ("recon-all's calls", "every file it left, in both modes"),
         ],
         cases=cases,
         run_case=run_case,

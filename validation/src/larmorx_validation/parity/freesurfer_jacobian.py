@@ -3,7 +3,8 @@
 8.2.0's program, which is run, never opened.
 
 Each line runs in a folder with surfaces made for it: a folded ball, its sphere, surfaces with flat and with turned faces, with a coordinate that is
-no number. recon-all's own calls are run again on the recorded heads by the replay tool. ``-v`` is never given (FreeSurfer's licence check takes it
+no number. recon-all's own calls are run again on the recorded heads
+(:mod:`~larmorx_validation.parity.freesurfer_recorded_calls`). ``-v`` is never given (FreeSurfer's licence check takes it
 for a level of debugging).
 """
 
@@ -15,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from larmorx_validation.freesurfer_unit import freesurfer_env
+from larmorx_validation.parity import freesurfer_recorded_calls
 from larmorx_validation.parity.freesurfer_file_names import available
 from larmorx_validation.parity.freesurfer_inflate import folded, gifti, sphere, surface
 from larmorx_validation.parity.freesurfer_lines import Lines
@@ -91,11 +93,16 @@ LINES_OF = Lines(PROGRAM, fill, CALLED, RANDOM, _drawn, {"aborts": True})
 def run_case(case: Case, checks: CheckList) -> None:
     if why := available():
         raise Outcome(SKIPPED, why)
-    LINES_OF.run(case, checks)
+    if case.payload[0] == "recorded":
+        freesurfer_recorded_calls.run(PROGRAM, case, checks)
+    else:
+        LINES_OF.run(case, checks)
 
 
 def cases(tier: str) -> list[Case]:
-    return [] if available() else LINES_OF.cases(tier)
+    if available():
+        return []
+    return LINES_OF.cases(tier) + freesurfer_recorded_calls.cases(tier)
 
 
 def suite() -> Suite:
@@ -107,6 +114,7 @@ def suite() -> Suite:
         thresholds=[
             ("exit status, standard output, standard error, the file written", "identical with `reproduce`"),
             ("the default", "identical but for FS-01's byte 0 and the last bit of a logarithm, or the spec's answer with the defect named"),
+            ("recon-all's calls", "every file it left, in both modes"),
         ],
         cases=cases,
         run_case=run_case,

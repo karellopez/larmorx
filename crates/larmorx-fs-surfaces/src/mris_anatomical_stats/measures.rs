@@ -102,7 +102,7 @@ pub(super) fn measure(c: &Cortex, of: &[i32], n: usize) -> Vec<Measures> {
 }
 
 /// The volume between two triangles, by three tetrahedra with the outer one's first corner in common.
-fn prism(white: [Four; 3], pial: [Four; 3]) -> f32 {
+fn prism(white: [Four; 3], pial: [Four; 3]) -> f64 {
     let o = pial[0];
     let from = |q: Four| -> [f32; 3] { std::array::from_fn(|k| q[k] - o[k]) };
     let six = |a: [f32; 3], b: [f32; 3], c: [f32; 3]| {
@@ -115,7 +115,7 @@ fn prism(white: [Four; 3], pial: [Four; 3]) -> f32 {
     };
     let [aw, bw, cw] = white.map(from);
     let (bp, cp) = (from(pial[1]), from(pial[2]));
-    ((six(aw, bw, cw) + six(bp, cp, bw) + six(cp, cw, bw)) / 6.0) as f32
+    (six(aw, bw, cw) + six(bp, cp, bw) + six(cp, cw, bw)) / 6.0
 }
 
 /// Every vertex's volume, a third of each prism around it, 0 outside `inside`; the sum of all prisms and that of all vertices.
@@ -126,20 +126,19 @@ pub(super) fn volumes(
     inside: &[bool],
 ) -> (Vec<f32>, f64, f64) {
     let faces = shape.mesh.faces();
-    let prisms: Vec<f32> = faces
-        .iter()
-        .map(|f| prism(f.map(|v| white[v as usize]), f.map(|v| pial[v as usize])))
-        .collect();
     let mut sums = vec![0f64; inside.len()];
-    for (f, &v) in faces.iter().zip(&prisms) {
+    let mut all = 0f64;
+    for f in faces {
+        let v = prism(f.map(|v| white[v as usize]), f.map(|v| pial[v as usize]));
+        all += v;
+        // (kept as a float; the third is taken of a vertex's whole sum: a digit of the total hangs on both, 1,201 made subjects of 1,201)
         for &corner in f {
-            sums[corner as usize] += f64::from(v) / 3.0;
+            sums[corner as usize] += f64::from(v as f32);
         }
     }
     let own: Vec<f32> = (sums.iter().zip(inside))
-        .map(|(&s, &inside)| if inside { s as f32 } else { 0.0 })
+        .map(|(&s, &inside)| if inside { (s / 3.0) as f32 } else { 0.0 })
         .collect();
-    let all = prisms.iter().map(|&v| f64::from(v)).sum();
     let of_vertices = own.iter().map(|&v| f64::from(v)).sum();
     (own, all, of_vertices)
 }

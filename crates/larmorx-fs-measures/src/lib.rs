@@ -27,6 +27,7 @@ mod loading;
 pub mod mri_brainvol_stats;
 pub mod mri_label2label;
 pub mod mri_surf2volseg;
+pub mod mris_convert;
 pub mod mris_curvature_stats;
 pub mod mris_jacobian;
 pub mod mris_label2annot;
@@ -50,6 +51,8 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_brainvol_stats", mri_brainvol_stats::program),
     ("mri_label2label", mri_label2label::program),
     ("mri_surf2volseg", mri_surf2volseg::program),
+    // (not finished: no command of larmorx runs it yet)
+    ("mris_convert", mris_convert::program),
     ("mris_curvature_stats", mris_curvature_stats::program),
     ("mris_jacobian", mris_jacobian::program),
     ("mris_label2annot", mris_label2annot::program),

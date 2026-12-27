@@ -136,8 +136,11 @@ fn unit_normal(at: &Columns, f: [u32; 3]) -> [f64; 3] {
 /// The cosine of the angle between the normals of an edge's two faces.
 pub(super) fn bend(at: &Columns, mesh: &Mesh, e: Edge) -> f64 {
     let [m, n] = e.faces.map(|f| unit_normal(at, mesh.faces()[f as usize]));
-    let dot = 0.0 + m[0] * n[0] + m[1] * n[1] + m[2] * n[2];
-    dot.clamp(-1.0, 1.0)
+    let mut dot = F80::from_f64(0.0);
+    for (a, b) in m.into_iter().zip(n) {
+        dot += F80::from_f64(a) * F80::from_f64(b);
+    }
+    dot.to_f64().clamp(-1.0, 1.0)
 }
 
 /// An angle's cosine as degrees.

@@ -572,7 +572,8 @@ class FoldsWay:
     ``agreement``: the correlation of its folds' depth with the average's. ``ambiguity``: how little the place stands out.
     ``area``, ``shape``: how much the triangles' areas and shapes changed (the logarithm to base 2, the mean; 1: doubled or
     halved). ``moved``: how far the vertices lie from where FreeSurfer's registration puts them (mm on a sphere of 100 mm, the
-    mean). ``kept``: the folds found no clear place, so the sphere is FreeSurfer's."""
+    mean). ``kept``: the folds found no clear place, so the sphere is FreeSurfer's, and the numbers are those of the one turned
+    away."""
 
     sphere: Pair
     agreement: tuple[float, float]
@@ -624,10 +625,6 @@ def refine_by_folds(
         )  # fmt: skip
         path = Path(out_dir) / f"{h}.folds.surf.gii"
         if done.ambiguity > AMBIGUOUS:
-            _LOGGER.warning(
-                "%s hemisphere: its folds find no clear place on fsLR; FreeSurfer's registration stands",
-                ("left", "right")[i],
-            )
             shutil.copyfile(before[i], path)
         else:
             done.sphere.save_sphere(path)
@@ -648,6 +645,19 @@ def refine_by_folds(
         kept=both(lambda d: d.ambiguity > AMBIGUOUS),
         tools=own("lx.surface.register"),
     )
+
+
+def _tell(folds: FoldsWay) -> None:
+    """How well it went, in the run's messages (also when the stage's result is one from before)."""
+    _LOGGER.info(
+        "fsLR: the folds agree with the average's at %.2f and %.2f; %.1f and %.1f mm from FreeSurfer's registration",
+        *folds.agreement, *folds.moved,
+    )  # fmt: skip
+    for side, kept in zip(("left", "right"), folds.kept, strict=True):
+        if kept:
+            _LOGGER.warning(
+                "the %s hemisphere's folds find no clear place on fsLR: FreeSurfer's registration stands", side
+            )  # fmt: skip
 
 
 def _apart(points: np.ndarray, other: Path) -> float:
@@ -848,10 +858,7 @@ def fit_cortex(
         folds = work.run(
             refine_by_folds, native.sphere, native.sulc, sphere, template, distortion=distortion, **hidden, settings=settings
         )  # fmt: skip
-        _LOGGER.info(
-            "fsLR: the folds agree with the average's at %.2f and %.2f; %.1f and %.1f mm from FreeSurfer's registration",
-            *folds.agreement, *folds.moved,
-        )  # fmt: skip
+        _tell(folds)
     tools = (_workbench(settings)[1],)
     done = Cortex(made, way, aseg, aparc, native, ribbon, vertices, sphere, folds, tools=tools)
     if not cifti:

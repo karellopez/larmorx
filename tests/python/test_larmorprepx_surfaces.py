@@ -460,7 +460,8 @@ def test_folds_without_a_place(tmp_path, folded, caplog):
         made = surfaces.refine_by_folds(own, sulc, before, standard, out_dir=tmp_path, settings=FIX)
     assert made.kept == (True, True)
     assert [p.read_bytes() for p in made.sphere] == [p.read_bytes() for p in before]
-    assert "find no clear place" in caplog.text
+    surfaces._tell(made)
+    assert "the left hemisphere's folds find no clear place" in caplog.text
     with pytest.raises(ValueError, match="fine sphere"):
         surfaces.refine_by_folds(own, sulc, before, dataclasses.replace(standard, folds=None), out_dir=tmp_path, settings=FIX)  # fmt: skip
 

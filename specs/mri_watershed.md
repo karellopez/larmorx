@@ -311,7 +311,7 @@ fitted to; the **input** is the byte volume the skull strip received.
 
 1. The source becomes the input again (the atlas's first weighting undone); where §3.3 had scaled
    the volume by s, each voxel is `min(255, s v)` truncated. With the template weight:
-   `Weighting the input with prior template \n` and the weighting of §3.0 on the source.
+   `Weighting the input with prior template \n` and the weighting of §3.0 on the source, **with `w` the pre-weight again (0.82), not the template weight's own number, which is only a switch**: the surface is fitted to the weighted volume, voxel for voxel the one the watershed worked on (where the second statistics scaled nothing).
 2. `\n****************TEMPLATE DEFORMATION****************\n`. The coarse sphere
    `$FREESURFER_HOME/lib/bem/ic4.tri` is read (2,562 vertices; §5.9 for the surface files), then:
    the brain's centre and radius (§5.1), the first fit (§5.3), the tissues' values (§5.4), the
@@ -460,8 +460,8 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    matter's minimum (kept when T is 0 there); L = one less than the last entry of the run down from it
    at a quarter of its count or more; L' = max(0, 3 L / 2 - g / 2) (whole-number quotients); a line
    through T from L' to g gives the least grey value again (`\n (2) Problem ...` when it cannot).
-   **Checked whole** (relay 58, for the fourth chain's question 12; its reading of B "prepared once" and of another going-out value were ways round one missing sentence: what B counts, §3 step 5): a model of steps 2, 4 and 5 with FreeSurfer's own coarse surface gives its histograms to 0 to 12 counts of 40,000 to 150,000 (the model's voxels in `double`), with H as step 3 says it (with H - 1 or H + 1 hundreds are off);
-   and from FreeSurfer's F, G and B this step gives every number of it, g, its half minimum, L', both least values, for 36 of 36 regions of six heads and a call without the atlas, B handed on from region to region. (The 37th is FS-1663: ds004173's OTHER has no fluid at c - 2 to c + 2: G becomes 2^63 at every value from c on, B at every value where F is 0 and 0 where it is not.) All the numbers of these calls are in the fourth chain's folder `from-spec-writer/`.
+   **Checked whole** (relay 58, for the fourth chain's question 12; its reading of B "prepared once" and of another going-out value were ways round one missing sentence: what B counts, §3 step 5): a model of steps 2, 4 and 5 with FreeSurfer's own coarse surface and the weighted volume gives its histograms to 0 to 12 counts of 40,000 to 150,000 (the model's voxels in `double`; with the T1 itself a sixth of them are others), with H as step 3 says it (with H - 1 or H + 1 hundreds are off);
+   and from FreeSurfer's F, G and B this step gives every number of it, g, its half minimum, L', both least values, for all 36 regions of six heads and for two calls without the atlas, B handed on from region to region. (One of them is FS-1663: ds004173's OTHER has no fluid at c - 2 to c + 2: G becomes 2^63 at every value from c on, B at every value where F is 0 and 0 where it is not.) All the numbers of these calls are in the fourth chain's folder `from-spec-writer/`.
    "Problem with the least square interpolation in GM_MIN calculation." is said where B's half minimum is its peak itself (one point: 0 / 0): GLOBAL in three of the six heads, where the peak stands beside the flood's limit.
    c is the whole brain's new peak; the white matter's minimum, for T's peak too, is the widened one (10 lower); a voxel outside the volume counts as 0 in the 36 values' mean and deviation and is left out of the histograms.
    *The lines' arithmetic*: the four sums are `float`s, each addition rounded (T's products and sums in `double` first), and so is everything after them (of 2,000 made histograms none gave another whole number in `double`).

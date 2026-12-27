@@ -1457,3 +1457,45 @@ id = "freesurfer-volmask"
 larmorx = "`lx.freesurfer.mris_volmask` and `larmorx freesurfer mris_volmask` (clean room, `crates/larmorx-fs-measures`)"
 reference = "FreeSurfer 8.2.0's `mris_volmask`, run beside larmorx in a folder made for the case; recon-all's own files"
 status = "`experimental` ({freesurfer-volmask.pass} of {freesurfer-volmask.compared} cases identical)"
+
+[[tool]]
+id = "freesurfer-rca-surfreg-clean-room"
+title = "FreeSurfer's rca-surfreg (both hemispheres' spheres registered to the folding atlas)"
+eco = "freesurfer"
+use = ["larmorx freesurfer rca-surfreg", "lx.freesurfer.rca_surfreg"]
+how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/rca-surfreg.md` but the registration by a neural network, `--josa`; the replica in `larmorx-freesurfer`, not released yet; FS-2136 to FS-2138, FS-2510 to FS-2513 and FS-1274 corrected by default)"
+validation = "[{freesurfer-rca-surfreg-clean-room.pass} of {freesurfer-rca-surfreg-clean-room.compared}](record:freesurfer-rca-surfreg-clean-room) cases: the same exit status, output, log, links and files with `reproduce`; by default the same, or the defect named; recon-all's step on the recorded heads: FreeSurfer's spheres bit for bit with `reproduce`, as near as FreeSurfer's own to each other by default"
+
+[[record]]
+id = "freesurfer-rca-surfreg-clean-room"
+larmorx = "`lx.freesurfer.rca_surfreg` and `larmorx freesurfer rca-surfreg` (clean room, `crates/larmorx-fs-scripts`)"
+reference = "FreeSurfer 8.2.0's `rca-surfreg`, run beside larmorx in a folder made for the case; recon-all's own files"
+status = "`experimental` ({freesurfer-rca-surfreg-clean-room.pass} of {freesurfer-rca-surfreg-clean-room.compared} cases passed)"
+
+[[tool]]
+id = "freesurfer-label-cortex-clean-room"
+title = "FreeSurfer's label-cortex (the label of each hemisphere's cortex)"
+eco = "freesurfer"
+use = ["larmorx freesurfer label-cortex", "lx.freesurfer.label_cortex"]
+how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/label-cortex.md`; `--fix-ga` waits for the clean rooms of `mris_convert` and `mri_cor2label`; the replica in `larmorx-freesurfer`, not released yet; FS-1995, FS-1996, FS-2514 and FS-1274 corrected by default)"
+validation = "[{freesurfer-label-cortex-clean-room.pass} of {freesurfer-label-cortex-clean-room.compared}](record:freesurfer-label-cortex-clean-room) cases: the same exit status, output, log and files with `reproduce`; by default the same, or the defect named; recon-all's labels on the recorded heads, every byte"
+
+[[record]]
+id = "freesurfer-label-cortex-clean-room"
+larmorx = "`lx.freesurfer.label_cortex` and `larmorx freesurfer label-cortex` (clean room, `crates/larmorx-fs-scripts`)"
+reference = "FreeSurfer 8.2.0's `label-cortex`, run beside larmorx in a folder made for the case; recon-all's own files"
+status = "`experimental` ({freesurfer-label-cortex-clean-room.pass} of {freesurfer-label-cortex-clean-room.compared} cases identical)"
+
+[[tool]]
+id = "freesurfer-mri-mergelabels-clean-room"
+title = "FreeSurfer's mri_mergelabels (labels put together into one)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_mergelabels", "lx.freesurfer.mri_mergelabels"]
+how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mri_mergelabels.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1972 to FS-1975 corrected by default)"
+validation = "[{freesurfer-mri-mergelabels-clean-room.pass} of {freesurfer-mri-mergelabels-clean-room.compared}](record:freesurfer-mri-mergelabels-clean-room) cases: the same exit status, output and label with `reproduce`; by default the same, or the defect named"
+
+[[record]]
+id = "freesurfer-mri-mergelabels-clean-room"
+larmorx = "`lx.freesurfer.mri_mergelabels` and `larmorx freesurfer mri_mergelabels` (clean room, `crates/larmorx-fs-scripts`)"
+reference = "FreeSurfer 8.2.0's `mri_mergelabels`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-mri-mergelabels-clean-room.pass} of {freesurfer-mri-mergelabels-clean-room.compared} cases identical)"

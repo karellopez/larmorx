@@ -48,11 +48,18 @@ impl Ended {
     }
 }
 
+/// Which of its streams a step wrote on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stream {
+    Out,
+    Err,
+}
+
 /// What a step's standard output holds back.
 #[derive(Clone)]
 struct Pipe {
     held: Arc<Mutex<Vec<u8>>>,
-    to: mpsc::Sender<Vec<u8>>,
+    to: mpsc::Sender<(Stream, Vec<u8>)>,
 }
 
 impl Pipe {
@@ -63,7 +70,7 @@ impl Pipe {
         let free = free(held.len());
         if free > 0 {
             // (the receiver outlives the step)
-            let _ = self.to.send(held.drain(..free).collect());
+            let _ = self.to.send((Stream::Out, held.drain(..free).collect()));
         }
     }
 }
@@ -101,7 +108,7 @@ impl Write for Told {
         if b.starts_with(b"error: ") {
             self.0.pass(b"", |n| n);
         }
-        let _ = self.0.to.send(b.to_vec());
+        let _ = self.0.to.send((Stream::Err, b.to_vec()));
         Ok(b.len())
     }
 
@@ -116,7 +123,7 @@ pub(crate) fn launch(
     argv: &[Vec<u8>],
     env: &Environment,
     mode: UpstreamDefects,
-    mut text: impl FnMut(&[u8]),
+    mut text: impl FnMut(Stream, &[u8]),
 ) -> Option<Ended> {
     let body = body(argv.first()?)?;
     let (to, pieces) = mpsc::channel();
@@ -139,8 +146,8 @@ pub(crate) fn launch(
             }
             ended
         });
-        for piece in pieces {
-            text(&piece);
+        for (from, piece) in pieces {
+            text(from, &piece);
         }
         Some(match step.join() {
             Ok(ended) => ended,

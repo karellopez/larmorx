@@ -10,9 +10,19 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_mergelabels.md`](../../specs/mri_mergelabels.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-mergelabels.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-mergelabels.md).
+
+It has **a clean room** too (`crates/larmorx-fs-scripts`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_mergelabels.md`](../../specs/mri_mergelabels.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-scripts/PROVENANCE.md); [the record](../validation/freesurfer-mri-mergelabels-clean-room.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+One reading of each file and one writing of the result; FreeSurfer's script starts some twenty programs. The merged label is FreeSurfer's, byte for byte;
+by default it differs only where a file is no label (an error, FreeSurfer writes a label without a count), where a file does not end with a new line (the next
+file's first vertex keeps a line of its own) and where the result replaces one of the labels it is made from (it is read first).
+
+**Speed**, a first estimate on a busy machine: two labels in 2 ms (FreeSurfer: 0.1 s).
 
 ## Python
 
@@ -52,7 +62,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-verbose`, `-echo`, `-debug` | | For looking at its work. |
 | `-version` | | FreeSurfer's text. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 

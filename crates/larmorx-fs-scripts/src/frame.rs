@@ -190,6 +190,33 @@ pub(crate) fn as_given(p: &mut Process, args: &[Vec<u8>]) {
     }
 }
 
+/// The environment of the programs that a script runs.
+pub(crate) fn programs(p: &Process) -> Environment {
+    let mut env = p.env.clone();
+    // (the script's shell sets both)
+    for (name, value) in [
+        ("USER", system::effective_user()),
+        ("HOST", system::host_name()),
+    ] {
+        if let Some(value) = value.filter(|_| !env.is_set(name)) {
+            env.set(name.as_bytes(), &value);
+        }
+    }
+    env
+}
+
+/// The end at a program that has no clean room yet.
+pub(crate) fn lacking(p: &mut Process, argv: &[Vec<u8>]) -> Stop {
+    let name = argv.first().cloned().unwrap_or_default();
+    let text = [
+        b"larmorx does not have a clean room of ",
+        &name[..],
+        b" yet\n",
+    ];
+    p.put_err(&text.concat());
+    Stop::Exit(1)
+}
+
 /// Where a script's log goes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum LogName {
@@ -399,17 +426,7 @@ impl<'a> Frame<'a> {
 
     /// The environment of the programs that the script runs.
     pub fn programs(&self) -> Environment {
-        let mut env = self.p.env.clone();
-        // (the script's shell sets both)
-        for (name, value) in [
-            ("USER", system::effective_user()),
-            ("HOST", system::host_name()),
-        ] {
-            if let Some(value) = value.filter(|_| !env.is_set(name)) {
-                env.set(name.as_bytes(), &value);
-            }
-        }
-        env
+        programs(self.p)
     }
 
     /// A step under `fs_time`, whose lines come after the program's.
@@ -431,20 +448,12 @@ impl<'a> Frame<'a> {
     ) -> Result<(), Stop> {
         self.p.flush();
         let mode = self.p.mode();
-        let ended = launch(argv, env, mode, |text| {
+        let ended = launch(argv, env, mode, |_, text| {
             self.tee(text);
             self.p.flush();
         });
         let Some(ended) = ended else {
-            let name = argv.first().cloned().unwrap_or_default();
-            let text = [
-                b"larmorx does not have a clean room of ",
-                &name[..],
-                b" yet\n",
-            ]
-            .concat();
-            self.p.put_err(&text);
-            return Err(Stop::Exit(1));
+            return Err(lacking(self.p, argv));
         };
         let signal = ended.signal();
         let Ended { status, notices } = ended;

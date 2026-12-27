@@ -283,7 +283,13 @@ pub(crate) fn physical(name: &[u8]) -> Vec<u8> {
     let (name, at) = (&name[..end], last_separator(&name[..end]));
     let (folder, last) = at.map_or((&b"."[..], name), |k| (&name[..k.max(1)], &name[k + 1..]));
     match std::fs::canonicalize(path_of(folder)) {
-        Ok(real) => [&os_bytes(real.as_os_str())[..], b"/", last].concat(),
+        Ok(real) => {
+            let real = os_bytes(real.as_os_str());
+            // (Windows gives a name that begins with `\\?\`)
+            let drive = |r: &&[u8]| r.get(1) == Some(&b':');
+            let short = real.strip_prefix(br"\\?\").filter(drive);
+            [short.unwrap_or(&real), b"/", last].concat()
+        }
         Err(_) => name.to_vec(),
     }
 }

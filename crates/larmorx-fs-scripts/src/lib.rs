@@ -11,6 +11,7 @@
 //! |---|---|---|
 //! | `label-cortex` | `specs/label-cortex.md` | [`label_cortex`] |
 //! | `mri_mergelabels` | `specs/mri_mergelabels.md` | [`mri_mergelabels`] |
+//! | `pctsurfcon` | `specs/pctsurfcon.md` | [`pctsurfcon`] |
 //! | `rca-surfreg` | `specs/rca-surfreg.md` | [`rca_surfreg`] |
 //!
 //! What they share: the shell's and the system's small programs ([`shell`]), the log, its first and its last lines ([`frame`]), the
@@ -21,6 +22,7 @@ mod experts;
 mod frame;
 pub mod label_cortex;
 pub mod mri_mergelabels;
+pub mod pctsurfcon;
 pub mod rca_surfreg;
 mod shell;
 mod steps;
@@ -42,6 +44,7 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 pub const PROGRAMS: &[(&str, Body)] = &[
     ("label-cortex", label_cortex::program),
     ("mri_mergelabels", mri_mergelabels::program),
+    ("pctsurfcon", pctsurfcon::program),
     ("rca-surfreg", rca_surfreg::program),
 ];
 

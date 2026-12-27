@@ -57,6 +57,8 @@ class Kept(Folder):
     #: Names of files that are newer than all others.
     newer: tuple[str, ...] = ()
     hide: Callable[[str], str] = staticmethod(mask)
+    #: What the names of the files end with in which that is hidden.
+    texts: tuple[str, ...] = (".log",)
 
     def _age(self, p: Path) -> tuple[int, int, int]:
         at = 10**18 + (10**9 if str(p.relative_to(self.where)) in self.newer else 0)
@@ -87,7 +89,7 @@ class Kept(Folder):
         for p, to in self.links.items():
             p.symlink_to(to)
         for name, b in found.items():
-            text = name.endswith(".log")
+            text = name.endswith(self.texts)
             out[self.hide(name)] = self.hide(b.decode("latin-1")).encode("latin-1") if text else b
         return out
 
@@ -108,7 +110,9 @@ def recorded_log(head: Path, name: str, log: Path | None = None) -> tuple[list[s
 
 
 @contextlib.contextmanager
-def subject(fill: Callable[[Path], None], newer: tuple[str, ...] = (), hide: Callable[[str], str] = mask) -> Iterator[Kept]:  # fmt: skip
+def subject(
+    fill: Callable[[Path], None], newer: tuple[str, ...] = (), hide: Callable[[str], str] = mask, texts: tuple[str, ...] = (".log",),
+) -> Iterator[Kept]:  # fmt: skip
     """A made folder, with FreeSurfer's own folder as ``fs`` (a name of the case's, so that no text holds this machine's)."""
 
     def filled(where: Path) -> None:
@@ -117,7 +121,7 @@ def subject(fill: Callable[[Path], None], newer: tuple[str, ...] = (), hide: Cal
 
     with folder(filled) as at:
         at.__class__ = Kept
-        at.newer, at.hide = newer, hide
+        at.newer, at.hide, at.texts = newer, hide, texts
         at.freeze()
         yield at
 

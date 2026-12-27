@@ -121,6 +121,8 @@ PARITY_MODULES = {
     "freesurfer-label2label": "freesurfer_label2label",
     "freesurfer-segstats": "freesurfer_segstats",
     "freesurfer-rca-surfreg-clean-room": "freesurfer_rca_surfreg",
+    "freesurfer-label-cortex-clean-room": "freesurfer_label_cortex",
+    "freesurfer-mri-mergelabels-clean-room": "freesurfer_mergelabels",
     "dcm2niix": "dcm2niix",
     "confounds-linalg": "confounds_linalg",
     "confounds-nipype": "confounds_nipype",

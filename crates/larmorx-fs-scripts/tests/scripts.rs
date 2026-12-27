@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The scripts in a folder of their own: what they print, what they leave, in both modes, and the same files for any number of threads.
+
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use larmorx_core::defects::UpstreamDefects::{self, Fix, Reproduce};
+use larmorx_fs_core::Environment;
+
+#[derive(Clone, Default)]
+struct Kept(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Kept {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(b);
+        Ok(b.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Kept {
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
+    }
+}
+
+/// A script's exit status and its two streams; `@` in an argument or a variable is the folder.
+fn run(
+    at: &Path,
+    mode: UpstreamDefects,
+    env: &[(&str, &str)],
+    line: &str,
+) -> (i32, String, String) {
+    let folder = at.to_str().unwrap().replace('\\', "/");
+    let named = |w: &str| w.replace('@', &folder).into_bytes();
+    let mut words = line.split(' ').filter(|w| !w.is_empty());
+    let script = words.next().unwrap();
+    let args: Vec<Vec<u8>> = words.map(named).collect();
+    let first = [
+        ("SUBJECTS_DIR", "@"),
+        ("FREESURFER_HOME", "@/fs"),
+        ("FREESURFER", "@/fs"),
+        ("TZ", "UTC"),
+        ("HOST", "here"),
+        ("FS_TIME_ALLOW", "0"),
+    ];
+    let all = first
+        .iter()
+        .chain(env)
+        .map(|(k, v)| (k.as_bytes().to_vec(), named(v)));
+    let (out, err) = (Kept::default(), Kept::default());
+    let streams = (Box::new(out.clone()), Box::new(err.clone()));
+    let status = larmorx_fs_scripts::run(
+        script,
+        &args,
+        Environment::from_pairs(all),
+        mode,
+        streams.0,
+        streams.1,
+    );
+    let plain = |k: Kept| k.text().replace(&folder, "@");
+    (status.unwrap(), plain(out), plain(err))
+}
+
+/// A folder with a subject `s` that has empty surfaces, FreeSurfer's own as `fs`.
+fn folder() -> tempfile::TempDir {
+    let at = tempfile::tempdir().unwrap();
+    for d in [
+        "s/surf",
+        "s/scripts",
+        "s/mri",
+        "s/label",
+        "fs/etc",
+        "b/surf",
+    ] {
+        fs::create_dir_all(at.path().join(d)).unwrap();
+    }
+    for side in ["lh", "rh"] {
+        for name in ["curv", "sulc", "smoothwm", "sphere", "white.preaparc"] {
+            fs::write(at.path().join(format!("s/surf/{side}.{name}")), "x").unwrap();
+        }
+    }
+    fs::write(at.path().join("s/mri/aseg.presurf.mgz"), "x").unwrap();
+    fs::write(
+        at.path().join("fs/etc/global-expert-options.v8.txt"),
+        "mris_register -n 1\n",
+    )
+    .unwrap();
+    fs::write(at.path().join("fs/sources.csh"), "").unwrap();
+    at
+}
+
+/// The lines that hold a text.
+fn lines<'a>(text: &'a str, with: &str) -> Vec<&'a str> {
+    text.lines().filter(|l| l.contains(with)).collect()
+}
+
+#[test]
+fn surfreg_commands() {
+    let at = folder();
+    let call = "rca-surfreg --s s --lh --dontrun --tif-path a --tif-name t";
+    let (status, out, err) = run(at.path(), Fix, &[], call);
+    let own =
+        " mris_register -curv -threads 1 -n 1 @/s/surf/lh.sphere a/lh.t @/s/surf/lh.sphere.reg ";
+    assert_eq!((status, lines(&out, "mris_register")), (0, vec![own]));
+    assert!(err.contains("FS-2138") && !err.contains("FS-2136"), "{err}");
+    let (_, out, err) = run(at.path(), Reproduce, &[], call);
+    let theirs =
+        " mris_register -curv -threads 1 @/s/surf/lh.sphere -n 1 a/lh.t @/s/surf/lh.sphere.reg ";
+    assert_eq!(lines(&out, "mris_register"), [theirs]);
+    assert!(err.contains("reproduced"), "{err}");
+    // (the time point of a base: from the base's registration on; without version 8's options)
+    let (_, out, _) = run(
+        at.path(),
+        Fix,
+        &[("FS_V8_XOPTS", "0"), ("OMP_NUM_THREADS", "3")],
+        &format!("{call} --long b --usenoneg"),
+    );
+    let long = " mris_register -curv -threads 3 -remove_negative 1 -nosulc -norot @/b/surf/lh.sphere.reg a/lh.t @/s/surf/lh.sphere.reg ";
+    assert_eq!(lines(&out, "mris_register"), [long]);
+    let logs = fs::read_dir(at.path().join("s/scripts")).unwrap().count();
+    assert!(logs >= 1);
+}
+
+#[test]
+fn surfreg_ends_before_it_writes() {
+    let at = folder();
+    let ends = [
+        ("rca-surfreg", Fix, 1, "register surface to fsaverage"),
+        ("rca-surfreg --lh", Fix, 1, "ERROR: must spec subject\n"),
+        ("rca-surfreg --s none", Fix, 1, "ERROR: cannot find none\n"),
+        (
+            "rca-surfreg --s s --long none",
+            Fix,
+            1,
+            "ERROR: cannot find none\n",
+        ),
+        (
+            "rca-surfreg --s s --long none",
+            Reproduce,
+            1,
+            "ERROR: cannot find s\n",
+        ),
+        (
+            "rca-surfreg --s s --threads x",
+            Fix,
+            1,
+            "ERROR: --threads x: not a number of threads\n",
+        ),
+        ("rca-surfreg --s -version", Fix, 0, "$Id$\n"),
+        (
+            "rca-surfreg --bogus 1",
+            Fix,
+            1,
+            "ERROR: Flag --bogus unrecognized.\n--bogus 1\n",
+        ),
+    ];
+    for (line, mode, status, text) in ends {
+        let (code, out, _) = run(at.path(), mode, &[], line);
+        assert!(
+            code == status && out.contains(text),
+            "{line}: {code}, {out}"
+        );
+    }
+    assert_eq!(
+        fs::read_dir(at.path().join("s/scripts")).unwrap().count(),
+        0
+    );
+    let (code, _, err) = run(at.path(), Fix, &[], "rca-surfreg --s s --josa --lh --nolog");
+    assert!(
+        code == 1 && err.contains("does not have a clean room of josareg yet"),
+        "{err}"
+    );
+}
+
+#[test]
+fn cortex_commands() {
+    let at = folder();
+    let (status, out, _) = run(
+        at.path(),
+        Fix,
+        &[],
+        "label-cortex --s s --rh --dontrun --hip-amyg --o @/o",
+    );
+    let own = |k: u8, name: &str| {
+        format!(
+            "mri_label2label --label-cortex @/s/surf/rh.white.preaparc @/s/mri/aseg.presurf.mgz {k} @/o/rh.{name}.label"
+        )
+    };
+    // (the labels' folder by its real name, which may be another)
+    let real = fs::canonicalize(at.path().join("o")).unwrap();
+    let real = real
+        .to_str()
+        .unwrap()
+        .replace(r"\\?\", "")
+        .replace('\\', "/");
+    let out = out.replace('\\', "/").replace(&real, "@/o");
+    assert_eq!(
+        (status, lines(&out, "mri_label2label")),
+        (
+            0,
+            vec![&own(1, "cortex+hipamyg")[..], &own(0, "cortex")[..]]
+        )
+    );
+    // everything made: nothing to do, and no log
+    for name in ["lh.cortex.label", "rh.cortex.label"] {
+        fs::write(at.path().join("s/label").join(name), "made").unwrap();
+    }
+    let (status, out, _) = run(at.path(), Fix, &[], "label-cortex --s s");
+    assert!(
+        status == 0 && out.ends_with("INFO: label-cortex: no changes made\n"),
+        "{out}"
+    );
+    assert_eq!(
+        fs::read_dir(at.path().join("s/scripts/log"))
+            .unwrap()
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn labels_merged() {
+    let at = folder();
+    let label = |name: &str, text: &str| fs::write(at.path().join(name), text).unwrap();
+    label("la", "#!ascii   label , a\n2\n1  0 0 0 0\n2  0 0 0 0\n");
+    label("lb", "b\n1\n3  0 0 0 0");
+    label("lc", "c\nword\n4  0 0 0 0\n");
+    let merged = |mode, line: &str| {
+        let answer = run(
+            at.path(),
+            mode,
+            &[],
+            &format!("mri_mergelabels {line} -o @/sub/m"),
+        );
+        (
+            answer.0,
+            fs::read_to_string(at.path().join("sub/m")).unwrap_or_default(),
+        )
+    };
+    assert_eq!(merged(Fix, "-i @/lc -i @/la"), (1, String::new()));
+    let whole = "b\n3\n3  0 0 0 0\n1  0 0 0 0\n2  0 0 0 0\n";
+    assert_eq!(merged(Fix, "-i @/lb -i @/la"), (0, whole.to_owned()));
+    let joined = whole.replace("0 0 0 0\n1", "0 0 0 01");
+    assert_eq!(merged(Reproduce, "-i @/lb -i @/la"), (0, joined));
+    let counted = "#!ascii label , a\n2\n1  0 0 0 0\n2  0 0 0 0\n4  0 0 0 0\n";
+    assert_eq!(merged(Reproduce, "-i @/la -i @/lc"), (0, counted.to_owned()));
+}

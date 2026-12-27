@@ -385,8 +385,8 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 
 #: The defects by which FreeSurfer answers from memory that is not the file's: a point at a vertex that is not there, points never
-#: set, words that are no numbers, labels below 0 or without a kind of tissue.
-MEMORY = ("FS-1252", "FS-1256", "FS-1258", "FS-1263", "FS-1265", "FS-1269")
+#: set, words that are no numbers, a volume without frames, labels below 0 or without a kind of tissue.
+MEMORY = ("FS-441", "FS-1252", "FS-1256", "FS-1258", "FS-1263", "FS-1265", "FS-1269")
 
 LINES = Lines(
     PROGRAM,
@@ -394,7 +394,7 @@ LINES = Lines(
     GROUPS,
     {"smoke": (40, 1), "standard": (600, 2)},
     draw,
-    {"mask": mask, "memory": MEMORY, "crashes": ("FS-420", "FS-509")},
+    {"mask": mask, "memory": MEMORY, "crashes": ("FS-420", "FS-509"), "kept": ("FS-04",)},
 )
 
 if __name__ == "__main__":

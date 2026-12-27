@@ -15,8 +15,8 @@ use larmorx_fs_surf::threads::each;
 use larmorx_fs_surf::{Hemisphere, Surface};
 use larmorx_fs_volumes::formats::AnyFormat;
 
-use super::Run;
 use super::onto::{Labels, Row, Rows, rows};
+use super::{Run, by_region};
 use crate::files;
 use crate::nearest::{Cells, Search};
 use crate::speech::{CRASHED, refuse, say, told};
@@ -72,7 +72,8 @@ impl Run<'_> {
         let ribbon = self.ribbon()?;
         let mut points = Vec::new();
         if let Some(of) = regions {
-            let without = (0..many as i32).any(|l| !of.contains(&l));
+            let (begin, vertices) = by_region(of, many);
+            let without = begin.windows(2).any(|b| b[0] == b[1]);
             self.p.put_out(b"Mapping\n");
             if without
                 && told(
@@ -84,9 +85,7 @@ impl Run<'_> {
             {
                 return Err(CRASHED);
             }
-            let mut order: Vec<usize> = (0..n).filter(|&v| of[v] >= 0).collect();
-            order.sort_by_key(|&v| of[v]);
-            points.extend(order.into_iter().map(|v| LabelPoint {
+            points.extend(vertices.into_iter().map(|v| LabelPoint {
                 vno: v as i32,
                 ..LabelPoint::default()
             }));

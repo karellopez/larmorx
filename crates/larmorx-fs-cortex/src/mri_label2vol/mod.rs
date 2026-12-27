@@ -45,6 +45,14 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     Run { p, o: &o, threads }.go()
 }
 
+/// The vertices of every region, a region after the other: where each begins (and the last ends), and the vertices in their order.
+fn by_region(of: &[i32], many: usize) -> (Vec<usize>, Vec<usize>) {
+    let mut vertices: Vec<usize> = (0..of.len()).filter(|&v| of[v] >= 0).collect();
+    vertices.sort_by_key(|&v| of[v]);
+    let begin = (0..=many as i32).map(|l| vertices.partition_point(|&v| of[v] < l));
+    (begin.collect(), vertices)
+}
+
 /// The template and the way to it.
 struct Ground {
     template: Mri,
@@ -322,6 +330,7 @@ impl Run<'_> {
                 label: 0,
             })
         };
+        let of_region = regions.map(|of| by_region(of, many));
         let mut points = Vec::new();
         for l in 0..many {
             if o.debug {
@@ -331,10 +340,9 @@ impl Run<'_> {
                 }
             }
             let first = points.len();
-            let mut vertex = Vec::new();
-            if let Some(of) = regions {
-                vertex.extend((0..of.len() as i32).filter(|&v| of[v as usize] == l as i32));
-                points.extend(vertex.iter().filter_map(|&v| point(v as usize)));
+            if let Some((begin, vertices)) = &of_region {
+                let own = &vertices[begin[l]..begin[l + 1]];
+                points.extend(own.iter().filter_map(|&v| point(v)));
             } else {
                 let name = &o.labels[l];
                 let label = self.label(name)?;
@@ -363,7 +371,6 @@ impl Run<'_> {
                         None
                     };
                     points.extend(to);
-                    vertex.extend(to.map(|_| k as i32));
                 }
             }
             for x in &mut points[first..] {

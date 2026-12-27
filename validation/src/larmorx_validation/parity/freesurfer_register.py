@@ -169,6 +169,10 @@ def fill(where: Path) -> None:
     head = f"#!ascii label  , from subject x vox2ras=TkReg\n{len(kept)}\n"
     (where / "a" / "lh.keep.label").write_text(head + "".join(f"{v}  0.000  0.000  0.000 0.0000000000\n" for v in kept))  # fmt: skip
     (where / "a" / "lh.odd.label").write_text(head.replace(str(len(kept)), "1") + "9999  0.000  0.000  0.000 0.0000000000\n")  # fmt: skip
+    # (none of these is another's neighbour; then two that are)
+    for name, few in (("apart", [0, 1, 2, 3]), ("two", [0, 1, 2, 3, int(nf.read_geometry(where / "a" / "lh.sphere")[1][0, 1])])):  # fmt: skip
+        text = f"#!ascii label  , from subject x vox2ras=TkReg\n{len(few)}\n" + "".join(f"{v}  0  0  0 0\n" for v in few)  # fmt: skip
+        (where / "a" / f"lh.{name}.label").write_text(text)
     mgh.write(where / "m.mgh", atlas(rng, 32))
     mgh.write(where / "m.mgz", atlas(rng, 48))
     more(rng, where)
@@ -208,7 +212,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"{SHORT} -1 {o} a/lh.sphere b/lh.sphere lh.o" for o in ("", "-s 0.25", "-surf2 white -nonmax", "-curv2 sulc", "-curv0 none", "-curv1 none", "-surf2 none")), f"{SHORT} -1 -nocurv a/lh.sphere r/rh.sphere lh.o",
         "-1 a/lh.sphere none lh.o", "-1 a/lh.sphere b/lh.none lh.o")]),
     "label": ("a label's vertices alone", [told_all(f"{x} {A}") for x in (
-        *(f"{SHORT} -keep-label a/lh.keep.label {o}" for o in ("", "-median", "-nonmax -nocurv", "-lap 0.5", "-search", "-jacobian jac", "-trinarize 0.4 -nonmax")), "-keep-label a/lh.odd.label", "-keep-label none")]),
+        *(f"{SHORT} -keep-label a/lh.keep.label {o}" for o in ("", "-median", "-nonmax -nocurv", "-lap 0.5", "-search", "-jacobian jac", "-trinarize 0.4 -nonmax")), "-keep-label a/lh.odd.label", "-keep-label none", f"{SHORT} -nocurv -nonmax -keep-label a/lh.apart.label", f"{SHORT} -nocurv -nonmax -keep-label a/lh.two.label")]),
     "surfaces": ("recon-all's call on every kind of sphere, and other maps", [told_all(x) for x in (
         f"-curv -threads 1 {F}", f"-curv -threads 1 {R}", f"{SHORT} e/lh.sphere m.mgh lh.o", "-n 3 -a 16 b/lh.sphere m.mgz lh.o", "-n 5 -a 64 f/lh.sphere m.mgz lh.o", f"-n 4 -a 1 {F}", f"{SHORT} -nosulc {F}", f"{SHORT} -remove_negative 0 {F}")]),
     "transform": ("the rotation of a transform first (-reg)", [

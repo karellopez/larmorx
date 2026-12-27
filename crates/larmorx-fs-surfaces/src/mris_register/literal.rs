@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use larmorx_core::defects::{
-    FS_1581, FS_1586, FS_1587, FS_1590, FS_1760, FS_1761, FS_1762, FS_2339,
+    FS_1581, FS_1586, FS_1587, FS_1590, FS_1760, FS_1761, FS_1762, FS_2339, FS_2340,
 };
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
@@ -57,8 +57,17 @@ pub(super) struct Registration<'a> {
 }
 
 /// The numbers of a map made of these at the vertices themselves: all that `-nonmax` does.
-fn suppressed(p: &mut Process, s: &mut Shape, own: &[f32]) -> Vec<f32> {
+fn suppressed(p: &mut Process, s: &mut Shape, own: &[f32]) -> Result<Vec<f32>, Stop> {
     p.note(&FS_1586, "each number its own map's, nothing suppressed");
+    let there = |v: usize| !s.is_ripped(v);
+    let beside = |v: usize| s.rings.within(v, 1).iter().any(|&w| there(w as usize));
+    if !(0..s.vertices()).any(|v| there(v) && beside(v)) {
+        if p.mode().reproduce() {
+            p.note(&FS_2340, "FreeSurfer's crash");
+            return Err(Stop::Exit(139));
+        }
+        p.note(&FS_2340, "the numbers of the map (FreeSurfer crashes)");
+    }
     let t = Target {
         radius: s.radius as f32,
         exact: false,
@@ -68,7 +77,7 @@ fn suppressed(p: &mut Process, s: &mut Shape, own: &[f32]) -> Vec<f32> {
         mean: Map::of_surface(p, s, own, COLUMNS, 2 * COLUMNS),
         variance: Vec::new(),
     };
-    t.numbers(p, s, own)
+    Ok(t.numbers(p, s, own))
 }
 
 pub(super) fn norm(p: &mut Process, s: &Shape, o: &Options, v: &mut [f32]) {
@@ -501,7 +510,7 @@ impl<'a> Registration<'a> {
             let mut v = u.arranged(&v);
             norm(p, &u.run.shape, &self.o, &mut v);
             if self.o.nonmax {
-                v = suppressed(p, &mut u.run.shape, &v);
+                v = suppressed(p, &mut u.run.shape, &v)?;
             }
             let t = self.o.threshold;
             if t > 0.0 {
@@ -537,11 +546,11 @@ impl<'a> Registration<'a> {
             }
             norm(p, s, &self.o, &mut v);
             // (its map is made at the other surface's places)
-            Ok(if self.o.nonmax {
+            if self.o.nonmax {
                 suppressed(p, s, &v)
             } else {
-                v
-            })
+                Ok(v)
+            }
         })?;
         Ok(Some(v))
     }

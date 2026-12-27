@@ -42,6 +42,9 @@ pub(super) const NAMES: [Option<&str>; 16] = [
     Some("overlay"),
     Some("distance_transform"),
 ];
+/// Every field's maps of one width, and the last one's means as they were sampled.
+type Width = (Vec<Part>, Vec<f32>);
+
 /// The most fields there may be.
 const MOST: usize = 50;
 
@@ -416,7 +419,7 @@ impl Registration<'_> {
         fields: &[Field],
         own: &[Vec<f32>],
         sigma: f32,
-    ) -> Result<Option<(Vec<Part>, Vec<f32>)>, Stop> {
+    ) -> Result<Option<Width>, Stop> {
         let s = &mut u.run.shape;
         let threads = s.threads;
         let atlas = &self.atlas;

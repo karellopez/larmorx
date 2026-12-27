@@ -50,6 +50,7 @@ impl Process {
     /// `<function>: <errno's text>` on standard error.
     fn regio_perror(&mut self, function: &str) {
         let m = format!("{function}: {}\n", strerror(self.errno));
+        self.errno_after_perror();
         self.put_err(m.as_bytes());
     }
 

@@ -823,6 +823,7 @@ impl Process {
         m.extend_from_slice(b": ");
         m.extend_from_slice(crate::clib::strerror(self.errno).as_bytes());
         m.push(b'\n');
+        self.errno_after_perror();
         self.put_err(&m);
     }
 }

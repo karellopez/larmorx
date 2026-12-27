@@ -376,7 +376,8 @@ def run_head(head: Path, checks: CheckList) -> None:
         lines["vsinus"] = "--i sub/mri/nu.mgz --seg sub/mri/vsinus.mgz --subject sub --etiv"
 
     def fill_head(where: Path) -> None:
-        for f in files:
+        # (a longitudinal subject has no `orig.nofix`: recon-all's call went on without the holes)
+        for f in (f for f in files if (head / f).exists()):
             (where / "sub" / f).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(head / f, where / "sub" / f)
 

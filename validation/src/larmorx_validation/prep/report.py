@@ -289,6 +289,21 @@ def _own_maps(rows: Sequence[Mapping[str, Any]]) -> list[str]:
     return [*lines, ""]
 
 
+def _step(row: Mapping[str, Any]) -> tuple[Any, ...]:
+    return row.get("run") or row.get("participant"), row.get("step"), row.get("mode")
+
+
+def _without_mended(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The rows without the failures that a later run of the same step took the place of. A failure that still stands
+    is never left out silently: the record is refused."""
+    last = {_step(r): i for i, r in enumerate(rows) if r.get("verdict") != "FAILED"}  # fmt: skip
+    failed = [(i, r) for i, r in enumerate(rows) if r.get("verdict") == "FAILED"]
+    if standing := [r for i, r in failed if last.get(_step(r), -1) < i]:
+        names = sorted({"{} {} ({})".format(*_step(r)) for r in standing})
+        raise SystemExit(f"steps that failed and were not measured again: {', '.join(names)}")
+    return [r for r in rows if r.get("verdict") != "FAILED"]
+
+
 def write(files: Sequence[Path], folder: Path) -> Path:
     """``comparison.md`` and its numbers (``.json``) in ``folder``."""
     every = [json.loads(line) for f in files for line in Path(f).read_text("utf-8").splitlines()]
@@ -296,6 +311,7 @@ def write(files: Sequence[Path], folder: Path) -> Path:
         raise SystemExit(f"rows of a tree with changes that were not committed: {sorted(dirty)}")
     from larmorx_validation.prep.measure import MAIN
 
+    every = _without_mended(every)
     # of a result measured again the last one counts
     every = list(
         {
@@ -311,7 +327,6 @@ def write(files: Sequence[Path], folder: Path) -> Path:
             n["worst"] = min(main, key=lambda k: main[k])
             n["ncc"], n["columns"] = main[n["worst"]], main
         n.pop("fields", None)
-    every = [r for r in every if r.get("verdict") != "FAILED"]
     maps = [r for r in every if r.get("step") == "bold-chain-map"]
     cortex = [r for r in every if r.get("step") in SURFACES]
     apart = [*maps, *cortex]

@@ -1197,7 +1197,8 @@ REPLICA_ONLY_FUNCTIONS: dict[str, str] = {} | {
         for n in _freesurfer_programs.__all__
         if n.islower()
     )
-    if not _replica.registry()[("freesurfer", tool)].original
+    # (a program without an entry has a clean room only: `mris_preproc`)
+    if (own := _replica.registry().get(("freesurfer", tool))) is not None and not own.original
 }
 
 #: The replicas' golden cases: the AFNI replicas' (built into larmorx since 2026-10-29, cases
@@ -13459,6 +13460,66 @@ def _(ctx: Context) -> dict[str, Any]:
     ], _CORTEX_HIDDEN)  # fmt: skip
 
 
+def _cortex_group(folder: Path) -> None:
+    """Beside :func:`_cortex`'s subject ``s``: ``u`` with its vertices and another measure, ``fsaverage`` on the right side's vertices, ``s`` mirrored
+    (``s/xhemi``), the spheres of all, intracranial volumes, maps made before (``surf/lh.made.mgh``), lists of subjects, a folder of the user's own."""
+    left, right = ((folder / f"s/surf/{h}.white").read_bytes() for h in ("lh", "rh"))
+    begin = right.index(b"\n\n") + 2
+    count = struct.unpack(">i", right[begin : begin + 4])[0]
+
+    def sphere(surface: bytes, by: tuple[int, int, int], turn: bool = False) -> bytes:
+        at = 4 * (np.frombuffer(surface, ">f4", 3 * count, begin + 8).reshape(-1, 3) - by)
+        to = (at[:, [0, 2, 1]] * (1, 1, -1) if turn else at).astype(">f4").tobytes()
+        return surface[: begin + 8] + to + surface[begin + 8 + 12 * count :]
+
+    label = (folder / "s/label/lh.cortex.label").read_bytes()
+    thick = (folder / "s/surf/lh.thickness").read_bytes()
+    spheres = {"s": sphere(left, (-14, 0, 0)), "u": sphere(left, (-14, 1, 0), True), "s/xhemi": sphere(left, (-14, 0, 1), True), "fsaverage": sphere(right, (14, 0, 1))}  # fmt: skip
+    for k, (name, own) in enumerate(spheres.items()):
+        for d in ("surf", "label", "stats"):
+            (folder / name / d).mkdir(parents=True, exist_ok=True)
+        white = right if name == "fsaverage" else left
+        files = {"surf/lh.sphere.reg": own, "surf/lh.white": white, "surf/lh.orig": white, "label/lh.cortex.label": label}  # fmt: skip
+        measure = np.roll(np.frombuffer(thick, ">f4", count, 15), 5 * k).tobytes()
+        files |= {f"surf/lh.{m}": thick[:15] + measure for m in ("thickness", "area")}
+        values = (np.arange(count) * (7919 + k) % 1601 / 16 - 40).astype(np.float32)
+        values[k::9] = 0
+        head = struct.pack(">7ih15f", 1, count, 1, 1, 1, 3, 0, 1, 1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)  # fmt: skip
+        files["surf/lh.made.mgh"] = head.ljust(284, b"\0") + values.astype(">f4").tobytes()
+        files["label/lh.codes.mgh"] = head.ljust(284, b"\0") + (np.arange(count) // 40 % 5).astype(">f4").tobytes()  # fmt: skip
+        volume = f"Estimated Total Intracranial Volume, {1500 + k}.5, mm^3"
+        files["stats/aseg.stats"] = f"# Measure EstimatedTotalIntraCranialVol, eTIV, {volume}\n".encode()  # fmt: skip
+        for f, content in files.items():
+            (folder / name / f).write_bytes(content)
+    start = (folder / "start.dat").read_bytes()
+    texts = {"u.dat": b"u" + start[start.index(b"\n") :], "list": b"s u\n\n  s\n", "group": b"Class Main\nInput s Main 30\nInput u Main 40\n", "table": b"fsid age\n# t 3\rs 30\r"}  # fmt: skip
+    for name, content in texts.items():
+        (folder / name).write_bytes(content)
+    for name in ("own/mine", "h/sources.csh"):
+        (folder / name).parent.mkdir()
+        (folder / name).write_bytes(b"mine")
+
+
+@case("cli.freesurfer.mris_preproc", covers=("cli:freesurfer mris_preproc",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_preproc``: a group's measures, codes, areas, volumes, files and maps made before on a common surface, mirrored subjects,
+    means, spreads and pairs, smoothing, maps kept, the lists of subjects, a folder of the user's own, messages."""
+    _cortex(ctx.dir)
+    _cortex_group(ctx.dir)
+    group = "--s s --s u --hemi lh"
+    to = "--o out.mgh --tmpdir w --nolog"
+    own = {"FREESURFER_HOME": "h", "SUBJECTS_DIR": ".", "TZ": "UTC"}
+    with mock.patch.dict(os.environ, own):
+        found = _fs_lines(ctx, "mris_preproc", [
+        f"{group} --meas thickness --o out.mgh --tmpdir w --log out.log", f"{group} --meas area --etiv --mean --fwhm 9 {to}", "--f list --hemi lh --area white --std --no-cortex-only --o out.nii --tmpdir w --nolog", f"!--fsgd group --hemi lh --label codes.mgh --paired-diff-norm1 {to}",
+        f"--qdec table --hemi lh --meas thickness --xhemi --paired-diff --niters 2 {to}", f"--iv mov.mgh start.dat --iv mov.mgh u.dat --hemi lh --projfrac-avg 0 1 0.5 --fwhm-src 6 {to}", f"!--iv mov.mgh start.dat --hemi lh --projfrac 0.5 --no-mask-non-cortex {to}", f"{group} --cache-in made --paired-diff-norm --no-prune {to}",
+        f"{group} --is s/surf/lh.made.mgh --is v.none --hemi lh {to}", f"{group} --is s/surf/lh.made.mgh --is u/surf/lh.made.mgh --trghemi lh --surfreg white --o out.mgh --tmpdir own --nolog", f"{group} --meas area --dontrun --cache-out k --cache-out-only w --mgz --nolog",
+        "", "--version", "--s", "--foo", "--hemi lh", group, f"{group} {to}", f"{group} --meas none {to}", f"{group} --meas area --mean --std {to}", f"{group} --meas thickness --surfreg none {to}", f"!{group} --tal-xyz white {to}",
+    ], f"{_CORTEX_HIDDEN}|#@#|-r|setenv ")  # fmt: skip
+    assert [p.name for p in (ctx.dir / "own").iterdir()] == ["mine"]  # (FS-2396: the user's own)
+    return found
+
+
 def _cortex_labels(folder: Path) -> None:
     """Beside :func:`_cortex`'s subject: two labels, one with places of no vertex, regions one of which no vertex has, a segmentation of
     the head (``h/seg.mgh``; ``h/odd.mgh`` with a label the colour table lacks), the ribbon, defects, a colour table."""
@@ -13532,7 +13593,7 @@ def _(ctx: Context) -> dict[str, Any]:
     "py.freesurfer.cortex",
     covers=(
         "lx.freesurfer.mri_segreg", "lx.freesurfer.bbregister", "lx.freesurfer.tkregister2_cmdl", "lx.freesurfer.mri_vol2surf",
-        "lx.freesurfer.mri_surf2surf", "lx.freesurfer.mri_label2vol",
+        "lx.freesurfer.mri_surf2surf", "lx.freesurfer.mri_label2vol", "lx.freesurfer.mris_preproc",
     ),
 )  # fmt: skip
 def _(ctx: Context) -> dict[str, Any]:
@@ -13577,7 +13638,12 @@ def _(ctx: Context) -> dict[str, Any]:
         hits=True,
         **more,
     )
+    _cortex_group(ctx.dir)
+    group = lx.freesurfer.mris_preproc(
+        ["s", "u"], hemisphere="lh", meas="thickness", fwhm=5, **more
+    )
     return {
+        "mris_preproc": group.output,
         "mri_label2vol": filled.output.data,
         "mri_label2vol hits": filled.hits.data,
         "mri_surf2surf": smooth.output,

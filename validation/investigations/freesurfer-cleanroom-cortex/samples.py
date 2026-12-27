@@ -4,7 +4,7 @@ functional series on the subject's own vertices, on fsaverage5's and on fsaverag
 (`--program`): the thickness on fsaverage as `mris_preproc` takes it, recon-all's `-qcache` smoothing, a parcellation from fsaverage, a
 surface moved into a functional image's space, functional series on the cortex mapped and smoothed. `mri_label2vol`: the parcellated
 segmentation on a functional image's grid by both ways and back on the anatomical one, a parcellation and the cortex' label along the
-normals, the ribbon filled.
+normals, the ribbon filled; `mris_preproc`'s: groups of the heads on `fsaverage`.
 
     python -P samples.py make                       # what the calls need beside heads.py's heads (copies, links): once
     python -P samples.py compare --candidate '...' [--threads 1,4] [--calls sub-01.own]   # every file and line
@@ -28,6 +28,7 @@ import time
 from pathlib import Path
 
 from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity import freesurfer_mris_preproc as group_suite
 from larmorx_validation.parity.freesurfer_lines import undated
 from larmorx_validation.parity.freesurfer_segreg import ROOT
 
@@ -111,6 +112,23 @@ def volume_calls() -> dict[str, str]:
     return out
 
 
+def group_calls() -> dict[str, str]:
+    """`mris_preproc`'s: groups of the three heads (their maps are kept nowhere: the subjects' folders are read only)."""
+    three = " ".join(f"--s {s}" for s in SERIES)
+    volumes = " ".join(f"--iv {ROOT}/heads/{s}/mov.nii.gz {ROOT}/bbr/{s}/bbr.lta" for s in SERIES)
+    end = "--target fsaverage --o @/out.mgh"
+    out = {
+        "one.thickness": "--s sub-01 --hemi lh --meas thickness --target fsaverage --out @/out.mgh",
+        "three.thickness": f"{three} --hemi lh --meas thickness {end}",
+        "three.smooth-mean": f"{three} --hemi rh --meas thickness --fwhm 10 --mean {end}",
+        "three.area": f"{three} --hemi lh --meas thickness --area white {end}",
+        "three.volumes": f"{volumes} --hemi rh --projfrac 0.5 {end}",
+    }
+    return out | {
+        "twenty-four.thickness": f"{' '.join([three] * 8)} --hemi lh --meas thickness {end}"
+    }
+
+
 def make() -> None:
     runs = workspace() / "oracles/freesurfer-8.2.0/runs"
     for s in SERIES:
@@ -160,12 +178,17 @@ def run(
     text = (folder / "said").read_text(errors="replace").replace(str(folder), "<dir>")
     text = "".join(x for x in text.splitlines(True) if not x.startswith("larmorx: "))
     text = re.sub(r"nthreads=\d+|(?<=done t = )[-\d.e]+", "*", text)
+    group = "mris_preproc" in command[-1]
+    text = group_suite.mask(text) if group else text
     # (some outputs hold the command line, and with it the folder's name)
     files = {
         p.name: undated(p.read_bytes()).replace(str(folder).encode(), b"<dir>")
         for p in folder.iterdir()
         if p.name not in ("said", "peak")
     }
+    if group:
+        plain = lambda b: group_suite.mask(b.decode("latin-1")).encode("latin-1")  # noqa: E731
+        files = {n: plain(b) if n.endswith(".log") else group_suite.temporary(b) for n, b in files.items()}  # fmt: skip
     return status, text, files, seconds, int(peak.read_text().split()[-1]) / 1024
 
 
@@ -215,7 +238,7 @@ if __name__ == "__main__":
     a.add_argument("what", choices=("make", "compare", "speed"))
     a.add_argument(
         "--program",
-        choices=("mri_vol2surf", "mri_surf2surf", "mri_label2vol"),
+        choices=("mri_vol2surf", "mri_surf2surf", "mri_label2vol", "mris_preproc"),
         default="mri_vol2surf",
     )
     a.add_argument("--candidate", default="")
@@ -226,6 +249,7 @@ if __name__ == "__main__":
     all_calls = {
         "mri_surf2surf": surface_calls,
         "mri_label2vol": volume_calls,
+        "mris_preproc": group_calls,
     }.get(o.program, calls)()
     chosen = [
         c for c in all_calls if not o.calls or any(c.startswith(x) for x in o.calls.split(","))

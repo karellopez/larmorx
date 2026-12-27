@@ -370,6 +370,7 @@ fn a_subject_that_fails() {
         "--s s --s v --s u --s s --hemi lh --is @/v.mgh --is @/v.mgh --is @/v.mgh --is @/v.mgh --cache-out made --o @/o/a.mgh",
         "--s u --s t --s s --hemi lh --is @/v.mgh --is @/tk.dat --is @/v.mgh --cache-out made --o @/o/a.mgh",
         "--s u --s t --s s --hemi lh --meas thickness --etiv --o @/o/a.mgh",
+        "--iv @/mov.mgh @/s.dat --iv @/tk.dat @/u.dat --iv @/mov.mgh @/s.dat --iv @/mov.mgh @/u.dat --hemi lh --nocleanup --o @/o/a.mgh",
     ] {
         let one = call(words, Fix, 1);
         assert_eq!(one.status, 1, "{words}: {}", one.out);

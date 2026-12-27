@@ -60,7 +60,7 @@ def steady_script(text: str) -> str:
         if here and not line.startswith("Src "):
             continue
         words = line.split()
-        if script == 1 or line.startswith(OWN[:5] + ("larmorx: ",)):
+        if script == 1 or line.startswith((*OWN[:5], "larmorx: ")):
             continue
         if len(words) == 6 and words[0] in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"):
             line = "<date>\n"
@@ -76,7 +76,11 @@ def script(case: Path) -> list[str]:
     """What differs of a case of ``preproc.rs``: every file made, changed or taken away in the whole folder is compared."""
     words, status, out, err = (case / "said").read_bytes().decode().split("\n=====\n")
     skip = ("mine", "said", "program")
-    listed = lambda at: {str(p.relative_to(at)) + "/" * p.is_dir(): b"" if p.is_dir() else p.read_bytes() for p in at.rglob("*")}  # noqa: E731
+
+    def listed(at: Path) -> dict[str, bytes]:
+        every = ((p, p.is_dir()) for p in at.rglob("*"))
+        return {f"{p.relative_to(at)}{'/' * d}": b"" if d else p.read_bytes() for p, d in every}
+
     with tempfile.TemporaryDirectory() as folder:
         at = Path(folder)
         for p in case.iterdir():

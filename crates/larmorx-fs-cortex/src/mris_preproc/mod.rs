@@ -329,17 +329,24 @@ impl Plan {
     }
 
     /// The steps made, up to one that fails.
-    fn done(&self, env: &Environment, mode: UpstreamDefects, shared: &Shared) -> Vec<Done> {
+    fn done(
+        &self,
+        env: &Environment,
+        mode: UpstreamDefects,
+        shared: &Shared,
+        between: &Between,
+    ) -> Vec<Done> {
         let mut all = Vec::new();
         for item in &self.items {
             let Item::Step(step) = item else { continue };
             let mut text = Vec::new();
-            let (status, notices) = made(step, env, mode, shared, |piece| {
+            let step = between.step(step);
+            let (status, notices) = made(&step, env, mode, shared, |piece| {
                 text.extend_from_slice(piece)
             });
             all.push(Done {
                 status,
-                text,
+                text: between.said(text),
                 notices,
             });
             if status != 0 {
@@ -381,16 +388,73 @@ impl Before {
     }
 }
 
-/// Whether no subject's steps write what another's read or write.
-fn independent(plans: &[Plan], people: &[Person], o: &Options) -> bool {
+/// Whether no subject's steps write what another's read or write (`own`: the file between, which each has for itself).
+fn independent(plans: &[Plan], people: &[Person], o: &Options, own: &[u8]) -> bool {
     let read = people
         .iter()
         .filter_map(|p| p.file.as_ref())
         .chain(&o.files);
     let read: HashSet<&Vec<u8>> = read.collect();
     let mut written = HashSet::new();
-    let mut made = plans.iter().flat_map(|p| &p.made);
+    let mut made = plans.iter().flat_map(|p| &p.made).filter(|n| *n != own);
     made.all(|n| !read.contains(n) && written.insert(n))
+}
+
+/// The file between a volume and its map, by the name every subject's has in FreeSurfer's script: beside other subjects each has one of its
+/// own, which gets that name in its turn.
+struct Between {
+    public: Vec<u8>,
+    own: Vec<u8>,
+}
+
+impl Between {
+    fn new(public: &[u8], k: usize) -> Between {
+        let end = public
+            .iter()
+            .rposition(|&c| c == b'.')
+            .unwrap_or(public.len());
+        let number = format!(".of-{k}");
+        Between {
+            public: public.to_vec(),
+            own: [&public[..end], number.as_bytes(), &public[end..]].concat(),
+        }
+    }
+
+    /// A step with its own file.
+    fn step(&self, step: &Step) -> Step {
+        let named = |w: &Vec<u8>| {
+            if *w == self.public {
+                self.own.clone()
+            } else {
+                w.clone()
+            }
+        };
+        Step {
+            argv: step.argv.iter().map(named).collect(),
+        }
+    }
+
+    /// A step's text with the name it is to have.
+    fn said(&self, text: Vec<u8>) -> Vec<u8> {
+        let mut to = Vec::with_capacity(text.len());
+        let mut rest = &text[..];
+        while let Some(at) = rest.windows(self.own.len()).position(|w| w == self.own) {
+            to.extend_from_slice(&rest[..at]);
+            to.extend_from_slice(&self.public);
+            rest = &rest[at + self.own.len()..];
+        }
+        to.extend_from_slice(rest);
+        to
+    }
+
+    /// The file given its name.
+    fn named(&self) {
+        let _ = std::fs::rename(path_of(&self.own), path_of(&self.public));
+    }
+
+    fn removed(&self) {
+        let _ = std::fs::remove_file(path_of(&self.own));
+    }
 }
 
 struct Script<'a> {
@@ -611,9 +675,9 @@ impl<'a> Script<'a> {
         let mut maps = Vec::new();
         let people = self.people;
         let many = self.threads.min(people.len());
-        if many > 1 && self.o.volumes.is_empty() && !self.o.dry {
+        if many > 1 && !self.o.dry {
             let plans: Vec<Plan> = (0..people.len()).map(|k| self.plan(k)).collect();
-            if independent(&plans, people, self.o) {
+            if independent(&plans, people, self.o, &self.sampled()) {
                 self.side_by_side(&plans, many)?;
                 return Ok(plans.into_iter().filter_map(|p| p.map).collect());
             }
@@ -631,7 +695,13 @@ impl<'a> Script<'a> {
     /// had made is taken back: FreeSurfer's script never comes to them.
     fn side_by_side(&mut self, plans: &[Plan], many: usize) -> Result<(), Stop> {
         let mut env = self.environment();
-        let each = (self.threads / many).max(1).to_string();
+        // (a volume on one thread is read as a stream: many of them at once take no more memory than one whole)
+        let each = match self.o.volumes.is_empty() {
+            true => (self.threads / many).max(1),
+            false => 1,
+        }
+        .to_string();
+        let sampled = self.sampled();
         env.set(b"OMP_NUM_THREADS", each.as_bytes());
         let mode = self.p.mode();
         let shared = Arc::clone(&self.shared);
@@ -639,14 +709,15 @@ impl<'a> Script<'a> {
         let (send, receive) = mpsc::channel();
         let (status, turn, before) = std::thread::scope(|scope| {
             for _ in 0..many {
-                let (send, env, shared) = (send.clone(), &env, &shared);
+                let (send, env, shared, sampled) = (send.clone(), &env, &shared, &sampled);
                 let (next, over) = (&next, &over);
                 scope.spawn(move || {
                     while !over.load(Ordering::Relaxed) {
                         let k = next.fetch_add(1, Ordering::Relaxed);
                         let Some(plan) = plans.get(k) else { break };
-                        let before: Vec<Before> = plan.made.iter().map(|n| Before::of(n)).collect();
-                        let done = plan.done(env, mode, shared);
+                        let kept = plan.made.iter().filter(|n| *n != sampled);
+                        let before: Vec<Before> = kept.map(|n| Before::of(n)).collect();
+                        let done = plan.done(env, mode, shared, &Between::new(sampled, k));
                         // (the receiver outlives the subjects)
                         let _ = send.send((k, before, done));
                     }
@@ -663,6 +734,7 @@ impl<'a> Script<'a> {
                 while let Some(done) = waiting.remove(&turn).filter(|_| status.is_ok()) {
                     self.left.extend_from_slice(&plans[turn].made);
                     status = self.carried_out(&plans[turn], done);
+                    Between::new(&sampled, turn).named();
                     turn += 1;
                 }
                 if status.is_err() {
@@ -675,11 +747,17 @@ impl<'a> Script<'a> {
             before
                 .into_iter()
                 .filter(|(k, _)| *k >= turn)
-                .for_each(|(_, files)| {
+                .for_each(|(k, files)| {
                     files.into_iter().for_each(Before::again);
+                    Between::new(&sampled, k).removed();
                 });
         }
         status
+    }
+
+    /// The file between a subject's volume and its map.
+    fn sampled(&self) -> Vec<u8> {
+        [&self.tmp[..], b"/subjsurfvals.", self.o.ending.as_bytes()].concat()
     }
 
     /// What is to be said and made of a subject.
@@ -819,7 +897,7 @@ impl<'a> Script<'a> {
         let ending = o.ending.as_bytes();
         let mut from = person.file.clone().or_else(|| o.files.get(k).cloned());
         if let Some(v) = o.volumes.get(k) {
-            let own = [&self.tmp[..], b"/subjsurfvals.", ending].concat();
+            let own = self.sampled();
             let mut a = words(&["mri_vol2surf"]);
             with(&mut a, "--src", &v.file);
             with(&mut a, "--srcreg", &v.registration);

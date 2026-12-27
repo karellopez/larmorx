@@ -7173,6 +7173,9 @@ FS_CORTEX_CLEAN_ROOMS = [
     ("mri_label2vol", "--annot {head}/label/lh.aparc.annot --temp {head}/mri/orig.mgz --identity --o out.mgz --proj frac 0 1 0.1 --subject sub-01 --hemi lh", 4),
     ("mri_label2vol", "--label {head}/label/lh.cortex.label --fill-ribbon --identity --o out.mgz --subject sub-01 --hemi lh", 1),
     ("mri_label2vol", "--label {head}/label/lh.cortex.label --fill-ribbon --identity --o out.mgz --subject sub-01 --hemi lh", 4),
+    ("mris_preproc", "--s sub-01 --s sub-02 --s sub-16 --hemi lh --meas thickness --target fsaverage --out out.mgh", 1),
+    ("mris_preproc", "--s sub-01 --s sub-02 --s sub-16 --hemi lh --meas thickness --target fsaverage --out out.mgh", 4),
+    ("mris_preproc", "--s sub-01 --s sub-02 --s sub-16 --s sub-01 --s sub-02 --s sub-16 --s sub-01 --s sub-02 --hemi lh --meas thickness --target fsaverage --fwhm 5 --mean --out out.mgh", 8),
 ]  # fmt: skip
 
 

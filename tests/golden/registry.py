@@ -12814,6 +12814,8 @@ def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> 
                 name.encode(), b"<dir>"
             )
         b = re.sub(rf"(?m)^({hide}).*$".encode(), rb"\1 *", b) if hide else b
+        # (`date`'s line begins with the day of the week: 2026-12-27, a case recorded on a Friday failed on a Sunday)
+        b = re.sub(rb"(?m)^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)  \*$", b"<day> *", b)
         # (`uname`'s line begins with the system's name)
         return re.sub(rb"(?m)^(Linux|Darwin|Windows_NT)  \*$", b"<system> *", b)
 

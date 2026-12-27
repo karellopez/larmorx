@@ -569,3 +569,167 @@ def test_the_surfaces_derivatives(tmp_path, cortex, template):
     assert placed.cortex.surfaces.white[1] == written["white R"]
     about = json.loads((written["cortex L"].parent / "sub-1_hemi-L_desc-cortex_mask.json").read_text("utf-8"))  # fmt: skip
     assert about["Sources"][0] == "bids::sub-1/anat/sub-1_hemi-L_midthickness.surf.gii"
+
+
+# -- the whole command ----------------------------------------------------------------------------------
+
+
+def _whole_head() -> tuple[np.ndarray, np.ndarray]:
+    """A head in nested ellipsoids (skin, bone, fluid, grey matter, white matter), and its brain."""
+    x, y, z = _grid()
+    r = np.sqrt((x / 0.85) ** 2 + y**2 + (z / 0.9) ** 2)
+    dent = (x - 6) ** 2 + (y - 9) ** 2 + (
+        z + 4
+    ) ** 2 < 49  # tells one turn of the head from another
+    white = (r < 18) & ~dent
+    head = np.select([white, r < 25, r < 28, r < 31, r < 36], [280, 180, 60, 20, 300], 0)
+    noise = np.random.default_rng(0).random(head.shape) * 12
+    return (head + noise).astype(np.float32), r < 25
+
+
+def _halves(folder: Path) -> None:
+    """The head's cortex as FreeSurfer's folder has it: each hemisphere an ellipsoid cut flat at the middle."""
+    points, faces = _icosphere(3)
+    for i, h in enumerate(("lh", "rh")):
+        side = -1 if i == 0 else 1
+        for name, radius in (
+            ("white", 18),
+            ("pial", 25),
+            ("midthickness", 21.5),
+            ("inflated", 21.5),
+        ):
+            p = points * (0.85, 1, 0.9) * radius
+            p[:, 0] = side * np.maximum(side * p[:, 0], 1)
+            formats.write_surface(formats.Surface(p, faces), folder / "surf" / f"{h}.{name}")
+        cortex = side * points[:, 0] > 0.1
+        for name, values in (
+            ("thickness", 7 * cortex),
+            ("sulc", points[:, 2]),
+            ("curv", points[:, 1]),
+        ):
+            formats.write_values(values, folder / "surf" / f"{h}.{name}", len(faces))
+        formats.write_label(
+            formats.Label(np.flatnonzero(cortex), points[cortex], np.zeros(cortex.sum())), folder / "label" / f"{h}.cortex.label"
+        )  # fmt: skip
+
+
+def test_the_command_with_surfaces(tmp_path, monkeypatch, template, capsys):
+    """From a dataset and a finished reconstruction to the surfaces and a CIFTI file, by the command."""
+    from larmorx.pipelines.larmorprepx import cli
+    from larmorx.pipelines.larmorprepx.templates import Templates
+    from larmorx.pipelines.larmorprepx.work import stage
+
+    head, brain = _whole_head()
+    raw, anat, func = tmp_path / "raw", tmp_path / "raw/sub-1/anat", tmp_path / "raw/sub-1/func"
+    anat.mkdir(parents=True)
+    func.mkdir()
+    (raw / "dataset_description.json").write_text('{"Name": "x", "BIDSVersion": "1.9.0"}', "utf-8")
+    _volume(anat / "sub-1_T1w.nii.gz", head.astype(np.int16))
+    (func / "sub-1_task-a_bold.json").write_text(
+        '{"RepetitionTime": 2.0, "TaskName": "a"}', "utf-8"
+    )
+    volume = np.where(head > 240, 500, np.where(brain, 700, head / 4))
+    noise = np.random.default_rng(1).normal(size=(*head.shape, 8)) * 8
+    _volume(func / "sub-1_task-a_bold.nii.gz", (volume[..., None] + noise).astype(np.float32))
+
+    folder = _reconstructed(tmp_path / "fs" / "sub-1")
+    for name in surfaces.VOLUMES:
+        data = head * brain if "brain" in name else head
+        if "aseg" in name:
+            data = np.where(head * brain > 240, 41, np.where(brain, 42, 0)).astype(np.int32)
+        lx.io.mgh.write_mgh(Image(np.asfortranarray(data), AFFINE), folder / name)
+    _halves(folder)
+
+    # the templates: the head itself, and fsLR's small one with the structures below the cortex on its grid
+    files = {
+        "OASIS30ANTs": {"res-01_T1w": head, "res-01_label-brain_probseg": brain, "res-01_label-WM_probseg": brain & (head > 240)},
+        "MNI152NLin2009cAsym": {
+            "res-01_T1w": head, "res-01_desc-brain_mask": brain, "res-02_T1w": head, "res-02_desc-brain_mask": brain,
+            "res-02_desc-fMRIPrep_boldref": volume, "res-01_label-brain_probseg": brain,
+        },
+        "MNI152NLin6Asym": {"res-01_T1w": head, "res-01_desc-brain_mask": brain, "res-02_T1w": head, "res-02_desc-brain_mask": brain},
+    }  # fmt: skip
+    for name, images in files.items():
+        (tmp_path / "templates" / f"tpl-{name}").mkdir(parents=True)
+        for entities, data in images.items():
+            kind = np.uint8 if entities.endswith("mask") else np.float32
+            _volume(
+                tmp_path / "templates" / f"tpl-{name}" / f"tpl-{name}_{entities}.nii.gz",
+                data.astype(kind),
+            )
+        zooms = {"zooms": [ZOOM] * 3}
+        text = json.dumps({"Name": name, "res": {"01": zooms, "02": zooms}})
+        (tmp_path / "templates" / f"tpl-{name}" / "template_description.json").write_text(
+            text, "utf-8"
+        )
+    labels = np.zeros((SIZE,) * 3, np.int16)
+    labels[20, 20, 17:20] = 16
+    below = _volume(tmp_path / "tpl-MNI152NLin6Asym_res-02_atlas-HCP_dseg.nii.gz", labels)
+    small = dataclasses.replace(template, subcortex=below)
+    monkeypatch.setattr(Templates, "fslr", lambda self, name="91k": small)
+    if not _can("mris_convert"):  # what it does here, without it
+
+        @stage("surfaces", version=0)
+        def converted(made, to_t1w, *, out_dir, settings):
+            pairs = {}
+            for name, source in (*((n, n) for n in ("white", "pial", "midthickness", "inflated", "sphere")), ("registration", "sphere.reg")):  # fmt: skip
+                read_in = [formats.read_surface(p) for p in made.pair(f"surf/{source}")]
+                pairs[name] = _pair(Path(out_dir), f"{name}.surf.gii", lambda p, i, r=read_in: _surface(p, r[i].vertices, r[i].faces, SIDES[i]))  # fmt: skip
+            for name, source in (
+                ("thickness", "thickness"),
+                ("sulc", "sulc"),
+                ("curvature", "curv"),
+            ):
+                values = [formats.read_values(p) for p in made.pair(f"surf/{source}")]
+                pairs[name] = _pair(Path(out_dir), f"{name}.shape.gii", lambda p, i, v=values: _values(p, v[i], SIDES[i]))  # fmt: skip
+            return surfaces.Surfaces(**pairs)
+
+        converted.__annotations__["return"] = surfaces.Surfaces
+        monkeypatch.setattr(surfaces, "native_surfaces", converted)
+        monkeypatch.setattr(surfaces, "programs", list)
+
+    out = tmp_path / "out"
+    line = [
+        str(raw),
+        str(out),
+        "participant",
+        "--sloppy",
+        "--n-threads",
+        "1",
+        "-w",
+        str(tmp_path / "w"),
+    ]
+    line += [
+        "--templates",
+        str(tmp_path / "templates"),
+        "--output-spaces",
+        "T1w",
+        "--project-goodvoxels",
+    ]
+    line += ["--fs-subjects-dir", str(tmp_path / "fs"), "--cifti-output"]
+    assert cli.main(line) == 0, capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert "FreeSurfer's surfaces; output spaces: T1w, fsLR (91k CIFTI files)" in said
+    made = {p.name.removeprefix("sub-1_") for p in (out / "sub-1").rglob("*.*")}
+    assert {
+        "hemi-L_white.surf.gii", "hemi-R_space-fsLR_desc-reg_sphere.surf.gii", "desc-ribbon_mask.nii.gz", "desc-aseg_dseg.nii.gz",
+        "space-fsLR_den-91k_curv.dscalar.nii", "task-a_space-fsLR_den-91k_bold.dtseries.nii", "task-a_space-fsLR_den-91k_bold.json",
+        "task-a_space-T1w_desc-goodvoxels_mask.nii.gz", "from-T1w_to-MNI152NLin6Asym_mode-image_xfm.h5",
+    } <= made  # fmt: skip
+    table, _ = _cifti.read_matrix(
+        out / "sub-1/func/sub-1_task-a_space-fsLR_den-91k_bold.dtseries.nii"
+    )
+    count = sum(map(len, surfaces.cortex_rows(small)))
+    assert table.shape == (8, count + 3)
+    on_cortex = table[:, :count]
+    assert 550 < np.median(on_cortex[on_cortex > 0]) < 720  # grey matter is 700, white 500
+    way = json.loads((out / "sub-1/func/sub-1_task-a_from-boldref_to-T1w_mode-image_desc-coreg_xfm.json").read_text("utf-8"))  # fmt: skip
+    assert way["GeneratedBy"][0]["Tools"][0]["Name"] == "mri_coreg" and "FinalCost" in way
+
+    # a participant whose reconstruction is not finished is left out
+    (folder / "surf" / "lh.pial").unlink()
+    assert cli.main(line) == 2
+    assert (
+        "is no complete FreeSurfer reconstruction: it has no surf/lh.pial"
+        in capsys.readouterr().err
+    )

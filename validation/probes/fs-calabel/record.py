@@ -213,6 +213,8 @@ def main(argv: list[str] | None = None) -> int:
             f"{p.get('fix_identical', 0)} identical, {p.get('fix_noted', 0)} different with a "
             f"notice, {p.get('fix_different', 0)} without one."
         )
+    if left := programs[-1].get("not_run_again"):
+        md += ["", f"{left} more, with `-debug_voxel`, were the same on 2026-12-22 and are not run again: no official program is started with an option of debugging any more."]  # fmt: skip
     md += [
         "",
         "## The steps one at a time",

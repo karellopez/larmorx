@@ -75,7 +75,7 @@ fn experts(p: &mut Process, name: &[u8]) -> Result<Experts, Stop> {
         return Err(refuse(p, &[b"ERROR:"]));
     }
     match Experts::read(name) {
-        Ok(found) if found.doubled() => {
+        Ok(found) if found.doubled(p) => {
             line(p, &[&[DOUBLED, name].concat()]);
             Err(refuse(p, &[b"ERROR:"]))
         }

@@ -14776,6 +14776,40 @@ def _(ctx: Context) -> dict[str, Any]:
     ], ["out/*.label", "l/b.label"])  # fmt: skip
 
 
+@case(
+    "cli.freesurfer.checks",
+    covers=("cli:freesurfer UpdateNeeded", "cli:freesurfer fsr-checkxopts", "cli:freesurfer fs-check-os", "cli:freesurfer fs-check-version"),
+)  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """recon-all's small checks: files newer and older, a file of options with a program twice, both ways of what FreeSurfer reads wrong; the system
+    (only where its name is not asked for), the version's rule with a list and a variable, the script's own test; messages."""
+    for name in ("fsh", "s/scripts", "list/s/scripts"):
+        (ctx.dir / name).mkdir(parents=True)
+    for name in ("fsh", "s/scripts", "list/s/scripts"):
+        (ctx.dir / name / "build-stamp.txt").write_bytes(
+            b"other\n" if name == "s/scripts" else b"this-version\n"
+        )
+    (ctx.dir / "list/fs-allowed-versions.txt").write_bytes(b"other this-version\n")
+    (ctx.dir / "t").write_bytes(b"")
+    (ctx.dir / "new").write_bytes(b"")
+    os.utime(ctx.dir / "t", (10**9, 10**9))
+    (ctx.dir / "twice.txt").write_bytes(b"a 1\n\n\na 2\n")
+    (ctx.dir / "blank.txt").write_bytes(b"a 1\n\n\nb 2\n")
+    lines = {
+        "UpdateNeeded": ["", "t t", "t new", "t none", "none t"], "fsr-checkxopts": ["", "none", "twice.txt", "blank.txt", "!blank.txt"],
+        "fs-check-os": ["", "--help", "--version", "--foo", "--sd", "--check --v", "--no-check --v", "FS_CHECK_OS=0 --v", "--v", "!--v"],
+        "fs-check-version": ["", "--version", "--s s", "--o a --s none", "--o a --s s --log my.log", "--o a --require-match --s s", "--o a --sd list --s s", "REQUIRE_FS_MATCH=x:other --o a --s s", "!REQUIRE_FS_MATCH=NotSet --o a", "--test"],
+    }  # fmt: skip
+    out: dict[str, Any] = {}
+    for script, asked in lines.items():
+        for name, value in _fs_script(ctx, script, asked, ["a"]).items():
+            text = (
+                re.sub(r"\S*tmp\.XXXXXX\S*", "<answer>", value) if isinstance(value, str) else value
+            )
+            out[f"{script} {name}"] = re.sub(r"\S*fs-check-version-test-\d+", "<test>", text) if isinstance(text, str) else text  # fmt: skip
+    return out
+
+
 @case("cli.freesurfer.fscalc", covers=("cli:freesurfer fscalc",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer fscalc``: chains of operations on volumes of every type, the types and the temporary volume asked for, both ways

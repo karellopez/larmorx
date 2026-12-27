@@ -1529,6 +1529,20 @@ reference = "FreeSurfer 8.2.0's `mri_volsynth`, run beside larmorx in a folder m
 status = "`experimental` ({freesurfer-volsynth-clean-room.pass} of {freesurfer-volsynth-clean-room.compared} cases passed)"
 
 [[tool]]
+id = "freesurfer-checks-clean-room"
+title = "FreeSurfer's UpdateNeeded, fsr-checkxopts, fs-check-os and fs-check-version (recon-all's small checks)"
+eco = "freesurfer"
+use = ["larmorx freesurfer UpdateNeeded", "larmorx freesurfer fsr-checkxopts", "larmorx freesurfer fs-check-os", "larmorx freesurfer fs-check-version"]
+how = "clean rooms, `experimental` (2026-12-27: every option, message, exit status and rule of `specs/freesurfer-small-scripts.md` §8, §9, §12 and §13; the replicas in `larmorx-freesurfer`, not released yet; FS-1805, FS-1806 and FS-1274 corrected by default)"
+validation = "[{freesurfer-checks-clean-room.pass} of {freesurfer-checks-clean-room.compared}](record:freesurfer-checks-clean-room) cases: the same exit status, output and files with `reproduce`; by default the same, or the defect named; every combination of the version check's rule"
+
+[[record]]
+id = "freesurfer-checks-clean-room"
+larmorx = "`larmorx freesurfer UpdateNeeded`, `fsr-checkxopts`, `fs-check-os`, `fs-check-version` (clean rooms, `crates/larmorx-fs-scripts`)"
+reference = "FreeSurfer 8.2.0's scripts, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-checks-clean-room.pass} of {freesurfer-checks-clean-room.compared} cases identical)"
+
+[[tool]]
 id = "freesurfer-fscalc-clean-room"
 title = "FreeSurfer's fscalc (operations on a volume, one after another)"
 eco = "freesurfer"

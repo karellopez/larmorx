@@ -26,6 +26,7 @@ SUITES = [
         "freesurfer_cor2label",
         "freesurfer_relabel_hypos",
         "freesurfer_volsynth",
+        "freesurfer_checks",
     )
 ]
 CASES = [(suite, case) for suite in SUITES for case in suite.cases(TIER)]

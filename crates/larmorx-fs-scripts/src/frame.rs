@@ -16,7 +16,7 @@ use crate::steps::{Ended, Name, Stream, launch_called};
 /// What the scripts give as their version: the mark that the version system would have replaced.
 pub(crate) const VERSION: &[u8] = b"$Id$";
 /// The build that larmorx follows, for a log where FreeSurfer's folder does not say it.
-const BUILD: &[u8] = b"freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45\n";
+pub(crate) const BUILD: &[u8] = b"freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45\n";
 
 /// `ENOTDIR`.
 const NOT_A_FOLDER: i32 = 20;

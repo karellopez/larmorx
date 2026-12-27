@@ -75,7 +75,7 @@ fn expert(p: &mut Process, name: &[u8]) -> Result<(), Stop> {
     let reproduce = p.mode().reproduce();
     let problem = if there(name) {
         match Experts::read(name) {
-            Ok(found) => found.doubled().then(|| [DOUBLED, name].concat()),
+            Ok(found) => found.doubled(p).then(|| [DOUBLED, name].concat()),
             Err(e) if reproduce => {
                 let grep = [b"grep: ", name, b": ", why(&e).as_bytes(), b"\n"].concat();
                 p.put_err(&[&grep[..], &grep].concat());

@@ -9,6 +9,7 @@
 //!
 //! | Script | Spec | Module |
 //! |---|---|---|
+//! | `UpdateNeeded`, `fs-check-os`, `fs-check-version`, `fsr-checkxopts` | `specs/freesurfer-small-scripts.md` | [`checks`] |
 //! | `defect2seg` | `specs/defect2seg.md` | [`defect2seg`] |
 //! | `fscalc` | `specs/fscalc.md` | [`fscalc`] |
 //! | `label-cortex` | `specs/label-cortex.md` | [`label_cortex`] |
@@ -25,6 +26,7 @@
 //! options' files ([`experts`]).
 #![forbid(unsafe_code)]
 
+pub mod checks;
 pub mod defect2seg;
 mod experts;
 mod frame;
@@ -57,7 +59,11 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 
 /// The scripts, by FreeSurfer's names.
 pub const PROGRAMS: &[(&str, Body)] = &[
+    ("UpdateNeeded", checks::update_needed),
     ("defect2seg", defect2seg::program),
+    ("fs-check-os", checks::fs_check_os),
+    ("fs-check-version", checks::fs_check_version),
+    ("fsr-checkxopts", checks::fsr_checkxopts),
     ("fscalc", fscalc::program),
     ("label-cortex", label_cortex::program),
     ("mergeseg", mergeseg::program),

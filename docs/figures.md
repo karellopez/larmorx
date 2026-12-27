@@ -173,14 +173,24 @@ a page asks for it with `surface: true` in its front matter).
   many coordinates differ in the files.
 - A port judged by the original's own variability shows that variability in the same example: the original's
   runs with another seed, or with the input's last bits changed, as panels and maps of their own.
-- About 11 MB an example of 120,000 vertices. Stills of the default view (`Surface.poster`) serve readers without
+- About 11 MB an example of 120,000 vertices; **a new page uses the compact form** (`Surface(..., compact=True)`,
+  `evidence/surface_store.py`): the faces run by run, coordinates to 1/256 mm less their neighbours' mean, paints in
+  bytes, distances computed by the viewer; about 1.5 MB with two surfaces. The numbers and the verdicts still come from
+  the files' own values.
+- **The image a surface was placed in** (`evidence/surface_cut.py`, the site's `static/js/surface-cut.js`, `cut: true` in the
+  page's front matter; the model is `freesurfer_mris_place_surface.py`): the volume cut in three directions through the
+  chosen vertex, with the surfaces' lines on it, the original's wide and light, a port's as dashes inside it.
+- Stills of the default view (`Surface.poster`) serve readers without
   JavaScript; `EV.checkViewers()` compares each map's largest value with the JSON.
 
 **FreeSurfer's programs** take their worked examples from recon-all's recordings (`evidence/freesurfer_step.py`):
 FreeSurfer's output is the one its own run wrote, never computed again; the ports run the same step in its folder rebuilt.
 `LARMORX_EVIDENCE_REPLICA` and `LARMORX_EVIDENCE_CLEAN_ROOM` name the programs (default: this checkout's release builds),
 `LARMORX_EVIDENCE_WORK` a short folder for the rebuilt steps. Their records list their cases (`cases`), which the
-page's case explorer reads (`larmorx_validation.freesurfer.record_cases`).
+page's case explorer reads (`larmorx_validation.freesurfer.record_cases`). A segmentation is drawn in FreeSurfer's own
+colours, each label named under the crosshair (an overlay's `colours` and `names`: `freesurfer_mri_ca_label.py`). Every
+page has a table of the clean room's times on a quiet machine (`freesurfer_page.quiet_table`, from
+`validation/probes/fs-speed/quiet-clean-rooms-*.json`).
 
 ## The verdicts
 

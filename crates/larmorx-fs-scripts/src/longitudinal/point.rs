@@ -13,8 +13,8 @@ use super::{
 use crate::checks::fsr_checkxopts;
 use crate::experts::{Experts, options};
 use crate::frame::{
-    Frame, as_given, idle, installed, printed, refuse, there, undefined, unrecognized, untraced,
-    value, words,
+    Frame, as_given, have, idle, installed, printed, refuse, there, undefined, unrecognized,
+    untraced, value, words,
 };
 use crate::shell::{outdated, physical, why};
 
@@ -233,8 +233,9 @@ impl Work {
         let line = printed(pen.f.p, &[&[b" ", &argv.join(&b' ')[..], b" "].concat()]);
         pen.write(&[Log, Commands], &[&line[..], b"\n"].concat());
         if self.o.dry {
-            return Ok(());
+            return pen.unrun(&[Log]);
         }
+        have(pen.f.p, &["mri_map_cpdat"])?;
         let status = pen.run(&[Log], &argv, false)?;
         pen.checked(status)
     }
@@ -295,7 +296,9 @@ impl Work {
         if told {
             pen.show(&[Log, Commands], &argv);
         }
-        if !self.o.dry {
+        if self.o.dry {
+            pen.unrun(&[Log])?;
+        } else {
             let status = pen.copy(&[Log], &argv);
             pen.checked(status)?;
         }

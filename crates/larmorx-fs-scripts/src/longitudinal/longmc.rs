@@ -10,8 +10,8 @@ use larmorx_fs_core::{Environment, Process, Stop};
 
 use super::{copied, head, last_part, said, subjects_folder, switched};
 use crate::frame::{
-    Frame, LogName, as_given, idle, installed, make_folder, refuse, there, undefined, unrecognized,
-    untraced, value, words,
+    Frame, LogName, as_given, have, idle, installed, make_folder, refuse, there, undefined,
+    unrecognized, untraced, value, words,
 };
 use crate::shell::{outdated, parts_of, why};
 
@@ -241,6 +241,9 @@ impl Work {
         subjects: &[u8],
         runs: &[Run],
     ) -> Result<i32, Stop> {
+        if runs.len() > 1 || self.o.unsampled {
+            have(p, &["mri_concatenate_lta"])?;
+        }
         let mut f = Frame::new(p, PROGRAM, "Longmc");
         for name in ["mri/orig", "mri/transforms", "scripts"] {
             make_folder(f.p, &[&self.folder[..], b"/", name.as_bytes()].concat());

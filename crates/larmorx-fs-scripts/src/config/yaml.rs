@@ -182,6 +182,13 @@ impl Reader<'_> {
             Some('}') => "}",
             _ => {
                 let from = self.here;
+                if c == Some('!') {
+                    // (a key may have a tag)
+                    self.word(|c| !" \t\n\r,[]{}".contains(c));
+                    while self.peek(0) == Some(' ') {
+                        self.step(1);
+                    }
+                }
                 let key = self.key()?.is_some();
                 self.here = from;
                 match c {
@@ -201,7 +208,7 @@ impl Reader<'_> {
     /// A node of a block whose parent stands at the column `parent`. `inline`: it begins on its parent's line, where no map and no list of
     /// lines may begin.
     fn block(&mut self, parent: isize, inline: bool) -> Result<Value, Fault> {
-        let column = self.here.column as isize;
+        let (start, column) = (self.here, self.here.column as isize);
         if self.ended() || (!inline && column <= parent) {
             return Ok(Value::None);
         }
@@ -214,18 +221,22 @@ impl Reader<'_> {
                 return self.sequence(column, false);
             }
             Some('&') => {
-                let name = self.word();
+                if self.key()?.is_some() {
+                    self.here = start;
+                    return self.map(column);
+                }
+                self.here = start;
+                let name = self.name("an anchor")?;
                 let line = self.here.line;
                 self.next_token();
                 let same = inline && line == self.here.line;
                 let value = self.block(parent, same)?;
-                self.anchors.retain(|(n, _)| *n != name);
-                self.anchors.push((name, value.clone()));
+                self.anchored(name, &value);
                 return Ok(value);
             }
             Some('!') => {
                 let from = self.here;
-                let tag = self.word();
+                let tag = self.word(|c| !" \t\n\r,[]{}".contains(c));
                 let line = self.here.line;
                 self.next_token();
                 let same = inline && line == self.here.line;
@@ -259,15 +270,35 @@ impl Reader<'_> {
         self.map(column)
     }
 
-    /// The name of an anchor, an alias or a tag, its mark taken off.
-    fn word(&mut self) -> String {
+    /// The name of an anchor or an alias after its mark.
+    fn name(&mut self, what: &str) -> Result<String, Fault> {
+        let from = self.here;
+        let name = self.word(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
+        let ends = |c: char| " \t\r\n\u{85}?:,]}%@`".contains(c);
+        if name.is_empty() || !self.peek(0).is_none_or(ends) {
+            let found = self.peek(0).map_or("\\x00".to_owned(), String::from);
+            let context = format!("while scanning {what}");
+            let problem = format!("expected alphabetic or numeric character, but found '{found}'");
+            let context = Some((&context[..], from));
+            return Err(self.fault("scanner.ScannerError", context, &problem, self.here));
+        }
+        Ok(name)
+    }
+
+    /// The characters after a mark that belong to its name.
+    fn word(&mut self, own: impl Fn(char) -> bool) -> String {
         self.step(1);
         let mut name = String::new();
-        while let Some(c) = self.peek(0).filter(|c| !" \t\n\r,[]{}".contains(*c)) {
+        while let Some(c) = self.peek(0).filter(|c| own(*c)) {
             name.push(c);
             self.step(1);
         }
         name
+    }
+
+    fn anchored(&mut self, name: String, value: &Value) {
+        self.anchors.retain(|(n, _)| *n != name);
+        self.anchors.push((name, value.clone()));
     }
 
     /// A node with a tag: those of the values that YAML names itself.
@@ -308,7 +339,21 @@ impl Reader<'_> {
         let line = self.here.line;
         let value = match self.peek(0) {
             Some('?' | '-' | ':') if self.space(1) => return Ok(None),
-            Some('&' | '|' | '>' | '!') | None => return Ok(None),
+            Some('|' | '>' | '!') | None => return Ok(None),
+            Some('&') => {
+                let name = self.name("an anchor")?;
+                while self.peek(0) == Some(' ') {
+                    self.step(1);
+                }
+                if self.space(0) || self.peek(0) == Some('#') {
+                    return Ok(None);
+                }
+                let value = self.key()?;
+                if let Some(value) = &value {
+                    self.anchored(name, value);
+                }
+                return Ok(value);
+            }
             _ => self.leaf(isize::MAX - 1, 0)?,
         };
         while self.peek(0) == Some(' ') {
@@ -359,7 +404,7 @@ impl Reader<'_> {
             } else {
                 match self.key()? {
                     Some(key) => key,
-                    None => return Err(self.lost(from)),
+                    None => return Err(self.lost(from, column)),
                 }
             };
             let mut value = Value::None;
@@ -397,16 +442,20 @@ impl Reader<'_> {
         Ok(Value::Map(pairs))
     }
 
-    /// The error at a map's line without a `:`.
-    fn lost(&mut self, from: Place) -> Fault {
+    /// The error at a line of a map at `column` without a `:`: where the text that begins it ends, over its lines.
+    fn lost(&mut self, from: Place, column: isize) -> Fault {
+        self.here = from;
+        if let Err(fault) = self.leaf(column, 0) {
+            return fault;
+        }
         self.next_token();
+        if self.peek(0).is_some_and(|c| "\t%@`".contains(c)) {
+            // (what cannot begin anything is found first)
+            return self.leaf(column, 0).err().unwrap_or_default();
+        }
         let context = Some(("while scanning a simple key", from));
-        self.fault(
-            "scanner.ScannerError",
-            context,
-            "could not find expected ':'",
-            self.here,
-        )
+        let problem = "could not find expected ':'";
+        self.fault("scanner.ScannerError", context, problem, self.here)
     }
 
     /// A scalar, an alias or a flow collection. `depth`: how many flow collections it stands in.
@@ -416,12 +465,20 @@ impl Reader<'_> {
             Some('[') => self.flow_list(depth + 1),
             Some('{') => self.flow_map(depth + 1),
             Some('*') => {
-                let name = self.word();
+                let name = self.name("an alias")?;
                 let found = self.anchors.iter().find(|(n, _)| *n == name);
                 found.map(|(_, v)| v.clone()).ok_or_else(|| {
                     let problem = format!("found undefined alias '{name}'");
                     self.fault("composer.ComposerError", None, &problem, from)
                 })
+            }
+            Some('%') if self.here.column == 0 => {
+                self.step(1);
+                let found = self.peek(0).map_or("\\x00".to_owned(), String::from);
+                let context = Some(("while scanning a directive", from));
+                let problem =
+                    format!("expected alphabetic or numeric character, but found '{found}'");
+                Err(self.fault("scanner.ScannerError", context, &problem, self.here))
             }
             _ => {
                 let scalar = self.scalar(parent, depth)?;
@@ -668,10 +725,11 @@ impl Reader<'_> {
             }
             self.step(1);
         }
+        let beside = !self.space(0);
         while self.peek(0) == Some(' ') {
             self.step(1);
         }
-        if self.peek(0) == Some('#') {
+        if self.peek(0) == Some('#') && !beside {
             while self.peek(0).is_some_and(|c| c != '\n') {
                 self.step(1);
             }
@@ -679,7 +737,12 @@ impl Reader<'_> {
         if !self.space(0) {
             let context = Some(("while scanning a block scalar", first));
             let found = self.peek(0).map_or(String::new(), String::from);
-            let problem = format!("expected a comment or a line break, but found '{found}'");
+            let what = if beside {
+                "chomping or indentation indicators"
+            } else {
+                "a comment or a line break"
+            };
+            let problem = format!("expected {what}, but found '{found}'");
             return Err(self.fault("scanner.ScannerError", context, &problem, self.here));
         }
         self.step(1);
@@ -816,7 +879,12 @@ impl Reader<'_> {
                 let found = match c {
                     None => "<stream end>".to_owned(),
                     Some(c @ ('[' | ']' | '{' | '}' | ':' | '?')) => c.to_string(),
-                    _ => "<scalar>".to_owned(),
+                    _ => {
+                        let from = self.here;
+                        let key = self.key()?.is_some();
+                        self.here = from;
+                        if key { "?" } else { "<scalar>" }.to_owned()
+                    }
                 };
                 let context = format!("while parsing a flow {what}");
                 let problem = format!("expected ',' or '{end}', but got '{found}'");

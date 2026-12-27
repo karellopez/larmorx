@@ -11,7 +11,7 @@ use larmorx_fs_core::files::{file_exists, is_separator, path_of};
 use larmorx_fs_core::{Environment, Process, Stop, system};
 
 use crate::shell::{Clocked, Folders, date, echo, folder_of, listed, parts_of, real, uname, why};
-use crate::steps::{Ended, Name, Stream, launch_called};
+use crate::steps::{Ended, Name, Stream, known, launch_called};
 
 /// What the scripts give as their version: the mark that the version system would have replaced.
 pub(crate) const VERSION: &[u8] = b"$Id$";
@@ -276,6 +276,14 @@ pub(crate) fn lacking(p: &mut Process, argv: &[Vec<u8>]) -> Stop {
     ];
     p.put_err(&text.concat());
     Stop::Exit(1)
+}
+
+/// The end, before anything is written, at the first of these programs that has no clean room yet.
+pub(crate) fn have(p: &mut Process, programs: &[&str]) -> Result<(), Stop> {
+    match programs.iter().find(|name| !known(name.as_bytes())) {
+        Some(name) => Err(lacking(p, &[name.as_bytes().to_vec()])),
+        None => Ok(()),
+    }
 }
 
 /// Where a script's log goes.

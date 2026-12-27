@@ -8,7 +8,7 @@ use larmorx_fs_core::{Process, Stop};
 use super::To::{Commands, Log, Own, Status};
 use super::{Given, Pen, head, last_part, new_subject, said, subjects, subjects_folder};
 use crate::frame::{
-    Frame, as_given, idle, installed, refuse, undefined, unrecognized, untraced, value, words,
+    Frame, as_given, have, idle, installed, refuse, undefined, unrecognized, untraced, value, words,
 };
 use crate::shell::{date, why};
 
@@ -134,6 +134,12 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     if o.points.is_empty() {
         let text = b"ERROR: must specify subjects for base subject using -base-tp";
         return Err(refuse(p, &[text]));
+    }
+    if o.make {
+        // (the others are there)
+        let several = o.points.iter().any(|name| *name != o.points[0]);
+        let compared = if several { &["mri_diff"][..] } else { &[] };
+        have(p, &[compared, &["mri_concatenate_lta"]].concat())?;
     }
     let (shown, subjects) = subjects(p)?;
     as_given(p, args);

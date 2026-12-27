@@ -304,6 +304,12 @@ impl<'f, 'p> Pen<'f, 'p> {
         self.pass(&mut tees, text);
     }
 
+    /// A step that is not run: the shell opens its texts all the same, and one that it cannot open ends the script.
+    fn unrun(&mut self, to: &[To]) -> Result<(), Stop> {
+        let status = i32::from(!self.tees(to).whole);
+        self.checked(status)
+    }
+
     /// A line of one word made of these parts.
     fn say(&mut self, to: &[To], parts: &[&[u8]]) {
         let text = printed(self.f.p, &[&parts.concat()]);

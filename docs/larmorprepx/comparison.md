@@ -99,7 +99,7 @@ registration to the T1w takes it back. The corrections larmorprepx makes in `top
 - *How well the run lies on the T1w* does not decide it. With everything else equal (larmorprepx with the newest against larmorprepx with fMRIPrep's releases) the two images share more information with the newest in three runs (0.209 against 0.198, 0.325 against 0.320, 0.141 against 0.120) and as much in two; the part of the run's
   variance that the T1w explains is larger with the newest in two runs and smaller in three. Both lie better on the T1w than fMRIPrep's record by the first measure, in all five runs: that comes from the other corrections.
 
-A field measured from phases could decide it, but its own zero is not known to better than half a turn (203 Hz) in two of the three participants that have one. In the third, ds001600-sub-1, it lies at +0.1 and +3.3 Hz, the two maps from opposed images at -3.0 (2.15.1) and -6.2 (2.17.1).
+A field measured from phases could decide it, but its own zero is not known to better than half a turn (203 Hz) in two of the three participants that have one. In the third, ds001600-sub-1, it lies at +0.1 and +3.3 Hz, the two maps from opposed images at -3.0 (2.15.1) and -6.2 (2.17.1). The nearer one there is 2.15.1's, by 3.2 Hz or 0.7 mm: a small shift from a Siemens scanner, which may well be a movement. So the evidence is strongest for the newest where the shift is large, and thin where it is small.
 
 ### The surfaces
 

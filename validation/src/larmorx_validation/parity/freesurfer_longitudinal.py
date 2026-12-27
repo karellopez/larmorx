@@ -19,8 +19,8 @@ import numpy as np
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import available, freesurfer_env, larmorx
 from larmorx_validation.parity.freesurfer_lines import compare_lines, folder, undated
-from larmorx_validation.parity.freesurfer_scripts import HERE, Kept, mask, recorded_log, subject
 from larmorx_validation.parity.freesurfer_mri_info import recorded
+from larmorx_validation.parity.freesurfer_scripts import HERE, Kept, mask, recorded_log, subject
 from larmorx_validation.parity.harness import SKIPPED, Case, CaseResult, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-longitudinal-clean-room"
@@ -163,19 +163,24 @@ def draw_line(rng: np.random.Generator) -> tuple[str, str]:
 # ---------------------------------------------------------------- recon-all's step on a recorded head
 
 
+def begun_from(kept: Path, where: Path) -> None:
+    """What `rca-long-tp-init` reads for a recorded time point, by links: the script writes into its own subject alone."""
+    point, base = kept.name.split(".long.")
+    for own in (f"{point}/mri/orig", f"{base}/mri/transforms", f"{base}/surf"):
+        (where / own).mkdir(parents=True)
+    needed = [f"{point}/mri/orig/001.mgz", f"{base}/base-tps", *(f"{base}/mri/{n}.mgz" for n in ("brainmask", "aseg"))]  # fmt: skip
+    needed += [f"{base}/mri/transforms/{n}.lta" for n in (f"{point}_to_{base}", "talairach")]
+    needed += [f"{base}/surf/{h}.{n}" for h in ("lh", "rh") for n in ("white", "pial", "sphere")]  # fmt: skip
+    for name in needed:
+        os.symlink(kept.parent / name, where / name)
+
+
 def run_head(kept: Path, mode: str, threads: int, checks: CheckList) -> None:
     """`rca-long-tp-init` as recon-all began this time point: every volume and surface it leaves, and the log of `longmc`."""
     point, base = kept.name.split(".long.")
     subjects, home = kept.parent, freesurfer_env()["FREESURFER_HOME"]
     with folder(lambda where: None) as at:
-        # (what is read, by links: the script writes into its own subject alone)
-        for own in (f"{point}/mri/orig", f"{base}/mri/transforms", f"{base}/surf"):
-            (at.where / own).mkdir(parents=True)
-        needed = [f"{point}/mri/orig/001.mgz", f"{base}/base-tps", *(f"{base}/mri/{n}.mgz" for n in ("brainmask", "aseg"))]  # fmt: skip
-        needed += [f"{base}/mri/transforms/{n}.lta" for n in (f"{point}_to_{base}", "talairach")]
-        needed += [f"{base}/surf/{h}.{n}" for h in ("lh", "rh") for n in ("white", "pial", "sphere")]  # fmt: skip
-        for name in needed:
-            os.symlink(subjects / name, at.where / name)
+        begun_from(kept, at.where)
         env = {"SUBJECTS_DIR": str(at.where), "FREESURFER_HOME": home, "TZ": "UTC", "OMP_NUM_THREADS": str(threads)}  # fmt: skip
         (code, out, err), _ = larmorx("rca-long-tp-init", ["-long", point, base, "-s", kept.name], at.where, env, mode)  # fmt: skip
         checks(f"-long {point} {base} ({mode}, {threads} threads)", code == 0, detail="" if code == 0 else (out + err)[-300:])  # fmt: skip

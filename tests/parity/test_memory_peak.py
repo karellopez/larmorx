@@ -7335,6 +7335,7 @@ FS_SMALL_CLEAN_ROOMS = [
     ("mri_cor2label", "--i {surf}/lh.thickness --surf-path {surf}/lh.white --thresh 2 --l ./out.label"),
     ("mri_relabel_hypointensities", "{mri}/aseg.presurf.mgz {surf} out.mgz"),
     ("mri_volsynth", "--template {mri}/norm.mgz --seed 1 --fwhm 4 --o out.mgz"),
+    ("make_upright", "{mri}/norm.mgz up.mgz up.lta"),
 ]  # fmt: skip
 
 
@@ -8075,3 +8076,26 @@ def test_dicom_series_need_no_more_memory_than_freesurfer(tmp_path, name, file):
         assert mib <= allowance(fs_mib), (
             f"{name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f} MiB"
         )
+
+
+@pytest.mark.parametrize("threads", [1, 4])
+def test_freesurfer_longitudinal_start_needs_no_more_memory_than_freesurfer(tmp_path, threads):
+    """A recorded time point begun again from its base (`rca-long-tp-init`, `longmc` in it): volumes of 256 voxels cubed."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_longitudinal")
+    if why := suite.available():
+        pytest.skip(why)
+    heads = [h for h in suite.recorded() if ".long." in h.name]
+    if not heads or not Path("/usr/bin/time").is_file():
+        pytest.skip("a recorded time point or /usr/bin/time was not found")
+    suite.begun_from(heads[0], tmp_path)
+    more = {"SUBJECTS_DIR": str(tmp_path), "OMP_NUM_THREADS": str(threads)}
+    more["FREESURFER_HOME"] = suite.freesurfer_env()["FREESURFER_HOME"]
+    point, base = heads[0].name.split(".long.")
+    call = ["rca-long-tp-init", "-long", point, base]
+    code, theirs, _ = _original_peak_of([*call, "-s", "theirs"], tmp_path, **more)
+    cmd = [sys.executable, "-m", "larmorx", "--implementation", "clean-room", "freesurfer", *call, "-s", "mine"]  # fmt: skip
+    env = dict(os.environ) | more
+    mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"rca-long-tp-init ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"

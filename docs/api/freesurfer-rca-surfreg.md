@@ -27,8 +27,9 @@ spheres lie as near to FreeSurfer's as FreeSurfer's own do to each other when a 
 that was judged); with `upstream_defects="reproduce"` they are FreeSurfer's, bit for bit. The log's lines are FreeSurfer's in both. The spheres are the
 same for any number of threads.
 
-**Speed**, first estimates on a busy machine: both hemispheres of a recorded head in 14 s on one thread and 6 s on four (FreeSurfer: 710 and 422 s);
-a longitudinal time point in 46 s on four (206 s), its spheres worked out operation by operation.
+**Speed**, first estimates on a busy machine: both hemispheres of the recorded heads in 5 to 14 s on four threads (FreeSurfer: 285 to 2,288 s on four); one of
+them on one thread in 14 s (710 s). A longitudinal time point, whose spheres are worked out operation by operation, takes 46 s on four (206 s), and a head with
+`upstream_defects="reproduce"` 131 s (422 s). It holds 110 to 160 MiB (FreeSurfer's `mris_register` 170).
 
 Outside recon-all FreeSurfer's script ends with `FREESURFER: Undefined variable.`, as only recon-all sets that variable; here it works. The
 registration by a neural network (`--josa`) is not there: the script says so.

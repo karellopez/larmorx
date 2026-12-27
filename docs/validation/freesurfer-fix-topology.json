@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "11dec3bbb8ac",
+  "larmorx_commit": "3413596a13b6",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 5.462,
+   "seconds": 5.106,
    "status": "pass"
   },
   {
@@ -52,9 +52,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 10
+    "how they compare": 9
    },
-   "seconds": 32.575,
+   "seconds": 25.188,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 22
    },
-   "seconds": 41.117,
+   "seconds": 34.017,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 0
    },
-   "seconds": 41.528,
+   "seconds": 39.077,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 22
    },
-   "seconds": 38.882,
+   "seconds": 37.58,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 5
    },
-   "seconds": 13.939,
+   "seconds": 13.894,
    "status": "pass"
   },
   {
@@ -134,7 +134,7 @@
    "reported": {
     "how they compare": 9
    },
-   "seconds": 14.735,
+   "seconds": 15.033,
    "status": "pass"
   },
   {
@@ -150,7 +150,7 @@
    "reported": {
     "how they compare": 5
    },
-   "seconds": 12.484,
+   "seconds": 12.194,
    "status": "pass"
   },
   {
@@ -166,7 +166,7 @@
    "reported": {
     "how they compare": 5
    },
-   "seconds": 13.873,
+   "seconds": 13.744,
    "status": "pass"
   },
   {
@@ -182,223 +182,211 @@
    "reported": {
     "how they compare": 85
    },
-   "seconds": 204.989,
+   "seconds": 182.977,
    "status": "pass"
   },
   {
    "case": "call-ds000005-sub-01-classic-lh",
    "category": "recorded",
-   "checks_passed": 11,
-   "checks_total": 11,
+   "checks_passed": 13,
+   "checks_total": 13,
    "failed_checks": [],
    "measured": {
+    "lh, fix: as many of the defects' vertices kept as FreeSurfer keeps": 1.263,
     "lh, fix: exit status": 0,
+    "lh, fix: the vertices outside the defects as FreeSurfer has them, but for those of faces that crossed": 17,
     "lh, reproduce: exit status": 0,
     "lh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "reported": {
-    "lh, fix: FreeSurfer's vertices and faces, those that crossed drawn apart": 28
-   },
-   "seconds": 27.099,
+   "seconds": 11.192,
    "status": "pass"
   },
   {
    "case": "call-ds000005-sub-01-classic-rh",
    "category": "recorded",
-   "checks_passed": 11,
-   "checks_total": 11,
+   "checks_passed": 13,
+   "checks_total": 13,
    "failed_checks": [],
    "measured": {
+    "rh, fix: as many of the defects' vertices kept as FreeSurfer keeps": 0.996,
     "rh, fix: exit status": 0,
+    "rh, fix: the vertices outside the defects as FreeSurfer has them, but for those of faces that crossed": 5,
     "rh, reproduce: exit status": 0,
     "rh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "reported": {
-    "rh, fix: FreeSurfer's vertices and faces, those that crossed drawn apart": 35
-   },
-   "seconds": 24.615,
+   "seconds": 10.363,
    "status": "pass"
   },
   {
    "case": "call-ds000228-sub-pixar008-classic-lh",
    "category": "recorded",
-   "checks_passed": 11,
-   "checks_total": 11,
+   "checks_passed": 13,
+   "checks_total": 13,
    "failed_checks": [],
    "measured": {
+    "lh, fix: as many of the defects' vertices kept as FreeSurfer keeps": 1.102,
     "lh, fix: exit status": 0,
+    "lh, fix: the vertices outside the defects as FreeSurfer has them, but for those of faces that crossed": 30,
     "lh, reproduce: exit status": 0,
     "lh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "reported": {
-    "lh, fix: FreeSurfer's vertices and faces, those that crossed drawn apart": 36
-   },
-   "seconds": 46.806,
+   "seconds": 13.188,
    "status": "pass"
   },
   {
    "case": "call-ds000228-sub-pixar008-classic-rh",
    "category": "recorded",
-   "checks_passed": 11,
-   "checks_total": 11,
+   "checks_passed": 13,
+   "checks_total": 13,
    "failed_checks": [],
    "measured": {
+    "rh, fix: as many of the defects' vertices kept as FreeSurfer keeps": 1.068,
     "rh, fix: exit status": 0,
+    "rh, fix: the vertices outside the defects as FreeSurfer has them, but for those of faces that crossed": 35,
     "rh, reproduce: exit status": 0,
     "rh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "reported": {
-    "rh, fix: FreeSurfer's vertices and faces, those that crossed drawn apart": 205
-   },
-   "seconds": 41.659,
+   "seconds": 16.514,
    "status": "pass"
   },
   {
    "case": "call-ds002422-sub-02-classic-lh",
    "category": "recorded",
-   "checks_passed": 11,
-   "checks_total": 11,
+   "checks_passed": 13,
+   "checks_total": 13,
    "failed_checks": [],
    "measured": {
+    "lh, fix: as many of the defects' vertices kept as FreeSurfer keeps": 1.019,
     "lh, fix: exit status": 0,
+    "lh, fix: the vertices outside the defects as FreeSurfer has them, but for those of faces that crossed": 292,
     "lh, reproduce: exit status": 0,
     "lh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "reported": {
-    "lh, fix: FreeSurfer's vertices and faces, those that crossed drawn apart": 480
-   },
-   "seconds": 50.168,
+   "seconds": 20.919,
    "status": "pass"
   },
   {
    "case": "call-ds002422-sub-02-classic-rh",
    "category": "recorded",
-   "checks_passed": 11,
-   "checks_total": 11,
+   "checks_passed": 13,
+   "checks_total": 13,
    "failed_checks": [],
    "measured": {
+    "rh, fix: as many of the defects' vertices kept as FreeSurfer keeps": 1.06,
     "rh, fix: exit status": 0,
+    "rh, fix: the vertices outside the defects as FreeSurfer has them, but for those of faces that crossed": 221,
     "rh, reproduce: exit status": 0,
     "rh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "reported": {
-    "rh, fix: FreeSurfer's vertices and faces, those that crossed drawn apart": 609
-   },
-   "seconds": 63.424,
+   "seconds": 21.596,
    "status": "pass"
   },
   {
    "case": "call-ds004173-sub-603309-classic-lh",
    "category": "recorded",
-   "checks_passed": 11,
-   "checks_total": 11,
+   "checks_passed": 13,
+   "checks_total": 13,
    "failed_checks": [],
    "measured": {
+    "lh, fix: as many of the defects' vertices kept as FreeSurfer keeps": 0.839,
     "lh, fix: exit status": 0,
+    "lh, fix: the vertices outside the defects as FreeSurfer has them, but for those of faces that crossed": 285,
     "lh, reproduce: exit status": 0,
     "lh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "reported": {
-    "lh, fix: FreeSurfer's vertices and faces, those that crossed drawn apart": 954
-   },
-   "seconds": 139.343,
+   "seconds": 48.737,
    "status": "pass"
   },
   {
    "case": "call-ds004173-sub-603309-classic-rh",
    "category": "recorded",
-   "checks_passed": 11,
-   "checks_total": 11,
+   "checks_passed": 13,
+   "checks_total": 13,
    "failed_checks": [],
    "measured": {
+    "rh, fix: as many of the defects' vertices kept as FreeSurfer keeps": 1.015,
     "rh, fix: exit status": 0,
+    "rh, fix: the vertices outside the defects as FreeSurfer has them, but for those of faces that crossed": 312,
     "rh, reproduce: exit status": 0,
     "rh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "reported": {
-    "rh, fix: FreeSurfer's vertices and faces, those that crossed drawn apart": 724
-   },
-   "seconds": 192.51,
+   "seconds": 48.707,
    "status": "pass"
   },
   {
    "case": "call-ds005003-sub-RS001-classic-lh",
    "category": "recorded",
-   "checks_passed": 11,
-   "checks_total": 11,
+   "checks_passed": 13,
+   "checks_total": 13,
    "failed_checks": [],
    "measured": {
+    "lh, fix: as many of the defects' vertices kept as FreeSurfer keeps": 0.847,
     "lh, fix: exit status": 0,
+    "lh, fix: the vertices outside the defects as FreeSurfer has them, but for those of faces that crossed": 152,
     "lh, reproduce: exit status": 0,
     "lh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "reported": {
-    "lh, fix: FreeSurfer's vertices and faces, those that crossed drawn apart": 573
-   },
-   "seconds": 68.649,
+   "seconds": 17.992,
    "status": "pass"
   },
   {
    "case": "call-ds005003-sub-RS001-classic-rh",
    "category": "recorded",
-   "checks_passed": 11,
-   "checks_total": 11,
+   "checks_passed": 13,
+   "checks_total": 13,
    "failed_checks": [],
    "measured": {
+    "rh, fix: as many of the defects' vertices kept as FreeSurfer keeps": 1.078,
     "rh, fix: exit status": 0,
+    "rh, fix: the vertices outside the defects as FreeSurfer has them, but for those of faces that crossed": 6,
     "rh, reproduce: exit status": 0,
     "rh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "reported": {
-    "rh, fix: FreeSurfer's vertices and faces, those that crossed drawn apart": 39
-   },
-   "seconds": 39.52,
+   "seconds": 8.409,
    "status": "pass"
   },
   {
    "case": "call-ds005454-sub-16-classic-lh",
    "category": "recorded",
-   "checks_passed": 11,
-   "checks_total": 11,
+   "checks_passed": 13,
+   "checks_total": 13,
    "failed_checks": [],
    "measured": {
+    "lh, fix: as many of the defects' vertices kept as FreeSurfer keeps": 0.925,
     "lh, fix: exit status": 0,
+    "lh, fix: the vertices outside the defects as FreeSurfer has them, but for those of faces that crossed": 88,
     "lh, reproduce: exit status": 0,
     "lh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "reported": {
-    "lh, fix: FreeSurfer's vertices and faces, those that crossed drawn apart": 78
-   },
-   "seconds": 45.812,
+   "seconds": 7.989,
    "status": "pass"
   },
   {
    "case": "call-ds005454-sub-16-classic-rh",
    "category": "recorded",
-   "checks_passed": 11,
-   "checks_total": 11,
+   "checks_passed": 13,
+   "checks_total": 13,
    "failed_checks": [],
    "measured": {
+    "rh, fix: as many of the defects' vertices kept as FreeSurfer keeps": 0.936,
     "rh, fix: exit status": 0,
+    "rh, fix: the vertices outside the defects as FreeSurfer has them, but for those of faces that crossed": 34,
     "rh, reproduce: exit status": 0,
     "rh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "reported": {
-    "rh, fix: FreeSurfer's vertices and faces, those that crossed drawn apart": 53
-   },
-   "seconds": 60.391,
+   "seconds": 12.027,
    "status": "pass"
   }
  ],

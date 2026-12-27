@@ -15,7 +15,7 @@
 | Quantity | Requirement |
 |---|---|
 | exit status, standard output, standard error, every file | identical with `reproduce` |
-| the default | identical, or the spec's answer with the defect named |
+| the default | identical, or the spec's answer with the defect named; on the recorded heads a sphere, the defects' files FreeSurfer's, the surface outside the defects FreeSurfer's but where faces crossed |
 | recon-all's calls | every vertex and face of the corrected surface, every byte of the defects' files, every line of the log |
 
 ## Results by category
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (11dec3bbb8ac) |
+| larmorx | 0.1.0rc1 (3413596a13b6) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -39,7 +39,7 @@
 
 ## Notes
 
-The clean room was written from `specs/mris_fix_topology.md`, `specs/freesurfer-mris-fix-topology.md` and runs of FreeSurfer's program. Not compared: `-diag`, `-diagonly` and `-v`, with which FreeSurfer's licence check may print the licence file, and `-mappings`, which always ends FreeSurfer's program with a crash. Not there: the counters of FreeSurfer's own data structure (`FREESURFER_intersectDefectEdges_stats`). **Open:** one patch in about a thousand has another fitness than FreeSurfer's, in its last digits or by up to a few tenths (5 of 6,012 first patches of three large defects): FreeSurfer turns the corners of one thin triangle of it round, by a rule not found yet; no patch that is kept on the recorded hemispheres is touched, one line of the search's report is on three of them, and the seeded lines have at most 8 generations for it. With `-sphere_smooth 0` such triangles are common on the made balls, and patches differ: not compared. A surface with triangles of no area (the greedy search on a surface of whole half millimetres) may have other counts in the lines about crossing faces (644 for 681 at the first step on one recorded hemisphere): the corrected surface is FreeSurfer's.
+The clean room was written from `specs/mris_fix_topology.md`, `specs/freesurfer-mris-fix-topology.md` and runs of FreeSurfer's program. Not compared: `-diag`, `-diagonly` and `-v`, with which FreeSurfer's licence check may print the licence file, and `-mappings`, which always ends FreeSurfer's program with a crash. Not there: the counters of FreeSurfer's own data structure (`FREESURFER_intersectDefectEdges_stats`). **Open:** one small made ball in about a thousand has other last digits in the first statistics (one count of two histograms in another bin), and its patches differ from there. A surface with triangles whose corners lie on a line (the greedy search on a surface of whole half millimetres) may have other counts in the lines about crossing faces (643 for 644 at the first step on one recorded hemisphere): the corrected surface is FreeSurfer's.
 
 ## All cases
 
@@ -55,15 +55,15 @@ The clean room was written from `specs/mris_fix_topology.md`, `specs/freesurfer-
 | `environment` | pass | 2/2 | the environment's switches |
 | `random-smoke` | pass | 2/2 | 8 lines drawn with volumes made for them |
 | `random-standard` | pass | 2/2 | 120 lines drawn with volumes made for them |
-| `call-ds000005-sub-01-classic-lh` | pass | 11/11 | recon-all's call on a recorded head |
-| `call-ds000005-sub-01-classic-rh` | pass | 11/11 | recon-all's call on a recorded head |
-| `call-ds000228-sub-pixar008-classic-lh` | pass | 11/11 | recon-all's call on a recorded head |
-| `call-ds000228-sub-pixar008-classic-rh` | pass | 11/11 | recon-all's call on a recorded head |
-| `call-ds002422-sub-02-classic-lh` | pass | 11/11 | recon-all's call on a recorded head |
-| `call-ds002422-sub-02-classic-rh` | pass | 11/11 | recon-all's call on a recorded head |
-| `call-ds004173-sub-603309-classic-lh` | pass | 11/11 | recon-all's call on a recorded head |
-| `call-ds004173-sub-603309-classic-rh` | pass | 11/11 | recon-all's call on a recorded head |
-| `call-ds005003-sub-RS001-classic-lh` | pass | 11/11 | recon-all's call on a recorded head |
-| `call-ds005003-sub-RS001-classic-rh` | pass | 11/11 | recon-all's call on a recorded head |
-| `call-ds005454-sub-16-classic-lh` | pass | 11/11 | recon-all's call on a recorded head |
-| `call-ds005454-sub-16-classic-rh` | pass | 11/11 | recon-all's call on a recorded head |
+| `call-ds000005-sub-01-classic-lh` | pass | 13/13 | recon-all's call on a recorded head |
+| `call-ds000005-sub-01-classic-rh` | pass | 13/13 | recon-all's call on a recorded head |
+| `call-ds000228-sub-pixar008-classic-lh` | pass | 13/13 | recon-all's call on a recorded head |
+| `call-ds000228-sub-pixar008-classic-rh` | pass | 13/13 | recon-all's call on a recorded head |
+| `call-ds002422-sub-02-classic-lh` | pass | 13/13 | recon-all's call on a recorded head |
+| `call-ds002422-sub-02-classic-rh` | pass | 13/13 | recon-all's call on a recorded head |
+| `call-ds004173-sub-603309-classic-lh` | pass | 13/13 | recon-all's call on a recorded head |
+| `call-ds004173-sub-603309-classic-rh` | pass | 13/13 | recon-all's call on a recorded head |
+| `call-ds005003-sub-RS001-classic-lh` | pass | 13/13 | recon-all's call on a recorded head |
+| `call-ds005003-sub-RS001-classic-rh` | pass | 13/13 | recon-all's call on a recorded head |
+| `call-ds005454-sub-16-classic-lh` | pass | 13/13 | recon-all's call on a recorded head |
+| `call-ds005454-sub-16-classic-rh` | pass | 13/13 | recon-all's call on a recorded head |

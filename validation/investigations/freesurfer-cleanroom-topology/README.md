@@ -40,6 +40,8 @@ LARMORX_KEEP_TOPOLOGY=<folder> cargo test --release -p larmorx-fs-topology --tes
 
 ### What the default changes on the recorded heads (`default_moves.py`, 2026-12-27)
 
+Measured with FreeSurfer's own patches, before the default weighed obtuse corners by their own angles (FS-2207): what drawing the crossing faces apart does, and nothing else.
+
 The faces that cross in FreeSurfer's file drawn apart (FS-1756). *off*: how far the brain's intensity at the moved vertices lies from the middle between white and gray around them, in FreeSurfer's file and in larmorx's.
 
 | hemisphere | vertices moved | mean, farthest (mm) | defects they lie at | off before | off after |

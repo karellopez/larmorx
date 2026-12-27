@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "3aff42bd6d65",
+  "larmorx_commit": "3cba489036f2",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 44
    },
-   "seconds": 8.184,
+   "seconds": 6.213,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 42
    },
-   "seconds": 12.012,
+   "seconds": 9.724,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 21
    },
-   "seconds": 8.664,
+   "seconds": 7.238,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 31
    },
-   "seconds": 10.883,
+   "seconds": 8.241,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 5
    },
-   "seconds": 7.728,
+   "seconds": 6.542,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 12
    },
-   "seconds": 5.75,
+   "seconds": 6.096,
    "status": "pass"
   },
   {
@@ -134,7 +134,7 @@
    "reported": {
     "how they compare": 8
    },
-   "seconds": 8.558,
+   "seconds": 7.545,
    "status": "pass"
   },
   {
@@ -150,7 +150,7 @@
    "reported": {
     "how they compare": 13
    },
-   "seconds": 5.627,
+   "seconds": 5.493,
    "status": "pass"
   },
   {
@@ -166,7 +166,7 @@
    "reported": {
     "how they compare": 3
    },
-   "seconds": 5.752,
+   "seconds": 5.572,
    "status": "pass"
   },
   {
@@ -182,7 +182,7 @@
    "reported": {
     "how they compare": 42
    },
-   "seconds": 8.459,
+   "seconds": 8.016,
    "status": "pass"
   },
   {
@@ -198,7 +198,7 @@
    "reported": {
     "how they compare": 17
    },
-   "seconds": 8.832,
+   "seconds": 8.597,
    "status": "pass"
   },
   {
@@ -214,7 +214,7 @@
    "reported": {
     "how they compare": 11
    },
-   "seconds": 5.069,
+   "seconds": 6.681,
    "status": "pass"
   },
   {
@@ -230,7 +230,7 @@
    "reported": {
     "how they compare": 29
    },
-   "seconds": 18.546,
+   "seconds": 19.488,
    "status": "pass"
   },
   {
@@ -246,7 +246,7 @@
    "reported": {
     "how they compare": 270
    },
-   "seconds": 203.369,
+   "seconds": 113.172,
    "status": "pass"
   },
   {
@@ -256,7 +256,7 @@
    "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 13.303,
+   "seconds": 13.349,
    "status": "pass"
   },
   {
@@ -266,7 +266,7 @@
    "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 12.628,
+   "seconds": 13.489,
    "status": "pass"
   },
   {
@@ -276,7 +276,7 @@
    "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 11.866,
+   "seconds": 13.17,
    "status": "pass"
   },
   {
@@ -286,7 +286,7 @@
    "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 10.928,
+   "seconds": 11.414,
    "status": "pass"
   },
   {
@@ -296,7 +296,7 @@
    "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 15.626,
+   "seconds": 13.272,
    "status": "pass"
   },
   {
@@ -306,7 +306,7 @@
    "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 11.185,
+   "seconds": 10.154,
    "status": "pass"
   },
   {
@@ -316,7 +316,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 19.687,
+   "seconds": 23.708,
    "status": "pass"
   },
   {
@@ -326,7 +326,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 29.141,
+   "seconds": 33.124,
    "status": "pass"
   },
   {
@@ -336,7 +336,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 20.209,
+   "seconds": 21.426,
    "status": "pass"
   },
   {
@@ -346,7 +346,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 20.13,
+   "seconds": 17.702,
    "status": "pass"
   },
   {
@@ -356,7 +356,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 21.217,
+   "seconds": 18.375,
    "status": "pass"
   },
   {
@@ -366,7 +366,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 37.502,
+   "seconds": 20.247,
    "status": "pass"
   },
   {
@@ -376,7 +376,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 56.101,
+   "seconds": 29.256,
    "status": "pass"
   },
   {
@@ -386,7 +386,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 46.292,
+   "seconds": 20.76,
    "status": "pass"
   },
   {
@@ -396,7 +396,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 35.773,
+   "seconds": 22.929,
    "status": "pass"
   },
   {
@@ -406,7 +406,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 25.454,
+   "seconds": 23.549,
    "status": "pass"
   },
   {
@@ -416,7 +416,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 27.288,
+   "seconds": 22.864,
    "status": "pass"
   },
   {
@@ -426,7 +426,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 39.511,
+   "seconds": 35.2,
    "status": "pass"
   },
   {
@@ -436,7 +436,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 26.909,
+   "seconds": 22.957,
    "status": "pass"
   },
   {
@@ -446,7 +446,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 25.797,
+   "seconds": 23.037,
    "status": "pass"
   },
   {
@@ -456,7 +456,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 21.369,
+   "seconds": 18.915,
    "status": "pass"
   },
   {
@@ -466,7 +466,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 22.571,
+   "seconds": 23.192,
    "status": "pass"
   },
   {
@@ -476,7 +476,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 34.382,
+   "seconds": 34.712,
    "status": "pass"
   },
   {
@@ -486,7 +486,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 35.671,
+   "seconds": 30.986,
    "status": "pass"
   },
   {
@@ -496,7 +496,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 36.438,
+   "seconds": 33.296,
    "status": "pass"
   },
   {
@@ -506,7 +506,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 36.407,
+   "seconds": 32.331,
    "status": "pass"
   },
   {
@@ -516,7 +516,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 21.161,
+   "seconds": 19.962,
    "status": "pass"
   },
   {
@@ -526,7 +526,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 25.751,
+   "seconds": 22.603,
    "status": "pass"
   },
   {
@@ -536,7 +536,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 21.902,
+   "seconds": 21.057,
    "status": "pass"
   }
  ],

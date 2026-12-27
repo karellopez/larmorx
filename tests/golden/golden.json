@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "3a81a534e3b6a3c6a02bef27a1488c81a383016f", "date": "2026-12-27", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "8bf061f06beae301cb33040aee933fd53422e71d", "date": "2026-12-27", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -1675,7 +1675,7 @@
    "fs-check-version 7:stdout": {"bytes": 442, "sha256": "193849e8e55c82c5062b336d0e229b06275fec258e8de89aa0f6aff4d729db5d"},
    "fs-check-version 8:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
    "fs-check-version 8:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
-   "fs-check-version 8:stdout": {"bytes": 319, "sha256": "d9f5d712bd0b97acf7723ec2ab8beeff12e3b8d2830870b2fa6d68702a5317b0"},
+   "fs-check-version 8:stdout": {"bytes": 332, "sha256": "bdaa10890602bda5c1a7a170db5bd4555e68f035205f72efd0f1cfc959e4f46c"},
    "fs-check-version 9:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
    "fs-check-version 9:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
    "fs-check-version 9:stdout": {"bytes": 16780, "sha256": "55ea1169c0d8cdf58b1a65970a21c8c7b7f89c5ccf18071cf323e68ec8eca1e5"},

@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "8fd3adb4a437850529bbe2a2d558a57fdb13ed26", "date": "2026-12-27", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "897f8a8dc97181202a347b78a376f1bdf47d7c57", "date": "2026-12-27", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -6796,9 +6796,11 @@
    "drawn gaussian": {"dtype": "<f4", "sample": "284c9fbf73a5ca3e27e619bd1d5e453e073d6a3f93006cbf968ca43f629c01bf", "sha256": "6bb8bf94d6cd13c27331d4378264c6d41a37957bbd0ae06f19dd1dea9470ada2", "shape": [326], "sum": "-4.086177796125412e-07"},
    "drawn mean": {"dtype": "<f4", "sample": "afa826bfaa9a45bfa2f26a3f309b35bfa7a644bfb63f0640cac26fbfe61195bf", "sha256": "c126cf691c4376596c5eb28ca25d4cca08f419cf558ff310de6d62f6e3b04017", "shape": [326], "sum": "2.0302832126617432e-07"},
    "gaussian": {"dtype": "<f4", "sample": "3dd4ab3e14b60c3973aeba3ac517233d5dd77cbb3d9a5c3b187fd53ac81642bc", "sha256": "3b24317472a76db55ef2ad9376bc227ac09254b843c3aee7e81c3e0d9e146e42", "shape": [326], "sum": "10.537053137908515"},
+   "mapped": {"dtype": "<f4", "sample": "e4c39b3f8a02ff3f4e560e4116481540d35db94039fca0405db11a40ffff0941", "sha256": "6f38d82f4d07afbb712846250024e6e76cf8d84147755fed3dd686ba222acbe8", "shape": [326], "sum": "2040.4676070213318"},
    "maximum": {"dtype": "<f4", "sample": "02f991bfe623443ed64bd5bdf28a71bea037aabda163bc3dfdffedbd724501be", "sha256": "13514231a365d9c6114ba3b72400ad4abba6279426869cfd731f2b7f4e899713", "shape": [326], "sum": "-93.5032826429233"},
    "mean": {"dtype": "<f4", "sample": "12a437bf8edbc43da64d71bddc324fbe914d96bc98aa833d495a85bd78b984bc", "sha256": "b5ba02eb7a62e8368d2df6341ed5c06dd2ca366a7f0f3f1661b427bf899500c1", "shape": [326], "sum": "-52.14908408978954"},
    "minimum": {"dtype": "<f4", "sample": "3fac96be9ca7373a840e60bcc5da2cbeaf213e3d1de3153dafa465bc282ec03d", "sha256": "73452fb8d179d6ba9f7b86a6dc1062dbfd9c60d4e086655548d0b28e5aef3206", "shape": [326], "sum": "-10.794885572890053"},
+   "patch mean": {"bytes": 1319, "sha256": "53d8cf096f281b0fc9dcf926a097658169340171b8f5da3ddae51beaeb167e4e"},
    "ratio": {"dtype": "<f4", "sample": "a5037840b0b3884397b4f34034ddb23fca2fe53f3ae120406ba804413333ac3f", "sha256": "9d885e46f6a202c3407e43c577f607c7a4b4715971f1543e2ffbc0b1f95d145e", "shape": [326], "sum": "4067.80184173584"}
   },
   "py.freesurfer.mris_inflate": {

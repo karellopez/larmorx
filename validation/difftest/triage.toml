@@ -4911,3 +4911,11 @@ signature = ["the answer"]
 status = "fixed"
 explanation = "First trial 2026-12-27 (1 of 1,219 cases, larmorx's): the whole volume of the vertices (`-th3`) in its sixth digit. FreeSurfer takes the third of a vertex's sum, larmorx added thirds up; looked at closely, the faces' total is added up before the volumes are made floats. Again with the same seed: 1,142 of 1,142."
 link = "validation/src/larmorx_validation/parity/freesurfer_anatomical_stats.py (the group whole, the heads third and float)"
+
+[[difference]]
+tool = "freesurfer-remesh"
+implementation = "clean-room"
+signature = ["the answer"]
+status = "fixed"
+explanation = "First trial 2026-12-27 (1 of 1,450 cases, larmorx's): on a cube's flat side FreeSurfer takes two faces 0.09 mm apart to cut each other (their corners lie within 6e-6 mm of one plane) and moves them; larmorx asked only faces whose boxes nearly touch. A face flat with a neighbour is looked at with every face of its voxels now. A second trial with another seed: 884 of 884."
+link = "validation/src/larmorx_validation/parity/freesurfer_remesh.py (the group count, lh.flat); crates/larmorx-fs-surf/src/crossing.rs (faces_apart_in_one_plane)"

@@ -52,9 +52,9 @@ starts no other agent.
 | **5. Clean rooms of the rest** | ANTs and ITK, the field maps, the resampler and nitransforms, the confounds, fMRIPrep's Python steps; FNIRT, `applywarp`, `convertwarp` and `fugue` as replica and clean room, with FLIRT's `-warp`, `epi_reg` and `flirt_average` | after step 4 |
 | **6. The end** | the final validation phase, the speeds on a quiet machine, release 0.1.0 | |
 
-**The clean rooms run through every step** (three agents and the spec writer), built for speed, audited at every merge. **With batch 180 (2026-12-27) every slow program of the classic stream has one, and of all programs of the classic and the longitudinal stream and of fMRIPrep's calls eight are left**, each with a chain:
-`mri_watershed` (half done), `mri_fwhm`, `mris_remove_intersection`, `mris_topo_fixer`, `fslregister`, `mni152reg`, `defect2seg`'s own steps, Talairach's QA script. Then: what the written ones still lack (`mri_ca_register -bigventricles`), speed at 8 threads,
-the evidence pages of every program, and `recon-all` itself from the clean rooms. Random testing for each program goes on beside.
+**The clean rooms run through every step** (three agents and the spec writer), built for speed, audited at every merge. **With batch 180 (2026-12-27) every slow program of the classic stream has one, and of all programs of the classic and the longitudinal stream and of fMRIPrep's calls ten are left**, each with a chain:
+`mri_watershed` (half done), `mri_fwhm`, `mris_remove_intersection`, `mris_topo_fixer`, `pctsurfcon`, `vertexvol`, `defect2seg`, `fslregister`, `mni152reg`, Talairach's QA script; and `recon-all` itself. `mri_surfcluster` and `mris_preproc` have a clean room and no replica yet. Then: what the written ones still lack (`mri_ca_register -bigventricles`), speed at 8 threads,
+the evidence pages of every program. Random testing for each program goes on beside.
 **Every agent runs on Opus 5.6 at extra high effort** (the user, the same day).
 **The incomplete programs, one by one:** the decision log, 2026-12-23, and the workspace's `ORCHESTRATOR-FOLLOWUPS.md`.
 

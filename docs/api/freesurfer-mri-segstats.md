@@ -17,7 +17,7 @@ until its first release), and `"auto"` (the default) takes the replica where tha
 `"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
-([the record](../validation/freesurfer-segstats.md)); recon-all's tables of 12 recorded runs are the same in every digit,
+([the record](../validation/freesurfer-segstats.md)); recon-all's tables of 17 recorded runs are the same in every digit,
 in both modes. By default it differs only where a defect below is corrected.
 
 **Not there yet** (one line says so, exit status 1): the brain's volumes when the subject has no `stats/brainvol.stats` or with `--no-cached` (they are measured on its

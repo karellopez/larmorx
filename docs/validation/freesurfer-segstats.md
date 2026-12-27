@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mri_segstats: the clean room
 
-**All cases agree.** 27 cases on the `standard` tier: 27 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 33 cases on the `standard` tier: 33 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_segstats (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_segstats, run beside larmorx in a folder made for the case; the tables of the recorded recon-all runs
-- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
-- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-segstats --tier standard`
-- **Original programs:** 2242 runs: 0 from the oracle cache, 2242 run (2242 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
+- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-segstats --tier standard`
+- **Original programs:** 2300 runs: 0 from the oracle cache, 2300 run (2300 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 682 chosen lines (every option, kind of segmentation and input, the partial volumes, waveforms, a subject's volumes and holes, the failures), seeded segmentations with seeded options, and recon-all's `aseg.stats`, `wmparc.stats` and `vsinus.stats` of 12 recordings: every digit.
+**Compared:** 747 chosen lines (every option, kind of segmentation and input, the partial volumes, waveforms, a subject's volumes and holes, the failures), seeded segmentations with seeded options, and recon-all's `aseg.stats`, `wmparc.stats` and `vsinus.stats` of 12 recordings: every digit.
 
 **Time** of recon-all's call on a recorded head (`aseg.stats`, 256³ voxels), in seconds, the program's start, reading and writing included (the machine's load was 54: a first estimate unless it is near 0):
 
@@ -37,16 +37,16 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| lines | 13 | 13 | 0 | 0 | 0 |
+| lines | 14 | 14 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
-| recorded | 12 | 12 | 0 | 0 | 0 |
+| recorded | 17 | 17 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (8eb5062cfc97) |
-| larmorx-testdata | 52e371aab0ac |
+| larmorx | 0.1.0rc1 (25d4316f39f5) |
+| larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
 | CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |
@@ -54,7 +54,7 @@
 
 ## Notes
 
-The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's program. `--annot`, `--slabel` (a surface's areas) and the brain's volumes computed without the subject's cache are not there yet: one line says so.
+The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's program. The brain's volumes computed without the subject's cache are not there yet: one line says so.
 
 ## All cases
 
@@ -70,6 +70,7 @@ The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's
 | `seg` | pass | 2/2 | the segmentation changed first: labels replaced, eroded, one voxel |
 | `registration` | pass | 2/2 | the input on the segmentation's grid |
 | `subject` | pass | 2/2 | a subject's intracranial volume, brain volumes and holes |
+| `surfaces` | pass | 2/2 | the regions and labels of a surface, their areas |
 | `alone` | pass | 2/2 | the options that are programs of their own |
 | `atlas` | pass | 2/2 | the colours of an atlas's labels |
 | `output` | pass | 2/2 | the outputs' names |
@@ -77,8 +78,13 @@ The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's
 | `random-standard` | pass | 2/2 | 1500 lines drawn with volumes made for them |
 | `tables-ds000005-sub-01-classic` | pass | 4/4 | recon-all's tables of a recorded head |
 | `tables-ds000005-sub-01-v8` | pass | 6/6 | recon-all's tables of a recorded head |
+| `tables-ds000114-sub-01-classic-base` | pass | 4/4 | recon-all's tables of a recorded head |
+| `tables-ds000114-sub-01-classic-long` | pass | 4/4 | recon-all's tables of a recorded head |
+| `tables-ds000114-sub-01-classic-tp1` | pass | 4/4 | recon-all's tables of a recorded head |
+| `tables-ds000114-sub-01-classic-tp2` | pass | 4/4 | recon-all's tables of a recorded head |
 | `tables-ds000228-sub-pixar008-classic` | pass | 4/4 | recon-all's tables of a recorded head |
 | `tables-ds000228-sub-pixar008-v8` | pass | 6/6 | recon-all's tables of a recorded head |
+| `tables-ds000256-sub-CTS203-classic-t2pial` | pass | 4/4 | recon-all's tables of a recorded head |
 | `tables-ds002422-sub-02-classic` | pass | 4/4 | recon-all's tables of a recorded head |
 | `tables-ds002422-sub-02-v8` | pass | 6/6 | recon-all's tables of a recorded head |
 | `tables-ds004173-sub-603309-classic` | pass | 4/4 | recon-all's tables of a recorded head |

@@ -160,6 +160,7 @@ One record per validated tool: larmorx compared, case by case, with the referenc
 | [freesurfer-brainvol-stats](freesurfer-brainvol-stats.md) | `lx.freesurfer.mri_brainvol_stats` and `larmorx freesurfer mri_brainvol_stats` (clean room, `crates/larmorx-fs-measures`) | FreeSurfer 8.2.0's `mri_brainvol_stats`, run beside larmorx in a folder made for the case | `experimental` (10 of 10 cases identical) |
 | [freesurfer-paint](freesurfer-paint.md) | `lx.freesurfer.mrisp_paint` and `larmorx freesurfer mrisp_paint` (clean room, `crates/larmorx-fs-measures`) | FreeSurfer 8.2.0's `mrisp_paint`, run beside larmorx in a folder made for the case | `experimental` (16 of 16 cases identical) |
 | [freesurfer-curvature-stats](freesurfer-curvature-stats.md) | `lx.freesurfer.mris_curvature_stats` and `larmorx freesurfer mris_curvature_stats` (clean room, `crates/larmorx-fs-measures`) | FreeSurfer 8.2.0's `mris_curvature_stats`, run beside larmorx in a folder made for the case | `experimental` (15 of 15 cases identical) |
+| [freesurfer-surface-convert](freesurfer-surface-convert.md) | `lx.freesurfer.mris_convert` and `larmorx freesurfer mris_convert` (clean room, `crates/larmorx-fs-measures`) | FreeSurfer 8.2.0's `mris_convert`, run beside larmorx in a folder made for the case | `experimental` (19 of 19 cases identical) |
 <!-- END GENERATED: records table -->
 
 The table is generated from [validation/tools.toml](../../validation/tools.toml) and each

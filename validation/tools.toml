@@ -1703,3 +1703,18 @@ id = "freesurfer-curvature-stats"
 larmorx = "`lx.freesurfer.mris_curvature_stats` and `larmorx freesurfer mris_curvature_stats` (clean room, `crates/larmorx-fs-measures`)"
 reference = "FreeSurfer 8.2.0's `mris_curvature_stats`, run beside larmorx in a folder made for the case"
 status = "`experimental` ({freesurfer-curvature-stats.pass} of {freesurfer-curvature-stats.compared} cases identical)"
+
+
+[[tool]]
+id = "freesurfer-surface-convert"
+title = "FreeSurfer's mris_convert (a surface, its values or its regions in another format or space)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_convert", "lx.freesurfer.mris_convert"]
+how = "clean room, `experimental` (2026-12-27: every option, format, message, exit status and failure case of `specs/mris_convert.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1962 to FS-1971, FS-2145, FS-2437 to FS-2448 and FS-2462 corrected by default)"
+validation = "[{freesurfer-surface-convert.pass} of {freesurfer-surface-convert.compared}](record:freesurfer-surface-convert) cases: the same exit status, output, messages and files with `reproduce`; by default the same but for last digits of `--angle` (correctly rounded), or the defect named; sMRIPrep's and `vertexvol`'s calls on six recorded heads"
+
+[[record]]
+id = "freesurfer-surface-convert"
+larmorx = "`lx.freesurfer.mris_convert` and `larmorx freesurfer mris_convert` (clean room, `crates/larmorx-fs-measures`)"
+reference = "FreeSurfer 8.2.0's `mris_convert`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-surface-convert.pass} of {freesurfer-surface-convert.compared} cases identical)"

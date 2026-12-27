@@ -167,6 +167,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mris_calc"),
     surfaces("mris_anatomical_stats"),
     surfaces("mris_autodet_gwstats"),
+    measures("mris_convert"),
     surfaces("mris_curvature"),
     topology("mris_fix_topology"),
     measures("mris_curvature_stats"),

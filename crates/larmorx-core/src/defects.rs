@@ -5595,6 +5595,32 @@ defects! {
         "mri_surf2volseg with an annotation without a colour table, when FreeSurfer's own (Simple_surface_labels2009.txt) cannot be read, takes every region for unknown (0, 5001, 5002), with status 0 and a message for every colour looked up; corrected: an error, status 1; reproduce: as FreeSurfer";
     FS_2436 = "FS-2436", "FreeSurfer", true,
         "mris_curvature_stats -G with no vertex to look at (an empty label, filters that leave none) stops with a failed assertion about distances (signal 11); corrected: an error, status 1; reproduce: the assertion";
+    FS_2437 = "FS-2437", "FreeSurfer", true,
+        "mris_convert --upsample and --max-edge-stat on a surface with a border: FreeSurfer's table of edges ends at the first edge that has one face only, so the few edges before it are cut or looked at and the others taken for edges of no length (status 0, after 'ERROR: MRISedges(): not enough faces'); corrected: every edge, one of the border with its one face";
+    FS_2438 = "FS-2438", "FreeSurfer", true,
+        "mris_convert --annot --ctab with a colour table that cannot be read goes on with the annotation's own after the reader's message, status 0; corrected: status 1 and nothing written";
+    FS_2439 = "FS-2439", "FreeSurfer", true,
+        "an annotation read from a GIFTI file that holds a surface too (mris_convert --annot and every program that reads an annotation by its name): the labels go to the file's own surface, so every vertex gets region 0 and no table, with status 0 (a crash when they are written to a GIFTI file); corrected: the file's labels";
+    FS_2440 = "FS-2440", "FreeSurfer", true,
+        "mris_convert -p --upsample: the finer surface of a patch is made of the faces that were taken out as well, and FreeSurfer stops at a face that no vertex has (status 252, with numbers from memory in its message) or crashes; corrected: an error before anything is made, status 1";
+    FS_2441 = "FS-2441", "FreeSurfer", true,
+        "mris_convert --volume2 with two surfaces of different numbers of vertices: a second one with more gives numbers of its first vertices, status 0, one with fewer crashes; corrected: an error, status 1";
+    FS_2442 = "FS-2442", "FreeSurfer", true,
+        "mris_convert --upsample gives a surface that no longer says that its coordinates are scanner coordinates, nor its group's area and the command lines that made it; corrected: they are kept";
+    FS_2443 = "FS-2443", "FreeSurfer", true,
+        "mris_convert --parcstats with an annotation without a colour table crashes (signal 11); corrected: an error, status 1";
+    FS_2444 = "FS-2444", "FreeSurfer", true,
+        "mris_convert --max-edge-stat with a measure's number other than 0, 1 and 2 crashes (signal 11) after its message; corrected: the message and status 1";
+    FS_2445 = "FS-2445", "FreeSurfer", true,
+        "mris_convert -p to a GIFTI or STL file writes every face that is not of the patch as a triangle of vertex 0 three times; corrected: the patch's faces alone (every vertex of the surface stays in the file, as in FreeSurfer)";
+    FS_2446 = "FS-2446", "FreeSurfer", true,
+        "a patch that is read (mris_convert -p) and holds vertex 0 has it marked as a vertex on the cut, whatever its file says; corrected: as the file says";
+    FS_2447 = "FS-2447", "FreeSurfer", true,
+        "mris_convert never measures the surface of --splitgifti's file, nor two surfaces as one (--combinesurfs): the normals it writes (-n, an STL file) are zeros, and with the first a change that needs its measures (--to-scanner, --to-tkr, -s, --upsample) crashes; corrected: as for any surface";
+    FS_2448 = "FS-2448", "FreeSurfer", true,
+        "mris_convert writes the normals (-n, an STL file) of the place where the surface was before -t, --left-right-rev, --to-surf or, for a patch, -o: not those of the surface it writes; corrected: the surface's own";
+    FS_2462 = "FS-2462", "FreeSurfer", true,
+        "mris_convert --combinesurfs to a FreeSurfer surface file writes the old quadrangle format, which loses faces when it is read again (7,669 of 10,240 of two surfaces come back); corrected: the triangle file, as every other output of this program";
     FS_2510 = "FS-2510", "FreeSurfer", true,
         "rca-surfreg --threads with anything but a number above 0: mris_register's thread library takes it for a count of billions and ends the program ('libgomp: Out of memory allocating ...', then ERROR:, status 1) after the log was begun; larmorx says so before anything is written, in both modes (rule B)";
     FS_2511 = "FS-2511", "FreeSurfer", true,

@@ -46,6 +46,7 @@ import shutil
 import struct
 import sys
 import warnings
+import zlib
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePath
@@ -15519,9 +15520,10 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"labels": np.asarray(r.output.data)}
 
 
-def _measured(ctx: Context, program: str, lines: Sequence[str], hide: Callable[[str], str] = str) -> dict[str, Any]:  # fmt: skip
+def _measured(ctx: Context, program: str, lines: Sequence[str], hide: Callable[[str], str] = str, plain: Callable[[str, bytes], bytes] = lambda name, b: b) -> dict[str, Any]:  # fmt: skip
     """Lines of a program of the measures' clean room in the case's folder, a ``!`` before those with FreeSurfer's defects: each one's status and
-    streams (``hide``: what they say of the run itself taken out), and the files it leaves, which are then taken away."""
+    streams (``hide``: what they say of the run itself taken out), and the files it leaves (``plain``: by their name, what they say of it taken
+    out), which are then taken away."""
     out: dict[str, Any] = {}
     given = {p for p in ctx.dir.rglob("*") if p.is_file()}
     with _fs_files(ctx) as masked:
@@ -15533,7 +15535,7 @@ def _measured(ctx: Context, program: str, lines: Sequence[str], hide: Callable[[
             code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", program, *words], [], None)  # fmt: skip
             out.update(_status_outputs(f"{k}", (code, *(hide(masked(s)) for s in streams))))
             for path in sorted({p for p in ctx.dir.rglob("*") if p.is_file()} - given):
-                out[f"{k}:{path.name}"] = np.frombuffer(path.read_bytes(), np.uint8)
+                out[f"{k}:{path.name}"] = np.frombuffer(plain(path.name, path.read_bytes()), np.uint8)  # fmt: skip
                 path.unlink()
     return out
 
@@ -15651,6 +15653,88 @@ def _(ctx: Context) -> dict[str, Any]:
         f"-G -m --vertexAreaNormalize {on}", f"-z 3 -m {on} curv", f"{on} none curv", "-x", "-h 0", "-c", "-F none src lh", f"-l none {on}",
     ]  # fmt: skip
     return _measured(ctx, "mris_curvature_stats", lines)
+
+
+def _many_forms(folder: Path) -> None:
+    """:func:`_two_heads` with the source's left surface in a volume's geometry, whole and with a hole, a part of it cut out, a second surface
+    and overlays in GIFTI files."""
+    _two_heads(folder)
+    at, faces = _fs_octahedron(6, 3)
+    at = at * np.float32(2.25)
+    grid = "valid = 1\nfilename = x.mgz\nvolume = 30 32 28\nvoxelsize = 1 1.5 2\nxras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = 1 -2 3\n"
+    tag = np.array([2, 0, 20], ">i4").tobytes() + grid.encode()
+    for name, scale, kept in (
+        ("white", 1.0, faces),
+        ("orig", 0.9375, faces),
+        ("open", 1.0, faces[5:]),
+    ):
+        counts = np.array([len(at), len(kept)], ">i4").tobytes()
+        body = (at * np.float32(scale)).astype(">f4").tobytes() + kept.astype(">i4").tobytes()
+        (folder / f"src/surf/lh.{name}").write_bytes(b"\xff\xff\xfecreated by larmorx\n\n" + counts + body + tag)  # fmt: skip
+    inside = np.flatnonzero(at @ np.array([1, 2, 3]) > -9)
+    rows = b"".join(np.array([v + 1 if at[v, 2] > -2 else -v - 1], ">i4").tobytes() + (at[v] * np.float32(1.25)).astype(">f4").tobytes() for v in inside)  # fmt: skip
+    (folder / "src/surf/lh.cut.patch").write_bytes(np.array([-1, len(inside)], ">i4").tobytes() + rows)  # fmt: skip
+    data = lambda v: base64.b64encode(zlib.compress(v.tobytes())).decode()  # noqa: E731
+    value = np.arange(len(at)) % 13 / 4 - 1
+    arrays = [("POINTSET", at.astype("<f4"), ""), ("TRIANGLE", faces.astype("<i4"), "")]
+    arrays += [("SHAPE", value.astype("<f4"), "one"), ("SHAPE", (value * value).astype("<f4"), "")]
+    arrays += [("TTEST", (value + k).astype("<f4"), "") for k in (0.5, 2)]
+    text = f'<?xml version="1.0" encoding="UTF-8"?>\n<GIFTI Version="1.0" NumberOfDataArrays="{len(arrays)}">\n<MetaData/>\n<LabelTable/>\n'
+    for intent, v, name in arrays:
+        dims = " ".join(f'Dim{i}="{n}"' for i, n in enumerate(v.shape))
+        said = [("Name", name)] * bool(name) + [("ShapeDataType", "Curvature")] * (
+            intent == "SHAPE"
+        )
+        meta = "".join(f"<MD><Name>{a}</Name><Value>{b}</Value></MD>" for a, b in said)
+        kind = "INT32" if intent == "TRIANGLE" else "FLOAT32"
+        text += f'<DataArray Intent="NIFTI_INTENT_{intent}" DataType="NIFTI_TYPE_{kind}" ArrayIndexingOrder="RowMajorOrder" Dimensionality="{v.ndim}" {dims} Encoding="GZipBase64Binary" Endian="LittleEndian" ExternalFileName="" ExternalFileOffset="">\n<MetaData>{meta}</MetaData>\n<Data>{data(v)}</Data>\n</DataArray>\n'
+    (folder / "all.gii").write_text(text + "</GIFTI>\n", newline="\n")
+    (folder / "src/label/lh.cortex.label").write_bytes((folder / "a.label").read_bytes())
+    (folder / "t.txt").write_text("r1 2.5\nr2 -1\nr9 4\n", newline="\n")
+
+
+def _unsigned(name: str, b: bytes) -> bytes:
+    """A surface's or a GIFTI file's content without its writer, its day, the commands that made it and its
+    volume's whole name; a GIFTI file's numbers unpacked."""
+    if name.endswith(".gii"):
+        b = re.sub(rb"<Data>([^<]*)</Data>", lambda m: b"<Data>" + zlib.decompress(base64.b64decode(m[1])).hex().encode() + b"</Data>", b)  # fmt: skip
+        return re.sub(rb"(\[(?:UserName|Date|VolGeomFname|TAG_CMDLINE#\d+)\]\]></Name>\s*<Value><!\[CDATA\[)[^\]]*", rb"\1", b)  # fmt: skip
+    if b[:3] == b"\xff\xff\xfe":
+        # (the tags after the numbers: what says how the file was made, last)
+        b = b[:3] + b[b.index(b"\n") :]
+        return b[: b.rindex(b"cras")]
+    return b
+
+
+@case("cli.freesurfer.mris_convert", covers=("cli:freesurfer mris_convert",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_convert``: a surface in every format and space, moved, turned, finer (FS-2437 where it has a hole), its overlays,
+    regions and labels, a part of it, a GIFTI file's overlays one by one (FS-394, FS-2145), two surfaces as one (FS-2462), the normals of a
+    surface turned round (FS-2448), the measures that end the program, messages."""
+    _many_forms(ctx.dir)
+    white, orig = "src/surf/lh.white", "src/surf/lh.orig"
+    lines = [
+        *(f"{white} ./{o}" for o in ("lh.o", "o.gii", "o.asc", "o.vtk", "o.stl", "o.geo", "o.tri", "o.mgh")), f"--to-scanner {white} ./lh.o", f"--to-scanner --cras_subtract {white} ./o.asc", f"--center --left-right-rev -s 1.5 {white} ./o.gii", f"--to-surf {orig} --vol-geom mask.mgh {white} ./o.gii",
+        f"--left-right-rev {white} ./o.stl", f"!--left-right-rev {white} ./o.stl", f"--upsample 2 1 {white} ./o.asc", f"--upsample 1 4 {white} ./o.stl", "--upsample 1 0 src/surf/lh.open ./o.asc", "!--upsample 1 0 src/surf/lh.open ./o.stl",
+        f"-c thickness {white} ./lh.o", f"-c thickness {white} ./lh.o.gii", f"--mergegifti -c thickness lh.thickness {white} ./o.gii", f"-c none {white} ./o.asc", f"!-c none {white} ./o.asc",
+        f"--annot p.annot {white} ./o.gii", f"--annot p.annot --no-writect {white} ./o.gii", f"--annot p.annot {white} ./o.mgh", f"--annot p.annot --parcstats t.txt {white} ./o.asc", f"--label a.label V1 {white} ./lh.o.annot", f"--label a.label V1 --labelstats ./s.gii {white} ./o.gii",
+        f"-n {white} ./o.asc", f"-v {white} ./o.txt", f"-a {white} ./o.txt", "-p src/surf/lh.cut.patch ./lh.o", "-p src/surf/lh.cut.patch ./o.asc", "!-p src/surf/lh.cut.patch ./o.gii", f"-p -o {orig} src/surf/lh.cut.patch ./o.gii",
+        "--splitgifti --giftioutdir . all.gii ./o.asc", "!--splitgifti --giftioutdir . all.gii ./o.stl", f"--combinesurfs {white} {orig} ./lh.both", f"!--combinesurfs {white} {orig} ./lh.both", f"--combinesurfs {white} {orig} ./o.gii",
+        f"--volume2 {orig} {white} nolabel ./lh.v", "--volume src lh ./v.mgh", f"--area {white} ./a.mgh", f"--angle {white} ./a.mgh", f"--max-edge-stat {white} 0 ./e.mgh", f"--max-edge-stat {white} 2 ./e.mgh", f"--label2mask {white} a.label ./m.mgh", f"--to-curv mask.mgh {white} ./lh.c",
+        "", "--zz", "--da_num", white, "none ./lh.o", f"--to-scanner --to-tkr {white} ./lh.o", f"-r {white} ./lh.o", "-p --upsample 1 1 src/surf/lh.cut.patch ./lh.o", f"--annot none {white} ./o.gii",
+    ]  # fmt: skip
+    return _measured(ctx, "mris_convert", lines, plain=_unsigned)
+
+
+@case("py.freesurfer.mris_convert", covers=("lx.freesurfer.mris_convert",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_convert``: a surface into memory, turned and finer; its regions in a file."""
+    _many_forms(ctx.dir)
+    room: dict[str, Any] = {"implementation": "clean-room", "n_threads": 2}
+    a = lx.freesurfer.mris_convert(ctx.dir / "all.gii", left_right_rev=True, upsample=(1, 1), **room)  # fmt: skip
+    b = lx.freesurfer.mris_convert(ctx.dir / "src/surf/lh.white", ctx.dir / "o.annot", annot=ctx.dir / "src/label/lh.p.annot", **room)  # fmt: skip
+    regions = lx.freesurfer.read_annotation(b.output)
+    return {"vertices": a.output.vertices, "faces": a.output.faces, "regions": regions.regions}
 
 
 @case("py.freesurfer.mrisp_paint", covers=("lx.freesurfer.mrisp_paint", "lx.freesurfer.mris_curvature_stats"))  # fmt: skip

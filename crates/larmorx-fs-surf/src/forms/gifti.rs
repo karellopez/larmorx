@@ -28,6 +28,8 @@ use crate::names::{opens, text};
 use crate::surface::{Hemisphere, Ripped, Surface, Talairach, Values};
 use crate::write::space_of;
 
+pub mod parts;
+
 const LABEL: i32 = 1002;
 const GENMATRIX: i32 = 1004;
 const VECTOR: i32 = 1007;

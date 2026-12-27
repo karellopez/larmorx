@@ -18,8 +18,9 @@ use larmorx_fs_surf::{Columns, Surface};
 use larmorx_fs_volumes::formats::AnyFormat;
 
 use super::options::Options;
-use super::{g, mask, needed, text};
+use super::{g, mask, needed, text, unread};
 use crate::annotation::{self, Annotation};
+use crate::loading::{Files, Kind};
 use crate::nearest::Nearest;
 use crate::on_surface::{self, Around};
 
@@ -79,29 +80,37 @@ fn is_ico(subject: &Option<Vec<u8>>) -> bool {
     subject.as_deref() == Some(b"ico")
 }
 
+fn source_registration_file(o: &Options, folder: &[u8]) -> Vec<u8> {
+    let hemi = o.source_hemisphere.clone().unwrap_or_default();
+    let name = o.source_registration.as_ref().unwrap_or(&o.registration);
+    let own = || in_subject(folder, &o.source, &[&hemi, b".", name]);
+    o.source_registration_file.clone().unwrap_or_else(own)
+}
+
 /// The source's registration surface as it is read, before it is rescaled; `told`: with its line.
 fn source_registration(
     p: &mut Process,
     o: &Options,
     folder: &[u8],
     told: bool,
+    ahead: &mut Ahead,
 ) -> Result<Surface, Stop> {
-    let hemi = o.source_hemisphere.clone().unwrap_or_default();
-    let name = o.source_registration.as_ref().unwrap_or(&o.registration);
-    let file = o
-        .source_registration_file
-        .clone()
-        .unwrap_or_else(|| in_subject(folder, &o.source, &[&hemi, b".", name]));
+    let file = source_registration_file(o, folder);
     if told {
         p.put_out(&[b"Reading source registration \n ", &file[..], b"\n"].concat());
     }
-    needed(p, &file, false)
+    ahead.surface(p, &file)
 }
 
-fn target_registration(p: &mut Process, o: &Options, folder: &[u8]) -> Result<Surface, Stop> {
+fn target_surface_file(o: &Options, folder: &[u8]) -> Vec<u8> {
+    let hemi = o.target_hemisphere.clone().unwrap_or_default();
+    in_subject(folder, &o.target, &[&hemi, b".", &o.target_surface])
+}
+
+fn target_registration_file(o: &Options, folder: &[u8]) -> Vec<u8> {
     let source = o.source_hemisphere.clone().unwrap_or_default();
     let hemi = o.target_hemisphere.clone().unwrap_or_default();
-    let file = if let Some(f) = &o.target_registration_file {
+    if let Some(f) = &o.target_registration_file {
         f.clone()
     } else if source == hemi {
         let name = o.target_registration.as_ref().unwrap_or(&o.registration);
@@ -109,9 +118,50 @@ fn target_registration(p: &mut Process, o: &Options, folder: &[u8]) -> Result<Su
     } else {
         let name = o.source_registration.as_ref().unwrap_or(&o.registration);
         in_subject(folder, &o.source, &[&hemi, b".", &source, b".", name])
-    };
+    }
+}
+
+fn target_registration(
+    p: &mut Process,
+    o: &Options,
+    folder: &[u8],
+    ahead: &mut Ahead,
+) -> Result<Surface, Stop> {
+    let file = target_registration_file(o, folder);
     p.put_out(&[b"Reading target registration \n ", &file[..], b"\n"].concat());
-    needed(p, &file, false)
+    ahead.surface(p, &file)
+}
+
+/// The surfaces of a mapping read side by side before their turn comes (each reading is a quarter of the program's time), when there are
+/// threads for it.
+#[derive(Default)]
+struct Ahead(Option<Files>);
+
+impl Ahead {
+    fn new(p: &Process, o: &Options, folder: &[u8]) -> Ahead {
+        let threads = p.io_threads();
+        if threads < 2 || is_ico(&o.source) || is_ico(&o.target) {
+            return Ahead(None);
+        }
+        let files = [
+            source_registration_file(o, folder),
+            target_surface_file(o, folder),
+            target_registration_file(o, folder),
+        ];
+        let files = files.map(|f| (f, Kind::Surface)).to_vec();
+        Ahead(Some(Files::new(p, files, threads.min(3))))
+    }
+
+    /// A surface of the mapping, or the end of the program after its message.
+    fn surface(&mut self, p: &mut Process, file: &[u8]) -> Result<Surface, Stop> {
+        match &mut self.0 {
+            Some(files) if files.name() == file => match files.surface(p)? {
+                Some((s, _)) => Ok(s),
+                None => Err(unread(p, file, false)),
+            },
+            _ => needed(p, file, false),
+        }
+    }
 }
 
 /// The points of a label without a vertex given the nearest one (§7.2), on the surface's positions `at`.
@@ -298,11 +348,12 @@ pub(super) fn map(
     mut source: Label,
 ) -> Result<Label, Stop> {
     p.put_out(b"Starting surface-based mapping\n");
+    let mut ahead = Ahead::new(p, o, folder);
     let hemi = o.source_hemisphere.clone().unwrap_or_default();
     let from = if is_ico(&o.source) {
         icosahedron(p, o.source_order)?
     } else {
-        let mut s = source_registration(p, o, folder, true)?;
+        let mut s = source_registration(p, o, folder, true, &mut ahead)?;
         let white = in_subject(folder, &o.source, &[&hemi, b".white"]);
         let n = s.position.len() as i32;
         let white = on_surface::positions_beside(p, &s, &white)?;
@@ -322,11 +373,10 @@ pub(super) fn map(
         let s = icosahedron(p, o.target_order)?;
         (s.clone(), s)
     } else {
-        let trg = o.target_hemisphere.clone().unwrap_or_default();
-        let file = in_subject(folder, &o.target, &[&trg, b".", &o.target_surface]);
+        let file = target_surface_file(o, folder);
         p.put_out(&[b"Reading target surface \n ", &file[..], b"\n"].concat());
-        let surface = needed(p, &file, false)?;
-        let mut sphere = target_registration(p, o, folder)?;
+        let surface = ahead.surface(p, &file)?;
+        let mut sphere = target_registration(p, o, folder, &mut ahead)?;
         if surface.position.len() != sphere.position.len() {
             p.put_out(b"ERROR: vertex mismatch between target surface and registration\n");
             return Err(Stop::Exit(1));
@@ -679,13 +729,14 @@ pub(super) fn direct(
     to: &[u8],
 ) -> Result<i32, Stop> {
     p.put_out(b"Starting direct surface-based mapping\n");
-    let source = source_registration(p, o, folder, false)?;
+    let mut ahead = Ahead::default();
+    let source = source_registration(p, o, folder, false, &mut ahead)?;
     let Some(a) = annotation::read(p, &source, from)? else {
         let t = [super::PROGRAM, b": could not read annotation from ", from].concat();
         p.error_exit(codes::NO_FILE, &t)?;
         return Ok(1);
     };
-    let target = target_registration(p, o, folder)?;
+    let target = target_registration(p, o, folder, &mut ahead)?;
     let t = format!(
         "Building source registration hash (res={}).\n",
         g(o.resolution.into())

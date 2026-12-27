@@ -1098,3 +1098,18 @@ records' fix passes show each correction where it applies.
 
 <!-- the eighth clean-room chain, relay 3: place this row in FreeSurfer's table by its number -->
 | FS-2436 | `mris_curvature_stats -G` with no vertex to look at (filters that leave none): FreeSurfer stops with a failed assertion about distances (signal 11) | an error, status 1, noted; `reproduce`: the assertion |
+
+<!-- the eighth clean-room chain, relay 4: place these rows in FreeSurfer's table by their numbers -->
+| FS-2437 | `mris_convert --upsample` and `--max-edge-stat` on a surface with a border: only the edges before the first that has one face are cut or looked at, the others taken for edges of no length (status 0 after an error's line) | every edge, one of the border with its one face; `reproduce`: FreeSurfer's |
+| FS-2438 | `mris_convert --annot --ctab` with a table that cannot be read goes on with the annotation's own, status 0 | status 1, nothing written; `reproduce`: the annotation's own table |
+| FS-2439 | an annotation read from a GIFTI file that holds a surface too: the labels go to that surface and are lost, every vertex gets region 0 | the file's labels; `reproduce`: zeros |
+| FS-2440 | `mris_convert -p --upsample`: status 252 with numbers from memory in the message, or a crash | an error, status 1; `reproduce`: status 252 |
+| FS-2441 | `mris_convert --volume2` with surfaces of different sizes: numbers of the second one's first vertices, or a crash | an error, status 1; `reproduce`: FreeSurfer's |
+| FS-2442 | `mris_convert --upsample` forgets that the coordinates are scanner coordinates, the group's area and the command lines | kept; `reproduce`: forgotten |
+| FS-2443 | `mris_convert --parcstats` with an annotation without a colour table crashes | an error, status 1; `reproduce`: status 139 |
+| FS-2444 | `mris_convert --max-edge-stat` with a measure other than 0, 1, 2 crashes after its message | the message, status 1; `reproduce`: status 139 |
+| FS-2445 | `mris_convert -p` to GIFTI or STL: each face that is not of the patch is written as vertex 0 three times | the patch's faces alone; `reproduce`: FreeSurfer's |
+| FS-2446 | a patch that is read and written again has vertex 0 marked as lying on the cut whatever its file says | as its file says; `reproduce`: marked |
+| FS-2447 | `mris_convert` never measures the surface of `--splitgifti`'s file, nor two surfaces as one: normals of zeros, crashes where a measure is needed | measured as any surface; `reproduce`: zeros, status 139 |
+| FS-2448 | `mris_convert` writes the normals (`-n`, STL) of the place before `-t`, `--left-right-rev`, `--to-surf`, a patch's `-o` | those of the surface it writes; `reproduce`: those before |
+| FS-2462 | `mris_convert --combinesurfs` to a FreeSurfer surface file: the old quadrangle format, which loses faces when it is read again | the triangle file; `reproduce`: the quadrangle file |

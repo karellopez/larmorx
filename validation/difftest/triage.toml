@@ -4966,3 +4966,11 @@ signature = ["as FreeSurfer's, or a defect named"]
 status = "fixed"
 explanation = "First trial 2026-12-27 (some 390 of 7,400 cases, five kinds, all larmorx's): vertices farther than 16 mm from every other, of which FreeSurfer takes the first of the smallest distance in single precision, its root rounded too; the printed averages of the counts, quotients in single precision; the signs of what is no number in --norm-var's lines; the distances of --conv's line, kept in single precision; the target's counts that --trghits leaves with the target's values, which a paint file of a frame that is not there then holds. Second and third trial (3 of some 21,000 cases): --conv without a width (FS-1923), where every value is no number: which of several FreeSurfer's sums keep."
 link = "validation/src/larmorx_validation/parity/freesurfer_surf2surf.py (the groups mapping and smoothing)"
+
+[[difference]]
+tool = "freesurfer-mris-convert-clean-room"
+implementation = "clean-room"
+signature = ["the answer"]
+status = "fixed"
+explanation = "First trial 2026-12-27 (seed 20261229, half an hour, two kinds, both larmorx's): after a scale or a move to another space FreeSurfer measures the surface anew and moves a vertex whose faces' normals cancel (`mris-convert-scale-moves-a-vertex.json` beside this one); and the total volume that `--volume2` prints is the sum of the vertices' volumes before they are cut to single precision; larmorx added the cut ones, and the sixth digit told them apart in one call of some thousands. (2,100 lines drawn before the trial had shown what else there was: the tables of the earlier places of a surface that FreeSurfer keeps, FS-2447 and FS-2448.)"
+link = "validation/difftest/cases/freesurfer-mris-convert-clean-room/mris-convert-volume2-total.json"

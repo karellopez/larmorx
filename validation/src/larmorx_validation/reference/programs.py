@@ -210,10 +210,14 @@ def described(repo: Path, entries: list[dict]) -> list[dict]:
             "does": d.does,
             "api": d.page,
             "records": {
-                "replica": list(d.records),
+                # (a program without a record of its replica has none yet: `mris_preproc`)
+                **({"replica": list(d.records)} if d.records or not d.clean_room else {}),
                 **({"clean-room": [d.clean_room["record"]]} if d.clean_room else {}),
             },
-            "next_release": ["replica", *(["clean-room"] if d.clean_room else [])],
+            "next_release": [
+                *(["replica"] if d.records or not d.clean_room else []),
+                *(["clean-room"] if d.clean_room else []),
+            ],
         }
         for d in wrappers.descriptions(repo)
         if ("freesurfer", d.program) not in named

@@ -58,7 +58,19 @@ _IMPORTS = {
 }
 #: The names that every function has.
 COMMON = ("n_threads", "implementation", "rounding", "upstream_defects")
-_FIELDS = {"is", "name", "off", "out", "main", "many", "choices", "optional", "place", "instead", "absent"}
+_FIELDS = {
+    "is",
+    "name",
+    "off",
+    "out",
+    "main",
+    "many",
+    "choices",
+    "optional",
+    "place",
+    "instead",
+    "absent",
+}
 
 
 class DescriptionError(ValueError):
@@ -411,7 +423,8 @@ def module_source(d: Description) -> str:
     if "Sequence[" in text:
         std.append("from collections.abc import Sequence")
     std.append("from dataclasses import dataclass")
-    std.append("from pathlib import Path")
+    if re.search(r"\bPath\b", text):
+        std.append("from pathlib import Path")
     if "Literal[" in text:
         std.append("from typing import Literal")
     imports += [*std, ""]

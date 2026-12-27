@@ -24,6 +24,7 @@ from larmorx_validation.parity import (
 )
 from larmorx_validation.parity.freesurfer_file_names import available
 from larmorx_validation.parity.freesurfer_lines import Lines
+from larmorx_validation.parity.freesurfer_robust_register import decided
 from larmorx_validation.parity.freesurfer_small import with_home
 from larmorx_validation.parity.harness import Case, CheckList, Suite
 
@@ -523,7 +524,7 @@ PROGRAMS: freesurfer_small.Programs = {
     "mri_seg_diff": Lines("mri_seg_diff", fill_seg_diff, SEG_DIFF, {"smoke": (20, 1), "standard": (300, 2)}, draw_seg_diff, {"mask": run_itself, "memory": ("FS-1807",)}),
     "mri_compile_edits": Lines("mri_compile_edits", fill_edits, EDITS, {"smoke": (20, 1), "standard": (300, 2)}, draw_edits, {"memory": ("FS-2091",)}),
     "mri_fuse_segmentations": Lines("mri_fuse_segmentations", fill_fuse, FUSE, {"smoke": (20, 1), "standard": (300, 2)}, draw_fuse, {"mask": run_time, "memory": ("FS-2093", "FS-2094", "FS-308", "FS-309", "FS-310", "FS-504")}),
-    "mri_add_new_tp": with_home(Lines("mri_add_new_tp", fill_base, ADD, {"smoke": (1, 1), "standard": (6, 2)}, draw_base, {})),
+    "mri_add_new_tp": with_home(Lines("mri_add_new_tp", fill_base, ADD, {"smoke": (1, 1), "standard": (6, 2)}, draw_base, {}), decided()),
 }  # fmt: skip
 
 

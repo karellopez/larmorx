@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 
 from larmorx._defects import UpstreamDefectsName
 from larmorx._replica import ImplementationName, RoundingName

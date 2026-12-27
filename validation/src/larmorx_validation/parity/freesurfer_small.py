@@ -69,9 +69,12 @@ def run_case(programs: Programs, case: Case, checks: CheckList) -> None:
         programs[name].run(inner, checks)
 
 
-def with_home(lines: Lines) -> Lines:
-    """The lines with FreeSurfer's folder in ``FREESURFER_HOME`` for larmorx too, for a program that names it or asks for it."""
+def with_home(lines: Lines, preload: str = "") -> Lines:
+    """The lines with FreeSurfer's folder in ``FREESURFER_HOME`` for larmorx too, for a program that names it or asks for it.
+    ``preload``: a library whose functions the official program takes before the C library's (the registrations' complex numbers, as the
+    project has decided them: :func:`~larmorx_validation.parity.freesurfer_robust_register.decided`)."""
     before = f"FREESURFER_HOME={shlex.quote(freesurfer_env().get('FREESURFER_HOME', ''))} "
+    before = f"LD_PRELOAD={shlex.quote(str(preload))} {before}" if preload else before
     groups = {k: (what, [before + x for x in some]) for k, (what, some) in lines.groups.items()}
     return replace(lines, groups=groups, draw=lambda rng, where: before + lines.draw(rng, where))
 

@@ -202,8 +202,9 @@ pub(super) fn convolve(
             for &(u, weight) in &w.found {
                 for (f, to) in to.iter_mut().enumerate() {
                     let x = from[f * n + u as usize];
+                    // (of several numbers that are none the last one stays, as in FreeSurfer's program)
                     *to = if odd {
-                        add32(*to, narrow(mul64(widen(x), weight)))
+                        add32(narrow(mul64(widen(x), weight)), *to)
                     } else {
                         *to + (weight * f64::from(x)) as f32
                     };

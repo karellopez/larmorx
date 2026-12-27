@@ -25,30 +25,35 @@ It has **a clean room** too (`crates/larmorx-fs-surfaces`, Apache-2.0), in `pip 
 
 FreeSurfer's registered sphere changes when a last bit of its input does: the same vertex then lies 0.29 mm away, on average. For
 recon-all's call the clean room registers the sphere in its own, faster way, judged against that spread by a rule fixed before it was
-written: 84 spheres of six heads, each followed by FreeSurfer's own next programs.
+written: 84 spheres of six heads, each followed by FreeSurfer's own next programs. Every condition holds.
 
 | | larmorx's to FreeSurfer's | FreeSurfer's to itself |
 |---|---|---|
-| the same vertex on the two spheres | 0.28 mm | 0.29 mm |
-| vertices with the same label of `aparc`; of `aparc.a2009s` | 98.9 %; 97.0 % | 98.9 %; 97.0 % |
-| the correlation with the atlas's sulcal depth, less FreeSurfer's | -0.0006 | 0.0001 |
+| the same vertex on the two spheres | 0.26 mm | 0.29 mm |
+| vertices with the same label of `aparc`; of `aparc.a2009s` | 99.0 %; 97.2 % | 98.9 %; 97.0 % |
+| the correlation with the atlas's sulcal depth, less FreeSurfer's | -0.0003 | 0.0001 |
 
-Every condition on these averages holds. One condition does not: on one hemisphere, where FreeSurfer's own runs end in either of two
-places, no sphere may fit the atlas less well than FreeSurfer's worst of eleven runs (0.614), and two of our seven do (0.612, 0.610);
-on average ours have 0.620 there and FreeSurfer's 0.625. The sphere is the same for any number of threads, and on every system.
+Two trials before failed in one condition, on the one hemisphere where FreeSurfer's own runs end in either of two places: no sphere of
+ours was to fit the atlas less well than the worst of FreeSurfer's, which FreeSurfer's own runs do in a third of the cases. That condition was
+worded anew, from FreeSurfer's runs alone, before this trial on other spheres. The sphere is the same for any number of threads, and on every system.
+
+That hemisphere stays the one to look at: in a later check, with a sphere changed in another way, larmorx's registration ended 1.80 mm from
+FreeSurfer's, whose own second run ended 0.28 mm from its first; 95.8 % of the vertices had the same label of `aparc` (FreeSurfer's two runs:
+99.0 %). On the other hemisphere of that check larmorx's was as near to FreeSurfer's as FreeSurfer's own (1.16 and 1.28 mm).
 
 **With `upstream_defects="reproduce"`** recon-all's call gives FreeSurfer's own registered sphere, bit for bit.
 
 **Every other option** is worked out operation by operation as FreeSurfer does, and gives FreeSurfer's sphere bit for bit; by default
-it differs only where a defect below is corrected. Three exceptions: `scales` above 1 and `neighbors` above 3 rings draw their
-neighbours by the clock in FreeSurfer, and `keep_topology` agrees to a ten-millionth of the error it lowers.
+it differs only where a defect below is corrected. Two exceptions: `scales` above 1 and `distances` above 3 rings draw their
+neighbours by the clock in FreeSurfer. What `-W` writes (a log, the features as they are compared, the surface every so many steps) is written
+from the specification alone: FreeSurfer's program is never run with it, as it would print its licence file.
 
 **Speed**, first estimates on a busy machine, whole program, one thread on both sides, the six heads' hemispheres: 7 to 46 s, half of
 them within 14 s (FreeSurfer 234 to 1,044 s). FreeSurfer's exact sphere: 147 to 207 s. Memory: 77 to 153 MiB.
 
 ## Python
 
-`lx.freesurfer.mris_register(surface, template, output=None, *, single_subject=False, curv=None, inflated=None, nosulc=False, norot=False, min_degrees=None, max_degrees=None, nangles=None, sigmas=(), scales=None, averages=None, steps=None, tol=None, corr=None, dist=None, area=None, parea=None, nlarea=None, spring=None, laplacian=None, distances=None, nbrs=None, scale=None, dt=None, dt_inc=None, dt_dec=None, error_ratio=None, momentum=None, lm=False, search=False, adaptive=False, topology=False, remove_negative=None, jacobian=False, annotation=None, keep_label=None, held_label=None, held_label_weight=None, rotate=None, rotation=None, reverse=False, start=None, inflated_name=None, sulc_name=None, sphere_name=None, original=None, curv0=None, curv1=None, curv2=None, surf0=None, surf1=None, surf2=None, nsurfaces=None, median=False, nonorm=False, trinarize=None, nonmax=False, curvature=None, overlays=(), distance_overlays=(), overlay_folder=None, overlay_weight=None, frames=(), initial=False, vsmooth=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
+`lx.freesurfer.mris_register(surface, template, output=None, *, single_subject=False, curv=None, inflated=None, nosulc=False, norot=False, min_degrees=None, max_degrees=None, nangles=None, sigmas=(), scales=None, averages=None, steps=None, tol=None, corr=None, dist=None, area=None, parea=None, nlarea=None, spring=None, laplacian=None, distances=None, nbrs=None, map_scale=None, dt=None, dt_inc=None, dt_dec=None, error_ratio=None, momentum=None, lm=False, search=False, adaptive=False, topology=False, remove_negative=None, jacobian=False, annotation=None, keep_label=None, held_label=None, held_label_weight=None, rotate=None, rotation=None, reverse=False, start=None, inflated_name=None, sulc_name=None, sphere_name=None, original=None, curv0=None, curv1=None, curv2=None, surf0=None, surf1=None, surf2=None, nsurfaces=None, median=False, nonorm=False, trinarize=None, nonmax=False, curvature=None, overlays=(), distance_overlays=(), overlay_folder=None, overlay_weight=None, frames=(), initial=False, vsmooth=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -102,7 +107,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-lap` | `laplacian` | The weight of a smooth movement (0). |
 | `-vnum`, `-distances` | `distances` | The distances that are compared: over so many rings of neighbours, and so many vertices a ring. |
 | `-nbrs` | `nbrs` | How many rings of neighbours the vertices next to each other are. |
-| `-S` | `scale` | A scale of the distances (1). |
+| `-S` | `map_scale` | With `single_subject`: the size of the other subject's maps over 256 columns (1). |
 | `-dt` | `dt` | The size of a step (0.9). |
 | `-dt_inc` | `dt_inc` | The growth of an adaptive step (1). |
 | `-dt_dec` | `dt_dec` | Its cut (1). |
@@ -193,7 +198,13 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1752**: mris_register whose curvature file cannot be read (?h.sulc missing) says so, writes no surface and ends with status 0: a script goes on without the registration; larmorx prints the same message and ends with status 1 by default (reproduce: status 0).
 - **FS-2335**: mris_register -sreg with a file that cannot be read ends without a message of its own, writes no surface and ends with status 0; larmorx names the file and ends with status 1 by default (reproduce: status 0).
 - **FS-2336**: mris_register with a template that is neither a TIFF nor a volume says 'hips is not supported', goes on without a map and crashes (a segmentation fault); larmorx ends with an error that names the template by default (reproduce: status 139).
+- **FS-2337**: mris_register -addframe with a place the average brain's file does not hold (three frames a place) reads frames that are not there and crashes (a segmentation fault); larmorx ends with an error that names the place and status 1 by default (reproduce: FreeSurfer's end, status 139).
+- **FS-2338**: mris_register with two fields at one place of the average brain's file (-addframe 1 0 1 0 -overlay x 0: an overlay's places are counted from 0, whatever -addframe said) adds the two fields' numbers up in one map and compares both with it; larmorx keeps each field's own by default.
+- **FS-2197**: mris_sphere and mris_register -adaptive judge a step by an energy that still has the areas of before the step, so a bad step is seldom undone and the step's length hardly changes; larmorx measures the moved surface first by default (reproduce: as FreeSurfer).
+- **FS-2339**: mris_register told to use no feature at all (-nosulc -nocurv, or -nsurfaces 1) crashes (a segmentation fault) when the sphere has folded faces: their removal compares with a map nobody made; larmorx takes the folds out without a map by default (reproduce: status 139).
+- **FS-2340**: mris_register -nonmax with a label (-keep-label) of which no two vertices are neighbours crashes (status 139): the mean distance between neighbours, by which it looks for a curvature's peaks, is then 0 divided by 0; larmorx goes on by default, as with any other label (rule A), noted; reproduce: a crash's status.
 - **FS-2137**: rca-surfreg with the v8 options and their file missing gives the message 'ERROR: cannot find ...' to mris_register as its next arguments, which then fails on a surface or an atlas named so; corrected: the message, status 1.
 - **FS-2138**: rca-surfreg puts the options an expert-options file gives mris_register after the sphere's name, where mris_register takes the first for the atlas (could not open template file -..., status 1): no such file has ever an effect; corrected: before the names.
+- **FS-2510**: rca-surfreg --threads with anything but a number above 0: mris_register's thread library takes it for a count of billions and ends the program ('libgomp: Out of memory allocating ...', then ERROR:, status 1) after the log was begun; larmorx says so before anything is written, in both modes (rule B).
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

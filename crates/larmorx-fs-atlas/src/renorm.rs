@@ -125,7 +125,8 @@ impl Histo {
                     let ch = if old == 0.0 {
                         1.0
                     } else {
-                        ((new - old).abs() / old.abs()) as f64
+                        // (in double: whether one more pass is made depends on it)
+                        (f64::from(new) - f64::from(old)).abs() / f64::from(old).abs()
                     };
                     change = change.max(ch);
                 }
@@ -290,6 +291,8 @@ pub trait Find {
     fn least_overlap(&self) -> Option<f64> {
         None
     }
+    /// The fit of `label` was kept.
+    fn fitted(&mut self, _label: i32) {}
     /// The histogram of structure `k` of the alignment list, with how many voxels it counts; `sc`: the
     /// scales of the structures before it. `Err`: the program's status.
     fn counts(&mut self, p: &mut Process, k: usize, sc: &Scales) -> Result<(Vec<f32>, usize), i32>;
@@ -344,14 +347,24 @@ impl Stores {
 }
 
 impl Structures {
+    /// No voxel in any structure.
+    pub(crate) fn empty(&mut self) {
+        for (counts, n) in &mut self.counts {
+            counts.fill(0.0);
+            *n = 0;
+        }
+    }
+
     /// The structures of `input` with the map `inv`; `last` are those of an earlier call for the same
-    /// input and map, taken again where the atlas gives every voxel the same structure.
+    /// input and map, taken again where the atlas gives every voxel the same structure. `border`: the image that
+    /// says which voxels lie at a border, where it is another one (the first of several).
     pub fn new(
         atlas: &Atlas,
         input: &Image,
         inv: &[u32],
         stores: Stores,
         last: Option<Structures>,
+        border: Option<&[f32]>,
     ) -> Structures {
         let [w, h, d] = input.dims;
         let wh = w * h;
@@ -404,6 +417,7 @@ impl Structures {
             .with_min_len(4096)
             .for_each(|(s, &k)| *s = if white(k) { k } else { 0 });
         let twice = erode(&s, input.dims);
+        let border = border.unwrap_or(data);
         drop(s);
         let bins = Bins::new(data, stores);
         let whole = (0..d)
@@ -412,7 +426,7 @@ impl Structures {
                 let mut n = vec![[0u32; 256]; ALIGN.len()];
                 for o in z * wh..(z + 1) * wh {
                     let k = if white(once[o]) { twice[o] } else { once[o] };
-                    if k != 0 && data[o] != 0.0 && !is_border(data, input.dims, o) {
+                    if k != 0 && data[o] != 0.0 && !is_border(border, input.dims, o) {
                         n[k as usize - 1][bins.of(data[o])] += 1;
                     }
                 }
@@ -476,7 +490,7 @@ pub fn renormalize(
         p,
         "Starting GCAmapRenormalizeWithAlignment() without scales",
     );
-    let mut structures = Structures::new(atlas, input, inv, stores, None);
+    let mut structures = Structures::new(atlas, input, inv, stores, None, None);
     let weights = class_priors(atlas);
     align(p, atlas, &mut structures, &weights, (base, place))?;
     line(
@@ -499,6 +513,29 @@ pub fn align(
     (base, place): (&[u8], &Place),
 ) -> Result<Scales, i32> {
     line(p, "renormalizing by structure alignment....");
+    let input = Input::default();
+    align_input(p, atlas, structures, weights, (base, place), input)
+}
+
+/// One input of several that the renormalisation is at.
+#[derive(Default)]
+pub struct Input {
+    pub number: usize,
+    /// The means that make the atlas's histograms, where they are not its own (FS-279).
+    pub first: Option<Vec<f32>>,
+    /// The labels' peaks as the input before left them: one the atlas has no class of keeps its.
+    pub peaks: Option<Vec<f64>>,
+}
+
+/// [`align`] for `input`, the only one `atlas` holds, without its first line.
+pub fn align_input(
+    p: &mut Process,
+    atlas: &mut Atlas,
+    structures: &mut dyn Find,
+    weights: &[f32],
+    (base, place): (&[u8], &Place),
+    input: Input,
+) -> Result<Scales, i32> {
     let nlabels = atlas
         .class_label
         .iter()
@@ -510,10 +547,10 @@ pub fn align(
     let mut sc = Scales {
         scale: vec![1.0; nlabels],
         offset: vec![0.0; nlabels],
-        peak: vec![0.0; nlabels],
+        peak: input.peaks.unwrap_or_else(|| vec![0.0; nlabels]),
         computed: vec![false; nlabels],
     };
-    line(p, "renormalizing input #0");
+    line(p, format!("renormalizing input #{}", input.number));
     let b = structures.bin();
     let least_share = structures.least_share();
     // the atlas's histograms (step 3.3), every label's in one walk over the nodes: the sums of
@@ -523,7 +560,11 @@ pub fn align(
     for k in 0..nz {
         for n in (0..ny).flat_map(|j| (0..nx).map(move |i| (i * ny + j) * nz + k)) {
             for c in atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize {
-                let bin = nint(atlas.class_mean[c * atlas.ninputs] as f64).clamp(0, 255) as usize;
+                let mean = input
+                    .first
+                    .as_ref()
+                    .map_or(atlas.class_mean[c * atlas.ninputs], |m| m[c]);
+                let bin = nint(f64::from(mean)).clamp(0, 255) as usize;
                 let l = usize::from(atlas.class_label[c]);
                 histos[l].get_or_insert_with(|| vec![0.0; 256])[bin] += weights[c];
             }
@@ -540,7 +581,8 @@ pub fn align(
         let (counts, n) = structures.counts(p, k, &sc)?;
         let mut mr = Histo {
             counts,
-            pos: (0..256).map(|i| (i + 1) as f64 * b).collect(),
+            // (single-precision numbers: a position of exactly 74 is outside a window from 75)
+            pos: (1..=256).map(|i| f64::from(i as f32 * b as f32)).collect(),
         };
         if let Some(ls) = crate::diag::switch("LARMORX_CAREG_RENORM_DUMP") {
             // a diagnostic (relay 36): the structure's MR histogram's counts
@@ -705,7 +747,9 @@ pub fn align(
                 f("%2.1f", sc.peak[l as usize])
             ),
         );
-        if !sc.computed[l as usize] {
+        if sc.computed[l as usize] {
+            structures.fitted(l);
+        } else {
             sc.scale[l as usize] = 1.0;
         }
     }
@@ -879,7 +923,9 @@ pub fn align(
     }
     for l in 0..nlabels {
         if sc.computed[l] && !before[l] {
-            sc.peak[l] = sc.peak[l] * sc.scale[l] + sc.offset[l];
+            // (in single precision: 60 x 1.025 is 61.5 there, which prints 62)
+            let (peak, scale) = (sc.peak[l] as f32, sc.scale[l] as f32);
+            sc.peak[l] = f64::from(peak * scale + sc.offset[l] as f32);
         }
     }
     // step 9: too bright

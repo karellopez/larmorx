@@ -119,9 +119,10 @@ explanation = "Gaussian interpolation with a sigma or alpha of 0 or less: ANTs d
 tool = "ants-image-math"
 implementation = "port"
 signature = ["values (bit-identical)"]
-status = "register"
+status = "fixed"
 defect = "ITK-95"
-explanation = "(since 2026-12-23 also NeighborhoodStats, on the same histogram, and an axis of two voxels: GO radius 0 on 14x2x25, GD radius 2 on 7x17x2x6) ITK's moving-histogram morphology on an image whose first axis has one voxel: GO, GC, GD or GE with a radius of 0 leaves voxels at ±FLT_MAX, and with a larger radius (a 4D image, GD radius 3) gives values from outside the structuring element (99 where the ball's maximum is 97, `ants-image-math:20261025:1541`); larmorx gives the true result in both modes (rule A); the reproduce switch is a follow-up"
+explanation = "ITK's moving histogram on an image one voxel wide, or two in an axis between the first and the last (GO, GC, GD, GE with a radius of 0, in 4D with any; NeighborhoodStats): larmorx gave the true values in both modes; since 2026-12-25 `reproduce` gives ITK's, value for value"
+link = "validation/difftest/cases/ants-image-math/grey-dilation-one-voxel-wide.json"
 
 [[difference]]
 tool = "afni-tshift"
@@ -318,9 +319,10 @@ explanation = "ITK-98 reproduced: the values ITK reads outside the B-spline coef
 tool = "ants-image-math"
 implementation = "port"
 signature = ["both succeed"]
-status = "register"
+status = "fixed"
 defect = "ANTS-163"
-explanation = "Normalize or TruncateImageIntensity with a mask of another size (a 3D mask for a 4D image): ANTs reads the mask outside its buffer and exits 0; larmorx refuses in both modes, now naming ANTS-163 (class (a)). Since 2026-12-23 the same signature also for: NeighborhoodStats on an axis of one voxel (ITK-95: ITK's moving histogram crashes at radius 0, larmorx gives the true statistic); MajorityVoting, + and the like with a smaller second image (ANTS-07: ANTs reads outside it and may crash)"
+explanation = "Normalize with a mask of another size (a 3D mask for a 4D image): larmorx refused in both modes; ANTs pairs the voxels in memory order, and so does `reproduce` since 2026-12-25 (a mask of one volume by default too). A smaller second image (ANTS-07): what ANTs reads within the image's memory is read, the rest is undefined and named with its number"
+link = "validation/difftest/cases/ants-image-math/normalize-mask-of-one-volume.json"
 
 [[difference]]
 tool = "ants-denoise"
@@ -4900,3 +4902,22 @@ signature = ["as FreeSurfer's, or a defect named"]
 status = "fixed"
 explanation = "First trial 2026-12-25 (184 of 11,913 cases, three kinds, all larmorx's): `--fixtkreg` with a registration of another voxel size, which FreeSurfer refuses whatever `--float2int` says (179); its message about a label and a paint file on another subject's vertices (2; FS-2365, by default nothing said); a zero below 0, which FreeSurfer's sums over the source's vertices make one above 0 (3), and so do its sums over points of which one is outside the volume (found beside it). Second trial, the same day: 19,209 cases, no difference."
 link = "validation/src/larmorx_validation/parity/freesurfer_vol2surf.py (the groups registration, vertices, points)"
+# ------------------------------------------------- FreeSurfer's mris_anatomical_stats, the clean room (2026-12-27)
+
+[[difference]]
+tool = "freesurfer-anatomical-stats"
+implementation = "clean-room"
+signature = ["the answer"]
+status = "fixed"
+explanation = "First trial 2026-12-27 (1 of 1,219 cases, larmorx's): the whole volume of the vertices (`-th3`) in its sixth digit. FreeSurfer takes the third of a vertex's sum, larmorx added thirds up; looked at closely, the faces' total is added up before the volumes are made floats. Again with the same seed: 1,142 of 1,142."
+link = "validation/src/larmorx_validation/parity/freesurfer_anatomical_stats.py (the group whole, the heads third and float)"
+
+# ------------------------------------------------- FreeSurfer's mri_surf2surf, the clean room (2026-12-27)
+
+[[difference]]
+tool = "freesurfer-mri-surf2surf-clean-room"
+implementation = "clean-room"
+signature = ["as FreeSurfer's, or a defect named"]
+status = "fixed"
+explanation = "First trial 2026-12-27 (some 390 of 7,400 cases, five kinds, all larmorx's): vertices farther than 16 mm from every other, of which FreeSurfer takes the first of the smallest distance in single precision, its root rounded too; the printed averages of the counts, quotients in single precision; the signs of what is no number in --norm-var's lines; the distances of --conv's line, kept in single precision; the target's counts that --trghits leaves with the target's values, which a paint file of a frame that is not there then holds. Second and third trial (3 of some 21,000 cases): --conv without a width (FS-1923), where every value is no number: which of several FreeSurfer's sums keep."
+link = "validation/src/larmorx_validation/parity/freesurfer_surf2surf.py (the groups mapping and smoothing)"

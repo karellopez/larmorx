@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mris_sphere: the clean room
 
-**All cases agree.** 67 cases on the `standard` tier: 67 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 76 cases on the `standard` tier: 76 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_sphere (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_sphere, run beside larmorx in a folder made for the case; recon-all's own files
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-sphere --tier standard`
-- **Original programs:** 485 runs: 0 from the oracle cache, 485 run (485 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-sphere --tier standard`
+- **Original programs:** 486 runs: 0 from the oracle cache, 486 run (486 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 223 chosen lines (every option, kind of surface and failure), seeded surfaces with seeded options, every energy the program computes among them, and recon-all's calls on the recorded heads.
+**Compared:** 224 chosen lines (every option, kind of surface and failure), seeded surfaces with seeded options, every energy the program computes among them, and recon-all's calls on the recorded heads.
 
 ## Thresholds
 
@@ -25,13 +25,13 @@
 |---|---|---|---|---|---|
 | lines | 7 | 7 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
-| recorded | 58 | 58 | 0 | 0 | 0 |
+| recorded | 67 | 67 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (cb3904dcaac0) |
+| larmorx | 0.1.0rc1 (22f718c2e6ae) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -61,6 +61,15 @@ The clean room was written from `specs/freesurfer-mris-sphere.md`, `specs/mris_s
 | `near-quick-ds005454-sub-16-classic-1thread` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds005454-sub-16-classic-1thread` | pass | 4/4 | recon-all's full call on a recorded head |
 | `exact-quick-ds005454-sub-16-classic-1thread` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
+| `near-quick-ds000114-sub-01-classic-tp1` | pass | 3/3 | recon-all's quick call on a recorded head |
+| `near-full-ds000114-sub-01-classic-tp1` | pass | 4/4 | recon-all's full call on a recorded head |
+| `exact-quick-ds000114-sub-01-classic-tp1` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
+| `near-quick-ds000114-sub-01-classic-base` | pass | 3/3 | recon-all's quick call on a recorded head |
+| `near-full-ds000114-sub-01-classic-base` | pass | 4/4 | recon-all's full call on a recorded head |
+| `exact-quick-ds000114-sub-01-classic-base` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
+| `near-quick-ds000114-sub-01-classic-tp2` | pass | 3/3 | recon-all's quick call on a recorded head |
+| `near-full-ds000114-sub-01-classic-tp2` | pass | 4/4 | recon-all's full call on a recorded head |
+| `exact-quick-ds000114-sub-01-classic-tp2` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds000228-sub-pixar008-v8` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds000228-sub-pixar008-v8` | pass | 4/4 | recon-all's full call on a recorded head |
 | `exact-quick-ds000228-sub-pixar008-v8` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |

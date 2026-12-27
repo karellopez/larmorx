@@ -33,6 +33,7 @@
 pub mod areas;
 pub mod around;
 pub mod average;
+pub mod brain;
 pub mod closeby;
 pub mod columns;
 pub mod crossing;
@@ -45,6 +46,7 @@ pub mod follow;
 mod forms;
 pub mod fundamental;
 pub mod globe;
+pub mod images;
 pub mod lanes;
 mod links;
 pub mod map;

@@ -7,6 +7,7 @@ use larmorx_fs_core::labels::Label;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Surface;
+use larmorx_fs_volumes::formats::AnyFormat;
 
 use super::options::{Mask, Options};
 use super::shown;
@@ -187,7 +188,7 @@ fn volume(p: &mut Process, m: &Mask, format: &[u8], n: usize) -> Result<Values, 
         }
         k
     };
-    let Some(v) = p.mri_read(&m.file, kind, true)? else {
+    let Some(v) = p.read_volume(&m.file, kind, true)? else {
         p.put_out(
             &[
                 b"ERROR: could not read ",

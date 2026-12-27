@@ -14,9 +14,24 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_surf2surf.md`](../../specs/mri_surf2surf.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-surf2surf.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-surf2surf.md).
+
+It has **a clean room** too (`crates/larmorx-fs-cortex`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_surf2surf.md`](../../specs/mri_surf2surf.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-cortex/PROVENANCE.md); [the record](../validation/freesurfer-surf2surf.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its files and lines are FreeSurfer's: on three real heads the thickness and the areas on `fsaverage`, its parcellation on a head, the white surface in a functional
+image's space and a whole functional series on the cortex mapped and smoothed, and `recon-all -qcache`'s smoothing on `fsaverage`: every one is the same, to the last bit; by default
+it differs only where a defect below is corrected. The files are the same for any number of threads.
+
+**Speed.** First estimates on a busy machine, both programs on one thread, on four and on eight: a thickness map onto `fsaverage` 5.6, 5.0 and 3.8 s for FreeSurfer's program, 0.20, 0.12
+and 0.12 s here; a series of 240 time points onto `fsaverage` 7.2, 6.0 and 6.2 s against 0.5; the same series smoothed by 6 mm on the subject's own surface 21, 14 and 12 s against 1.4, 0.7 and
+0.7; `-qcache`'s smoothing by 25 mm 4.0, 2.2 and 2.3 s against 0.8, 0.3 and 0.3. It holds an eighth to a half of FreeSurfer's memory.
+
+The reports of the mapping (`srchits`, `srcdist`, `trghits`, `trgdist`, `vtxmap`) are written with `new=True` too. The smoothing by a Gaussian on the sphere (`--conv`), the
+distances of a registration (`--rms`), patches and the two programs of their own are there on the command line.
 
 ## Python
 
@@ -126,7 +141,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--help`, `--version` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -150,5 +165,12 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1922**: mri_surf2surf --prune_thr: FreeSurfer prints the threshold and prunes the values of 0 only; larmorx uses it by default (rule A), noted; reproduce: the values of 0.
 - **FS-1923**: mri_surf2surf --conv with a number of averages instead of a width: FreeSurfer's Gaussian has no width and its values are not numbers; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's values.
 - **FS-1924**: mri_surf2surf --rms without a registration of a surface's positions and without --tval: FreeSurfer computes no RMS and ends with a message about a file type; larmorx says what is missing by default, noted; reproduce: FreeSurfer's messages.
+- **FS-2366**: mri_surf2surf --sval-tal-xyz with --reg, --reg-inv or --reg-inv-lrrev: the registration given is not used, the Talairach transform is applied twice; corrected: the registration after the Talairach transform.
+- **FS-2367**: mri_surf2surf with a file <values>.dat beside the values that is no header of their selective average (a registration, for example): FreeSurfer ends with an error about the number of frames, or crashes with a .w or curvature file; larmorx leaves that file alone by default, noted; reproduce: FreeSurfer's end.
+- **FS-2368**: mri_surf2surf --cavtx: with a vertex the surface does not have FreeSurfer prints memory (larmorx ends with an error in both modes), and with a registration surface that cannot be read it crashes before its message; larmorx ends with that message by default, noted; reproduce: the crash's status, 139.
+- **FS-2369**: mri_surf2surf --frame below 0 with a .w or curvature file as output: FreeSurfer writes memory that lies before its values; larmorx ends with an error in both modes, noted.
+- **FS-2370**: mri_surf2surf leaves out files that were asked for, without a word: every report of the mapping (--srchits, --srcdist, --trghits, --trgdist, --vtxmap) with --new, and --vtxmap with --jac; corrected: written.
+- **FS-2371**: mri_surf2surf --patch with another choice of values (--sval-xyz, --sval-area, --projabs, ...): FreeSurfer takes them of the registration surface that the patch cuts, whatever surface was named, and may write them as a patch; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's output.
+- **FS-2372**: mri_surf2surf --jac with --trgdist: FreeSurfer writes the sum of a target vertex' distances to the source vertices it was mapped with, not their mean as without --jac; corrected: the mean.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

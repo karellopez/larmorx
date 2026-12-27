@@ -17,7 +17,7 @@
 //!
 //! Defects: FS-1874 (what lies before a histogram's lists read), FS-1875 (the segmentation and
 //! the volumes' sizes and types not checked), FS-1876 (for a FLAIR volume a fit nobody reads, which
-//! may never end: not made).
+//! may never end: not made), FS-2254 (a place past the end of the segmentation's volume).
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -25,7 +25,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_22, FS_1874, FS_1875, Notices};
+use larmorx_core::defects::{FS_22, FS_1874, FS_1875, FS_2254, Notices};
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::{
@@ -477,6 +477,17 @@ impl Look for General<'_, '_, '_> {
 
     fn label(&mut self, x: [i32; 3]) -> Result<i32, Fatal> {
         let m = self.vols[Which::Aseg as usize];
+        if outside(m, x) && x.iter().all(|&i| i >= 0) {
+            // FS-2254: past a row's end FreeSurfer reads the next row's first voxel, past the last voxel of all
+            // what lies in memory (here 0)
+            self.g.notices.add(
+                &FS_2254,
+                "--mmvol: the search from a vertex passes the end of the volume: no label there (FreeSurfer reads another voxel's, or memory)",
+            );
+            if !self.g.notices.reproduce() {
+                return Ok(0);
+            }
+        }
         Ok(mri_get_vox_val(self.g, self.io.err, m, x[0], x[1], x[2], 0, 0)? as i32)
     }
 
@@ -1514,4 +1525,56 @@ pub fn pial_targets(
         num_in + num_out
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{General, Io, Look, Mris, SurfGlobals};
+    use larmorx_core::defects::{FS_2254, UpstreamDefects};
+    use larmorx_freesurfer_core::globals::Globals;
+    use larmorx_freesurfer_core::run::Environment;
+    use larmorx_freesurfer_mri::mri::{MRI_UCHAR, mri_alloc};
+
+    /// FS-2254: past the last column FreeSurfer reads the next row's first voxel, past the last row the next slice's,
+    /// past the last voxel of all memory (0 here); by default there is no label past the end. Below 0 there is none in
+    /// both modes.
+    #[test]
+    fn the_label_past_the_end() {
+        let (mut out, mut err) = (std::io::sink(), std::io::sink());
+        let env = Environment::default();
+        for (mode, past) in [
+            (UpstreamDefects::Reproduce, [4, 7, 10, 0]),
+            (UpstreamDefects::Fix, [0; 4]),
+        ] {
+            let mut g = Globals::new(mode);
+            let mut sg = SurfGlobals::default();
+            let mut m =
+                mri_alloc(&mut g, &mut out, &mut err, 3, 2, 2, MRI_UCHAR).expect("a volume");
+            for (k, v) in m.chunk.as_mut().expect("voxels").iter_mut().enumerate() {
+                *v = k as u8 + 1;
+            }
+            let mris = Mris::default();
+            let mut io = Io {
+                out: &mut out,
+                err: &mut err,
+                env: &env,
+            };
+            let mut l = General {
+                g: &mut g,
+                sg: &mut sg,
+                io: &mut io,
+                mris: &mris,
+                vols: [&m; 6],
+            };
+            let mut label = |x| l.label(x).expect("a label");
+            assert_eq!(label([2, 1, 1]), 12);
+            assert_eq!(label([-1, 1, 1]), 0);
+            assert_eq!(label([3, -1, 1]), 0);
+            assert!(!l.g.notices.contains(&FS_2254));
+            let mut label = |x| l.label(x).expect("a label");
+            let at = [[3, 0, 0], [0, 2, 0], [3, 0, 1], [0, 0, 2]].map(&mut label);
+            assert_eq!(at, past, "{mode:?}");
+            assert!(l.g.notices.contains(&FS_2254));
+        }
+    }
 }

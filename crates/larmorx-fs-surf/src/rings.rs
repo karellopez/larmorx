@@ -69,6 +69,12 @@ impl Rings {
 
     /// The three rings of every vertex, one hop in use: what a surface read has.
     pub fn new(mesh: &Mesh, threads: usize) -> Rings {
+        Rings::within_hops(mesh, 3, threads)
+    }
+
+    /// The neighbours of every vertex to `hops` hops (1 to 3), for a program that never asks for farther ones.
+    pub fn within_hops(mesh: &Mesh, hops: u8, threads: usize) -> Rings {
+        let hops = usize::from(hops.clamp(1, 3));
         let n = mesh.vertices();
         let near = mesh.neighbours();
         let mut count = vec![[0u16; 4]; n];
@@ -81,7 +87,7 @@ impl Rings {
             .collect();
         each(threads, jobs, |((first, count), items)| {
             let mut found = Found::new(n);
-            items.reserve(40 * count.len());
+            items.reserve([7, 20, 40][hops - 1] * count.len());
             for (k, c) in count.iter_mut().enumerate() {
                 let v = (first + k) as u32;
                 found.begin();
@@ -93,7 +99,7 @@ impl Rings {
                 }
                 c[0] = (items.len() - from) as u16;
                 let mut ring = from..items.len();
-                for c in &mut c[1..3] {
+                for c in &mut c[1..hops] {
                     for i in ring.clone() {
                         for &w in near.of(items[i] as usize) {
                             if found.first(w) {
@@ -104,7 +110,8 @@ impl Rings {
                     *c = (items.len() - from) as u16;
                     ring = ring.end..items.len();
                 }
-                c[3] = c[2];
+                let all = c[hops - 1];
+                c[hops..].fill(all);
             }
         });
         let mut start = Vec::with_capacity(n + 1);
@@ -116,7 +123,7 @@ impl Rings {
             start,
             items: parts.concat(),
             count,
-            known: vec![3; n],
+            known: vec![hops as u8; n],
             used: vec![1; n],
         }
     }

@@ -50,10 +50,18 @@ What does not go together, printed, status 1, in this order: `ERROR: more than o
    talairach transform` and it). `-r`: scaled to the group's area (`ERROR: cannot rescale a non-group surface`, status 1); `-s`, above 0: prints `scale = <%f>`.
 4. **The output,** the first asked for of: overlays (in the output's format; several, or any with `--mergegifti`, one data array each); the annotation (failures: `ERROR: failed to read annotation <file>`, `... write ...`, status 1), or with `--parcstats` each structure's number at its vertices (prints `label: <name>, val: <%9.9f>` for a structure
    with vertices), 0 elsewhere; the label (its colour that of its name in `FreeSurferColorLUT.txt`, else 220, 20, 20; to an annotation or GIFTI file only: `ERROR: unknown file annot file type specified for output: <file>`, status 1; `--labelstats` GIFTI only); the volume (`ERROR: unable to to read <file>`, status 1); a patch (GIFTI, text or binary);
-   normals (prints `Outputting normals <file>`); neighbours (`%6d %2d   ` and `%6d ` each); coordinates (prints `Printing only XYZ to ascii file <file>`; `%9.4f %9.4f %9.4f`); the two surfaces as one; else the surface: prints `Saving <file> as a surface in <SCANNER or TKREGISTER> space`, or for a volume's name `Saving
+   normals (prints `Outputting normals <file>`; §2a); neighbours (`%6d %2d   ` and `%6d ` each); coordinates (prints `Printing only XYZ to ascii file <file>`; `%9.4f %9.4f %9.4f`); the two surfaces as one (§2a); else the surface: prints `Saving <file> as a surface in <SCANNER or TKREGISTER> space`, or for a volume's name `Saving
    surface xyz <file> as a volume format` (three frames).
 
 Status 0 (FS-1964).
+
+### 2a. The normals and the two surfaces as one (relay 57; the eighth chain's 54 and 55; every sentence tried with the official program)
+
+- **`-n`**: the output's name decides. `.asc` (capitals or not): text: `#!ascii version of <the surface's name> (vertices are surface normals)`, `<vertices> <faces>`, for each vertex `%f  %f  %f  %d` (its normal, its left-out flag), for each face `%d %d %d %d` (its corners and its flag). Any other name: a **volume** of `<vertices>` x 1 x 1 voxels of `float` with **three frames**, the normal's x, y and z, written as its ending says; an ending that is no volume's: `error: unknown file type for file (<file>) ` and status 0 with nothing written.
+  The normals are those of the metric properties of the surface **as read**; they are made anew after a conversion between tkregister and scanner space (`--to-scanner`, `--to-tkr`, `--userealras`, `--usesurfras`, when one takes place) and after `-s` and `-r`, **not** after `-t`, `--cras_add`, `--cras_subtract` and `--to-surf`: with those the normals are the ones from before.
+- **`--combinesurfs`**: the second surface is read **after** all that step 3 does to the first one, and nothing of step 3 is done to it. Then, in this order: the two volume geometries differ: `ERROR: MRISunion() - VolGeom of both surface are not the same!!!`; one is in scanner and the other in tkregister space (so always with `--to-scanner` when the second file is in tkregister space): `ERROR:  MRISunion() - input surfaces are not in the same space!!!` (two blanks); each on standard output, nothing written, **status 0**.
+  Else the vertices of the first, then of the second; the faces of the first, then the second's with their corners' numbers raised by the first's count; the first one's geometry and space; written by the output's name. Nothing else goes along (no command lines, no group's area, no labels).
+  **A name that asks for no format of its own (`lh.both`) becomes the OLD quadrangle file** (`specs/freesurfer-surfio.md` §77), not the triangle file that every other output of this program is: pairs of neighbouring triangles are stored as one quadrangle, a lone one with a corner twice, and FreeSurfer's own reader loses lone ones (FS-353) and cuts pairs along the other diagonal: two surfaces of 5,120 faces each come back with 7,669 faces in place of 10,240, 5,093 of them the right ones. **FS-2462** (rule A): the triangle file by default; `reproduce` the quadrangle file. `.gii`, `.asc` and the other formats hold all faces.
 
 ## 3. `--volume`, `--volume2`, `--angle`
 
@@ -73,6 +81,7 @@ Status 0 (FS-1964).
 - FS-1968: a patch's name of 100 bytes or more, or without two letters before its first dot: memory.
 - FS-1969: a text of fewer than two lines into a paint file: a crash; larmorx reports an error, status 255.
 - FS-1970: `--angle` without a geometry: a crash; larmorx prints an error, status 1.
+- FS-2462: `--combinesurfs` to a FreeSurfer surface file: the old quadrangle format, which loses faces when it is read (§2a); larmorx writes the triangle file.
 - FS-1971: `--upsample`: the surface comes back from a temporary file and keeps its name (random) and no hemisphere, so a GIFTI output says neither; larmorx keeps the input's.
 
 ## 5. Validation plan (for the clean room)

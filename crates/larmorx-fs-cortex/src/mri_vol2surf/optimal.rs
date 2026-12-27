@@ -18,7 +18,7 @@ use larmorx_fs_surf::{Rings, Surface};
 use crate::apart::each_apart;
 
 use super::sample::{Rounding, Rows, along, moved, place};
-use super::{CRASHED, say, told};
+use crate::speech::{CRASHED, say, told};
 
 /// The points of a vertex along its normal.
 const POINTS: usize = 10;

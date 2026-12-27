@@ -59,7 +59,7 @@ outside its own code; §5).
 | `--no-float` | not float: no `-odt float`, no `--conform`, no unsigned-char step |
 | `--rescale`, `--no-rescale` | the mean rescale (on) |
 | `--tmp <dir>`, `--tmpdir <dir>` | the temporary folder, and no cleanup |
-| `--cleanup`, `--no-cleanup` | remove / keep the temporary folder (remove) |
+| `--cleanup`, `--no-cleanup` | remove / keep the temporary folder (remove); the last of these and `--tmpdir` decides: `--tmpdir <dir> --cleanup` removes the folder given |
 | `--log <file>` | the log (`<outdir>/mri_nu_correct.mni.log`) |
 | `--debug` | the shell's trace of each command (not reproduced) |
 
@@ -78,7 +78,7 @@ outside its own code; §5).
 
 1. `<outdir>`: GNU `dirname <out>`; `mkdir -p <outdir>` (its messages; the script goes on).
 2. The log `<log>`: `--log`'s, else `<outdir>/mri_nu_correct.mni.log`. If it exists (`/dev/null`
-   does), `mv <log> <log>.bak` (GNU mv: into `<log>.bak` when that is a folder; `/dev/null`: `mv:
+   does; a folder of that name too), `mv <log> <log>.bak` (GNU mv: into `<log>.bak` when that is a folder; `/dev/null`: `mv:
    cannot move '/dev/null' to '/dev/null.bak': Permission denied` on standard error, observed).
 3. Through `tee -a <log>` (standard output and the log): the physical current folder (`pwd`); the
    script's full name as `which` finds it (`$FREESURFER_HOME/bin/mri_nu_correct.mni`); the
@@ -109,8 +109,8 @@ error `, `Killed `; a blank at the end) on standard error (observed).
    `--dtype uchar` unless `--ants-no-char`; `--replace-zeros 0 1 1` when the replace-zeros flag's
    words read as a number other than 0 (no word: 0; one word: tcsh's number rules,
    `specs/mergeseg.md` §2: `if: Expression Syntax.` or `if: Badly formed number.` on standard
-   error ends the script, status 1, before the line of step 2; several words: `if: Expression
-   Syntax.`); `--threads-nondetermistic` only with `--ants4-threads-nondetermistic` (FreeSurfer's
+   error ends the script, status 1, before the line of step 2; **several words** meet a `set` before anything else is done, the help and the version included: the first is the value and each other one must begin as a variable's name does, else `set: Variable name must begin with
+   a letter.` on standard error, status 1, nothing else; `1 b` counts as 1); `--threads-nondetermistic` only with `--ants4-threads-nondetermistic` (FreeSurfer's
    N4 is otherwise one thread; its result changes with the thread count, the N4 spec's FS-1332).
    Failed: status 1 (no message).
 4. **Rescale** (unless `--no-rescale`), each step on standard output, failed: status 1:
@@ -142,7 +142,7 @@ error `, `Killed `; a blank at the end) on standard error (observed).
    `--cm` and no `--uchar` (the classic call: a 256^3 conformation); failed: status 1.
 7. With float and `--uchar <xfm>`: through the pipe `mri_make_uchar <out> <xfm> <out>`; failed:
    status 1.
-8. Cleanup (unless `--no-cleanup` or `--tmpdir`): `rm -r <tmp>`.
+8. Cleanup (unless `--no-cleanup` or `--tmpdir` was the last word on it): `rm -r <tmp>`. (In the pipe a message of a program's standard error comes after what it had written on standard output: `mri_convert: can't determine type of output volume` as well as the lines with `error: `. `mri_convert`'s report of a grid without directions prints `valid   : <number>`, memory in one run of some forty.)
 9. Through `tee`: ` ` twice, `date`, `mri_nu_correct.mni done`; status 0.
 
 `--ants-n3` passes the checks only where ANTs' `N3BiasFieldCorrection` is on the `PATH`; it then

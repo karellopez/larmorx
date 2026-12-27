@@ -10,7 +10,7 @@ use larmorx_fs_core::volume::ltaread::FileSystem;
 use larmorx_fs_core::{Process, Stop};
 
 use super::alone;
-use super::{CRASHED, told};
+use crate::speech::{CRASHED, told};
 
 const USAGE: &[u8] = include_bytes!("usage.txt");
 const HELP: &[u8] = include_bytes!("help.txt");

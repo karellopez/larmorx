@@ -15,7 +15,6 @@ use crate::em::change::mode;
 use crate::em::cli::{Rows, f};
 use crate::em::program::{End, line};
 use crate::gca::Atlas;
-use crate::image::Image;
 use crate::names::label_name;
 use crate::reg::P3;
 use crate::renorm::{Bins, NONE, Scales};
@@ -123,12 +122,13 @@ fn labels_of(atlas: &Atlas) -> Vec<u16> {
 pub(crate) fn by_label(
     p: &mut Process,
     atlas: &Atlas,
-    image: &Image,
+    (input, image, dims): (usize, &[f32], [usize; 3]),
     bins: &Bins,
     forth: &Forth,
     priors: &[f32],
 ) -> Result<Scales, End> {
     let labels = labels_of(atlas);
+    let own = atlas.variance_of(input);
     let mut sc = Scales::ones(usize::from(*labels.last().unwrap_or(&0)).max(255) + 1);
     // the prior points' voxels, and each label's points with a prior of a half or more
     let sure: Vec<(u16, f32, f32)> = (0..atlas.priors())
@@ -139,8 +139,8 @@ pub(crate) fn by_label(
             let of = atlas.prior_start[q] as usize..atlas.prior_start[q + 1] as usize;
             let sure = of.filter(|&e| atlas.prior_value[e] >= 0.5);
             let mut sure = sure.peekable();
-            let at = sure.peek().and_then(|_| forth.voxel(atlas, q, image.dims));
-            let v = at.map_or(0.0, |o| image.data[o]);
+            let at = sure.peek().and_then(|_| forth.voxel(atlas, q, dims));
+            let v = at.map_or(0.0, |o| image[o]);
             sure.filter(move |_| v != 0.0)
                 .map(move |e| (atlas.prior_label[e], atlas.prior_value[e], v))
         })
@@ -154,7 +154,7 @@ pub(crate) fn by_label(
         let most = mode(p, atlas, &|v| v == l);
         let (mut spread, mut weight) = (0.0f64, 0.0f64);
         for (c, _) in atlas.class_label.iter().enumerate().filter(|v| *v.1 == l) {
-            spread += f64::from(priors[c]) * f64::from(atlas.class_cov[c]);
+            spread += f64::from(priors[c]) * f64::from(atlas.class_cov[c * atlas.ncov() + own]);
             weight += f64::from(priors[c]);
         }
         line(
@@ -275,8 +275,13 @@ pub(crate) fn by_label(
     Ok(sc)
 }
 
-/// The scales of the atlas's labels, each by its tissue's in the image `field` lies on.
-pub(crate) fn by_tissue(p: &mut Process, field: &Field<'_>, bins: &Bins) -> Result<Scales, End> {
+/// The scales of the atlas's labels, each by its tissue's in the image `values` of those `field` lies on.
+pub(crate) fn by_tissue(
+    p: &mut Process,
+    field: &Field<'_>,
+    values: &[f32],
+    bins: &Bins,
+) -> Result<Scales, End> {
     let atlas = field.atlas;
     let labels = labels_of(atlas);
     let mut sc = Scales::ones(usize::from(*labels.last().unwrap_or(&0)).max(255) + 1);
@@ -290,7 +295,7 @@ pub(crate) fn by_tissue(p: &mut Process, field: &Field<'_>, bins: &Bins) -> Resu
         .into_par_iter()
         .with_min_len(4096)
         .filter_map(|o| {
-            let (v, point) = (field.image[o], field.point[o]);
+            let (v, point) = (values[o], field.point[o]);
             if v == 0.0 || point == NONE {
                 return None;
             }
@@ -303,7 +308,7 @@ pub(crate) fn by_tissue(p: &mut Process, field: &Field<'_>, bins: &Bins) -> Resu
             for c in of {
                 let l = atlas.class_label[c];
                 let prior = atlas.prior_weight(point as usize, l);
-                let likely = field.forms[c].density(f64::from(v)) * f64::from(prior);
+                let likely = field.density(c, o) * f64::from(prior);
                 if likely > best.0 {
                     best = (likely, l, prior);
                 }

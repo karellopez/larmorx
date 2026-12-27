@@ -20,6 +20,7 @@ use crate::em::cli::Rows;
 use crate::em::cli::f as number;
 use crate::gca::Atlas;
 use crate::image::Image;
+use crate::model::NO_CLASS;
 use crate::names::label_name;
 use crate::renorm::{ALIGN, Bins, Find, NONE, Scales, Stores, is_border};
 
@@ -34,8 +35,18 @@ const ROUNDS: usize = 30;
 struct Most {
     label: u16,
     prior: f32,
-    /// The mean of its class at the point's node as the image's type stores it (NaN without one).
-    mean: f32,
+    /// Its class at the point's node ([`NO_CLASS`] without one).
+    class: u32,
+}
+
+/// The images that the structures are moved onto.
+#[derive(Clone, Copy)]
+pub struct Onto<'a> {
+    pub image: &'a Image,
+    /// Every input's values, one image after the other (`image`'s own where it is the only one).
+    pub all: &'a [f32],
+    /// Which of them `image` is: the one whose histograms are asked for.
+    pub input: usize,
 }
 
 /// A box of the image's voxels.
@@ -99,34 +110,43 @@ impl Region {
 
 /// The structures of one pass over the labels.
 pub struct Moved<'a> {
-    image: &'a Image,
+    onto: Onto<'a>,
+    inputs: usize,
     stores: Stores,
     bins: Bins,
-    /// The image's largest value.
+    /// The images' largest value.
     largest: f32,
     most: Vec<Most>,
+    /// Per prior point the means of its label's class, as the image's type stores them.
+    means: Vec<f32>,
     /// The voxels around every structure, and each one's prior point.
     region: Region,
     point: Vec<u32>,
-    /// The structure in hand, and its voxels' labels: a voxel that no rule reaches keeps what an earlier
-    /// structure left there.
+    /// The structure in hand, by every input's means one after the other, and its voxels' labels: a voxel that
+    /// no rule reaches keeps what an earlier structure left there.
     values: Vec<f32>,
     labels: Vec<u16>,
     /// The image's voxels to themselves, with the last bits of its geometry's product.
     start: Matrix,
     /// The expanded ventricles' own start (`-bigventricles`).
     pub ventricles: Option<Shapes<'a>>,
+    /// Whether the cortex moves as its side's white matter did, where that was computed.
+    pub cortex_with_white: bool,
+    /// The structures' transforms that are valid, and the labels whose fit was kept.
+    moves: Vec<(u16, Matrix)>,
+    fitted: Vec<u16>,
 }
 
 impl<'a> Moved<'a> {
     pub fn new(
         atlas: &Atlas,
-        image: &'a Image,
+        onto: Onto<'a>,
         point: &[u32],
         stores: Stores,
         start: Option<Matrix>,
     ) -> Moved<'a> {
         let [_, py, pz] = atlas.prior_dims;
+        let (image, inputs) = (onto.image, atlas.ninputs);
         let most: Vec<Most> = (0..atlas.priors())
             .into_par_iter()
             .with_min_len(4096)
@@ -135,7 +155,7 @@ impl<'a> Moved<'a> {
                 let mut best = Most {
                     label: NO_LABEL,
                     prior: f32::NEG_INFINITY,
-                    mean: f32::NAN,
+                    class: NO_CLASS,
                 };
                 for e in listed {
                     if atlas.prior_value[e] >= best.prior {
@@ -151,9 +171,18 @@ impl<'a> Moved<'a> {
                 // (of several classes of the unknown label, after `-lh` and the like, the last)
                 let classes = atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize;
                 if let Some(c) = classes.rev().find(|&c| atlas.class_label[c] == best.label) {
-                    best.mean = stores.stored(atlas.class_mean[c * atlas.ninputs]) as f32;
+                    best.class = c as u32;
                 }
                 best
+            })
+            .collect();
+        let means = most
+            .iter()
+            .flat_map(|m| {
+                (0..inputs).map(|k| match m.class {
+                    NO_CLASS => f32::NAN,
+                    c => stores.stored(atlas.class_mean[c as usize * inputs + k]) as f32,
+                })
             })
             .collect();
         let aligned = |o: usize| {
@@ -168,28 +197,45 @@ impl<'a> Moved<'a> {
             .with_min_len(4096)
             .map(|o| point[region.whole(o, image.dims)])
             .collect();
-        let largest = image
-            .data
+        let largest = onto
+            .all
             .par_chunks(4096)
             .map(|c| c.iter().fold(f32::NEG_INFINITY, |a, &v| a.max(v)))
             .reduce(|| f32::NEG_INFINITY, f32::max);
         Moved {
-            image,
+            onto,
+            inputs,
             stores,
             bins: Bins::new(&image.data, stores),
             largest,
             most,
+            means,
             region,
             point: of_region,
-            values: vec![0.0; region.len()],
+            values: vec![0.0; inputs * region.len()],
             labels: vec![0; region.len()],
             start: start.unwrap_or_else(|| matrix(&single::IDENTITY)),
             ventricles: None,
+            cortex_with_white: false,
+            moves: Vec::new(),
+            fitted: Vec::new(),
         }
     }
 
-    /// The structure of `label` in `values` (and its voxels' labels), with what lies within `context`
-    /// voxels of it.
+    /// The labels whose fit was kept, by number, with their transforms (without the cortex and those that no valid
+    /// transform moved).
+    pub(crate) fn kept(&self) -> Vec<(u16, Rows)> {
+        let of = self
+            .moves
+            .iter()
+            .filter(|(l, _)| !matches!(l, 3 | 42) && self.fitted.contains(l));
+        let mut kept: Vec<(u16, Rows)> = of.map(|(l, m)| (*l, rows(m))).collect();
+        kept.sort_by_key(|k| k.0);
+        kept
+    }
+
+    /// The structure of `label` in `values`, by every input's means (and its voxels' labels), with what lies
+    /// within `context` voxels of it.
     fn build(
         &self,
         label: u16,
@@ -197,7 +243,22 @@ impl<'a> Moved<'a> {
         values: &mut [f32],
         mut labels: Option<&mut [u16]>,
     ) {
+        let one = self.region.len().max(1);
+        for (k, values) in values.chunks_exact_mut(one).enumerate() {
+            let labels = labels.as_deref_mut().filter(|_| k == 0);
+            self.build_one(label, context, (k, values), labels);
+        }
+    }
+
+    fn build_one(
+        &self,
+        label: u16,
+        context: usize,
+        (k, values): (usize, &mut [f32]),
+        mut labels: Option<&mut [u16]>,
+    ) {
         let own = |o: usize| (self.point[o] != NONE).then(|| self.most[self.point[o] as usize]);
+        let mean = |o: usize| self.means[self.point[o] as usize * self.inputs + k];
         values
             .par_iter_mut()
             .enumerate()
@@ -206,8 +267,8 @@ impl<'a> Moved<'a> {
                 None => *v = 0.0,
                 Some(m) if m.label == NO_LABEL => {}
                 Some(m) if m.label != label => *v = 0.0,
-                Some(m) if m.mean.is_nan() => {}
-                Some(m) => *v = m.mean,
+                Some(m) if m.class == NO_CLASS => {}
+                Some(_) => *v = mean(o),
             });
         if let Some(labels) = &mut labels {
             labels
@@ -217,7 +278,7 @@ impl<'a> Moved<'a> {
                 .for_each(|(o, l)| {
                     if let Some(m) = own(o)
                         && m.label != NO_LABEL
-                        && (m.label != label || !m.mean.is_nan())
+                        && (m.label != label || m.class != NO_CLASS)
                     {
                         *l = if m.label == label { label } else { 0 };
                     }
@@ -233,11 +294,11 @@ impl<'a> Moved<'a> {
             .with_min_len(4096)
             .filter_map(|(o, &near)| {
                 let m = own(o).filter(|_| near && values[o] == 0.0)?;
-                (m.label != NO_LABEL && m.prior >= 0.25 && !m.mean.is_nan()).then_some((o, m))
+                (m.label != NO_LABEL && m.prior >= 0.25 && m.class != NO_CLASS).then_some((o, m))
             })
             .collect();
         for (o, m) in rim {
-            values[o] = m.mean;
+            values[o] = mean(o);
             if let Some(labels) = &mut labels {
                 labels[o] = m.label;
             }
@@ -249,13 +310,14 @@ impl<'a> Moved<'a> {
         self.stores.stored(v as f32) as f32
     }
 
-    /// `q` sampled in the image (trilinear), 0 outside it, as a volume of its type holds it.
+    /// `q` sampled in the first image (trilinear), 0 outside it, as a volume of its type holds it.
     fn sampled(&self, q: [f32; 3]) -> f32 {
-        let dims = self.image.dims;
+        let dims = self.onto.image.dims;
         if (0..3).any(|a| !(q[a] >= 0.0 && q[a] < dims[a] as f32 - 1.0)) {
             return 0.0;
         }
-        let data = &self.image.data;
+        let every = dims.iter().product::<usize>();
+        let data = &self.onto.all[..every];
         let at = |x: usize, y: usize, z: usize| data[(z * dims[1] + y) * dims[0] + x];
         self.stored(trilinear(q.map(f64::from), dims, at))
     }
@@ -263,6 +325,7 @@ impl<'a> Moved<'a> {
     /// The affine that moves `values` onto the image (the search of §4.9a), from `self.start`.
     fn search(&self, p: &mut Process, values: &[f32], from: &Matrix) -> Result<Matrix, Stop> {
         let [w, h, d] = self.region.n;
+        let one = w * h * d;
         let get = |x: i64, y: i64, z: i64| -> f32 {
             // (past the volume's faces FreeSurfer reads other memory: 0)
             if x < 0 || y < 0 || z < 0 || x >= w as i64 || y >= h as i64 || z >= d as i64 {
@@ -270,14 +333,18 @@ impl<'a> Moved<'a> {
             }
             values[(z as usize * h + y as usize) * w + x as usize]
         };
-        let voxels: Vec<([f32; 3], [f64; 13])> = (0..d)
+        // (of several inputs one volume after the other says which voxels count, each time with the first one's
+        // values and the first image: a voxel of the structure counts once for every input)
+        let voxels: Vec<([f32; 3], [f64; 13])> = (0..self.inputs * d)
             .into_par_iter()
-            .flat_map_iter(|z| {
+            .flat_map_iter(|zz| {
+                let (i, z) = (zz / d, zz % d);
                 (0..w * h).filter_map(move |o| {
-                    let v = values[z * w * h + o];
-                    if !(v >= 1.0 && v <= self.largest + 1.0) {
+                    let there = values[i * one + z * w * h + o];
+                    if !(there >= 1.0 && there <= self.largest + 1.0) {
                         return None;
                     }
+                    let v = values[z * w * h + o];
                     let (x, y, z) = ((o % w) as i64, (o / w) as i64, z as i64);
                     // (in single precision: an image of real numbers shows it)
                     let slope = [
@@ -387,7 +454,7 @@ impl<'a> Moved<'a> {
         let Some(inverse) = made(p.matrix_inverse(Some(m), None)?) else {
             return Ok(out);
         };
-        let (inverse, dims) = (rows(&inverse), self.image.dims);
+        let (inverse, dims) = (rows(&inverse), self.onto.image.dims);
         let Region { lo, n } = self.region;
         // where the structure can come to lie: its box's corners moved
         let Some(own) = Region::around(n, 1, |o| values[o] != 0.0) else {
@@ -425,7 +492,8 @@ impl<'a> Moved<'a> {
             }
             values[((z - lo[2]) * n[1] + y - lo[1]) * n[0] + x - lo[0]]
         };
-        let data = &self.image.data;
+        let data = &self.onto.image.data;
+        let border = &self.onto.all[..data.len()];
         let counts = (first[2]..last[2].max(first[2]))
             .into_par_iter()
             .map(|z| {
@@ -441,7 +509,7 @@ impl<'a> Moved<'a> {
                             continue;
                         }
                         let v = self.stored(trilinear(q.map(f64::from), dims, at));
-                        if v >= 1.0 && !is_border(data, dims, o) {
+                        if v >= 1.0 && !is_border(border, dims, o) {
                             counts[self.bins.of(data[o])] += 1;
                         }
                     }
@@ -464,6 +532,22 @@ impl<'a> Moved<'a> {
         Ok(out)
     }
 
+    /// Every input's volume eroded. FreeSurfer erodes the first of several volumes of bytes alone and leaves the others
+    /// empty (FS-341).
+    fn eroded(&self, values: &[f32], reproduce: bool) -> Vec<f32> {
+        let one = self.region.len().max(1);
+        let empty = reproduce && self.stores == Stores::Bytes;
+        let mut out = Vec::with_capacity(values.len());
+        for (k, v) in values.chunks_exact(one).enumerate() {
+            if empty && k > 0 {
+                out.resize(out.len() + one, 0.0);
+            } else {
+                out.extend(eroded(v, self.region.n));
+            }
+        }
+        out
+    }
+
     /// Everything of §4.9a for one label.
     fn structure(
         &mut self,
@@ -477,28 +561,31 @@ impl<'a> Moved<'a> {
             2 | 41 => 5,
             _ => 2,
         };
-        let n = self.region.n;
         let mut values = std::mem::take(&mut self.values);
         let mut labels = std::mem::take(&mut self.labels);
         self.build(label, context, &mut values, Some(&mut labels));
         // the structures that have their scale already have the image's intensities
-        values
-            .par_iter_mut()
-            .zip(&labels)
-            .with_min_len(4096)
-            .for_each(|(v, &l)| {
-                let l = usize::from(l);
-                if sc.computed.get(l) == Some(&true) {
-                    *v = self.stored(f64::from(*v) * sc.scale[l]);
-                }
-            });
+        let one = labels.len();
+        let mine = self.onto.input * one..(self.onto.input + 1) * one;
+        if let Some(values) = values.get_mut(mine.clone()) {
+            values
+                .par_iter_mut()
+                .zip(&labels)
+                .with_min_len(4096)
+                .for_each(|(v, &l)| {
+                    let l = usize::from(l);
+                    if sc.computed.get(l) == Some(&true) {
+                        *v = self.stored(f64::from(*v) * sc.scale[l]);
+                    }
+                });
+        }
         let hippocampus = matches!(label, 17 | 53);
         let white = matches!(label, 2 | 41);
         let mut taken = Vec::new();
         if hippocampus {
-            for (o, (v, l)) in values.iter_mut().zip(&labels).enumerate() {
+            for (o, l) in mine.clone().zip(&labels) {
                 if matches!(l, 4 | 43 | 5 | 44) {
-                    *v = 0.0;
+                    values[o] = 0.0;
                     taken.push(o);
                 }
             }
@@ -515,7 +602,7 @@ impl<'a> Moved<'a> {
                 })
                 .collect();
             for _ in 0..6 {
-                inner = eroded(&inner, n);
+                inner = self.eroded(&inner, p.mode().reproduce());
             }
             for ((v, t), q) in values.iter_mut().zip(&inner).zip(&rim) {
                 *v = self.stored(f64::from(t + q));
@@ -525,13 +612,22 @@ impl<'a> Moved<'a> {
         p.put_out(format!("aligning {name}\n").as_bytes());
         let start = self.start.clone();
         let mut m = match label {
-            3 | 42 => start.clone(),
+            3 | 42 => {
+                let white = label - 1;
+                let moved = self.moves.iter().find(|(l, _)| {
+                    *l == white
+                        && self.cortex_with_white
+                        && sc.computed.get(usize::from(white)) == Some(&true)
+                });
+                moved.map_or_else(|| start.clone(), |(_, m)| m.clone())
+            }
             4 | 43 if let Some(shapes) = &self.ventricles => {
-                let mut whole = vec![0.0; self.image.data.len()];
-                for (o, &v) in values.iter().enumerate() {
-                    whole[self.region.whole(o, self.image.dims)] = v;
+                let image = self.onto.image;
+                let mut whole = vec![0.0; image.data.len()];
+                for (o, &v) in values[mine.clone()].iter().enumerate() {
+                    whole[self.region.whole(o, image.dims)] = v;
                 }
-                let own = shapes.start(p, label, &whole, self.image, &rows(&start))?;
+                let own = shapes.start(p, label, &whole, image, &rows(&start))?;
                 self.search(p, &values, &matrix(&own))?
             }
             _ => self.search(p, &values, &start)?,
@@ -550,6 +646,8 @@ impl<'a> Moved<'a> {
             );
             p.put_out(text.as_bytes());
             m = start;
+        } else {
+            self.moves.push((label, m.clone()));
         }
         if white {
             self.build(label, 0, &mut values, None);
@@ -558,9 +656,9 @@ impl<'a> Moved<'a> {
             values[o] = 128.0;
         }
         for _ in 0..if white { 2 } else { context + 1 } {
-            values = eroded(&values, n);
+            values = self.eroded(&values, p.mode().reproduce());
         }
-        let out = self.covered(p, &values, &m);
+        let out = self.covered(p, &values[mine], &m);
         (self.values, self.labels) = (values, labels);
         out
     }
@@ -577,6 +675,10 @@ impl Find for Moved<'_> {
 
     fn least_overlap(&self) -> Option<f64> {
         Some(0.001)
+    }
+
+    fn fitted(&mut self, label: i32) {
+        self.fitted.push(label as u16);
     }
 
     fn counts(&mut self, p: &mut Process, k: usize, sc: &Scales) -> Result<(Vec<f32>, usize), i32> {

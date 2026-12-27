@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import struct
 from pathlib import Path
 
 import numpy as np
@@ -24,42 +23,10 @@ def colours(shape: tuple[int, int] = (40, 48)) -> np.ndarray:
     return np.stack([a, a[::-1], a[:, ::-1]], -1)
 
 
-class _Bits:
-    def __init__(self) -> None:
-        self.text = ""
-
-    def put(self, value: int, n: int) -> None:
-        self.text += format(value, f"0{n}b") if n else ""
-
-    def bytes(self) -> bytes:
-        """With a zero bit after each byte of ones (ITU-T T.87)."""
-        out, text = bytearray(), self.text
-        while text:
-            n = 7 if out and out[-1] == 0xFF else 8
-            part, text = text[:n].ljust(n, "0"), text[n:]
-            out.append(int(part, 2))
-        return bytes(out)
-
-
-def jpeg_ls(width: int, height: int) -> bytes:
-    """A picture of zeros in JPEG-LS: run lengths only."""
-    j = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 9, 10]
-    bits, index = _Bits(), 0
-    for _ in range(height):
-        left = width
-        while left:
-            bits.put(1, 1)
-            left -= min(left, 1 << j[index])
-            if left or (1 << j[index]) <= width:
-                index = min(index + 1, 31)
-    frame = struct.pack(">HBHHB3B", 11, 8, height, width, 1, 1, 0x11, 0)
-    scan = struct.pack(">HB2B3B", 8, 1, 1, 0, 0, 0, 0)
-    return b"\xff\xd8\xff\xf7" + frame + b"\xff\xda" + scan + bits.bytes() + b"\xff\xd9"
-
-
 def build(folder: Path) -> list[tuple[str, str, Path]]:
     """The format, what is rare about the file, and the file."""
     import tifffile
+    from larmorx_validation.parity import ants_jpeg_arithmetic, ants_jpeg_files, ants_tiff_files
     from larmorx_validation.parity.ants_dicom_files import MR, Writer, meta
     from larmorx_validation.parity.ants_dicom_files import image as dicom
     from PIL import Image
@@ -105,9 +72,31 @@ def build(folder: Path) -> list[tuple[str, str, Path]]:
         "ElementDataFile = LOCAL\n"
     )
     path("Meta", "a file cut short", "cut.mha").write_bytes(head.encode() + gray.tobytes()[:1000])
-    w = Writer()
-    elements = dicom(None, size=(16, 16), bits=(8, 8, 7, 0))
-    body = b"".join(w.element(*e) for e in elements) + w.fragments([jpeg_ls(16, 16)])
-    head_ = bytes(128) + b"DICM" + meta(MR, "1.2.840.10008.1.2.4.80")
-    path("GDCM", "JPEG-LS", "jpegls.dcm").write_bytes(head_ + body)
+    made = ants_tiff_files.files()
+    for name, what in (
+        ("group3-0", "CCITT group 3 of white on black"), ("tiff_ccitt-1", "CCITT's run lengths"),
+        ("words", "CCITT's run lengths in 16-bit words"), ("g2-1", "two bits a pixel"),
+        ("pal4", "a palette of 16 colours"), ("cmyk-strips", "four inks"), ("lab-strips", "L*a*b*"),
+        ("ycc22-20x32-strips", "luma and chroma in blocks"), ("old-lzw", "LZW of before 1992"),
+        ("g8-packed-across", "PackBits from row to row"), ("f32-pred3-zip", "the floating point predictor"),
+        ("g8-turned6", "turned round"), ("rgb16-planes-tiles", "colours in planes of tiles"),
+        ("jpeg-tiles", "tiles as JPEG inside"), ("no-counts-zip", "strips without their lengths"),
+    ):  # fmt: skip
+        path("TIFF", what, f"made-{name}.tif").write_bytes(made[f"{name}.tif"])
+    for what, kw in (
+        ("arithmetic coding", {}),
+        ("arithmetic coding, progressive", {"progressive": True}),
+    ):
+        data = ants_jpeg_arithmetic.encode([gray], [(1, 1)], **kw)
+        path("JPEG", what, f"{what.replace(', ', '-').replace(' ', '-')}.jpg").write_bytes(data)
+    w, twelve = Writer(), gray.astype("u2")[:16, :16] * 16
+    for what, name, syntax, bits, stream in (
+        ("JPEG-LS", "jpegls", "80", 8, ants_jpeg_files.lossless(gray[:16, :16, None], 8)),
+        ("JPEG-LS, nearly without loss", "near", "81", 8, ants_jpeg_files.lossless(gray[:16, :16, None], 8, near=2)),
+        ("12-bit progressive JPEG", "progressive12", "55", 12, ants_jpeg_files.progressive12(twelve)),
+    ):  # fmt: skip
+        elements = dicom(None, size=(16, 16), bits=(8 if bits == 8 else 16, bits, bits - 1, 0))
+        body = b"".join(w.element(*e) for e in elements) + w.fragments([stream])
+        head_ = bytes(128) + b"DICM" + meta(MR, f"1.2.840.10008.1.2.4.{syntax}")
+        path("GDCM", what, f"{name}.dcm").write_bytes(head_ + body)
     return out

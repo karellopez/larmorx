@@ -55,11 +55,24 @@ longer than 0.5 per voxel; §4.7 step 2 says the unit vector everywhere), and re
 averages whatever `-A` gives (§4.5). `LARMORX_CAREG_UFLOOR=<f>` sets another floor (a diagnostic; 0: the unit
 vector).
 
-Not yet: a warp volume (`.mgz`, `.nii`) read or written by `-invert-and-save`, the methods of the options §2.4 lists
-as not stated (`-secondpassrenorm` and `-read_lta`, which need `-align`, included), several inputs (so FS-279's
-frames are not reached), the old atlas layout (version below 4), an atlas's colour table tag (so `-write_gca` never
-writes one).
+The options recon-all does not use whose methods the specification does not state (`src/careg/`, relay 47) were found by
+black-box runs of the official program on the small atlas and heads of
+`validation/investigations/freesurfer-cleanroom-careg/small.py`, one step or one voxel at a time (the trials:
+`.../freesurfer-cleanroom-careg/tools/options/`), and checked there against its files:
 
+| Piece | Relay |
+|---|---|
+| the order of the program's steps; the inputs of any format, the masks, the blur (`careg/inputs.rs`) | 47 |
+| an earlier morph (`-L`, `-X`): what is taken from its file, its nodes without a volume (`careg/given.rs`) | 47 |
+| the changes of the atlas before the registration (`careg/atlas.rs`; the methods are `mri_ca_label`'s and `mri_em_register`'s) | 47 |
+| the renormalisation by structure alignment before the registration, twice, and the transforms' file (`careg/align.rs`, `ca/aligned.rs`) | 47 |
+| control points (`careg/temporal.rs`), the temporal lobes' atlas (`careg/lobe.rs`), the labels taken anew (`careg/relabel.rs`), compressed nodes (`careg/uncompress.rs`) | 47 |
+| the terms `-MAP`, `-DIST`, `-area` and `-LIKELIHOOD` (`careg/terms.rs`, `careg/slopes.rs`) | 47 |
+| several images (`careg/forms.rs`) | 47 |
+| the morph written and read as a warp volume (`morph.rs`, `invert.rs`, through `larmorx-fs-core`) | 47 |
+
+Not yet: `-bigventricles`, and `-align`'s new linear start (without `-no-re-init`): their methods are asked for. The
+sizes of `-uncompress`' steps differ from FreeSurfer's by up to 5 %.
 
 The prior of a label at a prior point is weighed by `specs/freesurfer-io.md` §132 item 6's rule (an unseen label
 `0.1 / total`; the spec's §3.3 since its relay 29).
@@ -149,6 +162,7 @@ oracle-output cache.
 | the hypointensities found once more (`ca/wmsa.rs`), the aqueduct (`ca/aqueduct.rs`), the input weighted by its second derivative (`ca/laplacian.rs`) | §5.9, §5.14, §5.2 | 43 |
 | the expanded ventricles' own start: every voxel's part of a cost sixteen at a time, one alignment for the two renormalisations (`ca/ventricles.rs`; FREE) | §5.18 | 45 |
 | cortex well inside a surface (`ca/interior.rs`: the surface's interior and the distances from it), the temporal lobe's thin white matter (`ca/lobe.rs`; compared with nothing: FreeSurfer crashes) | §5.9, §5.5; `specs/freesurfer-filter.md` §33, `specs/freesurfer-surfio.md` §118, §154.7 | 45 |
+| atlases of several images: their volumes, the derivatives, the densities, `-normpd` (`ca/several.rs`); a voxel that holds two labels (`ca/field.rs`) | §4.14, §5.3, §5.16; `specs/freesurfer-maths.md` §8.8, §17.5, `specs/freesurfer-filter.md` §9, §13 | 46 |
 | the atlas's brightness by example, list and FLASH equation, the input scaled (`mri_em_register`'s `em/change.rs`, `em/flash.rs`, `em/intensity.rs`), its histogram matched, resampled (the library's `volume/`) | §4.2 | 42 |
 
 Observed in FreeSurfer's runs, where the spec does not say it (HANDOFF 282 to 300): the means' smoothing and their
@@ -161,6 +175,11 @@ the first pass's order shows its last bit; with `-r` the output has the header o
 voxel's likelihood is `-log10` of its density in its own node's class, a density below 1e-15 taken as 1e-10; the shares are
 single-precision numbers divided by their sum in double; the peak a too bright pallidum or putamen is rescaled from is a
 single-precision number.
+
+And of several images (HANDOFF-r46, from runs on the small atlases of `small.py`): images of bytes lose the structures of the second one
+and the later ones (FS-341); with an affine every input's search looks at the first image, a voxel counted once for each input whose
+own volume holds it, the scales and the hippocampus's rule in the input's own volume alone; a label's peak stays from one input to the
+next; the hippocampus's density is a single-precision number; `-histo-norm` gives every input the first one's scales.
 
 ## `mri_ca_normalize` (`src/canorm/`)
 

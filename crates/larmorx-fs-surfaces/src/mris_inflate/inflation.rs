@@ -2,6 +2,7 @@
 //! The inflation, term by term (`specs/mris_inflate.md` §2, §3): what every option asks for.
 
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::Hemisphere;
 use larmorx_fs_surf::energy::{Energy, Weights};
 use larmorx_fs_surf::map::Target;
 use larmorx_fs_surf::shape::{Four, Shape};
@@ -10,6 +11,7 @@ use super::explode;
 use super::log::Records;
 use super::options::{Options, RADIUS, text};
 use super::watch::Watch;
+use crate::mris_register::held::Labels;
 
 /// The lines about the height.
 #[derive(Clone, Debug)]
@@ -47,14 +49,61 @@ impl Progress {
     }
 }
 
+/// One of several maps a surface is moved to fit, and how much that weighs.
+pub(crate) struct Part {
+    pub target: Target,
+    pub own: Vec<f32>,
+    pub weight: f32,
+    /// The weight of the turns of the whole sphere.
+    pub polar: f32,
+}
+
 /// A map a surface is moved to fit, and its vertices' own numbers (`mris_register`).
 pub(crate) struct Fitting {
     pub target: Target,
     pub own: Vec<f32>,
+    /// Several more maps (`-addframe`).
+    pub parts: Vec<Part>,
     /// Where each vertex was before its first movement (`-lap`).
     pub from: std::sync::Arc<Vec<Four>>,
     /// A smoothness that varies from vertex to vertex (`-vsmooth`).
     pub uneven: Option<Uneven>,
+}
+
+impl Fitting {
+    /// The errors of the several maps, each with its weights.
+    pub fn error_of_parts(&self, p: &mut Process, s: &Shape) -> f64 {
+        let weighed = self.parts.iter().filter(|f| f.weight + f.polar != 0.0);
+        weighed.fold(0.0, |sum, f| {
+            sum + f64::from(f.weight + f.polar) * f.target.error(p, s, &f.own)
+        })
+    }
+
+    /// The pull of the several maps.
+    pub fn pull_to_parts(&self, p: &mut Process, s: &Shape, d: &mut [Four]) -> Result<(), Stop> {
+        for f in &self.parts {
+            f.target.pull(p, s, &f.own, f.weight, None, d)?;
+        }
+        if self.parts.iter().all(|f| f.polar == 0.0) {
+            return Ok(());
+        }
+        // (one vector takes the place of every pull: FS-1767)
+        let mut turn = [0f32; 3];
+        for f in self.parts.iter().filter(|f| f.polar != 0.0) {
+            let sums = f.target.turns(p, s, &f.own);
+            for (t, sum) in turn.iter_mut().zip(sums) {
+                *t = (f64::from(*t) - f64::from(f.polar) * sum) as f32;
+            }
+        }
+        let n = (0..s.vertices()).filter(|&v| !s.is_ripped(v)).count() as f32;
+        let [a, b, c] = turn.map(|t| 100.0 * (t / n));
+        for (v, d) in d.iter_mut().enumerate() {
+            if !s.is_ripped(v) {
+                *d = [a, b, c, 0.0];
+            }
+        }
+        Ok(())
+    }
 }
 
 /// How much less a vertex's distances weigh and how much more its fit, and its parts of the two errors as they were last worked out.
@@ -100,6 +149,8 @@ pub(crate) struct Inflation {
     pub moving: Vec<Four>,
     pub weights: Weights,
     pub fitting: Option<Fitting>,
+    /// Labels a classifier holds in place (`mris_register -L`).
+    pub labels: Labels,
     pub steps: i32,
     pub averages: i32,
     pub target: f64,
@@ -109,6 +160,8 @@ pub(crate) struct Inflation {
     /// Steps by line minimization; its last one turning no face over (`mris_register -topology`).
     pub line: bool,
     pub careful: bool,
+    /// What pushes every vertex outwards (`mris_sphere -expand`).
+    pub expansion: f64,
     /// The radius of the sphere wanted, mm.
     pub radius: f32,
     /// The vertices go back onto their sphere after every move.
@@ -123,11 +176,16 @@ pub(crate) struct Inflation {
     pub told: Option<i32>,
     /// The file's faces are pairs that make quadrangles.
     pub quadrangles: bool,
-    /// The stress from which a vertex is torn (`-explode`).
+    /// The stress from which a vertex is torn (`-explode`), and the mean curvature its snapshots keep.
     explode: Option<f64>,
+    pub(super) bent: Vec<f32>,
     /// The lines about a vertex; the log and the snapshots.
     pub watch: Watch,
     pub records: Option<Records>,
+    /// The settings were told in full.
+    pub listed: bool,
+    /// The hemisphere, as the settings tell it.
+    pub side: Hemisphere,
 }
 
 /// A step's gradient: nothing yet.
@@ -140,10 +198,13 @@ impl Inflation {
         Inflation {
             watch: Watch::new(p, shape.vertices()),
             records: None,
+            listed: false,
+            side: Hemisphere::Left,
             depth: vec![0.0; shape.vertices()],
             moving: still(&shape),
             weights: o.weights,
             fitting: None,
+            labels: Labels::default(),
             steps,
             averages: o.averages,
             target: o.target,
@@ -152,6 +213,7 @@ impl Inflation {
             momentum: o.momentum,
             line: o.line,
             careful: false,
+            expansion: 0.0,
             radius: RADIUS,
             project: false,
             known: None,
@@ -160,6 +222,7 @@ impl Inflation {
             done: 0,
             told: None,
             explode: o.explode,
+            bent: Vec::new(),
             quadrangles: false,
             shape,
         }
@@ -182,8 +245,15 @@ impl Inflation {
         s.store();
         s.average_positions(self.smooth);
         s.scale_to_original_area(p)?;
-        // (the curvatures FreeSurfer computes here are for its snapshots)
         s.patch |= self.explode.is_some();
+        if s.patch && self.records.is_some() {
+            // (for the snapshots alone: the mean curvature, averaged)
+            s.measure(p)?;
+            let bent = s.curvatures(p)?.map(|c| c.mean);
+            let mut v = bent.unwrap_or_else(|| vec![0.0; s.vertices()]);
+            s.average_numbers(&mut v, 10);
+            self.bent = v;
+        }
         Ok(())
     }
 
@@ -204,15 +274,21 @@ impl Inflation {
     /// The energy of the surface as it is: its value when a step needs it; what the environment asks to be told.
     pub fn energy(&mut self, p: &mut Process) -> Result<f64, Stop> {
         let mut e = self.shape.energy(p, &self.weights, self.radius)?;
+        e.labels = self.labels.error(p, &self.shape)?;
         if let Some(f) = &self.fitting
             && self.weights.correlation != 0.0
         {
             e.correlation = f.target.error(p, &self.shape, &f.own);
         }
+        if let Some(f) = &self.fitting {
+            e.fields = f.error_of_parts(p, &self.shape);
+        }
         if let Some(f) = &mut self.fitting
             && let Some(u) = &mut f.uneven
         {
-            (e.distance, u.distance) = self.shape.uneven_distance_error(p, &u.share)?;
+            if self.weights.distance != 0.0 {
+                (e.distance, u.distance) = self.shape.uneven_distance_error(p, &u.share)?;
+            }
             let parts = f.target.errors(p, &self.shape, &f.own);
             u.fit = parts.into_iter().map(|e| e as f32).collect();
         }
@@ -241,9 +317,10 @@ impl Inflation {
         let f = |v: f64| text("%f", v);
         let mut t = format!("logSSE:{call} \n");
         if self.weights.distance != 0.0 {
-            let has = s.distance.has(s.in_file_order().next().unwrap_or(0));
-            t += &format!(" dist_avail:{}\n", f(f64::from(u8::from(has))));
             let first = s.in_file_order().next().unwrap_or(0);
+            // (a ripped vertex has its list, of zeros)
+            let has = s.distance.has(first) || s.is_ripped(first) && s.distance.values().is_some();
+            t += &format!(" dist_avail:{}\n", f(f64::from(u8::from(has))));
             for i in s.rings.places(first, s.rings.used(first)) {
                 let of = |d: &larmorx_fs_surf::shape::Distances| match d.values() {
                     Some(v) if d.has(first) => f(v[i].into()),
@@ -265,6 +342,9 @@ impl Inflation {
                 t += &format!(" mris->{what}:{}\n", f(v));
             }
         }
+        if e.labels != 0.0 {
+            t += &format!("new sse_init : {} \n", f(e.labels));
+        }
         let names = [
             "sse_area",
             "sse_neg_area",
@@ -277,6 +357,7 @@ impl Inflation {
             "sse_curv",
             "sse_corr",
             "sse_sphere",
+            "sse_vectorCorrelationError",
         ];
         for ((l, e), name) in e.parts(&self.weights).into_iter().zip(names) {
             if l * e != 0.0 {

@@ -467,6 +467,15 @@ nothing. Where one touched the result, the notice says so and promises no other 
 | FS-1435 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-wmsa`: the white matter gets the caudate's covariance | its own |
 | FS-1436 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-wmsa`: a voxel outside the atlas surrounded by white matter: a crash | it keeps its label |
 | FS-2191 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-wmsa_probs`: the prior of one hypointensity label alone | the sum over all of them |
+| FS-2320 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-T2MASK`, `-AMASK`: a T2 image that cannot be read is told as `(null)` | its name |
+| FS-2321 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-cross-sequence-new` with an earlier morph (`-L`, `-X`): no voxel of any tissue is found, two error lines for each voxel, the atlas unchanged | the voxels sorted by the morph |
+| FS-2322 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-TWM` without `-T`: a crash | the control points used |
+| FS-2323 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-TL`: the temporal lobes' registration is thrown away; with an earlier morph that morph is lost and the registration starts where the lobes' ended | the earlier morph kept (the lobes' result still does not count) |
+| FS-2324 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-NOBRIGHT`: a crash on every head | a message, exit status 1 |
+| FS-2325 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-INSERT` with an atlas of several images: a covariance without an inverse, `singular covariance matrix!` | each image varies by itself |
+| FS-2326 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | an output whose name is no morph's: the whole registration runs, nothing is written, status 0 | refused at once |
+| FS-2327 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-LIKELIHOOD`: near a first face of the image a node takes another place's slope, near a last face none | the slope at the node |
+| FS-2328 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | an atlas that holds the image's derivatives: they are not made, the first image alone counts; a crash with several images | refused with a message |
 | FS-2190 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-gsmooth`: the atlas's prior points lose their training counts | kept |
 | FS-2192 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-mri`: the head's own intensity where the atlas has no class of the likeliest label | 0 |
 | FS-1352 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-renormalize_iter`, `-cross-sequence` with an atlas without a label above 100 (recon-all's): a crash | every label is looked at |
@@ -484,6 +493,10 @@ nothing. Where one touched the result, the notice says so and promises no other 
 | FS-1473 | FreeSurfer `mri_ca_normalize` | `larmorx freesurfer mri_ca_normalize` | one output fewer than inputs: a crash after the first outputs | a message at once, exit status 1 |
 | FS-1476 | FreeSurfer `mri_ca_normalize` | `larmorx freesurfer mri_ca_normalize` | `-seg`, `-aseg` with a head of 32-bit integers: a crash | a message, exit status 1 |
 | FS-339 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | a file that is no atlas in the atlas's place: a crash | a message, exit status 255 |
+| FS-341 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-align` with several images of bytes: no structure of the second one or a later one is ever fitted | every image's are |
+| FS-342 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | an atlas of several images with their derivatives: a crash | the derivatives are made |
+| FS-2198 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-bigventricles` with several images: a label's deviation holds the first image's covariances with the others | its variance alone |
+| FS-2199 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-fcd` with three images or more: means written past two tables | the first image's means |
 | FS-1440 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-tl`, the temporal lobe's own atlas: always a crash | the step is done |
 | FS-1804 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-bigventricles -align` with a linear transform: distances multiplied by a number never set | they count |
 | FS-608 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-wmsa -surf` with a surface outside the volume: an end for want of memory | the message says why |
@@ -565,7 +578,7 @@ nothing. Where one touched the result, the notice says so and promises no other 
 | FS-1125 | FreeSurfer `mris_calc` | `lx.freesurfer.mris_calc` | a label's vertex outside the values is written outside the program's mask | an error, exit status 10 |
 | FS-1126 | FreeSurfer `mris_calc` | `lx.freesurfer.mris_calc_stats` | past 16,777,216 values an index and the counts are rounded | exact |
 | FS-1236 | FreeSurfer `mri_edit_wm_with_aseg` | `lx.freesurfer.mri_edit_wm_with_aseg` | structures at the volume's border: it reads and writes outside the volume | 0 is read there, nothing written ([freesurfer-mri-edit-wm-with-aseg.md](freesurfer-mri-edit-wm-with-aseg.md)) |
-| FS-1237 | FreeSurfer `mri_edit_wm_with_aseg` | `lx.freesurfer.mri_edit_wm_with_aseg` | under the hippocampus one of four neighbours is mistaken for the one on the other side | the neighbour itself (1 to 10 voxels of a head) |
+| FS-1237 | FreeSurfer `mri_edit_wm_with_aseg` | `lx.freesurfer.mri_edit_wm_with_aseg` | under the hippocampus one of four neighbours is mistaken for the one on the other side | the neighbour itself (1 to 19 voxels of a head) |
 | FS-1238 | FreeSurfer `mri_edit_wm_with_aseg` | `lx.freesurfer.mri_edit_wm_with_aseg` | `-keep-hailvcp` does not take its two values from the command line | taken |
 | FS-1239 | FreeSurfer `mri_edit_wm_with_aseg` | `larmorx freesurfer mri_edit_wm_with_aseg` | an option without all its values crashes it | an error and the help, exit status 1 |
 | FS-1240 | FreeSurfer `mri_edit_wm_with_aseg` | `lx.freesurfer.mri_edit_wm_with_aseg` | an output that cannot be written: exit status 0 | exit status 1 |
@@ -633,7 +646,7 @@ nothing. Where one touched the result, the notice says so and promises no other 
 | FS-1292 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | an option without its values crashes it, or it goes on without them | an error, exit status 1 |
 | FS-1293 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | voxels below 0.5 mm, or of 15 mm and more, without a segmentation: memory that is not its own | an error, in both modes |
 | FS-1295 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | `-D` whose file cannot be opened crashes it | an error, exit status 1 |
-| FS-1296 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | settings on which it never ends | an error, in both modes |
+| FS-1296 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | fillings that count voxels and change none, so that it never ends | an error, in both modes |
 | FS-1298 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | a step that gives no volume crashes it | an error, exit status 1 |
 | FS-1299 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | exit status 0 when the output cannot be written | exit status 1 |
 | FS-1300 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | volumes that are no cubes, or whose sides go on to the edge: voxels past the ends of rows, or a crash | the volume's own voxels alone |
@@ -671,7 +684,7 @@ nothing. Where one touched the result, the notice says so and promises no other 
 | FS-1748 | FreeSurfer `mri_binarize` | `lx.freesurfer.mri_binarize` | `--surf <name>.stl` with `--surf-smooth` writes the normals that the triangles had before the smoothing ([freesurfer-mri-binarize.md](freesurfer-mri-binarize.md)) | the normals of the triangles written |
 | FS-1749 | FreeSurfer `mri_coreg` | `larmorx freesurfer mri_coreg` | `--ras2ras` writes the matrix between the two volumes' voxels into a file that says it is one between scanner coordinates, and makes `--regdat`'s from it | the matrix between scanner coordinates |
 | FS-1840 | FreeSurfer `mri_robust_template` | `lx.freesurfer.mri_robust_template` | `--inittp 0` without `--ixforms` lays the first template away from the heads (a place among the coordinates is taken for one among the voxels) | the template where the heads are |
-| FS-1841 | FreeSurfer `mri_robust_template` | the same | `--average 3` gives a template of zeros | the robust mean of all voxels at once |
+| FS-1841 | FreeSurfer `mri_robust_template` | the same | `--average 3` gives a template of zeros without `--sat` (or with `--satit`); with a `--sat` one voxel brighter than it in every image spoils it | the robust mean of all voxels at once |
 | FS-1842 | FreeSurfer `mri_robust_register` | `lx.freesurfer.mri_robust_register` | `--satit` with a `--wlimit` below 0 never ends | an error, exit status 1 (in both modes) |
 | FS-1843 | FreeSurfer `mri_robust_register` | the same | `--whitebgmov` and `--whitebgdst` have no effect | the images go on in white outside their field of view |
 | FS-1844 | FreeSurfer `mri_robust_template` | `lx.freesurfer.mri_robust_template` | `--masks`: a mask on another grid than its image is read by its voxels' numbers | the mask lies where its voxels are |
@@ -797,7 +810,7 @@ Rows naming `larmorx fsl mcflirt` are the replica's (`larmorx-nc`, `lx.mri.hmc(i
 | ANTS-160 | ResampleImage | fewer Gaussian sigmas than dimensions: read past the list (heap-dependent result) | an error in both modes |
 | ANTS-161 | ResampleImage | a Gaussian sigma or alpha ≤ 0: NaN weights, an image of NaN or zeros | an error in both modes, named (`reproduce` not yet ANTs' NaN image) |
 | ANTS-162 | N4BiasFieldCorrection, ResampleImage, ResampleImageBySpacing | lattice, padding or grid sized from the physical extent with no check: beyond any machine's memory for a header in metres or micrometres | the same computation; by default stopped before allocating when it exceeds the machine's memory (`LARMORX_MEMORY_LIMIT`), with the GiB needed and the likely cause |
-| ANTS-163 | ImageMath `Normalize`, `TruncateImageIntensity` | a mask of another size read outside its buffer | an error in both modes |
+| ANTS-163 | ImageMath `Normalize`, `TruncateImageIntensity` | a mask of another size paired in memory order (`Normalize`), or read outside its buffer | an error, except for a mask of one volume with a series in `Normalize`: the mean of the first volume, as in ANTs |
 | ANTS-164 | ImageMath `MinMaxMean`, `Where`, `nvols`, `SetOrGetPixel ... Get` | they read their images and print nothing: their output lines are commented out; exit 0 | they print their answer (minimum, maximum and mean; the indices and their number; the number of volumes; the value) |
 | ANTS-165 | ImageMath `SetOrGetPixel` | a position outside the image writes nothing, silently, exit 0 | an error |
 | ANTS-166 | ImageMath `Finite` | the replacement value is read from `argv[4]`, the image's own name (0, or the number the name begins with); the value given is ignored | the value given |
@@ -870,6 +883,9 @@ Rows naming `larmorx fsl mcflirt` are the replica's (`larmorx-nc`, `lx.mri.hmc(i
 | ANTS-233 | ImageMath `ConvertLandmarkFile` | ConvertLandmarkFile's VTK files begin with '#vtk DataFile' for '# vtk DataFile', so no VTK program reads them; points of four coordinates are written with two of them, all on one line | `# vtk DataFile`; all four coordinates, a point a line |
 | ANTS-234 | ImageMath `MatchBlobs` | MatchBlobs writes its two tables into the working folder under fixed names (temp_corrmat.csv, temp_distmat2.csv): two runs at once overwrite each other's | the tables are named after the other outputs |
 | ANTS-235 | ImageMath's metrics | NeighborhoodCorrelation, NormalizedCorrelation and Mattes end the program when the second image has fewer than 4 voxels along an axis, for a gradient their value does not use | the value |
+| ANTS-236 | ImageMath `ClusterThresholdVariate` | ClusterThresholdVariate removes no cluster at all when the mask's first voxel is below 0 | the clusters where the mask is above 0 |
+| ANTS-237 | ImageMath `ThreeTissueConfounds`, `CompCorrAuto` | ThreeTissueConfounds and CompCorrAuto write outside their histogram and die when a voxel's variance over time is beyond single precision | the signals; infinity falls into the last bin |
+| ANTS-238 | ImageMath `CorrelationUpdate` | CorrelationUpdate writes zeros, and ends well, without having read its second image, where the first is too thin for its neighbourhoods | an error |
 | ITK-118 | ITK `ProjectionImageFilter` (ImageMath `Project`) | the origin moves along the projected coordinate by (axis number - 1) half voxels, an unsigned number: 2^31 voxels for the first axis, nothing for the second | the middle of the projected range, along the image's direction |
 | ITK-119 | ITK `TileImageFilter` (ImageMath `stack2`) | the output keeps the first input's spacing and origin and not its direction (the identity) | the first input's direction |
 | ITK-120 | ITK `CompositeTransform::TransformDiffusionTensor3D` (antsApplyTransforms `-e 2`) | a chain's rotations turn a tensor in the opposite order of the mapping | the order of the mapping |
@@ -921,6 +937,14 @@ Rows naming `larmorx fsl mcflirt` are the replica's (`larmorx-nc`, `lx.mri.hmc(i
 | ITK-166 | ITK `GDCMImageIO::Write` (GDCM's `JPEG2000Codec`) | a DICOM file of a few pixels, whose compressed code is longer than four bytes a pixel, or of one row or column, is refused ('Could not change the Transfer Syntax for Compression') or ends the program | written |
 | ITK-167 | ITK `GDCMImageIO::Write` (OpenJPEG 2.3.0) | a slice of 32-bit integers written as DICOM cannot be read again ('Failed to change to Implicit Transfer Syntax'), and its unsigned values are half their range off, its signed ones beyond 2^25 without their highest bits | written without compression |
 | ITK-168 | ITK `NiftiImageIO` | a displacement field with the NIfTI intent for one (1006) in two or four dimensions is read, and written again, with the signs of two of every three values changed, as if each vector had three components: wrong displacements | x and y of every vector |
+| ITK-170 | ITK `MovingHistogramMorphologyImageFilter` (ImageMath `GD`, `GE`, `GO`, `GC`, `NeighborhoodStats`) | NaN in a four-dimensional image, or with a radius of 0, makes the grayscale dilation, erosion, opening and closing count wrong: values that are nowhere in the ball | NaN is left out by the morphology; the statistics of a box that holds one are NaN |
+| ITK-171 | ITK `TIFFImageIO` (libtiff 4.0.3) | a TIFF picture in tiles, in separate planes or stored turned round is read as 8-bit colours with an alpha channel, whatever its samples: 16-bit values lose their low byte, 32-bit ones are refused; and one of 1 to 4 bits, or of another colour space, gets an alpha channel of 255, by which its gray value is multiplied | read like the same picture in strips; 1 to 4 bits as gray levels of 0 to 255, or as colours, without an alpha channel the file does not have |
+| ITK-172 | ITK `TIFFImageIO` (libtiff 4.0.3) | a TIFF picture in tiles that its right edge cuts off has the pixels of those tiles from a wrong place when it is gray of 16 bits, or gray or a palette with further samples (libtiff's RGBA interface) | the pixels from their own tile |
+| ITK-173 | ITK `GDCMImageIO` (GDCM's `JPEGLSCodec`) | a DICOM file of several colour frames in JPEG-LS whose colours follow each other has them taken for colours side by side: scrambled frames | the colours put together |
+| ITK-174 | ITK `TIFFImageIO` (libtiff 4.0.3) | a big-endian TIFF picture one pixel wide, compressed with a predictor, is read with the bytes of its 16- or 32-bit values in the wrong order | in the file's byte order |
+| ITK-175 | ITK `TIFFImageIO` (libtiff 4.0.3) | a TIFF picture of 1 bit in CCITT's codes whose rows begin at 16-bit words (compression 32771) loses a word after some rows: wrong rows, or a file refused | every row from its own word |
+| ITK-176 | ITK `TIFFImageIO` (libtiff 4.0.3) | a TIFF picture packed with PackBits whose runs go on from one row to the next is read with every run cut at the row's end: wrong values, or a file refused | the runs go on |
+| ITK-177 | ITK `TIFFImageIO` (libtiff 4.0.3) | a damaged tile in CCITT's codes in a TIFF picture is taken for a whole one: what follows the damage stays empty, without an error | an error |
 | ITK-01 | ITK `Math::Floor` | 0 instead of −1 just below 0 (x86-64) | the exact floor |
 | ITK-02 | ITK reader | extra dimensions read with an identity direction | the file's direction, where it applies |
 | ITK-03 | ITK relabelling | float labels stop at 2^24 | integer labels |
@@ -955,7 +979,7 @@ Rows naming `larmorx fsl mcflirt` are the replica's (`larmorx-nc`, `lx.mri.hmc(i
 | ITK-50 | ITK `KdTreeBasedKmeansEstimator` (Atropos `KMeans`) | the point each divided k-d tree node is split at is left out of the new centres | every point counted |
 | ITK-51 | ITK `TDistribution` (Atropos' Grubbs-Rosner) | NaN above about 340 degrees of freedom: no outlier is ever found in an image | the Gamma ratio through its logarithm where it would overflow |
 | ITK-60 | ITK `LandmarkBasedTransformInitializer` (antsAI `-b`, 2D) | −90° whenever the dot product is near 0 | `atan2` |
-| ITK-95 | ITK grayscale morphology (ImageMath `GO`, `GC`, `GD`, `GE`) | a first axis of one voxel: voxels at ±FLT_MAX at radius 0, values from outside the structuring element above | the true result (`reproduce` not yet ITK's values) |
+| ITK-95 | ITK's moving histogram (ImageMath `GO`, `GC`, `GD`, `GE`, `NeighborhoodStats`) | an image one voxel wide, or two in an axis between the first and the last: ITK's moving histogram stands at another place in the first plane (of each thread's piece), so with a radius of 0, in 4D with any, voxels take the values of other places or ±FLT_MAX, or ANTs dies | the extreme, or the statistic, over the neighbourhood |
 | ITK-96 | ITK HDF5 transform writer (antsRegistration's inverse composite) | a transform without parameters: HDF5's error, a part-written file (ITK-15, met there) | not written, named |
 | ITK-97 | ITK sampled metrics (displacement-field stages) | a sample point outside the shrunk virtual region: its derivative added to another voxel's parameters | dropped; `reproduce` adds it as ITK does |
 | ITK-98 | ITK B-spline interpolation | an axis too short for one mirror: coefficients read outside their buffer | the mirror repeated; `reproduce` reads them as 0 |
@@ -1057,4 +1081,17 @@ records' fix passes show each correction where it applies.
 
 <!-- the eighth clean-room chain: place these two rows in FreeSurfer's table by their number -->
 | FS-2430 | `mris_volmask --cap_distance` with a number of 2^31 or more (or `inf`): FreeSurfer gives no voxel a distance and writes empty masks, status 0 | the distances measured, noted; `reproduce`: the empty masks |
+| FS-2510 | `rca-surfreg --threads` with anything but a number above 0: FreeSurfer's thread library asks for hundreds of gigabytes and ends the program (`ERROR:`, status 1) after the log was begun | an error before anything is written, in both modes, noted |
+| FS-2511 | `rca-surfreg -expert` with a file that cannot be read (a folder, no permission): messages of `grep` and `cat`, then a registration without the file's options, status 0 | an error, status 1, noted; `reproduce`: FreeSurfer's |
+| FS-2512 | `rca-surfreg --long` with a base that is not there: `ERROR: cannot find <subject>`, the subject's name, which is there | the base's name, noted; `reproduce`: the subject's |
+| FS-2513 | `rca-surfreg` with a relative `SUBJECTS_DIR` or `--log`: the log is looked for from the subject's `surf` folder when the link is made, so that the script ends with `ERROR:` after the first hemisphere, or some lines go to another file | the log's name from the folder the script starts in, noted; `reproduce`: FreeSurfer's end |
+| FS-2514 | `label-cortex --o <folder> --hip-amyg` where the cortex labels are newer than what they are made from: the label with the hippocampus and the amygdala is not made, status 0 | it is made, noted; `reproduce`: `Cortex label update not needed` |
 | FS-2431 | `mris_volmask` on a small surface with a face without area: FreeSurfer mostly ends with an error about the face | the voxels labelled, in both modes, noted |
+
+<!-- the eighth clean-room chain, relay 2: place these three rows in FreeSurfer's table by their number -->
+| FS-2432 | `mri_label2label --annot-fill-holes` with an annotation (or volume) of another number of vertices than the surface: with fewer FreeSurfer crashes, with more it takes the first ones | an error, status 1, noted; `reproduce`: the crash, or the first vertices |
+| FS-2433 | `mri_surf2volseg` with a cortex mask that has a point at a vertex the surface does not have: FreeSurfer crashes | an error, status 1, noted; `reproduce`: the crash |
+| FS-2434 | `mri_surf2volseg` with an annotation without a colour table when FreeSurfer's own cannot be read: every region unknown, status 0, a message for every colour looked up | an error, status 1, noted; `reproduce`: as FreeSurfer |
+
+<!-- the eighth clean-room chain, relay 3: place this row in FreeSurfer's table by its number -->
+| FS-2436 | `mris_curvature_stats -G` with no vertex to look at (filters that leave none): FreeSurfer stops with a failed assertion about distances (signal 11) | an error, status 1, noted; `reproduce`: the assertion |

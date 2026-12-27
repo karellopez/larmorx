@@ -357,6 +357,9 @@ pub fn example(
             }
         }
     }
+    let apart = same
+        .then(|| Apart::new(&t1, &seg, &labels, &count))
+        .flatten();
     let mut wanted = Vec::new();
     for l in 0..LABELS as i32 {
         let (n, total) = (count[l as usize], sum[l as usize]);
@@ -369,7 +372,13 @@ pub fn example(
             );
             if p.mode().reproduce() { total } else { 0.0 }
         } else if n > 20.0 {
-            let hist = p.mri_histogram_label(&t1, &seg, l, 256)?;
+            let hist = match &apart {
+                Some(apart) => {
+                    let (t1, seg) = apart.of(p, &t1, &seg, l as usize)?;
+                    p.mri_histogram_label(&t1, &seg, l, 256)?
+                }
+                None => p.mri_histogram_label(&t1, &seg, l, 256)?,
+            };
             let peak = p.histo_find_highest_peak_in_region(&hist, 0, hist.nbins);
             if peak >= 0 { hist.bin(peak) } else { 0.0 }
         } else {
@@ -378,6 +387,62 @@ pub fn example(
         wanted.push((l, value));
     }
     renormalize(p, atlas, &wanted)
+}
+
+/// The voxels of each label of a segmentation taken apart in one pass over the volume: a label's histogram then looks
+/// at its own voxels alone.
+struct Apart {
+    /// Per label its voxels in both volumes, as the volumes hold them.
+    voxels: Vec<(Vec<u8>, Vec<u8>)>,
+}
+
+impl Apart {
+    /// Of one image and one segmentation on one grid; `labels`: the segmentation's values, `count`: how many voxels
+    /// each label has. None where another volume's layout asks for the way over the whole of it.
+    fn new(t1: &Mri, seg: &Mri, labels: &[f32], count: &[f32]) -> Option<Apart> {
+        let bytes = |m: &Mri| -> Option<(usize, usize)> {
+            let size = m.bytes_per_vox as usize;
+            let whole =
+                m.nframes == 1 && size > 0 && labels.len() * size == m.voxels.as_ref()?.len();
+            whole.then_some((size, m.voxels.as_ref()?.len()))
+        };
+        let ((a, _), (b, _)) = (bytes(t1)?, bytes(seg)?);
+        // (a label that is no whole number counts in the range of the nearest one: the way over the whole volume)
+        if labels.iter().any(|l| l.fract() != 0.0) {
+            return None;
+        }
+        let (from, of) = (t1.voxels.as_ref()?, seg.voxels.as_ref()?);
+        let mut voxels: Vec<(Vec<u8>, Vec<u8>)> = count
+            .iter()
+            .map(|&n| {
+                let n = if n > 20.0 { n as usize } else { 0 };
+                (Vec::with_capacity(n * a), Vec::with_capacity(n * b))
+            })
+            .collect();
+        for (o, &l) in labels.iter().enumerate() {
+            // (the unknown label's are asked for by nobody)
+            if l > 0.0
+                && let Some(to) = voxels.get_mut(l as usize)
+                && count[l as usize] > 20.0
+            {
+                to.0.extend_from_slice(&from[o * a..(o + 1) * a]);
+                to.1.extend_from_slice(&of[o * b..(o + 1) * b]);
+            }
+        }
+        Some(Apart { voxels })
+    }
+
+    /// The voxels of label `l` as a row of the image and a row of the segmentation.
+    fn of(&self, p: &mut Process, t1: &Mri, seg: &Mri, l: usize) -> Result<(Mri, Mri), End> {
+        let mut row = |like: &Mri, bytes: &[u8]| -> Result<Mri, End> {
+            let n = (bytes.len() / like.bytes_per_vox as usize) as i32;
+            let mut m = p.mri_alloc_sequence(n, 1, 1, like.kind, 1)?;
+            m.voxels = Some(bytes.to_vec());
+            Ok(m)
+        };
+        let (a, b) = &self.voxels[l];
+        Ok((row(t1, a)?, row(seg, b)?))
+    }
 }
 
 /// `-flash_parms`' file: labels with their T1 and PD, whose FLASH signals for the input's sequence

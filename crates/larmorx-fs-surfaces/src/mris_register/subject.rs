@@ -9,6 +9,7 @@ use larmorx_fs_surf::shape::{Shape, fours};
 use larmorx_fs_surf::surface::Values;
 use larmorx_fs_surf::{Surface, positions, read, values};
 
+use super::fields;
 use super::literal::norm;
 use super::options::Options;
 
@@ -35,6 +36,16 @@ pub(super) fn map(
     };
     let cols = p.nint(256.0 * f64::from(o.scale)).max(1) as usize;
     let mut s = Shape::measured(p, &surface, threads)?;
+    if o.fields.iter().any(|f| f.overlay.is_some()) {
+        let prefix = [side, b"."].concat();
+        return Ok(
+            fields::map_of(p, &surface, &mut s, o, folder, &prefix, cols)?.map(|frames| Map {
+                cols,
+                rows: 2 * cols,
+                frames,
+            }),
+        );
+    }
     let mut frames = Vec::new();
     for k in 0..3 {
         let named = o.curvature[k].as_deref();

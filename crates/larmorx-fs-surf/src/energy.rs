@@ -63,6 +63,10 @@ pub struct Energy {
     /// The program's own: no surface knows where it started ([`Shape::drift_error`]).
     pub laplacian: f64,
     pub sphere: f64,
+    /// The program's own: several maps' errors, each already with its weight (`mris_register -addframe`).
+    pub fields: f64,
+    /// The program's own: labels that are not where they belong, with their weight (`mris_register -L`).
+    pub labels: f64,
     /// An original distance of 0 was met, which the program may have to name each time.
     pub care: bool,
 }
@@ -70,7 +74,7 @@ pub struct Energy {
 impl Energy {
     /// The weighted sum, in FreeSurfer's order.
     pub fn total(&self, w: &Weights) -> f64 {
-        let mut t = 0.0;
+        let mut t = self.labels;
         for (l, e) in self.parts(w) {
             t = E::add64(t, E::mul64(l, e));
         }
@@ -78,8 +82,8 @@ impl Energy {
     }
 
     /// Each weight and its part: area, negative area, folded faces' penalty, nonlinear distances, distances, springs, uneven moves, tangential
-    /// springs, curvature, a map's fit, sphere.
-    pub fn parts(&self, w: &Weights) -> [(f64, f64); 11] {
+    /// springs, curvature, a map's fit, sphere, several maps' fits.
+    pub fn parts(&self, w: &Weights) -> [(f64, f64); 12] {
         [
             (w.parea.into(), self.area),
             (w.area.into(), self.negative_area),
@@ -93,6 +97,7 @@ impl Energy {
             (w.curvature * 1000.0, 0.0),
             (w.correlation.into(), self.correlation),
             (w.sphere, self.sphere),
+            (1.0, self.fields),
         ]
     }
 }
@@ -393,7 +398,7 @@ impl Shape {
         );
         p.put_err(b">>> dump of head zeroes \n");
         let mut lines = 0;
-        for v in self.in_file_order() {
+        for v in self.in_file_order().filter(|&v| !self.is_ripped(v)) {
             let places = self.rings.places(v, self.rings.used(v));
             for (j, i) in places.enumerate() {
                 let i = if reproduce { i - j + failed } else { i };

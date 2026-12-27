@@ -10,6 +10,7 @@ how much at the recorded sample positions, and saves the outputs in
 
 from __future__ import annotations
 
+import datetime
 import importlib.util
 import json
 import os
@@ -78,6 +79,8 @@ def test_golden(case_id: str, golden: dict, inputs, tmp_path: Path) -> None:  # 
         pytest.fail(
             f"{case_id} names the system it runs on, so no other gives it: hide it. {named}"
         )
+    if os.environ.get("GITHUB_ACTIONS") != "true" and (named := registry.names_the_day(outputs)):
+        pytest.fail(f"{case_id} names the day it runs on: hide it. {named}")
     actual = registry.fingerprints(outputs)
     problems = registry.compare(recorded, actual)
     if problems:
@@ -113,6 +116,14 @@ def test_an_output_that_names_the_system_is_found() -> None:
     windows, linux = registry._system_words("11"), registry._system_words("6.8.0-138-generic")
     assert not windows.search(b"1.412115 0028|0011:=24") and windows.search(b"on Windows_NT 11")
     assert linux.search(b"kernel 6.8.0-138-generic x") and not linux.search(b"6.8.0")
+
+
+def test_an_output_that_names_the_day_is_found() -> None:
+    words = registry._day_words(datetime.date(2026, 12, 26))
+    for text in (b"made 2026-12-26", b"2026/12/26", b"x\nSat  *\n", b"Dec 26 2026", b"Sat"):
+        assert words.search(text), text
+    for text in (b"Fri  *", b"2026-12-25", b"a Sat ", b"Saturn", b"26 12"):
+        assert not words.search(text), text
 
 
 def test_every_tool_operation_and_function_has_a_case(golden: dict) -> None:

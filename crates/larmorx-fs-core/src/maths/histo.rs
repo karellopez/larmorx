@@ -1943,12 +1943,20 @@ impl Process {
             hi = hi.min(n - 1);
         }
         if lo < 0 || hi >= n {
-            self.note(
-                &FS_1721,
-                "the fit's window reached past the histogram: it ends with it",
-            );
-            lo = lo.max(0);
-            hi = hi.min(n - 1);
+            // (what lies beside the histogram is mostly 0: two programs of FreeSurfer's then give one number in every run)
+            if self.mode().reproduce() {
+                self.note(
+                    &FS_1721,
+                    "the bins the fit's window has past the histogram's ends taken for empty ones (FreeSurfer reads the memory there)",
+                );
+            } else {
+                self.note(
+                    &FS_1721,
+                    "the fit's window reached past the histogram: it ends with it",
+                );
+                lo = lo.max(0);
+                hi = hi.min(n - 1);
+            }
         }
         let delta = sse::widen(sse::div32(h.bin_size, 10.0));
         let sigma_max = sse::widen(sse::div32(sse::mul32(a.nbins as f32, a.bin_size), 2.0));

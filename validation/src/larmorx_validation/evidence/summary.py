@@ -271,6 +271,78 @@ PAGES = [
         "fmriprep",
         [("replica", "confounds-fmriprep", "experimental", None, None)],
     ),
+    (
+        "/evidence/freesurfer-mri-normalize/",
+        "mri_normalize",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-normalize", "experimental", None, None),
+            ("clean room", "freesurfer-normalize", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mri-segment/",
+        "mri_segment",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-segment", "experimental", None, None),
+            ("clean room", "freesurfer-segment", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mri-edit-wm-with-aseg/",
+        "mri_edit_wm_with_aseg",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-edit-wm-with-aseg", "experimental", None, None),
+            ("clean room", "freesurfer-edit-wm", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mri-fill/",
+        "mri_fill",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-fill", "experimental", None, None),
+            ("clean room", "freesurfer-fill", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mris-smooth/",
+        "mris_smooth",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mris-smooth", "experimental", None, None),
+            ("clean room", "freesurfer-smooth", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mris-inflate/",
+        "mris_inflate",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mris-inflate", "experimental", None, None),
+            ("clean room", "freesurfer-inflate", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mris-sphere/",
+        "mris_sphere",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mris-sphere", "experimental", None, None),
+            ("clean room", "freesurfer-sphere", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mris-curvature/",
+        "mris_curvature",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mris-curvature", "experimental", None, None),
+            ("clean room", "freesurfer-curvature", "experimental", None, None),
+        ],
+    ),
 ]
 STATE = {
     "identical": "bit-identical",

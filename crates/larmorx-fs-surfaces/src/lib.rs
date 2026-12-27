@@ -8,6 +8,7 @@
 //!
 //! | Program | Spec | Module |
 //! |---|---|---|
+//! | `mris_anatomical_stats` | `specs/mris_anatomical_stats.md` | [`mris_anatomical_stats`] |
 //! | `mris_autodet_gwstats` | `specs/mris_autodet_gwstats.md` | [`mris_autodet_gwstats`] |
 //! | `mris_curvature` | `specs/freesurfer-mris-curvature.md`, `specs/mris_curvature.md` | [`mris_curvature`] |
 //! | `mris_expand` | `specs/mris_expand.md` | [`mris_expand`] |
@@ -18,6 +19,7 @@
 //! | `mris_place_surface` | `specs/freesurfer-mris-place-surface.md`, `specs/mris_place_surface.md` | [`mris_place_surface`] |
 #![forbid(unsafe_code)]
 
+pub mod mris_anatomical_stats;
 pub mod mris_autodet_gwstats;
 pub mod mris_curvature;
 pub mod mris_expand;
@@ -38,6 +40,7 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 
 /// The programs, by FreeSurfer's names.
 pub const PROGRAMS: &[(&str, Body)] = &[
+    ("mris_anatomical_stats", mris_anatomical_stats::program),
     ("mris_autodet_gwstats", mris_autodet_gwstats::program),
     ("mris_curvature", mris_curvature::program),
     ("mris_expand", mris_expand::program),
@@ -63,6 +66,7 @@ pub fn run(
     argv.extend_from_slice(args);
     let mut process = Process::new(env, mode, out, err);
     process.progname = argv[0].clone();
+    process.err_unused = true;
     process.set_io_threads(thread_count(process.env.get("OMP_NUM_THREADS")));
     let status = body(&mut process, &argv).unwrap_or_else(Stop::status);
     let notices = process.take_notices();

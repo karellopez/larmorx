@@ -31,3 +31,10 @@ output = { is = "values: The map's values.", out = true, main = true }
 "-NFRAMES" = "not made by FreeSurfer either"
 "-W, -V" = "for looking at its work"
 "-help, -usage, -version, -?, -H, -U" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-measures"
+record = "freesurfer-paint"
+about = """
+Its values are FreeSurfer's: those of recon-all's calls on the recorded heads, and of every option; by default they differ only where a defect below is corrected, and in their last bits
+(the vertices' angles correctly rounded: at most some millionths; `upstream_defects="reproduce"`: FreeSurfer's)."""

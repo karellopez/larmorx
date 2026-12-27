@@ -2,9 +2,10 @@
 //! The command line of `mri_watershed` (`specs/mri_watershed.md` §1). An option acts where it stands: it says what it
 //! does, reads its files, and ends the program where it cannot.
 
+use larmorx_core::cscan::sscanf_f64;
 use larmorx_core::defects::{FS_1652, FS_1654, FS_1655, FS_1659};
 use larmorx_fs_atlas::gca::Atlas;
-use larmorx_fs_core::clib::{atof, atoi, sscanf_f64};
+use larmorx_fs_core::clib::{atof, atoi};
 use larmorx_fs_core::files::file_exists;
 use larmorx_fs_core::io::transform::Transform;
 use larmorx_fs_core::mri::Mri;

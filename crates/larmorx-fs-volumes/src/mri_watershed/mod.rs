@@ -129,17 +129,16 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         None => None,
     };
     drop(space);
-    if !strip(p, &mut o, &mut m, guide.as_ref(), threads)? {
+    let stripped = m;
+    let Some(mut m) = strip(p, &mut o, &stripped, guide.as_ref(), threads)? else {
         p.put_out(b"\n**********************************************************\n         MRIstripSkull failed.\n************************************************************\n");
         return Ok(255);
-    }
+    };
     if again {
         let Some(mut whole) = reader.read_named(p, input)? else {
             return Err(error(p, "read failed\n"));
         };
-        let cmdlines = std::mem::take(&mut m.cmdlines);
         m = masks::masked(p, &mut whole, &mut m)?;
-        let _ = cmdlines;
     }
     if let Some(t) = o.threshold {
         masks::below(p, &mut m, t, threads)?;
@@ -152,8 +151,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     p.put_out(&[output, b"\n"].concat());
     p.mri_write(&mut m, output, -1)?;
     if let (Some([.., name]), Some([before, after])) = (&o.keep, &edits) {
-        let whole = m.clone();
-        masks::keep(p, &m, &whole, [before, after], name)?;
+        masks::keep(p, &m, &stripped, [before, after], name)?;
     }
     p.put_out(b"done\n");
     masks::others(p, &mut m, &o.masks)?;
@@ -227,40 +225,84 @@ fn voxel_to_voxel(
     Err(CRASHED)
 }
 
-/// §3 to §5: the brain in the volume of bytes; whether it was found.
+/// §3 to §5: the brain of a volume of bytes; none where it was not found.
 fn strip(
     p: &mut Process,
     o: &mut Options,
-    m: &mut Mri,
+    m: &Mri,
     guide: Option<&Guide>,
     threads: usize,
-) -> Result<bool, Stop> {
+) -> Result<Option<Mri>, Stop> {
     let g = &m.geom;
     let size: Size = [g.width, g.height, g.depth].map(|n| n.max(0) as usize);
-    let count = size.iter().product::<usize>();
-    let mut v = m.voxels.as_deref().ok_or(CRASHED)?[..count].to_vec();
+    let input = &m.voxels.as_deref().ok_or(CRASHED)?[..size.iter().product()];
+    let mut v = input.to_vec();
     if let (Some(guide), Some(weight)) = (guide, o.weight.filter(|&w| w != 0.0)) {
         p.put_out(b"Weighting the input with atlas information before watershed\n");
         guide.weigh(&mut v, size, weight, threads);
     }
     let Some(found) = basins::find(p, o, &mut v, size, guide, m, threads)? else {
-        return Ok(false);
+        return Ok(None);
     };
-    if o.template == Template::None {
-        alone(p, &found, &v, m)?;
-        return Ok(true);
+    let on = if o.template == Template::None {
+        alone(&found, &v, size)
+    } else {
+        found.brain()
+    };
+    let mut out = crate::voxels::like(p, m, types::UCHAR, 1)?;
+    let voxels = out.voxels.as_deref_mut().ok_or(CRASHED)?;
+    for ((to, v), on) in voxels.iter_mut().zip(input).zip(on) {
+        *to = v * on;
     }
-    Ok(true)
+    Ok(Some(out))
 }
 
-/// §4: the watershed's brain with three steps more at its border.
-fn alone(_p: &mut Process, found: &Watershed, _v: &[u8], m: &mut Mri) -> Result<(), Stop> {
+/// §4: the watershed's brain, grown at its border over voxels like the border's.
+fn alone(found: &Watershed, v: &[u8], [w, h, d]: Size) -> Vec<u8> {
     let brain = found.brain();
-    let voxels = m.voxels.as_deref_mut().ok_or(CRASHED)?;
-    for (v, on) in voxels.iter_mut().zip(brain) {
-        if on == 0 {
-            *v = 0;
+    let mut out = brain.clone();
+    let [y, z] = [w as isize, (w * h) as isize];
+    let faces = [1, -1, y, -y, z, -z];
+    let near: Vec<isize> = (0..27)
+        .map(|k: isize| (k % 3 - 1) + (k / 3 % 3 - 1) * y + (k / 9 - 1) * z)
+        .collect();
+    let (mut front, mut next) = (Vec::new(), Vec::new());
+    for k in (0..brain.len()).filter(|&k| brain[k] != 0) {
+        let at = |s: isize| k.checked_add_signed(s).filter(|&k| k < brain.len());
+        let (mut sum, mut n, mut inside) = (u32::from(v[k]), 1, 0);
+        for j in faces.into_iter().filter_map(at) {
+            if brain[j] != 0 {
+                sum += u32::from(v[j]);
+                n += 1;
+            }
+            inside += usize::from(brain[j] != 0);
+        }
+        let mean = (sum / n) as i32;
+        if inside == 6 || mean <= found.csf {
+            continue;
+        }
+        front.clear();
+        front.push(k);
+        for _ in 0..2 {
+            next.clear();
+            for &k in &front {
+                let [x, y, z] = [k % w, k / w % h, k / w / h];
+                if x == 0 || y == 0 || z == 0 || x + 1 == w || y + 1 == h || z + 1 == d {
+                    continue;
+                }
+                for &s in &near {
+                    let j = k.wrapping_add_signed(s);
+                    let alike = 100 * (i32::from(v[j]) - mean).abs() < 15 * mean;
+                    if brain[j] == 0 && alike {
+                        out[j] = 1;
+                        next.push(j);
+                    }
+                }
+            }
+            next.sort_unstable();
+            next.dedup();
+            std::mem::swap(&mut front, &mut next);
         }
     }
-    Ok(())
+    out
 }

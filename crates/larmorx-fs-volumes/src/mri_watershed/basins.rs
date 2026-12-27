@@ -412,8 +412,7 @@ fn place(p: &mut Process, o: &Options, v: &mut [u8], size: Size) -> Result<(i32,
         return Err(error(p, "\n Problem with the radius calculation "));
     }
     let mut radius = (sum / m as f64).sqrt();
-    let whole = |c: [f64; 3]| c.map(|v| (v + 0.5) as i32);
-    let [x, y, z] = whole(centre);
+    let [x, y, z] = centre.map(|v| v as i32);
     let r = radius as i32;
     p.put_out(
         format!("\n      first estimation of the COG coord: x={x} y={y} z={z} r={r}").as_bytes(),

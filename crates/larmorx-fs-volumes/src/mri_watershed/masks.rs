@@ -33,9 +33,12 @@ pub fn alone(p: &mut Process, args: &[Vec<u8>]) -> Result<Stop, Stop> {
     if !exclude(p, &mut m, &masks, 1)? {
         return Ok(Stop::Exit(1));
     }
+    // (a new volume, as the header tells)
+    let mut out = crate::voxels::like(p, &m, m.kind, m.nframes)?;
+    out.voxels = m.voxels.take();
     let output = args.get(2).map_or(&b"(null)"[..], Vec::as_slice);
     p.put_out(&[b"writing to ", output, b"\n"].concat());
-    let status = p.mri_write(&mut m, output, -1)?;
+    let status = p.mri_write(&mut out, output, -1)?;
     p.put_out(b"done\n");
     Ok(Stop::Exit(status & 0xff))
 }

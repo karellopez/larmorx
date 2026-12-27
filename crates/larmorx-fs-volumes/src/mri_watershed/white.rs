@@ -168,6 +168,16 @@ impl Table {
                     }
                 });
         });
+        if std::env::var("LX_D").is_ok_and(|v| v == "2") {
+            std::fs::write("cube.txt", format!("{x0} {y0} {z0} {n} {csf}")).unwrap();
+            for (name, v) in [("means", &means), ("vars", &variances), ("flat", &flat)] {
+                std::fs::write(
+                    format!("{name}.f32"),
+                    v.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>(),
+                )
+                .unwrap();
+            }
+        }
         Table {
             side: n,
             means,
@@ -175,48 +185,58 @@ impl Table {
         }
     }
 
-    /// The voxel of the volume where a mean of `value` is flattest.
+    /// The voxel of the volume where a mean that is `value` itself is flattest.
     pub fn flattest(&self, cube: &Cube, value: i32) -> Option<[usize; 3]> {
         let n = self.side;
         let mut best: Option<(f32, usize)> = None;
         for (k, (&mean, &flat)) in self.means.iter().zip(&self.flat).enumerate() {
-            if flat.is_nan() || (mean + 0.5) as i32 != value {
+            if flat.is_nan() || mean != value as f32 {
                 continue;
             }
             if best.is_none_or(|b| flat < b.0) {
                 best = Some((flat, k));
             }
         }
-        if std::env::var("LX_D").is_ok() {
-            let mut all: Vec<(f32, usize)> = self
-                .flat
-                .iter()
-                .zip(&self.means)
-                .enumerate()
-                .filter(|(_, (f, m))| !f.is_nan() && (**m - value as f32).abs() < 1.0)
-                .map(|(k, (f, _))| (*f, k))
-                .collect();
-            all.sort_by(|a, b| a.partial_cmp(b).unwrap());
-            for (f, k) in all.iter().take(12) {
-                eprintln!(
-                    "  {f} mean {} at {:?}",
-                    self.means[*k],
-                    [k % n, k / n % n, k / n / n]
-                        .iter()
-                        .zip(cube.first)
-                        .map(|(a, b)| a + b)
-                        .collect::<Vec<_>>()
-                );
-            }
-        }
         best.map(|(_, k)| {
             let at = [k % n, k / n % n, k / n / n];
-            [0, 1, 2].map(|a| cube.first[a] + at[a])
+            // (the middle of the block)
+            [0, 1, 2].map(|a| cube.first[a] + at[a] + 1)
         })
     }
 }
 
 /// §3.3: the white matter's values from the table.
-pub fn white(_p: &mut Process, _t: &Table) -> Result<White, Stop> {
+pub fn white(_p: &mut Process, t: &Table) -> Result<White, Stop> {
+    let (mut count, mut sum) = ([0u64; 256], [0f32; 256]);
+    for (&mean, &flat) in t.means.iter().zip(&t.flat) {
+        if !flat.is_nan() {
+            let k = (mean + 0.5) as usize;
+            count[k] += 1;
+            sum[k] += flat;
+        }
+    }
+    let table: Vec<f64> = (0..256)
+        .map(|k| {
+            if count[k] >= 100 {
+                (count[k] * count[k]) as f64 / f64::from(sum[k])
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    if std::env::var("LX_D").is_ok() {
+        let peak = (0..256)
+            .max_by(|&a, &b| table[a].total_cmp(&table[b]))
+            .unwrap();
+        for k in 0..256 {
+            eprintln!(
+                "  T {k} n {} sum {} table {:.3} rel {:.4}",
+                count[k],
+                sum[k],
+                table[k],
+                table[k] / table[peak]
+            );
+        }
+    }
     Ok(White::normalized())
 }

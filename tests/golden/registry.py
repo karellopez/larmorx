@@ -14490,7 +14490,7 @@ def _(ctx: Context) -> dict[str, Any]:
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mri_label2label`` of a label's file and of a label in memory."""
     _two_heads(ctx.dir)
-    room: dict[str, Any] = {"subjects_dir": ctx.dir, "implementation": "clean-room", "n_threads": 2, "hemisphere": "lh", "regmethod": "surface"}  # fmt: skip
+    room: dict[str, Any] = {"subjects_dir": ctx.dir, "implementation": "clean-room", "n_threads": 2, "hemisphere": "lh", "regmethod": "surface", "hashres": 45}  # fmt: skip
     with mock.patch.dict(os.environ, {"FREESURFER_HOME": os.fspath(ctx.dir)}):
         r = lx.freesurfer.mri_label2label(ctx.dir / "a.label", "src", "trg", dilate=1, **room)
         again = lx.freesurfer.mri_label2label(lx.freesurfer.read_label(ctx.dir / "mixed.label"), "src", "trg", revmap=False, **room)  # fmt: skip

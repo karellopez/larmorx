@@ -364,6 +364,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "larmorx-fs-scripts"
+version = "0.1.0-rc.1"
+dependencies = [
+ "larmorx-core",
+ "larmorx-fs-core",
+ "larmorx-fs-surfaces",
+ "tempfile",
+]
+
+[[package]]
 name = "larmorx-fs-surf"
 version = "0.1.0-rc.1"
 dependencies = [

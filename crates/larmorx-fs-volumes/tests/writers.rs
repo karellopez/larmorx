@@ -124,6 +124,8 @@ impl Folder {
             }
             variables.push(("SUBJECTS_DIR", &folder));
         }
+        // (where `mri_segstats --annot` writes its colour table)
+        variables.push(("TMPDIR", &folder));
         let env = Environment::from_pairs(variables);
         let status = larmorx_fs_volumes::run(program, &args, env, mode, streams.0, streams.1);
         let text = |s: Sink| String::from_utf8_lossy(&s.0.lock().unwrap()).replace('\0', "");

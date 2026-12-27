@@ -1323,6 +1323,20 @@ reference = "FreeSurfer 8.2.0's `mri_label2vol`, run beside larmorx in a folder 
 status = "`experimental` ({freesurfer-label2vol.pass} of {freesurfer-label2vol.compared} cases identical)"
 
 [[tool]]
+id = "freesurfer-preproc"
+title = "FreeSurfer's mris_preproc (a group's maps on one surface)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_preproc", "lx.freesurfer.mris_preproc"]
+how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mris_preproc.md`, FS-FAST's sessions too, but for a result as `.gii`; no replica yet; FS-2373 to FS-2375, FS-2394 to FS-2398)"
+validation = "[{freesurfer-preproc.pass} of {freesurfer-preproc.compared}](record:freesurfer-preproc) cases: the same exit status, output, messages, log and files with `reproduce`; by default the same, or the defect named; three real heads on `fsaverage`: thickness as `recon-all -qcache` asks for it, the group's mean smoothed, areas, functional images: every file and line"
+
+[[record]]
+id = "freesurfer-preproc"
+larmorx = "`lx.freesurfer.mris_preproc` and `larmorx freesurfer mris_preproc` (clean room, `crates/larmorx-fs-cortex`)"
+reference = "FreeSurfer 8.2.0's `mris_preproc`, run beside larmorx in a folder made for the case and on real heads"
+status = "`experimental` ({freesurfer-preproc.pass} of {freesurfer-preproc.compared} cases identical)"
+
+[[tool]]
 id = "freesurfer-surf2surf"
 title = "FreeSurfer's mri_surf2surf (values of one surface on another's vertices)"
 eco = "freesurfer"

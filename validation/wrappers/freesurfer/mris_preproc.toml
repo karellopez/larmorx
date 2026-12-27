@@ -104,4 +104,8 @@ and the subjects are taken on as many threads as there are; their lines come in 
 heads; by default it differs only where a defect of the script is corrected: `area` and `tal_xyz` work alone, `projfrac_avg` and `projfrac_max` do what they say,
 a folder given as `tmpdir` keeps what was in it, `cache_out_update` finds the maps that are there, a list of subjects may be a Windows text file.
 
+**Speed.** A first estimate on a busy machine, both programs on 1, 4 and 8 threads (FreeSurfer's work on one): the thickness of 24 heads on `fsaverage` 2.6, 0.8 and 0.5 s
+(FreeSurfer: 107, 92 and 76 s), of one head 0.14 s (3 s), three functional images by their registrations 0.5, 0.2 and 0.2 s (14, 12 and 12 s). It holds 60 to 220 MiB, more with
+more subjects at once (FreeSurfer: 390).
+
 It does not write a result as `.gii` yet (`mri_concat`'s writer)."""

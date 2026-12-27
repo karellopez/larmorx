@@ -1,10 +1,10 @@
 # The clean rooms between images and the cortex, compared with FreeSurfer 8.2.0
 
 `larmorx-fs-cortex` ([`crates/larmorx-fs-cortex/`](../../../crates/larmorx-fs-cortex/PROVENANCE.md)): `mri_segreg`, `tkregister2_cmdl`,
-`bbregister`, `mri_vol2surf`, `mri_surf2surf` and `mri_label2vol`, each written from its specification ([`mri_segreg`](../../../specs/mri_segreg.md), [`tkregister2_cmdl`](../../../specs/tkregister2_cmdl.md),
-[`bbregister`](../../../specs/bbregister.md), [`mri_vol2surf`](../../../specs/mri_vol2surf.md), [`mri_surf2surf`](../../../specs/mri_surf2surf.md), [`mri_label2vol`](../../../specs/mri_label2vol.md)) alone, beside FreeSurfer's programs as black boxes.
+`bbregister`, `mri_vol2surf`, `mri_surf2surf`, `mri_label2vol` and `mris_preproc`, each written from its specification ([`mri_segreg`](../../../specs/mri_segreg.md), [`tkregister2_cmdl`](../../../specs/tkregister2_cmdl.md),
+[`bbregister`](../../../specs/bbregister.md), [`mri_vol2surf`](../../../specs/mri_vol2surf.md), [`mri_surf2surf`](../../../specs/mri_surf2surf.md), [`mri_label2vol`](../../../specs/mri_label2vol.md), [`mris_preproc`](../../../specs/mris_preproc.md)) alone, beside FreeSurfer's programs as black boxes.
 
-- `golden.py`: the golden cases of `crates/larmorx-fs-cortex/tests/segreg.rs`, `vol2surf.rs`, `surf2surf.rs` and `label2vol.rs` beside FreeSurfer's programs.
+- `golden.py`: the golden cases of `crates/larmorx-fs-cortex/tests/segreg.rs`, `vol2surf.rs`, `surf2surf.rs`, `label2vol.rs` and `preproc.rs` beside FreeSurfer's programs.
 - `heads.py`: `bbregister`'s two calls of `mri_segreg` on five real heads (four functional reference images of fMRIPrep's runs, one
   T2-weighted image): `make` copies the heads and runs FreeSurfer's `bbregister` once on each, `compare` runs both calls again by a candidate
   (every file and every printed line), `speed` runs the second call by both programs in turns; `whole-make` and `whole` do the same with whole runs of
@@ -171,3 +171,23 @@ With `reproduce` the runs that write large `.mgz` files take longer (sub-16's pa
 (`hits.rs`). A segmentation's voxels go straight into the output, which keeps each voxel's first label and its count; only what differs goes to a list (`onto.rs`), and every thread
 has slices of the output of its own. The parts of a voxel are asked for a row at a time, only where the segmentation has labels, and a voxel whose points all meet one label is told by
 comparing rows (`shares.rs`). The ribbon's voxels look for their nearest vertex from their neighbour's (`nearest.rs`). A volume of many frames is held only where something is written.
+
+## `mris_preproc` (2026-12-27): equal
+
+325 chosen lines and some 1,300 drawn ones on small made subjects (FS-FAST's sessions among them), the ten golden cases (`golden.py`), and six groups of real heads on
+`fsaverage` at 1 and 4 threads (`samples.py compare --program mris_preproc`): with `reproduce` every file, every line and the log are the script's; by default the same or the defect
+named. Both streams into one pipe, as a script's log has them, are in the same order too, for `mri_surf2surf`, `mri_vol2surf` and `mri_label2vol` as well. First timings (a busy machine,
+load 24 to 31 on 32 threads; the better of two; larmorx's default mode; both on as many threads, of which the script's programs use one):
+
+| Call | FreeSurfer, 1, 4, 8 threads | clean room, 1, 4, 8 threads | memory (8 threads) |
+|---|---|---|---|
+| one head's thickness (`recon-all -qcache`'s call) | 3.1, 2.4, 3.0 s | 0.14, 0.09, 0.13 s | 361 and 54 MiB |
+| three heads' thickness | 7.5, 6.9, 7.1 s | 0.27, 0.13, 0.13 s | 391 and 93 MiB |
+| the same, the mean smoothed by 10 mm | 9.7, 10.3, 11.2 s | 0.49, 0.34, 0.31 s | 396 and 105 MiB |
+| their areas | 16.3, 13.5, 13.4 s | 0.91, 0.40, 0.36 s | 390 and 201 MiB |
+| three functional images by their registrations | 14.3, 11.9, 12.1 s | 0.49, 0.23, 0.24 s | 384 and 101 MiB |
+| 24 heads' thickness | 107, 92, 76 s | 2.62, 0.76, 0.51 s | 390 and 220 MiB |
+
+**The design.** What the script says and makes of a subject is known before its first step (`Plan`), so the subjects are taken on several threads and their lines said in the subjects'
+order; a subject that fails ends the run as in FreeSurfer, and what later ones had made is taken back. The steps share what they read of the common subject: its sphere with the grid of
+its vertices, its label, the passes of a smoothing (`shared.rs`); a file written since is read again.

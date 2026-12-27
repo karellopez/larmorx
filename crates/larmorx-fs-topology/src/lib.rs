@@ -20,6 +20,7 @@ mod bubble;
 mod crossed;
 mod folds;
 mod groups;
+mod listed;
 pub mod mri_tessellate;
 pub mod mris_defects_pointset;
 pub mod mris_euler_number;

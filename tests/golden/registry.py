@@ -15279,11 +15279,26 @@ def _first_surface_inputs(folder: Path) -> None:
     (folder / "some.label").write_text(f"#!ascii label  , from subject  vox2ras=TkReg\n45\n{rows}")
 
 
-def _first_surface_lines(ctx: Context, tool: str, lines: Sequence[str]) -> dict[str, Any]:
+def _crossing_inputs(folder: Path) -> None:
+    """The same files, and the slab's surface with a part of its top pushed through its bottom."""
+    _first_surface_inputs(folder)
+    b = (folder / "lh.two").read_bytes()
+    start = b.index(b"\n\n") + 2
+    n = int(np.frombuffer(b, ">i4", 1, start)[0])
+    at = np.frombuffer(b, ">f4", 3 * n, start + 8).reshape(-1, 3).copy()
+    at[(at[:, 2] == 3) & (at[:, 0] < 8) & (at[:, 1] > 3), 2] -= 4.25
+    (folder / "lh.crossed").write_bytes(b[: start + 8] + at.tobytes() + b[start + 8 + 12 * n :])
+    rows = "".join(f"{v} 0 0 0 0\n" for v in range(0, n, 2))
+    (folder / "half.label").write_text(f"#!ascii label  , from subject  vox2ras=TkReg\n{(n + 1) // 2}\n{rows}")  # fmt: skip
+
+
+def _first_surface_lines(
+    ctx: Context, tool: str, lines: Sequence[str], inputs: Callable[[Path], None] = _first_surface_inputs
+) -> dict[str, Any]:  # fmt: skip
     """The answers of one of these programs to some lines, with every file a line writes; ``!`` before a line: the defects reproduced."""
     out: dict[str, Any] = {}
     with _fs_files(ctx) as masked:
-        _first_surface_inputs(ctx.dir)
+        inputs(ctx.dir)
         given = {p: p.read_bytes() for p in ctx.dir.rglob("*") if p.is_file()}
         for k, line in enumerate(lines):
             globals_ = ["--n-threads", "2", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
@@ -15294,6 +15309,7 @@ def _first_surface_lines(ctx: Context, tool: str, lines: Sequence[str]) -> dict[
                 streams = [s.replace(name + sep, "<dir>/") for s in streams]
             streams = [re.sub(r"(#VMPC# \w+ ).*", r"\1*", masked(s)) for s in streams]
             streams = [re.sub(r"(?m)^.*supposed to be reproducible but seed not set\n", "", s) for s in streams]  # fmt: skip
+            streams = [re.sub(r"(removal took )\S+", r"\1*", s) for s in streams]
             out.update(_status_outputs(f"{k}", (code, *streams)))
             for path in sorted(p for p in ctx.dir.rglob("*") if p.is_file()):
                 content = path.read_bytes()
@@ -15340,6 +15356,28 @@ def _(ctx: Context) -> dict[str, Any]:
     call = "-s lh.two -d lh.defects -o x"
     lines = [call, f"!{call}", f"{call} -c -l some.label", "-h", "-s lh.two", f"{call} -l none.label", "-s lh.two -d lh.defects -o none/x"]  # fmt: skip
     return _first_surface_lines(ctx, "mris_defects_pointset", lines)
+
+
+@case("cli.freesurfer.mris_remove_intersection", covers=("cli:freesurfer mris_remove_intersection",))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_remove_intersection``: crossing faces drawn apart, with the holes filled and as text; a map of them after a
+    move along the normals; notches as points and as a map with its colours; sharp folds smoothed; what cannot be written in both modes
+    (FS-1509), a value that is missing (FS-1510), a label beyond the surface (FS-1513), messages."""
+    lines = [
+        "lh.crossed x", "-fill-holes lh.crossed x.asc", "lh.two x", "lh.crossed none/x", "!lh.crossed none/x", "-fill-holes -map lh.crossed x.mgh -0.5", "-notches lh.crossed 0.5 -9 half.label 1 -1 0 p x.mgh lh.two",
+        "-notches lh.crossed 0.5 -9 half.label 1", "-notches lh.crossed 0.5 x half.label 1 -1 0 p", "-remove-hah lh.crossed 95 1 4 x m.mgh", "-V 7 lh.crossed x", "-zz", "none x",
+    ]  # fmt: skip
+    return _first_surface_lines(ctx, "mris_remove_intersection", lines, _crossing_inputs)
+
+
+@case("py.freesurfer.mris_remove_intersection", covers=("lx.freesurfer.mris_remove_intersection",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_remove_intersection`` of a file, and of what comes back in memory."""
+    _crossing_inputs(ctx.dir)
+    room: dict[str, Any] = {"implementation": "clean-room"}
+    r = lx.freesurfer.mris_remove_intersection(ctx.dir / "lh.crossed", fill_holes=True, **room)
+    again = lx.freesurfer.mris_remove_intersection(r.output, **room)
+    return {"vertices": r.output.vertices, "faces": r.output.faces, "log": _letters(r.log), "again": again.output.vertices, "log_again": _letters(again.log)}  # fmt: skip
 
 
 @case("py.freesurfer.first_surface", covers=("lx.freesurfer.mri_tessellate", "lx.freesurfer.mris_extract_main_component", "lx.freesurfer.mris_euler_number", "lx.freesurfer.mris_defects_pointset"))  # fmt: skip

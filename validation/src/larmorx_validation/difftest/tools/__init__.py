@@ -74,6 +74,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "freesurfer-smooth": ("freesurfer_smooth", "TOOL"),
     "freesurfer-first-surface": ("freesurfer_first_surface", "TOOL"),
     "freesurfer-fix-topology": ("freesurfer_fix_topology", "TOOL"),
+    "freesurfer-remove-intersection": ("freesurfer_remove_intersection", "TOOL"),
     "freesurfer-place": ("freesurfer_place", "TOOL"),
     "freesurfer-mris-ca-label-clean-room": ("freesurfer_cortex_clean_room", "TOOL"),
     # FreeSurfer's programs by their black-box probes (difftest/probes.py): a line here, a line there

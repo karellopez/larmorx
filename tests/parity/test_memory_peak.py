@@ -7343,6 +7343,29 @@ def test_first_surface_clean_rooms_need_no_more_memory_than_freesurfer(tmp_path,
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+@pytest.mark.parametrize("call", ["lh.orig.nofix new", "-fill-holes lh.orig.nofix new", "-map lh.white new.mgh 1", "-notches lh.white 1 .05 lh.cortex.label 3 -1 .2 p o.mgz lh.pial", "-remove-hah lh.white 100 3 5 new m.mgz"])  # fmt: skip
+def test_mris_remove_intersection_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, call):
+    """FreeSurfer's ``mris_remove_intersection`` against its clean room (2026-12-28) through the Python entry point: on a recorded head's
+    first surface, which cuts itself, and on its white surface, one thread."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_remove_intersection")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    heads = [h for h in suite.recorded() if h.parent.parent.name == suite.QUICK]
+    if not heads:
+        pytest.skip("the recorded head was not found")
+    for name in ("surf/lh.orig.nofix", "surf/lh.white", "surf/lh.pial", "label/lh.cortex.label"):
+        shutil.copyfile(heads[0] / name, tmp_path / Path(name).name)
+    words = ["mris_remove_intersection", *call.split()]
+    code, theirs, _ = _original_peak_of(words, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "--implementation", "clean-room", "freesurfer", *words]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"{call}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 @pytest.mark.parametrize("words", ["-ga -seed 1234 -niters 2", "-seed 1234"])
 def test_mris_fix_topology_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, words):
     """FreeSurfer's ``mris_fix_topology`` against its clean room (2026-12-27) through the Python entry point: recon-all's search, short, and

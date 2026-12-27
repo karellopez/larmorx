@@ -1176,6 +1176,20 @@ reference = "FreeSurfer 8.2.0's `mris_fix_topology`, run beside larmorx in a fol
 status = "`experimental` ({freesurfer-fix-topology.pass} of {freesurfer-fix-topology.compared} cases identical)"
 
 [[tool]]
+id = "freesurfer-remove-intersection"
+title = "FreeSurfer's mris_remove_intersection, clean room (the faces of a surface that cut each other drawn apart)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_remove_intersection"]
+how = "clean room, `experimental` (2026-12-28: every option, format, message and failure case of `specs/mris_remove_intersection.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1509 to FS-1515 corrected by default)"
+validation = "[{freesurfer-remove-intersection.pass} of {freesurfer-remove-intersection.compared}](record:freesurfer-remove-intersection) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's calls on the recorded heads, every byte of the surface but its date"
+
+[[record]]
+id = "freesurfer-remove-intersection"
+larmorx = "`larmorx freesurfer mris_remove_intersection` (clean room, `crates/larmorx-fs-topology`)"
+reference = "FreeSurfer 8.2.0's `mris_remove_intersection`, run beside larmorx in a folder made for the case; recon-all's own surfaces"
+status = "`experimental` ({freesurfer-remove-intersection.pass} of {freesurfer-remove-intersection.compared} cases identical)"
+
+[[tool]]
 id = "freesurfer-smooth"
 title = "FreeSurfer's mris_smooth, clean room (a surface's vertices averaged with their neighbours, with the curvature and area of what comes out)"
 eco = "freesurfer"

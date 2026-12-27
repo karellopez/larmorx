@@ -7,21 +7,18 @@
 
 use std::sync::Arc;
 
-use larmorx_core::defects::{FS_909, FS_910, FS_913};
+use larmorx_core::defects::{FS_909, FS_910, FS_911, FS_913};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Mesh;
-use larmorx_fs_surf::crossing::{
-    corners, crossing_faces, share_a_corner, triangles_meet, voxels_of,
-};
+use larmorx_fs_surf::crossing::crossing_faces;
 use larmorx_fs_surf::shape::Four;
 use larmorx_fs_surf::threads::filled;
 
 use crate::bubble::bubble;
 use crate::groups::fill_holes;
+use crate::listed::{any_larger, any_too_large, as_freesurfer};
 
-/// The voxels of 1 mm FreeSurfer lists faces in: this many on an axis, the origin's in the middle.
-const TABLE: i32 = 2000;
 /// The most cells the look for near faces uses (a bit each).
 const MOST_CELLS: usize = 1 << 28;
 
@@ -31,8 +28,10 @@ pub(crate) struct Crossings {
     mesh: Arc<Mesh>,
     /// The faces that are there, when some were taken out: those cut nothing.
     there: Option<Vec<bool>>,
-    /// Whether FreeSurfer's lists do not reach every vertex, and its own answer is wanted.
+    /// Whether FreeSurfer's lists do not reach every vertex or hold every voxel, and its own answer is wanted.
     beyond: bool,
+    /// Whether a face is so large that this may change as its vertices move.
+    vast: bool,
     crosses: Vec<bool>,
     threads: usize,
     /// Each vertex's number in the piece of the surface looked at.
@@ -135,19 +134,25 @@ impl Crossings {
                 .filter(|g| g.iter().any(|&g| g != 0))
                 .map(|g| g.iter().map(|&g| g == 0).collect()),
             beyond: false,
+            vast: any_larger(mesh.faces(), at, 500.0),
             crosses: vec![false; mesh.faces().len()],
             threads,
             local: vec![NONE; mesh.vertices()],
         };
         c.reaches(p, at)?;
-        c.look(at);
+        c.look(p, at);
         Ok(c)
     }
 
     /// Whether FreeSurfer's lists reach every vertex.
     fn reaches(&mut self, p: &mut Process, at: &[Four]) -> Result<(), Stop> {
-        let far = |q: &Four| q[..3].iter().any(|c| !(-1000.0..1000.0).contains(c));
+        let reproduce = p.mode().reproduce();
         self.beyond = false;
+        if self.vast && any_too_large(self.mesh.faces(), at) {
+            p.note(&FS_911, "a face in more than 10,000 voxels");
+            self.beyond = reproduce;
+        }
+        let far = |q: &Four| q[..3].iter().any(|c| !(-1000.0..1000.0).contains(c));
         if !at.iter().any(far) {
             return Ok(());
         }
@@ -167,7 +172,7 @@ impl Crossings {
             p.note(&FS_909, WHY);
         }
         p.note(&FS_910, "faces a metre or more from the origin");
-        self.beyond = p.mode().reproduce();
+        self.beyond = reproduce;
         Ok(())
     }
 
@@ -192,12 +197,12 @@ impl Crossings {
     }
 
     /// Every face looked at.
-    fn look(&mut self, at: &[Four]) {
+    fn look(&mut self, p: &mut Process, at: &[Four]) {
         if self.there.is_some() || self.beyond {
             let all: Vec<u32> = (0..self.crosses.len() as u32)
                 .filter(|&f| self.is_there(f))
                 .collect();
-            self.look_among(at, &all, |_| true);
+            self.look_among(p, at, &all, |_| true);
         } else {
             self.crosses = crossing_faces(&self.mesh, at, self.threads);
         }
@@ -208,7 +213,13 @@ impl Crossings {
     }
 
     /// These faces (in the order of their numbers) looked at as a surface of their own, and what is found kept for those `asked` for.
-    fn look_among(&mut self, at: &[Four], list: &[u32], asked: impl Fn(usize) -> bool) {
+    fn look_among(
+        &mut self,
+        p: &mut Process,
+        at: &[Four],
+        list: &[u32],
+        asked: impl Fn(usize) -> bool,
+    ) {
         let faces = self.mesh.faces();
         let mut own: Vec<Four> = Vec::new();
         let part: Vec<[u32; 3]> = list
@@ -232,7 +243,7 @@ impl Crossings {
         let part = Mesh::new(own.len(), part);
         let mut found = crossing_faces(&part, &own, self.threads);
         if self.beyond {
-            only_in_table(&part, &own, &mut found);
+            as_freesurfer(p, &part, &own, &mut found);
         }
         for (k, (&f, c)) in list.iter().zip(found).enumerate() {
             if asked(k) {
@@ -241,9 +252,22 @@ impl Crossings {
         }
     }
 
+    /// The faces looked at again where they are: FreeSurfer tells once more what found no room in its lists.
+    fn again(&mut self, p: &mut Process, at: &[Four]) {
+        if self.beyond {
+            self.look(p, at);
+        }
+    }
+
     /// The vertices listed in `moved` have moved to where `at` has them now.
     pub fn moved(&mut self, p: &mut Process, at: &[Four], moved: &[u32]) -> Result<(), Stop> {
-        self.reaches(p, at)?;
+        if self.beyond || self.vast {
+            self.reaches(p, at)?;
+        }
+        if self.beyond {
+            self.look(p, at);
+            return Ok(());
+        }
         let mesh = self.mesh.clone();
         let (faces, own) = (mesh.faces(), mesh.corners());
         // (a face that cut another one is looked at again too, for the other may have moved away)
@@ -255,7 +279,7 @@ impl Crossings {
         }
         let asking = asks.iter().zip(faces).filter(|(a, _)| **a).map(|(_, f)| *f);
         let Some(grid) = Grid::new(at, asking) else {
-            self.look(at);
+            self.look(p, at);
             return Ok(());
         };
         let near: Vec<bool> = filled(self.threads, faces.len(), |f| {
@@ -271,39 +295,12 @@ impl Crossings {
             .filter(|(f, t)| self.is_there(*f) && t.iter().any(|&v| touched[v as usize]))
             .map(|(f, _)| f)
             .collect();
-        if 2 * list.len() > faces.len() && self.there.is_none() && !self.beyond {
-            self.look(at);
+        if 2 * list.len() > faces.len() && self.there.is_none() {
+            self.look(p, at);
             return Ok(());
         }
-        self.look_among(at, &list, |k| near[list[k] as usize]);
+        self.look_among(p, at, &list, |k| near[list[k] as usize]);
         Ok(())
-    }
-}
-
-/// FreeSurfer's answer where faces lie beyond its table (FS-910): it lists their voxels at the table's edge and looks for none there.
-fn only_in_table(mesh: &Mesh, at: &[Four], crosses: &mut [bool]) {
-    let faces = mesh.faces();
-    let list: Vec<usize> = (0..faces.len()).filter(|&f| crosses[f]).collect();
-    let of: Vec<_> = list
-        .iter()
-        .map(|&f| {
-            let t = corners(at, &faces[f]);
-            let mut voxels = Vec::new();
-            voxels_of(&t, &mut voxels);
-            (t, voxels)
-        })
-        .collect();
-    let inside = |v: &&[i32; 3]| v.iter().all(|c| (0..TABLE).contains(c));
-    for (&f, (t, own)) in list.iter().zip(&of) {
-        crosses[f] = list.iter().zip(&of).any(|(&g, (u, theirs))| {
-            !share_a_corner(&faces[f], &faces[g])
-                && triangles_meet(t, u)
-                && own.iter().filter(inside).any(|v| {
-                    theirs
-                        .iter()
-                        .any(|w| w.map(|c| c.clamp(0, TABLE - 1)) == *v)
-                })
-        });
     }
 }
 
@@ -346,12 +343,14 @@ impl Untangling<'_> {
                 .collect()
         };
         let mut c = first.clone();
+        c.again(p, at);
         self.marked(p, mesh, &c);
         let mut count = c.count();
         if count == 0 {
             return Ok(false);
         }
         p.put_out(b"removing intersecting faces\n");
+        c.again(p, at);
         let mut moving = listed(self.marked(p, mesh, &c));
         let (mut before, mut least) = (at.len(), at.len());
         let mut best = at.to_vec();
@@ -383,10 +382,91 @@ impl Untangling<'_> {
         }
         if count > least {
             at.copy_from_slice(&best);
-            c.look(at);
+            c.look(p, at);
             count = c.count();
         }
         p.put_out(format!("terminating search with {count} intersecting\n").as_bytes());
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_fs_core::Environment;
+
+    use super::*;
+
+    /// A sheet of `n` by `n` squares, each cut in two, folded back over itself and shaken.
+    fn sheet(n: u32, draw: &mut impl FnMut() -> f32) -> (Arc<Mesh>, Vec<Four>) {
+        let faces = (0..n - 1)
+            .flat_map(|i| (0..n - 1).map(move |j| i * n + j))
+            .flat_map(|v| [[v, v + 1, v + n], [v + 1, v + n + 1, v + n]])
+            .collect();
+        let at = (0..n * n)
+            .map(|v| {
+                let (i, j) = ((v / n) as f32, (v % n) as f32);
+                let fold = (i - n as f32 / 2.0).abs();
+                [
+                    0.8 * fold + 0.4 * draw(),
+                    0.8 * j + 0.4 * draw(),
+                    0.05 * i + 0.4 * draw(),
+                    0.0,
+                ]
+            })
+            .collect();
+        (Arc::new(Mesh::new((n * n) as usize, faces)), at)
+    }
+
+    /// Step after step the faces known to cross are those a look at the whole surface finds, on one thread and on three.
+    #[test]
+    fn followed_beside_looked_at() {
+        let mut state = 11u32;
+        let mut draw = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 8) as f32 / (1 << 24) as f32 - 0.5
+        };
+        let (mesh, mut at) = sheet(60, &mut draw);
+        let mut p = Process::silent(Environment::default(), UpstreamDefects::Fix);
+        let mut both = [1, 3].map(|n| Crossings::of(&mut p, &mesh, &at, None, n).expect("a look"));
+        for step in 0..12 {
+            let first = 60 * (4 * step + 3) as u32;
+            let moved: Vec<u32> = (first..first + 90).step_by(1 + step % 3).collect();
+            for &v in &moved {
+                let q = &mut at[v as usize];
+                (0..3).for_each(|k| q[k] += 1.5 * draw());
+            }
+            let want = crossing_faces(&mesh, &at, 1);
+            assert!(want.contains(&true));
+            for c in &mut both {
+                c.moved(&mut p, &at, &moved).expect("a look");
+                assert!(c.crosses == want, "{step}");
+            }
+        }
+    }
+
+    /// A sheet drawn apart; faces that are gone cut nothing.
+    #[test]
+    fn drawn_apart() {
+        let mut state = 5u32;
+        let mut draw = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 8) as f32 / (1 << 24) as f32 - 0.5
+        };
+        let (mesh, at) = sheet(14, &mut draw);
+        let mut p = Process::silent(Environment::default(), UpstreamDefects::Fix);
+        let c = Crossings::of(&mut p, &mesh, &at, None, 1).expect("a look");
+        let how = Untangling {
+            fill: None,
+            watched: -1,
+            threads: 1,
+        };
+        let mut moved = at.clone();
+        assert!(how.remove(&mut p, &mesh, &mut moved, &c).expect("a way"));
+        let left = Crossings::of(&mut p, &mesh, &moved, None, 1).expect("a look");
+        assert!(left.count() < c.count());
+        let gone: Vec<i8> = c.crosses.iter().map(|c| i8::from(*c)).collect();
+        let none = Crossings::of(&mut p, &mesh, &at, Some(&gone), 1).expect("a look");
+        assert_eq!((c.count() > 0, none.count()), (true, 0));
     }
 }

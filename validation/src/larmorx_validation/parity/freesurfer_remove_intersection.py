@@ -9,9 +9,7 @@ the program tells (``-V``) is an option of debugging: FreeSurfer's program is ne
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -61,9 +59,8 @@ def fill(where: Path) -> None:
     ascii_surface(where / "lh.torn.asc", pushed, faces, {"f": {0: 1, 5: 2, 90: 1}})
     ascii_surface(where / "lh.cut.asc", pushed, faces, {"v": {0: 1}})
     small, few = cube(4)
-    both = np.concatenate([at, small + [2.3, 1.1, 0.7]])
+    both = np.concatenate([at, small + np.array([2.3, 1.1, 0.7])])
     write_surface(where / "lh.overlap", both, faces + [[v + len(at) for v in t] for t in few])
-    # a needle through a wall whose middle lies outside every marked face
     write_surface(where / "lh.ring", *ring())
     for k, folds in enumerate((0.4, 0.9, 1.6)):
         write_surface(where / f"lh.bag{k}", *bag(folds, k))
@@ -71,7 +68,12 @@ def fill(where: Path) -> None:
     write_surface(where / "lh.open", pushed, faces[2:])
     flap = [*faces, [faces[7][0], faces[7][1], 5]]
     write_surface(where / "lh.flap", pushed, flap)
-    write_surface(where / "lh.far", pushed + [997.5, 0, 0], faces)
+    # faces beyond FreeSurfer's lists: a metre from the origin, and in more voxels than one list holds
+    write_surface(where / "lh.far", pushed + np.array([997.5, 0, 0]), faces)
+    box, sides = cube(1)
+    wide = np.concatenate([(box + 3) * 41.3 - 1020, (box + 3) * 40 + np.array([-1022.3, -1001, -1003])])  # fmt: skip
+    write_surface(where / "lh.away", wide, sides + [[v + 8 for v in t] for t in sides])
+    write_surface(where / "lh.large", (box + 3) * 140 - 70, sides)
     write_surface(where / "lh.none", np.zeros((0, 3)), [])
     flat = at.copy()
     flat[:, 0] *= 0.001
@@ -95,22 +97,34 @@ def ring() -> tuple[np.ndarray, list[list[int]]]:
     return out, faces
 
 
-HELPS = ["", "--help", "--usage", "-h", "-u", "-?", "-usage", "-help", "--version", "-version", "--all-info"]
+HELPS = [
+    "",
+    "--help",
+    "--usage",
+    "-h",
+    "-u",
+    "-?",
+    "-usage",
+    "-help",
+    "--version",
+    "-version",
+    "--all-info",
+]
 LINES: dict[str, tuple[str, list[str]]] = {
     "usage": ("the help, versions, options that lack a value or are unknown, names", [
         *HELPS, "lh.cube", "-version lh.cube x", "--version lh.cube", "--version lh.cube x", "-", "- lh.cube x", "-zz lh.cube x", "-V", "-fill-holes", "-map", "-map lh.pushed", "-map none", "-notches", "-notches lh.bag1", "-notches lh.bag1 1 0 all.label", "-notches lh.bag1 1 0 all.label 3 -1 .1",
         "-notches none", "-remove-hah", "-remove-hah lh.bag1", "-remove-hah lh.bag1 90 1 2", "-remove-hah lh.bag1 90 1 2 x", "-remove-hah none 1", "none x", "v.mgh x", "lh.none x", "lh.cube nowhere/x", "lh.cube sub", "lh.pushed nowhere/x.gii", "lh.pushed nowhere/x.stl", "lh.cube x more"]),
     "surfaces": ("crossing faces of every kind, holes filled, every kind of file, in place", [
         *(f"{o}lh.{s} x" for o in ("", "-fill-holes ") for s in ("cube", "pushed", "overlap", "ring", "bag0", "bag1", "bag2", "open", "flap", "flat", "far")), "lh.pushed lh.pushed", "-FILL-HOLES -no-fill-holes lh.ring x", "-no-fill-holes -Fill-Holes lh.ring x",
-        "lh.pushed.asc x", "lh.pushed.asc x.asc", "lh.torn.asc x.asc", "lh.cut.asc x.asc", "lh.pushed x.stl", "lh.cube x.stl", "lh.pushed x.gii", "lh.pushed x.vtk", "lh.pushed x.tri", "lh.pushed x.mgz", "FS_GII=.gii lh.pushed x", "OMP_NUM_THREADS=3 lh.bag2 x"]),
+        "lh.pushed.asc x", "lh.pushed.asc x.asc", "lh.torn.asc x.asc", "lh.cut.asc x.asc", "lh.pushed x.stl", "lh.cube x.stl", "lh.pushed x.gii", "lh.pushed x.vtk", "lh.pushed x.tri", "lh.pushed x.mgz", "FS_GII=.gii lh.pushed x", "OMP_NUM_THREADS=3 lh.bag2 x", "lh.away x"]),
     "map": ("maps of the crossing faces, moved along the normals, holes filled, every kind of volume", [
         "-map lh.pushed x.mgh", "-map lh.pushed x.mgz", "-map lh.pushed x.nii", "-map lh.cube x.mgh", "-map lh.cube x.mgh -4", "-map lh.cube x.mgh -2.75", "-map lh.cube x.mgh abc", "-map lh.cube x.mgh 0x1p2 more", "-fill-holes -map lh.ring x.mgh", "-map lh.ring x.mgh", "-map lh.bag0 x.mgh 0.7", "-map lh.bag0 x.mgh -.7",
-        "-fill-holes -map lh.bag0 x.mgh -.7", "-map lh.cube nowhere/x.mgh", "-map lh.cube x", "-map lh.cube x.w", "-map lh.cube x.gii", "-map lh.torn.asc x.mgh", "-map lh.cube x.mgh nan", "-map lh.none x.mgh", "-map lh.open x.mgh", "-no-fill-holes -map lh.bag2 x.mgh"]),
+        "-fill-holes -map lh.bag0 x.mgh -.7", "-map lh.cube nowhere/x.mgh", "-map lh.cube x", "-map lh.cube x.w", "-map lh.cube x.gii", "-map lh.torn.asc x.mgh", "-map lh.cube x.mgh nan", "-map lh.away x.mgh", "-map lh.large x.mgh", "-map lh.none x.mgh", "-map lh.open x.mgh", "-no-fill-holes -map lh.bag2 x.mgh"]),
     "notches": ("notches by every value, labels, a pial surface, outputs that cannot be written", [
-        "-notches lh.bag1 1 0 all.label 1 -1 0 p", "-notches lh.bag1 1 0 all.label 1 -1 0 p o.mgh", "-notches lh.bag1 1 0 all.label 1 -1 0 p o.mgz lh.bag.pial", "-notches lh.bag1 1 .05 all.label 3 -1 .2 p o.mgh", "-notches lh.bag2 .5 -9 half.label 2 5 0 p o.mgh", "-notches lh.bag2 .5 -9 half.label 2 0 0.3 p o.mgh",
-        "-notches lh.bag0 1 -100 all.label 1 -1 0 p o.mgh", "-notches lh.bag0 -.5 -100 all.label 1 x -1 p o.nii", "-notches lh.cube 1 0 all.label 1 -1 0 p o.mgh", "-notches lh.bag1 1 0 beyond.label 1 -1 0 p o.mgh", "-notches lh.bag1 1 0 none.label 1 -1 0 p o.mgh", "-notches lh.bag1 1 0 empty.label 1 -1 0 p o.mgh",
-        "-notches lh.bag1 x 0 all.label 1 -1 0 p o.mgh", "-notches lh.bag1 1 x all.label 1 -1 0 p o.mgh", "-notches lh.bag1 1 0 all.label x -1 0 p o.mgh", "-notches lh.bag1 1 0 all.label 1 -1 x p o.mgh", "-notches lh.bag1 1 -9 all.label 1 -1 0 nowhere/p o.mgh", "-notches lh.bag1 1 -9 all.label 1 -1 0 p nowhere/o.mgh",
-        "-notches lh.bag1 1 -9 all.label 1 -1 0 p o.mgh lh.cube", "-notches lh.bag1 1 -9 all.label 1 -1 0 p o.mgh none", "-notches lh.bag1 1 -9 all.label 1 -1 0 p o", "-notches lh.open 1 -9 all.label 1 -1 0 p o.mgh", "FREESURFER_SEED=7 -notches lh.bag1 1 -9 all.label 1 -1 0 p o.mgz", "-notches lh.ring 0 -9 all.label 1 -1 0 p o.mgh"]),
+        "FREESURFER_SEED=5 -notches lh.bag1 1 0 all.label 1 -1 0 p", "FREESURFER_SEED=5 -notches lh.bag1 1 0 all.label 1 -1 0 p o.mgh", "FREESURFER_SEED=5 -notches lh.bag1 1 0 all.label 1 -1 0 p o.mgz lh.bag.pial", "FREESURFER_SEED=5 -notches lh.bag1 1 .05 all.label 3 -1 .2 p o.mgh", "FREESURFER_SEED=5 -notches lh.bag2 .5 -9 half.label 2 5 0 p o.mgh", "FREESURFER_SEED=5 -notches lh.bag2 .5 -9 half.label 2 0 0.3 p o.mgh",
+        "FREESURFER_SEED=5 -notches lh.bag0 1 -100 all.label 1 -1 0 p o.mgh", "-notches lh.bag0 -.5 -100 all.label 1 x -1 p o.nii", "FREESURFER_SEED=5 -notches lh.cube 1 0 all.label 1 -1 0 p o.mgh", "FREESURFER_SEED=5 -notches lh.bag1 1 0 beyond.label 1 -1 0 p o.mgh", "FREESURFER_SEED=5 -notches lh.bag1 1 0 none.label 1 -1 0 p o.mgh", "FREESURFER_SEED=5 -notches lh.bag1 1 0 empty.label 1 -1 0 p o.mgh",
+        "FREESURFER_SEED=5 -notches lh.bag1 x 0 all.label 1 -1 0 p o.mgh", "FREESURFER_SEED=5 -notches lh.bag1 1 x all.label 1 -1 0 p o.mgh", "FREESURFER_SEED=5 -notches lh.bag1 1 0 all.label x -1 0 p o.mgh", "FREESURFER_SEED=5 -notches lh.bag1 1 0 all.label 1 -1 x p o.mgh", "FREESURFER_SEED=5 -notches lh.bag1 1 -9 all.label 1 -1 0 nowhere/p o.mgh", "FREESURFER_SEED=5 -notches lh.bag1 1 -9 all.label 1 -1 0 p nowhere/o.mgh",
+        "FREESURFER_SEED=5 -notches lh.bag1 1 -9 all.label 1 -1 0 p o.mgh lh.cube", "FREESURFER_SEED=5 -notches lh.bag1 1 -9 all.label 1 -1 0 p o.mgh none", "FREESURFER_SEED=5 -notches lh.bag1 1 -9 all.label 1 -1 0 p o", "FREESURFER_SEED=5 -notches lh.open 1 -9 all.label 1 -1 0 p o.mgh", "FREESURFER_SEED=7 -notches lh.bag1 1 -9 all.label 1 -1 0 p o.mgz", "FREESURFER_SEED=5 -notches lh.ring 0 -9 all.label 1 -1 0 p o.mgh"]),
     "folds": ("sharp folds smoothed by every value, maps and surfaces of every kind", [
         "-remove-hah lh.bag1 90 1 5 x m.mgh", "-remove-hah lh.bag1 60 0 3 x m.mgh", "-remove-hah lh.bag2 100 3 75 x m.mgz", "-remove-hah lh.pushed 91 0 1 x m.mgh", "-remove-hah lh.cube 90 0 1 x m.mgh", "-remove-hah lh.cube 89.99 1 2 x m.mgh", "-remove-hah lh.cube 90.01 1 2 x m.mgh", "-remove-hah lh.cube -1 0 1 x m.mgh", "-remove-hah lh.cube 180 0 1 x m.mgh",
         "-remove-hah lh.bag1 0 2 1 x m.mgh", "-remove-hah lh.bag1 100 -1 0 x m.mgh", "-remove-hah lh.bag1 40 0 1 x m.mgh", "-remove-hah lh.bag1 x 1 5 x m.mgh", "-remove-hah lh.bag1 90 x 5 x m.mgh", "-remove-hah lh.bag1 90 1 x x m.mgh", "-remove-hah lh.bag1 90 1 5 x.stl m.mgh", "-remove-hah lh.bag1 90 1 5 x.asc m.mgh", "-remove-hah lh.bag1 90 1 5 nowhere/x m.mgh",
@@ -157,9 +171,11 @@ def draw(rng: np.random.Generator, where: Path) -> str:
             pial = "r.pial"
         numbers = f"{rng.choice([0, 0.5, 1, -0.7])} {rng.choice([-9, 0, 0.05, 0.5])}"
         limits = f"{rng.integers(0, 5)} {rng.choice([-1, 0, 6, 30])} {rng.choice([0, 0.1, 0.3])}"
-        return f"-notches {name} {numbers} r.label {limits} p.json o.mgh {pial}"
+        return f"FREESURFER_SEED={rng.integers(1, 9)} -notches {name} {numbers} r.label {limits} p.json o.mgh {pial}"
     if what == "remove-hah":
-        numbers = f"{rng.choice([45, 70, 90, 100, 130])} {rng.integers(0, 4)} {rng.choice([1, 3, 10])}"
+        numbers = (
+            f"{rng.choice([45, 70, 90, 100, 130])} {rng.integers(0, 4)} {rng.choice([1, 3, 10])}"
+        )
         return f"-remove-hah {name} {numbers} x m.mgh"
     return f"{fill}{name} {rng.choice(['x', 'x', 'x.asc', 'x.gii', 'x.stl', name])}"
 
@@ -239,7 +255,3 @@ def suite() -> Suite:
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines and seeded ones of every option on small made surfaces, and recon-all's calls on the recorded heads, on one and on four threads.",
         ],
     )  # fmt: skip
-
-
-__all__ = ["SUITE", "suite"]
-_ = (os, shutil)

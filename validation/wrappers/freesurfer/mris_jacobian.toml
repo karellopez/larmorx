@@ -28,3 +28,10 @@ output = { is = "values: The second area by the first.", out = true, main = true
 [left_out]
 "-V" = "a vertex to report on"
 "-help, -usage, -version, -?, -H, -U" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-measures"
+record = "freesurfer-jacobian"
+about = """
+Its values are FreeSurfer's: those of recon-all's calls on the recorded heads, and of every option; by default it differs only where a defect below is corrected,
+and in the last bit of some logarithms (the correctly rounded ones; `upstream_defects="reproduce"`: FreeSurfer's)."""

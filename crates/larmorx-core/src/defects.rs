@@ -1115,6 +1115,8 @@ defects! {
         "with GrubbsRosner, whose output keeps growing (ANTS-94), Atropos weighs the samples beyond the masked voxels with weights it never sets (uninitialized memory): the class parameters depend on what the memory held";
     ITK_60 = "ITK-60", "ITK", true,
         "LandmarkBasedTransformInitializer's 2D rigid fit takes the angle -pi/2 whenever the landmarks' summed dot product is within 5e-5 of 0, whatever the sign of their cross product (a quarter turn the other way gives the opposite rotation)";
+    ITK_95 = "ITK-95", "ITK", true,
+        "the grayscale dilation, erosion, opening and closing with a radius of 0, and in four dimensions with any, and ImageMath's NeighborhoodStats give values of another place in the first plane of an image one voxel wide, and on one of two voxels in another axis than the first and last";
     ITK_96 = "ITK-96", "ITK", true,
         "the HDF5 transform writer (with compression) cannot write a transform without parameters (a chunk of 0 values): an IdentityTransform, or the inverse a displacement field without an inverse field gives, stops the file part-written with HDF5's error";
     ITK_97 = "ITK-97", "ITK", true,
@@ -1169,6 +1171,8 @@ defects! {
         "Gaussian interpolation given fewer sigmas than dimensions reads the missing sigmas past the end of their list: the result depends on memory the program never wrote";
     ANTS_162 = "ANTS-162", "ANTs", true,
         "N4BiasFieldCorrection's B-spline lattice and padding, and ResampleImage's and ResampleImageBySpacing's output grids, are sized from the image's physical extent with no check: a header in metres or micrometres, or a 4D image's time axis, can make a tiny input need more memory than any machine has, which fills the machine until the process is stopped";
+    ANTS_163 = "ANTS-163", "ImageMath", true,
+        "Normalize pairs the voxels of a mask on another grid with the image's in memory order, and reads outside the image when the mask is larger";
     ANTS_164 = "ANTS-164", "ImageMath", true,
         "MinMaxMean, Where, nvols and SetOrGetPixel's Get compute their answer and print nothing (their output lines are commented out), and exit 0";
     ANTS_165 = "ANTS-165", "ImageMath", true,
@@ -1313,6 +1317,12 @@ defects! {
         "MatchBlobs writes its two tables into the working folder under fixed names (temp_corrmat.csv, temp_distmat2.csv): two runs at once overwrite each other's";
     ANTS_235 = "ANTS-235", "ImageMath", true,
         "NeighborhoodCorrelation, NormalizedCorrelation and Mattes end the program when the second image has fewer than 4 voxels along an axis, for a gradient their value does not use";
+    ANTS_236 = "ANTS-236", "ImageMath", true,
+        "ClusterThresholdVariate removes no cluster at all when the mask's first voxel is below 0";
+    ANTS_237 = "ANTS-237", "ImageMath", true,
+        "ThreeTissueConfounds and CompCorrAuto write outside their histogram and die when a voxel's variance over time is beyond single precision";
+    ANTS_238 = "ANTS-238", "ImageMath", true,
+        "CorrelationUpdate writes zeros, and ends well, without having read its second image, where the first is too thin for its neighbourhoods";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,
@@ -1413,6 +1423,22 @@ defects! {
         "a DICOM file of a few pixels, whose compressed code is longer than four bytes a pixel, or of one row or column, is refused ('Could not change the Transfer Syntax for Compression') or ends the program";
     ITK_168 = "ITK-168", "ITK", true,
         "a displacement field with the NIfTI intent for one (1006) in two or four dimensions is read, and written again, with the signs of two of every three values changed, as if each vector had three components: wrong displacements";
+    ITK_170 = "ITK-170", "ITK", true,
+        "NaN in a four-dimensional image, or with a radius of 0, makes the grayscale dilation, erosion, opening and closing count wrong: values that are nowhere in the ball";
+    ITK_171 = "ITK-171", "ITK", true,
+        "a TIFF picture in tiles, in separate planes or stored turned round is read as 8-bit colours with an alpha channel, whatever its samples: 16-bit values lose their low byte, 32-bit ones are refused; and one of 1 to 4 bits, or of another colour space, gets an alpha channel of 255, by which its gray value is multiplied";
+    ITK_172 = "ITK-172", "ITK", true,
+        "a TIFF picture in tiles that its right edge cuts off has the pixels of those tiles from a wrong place when it is gray of 16 bits, or gray or a palette with further samples (libtiff's RGBA interface)";
+    ITK_173 = "ITK-173", "ITK", true,
+        "a DICOM file of several colour frames in JPEG-LS whose colours follow each other has them taken for colours side by side: scrambled frames";
+    ITK_174 = "ITK-174", "ITK", true,
+        "a big-endian TIFF picture one pixel wide, compressed with a predictor, is read with the bytes of its 16- or 32-bit values in the wrong order";
+    ITK_175 = "ITK-175", "ITK", true,
+        "a TIFF picture of 1 bit in CCITT's codes whose rows begin at 16-bit words (compression 32771) loses a word after some rows: wrong rows, or a file refused";
+    ITK_176 = "ITK-176", "ITK", true,
+        "a TIFF picture packed with PackBits whose runs go on from one row to the next is read with every run cut at the row's end: wrong values, or a file refused";
+    ITK_177 = "ITK-177", "ITK", true,
+        "a damaged tile in CCITT's codes in a TIFF picture is taken for a whole one: what follows the damage stays empty, without an error";
     ITK_167 = "ITK-167", "ITK", true,
         "a slice of 32-bit integers written as DICOM cannot be read again ('Failed to change to Implicit Transfer Syntax'), and its unsigned values are half their range off, its signed ones beyond 2^25 without their highest bits";
     FS_01 = "FS-01", "FreeSurfer", true,
@@ -1783,6 +1809,10 @@ defects! {
         "mri_ca_label given a file that is no atlas in the atlas's place (another volume, a text) takes its first numbers for an atlas of an old layout without prior points, and crashes in its own first steps; larmorx says that the file holds no prior points and ends with FreeSurfer's message for an atlas it cannot read, noted; reproduce: the crash's status, 139 (what FreeSurfer prints before it depends on the file's bytes)";
     FS_340 = "FS-340", "FreeSurfer", true,
         "mris_ca_label -aseg with a surface that reaches outside the segmentation's volume: the vertices outside it take their structure from memory the volume does not own (two runs of one call label some of them differently); larmorx takes them as part of no structure, in both modes, noted";
+    FS_341 = "FS-341", "FreeSurfer", true,
+        "renormalising an atlas of several inputs by structure alignment (mri_ca_label -align) with images of bytes: the structures of the second input and of the later ones are eroded away whole (the erosion of a volume of bytes writes its first frame alone), so none of their labels is ever fitted to the image";
+    FS_342 = "FS-342", "FreeSurfer", true,
+        "an atlas of several images with their derivatives (its flags 2, 4 and 8) crashes mri_ca_label where the derivatives are made (one image's derivatives are)";
     FS_167 = "FS-167", "FreeSurfer", true,
         "the binary readers of one number (fread1, fread2, freadLong, freadFloat, and znzread1, znzreadShort, znzreadInt, znzreadLong, znzreadFloat, znzreadDouble) at the end of a file return a number whose missing bytes are memory contents; freadLong, znzreadInt, znzreadFloat, znzreadLong and znzreadDouble keep there, within one reading function, bytes of the numbers read just before them, as freadInt does (FS-49): a tag's length cut by the end of a C stream or of a compressed or plain volume file, a binary colour table's numbers in such a file, and the numbers of the tags after a volume's data";
     FS_168 = "FS-168", "FreeSurfer", true,
@@ -2542,7 +2572,7 @@ defects! {
     FS_1295 = "FS-1295", "FreeSurfer", true,
         "mri_fill -D (the cutting planes' statistics appended to cc.log and pons.log in the working folder) crashes when such a file cannot be opened: larmorx ends with an error, exit status 1";
     FS_1296 = "FS-1296", "FreeSurfer", true,
-        "mri_fill never ends on some settings: -T 27 or more (the hole filling fills holes with 0 again and again), equal fill values for the two hemispheres when they overlap (or two that differ by 1: the voxels of both get the value between them), or a fill value that does not change a voxel stored as a byte (256, or below 5) where degenerate locations are filled: larmorx ends with an error in both modes";
+        "mri_fill never ends where a filling counts voxels and changes none: equal fill values for the two hemispheres when they overlap (or two that differ by 1: the voxels of both get the value between them), a fill value that does not change a voxel stored as a byte where degenerate locations are filled, -T 27 or more where no voxel near the holes is on (a fill value of 0 in a very small volume; elsewhere -T 27 or more ends once the box around the matter is full); larmorx ends with an error there in both modes";
     FS_1297 = "FS-1297", "FreeSurfer", true,
         "mri_fill without a segmentation looks for voxels joined diagonally along x and y only: its test along z compares each voxel with itself; larmorx tests along z too by default (measured on five heads: 3 of 237 holes fewer in the surfaces made of the fill, none more; reproduce: FreeSurfer's fill), noted";
     FS_1298 = "FS-1298", "FreeSurfer", true,
@@ -3439,6 +3469,10 @@ defects! {
         "the image of the hypointensities' priors (mri_ca_label -wmsa_probs) holds the prior of the last hypointensity class of a voxel's node alone, not the sum over them";
     FS_2192 = "FS-2192", "FreeSurfer", true,
         "the most likely image under an atlas (mri_ca_label -mri) keeps the input's own values where the atlas has no class of the place's likeliest label (after -lh and -rh), and at a place without labels; corrected: 0";
+    FS_2198 = "FS-2198", "FreeSurfer", true,
+        "growing the ventricles with an atlas of several inputs (mri_ca_label -bigventricles) takes for a label's deviation the root of the mean of its first covariance row's sum: the first input's variance plus its covariances with the other inputs";
+    FS_2199 = "FS-2199", "FreeSurfer", true,
+        "looking for focal dysplasias with an atlas of three inputs or more (mri_ca_label -fcd) writes the third input's means and the later ones' past two tables of its own";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,
@@ -4459,6 +4493,14 @@ defects! {
         "mri_coreg --ras2ras writes the matrix between the two volumes' voxels into a file that says it is one between scanner coordinates (and makes --regdat's from it): a wrong registration; larmorx writes the matrix between scanner coordinates";
     FS_1756 = "FS-1756", "FreeSurfer", true,
         "mris_fix_topology's last step takes the faces that cut each other out of other positions than those it writes: it reports none left and its file keeps them (14 to 754 pairs in recon-all's recorded files); corrected: taken out of the surface that is written (reproduce: FreeSurfer's file)";
+    FS_2206 = "FS-2206", "FreeSurfer", true,
+        "mris_fix_topology -wi writes the original surface's positions (the patches' where they were moved to) under the inflated surface's name; corrected: the inflated surface's own positions of the vertices that are left";
+    FS_2208 = "FS-2208", "FreeSurfer", true,
+        "mris_fix_topology's two lines about the corrected surface's face areas hold no numbers (-nan +- -nan (1000.00-->-1.00)): it divides by an area that was never set; corrected: the areas' mean, spread, least and largest";
+    FS_2209 = "FS-2209", "FreeSurfer", true,
+        "mris_fix_topology -correct_defect ends with an error's status (252) though it did what it was asked; corrected: status 0";
+    FS_2400 = "FS-2400", "FreeSurfer", true,
+        "mris_fix_topology's greedy search (without -ga), where no defect keeps a vertex, writes a surface with as many vertices as the given one had: those of the defects lie at the coordinates' origin, without a face; corrected: they are left out";
     FS_1759 = "FS-1759", "FreeSurfer", true,
         "mri_em_register -trans 0, -max_angle 0 and fewer than one step (-steps, -s) make a search that never ends; larmorx looks at a range of one value once, and fewer than one step is an error, in both modes";
     FS_1800 = "FS-1800", "FreeSurfer", true,
@@ -5184,7 +5226,7 @@ defects! {
     FS_1840 = "FS-1840", "FreeSurfer", true,
         "mri_robust_template --inittp 0 without --ixforms puts its first template where the first input's voxel-to-scanner matrix leads the mean of the inputs' centroids, which are places in the scanner already: the template and its transforms lie some 200 mm away from the heads; larmorx puts it at the mean of the centroids";
     FS_1841 = "FS-1841", "FreeSurfer", true,
-        "mri_robust_template --average 3 (one robust regression of all voxels) never fills its system: the template is 0 at every voxel, after VNL's line that the matrix is rank-deficient; larmorx computes the robust mean that the option names, for images of any size";
+        "mri_robust_template --average 3 (one robust regression of all voxels): without --sat, or with --satit, its saturation is -1 and the template is 0 at every voxel, after VNL's line that the matrix is rank-deficient; with a --sat one voxel brighter than it in every image is enough to spoil the solution; larmorx computes the robust mean that the option names, for images of any size";
     FS_1842 = "FS-1842", "FreeSurfer", true,
         "mri_robust_register --satit with a --wlimit below 0 looks for a saturation that leaves out less than nothing of the images, doubling it without end; an error in both modes";
     FS_1843 = "FS-1843", "FreeSurfer", true,
@@ -5208,15 +5250,43 @@ defects! {
     FS_1649 = "FS-1649", "FreeSurfer", true,
         "mris_label2annot with more than 1,000 label files writes over its own settings (the 1,001st label is read as the subjects folder, the next two as the hemisphere and the subject) and fails; larmorx reads every label by default (reproduce: FreeSurfer's failure)";
     FS_1721 = "FS-1721", "FreeSurfer", true,
-        "HISTOrobustGaussianFit of a histogram with bins of size 1 whose peak lies nearer to an end than the fit's window reaches takes in bins that are not there: the width found depends on what the memory beside the histogram holds (0.1 to 1.4 in two runs of one call, or a crash); larmorx's window ends with the histogram, in both modes";
+        "HISTOrobustGaussianFit of a histogram with bins of size 1 whose peak lies nearer to an end than the fit's window reaches takes in bins that are not there: the width found depends on what the memory beside the histogram holds (0.1 to 1.4 in two runs of one call, or a crash); larmorx's window ends with the histogram by default (reproduce: the bins that are not there counted as empty, which is what the memory mostly holds)";
     FS_1751 = "FS-1751", "FreeSurfer", true,
         "mris_sphere whose output surface cannot be written (a folder that is not there) prints the writer's messages, then its usual last lines (mris_sphere done), and ends with status 0: a script goes on without the file; larmorx prints the same lines and ends with status 1 by default (reproduce: status 0)";
     FS_1752 = "FS-1752", "FreeSurfer", true,
         "mris_register whose curvature file cannot be read (?h.sulc missing) says so, writes no surface and ends with status 0: a script goes on without the registration; larmorx prints the same message and ends with status 1 by default (reproduce: status 0)";
+    FS_2320 = "FS-2320", "FreeSurfer", true,
+        "mri_ca_register names the volume of -mask, or (null) without one, where the volume of -T2MASK or -AMASK cannot be read";
+    FS_2321 = "FS-2321", "FreeSurfer", true,
+        "mri_ca_register -cross-sequence-new with -L or -X asks the earlier morph where each voxel lies in the atlas before its inverse was made: an error a voxel (100 million lines on a head), and every scale stays 1";
+    FS_2322 = "FS-2322", "FreeSurfer", true,
+        "mri_ca_register -TWM with points but without -T (with -L or -X too, so in recon-all's longitudinal call) crashes where it looks for the points in the atlas";
+    FS_2323 = "FS-2323", "FreeSurfer", true,
+        "mri_ca_register -TL registers the atlas of the temporal lobe first and throws the result away: the whole brain's registration starts from the affine transform as without it";
+    FS_2324 = "FS-2324", "FreeSurfer", true,
+        "mri_ca_register -NOBRIGHT crashes once the atlas is read, whatever the image";
+    FS_2325 = "FS-2325", "FreeSurfer", true,
+        "mri_ca_register -INSERT with an atlas of several images gives the structure a covariance of 25 in every place, which has no inverse: the registration ends with 'singular covariance matrix!'";
+    FS_2326 = "FS-2326", "FreeSurfer", true,
+        "mri_ca_register with an output name that is no morph's (no .m3z, .m3d, .mgz, .mgh, .nii or .nii.gz at its end) runs the whole registration, writes nothing and ends with status 0";
+    FS_2327 = "FS-2327", "FreeSurfer", true,
+        "mri_ca_register -LIKELIHOOD takes the slope at a node near a first face of the image from another place, and none near a last face (its window of blurred voxels is moved inside the image, or not made)";
+    FS_2328 = "FS-2328", "FreeSurfer", true,
+        "mri_ca_register with an atlas that holds the image's derivatives does not make them: it registers with the first image's values alone, or crashes with several images";
     FS_2335 = "FS-2335", "FreeSurfer", true,
         "mris_register -sreg with a file that cannot be read ends without a message of its own, writes no surface and ends with status 0; larmorx names the file and ends with status 1 by default (reproduce: status 0)";
     FS_2336 = "FS-2336", "FreeSurfer", true,
         "mris_register with a template that is neither a TIFF nor a volume says 'hips is not supported', goes on without a map and crashes (a segmentation fault); larmorx ends with an error that names the template by default (reproduce: status 139)";
+    FS_2337 = "FS-2337", "FreeSurfer", true,
+        "mris_register -addframe with a place the average brain's file does not hold (three frames a place) reads frames that are not there and crashes (a segmentation fault); larmorx ends with an error that names the place and status 1 by default (reproduce: FreeSurfer's end, status 139)";
+    FS_2338 = "FS-2338", "FreeSurfer", true,
+        "mris_register with two fields at one place of the average brain's file (-addframe 1 0 1 0 -overlay x 0: an overlay's places are counted from 0, whatever -addframe said) adds the two fields' numbers up in one map and compares both with it; larmorx keeps each field's own by default";
+    FS_2197 = "FS-2197", "FreeSurfer", true,
+        "mris_sphere and mris_register -adaptive judge a step by an energy that still has the areas of before the step, so a bad step is seldom undone and the step's length hardly changes; larmorx measures the moved surface first by default (reproduce: as FreeSurfer)";
+    FS_2339 = "FS-2339", "FreeSurfer", true,
+        "mris_register told to use no feature at all (-nosulc -nocurv, or -nsurfaces 1) crashes (a segmentation fault) when the sphere has folded faces: their removal compares with a map nobody made; larmorx takes the folds out without a map by default (reproduce: status 139)";
+    FS_2340 = "FS-2340", "FreeSurfer", true,
+        "mris_register -nonmax with a label (-keep-label) of which no two vertices are neighbours crashes (status 139): the mean distance between neighbours, by which it looks for a curvature's peaks, is then 0 divided by 0; larmorx goes on by default, as with any other label (rule A), noted; reproduce: a crash's status";
     FS_1940 = "FS-1940", "FreeSurfer", true,
         "mris_label2annot aborts (checked buffers) for a file's name of 1,000 bytes or more, a hemisphere's name of 15 or more and a line of its report of 1,024 or more (a vertex of some 200 labels), skips a label file found through the colour table whose name is that long, and prints no working folder of 2,000 bytes or more; larmorx keeps the whole text by default (reproduce: the aborts)";
     FS_1941 = "FS-1941", "FreeSurfer", true,
@@ -5443,10 +5513,42 @@ defects! {
         "mri_vol2surf --closest-vertex with a surface that holds no volume's geometry ends with the library's error (status 252) even for a point in the surface's own coordinates, which need none; corrected: the vertex is found (a point in scanner coordinates: an error, status 1)";
     FS_2365 = "FS-2365", "FreeSurfer", true,
         "mri_vol2surf --mask or --cortex with a paint file on another subject's vertices looks the label up on the subject's own surface too and says ERROR when that one has fewer vertices (the values are right, status 0); corrected: nothing said";
+    FS_2366 = "FS-2366", "FreeSurfer", true,
+        "mri_surf2surf --sval-tal-xyz with --reg, --reg-inv or --reg-inv-lrrev: the registration given is not used, the Talairach transform is applied twice; corrected: the registration after the Talairach transform";
+    FS_2367 = "FS-2367", "FreeSurfer", true,
+        "mri_surf2surf with a file <values>.dat beside the values that is no header of their selective average (a registration, for example): FreeSurfer ends with an error about the number of frames, or crashes with a .w or curvature file; larmorx leaves that file alone by default, noted; reproduce: FreeSurfer's end";
+    FS_2368 = "FS-2368", "FreeSurfer", true,
+        "mri_surf2surf --cavtx: with a vertex the surface does not have FreeSurfer prints memory (larmorx ends with an error in both modes), and with a registration surface that cannot be read it crashes before its message; larmorx ends with that message by default, noted; reproduce: the crash's status, 139";
+    FS_2369 = "FS-2369", "FreeSurfer", true,
+        "mri_surf2surf --frame below 0 with a .w or curvature file as output: FreeSurfer writes memory that lies before its values; larmorx ends with an error in both modes, noted";
+    FS_2370 = "FS-2370", "FreeSurfer", true,
+        "mri_surf2surf leaves out files that were asked for, without a word: every report of the mapping (--srchits, --srcdist, --trghits, --trgdist, --vtxmap) with --new, and --vtxmap with --jac; corrected: written";
+    FS_2371 = "FS-2371", "FreeSurfer", true,
+        "mri_surf2surf --patch with another choice of values (--sval-xyz, --sval-area, --projabs, ...): FreeSurfer takes them of the registration surface that the patch cuts, whatever surface was named, and may write them as a patch; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's output";
+    FS_2372 = "FS-2372", "FreeSurfer", true,
+        "mri_surf2surf --jac with --trgdist: FreeSurfer writes the sum of a target vertex' distances to the source vertices it was mapped with, not their mean as without --jac; corrected: the mean";
     FS_2430 = "FS-2430", "FreeSurfer", true,
         "mris_volmask --cap_distance with a number of 2^31 or more (or inf): no voxel gets a distance and the masks are empty, with status 0; larmorx measures the distances by default, noted; reproduce: the empty masks";
     FS_2431 = "FS-2431", "FreeSurfer", false,
         "mris_volmask on a small surface (some thousand faces or fewer) with a face without area: FreeSurfer mostly ends with an error about a face (status 1), sometimes not, by how its boxes fall; larmorx labels the voxels, in both modes, noted";
+    FS_2432 = "FS-2432", "FreeSurfer", true,
+        "mri_label2label --annot-fill-holes with an annotation (or volume) of another number of vertices than the surface's: with fewer FreeSurfer crashes, with more it takes the first ones, status 0; corrected: an error, status 1; reproduce: the crash, or the first vertices";
+    FS_2433 = "FS-2433", "FreeSurfer", true,
+        "mri_surf2volseg with a cortex mask (--lh-cortex-mask, --rh-cortex-mask) that has a point at a vertex the surface does not have writes outside its memory and crashes (signal 11); corrected: an error, status 1; reproduce: the crash";
+    FS_2434 = "FS-2434", "FreeSurfer", true,
+        "mri_surf2volseg with an annotation without a colour table, when FreeSurfer's own (Simple_surface_labels2009.txt) cannot be read, takes every region for unknown (0, 5001, 5002), with status 0 and a message for every colour looked up; corrected: an error, status 1; reproduce: as FreeSurfer";
+    FS_2436 = "FS-2436", "FreeSurfer", true,
+        "mris_curvature_stats -G with no vertex to look at (an empty label, filters that leave none) stops with a failed assertion about distances (signal 11); corrected: an error, status 1; reproduce: the assertion";
+    FS_2510 = "FS-2510", "FreeSurfer", true,
+        "rca-surfreg --threads with anything but a number above 0: mris_register's thread library takes it for a count of billions and ends the program ('libgomp: Out of memory allocating ...', then ERROR:, status 1) after the log was begun; larmorx says so before anything is written, in both modes (rule B)";
+    FS_2511 = "FS-2511", "FreeSurfer", true,
+        "rca-surfreg -expert with a file that is there and cannot be read (a folder, no permission): messages of grep and cat, and the registration is made without the file's options, status 0; corrected: an error, status 1 (rule B)";
+    FS_2512 = "FS-2512", "FreeSurfer", true,
+        "rca-surfreg --long with a base that is not there ends with 'ERROR: cannot find <subject>', the name of the subject, which is there; corrected: the base's name";
+    FS_2513 = "FS-2513", "FreeSurfer", true,
+        "rca-surfreg with a relative SUBJECTS_DIR (or --sd) or a relative --log reads the log's name again from the subject's surf folder, where it makes the link: with the first it ends there with ERROR: (status 1) after the first hemisphere, the second never registered; with the second some of the log's lines go to a file of that name in surf; corrected: the log's name from the folder the script starts in";
+    FS_2514 = "FS-2514", "FreeSurfer", true,
+        "label-cortex --o with --hip-amyg looks only at the cortex labels to see whether anything is left to do: where those are newer than what they are made from, the label with the hippocampus and the amygdala is not made though it is not there ('Cortex label update not needed', status 0); corrected: it is made";
     DCM_01 = "DCM-01", "dcm2niix", true,
         "dcm2niix takes RF spoiling (0018,9016 = RF) for RF and gradient spoiling, which its sidecar then tells; corrected: RF is RF (reproduce: both)";
     DCM_02 = "DCM-02", "dcm2niix", true,
@@ -5887,6 +5989,18 @@ impl Notices {
     /// defect, the first detail kept ([`push_once`]).
     pub fn add(&mut self, defect: &'static Defect, detail: impl Into<String>) {
         push_once(&mut self.list, Notice::new(defect, self.mode, detail));
+    }
+
+    /// Takes back every notice of `defect`: what it changed was undone by a later step.
+    pub fn withdraw(&mut self, defect: &Defect) {
+        self.list.retain(|n| n.defect.id != defect.id);
+    }
+
+    /// [`Notices::add`], in place of the defect's notice where there is one: a later detail that
+    /// says more than the first.
+    pub fn replace(&mut self, defect: &'static Defect, detail: impl Into<String>) {
+        self.list.retain(|n| n.defect.id != defect.id);
+        self.add(defect, detail);
     }
 
     /// Adds notices collected elsewhere (one per defect).

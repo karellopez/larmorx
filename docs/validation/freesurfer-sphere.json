@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "cb3904dcaac0",
+  "larmorx_commit": "22f718c2e6ae",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -15,11 +15,11 @@
  "oracle_cache": {
   "differences": 0,
   "fresh": {
-   "never cached: the key does not hold the folder's files": 485
+   "never cached: the key does not hold the folder's files": 486
   },
   "location": "<workspace>/oracles/cache",
   "mode": "use",
-  "ran": 485,
+  "ran": 486,
   "saved_seconds": 0.0,
   "served": 0
  },
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 23
    },
-   "seconds": 7.571,
+   "seconds": 8.356,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 72
    },
-   "seconds": 14.248,
+   "seconds": 14.637,
    "status": "pass"
   },
   {
@@ -64,13 +64,13 @@
    "checks_total": 2,
    "failed_checks": [],
    "measured": {
-    "30 lines": 0
+    "31 lines": 0
    },
    "reason": "",
    "reported": {
     "how they compare": 25
    },
-   "seconds": 8.151,
+   "seconds": 7.498,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 36
    },
-   "seconds": 15.839,
+   "seconds": 14.388,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 28
    },
-   "seconds": 20.558,
+   "seconds": 19.727,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 4
    },
-   "seconds": 3.646,
+   "seconds": 3.795,
    "status": "pass"
   },
   {
@@ -134,7 +134,7 @@
    "reported": {
     "how they compare": 6
    },
-   "seconds": 0.988,
+   "seconds": 1.01,
    "status": "pass"
   },
   {
@@ -150,7 +150,7 @@
    "reported": {
     "how they compare": 11
    },
-   "seconds": 4.222,
+   "seconds": 4.49,
    "status": "pass"
   },
   {
@@ -164,9 +164,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 233
+    "how they compare": 232
    },
-   "seconds": 54.257,
+   "seconds": 65.109,
    "status": "pass"
   },
   {
@@ -179,7 +179,7 @@
     "rh quick: mean distance along the sphere": 0.5965746284703712
    },
    "reason": "",
-   "seconds": 1.969,
+   "seconds": 3.001,
    "status": "pass"
   },
   {
@@ -193,7 +193,7 @@
     "rh full: mean distance along the sphere": 1.6814462422422756
    },
    "reason": "",
-   "seconds": 9.896,
+   "seconds": 18.469,
    "status": "pass"
   },
   {
@@ -203,7 +203,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 20.71,
+   "seconds": 32.863,
    "status": "pass"
   },
   {
@@ -216,7 +216,7 @@
     "lh quick: mean distance along the sphere": 0.13914223707889095
    },
    "reason": "",
-   "seconds": 3.043,
+   "seconds": 4.98,
    "status": "pass"
   },
   {
@@ -230,7 +230,7 @@
     "lh full: mean distance along the sphere": 0.8754723917918527
    },
    "reason": "",
-   "seconds": 16.189,
+   "seconds": 22.806,
    "status": "pass"
   },
   {
@@ -240,7 +240,118 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 28.407,
+   "seconds": 49.603,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds000114-sub-01-classic-tp1",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "rh quick: mean distance along the sphere": 1.908853807607264
+   },
+   "reason": "",
+   "seconds": 7.0,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds000114-sub-01-classic-tp1",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 0.48801820609626934
+   },
+   "reason": "",
+   "seconds": 10.791,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds000114-sub-01-classic-tp1",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 46.928,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds000114-sub-01-classic-base",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "lh quick: mean distance along the sphere": 0.5689570755073218
+   },
+   "reason": "",
+   "seconds": 8.729,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds000114-sub-01-classic-base",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "lh full: folded faces left": 0,
+    "lh full: mean distance along the sphere": 0.4588859690942679
+   },
+   "reason": "",
+   "seconds": 14.116,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds000114-sub-01-classic-base",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 45.82,
+   "status": "pass"
+  },
+  {
+   "case": "near-quick-ds000114-sub-01-classic-tp2",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "rh quick: mean distance along the sphere": 0.6391363400827907
+   },
+   "reason": "",
+   "seconds": 5.668,
+   "status": "pass"
+  },
+  {
+   "case": "near-full-ds000114-sub-01-classic-tp2",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 0.8510528642176557
+   },
+   "reason": "",
+   "seconds": 14.833,
+   "status": "pass"
+  },
+  {
+   "case": "exact-quick-ds000114-sub-01-classic-tp2",
+   "category": "recorded",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 38.407,
    "status": "pass"
   },
   {
@@ -250,10 +361,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "rh quick: mean distance along the sphere": 0.4507673638941379
+    "lh quick: mean distance along the sphere": 0.2430358777439595
    },
    "reason": "",
-   "seconds": 5.39,
+   "seconds": 5.345,
    "status": "pass"
   },
   {
@@ -263,11 +374,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "rh full: folded faces left": 0,
-    "rh full: mean distance along the sphere": 1.7081975988623008
+    "lh full: folded faces left": 0,
+    "lh full: mean distance along the sphere": 1.5593046374271318
    },
    "reason": "",
-   "seconds": 15.137,
+   "seconds": 22.529,
    "status": "pass"
   },
   {
@@ -277,7 +388,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 37.996,
+   "seconds": 52.12,
    "status": "pass"
   },
   {
@@ -287,10 +398,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "lh quick: mean distance along the sphere": 0.34570513060353525
+    "rh quick: mean distance along the sphere": 0.4008508058195313
    },
    "reason": "",
-   "seconds": 5.185,
+   "seconds": 5.456,
    "status": "pass"
   },
   {
@@ -300,11 +411,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "lh full: folded faces left": 1,
-    "lh full: mean distance along the sphere": 0.7985025589483802
+    "rh full: folded faces left": 1,
+    "rh full: mean distance along the sphere": 1.722218013899616
    },
    "reason": "",
-   "seconds": 12.418,
+   "seconds": 21.465,
    "status": "pass"
   },
   {
@@ -314,7 +425,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 41.715,
+   "seconds": 58.335,
    "status": "pass"
   },
   {
@@ -324,10 +435,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "rh quick: mean distance along the sphere": 0.4008508058195313
+    "lh quick: mean distance along the sphere": 0.34570513060353525
    },
    "reason": "",
-   "seconds": 7.398,
+   "seconds": 7.357,
    "status": "pass"
   },
   {
@@ -337,11 +448,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "rh full: folded faces left": 1,
-    "rh full: mean distance along the sphere": 1.722218013899616
+    "lh full: folded faces left": 1,
+    "lh full: mean distance along the sphere": 0.7985025589483802
    },
    "reason": "",
-   "seconds": 15.247,
+   "seconds": 22.652,
    "status": "pass"
   },
   {
@@ -351,7 +462,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 33.079,
+   "seconds": 71.577,
    "status": "pass"
   },
   {
@@ -361,10 +472,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "lh quick: mean distance along the sphere": 1.007033276345686
+    "rh quick: mean distance along the sphere": 0.37860550360102
    },
    "reason": "",
-   "seconds": 3.881,
+   "seconds": 7.66,
    "status": "pass"
   },
   {
@@ -374,11 +485,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "lh full: folded faces left": 0,
-    "lh full: mean distance along the sphere": 1.0301247791483228
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 1.4270204253289989
    },
    "reason": "",
-   "seconds": 11.939,
+   "seconds": 26.086,
    "status": "pass"
   },
   {
@@ -388,7 +499,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 26.109,
+   "seconds": 59.257,
    "status": "pass"
   },
   {
@@ -398,10 +509,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "rh quick: mean distance along the sphere": 0.37860550360102
+    "lh quick: mean distance along the sphere": 1.007033276345686
    },
    "reason": "",
-   "seconds": 3.001,
+   "seconds": 8.237,
    "status": "pass"
   },
   {
@@ -411,11 +522,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "rh full: folded faces left": 0,
-    "rh full: mean distance along the sphere": 1.4270204253289989
+    "lh full: folded faces left": 0,
+    "lh full: mean distance along the sphere": 1.0301247791483228
    },
    "reason": "",
-   "seconds": 9.312,
+   "seconds": 18.538,
    "status": "pass"
   },
   {
@@ -425,7 +536,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 27.35,
+   "seconds": 53.316,
    "status": "pass"
   },
   {
@@ -435,10 +546,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "lh quick: mean distance along the sphere": 0.6519666074208599
+    "rh quick: mean distance along the sphere": 1.051576011315384
    },
    "reason": "",
-   "seconds": 2.962,
+   "seconds": 7.351,
    "status": "pass"
   },
   {
@@ -448,11 +559,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "lh full: folded faces left": 2,
-    "lh full: mean distance along the sphere": 1.0969390050720382
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 0.87477116981297
    },
    "reason": "",
-   "seconds": 11.414,
+   "seconds": 14.371,
    "status": "pass"
   },
   {
@@ -462,7 +573,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 30.487,
+   "seconds": 56.169,
    "status": "pass"
   },
   {
@@ -472,10 +583,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "rh quick: mean distance along the sphere": 0.41944260029033126
+    "lh quick: mean distance along the sphere": 0.26053165186993577
    },
    "reason": "",
-   "seconds": 3.451,
+   "seconds": 8.367,
    "status": "pass"
   },
   {
@@ -485,11 +596,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "rh full: folded faces left": 0,
-    "rh full: mean distance along the sphere": 1.0850417795788472
+    "lh full: folded faces left": 0,
+    "lh full: mean distance along the sphere": 2.0412417703739907
    },
    "reason": "",
-   "seconds": 10.674,
+   "seconds": 20.846,
    "status": "pass"
   },
   {
@@ -499,7 +610,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 29.744,
+   "seconds": 48.717,
    "status": "pass"
   },
   {
@@ -509,10 +620,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "lh quick: mean distance along the sphere": 0.25203020917286656
+    "rh quick: mean distance along the sphere": 0.2203244178429225
    },
    "reason": "",
-   "seconds": 3.04,
+   "seconds": 5.854,
    "status": "pass"
   },
   {
@@ -522,11 +633,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "lh full: folded faces left": 0,
-    "lh full: mean distance along the sphere": 1.5127523683915256
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 1.4014297961304893
    },
    "reason": "",
-   "seconds": 16.994,
+   "seconds": 19.813,
    "status": "pass"
   },
   {
@@ -536,7 +647,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 30.78,
+   "seconds": 52.372,
    "status": "pass"
   },
   {
@@ -546,10 +657,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "rh quick: mean distance along the sphere": 0.2203244178429225
+    "lh quick: mean distance along the sphere": 0.25203020917286656
    },
    "reason": "",
-   "seconds": 3.789,
+   "seconds": 7.911,
    "status": "pass"
   },
   {
@@ -559,11 +670,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "rh full: folded faces left": 0,
-    "rh full: mean distance along the sphere": 1.4014297961304893
+    "lh full: folded faces left": 0,
+    "lh full: mean distance along the sphere": 1.5127523683915256
    },
    "reason": "",
-   "seconds": 12.44,
+   "seconds": 32.723,
    "status": "pass"
   },
   {
@@ -573,7 +684,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 30.464,
+   "seconds": 46.515,
    "status": "pass"
   },
   {
@@ -583,10 +694,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "lh quick: mean distance along the sphere": 0.1695199645812823
+    "rh quick: mean distance along the sphere": 0.24505806565062416
    },
    "reason": "",
-   "seconds": 3.586,
+   "seconds": 8.178,
    "status": "pass"
   },
   {
@@ -596,11 +707,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "lh full: folded faces left": 10,
-    "lh full: mean distance along the sphere": 1.5672992513555355
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 1.4572976797675397
    },
    "reason": "",
-   "seconds": 15.479,
+   "seconds": 28.075,
    "status": "pass"
   },
   {
@@ -610,7 +721,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 35.734,
+   "seconds": 56.604,
    "status": "pass"
   },
   {
@@ -620,10 +731,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "rh quick: mean distance along the sphere": 0.4557241655219985
+    "lh quick: mean distance along the sphere": 0.7468061231654565
    },
    "reason": "",
-   "seconds": 3.779,
+   "seconds": 9.98,
    "status": "pass"
   },
   {
@@ -633,11 +744,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "rh full: folded faces left": 0,
-    "rh full: mean distance along the sphere": 1.037225682049639
+    "lh full: folded faces left": 0,
+    "lh full: mean distance along the sphere": 1.1230455470045972
    },
    "reason": "",
-   "seconds": 11.192,
+   "seconds": 35.479,
    "status": "pass"
   },
   {
@@ -647,7 +758,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 38.424,
+   "seconds": 57.434,
    "status": "pass"
   },
   {
@@ -657,10 +768,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "lh quick: mean distance along the sphere": 0.3798130501267884
+    "rh quick: mean distance along the sphere": 0.5394637461206874
    },
    "reason": "",
-   "seconds": 5.735,
+   "seconds": 9.903,
    "status": "pass"
   },
   {
@@ -670,11 +781,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "lh full: folded faces left": 0,
-    "lh full: mean distance along the sphere": 0.6422223036495492
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 1.096960484806517
    },
    "reason": "",
-   "seconds": 14.877,
+   "seconds": 30.387,
    "status": "pass"
   },
   {
@@ -684,7 +795,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 45.748,
+   "seconds": 62.306,
    "status": "pass"
   },
   {
@@ -694,10 +805,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "rh quick: mean distance along the sphere": 0.2698142159069679
+    "lh quick: mean distance along the sphere": 0.3942673039669463
    },
    "reason": "",
-   "seconds": 5.853,
+   "seconds": 9.215,
    "status": "pass"
   },
   {
@@ -707,11 +818,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "rh full: folded faces left": 0,
-    "rh full: mean distance along the sphere": 1.0680256463112274
+    "lh full: folded faces left": 10,
+    "lh full: mean distance along the sphere": 0.926444712368773
    },
    "reason": "",
-   "seconds": 18.047,
+   "seconds": 29.272,
    "status": "pass"
   },
   {
@@ -721,7 +832,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 42.818,
+   "seconds": 68.325,
    "status": "pass"
   },
   {
@@ -731,10 +842,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "lh quick: mean distance along the sphere": 0.3942673039669463
+    "rh quick: mean distance along the sphere": 0.2698142159069679
    },
    "reason": "",
-   "seconds": 5.403,
+   "seconds": 11.724,
    "status": "pass"
   },
   {
@@ -744,11 +855,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "lh full: folded faces left": 10,
-    "lh full: mean distance along the sphere": 0.926444712368773
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 1.0680256463112274
    },
    "reason": "",
-   "seconds": 21.547,
+   "seconds": 30.703,
    "status": "pass"
   },
   {
@@ -758,7 +869,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 42.783,
+   "seconds": 65.733,
    "status": "pass"
   },
   {
@@ -768,10 +879,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "rh quick: mean distance along the sphere": 0.470179781296233
+    "lh quick: mean distance along the sphere": 0.4611934977704639
    },
    "reason": "",
-   "seconds": 7.002,
+   "seconds": 10.391,
    "status": "pass"
   },
   {
@@ -781,11 +892,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "rh full: folded faces left": 0,
-    "rh full: mean distance along the sphere": 0.8055437054093478
+    "lh full: folded faces left": 2,
+    "lh full: mean distance along the sphere": 1.7508811515869644
    },
    "reason": "",
-   "seconds": 16.349,
+   "seconds": 44.273,
    "status": "pass"
   },
   {
@@ -795,7 +906,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 59.91,
+   "seconds": 94.195,
    "status": "pass"
   },
   {
@@ -805,10 +916,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "lh quick: mean distance along the sphere": 0.4611934977704639
+    "rh quick: mean distance along the sphere": 0.470179781296233
    },
    "reason": "",
-   "seconds": 6.936,
+   "seconds": 8.074,
    "status": "pass"
   },
   {
@@ -818,11 +929,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "lh full: folded faces left": 2,
-    "lh full: mean distance along the sphere": 1.7508811515869644
+    "rh full: folded faces left": 0,
+    "rh full: mean distance along the sphere": 0.8055437054093478
    },
    "reason": "",
-   "seconds": 26.894,
+   "seconds": 25.131,
    "status": "pass"
   },
   {
@@ -832,7 +943,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 51.36,
+   "seconds": 102.217,
    "status": "pass"
   },
   {
@@ -842,10 +953,10 @@
    "checks_total": 3,
    "failed_checks": [],
    "measured": {
-    "rh quick: mean distance along the sphere": 0.4964734416804497
+    "lh quick: mean distance along the sphere": 0.3648888563196566
    },
    "reason": "",
-   "seconds": 5.27,
+   "seconds": 11.286,
    "status": "pass"
   },
   {
@@ -855,11 +966,11 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "rh full: folded faces left": 0,
-    "rh full: mean distance along the sphere": 1.0001037311834273
+    "lh full: folded faces left": 0,
+    "lh full: mean distance along the sphere": 1.3201965026889178
    },
    "reason": "",
-   "seconds": 19.116,
+   "seconds": 38.33,
    "status": "pass"
   },
   {
@@ -869,7 +980,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 62.125,
+   "seconds": 83.338,
    "status": "pass"
   },
   {
@@ -879,7 +990,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 164.054,
+   "seconds": 227.891,
    "status": "pass"
   }
  ],
@@ -888,7 +999,7 @@
   "both-error": 0,
   "expected-divergence": 0,
   "fail": 0,
-  "pass": 67,
+  "pass": 76,
   "skipped": 0
  },
  "tier": "standard"

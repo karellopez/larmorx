@@ -296,7 +296,7 @@ pub fn extract_contours(
             },
         );
     }
-    if wrapped > 0 {
+    if wrapped > 0 && changed > 0 {
         notices.add(
             &defects::ANTS_06,
             if mode.fix() {

@@ -178,3 +178,34 @@ Every command that runs an original program or uses the oracle cache starts with
 | 41 | `compare.py trial --tag r40` (a fresh whole trial of the program with the corrected label term and single precision, f3ba1291e; six heads, seven runs each at 4 threads, 2026-12-23 06:28 to 12:31) | **WHOLE TRIAL PASS**: structures with a miss per head 3, 5, 7, 1, 3, 3 (at most 11), none on four heads or more; mean displacements 0.422, 0.399, 0.556, 0.409, 0.656, 0.406 mm, every head within rule B; first steps 6 of 6. Misses left / right / midline 9 / 9 / 4: the left lean of trials r36 to r39 is gone |
 | 42 | `compare.py trial --tag r44` (a fresh whole trial after `mri_ca_label`'s clean room had found FreeSurfer's precisions in the shared renormalisation: the atlas the program registers to is FreeSurfer's to the last bit now, and ds002422 and ds004173 take another path than in r40; 78790a93c; six heads, seven runs each at 4 threads, 2026-12-24 00:38 to 02:32). **The labels by larmorx's `mri_ca_label`** (`LABELLER` of `tools/trial_chain.sh`; seconds a run instead of half an hour), FreeSurfer's program on two runs chosen before the trial began, ds002422-sub-02 recorded and ds004173-sub-603309 `p4`: the two programs' labels, intensities and output are the same there | **WHOLE TRIAL PASS**: structures with a miss per head 3, 5, 1, 1, 3, 3 (at most 11), 2 and 28 on two heads, none on more; every head within rule B (means 0.422, 0.399, 0.452, 0.412, 0.656, 0.406 mm); left / right / midline 7 / 6 / 3; first steps 6 of 6, on ds000005 every printed digit FreeSurfer's |
 | 42 | `compare.py trial --tag r45` (the whole trial again, the program having changed once more: the old peak of a too bright pallidum or putamen is a single-precision number, found with `mri_ca_label` and an atlas computed by the FLASH equation; the rule is reached on ds002422 and ds004173; 506ad8317; six heads, seven runs each at 4 threads, 2026-12-24 04:00 to 06:18). The labels by larmorx's `mri_ca_label`, FreeSurfer's program on two other runs chosen before the trial began, ds002422-sub-02 `p5` and ds004173-sub-603309 `p2`: the two programs' labels, intensities and output are the same there | **WHOLE TRIAL PASS**: all 42 morphs are r44's, bit for bit (no scale of these runs changes in single precision), so every figure of the row above holds; first steps 6 of 6 |
+
+## The options recon-all does not use (relay 47)
+
+`small.py` runs `mri_ca_register` on an atlas of 64³ voxels and small heads of plain arithmetic (those of
+`../freesurfer-cleanroom-calabel/small.py`), FreeSurfer's official program beside a candidate, about a second a run:
+101 command lines for the inputs, masks, earlier morphs, changes of the atlas, terms, schedules, several images and output
+names. The steps are of a fixed size, so that nothing depends on a search's last digits and the two morphs can be
+compared node by node.
+
+```sh
+python -P small.py --candidate <candidate> --mode reproduce --jobs 3 --show
+python -P small.py --candidate <candidate> --mode fix --only 'two-.*'
+```
+
+They are the parity suite's `small-*` cases. With `reproduce` all of them are FreeSurfer's (2026-12-27): the exit status,
+every line, every file, the nodes to 2e-4 voxel.
+
+`tools/options/` holds the trials that found the methods, one a script; `trials.py` runs either program on made
+atlases, heads and morphs and has the energies and directions in numpy. They need `CANDIDATE` (the candidate's path) and
+`WORK` (a folder for their files), and print the measured numbers beside the expected ones:
+
+| Script | What it shows |
+|---|---|
+| `likelihood_point.py`, `likelihood_window.py`, `likelihood_places.py`, `likelihood_faces.py`, `likelihood_classes.py`, `likelihood_distance.py` | `-LIKELIHOOD`'s direction: the slope of the distance to the class's mean in a window blurred by itself; its size, its centre, the image's faces |
+| `distance.py`, `distance_area.py`, `area_rule.py` | `-DIST` and `-area`: energies and directions |
+| `edges.py`, `edges_check.py` | ... at the nodes that have no volume (hidden without averages, as the faces take their inner neighbour's direction) |
+| `map_term.py`, `two_images.py` | `-MAP`; the likelihood of two images |
+| `points.py`, `points_sides.py`, `lobe.py`, `relabel.py` | `-TWM`, `-TL`, `-RELABEL` |
+| `second_pass.py`, `new_start.py` | `-align`: the second pass; the new linear start, whose method is not known |
+| `uncompress_steps.py` | `-uncompress`: no way tried finds FreeSurfer's step sizes |
+

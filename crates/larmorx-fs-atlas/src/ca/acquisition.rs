@@ -88,13 +88,14 @@ fn parse(text: &str) -> Option<File> {
     Some(out)
 }
 
-/// The atlas scaled by the subjects of the acquisition most like `input`'s.
+/// The atlas scaled by the subjects of the acquisition most like `input`'s; `base`: what the scales' file is
+/// named after.
 pub fn normalize(
     p: &mut Process,
     atlas: &mut Atlas,
     input: &Mri,
     priors: &[f32],
-    place: &Place,
+    (base, place): (&[u8], &Place),
 ) -> Result<(), End> {
     let shipped = p.env.get("FREESURFER_HOME").map(|home| {
         let mut name = home.to_vec();
@@ -102,10 +103,23 @@ pub fn normalize(
         name.extend_from_slice(FILE.as_bytes());
         name
     });
-    let text = [Some(FILE.as_bytes().to_vec()), shipped]
-        .into_iter()
-        .flatten()
-        .find_map(|name| std::fs::read_to_string(place.path(&name)).ok());
+    let names = [Some(FILE.as_bytes().to_vec()), shipped];
+    let mut text = None;
+    let mut missing = (Vec::new(), 2);
+    for name in names.into_iter().flatten() {
+        match std::fs::read(place.path(&name)) {
+            Ok(b) => {
+                text = Some(String::from_utf8_lossy(&b).into_owned());
+                break;
+            }
+            Err(e) => missing = (name, e.raw_os_error().unwrap_or(2)),
+        }
+    }
+    if text.is_none() {
+        p.errno = missing.1;
+        let text = [b"lhRead: could not open file ", missing.0.as_slice()].concat();
+        return Err(fatal(p, codes::NO_FILE, &text));
+    }
     let Some(file) = text.as_deref().and_then(parse) else {
         p.errno = 0;
         let text = format!("-histo-norm: could not read {FILE}");
@@ -121,7 +135,6 @@ pub fn normalize(
     );
     let kind = most_like(p, &file, input)?;
     line(p, "renormalizing by  histogram matching....");
-    line(p, "renormalizing input #0");
     let alike: Vec<&Subject> = file.subjects.iter().filter(|s| s.kind == kind).collect();
     // the atlas's own histograms
     let slot = |l: i32| file.labels.iter().position(|&v| v == l);
@@ -149,6 +162,8 @@ pub fn normalize(
         // (FreeSurfer sets as many first scales as the file lists labels; the others are memory, 0)
         sc.scale[file.labels.len().min(LABELS)..].fill(0.0);
     }
+    // (every one of several inputs gets the scales of the first one's means: the subjects are of one image each)
+    let mut told = Vec::new();
     for (k, &label) in file.labels.iter().enumerate() {
         let h = &mut own[k];
         densities(h);
@@ -164,36 +179,42 @@ pub fn normalize(
             sc.peak[l] = peak as f64;
         }
         if known[k] {
-            line(
-                p,
-                format!(
-                    "{}: gca peak = {} ({}), scaling to {}",
-                    label_name(label),
-                    f("%2.5f", f64::from(h[peak])),
-                    f("%2.0f", peak as f64),
-                    f("%2.1f", f64::from(peak as f32 * scale))
-                ),
-            );
+            told.push(format!(
+                "{}: gca peak = {} ({}), scaling to {}",
+                label_name(label),
+                f("%2.5f", f64::from(h[peak])),
+                f("%2.0f", peak as f64),
+                f("%2.1f", f64::from(peak as f32 * scale))
+            ));
+        }
+    }
+    for f in 0..atlas.ninputs {
+        line(p, format!("renormalizing input #{f}"));
+        for t in &told {
+            line(p, t);
         }
     }
     sc.computed.fill(true);
-    let name = renorm::intensities_name(b"ca_label");
+    let name = renorm::intensities_name(base);
     let mut told = b"saving intensity scales to ".to_vec();
     told.extend_from_slice(&name);
     line(p, told);
     renorm::write_intensities(p, &sc, &name, place).map_err(End::Status)?;
-    renorm::apply_scales(atlas, &sc);
+    for f in 0..atlas.ninputs {
+        atlas.with_input(f, |atlas| renorm::apply_scales(atlas, &sc));
+    }
     Ok(())
 }
 
 /// The kind of acquisition whose subjects' histograms are the most like the input's.
 fn most_like(p: &mut Process, file: &File, input: &Mri) -> Result<i32, End> {
     let g = &input.geom;
-    let mut inside = p.mri_alloc_sequence(g.width, g.height, g.depth, types::UCHAR, 1)?;
+    let frames = input.nframes.max(1);
+    let mut inside = p.mri_alloc_sequence(g.width, g.height, g.depth, types::UCHAR, frames)?;
     inside.voxels = Some(
-        intensity::values(input)
-            .iter()
-            .map(|&v| u8::from(v >= 1.0))
+        (0..frames as usize)
+            .flat_map(|f| intensity::frame_values(input, f))
+            .map(|v| u8::from(v >= 1.0))
             .collect(),
     );
     let h = p.mri_histogram_label(input, &inside, 1, BINS as i32)?;

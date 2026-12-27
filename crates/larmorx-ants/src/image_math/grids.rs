@@ -549,6 +549,35 @@ pub fn center_on(target: &ItkGeometry, image: &AntsImage<f32>) -> Result<Vec<f32
     Ok(out)
 }
 
+/// Where `GetPixel(index)` reads in the buffer of an image of size `own`, for every voxel index of an
+/// image of size `first` in memory order: on another voxel where the image is shorter than the first
+/// along an axis but the last, and beyond the buffer where it is shorter altogether (ANTS-07).
+pub fn offsets_at(own: &[usize], first: &[usize]) -> impl Iterator<Item = usize> {
+    let n: usize = first.iter().product();
+    (0..n).map(move |linear| {
+        let (mut rest, mut offset, mut stride) = (linear, 0, 1);
+        for (&extent, &own) in first.iter().zip(own) {
+            offset += (rest % extent) * stride;
+            rest /= extent;
+            stride *= own;
+        }
+        offset
+    })
+}
+
+/// The values [`offsets_at`] reads, `T::default()` beyond the buffer (memory in ANTs), and how many
+/// lie there.
+pub fn gathered<T: Copy + Default>(data: &[T], own: &[usize], first: &[usize]) -> (Vec<T>, usize) {
+    let mut beyond = 0;
+    let read = |at| {
+        data.get(at).copied().unwrap_or_else(|| {
+            beyond += 1;
+            T::default()
+        })
+    };
+    (offsets_at(own, first).map(read).collect(), beyond)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

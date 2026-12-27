@@ -5,7 +5,9 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1581, FS_1586, FS_1587, FS_1590, FS_1760, FS_1761, FS_1762};
+use larmorx_core::defects::{
+    FS_1581, FS_1586, FS_1587, FS_1590, FS_1760, FS_1761, FS_1762, FS_2339, FS_2340,
+};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::energy::Weights;
@@ -15,9 +17,11 @@ use larmorx_fs_surf::shape::{Four, Shape, fours, set};
 use larmorx_fs_surf::surface::Values;
 use larmorx_fs_surf::{Hemisphere, Surface, positions, values};
 
+use super::held::Wall;
 use super::options::{Norm, Options};
-use super::turn;
+use super::{told, turn};
 use crate::mris_inflate::inflation::{Fitting, Inflation, Uneven, still};
+use crate::mris_inflate::log::Records;
 use crate::mris_inflate::text;
 use crate::mris_sphere::literal::{Extra, Unfolding, first_settings, settings};
 use crate::mris_sphere::options::Options as Steps;
@@ -29,35 +33,51 @@ const FIRST: i32 = 16_384;
 
 /// A surface on its way over the sphere to an average one.
 pub(super) struct Registration<'a> {
-    o: Options,
-    surface: &'a Surface,
-    atlas: Map,
-    steps: Steps,
-    shape: Option<Shape>,
-    extra: Extra,
+    pub(super) o: Options,
+    pub(super) surface: &'a Surface,
+    pub(super) atlas: Map,
+    pub(super) steps: Steps,
+    pub(super) shape: Option<Shape>,
+    pub(super) extra: Extra,
     /// Where the vertices were before the first movement, in the file's order.
-    from: Arc<Vec<Four>>,
+    pub(super) from: Arc<Vec<Four>>,
     /// The settings were told in full.
-    told: bool,
+    pub(super) told: bool,
     /// No movement was made yet.
-    fresh: bool,
+    pub(super) fresh: bool,
     /// The steps made so far, the energies told.
-    done: i32,
-    energies: Option<i32>,
+    pub(super) done: i32,
+    pub(super) energies: Option<i32>,
     /// The vertices' last numbers, in the file's order.
-    numbers: Vec<f32>,
+    pub(super) numbers: Vec<f32>,
+    /// The log and the snapshots (`-w`).
+    pub(super) records: Option<Records>,
+    /// The medial wall, left out.
+    pub(super) wall: Option<&'a Wall>,
 }
 
 /// The numbers of a map made of these at the vertices themselves: all that `-nonmax` does.
-fn suppressed(p: &mut Process, s: &mut Shape, own: &[f32]) -> Vec<f32> {
+fn suppressed(p: &mut Process, s: &mut Shape, own: &[f32]) -> Result<Vec<f32>, Stop> {
     p.note(&FS_1586, "each number its own map's, nothing suppressed");
+    let there = |v: usize| !s.is_ripped(v);
+    let beside = |v: usize| s.rings.within(v, 1).iter().any(|&w| there(w as usize));
+    if !(0..s.vertices()).any(|v| there(v) && beside(v)) {
+        if p.mode().reproduce() {
+            p.note(&FS_2340, "FreeSurfer's crash");
+            return Err(Stop::Exit(139));
+        }
+        p.note(&FS_2340, "the numbers of the map (FreeSurfer crashes)");
+    }
     let t = Target {
+        radius: s.radius as f32,
+        exact: false,
+        least: 0.0,
         cols: COLUMNS,
         rows: 2 * COLUMNS,
         mean: Map::of_surface(p, s, own, COLUMNS, 2 * COLUMNS),
         variance: Vec::new(),
     };
-    t.numbers(p, s, own)
+    Ok(t.numbers(p, s, own))
 }
 
 pub(super) fn norm(p: &mut Process, s: &Shape, o: &Options, v: &mut [f32]) {
@@ -155,11 +175,11 @@ pub(super) fn depth(
 
 impl<'a> Registration<'a> {
     pub fn new(
-        _p: &Process,
         shape: Shape,
         o: &Options,
         surface: &'a Surface,
         atlas: Map,
+        wall: Option<&'a Wall>,
     ) -> Registration<'a> {
         Registration {
             steps: steps(o),
@@ -174,6 +194,8 @@ impl<'a> Registration<'a> {
             surface,
             atlas,
             shape: Some(shape),
+            records: None,
+            wall,
         }
     }
 
@@ -189,7 +211,9 @@ impl<'a> Registration<'a> {
                 p.note(&FS_1761, "nothing written past a list's end");
             }
         }
-        let fine = if self.o.scales > 0 {
+        let fine = if !self.o.fields.is_empty() {
+            self.by_fields(p)?
+        } else if self.o.scales > 0 {
             self.by_scales(p, listed)?
         } else {
             self.once(p, listed)?
@@ -200,8 +224,9 @@ impl<'a> Registration<'a> {
         if self.o.unfold {
             let s = self.shape.take().expect("the surface");
             let steps = self.steps.clone();
-            let mut u =
-                Unfolding::new(Inflation::on_the_way(p, s), &steps, self.surface.hemisphere);
+            let mut run = Inflation::on_the_way(p, s);
+            run.records = self.records.take();
+            let mut u = Unfolding::new(run, &steps, self.surface.hemisphere);
             u.run.done = self.done;
             u.smooth_folds(p)?;
             self.shape = Some(u.run.shape);
@@ -251,7 +276,7 @@ impl<'a> Registration<'a> {
     }
 
     /// Neighbours far away drawn on the original surface, whose distances are kept as well (`-vnum`).
-    fn reach(&self, p: &mut Process, s: &mut Shape) -> Result<(), Stop> {
+    pub(super) fn reach(&self, p: &mut Process, s: &mut Shape) -> Result<(), Stop> {
         let o = &self.o;
         if o.rings <= 3 {
             return Ok(());
@@ -284,6 +309,7 @@ impl<'a> Registration<'a> {
     /// One registration.
     fn once(&mut self, p: &mut Process, listed: bool) -> Result<bool, Stop> {
         let o = self.o.clone();
+        let began = Instant::now();
         (self.steps, self.extra) = (steps(&o), extra(&o, 0.0));
         let mut s = self.shape.take().expect("the surface");
         begin(p, &o, s.hops, self.surface.hemisphere, self.told);
@@ -293,10 +319,8 @@ impl<'a> Registration<'a> {
         let mean = s.mean_neighbours;
         s.reset_hops(p, 1)?;
         self.reach(p, &mut s)?;
-        if !p.env.is_set("MRIS_REGISTER_NEW_BEHAVIOR") {
-            s.mean_neighbours = mean;
-        }
-        p.put_err(first_settings(p, &self.steps, &o.weights, s.hops, self.extra).as_bytes());
+        let settings = first_settings(p, &self.steps, &o.weights, s.hops, self.extra);
+        p.put_err(settings.as_bytes());
         let first = if o.no_depth {
             p.put_err(b"will not use the sulcal depth map\nwill not rigidly align the surface\n");
             2
@@ -313,19 +337,28 @@ impl<'a> Registration<'a> {
             // (without the depth there is nothing left)
             last = last.min(if o.no_depth { 1 } else { first });
         }
-        let steps = self.steps.clone();
-        let mut u = Unfolding::new(Inflation::on_the_way(p, s), &steps, self.surface.hemisphere);
+        // (without a feature nothing divides the distances' pull but the ring that is in use)
+        if first <= last && !p.env.is_set("MRIS_REGISTER_NEW_BEHAVIOR") {
+            s.mean_neighbours = mean;
+        }
+        let (steps, run) = self.ready(p, s);
+        let mut u = Unfolding::new(run, &steps, self.surface.hemisphere);
         (u.flat, u.run.careful, u.run.done) = (o.flat, o.careful, self.done);
         u.run.told = self.energies;
-        u.run.shape.angle = None;
-        u.run.shape.original_angle = None;
+        u.run.labels = o.labels.clone();
+        let told = u.told(p);
+        if !told {
+            (u.run.shape.angle, u.run.shape.original_angle) = (None, None);
+        }
         // (a careful step moves one vertex after the other, in the file's order)
-        if !listed && p.gdiag_no < 0 && !o.careful {
+        if !listed && p.gdiag_no < 0 && !o.careful && !told {
             u.arrange();
         }
         self.from = Arc::new(u.arranged(&fours(&self.surface.position)));
+        self.open_log(p, &mut u, &settings)?;
         let mut blur = Blur::default();
         'surfaces: for k in first..=last {
+            self.tell_feature(p, &mut u, k as usize);
             let Some(mut feature) = self.feature(p, &mut u, k)? else {
                 return Ok(false);
             };
@@ -339,14 +372,17 @@ impl<'a> Registration<'a> {
                 u.run.weights.spring = 0.5;
             }
             if k != 1 {
-                self.tell(p, &u);
+                self.tell(p, &mut u);
             }
             let widths = self.widths(p);
             // (looked for again when the depth follows the inflated surface)
             let mut stay = o.stay || o.no_depth || k == 2;
-            for sigma in widths {
+            for (i, sigma) in widths.into_iter().enumerate() {
                 self.extra.sigma = sigma.into();
+                self.tell_width(p, &mut u, sigma);
                 self.fit(p, &mut u, &mut blur, k as usize, sigma, &feature)?;
+                let first = i == 0 && (k != 2 || o.no_depth);
+                self.write_width(p, &mut u, k as usize, sigma, first)?;
                 // (a ripped vertex keeps the number of the width before)
                 let own = &u.run.fitting.as_ref().expect("a target").own;
                 for v in (0..own.len()).filter(|&v| u.run.shape.is_ripped(v)) {
@@ -354,7 +390,7 @@ impl<'a> Registration<'a> {
                 }
                 if !stay {
                     stay = true;
-                    self.turn(p, &mut u);
+                    self.turn(p, &mut u, k as usize)?;
                     if o.steps == 0 {
                         break 'surfaces;
                     }
@@ -362,9 +398,11 @@ impl<'a> Registration<'a> {
                 u.run.moving = still(&u.run.shape);
                 if self.fresh {
                     self.fresh = false;
+                    self.before_round(p, &mut u, FIRST);
                     self.round(p, &mut u, FIRST, k)?;
                 }
                 let from = u.run.averages;
+                self.before_round(p, &mut u, from);
                 self.round(p, &mut u, from, k)?;
             }
             if k == 0 {
@@ -374,7 +412,17 @@ impl<'a> Registration<'a> {
                 break;
             }
         }
-        if o.steps > 0 && u.run.shape.faces_inside_out() > 0 {
+        if u.run.shape.faces_inside_out() > 0 {
+            if u.run.fitting.is_none() && u.run.weights.correlation != 0.0 {
+                if p.mode().reproduce() {
+                    p.note(&FS_2339, "FreeSurfer's crash");
+                    return Err(Stop::Exit(139));
+                }
+                p.note(
+                    &FS_2339,
+                    "the folds taken out without a map (FreeSurfer crashes)",
+                );
+            }
             let w = &mut u.run.weights;
             u.run.tolerance *= 0.1;
             w.nonlinear_area *= 100.0;
@@ -383,9 +431,13 @@ impl<'a> Registration<'a> {
             w.spring = f64::from((w.spring / 100.0) as f32);
             w.correlation /= 100.0;
             w.distance /= 100.0;
+            u.log("removing remaining folds...\n");
+            told::aloud(p, "\nRemoving remaining folds...\n");
             u.sweep(p, 64, false)?;
         }
         p.put_out(format!("MRISregister() return, current seed {}\n", p.random_seed()).as_bytes());
+        self.after(p, &mut u, began);
+        self.records = u.run.records.take();
         (self.done, self.energies) = (u.run.done, u.run.told);
         if let Some(f) = u.run.fitting.take() {
             self.numbers = u
@@ -404,11 +456,25 @@ impl<'a> Registration<'a> {
     }
 
     /// The lines about the settings as they are now.
-    fn tell(&self, p: &mut Process, u: &Unfolding) {
+    fn tell(&self, p: &mut Process, u: &mut Unfolding) {
+        let t = self.settings_now(p, u);
+        p.put_err(t.as_bytes());
+        u.log(&t);
+    }
+
+    /// The settings' two lines as they are now.
+    pub(super) fn settings_now(&self, p: &Process, u: &Unfolding) -> String {
         let mut steps = self.steps.clone();
         (steps.tolerance, steps.averages) = (u.run.tolerance, u.run.averages);
-        let t = first_settings(p, &steps, &u.run.weights, u.run.shape.hops, self.extra);
-        p.put_err(t.as_bytes());
+        first_settings(p, &steps, &u.run.weights, u.run.shape.hops, self.extra)
+    }
+
+    /// The integration of a surface, with the log when there is one; its steps' settings.
+    pub(super) fn ready(&mut self, p: &Process, s: Shape) -> (Steps, Inflation) {
+        let mut run = Inflation::on_the_way(p, s);
+        run.records = self.records.take();
+        self.steps.shown = Unfolding::show(p);
+        (self.steps.clone(), run)
     }
 
     /// The widths of the maps' blur; FreeSurfer forgets those it was given after the first.
@@ -443,14 +509,16 @@ impl<'a> Registration<'a> {
             };
             let mut v = u.arranged(&v);
             norm(p, &u.run.shape, &self.o, &mut v);
+            if self.o.nonmax {
+                v = suppressed(p, &mut u.run.shape, &v)?;
+            }
             let t = self.o.threshold;
             if t > 0.0 {
-                for x in &mut v {
-                    *x = f32::from(i8::from(*x > t) - i8::from(*x < -t));
+                for (i, x) in v.iter_mut().enumerate() {
+                    if !u.run.shape.is_ripped(i) {
+                        *x = f32::from(i8::from(*x > t) - i8::from(*x < -t));
+                    }
                 }
-            }
-            if self.o.nonmax {
-                v = suppressed(p, &mut u.run.shape, &v);
             }
             return Ok(Some(v));
         }
@@ -469,6 +537,8 @@ impl<'a> Registration<'a> {
         }
         // (a ripped vertex keeps the number it had)
         let before = u.run.fitting.as_ref().map(|f| f.own.clone());
+        let kept = || (!self.numbers.is_empty()).then(|| u.arranged(&self.numbers));
+        let before = before.or_else(kept);
         let v = u.elsewhere(p, &fours(&other.position), |p, s| {
             let mut v = s.curvatures(p)?.map(|c| c.mean).unwrap_or_default();
             for i in (0..v.len()).filter(|&i| s.is_ripped(i)) {
@@ -476,11 +546,11 @@ impl<'a> Registration<'a> {
             }
             norm(p, s, &self.o, &mut v);
             // (its map is made at the other surface's places)
-            Ok(if self.o.nonmax {
+            if self.o.nonmax {
                 suppressed(p, s, &v)
             } else {
-                v
-            })
+                Ok(v)
+            }
         })?;
         Ok(Some(v))
     }
@@ -520,12 +590,16 @@ impl<'a> Registration<'a> {
         let uneven = self.o.uneven.then(|| before.unwrap_or_else(new));
         u.run.fitting = Some(Fitting {
             target: Target {
+                radius: u.run.shape.radius as f32,
+                exact: false,
+                least: 0.0,
                 cols,
                 rows: self.atlas.rows,
                 mean,
                 variance,
             },
             own,
+            parts: Vec::new(),
             from: self.from.clone(),
             uneven,
         });
@@ -533,23 +607,50 @@ impl<'a> Registration<'a> {
     }
 
     /// The first rotation, looked for and made.
-    fn turn(&mut self, p: &mut Process, u: &mut Unfolding) {
+    fn turn(&mut self, p: &mut Process, u: &mut Unfolding, k: usize) -> Result<(), Stop> {
         let started = Instant::now();
         let minutes = || started.elapsed().as_secs_f64() / 60.0;
-        p.put_out(b"Starting MRISrigidBodyAlignGlobal()\nStarting new MRISrigidBodyAlignGlobal_findMinSSE()\n");
-        let f = u.run.fitting.as_ref().expect("a target");
+        self.before_turn(p, u)?;
+        told::both(p, u, "finding optimal rigid alignment\n");
+        p.put_out(b"Starting MRISrigidBodyAlignGlobal()\n");
         let range = [self.o.least_angle, self.o.largest_angle];
-        let (angles, sum) = turn::find(p, &u.run.shape, &f.target, &f.own, range, self.o.angles);
-        let [a, b, g] = angles.map(|a| text("%2.2f", f64::from(a) * 180.0 / std::f64::consts::PI));
-        p.put_out(
-            format!(
-                "  new MRISrigidBodyAlignGlobal_findMinSSE min @ ({a}, {b}, {g}) sse = {}, elapsed since starting={} min\n",
+        let set = |name: &str| {
+            let name = format!("FREESURFER_MRISrigidBodyAlignGlobal_use{name}");
+            p.env.is_set(&name)
+        };
+        let (old, new) = (set("Old"), set("New"));
+        let mut found = ([0f64; 3], 0f64);
+        let named = |p: &mut Process, which: &str, (angles, sum): ([f64; 3], f64)| {
+            let [a, b, g] = angles.map(|a| text("%2.2f", turn::degrees(a)));
+            let t = format!(
+                "  {which} MRISrigidBodyAlignGlobal_findMinSSE min @ ({a}, {b}, {g}) sse = {}, elapsed since starting={} min\n",
                 text("%2.1f", sum),
                 text("%6.4f", minutes())
-            )
-            .as_bytes(),
-        );
-        let [a, b, g] = angles;
+            );
+            p.put_out(t.as_bytes());
+        };
+        if new || !old {
+            p.put_out(b"Starting new MRISrigidBodyAlignGlobal_findMinSSE()\n");
+            let f = u.run.fitting.as_ref().expect("a target");
+            let (angles, sum) = turn::find(
+                p,
+                &u.run.shape,
+                &f.target,
+                &f.own,
+                range,
+                self.o.angles,
+                &self.o.labels,
+            )?;
+            found = (angles.map(f64::from), sum);
+            named(p, "new", found);
+        }
+        if old {
+            p.put_out(b"Starting old MRISrigidBodyAlignGlobal_findMinSSE()\n");
+            found = turn::older(p, u, range, self.o.angles, started)?;
+            named(p, "old", found);
+        }
+        let turn = found.0.map(|a| a as f32);
+        let [a, b, g] = turn;
         u.run.shape.rotate(p, a, b, g);
         p.put_out(
             format!(
@@ -558,9 +659,13 @@ impl<'a> Registration<'a> {
             )
             .as_bytes(),
         );
-        u.run.done += 1;
+        if !old {
+            u.run.done += 1;
+        }
+        self.tell_turn(p, u, k, turn, found.1)?;
         self.from = Arc::new(u.run.shape.at.clone());
         u.run.fitting.as_mut().expect("a target").from = self.from.clone();
+        Ok(())
     }
 
     /// Integrations from `from` averages down, a quarter each time, to none; the inflated surface's end at 256.
@@ -593,7 +698,7 @@ impl Unfolding<'_> {
     }
 
     /// What there is to say of the surface at other places (in the file's order), over the neighbours of three rings; the surface as it was.
-    fn elsewhere(
+    pub(super) fn elsewhere(
         &mut self,
         p: &mut Process,
         at: &[Four],

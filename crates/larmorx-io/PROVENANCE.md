@@ -424,6 +424,25 @@ coding, multi-scan and progressive decoding, block smoothing, `jmemnobs.c`'s mem
   files written); the differential probe `validation/probes/fs-jpeg` against IJG 6b built from its
   release and FreeSurfer 8.2.0's `libjpeg.a` (README there).
 
+### Release 9f (`Release::R9f`; the ANTs programs' track, 2026-12-25)
+
+ITK 5.4.5 carries the Independent JPEG Group's release 9f of 14-Jan-2024 (Guido Vollbeding); what it reads otherwise than 6b:
+
+| Here | From |
+|---|---|
+| `jpeg/scaled.rs` (the inverse transforms to 16 by 16, 16 by 8 and 8 by 16 samples; `block_size`) | `jidctint.c`: `jpeg_idct_16x16`, `jpeg_idct_16x8`, `jpeg_idct_8x16`; `jdmaster.c`: `jpeg_calc_output_dimensions` |
+| `jpeg/arithmetic.rs` | `jdarith.c`, `jaricom.c`; `jdmarker.c`: `get_dac` |
+| `jpeg/decode.rs`: `Release`, the colour space guessed from the components' names, the wide colours, `YccTables`, `Convert::Ycck`, plain upsampling | `jdapimin.c`: `default_decompress_parms`; `jdcolor.c`; `jdsample.c` |
+
+Not translated: blocks of other sizes than 8 by 8 (IJG's own extension of the format since release 8, refused) and the reversible
+colour transform (release 9's marker 0xF8, refused).
+
+## JPEG-LS (`src/jpeg_ls.rs`; track F, 2026-12-25, for dcm2niix; here since the same day)
+
+CharLS, as dcm2niix v1.0.20241211 carries it (`console/charls/`), translated into Rust; its files and what became of them are in
+`crates/larmorx-dcm2niix/PROVENANCE.md`. Copyright (c) 2007-2010, Jan de Vaan; BSD-3-Clause (`NOTICE`). GDCM's copy, CharLS 2, reads the same samples:
+`JPEGLSCodec` (`gdcmJPEGLSCodec.cxx`) is in `itk_image/gdcm/codecs.rs`.
+
 ## ITK's image formats (`src/itk_image/`, `src/nifti/itk/text.rs`; the ANTs programs' track, 2026-12-24)
 
 Ported from ITK v5.4.5 (Apache-2.0) and the libraries it bundles, as ANTs 2.6.5's build has them. The
@@ -441,15 +460,16 @@ ITK does wrong is in `docs/findings/itk-image-formats.md` and `itk-dicom-study.m
 | `vtk.rs`, `gipl.rs`, `mrc.rs`, `stimulate.rs`, `bmp.rs`, `biorad.rs` | `itkVTKImageIO.cxx`, `itkGiplImageIO.cxx`, `itkMRCImageIO.cxx` with `itkMRCHeaderObject.cxx`, `itkStimulateImageIO.cxx`, `itkBMPImageIO.cxx`, `itkBioRadImageIO.cxx` | Apache-2.0 |
 | `hdf5.rs` | `itkHDF5ImageIO.cxx`, over `larmorx-hdf5` | Apache-2.0 |
 | `png.rs` | `itkPNGImageIO.cxx`; libpng 1.6.43 (`pngrtran.c`'s expansions, `pngwutil.c`'s filter heuristic, `pngset.c`, `png.c`'s number text) | Apache-2.0; libpng-2.0 (altered) |
-| `jpeg.rs` | `itkJPEGImageIO.cxx`; IJG's libjpeg 9f (`jcparam.c`'s progression, `jcphuff.c`, `jchuff.c`'s optimal tables, `jcmarker.c`), over `src/jpeg/` | Apache-2.0; IJG (altered) |
-| `tiff.rs` | `itkTIFFImageIO.cxx`, `itkTIFFReaderInternal.cxx`, `itkLSMImageIO.cxx`; libtiff 4.0.3 (`tif_dirwrite.c`'s layout, `tif_packbits.c`, `tif_lzw.c`, `tif_zip.c`, `tif_predict.c`) | Apache-2.0; libtiff (altered) |
+| `jpeg.rs` | `itkJPEGImageIO.cxx`; IJG's libjpeg 9f (`jcparam.c`'s progression, `jcphuff.c`, `jchuff.c`'s optimal tables, `jcmarker.c`), over `src/jpeg/` with `Release::R9f` | Apache-2.0; IJG (altered) |
+| `tiff.rs` | `itkTIFFImageIO.cxx`, `itkTIFFReaderInternal.cxx`, `itkLSMImageIO.cxx`; libtiff 4.0.3 (`tif_dirwrite.c`'s layout; `tif_dirread.c`: the end of `TIFFReadDirectory`, `EstimateStripByteCounts`; `tif_packbits.c`, `tif_lzw.c`, `tif_zip.c`, `tif_predict.c`, `tif_jpeg.c`'s choices); the codecs of CCITT, NeXT, ThunderScan, SGILog and the old LZW over `src/tiff/` | Apache-2.0; libtiff (altered) |
+| `tiff/rgba.rs` | libtiff 4.0.3's interface for displays: `tif_getimage.c`, `tif_color.c`, `tif_aux.c`'s defaults | Apache-2.0; libtiff (altered) |
 | `minc.rs` | `Modules/IO/MINC/src/itkMINCImageIO.cxx`; libminc 2.4.06 (`libsrc2/volume.c`, `dimension.c`, `hyper.c`, `grpattr.c`, `slice.c`, `valid.c`, `m2util.c`, `libcommon/restructure.c`), over `larmorx-hdf5` | Apache-2.0; MINC's permission |
 | `jpeg2000.rs` | `Modules/IO/JPEG2000/src/itkJPEG2000ImageIO.cxx`, over `src/jpeg2000/` | Apache-2.0 |
 | `ge.rs` | `Modules/IO/GE/src/itkGE4ImageIO.cxx`, `itkGE5ImageIO.cxx`, `Ge4xHdr.h`, `Ge5xHdr.h`, `Modules/IO/IPL/src/itkIPLCommonImageIO.cxx`, `itkIPLFileNameList.cxx` | Apache-2.0 |
 | `bruker.rs` | `Modules/IO/Bruker/src/itkBruker2dseqImageIO.cxx` | Apache-2.0 |
 | `gdcm/` | `Modules/IO/GDCM/src/itkGDCMImageIO.cxx`; GDCM 3.0 as ITK bundles it (the files are listed in `docs/findings/itk-dicom-study.md`); `gdcm/dictionary.rs` and `storage.rs` generated from `gdcmDefaultDicts.cxx` and `gdcmMediaStorage.cxx` | Apache-2.0; BSD-3-Clause |
 | `gdcm/write.rs` | `Modules/IO/GDCM/src/itkGDCMImageIO.cxx` (`Write`); GDCM's `gdcmImageWriter.cxx`, `gdcmPixmapWriter.cxx`, `gdcmImageHelper.cxx` (the dimensions, spacing, orientation and positions), `gdcmElement.h` (`x16printf`), `gdcmDirectionCosines.cxx`, `gdcmJPEG2000Codec.cxx` (`Code`); the identifiers are larmorx's own | Apache-2.0; BSD-3-Clause |
-| `gdcm/jpeg.rs` | the lossless and the 12-bit sequential mode, written from ITU-T T.81 with IJG 6b's rounding of its inverse transform (`jidctint.c`) as GDCM's `gdcmjpeg` has it; the 8-bit modes are `src/jpeg/` | Apache-2.0; IJG (altered) |
+| `gdcm/jpeg.rs` | the lossless mode and the 12-bit sequential and progressive modes, written from ITU-T T.81 with IJG 6b's rounding of its inverse transform (`jidctint.c`) as GDCM's `gdcmjpeg` has it; the 8-bit modes are `src/jpeg/` | Apache-2.0; IJG (altered) |
 | `gdcm/person.rs` | the elements of `gdcmAnonymizer.cxx`'s list and of DICOM PS 3.15's basic profile | larmorx's own |
 | `nifti/itk/text.rs` | nifti_clib in ITK (`nifti1_io.c`: `nifti_image_to_ascii`, `escapize_string`, `nifti_mat44_inverse`, `nifti_mat44_to_orientation`) | public domain |
 | `../larmorx-hdf5/src/write` (`write_array`, integers) | HDF5 1.12.1, as that crate's `PROVENANCE.md` says | BSD-3-Clause |

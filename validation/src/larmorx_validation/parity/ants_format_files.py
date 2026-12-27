@@ -15,7 +15,10 @@ files with their voxels apart find them beside them. By their first letters:
 - ``b_``, ``j_``, ``z_``: BMP, JPEG (gray) and PNG, with palettes, transparency, 1 to 16 bits,
   interlaced, run-length and top-down, broken ones;
 - ``t_``: TIFF: every compression Pillow writes, colours, palettes, the numbers ITK reads, pages;
-- ``k_``, ``d_``: JPEG 2000 and DICOM, which larmorx does not read yet;
+- ``u_``: TIFF in tiles and planes, of 1 to 4 bits, with inks, chroma, CCITT and JPEG
+  (:mod:`~larmorx_validation.parity.ants_tiff_files`); ``q_``: JPEG with colours
+  (:mod:`~larmorx_validation.parity.ants_jpeg_files`);
+- ``k_``, ``d_``: JPEG 2000 and DICOM;
 - ``p_``: BioRad with and without notes; ``h_``: HDF5 as ITK lays an image out; ``w_``: GIPL and
   Stimulate.
 """
@@ -35,8 +38,10 @@ import numpy as np
 from larmorx_validation.parity import (
     ants_dicom_files,
     ants_jpeg2000_files,
+    ants_jpeg_files,
     ants_minc_files,
     ants_scanner_files,
+    ants_tiff_files,
 )
 
 SIZE = (5, 4, 3)
@@ -497,6 +502,8 @@ def folder() -> Path:
     ants_dicom_files.build(d.folder)
     ants_minc_files.build(d.folder)
     ants_jpeg2000_files.build(d.folder)
+    ants_tiff_files.write(d.folder, "u_")
+    ants_jpeg_files.write(d.folder, "q_")
     ants_scanner_files.build(d.folder)
     return d.folder
 

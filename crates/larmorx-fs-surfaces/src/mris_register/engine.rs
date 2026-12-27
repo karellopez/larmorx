@@ -58,6 +58,8 @@ pub(super) fn ordinary(p: &Process, o: &Options, surface: &Surface, atlas: &Map)
         && o.rings == plain.rings
         && !o.widths_given
         && o.rotate == [0.0; 3]
+        && o.transform.is_none()
+        && o.fields.is_empty()
         && !(o.mirror || o.inflated || o.no_depth || o.nonmax || o.careful || o.uneven || o.subject)
         && o.scales <= 0
         && o.source.is_none()
@@ -72,6 +74,7 @@ pub(super) fn ordinary(p: &Process, o: &Options, surface: &Surface, atlas: &Map)
         && o.scale == plain.scale
         && o.annotation.is_none()
         && o.label.is_none()
+        && !o.labels.any()
         && surface.kind != kind::QUADRANGLE
         && surface.ripped.is_none()
         && p.gdiag == 0

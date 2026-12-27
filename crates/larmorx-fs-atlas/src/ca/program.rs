@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use larmorx_core::defects::{FS_332, FS_339, FS_500, FS_1426, FS_1440, FS_2191, UpstreamDefects};
+use larmorx_fs_core::files::last_separator;
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -14,19 +15,21 @@ use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Environment, Process, system};
 use rayon::prelude::*;
 
+use super::aligned::{self, Apart, How, Of};
 use super::cli::{self, Alone, Parsed, Settings};
 use super::field::Field;
 use super::gibbs::Gibbs;
 use super::more;
-use super::moved::{Moved, made, matrix, rows};
+use super::moved::{made, matrix, rows};
 use super::order::Orders;
 use super::sequence::{self, By, Forth};
-use super::table::{Form, Table, forms};
+use super::several::Densities;
+use super::table::Table;
 use super::unlikely::Unlikely;
 use super::ventricles::Shapes;
 use super::{
     acquisition, aqueduct, edits, gaussian, insert, interior, laplacian, lobe, map, model, pieces,
-    wmsa,
+    several, wmsa,
 };
 use crate::cli::From;
 use crate::diag::Marks;
@@ -145,6 +148,16 @@ fn whole(p: &mut Process, argv: &[Vec<u8>], options: &Options) -> i32 {
     if let Some(o) = &s.later {
         return unsupported(p, &format!("-{o}"));
     }
+    if p.env.get("BUILD_GCA_HISTO").is_some()
+        && let Some(name) = s.names.first()
+    {
+        let status = match labels_a_node(p, name, &options.place) {
+            Ok(status) | Err(End::Status(status)) => status,
+            Err(End::Stop(stop)) => stop.status(),
+        };
+        p.flush();
+        return status;
+    }
     if s.names.len() < 4 {
         return help(p, 1);
     }
@@ -156,6 +169,32 @@ fn whole(p: &mut Process, argv: &[Vec<u8>], options: &Options) -> i32 {
     });
     p.flush();
     status.unwrap_or(1)
+}
+
+/// With `BUILD_GCA_HISTO` set: how many nodes of the atlas `name` hold one label, two, and so on (those that hold the
+/// unknown one alone left out), and nothing else.
+fn labels_a_node(p: &mut Process, name: &[u8], place: &Place) -> Result<i32, End> {
+    p.flush();
+    p.put_err(&[b"reading gca from ", name, b"\n"].concat());
+    p.flush();
+    let atlas = atlas_from(p, name, place)?;
+    if atlas.neighbours.is_none() {
+        p.errno = 0;
+        let text = [b"mri_ca_label: gca ", name, b" built without markov priors"].concat();
+        return Err(crate::em::program::fatal(p, codes::BAD_PARM, &text));
+    }
+    let mut nodes: Vec<usize> = Vec::new();
+    for w in atlas.class_start.windows(2) {
+        let labels = &atlas.class_label[w[0] as usize..w[1] as usize];
+        if nodes.len() <= labels.len() {
+            nodes.resize(labels.len() + 1, 0);
+        }
+        nodes[labels.len()] += usize::from(!labels.is_empty() && labels != [0]);
+    }
+    for (count, nodes) in nodes.iter().enumerate().skip(1) {
+        line(p, format!("{count} {nodes}"));
+    }
+    Ok(1)
 }
 
 fn unsupported(p: &mut Process, what: &str) -> i32 {
@@ -444,7 +483,7 @@ fn place_in_atlas(
         });
     }
     let morph = match std::fs::metadata(place.path(transform)) {
-        Ok(_) => crate::invert::read_morph(transform, place),
+        Ok(_) => crate::invert::read_morph(p, transform, place)?,
         Err(e) => {
             named(p, "ERROR: cannot find or read ", transform);
             p.errno = e.raw_os_error().unwrap_or(2);
@@ -454,9 +493,6 @@ fn place_in_atlas(
     let Some(morph) = morph else {
         return Err(closed(p));
     };
-    if let Some(t) = morph.cell_line(p) {
-        line(p, t);
-    }
     named(p, "Atlas used for the 3D morph was ", &morph.atlas.1);
     let own = [
         morph.image.0.width,
@@ -508,22 +544,21 @@ fn read_atlas(p: &mut Process, name: &[u8], place: &Place, what: &str) -> Result
     })
 }
 
-/// An atlas of tissue parameters or of FLASH images brought to the input's sequence, and the input scaled
+/// An atlas of tissue parameters or of FLASH images brought to the inputs' sequences, and the inputs scaled
 /// to it.
-fn to_the_input(
+pub(crate) fn to_the_inputs(
     p: &mut Process,
     mut atlas: Atlas,
-    input: &mut Mri,
+    (input, sequences): (&mut Mri, &[flash::Sequence]),
     asked: bool,
 ) -> Result<Atlas, End> {
-    let sequence = [[f64::from(input.tr), input.flip_angle, f64::from(input.te)]];
     if asked || atlas.kind == flash::KIND_PARAMETERS {
-        atlas = flash::from_parameters(p, &atlas, &sequence, flash::Shown::default())?;
+        atlas = flash::from_parameters(p, &atlas, sequences, flash::Shown::default())?;
         let text = add_to_variances(&mut atlas, 1.0);
         line(p, text);
-    } else if !flash::same(&atlas, &sequence) {
+    } else if !flash::same(&atlas, sequences) {
         line(p, "GCAcreateFLASHGCAfromFlashGCA...");
-        atlas = flash::from_flash(p, &atlas, &sequence)?;
+        atlas = flash::from_flash(p, &atlas, sequences)?;
     }
     for t in repair_variances(&mut atlas) {
         line(p, t);
@@ -550,7 +585,8 @@ fn label(
     marks.mark("the atlas read");
 
     let sequenced = [flash::KIND_PARAMETERS, flash::KIND_FLASH].contains(&atlas.kind);
-    if atlas.ninputs != inputs.len() && !sequenced {
+    let further = atlas.ninputs - atlas.ninputs.min(several::images(&atlas));
+    if atlas.ninputs != inputs.len() + further && !sequenced {
         p.errno = 0;
         let text = format!(
             "gca requires {} inputs, {} specified on command line",
@@ -559,28 +595,41 @@ fn label(
         );
         return Err(fatal(p, codes::BAD_PARM, &text, b""));
     }
-    if inputs.len() != 1 {
-        return Ok(unsupported(p, "more than one input"));
+    let (mut whole, mut sequences) = (None, Vec::new());
+    for (f, name) in inputs.iter().enumerate() {
+        named(p, "reading input volume from ", name);
+        let mut one = volume(p, name, place, "could not read input MR volume from ")?;
+        if s.conform
+            && let Some(m) = p.mri_conform(&one)?
+        {
+            one = m;
+        }
+        if s.weigh {
+            return laplacian::weigh(p, &one, place);
+        }
+        sequences.push([f64::from(one.tr), one.flip_angle, f64::from(one.te)]);
+        whole = Some(if inputs.len() == 1 {
+            one
+        } else {
+            several::gather(p, whole, one, f, inputs.len())?
+        });
     }
-    named(p, "reading input volume from ", &inputs[0]);
-    let mut input = volume(p, &inputs[0], place, "could not read input MR volume from ")?;
-    if s.conform
-        && let Some(m) = p.mri_conform(&input)?
-    {
-        input = m;
-    }
+    let Some(input) = whole else {
+        return Ok(help(p, 1));
+    };
     marks.mark("the input read");
-    if s.weigh {
-        return laplacian::weigh(p, &input, place);
-    }
     let dims = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
     let sizes = [input.geom.xsize, input.geom.ysize, input.geom.zsize];
-    let stores = Stores::of(input.kind);
     let mut like = input;
     let [tr, te, alpha] = s.sequence;
     like.tr = tr.map_or(like.tr, |v| v as f32);
     like.te = te.map_or(like.te, |v| v as f32);
     like.flip_angle = alpha.map_or(like.flip_angle, f64::to_radians);
+    for of in &mut sequences {
+        of[0] = tr.map_or(of[0], |v| f64::from(v as f32));
+        of[1] = alpha.map_or(of[1], f64::to_radians);
+        of[2] = te.map_or(of[2], |v| f64::from(v as f32));
+    }
     let mut output = Output {
         like,
         command: Some(command),
@@ -633,10 +682,14 @@ fn label(
         renorm::apply_scales(&mut atlas, &scales);
     }
     if s.flash || sequenced {
-        atlas = to_the_input(p, atlas, &mut output.like, s.flash)?;
+        atlas = to_the_inputs(p, atlas, (&mut output.like, &sequences), s.flash)?;
     } else if s.scale_input {
         scaled_to(p, &atlas, &mut output.like, false)?;
     }
+    if several::images(&atlas) < atlas.ninputs {
+        output.like = several::with_derivatives(p, &atlas, output.like)?;
+    }
+    let stores = Stores::of(output.like.kind);
     if s.one_variance {
         for t in crate::model::regularize_covariances(&mut atlas, 1.0) {
             line(p, t);
@@ -665,6 +718,9 @@ fn label(
     if let Some(name) = &s.renormalize {
         change::renorm_file(p, &mut atlas, name, "", place)?;
     }
+    if s.second {
+        several::normalize_second(p, &atlas, &point, &mut output.like);
+    }
     if !s.intensities.is_empty() {
         let scales =
             crate::options::read_intensities(p, &s.intensities, place).map_err(End::Status)?;
@@ -690,7 +746,8 @@ fn label(
     }
     if s.by_subjects {
         let priors = renorm::class_priors(&atlas);
-        acquisition::normalize(p, &mut atlas, &output.like, &priors, place)?;
+        let files = (&b"ca_label"[..], place);
+        acquisition::normalize(p, &mut atlas, &output.like, &priors, files)?;
     }
     if s.linear_labels {
         p.errno = 0;
@@ -699,8 +756,16 @@ fn label(
         p.flush();
         return Ok(larmorx_fs_core::messages::exit_status(codes::BAD_PARM));
     }
-    let values = intensity::values(&output.like);
-    let image = Image::new(dims, sizes.map(f64::from), values);
+    let mut values = intensity::values(&output.like);
+    for f in 1..atlas.ninputs {
+        values.extend(intensity::frame_values(&output.like, f));
+    }
+    let sizes_of = sizes.map(f64::from);
+    let image = if atlas.ninputs == 1 {
+        Image::new(dims, sizes_of, values)
+    } else {
+        Image::of_several(dims, sizes_of, values)
+    };
     if let Some(name) = crate::diag::text("LARMORX_CALABEL_ATLAS") {
         let both = atlas.class_mean.iter().chain(&atlas.class_cov);
         let _ = std::fs::write(
@@ -796,7 +861,7 @@ struct Labelling<'a> {
 fn field_of<'a>(
     atlas: &'a Atlas,
     table: &'a Table,
-    forms: &'a [Form],
+    forms: &'a Densities,
     image: &'a Image,
     point: &'a [u32],
 ) -> Field<'a> {
@@ -819,6 +884,15 @@ fn needs_voxels(p: &mut Process, of: &Labelling<'_>) -> Result<(), End> {
     p.errno = 0;
     let text = b"GCAsourceVoxelToPrior: needs vox-to-vox transform";
     Err(crate::em::program::fatal(p, codes::BAD_PARM, text))
+}
+
+/// Whether voxels of two labels' mixture are looked for (§5.16), with its line.
+fn mixing(p: &mut Process) -> bool {
+    let asked = p.env.get("USE_PARTIAL_VOLUME_STUFF").is_some();
+    if asked {
+        line(p, "using partial volume calculations in labeling...");
+    }
+    asked
 }
 
 /// The lines of a call of §4.6.
@@ -844,7 +918,7 @@ fn label_with(
     let half = s.unlikely.map(|(w, _)| ((w - 1) / 2).max(0) as usize);
     let least = s.unlikely.map_or(0.0, |(_, v)| v as f32);
     let mut orders = Orders::new(-1, of.point.len());
-    let mut densities = forms(&of.atlas);
+    let mut densities = Densities::new(p, &of.atlas);
     let mut labels: Vec<u16>;
     let mut independent = Vec::new();
     let mut fixed: Option<Vec<bool>> = None;
@@ -856,14 +930,15 @@ fn label_with(
         needs_voxels(p, &of)?;
         if s.regularize_mean > 0.0 {
             crate::model::regularize_means(&mut of.atlas, s.regularize_mean);
-            densities = forms(&of.atlas);
+            densities = Densities::new(p, &of.atlas);
         }
     } else {
         // the first labelling (§4.4)
         line(p, "labeling volume...");
         needs_voxels(p, &of)?;
-        independent =
-            field_of(&of.atlas, &of.table, &densities, &of.image, &of.point).first_labels();
+        let field = field_of(&of.atlas, &of.table, &densities, &of.image, &of.point);
+        independent = field.first_labels(mixing(p));
+        densities.check(p)?;
         marks.mark("the first labels");
         labels = independent.clone();
         if let Some((name, stay)) = &s.white {
@@ -905,42 +980,54 @@ fn label_with(
         if let Some(name) = &s.read_renormalized {
             of.atlas = atlas_from(p, name, place)?;
         } else if s.align {
-            // the renormalisation, twice (§4.5)
+            // the renormalisation, twice (§4.5), of several inputs one after the other
             let base = beside(out_name);
+            let inputs = of.atlas.ninputs;
+            let apart: Vec<Image> = (0..if inputs > 1 { inputs } else { 0 })
+                .map(|f| {
+                    let every = of.point.len();
+                    let v = of.image.data[f * every..][..every].to_vec();
+                    Image::new(of.image.dims, of.image.sizes, v)
+                })
+                .collect();
+            let images: Vec<&Image> = match &apart[..] {
+                [] => vec![&of.image],
+                all => all.iter().collect(),
+            };
             let mut before: Option<renorm::Scales> = None;
-            let mut structures = None;
+            let mut structures: Vec<Option<Structures>> = (0..inputs).map(|_| None).collect();
             let laid = Mutex::default();
+            let (point, stores, like) = (&of.point, of.stores, &of.output.like);
             for _ in 0..2 {
                 let files = (&base[..], place);
-                let sc = if of.morph {
-                    let mut found = Structures::new(
-                        &of.atlas,
-                        &of.image,
-                        &of.point,
-                        of.stores,
-                        structures.take(),
-                    );
-                    let sc = renorm::align(p, &mut of.atlas, &mut found, &of.weights, files);
-                    structures = Some(found);
-                    sc
+                let with = Of {
+                    images: &images,
+                    point,
+                    stores,
+                    weights: &of.weights,
+                };
+                let how = if of.morph {
+                    How::Map(&mut structures)
                 } else {
-                    let like = &of.output.like;
-                    let start = p.mri_get_voxel_to_voxel_xform(like, like)?;
-                    let mut found = Moved::new(&of.atlas, &of.image, &of.point, of.stores, start);
-                    // (the ventricles' own start, §5.18)
-                    found.ventricles = s.big_ventricles.then_some(Shapes {
+                    How::Moved(Apart {
                         like,
-                        place,
-                        command: of.output.command,
-                        laid: &laid,
-                    });
-                    renorm::align(p, &mut of.atlas, &mut found, &of.weights, files)
-                }
-                .map_err(End::Status)?;
+                        all: &of.image.data,
+                        ventricles: s.big_ventricles.then_some(Shapes {
+                            like,
+                            place,
+                            command: of.output.command,
+                            laid: &laid,
+                        }),
+                        cortex_with_white: false,
+                        kept: &mut Vec::new(),
+                    })
+                };
+                let last = aligned::pass(p, &mut of.atlas, &with, files, how)?;
                 marks.mark("a renormalisation");
-                if p.env.get("EXIT_AFTER_INT").is_some() {
+                if last.is_none() && p.env.get("EXIT_AFTER_INT").is_some() {
                     return Ok(0);
                 }
+                let Some(sc) = last else { break };
                 before = Some(match before {
                     None => sc,
                     Some(first) => {
@@ -969,20 +1056,32 @@ fn label_with(
         let iterated = !renormalized && s.by_histograms.is_some();
         if let Some((how, forth)) = s.by_histograms.zip(of.forth.as_ref()).filter(|_| iterated) {
             // the atlas by the image's histograms (§5.17)
-            line(p, "renormalizing input #0");
-            let bins = Bins::new(&of.image.data, of.stores);
-            let (scales, order) = match how {
-                By::Label => {
-                    let priors = renorm::class_priors(&of.atlas);
-                    let sc = sequence::by_label(p, &of.atlas, &of.image, &bins, forth, &priors)?;
-                    (sc, Order::Priors)
-                }
-                By::Tissue => {
-                    let field = field_of(&of.atlas, &of.table, &densities, &of.image, &of.point);
-                    (sequence::by_tissue(p, &field, &bins)?, Order::Middle)
-                }
-            };
-            renorm::apply_scales_telling(&mut of.atlas, &scales, order, None);
+            for f in 0..of.atlas.ninputs {
+                line(p, format!("renormalizing input #{f}"));
+                let every = of.point.len();
+                let values = &of.image.data[f * every..][..every];
+                let bins = Bins::new(values, of.stores);
+                let (scales, order) = match how {
+                    By::Label => {
+                        let priors = renorm::class_priors(&of.atlas);
+                        let on = (f, values, of.image.dims);
+                        let sc = sequence::by_label(p, &of.atlas, on, &bins, forth, &priors)?;
+                        (sc, Order::Priors)
+                    }
+                    By::Tissue => {
+                        if f > 0 {
+                            densities = Densities::new(p, &of.atlas);
+                        }
+                        let field =
+                            field_of(&of.atlas, &of.table, &densities, &of.image, &of.point);
+                        let sc = sequence::by_tissue(p, &field, values, &bins)?;
+                        (sc, Order::Middle)
+                    }
+                };
+                of.atlas.with_input(f, |atlas| {
+                    renorm::apply_scales_telling(atlas, &scales, order, None)
+                });
+            }
             if let Some(name) = &s.save_atlas {
                 crate::options::write_atlas(p, &of.atlas, name, place);
             }
@@ -995,11 +1094,12 @@ fn label_with(
             crate::options::write_atlas(p, &of.atlas, name, place);
         }
         if renormalized || iterated || s.regularize_mean > 0.0 {
-            densities = forms(&of.atlas);
+            densities = Densities::new(p, &of.atlas);
         }
         if renormalized || iterated {
-            labels =
-                field_of(&of.atlas, &of.table, &densities, &of.image, &of.point).first_labels();
+            let field = field_of(&of.atlas, &of.table, &densities, &of.image, &of.point);
+            labels = field.first_labels(mixing(p));
+            densities.check(p)?;
             marks.mark("the labels after it");
         }
     }
@@ -1047,7 +1147,7 @@ fn label_with(
             let transform = &s.names[s.names.len() - 3];
             let point =
                 place_in_atlas(&mut quiet, transform, place, &own, field.dims, false)?.point;
-            let (table, densities) = (Table::new(&own), forms(&own));
+            let (table, densities) = (Table::new(&own), Densities::new(p, &own));
             let field_of_lobe = field_of(&own, &table, &densities, &of.image, &point);
             let n = lobe::relabel(&field, &field_of_lobe, &mut labels);
             line(p, format!("{n} voxels of the temporal lobe changed."));
@@ -1064,6 +1164,7 @@ fn label_with(
         named(p, "Saving pre-gibbs to ", name);
         of.output.write(p, &labels, name, None)?;
     }
+    densities.check(p)?;
     // among the neighbours (§4.10)
     if s.edges && s.previous.is_none() {
         more::pallidum(p, &field, &mut labels);
@@ -1212,7 +1313,10 @@ fn label_with(
             }
         }
         named(p, "writing likelihood image to to ", name);
-        image_file(p, &of.output, name, vec![v])?;
+        // (a frame an input, the first alone filled)
+        let mut frames = vec![v];
+        frames.resize(of.atlas.ninputs, vec![0.0; labels.len()]);
+        image_file(p, &of.output, name, frames)?;
     }
     marks.mark("the output written");
     p.print_rusage(b"mri_ca_label ");
@@ -1305,7 +1409,7 @@ fn among_neighbours(
 /// The output's name without its extension, its folder kept.
 fn beside(out: &[u8]) -> Vec<u8> {
     let base = base_name(out);
-    match out.iter().rposition(|&c| c == b'/') {
+    match last_separator(out) {
         Some(i) => [&out[..=i], &base].concat(),
         None => base,
     }
@@ -1330,4 +1434,22 @@ fn combined(first: &renorm::Scales, second: renorm::Scales) -> renorm::Scales {
         }
     }
     both
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The files beside the output, by its whole name as the system writes it (on Windows parted by `\`).
+    #[test]
+    fn beside_a_whole_name() {
+        let folder = std::env::temp_dir().join("a folder");
+        let bytes = |p: std::path::PathBuf| larmorx_fs_core::env::os_bytes(p.as_os_str());
+        assert_eq!(
+            beside(&bytes(folder.join("aseg.auto.mgz"))),
+            bytes(folder.join("aseg.auto"))
+        );
+        assert_eq!(beside(b"mri/aseg.mgz"), b"mri/aseg");
+        assert_eq!(beside(b"aseg.mgz"), b"aseg");
+    }
 }

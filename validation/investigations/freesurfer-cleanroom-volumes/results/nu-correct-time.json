@@ -1,0 +1,32 @@
+{
+ "calls": {
+  "mri_nu_correct.mni": {
+   "call": "mri_nu_correct.mni --i orig.mgz --o nu.mgz --uchar transforms/talairach.xfm --n 2 --ants-n4",
+   "load": 28.97998046875,
+   "threads": {
+    "1": {
+     "freesurfer": [
+      159332,
+      157730
+     ],
+     "larmorx": [
+      4159,
+      4156
+     ]
+    },
+    "4": {
+     "larmorx": [
+      2437,
+      7345
+     ]
+    },
+    "8": {
+     "larmorx": [
+      2009,
+      9452
+     ]
+    }
+   }
+  }
+ }
+}

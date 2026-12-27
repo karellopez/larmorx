@@ -3,8 +3,8 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.4-16 (mris_inflate, the whole program)",
- "commit": "ab9af4cc3ac9e916b691a2f7336d4e612d1443cc",
- "date": "2026-12-20",
+ "commit": "f1e7542e6",
+ "date": "2026-12-25",
  "platform": "Linux x86_64",
  "check_probe": {
   "same": 71,
@@ -126,6 +126,34 @@
    "exit": 0
   },
   {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0034-mris_inflate",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0035-mris_inflate",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0055-mris_inflate",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0056-mris_inflate",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
    "run": "ds002422-sub-02-classic",
    "step": "0033-mris_inflate",
    "mode": "reproduce",
@@ -457,6 +485,34 @@
   {
    "run": "ds000228-sub-pixar008-v8",
    "step": "0058-mris_inflate",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0034-mris_inflate",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0035-mris_inflate",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0055-mris_inflate",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0056-mris_inflate",
    "mode": "fix",
    "verdict": "reproduced",
    "exit": 0
@@ -694,49 +750,1412 @@
   {
    "case": "nofix",
    "mode": "reproduce",
-   "larmorx_mib": 185.6,
-   "freesurfer_mib": 183.8
+   "larmorx_mib": 178.2,
+   "freesurfer_mib": 184.2
   },
   {
    "case": "nofix",
    "mode": "fix",
-   "larmorx_mib": 186.2,
-   "freesurfer_mib": 183.8
+   "larmorx_mib": 178.0,
+   "freesurfer_mib": 184.2
   },
   {
    "case": "final",
    "mode": "reproduce",
-   "larmorx_mib": 186.4,
-   "freesurfer_mib": 183.9
+   "larmorx_mib": 180.4,
+   "freesurfer_mib": 185.3
   },
   {
    "case": "final",
    "mode": "fix",
-   "larmorx_mib": 186.5,
-   "freesurfer_mib": 183.9
+   "larmorx_mib": 179.2,
+   "freesurfer_mib": 185.3
   }
  ],
  "speed": [
   {
    "head": "ds000005-sub-01-classic",
+   "step": "0033-mris_inflate",
    "threads": {
     "1": {
-     "runs": 5,
-     "official_s": 24.07,
-     "port_s": 20.51
+     "runs": 3,
+     "official_s": 34.21,
+     "port_s": 24.03,
+     "clean_s": 1.54
     },
     "4": {
-     "runs": 5,
-     "official_s": 15.27,
-     "port_s": 9.35
-    },
-    "8": {
-     "runs": 5,
-     "official_s": 13.73,
-     "port_s": 8.05
+     "runs": 3,
+     "official_s": 12.96,
+     "port_s": 6.81,
+     "clean_s": 0.57
     }
-   }
+   },
+   "clean_room": true,
+   "label": "the first call, left, ds000005-sub-01"
+  },
+  {
+   "head": "ds000005-sub-01-classic",
+   "step": "0054-mris_inflate",
+   "threads": {
+    "1": {
+     "runs": 3,
+     "official_s": 29.76,
+     "port_s": 21.94,
+     "clean_s": 3.17
+    },
+    "4": {
+     "runs": 3,
+     "official_s": 17.05,
+     "port_s": 9.85,
+     "clean_s": 0.56
+    }
+   },
+   "clean_room": true,
+   "label": "the full call, left, ds000005-sub-01"
+  },
+  {
+   "head": "ds000228-sub-pixar008-classic",
+   "step": "0033-mris_inflate",
+   "threads": {
+    "1": {
+     "runs": 3,
+     "official_s": 24.68,
+     "port_s": 16.04,
+     "clean_s": 5.45
+    },
+    "4": {
+     "runs": 3,
+     "official_s": 14.51,
+     "port_s": 8.72,
+     "clean_s": 0.59
+    }
+   },
+   "clean_room": true,
+   "label": "the first call, left, ds000228-sub-pixar008"
+  },
+  {
+   "head": "ds000228-sub-pixar008-classic",
+   "step": "0054-mris_inflate",
+   "threads": {
+    "1": {
+     "runs": 3,
+     "official_s": 25.95,
+     "port_s": 15.33,
+     "clean_s": 1.61
+    },
+    "4": {
+     "runs": 3,
+     "official_s": 19.99,
+     "port_s": 11.05,
+     "clean_s": 0.62
+    }
+   },
+   "clean_room": true,
+   "label": "the full call, left, ds000228-sub-pixar008"
   }
  ],
- "memory_speed_measured": ""
+ "speed_note": "FreeSurfer, the replica and the clean room in turns, three rounds, beside other work: a first estimate.",
+ "cases": [
+  {
+   "id": "ds000005-sub-01-classic/0033-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic/0034-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic/0054-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic/0055-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0036-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0037-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0057-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0058-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0033-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0034-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0054-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0055-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0036-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0037-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0057-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0058-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0034-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0035-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0055-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0056-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0033-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0034-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0054-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0055-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0036-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0037-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0057-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0058-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0033-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0034-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0054-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0055-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0036-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0037-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0057-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0058-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0033-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0034-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0054-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0055-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0036-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0037-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0057-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0058-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0033-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0034-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0054-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0055-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0036-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0037-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface before its holes are repaired",
+   "command": "mris_inflate -no-save-sulc ?h.smoothwm.nofix ?h.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0057-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0058-mris_inflate",
+   "category": "recon-all",
+   "description": "recon-all's full call: the inflated surface and the sulcal depth",
+   "command": "mris_inflate ?h.smoothwm ?h.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "options/recon1",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -no-save-sulc lh.in lh.inflated.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/recon2",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/rh",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate rh.in rh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/nohemi",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate surf.in surf.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/lhopt",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -lh -n 2 surf.in surf.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/rhopt",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -rh -n 2 surf.in surf.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/iters",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -n 3 -a 4 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/n0",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -n 0 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/aneg",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -a -1 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/a0",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -a 0 -n 4 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/target",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -f 0.5 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/dist",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -dist 0.5 -n 3 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/distbad",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -dist abc -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/springs",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -spring 0.3 -nspring 0.2 -tspring 0.2 -n 3 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/sletter",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -s 0.4 -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/snorm",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -spring_norm 0.5 -n 3 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/snorm0",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -spring_norm 0 -n 3 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/steps",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -dt 0.5 -m 0.5 -b 2 -e 0.3 -tol 1e-3 -n 3 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/rates",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -error_ratio 2 -dt_inc 1.1 -dt_dec 0.9 -hvariable -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/sse",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -angle 0.5 -area 0.5 -n 3 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/avgs",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -avgs 3 -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/nbrs1",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -nbrs 1 -n 3 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/nbrs3",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -nbrs 3 -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/sulcname",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -sulc mysulc -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/name",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -name foo -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/noscale",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -scale 0 -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/scalebrain",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -scale_brain 1 -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/mm",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -mm -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/savesulc",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -no-save-sulc -save-sulc -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/tal",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -T -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/threads",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -threads 2 -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/seed",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -seed 5 -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/rusage",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -rusage ru.txt -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 3 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/rusagelast",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate lh.in lh.inflated -rusage",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/outdir",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -n 2 lh.in sub/lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/logsse",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -n 2 -a 8 -dist 0.3 -spring 0.1 -tspring 0.1 -angle 0.2 -area 0.2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/noargs",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/onearg",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate lh.in",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/help",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate --help",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/usage",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -u lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/hletter",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -h lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/question",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -?",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/version",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/version2",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate --version lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/pversion",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -n 2 --version lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/unknown",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -z lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/dash",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate - lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/missing",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -n",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/missing2",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -mm -dist",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/missing3",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -name",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/noinput",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate nosuch.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/trunc",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -sulc yyyyyyyy\u2026(1021 letters) -n 1 lh.in lh.inflated",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/0",
+   "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification) or a name longer than a disk takes"
+  },
+  {
+   "id": "options/explode",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -explode 2 lh.in lh.inflated",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/explodeneg",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -explode -1 lh.in lh.inflated",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/explode0",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -explode 2 -n 0 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/explodeaneg",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -explode 3 -a -1 -sphere 0.5 rh.in rh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/sphere",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -sphere 0.5 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/spherelm",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -sphere 0.5 -lm -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/spheresse",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -sphere 1 -curv 0.5 -spring 0.2 -tspring 0.2 -angle 0.1 -n 3 rh.in rh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/spheretol",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -sphere 1 -tol 70 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/spherea0",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -sphere 0.5 -a 0 -n 3 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/sphereaneg",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -sphere 0.5 -a -1 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/lm",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -lm lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/lmsprings",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -lm -spring 0.5 -tspring 0.5 -n 5 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/lmcurv",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -lm -curv 0.5 -n 3 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/lmdt",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -lm -dt 0.5 -n 2 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/curv",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -curv 0.5 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/curvneg",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -curv -2 -n 4 rh.in rh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/name1024",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -name yyyyyyyy\u2026(1024 letters) -n 1 lh.in lh.inflated",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/name1023",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -name yyyyyyyy\u2026(1023 letters) -n 1 lh.in lh.inflated",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 2 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/out1100",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -n 1 lh.in aaaaaaaa\u2026(1100 letters)",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/out1100sphere",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -sphere 0.5 -n 1 lh.in aaaaaaaa\u2026(1100 letters)",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/vdiag",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -v 5 -n 1 lh.in lh.inflated",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/0",
+   "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification) or a name longer than a disk takes"
+  },
+  {
+   "id": "options/vdiagcurv",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -v 5 -curv 0.5 -sphere 0.5 -explode 2 -n 1 lh.in lh.inflated",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/0",
+   "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification) or a name longer than a disk takes"
+  },
+  {
+   "id": "options/vdiagsphere",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -v 7 -sphere 0.5 -curv 0.5 -n 1 lh.in lh.inflated",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/0",
+   "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification) or a name longer than a disk takes"
+  },
+  {
+   "id": "options/wdiag",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -w 2 -n 2 lh.in lh.inflated",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/0",
+   "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification) or a name longer than a disk takes"
+  },
+  {
+   "id": "options/wdiagexplode",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -w 1 -explode 2 lh.in lh.inflated",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/0",
+   "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification) or a name longer than a disk takes"
+  },
+  {
+   "id": "options/wdiagsphere",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_inflate -w 5 -sphere 0.5 -n 5 lh.in lh.inflated",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/0",
+   "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification) or a name longer than a disk takes"
+  }
+ ],
+ "memory_speed_measured": "the times with the build of 547ea127f"
 }

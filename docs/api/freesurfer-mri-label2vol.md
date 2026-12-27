@@ -14,9 +14,24 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_label2vol.md`](../../specs/mri_label2vol.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-label2vol.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-label2vol.md).
+
+It has **a clean room** too (`crates/larmorx-fs-cortex`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_label2vol.md`](../../specs/mri_label2vol.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-cortex/PROVENANCE.md); [the record](../validation/freesurfer-label2vol.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its files and lines are FreeSurfer's: on three real heads the parcellated segmentation on a functional image's grid and on the anatomical one, by the most voxels, by kinds of tissue and by
+the parts of each voxel, a parcellation along the normals, the cortex' label, the ribbon filled, and recon-all's own calls (the defects of both surfaces as a volume): every one is the same;
+by default it differs only where a defect below is corrected. The files are the same for any number of threads.
+
+**Speed.** First estimates on a busy machine, both programs on one thread, on four and on eight (FreeSurfer's works on one): `aparc+aseg` onto a functional image's grid 2.5 s for
+FreeSurfer's program, 0.30, 0.15 and 0.13 s here; the parts of 110 labels in a functional image of two millimetres 10 to 12 s against 1.2, 0.25 and 0.18; a parcellation along the normals onto the
+anatomical grid 5.4 to 5.8 s against 0.14, 0.10 and 0.08; the ribbon filled 11 s against 0.51, 0.21 and 0.18. It holds a tenth to a half of FreeSurfer's memory (839 and 77 MiB for the
+first call), but for the smallest call, a label by its places, which needs a few MiB more.
+
+What FreeSurfer writes for a surface's defects (`--defects`) is a program of its own, on the command line.
 
 ## Python
 
@@ -91,7 +106,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--help`, `--version` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 

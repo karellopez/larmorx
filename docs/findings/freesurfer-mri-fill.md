@@ -88,12 +88,21 @@ aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz
   Talairach one, and the last fallback `find_cutting_plane(mri_im, ...)` (2685) searches the
   source volume with Talairach coordinates (`MRIworldToVoxel` of the source's own geometry).
   Kept (rule C/D: the backup paths only; no recorded step reaches them).
-- **FS-1296**: `fill_holes` counts a hole filled with `vmax = 0` (`cnt <= cntmax` with all 27 zero
-  needs `-T` ≥ 27) and repeats while it counts: never ends. `MRIcombineHemispheres`'s loop never ends
-  when a pass leaves its volume and `min_on` unchanged (equal `-lval`/`-rval`: the ambiguous value
-  equals the labels). `fillDiagonals`' `while (is_diagonal(...))` never ends when the chosen voxel's
-  byte does not change (a fill value below 5, or 256). Both modes: an error (the state repeats
-  exactly: detected).
+- **FS-1296**: three loops repeat while they count, whether what they count changed anything or not. Each is refused only
+  when its state comes back (seen, never told from a setting; both modes: an error):
+  - `fill_holes` with `-T` of 27 or more counts every 0 within 10 voxels of the bounding box, also one filled with `vmax = 0`.
+    As long as one voxel of a sweep takes another's value the values spread (a whole row, column or slice at a time in the
+    sweep's direction, one voxel against it), and the loop **ends when the box is full**: seen on 32^3 volumes, and on whole
+    heads, where the fill's box is then white matter from end to end. Only a sweep that changes no voxel comes back for ever: no voxel at or near the box is on, which needs a
+    fill value whose byte is 0 (the box of nothing, `x > width - 10 && x < 10`, holds voxels only in a volume of fewer than 20 columns
+    and rows). Until 2026-12-26 the port refused every `-T` of 27 or more (found by the orchestrator's check with `-fillven 1 -T 100`).
+  - `MRIcombineHemispheres` never ends when a pass leaves its volume and `min_on` as they were: equal `-lval` and `-rval`, or
+    two (as bytes: 300 and 301 are 44 and 45) that differ by 1, where the hemispheres overlap.
+  - `fillDiagonals`' `while (is_diagonal(...))` never ends when the block's eight voxels come back to what they were. A fill value whose byte is
+    another number below 5 (256 to 260, -256 to -252) is taken back when the next candidate is tried, so the block (or, over the passes of
+    `MRIfillDegenerateLocations`, the volume) may come back after two or more steps too: all of them are looked for. On the small volumes these values end.
+  - Seen (`validation/probes/fs-fill/endless.py`; `tests/mri_fill_golden.rs`, `what_never_ends_is_an_error`): FreeSurfer without an end after 40 s for `-lval 7 -rval 7`, `7`/`8`, `300`/`301` and for `-T 27
+    -fillonly -lval 0 -rval 0` in 16^3 voxels; 16 other settings of the kind end within a second, and the port gives their volumes and lines.
 - **FS-1292**: options with values read `argv[2..4]` without checking `argc`. `atoi`/`atof`/`sscanf`
   of the `NULL` crash; `segmentation_fname = argv[2]` keeps `NULL` (printed `(null)` by glibc), the
   options then end and `argc < 3` gives the help (status 0); `stat(NULL)`, `fopen(NULL, "w")` and
@@ -167,3 +176,13 @@ five edit labels are taken out the same way.
 FreeSurfer / larmorx with `reproduce` / by default, seconds): ds000005 23.8 / 20.8 / 19.5 (before: 31.8 / 74.0 / 69.1 at load 64),
 ds005003 10.5 / 9.9 / 9.5, where few voxels are ambiguous. What is left are the four resamplings into and out of Talairach space,
 one thread in both programs. Voxels: none differs with `reproduce`; by default FS-1297's 102 and 188.
+
+## 11. The memory of a small call (relay 84 of track D, 2026-12-25)
+On a real head the replica's peak is about half of FreeSurfer's (542 MiB against 987, ds004173), so what it holds needlessly does not show. On a
+made head whose stages stay small (`-segmentation sides.mgz bytes.mgz`, 256³) it took 362 MiB against FreeSurfer's 235. Three causes, in
+the order of size, none of them FreeSurfer's: the segmentation and the image copied as `float`s to read them (`local.rs` `Vals`: now read where they
+lie); the Voronoi diagram's first frontier, every labelled voxel of the head, listed with 64 bits a voxel (fs.filter `norm.rs`: now read off
+the marks, and the later lists have 32 bits a voxel); the copy of the cutting plane that only `DIAG_WRITE` writes (made only then now). 234 MiB
+after it, the same volumes. `mri_segment -noauto -thicken 0` on a nearly empty head: 121 MiB against 89, now 89: the relabelling kept every voxel's
+label as a 32-bit number (fs.filter `classify.rs`: bytes for a volume of bytes). `tests/parity/test_memory_peak.py`
+`test_replicas_on_made_heads_need_no_more_memory_than_freesurfer` holds both.

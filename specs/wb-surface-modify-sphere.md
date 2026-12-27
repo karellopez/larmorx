@@ -10,7 +10,7 @@ spheres MSM starts from with it (radius 100).
 
 - `-recenter`: first the middle of the box around the vertices that triangles use is taken off every
   vertex.
-- *radius* is taken as `float`; 0, a negative one and one that is no number are taken as they are.
+- One factor for a vertex, *radius* / its length (`float`). *radius* is taken as `float`; 0, a negative one and one that is no number are taken as they are.
 - A vertex at the origin (after recentring), or with a coordinate that is NaN, goes to (*radius*, 0, 0),
   with a WARNING, once for each kind, when the first such vertex comes: `found at least one vertex at origin,
   moved to +x position`, `found at least one NaN vertex, moved to +x position`. When there is no other

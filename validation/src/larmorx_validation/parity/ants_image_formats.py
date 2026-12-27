@@ -12,18 +12,22 @@ PNG, JPEG, TIFF, LSM, BioRad and NIfTI's text header, DICOM, MINC, JPEG 2000, GE
   of ITK's dictionary.
 - ``programs``: each program reads one of these formats and writes another.
 - ``dicom-written``: DICOM files (:mod:`~larmorx_validation.parity.ants_dicom_written`).
-- ``dicom``, ``minc``, ``jpeg2000``, ``scanners``: every made file of these formats, which have more kinds than the others.
+- ``dicom``, ``minc``, ``jpeg2000``, ``scanners``, ``tiff``, ``jpeg``: every made file of these formats, which have more kinds than the others.
 - ``fields``: displacement fields in the formats that hold vectors, and what ANTs' build does not
   take (``.xfm``).
 """
 
 from __future__ import annotations
 
+import functools
+
 from larmorx_validation.parity import ants_dicom_files as dicom_files
 from larmorx_validation.parity import ants_dicom_written as dicom_written
 from larmorx_validation.parity import ants_jpeg2000_files as wavelets
+from larmorx_validation.parity import ants_jpeg_files as jpegs
 from larmorx_validation.parity import ants_minc_files as minc_files
 from larmorx_validation.parity import ants_scanner_files as scanner_files
+from larmorx_validation.parity import ants_tiff_files as tiffs
 from larmorx_validation.parity.ants_programs import AntsCase, make_suite
 
 F3, F2, F4 = "{gen:tiny-4}", "{gen:slice-2d-small}", "{gen:series-4d-short}"
@@ -445,6 +449,64 @@ def jpeg2000() -> list[AntsCase]:
     return out
 
 
+#: The TIFF and JPEG files of the quick tier.
+PICTURES_QUICK = ("g8-tiles", "g16-tiles", "f32-pred3-tiles", "rgb-tiles", "rgb-planes", "rgba2-tiles", "la1-tiles", "g1-0", "pal2-tiles", "pal8-extra-tiles", "group3-0", "group4-1", "cmyk-strips", "lab-strips", "ycc22-21x35-strips", "ycc42-21x35-tiles", "jpeg-tiles", "g8-turned3", "ink", "rgb420", "cmyk", "ycc41", "ycc31", "ycck", "wide-ycc", "cut-progressive", "two")  # fmt: skip
+
+
+def pictures() -> list[AntsCase]:
+    """Every made TIFF file of a rarer layout (:mod:`~larmorx_validation.parity.ants_tiff_files`) and JPEG file with
+    colours (:mod:`~larmorx_validation.parity.ants_jpeg_files`), and the values of the gray ones that ITK reads as
+    8-bit colours against the ones they were made from."""
+    out = []
+    for kind, made, prefix, ending in (("tiff", tiffs, "u_", "tif"), ("jpeg", jpegs, "q_", "jpg")):
+        for name in made.names():
+            image = f"{{gen:fmt/{prefix}{name}.{ending}}}"
+            dim = "3" if name.startswith("pages") else "2"
+            kw: dict = {"tier": "smoke" if name in PICTURES_QUICK else "standard"}
+            if name in made.REFUSED:
+                kw["expect"] = "error"
+            if kind == "tiff":
+                # The default reads some as gray or as they are, where ITK makes colours of them.
+                kw["one_mode"] = ("ITK-124", "ITK-142", "ITK-172")
+                if why := tiffs.MEMORY.get(name):
+                    kw["undefined_values"] = why
+                if name in tiffs.GRAY:
+                    kw["fix_expect"] = functools.partial(_as_made, name)
+            what = f"{kind.upper()} file {name}"
+            out.append(math(kind, name, f"{what}, doubled", dim, ".nii.gz", "m", image, "2", **kw))
+            gray = name in made.REFUSED or name.startswith(("g", "f32", "u32", "pages"))
+            if not gray:
+                args = (
+                    "-d",
+                    "2",
+                    "-e",
+                    "4",
+                    "-i",
+                    image,
+                    "-r",
+                    image,
+                    "-u",
+                    "float",
+                    "-o",
+                    "{out}",
+                )
+                channels = f"{what}, its colours as channels"
+                cid = f"{kind}/{name}-channels"
+                out.append(AntsCase(cid, kind, channels, "antsApplyTransforms", args, **kw))
+    return out
+
+
+def _as_made(name: str, args: list[str], outputs: list, tmp) -> tuple[bool, str, int]:
+    """larmorx's default on a gray TIFF file, doubled, beside twice the values the file was made of."""
+    import nibabel as nib
+    import numpy as np
+
+    got = np.asanyarray(nib.load(outputs[0]).dataobj)
+    made = tiffs.expected(name).astype("f4") * np.float32(2)
+    differ = int((got.reshape(made.shape) != made).sum()) if got.size == made.size else made.size
+    return differ == 0, f"{differ} of {made.size} values differ from the file's", differ
+
+
 #: The scanners' files of the quick tier.
 SCANNER_QUICK = ("axial4/s1", "axial5/s1", "slices", "echoes", "broken")
 
@@ -637,6 +699,7 @@ def all_cases() -> list[AntsCase]:
         *dicom_written.cases(),
         *minc(),
         *jpeg2000(),
+        *pictures(),
         *scanners(),
         *programs(),
         *fields(),

@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The command line (`specs/mris_register.md` §1).
 
+use std::sync::Arc;
+
 use larmorx_core::cscan::{sscanf_f32, sscanf_i32};
-use larmorx_core::defects::FS_1584;
+use larmorx_core::defects::{FS_1584, FS_1585};
 use larmorx_fs_core::clib::{atof, atoi};
+use larmorx_fs_core::maths::histo::DIAG_WRITE;
+use larmorx_fs_core::mri::geom::DIAG_SHOW;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::energy::Weights;
 
 use super::HELP;
+use super::fields::{self, Field, NAMES};
+use super::held::{self, Held, Labels};
 use crate::mris_inflate::text;
-use crate::mris_sphere::options::{Way, whole};
+use crate::mris_sphere::options::{Way, too_long, whole};
 
+/// FreeSurfer's buffer for a name.
+pub(super) const BUFFER: usize = 1024;
 /// The most widths a command line may give.
 const MOST_WIDTHS: usize = 10;
 
@@ -41,6 +49,8 @@ pub(crate) struct Options {
     /// Degrees.
     pub rotate: [f32; 3],
     pub mirror: bool,
+    /// The transform whose rotation turns the surface (`-reg`).
+    pub transform: Option<Vec<u8>>,
     pub least_angle: f32,
     pub largest_angle: f32,
     pub angles: i32,
@@ -90,8 +100,15 @@ pub(crate) struct Options {
     pub uneven: bool,
     /// The tolerance is the same for every number of averages (the scales' registrations).
     pub flat: bool,
-    /// The first option given that this program does not do yet.
-    pub missing: Option<String>,
+    /// Several fields in place of the three features, the folder of the overlays among them, the registration made twice (`-addframe`,
+    /// `-overlay`, `-distance`, `-overlay-dir`, `-init`).
+    pub fields: Vec<Field>,
+    pub overlays: Option<Vec<u8>>,
+    pub again: bool,
+    /// Labels held in place (`-L`).
+    pub labels: Labels,
+    /// The log, the features' files, and a snapshot after so many steps (`-w`).
+    pub every: Option<i32>,
 }
 
 impl Default for Options {
@@ -107,6 +124,7 @@ impl Default for Options {
             label: None,
             rotate: [0.0; 3],
             mirror: false,
+            transform: None,
             least_angle: 0.5,
             largest_angle: 64.0,
             angles: 8,
@@ -151,7 +169,11 @@ impl Default for Options {
             careful: false,
             uneven: false,
             flat: false,
-            missing: None,
+            fields: Vec::new(),
+            overlays: None,
+            again: false,
+            labels: Labels::default(),
+            every: None,
         }
     }
 }
@@ -214,6 +236,15 @@ impl<'a> Words<'a> {
         Ok(atoi(self.value(p)?))
     }
 
+    /// A name FreeSurfer copies into `room` bytes (FS-1585).
+    fn copied(&mut self, p: &mut Process, room: usize) -> Result<Option<Vec<u8>>, Stop> {
+        let name = self.kept(p)?;
+        if name.as_ref().is_some_and(|n| n.len() >= room) {
+            too_long(p, &FS_1585)?;
+        }
+        Ok(name)
+    }
+
     fn name(&mut self, p: &mut Process) -> Result<Vec<u8>, Stop> {
         Ok(self.value(p)?.to_vec())
     }
@@ -245,6 +276,7 @@ pub(crate) fn parse<'a>(
     args: &'a [Vec<u8>],
 ) -> Result<(Options, &'a [Vec<u8>]), Stop> {
     let mut o = Options::default();
+    let mut overlay_weight = 1f32;
     let mut w = Words {
         rest: args,
         option: b"",
@@ -309,7 +341,6 @@ pub(crate) fn parse<'a>(
             "annot" => {
                 o.annotation = w.kept(p)?;
                 p.put_err(&shown("zeroing medial wall in ", &o.annotation, "\n"));
-                o.missing.get_or_insert("-annot".into());
             }
             "keep-label" => {
                 o.label = w.kept(p)?;
@@ -390,7 +421,8 @@ pub(crate) fn parse<'a>(
                 said = format!("using {} surfaces/curvatures for alignment", o.surfaces);
             }
             "infname" => {
-                let n = w.kept(p)?;
+                // (its `.H` goes into the same bytes)
+                let n = w.copied(p, BUFFER - 2)?;
                 let after = " as inflated surface name, and using it for initial alignment\n";
                 p.put_out(&shown("using ", &n, after));
                 if let Some(n) = n {
@@ -493,19 +525,21 @@ pub(crate) fn parse<'a>(
             }
             "ocorr" => {
                 let v = w.float(p)?;
+                overlay_weight = v as f32;
                 told = format!(
                     "setting overlay correlation coefficient to {}",
                     text("%2.1f", v)
                 );
                 said = format!("dt_decrease={}", three(o.decrease));
             }
-            "init" => said = "use initial registration".into(),
+            "init" => {
+                o.again = true;
+                said = "use initial registration".into();
+            }
             "rusage" => {
                 w.kept(p)?;
             }
-            "overlay-dir" => {
-                w.value(p)?;
-            }
+            "overlay-dir" => o.overlays = Some(w.name(p)?),
             "topology" => {
                 o.careful = true;
                 said = "preserving the topology of positive area triangles".into();
@@ -519,8 +553,54 @@ pub(crate) fn parse<'a>(
                 o.uneven = true;
                 told = "using space/time varying smoothness weighting".into();
             }
-            "addframe" | "overlay" | "distance" | "reg" => {
-                o.missing.get_or_insert(format!("-{lower}"));
+            "reg" => o.transform = w.kept(p)?,
+            "addframe" => {
+                let (f, place) = (w.int(p)?, w.int(p)?);
+                let [weight, polar] = [w.float(p)?, w.float(p)?].map(|v| (v as f32).max(0.0));
+                let Some(name) = usize::try_from(f).ok().and_then(|f| NAMES.get(f)) else {
+                    p.put_err(b"\nERROR: unknown field\n");
+                    return Err(Stop::Exit(255));
+                };
+                said = format!(
+                    "adding field {f} ({}) with location {place} in the atlas",
+                    name.unwrap_or("(null)")
+                );
+                let number = f as usize;
+                if o.fields.iter().any(|f| f.number == number) {
+                    p.put_err(format!("{said}\nERROR: field already exists\n").as_bytes());
+                    return Err(Stop::Exit(1));
+                }
+                let overlay = None;
+                fields::add(
+                    p,
+                    &mut o,
+                    Field {
+                        number,
+                        place,
+                        weight,
+                        polar,
+                        overlay,
+                    },
+                )?;
+            }
+            "overlay" | "distance" => {
+                let name = w.name(p)?;
+                let averages = w.float(p)?;
+                let averages = whole(p, averages);
+                p.put_out(&named(
+                    "reading overlay from ",
+                    &name,
+                    &format!(" and smoothing it {averages} times\n"),
+                ));
+                let there = o.fields.iter().filter(|f| f.overlay.is_some()).count();
+                let f = Field {
+                    number: if lower == "overlay" { 14 } else { 15 },
+                    place: there as i32,
+                    weight: overlay_weight,
+                    polar: 0.0,
+                    overlay: Some((name, averages)),
+                };
+                fields::add(p, &mut o, f)?;
             }
             _ => match name.first().map(u8::to_ascii_uppercase) {
                 Some(b'O') => {
@@ -528,9 +608,7 @@ pub(crate) fn parse<'a>(
                     p.put_err(&shown("using ", &n, " for original properties...\n"));
                     o.original = n.unwrap_or(o.original);
                 }
-                Some(b'C') => {
-                    o.source = w.kept(p)?;
-                }
+                Some(b'C') => o.source = w.copied(p, BUFFER)?,
                 Some(b'P') => {
                     o.passes = w.int(p)?;
                     said = format!("limiting unfolding to {} passes", o.passes);
@@ -550,8 +628,9 @@ pub(crate) fn parse<'a>(
                 }
                 Some(b'V') => p.gdiag_no = w.int(p)?,
                 Some(b'W') => {
-                    o.missing.get_or_insert("-w".into());
                     let n = sscanf_i32(w.value(p)?).unwrap_or(0);
+                    o.every = Some(n);
+                    p.gdiag |= DIAG_SHOW | DIAG_WRITE;
                     said = format!("using write iterations = {n}");
                 }
                 Some(b'A') => {
@@ -567,7 +646,14 @@ pub(crate) fn parse<'a>(
                     told = "treating target as a single subject's surface...".into();
                 }
                 Some(b'L') => {
-                    o.missing.get_or_insert("-L".into());
+                    let these = [w.value(p)?, w.value(p)?, w.value(p)?];
+                    if o.labels.held.len() >= held::MOST {
+                        let t = b"mris_register: too many labels specified (100 max)";
+                        p.error_exit(codes::NO_FILE, t)?;
+                        return Err(Stop::Exit(255));
+                    }
+                    let label = Held::read(p, these)?;
+                    o.labels.held.push(Arc::new(label));
                 }
                 Some(b'?' | b'H' | b'U') => return Err(help(p)),
                 _ => {
@@ -586,5 +672,6 @@ pub(crate) fn parse<'a>(
     if !o.weighted {
         o.weights.parea = 0.2;
     }
+    o.labels.weight = o.external;
     Ok((o, w.rest))
 }

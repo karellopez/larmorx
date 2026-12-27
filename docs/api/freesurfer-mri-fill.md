@@ -90,8 +90,8 @@ left = filled.data == 255
 - **FS-1292**: an option without its values crashes it, or it goes on without them. An error, exit status 1.
 - **FS-1293**: voxels below 0.5 mm, or of 15 mm and more: memory that is not its own. An error, in both modes.
 - **FS-1295**: `-D` whose file cannot be opened crashes it. An error, exit status 1.
-- **FS-1296**: settings on which it never ends (`-T` of 27 or more, a fill value of 0, one value for sides that overlap):
-  an error, in both modes.
+- **FS-1296**: fillings that count voxels and change none, so that it never ends (one value, or two that differ by 1, for
+  sides that overlap): an error, in both modes. `-T` of 27 or more ends, with the matter's whole box filled.
 - **FS-1298**: a step that gives no volume crashes it. An error, exit status 1.
 - **FS-1299**: an output that cannot be written: exit status 0. Exit status 1.
 - **FS-1850**: `-topofix` with intensities of another extent than the fill's: other voxels' values, or a crash. An error, in

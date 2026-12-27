@@ -12,8 +12,9 @@ use rayon::prelude::*;
 
 use super::field::Field;
 use super::gibbs::around;
-use super::more::label_mean;
+use super::more::{Over, over};
 use super::program::fatal;
+use crate::em::criteria;
 use crate::em::program::End;
 use crate::names::label_name;
 use crate::renorm::NONE;
@@ -22,26 +23,72 @@ use crate::renorm::NONE;
 const MOST: f64 = 112.5;
 const HALF: f64 = 62.5;
 
-/// A tissue over the atlas (one input).
-#[derive(Clone, Copy)]
+/// A tissue over the atlas.
+#[derive(Clone)]
 struct Tissue {
-    mean: f64,
-    variance: f64,
+    means: Vec<f64>,
+    /// The covariance's inverse, row by row (of one input the variance itself), and its determinant.
+    spread: Vec<f64>,
+    det: f64,
 }
 
 impl Tissue {
-    fn far(&self, v: f64) -> f64 {
-        (v - self.mean).powi(2)
+    /// `means` with the covariance of `of`; none without an inverse.
+    fn new(means: Vec<f64>, of: &Over) -> Option<Tissue> {
+        let n = means.len();
+        if n == 1 {
+            let v = of.covariance[0];
+            return (v > 0.0).then(|| Tissue {
+                means,
+                spread: vec![v],
+                det: v,
+            });
+        }
+        let tri: Vec<f32> = of.covariance.iter().map(|&v| v as f32).collect();
+        let whole = criteria::matrix(&tri, n, true);
+        let (det, inverse) = criteria::determinant_and_inverse(&whole, n);
+        (det != 0.0).then(|| Tissue {
+            means,
+            spread: inverse.into_iter().map(f64::from).collect(),
+            det: f64::from(det),
+        })
+    }
+
+    /// The squared distance of a voxel's values from the means.
+    fn far(&self, v: &[f64]) -> f64 {
+        let each = self.means.iter().zip(v);
+        each.map(|(m, v)| (v - m).powi(2)).sum()
     }
 
     /// The squared distance in deviations.
-    fn off(&self, v: f64) -> f64 {
-        self.far(v) / self.variance
+    fn off(&self, v: &[f64]) -> f64 {
+        let n = self.means.len();
+        if n == 1 {
+            return self.far(v) / self.spread[0];
+        }
+        let d = |k: usize| v[k] - self.means[k];
+        (0..n)
+            .map(|r| d(r) * (0..n).map(|c| self.spread[r * n + c] * d(c)).sum::<f64>())
+            .sum()
     }
 
-    fn density(&self, v: f64) -> f64 {
-        larmorx_core::math::exp_glibc(-0.5 * self.off(v)) / self.variance.sqrt()
+    fn density(&self, v: &[f64]) -> f64 {
+        larmorx_core::math::exp_glibc(-0.5 * self.off(v)) / self.det.sqrt()
     }
+
+    /// Whether every value lies nearer to this tissue's mean than to `other`'s.
+    fn nearer(&self, other: &Tissue, v: &[f64]) -> bool {
+        let both = self.means.iter().zip(&other.means);
+        both.zip(v).all(|((a, b), v)| (v - a).abs() < (v - b).abs())
+    }
+}
+
+/// The values of voxel `o` in every input.
+fn values(f: &Field<'_>, o: usize) -> Vec<f64> {
+    let every = f.point.len();
+    (0..f.inputs())
+        .map(|k| f64::from(f.image[o + k * every]))
+        .collect()
 }
 
 /// The voxels of the 5 x 5 x 5 around `o`, held inside the volume.
@@ -68,16 +115,16 @@ pub fn relabel(
     let reproduce = p.mode().reproduce();
     let before = labels.to_vec();
     for [white, hypo, caudate] in [[2u16, 78, 11], [41, 79, 50]] {
-        let mut of = |l: u16, told: u16| -> Result<Tissue, End> {
+        let mut of = |l: u16, told: u16| -> Result<(Tissue, Over), End> {
             let known = f
                 .atlas
                 .class_label
                 .iter()
                 .zip(priors)
                 .any(|(&k, &w)| k == l && w > 0.0);
-            let (mean, variance) = label_mean(f, l, priors, true);
-            if known && variance > 0.0 {
-                return Ok(Tissue { mean, variance });
+            let of = over(f, l, priors, true);
+            if known && let Some(tissue) = Tissue::new(of.means.clone(), &of) {
+                return Ok((tissue, of));
             }
             p.errno = 0;
             let text = format!(
@@ -86,15 +133,17 @@ pub fn relabel(
             );
             Err(fatal(p, codes::BAD_PARM, &text, b""))
         };
-        let mut w = of(white, white)?;
-        let mut other = w;
+        let (mut w, own_white) = of(white, white)?;
+        let mut other = w.clone();
+        let with = |of: &Over| Tissue::new(own_white.means.clone(), of);
         if reproduce {
             // (the caudate's covariance, told as the white matter's where there is none)
-            w.variance = of(caudate, white)?.variance;
+            let caudate = of(caudate, white)?.1;
+            w = with(&caudate).unwrap_or(w);
         }
-        let h = of(hypo, hypo)?;
+        let h = of(hypo, hypo)?.0;
         let c = of(caudate, caudate);
-        let c = match c {
+        let (c, own_caudate) = match c {
             Ok(c) => c,
             Err(e) => {
                 p.note(&FS_1435, own);
@@ -102,9 +151,9 @@ pub fn relabel(
             }
         };
         if !reproduce {
-            other.variance = c.variance;
+            other = with(&own_caudate).unwrap_or(other);
         }
-        let u = of(0, 0)?;
+        let u = of(0, 0)?.0;
         let may = |o: usize| {
             let p = f.point[o];
             if p == NONE {
@@ -142,17 +191,17 @@ pub fn relabel(
                 if !enough || !may(o) {
                     return None;
                 }
-                let v = f64::from(f.image[o]);
-                let darker = |w: Tissue| {
+                let v = &values(f, o)[..];
+                let darker = |w: &Tissue| {
                     l == white
                         && h.density(v) > w.density(v)
                         && w.far(v) > h.far(v)
                         && w.off(v) > h.off(v)
-                        && ((v - h.mean).abs() < (v - w.mean).abs()
+                        && (h.nearer(w, v)
                             || (2.0 * h.far(v) < w.far(v) && 2.0 * h.off(v) < w.off(v)))
                 };
-                let is = darker(w);
-                if is != darker(other) {
+                let is = darker(&w);
+                if is != darker(&other) {
                     spread.store(true, Ordering::Relaxed);
                 }
                 Some((o, if is { hypo } else { l }))
@@ -162,7 +211,7 @@ pub fn relabel(
             labels[o] = l;
         }
         for _ in 0..3 {
-            grow(f, labels, [white, hypo, caudate], [w, h, c, u], &may);
+            grow(f, labels, [white, hypo, caudate], [&w, &h, &c, &u], &may);
         }
     }
     if spread.into_inner() {
@@ -179,7 +228,7 @@ fn grow(
     f: &Field<'_>,
     labels: &mut [u16],
     [white, hypo, caudate]: [u16; 3],
-    [w, h, c, u]: [Tissue; 4],
+    [w, h, c, u]: [&Tissue; 4],
     may: &(impl Fn(usize) -> bool + Sync),
 ) {
     let copy = labels.to_vec();
@@ -194,7 +243,7 @@ fn grow(
             if l != white && l != 0 && l != caudate {
                 return false;
             }
-            let v = f64::from(f.image[o]);
+            let v = &values(f, o)[..];
             let own = if l == white {
                 w
             } else if l == 0 {
@@ -202,8 +251,7 @@ fn grow(
             } else {
                 c
             };
-            let nearer = (v - h.mean).abs() < (v - own.mean).abs();
-            if !nearer && !(l == white && 3.0 * h.far(v) < w.far(v)) {
+            if !h.nearer(own, v) && !(l == white && 3.0 * h.far(v) < w.far(v)) {
                 return false;
             }
             if around(f.dims, o).any(|q| copy[q] == cortex) {

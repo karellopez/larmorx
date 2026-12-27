@@ -6,10 +6,11 @@
 use std::f64::consts::PI;
 
 use larmorx_core::cfmt::Streams;
-use larmorx_core::defects::FS_1582;
+use larmorx_core::defects::{FS_864, FS_1582};
 use larmorx_core::libtiff::TiffMessages;
 use larmorx_core::math::Libm;
 use larmorx_fs_core::atan;
+use larmorx_fs_core::clib::atoi;
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::process::{Process, Stop, codes};
@@ -22,8 +23,6 @@ use crate::threads::{each, pieces};
 
 type E = Exact;
 
-/// The sphere maps are made for, mm.
-const RADIUS: f32 = 100.0;
 /// The vertices of one job.
 const PIECE: usize = 1024;
 
@@ -94,7 +93,13 @@ impl Map {
                 frames,
             }));
         }
-        let map = Map::from_tiff(p, name)?;
+        // (`#n` at the name's end: from page n on)
+        let mark = name.iter().rposition(|&b| b == b'#');
+        let (file, first) = match mark {
+            Some(i) => (&name[..i], atoi(&name[i + 1..]).max(0) as u32),
+            None => (name, 0),
+        };
+        let map = Map::from_tiff(p, file, first)?;
         if map.is_none() {
             let t = text(&[b"MRISPread(", name, b"): could not open file"]);
             p.error_printf(codes::NO_FILE, &t);
@@ -102,9 +107,9 @@ impl Map {
         Ok(map)
     }
 
-    /// The pages of a TIFF file (`specs/freesurfer-io.md` §148) as frames: strips of one float a pixel. A page's rows are the map's from
+    /// The pages of a TIFF file from page `first` on (`specs/freesurfer-io.md` §148) as frames: strips of one float a pixel. A page's rows are the map's from
     /// the last to the first when it says that its first row is the lowest one, which FreeSurfer's do.
-    fn from_tiff(p: &mut Process, name: &[u8]) -> Result<Option<Map>, Stop> {
+    fn from_tiff(p: &mut Process, name: &[u8], first: u32) -> Result<Option<Map>, Stop> {
         let file = String::from_utf8_lossy(name).into_owned();
         let options = tiff::Options {
             upstream_defects: p.mode(),
@@ -112,15 +117,23 @@ impl Map {
             messages: TiffMessages::default(),
         };
         let mut map = Map::default();
-        let (mut count, mut k, mut shape) = (1, 0, None);
-        while k < count {
+        let (mut count, mut k, mut shape) = (0, 0, None);
+        // (the file is opened again for every page; the first time its pages are counted)
+        let mut counted = false;
+        while !counted || k < count {
             let mut s = Out(p);
             let open = Tiff::open(&file, "r", options, &mut s).ok().flatten();
             let Some(mut t) = open else {
                 return Ok(None);
             };
-            if k == 0 {
+            if !counted {
                 count = t.number_of_directories(&mut s);
+                (k, counted) = (first as u16, true);
+                if first >= u32::from(count) {
+                    let [w, h, ..] = page(&mut t, &mut s);
+                    t.close(&mut s);
+                    return no_page(p, name, [w as usize, h as usize], [first, count.into()]);
+                }
             }
             if !matches!(t.set_directory(k, &mut s), Ok(true)) {
                 break;
@@ -180,6 +193,37 @@ impl Map {
         }
         Ok((!map.frames.is_empty()).then_some(map))
     }
+}
+
+/// A map from a page on that its file does not have (FS-864).
+fn no_page(
+    p: &mut Process,
+    name: &[u8],
+    [cols, rows]: [usize; 2],
+    [first, count]: [u32; 2],
+) -> Result<Option<Map>, Stop> {
+    const NO_MEMORY: i32 = 12;
+    if !p.mode().reproduce() {
+        p.note(&FS_864, "refused");
+        let last = i64::from(count) - 1;
+        let what = format!("): frames {first} to {last} asked of a file of {count} pages");
+        let t = text(&[b"TiffReadImage(", name, what.as_bytes()]);
+        p.error_printf(codes::BAD_PARM, &t);
+        return Ok(None);
+    }
+    if first == count {
+        p.note(&FS_864, "an image of no page");
+        let frames = Vec::new();
+        return Ok(Some(Map { cols, rows, frames }));
+    }
+    p.note(
+        &FS_864,
+        "the program's end where it has no memory for fewer than no pages",
+    );
+    p.errno = NO_MEMORY;
+    let t = format!("ImageAlloc: could not allocate {rows}x{cols} buffer\n");
+    p.error_exit(codes::NONE, t.as_bytes())?;
+    Err(Stop::Exit(0))
 }
 
 /// Which arctangent and which last digits; it sees whether the C library's own would have been others.
@@ -351,14 +395,14 @@ pub fn sample(p: &mut Process, s: &mut Shape, m: &Map, f: usize) -> Vec<f32> {
     out
 }
 
-/// A place on the sphere of 100 mm as sampling B sees it: moved along its ray onto it, and its angles.
+/// A place as sampling B sees it: moved along its ray onto the sphere of `radius` mm.
 #[inline(always)]
-fn on_the_sphere(q: [f32; 3]) -> [f32; 3] {
-    let r = f64::from(RADIUS);
+fn on_the_sphere(q: [f32; 3], radius: f32) -> [f32; 3] {
+    let r = f64::from(radius);
     let square = |c: f32| E::mul(c, c);
     let [x, y, z] = q.map(square);
     let far = E::sqrt(E::add(E::add(x, y), z));
-    if E::sub(far, RADIUS).abs() < f32::EPSILON {
+    if E::sub(far, radius).abs() < f32::EPSILON {
         return q;
     }
     let [xx, yy, zz] = [x, y, z].map(E::wide);
@@ -380,10 +424,10 @@ fn on_the_sphere(q: [f32; 3]) -> [f32; 3] {
     })
 }
 
-/// The angles of a place on the sphere of 100 mm (sampling B).
+/// The angles of a place on that sphere (sampling B).
 #[inline(always)]
-fn angles_there(m: &Maths, q: [f32; 3]) -> [f32; 2] {
-    let d = E::sub(E::mul(RADIUS, RADIUS), E::mul(q[2], q[2]));
+fn angles_there(m: &Maths, q: [f32; 3], radius: f32) -> [f32; 2] {
+    let d = E::sub(E::mul(radius, radius), E::mul(q[2], q[2]));
     let d = if d < 0.0 { 0.0 } else { d };
     let phi = m.library.atan2f(E::sqrt(d), q[2]);
     let mut theta = m.around(q[1], q[0]);
@@ -393,9 +437,30 @@ fn angles_there(m: &Maths, q: [f32; 3]) -> [f32; 2] {
     [theta, phi]
 }
 
+/// The same angles by the double arctangent (the squares as floats, their difference a double).
+#[inline(always)]
+fn exact_angles(q: [f32; 3], radius: f32) -> [f32; 2] {
+    use larmorx_core::math::atan2;
+    let r = E::wide(radius);
+    let [x, y, z] = q.map(E::wide);
+    let mut theta = E::narrow(atan2(E::div64(y, r), E::div64(x, r)));
+    if theta < 0.0 {
+        theta = E::narrow(E::add64(2.0 * PI, E::wide(theta)));
+    }
+    let d = E::sub64(E::wide(E::mul(radius, radius)), E::wide(E::mul(q[2], q[2])));
+    let d = if d < 0.0 { 0.0 } else { d };
+    [theta, E::narrow(atan2(E::sqrt64(d), z))]
+}
+
 /// A map being compared with: a frame of means and one of variances.
 #[derive(Clone, Debug, Default)]
 pub struct Target {
+    /// The sphere the surface lies on, mm.
+    pub radius: f32,
+    /// The angles by the double arctangent (`mris_register`'s several fields).
+    pub exact: bool,
+    /// The least deviation that counts (0: any).
+    pub least: f64,
     pub cols: usize,
     pub rows: usize,
     pub mean: Vec<f32>,
@@ -405,12 +470,13 @@ pub struct Target {
 impl Target {
     #[inline(always)]
     fn corners(&self, m: &Maths, q: [f32; 3]) -> Corners {
-        Corners::new(
-            self.cols,
-            self.rows,
-            angles_there(m, on_the_sphere(q)),
-            true,
-        )
+        let q = on_the_sphere(q, self.radius);
+        let angles = if self.exact {
+            exact_angles(q, self.radius)
+        } else {
+            angles_there(m, q, self.radius)
+        };
+        Corners::new(self.cols, self.rows, angles, true)
     }
 
     /// Sampling B's sum.
@@ -451,6 +517,13 @@ impl Target {
         there.fold(0.0, |sum, v| E::add64(sum, parts[v]))
     }
 
+    /// The sum of the differences' sizes over the deviations, whatever their sign.
+    pub fn sizes(&self, p: &mut Process, s: &Shape, own: &[f32]) -> f64 {
+        let parts = self.errors(p, s, own);
+        let there = s.in_file_order().filter(|&v| !s.is_ripped(v));
+        there.fold(0.0, |sum, v| E::add64(sum, E::sqrt64(parts[v])))
+    }
+
     /// Each vertex's part of it.
     pub fn errors(&self, p: &mut Process, s: &Shape, own: &[f32]) -> Vec<f64> {
         let m = Maths::new(p);
@@ -459,7 +532,7 @@ impl Target {
             for (k, to) in to.iter_mut().enumerate() {
                 let v = first + k;
                 let [t, variance] = self.at(&m, three(&s.at[v]));
-                let deviation = deviation(E::sqrt64(E::wide(variance)));
+                let deviation = deviation(E::sqrt64(E::wide(variance))).max(self.least);
                 let d = E::div64(E::sub64(E::wide(own[v]), E::wide(t)), deviation);
                 *to = E::mul64(d, d);
             }
@@ -493,13 +566,14 @@ impl Target {
                 }
                 let q = three(&s.at[v]);
                 let [t, variance] = self.at(&m, q);
-                let deviation = deviation(E::wide(E::sqrt(variance))) as f32;
+                let deviation = deviation(E::wide(E::sqrt(variance))).max(self.least) as f32;
                 let off = E::sub64(E::wide(t), E::wide(own[v]));
                 let mut a = E::mul64(off, E::wide(weight));
                 if let Some(more) = more {
                     a = E::mul64(a, E::wide(E::add(1.0, more[v])));
                 }
-                let a = E::narrow(E::div64(a, E::wide(deviation)));
+                let a = E::div64(a, E::wide(deviation));
+                let a = if self.exact { a } else { E::wide(E::narrow(a)) };
                 let slope = |e: [f32; 3]| {
                     let by = e.map(|c| E::narrow(E::mul64(E::wide(c), tenth)));
                     let there =
@@ -512,7 +586,7 @@ impl Target {
                 let (du, dv) = (slope(e1), slope(e2));
                 for k in 0..3 {
                     let d = E::add64(E::mul64(du, E::wide(e1[k])), E::mul64(dv, E::wide(e2[k])));
-                    to[k] = E::narrow(E::sub64(E::wide(to[k]), E::mul64(E::wide(a), d)));
+                    to[k] = E::narrow(E::sub64(E::wide(to[k]), E::mul64(a, d)));
                 }
                 if to[..3].iter().any(|c| !c.is_finite()) {
                     odd.fetch_min(v, std::sync::atomic::Ordering::Relaxed);
@@ -528,8 +602,34 @@ impl Target {
         Ok(())
     }
 
+    /// The sums over the vertices of the differences over the deviations times the means' slopes about z, y and x, by a turn of a quarter of
+    /// a degree each way.
+    pub fn turns(&self, p: &mut Process, s: &Shape, own: &[f32]) -> [f64; 3] {
+        let m = Maths::new(p);
+        let by = 2.0 * PI * 0.25 / 360.0;
+        let mut sums = [0f64; 3];
+        for v in s.in_file_order().filter(|&v| !s.is_ripped(v)) {
+            let q = three(&s.at[v]);
+            let [t, variance] = self.at(&m, q);
+            let deviation = deviation(E::wide(E::sqrt(variance))).max(self.least) as f32;
+            let off = E::div64(E::sub64(E::wide(t), E::wide(own[v])), E::wide(deviation));
+            let [x, y, z] = q.map(E::wide);
+            let about = [[y, -x, 0.0], [-z, 0.0, x], [0.0, -z, y]];
+            for (sum, about) in sums.iter_mut().zip(about) {
+                let to = about.map(|c| E::narrow(E::mul64(c, by)));
+                let there = |q: [f32; 3]| E::wide(Target::read(&self.corners(&m, q), &self.mean));
+                let on = there(std::array::from_fn(|k| E::add(q[k], to[k])));
+                let back = there(std::array::from_fn(|k| E::sub(q[k], to[k])));
+                let slope = E::div64(E::sub64(on, back), E::mul64(2.0, by));
+                *sum = E::add64(*sum, E::mul64(off, slope));
+            }
+        }
+        m.tell(p, "atan2f");
+        sums
+    }
+
     /// The sum of the differences' sizes over the deviations when the vertices are turned by `-g` about x, `-b` about y and `a` about z,
-    /// for every angle of `a` that is asked for (`specs/mris_register.md` §4c). `at`: the vertices on the sphere, in the file's order.
+    /// for every angle of `a` that is asked for (`specs/mris_register.md` §4c). `at`: the vertices on the sphere of 100 mm, in the file's order.
     pub fn turned_errors(
         &self,
         p: &mut Process,
@@ -554,7 +654,7 @@ impl Target {
                 let z1 = E::add(E::mul(-y, sg), E::mul(z, cg));
                 let x2 = E::add(E::mul(x, cb), E::mul(z1, sb));
                 let z2 = E::add(E::mul(-x, sb), E::mul(z1, cb));
-                let d = E::sub(E::mul(RADIUS, RADIUS), E::mul(z2, z2));
+                let d = E::sub(100.0 * 100.0, E::mul(z2, z2));
                 let d = if d < 0.0 { 0.0 } else { d };
                 let phi = lib.atan2f(E::sqrt(d), z2);
                 let around = m.around(y1, x2);
@@ -605,6 +705,18 @@ impl Map {
         cols: usize,
         rows: usize,
     ) -> Vec<f32> {
+        Map::of_surface_onto(p, s, own, cols, vec![0.0; cols * rows])
+    }
+
+    /// The same added to what a frame holds already, but where no vertex lies.
+    pub fn of_surface_onto(
+        p: &mut Process,
+        s: &mut Shape,
+        own: &[f32],
+        cols: usize,
+        mut frame: Vec<f32>,
+    ) -> Vec<f32> {
+        let rows = frame.len() / cols;
         let angles = Angles::of(p, s);
         let near = |x: f32| {
             let x = E::wide(x);
@@ -630,7 +742,6 @@ impl Map {
         for &q in &pixels {
             count[q as usize] += 1;
         }
-        let mut frame = vec![0f32; cols * rows];
         for v in s.in_file_order() {
             let q = pixels[v] as usize;
             frame[q] = E::add(frame[q], E::div(own[v], count[q] as f32));

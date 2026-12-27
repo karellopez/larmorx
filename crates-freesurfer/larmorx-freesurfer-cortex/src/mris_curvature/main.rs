@@ -34,7 +34,9 @@
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_1605, FS_1606, FS_1607, FS_1608, FS_1609, FS_1610, FS_1622};
+use larmorx_core::defects::{
+    FS_1605, FS_1606, FS_1607, FS_1608, FS_1609, FS_1610, FS_1622, FS_2260, FS_2261,
+};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::{atof, atoi, strtol10};
 use larmorx_freesurfer_core::cstdout;
@@ -79,7 +81,7 @@ use larmorx_freesurfer_surf::readwrite;
 use larmorx_freesurfer_surf::sampdist::sample_at_each_distance;
 use larmorx_freesurfer_surf::surfmri::copy_mris;
 use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, ORIGINAL_VERTICES};
-use larmorx_freesurfer_surf::vpos::{read_canonical_coordinates, read_original_properties};
+use larmorx_freesurfer_surf::vpos::{canonical_coordinates_from, read_original_properties};
 
 use super::neighbors::compute_neighbors;
 
@@ -783,7 +785,15 @@ fn body(
         }
         if o.max_mm > 0.0 {
             store_metric_properties(mris);
-            if read_canonical_coordinates(g, sg, &mut io, dir, mris, "sphere")? != NO_ERROR {
+            let sphere = canonical_coordinates_from(g, sg, &mut io, dir, mris, "sphere")?;
+            // FS-2261: the reader's failure without an error code goes unseen: every vertex then lies at the origin
+            if sphere == Err(NO_ERROR) {
+                g.notices.add(
+                    &FS_2261,
+                    "mris_curvature -distance without the sphere: FreeSurfer goes on with every vertex at one place, and chance decides the neighbours",
+                );
+            }
+            if sphere.is_err_and(|e| e != NO_ERROR || !g.notices.reproduce()) {
                 let m = format!(
                     "{}: could not read canonical coordinates from ?h.sphere",
                     g.progname
@@ -926,7 +936,18 @@ fn body(
         let _ = writeln!(io.err, "done.");
     }
     if o.stretch_flag {
-        read_original_properties(g, sg, &mut io, dir, mris, None)?;
+        if read_original_properties(g, sg, &mut io, dir, mris, None)? != NO_ERROR {
+            // FS-2260: the distances are gone, and FreeSurfer reads through a null pointer
+            g.notices.add(
+                &FS_2260,
+                "mris_curvature -stretch without the smoothwm surface beside the input: FreeSurfer crashes (status 139)",
+            );
+            return Err(Fatal::Exit(if g.notices.reproduce() {
+                SEGFAULT
+            } else {
+                1
+            }));
+        }
         use_curvature_stretch(g, mris);
         averaged(&mut io, mris, true);
         let fname = out_name(io.err, "stretch", 360);

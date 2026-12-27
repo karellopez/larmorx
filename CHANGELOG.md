@@ -18,6 +18,13 @@ The changes on `main` since 0.1.0rc1, for the next release.
   ([docs/larmorprepx/design.md](docs/larmorprepx/design.md)), compared with recorded fMRIPrep runs step by step
   ([docs/larmorprepx/comparison.md](docs/larmorprepx/comparison.md)).
 
+- **FreeSurfer's topology correction** (`larmorx freesurfer mris_fix_topology`, `lx.freesurfer.mris_fix_topology`
+  ([docs/api/freesurfer-mris-fix-topology.md](docs/api/freesurfer-mris-fix-topology.md))): the holes and handles of the cortex's first
+  surface found, cut out and closed. A clean room (`crates/larmorx-fs-topology`), every search and option of FreeSurfer's program. On
+  the twelve recorded hemispheres it makes FreeSurfer's patches, vertex for vertex, and then draws the faces apart that
+  FreeSurfer's file leaves crossing (`--upstream-defects reproduce`: FreeSurfer's file bit for bit), on any number of threads.
+  *Experimental*; first times: 28 s on one thread and 9 on eight where FreeSurfer takes 98.
+
 - **A surface registration of LARMORX's own**, in MSM's place: `larmorx surface register`,
   `lx.surface.register` ([docs/api/surface-register.md](docs/api/surface-register.md)). It lays a person's
   cortex, drawn on a sphere, over a standard one (fsLR) until the folds agree, in seconds, and leaves no
@@ -37,7 +44,8 @@ The changes on `main` since 0.1.0rc1, for the next release.
 
 - **ANTs' programs on ITK's image formats**: every program reads and writes MetaImage, NRRD, HDF5, MINC, MGH, VTK, GIPL, MRC,
   Stimulate, TIFF, LSM, PNG, JPEG, BMP, BioRad and JPEG 2000 files as ANTs does, beside NIfTI, reads and writes DICOM (a slice or a volume as a
-  secondary capture, for a DICOM viewer), and reads GE Signa and Bruker files ([docs/api/ants-image-formats.md](docs/api/ants-image-formats.md)). What a DICOM file says of a person goes
+  secondary capture, for a DICOM viewer), and reads GE Signa and Bruker files ([docs/api/ants-image-formats.md](docs/api/ants-image-formats.md)). TIFF, JPEG and DICOM
+  files are read in the forms ANTs reads: tiles, planes and fax codes, colours of any sampling, JPEG-LS and JPEG 2000. What a DICOM file says of a person goes
   into the headers of the files made of it, as with ANTs; `larmorx --personal-details remove ants ...` leaves it out.
 - **ImageMath is complete**: every operation of ANTs 2.6.5's program, in every dimension: labels grown by fast marching, edges, diffusion,
   vectors and displacement fields, diffusion tensors, metrics between two images, tables, blobs and landmarks
@@ -133,6 +141,10 @@ The changes on `main` since 0.1.0rc1, for the next release.
   FreeSurfer's as FreeSurfer's own are from each other when the head's voxels change by one unit
   (`docs/validation/freesurfer-mri-ca-register-clean-room.md`). The same bytes at any thread count. The atlas is FreeSurfer's file,
   which larmorx does not ship; the replica will be in `larmorx-freesurfer`.
+  Its other options are there too: recon-all's longitudinal call, which starts from the morph of the subject's template (19 s on four
+  threads for one head; FreeSurfer 26 min), atlases of several images, the atlas matched in other ways, the terms recon-all leaves out, and
+  the morph written as a volume (`.mgz`, NIfTI). On small heads and with steps of a fixed size they give FreeSurfer's files. Not yet:
+  `-bigventricles`, and `-align` without `-no-re-init`.
 - **FreeSurfer's affine registration to its atlas** (`larmorx freesurfer mri_em_register`,
   `lx.freesurfer.mri_em_register`): the transforms recon-all's skull stripping and subcortical steps start from. A clean
   room of the whole program (`crates/larmorx-fs-atlas`, Apache-2.0), experimental, that takes seconds where FreeSurfer's
@@ -163,6 +175,11 @@ The changes on `main` since 0.1.0rc1, for the next release.
   some twenty times faster than it was.
 - `mri_ca_label`, `mri_ca_register` and `mri_em_register` say at their end which of FreeSurfer's defects they met, where it changed
   something.
+- `mri_ca_label` takes atlases of several images (T1, T2, proton density, an image and its derivatives), with `-normpd`: with that every option
+  of the program is there.
+- **FreeSurfer's `mri_nu_correct.mni`** (`larmorx freesurfer mri_nu_correct.mni`): a head without its slow variation of intensity, the script
+  around ANTs' N4 in one process. recon-all's two calls byte for byte with `--upstream-defects reproduce`, in about five seconds on one
+  thread where FreeSurfer takes more than two minutes.
 - **Wide vectors chosen at run time** (`larmorx_core::wide`): a loop can run in a copy compiled for AVX2 or AVX-512 when
   the processor has them, with the same bits as the ordinary one. `mri_ca_register` uses it; the exponentials of
   `larmorx_core::math::exp_in_place` (FAST's too) run eight at a time with AVX-512.
@@ -195,6 +212,10 @@ The changes on `main` since 0.1.0rc1, for the next release.
   instead of minutes. Surfaces (`--annot`, `--slabel`) are not there yet.
 - **FreeSurfer's `mri_segreg`** (`larmorx freesurfer mri_segreg`, `lx.freesurfer.mri_segreg`): a clean room of the program that registers
   a volume by the contrast across the white surface (`bbregister` runs it twice): FreeSurfer's numbers, about ten times faster on one thread.
+- **FreeSurfer's `mri_label2vol`** (`larmorx freesurfer mri_label2vol`, `lx.freesurfer.mri_label2vol`): a clean room of the program that puts labels, the regions of an
+  annotation or a segmentation onto the grid of a volume, such as a functional one: FreeSurfer's volumes and lines, ten to thirty times faster on one thread, with a tenth to a half of its memory.
+- **FreeSurfer's `mri_surf2surf`** (`larmorx freesurfer mri_surf2surf`, `lx.freesurfer.mri_surf2surf`): a clean room of the program that takes values from one person's
+  cortex to another's or to `fsaverage` and smooths them there: FreeSurfer's values and lines, ten to thirty times faster on as many threads.
 - **FreeSurfer's `mri_vol2surf`** (`larmorx freesurfer mri_vol2surf`, `lx.freesurfer.mri_vol2surf`): a clean room of the program fMRIPrep samples every
   functional series with: FreeSurfer's values and lines, a whole series five times faster on one thread and some twenty times on eight.
 - **FreeSurfer's `bbregister`** (`larmorx freesurfer bbregister`, `lx.freesurfer.bbregister`): a clean room of the script fMRIPrep registers every
@@ -211,9 +232,15 @@ The changes on `main` since 0.1.0rc1, for the next release.
   `upstream_defects="reproduce"` recon-all's two calls do too, at FreeSurfer's pace.
 - FreeSurfer's `mris_register` (a sphere laid on the average brain's folds) in the main package, a clean room: recon-all's call in 7 to
   46 seconds a hemisphere on one thread (a busy machine) instead of four to seventeen minutes, its spheres as near to FreeSurfer's as
-  FreeSurfer's own are to each other when a last bit of the input changes (one of the fourteen conditions of its judged trial does not
-  hold: the page says which); FreeSurfer's own sphere bit for bit with `upstream_defects="reproduce"` and for nearly every other option.
-  Not yet: `-L`, `-annot`, `-addframe`, `-overlay`, `-distance`, `-reg`, `-w`.
+  FreeSurfer's own are to each other when a last bit of the input changes (84 runs of six heads, every condition of its judged trial);
+  FreeSurfer's own sphere bit for bit with `upstream_defects="reproduce"` and for every other option: several fields at once, the medial
+  wall left out (`-annot`), labels a classifier holds in place (`-L`), FreeSurfer's older search for the first rotation; `-w`'s log and
+  files from the specification.
+- **FreeSurfer's `mris_anatomical_stats`** (`larmorx freesurfer mris_anatomical_stats`, `lx.freesurfer.mris_anatomical_stats`): a clean room of
+  the program that measures the cortex region by region (recon-all's `?h.aparc.stats` and their like). Every line of FreeSurfer's tables
+  but the time's, the machine's and the folder's, in about an eighth of its time (first estimates on a busy machine).
+- `mris_sphere`'s clean room has every option: the log and snapshots (`-W`), a watched vertex (`-V`), `-debug`, `-expand`. `mris_inflate`
+  ends with status 1 when a file cannot be written.
 - **FreeSurfer's `mri_normalize` and `mri_segment`** (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`): clean
   rooms of the programs that make a head's white matter even (`T1.mgz`, `brain.mgz`) and find it (`wm.seg.mgz`), with
   FreeSurfer's results, every byte. recon-all's calls take some three seconds each instead of 40 to 80, on one thread.

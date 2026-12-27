@@ -17,7 +17,7 @@ use larmorx_core::defects::{FS_1291, FS_1300};
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
-use larmorx_freesurfer_mri::mri::{MAX_INDEX, MRI_UCHAR, Mri};
+use larmorx_freesurfer_mri::mri::{MAX_INDEX, MRI_FLOAT, MRI_INT, MRI_UCHAR, Mri};
 use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
 
 /// `WM_MIN_VAL` and `MIN_WM_VAL` (`include/mri.h`).
@@ -270,18 +270,59 @@ pub fn bytes_mut(m: &mut Mri) -> Option<(&mut [u8], usize, usize)> {
     Some((&mut c[..n], row, slice))
 }
 
-/// `MRIgetVoxVal(m, x, y, z, 0)` of a volume the program only reads (the segmentation): frame 0
-/// kept as `float`s; an index outside the volume through `MRIgetVoxVal` itself (FS-52, FS-53).
+/// `MRIgetVoxVal(m, x, y, z, 0)` of a volume the program only reads (the segmentation): frame 0 read where
+/// it lies (bytes, `int`s and `float`s, voxel after voxel), of any other volume a copy as `float`s; an index outside the
+/// volume through `MRIgetVoxVal` itself (FS-52, FS-53).
 pub struct Vals<'a> {
     pub m: &'a Mri,
-    v: Vec<f32>,
+    v: View<'a>,
+}
+
+/// Where [`Vals`] reads.
+enum View<'a> {
+    Bytes(&'a [u8]),
+    Ints(&'a [[u8; 4]]),
+    Floats(&'a [[u8; 4]]),
+    Own(Vec<f32>),
+}
+
+impl<'a> View<'a> {
+    /// Frame 0's voxels in the volume's own memory, when they lie there one after the other.
+    fn of(m: &'a Mri, n: usize) -> Option<Self> {
+        let (w, h) = (m.vg.width as u64, m.vg.height as u64);
+        if m.vox_per_row != w || m.vox_per_slice != w * h || m.nframes < 1 {
+            return None;
+        }
+        let c = m.chunk.as_ref()?;
+        let fours = || c.as_chunks::<4>().0.get(..n);
+        match m.mtype {
+            MRI_UCHAR => c.get(..n).map(View::Bytes),
+            MRI_INT => fours().map(View::Ints),
+            MRI_FLOAT => fours().map(View::Floats),
+            _ => None,
+        }
+    }
+
+    #[inline]
+    fn at(&self, i: usize) -> f32 {
+        match self {
+            View::Bytes(v) => f32::from(v[i]),
+            View::Ints(v) => i32::from_le_bytes(v[i]) as f32,
+            View::Floats(v) => f32::from_le_bytes(v[i]),
+            View::Own(v) => v[i],
+        }
+    }
 }
 
 impl<'a> Vals<'a> {
     /// The values of `m`'s frame 0 (`MRIgetVoxVal`, z outermost).
     pub fn new(g: &mut Globals, err: &mut dyn Write, m: &'a Mri) -> Result<Self, Fatal> {
         let (w, h, d) = (m.vg.width.max(0), m.vg.height.max(0), m.vg.depth.max(0));
-        let mut v = Vec::with_capacity(w as usize * h as usize * d as usize);
+        let n = w as usize * h as usize * d as usize;
+        if let Some(v) = View::of(m, n) {
+            return Ok(Vals { m, v });
+        }
+        let mut v = Vec::with_capacity(n);
         let fr = m.frame_reader(0);
         for z in 0..d {
             for y in 0..h {
@@ -294,7 +335,7 @@ impl<'a> Vals<'a> {
                 }
             }
         }
-        Ok(Vals { m, v })
+        Ok(Vals { m, v: View::Own(v) })
     }
 
     /// `MRIgetVoxVal(m, x, y, z, 0)`.
@@ -309,7 +350,9 @@ impl<'a> Vals<'a> {
     ) -> Result<f32, Fatal> {
         let (w, h, d) = (self.m.vg.width, self.m.vg.height, self.m.vg.depth);
         if x >= 0 && y >= 0 && z >= 0 && x < w && y < h && z < d {
-            return Ok(self.v[(z as usize * h as usize + y as usize) * w as usize + x as usize]);
+            return Ok(self
+                .v
+                .at((z as usize * h as usize + y as usize) * w as usize + x as usize));
         }
         mri_get_vox_val(g, err, self.m, x, y, z, 0, 0)
     }

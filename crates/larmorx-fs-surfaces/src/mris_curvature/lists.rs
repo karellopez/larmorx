@@ -157,7 +157,11 @@ impl Edges {
             to: Vec::with_capacity(6 * s.vertices()),
         };
         for v in 0..s.vertices() {
-            e.to.extend_from_slice(s.rings.within(v, 1));
+            // (no way leads over a vertex that was taken out)
+            if !s.is_ripped(v) {
+                let near = s.rings.within(v, 1).iter();
+                e.to.extend(near.filter(|&&w| !s.is_ripped(w as usize)));
+            }
             e.start.push(e.to.len() as u32);
         }
         e
@@ -516,6 +520,10 @@ impl Ring<'_> {
     /// The same from the bits of those that are surely far, and surely near.
     #[inline(always)]
     fn sure(&self, [mut far, near]: [u64; 2]) -> u64 {
+        // (beyond the last limit every draw is taken, one in the same place as another too)
+        if self.limits[self.limit].is_none {
+            return self.free;
+        }
         let mut unsure = self.free & !far & !near;
         while unsure != 0 {
             let i = unsure.trailing_zeros();
@@ -650,7 +658,7 @@ fn check(
 }
 
 /// The lists of `-distances rings count`: `count` vertices of every ring up to `rings` after each vertex's own `hops` rings; `ahead`: the
-/// stream of random numbers from where the program stands. For a surface of which nothing was taken out.
+/// stream of random numbers from where the program stands.
 pub(crate) fn sampled(
     s: &Shape,
     hops: u8,

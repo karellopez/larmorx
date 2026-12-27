@@ -16,12 +16,15 @@ import argparse
 import difflib
 import fcntl
 import gzip
+import hashlib
 import os
 import re
 import shlex
 import struct
 import subprocess
 import sys
+import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -99,11 +102,42 @@ def training() -> list[np.ndarray]:
     return out
 
 
+def images_of(m: float, v: float, how: str) -> list[float]:
+    """A class's means and the upper triangle of its covariance in an atlas of several images: ``two``, ``three``,
+    ``thin`` (three, the last one's variance about a ten thousandth of the others'), ``pair`` (two) and ``x``, ``xyz``
+    (one or two and their derivatives)."""
+    if how == "two":
+        return [m, 230 - 1.5 * m, v, -0.4 * v, 1.5 * v]
+    if how == "three":
+        return [m, 230 - 1.5 * m, 30 + m, v, -0.4 * v, 0.3 * v, 1.5 * v, -0.2 * v, 0.8 * v]
+    if how == "thin":
+        return [m, 230 - 1.5 * m, 30 + m, v, -0.4 * v, 0, 1.5 * v, 0, v * 0.00012 + (m % 1) * 0.004]
+    if how == "x":
+        return [m, 0.5 - m / 200, v, 0.1 * v, 9 + v / 10]
+    # one image's or two images' three derivatives
+    k = {"xyz": 1, "pairs": 2}[how]
+    n = 4 * k
+    means = [m, 230 - 1.5 * m][:k] + [(i - 2) * m / 300 for i in range(3 * k)]
+    tri = []
+    for r in range(n):
+        for c in range(r, n):
+            if r == c:
+                tri.append(v * (1 + r / 2) if r < k else 8 + v / (8 + r))
+            else:
+                tri.append(((r + 2 * c) % 5 - 2) * 0.4)
+    return means + tri
+
+
 def atlas_bytes(
-    tissue: bool = False, named: dict[int, int] | None = None, sided: bool = False
+    tissue: bool = False,
+    named: dict[int, int] | None = None,
+    sided: bool = False,
+    how: str | None = None,
+    flags: int = 0,
 ) -> bytes:
     """Version 5.0 with the labels beside each class; ``tissue``: each class's T1 and proton density in place of
-    its intensity; ``named``: some labels under other numbers; ``sided``: the hypointensities by their side."""
+    its intensity; ``named``: some labels under other numbers; ``sided``: the hypointensities by their side; ``how``:
+    of several images (:func:`images_of`); ``flags``: the file's."""
     heads = training()
     if sided:
         left = np.arange(N)[:, None, None] > N // 2
@@ -115,8 +149,8 @@ def atlas_bytes(
         | {78: CLASSES[77], 79: CLASSES[77]}
         | {new: CLASSES[old] for old, new in (named or {}).items()}
     )
-    inputs = 2 if tissue else 1
-    b = [struct.pack(">fff3i3i2i", 5.0, 2.0, 4.0, 32, 32, 32, 16, 16, 16, inputs, 0)]
+    inputs = 2 if tissue else {None: 1, "two": 2, "x": 2, "xyz": 4, "pairs": 8}.get(how, 3)
+    b = [struct.pack(">fff3i3i2i", 5.0, 2.0, 4.0, 32, 32, 32, 16, 16, 16, inputs, flags)]
     steps = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
     padded = [np.pad(h, 1, mode="edge") for h in heads]
     for x in range(16):
@@ -137,6 +171,9 @@ def atlas_bytes(
                     m, v = m + ((x + 2 * y + 3 * z + k) % 5) / 2.0, v + (x + y * z) % 7
                     if tissue:
                         b.append(struct.pack(">i5f", k, 3600 - 26 * m, 1400 - 3 * m, 90 * v, 5 * v, 40 * v))  # fmt: skip
+                    elif how:
+                        of = images_of(m, v, how)
+                        b.append(struct.pack(f">i{len(of)}f", k, *of))
                     else:
                         b.append(struct.pack(">iff", k, m, v))
                     here = own == k
@@ -327,24 +364,99 @@ def surface_bytes(
     return out
 
 
-_MADE: dict[str, bytes] = {}
-#: Files only some cases name (the other cases' stored runs do not depend on them).
-_MORE: dict[str, bytes] = {}
+#: The files made for the runs: those every case has beside it, and those that only the cases that name them have
+#: (the other cases' stored runs do not depend on them).
+COMMON = (
+    "a.gca",
+    "h.mgh",
+    "g.mgh",
+    "f.mgh",
+    "s.mgh",
+    "k.mgh",
+    "c.mgh",
+    "seg.mgh",
+    "m.mgh",
+    "h.m3z",
+    "h.lta",
+    "i.txt",
+    "j.txt",
+)
+RARE = (
+    "ras.lta",
+    "aq.mgh",
+    "aqb.mgh",
+    "aqv.mgh",
+    "aqgap.mgh",
+    "aqopen.mgh",
+    "aqopenv.mgh",
+    "aqrow.mgh",
+    "aqrowv.mgh",
+    "aqup.mgh",
+    "aqupv.mgh",
+    "p.m3z",
+    "wm.mgh",
+    "wi.mgh",
+    "pons.gca",
+    "sides.gca",
+    "pd.gca",
+    "t.mgh",
+    "n.mgh",
+    "kb.mgh",
+    "dark.mgh",
+    "x.mgh",
+    "dim.mgh",
+    "neg.mgh",
+    "lh.in",
+    "rh.in",
+    "lh.moved",
+    "rh.moved",
+    "lh.off",
+    "rh.off",
+    "h2.mgh",
+    "h2f.mgh",
+    "h2s.mgh",
+    "h3.mgh",
+    "h3f.mgh",
+    "small.mgh",
+    "two.gca",
+    "three.gca",
+    "thin.gca",
+    "twopons.gca",
+    "twosides.gca",
+    "x.gca",
+    "y.gca",
+    "z.gca",
+    "xyz.gca",
+    "pairs.gca",
+    "r.txt",
+    "fp.txt",
+)
+#: How each is made, and the bytes of those made so far.
+_HOW: dict[str, Callable[[], bytes]] = {}
+_HAVE: dict[str, bytes] = {}
+_LOCK = threading.Lock()
 
 
 def _make() -> None:
-    if not _MADE:
+    if not _HOW:
         v, k = head(1, 0.95)
         w, _ = head(2, 1.06)
         seg = np.where(np.isin(k, (7, 8, 46, 47)), np.where(k == 7, 8, k), k)
         seg = np.where(np.isin(np.roll(k, 1, 1), (8, 47)), np.roll(k, 1, 1), seg)
-        _MADE.update({
-            "a.gca": atlas_bytes(), "h.mgh": volume_bytes(v), "g.mgh": volume_bytes(w),
-            "f.mgh": volume_bytes(v + 0.25 * (v > 3), 3), "s.mgh": volume_bytes(v, 4), "k.mgh": volume_bytes(k, 1),
-            "c.mgh": volume_bytes(v) + lines_bytes(["first a b", "second c"]), "seg.mgh": volume_bytes(seg, 1), "m.mgh": volume_bytes(np.where(v > 60, 1, 0)),
-            "h.m3z": gzip.compress(morph_bytes(), 4, mtime=0), "h.lta": lta(affine()).encode(),
-            "i.txt": b"2 Left_Cerebral_White_Matter 1.04 0.0 107\n3 Left_Cerebral_Cortex 0.95 1.0 61\n17 Left_Hippocampus 0.97 0.0 70\n",
-            "j.txt": b"2 Left_Cerebral_White_Matter 1.02 0.0 107\n3 Left_Cerebral_Cortex 0.99 0.0 61\n17 Left_Hippocampus 0.99 2.0 70\n",
+        _HOW.update({
+            "a.gca": lambda: atlas_bytes(),
+            "h.mgh": lambda: volume_bytes(v),
+            "g.mgh": lambda: volume_bytes(w),
+            "f.mgh": lambda: volume_bytes(v + 0.25 * (v > 3), 3),
+            "s.mgh": lambda: volume_bytes(v, 4),
+            "k.mgh": lambda: volume_bytes(k, 1),
+            "c.mgh": lambda: volume_bytes(v) + lines_bytes(["first a b", "second c"]),
+            "seg.mgh": lambda: volume_bytes(seg, 1),
+            "m.mgh": lambda: volume_bytes(np.where(v > 60, 1, 0)),
+            "h.m3z": lambda: gzip.compress(morph_bytes(), 4, mtime=0),
+            "h.lta": lambda: lta(affine()).encode(),
+            "i.txt": lambda: b"2 Left_Cerebral_White_Matter 1.04 0.0 107\n3 Left_Cerebral_Cortex 0.95 1.0 61\n17 Left_Hippocampus 0.97 0.0 70\n",
+            "j.txt": lambda: b"2 Left_Cerebral_White_Matter 1.02 0.0 107\n3 Left_Cerebral_Cortex 0.99 0.0 61\n17 Left_Hippocampus 0.99 2.0 70\n",
         })  # fmt: skip
         rng = np.random.default_rng(17)
         # balls of dark white matter, as large as its hypointensities are in the old
@@ -367,49 +479,129 @@ def _make() -> None:
         aq, aqv = stem()
         gap, _ = stem(6)
         opened, openedv = stem(-1)
+        v2 = np.clip(
+            np.where(
+                k > 0,
+                230 - np.floor(1.5 * v) + rng.integers(-6, 7, size=(2, *k.shape)).sum(axis=0),
+                0,
+            ),
+            0,
+            255,
+        )
+        v3 = np.clip(np.where(k > 0, 30 + v + rng.integers(-4, 5, size=k.shape), 0), 0, 255)
         upright = (1, 1, 1.5, 1, 0, 0, 0, 1, 0, 0, 0, 1)
 
         def up(a: np.ndarray) -> np.ndarray:
             """Columns to the right, rows to the front, slices to the top; fewer columns."""
             return a.transpose(0, 2, 1)[::-1, :, ::-1][6:58]
 
-        _MORE.update({
-            "ras.lta": lta_ras().encode(),
-            "aq.mgh": volume_bytes(aq, 1), "aqb.mgh": volume_bytes(aq), "aqv.mgh": volume_bytes(aqv),
-            "aqgap.mgh": volume_bytes(gap, 1), "aqopen.mgh": volume_bytes(opened, 4), "aqopenv.mgh": volume_bytes(openedv, 4), "aqrow.mgh": volume_bytes(aq[8:56], 1), "aqrowv.mgh": volume_bytes(aqv[8:56], 3),
-            "aqup.mgh": volume_bytes(up(aq), 1, axes=upright), "aqupv.mgh": volume_bytes(up(aqv), axes=upright),
-            "p.m3z": gzip.compress(morph_bytes(1.15), 4, mtime=0), "wm.mgh": volume_bytes(white),
-            "wi.mgh": volume_bytes(white, 1),
+        _HOW.update({
+            "ras.lta": lambda: lta_ras().encode(),
+            "aq.mgh": lambda: volume_bytes(aq, 1),
+            "aqb.mgh": lambda: volume_bytes(aq),
+            "aqv.mgh": lambda: volume_bytes(aqv),
+            "aqgap.mgh": lambda: volume_bytes(gap, 1),
+            "aqopen.mgh": lambda: volume_bytes(opened, 4),
+            "aqopenv.mgh": lambda: volume_bytes(openedv, 4),
+            "aqrow.mgh": lambda: volume_bytes(aq[8:56], 1),
+            "aqrowv.mgh": lambda: volume_bytes(aqv[8:56], 3),
+            "aqup.mgh": lambda: volume_bytes(up(aq), 1, axes=upright),
+            "aqupv.mgh": lambda: volume_bytes(up(aqv), axes=upright),
+            "p.m3z": lambda: gzip.compress(morph_bytes(1.15), 4, mtime=0),
+            "wm.mgh": lambda: volume_bytes(white),
+            "wi.mgh": lambda: volume_bytes(white, 1),
             # (the brain stem as the pons, a label above 100, which FreeSurfer's loop over the labels needs)
-            "pons.gca": atlas_bytes(named={16: 174}),
+            "pons.gca": lambda: atlas_bytes(named={16: 174}),
             # (the putamen as the caudate, which -wmsa asks for)
-            "sides.gca": atlas_bytes(named={12: 11, 51: 50}, sided=True),
-            "pd.gca": atlas_bytes(tissue=True), "t.mgh": volume_bytes(v, sequence=(20.0, 0.5, 3.0)),
-            "n.mgh": volume_bytes(holed, 1), "kb.mgh": volume_bytes(k), "dark.mgh": volume_bytes(dark), "x.mgh": volume_bytes(np.clip(v * 2, 0, 255)),
+            "sides.gca": lambda: atlas_bytes(named={12: 11, 51: 50}, sided=True),
+            "pd.gca": lambda: atlas_bytes(tissue=True),
+            "t.mgh": lambda: volume_bytes(v, sequence=(20.0, 0.5, 3.0)),
+            "n.mgh": lambda: volume_bytes(holed, 1),
+            "kb.mgh": lambda: volume_bytes(k),
+            "dark.mgh": lambda: volume_bytes(dark),
+            "x.mgh": lambda: volume_bytes(np.clip(v * 2, 0, 255)),
+            "neg.mgh": lambda: volume_bytes(np.where(v > 0, v - 100.0, 0), 3),
+            "dim.mgh": lambda: volume_bytes(np.floor(v * 0.35)),
             # (surfaces for -wmsa -surf: around the halves, with another volume's geometry, beside the volume)
-            "lh.in": surface_bytes(3, (44.0, 30.0, 32.0), (12.0, 20.0, 22.0)), "rh.in": surface_bytes(4, (20.0, 30.0, 32.0), (12.0, 20.0, 22.0)),
-            "lh.moved": surface_bytes(5, (46.0, 32.0, 30.0), (10.0, 16.0, 20.0), (2, -3, 1)), "rh.moved": surface_bytes(6, (18.0, 30.0, 32.0), (11.5, 18.0, 21.0)),
-            "lh.off": surface_bytes(7, (144.0, 30.0, 32.0), (5.0, 5.0, 5.0)), "rh.off": surface_bytes(8, (20.0, 30.0, 32.0), (12.0, 20.0, 22.0)),
-            "r.txt": b"# label, intensity\n2 112\n41 109.5\n3 60\n42 61\n17 0\n53 78\n4 28\n\n",
-            "fp.txt": b"2 790 1050\n41 790 1050\n3 1250 980\n42 1250 980\n4 2900 1100\n43 2900 1100\n",
+            "lh.in": lambda: surface_bytes(3, (44.0, 30.0, 32.0), (12.0, 20.0, 22.0)),
+            "rh.in": lambda: surface_bytes(4, (20.0, 30.0, 32.0), (12.0, 20.0, 22.0)),
+            "lh.moved": lambda: surface_bytes(5, (46.0, 32.0, 30.0), (10.0, 16.0, 20.0), (2, -3, 1)),
+            "rh.moved": lambda: surface_bytes(6, (18.0, 30.0, 32.0), (11.5, 18.0, 21.0)),
+            "lh.off": lambda: surface_bytes(7, (144.0, 30.0, 32.0), (5.0, 5.0, 5.0)),
+            "rh.off": lambda: surface_bytes(8, (20.0, 30.0, 32.0), (12.0, 20.0, 22.0)),
+            # (several images: a second one with the first one's values turned over, a third one)
+            "h2.mgh": lambda: volume_bytes(v2),
+            "h2f.mgh": lambda: volume_bytes(v2 + 0.375 * (v2 > 3), 3),
+            "h2s.mgh": lambda: volume_bytes(v2, 4),
+            "h3.mgh": lambda: volume_bytes(v3),
+            "h3f.mgh": lambda: volume_bytes(v3 * 0.9 + 0.1, 3),
+            "small.mgh": lambda: volume_bytes(v2[4:60]),
+            "two.gca": lambda: atlas_bytes(how="two"),
+            "three.gca": lambda: atlas_bytes(how="three"),
+            "thin.gca": lambda: atlas_bytes(how="thin"),
+            "twopons.gca": lambda: atlas_bytes(named={16: 174}, how="two"),
+            "twosides.gca": lambda: atlas_bytes(named={12: 11, 51: 50}, sided=True, how="two"),
+            "x.gca": lambda: atlas_bytes(how="x", flags=2),
+            "y.gca": lambda: atlas_bytes(how="x", flags=4),
+            "z.gca": lambda: atlas_bytes(how="x", flags=8),
+            "xyz.gca": lambda: atlas_bytes(how="xyz", flags=14),
+            "pairs.gca": lambda: atlas_bytes(how="pairs", flags=14),
+            "r.txt": lambda: b"# label, intensity\n2 112\n41 109.5\n3 60\n42 61\n17 0\n53 78\n4 28\n\n",
+            "fp.txt": lambda: b"2 790 1050\n41 790 1050\n3 1250 980\n42 1250 980\n4 2900 1100\n43 2900 1100\n",
         })  # fmt: skip
 
 
-def named(d: Path, argv: list[str]) -> list[Path]:
+def call(name: str) -> tuple[dict[str, str], list[str]]:
+    """A case's environment (its first words with ``=``) and its arguments."""
+    words = CASES[name].split()
+    n = next((i for i, w in enumerate(words) if not re.fullmatch(r"[A-Z_]+=.*", w)), len(words))
+    return dict(w.split("=", 1) for w in words[:n]), words[n:]
+
+
+def names(argv: list[str]) -> list[str]:
     """The made files a run may depend on: the common ones, and those its arguments name."""
     sides = [f"{side}.{name}" for side in ("lh", "rh") for name in argv]
-    return [d / n for n in (*_MADE, *(n for n in _MORE if n in argv or n in sides))]
+    return [*COMMON, *(n for n in RARE if n in argv or n in sides)]
 
 
-def inputs(d: Path) -> None:
+def named(d: Path, argv: list[str]) -> list[Path]:
+    return [d / n for n in names(argv)]
+
+
+def kept() -> Path:
+    """Where the made files stay: a folder for each text of the part of this module that makes them."""
+    text = Path(__file__).read_text(encoding="utf-8").split("\n#: Each case's arguments")[0]
+    name = hashlib.sha256(text.encode()).hexdigest()[:16]
+    return calabel.ws() / "oracles" / "inputs" / "fs-ca-label-small" / f"made-{name}"
+
+
+def data_of(name: str) -> bytes:
+    """A made file's bytes (an atlas takes seconds: kept)."""
+    with _LOCK:
+        if name not in _HAVE:
+            path = kept() / name
+            if not path.is_file():
+                _make()
+                path.parent.mkdir(parents=True, exist_ok=True)
+                part = path.with_name(f"{name}.{os.getpid()}")
+                part.write_bytes(_HOW[name]())
+                part.replace(path)
+            _HAVE[name] = path.read_bytes()
+        return _HAVE[name]
+
+
+def inputs(d: Path, argv: list[str]) -> None:
+    """The made files that ``argv`` may read, in ``d``."""
     d.mkdir(parents=True, exist_ok=True)
-    for name, data in (_MADE | _MORE).items():
-        (d / name).write_bytes(data)
+    for name in names(argv):
+        (d / name).write_bytes(data_of(name))
 
 
 CALL = "-relabel_unlikely 9 .3 -prior 0.5 -align"
 END = "h.mgh h.m3z a.gca o.mgh"
-#: Each case's arguments.
+TWO = "h.mgh h2.mgh h.m3z two.gca o.mgh"
+THREE = "h.mgh h2.mgh h3.mgh h.m3z three.gca o.mgh"
+#: Each case's arguments (after the environment's variables it sets).
 CASES = {
     "recon-all": f"{CALL} {END}",
     "other-head": f"{CALL} g.mgh h.m3z a.gca o.mgh",
@@ -569,6 +761,86 @@ CASES = {
     "no-transform": "h.mgh none.m3z a.gca o.mgh",
     "no-lta": "h.mgh none.lta a.gca o.mgh",
     "two-inputs": "h.mgh h.mgh h.m3z a.gca o.mgh",
+    "dim": "-w 1 step dim.mgh h.m3z a.gca o.mgh",
+    "negative": "-w 1 step neg.mgh h.m3z a.gca o.mgh",
+    "dim-align": f"-w 1 step {CALL} dim.mgh h.m3z a.gca o.mgh",
+    "count-labels": "BUILD_GCA_HISTO=1 a.gca",
+    "count-labels-option": "BUILD_GCA_HISTO=1 -nogibbs two.gca h.m3z",
+    "count-labels-alone": "BUILD_GCA_HISTO=1 x.gca",
+    "count-labels-none": "BUILD_GCA_HISTO=1 none.gca",
+    "partial": f"USE_PARTIAL_VOLUME_STUFF=1 -w 1 step {END}",
+    "partial-align": f"USE_PARTIAL_VOLUME_STUFF=1 {CALL} f.mgh h.m3z a.gca o.mgh",
+    "partial-dark": "USE_PARTIAL_VOLUME_STUFF=1 -w 1 step x.mgh h.lta a.gca o.mgh",
+    "two-partial": f"USE_PARTIAL_VOLUME_STUFF=1 -w 1 step {TWO}",
+    # an atlas of several images
+    "two": f"{TWO}",
+    "two-align": f"{CALL} -write_renorm r.gca -save_gca q.gca {TWO}",
+    "two-steps": f"-w 1 step -relabel_unlikely 5 .1 {TWO}",
+    "two-pregibbs": f"-pregibbs p.mgh {TWO}",
+    "two-float": "h.mgh h2f.mgh h.m3z two.gca o.mgh",
+    "two-float-first": f"{CALL} f.mgh h2.mgh h.m3z two.gca o.mgh",
+    "two-short": "s.mgh h2f.mgh h.m3z two.gca o.mgh",
+    "two-affine": "h.mgh h2.mgh h.lta two.gca o.mgh",
+    "two-affine-align": f"{CALL} -write_renorm r.gca h.mgh h2.mgh h.lta two.gca o.mgh",
+    "two-affine-align-float": f"{CALL} f.mgh h2.mgh h.lta two.gca o.mgh",
+    "three-affine-align": f"{CALL} f.mgh h2.mgh h3f.mgh h.lta three.gca o.mgh",
+    "two-lh": f"-lh -save_gca q.gca {CALL} {TWO}",
+    "two-nowmsa": f"-nowmsa -save_gca q.gca {CALL} {TWO}",
+    "two-novar": f"-novar -save_gca q.gca {CALL} {TWO}",
+    "two-regularize": f"-regularize 0.3 -regularize_mean 0.2 {TWO}",
+    "two-smooth": f"-a 3 {TWO}",
+    "two-lscale": f"-lscale 3 1.05 -write_renorm r.gca {CALL} {TWO}",
+    "two-intensities": f"-ri i.txt {TWO}",
+    "two-renormalize": f"-renormalize r.txt {TWO}",
+    "two-example": f"-example g.mgh k.mgh -write_renorm r.gca {CALL} {TWO}",
+    "two-histogram": f"-h {TWO}",
+    "two-heq": f"-heq g.mgh {TWO}",
+    "two-normpd": f"-normpd {TWO}",
+    "two-normpd-align": f"-normpd {CALL} f.mgh h2f.mgh h.m3z two.gca o.mgh",
+    "one-normpd": f"-normpd {END}",
+    "two-wm": f"-fwm wm.mgh {TWO}",
+    "two-previous": f"-r k.mgh {TWO}",
+    "two-mask": f"-m m.mgh -write_likelihood lk.mgz {TWO}",
+    "two-probs": f"-write_probs pb {TWO}",
+    "two-expand": f"-expand {TWO}",
+    "two-edges": f"-e 1 {TWO}",
+    "two-big-ventricles": f"-bigventricles {TWO}",
+    "two-fcd": f"-fcd {TWO}",
+    "two-wmsa": "-wmsa -wmsa_probs wp -w 1 step dark.mgh h2.mgh h.m3z twosides.gca o.mgh",
+    "two-wmsa-surf": "-wmsa -surf . in dark.mgh h2f.mgh h.m3z twosides.gca o.mgh",
+    "two-iterate": "-renormalize_iter 9 1 -save_gca q.gca h.mgh h2.mgh h.m3z twopons.gca o.mgh",
+    "two-cross-sequence": "-cross-sequence -save_gca q.gca g.mgh h2.mgh h.m3z twopons.gca o.mgh",
+    "two-cross-sequence-new": f"-cross-sequence-new -save_gca q.gca {TWO}",
+    "two-cross-sequence-new-steps": f"-cross-sequence-new -w 1 step -save_gca q.gca {TWO}",
+    "lh-bright": f"-lh -lscale 12 1.1 -lscale 13 1.1 {CALL} x.mgh h.m3z a.gca o.mgh",
+    "two-lh-bright": f"-lh -lscale 12 1.1 -lscale 13 1.1 {CALL} {TWO}",
+    "two-gsmooth": f"-gsmooth 2 -save_gca q.gca {CALL} {TWO}",
+    "two-histo-norm": f"-histo-norm -write_renorm r.gca {CALL} {TWO}",
+    "two-histo-norm-plain": f"-histo-norm -write_likelihood lk.mgz {TWO}",
+    "two-mri": f"-mri ml.mgh {TWO}",
+    "two-conform": f"-conform {TWO}",
+    "two-flash": "-flash -save_gca q.gca t.mgh h2.mgh h.m3z pd.gca o.mgh",
+    "two-flash-align": f"-flash -tr 25 -te 4 -alpha 20 -write_renorm r.gca {CALL} t.mgh h2.mgh h.m3z pd.gca o.mgh",
+    "two-flash-raw": f"-flash {CALL} -regularize 0 -a 0 -write_renorm r.gca t.mgh h2.mgh h.m3z pd.gca o.mgh",
+    "two-tissue": "t.mgh h2.mgh h.m3z pd.gca o.mgh",
+    "two-tissue-steps": "-w 1 step t.mgh h2.mgh h.m3z pd.gca o.mgh",
+    "two-smaller": "h.mgh small.mgh h.m3z two.gca o.mgh",
+    "two-larger": "small.mgh h.mgh h.lta two.gca o.mgh",
+    "two-missing": "h.mgh none.mgh h.m3z two.gca o.mgh",
+    "two-letter-f": f"-f {TWO}",
+    "three": THREE,
+    "three-align": f"{CALL} -write_renorm r.gca -save_gca q.gca h.mgh h2.mgh h3f.mgh h.m3z three.gca o.mgh",
+    "three-options": f"-expand -e 1 -bigventricles -write_likelihood lk.mgz {THREE}",
+    "three-fcd": f"-fcd {THREE}",
+    "thin": "h.mgh h2.mgh h3.mgh h.m3z thin.gca o.mgh",
+    "thin-align": f"{CALL} -write_renorm r.gca f.mgh h2.mgh h3f.mgh h.m3z thin.gca o.mgh",
+    "derivative-x": "h.mgh h.m3z x.gca o.mgh",
+    "derivative-y": "-w 1 step -a 1 s.mgh h.m3z y.gca o.mgh",
+    "derivative-z": f"{CALL} -write_renorm r.gca f.mgh h.m3z z.gca o.mgh",
+    "derivatives": "-w 1 step -write_likelihood lk.mgz h.mgh h.m3z xyz.gca o.mgh",
+    "derivatives-align": f"{CALL} -write_renorm r.gca h.mgh h.m3z xyz.gca o.mgh",
+    "derivatives-of-two": "h.mgh h2f.mgh h.m3z pairs.gca o.mgh",
+    "derivatives-missing": "h.mgh h2.mgh h.m3z xyz.gca o.mgh",
     "no-previous": f"-r none.mgh {END}",
     "no-mask": f"-m none.mgh {END}",
     "no-intensities": f"-ri none.txt {END}",
@@ -597,7 +869,7 @@ def read(d: Path, p: subprocess.CompletedProcess | object) -> dict[str, str | by
     code = 139 if p.returncode == -11 else p.returncode
     out: dict[str, str | bytes] = {"status": str(code), "output": masked(p.stdout, d), "errors": masked(p.stderr, d)}  # fmt: skip
     for f in sorted(d.rglob("*")):
-        if f.is_file() and f.name not in _MADE and f.name not in _MORE:
+        if f.is_file() and f.name not in COMMON and f.name not in RARE:
             data = f.read_bytes()
             data = gzip.decompress(data) if f.suffix == ".mgz" else data
             data = data.replace(str(d).encode(), b"<folder>")
@@ -664,7 +936,6 @@ def main() -> int:
     root = calabel.ws() / "oracles" / "inputs" / "fs-ca-label-small"
     root.mkdir(parents=True, exist_ok=True)
     names = [n for n in CASES if not args.only or n in args.only.split(",")]
-    _make()
     differ = 0
 
     def locked(name: str) -> tuple[bool, str]:
@@ -683,13 +954,13 @@ def main() -> int:
 def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
     """A case run by both, in one folder (the volumes keep the command line)."""
     got = {}
-    argv = CASES[name].split()
+    given, argv = call(name)
     for who in ("fs", "candidate"):
         for f in d.rglob("*") if d.is_dir() else ():
             if f.is_file():
                 f.unlink()
-        inputs(d)
-        env = calabel.official_env(1 if who == "fs" else args.threads, d)
+        inputs(d, argv)
+        env = calabel.official_env(1 if who == "fs" else args.threads, d) | given
         if who == "fs":
             freesurfer_words.refuse(argv, env)
             p = oracle_cache.run(["mri_ca_label", *argv], env=env, cwd=d, outputs=[d],

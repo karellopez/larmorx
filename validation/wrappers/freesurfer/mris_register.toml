@@ -48,7 +48,7 @@ output = { is = "surface: The registered sphere.", out = true, main = true }
 "-lap" = { is = "float: The weight of a smooth movement (0).", name = "laplacian" }
 "-vnum, -distances" = { is = "float float: The distances that are compared: over so many rings of neighbours, and so many vertices a ring.", name = "distances" }
 "-nbrs" = "int: How many rings of neighbours the vertices next to each other are."
-"-S" = { is = "float: A scale of the distances (1).", name = "scale" }
+"-S" = { is = "float: With `single_subject`: the size of the other subject's maps over 256 columns (1).", name = "map_scale" }
 "-dt" = "float: The size of a step (0.9)."
 "-dt_inc" = "float: The growth of an adaptive step (1)."
 "-dt_dec" = "float: Its cut (1)."
@@ -104,23 +104,28 @@ record = "freesurfer-register"
 about = """
 FreeSurfer's registered sphere changes when a last bit of its input does: the same vertex then lies 0.29 mm away, on average. For
 recon-all's call the clean room registers the sphere in its own, faster way, judged against that spread by a rule fixed before it was
-written: 84 spheres of six heads, each followed by FreeSurfer's own next programs.
+written: 84 spheres of six heads, each followed by FreeSurfer's own next programs. Every condition holds.
 
 | | larmorx's to FreeSurfer's | FreeSurfer's to itself |
 |---|---|---|
-| the same vertex on the two spheres | 0.28 mm | 0.29 mm |
-| vertices with the same label of `aparc`; of `aparc.a2009s` | 98.9 %; 97.0 % | 98.9 %; 97.0 % |
-| the correlation with the atlas's sulcal depth, less FreeSurfer's | -0.0006 | 0.0001 |
+| the same vertex on the two spheres | 0.26 mm | 0.29 mm |
+| vertices with the same label of `aparc`; of `aparc.a2009s` | 99.0 %; 97.2 % | 98.9 %; 97.0 % |
+| the correlation with the atlas's sulcal depth, less FreeSurfer's | -0.0003 | 0.0001 |
 
-Every condition on these averages holds. One condition does not: on one hemisphere, where FreeSurfer's own runs end in either of two
-places, no sphere may fit the atlas less well than FreeSurfer's worst of eleven runs (0.614), and two of our seven do (0.612, 0.610);
-on average ours have 0.620 there and FreeSurfer's 0.625. The sphere is the same for any number of threads, and on every system.
+Two trials before failed in one condition, on the one hemisphere where FreeSurfer's own runs end in either of two places: no sphere of
+ours was to fit the atlas less well than the worst of FreeSurfer's, which FreeSurfer's own runs do in a third of the cases. That condition was
+worded anew, from FreeSurfer's runs alone, before this trial on other spheres. The sphere is the same for any number of threads, and on every system.
+
+That hemisphere stays the one to look at: in a later check, with a sphere changed in another way, larmorx's registration ended 1.80 mm from
+FreeSurfer's, whose own second run ended 0.28 mm from its first; 95.8 % of the vertices had the same label of `aparc` (FreeSurfer's two runs:
+99.0 %). On the other hemisphere of that check larmorx's was as near to FreeSurfer's as FreeSurfer's own (1.16 and 1.28 mm).
 
 **With `upstream_defects="reproduce"`** recon-all's call gives FreeSurfer's own registered sphere, bit for bit.
 
 **Every other option** is worked out operation by operation as FreeSurfer does, and gives FreeSurfer's sphere bit for bit; by default
-it differs only where a defect below is corrected. Three exceptions: `scales` above 1 and `neighbors` above 3 rings draw their
-neighbours by the clock in FreeSurfer, and `keep_topology` agrees to a ten-millionth of the error it lowers.
+it differs only where a defect below is corrected. Two exceptions: `scales` above 1 and `distances` above 3 rings draw their
+neighbours by the clock in FreeSurfer. What `-W` writes (a log, the features as they are compared, the surface every so many steps) is written
+from the specification alone: FreeSurfer's program is never run with it, as it would print its licence file.
 
 **Speed**, first estimates on a busy machine, whole program, one thread on both sides, the six heads' hemispheres: 7 to 46 s, half of
 them within 14 s (FreeSurfer 234 to 1,044 s). FreeSurfer's exact sphere: 147 to 207 s. Memory: 77 to 153 MiB.

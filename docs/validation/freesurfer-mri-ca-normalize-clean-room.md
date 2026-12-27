@@ -5,8 +5,8 @@
 - **Validated:** larmorx freesurfer mri_ca_normalize (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_normalize, on the same input (oracle cache), and recon-all's recorded step
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-normalize-clean-room --tier standard`
-- **Original programs:** 205 runs: 187 from the oracle cache, 18 run; cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-normalize-clean-room --tier standard`
+- **Original programs:** 205 runs: 188 from the oracle cache, 17 run; cache `<workspace>/oracles/cache`, mode `use`
 
 ## Thresholds
 
@@ -46,13 +46,13 @@
 | `small-aseg-int` | FS-22: FreeSurfer's result is what its memory held |
 | `small-read-passes` | FS-53: FreeSurfer's result is what its memory held |
 | `difftest/aseg-and-seg` | corrected: FS-338, FS-587 |
-| `difftest/no-white-peak` | corrected: FS-01, FS-286, GLIBC-07 |
+| `difftest/no-white-peak` | corrected: FS-01, FS-286 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (e86848b031c7) |
+| larmorx | 0.1.0rc1 (a4c453777ddf) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

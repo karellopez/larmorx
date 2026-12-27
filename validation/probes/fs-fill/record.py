@@ -23,16 +23,23 @@ import json
 import platform
 import re
 import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "validation" / "src"))
+
+from larmorx_validation.freesurfer import record_cases  # noqa: E402
+
 NAME = "freesurfer-mri-fill"
-STEP = re.compile(
-    r"^(\S+) (\S+) \((\w+), (\d+) thread\): (\w+); exit (\d+) recorded, (\d+) replayed; "
-    r"([\d.]+) s recorded, ([\d.]+) s now$",
-    re.M,
+#: The defects by which FreeSurfer reads or writes memory it does not own (the probe counts those cases).
+MEMORY = ("FS-52", "FS-53", "FS-1300")
+#: recon-all's one call, in both streams: what it is and its command.
+CALL = (
+    "recon-all's call: the two hemispheres' white matter, cut apart and made solid",
+    "mri_fill -a ../scripts/ponscc.cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab SubCorticalMassLUT.txt wm.mgz filled.mgz",
 )
 
 
@@ -54,10 +61,11 @@ def commit() -> str:
 
 def replays(path: Path) -> dict:
     """The ``mri_fill`` steps of one mode's replay output: verdicts and times."""
-    rows = [m.groups() for m in STEP.finditer(path.read_text(encoding="utf-8"))]
+    rows = [m.groups() for m in record_cases.STEP.finditer(path.read_text(encoding="utf-8"))]
     return {
         "runs": sorted({r[0] for r in rows}),
         "steps": len(rows),
+        "threads": sorted({int(r[3]) for r in rows}),
         "verdicts": dict(Counter(r[4] for r in rows)),
         "seconds": {
             "recorded": round(sum(float(r[7]) for r in rows), 1),
@@ -89,12 +97,28 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--probe", type=Path, nargs="+", required=True)
     ap.add_argument("--memory", type=Path)
     ap.add_argument("--atlas", type=Path, help="time_atlas.py's --json")
+    ap.add_argument(
+        "--atlas-commit",
+        default="",
+        help="the commit those times were taken at, when an earlier one",
+    )
     ap.add_argument("--golden", required=True)
     ap.add_argument("--golden-fix", required=True)
+    ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
+    ap.add_argument(
+        "--speed",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="time_steps.py's JSON files (its --base the clean room)",
+    )
+    ap.add_argument("--speed-note", default="", help="where and beside what the times were taken")
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
     a = ap.parse_args(argv)
-    stamp = commit()
-    probes = [probe(json.loads(p.read_text(encoding="utf-8"))) for p in a.probe]
+    stamp = a.commit or commit()
+    raw = [json.loads(p.read_text(encoding="utf-8")) for p in a.probe]
+    probes = [probe(p) for p in raw]
+    steps = record_cases.recorded_steps({"reproduce": a.replay_reproduce, "fix": a.replay_fix})
     rep = {"reproduce": replays(a.replay_reproduce), "fix": replays(a.replay_fix)}
     memory = []
     if a.memory and a.memory.is_file():
@@ -126,7 +150,13 @@ def main(argv: list[str] | None = None) -> int:
         "program": probes,
         "golden_sha256": {"reproduce": a.golden, "fix": a.golden_fix},
         "memory": memory,
+        "steps": steps,
+        "cases": record_cases.recorded(steps, {"": CALL})
+        + record_cases.probe_cases("mri_fill", raw, MEMORY),
+        "speed": record_cases.speed_from(a.speed, {"1": "recon-all's call"}, steps),
+        "speed_note": a.speed_note,
         "atlas_times": atlas,
+        **({"atlas_commit": a.atlas_commit} if a.atlas_commit else {}),
     }
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{NAME}.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
@@ -153,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
         v = r["verdicts"]
         lines.append(
             f"- `{mode}`: {r['steps']} steps of {len(r['runs'])} runs, **{v.get('REPRODUCED', 0)} "
-            f"reproduced**, {r['steps'] - v.get('REPRODUCED', 0)} not; at one thread "
+            f"reproduced**, {r['steps'] - v.get('REPRODUCED', 0)} not; on {' and '.join(map(str, r['threads']))} thread{'' if r['threads'] == [1] else 's'} "
             f"{r['seconds']['replayed']:.0f} s in all (recorded {r['seconds']['recorded']:.0f} s)."
         )
     lines += [
@@ -199,13 +229,13 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Golden cases",
         "",
-        "`crates-freesurfer/larmorx-freesurfer-volumes/tests/mri_fill_golden.rs`: ten "
+        "`crates-freesurfer/larmorx-freesurfer-volumes/tests/mri_fill_golden.rs`: twelve "
         "cases on 32^3 volumes of 2 mm made with integer arithmetic (recon-all's call with the "
         "log and a colour table, the fill without a segmentation with `-L`, `-topofix`, "
         "`-fillonly -rhv`, a `float` white matter with NaNs by their bits, `-lhonly` without a "
         "segmentation (FS-1301), `-rval` without its value (FS-1292), an output into a missing "
         "folder (FS-1299); `-atlas` on 56 x 24 x 24 volumes of 4 mm, with its morph and with one "
-        "cut short (FS-2070)), on every "
+        "cut short (FS-2070); the hole filling with `-T` 100 and 27 (FS-1296: it ends)), on every "
         f"platform: `reproduce` `{a.golden}`, the official program's value on the same inputs "
         f"(`prog.py --golden`); the default `{a.golden_fix}`.",
         "",
@@ -228,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
             "",
             "`validation/probes/fs-fill/time_atlas.py`: the head with an atlas of its own ventricles, "
             "recon-all's segmentation, both programs in the same loop (a first estimate: other jobs "
-            "ran beside it):",
+            f"ran beside it{f'; taken at commit `{a.atlas_commit}`' if a.atlas_commit else ''}):",
             "",
         ]
         for t in atlas:
@@ -238,6 +268,16 @@ def main(argv: list[str] | None = None) -> int:
                 f"FreeSurfer {f['seconds']:.0f} s and {f['peak_mib']:.0f} MiB, larmorx "
                 f"{x['seconds']:.0f} s and {x['peak_mib']:.0f} MiB."
             )
+    if payload["speed"]:
+        lines += [
+            "",
+            "## Speed",
+            "",
+            "`validation/probes/fs-speed/time_steps.py`: recon-all's call, the programs in turns in one memory box, the same thread "
+            f"count on every side, the medians in seconds. {a.speed_note}",
+            "",
+            *record_cases.speed_lines(payload["speed"]),
+        ]
     (a.out / f"{NAME}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {a.out / NAME}.json and .md from {stamp}")
     return 1 if stamp.endswith("-dirty") else 0

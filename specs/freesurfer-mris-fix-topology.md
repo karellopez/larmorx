@@ -188,6 +188,8 @@ six of FreeSurfer's runs** (each choice of six of the seven in turn, averaged), 
 
 **The rule's chances** (`rule.py chance`: three of FreeSurfer's own runs in the candidate's place against the other four, 2,000 deals, the margins made for that): a program exactly as good passes everything at once in **94.5 %** of trials; each measure alone in 98.3 % or more.
 
+**The same with whole runs, five against seven** (2026-12-27; what the figure would decide was written down before it was known, and no candidate existed): FreeSurfer's runs with the seeds 6 to 10 on every hemisphere, twelve runs each now; in 2,000 draws five whole runs of each hemisphere stand in the candidate's place beside the other seven (`whole_runs.py`). A program exactly as good passes everything at once in **95.1 %** of the trials (each measure alone in 98.0 % or more; the scatter of every figure is what the margins were made from: 0.034 for the fitness, 0.0011 mm for the white surfaces). **The rule stays as it is.**
+
 **Two measures hold one run against the extreme of several others** (looked at on 2026-12-25, after the same form had made a condition of `specs/freesurfer-mris-register.md` §6.3 fail FreeSurfer itself in a third of the trials). The share so far off falls with the number of the others, so both sides must have the same number:
 
 | each of FreeSurfer's runs against `n` of its others (410 defects) | 1 | 2 | 3 | 4 | 5 | 6 |

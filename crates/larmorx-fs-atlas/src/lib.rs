@@ -26,6 +26,7 @@
 mod barrier;
 pub mod ca;
 pub mod canorm;
+mod careg;
 pub mod cli;
 pub mod cortex;
 pub mod descent;
@@ -72,9 +73,13 @@ pub(crate) fn without<T>(
 }
 
 /// The end of a program: what it wrote is on its way, then the defects met are told on standard error (each
-/// once: what larmorx corrected, or what it reproduced).
+/// once: what larmorx corrected, or what it reproduced). GLIBC-07, whose correction shows in a printed number's last
+/// digit alone, is not told of every run: the programs' pages say it once.
 pub(crate) fn told(p: &mut larmorx_fs_core::Process) {
     p.flush();
-    let notices = p.take_notices();
-    notices.print(p.err());
+    let quiet = larmorx_core::defects::GLIBC_07.id;
+    let notices = p.take_notices().into_vec();
+    for n in notices.iter().filter(|n| n.defect.id != quiet) {
+        p.put_err(format!("larmorx: {}\n", n.line()).as_bytes());
+    }
 }

@@ -324,6 +324,10 @@ def run_recorded(head: Path, checks: CheckList) -> None:
         # (a longitudinal head's gets a base's edits after it)
         if "classic" in str(head) and not any("-transfer" in c for c, _ in recorded_calls(head)):
             official(PROGRAM, ["-T", "5", "brain.mgz", "brainmask.mgz", "o.mgz"], at.where, {})
+            # (the longitudinal stream then brings the base's edits over, in the same file)
+            for *options, source, mask, target in logged_calls(head, PROGRAM):
+                if "-transfer" in options and Path(target).name == final.name == Path(source).name:
+                    official(PROGRAM, [*options, "o.mgz", mask, "o.mgz"], at.where, {})
             theirs = undated(final.read_bytes())
             mine = at.written()["o.mgz"]
             checks(

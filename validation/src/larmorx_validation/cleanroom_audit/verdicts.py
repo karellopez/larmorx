@@ -69,8 +69,10 @@ CLEANROOM_PATHS = (
     "crates/larmorx-fs-classic",
     "crates/larmorx-fs-cortex",
     "crates/larmorx-fs-measures",
+    "crates/larmorx-fs-scripts",
     "crates/larmorx-fs-surf",
     "crates/larmorx-fs-surfaces",
+    "crates/larmorx-fs-topology",
     "crates/larmorx-fs-volumes",
     "crates/larmorx-surface-registration",
     "crates/larmorx-workbench",
@@ -148,8 +150,16 @@ TOOL_NAMES = {
         "FreeSurfer",
         "fs-measures",
     ): "FreeSurfer's programs of the ribbon, the labels and the tables (larmorx-fs-measures)",
+    (
+        "FreeSurfer",
+        "fs-scripts",
+    ): "FreeSurfer's scripts that recon-all starts (larmorx-fs-scripts)",
     ("FreeSurfer", "fs-surf"): "FreeSurfer's surfaces and their files (larmorx-fs-surf)",
     ("FreeSurfer", "fs-surfaces"): "FreeSurfer's surface programs (larmorx-fs-surfaces)",
+    (
+        "FreeSurfer",
+        "fs-topology",
+    ): "FreeSurfer's programs that make a surface a sphere (larmorx-fs-topology)",
     ("Workbench", "commands"): "Connectome Workbench's wb_command (larmorx-workbench)",
     ("GNU", "cbrtf_glibc"): "cbrtf with glibc 2.35's bits (larmorx-core)",
     ("GNU", "sincos_glibc"): "sin, cos, sincos with glibc 2.35's bits (larmorx-core)",
@@ -202,10 +212,14 @@ def tool_of(rel: str) -> tuple[str, str] | None:
         return ("FreeSurfer", "fs-cortex")
     if rel == "crates/larmorx-fs-measures" or rel.startswith("crates/larmorx-fs-measures/"):
         return ("FreeSurfer", "fs-measures")
+    if rel == "crates/larmorx-fs-scripts" or rel.startswith("crates/larmorx-fs-scripts/"):
+        return ("FreeSurfer", "fs-scripts")
     if rel == "crates/larmorx-fs-surf" or rel.startswith("crates/larmorx-fs-surf/"):
         return ("FreeSurfer", "fs-surf")
     if rel == "crates/larmorx-fs-surfaces" or rel.startswith("crates/larmorx-fs-surfaces/"):
         return ("FreeSurfer", "fs-surfaces")
+    if rel == "crates/larmorx-fs-topology" or rel.startswith("crates/larmorx-fs-topology/"):
+        return ("FreeSurfer", "fs-topology")
     if rel == "crates/larmorx-fs-volumes" or rel.startswith("crates/larmorx-fs-volumes/"):
         return ("FreeSurfer", "fs-volumes")
     # a method of larmorx's own in MSM's place, no program's clean room: the audit shows that nobody who wrote it

@@ -36,3 +36,10 @@ scripts/orchestration/boxed.sh 4 python -P $D/firstpatch.py --program $W/patch -
   and every coordinate after the smoothing and the matching, bit for bit, beside a copy of the program that prints them.
 - What the text had wrong or left out: a vertex's normal in the edge table (its corners' products not made unit), the defect vertices' missing intensities there (FS-1755), a face without a normal tried again a hundred times larger, no vertex marked when the faces are looked for, the curvature histograms not smoothed.
 - **The making of a patch blows up a last digit**: one rounding of the face normals changed, 26 of 175 patches have a vertex more than 0.01 mm elsewhere, 19 more than 0.1 mm; 23 another fitness by more than 0.01, one by 8.7.
+
+## Which corner stands first (relay 56, 2026-12-27)
+
+`turned.py` holds §4b.10's rule for a new face's corners in `float`, from the text alone. The faces come from a copy of FreeSurfer's program with one line more after the face is added in the retessellation (`utils/mrisurf_defect.cpp`): when the face's first corner is no longer the vertex it was made for, `TURNED <the three as given> -> <the three as stored>` and
+for each of the three `P <its position> C <its place on the sphere>` (`%a`) on standard error; run with `-ga -niters 0 -patches 1000 -correct_defect 11 -seed 3` on ds005454-sub-16's left hemisphere and `15 -seed 6` on ds002422-sub-02's.
+
+**Results**: 4 such faces in the two runs, all 4 as the rule gives them; two of them are the clean room's patches 938 and 266, whose fitness differed.

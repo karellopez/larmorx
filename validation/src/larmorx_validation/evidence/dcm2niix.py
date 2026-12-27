@@ -362,7 +362,7 @@ def _example(ctx: core.Context, case: str, texts: dict) -> dict:
             },
         ],
         "metrics_note": texts.get("metrics_note"),
-        "tables": [_header_table(e, case), _sidecar_table(e, case)],
+        "tables": [*_header_table(e, case), *_sidecar_table(e, case)],
         "provenance": common.provenance(
             info, f"{TOOL}/{case}", [{"dataset": texts["dataset"], "licence": texts["licence"]}]
         ),
@@ -407,7 +407,24 @@ def _row(name: str, texts: list[str], why: str = "") -> dict:
     }
 
 
-def _header_table(e: fcache.Entry, case: str) -> dict:
+def _apart(tid: str, title: str, what: str, rows: list[dict], note: str) -> list[dict]:
+    """A table of what the replica's default writes otherwise, and one of what is the same in every run, behind one
+    line that opens (``what``: the rows' name)."""
+    cols = [what.capitalize(), PROGRAM, "replica, reproduce", "replica, fix", "Verdict"]
+    same = [x for x in rows if x["cells"][-1].get("verdict") == "bit-identical"]
+    other = [x for x in rows if x not in same]
+    out = []
+    if other:
+        out.append(common.table(tid, f"{title}: what differs by default", cols, other, note=note))
+    if same:
+        t = common.table(f"{tid}-same", f"{title}: what is the same", cols, same, note="" if other else note)  # fmt: skip
+        many = f"{len(same)} {what}{'' if len(same) == 1 else 's'}"
+        t["fold"] = f"**{many}**: the replica's value is the program's, in both modes."
+        out.append(t)
+    return out
+
+
+def _header_table(e: fcache.Entry, case: str) -> list[dict]:
     """Every field of the header that holds something, by the three runs."""
     import nibabel as nib
 
@@ -418,11 +435,11 @@ def _header_table(e: fcache.Entry, case: str) -> dict:
         texts = [_shown(h.structarr[name]) for h in its]
         if any(t.strip("0., ") for t in texts):
             rows.append(_row(name, texts))
-    return common.table(
-        "header",
+    return _apart(
+        f"{case}-header",
         "The NIfTI header, the replica against the original"
         + (" (the image set straight)" if end else ""),
-        ["Field", PROGRAM, "replica, reproduce", "replica, fix", "Verdict"],
+        "field",
         rows,
         note="Every field that holds something, read by nibabel.",
     )
@@ -432,7 +449,7 @@ def _header_table(e: fcache.Entry, case: str) -> dict:
 PLACE = ("Institution", "DeviceSerial", "StationName", "StudyDescription", "ProcedureStep")
 
 
-def _sidecar_table(e: fcache.Entry, case: str) -> dict:
+def _sidecar_table(e: fcache.Entry, case: str) -> list[dict]:
     """Every key of the BIDS sidecar, by the three runs."""
     its = [
         json.loads((e.dir / n / "image.json").read_text("utf-8"))
@@ -447,7 +464,7 @@ def _sidecar_table(e: fcache.Entry, case: str) -> dict:
     rows = []
     for key in keys:
         texts = [
-            common.clip(json.dumps(x[key], ensure_ascii=False), 44) if key in x else "" for x in its
+            common.clip(json.dumps(x[key], ensure_ascii=False), 36) if key in x else "" for x in its
         ]
         if key in own:
             cells = [
@@ -459,10 +476,10 @@ def _sidecar_table(e: fcache.Entry, case: str) -> dict:
             rows.append({"head": f"`{key}`", "cells": cells})
             continue
         rows.append(_row(key, texts))
-    return common.table(
-        "sidecar",
+    return _apart(
+        f"{case}-sidecar",
         "The BIDS sidecar, the replica against the original",
-        ["Key", PROGRAM, "replica, reproduce", "replica, fix", "Verdict"],
+        "key",
         rows,
         note="Every key of the three files (—: not there)"
         + (
@@ -713,6 +730,7 @@ def export(ctx: core.Context) -> dict:
         "speed": None,
         "tables": [_truth_table(ctx), _complete_table(ctx)],
         "examples": examples,
+        "fold_same": True,  # equal comparisons behind one line, tables as lists on a narrow page
     }
     impl |= {  # (as present.implementation, for a software of one program)
         "title": f"Agreement, replica against the original: `dcm2niix` {VERSION}",

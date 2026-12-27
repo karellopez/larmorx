@@ -1022,6 +1022,8 @@ neighbours (with `DIAG_SHOW` and `DIAG_VERBOSE` set, `   k=<vno %5d> <n> nbr = <
 on standard output) the neighbour's `x`, `y`, `z` plus the next three `h`, and its unripped faces'
 normals recomputed as above (on a plane or a patch neither the neighbours nor these normals change: only `x` and `y` of the vertex itself). The next round retries only these vertices (not their neighbours). A
 vertex still kept after the fifth round keeps the normal it had (the default computation: FS-121).
+**Where that normal belongs to other positions it is worth nothing** (relay 57): on a flat patch whose faces are not all the same way up, a vertex with as many faces up as down has corner normals `(0, 0, 1)` and `(0, 0, -1)` that cancel to the last bit, whatever its `x` and `y` are moved by, so it is kept after every round; the normal it "had" is the one of the **surface the patch was cut from** (`-p` reads `?h.orig` first), and a curvature fitted along it is noise
+(H from -406 to 3.2 at 5 of 3,976 vertices of a made patch). In FreeSurfer the number is memory never written: 0 there in both runs tried (memory that comes fresh from the system), and with the normal `(0, 0, 0)` every height, both principal curvatures and `H` and `K` are 0. So when the positions have been read anew since the normal was made (a patch, another file's positions), such a vertex has **no** normal, `(0, 0, 0)`, in both modes, noted (FS-121).
 
 `h(i, k, c)`: the FNV-1a hash of the 12 bytes of the three unsigned 32-bit integers `i`, `k`, `c`
 (little-endian; 64-bit arithmetic: from `0x811c9dc5`, per byte `hash = (hash xor byte) × 16777619
@@ -5078,9 +5080,24 @@ else 1. The coplanar test projects onto the axis plane where `N1` is largest (`|
 edge of U (Antonio's test: `A` the V edge, `B = U0 - U1`, `C = V0 - U0` in the plane's two axes, `f =
 Ay Bx - Ax By`, `d = By Cx - Bx Cy`; when `f > 0` and `0 <= d <= f`, or `f < 0` and `f <= d <= 0`,
 `e = Ax Cy - Ay Cx` in `[0, f]` (or `[f, 0]`) is an intersection), then whether `V0` lies in U or `U0`
-in V (the three edge-line values all of one sign, strictly). `triangle_ray_intersect` and
-`intersect_RayTriangle` (the file's ray tests) as their sources; no default-path program in this wave
-calls them.
+in V (the three edge-line values all of one sign, strictly).
+**A triangle whose corners lie on one line** never comes here as it stands in a program that reads a surface (relay 57, the seventh chain's 37): when the surface is read its metric properties move every vertex without a normal, and that vertex's neighbours, by up to 0.001 mm on each axis (§40: a fixed rule by a hash, no random state), so the test sees a thin, proper triangle. That is why FreeSurfer says "crossing" exactly where the line really runs through the other face: 1,150 made pairs with at most one face on a line: all 591 proper ones by the test alone, 556 of the other 559 with a move of that size (118 of them hang on the move's digits); by the test on the corners as they were given 255 are otherwise. Two faces count as neighbours to be tested only when they share a voxel (136.4).
+
+**136.6a A ray and a face** (`triangle_ray_intersect(p, n, U0, U1, U2)`; `mris_expand -norm`, §158.9; relay 56). `p`, `n` and the
+corners in `double`, but **how far the plane lies is worked out in single precision**:
+1. `b1 = U1 - U0`; `b2 = b1 x (b1 x (U2 - U0))`; each over its length (`sqrt((x² + y²) + z²)`; a length below
+   `FLT_EPSILON`: no hit), all `double`.
+2. The 3 x 3 matrix of `float`s with the columns `b1`, `b2`, `-n` (each number rounded), its inverse by
+   `specs/freesurfer-maths.md` §17.5's "SVD inverse" (`float`), times `p - U0` rounded to `float` (§8.1's
+   product): the third number of the product is `t` (a `float`).
+3. The hit `q = p + t n` (`double`). (A `t` below 0 is a hit too: §158.9 asks for its side.)
+4. For each edge in turn, from `A` to `B` with the third corner `C` (U0 U1 U2, then U1 U2 U0, then U2 U0 U1):
+   `l = (B - A) / |B - A|`, `f = l (l . (C - A))`; `(C - A - f) . ((q - A) - f)` (`double`, dot products left to
+   right) below 0 and not within 1e-15 of it: no hit.
+`intersect_RayTriangle` (softsurfer's test): `n = (V1 - V0) x (V2 - V0)`, length 0: -1; `a = -n . (p - V0)`, `b = n . d`
+(rounded to `float`); `|b| < 1e-8`: 2 when `a` is 0, else 0; `r = a / b` (`float`) below 0: 0; `q = p + r d`; then with
+`uu, uv, vv, wu, wv` (`float`, `w = q - V0`) and `D = uv uv - uu vv`: `s = (uv wv - vv wu) / D` outside `[0, 1]`: 0;
+`t = (uv wu - uu wv) / D` below 0 or `s + t` above 1: 0; else 1.
 
 **136.7 Filling holes** (`MRISfillHoles(surf, fieldname, mri, thresh)`). Both a field name and a
 volume: `ERROR: MRISfillHoles(): fieldname=<name> and mri is non-null`, -1; neither: `ERROR:
@@ -5765,7 +5782,7 @@ around the probe's voxel (x, then y, then z from -1 to 1, those already scanned 
 most `(R - 1) vres`; scan the shell at Chebyshev distance `R` (x from -R to R, y from -R to R, z from
 -R to R, but where neither x nor y is on the shell's wall only z = -R and z = R). (f) *the answer*:
 the best's number and distance, or -1 and 1000 when there is none or its distance is above the limit.
-Equal distances keep the first found.
+Equal distances keep the first found. **Not always the nearest**: a vertex was put into its bucket by a `float` division (136.1), so one beside a wall may lie in the next bucket, and the early ends of (e) can then answer with a vertex that is not the nearest (seen with voxels of 2 mm: 1.0 mm in place of 0.99996): the buckets and the ends together decide.
 
 A shell beyond the farthest bucket of the table (by Chebyshev distance from the probe's voxel) holds
 no bucket, so an implementation may stop there with the same answer (FreeSurfer looks at every voxel
@@ -6260,7 +6277,7 @@ face <n> is outside the surface's <nf> faces (FreeSurfer reads memory outside th
 of each `float` coordinate, §136's; beyond the table nothing with `reproduce`, the table's edge by
 default: §136's FS-910); no bucket: returns 0. Else the bucket's faces in its order, skipping a face that
 has vertex `vno` as a corner (-1: none skipped): the ray from the widened `p` along the widened `n`
-against the face's current positions (§136.6's ray-triangle intersection); for a hit, `o` its offset from
+against the face's current positions (§136.6a); for a hit, `o` its offset from
 `p` rounded per coordinate, `s = (ox² + oy²) + oz²`, `dot = (ox nx + oy ny) + oz nz`; a hit with `dot >= 0`
 whose widened `sqrt(s)` is below the nearest so far (from 10,000) becomes the nearest and is stored in
 `dist`. Returns 1 when a hit was taken, else 0 (`dist` unchanged). FS-1012: a table of vertices lists

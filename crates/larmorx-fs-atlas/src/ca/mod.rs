@@ -20,6 +20,7 @@
 //! - [`moved`]: the renormalisation's structures under a linear transform (§4.5's last sentence);
 //! - [`order`]: the random orders of the visits (§4.12);
 //! - [`ventricles`]: the expanded ventricles' own start before that (§5.18);
+//! - [`several`]: an atlas of several inputs, and `-normpd` (§4.14, §5.3);
 //! - [`sequence`]: the atlas scaled by the image's histograms (§5.17);
 //! - [`wmsa`]: `-wmsa`, the hypointensities found once more (§5.9);
 //! - [`program`]: the run and its messages in order (§6.1).
@@ -27,6 +28,7 @@
 //! The renormalisation (§4.5) is the registration's ([`crate::renorm`]).
 
 pub mod acquisition;
+pub mod aligned;
 pub mod aqueduct;
 pub mod cli;
 pub mod edits;
@@ -46,6 +48,7 @@ pub mod order;
 pub mod pieces;
 pub mod program;
 pub mod sequence;
+pub mod several;
 pub mod table;
 pub mod unlikely;
 pub mod ventricles;

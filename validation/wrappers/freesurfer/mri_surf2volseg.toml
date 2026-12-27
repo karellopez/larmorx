@@ -51,3 +51,15 @@ r.output.data                                                                   
 "--threads, --nthreads" = "`n_threads`"
 "--debug, --crs-test" = "lines for looking at its work, and a single voxel"
 "--help, --usage, --version, -h, -u" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-measures"
+record = "freesurfer-surf2volseg"
+about = """
+Its volumes are FreeSurfer's: every voxel of recon-all's five calls on the recorded heads, and of every option; by default it differs only where a defect below
+is corrected. The volume is the same for any number of threads.
+
+**Speed.** FreeSurfer looks at every vertex within 16 mm of a voxel, and at every vertex of the surface when the nearest has the voxel on its wrong side. Here
+the vertices are sorted into small cubes, a voxel sees those around it from the inside out, and begins with what its neighbour found. recon-all's calls on a
+head, whole program, first estimates on a busy machine: the ribbon 0.6 s on one thread, 0.25 on four (FreeSurfer: 5); the cortex's regions 0.9 and 0.35
+(FreeSurfer: 78); the white matter's 1.1 and 0.4 (FreeSurfer: 20). It holds 0.2 GB."""

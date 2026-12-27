@@ -525,7 +525,7 @@ from 0; when it is exactly 0 a peak search returns -1.
 7. When `hi - lo < 12`, and only then: hi += (12 - (hi - lo)) / 2, then lo -= (12 - (hi - lo)) / 2 with the new hi (integer
    divisions); then lo = max(0, lo), hi = min(nbins - 1, hi). **A window of 12 bins or more is not cut to the histogram.** With a bin size of 1 step 5's bins are computed, not searched
    (§5.5's find bin), so where the peak lies nearer to an end than `θ` they fall outside: FreeSurfer then sums the memory beside the histogram (**FS-1721**: four runs of one call gave a width of 1.4, of
-   0.1 and two crashes). **Both modes** end the window with the histogram there, noted.
+   0.1 and two crashes; in two programs FreeSurfer's answer is that of empty bins there in every run, whatever the memory held: `mri_em_register -robust`, five runs of five). **By default** the window ends with the histogram; with `reproduce` the bins that are not there count as empty ones (their places going on); noted in both.
 8. δ = `(double)(bin_size / 10)` (float division), σ_max = `(double)((float) A.nbins A.bin_size / 2)`.
    For σ = δ while σ ≤ σ_max (σ += δ), with `r = σ √(2π)` (√(2π) = `sqrt(2π)` in double):
    the scale `s = (Σ counts[b] / g_b) / n` over the bins b = lo..hi with `g_b = (1 / r) exp(-z z / ((2

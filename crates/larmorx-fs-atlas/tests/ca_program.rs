@@ -105,8 +105,16 @@ fn training() -> Vec<Vec<i32>> {
         .collect()
 }
 
+/// How an atlas's classes are written: its inputs, the file's flags, and the means and covariances of a class from one
+/// mean and one variance.
+type Classes = (i32, i32, fn(f32, f32) -> Vec<f32>);
+
 /// A small atlas file (version 5.0) with the labels beside each class.
 fn atlas_bytes() -> Vec<u8> {
+    atlas_bytes_of((1, 0, |m, v| vec![m, v]))
+}
+
+fn atlas_bytes_of((inputs, flags, numbers): Classes) -> Vec<u8> {
     let heads = training();
     let at = |h: &[i32], p: [i64; 3]| {
         let p = p.map(|v| v.clamp(0, N - 1));
@@ -116,7 +124,7 @@ fn atlas_bytes() -> Vec<u8> {
     for v in [5.0, 2.0, 4.0] {
         put_f32(&mut b, v);
     }
-    for v in [24, 24, 24, 12, 12, 12, 1, 0] {
+    for v in [24, 24, 24, 12, 12, 12, inputs, flags] {
         put_i32(&mut b, v);
     }
     let cube = |o: [i64; 3], n: i64| {
@@ -149,8 +157,10 @@ fn atlas_bytes() -> Vec<u8> {
         for (l, (n, beside)) in seen {
             let (_, m, v) = CLASSES.into_iter().find(|c| c.0 == l).unwrap();
             put_i32(&mut b, l);
-            put_f32(&mut b, m + ((x + 2 * y + 3 * z + l) % 5) as f32 / 2.0);
-            put_f32(&mut b, v + ((x + y * z) % 7) as f32);
+            let m = m + ((x + 2 * y + 3 * z + l) % 5) as f32 / 2.0;
+            for v in numbers(m, v + ((x + y * z) % 7) as f32) {
+                put_f32(&mut b, v);
+            }
             for side in beside {
                 put_i32(&mut b, side.len() as i32);
                 for (l, k) in side {
@@ -337,7 +347,9 @@ fn once(dir: &Path, args: &str, threads: usize) -> (i32, String) {
         Box::new(err.clone()),
     );
     let text = String::from_utf8_lossy(&out.0.lock().unwrap()).into_owned();
-    let from = text.find("reading 1 input").unwrap_or(0);
+    let from = text
+        .find(" input volumes\n")
+        .map_or(0, |i| text[..i].rfind("reading").unwrap_or(0));
     let kept: String = text[from..]
         .lines()
         .filter(|l| !(l.starts_with("mri_ca_label ") || l.starts_with("SUBJECTS_DIR")))
@@ -363,19 +375,19 @@ fn the_program_golden_and_threads() {
     let cases = [
         (
             "-relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3d a.gca o.mgh",
-            "e7900daece8e42483708ba72ec2dba6b 1e1be8a6614f4c07c89eef1982704681 b36a057d40f58d1d4c84bc3c016a9e4e",
+            "e7900daece8e42483708ba72ec2dba6b 1e1be8a6614f4c07c89eef1982704681 126929de9883e1eb0513a3bc8d291abc",
         ),
         (
             "-relabel_unlikely 5 .2 -novar -lscale 3 1.02 -nocerebellum h.mgh h.m3d a.gca o.mgh",
-            "b75b597cc1a7b80ab655cab914c3afb8 e3b0c44298fc1c149afbf4c8996fb924 c55057e13020fc6e111378ed47ff51ef",
+            "b75b597cc1a7b80ab655cab914c3afb8 e3b0c44298fc1c149afbf4c8996fb924 9cc4a9d9f252389dd5c49e306b62b61b",
         ),
         (
             "-h -fwm h.mgh -expand -write_likelihood l.mgh h.mgh h.m3d a.gca o.mgh",
-            "c4fac5726623963e2486581191357851 e3b0c44298fc1c149afbf4c8996fb924 2f570df542c4d4fc24ff5692b89a7988 90acb10522559906d4f10dbd74f83f81",
+            "c4fac5726623963e2486581191357851 e3b0c44298fc1c149afbf4c8996fb924 74bd559796112d5d8b6608d0787eb820 90acb10522559906d4f10dbd74f83f81",
         ),
         (
             "-example h.mgh h.mgh -heq h.mgh -a 1 -relabel_unlikely 5 .2 h.mgh h.m3d a.gca o.mgh",
-            "720f0130366ad6e22892f3d9db53ed79 e3b0c44298fc1c149afbf4c8996fb924 706ce4d918930c54b06e2bf713510bc2",
+            "720f0130366ad6e22892f3d9db53ed79 e3b0c44298fc1c149afbf4c8996fb924 c796218336ab301ade4a1c028ed29346",
         ),
         (
             "-nogibbs -nohippo -a 1 -nowmsa -lh h.mgh none a.gca o.mgh",
@@ -415,7 +427,7 @@ fn the_other_options_golden_and_threads() {
     let cases = [
         (
             "-e 1 -wm h.mgh -gsmooth 1 -bigventricles -vent-fix 3 100 2 -n 1 -write_likelihood l.mgh h.mgh h.m3d a.gca o.mgh",
-            "664531352ef6f7a6ef3f8d6f6986e0fb e3b0c44298fc1c149afbf4c8996fb924 1b1487e6da6342f98fb5181a2ee0ba22 90fcf4464640243d56f874b6c89eaf53",
+            "664531352ef6f7a6ef3f8d6f6986e0fb e3b0c44298fc1c149afbf4c8996fb924 e80195f124f80efabbe0ef2619b239bc 90fcf4464640243d56f874b6c89eaf53",
         ),
         (
             "-relabel_unlikely 5 .2 -align h.mgh h.lta a.gca o.mgh",
@@ -427,7 +439,79 @@ fn the_other_options_golden_and_threads() {
         ),
         (
             "-cross-sequence-new h.mgh h.m3d a.gca o.mgh",
-            "51b4fcaa9e04acc2ec6153c0ff5c3957 e3b0c44298fc1c149afbf4c8996fb924 4acd78a07a36e16f2c89b0b85c3a8a53",
+            "51b4fcaa9e04acc2ec6153c0ff5c3957 e3b0c44298fc1c149afbf4c8996fb924 f45d853d1ab92f3c83e70b255f6ec79a",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (args, want) in cases {
+        let first = once(&d.0, args, 1);
+        assert_eq!(first.0, 0, "{args}");
+        if want != first.1 {
+            wrong.push(format!("{args}: {}", first.1));
+        }
+        assert_eq!(once(&d.0, args, 3), first, "3 threads: {args}");
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Atlases of two images, of three (the third nearly without variance) and of an image and its derivatives.
+#[test]
+fn several_inputs_golden_and_threads() {
+    let d = Folder::new("several");
+    let two = |m: f32, v: f32| vec![m, 230.0 - 1.5 * m, v, -0.4 * v, 1.5 * v];
+    let three = |m: f32, v: f32| {
+        let other = 230.0 - 1.5 * m;
+        vec![m, other, 30.0 + m, v, -0.4 * v, 0.0, 1.5 * v, 0.0, 0.004]
+    };
+    let slopes = |m: f32, v: f32| {
+        let own = [m, m / 300.0, 0.0, -m / 300.0];
+        let rows = [v, 0.5, -0.5, 0.0, 9.0, 0.5, 0.25, 8.0, 0.0, 10.0];
+        own.into_iter().chain(rows).collect()
+    };
+    let atlases: [(&str, Classes); 3] = [
+        ("2.gca", (2, 0, two)),
+        ("3.gca", (3, 0, three)),
+        ("s.gca", (4, 14, slopes)),
+    ];
+    for (name, classes) in atlases {
+        std::fs::write(d.0.join(name), atlas_bytes_of(classes)).unwrap();
+    }
+    // the head turned over, and brighter by 30, with the noise of other voxels
+    let head = volume_bytes();
+    let mut draw = Draw(31);
+    for (name, bright) in [("h2.mgh", false), ("h3.mgh", true)] {
+        let mut b = head.clone();
+        for v in &mut b[284..284 + VOXELS] {
+            let own = i32::from(*v);
+            let noise = draw.below(7) - 3;
+            *v = match own {
+                0 => 0,
+                _ if bright => (own + 30 + noise).clamp(0, 255) as u8,
+                _ => (230 - own * 3 / 2 + noise).clamp(0, 255) as u8,
+            };
+        }
+        std::fs::write(d.0.join(name), b).unwrap();
+    }
+    let cases = [
+        (
+            "-relabel_unlikely 5 .2 -align -write_likelihood l.mgh h.mgh h2.mgh h.m3d 2.gca o.mgh",
+            "89f71e7f84a88ef989ed6f1ec6caea71 e5a221615991db0dde7d2b5812b85e06 8b56688993becb89d5b3eb14ce520c28 fc911b2ff3451ea05c92a903cfddb162",
+        ),
+        (
+            "-normpd -cross-sequence-new -e 1 -expand -bigventricles h.mgh h2.mgh h.lta 2.gca o.mgh",
+            "69e509add2f224eb81e95d6f59fe4537 e3b0c44298fc1c149afbf4c8996fb924 1bbb62e0ad1bf9e47bd57db75ab5b9f0",
+        ),
+        (
+            "-relabel_unlikely 5 .2 -align h.mgh h2.mgh h.lta 2.gca o.mgh",
+            "62a3f7fa640e67e76fbd515d8350e309 e5a221615991db0dde7d2b5812b85e06 15878d8e85f655f7bc875903bb00dd01",
+        ),
+        (
+            "-novar -fcd h.mgh h2.mgh h3.mgh h.m3d 3.gca o.mgh",
+            "c091e1bba6af5b231c1901091cf75cc2 e3b0c44298fc1c149afbf4c8996fb924 3d16aa2989020323acd18d114dd074d6",
+        ),
+        (
+            "-write_likelihood l.mgh h.mgh h.m3d s.gca o.mgh",
+            "71b3e71091ca50c090409b9f4d622e50 e3b0c44298fc1c149afbf4c8996fb924 72b4b731e15d84ed2704df47b868ba4a 2815589c8766343cb029bdf6f6fa570e",
         ),
     ];
     let mut wrong = Vec::new();

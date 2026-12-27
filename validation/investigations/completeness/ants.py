@@ -805,10 +805,16 @@ DEAD: list[tuple[str, str, str, str, str, str]] = [
 #: What larmorx refuses by name and no file is at hand for: the source line of its refusal, and what ITK does.
 NO_FILE = (
     (
-        "GDCM, 12-bit progressive JPEG",
-        "crates/larmorx-io/src/itk_image/gdcm/jpeg.rs",
-        "progressive",
-        "ITK reads it (gdcmjpeg's 12-bit library)",
+        "JPEG: blocks of other sizes than 8 by 8 (IJG's own extension since release 8, in no standard)",
+        "crates/larmorx-io/src/jpeg/decode.rs",
+        "Release 8 and later take the last coefficient's number for the blocks' size",
+        "ITK reads it (libjpeg 9f)",
+    ),
+    (
+        "JPEG: the reversible colour transform (IJG's own extension since release 9)",
+        "crates/larmorx-io/src/jpeg/decode.rs",
+        "JERR_UNKNOWN_MARKER",
+        "ITK reads it (libjpeg 9f)",
     ),
 )
 
@@ -826,9 +832,9 @@ def rarer_rows(r: Runner, folder: Path, pool: ThreadPoolExecutor) -> list[Row]:
         for (fmt, what, _), (a, s, detail) in zip(files, results, strict=True)
     ]
     for item, file, word, does in NO_FILE:
-        if word not in (Path(__file__).parents[3] / file).read_text(encoding="utf-8").lower():
+        if word not in (Path(__file__).parents[3] / file).read_text(encoding="utf-8"):
             raise ValueError(f"{file}: no {word!r}")
-        rows.append(Row("ImageMath", section, item, does, "refused", "by name; no file of it is at hand"))  # fmt: skip
+        rows.append(Row("ImageMath", section, item, does, "refused", "by name; only IJG's own cjpeg writes such files"))  # fmt: skip
     return rows
 
 

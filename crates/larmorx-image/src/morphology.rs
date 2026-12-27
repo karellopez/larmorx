@@ -38,21 +38,29 @@
 //! # Grayscale filters
 //!
 //! The maximum (dilation) or minimum (erosion) over the ball, outside voxels counting as the
-//! filter's boundary value (`NonpositiveMin` for dilation, `max` for erosion). ITK chooses
-//! between a direct neighbourhood scan and a moving histogram; both give that extreme value.
-//! Opening and closing pad the image by `r` (with `max` for opening, `NonpositiveMin` for
-//! closing), filter twice and crop (`SafeBorder`). larmorx splits the ball into runs along
-//! the first axis: the maximum over a run of half-width `w` is computed once per row for
-//! every `w`, then combined over the ball's rows. Values are compared as the integers of
-//! `f32::total_cmp`, so the result is exact; the one case where ITK's result depends on its
-//! algorithm (a neighbourhood holding both `-0.0` and `+0.0` whose extreme is zero) gives
-//! `+0.0` for the maximum and `-0.0` for the minimum here.
+//! filter's boundary value (`NonpositiveMin` for dilation, `max` for erosion). Opening and closing
+//! pad the image by `r` (with `max` for opening, `NonpositiveMin` for closing), filter twice and
+//! crop (`SafeBorder`). larmorx splits the ball into runs along the first axis: the maximum over a
+//! run of half-width `w` is computed once per row for every `w`, then combined over the ball's rows,
+//! on the integers of `f32::total_cmp`, so the result is exact.
+//!
+//! ITK chooses between a direct scan of the neighbourhood (`Basic*ImageFilter`) and a moving
+//! histogram ([`uses_histogram`]); they agree wherever the extreme value has one bit pattern.
+//! Where it has not, the values follow the algorithm ITK chooses:
+//! - the scan starts from the type's largest (smallest) value and takes a voxel that is smaller
+//!   (larger): NaN is never taken, a ball of nothing but infinities gives `f32::MAX` (`-MAX`), and
+//!   among zeros of both signs the first in the ball's order stays ([`signs_of_zeros`]);
+//! - the histogram ([`moving_histogram`]) keeps the zero it met first, infinities, and loses count
+//!   of NaN. On an image one voxel wide it also walks on with the histogram of a wrong place
+//!   ([`lines_lose_their_place`]): [`Grayscale::differing`] counts those voxels, and `itk` chooses
+//!   between ITK's values and the extremes over the ball.
 
 use larmorx_core::parallel;
 use rayon::prelude::*;
 
 use crate::FilterError;
 use crate::lines::{Line, for_each_line};
+use crate::moving_histogram::{lines_lose_their_place, moving_histogram};
 use crate::volume::{VolumeRef, strides};
 
 /// The largest radius accepted (in voxels): squared distances up to `r(r + 1)` fit in 32
@@ -588,32 +596,6 @@ fn dilate_keys(
     Ok(out)
 }
 
-/// The minimum over the ball (keys), outside voxels counting as `boundary`: the complement of
-/// the maximum of the complements.
-fn erode_keys(
-    mut keys: Vec<u32>,
-    size: &[usize],
-    runs: &Runs,
-    boundary: u32,
-    n_threads: usize,
-) -> Result<Vec<u32>, FilterError> {
-    // The complements in place of the keys.
-    keys.iter_mut().for_each(|k| *k = !*k);
-    let mut out = dilate_keys(keys, size, runs, !boundary, n_threads)?;
-    out.iter_mut().for_each(|k| *k = !*k);
-    Ok(out)
-}
-
-/// The keys of an image in place of its values (the same size: no copy).
-fn into_keys(values: Vec<f32>) -> Vec<u32> {
-    values.into_iter().map(key).collect()
-}
-
-/// The values of keys in place of them.
-fn into_values(keys: Vec<u32>) -> Vec<f32> {
-    keys.into_iter().map(value).collect()
-}
-
 fn check_dims(input: &VolumeRef<'_, f32>, radius: usize) -> Result<(), FilterError> {
     check_input(input, radius)?;
     if input.dim() > 8 {
@@ -622,114 +604,202 @@ fn check_dims(input: &VolumeRef<'_, f32>, radius: usize) -> Result<(), FilterErr
     Ok(())
 }
 
-/// `GrayscaleDilateImageFilter<float, float, BinaryBallStructuringElement>`: the maximum over
-/// the ball, outside voxels counting as `-f32::MAX`.
-pub fn grayscale_dilate(
-    input: VolumeRef<'_, f32>,
-    radius: usize,
-    n_threads: usize,
-) -> Result<Vec<f32>, FilterError> {
-    check_dims(&input, radius)?;
-    grayscale_dilate_owned(input.data.to_vec(), input.size, radius, n_threads)
+/// ITK's grayscale filters with a ball.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrayscaleFilter {
+    /// `GrayscaleDilateImageFilter`: the maximum over the ball, outside voxels counting as
+    /// `-f32::MAX`.
+    Dilate,
+    /// `GrayscaleErodeImageFilter`: the minimum over the ball, outside voxels counting as
+    /// `f32::MAX`.
+    Erode,
+    /// `GrayscaleMorphologicalOpeningImageFilter` (`SafeBorder` on): the image padded by the
+    /// radius with `f32::MAX`, eroded, dilated and cropped.
+    Open,
+    /// `GrayscaleMorphologicalClosingImageFilter` (`SafeBorder` on): the image padded by the
+    /// radius with `-f32::MAX`, dilated, eroded and cropped.
+    Close,
 }
 
-/// [`grayscale_dilate`] of an image given whole (`data`, of `size`): its buffer becomes the
-/// output, so the filter needs two images of memory, as ITK (random testing, 2026-10-25).
-pub fn grayscale_dilate_owned(
+/// The result of [`grayscale`].
+#[derive(Clone, Debug, Default)]
+pub struct Grayscale {
+    pub data: Vec<f32>,
+    /// The voxels where ITK's moving histogram gives another value than the extreme over the ball.
+    pub differing: usize,
+    /// Why: the histogram of a wrong place on an image one or two voxels wide
+    /// ([`lines_lose_their_place`]), or NaN among the values.
+    pub lost_lines: bool,
+    pub nan: bool,
+}
+
+/// Whether ITK's filter takes the moving histogram for a ball of `radius` in `dim` dimensions, not
+/// the direct scan (`GrayscaleErodeImageFilter::SetKernel` and the like). The size it compares is
+/// that of the kernel the filter had *before* (`SetKernel` asks `GetKernel()` before it stores the
+/// new one): the default box of radius 1, `3^dim` voxels.
+pub fn uses_histogram(filter: GrayscaleFilter, dim: usize, radius: usize) -> bool {
+    let size = 3f64.powi(dim as i32);
+    // `m_PixelsPerTranslation`: voxels added and removed by a step along the best axis (all alike
+    // for a ball): one of each for every run of the ball along that axis.
+    let translation = (2 * Runs::new(dim, radius).runs.len()) as f64;
+    let scan = match filter {
+        GrayscaleFilter::Open | GrayscaleFilter::Close => size < translation * 4.0,
+        _ if dim == 2 => size < translation * 5.4,
+        _ if dim == 3 => size < translation * 4.5,
+        _ => false,
+    };
+    !scan
+}
+
+/// One of ITK's grayscale filters on an image given whole: its buffer becomes the output, so the
+/// filter needs two images of memory, as ITK (random testing, 2026-10-25: GE needed 2.4 times ANTs'
+/// peak). With `itk`, ITK's values where its moving histogram is wrong ([`Grayscale::differing`]).
+pub fn grayscale(
     data: Vec<f32>,
     size: &[usize],
+    filter: GrayscaleFilter,
     radius: usize,
     n_threads: usize,
-) -> Result<Vec<f32>, FilterError> {
+    itk: bool,
+) -> Result<Grayscale, FilterError> {
     check_owned(&data, size, radius)?;
+    let histogram = uses_histogram(filter, size.len(), radius);
+    let (mut zeros, mut nan) = ([false; 2], false);
+    for v in &data {
+        if *v == 0.0 {
+            zeros[usize::from(v.is_sign_negative())] = true;
+        }
+        nan |= v.is_nan();
+    }
+    let (steps, padding): (&[bool], Option<f32>) = match filter {
+        GrayscaleFilter::Dilate => (&[true], None),
+        GrayscaleFilter::Erode => (&[false], None),
+        GrayscaleFilter::Open => (&[false, true], Some(f32::MAX)),
+        GrayscaleFilter::Close => (&[true, false], Some(-f32::MAX)),
+    };
     let runs = Runs::new(size.len(), radius);
-    let out = dilate_keys(into_keys(data), size, &runs, key(-f32::MAX), n_threads)?;
-    Ok(into_values(out))
+    let (image, full) = match padding {
+        Some(v) if radius > 0 => {
+            let padded = pad(&data, size, radius, v, n_threads)?;
+            drop(data);
+            padded
+        }
+        _ => (data, size.to_vec()),
+    };
+    let lost_lines = histogram && lines_lose_their_place(&full);
+    let mixed = zeros[0] && zeros[1];
+    let walk = |image: &[f32]| {
+        steps.iter().fold(Vec::new(), |last: Vec<f32>, &max| {
+            let from = if last.is_empty() { image } else { &last };
+            moving_histogram(from, &full, radius, max)
+        })
+    };
+    let extremes = |image: Vec<f32>, signs: bool| -> Result<Vec<f32>, FilterError> {
+        let mut image = image;
+        for &max in steps {
+            let source = signs.then(|| image.clone());
+            image = extreme(image, &full, &runs, max, !histogram, n_threads)?;
+            if let Some(source) = source {
+                signs_of_zeros(&source, &mut image, &full, &runs, n_threads)?;
+            }
+        }
+        Ok(image)
+    };
+    let mut result = Grayscale::default();
+    let out = if histogram && (lost_lines || nan) {
+        let walked = walk(&image);
+        let fixed = extremes(image, false)?;
+        result.differing = walked
+            .iter()
+            .zip(&fixed)
+            .filter(|(a, b)| a != b && !(a.is_nan() && b.is_nan()))
+            .count();
+        (result.lost_lines, result.nan) = (lost_lines, nan);
+        if itk { walked } else { fixed }
+    } else if histogram && mixed {
+        walk(&image)
+    } else {
+        extremes(image, mixed)?
+    };
+    result.data = match padding {
+        Some(_) if radius > 0 => crop(&out, &full, radius, n_threads)?,
+        _ => out,
+    };
+    Ok(result)
 }
 
-/// `GrayscaleErodeImageFilter<float, float, BinaryBallStructuringElement>`: the minimum over
-/// the ball, outside voxels counting as `f32::MAX`.
-pub fn grayscale_erode(
-    input: VolumeRef<'_, f32>,
-    radius: usize,
-    n_threads: usize,
-) -> Result<Vec<f32>, FilterError> {
-    check_dims(&input, radius)?;
-    grayscale_erode_owned(input.data.to_vec(), input.size, radius, n_threads)
-}
-
-/// [`grayscale_erode`] of an image given whole (see [`grayscale_dilate_owned`]).
-pub fn grayscale_erode_owned(
+/// The maximum (`max`) or minimum over the ball, outside voxels counting as `-f32::MAX`
+/// (`f32::MAX`). NaN counts for nothing. With `scan`, every ball holds that boundary value too, as
+/// the value ITK's scan starts from.
+fn extreme(
     data: Vec<f32>,
     size: &[usize],
-    radius: usize,
+    runs: &Runs,
+    max: bool,
+    scan: bool,
     n_threads: usize,
 ) -> Result<Vec<f32>, FilterError> {
-    check_owned(&data, size, radius)?;
-    let runs = Runs::new(size.len(), radius);
-    let out = erode_keys(into_keys(data), size, &runs, key(f32::MAX), n_threads)?;
-    Ok(into_values(out))
+    // The minimum is the complement of the maximum of the complements.
+    let flip = if max { 0 } else { u32::MAX };
+    let boundary = key(if max { -f32::MAX } else { f32::MAX }) ^ flip;
+    let keys = data
+        .into_iter()
+        .map(|v| if v.is_nan() { 0 } else { key(v) ^ flip })
+        .collect();
+    let mut keys = dilate_keys(keys, size, runs, boundary, n_threads)?;
+    if scan {
+        keys.iter_mut().for_each(|k| *k = (*k).max(boundary));
+    }
+    // A ball of nothing but NaN, which only the histogram's corrected values can meet.
+    keys.iter_mut()
+        .filter(|k| **k == 0)
+        .for_each(|k| *k = boundary);
+    Ok(keys.into_iter().map(|k| value(k ^ flip)).collect())
 }
 
-/// `GrayscaleMorphologicalOpeningImageFilter` (`SafeBorder` on): the image padded by `radius`
-/// voxels of `f32::MAX`, eroded, dilated and cropped.
-pub fn grayscale_opening(
-    input: VolumeRef<'_, f32>,
-    radius: usize,
-    n_threads: usize,
-) -> Result<Vec<f32>, FilterError> {
-    check_dims(&input, radius)?;
-    grayscale_opening_owned(input.data.to_vec(), input.size, radius, n_threads)
-}
-
-/// [`grayscale_opening`] of an image given whole (see [`grayscale_dilate_owned`]).
-pub fn grayscale_opening_owned(
-    data: Vec<f32>,
+/// Where the extreme over the ball is zero: the zero ITK's scan meets first, in the order of the
+/// kernel's voxels (the first axis fastest), since none of either sign is smaller than another.
+fn signs_of_zeros(
+    source: &[f32],
+    out: &mut [f32],
     size: &[usize],
-    radius: usize,
+    runs: &Runs,
     n_threads: usize,
-) -> Result<Vec<f32>, FilterError> {
-    check_owned(&data, size, radius)?;
-    let runs = Runs::new(size.len(), radius);
-    let keys = into_keys(data);
-    let (padded, padded_size) = pad(&keys, size, radius, key(f32::MAX), n_threads)?;
-    drop(keys);
-    let eroded = erode_keys(padded, &padded_size, &runs, key(f32::MAX), n_threads)?;
-    let dilated = dilate_keys(eroded, &padded_size, &runs, key(-f32::MAX), n_threads)?;
-    Ok(into_values(crop(
-        &dilated,
-        &padded_size,
-        radius,
-        n_threads,
-    )?))
-}
-
-/// `GrayscaleMorphologicalClosingImageFilter` (`SafeBorder` on): the image padded by `radius`
-/// voxels of `-f32::MAX`, dilated, eroded and cropped.
-pub fn grayscale_closing(
-    input: VolumeRef<'_, f32>,
-    radius: usize,
-    n_threads: usize,
-) -> Result<Vec<f32>, FilterError> {
-    check_dims(&input, radius)?;
-    grayscale_closing_owned(input.data.to_vec(), input.size, radius, n_threads)
-}
-
-/// [`grayscale_closing`] of an image given whole (see [`grayscale_dilate_owned`]).
-pub fn grayscale_closing_owned(
-    data: Vec<f32>,
-    size: &[usize],
-    radius: usize,
-    n_threads: usize,
-) -> Result<Vec<f32>, FilterError> {
-    check_owned(&data, size, radius)?;
-    let runs = Runs::new(size.len(), radius);
-    let keys = into_keys(data);
-    let (padded, padded_size) = pad(&keys, size, radius, key(-f32::MAX), n_threads)?;
-    drop(keys);
-    let dilated = dilate_keys(padded, &padded_size, &runs, key(-f32::MAX), n_threads)?;
-    let eroded = erode_keys(dilated, &padded_size, &runs, key(f32::MAX), n_threads)?;
-    Ok(into_values(crop(&eroded, &padded_size, radius, n_threads)?))
+) -> Result<(), FilterError> {
+    let nx = size[0];
+    let row_stride = strides(&size[1..]);
+    parallel::with_threads(n_threads, || {
+        out.par_chunks_mut(nx)
+            .enumerate()
+            .with_min_len(16)
+            .for_each(|(row, out_row)| {
+                let mut coord = [0usize; 8];
+                let mut rest = row;
+                for a in 1..size.len() {
+                    coord[a] = rest % size[a];
+                    rest /= size[a];
+                }
+                for (x, o) in out_row.iter_mut().enumerate().filter(|(_, o)| **o == 0.0) {
+                    for (t, w) in &runs.runs {
+                        let mut at = Some(0usize);
+                        for a in 1..size.len() {
+                            let c = coord[a] as isize + t[a - 1];
+                            at = at
+                                .filter(|_| c >= 0 && c < size[a] as isize)
+                                .map(|s| s + c as usize * row_stride[a - 1]);
+                        }
+                        let Some(at) = at else { continue };
+                        let line = &source[at * nx..(at + 1) * nx];
+                        let ball = &line[x.saturating_sub(*w)..(x + w + 1).min(nx)];
+                        if let Some(first) = ball.iter().find(|v| **v == 0.0) {
+                            *o = *first;
+                            break;
+                        }
+                    }
+                }
+            });
+    })?;
+    Ok(())
 }
 
 /// [`check_dims`] for an image given whole.
@@ -978,16 +1048,19 @@ mod tests {
             (vec![20], 2),
         ] {
             let data = pattern(&size, r + 7);
-            let spacing = vec![1.0; size.len()];
-            let v = VolumeRef::new(&data, &size, &spacing);
+            let run = |filter, threads| {
+                let g = grayscale(data.clone(), &size, filter, r, threads, false).unwrap();
+                assert_eq!(g.differing, 0, "{size:?} r {r}");
+                g.data
+            };
             for threads in [1, 3] {
                 assert_eq!(
-                    grayscale_dilate(v, r, threads).unwrap(),
+                    run(GrayscaleFilter::Dilate, threads),
                     brute_extreme(&data, &size, r, true, -f32::MAX),
                     "{size:?} r {r}"
                 );
                 assert_eq!(
-                    grayscale_erode(v, r, threads).unwrap(),
+                    run(GrayscaleFilter::Erode, threads),
                     brute_extreme(&data, &size, r, false, f32::MAX),
                     "{size:?} r {r}"
                 );
@@ -998,17 +1071,57 @@ mod tests {
             let e = brute_extreme(&p, &padded_size, r, false, f32::MAX);
             let d = brute_extreme(&e, &padded_size, r, true, -f32::MAX);
             assert_eq!(
-                grayscale_opening(v, r, 2).unwrap(),
+                run(GrayscaleFilter::Open, 2),
                 crop(&d, &padded_size, r, 1).unwrap()
             );
             let (p, _) = pad(&data, &size, r, -f32::MAX, 1).unwrap();
             let d = brute_extreme(&p, &padded_size, r, true, -f32::MAX);
             let e = brute_extreme(&d, &padded_size, r, false, f32::MAX);
             assert_eq!(
-                grayscale_closing(v, r, 2).unwrap(),
+                run(GrayscaleFilter::Close, 2),
                 crop(&e, &padded_size, r, 1).unwrap()
             );
         }
+    }
+
+    #[test]
+    fn itk_chooses_the_histogram_by_its_first_kernel() {
+        use GrayscaleFilter::{Close, Dilate, Erode, Open};
+        for (filter, dim, radius, histogram) in [
+            (Erode, 2, 0, false),
+            (Dilate, 2, 3, false),
+            (Erode, 3, 0, true),
+            (Dilate, 3, 1, false),
+            (Erode, 3, 3, false),
+            (Dilate, 4, 0, true),
+            (Erode, 4, 2, true),
+            (Open, 2, 0, true),
+            (Close, 2, 1, false),
+            (Open, 3, 0, true),
+            (Close, 4, 0, true),
+            (Open, 4, 1, false),
+        ] {
+            assert_eq!(
+                uses_histogram(filter, dim, radius),
+                histogram,
+                "{filter:?} {dim} {radius}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_first_zero_of_the_ball_gives_the_sign() {
+        // A scan (2D, radius 1): `-0` at (1, 1), `+0` elsewhere.
+        let mut data = vec![0.0f32; 25];
+        data[6] = -0.0;
+        let g = grayscale(data, &[5, 5], GrayscaleFilter::Erode, 1, 2, false).unwrap();
+        let negative: Vec<usize> = (0..25).filter(|&i| g.data[i].is_sign_negative()).collect();
+        // Only (2, 2) meets (1, 1) before any other zero.
+        assert_eq!(negative, [12]);
+        // NaN and infinities: the scan never takes them.
+        let data = vec![f32::NAN, f32::INFINITY, f32::INFINITY, 3.0];
+        let g = grayscale(data, &[4, 1], GrayscaleFilter::Erode, 1, 1, false).unwrap();
+        assert_eq!(g.data, [f32::MAX, f32::MAX, 3.0, 3.0]);
     }
 
     #[test]

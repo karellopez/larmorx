@@ -70,7 +70,7 @@ def compare_files(a: Path, b: Path) -> str:
 def stream(text: str) -> list[str]:
     """A stream's lines, the work folder's own name hidden, a candidate's notices of defects left out."""
     lines = (re.sub(r"\S*/(fs-curvature-compare)/\S*?-(fs|candidate)/", "<work>/", x.rstrip()) for x in re.split(r"[\n\r]", text))  # fmt: skip
-    return [x for x in lines if "upstream defect FS-" not in x]
+    return [x for x in lines if "upstream defect " not in x]
 
 
 def run_official(argv: list[str], cwd: Path, inputs: list[Path], outputs: list[Path], threads: int, timeout: int = 1800):  # type: ignore[no-untyped-def]  # fmt: skip

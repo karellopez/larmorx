@@ -16,8 +16,8 @@ import re
 
 import numpy as np
 
-from larmorx_validation.evidence import common, core, surface, words
-from larmorx_validation.evidence import freesurfer_mri_normalize as pages
+from larmorx_validation.evidence import common, core, surface
+from larmorx_validation.evidence import freesurfer_page as page
 from larmorx_validation.evidence import freesurfer_step as fs
 from larmorx_validation.evidence.freesurfer_step import Side
 from larmorx_validation.figures import cache as fcache
@@ -125,7 +125,7 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
         ball[s.label], f = fs.surface(d / s.label / out)
         assert np.array_equal(f, faces), s.label
     sf = surface.Surface(ctx, hemi, faces)
-    sf.shape("own", "Its sphere", None)
+    sf.shape("own", "Its sphere", None, ball=True)
     sf.shape("inflated", "Inflated", inflated)
     sf.shape("white", "Folded", white)
     if call == "full":
@@ -210,10 +210,10 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
         x = {"id": f"{a}-{b}", "a": a, "b": b, "kind": kind, "label": label, "role_label": role, "port": port, "links": [],
              "metrics": {"position": m}, "same": m["identical"]}  # fmt: skip
         if m["identical"]:
-            x["map"] = {"mean": 0.0, "p95": 0.0, "max": 0.0, "at": 0, "scale": 0.0}
+            x["maps"] = {"position": {"mean": 0.0, "p95": 0.0, "max": 0.0, "at": 0, "scale": 0.0}}
         else:
             v = surface.apart(ball[a], ball[b]).astype("<f4")
-            x["map"] = {**core.blob(ctx, v), **surface.summary(v), "scale": 0.0}
+            x["maps"] = {"position": {**core.blob(ctx, v), **surface.summary(v), "scale": 0.0}}
             x["values"] = v
         diffs.append(x)
         return x
@@ -256,12 +256,12 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
     scale = max(float(np.percentile(x["values"], 99)) for x in [clean, *own])
     least, most = _pairs(ctx, call, head, hemi)
     for x in diffs:
-        x["map"]["scale"] = 0.0 if x["same"] else scale
+        x["maps"]["position"]["scale"] = 0.0 if x["same"] else scale
         if x is clean:
             # the vertex the page opens with: one that faces the reader, where the two spheres differ most
             towards = surface.unit(ball["fs"]) @ surface.camera(hemi, "lateral")[2]
             start = int(np.argmax(np.where(towards > 0.75, x["values"], -1.0)))
-        same, m = x.pop("same"), x["map"]
+        same, m = x.pop("same"), x["maps"]["position"]
         x.pop("values", None)
         if x["kind"] == "variability":
             x["verdict"] = None
@@ -296,7 +296,10 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
         q = tool.sphere_measures(ball[s.label].astype(np.float64), metric)
         mine[s.label] = q
         name, sub = _names(s, call)
-        far = next((x["map"]["mean"] for x in diffs if x["a"] == s.label and x["b"] == "fs"), None)
+        far = next(
+            (x["maps"]["position"]["mean"] for x in diffs if x["a"] == s.label and x["b"] == "fs"),
+            None,
+        )
         rows.append({"head": name, "sub": sub, "cells": [
             {"v": q["folded"], "fmt": "count"}, {"v": q["distance_error"], "fmt": "sig"}, {"v": q["area_error"], "fmt": "sig"},
             {"text": "–"} if far is None else {"v": far, "fmt": "sig"}]})  # fmt: skip
@@ -319,19 +322,12 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
     post_d, ranges = {}, {}
     for i in default["diffs"]:
         x = by[i]
-        if x["map"].get("blob"):
+        if x["maps"]["position"].get("blob"):
             v = surface.apart(ball[x["a"]], ball[x["b"]])
             post_d[i] = sf.poster(x["b"], "own", "", rot, value=v, rng=scale)
             ranges[i] = scale
     panels = sf.panels
-    ds = pages.data_of(head)
-    sec = fs.seconds(info)
-    times = "; ".join(
-        f"{n} ({fs.threads(s.threads)}) {sec[s.label]:.0f}"
-        for s in sides
-        if sec[s.label]
-        for n in [f"{_names(s, call)[0]}{', ' + s.mode if s.who != 'original' else ''}"]
-    )
+    ds = page.data_of(head)
     f = mine["fs"]
     n_coord = 3 * len(inflated)
     order = {"panels": [p["id"] for p in panels], "groups": [
@@ -350,11 +346,13 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
             {"label": "Step", "text": f"recon-all's step {info['step'].split('-')[0].lstrip('0')} on this head (classic stream), its folder rebuilt as it was before the step"},
             {"label": "Command", "text": f"`{command}`"},
             {"label": "FreeSurfer's sphere", "text": f"{f['folded']:,} folded faces of {len(faces):,}; distance error {f['distance_error']:.1f} %, area error {f['area_error']:.2f}"},
-            {"label": "Seconds", "text": f"{times}. FreeSurfer's is recon-all's own run; the ports ran beside other work (load {info['load']:.0f}): a first estimate"},
+            {"label": "Seconds", "text": page.seconds(PROGRAM, sides, info)},
             {"label": "Programs", "text": "; ".join(info["versions"].values())},
         ],
         "surface": sf.describe(),
-        "outputs": [{"id": "position", "label": "coordinates (mm)", "unit": "mm", "windows": []}],
+        "outputs": [{"id": "position", "kind": "position", "label": "coordinates (mm)", "unit": "mm", "windows": [],
+                     "where": "its x, y, z on each sphere (mm), as the files store them",
+                     "map_note": "The distance maps: how far apart A and B put each vertex, along the sphere (radius 100 mm), after the rotation that brings them closest; one scale for all"}],
         "panels": panels,
         "diffs": diffs,
         "default": default,
@@ -368,8 +366,8 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
                                         [f"FreeSurfer's other runs: kept from the specification's comparison (`oracles/{KEPT}/{head}`), made with `{COMPARE}/sphere.py`"]),
         "order": order,
         "shows": {
-            "text": shows.format(clean=clean["map"]["mean"], least=least, most=most)
-            + ("" if clean["map"]["mean"] <= most else " So it lies just beyond FreeSurfer's own spread here; over twelve hemispheres the average is within it ([the trial](#trial))."),
+            "text": shows.format(clean=clean["maps"]["position"]["mean"], least=least, most=most)
+            + ("" if clean["maps"]["position"]["mean"] <= most else " So it lies just beyond FreeSurfer's own spread here; over twelve hemispheres the average is within it ([the trial](#trial))."),
             "verdicts": [{"diff": f"{p}-fs", "port": by[f"{p}-fs"]["port"], "verdict": by[f"{p}-fs"]["verdict"]} for p in ("replica-fix", "clean-fix")],
         },
     }  # fmt: skip
@@ -517,46 +515,12 @@ def clean_cases(ctx: core.Context, rec: dict) -> list[dict]:
     return out
 
 
-def implementation(cases: list[dict], impl: str, record: str) -> dict:
-    name = impl.replace("-", " ")
-    return common.implementation(cases, impl, f"{name} against the original: {ORIGINAL} (standard comparison)", name, f"docs/validation/{record}.md", "experimental",
-                                 title=f"Agreement, {name} against the original: FreeSurfer `{PROGRAM}` {fs.VERSION}", comparison="standard comparison", port=impl)  # fmt: skip
-
-
 def export(ctx: core.Context) -> dict:
-    rep = pages._load(ctx, REPLICA_RECORD)
-    clean = (
-        pages._load(ctx, CLEAN_RECORD)
-        if fs.repo_file(ctx.repo, f"docs/validation/{CLEAN_RECORD}.json").is_file()
-        else None
-    )
+    rep = page.load(ctx, REPLICA_RECORD)
+    clean = page.load(ctx, CLEAN_RECORD) if fs.repo_file(ctx.repo, f"docs/validation/{CLEAN_RECORD}.json").is_file() else None  # fmt: skip
     exs, entries = examples(ctx)
     cs = fs.cases_of(rep, "replica")
-    impls = [implementation(cs, "replica", REPLICA_RECORD)]
-    records = pages._source(
-        ctx, REPLICA_RECORD, {**rep, "larmorx_commit": rep["commit"], "generated": rep["date"]}
-    )
     if clean:
-        cs = pages.merged(cs, clean_cases(ctx, clean))
-        impls.append(implementation(cs, "clean-room", CLEAN_RECORD))
-        records += pages._source(ctx, CLEAN_RECORD, clean)
-    return {
-        "schema": 1,
-        "tool": TOOL,
-        "title": PROGRAM,
-        "provenance": {
-            "exporter": core.tree_hash(ctx.repo, "validation/src/larmorx_validation/evidence"),
-            "records": records,
-            "benchmarks": [],
-            "cache": [fcache.provenance(x) for x in entries],
-            "command": f"python -m larmorx_validation evidence {TOOL} --site <site>",
-        },
-        "implementations": impls,
-        "category_labels": pages.CATEGORIES,
-        "cases": cs,
-        "cases_total": len(cs),
-        "tables": [trial(ctx), band(ctx)] if clean else [band(ctx)],
-        "examples": exs,
-        "speed": pages.speed_chart(rep.get("speed", []), PROGRAM, rep.get("speed_note", "")),
-        "presentation": words.PRESENTATION,
-    }
+        cs = page.merged(cs, clean_cases(ctx, clean))
+    tables = [trial(ctx), band(ctx)] if clean else [band(ctx)]
+    return page.document(ctx, TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD if clean else "", cases=cs, examples=exs, entries=entries, tables=tables)  # fmt: skip

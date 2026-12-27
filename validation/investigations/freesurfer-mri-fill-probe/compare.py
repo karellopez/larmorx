@@ -577,6 +577,24 @@ def cases() -> list[Case]:
         Case([*at, "-atlas", "atl", "sub", *IO], folder="a", env=env, readonly=True),
         Case(["-atlas", "atl", "sub", *at, *IO], folder="a", env={"SUBJECTS_DIR": "."}),
     ]
+    # the hole filling with a threshold no window reaches (27 and more): it ends once the box is full; fill values
+    # that a byte does not keep, and values below 5 (what never ends, FS-1296, is not run)
+    c += [
+        Case([*more, *IO])
+        for more in (
+            ["-T", "26"],
+            ["-T", "27"],
+            ["-T", "100", "-xform", "tal.xfm", "-ccmask"],
+            ["-T", "40", "-fillonly", "-rhv", "6", "8", "16"],
+            ["-T", "27", "-lval", "0"],
+            ["-T", "27", "-lval", "256", "-rval", "512"],
+            ["-lval", "0", "-rval", "0"],
+            ["-lval", "3", "-rval", "4"],
+            ["-lval", "258", "-rval", "260"],
+            ["-lval", "-252", "-rval", "-253"],
+            ["-lval", "256"],
+        )
+    ]
     return c
 
 
@@ -658,6 +676,12 @@ def heads(ws: Path) -> tuple[Path, list[Case]]:
         out += [
             Case([*x, "-segmentation", "aseg.presurf.mgz", *io], folder=name, env=env),
             Case([*x, *io], folder=name, env=env),
+        ]
+    for run in HEAD_RUNS:  # the hole filling's threshold beyond what a window holds
+        x = ["-xform", "transforms/talairach.lta"]
+        out += [
+            Case([*x, "-fillven", "1", "-T", "100", *io], folder=run),
+            Case([*x, "-T", "27", "-lval", "258", "-rval", "0", *io], folder=run),
         ]
     return root, out
 

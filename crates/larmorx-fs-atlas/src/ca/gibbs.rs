@@ -86,7 +86,6 @@ impl<'a> Gibbs<'a> {
         let f = self.field;
         let own = self.labels[o];
         let beside = f.beside_of(o);
-        let v = f64::from(f.image[o]);
         let of = |label: u16, part: super::field::Own| {
             if part.class == NO_CLASS {
                 part.log
@@ -100,7 +99,7 @@ impl<'a> Gibbs<'a> {
             if l == own || f.table.again.get(e) == Some(&true) {
                 continue;
             }
-            let s = of(l, f.own_listed(e, v));
+            let s = of(l, f.own_listed(e, o));
             if s > best.0 {
                 best = (s, l);
             }
@@ -283,11 +282,10 @@ fn first_rank(field: &Field<'_>, [w, h, d]: [usize; 3], o: usize) -> u64 {
 fn sureness(f: &Field<'_>, o: usize) -> usize {
     let p = f.point[o] as usize;
     let n = f.table.node[p] as usize;
-    let v = f64::from(f.image[o]);
     let (mut most, mut sum) = (0.0f64, 0.0f64);
     for c in f.atlas.class_start[n] as usize..f.atlas.class_start[n + 1] as usize {
         let prior = f64::from(f.atlas.prior_weight(p, f.atlas.class_label[c]));
-        let share = f.forms[c].density(v) * prior;
+        let share = f.density(c, o) * prior;
         most = most.max(share);
         sum += share;
     }

@@ -99,6 +99,7 @@ def undated(b: bytes) -> bytes:
         b = plain_gifti(b)
     # (a table's colours in a temporary file: its drawn name, and when it was made)
     b = re.sub(rb"(# ColorTable /tmp/tmp\.)\w{6}(\.ctab \n# ColorTableTimeStamp).*", rb"\1*\2 *", b)
+    b = re.sub(rb"(?m)^(# CreationTime ).*$", rb"\1*", b)
     return re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)
 
 
@@ -404,14 +405,18 @@ def recon_all_log(head: Path) -> str:
 
 def logged_calls(head: Path, program: str) -> list[list[str]]:
     """recon-all's own calls of a program on a recorded head, from its log: their arguments, the
-    files of the head's ``mri`` folder by their whole names; what an option writes by its bare one."""
+    files of the head's ``mri`` folder by their whole names; what an option writes by its bare one.
+    A recording made in one folder and kept in another names its own files where they were: they are
+    looked for where they are."""
     log = recon_all_log(head)
+    own = head.parents[1]
+    moved = re.compile(rf"^/\S*/{re.escape(own.name)}/(?=subjects/)")
     calls = re.findall(
         rf"^ ?(?:/\S*/)?{re.escape(program)} (.*(?:-|/|\.mgz).*)$", log, re.MULTILINE
     )
     out = []
     for call in calls:
-        words = call.split()
+        words = [moved.sub(f"{own}/", w) for w in call.split()]
         writes = written_by_options(program, words)
         words = [
             Path(w).name if i in writes else str(head / "mri" / w) if (head / "mri" / w).is_file() else w

@@ -20,7 +20,10 @@ LARMORX_KEEP_TOPOLOGY=<folder> cargo test --release -p larmorx-fs-topology --tes
 
 - **Every line of the runs on the twelve recorded hemispheres is FreeSurfer's**, and every file (relay 2: nine of twelve). Question 16 below was which corner of a new face stands first: the
   specification says now that each corner's normal is the unsmoothed original surface's, looked at from the sphere's middle to the face's; 1,500 of 1,500 first patches of the two defects then have FreeSurfer's fitness.
-- Three of the five random cases left open: the sphere is centred from the positions that were kept, not from those the measures had moved (a vertex without a direction is moved by up to a thousandth of a millimetre).
+- **Four of the five random cases left open are mended**, all by one rule: when FreeSurfer measures a surface it moves a vertex whose faces' directions cancel, and its neighbours in the order of their list, by up to a thousandth of a millimetre,
+  but the sets of positions it keeps are the ones from before. So the sphere is centred from the kept positions, the original surface is the one that was read, and the greedy search's surface is moved once more at its end (its counts of crossing faces are
+  FreeSurfer's since then on three recorded heads: 644, 1,220 and 432 at the first step). Left: one line about a triangle in a plane through the sphere's centre.
+- **Random testing** (2026-12-27, half an hour, seed 20261228): the four small programs 14,295 of 14,295 calls; `mris_fix_topology` 1,498 calls, the 6 that differed the same since the rule above.
 - Faster with the same bits, three to four times on one thread (`crates/larmorx-fs-topology`): ds005454 lh 27 s of processor time before, 10 after, on a busy machine.
 - `many_pieces.py`: `mris_extract_main_component` on surfaces of up to 65,919 pieces, both modes as FreeSurfer or as the specification corrects it.
 

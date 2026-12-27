@@ -240,7 +240,8 @@ def write(files: Sequence[Path], folder: Path) -> Path:
         if "columns" in n:
             main = {k: n["columns"][k] for k in MAIN if k in n["columns"]}
             n["worst"] = min(main, key=lambda k: main[k])
-            n["ncc"] = main[n["worst"]]
+            n["ncc"], n["columns"] = main[n["worst"]], main
+        n.pop("fields", None)
     spread = [r for r in every if "pairs" in r]
     every = [r for r in every if "pairs" not in r]
     functional = [r for r in every if _is_functional(r) and r["verdict"] != "FAILED"]

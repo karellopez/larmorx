@@ -361,8 +361,8 @@ def _own_space(
 
 def memory(run: BoldRun, grids: Sequence[Path] = ()) -> float:
     """About how much memory a run takes at its peak (GB): its largest series, in its own space or on one of
-    ``grids`` (the templates'), three times in floating point. Measured on 600 volumes of 104 x 104 x 72 voxels:
-    7.3 GB while the series at 2 mm is written, 5.1 while it is made, 4.4 for the confounds; this says 8.3."""
+    ``grids`` (the templates'), three times in floating point. Measured: 5.1 GB to make 600
+    volumes at 2 mm in the template's space (650 million voxels), 11 bytes a voxel to write such a series."""
     from larmorx.io import read_header
 
     shape = read_header(run.file).shape

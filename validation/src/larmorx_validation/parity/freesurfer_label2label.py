@@ -400,7 +400,7 @@ def run_case(case: Case, checks: CheckList) -> None:
     if why := available():
         raise Outcome(SKIPPED, why)
     if case.id.startswith("recorded-"):
-        freesurfer_recorded_calls.run(PROGRAM, case, checks)
+        freesurfer_recorded_calls.run(PROGRAM, case, checks, mask)
     elif case.payload[0] == "recorded":
         run_head(Path(case.payload[1]), *case.payload[2:], checks)
     else:

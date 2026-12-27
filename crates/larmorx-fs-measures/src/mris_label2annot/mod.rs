@@ -554,7 +554,7 @@ fn give(
     };
     let number = colour(e);
     let [r, g, b, a] = e.rgbai;
-    p.put_out(format!("{place:4} {number} ").as_bytes());
+    p.put_out(format!("   {place} {number} ").as_bytes());
     p.put_out(&e.name);
     p.put_out(format!(" ({r} {g} {b} {a})\n").as_bytes());
     let n = on.annotation.len();

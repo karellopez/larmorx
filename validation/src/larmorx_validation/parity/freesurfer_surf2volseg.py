@@ -33,13 +33,20 @@ DIMS = (36, 24, 22)
 KINDS = [0, 2, 3, 41, 42, 8, 47, 77, 78, 79, 4, 10, 17, 24, 53, 1005, 100, 109, 118]
 
 
-def mask(text: str) -> str:
-    """The machine's processors and the peak memory hidden; the columns' numbers in one order when several threads tell them."""
+def mask(text: str, several: bool = False) -> str:
+    """The machine's processors and the peak memory hidden; the columns' numbers in one order when ``several`` threads tell them."""
     text = re.sub(r"(?m)^\d+ avail\.processors", "* avail.processors", text)
-    if (m := re.search(r"(?s)Done loading\n(.*)\nnrelabeled", text)) and "using 1\n" not in text:
+    if (m := re.search(r"(?s)Done loading\n(.*)\nnrelabeled", text)) and (
+        several or "using 1\n" not in text
+    ):
         # (several threads say in any order which column each begins)
         text = text.replace(m[1], " ".join(sorted(m[1].split())))
     return re.sub(r"(VmPeak +)\d+", r"\1*", text)
+
+
+def on_any_threads(text: str) -> str:
+    """:func:`mask` for a call that was recorded on another number of threads."""
+    return re.sub(r"(processors, using )\d+", r"\1*", mask(text, True))
 
 
 def colours(rng: np.random.Generator, count: int) -> list[tuple]:
@@ -210,7 +217,7 @@ def run_case(case: Case, checks: CheckList) -> None:
     if why := available():
         raise Outcome(SKIPPED, why)
     if case.payload[0] == "recorded":
-        freesurfer_recorded_calls.run(PROGRAM, case, checks)
+        freesurfer_recorded_calls.run(PROGRAM, case, checks, on_any_threads)
     else:
         LINES_OF.run(case, checks)
 

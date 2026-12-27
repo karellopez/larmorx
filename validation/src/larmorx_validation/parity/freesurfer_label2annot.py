@@ -41,6 +41,7 @@ TABLES = {
     "t": "0  unknown  25 5 25 0\n1  A.x  200 10 30 0\n2  b  10 60 250 0\n5  Cc  70 80 90 0\n7  far  1 2 3 0\n",
     "black": "0  unknown  0 0 0 0\n1  A.x  200 10 30 0\n2  b  10 60 250 0\n5  Cc  70 80 90 0\n",
     "holes": "3  b  10 60 250 0\n9  Cc  70 80 90 10\n",
+    "wide": "0  unknown  25 5 25 0\n12  A.x  200 10 30 0\n345  b  10 60 250 0\n1678  Cc  70 80 90 0\n",
     "full": "0  A.x  25 5 25 0\n1  b  10 60 250 0\n2  Cc  1 1 1 0\n",
     "bad": "x y z\n",
 }
@@ -93,11 +94,11 @@ LINES: dict[str, tuple[str, list[str]]] = {
         f"{H} {L} --a new", *(f"{H} {L} {A} {o}" for o in ("", "--maxstatwinner", "--maxstatwinner --noverbose", "--noverbose", "--thresh 0.4", "--thresh 0.4 --maxstatwinner", "--thresh x", "--offset 3", "--maxstatwinner --do-unknown-stat", "--maxstatwinner --do-unknown-stat --noverbose", "--maxstatwinner --do-unknown-stat --thresh 0.2",
             "--do-unknown-stat", "--no-unknown", "--no-unknown --maxstatwinner --do-unknown-stat", "--nhits n.mgh", "--prn-ctab p.txt", "--maxstatwinner --nhits n.mgz --prn-ctab p.txt", "--surf white", "--surf nosuch", "--ctab black.ctab", "--ctab holes.ctab", "--dilate-into-unknown b", "--dilate-into-unknown nosuch", "--dilate-into-unknown",
             "--dilate-into-unknown b --no-unknown", "--dilate-into-unknown Cc --ctab black.ctab", "--dilate-into-unknown A.x --maxstatwinner --nhits n.mgh")),
-        f"--s s --hemi rh --ctab t.ctab --l s/label/rh.b.label {A}", f"{H} --l lh.b.label --l lh.Cc.label {A}", f"{H} --l b.label {A}", f"{H} --l lh.B.LABEL.label {A}", f"{H} --l s/label/lh.nameless.label {A}", f"{H} --l bb/lh.b.beyond {A}", f"{H} --l bb/lh.b.minus {A}", f"{H} --l s/label/lh.far.label {A}", f"{H} --l s/label/lh.b.label --l s/label/lh.b.label {A}",
+        *(f"--s s --h lh --ctab wide.ctab {L} {A} {o}" for o in ("", "--maxstatwinner --noverbose --prn-ctab p.txt")), f"{H} {A} {' '.join(['--l s/label/lh.b.label'] * 12)}", f"--s s --hemi rh --ctab t.ctab --l s/label/rh.b.label {A}", f"{H} --l lh.b.label --l lh.Cc.label {A}", f"{H} --l b.label {A}", f"{H} --l lh.B.LABEL.label {A}", f"{H} --l s/label/lh.nameless.label {A}", f"{H} --l bb/lh.b.beyond {A}", f"{H} --l bb/lh.b.minus {A}", f"{H} --l s/label/lh.far.label {A}", f"{H} --l s/label/lh.b.label --l s/label/lh.b.label {A}",
         f"{H} --l s/label/lh.b.label --annot-path ./o.mgz", f"{H} --l s/label/lh.b.label --annot-path ./o.gii", f"{H} --l s/label/lh.b.label --annot-path no/o.annot", f"{H} --l s/label/lh.b.label {A} --nhits no/n.mgh", f"{H} --l s/label/lh.b.label {A} --prn-ctab no/p", f"{H} --l s/label/lh.b.label --a sub/new", f"{H} --l s/label/lh.b.label --a new.mgz", *(f"--s s --h lh --ctab holes.ctab --l s/label/lh.b.label --l s/label/lh.Cc.label {A} {o}" for o in ("", "--maxstatwinner --do-unknown-stat", "--dilate-into-unknown b", "--no-unknown", "--prn-ctab p.txt")),
     ]),
     "table": ("the labels that the table names", [
-        *(f"--s s --h {h} --ctab {t}.ctab {d} {A}" for h in ("lh", "rh") for t in ("t", "black", "holes") for d in ("--ldir s/label", "--ldir-default")), f"{H} --ldir more {A}", f"{H} {A}", f"{H} --ldir nosuch {A}", f"--s s --h lh --ctab full.ctab --ldir-default {A}",
+        *(f"--s s --h {h} --ctab {t}.ctab {d} {A}" for h in ("lh", "rh") for t in ("t", "black", "holes", "wide") for d in ("--ldir s/label", "--ldir-default")), f"{H} --ldir more {A}", f"{H} {A}", f"{H} --ldir nosuch {A}", f"--s s --h lh --ctab full.ctab --ldir-default {A}",
         f"{H} --ldir-default {A} --maxstatwinner --prn-ctab p.txt", f"{H} --ldir-default {A} --dilate-into-unknown b --no-unknown",
     ]),
 }  # fmt: skip
@@ -112,7 +113,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     at, _ = read_geometry(where / "s/surf/lh.orig")
     u = at / np.linalg.norm(at, axis=1)[:, None]
     names = ["A.x", "b", "Cc", "far"]
-    words = [f"--s s --h lh {A} --ctab {rng.choice(['t', 't', 'black'])}.ctab"]
+    words = [f"--s s --h lh {A} --ctab {rng.choice(['t', 'wide', 'black'])}.ctab"]
     for name in names[: rng.integers(1, 4)]:
         inside = np.flatnonzero(u @ u[rng.integers(len(u))] > rng.uniform(0.3, 1))
         rng.shuffle(inside)

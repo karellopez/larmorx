@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use larmorx_core::defects::FS_1278;
 use larmorx_fs_core::env::os_bytes;
-use larmorx_fs_core::files::path_of;
+use larmorx_fs_core::files::{is_separator, path_of};
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::{Process, Stop, system};
 
@@ -22,6 +22,8 @@ pub struct Script<'a> {
     pub p: &'a mut Process,
     /// The log's name; none before the script has one.
     pub log: Option<Vec<u8>>,
+    /// The names of files and folders that stand in the script's lines ([`Script::name`]).
+    names: Vec<Vec<u8>>,
 }
 
 /// Which streams of a program go through `tee` into the log.
@@ -109,14 +111,34 @@ fn path_is_folder(e: &std::io::Error) -> bool {
     cfg!(unix) && e.raw_os_error() == Some(21)
 }
 
-impl Script<'_> {
+impl<'a> Script<'a> {
+    /// A script at its start, without a log.
+    pub fn new(p: &'a mut Process) -> Script<'a> {
+        Script {
+            p,
+            log: None,
+            names: Vec::new(),
+        }
+    }
+
+    /// Takes a text for the name of a file or a folder, and gives it back: in every line from here on its separators,
+    /// which on Windows are backslashes, stay as they are, where it stands alone or before what lies in that folder.
+    pub fn name(&mut self, name: impl Into<Vec<u8>>) -> Vec<u8> {
+        let name = name.into();
+        if !self.names.contains(&name) {
+            self.names.push(name.clone());
+        }
+        name
+    }
+
     /// `echo <text>`: the text and a new line. The shell reads the words `-n` and `\...` in it (FS-1278): `reproduce`.
+    /// A separator in a name is none of them.
     fn echo(&mut self, text: &[u8]) -> Vec<u8> {
         let plain = [text, b"\n"].concat();
         if !text.contains(&b'\\') && !text.starts_with(b"-n") {
             return plain;
         }
-        let read = echoed(text);
+        let read = echoed(text, &self.names);
         if read != plain {
             self.p
                 .note(&FS_1278, "the script's lines, as they are written");
@@ -417,18 +439,41 @@ pub fn number(word: &[u8]) -> Result<i64, &'static str> {
     })
 }
 
-/// tcsh's `echo` of a line: a first word `-n` dropped with the line's end, the backslash sequences read.
-fn echoed(text: &[u8]) -> Vec<u8> {
+/// Which bytes of a line are the separators of these names, where one stands as a word or as a word's first folders.
+fn separators(text: &[u8], names: &[Vec<u8>]) -> Vec<bool> {
+    let mut found = vec![false; text.len()];
+    let ends = |b: Option<&u8>| b.is_none_or(|b| *b == b' ');
+    for name in names.iter().filter(|n| !n.is_empty()) {
+        for (at, there) in text.windows(name.len()).enumerate() {
+            let after = text.get(at + name.len());
+            if there == &name[..]
+                && ends(text[..at].last())
+                && (ends(after) || after.is_some_and(|b| is_separator(*b)))
+            {
+                for (f, b) in found[at..].iter_mut().zip(there) {
+                    *f |= is_separator(*b);
+                }
+            }
+        }
+    }
+    found
+}
+
+/// tcsh's `echo` of a line: a first word `-n` dropped with the line's end, the backslash sequences read, but for the
+/// separators of the names in it.
+fn echoed(text: &[u8], names: &[Vec<u8>]) -> Vec<u8> {
     let (text, end) = match text.strip_prefix(b"-n") {
         Some(b"") => return Vec::new(),
         Some(rest) if rest[0] == b' ' => (&rest[1..], false),
         _ => (text, true),
     };
+    let separator = separators(text, names);
     let mut out = Vec::new();
     let mut rest = text;
     while let Some((&c, after)) = rest.split_first() {
+        let at = text.len() - rest.len();
         rest = after;
-        if c != b'\\' {
+        if c != b'\\' || separator[at] {
             out.push(c);
             continue;
         }
@@ -485,9 +530,40 @@ mod tests {
         assert_eq!(number(b"1.5"), Err("Badly formed number."));
         assert_eq!(number(b"x"), Err("Expression Syntax."));
         assert_eq!(number(b"-"), Err("Expression Syntax."));
-        assert_eq!(echoed(b"-n a b"), b"a b");
-        assert_eq!(echoed(b"a\\tb\\101\\0101\\cz"), b"a\tb\\101A");
+        assert_eq!(echoed(b"-n a b", &[]), b"a b");
+        assert_eq!(echoed(b"a\\tb\\101\\0101\\cz", &[]), b"a\tb\\101A");
         assert_eq!(words(b"  a b\n\nc "), [b"a", b"b", b"c"]);
+    }
+
+    /// On Windows a name's backslashes stay, whole, with blanks or relative, and those of a word that is no name are
+    /// read; elsewhere a backslash is a letter of the name, and the shell reads it.
+    #[test]
+    fn a_name_keeps_its_separators() {
+        let names = [
+            &br"D:\tmp\new\a"[..],
+            br"C:\J D\new\t.mgz",
+            br"new\a",
+            br"\\host\nu",
+        ];
+        let names = names.map(<[u8]>::to_vec);
+        for (line, windows, elsewhere) in [
+            (
+                r"tmpdir is D:\tmp\new\a",
+                r"tmpdir is D:\tmp\new\a",
+                "tmpdir is D:\tmp\new\x07",
+            ),
+            (
+                r"x D:\tmp\new\a/n.mgz C:\J D\new\t.mgz new\a\\0/ \\host\nu 1\t2",
+                "x D:\\tmp\\new\\a/n.mgz C:\\J D\\new\\t.mgz new\\a\\0/ \\\\host\\nu 1\t2",
+                "x D:\tmp\new\x07/n.mgz C:\\J D\new\t.mgz new\x07\\0/ \\host\nu 1\t2",
+            ),
+            // (another word that holds a name's text)
+            (r"1new\a new\ab", "1new\x07 new\x07b", "1new\x07 new\x07b"),
+        ] {
+            let want = if cfg!(windows) { windows } else { elsewhere };
+            let read = String::from_utf8(echoed(line.as_bytes(), &names)).unwrap();
+            assert_eq!(read, format!("{want}\n"));
+        }
     }
 
     #[test]

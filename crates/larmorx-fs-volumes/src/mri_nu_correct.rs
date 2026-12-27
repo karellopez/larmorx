@@ -84,7 +84,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     if !p.env.is_set(ZEROS) {
         p.env.set(ZEROS.as_bytes(), b"0");
     }
-    let mut s = Script { p, log: None };
+    let mut s = Script::new(p);
     Ok(run(&mut s, &argv[1..]).unwrap_or_else(|status| status))
 }
 
@@ -108,8 +108,11 @@ fn run(s: &mut Script<'_>, args: &[Vec<u8>]) -> Ended<i32> {
         .unwrap_or_else(|| [&folder[..], b"/", PROGRAM.as_bytes(), b".log"].concat());
     old_log_aside(s, &log);
     s.log = Some(log);
-    s.say(folder_here());
-    s.say(own_name(s.p));
+    let here = s.name(folder_here());
+    s.say(here);
+    let own = own_name(s.p);
+    let own = s.name(own);
+    s.say(own);
     s.say(args.join(&b' '));
     s.say([b"nIters ", &set.repetitions[..]].concat());
     s.say(format!("{PROGRAM} 8.2.0"));
@@ -120,6 +123,7 @@ fn run(s: &mut Script<'_>, args: &[Vec<u8>]) -> Ended<i32> {
         let own = format!("/tmp.{PROGRAM}.{}", std::process::id());
         [&folder[..], own.as_bytes()].concat()
     });
+    let tmp = s.name(tmp);
     s.make_folder(&tmp);
     s.say([b"tmpdir is ", &tmp[..]].concat());
 
@@ -204,10 +208,11 @@ fn parse(s: &mut Script<'_>, args: &[Vec<u8>], zeros: Vec<u8>) -> Ended<Settings
             own.2 = Some(value(s)?);
             continue;
         }
+        let mut named = |s: &mut Script<'_>| value(s).map(|v| s.name(v));
         match &flag[..] {
-            b"--i" => set.input = Some(value(s)?),
-            b"--o" => set.output = Some(value(s)?),
-            b"--mask" => set.mask = Some(value(s)?),
+            b"--i" => set.input = Some(named(s)?),
+            b"--o" => set.output = Some(named(s)?),
+            b"--mask" => set.mask = Some(named(s)?),
             b"--mask-dilate" => set.dilate = Some(value(s)?),
             b"--ants-n4" => set.n4 = true,
             b"--no-ants-n4" => set.n4 = false,
@@ -219,7 +224,7 @@ fn parse(s: &mut Script<'_>, args: &[Vec<u8>], zeros: Vec<u8>) -> Ended<Settings
             b"--ants4-threads-nondetermistic" => set.threads = Some(value(s)?),
             b"--n" => set.repetitions = value(s)?,
             b"--uchar" => {
-                let xfm = value(s)?;
+                let xfm = named(s)?;
                 if !file_exists(&xfm) {
                     s.line([b"ERROR: cannot find ", &xfm[..]].concat());
                     return Err(1);
@@ -236,12 +241,12 @@ fn parse(s: &mut Script<'_>, args: &[Vec<u8>], zeros: Vec<u8>) -> Ended<Settings
             b"--rescale" => set.rescale = true,
             b"--no-rescale" => set.rescale = false,
             b"--tmp" | b"--tmpdir" => {
-                set.folder = Some(value(s)?);
+                set.folder = Some(named(s)?);
                 set.cleanup = false;
             }
             b"--cleanup" => set.cleanup = true,
             b"--no-cleanup" => set.cleanup = false,
-            b"--log" => set.log = Some(value(s)?),
+            b"--log" => set.log = Some(named(s)?),
             // (the shell's trace of each command: not reproduced)
             b"--debug" => {}
             b"-h" | b"-u" | b"-usage" | b"--usage" | b"-help" | b"--help" => {
@@ -249,6 +254,10 @@ fn parse(s: &mut Script<'_>, args: &[Vec<u8>], zeros: Vec<u8>) -> Ended<Settings
                 return Err(1);
             }
             _ => {
+                // (a whole name without its flag)
+                if path_of(flag).is_absolute() {
+                    s.name(&flag[..]);
+                }
                 s.line([b"ERROR: flag ", &flag[..], b" not recognized"].concat());
                 return Err(1);
             }
@@ -282,7 +291,10 @@ fn checked<'a>(s: &mut Script<'_>, set: &'a Settings) -> Ended<(&'a [u8], &'a [u
         return Err(1);
     }
     match s.which(b"bc") {
-        Some(bc) => s.line(os_bytes(bc.as_os_str())),
+        Some(bc) => {
+            let bc = s.name(os_bytes(bc.as_os_str()));
+            s.line(bc);
+        }
         // (larmorx computes the ratio itself and goes on: nothing to tell of a program it never needs)
         None if s.p.mode().fix() => {}
         None => {
@@ -742,6 +754,13 @@ fn subtract(a: &mut Vec<u8>, b: &[u8]) {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write;
+    use std::path::Path;
+    use std::sync::{Arc, Mutex};
+
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_fs_core::Environment;
+
     use super::*;
 
     fn ratio(a: &str, b: &str, length: Option<i32>) -> (String, String) {
@@ -749,6 +768,114 @@ mod tests {
         let (out, err) = quotient(&split(a), &split(b), length);
         let text = |b| String::from_utf8(b).unwrap();
         (text(out), text(err))
+    }
+
+    #[derive(Clone, Default)]
+    struct Sink(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Sink {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A volume of 8 x 9 x 10 floats of 1 mm.
+    fn volume(path: &Path) {
+        let mut b = Vec::new();
+        for n in [1i32, 8, 9, 10, 1, 3, 0] {
+            b.extend(n.to_be_bytes());
+        }
+        b.resize(284, 0);
+        b.extend((0..720).flat_map(|v| ((50 + v * 7 % 60) as f32).to_be_bytes()));
+        std::fs::write(path, b).unwrap();
+    }
+
+    /// Windows' separators are the letter of the shell's escapes: a whole name in the folders `tmp`, `new` and `a` is
+    /// printed as it is, by default and with `reproduce`, and no defect is told of it; a word that is no name keeps the
+    /// shell's rule (FS-1278) beside it.
+    #[test]
+    fn a_name_s_separators_are_no_escapes() {
+        let root = tempfile::tempdir().unwrap();
+        let place = root.path().join("tmp").join("new").join("a");
+        std::fs::create_dir_all(place.join("bin")).unwrap();
+        let name = |n: &str| place.join(n).to_str().unwrap().to_owned();
+        volume(Path::new(&name("float.mgh")));
+        std::fs::write(name("sources.csh"), "").unwrap();
+        let bc = place.join("bin").join("bc");
+        std::fs::write(&bc, "").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&bc, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let run = |words: &[&str], mode| {
+            let mut env = Environment::new();
+            env.set(b"PATH", name("bin").as_bytes());
+            env.set(b"FREESURFER_HOME", name("").as_bytes());
+            env.set(b"OMP_NUM_THREADS", b"1");
+            let (out, err) = (Sink::default(), Sink::default());
+            let args: Vec<Vec<u8>> = words.iter().map(|w| w.as_bytes().to_vec()).collect();
+            let streams = (Box::new(out.clone()), Box::new(err.clone()));
+            let status = crate::run(PROGRAM, &args, env, mode, streams.0, streams.1);
+            let text = |s: Sink| String::from_utf8(s.0.lock().unwrap().clone()).unwrap();
+            (status.unwrap(), text(out), text(err))
+        };
+        let (input, output) = (name("float.mgh"), name("nu.mgh"));
+        let (tmp, log) = (name("t"), name("n.log"));
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for times in ["1", "1\\t2"] {
+                let words = [
+                    "--i",
+                    &input,
+                    "--o",
+                    &output,
+                    "--ants-n4",
+                    "--cm",
+                    "--tmp",
+                    &tmp,
+                    "--log",
+                    &log,
+                    "--n",
+                    times,
+                ];
+                let (status, out, err) = run(&words, mode);
+                assert_eq!(status, 0, "{out}{err}");
+                let read = if mode.reproduce() {
+                    times.replace("\\t", "\t")
+                } else {
+                    times.to_owned()
+                };
+                for line in [
+                    bc.to_str().unwrap().to_owned(),
+                    words.join(" ").replace(times, &read),
+                    format!("nIters {read}"),
+                    format!("tmpdir is {tmp}"),
+                    format!("mri_convert {tmp}/nu0.mgz {output} --like {input}"),
+                ] {
+                    assert!(out.lines().any(|l| l == line), "{line}\n{out}");
+                }
+                assert_eq!(err.contains("FS-1278"), times != "1", "{err}");
+            }
+            // the messages before the log
+            let none = name("none.mgh");
+            for (words, line) in [
+                (
+                    &["--i", &none][..],
+                    format!("ERROR: input volume {none} does not exist\n"),
+                ),
+                (&["--uchar", &none], format!("ERROR: cannot find {none}\n")),
+                (&[&none], format!("ERROR: flag {none} not recognized\n")),
+            ] {
+                let (status, out, err) = run(words, mode);
+                assert_eq!((status, out), (1, line));
+                assert!(!err.contains("FS-1278"), "{err}");
+            }
+        }
     }
 
     #[test]

@@ -13,6 +13,7 @@
 //! | `fscalc` | `specs/fscalc.md` | [`fscalc`] |
 //! | `label-cortex` | `specs/label-cortex.md` | [`label_cortex`] |
 //! | `mergeseg` | `specs/mergeseg.md` | [`mergeseg`] |
+//! | `mri_cor2label` | `specs/mri_cor2label.md` | [`mri_cor2label`] |
 //! | `mri_mergelabels` | `specs/mri_mergelabels.md` | [`mri_mergelabels`] |
 //! | `mri_relabel_hypointensities` | `specs/mri_relabel_hypointensities.md` | [`mri_relabel_hypointensities`] |
 //! | `pctsurfcon` | `specs/pctsurfcon.md` | [`pctsurfcon`] |
@@ -29,6 +30,7 @@ mod frame;
 pub mod fscalc;
 pub mod label_cortex;
 pub mod mergeseg;
+pub mod mri_cor2label;
 pub mod mri_mergelabels;
 pub mod mri_relabel_hypointensities;
 pub mod pctsurfcon;
@@ -57,6 +59,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("fscalc", fscalc::program),
     ("label-cortex", label_cortex::program),
     ("mergeseg", mergeseg::program),
+    ("mri_cor2label", mri_cor2label::program),
     ("mri_mergelabels", mri_mergelabels::program),
     (
         "mri_relabel_hypointensities",

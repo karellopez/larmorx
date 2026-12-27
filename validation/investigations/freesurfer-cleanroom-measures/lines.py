@@ -49,6 +49,16 @@ def main() -> int:
         rest = "".join(x for x in err if not x.startswith("larmorx: upstream defect"))
         return (done.returncode, done.stdout, rest), said
 
+    # (a line that both programs refuse alike says little: counted apart)
+    ended: Counter[bool] = Counter()
+    theirs = fl.official
+
+    def counted(*words, **more):
+        answer = theirs(*words, **more)
+        ended[answer[0] == 0] += 1
+        return answer
+
+    fl.official = counted
     fl.larmorx = candidate
     of = suite.LINES_OF
     # (no line that would make an official program print the licence file; the drawn ones are looked at below)
@@ -74,6 +84,9 @@ def main() -> int:
             total, wrong = total + 1, wrong + len(bad)
             print("".join(f"   {b[:700]}\n" for b in bad), end="", flush=True)
     print(f"{of.program}: {total - wrong} of {total} lines", os.environ.get("OMP_NUM_THREADS", ""))
+    print(
+        f"   FreeSurfer did its work (status 0) in {ended[True]} runs and refused or crashed in {ended[False]}"
+    )
     return int(wrong > 0)
 
 

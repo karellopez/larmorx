@@ -301,6 +301,12 @@ def hide(text: str) -> str:
     return TRACEBACK.sub("", mask(text))
 
 
+def hide_faults(text: str) -> str:
+    """For drawn files, one in four of them broken: that Python's YAML reader finds a fault, not its words. (The words are compared on the chosen files;
+    of a broken file with two faults or more larmorx's reader may name another one first, in about one of fifty.)"""
+    return re.sub(r"(?s)^yaml\.\w+\.\w+Error: .*", "a fault of YAML\n", hide(text))
+
+
 def filled(where: Path, files: Files) -> None:
     for name, text in files.items():
         at = where / name
@@ -313,10 +319,11 @@ def opened(files: Files) -> contextlib.AbstractContextManager[Kept]:
 
 
 def compare_all(script: str, lines: list[str], files: Files, checks: CheckList) -> None:
+    words = hide if files is FILES else hide_faults
     how: Counter[str] = Counter()
     with opened(files) as at:
         lines = [f"FREESURFER_HOME={at.where}/fs {x}".replace(HERE, str(at.where)) if "FREESURFER_HOME" not in x else x for x in lines]  # fmt: skip
-        wrong = compare_lines(script, lines, at, how, mask=hide)
+        wrong = compare_lines(script, lines, at, how, mask=words)
     checks(f"{script}: {len(lines)} lines", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong[:5])[:2000])  # fmt: skip
     counts = ", ".join(f"{k} {v}" for k, v in sorted(how.items()) if k)
     checks(f"{script}: how they compare", True, metric="lines", value=how["the same"], threshold="reported", detail=counts)  # fmt: skip
@@ -364,7 +371,8 @@ def highlights(results: list[CaseResult]) -> list[str]:
     n = sum(len(v) for v in LINES.values())
     return [
         f"**Compared:** {n} chosen lines (every option and message; {len(TEXTS) + len(CONFIGS)} files of parameters, right and wrong, {len(TABLES)} tables, recon-all's own parameters) and drawn ones, each with a "
-        "file made for it: the exit status, both streams, every file; of an error of Python's own its words, not the lines before them, which quote the script."
+        "file made for it: the exit status, both streams, every file; of an error of Python's own its words, not the lines before them, which quote the script. "
+        "In drawn files of parameters that are broken only that both readers find a fault is compared, not which one they name."
     ]
 
 

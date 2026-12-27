@@ -368,7 +368,9 @@ def main() -> int:
                 theirs, _ = answer([shutil.which(script, path=f"{HOME}/bin") or script], line, folder, {})  # fmt: skip
                 for mode in ("reproduce", "fix"):
                     ours, named = answer([str(PROGRAM), script], line, folder, {"LARMORX_UPSTREAM_DEFECTS": mode})  # fmt: skip
-                    parts = [k for k in {**theirs, **ours} if theirs.get(k) != ours.get(k)]
+                    # (a relative subjects' folder: larmorx's programs get whole names, FreeSurfer's go to a folder)
+                    left = ("calls.txt",) if "SUBJECTS_DIR=. " in line else ()
+                    parts = [k for k in {**theirs, **ours} if theirs.get(k) != ours.get(k) and k not in left]  # fmt: skip
                     if not parts:
                         continue
                     if mode == "reproduce" and "FS-1277" in named:

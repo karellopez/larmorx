@@ -399,7 +399,9 @@ impl Reader<'_> {
                 let key = self.block(column, false)?;
                 self.next_token();
                 key
-            } else if self.peek(0) == Some('-') && self.space(1) {
+            } else if (self.peek(0) == Some('-') && self.space(1))
+                || matches!(self.peek(0), Some(',' | ']' | '}'))
+            {
                 break;
             } else {
                 match self.key()? {
@@ -448,10 +450,17 @@ impl Reader<'_> {
         if let Err(fault) = self.leaf(column, 0) {
             return fault;
         }
-        self.next_token();
-        if self.peek(0).is_some_and(|c| "\t%@`".contains(c)) {
-            // (what cannot begin anything is found first)
-            return self.leaf(column, 0).err().unwrap_or_default();
+        // (a text without quotes ends after the line ends that follow it, any other thing where the next one begins)
+        let quoted = self
+            .text
+            .get(from.at)
+            .is_some_and(|c| "\"'[{*&!".contains(*c));
+        if quoted || !self.gap(false).1 {
+            self.next_token();
+            if self.peek(0).is_some_and(|c| "\t%@`".contains(c)) {
+                // (what cannot begin anything is found first)
+                return self.leaf(column, 0).err().unwrap_or_default();
+            }
         }
         let context = Some(("while scanning a simple key", from));
         let problem = "could not find expected ':'";

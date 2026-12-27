@@ -20,7 +20,16 @@ It has **a clean room** (`crates/larmorx-fs-cortex`, Apache-2.0), in `pip instal
 ([PROVENANCE](../../crates/larmorx-fs-cortex/PROVENANCE.md); [the record](../validation/freesurfer-surfcluster.md)).
 A replica, FreeSurfer's program translated to Rust, is to be written for the package `larmorx-freesurfer`.
 
-It is to be described.
+Its table, maps, labels and lines are FreeSurfer's: on three real heads and `fsaverage` the clusters of the thickness and of the depth of the folds, counted in simulations and
+judged by random fields, one of them a whole hemisphere: every file is the same, to the last bit. By default it differs only where a defect below is corrected. The most visible
+one: with `fwhm` FreeSurfer sorts its table by the probabilities, but the numbers of the maps, the labels and the annotation keep the order of the areas (FS-2377); here cluster 5 of the
+table is cluster 5 of the map.
+
+**Speed.** First estimates on a busy machine, both programs on one thread, on four and on eight: the clusters of a map on `fsaverage` with simulations and every output 2.2, 1.6 and 1.4 s for
+FreeSurfer's program, 0.10 s here for any number of threads; on a head's surface 0.6 to 3.8 s against 0.03 to 0.2. It holds 20 to 36 MiB, FreeSurfer's 110 to 220. FreeSurfer measures all there is
+of a surface and grows each cluster vertex by vertex; here the triangles are gone through once.
+
+A map whose cluster is so large that FreeSurfer's program crashes (FS-901: above some 100,000 vertices in one line of growth) is done as any other.
 
 ## Python
 
@@ -137,7 +146,8 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-904**: pruning surface clusters by their clusterwise p-value (sclustPruneByCWPval; mri_surfcluster --cwpvalthresh) writes past its renumbering table for more than 10,000 clusters: memory corrupted.
 - **FS-906**: saving surface clusters as a point set (sclustSaveAsPointSet; mri_surfcluster --pointset) crashes the program when the file cannot be created.
 - **FS-2376**: mri_surfcluster --csd with a file that holds no simulation (or its header alone): the probabilities are divided by 0 (inf, nan in the table) under messages of a mathematical library; larmorx ends with an error by default (rule B), noted; reproduce: the same numbers.
-- **FS-2377**: mri_surfcluster --fwhm (random fields): when the probabilities put the clusters in another order than their areas did, only the table is sorted again: the numbers of --ocn, the annotation and the labels are those of the first order, --cwsig gives a cluster another's significance, and a label of more vertices than the table's cluster of that number overruns its memory (a crash); corrected: one numbering, the table's, noted; reproduce: the two orders, status 134 at such a label.
+- **FS-2377**: mri_surfcluster --fwhm (random fields): when the probabilities put the clusters in another order than their areas did, only the table is sorted again: the numbers of --ocn, the annotation and the labels are those of the first order, --cwsig gives a cluster another's significance, a label has another's vertices; corrected: one numbering, the table's, noted; reproduce: the two orders.
+- **FS-2378**: mri_surfcluster --olab after FS-2377's two orders: a label of more vertices than the table's cluster of that number has is written past its memory: mostly a crash (status 134), by the C library's own messages, now and then a label cut short; larmorx's labels are whole by default (one order); reproduce: status 134 at such a label.
 - **FS-2381**: mri_surfcluster --csd: the lower limit of the probability of a cluster that every simulation passes (a probability of 1) is -1 over the number of simulations, a number below 0; corrected: 1, noted; reproduce: the number below 0.
 - **FS-2382**: mri_surfcluster --maxcwpval writes 1.0 when exactly one cluster is found, however certain that cluster is; corrected: its own probability, noted; reproduce: 1.0.
 - **FS-2383**: mri_surfcluster --maxareafile without any cluster writes an area read from memory that is not the program's (mostly 0); larmorx writes 0 in both modes, noted.

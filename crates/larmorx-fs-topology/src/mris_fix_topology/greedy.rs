@@ -136,18 +136,16 @@ pub(crate) fn orient(p: &mut Process, c: &mut Corrected) {
                 (0..3).for_each(|a| n[a] += f[a] / l);
             }
         }
-        if out(n, &c.sphere[v]) >= 0.0 {
-            continue;
+        if out(n, &c.sphere[v]) < 0.0 {
+            t += &format!("vertex {v} seems to have inverted normal!\n");
         }
-        t += &format!("vertex {v} seems to have inverted normal!\n");
         for k in corners {
             let f = k.face();
             let q = c.faces[f].map(|v| &c.sphere[v as usize]);
             if is_turned(q) {
                 t += &format!("face {f} seems to have negative area!\n");
             }
-            for i in (0..3).filter(|&i| leaves_corner(q, i)) {
-                let _ = i;
+            if leaves_corner(q, k.place()) {
                 t += &format!("face {f} seems to have inverted normal!\n");
             }
         }

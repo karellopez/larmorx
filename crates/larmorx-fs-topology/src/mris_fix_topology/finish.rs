@@ -91,7 +91,12 @@ pub(crate) fn divide_long_edges(p: &mut Process, c: &mut Corrected) -> Result<()
                             let test = b"!(v1->ripflag || v2->ripflag || mris->nvertices >= mris->max_vertices || mris->nfaces >= (mris->max_faces - 1))";
                             return Err(p.assert_failed(file.as_bytes(), 2277, test));
                         }
+                        let new = c.original.len();
                         divide(c, v as u32, w);
+                        if c.corners[new].is_empty() {
+                            // (an edge no face has: the new vertex has neither faces nor neighbours)
+                            p.put_err(format!("empty vertex ({v} <-- {new} --> {w}!\n").as_bytes());
+                        }
                         divided = true;
                     }
                 }

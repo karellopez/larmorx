@@ -88,6 +88,6 @@ still cut each other apart, which FreeSurfer's file keeps (FS-1756): a few verti
 crosses itself outside them a few there; no two faces of the file cross. Its answer is the same for any number of threads.
 
 **Speed**, first estimates on a busy machine: one adult's hemisphere of 15 defects 28, 12 and 9 s at 1, 4 and 8 threads (FreeSurfer 98 s at one,
-the only number it uses in recon-all); the slowest recorded one, 78 defects of a head that moved, 86 s at 4 (FreeSurfer 1,925 s at one). Memory: as FreeSurfer's, about 700 MiB.
+the only number it uses in recon-all); the slowest recorded one, 78 defects of a head that moved, 86 s at 4 (FreeSurfer 1,925 s at one). Memory: 357 MiB on a recorded hemisphere (FreeSurfer 741).
 
 Not there: the counts of FreeSurfer's own data structure that a variable of its environment prints (`FREESURFER_intersectDefectEdges_stats`)."""

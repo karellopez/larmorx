@@ -75,7 +75,7 @@ several threads.
 corrected image, ends 3.5 mm from fMRIPrep's. What stays the same in all five: head motion (0.01 to 0.03 mm apart) and the brain's mask (Dice 0.978 to 0.992).
 
 **Why.** Two such images lie apart along the phase encoding for one of two reasons they cannot tell apart: the head moved between them, or the whole field is off by some Hz. sdcflows 2.15.1, inside fMRIPrep 25.2.6, lays the two on each other first, so all of it counts
-as movement. sdcflows 2.17.1, the newest, which larmorprepx follows, lets `topup` estimate the movement in the other directions alone, so it counts as field. The map then differs by a constant (0.8 to 36 Hz), the run's own space is corrected by it, and the
+as movement. sdcflows 2.17.1, the newest, which larmorprepx follows, lets `topup` estimate the movement in the other directions alone, so it counts as field. The map then differs by a constant (0.8 to 36 Hz) and by 3 to 7 Hz more from place to place, the run's own space is corrected by it, and the
 registration to the T1w takes it back. The corrections larmorprepx makes in `topup` and `3dvolreg` have no part in it (0.01 Hz).
 
 **With fMRIPrep's releases** (`--releases fmriprep-25.2.6`, the errors still corrected) the run's own space agrees as well: the field map within 0.03 Hz of fMRIPrep's, the mean images at 0.998 or more, a voxel's time course at 0.999 or more, the way to the T1w 0.1 to 0.5 mm away (the table "The whole run on larmorprepx's own field map").
@@ -110,7 +110,8 @@ Three participants were recorded with FreeSurfer 7.3.2 and `--cifti-output 91k` 
 - **The defaults differ where an error is corrected**: 637 voxels more in the mask of the child whose head reaches the image's border (PIPE-107), and a run's way to the T1w by 0.0004 to 0.08 mm, whose two halves fMRIPrep multiplies in the wrong order (PIPE-108;
   [the findings](../findings/fmriprep-surfaces.md)). The files' metadata name neither the computer nor its user (PIPE-106).
 - **What stands beside these numbers:** the way to fsLR is fMRIPrep's `--no-msm`. The recorded runs refine it by the folds with `msm`, which larmorprepx does not have; the steps after it were given fMRIPrep's refined sphere.
-@@CHAINCORTEX@@
+- **The whole functional run from the raw images** (fMRIPrep's anatomy, surfaces and field map; seven runs), with the defaults: a run's way to the T1w, by `bbregister` on the cortex, ends 0.09 to 0.40 mm from fMRIPrep's on a head's outside; in the CIFTI file a vertex' or voxel's time course correlates at 0.997 to 0.999 (median of each run; 0.979 to 0.996 for
+  the lowest twentieth); masks overlap at Dice 0.979 to 0.994, the confounds' table has the same columns but for a component or two. @@EXACTCHAIN@@
 - **`--project-goodvoxels`**, which no recorded run used, finds the same 42,475 voxels as fMRIPrep's own workflow run in its image on ds002422-sub-02's `task-rest` (`goodvoxels_check.py`).
 
 ### Memory and time

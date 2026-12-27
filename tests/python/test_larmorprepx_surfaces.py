@@ -549,7 +549,7 @@ def test_the_surfaces_derivatives(tmp_path, cortex, template):
     labels = _volume(work / "seg.nii.gz", np.zeros((SIZE,) * 3, np.int32))
     made = surfaces.Cortex(
         surfaces.reconstruction(_reconstructed(tmp_path / "fs" / "sub-1")), surfaces.HeadWay(text, text), labels, labels,
-        cortex, labels, vertices, way, there, maps,
+        cortex, labels, vertices, way, None, there, maps,
     )  # fmt: skip
     head = anatomy.Anatomy(
         anatomy.Reference(t1w, (t1w,), (), (), (1, 1, 1), (1, 1, 1), None), Brain(t1w, t1w, t1w, t1w, t1w),
@@ -666,7 +666,7 @@ def test_the_command_with_surfaces(tmp_path, monkeypatch, template, capsys):
     labels[20, 20, 17:20] = 16
     below = _volume(tmp_path / "tpl-MNI152NLin6Asym_res-02_atlas-HCP_dseg.nii.gz", labels)
     small = dataclasses.replace(template, subcortex=below)
-    monkeypatch.setattr(Templates, "fslr", lambda self, name="91k": small)
+    monkeypatch.setattr(Templates, "fslr", lambda self, name="91k", folds=True: small)
     if not _can("mris_convert"):  # what it does here, without it
 
         @stage("surfaces", version=0)

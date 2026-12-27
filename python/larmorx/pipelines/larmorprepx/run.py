@@ -51,6 +51,7 @@ from larmorx.pipelines.larmorprepx.templates import (
     BoldTemplate,
     FsLR,
     Space,
+    SurfaceSpace,
     TemplateHead,
     Templates,
 )
@@ -86,11 +87,12 @@ class Request:
     ``"minimal"`` and ``"resampling"`` without those; ``reference``: how several T1w images become
     one (fMRIPrep's ``--subject-anatomical-reference``: ``"first-lex"``, ``"unbiased"``, or
     ``"sessionwise"``, each session alone); ``functional``: how the functional images are processed
-    (``None``: only the anatomy); ``native``, ``in_t1w``: write them in the run's own space, in the T1w's;
+    (``None``: only the anatomy); ``native``, ``in_t1w``: write them in the run's own space, in the T1w's; ``surfaces``: on
+    these of FreeSurfer's (``"fsnative"``, ``"fsaverage5"``);
     ``memory``: what it may use (GB; ``None``: not said);
     ``skull_strip``: ``"force"``, ``"skip"`` or ``"auto"``; ``reconstructions``: FreeSurfer's folder of participants, whose
     surfaces are then used (``None``: the volume alone); ``cifti``: write CIFTI files of this kind (``"91k"``, ``"170k"``);
-    ``command``: the words the run was started with, for its record."""
+    ``folds``: refine the way to fsLR by the folds; ``command``: the words the run was started with, for its record."""
 
     dataset: Path
     output: Path
@@ -104,6 +106,7 @@ class Request:
     functional: Options | None = None
     native: bool = False
     in_t1w: bool = False
+    surfaces: tuple[str, ...] = ()
     reference: str = "first-lex"
     skull_strip: str = "force"
     skull_strip_template: Space = HEADS
@@ -111,6 +114,7 @@ class Request:
     memory: float | None = None
     reconstructions: Path | None = None
     cifti: str | None = None
+    folds: bool = True
     stop_on_error: bool = False
     command: tuple[str, ...] = ()
 
@@ -157,12 +161,16 @@ def run(request: Request) -> list[Outcome]:
         cortex = r.reconstructions is not None
         needed |= dict.fromkeys(surfaces.programs() if cortex else ())
         needed |= dict.fromkeys(
-            p for t in plans.values() for p in functional.programs(t, cortex=cortex)
+            p
+            for t in plans.values()
+            for p in functional.programs(t, cortex=cortex, surfaces=bool(r.surfaces))
         )
         check(needed, r.settings)
         spaces = _spaces(r)
     r.output.mkdir(parents=True, exist_ok=True)
     describe(r)
+    if spaces.labels is not None:
+        Derivatives(r.output, r.templates, r.settings, r.dataset).names_of_labels(spaces.labels)
     name = f"{time.strftime('%Y%m%d-%H%M%S')}_{uuid.uuid4()}"
     _LOGGER.info(
         "larmorprepx %s, %s threads: %s", __version__, r.settings.n_threads, _said(todo, plans, r)
@@ -308,13 +316,16 @@ def _problem(group: Group) -> str | None:
 class _Spaces:
     """The templates to register to, each output space with its template's head, the functional
     images' template; the surfaces' (``fslr``), and the head whose grid holds the structures below the cortex
-    (``below``) of CIFTI files."""
+    (``below``) of CIFTI files; FreeSurfer's ``surfaces`` the functional images are written on, and the names of
+    its ``labels``."""
 
     registered: tuple[Space, ...]
     written: tuple[tuple[Space, TemplateHead], ...]
     bold: BoldTemplate | None
     fslr: FsLR | None = None
     below: TemplateHead | None = None
+    surfaces: tuple[SurfaceSpace, ...] = ()
+    labels: Path | None = None
 
 
 def _spaces(r: Request) -> _Spaces:
@@ -337,9 +348,30 @@ def _spaces(r: Request) -> _Spaces:
             for s in written
         ),
         None if r.functional is None else r.templates.bold(),
-        None if r.reconstructions is None else r.templates.fslr(r.cifti or "91k"),
+        None if r.reconstructions is None else r.templates.fslr(r.cifti or "91k", folds=r.folds),
         None if r.cifti is None else r.templates.head(BELOW, int(GRAYORDINATES[r.cifti][3])),
+        _surfaces(r),
+        _labels(r),
     )
+
+
+def _labels(r: Request) -> Path | None:
+    if r.reconstructions is None:
+        return None
+    found = r.templates.names_of_labels()
+    if found is None:
+        _LOGGER.warning(
+            "no names of the segmentations' labels (desc-aseg_dseg.tsv): the templates' folder has no "
+            "tpl-fsaverage/tpl-fsaverage_seg-aparc_dseg.tsv"
+        )
+    return found
+
+
+def _surfaces(r: Request) -> tuple[SurfaceSpace, ...]:
+    if r.functional is None or r.level != "full":
+        return ()
+    names = dict.fromkeys(r.surfaces)
+    return tuple(r.templates.surface(n, parcels=r.functional.wall_nan) for n in names)
 
 
 def _check_memory(
@@ -381,6 +413,8 @@ def _said(todo: Sequence[Group], plans: Mapping[str, Plan], r: Request) -> str:
         images += f", {runs} functional run{'s' * (runs != 1)}, {maps} field map{'s' * (maps != 1)}"
     if r.reconstructions is not None:
         images += ", FreeSurfer's surfaces"
+    if plans:
+        spaces += "".join(f", {name}" for name in r.surfaces)
     spaces += f", fsLR ({r.cifti} CIFTI files)" if r.cifti is not None else ""
     return f"{names}; {images}; output spaces: {spaces}"
 
@@ -474,7 +508,17 @@ class _Case:
             what = "no field map" if name is None else f"field map {name}"
             self.say(logging.INFO, "%s: %s", run.name, what)
             fieldmap = None if name is None else first.maps[name]
-            words = (r, run, made, fieldmap, spaces.bold, targets, cifti, self.work)
+            words = (
+                r,
+                run,
+                made,
+                fieldmap,
+                spaces.bold,
+                targets,
+                cifti,
+                spaces.surfaces,
+                self.work,
+            )
             memory = functional.memory(run, grids)
             tasks.append(Task(run.name, _one_run, words, memory=memory, group=self.group.name))
         return tasks
@@ -512,7 +556,7 @@ class _Case:
             "Platform": f"{platform.system()} {platform.machine()}, Python {platform.python_version()}",
             "Threads": r.settings.n_threads,
             "Settings": r.settings.key(),
-            "OutputSpaces": [f"{s.name}:res-{s.resolution}" for s in r.spaces],
+            "OutputSpaces": [*(f"{s.name}:res-{s.resolution}" for s in r.spaces), *r.surfaces],
             "Surfaces": self.head is not None,
             "Inputs": {
                 kind: [p.relative_to(r.dataset).as_posix() for p in images]
@@ -587,6 +631,7 @@ def _one_run(
     template: BoldTemplate,
     targets: tuple[Target, ...],
     cifti: OnCortex | None,
+    surfaces: tuple[SurfaceSpace, ...],
     folder: Path,
     *,
     n_threads: int,
@@ -598,7 +643,7 @@ def _one_run(
     with _warnings_as_messages() as defects:
         written = functional.process_run(
             run, made, fieldmap, template, out, work, r.functional, settings,
-            native=r.native, in_t1w=r.in_t1w, targets=targets, cifti=cifti, level=r.level,
+            native=r.native, in_t1w=r.in_t1w, targets=targets, cifti=cifti, surfaces=surfaces, level=r.level,
         )  # fmt: skip
     return _Left(tuple(written.values()), tuple(work.history), tuple(defects))
 

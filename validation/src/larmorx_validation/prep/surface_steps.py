@@ -249,7 +249,7 @@ def cortex(run: Recorded, folder: Path) -> surfaces.Cortex | None:
         run.derivative("*_desc-ribbon_mask.nii.gz"),
         _pair(run, "desc-cortex_mask.label.gii"),
         _sphere(run),
-        surfaces.FsLRSurfaces(*on_fslr),
+        on_fslr=surfaces.FsLRSurfaces(*on_fslr),
     )
 
 

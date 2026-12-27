@@ -618,5 +618,8 @@ def fit_anatomy(
     if reconstruction is not None and way is not None:
         if fslr is None:
             raise ValueError("a reconstruction's surfaces need fsLR's files: give fslr")
-        cortex = fit_cortex(reconstruction, way, brain.t1w, fslr, work, settings, cifti=cifti)
+        cortex = fit_cortex(
+            reconstruction, way, brain.t1w, fslr, work, settings,
+            lesion=None if lesion is None else Path(lesion).absolute(), cifti=cifti,
+        )  # fmt: skip
     return Anatomy(reference, brain, tissues, tuple(ways), stripped, cortex)

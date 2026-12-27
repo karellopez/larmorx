@@ -7,7 +7,8 @@
 4. :func:`segmentation_on_t1w`: FreeSurfer's segmentations on the T1w's grid.
 5. :func:`native_surfaces`: the surfaces in the T1w's space, and what is measured on them.
 6. :func:`cortical_ribbon`: the voxels between the two surfaces; :func:`cortex_masks`: the vertices that are cortex.
-7. :func:`register_to_fslr`: the way to fsLR, the template surface both hemispheres share.
+7. :func:`register_to_fslr`: the way to fsLR, the template surface both hemispheres share; :func:`refine_by_folds`: the same
+   refined by the folds.
 8. :func:`surfaces_on_fslr`, :func:`maps_on_fslr`: the surfaces and the measures there.
 
 A pair of files is the left hemisphere's and the right one's, in this order.
@@ -28,11 +29,12 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -43,13 +45,14 @@ from larmorx.pipelines.larmorprepx import _cifti, _gifti, _lta
 from larmorx.pipelines.larmorprepx._images import read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import FsLR
-from larmorx.pipelines.larmorprepx.tools import Tool, freesurfer_variables, port
+from larmorx.pipelines.larmorprepx.tools import Tool, freesurfer_variables, own, port
 from larmorx.pipelines.larmorprepx.work import Work, stage
 
 __all__ = [
     "BrainMask",
     "Cortex",
     "CortexMaps",
+    "FoldsWay",
     "FsLRSurfaces",
     "HeadWay",
     "Pair",
@@ -64,12 +67,14 @@ __all__ = [
     "programs",
     "reconstruction",
     "refine_brain_mask",
+    "refine_by_folds",
     "register_reconstruction",
     "register_to_fslr",
     "segmentation_on_t1w",
     "surfaces_on_fslr",
 ]
 
+_LOGGER = logging.getLogger("larmorx.larmorprepx")
 #: The left hemisphere's file and the right one's.
 Pair = tuple[Path, Path]
 HEMISPHERES = (("L", "lh"), ("R", "rh"))
@@ -562,6 +567,95 @@ def register_to_fslr(
 
 
 @dataclass(frozen=True)
+class FoldsWay:
+    """The participant's ``sphere`` on fsLR, laid there by its folds, and of each hemisphere what tells whether it is laid well.
+    ``agreement``: the correlation of its folds' depth with the average's. ``ambiguity``: how little the place stands out.
+    ``area``, ``shape``: how much the triangles' areas and shapes changed (the logarithm to base 2, the mean; 1: doubled or
+    halved). ``moved``: how far the vertices lie from where FreeSurfer's registration puts them (mm on a sphere of 100 mm, the
+    mean). ``kept``: the folds found no clear place, so the sphere is FreeSurfer's."""
+
+    sphere: Pair
+    agreement: tuple[float, float]
+    ambiguity: tuple[float, float]
+    area: tuple[float, float]
+    shape: tuple[float, float]
+    moved: tuple[float, float]
+    kept: tuple[bool, bool]
+    tools: tuple[Tool, ...] = ()
+
+
+#: Above this ambiguity a cortex may have been laid on the wrong folds (docs/api/surface-register.md).
+AMBIGUOUS = 0.75
+
+
+@stage("folds", version=1)
+def refine_by_folds(
+    sphere: Pair,
+    sulc: Pair,
+    before: Pair,
+    template: FsLR,
+    *,
+    lesion: Path | None = None,
+    white: Pair | None = None,
+    pial: Pair | None = None,
+    out_dir: Path,
+    settings: Settings,
+) -> FoldsWay:
+    """The participant's cortex laid on fsLR by the folds alone: larmorx's own registration (:func:`larmorx.surface.register`,
+    ``distortion="gentle"``), in the place where fMRIPrep runs MSM. ``sphere``: before any registration; ``sulc``: the folds'
+    depth, FreeSurfer's; ``before``: :func:`register_to_fslr`'s, which stands where the folds find no clear place.
+    ``lesion``: a mask on the T1w's grid: what the folds say there counts nothing (with ``white`` and ``pial``, which say where
+    the cortex is)."""
+    from larmorx import surface
+
+    if template.fine is None or template.folds is None:
+        raise ValueError("the way refined by the folds needs fsLR's fine sphere and its folds")
+    files, found = [], []
+    for i, (_, h) in enumerate(HEMISPHERES):
+        weight = None
+        if lesion is not None:
+            assert white is not None and pial is not None
+            weight = surface.lesion_weight(lesion, white[i], pial[i], n_threads=settings.n_threads)
+        done = surface.register(
+            sphere[i], sulc[i], template.fine[i], template.folds[i],
+            invert=True, distortion="gentle", weight=weight, n_threads=settings.n_threads,
+        )  # fmt: skip
+        path = Path(out_dir) / f"{h}.folds.surf.gii"
+        if done.ambiguity > AMBIGUOUS:
+            _LOGGER.warning(
+                "%s hemisphere: its folds find no clear place on fsLR; FreeSurfer's registration stands",
+                ("left", "right")[i],
+            )
+            shutil.copyfile(before[i], path)
+        else:
+            done.sphere.save_sphere(path)
+        files.append(path)
+        found.append(done)
+    left, right = found
+
+    def both(value: Any) -> Any:
+        return value(left), value(right)
+
+    return FoldsWay(
+        (files[0], files[1]),
+        agreement=both(lambda d: d.agreement[0]),
+        ambiguity=both(lambda d: d.ambiguity),
+        area=both(lambda d: d.area_mean),
+        shape=both(lambda d: d.shape_mean),
+        moved=tuple(_apart(d.sphere.points, p) for d, p in zip(found, before, strict=True)),  # type: ignore[arg-type]
+        kept=both(lambda d: d.ambiguity > AMBIGUOUS),
+        tools=own("lx.surface.register"),
+    )
+
+
+def _apart(points: np.ndarray, other: Path) -> float:
+    """How far two spheres' points lie from each other on the sphere (mm, radius 100; the mean)."""
+    a, b = (np.asarray(p, dtype=np.float64) for p in (points, _gifti.read(other).of("POINTSET").data))  # fmt: skip
+    a, b = (p / np.linalg.norm(p, axis=1, keepdims=True) for p in (a, b))
+    return float(200 * np.arcsin(np.minimum(np.linalg.norm(a - b, axis=1) / 2, 1)).mean())
+
+
+@dataclass(frozen=True)
 class FsLRSurfaces:
     """The participant's surfaces with fsLR's vertices."""
 
@@ -699,7 +793,8 @@ def _described(template: FsLR) -> dict[str, Any]:
 class Cortex:
     """What the surface part gives. ``made``: FreeSurfer's folder; ``way``: between its head and the T1w; ``aseg``,
     ``aparc``: its segmentations on the T1w's grid; ``surfaces``; ``ribbon``: the cortex' voxels; ``vertices``: the cortex'
-    vertices; ``sphere``: the participant's, on fsLR; for CIFTI files, the surfaces and maps there."""
+    vertices; ``sphere``: the participant's, on fsLR, by FreeSurfer's registration; ``folds``: the same refined by the folds
+    (``None``: not asked for); for CIFTI files, the surfaces and maps there."""
 
     made: Reconstruction
     way: HeadWay
@@ -709,10 +804,16 @@ class Cortex:
     ribbon: Path
     vertices: Pair
     sphere: Pair
+    folds: FoldsWay | None = None
     on_fslr: FsLRSurfaces | None = None
     maps: CortexMaps | None = None
     #: What made the ribbon, the cortex' vertices and the sphere on fsLR.
     tools: tuple[Tool, ...] = ()
+
+    @property
+    def to_fslr(self) -> Pair:
+        """The sphere that leads to fsLR: the refined one when there is one."""
+        return self.sphere if self.folds is None else self.folds.sphere
 
 
 def fit_cortex(
@@ -723,10 +824,12 @@ def fit_cortex(
     work: Work,
     settings: Settings,
     *,
+    lesion: Path | None = None,
     cifti: bool = False,
 ) -> Cortex:
-    """Stages 4 to 8. ``way`` is :func:`register_reconstruction`'s; ``t1w``: the T1w without its bias field; ``cifti``:
-    surfaces and maps on fsLR too."""
+    """Stages 4 to 8. ``way`` is :func:`register_reconstruction`'s; ``t1w``: the T1w without its bias field; ``lesion``: a
+    mask on its grid; ``cifti``: surfaces and maps on fsLR too. The way to fsLR is refined by the folds when ``template``
+    holds the average's."""
     head = made["mri/T1.mgz"]
     aseg, aparc = (
         work.run(segmentation_on_t1w, made[f"mri/{name}.mgz"], head, t1w, way.to_t1w, settings=settings)
@@ -736,15 +839,26 @@ def fit_cortex(
     ribbon = work.run(cortical_ribbon, t1w, native.white, native.pial, settings=settings)
     vertices = work.run(cortex_masks, native.midthickness, native.thickness, settings=settings)
     sphere = work.run(register_to_fslr, native.registration, template, settings=settings)
-    there = maps = None
-    if cifti:
-        there = work.run(
-            surfaces_on_fslr, native.white, native.pial, native.midthickness, sphere, template,
-            settings=settings,
+    folds = None
+    if template.folds is not None:
+        hidden = {} if lesion is None else {"lesion": lesion, "white": native.white, "pial": native.pial}  # fmt: skip
+        folds = work.run(
+            refine_by_folds, native.sphere, native.sulc, sphere, template, **hidden, settings=settings
         )  # fmt: skip
-        maps = work.run(
-            maps_on_fslr, native, vertices, sphere, there.midthickness, template,
-            subject=made.folder.name, settings=settings,
+        _LOGGER.info(
+            "fsLR: the folds agree with the average's at %.2f and %.2f; %.1f and %.1f mm from FreeSurfer's registration",
+            *folds.agreement, *folds.moved,
         )  # fmt: skip
     tools = (_workbench(settings)[1],)
-    return Cortex(made, way, aseg, aparc, native, ribbon, vertices, sphere, there, maps, tools)
+    done = Cortex(made, way, aseg, aparc, native, ribbon, vertices, sphere, folds, tools=tools)
+    if not cifti:
+        return done
+    there = work.run(
+        surfaces_on_fslr, native.white, native.pial, native.midthickness, done.to_fslr, template,
+        settings=settings,
+    )  # fmt: skip
+    maps = work.run(
+        maps_on_fslr, native, vertices, done.to_fslr, there.midthickness, template,
+        subject=made.folder.name, settings=settings,
+    )  # fmt: skip
+    return replace(done, on_fslr=there, maps=maps)

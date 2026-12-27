@@ -17,13 +17,14 @@ from typing import Any, Literal
 
 import numpy as np
 
-from larmorx.pipelines.larmorprepx import bold, distortion, series
+from larmorx.pipelines.larmorprepx import bold, distortion, onsurface, series
 from larmorx.pipelines.larmorprepx.anatomy import Anatomy
 from larmorx.pipelines.larmorprepx.bold import BoldFit
 from larmorx.pipelines.larmorprepx.derivatives import Derivatives, RunDerivatives, timing
 from larmorx.pipelines.larmorprepx.distortion import Correction, Estimator, Fieldmap, Head
 from larmorx.pipelines.larmorprepx.fieldmaps import fieldmap_jacobian
 from larmorx.pipelines.larmorprepx.grayordinates import good_voxels, on_grayordinates
+from larmorx.pipelines.larmorprepx.onsurface import on_surface
 from larmorx.pipelines.larmorprepx.participants import (
     BoldRun,
     Group,
@@ -31,7 +32,13 @@ from larmorx.pipelines.larmorprepx.participants import (
     functional_runs,
 )
 from larmorx.pipelines.larmorprepx.settings import Settings
-from larmorx.pipelines.larmorprepx.templates import BoldTemplate, FsLR, Space, TemplateHead
+from larmorx.pipelines.larmorprepx.templates import (
+    BoldTemplate,
+    FsLR,
+    Space,
+    SurfaceSpace,
+    TemplateHead,
+)
 from larmorx.pipelines.larmorprepx.work import Work
 
 __all__ = [
@@ -64,7 +71,7 @@ class Options:
     opposite phase encoding); ``fallback_readout``: a readout time where the metadata give none, or ``"estimated"``;
     ``fit``: how T2* is fitted; ``save_echoes``: write each echo's series; ``all_components``,
     ``fd_threshold``, ``dvars_threshold``: the confounds'; ``good_voxels``: only voxels with a steady signal give their
-    values to the cortex' surface."""
+    values to fsLR's cortex; ``wall_nan``: "not a number" on the middle wall of FreeSurfer's surfaces."""
 
     task: str | None = None
     echo: int | None = None
@@ -85,6 +92,7 @@ class Options:
     fd_threshold: float = 0.5
     dvars_threshold: float = 1.5
     good_voxels: bool = False
+    wall_nan: bool = False
 
 
 @dataclass(frozen=True)
@@ -178,10 +186,13 @@ def _untimed(run: BoldRun, shape: Sequence[int]) -> str | None:
     return None
 
 
-def programs(todo: Plan, *, cortex: bool = False) -> list[tuple[str, str, str]]:
+def programs(
+    todo: Plan, *, cortex: bool = False, surfaces: bool = False
+) -> list[tuple[str, str, str]]:
     """The programs with a clean room and a replica that ``todo`` runs (:func:`.tools.check`); ``cortex``: with
-    the participant's surfaces."""
+    the participant's surfaces; ``surfaces``: written on FreeSurfer's too."""
     needed = bold.programs(cortex) + distortion.programs(list(todo.estimators.values()))
+    needed += onsurface.programs() if surfaces else []
     if any(r.multi_echo for r in todo.runs):
         needed.append(("tedana", "t2smap", "several echoes"))
     return needed
@@ -250,11 +261,13 @@ def process_run(
     in_t1w: bool = True,
     targets: Sequence[Target] = (),
     cifti: OnCortex | None = None,
+    surfaces: Sequence[SurfaceSpace] = (),
     level: str = "full",
 ) -> dict[str, Path]:
     """One run from the raw images to its files (by what they are). ``made``: the anatomy, as it was written;
     ``native``: write the series in the run's own space; ``in_t1w``: in the T1w's; ``targets``: in these
-    templates'; ``cifti``: write the run on the cortex and below it as a CIFTI file; ``level``: ``"minimal"`` stops after the fit, ``"resampling"`` after the run's own space."""
+    templates'; ``cifti``: write the run on the cortex and below it as a CIFTI file; ``surfaces``: on these surfaces of FreeSurfer's;
+    ``level``: ``"minimal"`` stops after the fit, ``"resampling"`` after the run's own space."""
     about = run.metadata[0]
     jacobian = _jacobian(fieldmap, options)
     fit = bold.fit_bold(
@@ -310,7 +323,7 @@ def process_run(
             fit.coregistration.transform, to, **start, native=on, t2star=t2star, settings=settings,
         )  # fmt: skip
 
-    if in_t1w or cifti is not None:
+    if in_t1w or cifti is not None or surfaces:
         on_head = in_space(made.brain.t1w, made.brain.mask, True, None)
         if in_t1w:
             files.in_space(on_head, tools)
@@ -319,18 +332,28 @@ def process_run(
             t.head.head, t.head.brain_mask, t.space.resolution == "native", t.to_template
         )
         files.in_space(found, tools, t.space, t.head, t.to_template)
+    for space in surfaces:
+        if made.cortex is None:
+            raise ValueError(
+                f"the functional images on {space.name} need the participant's surfaces"
+            )
+        found = work.run(
+            on_surface, on_head.image, made.cortex.made, made.cortex.way.to_t1w, space,
+            wall_nan=options.wall_nan, settings=settings,
+        )  # fmt: skip
+        files.on_surface(found, tools, made.cortex.way.to_t1w)
     if cifti is not None:
         cortex = made.cortex
         if cortex is None or cortex.on_fslr is None:
             raise ValueError("a CIFTI file needs the participant's surfaces on fsLR")
         below = in_space(cifti.mask, cifti.mask, False, cifti.to_template)
-        surfaces, good = cortex.surfaces, None
+        there, good = cortex.surfaces, None
         if options.good_voxels:
             good = work.run(good_voxels, on_head.image, cortex.ribbon, settings=settings)
             good = files.good_voxels(good)
         gray = work.run(
-            on_grayordinates, on_head.image, below.image, surfaces.white, surfaces.pial, surfaces.midthickness,
-            cortex.on_fslr.midthickness, cortex.sphere, cortex.vertices, cifti.template, about["RepetitionTime"],
+            on_grayordinates, on_head.image, below.image, there.white, there.pial, there.midthickness,
+            cortex.on_fslr.midthickness, cortex.to_fslr, cortex.vertices, cifti.template, about["RepetitionTime"],
             good_voxels=good, settings=settings,
         )  # fmt: skip
         files.grayordinates(gray, tools, cifti.template.name)

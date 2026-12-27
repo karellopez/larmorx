@@ -17,9 +17,9 @@ The version options first; no argument: the usage printed, status 1. Options in 
 | `--thresh <x>` | the values at or above `x` instead; sets the id to 1 |
 | `--stat` | every value that is not 0, kept as the points' value |
 | `--l <file>`; `--v <file>` | the label; a text file of its volume. One at least |
-| `--m <volume> <n>` | the label as an overlay of `int` of the value `n` (prints `<volume> <n>` at once) |
+| `--m <volume> <n>` | the label as an overlay of `int` of the value `n` (prints `<volume> <n>` at once; an `<n>` that is no number: 1) |
 | `--surf <subject> <hemi> [<surface>]` | the surface `<SUBJECTS_DIR>/<subject>/surf/<hemi>.<surface>` (`white`; the third value taken when it does not start with `--`) |
-| `--surf-path <surface>` | the surface's file (FS-1955, FS-1956) |
+| `--surf-path <surface>` | the surface's file (FS-1955, FS-1956, FS-2515, FS-2516); of this and `--surf` the last counts |
 | `--sd <folder>` | sets `SUBJECTS_DIR` |
 | `--opt <target> <step> <map>` | the input made 0 and 1 first (step 2); sets the id to 1 |
 | `--remove-holes-islands`; `--dilate <n>`; `--erode <n>`; `--ring <n>` | on a surface only |
@@ -38,14 +38,14 @@ reported, status 1: `ERROR: must supply an input`; `ERROR: must supply a label o
    input becomes 0 below it (as a `float`), 1 elsewhere, in its own type (FS-1959).
 3. Without `--surf`: prints `------- Vox2RAS of input volume -----------` and the tkregister matrix. With a surface: prints `Loading surf <file>`; read (status 1 after the reader's messages); its number of vertices must be the input's number of voxels:
    `ERROR: dim mismatch between surface (<vertices>) and input (<voxels>)`, status 1.
-4. Reports `Scanning the volume`. The voxels slice by slice, row by row; each one taken gives a point: on a surface the vertex of its number and its position, else vertex -1 and the voxel's tkregister RAS; the value 0, or the voxel's with `--stat`. A voxel
+4. (The label is made first: on a surface without `SUBJECTS_DIR` the program ends here, FS-2516.) Reports `Scanning the volume`. The voxels slice by slice, row by row; each one taken gives a point: on a surface the vertex of its number and its position, else vertex -1 and the voxel's tkregister RAS; the value 0, or the voxel's with `--stat`. A voxel
    that is not a number passes `--thresh` and `--stat`. `--verbose` prints `%5d   %3d %3d %3d   %6.2f %6.2f %6.2f ` (the point, the voxel, the position). Prints `Found <n> label voxels`.
 5. `--v`: prints `Writing volume to  <file>`; the file holds `<n> x` the voxel's size (`float`) as `%f` and a new line (`ERROR: could not open  <file>`, status 1). Without `--l` it ends here, status 0.
 6. No point: prints `ERROR: found no voxels matching id <id> `, status 1.
 7. On a surface: `--remove-holes-islands` (prints `Removing holes and islands`: the largest patch of the vertices outside kept as the outside, then the largest patch of the label kept); `--dilate` (`Dilating label <n> times `); `--erode` (`Eroding label <n>
-   times`); `--ring` above 0: the label grown `n` times, without what it was (nothing printed).
+   times`); `--ring` above 0: the label grown `n` times, without what it was (nothing printed; after `--erode` what was taken off belongs to neither the label nor its ring).
 8. Prints `Writing label file <file>`; the label written (a name without `/` into the subject's `label` folder); prints `Centroid: %6.2f  %6.2f  %6.2f ` (the mean of step 4's points, `float` sums). `--m`: prints `Creating binary mask <volume>`; written with the
-   input's colour table and times.
+   input's colour table and times (whole numbers; degrees of freedom 1; without the input's intent and version).
 9. Reports `mri_cor2label completed SUCCESSFULLY`; status 0 (FS-1960).
 
 ## 3. Threads
@@ -55,11 +55,13 @@ One.
 ## 4. The defects (`larmorx_core::defects`)
 
 - FS-1955: `--surf-path` moves on by as many arguments as the option before it: after an option of one value it is right; after `--stat` its surface is an unknown option; after `--m`, `--surf` or `--opt` the next arguments are lost; first of all, it is read for ever. larmorx takes its value.
-- FS-1956: `--surf <subject>` at the end: the surface has no name (status 1); `--surf-path` at the end: a crash (status 139 **(observed)**); larmorx: the missing value's message, status 255.
+- FS-1956: `--surf <subject>` at the end: the matrix is printed as without a surface, and the surface's name is empty, or `--surf-path`'s when that came before (status 1); `--surf-path` at the end: a crash (status 139 **(observed)**); larmorx: the missing value's message, status 255.
 - FS-1957: `--ring` and `--m` without a surface: ignored; larmorx refuses them as the others.
 - FS-1958: an input that cannot be read: a crash (status 139 **(observed)**); larmorx status 1.
 - FS-1959: `--opt` with a step not above 0 never ends; with a map smaller than the input it reads outside it; larmorx prints an error, status 1.
 - FS-1960: a label or an overlay that cannot be written: status 0; larmorx status 1.
+- FS-2515: `--surf-path` after `--surf`: the subject is lost, `<SUBJECTS_DIR>//surf/<hemi>.<surface>` is read, status 1; larmorx reads the file that `--surf-path` names.
+- FS-2516: `--surf-path` where `SUBJECTS_DIR` is not set: an error (status 252), though nothing of a subject is read; larmorx writes the label.
 - FS-1961: a surface's name of 2,000 bytes or more: an abort (status 134); larmorx keeps it.
 
 ## 5. Validation plan (for the clean room)

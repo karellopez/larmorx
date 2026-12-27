@@ -186,7 +186,7 @@ parameter "<name>" is missing value`, status 1, after the lines before it. No ar
 Whether this FreeSurfer may work on a subject: `1` or `0` into the answer file, status 0 for both.
 
 Options: `--o`; `--s`; `--sd <folder>`; `--require-match`, `--no-require-match` (`REQUIRE_FS_MATCH` 1, 0); `--log <file>` (none; an old one is removed); `--test`, `--test-debug` (below). Status 1: `ERROR: must spec out file`; `ERROR: cannot find <subject>`. The answer file is removed first. The head (section 1), printed, and logged with `--log`; then `Current FS Version <this>`. The versions are
-the text of `$FREESURFER_HOME/build-stamp.txt` (*this*) and of `<subject>/scripts/build-stamp.txt` (*the subject's*), which is made, and its folder, as a copy of the first when it is missing, whatever the answer. Printed, not logged: `Subject does not have a bstampfile, copying <this's file>` or `bstampfile exists <file>`, then `Subject FS Version: <the subject's>`.
+the text of `$FREESURFER_HOME/build-stamp.txt` (*this*) and of `<subject>/scripts/build-stamp.txt` (*the subject's*), which is made, and its folder, as a copy of the first when it is missing, whatever the answer. Printed, not logged: `Subject does not have a bstampfile, copying <this's file>` or `bstampfile exists <file>`, then `Subject FS Version: <the subject's>` (none of the three is logged).
 
 The rule, with R = `REQUIRE_FS_MATCH` and F = `$SUBJECTS_DIR/fs-allowed-versions.txt` (versions between blanks); *allowed by a list* means that this version is in it, and the subject's too when a subject is given:
 

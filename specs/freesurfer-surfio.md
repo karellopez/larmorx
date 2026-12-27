@@ -1011,6 +1011,8 @@ the vertex has no unripped face, or the normal's length (§6, with the normalisa
 rounded to float), the original area becomes it too when it is negative, and the normal is stored
 (unit length; zero for no face). Otherwise the vertex is kept for the next round.
 
+**Any length above 0 counts**, a remainder of the rounding too: where the corner normals cancel in pairs (a flap of faces lying on each other) the `float` sum in the order of the list may leave 6e-8, and that becomes a normal of length 1, whose direction is the rounding's (an example: `specs/mris_fix_topology.md` §3 step 10). Only a sum of exactly 0 goes to the next round.
+
 **The vertex normals alone** (`MRIScomputeNormals`; §86's step 5) are this section on the surface's own fields: the faces' cached normals are
 then the cross products above, **not of unit length**, until something sets them again (**(observed)**).
 
@@ -1656,7 +1658,7 @@ ends after its POINT_DATA line` (or `inside its FIELD lines`). Returns the surfa
 **`MRISwriteGeo(mris, fname)`**: cannot be created: `ERROR_NOFILE` after `MRISwriteGeo: could not
 open file <fname>`. Lines: `    1 <V> <F> <3F>` and `    1 <F>` (V and F the vertices and faces that
 are not ripped); the unripped vertices' `x y z` as `%12.5e %12.5e %12.5e`, two vertices to a line
-(a space between them, a newline after the second; a last odd one ends its line); per unripped
+(a space between them, a newline after the second; a last odd one ends its line, its space before the newline); per unripped
 face, with each vertex's number among the unripped ones from 1: `<first> <third> -<second>` and a
 newline. **FS-141** (rule B): an unripped face with a ripped vertex makes FreeSurfer write a number
 from memory contents; larmorx returns `ERROR_BADPARM` without writing, after `MRISwriteGeo(<fname>):
@@ -3712,8 +3714,9 @@ array sets them.
    data array in file <file>: nvertices=<rows> ncols=<the first array's columns> expected
    num_vertices=<n>` (as `int`s), `NULL`. FS-521: FreeSurfer chooses correctly only when every array
    of the file has that intent; otherwise it counts the arrays of every intent of the list (applying
-   the same size check across them) and then uses an intent read from memory it never wrote (in the
-   probe's runs one no array had: every value 0, the printed name `NIFTI_INTENT_NONE`). By default the
+   the same size check across them) and then uses an intent read from memory it never wrote (mostly 0, which is
+   `NIFTI_INTENT_NONE` itself: the arrays of that intent are read and the other frames stay 0, or, in other runs of the same call, every
+   value is 0; the printed name `NIFTI_INTENT_NONE` in both). By default the
    first intent found is chosen and only its arrays counted.
 5. No array of these intents: `MRISreadGiftiAsMRI: no overlay data found in file <file>`, `NULL`.
 6. `INFO: Found <frames> <gifticlib's name of the intent> DataArray` on standard output.
@@ -5081,7 +5084,7 @@ edge of U (Antonio's test: `A` the V edge, `B = U0 - U1`, `C = V0 - U0` in the p
 Ay Bx - Ax By`, `d = By Cx - Bx Cy`; when `f > 0` and `0 <= d <= f`, or `f < 0` and `f <= d <= 0`,
 `e = Ax Cy - Ay Cx` in `[0, f]` (or `[f, 0]`) is an intersection), then whether `V0` lies in U or `U0`
 in V (the three edge-line values all of one sign, strictly).
-**A triangle whose corners lie on one line** never comes here as it stands in a program that reads a surface (relay 57, the seventh chain's 37): when the surface is read its metric properties move every vertex without a normal, and that vertex's neighbours, by up to 0.001 mm on each axis (§40: a fixed rule by a hash, no random state), so the test sees a thin, proper triangle. That is why FreeSurfer says "crossing" exactly where the line really runs through the other face: 1,150 made pairs with at most one face on a line: all 591 proper ones by the test alone, 556 of the other 559 with a move of that size (118 of them hang on the move's digits); by the test on the corners as they were given 255 are otherwise. Two faces count as neighbours to be tested only when they share a voxel (136.4).
+**A triangle whose corners lie on one line** never comes here as it stands in a program that reads a surface (relay 57, the seventh chain's 37): when the surface is read its metric properties move every vertex without a normal, and that vertex's neighbours, by up to 0.001 mm on each axis (§40: a fixed rule by a hash, no random state), so the test sees a thin, proper triangle. That is why FreeSurfer says "crossing" exactly where the line really runs through the other face: 1,150 made pairs with at most one face on a line: all 591 proper ones by the test alone, 556 of the other 559 with a move of that size (118 of them hang on the move's digits); by the test on the corners as they were given 255 are otherwise. Two faces count as neighbours to be tested only when they share a voxel (136.4), **and then they are always tested**: no question of boxes or of distance comes before. It matters for faces nearly in one plane: with corners within some 6e-6 mm of it the test says "meet" for two faces that lie 0.09 mm apart (relay 58, the library chain's 560).
 
 **136.6a A ray and a face** (`triangle_ray_intersect(p, n, U0, U1, U2)`; `mris_expand -norm`, §158.9; relay 56). `p`, `n` and the
 corners in `double`, but **how far the plane lies is worked out in single precision**:

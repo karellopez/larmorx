@@ -3,9 +3,7 @@
 
 use larmorx_core::defects::{FS_1298, FS_1302};
 use larmorx_fs_core::files::path_of;
-use larmorx_fs_core::io::errno_of;
 use larmorx_fs_core::mri::Mri;
-use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
@@ -13,9 +11,6 @@ use super::options::{Edits, Options, Seed};
 use super::{CRASHED, PROGRAM, flood, inside, written};
 use crate::input::Reader;
 use crate::text::doubles;
-
-/// The first number of an old 3-D morph's file.
-const OLD_MORPH: [u8; 4] = [0xab, 0xcd, 0xef, 0x42];
 
 /// FS-1298: a step that gives no volume.
 pub(super) fn no_volume(p: &mut Process, step: &str) -> Stop {
@@ -106,51 +101,4 @@ pub(super) fn edit(
         return Err(Stop::Exit(1));
     }
     Ok(())
-}
-
-/// `-atlas`: what FreeSurfer checks before it fills the ventricles, which larmorx does not.
-pub(super) fn ventricles(p: &mut Process, names: &[Option<Vec<u8>>; 2]) -> Stop {
-    let mut folder = Vec::new();
-    for name in ["FREESURFER_HOME", "SUBJECTS_DIR"] {
-        match p.env.get(name) {
-            Some(value) => folder = value.to_vec(),
-            None => {
-                let what = format!("could not read {name} from environment");
-                return super::failed(p, codes::BAD_PARM, what.as_bytes());
-            }
-        }
-    }
-    let [atlas, subject] = names;
-    let shown = |n: &Option<Vec<u8>>| n.clone().unwrap_or(b"(null)".to_vec());
-    let file = [
-        &folder[..],
-        b"/",
-        &shown(subject),
-        b"/mri/transforms/",
-        &shown(atlas),
-        b".m3d",
-    ]
-    .concat();
-    match std::fs::read(path_of(&file)) {
-        Err(e) => {
-            p.errno = errno_of(&e);
-            let text = [b"MRI3DreadSmall: could not open file ", &file[..]].concat();
-            p.error_printf(codes::NO_FILE, &text);
-        }
-        Ok(b) if !b.starts_with(&OLD_MORPH) => {
-            let text = [
-                b"file ",
-                &file[..],
-                b" not an old 3d morph file.\nTry a new 3d morph read routine.\n",
-            ]
-            .concat();
-            p.error_printf(codes::NO_FILE, &text);
-        }
-        Ok(_) => {
-            p.put_err(b"larmorx does not fill ventricles from an atlas (mri_fill -atlas) yet\n");
-            return Stop::Exit(1);
-        }
-    }
-    let what = [b"could not open transform file ", &file[..], b"\n"].concat();
-    super::failed(p, codes::NO_FILE, &what)
 }

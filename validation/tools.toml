@@ -1281,7 +1281,7 @@ id = "freesurfer-segstats"
 title = "FreeSurfer's mri_segstats (the volumes of a segmentation's labels, an image's statistics within them)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_segstats", "lx.freesurfer.mri_segstats"]
-how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_segstats.md` but `--annot`, `--slabel`, `--ctab-gca` and the brain's volumes without the subject's cache; the replica in `larmorx-freesurfer`, not released yet; FS-1101 to FS-1118 and FS-1741 corrected by default)"
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_segstats.md` but the brain's volumes without the subject's cache; the replica in `larmorx-freesurfer`, not released yet; FS-1101 to FS-1118, FS-1741 and FS-1849 corrected by default)"
 validation = "[{freesurfer-segstats.pass} of {freesurfer-segstats.compared}](record:freesurfer-segstats) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `aseg.stats`, `wmparc.stats` and `vsinus.stats` of 12 recordings: every digit"
 
 [[record]]
@@ -1466,7 +1466,7 @@ id = "freesurfer-fill"
 title = "FreeSurfer's mri_fill (the white matter as two hemispheres)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_fill", "lx.freesurfer.mri_fill"]
-how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_fill.md` but `-topofix` and `-atlas`'s ventricles; without a segmentation one seeded volume in about two thousand is cut elsewhere through the pons; the replica in `larmorx-freesurfer`, not released yet; FS-1291 to FS-1302 corrected by default)"
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_fill.md`; without a segmentation one seeded volume in about two thousand is cut elsewhere through the pons; the replica in `larmorx-freesurfer`, not released yet; FS-1291 to FS-1302 corrected by default)"
 validation = "[{freesurfer-fill.pass} of {freesurfer-fill.compared}](record:freesurfer-fill) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `filled.mgz` and `ponscc.cut.log` of 12 recordings: every byte"
 page = "/evidence/freesurfer-mri-fill/"
 

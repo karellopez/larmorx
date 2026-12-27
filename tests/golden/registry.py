@@ -14837,8 +14837,9 @@ def _first_surface_lines(ctx: Context, tool: str, lines: Sequence[str]) -> dict[
                 if content != given.get(path):
                     if content[:3] == b"\xff\xff\xfe":
                         content = _surface_numbers(path).tobytes()
-                    # (the command line kept after a surface of squares names the user, the machine and the time)
-                    content = content.split(b"ProgramName: ")[0]
+                    # (the command line kept after a surface of squares names the user, the machine and the time: it, its tag and its length)
+                    if b"ProgramName: " in content:
+                        content = content.split(b"ProgramName: ")[0][:-12]
                     out[f"{k}:{path.name}"] = np.frombuffer(content, np.uint8)
                     path.unlink()
             for path, content in given.items():

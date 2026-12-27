@@ -123,6 +123,7 @@ PARITY_MODULES = {
     "freesurfer-label2annot": "freesurfer_label2annot",
     "freesurfer-jacobian": "freesurfer_jacobian",
     "freesurfer-paint": "freesurfer_paint",
+    "freesurfer-surface-convert": "freesurfer_surface_convert",
     "freesurfer-curvature-stats": "freesurfer_curvature_stats",
     "freesurfer-brainvol-stats": "freesurfer_brainvol_stats",
     "freesurfer-segstats": "freesurfer_segstats",

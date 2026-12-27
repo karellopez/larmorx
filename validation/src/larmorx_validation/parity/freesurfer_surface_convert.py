@@ -3,8 +3,8 @@
 8.2.0's program, which is run, never opened.
 
 Each line runs in a folder with one subject made for it: a folded ball in every format of surfaces, with a volume's geometry and without, overlays, an
-annotation, labels, paint files, a patch, a group's surface. What ``vertexvol`` asks of it on the recorded heads is run again too
-(:mod:`~larmorx_validation.parity.freesurfer_recorded_calls`). ``-v`` is never given (FreeSurfer's licence check takes it for a level of debugging).
+annotation, labels, paint files, patches, GIFTI files of many arrays, a group's surface. What sMRIPrep and ``vertexvol`` ask of it is run on copies of the
+recorded heads' own surfaces too. ``-v`` is never given to FreeSurfer's program (its licence check takes it for a level of debugging).
 """
 
 from __future__ import annotations
@@ -12,18 +12,25 @@ from __future__ import annotations
 import base64
 import re
 import shlex
+import shutil
 import struct
 import zlib
+from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 
 from larmorx_validation.freesurfer_unit import freesurfer_env
+from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_mgh as mgh
+from larmorx_validation.parity import freesurfer_recorded_calls
 from larmorx_validation.parity.freesurfer_curvature_stats import label, sheet
+from larmorx_validation.parity.freesurfer_file_names import available
 from larmorx_validation.parity.freesurfer_inflate import folded, gifti, sphere, surface
-from larmorx_validation.parity.freesurfer_lines import Lines
+from larmorx_validation.parity.freesurfer_lines import Lines, compare_lines, folder
 from larmorx_validation.parity.freesurfer_paint import curvature
+from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-surface-convert"
 PROGRAM = "mris_convert"
@@ -73,7 +80,10 @@ def cube(size: tuple[float, ...]) -> tuple[np.ndarray, np.ndarray]:
         for end in (0, 2):
             for i in range(2):
                 for j in range(2):
-                    q = [np.roll([end, i + a, j + b], axis) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
+                    q = [
+                        np.roll([end, i + a, j + b], axis)
+                        for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))
+                    ]
                     q = q if end else q[::-1]
                     k = [at.index(tuple(p)) if tuple(p) in at else (at.append(tuple(p)), len(at) - 1)[1] for p in q]  # fmt: skip
                     faces += [(k[0], k[1], k[2]), (k[0], k[2], k[3])]
@@ -132,19 +142,26 @@ def fill(where: Path) -> None:
     part = [(int(v), *at[v], float(rng.uniform())) for v in np.flatnonzero(at[:, 0] > 9)]
     (labels / "lh.part.label").write_text(label(part))
     (labels / "lh.beyond.label").write_text(label([*part[:3], (n + 2, 0, 0, 0, 1)]))
-    held = [("LABEL", np.array([k], "<i4").repeat(n) * 0 + region.astype("<i4") % (k + 2), {}) for k in (1, 2)]
+    held = [("LABEL", region.astype("<i4") % (k + 2), {}) for k in (1, 2)]
     four = [(0, "none", (0, 0, 0, 0)), (1, "one", (1, 0.5, 0.25, 1)), (2, "two", (0.1, 0.9, 0.3, 1)), (3, "three", (0.1, 0.4, 0.9, 1))]  # fmt: skip
     (labels / "lh.two.gii").write_bytes(gii([*held, ("SHAPE", region.astype("<f4"), {})], four))
     (labels / "lh.rgb.gii").write_bytes(gii([("RGBA_VECTOR", (rng.uniform(size=(n, 4)) * 4).round().astype("<f4") / 4, {})]))  # fmt: skip
     mgh.write(labels / "lh.vol.mgz", mgh.mgh(region.reshape(-1, 1, 1).astype(np.int32), kind=mgh.INT, tags=[mgh.colour_table(colours, "made")]))  # fmt: skip
-    (where / "more.txt").write_text("R1 3\nr1 2.5 9\nr2 1\nr2 2\n  r3   4\nr4\t5\nunknown 7\nr0 1e3x\nr1")
+    (where / "more.txt").write_text(
+        "R1 3\nr1 2.5 9\nr2 1\nr2 2\n  r3   4\nr4\t5\nunknown 7\nr0 1e3x\nr1"
+    )
     (where / "first.txt").write_text("\nr1\n")
     # a box (edges of the same length with faces of two sizes), a ball with a hole, a surface that says how it was made, one askew
     corner, box = cube((1, 2, 3))
     (surf / "lh.box").write_bytes(surface(corner, box, 1.0))
     (surf / "lh.hole").write_bytes(surface(small * 30, np.delete(g, 50, 0), 1.0))
-    (surf / "lh.turned").write_bytes(surface(small * 30, np.array([np.roll(q, rng.integers(3)) for q in g]), 1.0))
-    (surf / "lh.told").write_bytes(surface(small * 30, g, 1.0) + b"".join(struct.pack(">iq", 3, len(s)) + s for s in (b"one step\0", b"another\0")))
+    (surf / "lh.turned").write_bytes(
+        surface(small * 30, np.array([np.roll(q, rng.integers(3)) for q in g]), 1.0)
+    )
+    (surf / "lh.told").write_bytes(
+        surface(small * 30, g, 1.0)
+        + b"".join(struct.pack(">iq", 3, len(s)) + s for s in (b"one step\0", b"another\0"))
+    )
     (surf / "lh.askew").write_bytes(askew(surface(at, f, 1.0)))
     (where / "v.w").write_bytes(paint(np.round(rng.normal(size=20), 2)))
     (where / "v.txt").write_text("0\n5\n" + "".join(f"{k} {k / 4 - 1}\n" for k in range(4)) + "x\n")
@@ -162,9 +179,23 @@ def fill(where: Path) -> None:
     kept, inner = (np.flatnonzero(at[:, 1] > y) for y in (-10, -4))
     disk, middle = (np.flatnonzero(at[:, 1] > y) for y in (22, 26))
     flat = np.stack([at[:, 0], at[:, 2], np.zeros(n)], 1)
-    for name, b in (("lh.cut.patch", patch(at, kept, inner)), ("rh.cut.patch", patch(at, kept, inner)), ("lh.flat.patch", patch(flat, disk, middle)), ("lh.whole.patch", patch(at, np.arange(n), np.arange(n))), ("lh.old.patch", patch(at, kept, inner, None)), ("lh.odd.patch", patch(at, kept[: len(kept) // 2 * 2 - 1], inner)), ("lh.beyond.patch", patch(np.vstack([at, at]), np.array([3, n + 5]), inner))):
+    for name, b in (
+        ("lh.cut.patch", patch(at, kept, inner)),
+        ("rh.cut.patch", patch(at, kept, inner)),
+        ("lh.flat.patch", patch(flat, disk, middle)),
+        ("lh.whole.patch", patch(at, np.arange(n), np.arange(n))),
+        ("lh.old.patch", patch(at, kept, inner, None)),
+        ("lh.odd.patch", patch(at, kept[: len(kept) // 2 * 2 - 1], inner)),
+        ("lh.beyond.patch", patch(np.vstack([at, at]), np.array([3, n + 5]), inner)),
+    ):
         (surf / name).write_bytes(b)
-    (surf / "lh.cut.asc").write_text(f"#!ascii patch\n{len(disk)} 0\n" + "".join(f"{(v + 1) if v in middle else -(v + 1)} vno={v}\n{at[v, 0]:f}  {at[v, 1]:f}  {at[v, 2]:f}\n" for v in disk))
+    (surf / "lh.cut.asc").write_text(
+        f"#!ascii patch\n{len(disk)} 0\n"
+        + "".join(
+            f"{(v + 1) if v in middle else -(v + 1)} vno={v}\n{at[v, 0]:f}  {at[v, 1]:f}  {at[v, 2]:f}\n"
+            for v in disk
+        )
+    )
     # surfaces with overlays of every kind in their GIFTI files
     xyz, tri = ("POINTSET", at.astype("<f4"), {"AnatomicalStructurePrimary": "CortexLeft"}), ("TRIANGLE", f.astype("<i4"), {})  # fmt: skip
     v = [np.round(rng.normal(size=n), 3).astype("<f4") for _ in range(8)]
@@ -180,7 +211,7 @@ def fill(where: Path) -> None:
         "series": ([xyz, tri, *(("TIME_SERIES", q, {}) for q in v[:3])], []),
         "colours": ([xyz, tri, ("RGBA_VECTOR", rng.uniform(size=(n, 4)).astype("<f4").round(1), {}), ("SHAPE", v[1], named("lh.e", **kind)), ("VECTOR", rng.normal(size=(n, 3)).astype("<f4"), {})], []),
         "part": ([("NODE_INDEX", np.arange(n)[::-1].astype("<i4").copy(), {}), xyz, tri, ("SHAPE", v[0], named("lh.f", **kind)), ("TTEST", v[1], {}), ("ZSCORE", v[2], {})], []),
-        "geo": ([("POINTSET", at.astype("<f4"), {"VolGeomFname": "o.mgz", **dict(zip((f"VolGeom{k}" for k in ("Width", "Height", "Depth", "Xsize", "Ysize", "Zsize", *(f"{a}_{b}" for a in "XYZC" for b in "RAS"))), "256 256 256 1 1 1 -1 0 0 0 0 -1 0 1 0 5 -6 7".split(), strict=True))}), tri, ("SHAPE", v[0], named("lh.k", **kind)), ("TTEST", v[1], {}), ("TTEST", v[2], {})], []),
+        "geo": ([("POINTSET", at.astype("<f4"), {"VolGeomFname": "o.mgz", **dict(zip((f"VolGeom{k}" for k in ("Width", "Height", "Depth", "Xsize", "Ysize", "Zsize", *(f"{a}_{b}" for a in "XYZC" for b in "RAS"))), ["256", "256", "256", "1", "1", "1", "-1", "0", "0", "0", "0", "-1", "0", "1", "0", "5", "-6", "7"], strict=True))}), tri, ("SHAPE", v[0], named("lh.k", **kind)), ("TTEST", v[1], {}), ("TTEST", v[2], {})], []),
         "runs": ([xyz, tri, ("TTEST", v[1], {}), ("SHAPE", v[0], named("lh.k", **kind)), ("TTEST", v[2], {})], []),
         "single": ([xyz, tri, ("TTEST", v[1], {}), ("SHAPE", v[0], named("lh.k", **kind)), ("ZSCORE", v[2], {}), ("SHAPE", v[3], kind), ("SHAPE", v[4], named("", **kind)), ("SHAPE", v[5], named("a//", **kind)), ("CHISQ", v[6], {})], []),
         "untold": ([xyz, tri, ("SHAPE", v[0], named("lh.d")), ("SHAPE", v[1], {})], []),
@@ -287,7 +318,9 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     if some(0.15):
         b += struct.pack(">iqf", 19, 4, float(rng.uniform(1, 20000)))
     if some(0.3):
-        b += b"".join(struct.pack(">iq", 3, 9) + b"a step %d\0" % k for k in range(int(rng.integers(1, 4))))
+        b += b"".join(
+            struct.pack(">iq", 3, 9) + b"a step %d\0" % k for k in range(int(rng.integers(1, 4)))
+        )
     (surf / f"{hemi}.d").write_bytes(b)
     (surf / f"{hemi}.d2").write_bytes(surface(at + rng.normal(size=(n, 3)), f, 1.0))
     (surf / f"{hemi}.orig").write_bytes(b)
@@ -332,7 +365,9 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     elif what == "between":
         return f"--volume2 {d} {d}2 {one('nolabel', f'sd/s/label/{hemi}.q.label')} {out}{one(f'{hemi}.v', 'v.mgz')}"
     elif what == "patch":
-        return " ".join([*ways, "-p", *one([], [f"-o {d}2"]), f"sd/s/surf/{hemi}.q.patch", out + name])
+        return " ".join(
+            [*ways, "-p", *one([], [f"-o {d}2"]), f"sd/s/surf/{hemi}.q.patch", out + name]
+        )
     elif what == "split":
         return " ".join([*ways, "--splitgifti --giftioutdir out g.gii", out + name])
     elif what == "finer":
@@ -349,4 +384,73 @@ def _drawn(rng: np.random.Generator, where: Path) -> str:
 
 
 CALLED = {k: (what, [_here(x) for x in lines]) for k, (what, lines) in LINES.items()}
-LINES_OF = Lines(PROGRAM, fill, CALLED, RANDOM, _drawn, {"mask": mask, "aborts": True, "memory": MEMORY})
+LINES_OF = Lines(PROGRAM, fill, CALLED, RANDOM, _drawn, {"mask": mask, "aborts": True, "memory": MEMORY})  # fmt: skip
+
+#: On a recorded head: vertexvol's calls, sMRIPrep's, and whole surfaces in other formats and spaces.
+WHOLE = [
+    *(f"--volume s {h} out/{h}.volume" for h in ("lh", "rh")),
+    *(f"sd/s/surf/{h}.{q} out/{h}.{q}.gii" for h in ("lh", "rh") for q in ("white", "pial", "sphere.reg", "inflated")),
+    *(f"--to-scanner sd/s/surf/{h}.white out/{h}.white.surf.gii" for h in ("lh", "rh")),
+    *(f"-c sd/s/surf/{h}.{q} sd/s/surf/{h}.white out/{h}.{q}.shape.gii" for h in ("lh", "rh") for q in ("thickness", "curv", "sulc")),
+    "--annot aparc sd/s/surf/lh.white out/lh.aparc.gii", "--label sd/s/label/lh.cortex.label cortex sd/s/surf/lh.white out/lh.cortex.gii", "-t s sd/s/surf/lh.pial out/lh.tal", "--angle sd/s/surf/lh.white out/a.mgz", "--upsample 1 1 sd/s/surf/lh.white out/lh.fine", "--max-edge-stat sd/s/surf/lh.pial 2 out/e.mgz", "--combinesurfs sd/s/surf/lh.white sd/s/surf/rh.white out/both.gii", "-n sd/s/surf/lh.pial out/n.mgz",
+]  # fmt: skip
+
+
+def whole(head: str) -> Callable[[Path], None]:
+    """Copies of a recorded head's surfaces and of what lies on them."""
+
+    def take(where: Path) -> None:
+        ws = workspace()
+        assert ws is not None
+        subjects = ws / freesurfer_recorded_calls.RUNS / head / "subjects"
+        (subject,) = [p for p in subjects.iterdir() if p.name.startswith("sub-")]
+        names = [f"surf/{h}.{q}" for h in ("lh", "rh") for q in ("white", "pial", "sphere.reg", "inflated", "thickness", "curv", "sulc")]  # fmt: skip
+        names += ["label/lh.cortex.label", "label/rh.cortex.label", "label/lh.aparc.annot", "mri/orig.mgz", "mri/transforms/talairach.xfm"]  # fmt: skip
+        for name in names:
+            (where / "sd/s" / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(subject / name, where / "sd/s" / name)
+        (where / "out").mkdir()
+
+    return take
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    if case.payload[0] == "whole":
+        head, count = case.payload[1]
+        ways: Counter[str] = Counter()
+        with folder(whole(head)) as at:
+            wrong = compare_lines(PROGRAM, [_here(x) for x in WHOLE[:count]], at, ways, **LINES_OF.more)  # fmt: skip
+        checks(f"{len(WHOLE[:count])} calls on whole surfaces", not wrong, detail="; ".join(wrong)[:2000])  # fmt: skip
+    else:
+        LINES_OF.run(case, checks)
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    heads = freesurfer_recorded_calls.heads()
+    what = "sMRIPrep's and vertexvol's calls on a recorded head's surfaces"
+    few = tier == "smoke"
+    whole_heads = [Case(f"whole-{h}", "whole", what, ("whole", (h, 3 if few else len(WHOLE)))) for h in (heads[:1] if few else heads)]  # fmt: skip
+    return LINES_OF.cases(tier) + whole_heads
+
+
+def suite() -> Suite:
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer mris_convert: the clean room",
+        tool="larmorx freesurfer mris_convert (the clean room, crates/larmorx-fs-measures)",
+        reference="FreeSurfer 8.2.0's mris_convert, run beside larmorx in a folder made for the case",
+        thresholds=[
+            ("exit status, standard output, standard error, every file", "identical with `reproduce` (a GIFTI file's data unpacked; its user, date and the time in its command lines aside)"),
+            ("the default", "identical but for FS-01's byte 0 and the last bits of correctly rounded angles (`--angle`), or the spec's answer with the defect named"),
+        ],
+        cases=cases,
+        run_case=run_case,
+        notes="The clean room was written from `specs/mris_convert.md` and runs of FreeSurfer's program.",
+        highlights=lambda results: [
+            f"**Compared:** {sum(len(v) for _, v in CALLED.values())} chosen lines (every option, format and failure), surfaces drawn with calls for them, and {len(WHOLE)} calls on each recorded head's own surfaces: exit status, both streams and every file written.",
+        ],
+    )  # fmt: skip

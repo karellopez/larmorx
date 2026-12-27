@@ -60,3 +60,10 @@ output = { is = "surface: What is written.", out = true, main = true }
 [left_out]
 "--label2mask, --area, --max-edge-stat, --angle, --volume, --volume2, --to-curv" = "programs of their own, which read other files: use the command line"
 "--help, -?, -u, -h, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-measures"
+record = "freesurfer-surface-convert"
+about = """
+Its files are FreeSurfer's, every number and every word of them (a GIFTI file's packed data apart, whose packing is free): those of sMRIPrep's and recon-all's calls on the recorded heads, and of every option;
+by default they differ only where a defect below is corrected, and `--angle` in some last bits (correctly rounded; `upstream_defects="reproduce"`: FreeSurfer's)."""

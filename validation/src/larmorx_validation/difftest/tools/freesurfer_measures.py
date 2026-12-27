@@ -89,6 +89,7 @@ def by_lines(program: str, module: str) -> Tool:
 MRI_LABEL2LABEL = by_lines("mri_label2label", "freesurfer_label2label")
 MRI_SURF2VOLSEG = by_lines("mri_surf2volseg", "freesurfer_surf2volseg")
 MRIS_LABEL2ANNOT = by_lines("mris_label2annot", "freesurfer_label2annot")
+MRIS_CONVERT = by_lines("mris_convert", "freesurfer_surface_convert")
 MRIS_JACOBIAN = by_lines("mris_jacobian", "freesurfer_jacobian")
 MRISP_PAINT = by_lines("mrisp_paint", "freesurfer_paint")
 MRIS_CURVATURE_STATS = by_lines("mris_curvature_stats", "freesurfer_curvature_stats")

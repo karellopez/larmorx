@@ -7076,6 +7076,9 @@ MEASURES_CASES = {
     "jacobian": "mris_jacobian s/surf/lh.white s/surf/lh.pial ./lh.out",
     "volumes": "mri_brainvol_stats --subject s",
     "map": "mrisp_paint -a 5 ./map.tif#6 s/surf/lh.white ./lh.out",
+    "converted": "mris_convert s/surf/lh.white ./lh.out.gii",
+    "merged": "mris_convert --mergegifti -c ./lh.v s/surf/lh.white ./lh.out.gii",
+    "finer": "mris_convert --upsample 1 1 s/surf/lh.white ./lh.out",
     "bending": "mris_curvature_stats -m --writeCurvatureFiles -G -o ./t.txt -F white s lh",
 }
 
@@ -7111,6 +7114,7 @@ def test_measures_clean_rooms_need_no_more_memory_than_freesurfer(tmp_path, name
     for name_of, first in (("a", 0), ("b", 1000)):
         rows = "".join(f"{v} 0 0 0 {v % 7 / 7:.3f}\n" for v in range(first, first + 5000))
         (tmp_path / f"lh.{name_of}.label").write_text(f"#!ascii label  , from subject s vox2ras=TkReg\n5000\n{rows}")  # fmt: skip
+    (tmp_path / "lh.v").write_bytes(b"\xff\xff\xff" + np.array([n, len(faces), 1], ">i4").tobytes() + (np.arange(n) % 9).astype(">f4").tobytes())  # fmt: skip
     (tmp_path / "t.ctab").write_text("0 unknown 25 5 25 0\n1 a 200 10 30 0\n2 b 10 60 250 0\n")
     x = 128 - np.arange(256)
     ring = np.sqrt((np.sqrt((np.abs(x)[:, None, None] - 32) ** 2 + (np.arange(256) - 128) ** 2) - 20) ** 2 + (128 - np.arange(256))[:, None] ** 2)  # fmt: skip

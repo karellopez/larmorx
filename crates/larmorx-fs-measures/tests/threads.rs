@@ -110,8 +110,9 @@ fn head(folder: &Path) {
 }
 
 /// The files of the head's folders.
-const GIVEN: [&str; 13] = [
+const GIVEN: [&str; 14] = [
     "aseg.mgz",
+    "orig.mgz",
     "brainmask.mgz",
     "talairach.xfm",
     "lh.a.label",
@@ -157,6 +158,8 @@ fn more(folder: &Path) {
         std::fs::write(sub.join(format!("label/{hemi}.p.annot")), &b).expect("an annotation");
     }
     std::fs::copy(sub.join("mri/aseg.mgz"), sub.join("mri/brainmask.mgz")).expect("a mask");
+    std::fs::copy(sub.join("mri/aseg.mgz"), sub.join("mri/orig.mgz")).expect("a volume");
+    std::fs::write(folder.join("t.txt"), "fold 2.5\nside -1\n").expect("a text");
     std::fs::write(folder.join("m.tif"), map()).expect("a map");
     let mut values = b"\xff\xff\xff".to_vec();
     for n in [count, 2 * count - 4, 1] {
@@ -342,6 +345,15 @@ fn many_files_by_their_whole_names() {
         ("mrisp_paint -coords white @/m.tif @/sub/surf/lh.sphere.reg @/sub/label/lh.out.asc".to_owned(), 1),
         ("mris_curvature_stats -m -n -G --shapeIndex -h 9 -o @/sub/label/t.txt -F white sub lh thickness".to_owned(), 21),
         ("mris_curvature_stats -G --continuous --lowPassFilter 0.2 -F white sub lh".to_owned(), 0),
+        ("mris_convert --to-scanner @/sub/surf/lh.white @/sub/label/lh.o.asc".to_owned(), 1),
+        ("mris_convert --upsample 2 1 -t sub @/sub/surf/lh.white @/sub/label/lh.o.asc".to_owned(), 1),
+        ("mris_convert --annot @/sub/label/lh.p.annot --parcstats @/t.txt @/sub/surf/lh.white @/sub/label/lh.o.asc".to_owned(), 1),
+        ("mris_convert --label @/sub/label/lh.a.label a @/sub/surf/lh.white @/sub/label/lh.o.annot".to_owned(), 1),
+        ("mris_convert --volume2 @/sub/surf/lh.white @/sub/surf/lh.pial nolabel @/sub/label/lh.o".to_owned(), 1),
+        ("mris_convert --area @/sub/surf/lh.white @/sub/label/o.mgh".to_owned(), 1),
+        ("mris_convert --max-edge-stat @/sub/surf/lh.white 2 @/sub/label/o.mgh".to_owned(), 1),
+        ("mris_convert -n @/sub/surf/lh.white @/sub/label/o.mgh".to_owned(), 1),
+        ("mris_convert --combinesurfs @/sub/surf/lh.white @/sub/surf/lh.pial @/sub/label/lh.o.geo".to_owned(), 1),
         ("mri_label2label --annot-fill-holes @/sub/surf/lh.white @/sub/label/lh.p.annot @/sub/label/holes.mgh".to_owned(), 1),
     ] {
         let line = own(line);
@@ -393,5 +405,115 @@ fn a_folder_is_no_path_file() {
             said.contains("cannot be read (FreeSurfer reads it forever)"),
             "{said}"
         );
+    }
+}
+
+/// The vertices and the faces of a surface's text.
+fn text_of(b: &[u8]) -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
+    let t = String::from_utf8_lossy(b).into_owned();
+    let mut lines = t.lines().skip(1);
+    let row = |l: &str| -> Vec<f64> {
+        let words = l.split_whitespace();
+        words.map(|w| w.parse().expect("a number")).collect()
+    };
+    let n = row(lines.next().expect("the counts"));
+    let rows: Vec<Vec<f64>> = lines.map(row).collect();
+    let (at, faces) = rows.split_at(n[0] as usize);
+    assert_eq!(faces.len(), n[1] as usize);
+    (
+        at.iter().map(|r| [r[0], r[1], r[2]]).collect(),
+        faces
+            .iter()
+            .map(|r| [r[0] as usize, r[1] as usize, r[2] as usize])
+            .collect(),
+    )
+}
+
+fn cross(at: &[[f64; 3]], f: [usize; 3]) -> [f64; 3] {
+    let [a, b, c] = f.map(|v| at[v]);
+    let (u, v): ([f64; 3], [f64; 3]) = (
+        std::array::from_fn(|k| b[k] - a[k]),
+        std::array::from_fn(|k| c[k] - a[k]),
+    );
+    [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ]
+}
+
+fn area(at: &[[f64; 3]], faces: &[[usize; 3]]) -> f64 {
+    let one = |&f: &[usize; 3]| cross(at, f).iter().map(|c| c * c).sum::<f64>().sqrt() / 2.0;
+    faces.iter().map(one).sum()
+}
+
+/// What `mris_convert` gives where FreeSurfer's answer is a defect's: a surface with a border cut finer everywhere, two surfaces as one with
+/// all their faces in the file, the normals of the surface that is written.
+#[test]
+fn what_the_corrections_of_mris_convert_give() {
+    let folder = tempfile::tempdir().expect("a folder");
+    head(folder.path());
+    let (at, mut faces) = octahedron(5);
+    let at: Vec<[f32; 3]> = at.iter().map(|p| p.map(|c| c as f32 * 4.0)).collect();
+    faces.remove(20);
+    surface(&folder.path().join("lh.open"), &at, &faces);
+    let one = |line: &str, mode| {
+        let (status, said, files) = run(folder.path(), line, mode, 2);
+        assert_eq!((status, files.len()), (0, 1), "{line}: {said}");
+        files.into_iter().next().expect("a file").1
+    };
+    // FS-2437: every edge that may be, the hole's three too
+    let line = "mris_convert --upsample 2 1 @/lh.open @/sub/label/lh.o.asc";
+    let (coarse, own) = text_of(&one("mris_convert @/lh.open @/sub/label/lh.o.asc", Fix));
+    let (fine, cut) = text_of(&one(line, Fix));
+    let (_, few) = text_of(&one(line, Reproduce));
+    let (n, m, k) = (own.len(), cut.len(), few.len());
+    assert!(2 * m > 5 * n && k < 2 * n, "{n} faces: {m}, FreeSurfer {k}");
+    assert!((area(&fine, &cut) - area(&coarse, &own)).abs() < 1e-2 * area(&coarse, &own));
+    let mut edges = std::collections::HashSet::new();
+    for f in &cut {
+        for k in 0..3 {
+            let (a, b) = (f[k], f[(k + 1) % 3]);
+            assert_ne!(a, b, "a face without a corner twice");
+            edges.insert((a.min(b), a.max(b)));
+        }
+    }
+    let euler = fine.len() as i64 - edges.len() as i64 + cut.len() as i64;
+    assert_eq!(euler, 1, "a sphere with one hole");
+    // FS-2462: the file of two surfaces holds the faces of both
+    let both = "mris_convert --combinesurfs @/sub/surf/lh.white @/sub/surf/lh.pial";
+    let whole = one(&format!("{both} @/sub/label/lh.o.asc"), Fix);
+    for (mode, all) in [(Fix, true), (Reproduce, false)] {
+        let (status, said, files) = run(
+            folder.path(),
+            &format!("{both} @/sub/label/lh.both"),
+            mode,
+            1,
+        );
+        assert_eq!((status, files.len()), (0, 1), "{said}");
+        std::fs::write(folder.path().join("lh.both"), &files[0].1).expect("a surface");
+        let again = one("mris_convert @/lh.both @/sub/label/lh.o.asc", Fix);
+        let after = |b: &[u8]| b.iter().position(|&c| c == b'\n').map(|k| b[k..].to_vec());
+        assert_eq!(after(&again) == after(&whole), all, "{mode:?}");
+    }
+    // FS-2448: the normals of an STL file are its triangles' own
+    for (mode, own) in [(Fix, true), (Reproduce, false)] {
+        let b = one(
+            "mris_convert --left-right-rev @/sub/surf/lh.white @/sub/label/o.stl",
+            mode,
+        );
+        let (triangles, _) = b[84..].as_chunks::<50>();
+        let good = triangles.iter().all(|t| {
+            let (floats, _) = t.as_chunks::<4>();
+            let c: Vec<f64> = floats
+                .iter()
+                .map(|c| f32::from_le_bytes(*c).into())
+                .collect();
+            let p = [[c[3], c[4], c[5]], [c[6], c[7], c[8]], [c[9], c[10], c[11]]];
+            let n = cross(&p, [0, 1, 2]);
+            let l = n.iter().map(|x| x * x).sum::<f64>().sqrt();
+            (0..3).all(|k| (n[k] / l - c[k]).abs() < 1e-5)
+        });
+        assert_eq!(good, own, "{mode:?}");
     }
 }

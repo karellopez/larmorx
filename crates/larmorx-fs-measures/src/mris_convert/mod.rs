@@ -34,7 +34,7 @@ use larmorx_fs_volumes::formats::AnyFormat;
 
 use crate::mri_label2label::show;
 use crate::on_surface;
-use earlier::{Earlier, Normals};
+use earlier::Earlier;
 use options::{Centre, Options};
 
 const PROGRAM: &[u8] = b"mris_convert";
@@ -202,7 +202,7 @@ fn change(
         earlier.moves(s, true);
         moved(s, |q| std::array::from_fn(|k| q[k] + sign * c[k]));
         // (the centre that is written with the surface is not its own any more: observed)
-        s.centre = c.map(|c| if add { 2.0 * c } else { -c });
+        s.centre = c.map(|c| if add { 2.0 * c } else { 0.0 - c });
         s.real_ras = i32::from(add);
     }
     if let Some(other) = &o.other {
@@ -218,10 +218,8 @@ fn change(
         s.geometry = other.geometry.clone();
         s.real_ras = other.real_ras;
     }
-    if o.to_scanner || o.to_tkregister {
-        if to_space(p, s, o.to_scanner)? {
-            earlier.measures(p)?;
-        }
+    if (o.to_scanner || o.to_tkregister) && to_space(p, s, o.to_scanner)? {
+        earlier.measures(p)?;
     }
     if let Some(subject) = &o.talairach {
         let Returned::New(m) = p.devolve_xfm(subject, None, None)? else {
@@ -434,8 +432,8 @@ fn written(p: &mut Process, s: &Surface, earlier: &Earlier, output: &[u8]) -> Re
     }
     let mut s = s.clone();
     s.face_normal = Some(match earlier.normals(p, &s) {
-        Normals::Of(q) => q.face_normals(),
-        Normals::None => vec![[0.0; 3]; s.mesh.faces().len()],
+        Some(q) => q.face_normals(),
+        None => vec![[0.0; 3]; s.mesh.faces().len()],
     });
     mris_written(p, &s, output)
 }
@@ -469,8 +467,8 @@ fn frames(p: &mut Process, v: &[[f32; 3]]) -> Result<Mri, Stop> {
 fn normals(p: &mut Process, s: &Surface, earlier: &Earlier, output: &[u8]) -> Result<i32, Stop> {
     p.put_out(&[b"Outputting normals ", output, b"\n"].concat());
     let n = match earlier.normals(p, s) {
-        Normals::Of(q) => on_surface::normals(p, &q, p.io_threads())?,
-        Normals::None => vec![[0.0; 3]; s.mesh.vertices()],
+        Some(q) => on_surface::normals(p, &q, p.io_threads())?,
+        None => vec![[0.0; 3]; s.mesh.vertices()],
     };
     if !output.to_ascii_lowercase().ends_with(b".asc") {
         let mut m = frames(p, &n)?;

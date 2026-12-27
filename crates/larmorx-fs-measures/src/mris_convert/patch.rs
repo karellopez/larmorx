@@ -18,7 +18,7 @@ use larmorx_fs_surf::shape::{Shape, columns};
 use larmorx_fs_surf::surface::Ripped;
 use larmorx_fs_surf::{Columns, Mesh, Surface};
 
-use super::earlier::{Earlier, Normals};
+use super::earlier::Earlier;
 use super::{PROGRAM, mris_written, written};
 
 /// What belongs to a patch beside its surface.
@@ -286,7 +286,7 @@ fn whole(
     if kind == format::STL {
         // (a face that is taken out keeps the normal it had on the surface before)
         let before = Surface::new(whole.mesh.clone(), patch.before.clone()).face_normals();
-        if let Normals::Of(q) = earlier.normals(p, whole) {
+        if let Some(q) = earlier.normals(p, whole) {
             let now = q.face_normals().into_iter().zip(before).enumerate();
             normal = now.map(|(f, (q, b))| if out(f) { b } else { q }).collect();
         }

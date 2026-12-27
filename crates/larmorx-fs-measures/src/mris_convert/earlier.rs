@@ -21,14 +21,6 @@ pub(super) struct Earlier {
     anew: bool,
 }
 
-/// The normals to be written.
-pub(super) enum Normals {
-    /// Those of this surface.
-    Of(Surface),
-    /// Zeros.
-    None,
-}
-
 impl Earlier {
     /// The surface is about to be moved, as a whole or not.
     pub fn moves(&mut self, s: &Surface, as_a_whole: bool) {
@@ -65,27 +57,23 @@ impl Earlier {
         Ok(())
     }
 
-    /// The surface whose normals are written for `s`.
-    pub fn normals(&self, p: &mut Process, s: &Surface) -> Normals {
+    /// The surface whose normals are written for `s`; none: zeros are.
+    pub fn normals(&self, p: &mut Process, s: &Surface) -> Option<Surface> {
         let reproduce = p.mode().reproduce();
         if self.never {
             p.note(&FS_2447, if reproduce { "zeros" } else { "the normals" });
             if reproduce {
-                return Normals::None;
+                return None;
             }
         }
         // (without its name the surface is measured where it is, not where its file has it)
         let own = |s: &Surface| {
             let mut s = s.clone();
             s.name.clear();
-            Normals::Of(s)
+            Some(s)
         };
         let Some(place) = self.place() else {
-            return if self.anew {
-                own(s)
-            } else {
-                Normals::Of(s.clone())
-            };
+            return if self.anew { own(s) } else { Some(s.clone()) };
         };
         if self.bent {
             let how = if reproduce {
@@ -98,6 +86,6 @@ impl Earlier {
                 return own(s);
             }
         }
-        Normals::Of(place)
+        Some(place)
     }
 }

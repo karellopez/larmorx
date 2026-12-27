@@ -96,6 +96,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--probe", type=Path, nargs="+", required=True)
     ap.add_argument("--memory", type=Path)
     ap.add_argument("--atlas", type=Path, help="time_atlas.py's --json")
+    ap.add_argument(
+        "--atlas-commit",
+        default="",
+        help="the commit those times were taken at, when an earlier one",
+    )
     ap.add_argument("--golden", required=True)
     ap.add_argument("--golden-fix", required=True)
     ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
@@ -150,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
         "speed": record_cases.speed_from(a.speed, {"1": "recon-all's call"}, steps),
         "speed_note": a.speed_note,
         "atlas_times": atlas,
+        **({"atlas_commit": a.atlas_commit} if a.atlas_commit else {}),
     }
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{NAME}.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
@@ -251,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
             "",
             "`validation/probes/fs-fill/time_atlas.py`: the head with an atlas of its own ventricles, "
             "recon-all's segmentation, both programs in the same loop (a first estimate: other jobs "
-            "ran beside it):",
+            f"ran beside it{f'; taken at commit `{a.atlas_commit}`' if a.atlas_commit else ''}):",
             "",
         ]
         for t in atlas:

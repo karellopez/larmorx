@@ -8,6 +8,7 @@ use larmorx_fs_surf::shape::Four;
 
 use super::bench::Bench;
 use super::defects::Defect;
+use super::moves::Lay;
 use super::options::text;
 use super::patch::Patch;
 
@@ -20,6 +21,14 @@ pub(crate) struct Corrected {
     pub original: Vec<Four>,
     pub sphere: Vec<Four>,
     pub current: Vec<Four>,
+    /// Its normals: those of the current positions, until a patch gives its vertices others.
+    pub normal: Vec<Four>,
+    /// By which number each was reached in the first patch that did (what the third kind of smoothing chooses by).
+    pub reached: Vec<u32>,
+    /// The given surface's vertex each one was, or the two vertices it was set between (`-add`).
+    pub was: Vec<[u32; 2]>,
+    /// How many vertices the given surface has.
+    pub given: usize,
     /// How many vertices are in no defect: they come first.
     pub outside: usize,
     /// The vertices no longer used.
@@ -30,6 +39,14 @@ pub(crate) struct Corrected {
     pub corners: Vec<Vec<Corner>>,
 }
 
+/// The given surface's positions and normals a corrected one begins with.
+pub(crate) struct Places<'a> {
+    pub original: &'a [Four],
+    pub sphere: &'a [Four],
+    pub current: &'a [Four],
+    pub normal: &'a [Four],
+}
+
 /// A face's number and a vertex's place in it as one.
 pub(crate) fn corner(f: usize, k: usize) -> Corner {
     Corner((f as u32) << 2 | k as u32)
@@ -37,28 +54,28 @@ pub(crate) fn corner(f: usize, k: usize) -> Corner {
 
 impl Corrected {
     /// The surface without its defects: the vertices outside them first, in their order, then the defects', which have neither
-    /// neighbours nor faces yet; those that may not be used again are ripped.
+    /// neighbours nor faces yet; those that may not be used again are ripped, or left out where `only_kept`.
     pub fn new(
         mesh: &Mesh,
         all: &[Defect],
         inside: &[bool],
-        original: &[Four],
-        sphere: &[Four],
-        current: &[Four],
+        at: &Places,
+        only_kept: bool,
     ) -> Corrected {
-        let n = mesh.vertices();
-        let mut place_of = vec![u32::MAX; n];
-        let outside = (0..n as u32).filter(|&v| !inside[v as usize]);
+        let mut place_of = vec![u32::MAX; mesh.vertices()];
+        let outside = (0..mesh.vertices() as u32).filter(|&v| !inside[v as usize]);
+        let own = all.iter().flat_map(|d| d.vertices.iter().zip(&d.kept));
         let list: Vec<u32> = outside
-            .chain(all.iter().flat_map(|d| d.vertices.iter().copied()))
+            .chain(own.filter(|(_, k)| **k || !only_kept).map(|(v, _)| *v))
             .collect();
+        let n = list.len();
         for (i, &v) in list.iter().enumerate() {
             place_of[v as usize] = i as u32;
         }
         let of = |at: &[Four]| list.iter().map(|&v| at[v as usize]).collect::<Vec<_>>();
         let mut ripped = vec![false; n];
-        for d in all {
-            for (&v, &kept) in d.vertices.iter().zip(&d.kept) {
+        if !only_kept {
+            for (&v, &kept) in all.iter().flat_map(|d| d.vertices.iter().zip(&d.kept)) {
                 ripped[place_of[v as usize] as usize] = !kept;
             }
         }
@@ -90,9 +107,13 @@ impl Corrected {
         }
         Corrected {
             outside: inside.iter().filter(|d| !**d).count(),
-            original: of(original),
-            sphere: of(sphere),
-            current: of(current),
+            original: of(at.original),
+            sphere: of(at.sphere),
+            current: of(at.current),
+            normal: of(at.normal),
+            reached: vec![0; n],
+            given: mesh.vertices(),
+            was: list.iter().map(|&v| [v, v]).collect(),
             place_of,
             ripped,
             near,
@@ -101,17 +122,47 @@ impl Corrected {
         }
     }
 
+    /// Vertices at the coordinates' origin without a neighbour or a face behind the others, as many as the given surface has more.
+    pub fn fill_up(&mut self) {
+        let n = self.given;
+        for at in [
+            &mut self.original,
+            &mut self.sphere,
+            &mut self.current,
+            &mut self.normal,
+        ] {
+            at.resize(n, [0.0; 4]);
+        }
+        self.reached.resize(n, 0);
+        self.was.resize(n, [0, 0]);
+        self.ripped.resize(n, false);
+        self.near.resize(n, Vec::new());
+        self.corners.resize(n, Vec::new());
+    }
+
     /// A defect's patch built in for good, its vertices where they were moved to; the kept ones it does not reach are ripped.
-    pub fn build(&mut self, b: &Bench, p: &Patch, at: &[Four]) {
+    pub fn build(&mut self, b: &Bench, p: &Patch, lay: &Lay) {
         let here = |v: u32| b.global[v as usize];
-        for ((&g, q), reached) in b.global.iter().zip(at).zip(&p.reached) {
+        for (((&g, q), reached), moved) in b
+            .global
+            .iter()
+            .zip(&lay.at)
+            .zip(&p.reached)
+            .zip(&lay.memory.moved)
+        {
             let g = g as usize;
             self.ripped[g] = !reached;
             self.original[g] = *q;
-            // (a patch's vertices lie where they were moved to in both: observed with -wi)
-            self.current[g] = *q;
+            // (a vertex that was moved stands where it came to in both: observed with -wi)
+            if let Some(q) = moved {
+                self.current[g] = *q;
+            }
+        }
+        for (&g, &r) in b.global.iter().zip(&lay.memory.reached) {
+            self.reached[g as usize] = r;
         }
         for v in p.vertices(b) {
+            self.normal[here(v) as usize] = lay.normal[v as usize];
             self.near[here(v) as usize] = p.near[v as usize].iter().map(|&w| here(w)).collect();
         }
         for t in &p.faces {
@@ -135,8 +186,9 @@ impl Corrected {
         [v, self.faces.len() as i64, e as i64 / 2]
     }
 
-    /// The lines about its edges' lengths and its faces' areas on the original positions.
-    pub fn spacing(&self) -> String {
+    /// The lines about its edges' lengths and its faces' areas on the original positions. FreeSurfer's has no areas: it takes them for
+    /// parts of an area nobody has set (FS-2208).
+    pub fn spacing(&self, areas: bool) -> String {
         let (mut sum, mut square, mut count) = (0f64, 0f64, 0f64);
         let (mut low, mut high, mut at) = (1000f64, -1f64, (0, 0));
         for (v, near) in self.near.iter().enumerate() {
@@ -159,9 +211,13 @@ impl Corrected {
         let mean = sum / count;
         let spread = (square / count - mean * mean).sqrt();
         let two = |v: f64| text("%2.2f", v);
-        // (the areas are measured in units of an area nobody has set: FreeSurfer's line for every surface)
+        let area = if areas {
+            self.areas()
+        } else {
+            "-nan +- -nan (1000.00-->-1.00)".into()
+        };
         format!(
-            "vertex spacing {} +- {} ({}-->{}) (max @ vno {} --> {})\nface area -nan +- -nan (1000.00-->-1.00)\n",
+            "vertex spacing {} +- {} ({}-->{}) (max @ vno {} --> {})\nface area {area}\n",
             two(mean),
             two(spread),
             two(low),
@@ -171,8 +227,45 @@ impl Corrected {
         )
     }
 
+    /// The faces' areas: their mean, their spread, the least and the largest.
+    fn areas(&self) -> String {
+        let (mut sum, mut square) = (0f64, 0f64);
+        let (mut low, mut high) = (1000f64, -1f64);
+        for t in &self.faces {
+            let [a, b, c] = t.map(|v| self.original[v as usize].map(f64::from));
+            let (x, y): ([f64; 3], [f64; 3]) = (
+                std::array::from_fn(|k| b[k] - a[k]),
+                std::array::from_fn(|k| c[k] - a[k]),
+            );
+            let n = [
+                x[1] * y[2] - x[2] * y[1],
+                x[2] * y[0] - x[0] * y[2],
+                x[0] * y[1] - x[1] * y[0],
+            ];
+            let area = ((n[0] * n[0] + n[1] * n[1]) + n[2] * n[2]).sqrt() / 2.0;
+            sum += area;
+            square += area * area;
+            (low, high) = (low.min(area), high.max(area));
+        }
+        let n = self.faces.len().max(1) as f64;
+        let mean = sum / n;
+        let two = |v: f64| text("%2.2f", v);
+        let spread = (square / n - mean * mean).max(0.0).sqrt();
+        format!(
+            "{} +- {} ({}-->{})",
+            two(mean),
+            two(spread),
+            two(low),
+            two(high)
+        )
+    }
+
     /// The vertices no longer used taken out, the others moved up; how many went.
     pub fn renumber(&mut self) -> usize {
+        fn retain<T>(list: &mut Vec<T>, ripped: &[bool]) {
+            let mut gone = ripped.iter();
+            list.retain(|_| !gone.next().copied().unwrap_or(false));
+        }
         let mut to = vec![u32::MAX; self.ripped.len()];
         let mut n = 0;
         for (to, r) in to.iter_mut().zip(&self.ripped) {
@@ -184,10 +277,24 @@ impl Corrected {
         for t in &mut self.faces {
             *t = t.map(|v| to[v as usize]);
         }
-        let mut stays = self.ripped.iter().map(|r| !r);
-        self.original.retain(|_| stays.next().unwrap_or(false));
-        let mut stays = self.ripped.iter().map(|r| !r);
-        self.current.retain(|_| stays.next().unwrap_or(false));
-        self.ripped.len() - n as usize
+        for w in self.near.iter_mut().flatten() {
+            *w = to[*w as usize];
+        }
+        for p in &mut self.place_of {
+            if *p != u32::MAX {
+                *p = to[*p as usize];
+            }
+        }
+        let ripped = std::mem::take(&mut self.ripped);
+        retain(&mut self.original, &ripped);
+        retain(&mut self.sphere, &ripped);
+        retain(&mut self.current, &ripped);
+        retain(&mut self.normal, &ripped);
+        retain(&mut self.reached, &ripped);
+        retain(&mut self.was, &ripped);
+        retain(&mut self.near, &ripped);
+        retain(&mut self.corners, &ripped);
+        self.ripped = vec![false; n as usize];
+        ripped.len() - n as usize
     }
 }

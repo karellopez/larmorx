@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The clean rooms of ``crates/larmorx-fs-cortex`` under random testing: `mri_segreg`, `bbregister`, `tkregister2_cmdl` and `mri_vol2surf`, by their
-implementers (FreeSurfer's programs are run, never opened).
+"""The clean rooms of ``crates/larmorx-fs-cortex`` under random testing: `mri_segreg`, `bbregister`, `tkregister2_cmdl`, `mri_vol2surf`,
+`mri_surf2surf` and `mri_label2vol`, by their implementers (FreeSurfer's programs are run, never opened).
 
 A case is a line of options as the program's suite draws them, in a folder made for the case from a seed: another moving volume (its
 grid's size, voxels, axes, turn and centre, its contrast, noise, frames and the type of its values), other registrations to begin with,
-for `tkregister2_cmdl` other targets, for `mri_vol2surf` volumes of any grid and type and another subject's sphere. The suite's own comparison decides
+for `tkregister2_cmdl` other targets, for `mri_vol2surf` volumes of any grid and type and another subject's sphere, for `mri_label2vol` any grid, labels, regions and segmentations. The suite's own comparison decides
 (:func:`larmorx_validation.parity.freesurfer_lines.compare`): with ``reproduce`` everything as FreeSurfer's, by default the same
 or the defect named.
 """
@@ -151,6 +151,67 @@ def _sampled(folder: Path, r: np.random.Generator) -> None:
         suite.surface(folder / f"s2/surf/{h}.sphere.reg", at, faces)
 
 
+def _mapped(folder: Path, r: np.random.Generator) -> None:
+    """Other spheres and values for `mri_surf2surf`: a subject of another number of vertices, every sphere turned and moved a little, values
+    with holes and now and then with numbers that are none, a selective average, other areas of a group."""
+    import nibabel as nib
+
+    suite = _suite("freesurfer_surf2surf")
+    counts = {"s1": 3, "s2": int(r.choice([1, 2, 2, 4])), "s3": 3}
+    for s, level in counts.items():
+        unit, faces = suite.ball(level)
+        turn = suite.turned(tuple(r.uniform(-15, 15, 3)))
+        noise = r.choice([0, 0, 1e-3, 0.03])
+        if s == "s2" and level != 2:
+            suite.person(folder / s, r, level, (0, 0, 0))
+            suite.more(folder / s, level, r)
+        for h in ("lh", "rh"):
+            at = 100 * (unit + r.normal(0, noise, unit.shape)) @ turn
+            suite.surface(folder / f"{s}/surf/{h}.sphere.reg", at, faces)
+    n = 10 * 4 ** counts["s2"] + 2
+    v = r.normal(r.uniform(-9, 9), r.uniform(0.1, 9), (642, 1, 1, 3)).astype(np.float32)
+    v[r.random(v.shape[:3]) < r.uniform(0, 0.4)] = 0
+    save = lambda name, x: nib.save(nib.MGHImage(x, np.eye(4)), folder / name)  # noqa: E731
+    save("v1.mgh", v)
+    save("one.mgh", v[..., 0])
+    frames = int(r.integers(2, 21))
+    save("v2.mgh", r.normal(0, 3, (n, 1, 1, frames)).astype(np.float32))
+    save("v1.mgz", v.reshape(6, 107, 1, 3, order="F"))
+    odd = v.copy()
+    some = r.random(v.shape) < 0.01
+    odd[some] = r.choice(np.array([np.nan, np.inf, -np.inf, -0.0], np.float32), some.sum())
+    save("odd.mgh", odd)
+    suite.selective(folder, r)
+
+
+def _labelled(folder: Path, r: np.random.Generator) -> None:
+    """Other templates, labels, regions, segmentations and registrations for `mri_label2vol`: a grid turned any way, its voxels as large as
+    they come, points so close that a voxel holds several labels, regions and segmentations of other shapes."""
+    import nibabel as nib
+
+    suite = _suite("freesurfer_label2vol")
+    shape, axes, size, shift = _grid(r)
+    size = size * r.choice([0.8, 1, 1.7])
+    a = np.eye(4)
+    a[:3, :3] = axes * size
+    a[:3, 3] = np.array((3, -4, 5)) + shift - a[:3, :3] @ (np.array(shape) / 2)
+    v = r.integers(0, 200, shape)
+    for name, kind in (("t", np.uint8), ("t-float", np.float32), ("t-short", np.int16), ("t-int", np.int32)):  # fmt: skip
+        nib.save(nib.MGHImage(v.astype(kind), a), folder / f"{name}.mgz")
+    nib.save(nib.MGHImage(np.stack((v, v), -1).astype(np.int32), a), folder / "t-frames.mgz")
+    nib.save(nib.Nifti1Image(v.astype(np.int16), a), folder / "t.nii.gz")
+    suite.labels(folder, r, int(r.integers(20, 4000)), float(r.uniform(3, 20)))
+    suite.annotations(folder, r)
+    suite.segmentations(folder, r, float(r.uniform(0.5, 1.6)))
+    # (from a label's coordinates to the template's by the headers, then moved a little)
+    own = tkregister((64, 64, 64), np.full(3, 2.0))
+    base = tkregister(shape, size) @ np.linalg.inv(a) @ suite.geometry() @ np.linalg.inv(own)
+    text = _registration(r, "s1").splitlines(True)
+    m = np.array([[float(x) for x in row.split()] for row in [*text[4:7], "0 0 0 1"]]) @ base
+    rows = [" ".join(f"{x:.6f}" for x in row) + "\n" for row in m[:3]]
+    (folder / "tk.dat").write_text("".join([*text[:4], *rows, "0 0 0 1\nround\n"]))
+
+
 def _tool(name: str, title: str, module: str, world, weight: float, timeout: float) -> Tool:
     def draw(d: gen.Draw) -> dict:
         seed = int(d.rng.integers(2**31))
@@ -164,7 +225,7 @@ def _tool(name: str, title: str, module: str, world, weight: float, timeout: flo
             if w.startswith("--"):
                 groups.append([])
             groups[-1].append(w)
-        kept = ("--mov", "--out-reg", "--reg", "--s", "--regheader", "--init-reg", "--bold", "--t1", "--targ", "--hemi", "--o")  # fmt: skip
+        kept = ("--mov", "--out-reg", "--reg", "--s", "--regheader", "--init-reg", "--bold", "--t1", "--targ", "--hemi", "--o", "--srcsubject", "--trgsubject", "--srchemi", "--trghemi", "--sval", "--tval", "--tval-xyz", "--temp", "--seg", "--annot", "--identity", "--fill-ribbon", "--defects")  # fmt: skip
         return {
             "groups": [(required if g[0] in kept else group)(g[0].lstrip("-"), *g) for g in groups],
             "options": [g[0] for g in groups],
@@ -207,10 +268,12 @@ def _tool(name: str, title: str, module: str, world, weight: float, timeout: flo
 
 
 def _suite_name(module: str) -> str:
-    return {"freesurfer_segreg": "freesurfer-segreg", "freesurfer_bbregister": "freesurfer-bbr", "freesurfer_tkregister2": "freesurfer-tkreg", "freesurfer_vol2surf": "freesurfer-vol2surf"}[module]  # fmt: skip
+    return {"freesurfer_segreg": "freesurfer-segreg", "freesurfer_bbregister": "freesurfer-bbr", "freesurfer_tkregister2": "freesurfer-tkreg", "freesurfer_vol2surf": "freesurfer-vol2surf", "freesurfer_surf2surf": "freesurfer-surf2surf", "freesurfer_label2vol": "freesurfer-label2vol"}[module]  # fmt: skip
 
 
 SEGREG = _tool("freesurfer-mri-segreg-clean-room", "mri_segreg (the clean room)", "freesurfer_segreg", _functional, 1.0, 600)  # fmt: skip
 BBREGISTER = _tool("freesurfer-bbregister-clean-room", "bbregister (the clean room)", "freesurfer_bbregister", _functional, 1.0, 900)  # fmt: skip
 TKREGISTER2 = _tool("freesurfer-tkregister2-clean-room", "tkregister2_cmdl (the clean room)", "freesurfer_tkregister2", _headers, 0.5, 300)  # fmt: skip
 VOL2SURF = _tool("freesurfer-mri-vol2surf-clean-room", "mri_vol2surf (the clean room)", "freesurfer_vol2surf", _sampled, 1.0, 300)  # fmt: skip
+SURF2SURF = _tool("freesurfer-mri-surf2surf-clean-room", "mri_surf2surf (the clean room)", "freesurfer_surf2surf", _mapped, 1.0, 300)  # fmt: skip
+LABEL2VOL = _tool("freesurfer-mri-label2vol-clean-room", "mri_label2vol (the clean room)", "freesurfer_label2vol", _labelled, 1.0, 300)  # fmt: skip

@@ -25,6 +25,11 @@ impl Draws {
         Ok(Draws(g))
     }
 
+    /// The stream of the seed 0.
+    pub fn none() -> Draws {
+        Draws(VnlRandom::new(0))
+    }
+
     /// A number from `low` up to `high`, drawn in single precision.
     #[inline(always)]
     pub fn next(&mut self, low: f64, high: f64) -> f64 {

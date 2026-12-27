@@ -18,18 +18,18 @@ The version options first; no argument at all: the usage printed, status 1. Opti
 | `--l <file>` | a label file (same check, on the name as given), as many as wanted |
 | `--ldir <folder>` (`.`), `--ldir-default` (the subject's `label`) | where the labels are without `--l` |
 | `--a`, `--annot <name>`; `--annot-path <file>` | the annotation: `<subject>/label/<hemi>.<name>.annot`, or this file |
-| `--thresh <x>`; `--offset <n>` | the smallest value of a label's point; no effect of its own (FS-1943) |
+| `--thresh <x>`; `--offset <n>` | the smallest value of a label's point (a `double`: a point written 0.35, a `float`, lies below 0.35); no effect of its own (FS-1943) |
 | `--maxstatwinner`; `--do-unknown-stat` | the larger value wins; so may "unknown" |
 | `--no-unknown`; `--dilate-into-unknown <label>` | vertices without a label left at 0; one label grown (prints `dilating label <label> into bordering unknown vertices`; FS-1942) |
 | `--nhits <file>`; `--prn-ctab <file>` | the number of labels of each vertex, as a volume of `int`; the colour table used |
-| `--noverbose`, `--debug`, `--checkopts`, `--nocheckopts` | the lines of the overlaps left out; the options printed; stop after the checks, status 0 |
-| `--help`, `--version` | the usage and the help, the version; status 1 |
+| `--noverbose`, `--debug`, `--checkopts`, `--nocheckopts` | the lines of the overlaps left out; the options printed; stop once the table is read (and without `--l` the labels of the table listed), status 0 |
+| `--help`, `--version` | the usage and the help, the version (`8.2.0` on standard output); status 1 |
 
 A missing value reports `ERROR: <option> flag needs 1 argument`, status 255; an unknown option reports `ERROR: Option <option> unknown` (after one dash also `       Did you really mean -<option> ?`), status 255.
 A number that cannot be read leaves its setting (0) but the threshold is on. Then, each a printed line and status 1: `ERROR: need to specify subject`, `... hemi`, `... color table file`, `ERROR: cannot spec both
 --annot and --annot-path`, `ERROR: need to specify annotation name`, `ERROR: SUBJECTS_DIR not defined in environment`.
 
-Prints `Reading ctab <file>` and reads the table (`ERROR: reading <file>`, status 1); with `--dilate-into-unknown` prints `label <label> maps to index <i>, annot <hexadecimal>`; prints `Number of ctab entries <n>`.
+Prints `Reading ctab <file>` and reads the table (`ERROR: reading <file>`, status 1); with `--dilate-into-unknown` prints `label <label> maps to index <i>, annot <hexadecimal>` (a name the table has not: `error: CTABannotationAtIndex: index -1 was OOB` and `annot 0`, and the run goes on); prints `Number of ctab entries <n>`.
 
 **Without `--l`** prints `INFO: no labels specified, generating from ctab`; for each named entry in the table's order the file `<folder>/<hemi>.<name>.label`, if readable, is taken and printed (`%2d <file>`, the entry's
 number). The table then becomes a shorter one: entry 0 `unknown` (no colour, alpha 0), entries 1, 2, ... those with a file, their colours; its file name is `none`. FreeSurfer's has as many entries as the given
@@ -51,10 +51,10 @@ table, the rest random (FS-1946, FS-1941).
      vtxno <v> (old_stat=<%f> > this_stat=<%f>)` unless `--noverbose`, and ends here; else it is the best (equal values: the later label);
    - the vertex gets the label's annotation, its count of labels grows by 1, `k` is the label selected.
 5. `--prn-ctab`'s table written.
-6. With `--maxstatwinner`, `--do-unknown-stat` and no threshold: prints a blank line and `Apply unknown stat ... (annot_unknown=<a> (0))` (`a`: entry 0's annotation); each mapped vertex whose rest is above its best gets
+6. With `--maxstatwinner`, `--do-unknown-stat` and no threshold: prints a blank line and `Apply unknown stat ... (annot_unknown=<a> (0))` (`a`: entry 0's annotation, 0 for a table without an entry 0, as recon-all's `colortable_vpnl.txt`; the same in 8); each mapped vertex whose rest is above its best gets
    `a`, its count 0, no label selected (-1); each printed unless `--noverbose`: `unknown-stat-winner: vtxno=<v>, unknown-stat=<%f>, maxlabel-stat=<%f>`.
 7. Prints two blank lines and `****** Vertices Mapped To Multiple Labels ******`; unless `--noverbose`, for each vertex mapped more than once `vertex #%8d mapped to <times> labels:  <k>, <k>, ... (label <k> selected)` (each label
-   once); `Found <n> unmapped vertices out of <vertices>`; if any, `Found <n> unknown stat winners!!!`; 46 `*` and a blank line.
+   once; -1 for a vertex no label won); `Found <n> unmapped vertices out of <vertices>`; if any, `Found <n> unknown stat winners!!!`; 46 `*` and a blank line.
 8. Unless `--no-unknown`: prints `Mapping unhit to unknown`; every vertex of count 0 gets entry 0's annotation; prints `Found <n> unhit vertices`.
 9. `--dilate-into-unknown`: passes over the vertices in order; each vertex of the label gives its annotation to each direct neighbour that is unknown (FS-1944), which counts from then on in the same pass; each pass prints
    `iter <n>: <changed> annots changed`; it ends after a pass that changes none, or after 1,001.

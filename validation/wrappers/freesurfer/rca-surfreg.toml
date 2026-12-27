@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.rca_surfreg and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "rca-surfreg"
+title = "both hemispheres' spheres registered to the folding atlas"
+does = "Registers the sphere of each of a subject's hemispheres to the average folding pattern of the cortex."
+about = """
+A script of FreeSurfer's around `mris_register`: it finds the hemispheres whose registered sphere is missing or older than the surfaces it is
+made from, registers each to the folding atlas, and gives the result its second name, `?h.fsaverage.sphere.reg`. recon-all runs it once, for
+both hemispheres; everything that compares cortices between people, atlas labels included, goes through the spheres it makes.
+
+The atlas is FreeSurfer's (`average/?h.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif` in its folder), unless `atlases` names another folder."""
+spec = "specs/rca-surfreg.md"
+records = ["freesurfer-rca-surfreg"]
+returns = "The registered spheres (`lh`, `rh`)."
+subjects = true
+example = """
+r = lx.freesurfer.rca_surfreg("sub-01", subjects_dir="derivatives/freesurfer", n_threads=4)          # recon-all's call
+lx.freesurfer.read_surface(r.lh).vertices
+"""
+
+[options]
+"--s, -s" = { is = "str: The subject's name in the folder of the subjects.", name = "subject", main = true }
+"--lh, -lh" = { is = "flag: The left hemisphere alone (both without this and `right`).", name = "left" }
+"--rh, -rh" = { is = "flag: The right hemisphere alone.", name = "right" }
+"--long, -long" = { is = "str: The subject is a time point of this base (a longitudinal study): its registration begins at the base's registered sphere.", name = "base" }
+"--usenoneg, -usenoneg" = { is = "flag: Unfolds the faces that the registration left folded (`mris_register`'s `remove_negative`).", name = "remove_negative" }
+"--tif-path, -tif-path" = { is = "folder: The folder of the atlases.", name = "atlases" }
+"--tif-name, -tif-name" = { is = "str: The atlas's file in that folder, without its hemisphere (`lh.`, `rh.`).", name = "atlas" }
+"-expert" = { is = "file: Lines of a program's name and options: those of `mris_register` are given to it.", name = "expert_options" }
+"--force" = { is = "flag: Registers again even where the result is newer than what it is made from.", off = "--no-force" }
+"--log" = "file: The log's file."
+
+[also]
+lh = { is = "surface: The left hemisphere's registered sphere.", path = "{subjects_dir}/{subject}/surf/lh.sphere.reg" }
+rh = { is = "surface: The right hemisphere's registered sphere.", path = "{subjects_dir}/{subject}/surf/rh.sphere.reg" }
+
+[left_out]
+"--sd, -sd, --sdir" = "`subjects_dir`"
+"--threads, -threads" = "`n_threads`"
+"--josa, -josa" = "a registration by a neural network, which larmorx does not have"
+"--dontrun, -dontrun, --nolog, --no-log, --debug" = "for looking at its work"
+"--o, --i, --tmp, --tmpdir, --cleanup, --nocleanup" = "used by nothing"
+
+[clean_room]
+crate = "larmorx-fs-scripts"
+record = "freesurfer-rca-surfreg-clean-room"
+about = """
+The script is a function here: no shell and no other program is started, and `mris_register` is larmorx's own clean room of it. By default its
+spheres lie as near to FreeSurfer's as FreeSurfer's own do to each other when a last bit of the input changes (the page of `mris_register` says how
+that was judged); with `upstream_defects="reproduce"` they are FreeSurfer's, bit for bit. The log's lines are FreeSurfer's in both. The spheres are the
+same for any number of threads.
+
+**Speed**, first estimates on a busy machine: both hemispheres of the recorded heads in 5 to 14 s on four threads (FreeSurfer: 285 to 2,288 s on four); one of
+them on one thread in 14 s (710 s). A longitudinal time point, whose spheres are worked out operation by operation, takes 46 s on four (206 s), and a head with
+`upstream_defects="reproduce"` 131 s (422 s). It holds 110 to 160 MiB (FreeSurfer's `mris_register` 170).
+
+Outside recon-all FreeSurfer's script ends with `FREESURFER: Undefined variable.`, as only recon-all sets that variable; here it works. The
+registration by a neural network (`--josa`) is not there: the script says so."""

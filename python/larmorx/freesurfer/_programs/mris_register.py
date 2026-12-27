@@ -52,7 +52,7 @@ PROGRAM = Program(
         Argument("laplacian", "-lap", "float"),
         Argument("distances", "-vnum", "float float"),
         Argument("nbrs", "-nbrs", "int"),
-        Argument("scale", "-S", "float"),
+        Argument("map_scale", "-S", "float"),
         Argument("dt", "-dt", "float"),
         Argument("dt_inc", "-dt_inc", "float"),
         Argument("dt_dec", "-dt_dec", "float"),
@@ -147,7 +147,7 @@ def mris_register(
     laplacian: float | None = None,
     distances: tuple[float, float] | None = None,
     nbrs: int | None = None,
-    scale: float | None = None,
+    map_scale: float | None = None,
     dt: float | None = None,
     dt_inc: float | None = None,
     dt_dec: float | None = None,
@@ -262,8 +262,8 @@ def mris_register(
         vertices a ring.
     nbrs
         ``-nbrs``. How many rings of neighbours the vertices next to each other are.
-    scale
-        ``-S``. A scale of the distances (1).
+    map_scale
+        ``-S``. With ``single_subject``: the size of the other subject's maps over 256 columns (1).
     dt
         ``-dt``. The size of a step (0.9).
     dt_inc

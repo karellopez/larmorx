@@ -14,12 +14,16 @@ use larmorx_fs_surf::shape::Four;
 use crate::mri_segreg::{Shift, product};
 
 use super::options::Interpolation;
-use super::sample::{self, Gather, Place, Rounding, Rows, Voxels, Wanted};
-use super::{refuse, slow, told};
+use super::sample::{self, Gather, Place, Rounding, Rows, Table, Voxels, Wanted};
+use super::{slow, stream};
+use crate::speech::{refuse, told};
 
 /// What is read, and where.
 pub(crate) struct Source<'a> {
+    /// The volume; its header alone where `table` is given.
     pub volume: &'a Mri,
+    /// The values of the voxels the points touch, read before ([`stream`]).
+    pub table: Option<Table>,
     /// The voxel-shift map.
     pub map: Option<&'a Mri>,
     /// From the surface's coordinates to the volume's, tkregister's both.
@@ -82,6 +86,58 @@ impl How<'_> {
         Err(refuse(p, &[text.as_bytes()]))
     }
 
+    /// The points' places where no map moves them.
+    fn still(&self, m: &Rows, s: &Source, extent: [usize; 3]) -> Vec<Place> {
+        let n = s.surface.position.len();
+        sample::places(n, self.points.len(), self.threads, |k, v| {
+            let at = &s.surface.position;
+            let c = sample::moved(m, sample::along(at, s.normal, v, self.depth(s, k, v)));
+            sample::place(extent, self.way(), c)
+        })
+    }
+
+    /// How far along its normal a vertex' point lies.
+    #[inline(always)]
+    fn depth(&self, s: &Source, k: usize, v: usize) -> f32 {
+        match (self.distance, s.thickness) {
+            (true, _) => self.points[k],
+            (false, Some(t)) => self.points[k] * t[v],
+            (false, None) => 0.0,
+        }
+    }
+
+    fn way(&self) -> Rounding {
+        if self.new_way {
+            Rounding::Round
+        } else {
+            self.rounding
+        }
+    }
+
+    fn wanted<'a>(&self, places: &'a [Place], vertices: usize) -> Wanted<'a> {
+        Wanted {
+            places,
+            vertices,
+            steps: self.points.len(),
+            trilinear: self.interpolation == Interpolation::Trilinear,
+            gather: self.gather,
+        }
+    }
+
+    /// The table of the voxels that the points touch, read from the series' file `name` ([`stream`]); `s.volume`: its header.
+    pub fn streamed(
+        &self,
+        p: &mut Process,
+        s: &Source,
+        name: &[u8],
+    ) -> Result<Option<Table>, Stop> {
+        let m = rows(p, s.volume, s.registration)?;
+        let extent = [0, 1, 2].map(|k| s.volume.geom.extent(k).max(0) as usize);
+        let places = self.still(&m, s, extent);
+        let wanted = self.wanted(&places, s.surface.position.len());
+        Ok(stream::table(name, s.volume, &wanted))
+    }
+
     /// The values, one row of vertices a frame, and the places of every point: all vertices' first ones, then their second ones, ...
     pub fn read(&self, p: &mut Process, s: &Source) -> Result<(Mri, Vec<Place>), Stop> {
         let volume = s.volume;
@@ -101,40 +157,24 @@ impl How<'_> {
                 Some(Shift::new(map, self.axis, then))
             }
         };
-        let (at, n, steps) = (
-            &s.surface.position,
-            s.surface.position.len(),
-            self.points.len(),
-        );
+        let (at, n) = (&s.surface.position, s.surface.position.len());
         // a vertex' point in voxels, none where the map says nothing
         let point = |k: usize, v: usize| {
-            let d = match (self.distance, s.thickness) {
-                (true, _) => self.points[k],
-                (false, Some(t)) => self.points[k] * t[v],
-                (false, None) => 0.0,
-            };
+            let d = self.depth(s, k, v);
             let c = sample::moved(&m, sample::along(at, s.normal, v, d));
             match &shift {
                 None => Some(c),
                 Some(s) => s.moved(extent, c),
             }
         };
-        let rounding = if self.new_way {
-            Rounding::Round
-        } else {
-            self.rounding
+        let places = match &shift {
+            None => self.still(&m, s, extent),
+            Some(_) => sample::places(n, self.points.len(), self.threads, |k, v| {
+                point(k, v).map_or(Place::OUTSIDE, |c| sample::place(extent, self.way(), c))
+            }),
         };
-        let places = sample::places(n, steps, self.threads, |k, v| {
-            point(k, v).map_or(Place::OUTSIDE, |c| sample::place(extent, rounding, c))
-        });
         let mut to = row_like(p, volume, n as i32, volume.nframes)?;
-        let wanted = Wanted {
-            places: &places,
-            vertices: n,
-            steps,
-            trilinear: self.interpolation == Interpolation::Trilinear,
-            gather: self.gather,
-        };
+        let wanted = self.wanted(&places, n);
         let bytes = to.voxels.as_deref_mut().unwrap_or_default();
         match self.interpolation {
             Interpolation::Nearest | Interpolation::Trilinear => {
@@ -144,7 +184,15 @@ impl How<'_> {
                     kind: volume.kind,
                     bytes: volume.voxels.as_deref().unwrap_or_default(),
                 };
-                wanted.values(&voxels, bytes, self.threads);
+                let whole;
+                let table = match &s.table {
+                    Some(t) => t,
+                    None => {
+                        whole = Table::new(&voxels, &wanted, self.threads);
+                        &whole
+                    }
+                };
+                wanted.values(table, extent, bytes, self.threads);
             }
             Interpolation::Cubic if !self.new_way && nothing(p) => {}
             how => {

@@ -317,7 +317,7 @@ impl Spread {
         inside: &[bool],
     ) -> Result<Spread, Stop> {
         let logs = Logs {
-            glibc: p.mode().reproduce(),
+            glibc: super::GLIBC,
         };
         let pairs = curvature_pairs(curvatures);
         let h = normal_dots(p, dots)?;
@@ -348,9 +348,9 @@ impl Spread {
     pub fn of_dots(&self, q: &Four, n: &Four, near: impl Iterator<Item = Four>) -> f64 {
         let (mut sum, mut count) = (0f64, 0u32);
         for o in near {
-            let d = [o[0] - q[0], o[1] - q[1], o[2] - q[2]];
-            // (in double precision from here on: observed)
-            let dot: f64 = (0..3).map(|k| f64::from(d[k]) * f64::from(n[k])).sum();
+            // (the way there in double precision too: observed)
+            let way = |k: usize| f64::from(o[k]) - f64::from(q[k]);
+            let dot: f64 = (0..3).map(|k| way(k) * f64::from(n[k])).sum();
             let b = (dot - self.first_dot) / self.dot_size;
             sum += f64::from(self.dots[nearest(b).clamp(0, BINS as i32 - 1) as usize]);
             count += 1;

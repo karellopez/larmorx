@@ -6,10 +6,16 @@
 
 from __future__ import annotations
 
+import importlib
 import os
+from collections import Counter
 from collections.abc import Callable
+from types import ModuleType
 
+from larmorx_validation.difftest import gen
+from larmorx_validation.difftest.core import Tool
 from larmorx_validation.difftest.probes import REPO, probe_tool
+from larmorx_validation.difftest.tools.freesurfer_place import case
 
 
 def clean_room(program: str) -> Callable[[str], list[str]]:
@@ -30,3 +36,60 @@ MRIS_VOLMASK = probe_tool(
     command=clean_room("mris_volmask"),
     timeout=300,
 )
+
+
+def by_lines(program: str, module: str) -> Tool:
+    """A clean room by the lines that its parity suite draws, one seed a case (its inputs and its words come from that seed): the
+    installed package against FreeSurfer's program, in both modes."""
+
+    def suite() -> ModuleType:
+        return importlib.import_module(f"larmorx_validation.parity.{module}")
+
+    def draw(d: gen.Draw) -> dict:
+        return {"groups": [], "inputs": {}, "options": [], "extra": {"seed": d.seed()}}
+
+    def run(case, checks) -> None:
+        import numpy as np
+
+        from larmorx_validation.parity.freesurfer_lines import compare_lines, folder
+        from larmorx_validation.parity.harness import EXPECTED, Outcome
+
+        of = suite().LINES_OF
+        if why := suite().available():
+            raise Outcome("skipped", why)
+        ways: Counter[str] = Counter()
+        with folder(of.fill) as at:
+            line = of.draw(np.random.default_rng(case.payload["recipe"]["extra"]["seed"]), at.where)
+            at.freeze()
+            wrong = compare_lines(of.program, [line], at, ways, **of.more)
+        checks("the answer", not wrong, detail="; ".join(wrong)[:2000])
+        corrected = [k for k in ways if k and k != "the same"]
+        if not wrong and corrected:
+            raise Outcome(EXPECTED, corrected[0])
+
+    return Tool(
+        name=f"freesurfer-{program.replace('_', '-')}-clean-room",
+        title=f"{program} (clean room)",
+        suite=module.replace("_", "-"),
+        implementations=("clean-room",),
+        draw=draw,
+        case=case,
+        run=lambda impl: run,
+        exact=lambda impl: True,
+        exact_checks=("the answer",),
+        group_differences="implementation",
+        timeout=300,
+        weight=0.3,
+        unavailable=lambda: suite().available(),
+        family="freesurfer",
+        notes="needs FreeSurfer 8.2.0's package",
+    )
+
+
+MRI_LABEL2LABEL = by_lines("mri_label2label", "freesurfer_label2label")
+MRI_SURF2VOLSEG = by_lines("mri_surf2volseg", "freesurfer_surf2volseg")
+MRIS_LABEL2ANNOT = by_lines("mris_label2annot", "freesurfer_label2annot")
+MRIS_JACOBIAN = by_lines("mris_jacobian", "freesurfer_jacobian")
+MRISP_PAINT = by_lines("mrisp_paint", "freesurfer_paint")
+MRIS_CURVATURE_STATS = by_lines("mris_curvature_stats", "freesurfer_curvature_stats")
+MRI_BRAINVOL_STATS = by_lines("mri_brainvol_stats", "freesurfer_brainvol_stats")

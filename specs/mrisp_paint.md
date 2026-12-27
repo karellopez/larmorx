@@ -33,7 +33,7 @@ option being the argument without its first `-`, compared without case:
 | `coords` | `white` or `pial` (without case) | the map holds a surface's positions: §4; prints `writing coords <value> (<9 or 7>) into parameterizaton` (sic); any other value: `Unknown coords value <value>`, `ErrorExit` with `ERROR_UNSUPPORTED` (status 253) |
 | `SDIR` | a folder | the subjects folder for `-variance` (FS-1621); prints `using <folder> as subjects directory` |
 | `NFRAMES` | `<n>` | prints `writing out <n> frames - NOT IMPLEMENTED YET`, status 1 |
-| `variance` | `<subject> <hemi> <field>` | compares with the subject's own field: §5; a field below 0: reports `Incorrect Field Number`, status 255; a field over 15: reports an empty line and `ERROR: unknown field`, status 255; else reports `generating variance map for with field <field> (<subject>/surf/<hemi>.<name>) ` (sic, with the last space; `(null)` for the fields without a file) |
+| `variance` | `<subject> <hemi> <field>` | compares with the subject's own field: §5; a field below 0: reports `Incorrect Field Number` with a new line, status 255 (with fewer values after it: the subject or `(null)`; the hemisphere `(null)` after a subject, the environment's first variable, `NAME=value`, without one; no `reading surface` before the help **(observed)**); a field over 15: reports an empty line and `ERROR: unknown field`, status 255; else reports `generating variance map for with field <field> (<subject>/surf/<hemi>.<name>) ` (sic, with the last space; `(null)` for the fields without a file) |
 
 Otherwise by the first character, upper-cased: `A <n>` (averages; reports `averaging curvature patterns <n> times...`),
 `F <n>` (the frame; prints `writing out frame <n>`), `N` (normalize; reports `normalizing curvature by variance.`), `W`
@@ -54,7 +54,7 @@ Arguments after the third are ignored.
    the neighbours.
 5. With `-variance`: §5.
 6. Reports `writing curvature file to <output>...`. With `-s` each curvature of a vertex not ripped is replaced by its square
-   root through the values' set (`MRISsqrtVal`: 0 for a value that is not positive). The curvature written
+   root through the values' set (`MRISsqrtVal`: a value that is not positive stays as it is). The curvature written
    (`MRISwriteCurvature`: a name without a hemisphere gets the surface's, or the format its extension names); status 0
    whatever the write answers (FS-1620).
 
@@ -99,6 +99,12 @@ Frames 0, 1 and 2 sampled in turn (each reporting its own warning for a sphere a
 white x, y and z; the surface is put at them; prints `writing surface to <output>`; the surface written; status 0 whatever the
 write answers (FS-1620). A frame after `#` is read and not used. `-coords pial`: after the reads, `ErrorExit` with
 `ERROR_UNSUPPORTED` (status 253), `MRIScoordsToParameterizationBarycentric: unsupported which_vertices 7`.
+
+**What the clean room saw from outside (observed)** (relay 57; the eighth chain's 40 to 42):
+
+- §3, reading: any file but MGH and NIfTI goes through the pictures' reader by its extension: `.mat` (a real matrix is a map of one frame, its rows the map's rows; `error: hips is not supported` once, twice for a complex one), `.rgb` (a name that does not open: a crash), `.jpg` (`JPEGReadImage:  Input file does not exist`), `.pgm` (`pgm not supported`), any other (HIPS: two lines, then a crash for the picture without pixels). FS-1614 and FS-1615 hold for all of them.
+- §3: the off-centre warning is given once for `-n` (two frames), three times for `-coords`.
+- §4: the surface written by `-coords` has the centre of the box around its new positions (seen in a GIFTI file's `SurfaceCenterX`).
 
 ## 5. `-variance <subject> <hemi> <field>`
 

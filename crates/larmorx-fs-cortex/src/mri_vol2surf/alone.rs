@@ -31,7 +31,7 @@ use crate::nearest::{Cells, Search};
 use super::options::{Interpolation, Options};
 use super::reading::{How, Source};
 use super::sample::{self, Gather, Rounding};
-use super::{CRASHED, fail, number, refuse, say, told};
+use crate::speech::{CRASHED, fail, number, refuse, say, told};
 
 /// The vertices of a job.
 const PIECE: usize = 1024;
@@ -664,6 +664,7 @@ fn alternative(p: &mut Process, o: &Options, w: &[Vec<u8>]) -> Result<i32, Stop>
         p.put_out(b"MRItoBSpline degree 3\n");
     }
     let source = Source {
+        table: None,
         volume: &volume,
         map: map.as_ref(),
         registration: &registration,

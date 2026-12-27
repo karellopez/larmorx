@@ -2,8 +2,8 @@
  "name": "freesurfer-mri-segment",
  "tool": "mri_segment (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "5f2a1b12b5da",
- "generated": "2026-12-24",
+ "larmorx_commit": "0c7420ebf",
+ "generated": "2026-12-27",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/mri_segment/) on larmorx-freesurfer-filter (src/polv.rs, classify.rs, nonpar.rs), the larmorx-freesurfer program",
  "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_segment) and its recon-all runs' recorded mri_segment steps (oracles/freesurfer-8.2.0/runs/)",
@@ -12,8 +12,13 @@
    "runs": [
     "ds000005-sub-01-classic",
     "ds000005-sub-01-v8",
+    "ds000114-sub-01-classic-base",
+    "ds000114-sub-01-classic-long",
+    "ds000114-sub-01-classic-tp1",
+    "ds000114-sub-01-classic-tp2",
     "ds000228-sub-pixar008-classic",
     "ds000228-sub-pixar008-v8",
+    "ds000256-sub-CTS203-classic-t2pial",
     "ds002422-sub-02-classic",
     "ds002422-sub-02-v8",
     "ds004173-sub-603309-classic",
@@ -23,21 +28,29 @@
     "ds005454-sub-16-classic",
     "ds005454-sub-16-v8"
    ],
-   "steps": 12,
+   "steps": 17,
+   "threads": [
+    4
+   ],
    "verdicts": {
-    "REPRODUCED": 12
+    "REPRODUCED": 17
    },
    "seconds": {
-    "recorded": 511.7,
-    "replayed": 533.7
+    "recorded": 776.5,
+    "replayed": 284.5
    }
   },
   "fix": {
    "runs": [
     "ds000005-sub-01-classic",
     "ds000005-sub-01-v8",
+    "ds000114-sub-01-classic-base",
+    "ds000114-sub-01-classic-long",
+    "ds000114-sub-01-classic-tp1",
+    "ds000114-sub-01-classic-tp2",
     "ds000228-sub-pixar008-classic",
     "ds000228-sub-pixar008-v8",
+    "ds000256-sub-CTS203-classic-t2pial",
     "ds002422-sub-02-classic",
     "ds002422-sub-02-v8",
     "ds004173-sub-603309-classic",
@@ -47,52 +60,48 @@
     "ds005454-sub-16-classic",
     "ds005454-sub-16-v8"
    ],
-   "steps": 12,
+   "steps": 17,
+   "threads": [
+    4
+   ],
    "verdicts": {
-    "REPRODUCED": 12
+    "REPRODUCED": 17
    },
    "seconds": {
-    "recorded": 511.7,
-    "replayed": 494.9
+    "recorded": 776.5,
+    "replayed": 265.3
    }
   }
  },
  "program": [
   {
    "seed": 1,
-   "cases": 139,
+   "cases": 136,
    "verdicts": {
-    "identical": 130,
-    "fix-identical": 84,
-    "fix-explained": 46,
+    "identical": 127,
+    "fix-identical": 83,
+    "fix-explained": 44,
     "reproduce-skip": 9,
     "fix-skip": 9
    },
-   "heads": 0,
-   "heads_verdicts": {}
-  },
-  {
-   "seed": 2,
-   "cases": 139,
-   "verdicts": {
-    "identical": 130,
-    "fix-identical": 85,
-    "fix-explained": 45,
-    "reproduce-skip": 9,
-    "fix-skip": 9
-   },
-   "heads": 0,
-   "heads_verdicts": {}
-  },
-  {
-   "seed": 1,
-   "cases": 0,
-   "verdicts": {},
    "heads": 10,
    "heads_verdicts": {
     "identical": 10,
     "fix-identical": 10
    }
+  },
+  {
+   "seed": 2,
+   "cases": 136,
+   "verdicts": {
+    "identical": 127,
+    "fix-identical": 84,
+    "fix-explained": 43,
+    "reproduce-skip": 9,
+    "fix-skip": 9
+   },
+   "heads": 0,
+   "heads_verdicts": {}
   }
  ],
  "golden_sha256": {
@@ -103,26 +112,3267 @@
   {
    "case": "mri_segment recon-all",
    "mode": "reproduce",
-   "larmorx_mib": 135.8,
+   "larmorx_mib": 128.0,
    "freesurfer_mib": 139.0
   },
   {
    "case": "mri_segment recon-all",
    "mode": "fix",
-   "larmorx_mib": 136.1,
+   "larmorx_mib": 127.5,
    "freesurfer_mib": 139.0
   },
   {
    "case": "mri_segment seg",
    "mode": "reproduce",
-   "larmorx_mib": 333.7,
+   "larmorx_mib": 334.2,
    "freesurfer_mib": 346.0
   },
   {
    "case": "mri_segment seg",
    "mode": "fix",
-   "larmorx_mib": 333.6,
+   "larmorx_mib": 335.1,
    "freesurfer_mib": 346.0
   }
- ]
+ ],
+ "steps": [
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0021-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0022-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0023-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-long",
+   "step": "0031-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0021-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0021-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0021-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0022-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0022-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0021-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0022-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0021-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0022-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0021-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0022-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0021-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0022-mri_segment",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0021-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0022-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0023-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-long",
+   "step": "0031-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0021-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0021-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0021-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0022-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0022-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0021-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0022-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0021-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0022-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0021-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0022-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0021-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0022-mri_segment",
+   "mode": "fix",
+   "verdict": "reproduced"
+  }
+ ],
+ "cases": [
+  {
+   "id": "ds000005-sub-01-classic/0021-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0022-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-base/0023-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-long/0031-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-tp1/0021-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-tp2/0021-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0021-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0022-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0022-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0021-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0022-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0021-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0022-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0021-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0022-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0021-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0022-mri_segment",
+   "category": "recon-all",
+   "description": "recon-all's call: the white matter found by its brightness and its shape",
+   "command": "mri_segment -wsizemm 13 -mprage antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "options/1-000",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-001",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment in.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-002",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment in.mgz out.mgz x.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-003",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment --help",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-004",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment --usage",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-005",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -help",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-006",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -u",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-007",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -?",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-008",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -h",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-009",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-010",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment --all-info",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-011",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment --VERSION",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-012",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment --Version in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-013",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -version in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-014",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -zzz in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-015",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment - in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-016",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment missing.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-017",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment in.mgz -wsizemm 13",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-018",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -slope",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-019",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -pslope",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-020",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -nslope",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-021",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -ghi",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-022",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -gray_hi",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-023",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -glo",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-024",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -gray_low",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-025",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wlo",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-026",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wm_low",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-027",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wm_low_factor",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-028",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -whi",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-029",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wm_hi",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-030",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -nseg",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-031",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -thicken",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-032",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvwsize",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-033",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -min-wm-mask",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-034",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvlen",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-035",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wsizemm",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-036",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -n",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-037",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -t",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-038",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -p",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-039",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -x",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-040",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -w",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-041",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -dat",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-042",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -b",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-043",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -seg",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-044",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -seg x.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-045",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -seg x.mgz 1 2 3",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/1-046",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-047",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wsizemm 13 -mprage in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-048",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -noauto in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-049",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -auto in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-050",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -auto -auto in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-051",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -log -dat x.dat in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-052",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -dat nodir/x.dat in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-053",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -mgh_mprage in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-054",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -MPRAGE -ghi 95 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-055",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -ghi 95 -mprage in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-056",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -washu_mprage in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-057",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -no1d_remove in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-058",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -slope 2 -pslope 1.5 -nslope 0.5 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-059",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -gray_hi 92 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-060",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -glo 40 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-061",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -gray_low -5 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-062",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wlo 85 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-063",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wm_low nan in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-17"
+  },
+  {
+   "id": "options/1-064",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wm_low_factor 0.5 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-065",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wm_low_factor 0.5 -seg aseg.presurf.mgz 3 3 2 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-066",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -whi 120 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-067",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wm_hi 130 -wlo 70 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-068",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -nseg 3 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-069",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -nseg 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-070",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -thicken 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-071",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -thicken 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-072",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -thickenonly in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-073",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -thickenonly -no1d_remove in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-074",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -fillbg in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-075",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -fillv in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1227, GLIBC-07"
+  },
+  {
+   "id": "options/1-076",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -fillbg -fillv in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1227, GLIBC-07"
+  },
+  {
+   "id": "options/1-077",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -fill_bg -fill_bg -fill_ventricles -fill_ventricles in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-078",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -b 0.5 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1220, GLIBC-07"
+  },
+  {
+   "id": "options/1-079",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -b 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-080",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -blur 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1220, GLIBC-07"
+  },
+  {
+   "id": "options/1-081",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -n 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-082",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -n 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-083",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -t 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-084",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -t 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-085",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -thick 10 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-086",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -v in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-087",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -p 0.5 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-088",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -x 3 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-089",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -x abc in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-090",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -w 5 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-091",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -w 1 in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-498): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-092",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -W 0 in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-093",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wsizemm 5 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-094",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wsizemm 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-095",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvwsize 3 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-096",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvwsize 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-097",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvwsize 1 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-098",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvwsize 4 in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1217): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-099",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvwsize -1 in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1217): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-100",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvwsize 17 in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1218): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-101",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvwsize abc in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-102",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -PolvWsize 3 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-103",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvlen 1 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-104",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvlen 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-105",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvlen -1 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-106",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvlen 0.1 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-107",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvlen 30 in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1216): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-108",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -polvlen nan in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-109",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wsizemm 13 -mprage -polvwsize 7 -polvlen 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-110",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -min-wm-mask mask.mgz in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-111",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -min-wm-mask mask_small.mgz in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1223): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-112",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -min-wm-mask mask_float.mgz in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1224, GLIBC-07"
+  },
+  {
+   "id": "options/1-113",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -min-wm-mask missing.mgz in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-114",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -seg aseg.presurf.mgz 3 3 2 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-115",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -seg other.mgz 3 3 2 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-116",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -seg aseg.presurf.mgz 2 4 1 3 -wlo 80 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-117",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -seg aseg.presurf.mgz a b c d in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-118",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -seg aseg.presurf.mgz 3 3 2 2 in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1222): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-119",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -seg aseg.presurf.mgz 3 3 2 2 in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1231): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-120",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -keep in.mgz keep.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-121",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -keep in.mgz new.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, GLIBC-07"
+  },
+  {
+   "id": "options/1-122",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment in.mgz nodir/out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1226, GLIBC-07"
+  },
+  {
+   "id": "options/1-123",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -thickenonly in.mgz nodir/out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1226, FS-1230"
+  },
+  {
+   "id": "options/1-124",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1226, GLIBC-07"
+  },
+  {
+   "id": "options/1-125",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment in_float.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-841"
+  },
+  {
+   "id": "options/1-126",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -wsizemm 13 -mprage in_float.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-841, GLIBC-07"
+  },
+  {
+   "id": "options/1-127",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment in_short.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-128",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment in_nc.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-129",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment zero.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-130",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment const.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-131",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -noauto zero.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-132",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-133",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -fillbg in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-134",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment -fillv in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1228): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-135",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_segment in.mgz out.nii",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1000",
+   "category": "options",
+   "description": "a recorded head (ds000005-sub-01-classic)",
+   "command": "mri_segment -wsizemm 13 -mprage -noauto antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1001",
+   "category": "options",
+   "description": "a recorded head (ds000005-sub-01-classic)",
+   "command": "mri_segment -wsizemm 13 -mprage -seg aseg.presurf.mgz 3 3 2 2 antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1002",
+   "category": "options",
+   "description": "a recorded head (ds000005-sub-01-classic)",
+   "command": "mri_segment -wsizemm 13 -mprage -fillbg -fillv antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1003",
+   "category": "options",
+   "description": "a recorded head (ds000005-sub-01-classic)",
+   "command": "mri_segment -wsizemm 13 -mprage -thicken 0 antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1004",
+   "category": "options",
+   "description": "a recorded head (ds000005-sub-01-classic)",
+   "command": "mri_segment -wsizemm 13 -mprage -keep antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1005",
+   "category": "options",
+   "description": "a recorded head (ds004173-sub-603309-v8)",
+   "command": "mri_segment -wsizemm 13 -mprage -noauto antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1006",
+   "category": "options",
+   "description": "a recorded head (ds004173-sub-603309-v8)",
+   "command": "mri_segment -wsizemm 13 -mprage -seg aseg.presurf.mgz 3 3 2 2 antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1007",
+   "category": "options",
+   "description": "a recorded head (ds004173-sub-603309-v8)",
+   "command": "mri_segment -wsizemm 13 -mprage -fillbg -fillv antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1008",
+   "category": "options",
+   "description": "a recorded head (ds004173-sub-603309-v8)",
+   "command": "mri_segment -wsizemm 13 -mprage -thicken 0 antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1009",
+   "category": "options",
+   "description": "a recorded head (ds004173-sub-603309-v8)",
+   "command": "mri_segment -wsizemm 13 -mprage -keep antsdn.brain.mgz wm.seg.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-000",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-001",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment in.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-002",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment in.mgz out.mgz x.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-003",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment --help",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-004",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment --usage",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-005",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -help",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-006",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -u",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-007",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -?",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-008",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -h",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-009",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-010",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment --all-info",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-011",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment --VERSION",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-012",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment --Version in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-013",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -version in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-014",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -zzz in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-015",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment - in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-016",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment missing.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-017",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment in.mgz -wsizemm 13",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-018",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -slope",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-019",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -pslope",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-020",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -nslope",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-021",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -ghi",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-022",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -gray_hi",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-023",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -glo",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-024",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -gray_low",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-025",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wlo",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-026",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wm_low",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-027",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wm_low_factor",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-028",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -whi",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-029",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wm_hi",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-030",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -nseg",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-031",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -thicken",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-032",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvwsize",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-033",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -min-wm-mask",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-034",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvlen",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-035",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wsizemm",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-036",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -n",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-037",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -t",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-038",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -p",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-039",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -x",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-040",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -w",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-041",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -dat",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-042",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -b",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-043",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -seg",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-044",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -seg x.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-045",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -seg x.mgz 1 2 3",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1219"
+  },
+  {
+   "id": "options/2-046",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-047",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wsizemm 13 -mprage in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-048",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -noauto in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-049",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -auto in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-050",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -auto -auto in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-051",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -log -dat x.dat in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-052",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -dat nodir/x.dat in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-053",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -mgh_mprage in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-054",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -MPRAGE -ghi 95 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-055",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -ghi 95 -mprage in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-056",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -washu_mprage in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-057",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -no1d_remove in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-058",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -slope 2 -pslope 1.5 -nslope 0.5 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-059",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -gray_hi 92 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-060",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -glo 40 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-061",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -gray_low -5 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-062",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wlo 85 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-063",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wm_low nan in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-064",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wm_low_factor 0.5 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-065",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wm_low_factor 0.5 -seg aseg.presurf.mgz 3 3 2 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-066",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -whi 120 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-067",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wm_hi 130 -wlo 70 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-068",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -nseg 3 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-069",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -nseg 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-070",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -thicken 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-071",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -thicken 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-072",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -thickenonly in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-073",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -thickenonly -no1d_remove in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-074",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -fillbg in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-075",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -fillv in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1227, GLIBC-07"
+  },
+  {
+   "id": "options/2-076",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -fillbg -fillv in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1227, GLIBC-07"
+  },
+  {
+   "id": "options/2-077",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -fill_bg -fill_bg -fill_ventricles -fill_ventricles in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-078",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -b 0.5 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1220, GLIBC-07"
+  },
+  {
+   "id": "options/2-079",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -b 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-080",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -blur 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1220, GLIBC-07"
+  },
+  {
+   "id": "options/2-081",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -n 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-082",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -n 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-083",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -t 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-084",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -t 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-085",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -thick 10 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-086",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -v in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-087",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -p 0.5 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-088",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -x 3 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-089",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -x abc in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-090",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -w 5 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-091",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -w 1 in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-498): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-092",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -W 0 in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-093",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wsizemm 5 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-094",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wsizemm 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-095",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvwsize 3 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-096",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvwsize 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-097",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvwsize 1 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-098",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvwsize 4 in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1217): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-099",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvwsize -1 in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1217): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-100",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvwsize 17 in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1218): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-101",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvwsize abc in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-102",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -PolvWsize 3 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-103",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvlen 1 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-104",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvlen 0 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-105",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvlen -1 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-106",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvlen 0.1 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-107",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvlen 30 in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1216): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-108",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -polvlen nan in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-109",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wsizemm 13 -mprage -polvwsize 7 -polvlen 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-110",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -min-wm-mask mask.mgz in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-111",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -min-wm-mask mask_small.mgz in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1223): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-112",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -min-wm-mask mask_float.mgz in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1224, GLIBC-07"
+  },
+  {
+   "id": "options/2-113",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -min-wm-mask missing.mgz in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-114",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -seg aseg.presurf.mgz 3 3 2 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-115",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -seg other.mgz 3 3 2 2 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-116",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -seg aseg.presurf.mgz 2 4 1 3 -wlo 80 in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-117",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -seg aseg.presurf.mgz a b c d in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-118",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -seg aseg.presurf.mgz 3 3 2 2 in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1222): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-119",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -seg aseg.presurf.mgz 3 3 2 2 in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1231): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-120",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -keep in.mgz keep.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-121",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -keep in.mgz new.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, GLIBC-07"
+  },
+  {
+   "id": "options/2-122",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment in.mgz nodir/out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1226, GLIBC-07"
+  },
+  {
+   "id": "options/2-123",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -thickenonly in.mgz nodir/out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1226, FS-1230"
+  },
+  {
+   "id": "options/2-124",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1226, GLIBC-07"
+  },
+  {
+   "id": "options/2-125",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment in_float.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-841"
+  },
+  {
+   "id": "options/2-126",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -wsizemm 13 -mprage in_float.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-841, GLIBC-07"
+  },
+  {
+   "id": "options/2-127",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment in_short.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-128",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment in_nc.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-129",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment zero.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-130",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment const.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-131",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -noauto zero.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-132",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-133",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -fillbg in.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-134",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment -fillv in.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-1228): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-135",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_segment in.mgz out.nii",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  }
+ ],
+ "speed": [
+  {
+   "head": "ds000005-sub-01-classic",
+   "step": "0021-mri_segment",
+   "threads": {
+    "1": {
+     "runs": 3,
+     "official_s": 46.86,
+     "port_s": 30.14,
+     "clean_s": 5.63
+    },
+    "4": {
+     "runs": 3,
+     "official_s": 52.69,
+     "port_s": 18.45,
+     "clean_s": 2.63
+    }
+   },
+   "clean_room": true,
+   "label": "recon-all's call, ds000005-sub-01"
+  },
+  {
+   "head": "ds000228-sub-pixar008-classic",
+   "step": "0021-mri_segment",
+   "threads": {
+    "1": {
+     "runs": 3,
+     "official_s": 55.24,
+     "port_s": 20.6,
+     "clean_s": 4.45
+    },
+    "4": {
+     "runs": 3,
+     "official_s": 50.04,
+     "port_s": 16.09,
+     "clean_s": 2.36
+    }
+   },
+   "clean_room": true,
+   "label": "recon-all's call, ds000228-sub-pixar008"
+  }
+ ],
+ "speed_note": "FreeSurfer, the replica and the clean room in turns, beside other work (load 25 to 65): a first estimate."
 }

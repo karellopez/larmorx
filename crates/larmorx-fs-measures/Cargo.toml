@@ -11,6 +11,8 @@ larmorx-core.workspace = true
 # FreeSurfer's core services, mathematics and files, and its surfaces (clean rooms too)
 larmorx-fs-core.workspace = true
 larmorx-fs-surf.workspace = true
+# every format of volumes
+larmorx-fs-volumes.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true

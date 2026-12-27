@@ -107,7 +107,7 @@ for third-party code first; none found so far: the files below are MGH's own; Ge
 - `mri_surf2volseg`: FS-1947 to FS-1954 follow D13; the closest vertices found by small cells (the same vertices and distances); the columns' numbers printed in their order.
 - `mris_convert`: FS-1962 to FS-1971 follow D13; a surface only written again is read without its areas and distances.
 - `mri_cor2label`: FS-1955 to FS-1961 follow D13; the label has the places it needs, not one for each voxel.
-- `mris_place_surface`: FS-1140 to FS-1560 and FS-1861 to FS-1876 as listed follow D13 (FS-1235, FS-1479, FS-1480, FS-1862, FS-1864, FS-1867,
+- `mris_place_surface`: FS-2250, FS-2252 to FS-2259 follow D13 since relay 85 of track D (FS-2257 the same in both modes), as `mris_curvature`'s FS-2260 and FS-2261; FS-1140 to FS-1560 and FS-1861 to FS-1876 as listed follow D13 (FS-1235, FS-1479, FS-1480, FS-1862, FS-1864, FS-1867,
   FS-1869, FS-1874 and FS-1876 the same in both modes).
 - `mri_vol2surf`: FS-1978 to FS-1994 follow D13; a step without end is refused in both modes.
 - The scripts: FS-1972 to FS-1977, FS-1995 and FS-1996 follow D13; tcsh's own traces (`--debug`) and its reading of names again (FS-1277) are not reproduced.

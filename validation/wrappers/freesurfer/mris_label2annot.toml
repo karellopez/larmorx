@@ -42,3 +42,10 @@ r.output.names
 "--offset" = "read, and without an effect on anything"
 "--noverbose, --debug, --checkopts, --nocheckopts" = "what the program says or checks while it runs"
 "--help, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-measures"
+record = "freesurfer-label2annot"
+about = """
+Its annotations are FreeSurfer's: those of recon-all's calls on the recorded heads, and of every option; by default it differs only where a defect below is
+corrected. FreeSurfer keeps a number for every label and every vertex; here a vertex keeps what it needs, and the labels that share it are listed at the end."""

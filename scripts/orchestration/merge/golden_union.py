@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""golden_union.py <sha>: tests/golden/golden.json of HEAD and of the merged commit, joined as data and written.
+"""golden_union.py <sha> [--theirs <case> ...] [--ours <case> ...]: tests/golden/golden.json of HEAD and of the merged commit, joined as data and written.
 
 Reads the commits themselves (a merge with several common ancestors has no readable ancestor in the index). A case that one
 side alone changed is that side's; the tool stops when both changed one case differently, or when each side holds another
-ancestor's version of it. The stamp (`recorded`: the commit and the day) stays HEAD's: the batch records its own."""
+ancestor's version of it, unless the case is named: `--theirs` or `--ours` says whose sums are right. The stamp (`recorded`: the commit and the day) stays HEAD's: the batch records its own."""
 
 import importlib.util
 import json
@@ -14,6 +14,12 @@ from pathlib import Path
 
 P = "tests/golden/golden.json"
 SHA = sys.argv[1]
+SIDE = {}
+for word in sys.argv[2:]:
+    if word in ("--theirs", "--ours"):
+        side = word[2:]
+    else:
+        SIDE[word] = side
 
 
 def git(*args):
@@ -39,6 +45,9 @@ def join(bases, o, t, path=""):
         elif z in olds and y not in olds:
             if y is not None:
                 out[k] = y
+        elif path == "/cases" and k in SIDE:
+            out[k] = z if SIDE[k] == "theirs" else y
+            print(f"{k}: {SIDE[k]}, as told")
         elif not isinstance(y, dict) and not path:
             out[k] = y
             print("top-level value kept from ours:", k, str(y)[:60], "| theirs", str(z)[:60])

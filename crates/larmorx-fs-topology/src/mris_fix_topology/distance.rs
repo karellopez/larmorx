@@ -8,7 +8,6 @@
 
 use larmorx_core::math;
 use larmorx_core::wide::{self, Kernel};
-use larmorx_fs_core::Process;
 use larmorx_fs_surf::shape::Four;
 use larmorx_fs_surf::threads::{each, pieces};
 
@@ -215,6 +214,11 @@ fn flatten(keys: &mut [u32], size: [usize; 3], places: &[Vec<f32>; 3], span: Spa
 }
 
 impl Volume {
+    /// Whether it is too small to be looked at.
+    pub fn is_small(&self) -> bool {
+        self.size.iter().any(|&n| n <= 5)
+    }
+
     pub fn size(&self) -> [usize; 3] {
         self.size
     }
@@ -253,16 +257,8 @@ impl Volume {
         Some(s)
     }
 
-    /// The box around the bench's patches; `None` where it is too small to be looked at.
-    pub fn new(
-        p: &Process,
-        c: &Corrected,
-        b: &Bench,
-        image: &Image,
-        around: &Around,
-        per_mm: i32,
-        threads: usize,
-    ) -> Option<Volume> {
+    /// The low corner of the box around the bench's possible edges, and its voxels.
+    fn corner(b: &Bench, per_mm: i32) -> (Point, [usize; 3]) {
         let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
         for v in b.edges.iter().flat_map(|e| e.ends) {
             let q = b.at[v as usize];
@@ -274,11 +270,21 @@ impl Volume {
         let low = low.map(|l| l - 1.0);
         let high = high.map(|h| h + 1.0);
         let per_mm = per_mm as f32;
-        let size: [usize; 3] =
-            std::array::from_fn(|k| (per_mm * (high[k] - low[k])).ceil() as usize);
-        if size.iter().any(|&n| n <= 5) {
-            return None;
-        }
+        let size = std::array::from_fn(|k| (per_mm * (high[k] - low[k])).ceil() as usize);
+        (low, size)
+    }
+
+    /// The box around the bench's patches.
+    pub fn new(
+        c: &Corrected,
+        b: &Bench,
+        image: &Image,
+        around: &Around,
+        per_mm: i32,
+        threads: usize,
+    ) -> Volume {
+        let (low, size) = Volume::corner(b, per_mm);
+        let per_mm = per_mm as f32;
         let places: [Vec<f32>; 3] =
             std::array::from_fn(|k| (0..size[k]).map(|i| low[k] + i as f32 / per_mm).collect());
         let n = size.iter().product();
@@ -295,7 +301,7 @@ impl Volume {
             rim: Vec::new(),
             own: Vec::new(),
             pseudo: Vec::new(),
-            glibc: p.mode().reproduce(),
+            glibc: super::GLIBC,
         };
         let mut seen = vec![false; n];
         let row = size[0];
@@ -322,9 +328,10 @@ impl Volume {
                 },
             );
         }
-        for z in 3..size[2].saturating_sub(3) {
-            for y in 3..size[1] - 3 {
-                for x in 3..size[0] - 3 {
+        let [across, up, deep] = size.map(|n| 3..n.saturating_sub(3));
+        for z in deep {
+            for y in up.clone() {
+                for x in across.clone() {
                     let i = (z * size[1] + y) * size[0] + x;
                     if seen[i] {
                         v.looked.push(i as u32);
@@ -342,7 +349,7 @@ impl Volume {
             })
             .collect();
         v.measure_fixed(c, b, threads);
-        Some(v)
+        v
     }
 
     /// The distances to the faces that no patch changes, and what of the others is the same for every patch.

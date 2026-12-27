@@ -9,15 +9,18 @@ use larmorx_core::cscan::sscanf_i32;
 use larmorx_core::defects::{FS_1451, FS_1452, FS_1455};
 use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::labels::{Label, LabelPoint};
+use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::read::mris_read;
 use larmorx_fs_surf::shape::Shape;
-use larmorx_fs_surf::{Mesh, Surface, read};
+use larmorx_fs_surf::{Mesh, Surface};
+use larmorx_fs_volumes::formats::AnyFormat;
 
 use crate::bits::Bits;
-use crate::on_surface::Around;
+use crate::on_surface::{self, Around};
 
 const LEFT: usize = 0;
 const VENTRICLE: [i32; 2] = [4, 43];
@@ -61,9 +64,23 @@ impl Labels<'_> {
         }
     }
 
+    /// A label without its fraction, as the ventricles are looked for.
+    fn cut(&self, at: usize) -> i32 {
+        match self.m.kind {
+            types::FLOAT => self
+                .bytes
+                .as_chunks::<4>()
+                .0
+                .get(at)
+                .map_or(0, |&b| f32::from_le_bytes(b) as i32),
+            _ => self.raw(at),
+        }
+    }
+
     fn of(&self, x: usize, y: usize, z: usize) -> i32 {
-        let v = self.raw((z * self.dims[1] + y) * self.dims[0] + x);
-        let side = VENTRICLE.iter().position(|&l| l == v);
+        let at = (z * self.dims[1] + y) * self.dims[0] + x;
+        let v = self.raw(at);
+        let side = VENTRICLE.iter().position(|&l| l == self.cut(at));
         if side.is_some_and(|s| (self.lost[s][0]..=self.lost[s][1]).contains(&(z as i32))) {
             0
         } else {
@@ -82,20 +99,58 @@ impl Labels<'_> {
         }
     }
 
-    /// Every voxel of these labels, and those at most `by` voxels away from one along every axis.
-    fn spread(&self, labels: &[i32], by: usize) -> Bits {
-        let mut b = Bits::new(self.dims, false);
-        for z in 0..self.dims[2] {
-            for y in 0..self.dims[1] {
-                for x in 0..self.dims[0] {
-                    if labels.contains(&self.of(x, y, z)) {
-                        b.set(x, y, z);
+    /// One look at every voxel: those of the cortex, those of the thalamus, and each lateral ventricle's last slice.
+    fn marked(&self) -> ([Bits; 2], [Option<i32>; 2]) {
+        const CORTEX_BIT: u8 = 1;
+        const THALAMUS_BIT: u8 = 2;
+        let what = |l: i32| {
+            u8::from(CORTEX.contains(&l)) * CORTEX_BIT
+                + u8::from(THALAMUS.contains(&l)) * THALAMUS_BIT
+        };
+        let of_byte: [u8; 256] = std::array::from_fn(|l| what(l as i32));
+        let ventricle: [u8; 256] = std::array::from_fn(|l| {
+            (0..2)
+                .map(|k| u8::from(VENTRICLE[k] == l as i32) << k)
+                .sum()
+        });
+        let mut marks = [Bits::new(self.dims, false), Bits::new(self.dims, false)];
+        let mut ends = [None; 2];
+        let [w, h, d] = self.dims;
+        let mut row = vec![[0u8; 2]; w];
+        for z in 0..d {
+            let mut met = 0;
+            for y in 0..h {
+                let at = (z * h + y) * w;
+                if self.m.kind == types::UCHAR {
+                    for (to, &l) in row.iter_mut().zip(&self.bytes[at..at + w]) {
+                        *to = [of_byte[l as usize], ventricle[l as usize]];
+                    }
+                } else {
+                    for (x, to) in row.iter_mut().enumerate() {
+                        let cut =
+                            u8::try_from(self.cut(at + x)).map_or(0, |l| ventricle[l as usize]);
+                        *to = [what(self.raw(at + x)), cut];
+                    }
+                }
+                for (k, part) in row.chunks(64).enumerate() {
+                    let mut words = [0u64; 2];
+                    for (x, &[kind, side]) in part.iter().enumerate() {
+                        words[0] |= u64::from(kind & CORTEX_BIT) << x;
+                        words[1] |= u64::from(kind >> 1) << x;
+                        met |= side;
+                    }
+                    for (m, word) in marks.iter_mut().zip(words) {
+                        m.data[(z * h + y) * m.words + k] = word;
                     }
                 }
             }
+            for (k, end) in ends.iter_mut().enumerate() {
+                if met >> k & 1 == 1 {
+                    *end = Some(z as i32);
+                }
+            }
         }
-        b.spread(by);
-        b
+        (marks, ends)
     }
 
     /// How many voxels of each label lie within `by` voxels along every axis (a voxel beyond the volume is its edge's).
@@ -122,10 +177,10 @@ pub(super) fn run(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_out(b"ERROR: when using --label-cortex, the usage is:\n  --label-cortex surf aseg KeepHipAmyg01 outlabel <entowm.mgz>\n");
         return Ok(1);
     };
-    let Some(s) = read::mris_read(p, surface, true)? else {
+    let Some(s) = mris_read(p, surface, true)? else {
         return Ok(1);
     };
-    let Some(mut aseg) = p.mri_read(aseg, ftype::UNKNOWN, true)? else {
+    let Some(mut aseg) = p.read_volume(aseg, ftype::UNKNOWN, true)? else {
         return Ok(1);
     };
     let keep = match sscanf_i32(keep) {
@@ -149,13 +204,13 @@ pub(super) fn run(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop> {
     };
     if let Some(file) = more.first() {
         p.put_out(&[b"Reading in entowm seg ", &file[..], b"\n"].concat());
-        let Some(ento) = p.mri_read(file, ftype::UNKNOWN, true)? else {
+        let Some(ento) = p.read_volume(file, ftype::UNKNOWN, true)? else {
             return Ok(1);
         };
         p.mri_fix_ento_wm(&mut aseg, &ento, 3, WHITE[0].into(), WHITE[1].into(), 0)?;
     }
     let threads = p.io_threads();
-    let shape = Shape::measured(p, &s, threads)?;
+    let shape = on_surface::measured(p, &s, threads)?;
     let mut label = cortex(p, &s, &shape, &mut aseg, keep != 0)?;
     let around = Around::of(&s);
     around.erode(p, &mut label, 4)?;
@@ -167,6 +222,15 @@ pub(super) fn run(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop> {
     written.n_points = kept.len() as i32;
     written.places = points(&s, kept.into_iter());
     p.label_write(&written, out)
+}
+
+/// A point through a matrix, in single precision.
+fn through(m: &Matrix) -> impl Fn([f64; 3]) -> [f32; 3] + use<> {
+    let rows = [1, 2, 3].map(|r| [1, 2, 3, 4].map(|c| m.at(r, c)));
+    move |at| {
+        let [x, y, z] = at.map(|c| c as f32);
+        rows.map(|r| 0.0 + r[0] * x + r[1] * y + r[2] * z + r[3])
+    }
 }
 
 /// FS-1451, FS-1452: no cortex left.
@@ -223,10 +287,21 @@ fn cortex(
         p.voxel_from_surface_ras(&mut aseg.geom)?
     }
     .ok_or(Stop::Exit(1))?;
-    let rows = [1, 2, 3].map(|r| [1, 2, 3, 4].map(|c| m.at(r, c)));
-    let place = |at: [f64; 3]| {
-        let [x, y, z] = at.map(|c| c as f32);
-        rows.map(|r| 0.0 + r[0] * x + r[1] * y + r[2] * z + r[3])
+    let place = through(&m);
+    // a vertex's own voxel is found another way: by the geometry of the volume that the surface was made from
+    let own = {
+        let from = if s.geometry.valid != 0 {
+            s.geometry.clone()
+        } else {
+            aseg.geom.clone()
+        };
+        let to_scanner = p.vg_tkreg_to_ras(&from)?;
+        let to_ras = p.vox2ras_scanner(&aseg.geom, 0, false)?;
+        let to_voxels = p.inverse_of(&to_ras)?;
+        match p.matrix_multiply(to_voxels.as_ref(), to_scanner.as_ref(), None)? {
+            Returned::New(m) => through(&m),
+            _ => return Err(Stop::Exit(1)),
+        }
     };
     let g = &aseg.geom;
     let dims = [g.width, g.height, g.depth].map(|n| n.max(0) as usize);
@@ -236,26 +311,18 @@ fn cortex(
         bytes: aseg.voxels.as_deref().unwrap_or_default(),
         lost: [[1, 0]; 2],
     };
+    let ([mut near_cortex, mut near_thalamus], ends) = labels.marked();
     // the last four slices of each ventricle
-    let mut ends = [None::<i32>; 2];
-    for z in 0..dims[2] {
-        for at in z * dims[0] * dims[1]..(z + 1) * dims[0] * dims[1] {
-            let l = labels.raw(at);
-            if l == VENTRICLE[0] {
-                ends[0] = Some(z as i32);
-            } else if l == VENTRICLE[1] {
-                ends[1] = Some(z as i32);
-            }
-        }
-    }
     labels.lost = ends.map(|e| e.map_or([1, 0], |last| [last - 3, last]));
-    let near_cortex = labels.spread(&CORTEX, 5);
-    let near_thalamus = labels.spread(&THALAMUS, 2);
+    near_cortex.spread(5);
+    near_thalamus.spread(2);
 
     let n = s.position.len();
-    let mut is_cortex = vec![true; n];
+    // (a volume of no voxels has cortex nowhere)
+    let empty = dims.contains(&0);
+    let mut is_cortex = vec![!empty; n];
     let mut lesion = vec![false; n];
-    for v in 0..n {
+    for v in (0..n).filter(|_| !empty) {
         let at = s.position.at(v).map(f64::from);
         let normal = shape.normal[v];
         let mut base = 0;
@@ -279,13 +346,13 @@ fn cortex(
                 lesion[v] = true;
             }
         }
-        let voxel = place(at);
+        let voxel = own(at);
         let there = voxel.map(|c| nint(c.into()));
         let inside = |v: [i32; 3]| [0, 1, 2].map(|k| v[k].clamp(0, dims[k] as i32 - 1) as usize);
         let [x, y, z] = inside(there);
         if near_thalamus.has(x, y, z) {
             let [left, right] = labels.count(THALAMUS, there, 2);
-            let side = if left > right { LEFT } else { 1 };
+            let side = if left >= right { LEFT } else { 1 };
             if labels.count([VENTRICLE[side], -1], there, 2)[0] > 0 {
                 is_cortex[v] = false;
             }
@@ -323,7 +390,9 @@ fn cortex(
     let segments = connected(mesh, &not);
     p.put_out(format!("{} non-cortical segments detected\n", segments.len()).as_bytes());
     let most = segments.iter().map(Vec::len).max().unwrap_or(0);
-    p.put_out(format!("only using segment with {most} vertices\n").as_bytes());
+    // (the size that FreeSurfer begins with is -1, and stays without a segment)
+    let shown = if segments.is_empty() { -1 } else { most as i64 };
+    p.put_out(format!("only using segment with {shown} vertices\n").as_bytes());
     for (k, list) in segments.iter().enumerate() {
         if list.len() < most {
             p.put_out(format!("erasing segment {k} (vno[0] = {})\n", list[0]).as_bytes());
@@ -371,7 +440,8 @@ pub(super) fn connected(mesh: &Mesh, marks: &[bool]) -> Vec<Vec<u32>> {
     out
 }
 
-/// The vertices of the label's connected piece of the largest area, in order, when it has `least` mm² or more.
+/// The label's vertices, in order, without its connected pieces of `least` mm² or more but the one with the most vertices (a smaller piece is not
+/// looked at and stays); none when no piece has that area.
 fn largest(mesh: &Mesh, area: &[f32], label: &Label, least: f32) -> Option<Vec<u32>> {
     let mut marks = vec![false; area.len()];
     for q in label.points().iter().filter(|q| q.deleted == 0) {
@@ -379,13 +449,18 @@ fn largest(mesh: &Mesh, area: &[f32], label: &Label, least: f32) -> Option<Vec<u
             *m = true;
         }
     }
-    let mut best: Option<(f32, Vec<u32>)> = None;
+    let mut kept: Vec<u32> = Vec::new();
+    let mut most: Option<Vec<u32>> = None;
     for mut list in connected(mesh, &marks) {
         list.sort_unstable();
         let a: f32 = list.iter().map(|&v| area[v as usize]).sum();
-        if a >= least && best.as_ref().is_none_or(|b| a > b.0) {
-            best = Some((a, list));
+        if a < least {
+            kept.append(&mut list);
+        } else if most.as_ref().is_none_or(|m| list.len() > m.len()) {
+            most = Some(list);
         }
     }
-    best.map(|b| b.1)
+    kept.append(&mut most?);
+    kept.sort_unstable();
+    Some(kept)
 }

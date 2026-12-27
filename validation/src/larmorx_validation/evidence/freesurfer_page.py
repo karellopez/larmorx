@@ -23,6 +23,15 @@ HEADS = {
 }
 
 
+#: The runs of one person's two sessions, in recon-all's longitudinal way.
+LONGITUDINAL = {
+    "-tp1": ", the first of two sessions",
+    "-tp2": ", the second of two sessions",
+    "-base": ", the template of both sessions",
+    "-long": ", a session from that template",
+}
+
+
 def data_of(head: str) -> dict:
     """A head's dataset, subject and licence, from larmorx-testdata's catalog."""
     from larmorx_validation.evidence.credits import _catalog
@@ -217,7 +226,7 @@ def heads_table(
                 if "t2pial" in run
                 else ", FreeSurfer at 1 thread"
                 if run.endswith("1thread")
-                else ""
+                else next((t for end, t in LONGITUDINAL.items() if run.endswith(end)), "")
             )
         )
         rows.append({"head": head_of(run), "sub": stream, "cells": [

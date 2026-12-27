@@ -167,13 +167,13 @@ impl Options {
 }
 
 /// A name longer than FreeSurfer's buffer: its abort, or the name taken whole.
-fn too_long(p: &mut Process, defect: &'static Defect) -> Result<(), Stop> {
+pub(crate) fn too_long(p: &mut Process, defect: &'static Defect) -> Result<(), Stop> {
     if p.mode().reproduce() {
         p.note(defect, "FreeSurfer's abort");
         p.put_err(b"*** buffer overflow detected ***: terminated\n");
         return Err(Stop::Exit(134));
     }
-    p.note(defect, "a base name of 1,024 bytes or more taken whole");
+    p.note(defect, "a name of 1,024 bytes or more taken whole");
     Ok(())
 }
 

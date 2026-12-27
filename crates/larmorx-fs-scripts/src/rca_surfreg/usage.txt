@@ -1,0 +1,14 @@
+
+rca-surfreg - register surface to fsaverage (creates ?h.sphere.reg)
+ --s subject
+ --long longbaseid : use longitudinal options to mris_register
+ --usenoneg : add  -remove_negative 1 to mris_register command
+ --lh, --rh : only do one hemi (default is both)
+ --tif-path path : path to find the tif reg target ($FREESURFER_HOME/average)
+ --tif-name name : name of reg target without hemi (folding.atlas.acfb40.noaparc.i12.2016-08-02.tif)
+ --josa : use josareg instead of mris_register
+ --threads threads
+ --sdir SUBJECTS_DIR 
+ --force : force update
+ --dontrun
+

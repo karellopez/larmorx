@@ -24,21 +24,28 @@
 //! **A surface spread over a sphere** ([`globe`]): the chosen neighbours of every vertex to seven rings, the energy of their distances and
 //! of the folded faces, and its pull, sixteen vertices side by side. It is larmorx's own design for `mris_sphere`.
 //!
+//! **Beside these**: how a surface bends ([`fundamental`], over any neighbours; [`discrete`], as the polyhedron it is), a part of a surface from a
+//! patch's file ([`patch`]), the face a point belongs to ([`face_table`]).
+//!
 //! Everything runs on a [`larmorx_fs_core::Process`], which holds a program's streams, environment and defects' mode.
 #![forbid(unsafe_code)]
 
 pub mod areas;
 pub mod around;
 pub mod average;
+pub mod brain;
 pub mod closeby;
 pub mod columns;
 pub mod crossing;
+pub mod discrete;
 pub mod distance;
 mod drift;
 pub mod energy;
+pub mod face_table;
 mod forms;
 pub mod fundamental;
 pub mod globe;
+pub mod images;
 pub mod lanes;
 mod links;
 pub mod map;
@@ -47,6 +54,7 @@ pub mod mesh;
 mod moves;
 pub mod names;
 pub mod nearest;
+pub mod patch;
 pub mod patches;
 pub mod positions;
 mod quadrangle;

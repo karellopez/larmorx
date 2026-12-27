@@ -100,6 +100,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "larmorx-fs-atlas"
+version = "0.1.0-rc.1"
+dependencies = [
+ "flate2",
+ "larmorx-core",
+ "larmorx-fs-core",
+ "larmorx-fs-surf",
+ "larmorx-io",
+ "rayon",
+]
+
+[[package]]
 name = "larmorx-fs-core"
 version = "0.1.0-rc.1"
 dependencies = [
@@ -124,6 +136,7 @@ name = "larmorx-fs-surfaces"
 version = "0.1.0-rc.1"
 dependencies = [
  "larmorx-core",
+ "larmorx-fs-atlas",
  "larmorx-fs-core",
  "larmorx-fs-surf",
 ]

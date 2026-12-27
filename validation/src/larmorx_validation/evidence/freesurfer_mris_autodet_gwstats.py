@@ -34,7 +34,7 @@ SIDES = [
 IMAGE = "brain.finalsurfs.mgz"
 HEADS = (
     ("ds000005-sub-01-classic", "an adult"),
-    ("ds000228-sub-pixar008-classic", "a child of three and a half years"),
+    ("ds000228-sub-pixar008-classic", "a 3.5-year-old child"),
     ("ds000256-sub-CTS203-classic-t2pial", "an older child"),
     ("ds005003-sub-RS001-classic", "an adult with a glioma"),
 )

@@ -3,7 +3,7 @@
 //! was unfolded on until the lines from the inner surface to the outer one run side by side.
 
 use larmorx_core::defects::FS_2067;
-use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::areas::AreaWeights;
 use larmorx_fs_surf::face_table::{FaceTable, Place};
 use larmorx_fs_surf::shape::{Four, Shape, form};
@@ -11,6 +11,7 @@ use larmorx_fs_surf::threads::{each, filled, pieces};
 
 use super::options::{Options, refused};
 use crate::mris_curvature::text;
+use crate::mris_inflate::line::lowest_of;
 
 /// How sharp the penalty of folded faces is.
 const SHARPNESS: f64 = 10.0;
@@ -248,61 +249,57 @@ impl Aim<'_> {
         Ok(e)
     }
 
-    /// One step along `d` as long as it helps (`specs/mris_sphere.md` §5, the line search): the longest power of ten that does not raise the
-    /// energy, then on by it, twice as far each time, while the energy falls.
-    fn search(&mut self, p: &mut Process, d: &[Four]) -> Result<f64, Stop> {
-        let start = self.energy(p)?;
-        let (mut most, mut sum, mut n) = (0f64, 0f64, 0i32);
+    /// One step along `d` of the length that gives the lowest energy of the few tried (`specs/mris_inflate.md` §4b): powers of ten, half as
+    /// far and half again as far as the best of them, and where the parabola through these three is lowest.
+    fn minimize(&mut self, p: &mut Process, d: &[Four]) -> Result<(), Stop> {
+        let (mut most, mut sum) = (0f64, 0f64);
         for d in d {
             let q = f64::from((d[0] * d[0] + d[1] * d[1]) + d[2] * d[2]).sqrt();
             sum += q;
-            n += i32::from(!none(q));
             most = if q > most { q } else { most };
         }
         if none(most) {
-            return Ok(start);
+            return Ok(());
         }
-        let mean = sum / f64::from(n as f32);
+        let mean = sum / d.len() as f64;
         let longest = f64::from(122f32 / 10.0) / mean;
         let shortest = 0.001 / mean;
-        let (mut lowest, mut first) = (start, 0.0);
+        // (looked at once more on the sphere, the places left as they were)
+        let kept = self.g.at.clone();
+        let here = self.energy(p)?;
+        self.g.place(kept);
+        let (mut best, mut lowest) = (0.0, here);
         let mut t = shortest;
         while t < longest {
             let e = self.energy_at(p, d, t)?;
             if e <= lowest {
-                (first, lowest) = (t, e);
+                (best, lowest) = (t, e);
             }
             t *= 10.0;
         }
-        if none(first) {
-            first = shortest / 10.0;
-            self.energy_at(p, d, first)?;
+        if none(best) {
+            best = shortest / 10.0;
+            lowest = self.energy_at(p, d, best)?;
         }
-        let (mut total, mut t, mut growing) = (0.0, first, true);
-        lowest = start;
-        loop {
-            let before = self.g.at.clone();
-            self.go(d, t);
-            let e = self.energy(p)?;
-            if e <= lowest {
-                lowest = e;
-                if total + t > longest {
-                    growing = false;
+        let half = best / 2.0;
+        let mut tried = vec![(best - half, 0.0), (best, lowest), (best + half, 0.0)];
+        for k in [0, 2] {
+            tried[k].1 = self.energy_at(p, d, tried[k].0)?;
+        }
+        if let Some((a, b)) = lowest_of(p, &tried)? {
+            tried.push((0.0, here));
+            if a.is_finite() && a.abs() >= f32::EPSILON {
+                let t = f64::from(sse::div32(-b, a));
+                if t < 10.0 * best && t > best / 10.0 {
+                    let e = self.energy_at(p, d, t)?;
+                    tried.push((t, e));
                 }
-                total += t;
-            } else {
-                self.g.place(before);
-                growing = false;
-            }
-            if total + t >= 10.0 * first {
-                growing = false;
-            }
-            t = if growing { 2.0 * t } else { t / 2.0 };
-            if t < shortest {
-                break;
             }
         }
-        Ok(lowest)
+        let first = tried[0];
+        let (t, _) = tried[1..].iter().fold(first, |a, &b| if b.1 < a.1 { b } else { a });
+        self.go(d, t);
+        Ok(())
     }
 
     /// The corners of folded faces moved to the middle of their neighbours until none is folded (`specs/mris_sphere.md` §10).
@@ -392,13 +389,15 @@ pub(super) fn aim(
     loop {
         let d = a.pull(p)?;
         a.project();
-        let now = a.search(p, &d)?;
+        a.minimize(p, &d)?;
+        let now = a.energy(p)?;
         let gain = (last - now) / last;
         last = now;
         if gain.is_nan() || gain < GAIN {
             break;
         }
     }
+    a.energy(p)?;
     a.unfold(p)?;
     let end = a.energy(p)?;
     p.put_out(format!("ending sse = {}\n", text("%f", end)).as_bytes());

@@ -114,6 +114,14 @@ pub(super) struct Remesher {
     threads: usize,
     /// The tables are those of the triangles.
     fresh: bool,
+    /// The triangles' edges are right but for their numbers.
+    known: bool,
+    /// The triangles of each point; a number an edge: memory used again and again.
+    count: Vec<u32>,
+    count_edges: Vec<u32>,
+    measures: Vec<(f64, Point)>,
+    some: Vec<u32>,
+    near: Vec<(u32, u32)>,
 }
 
 impl Remesher {
@@ -135,6 +143,12 @@ impl Remesher {
             manifold: true,
             threads,
             fresh: false,
+            known: false,
+            count: Vec::new(),
+            count_edges: Vec::new(),
+            measures: Vec::new(),
+            some: Vec::new(),
+            near: Vec::new(),
         };
         r.rebuild(p)?;
         Ok(r)
@@ -145,7 +159,9 @@ impl Remesher {
         if self.fresh {
             return Ok(());
         }
-        let mut count = vec![0u32; self.points.len()];
+        let mut count = std::mem::take(&mut self.count);
+        count.clear();
+        count.resize(self.points.len(), 0);
         for &v in self.triangles.iter().flatten() {
             count[v as usize] += 1;
         }
@@ -165,42 +181,75 @@ impl Remesher {
             }
             count.retain(|&c| c > 0);
         }
-        let mut fans: Lists<u32> = Lists::with_room(count.iter().copied(), 4);
+        if self.known {
+            self.number_again();
+        } else {
+            self.find_edges(&count);
+        }
+        self.fans.empty(count.iter().copied(), 4);
         for (t, corners) in self.triangles.iter().enumerate() {
             for &v in corners {
-                if fans.of(v).last() != Some(&(t as u32)) {
-                    fans.push(v, t as u32);
+                if self.fans.of(v).last() != Some(&(t as u32)) {
+                    self.fans.push(v, t as u32);
                 }
             }
         }
-        // the edges by their first appearance: each waits with its lower point
+        self.count = count;
+        self.tables(p)
+    }
+
+    /// The edges by their first appearance, each looked for among those of its lower point.
+    fn find_edges(&mut self, count: &[u32]) {
         let mut higher: Lists<(u32, u32)> = Lists::with_room(count.iter().copied(), 0);
-        let most = self.triangles.len() * 3 / 2 + 1;
         self.ends.clear();
-        self.ends.reserve(most);
         self.sides.clear();
-        self.sides.reserve(self.triangles.len());
-        let mut found: Vec<u32> = Vec::with_capacity(most);
         for corners in &self.triangles {
             self.sides.push(std::array::from_fn(|k| {
                 let (a, b) = (corners[k], corners[NEXT[k]]);
                 let (a, b) = (a.min(b), a.max(b));
                 let e = higher.of(a).iter().find(|x| x.0 == b).map(|x| x.1);
-                let e = e.unwrap_or_else(|| {
+                e.unwrap_or_else(|| {
                     let e = self.ends.len() as u32;
                     self.ends.push([a, b]);
-                    found.push(0);
                     higher.push(a, (b, e));
                     e
-                });
-                found[e as usize] += 1;
-                e
+                })
             }));
         }
-        self.beside = Lists::with_room(found.iter().map(|&n| n.max(2)), 0);
+    }
+
+    /// The same when the triangles know their edges, whose numbers alone are old: splitting and contracting keep them.
+    fn number_again(&mut self) {
+        let mut new = std::mem::take(&mut self.count_edges);
+        new.clear();
+        new.resize(self.ends.len(), u32::MAX);
+        self.ends.clear();
+        for (corners, sides) in self.triangles.iter().zip(&mut self.sides) {
+            for (k, side) in sides.iter_mut().enumerate() {
+                let to = &mut new[*side as usize];
+                if *to == u32::MAX {
+                    *to = self.ends.len() as u32;
+                    let (a, b) = (corners[k], corners[NEXT[k]]);
+                    self.ends.push([a.min(b), a.max(b)]);
+                }
+                *side = *to;
+            }
+        }
+        self.count_edges = new;
+    }
+
+    /// The triangles of each edge, the border and the neighbours' links, from the triangles' edges.
+    fn tables(&mut self, p: &mut Process) -> Result<(), Stop> {
+        let mut found = std::mem::take(&mut self.count_edges);
+        found.clear();
+        found.resize(self.ends.len(), 0);
+        for &e in self.sides.iter().flatten() {
+            found[e as usize] += 1;
+        }
+        self.beside.empty(found.iter().map(|&n| n.max(2)), 0);
         for (t, sides) in self.sides.iter().enumerate() {
             for &e in sides {
-                if self.beside.of(e).contains(&(t as u32)) {
+                if self.beside.of(e).last() == Some(&(t as u32)) {
                     let t = format!(
                         "\nTria {t} found in e_to_t[ {e} ] : [{}]\n Maybe tria has double vertex? tria : [{}]\n",
                         listed(self.beside.of(e)),
@@ -215,12 +264,10 @@ impl Remesher {
         if self.ends.is_empty() {
             return Err(broken(p, "there are edges"));
         }
-        let mut degree = vec![0u32; self.points.len()];
-        self.border = vec![false; self.points.len()];
+        self.border.clear();
+        self.border.resize(self.points.len(), false);
         let mut worst = (2, None);
         for (e, &[a, b]) in self.ends.iter().enumerate() {
-            degree[a as usize] += 1;
-            degree[b as usize] += 1;
             if found[e] == 1 {
                 self.border[a as usize] = true;
                 self.border[b as usize] = true;
@@ -229,13 +276,14 @@ impl Remesher {
                 worst = (found[e], Some(e as u32));
             }
         }
-        self.links = Lists::with_room(degree.iter().copied(), 2);
+        // (a point within the surface has as many neighbours as triangles)
+        self.links.empty(self.count.iter().copied(), 3);
         for (e, &[a, b]) in self.ends.iter().enumerate() {
             self.links.push(a, (b, e as u32));
             self.links.push(b, (a, e as u32));
         }
         for v in 0..self.links.len() as u32 {
-            self.links.of_mut(v).sort_unstable();
+            self.links.of_mut(v).sort_unstable_by_key(|x| x.0);
         }
         self.manifold = worst.1.is_none();
         if let (n, Some(e)) = worst {
@@ -246,9 +294,10 @@ impl Remesher {
             );
             p.put_err(t.as_bytes());
         }
-        self.fans = fans;
+        self.count_edges = found;
         // (the line about an edge of three triangles comes every time)
         self.fresh = self.manifold;
+        self.known = true;
         Ok(())
     }
 
@@ -278,8 +327,8 @@ impl Remesher {
     }
 
     /// Twice each triangle's area, and its unit normal (zeros where it has none).
-    fn measured(&self) -> Vec<(f64, Point)> {
-        let mut out = vec![(0.0, [0.0; 3]); self.triangles.len()];
+    fn measured(&self, mut out: Vec<(f64, Point)>) -> Vec<(f64, Point)> {
+        out.resize(self.triangles.len(), (0.0, [0.0; 3]));
         each(self.threads, pieces(&mut out, PIECE), |(first, to)| {
             for (k, to) in to.iter_mut().enumerate() {
                 let [a, b, c] = self.corners(first + k);
@@ -299,7 +348,7 @@ impl Remesher {
     }
 
     pub fn area(&self) -> f64 {
-        self.measured().iter().map(|m| m.0).sum::<f64>() / 2.0
+        self.measured(Vec::new()).iter().map(|m| m.0).sum::<f64>() / 2.0
     }
 
     /// The mean of the triangles' qualities (1: all sides alike).
@@ -365,9 +414,20 @@ impl Remesher {
         let other = self.ends.len() as u32;
         self.ends.push([n, b]);
         self.beside.add(&[]);
-        let list = self.beside.of(e).to_vec();
+        let mut list = std::mem::take(&mut self.some);
+        list.clear();
+        list.extend_from_slice(self.beside.of(e));
+        // (more than two triangles at an edge, or two on the same points: some of the new edges may be one)
+        let tips = |t: u32| {
+            self.triangles[t as usize]
+                .into_iter()
+                .find(|&v| v != a && v != b)
+        };
+        if list.len() > 2 || list.len() == 2 && tips(list[0]) == tips(list[1]) {
+            self.known = false;
+        }
         self.beside.clear(e);
-        for t in list {
+        for &t in &list {
             let corners = self.triangles[t as usize];
             let Some(i) = corners.iter().position(|&v| v != a && v != b) else {
                 return Err(broken(p, "the triangle has a third point"));
@@ -394,6 +454,7 @@ impl Remesher {
             self.beside.push(its, new);
             self.beside.push(mine, t);
         }
+        self.some = list;
         Ok(())
     }
 
@@ -404,7 +465,8 @@ impl Remesher {
         limit: f64,
         most: Option<usize>,
     ) -> Result<usize, Stop> {
-        let normals = self.measured();
+        let memory = std::mem::take(&mut self.measures);
+        let normals = self.measured(memory);
         let lengths = self.lengths();
         let inner = |e: usize| {
             let [a, b] = self.ends[e];
@@ -427,12 +489,14 @@ impl Remesher {
             }
             count += usize::from(self.contract(p, e, &normals)?);
         }
+        self.measures = normals;
         if count > 0 {
             self.fresh = false;
             let mut t = 0;
             while t < self.triangles.len() {
                 if self.triangles[t] == GONE {
                     self.triangles.swap_remove(t);
+                    self.sides.swap_remove(t);
                 } else {
                     t += 1;
                 }
@@ -580,8 +644,10 @@ impl Remesher {
         self.fans.clear(b);
         self.unlink(a, b);
         let mut special = 0;
-        let theirs = self.links.of(b).to_vec();
-        for (y, f) in theirs {
+        let mut theirs = std::mem::take(&mut self.near);
+        theirs.clear();
+        theirs.extend_from_slice(self.links.of(b));
+        for &(y, f) in &theirs {
             for end in self.ends[f as usize].iter_mut().filter(|v| **v == b) {
                 *end = a;
             }
@@ -594,6 +660,7 @@ impl Remesher {
                 }
             }
         }
+        self.near = theirs;
         self.clear_edge(e);
         for t in [t0, t1] {
             self.triangles[t as usize] = GONE;
@@ -730,7 +797,8 @@ impl Remesher {
     /// The points moved along the surface towards the middle of their neighbours, twice (§7).
     fn smooth(&mut self, p: &mut Process) {
         for _ in 0..2 {
-            let measured = self.measured();
+            let memory = std::mem::take(&mut self.measures);
+            let measured = self.measured(memory);
             let mut weight = vec![0.0; self.points.len()];
             let mut normal = vec![[0.0; 3]; self.points.len()];
             for (corners, (double, n)) in self.triangles.iter().zip(&measured) {
@@ -777,6 +845,7 @@ impl Remesher {
                 };
                 self.points[i] = std::array::from_fn(|r| at[r] + to(r) * 0.99);
             }
+            self.measures = measured;
         }
     }
 

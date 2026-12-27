@@ -19,23 +19,27 @@ pub(super) struct Lists<T> {
 impl<T: Copy + Default> Lists<T> {
     /// Empty lists with room for `count` items and `more`.
     pub fn with_room(counts: impl Iterator<Item = u32>, more: u32) -> Lists<T> {
+        let mut lists = Lists::default();
+        lists.empty(counts, more);
+        lists
+    }
+
+    /// The same in the memory these lists have.
+    pub fn empty(&mut self, counts: impl Iterator<Item = u32>, more: u32) {
         let mut first = 0;
-        let places: Vec<Place> = counts
-            .map(|n| {
-                let room = n + more;
-                let place = Place {
-                    first,
-                    len: 0,
-                    room,
-                };
-                first += room;
-                place
-            })
-            .collect();
-        Lists {
-            places,
-            items: vec![T::default(); first as usize],
-        }
+        self.places.clear();
+        self.places.extend(counts.map(|n| {
+            let room = n + more;
+            let place = Place {
+                first,
+                len: 0,
+                room,
+            };
+            first += room;
+            place
+        }));
+        // (what stood there before is written over)
+        self.items.resize(first as usize, T::default());
     }
 
     pub fn len(&self) -> usize {

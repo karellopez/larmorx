@@ -544,7 +544,7 @@ def test_the_command_with_functional_images(tmp_path, templates, capsys):
     assert "no surfaces: the volume alone" in said and "task-rest: no field map" in said
     assert "sub-02 is left out: no functional run to process" in said and "1 of 2 done" in said
     assert "2 functional runs, 0 field maps; output spaces: " in said
-    assert "2 runs, 2 at a time" in said and "task-more: confounds: " in said
+    assert "task-more: confounds: " in said
     # the raw dataset lies neither beside the output nor around it
     assert "add DatasetLinks.raw" in said
     names = {p.name for p in (out / "sub-01" / "func").glob("*_task-rest_*")}
@@ -594,6 +594,44 @@ def test_the_command_with_functional_images(tmp_path, templates, capsys):
             np.testing.assert_array_equal(*(np.asarray(lx.load(p).data) for p in (path, other)))
         else:
             assert path.read_bytes() == other.read_bytes(), path.name
+
+
+def test_participants_side_by_side(tmp_path, templates, capsys):
+    """Two anatomies at once, each in a process of its own: the same files as one after the other, each participant's messages in its
+    own log, and a third whose T1w is no image does not stop them."""
+    raw = tmp_path / "raw"
+    for i, name in enumerate(("01", "02", "03")):
+        anat = raw / f"sub-{name}" / "anat"
+        anat.mkdir(parents=True)
+        _save(
+            anat / f"sub-{name}_T1w.nii.gz",
+            _head(seed=i)[0].astype(np.int16),
+            _affine((3, 3, 3), (-50, -50, -50)),
+        )
+    (raw / "sub-03" / "anat" / "sub-03_T1w.nii.gz").write_bytes(b"no image")
+    (raw / "dataset_description.json").write_text('{"Name": "x", "BIDSVersion": "1.9.0"}')
+
+    def command(name: str, threads: int, *words: str) -> tuple[int, str]:
+        line = [str(raw), str(tmp_path / name), "participant", "--sloppy", "--anat-only", *words]
+        line += ["--n-threads", str(threads), "-w", str(tmp_path / f"work {name}")]
+        code = cli.main([*line, "--templates", str(templates.folder)])
+        return code, capsys.readouterr().err
+
+    code, said = command("both", 8)
+    assert code == 1 and "2 of 3 done" in said and "sub-03 failed" in said
+    assert "sub-01: reference ..." in said and "sub-02: reference ..." in said
+    code, _ = command("one", 1, "--participant-label", "02")
+    assert code == 0
+    anat = tmp_path / "both" / "sub-02" / "anat"
+    for path in anat.iterdir():
+        assert path.read_bytes() == (tmp_path / "one" / "sub-02" / "anat" / path.name).read_bytes()
+    for name, other in (("01", "02"), ("02", "01")):
+        (log,) = (tmp_path / "both" / f"sub-{name}" / "log").iterdir()
+        text = (log / "larmorprepx.log").read_text("utf-8")
+        assert f"sub-{name}: done, " in text and f"sub-{other}" not in text
+        assert json.loads((log / "larmorprepx.json").read_text("utf-8"))["Error"] is None
+    (log,) = (tmp_path / "both" / "sub-03" / "log").iterdir()
+    assert (log / "crash.txt").is_file()
 
 
 def test_image_without_its_skull(tmp_path):

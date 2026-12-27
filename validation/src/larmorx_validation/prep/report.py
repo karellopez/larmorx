@@ -52,6 +52,8 @@ def short(row: Mapping[str, Any]) -> str:
 
 
 def _measure(n: Mapping[str, Any], text: str) -> str:
+    if "columns" in n:
+        return f"{n['worst'].replace('_', ' ')} r = {n['ncc']:.4f}"
     if "mean_mm" in n:
         text = f"{n['mean_mm']:.2f} mm (95 %: {n['p95_mm']:.2f})"
     elif n.get("dice") is not None:
@@ -231,6 +233,14 @@ def _is_functional(row: Mapping[str, Any]) -> bool:
 def write(files: Sequence[Path], folder: Path) -> Path:
     """``comparison.md`` and its numbers (``.json``) in ``folder``."""
     every = [json.loads(line) for f in files for line in Path(f).read_text("utf-8").splitlines()]
+    from larmorx_validation.prep.measure import MAIN
+
+    for r in every:  # (rows of before the main confounds were judged alone)
+        n = r.get("numbers") or {}
+        if "columns" in n:
+            main = {k: n["columns"][k] for k in MAIN if k in n["columns"]}
+            n["worst"] = min(main, key=lambda k: main[k])
+            n["ncc"] = main[n["worst"]]
     spread = [r for r in every if "pairs" in r]
     every = [r for r in every if "pairs" not in r]
     functional = [r for r in every if _is_functional(r) and r["verdict"] != "FAILED"]

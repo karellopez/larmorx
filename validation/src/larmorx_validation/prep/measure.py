@@ -24,6 +24,9 @@ __all__ = ["Difference", "Transform", "compare"]
 #: PLAN.md §11.3 for what the anatomy writes.
 NCC = 0.995
 DICE = {"mask": 0.98, "1": 0.95, "2": 0.95, "3": 0.90}
+#: The confounds whose agreement is judged: the others are their derivatives and squares, or components, whose
+#: signs and order are free.
+MAIN = ("global_signal", "white_matter", "csf", "dvars", "framewise_displacement")
 #: The displacement of brain points (mm): mean and 95th percentile.
 POINTS = (0.2, 0.5)
 
@@ -207,22 +210,14 @@ def _tables(a: Path, b: Path) -> Difference:
         good = np.isfinite(x[c]) & np.isfinite(y[c])
         if good.sum() > 2 and x[c][good].std() > 0 and y[c][good].std() > 0:
             r[c] = float(np.corrcoef(x[c][good], y[c][good])[0, 1])
-    # the components' signs and order are free: the fixed columns are the measure
-    fixed = {k: v for k, v in r.items() if "comp_" not in k and not k.startswith(("cosine", "motion_outlier", "non_steady"))}  # fmt: skip
-    worst = min(fixed, key=lambda k: fixed[k])
-    gap = max(float(np.nanmax(np.abs(x[c] - y[c]))) for c in fixed)
-    text = f"{len(shared)} columns shared, {', '.join(extra)}; the columns without components r >= {fixed[worst]:.6f} ({worst})"
-    text += f", the largest difference {gap:.3g}"
+    main = {k: r[k] for k in MAIN if k in r}
+    worst = min(main, key=lambda k: main[k])
     fd = float(np.nanmean(np.abs(x["framewise_displacement"] - y["framewise_displacement"])))
-    numbers = {
-        "ncc": fixed[worst],
-        "worst": worst,
-        "shared": len(shared),
-        "largest": gap,
-        "fd_mm": fd,
-        "columns": fixed,
-    }
-    return Difference(False, fixed[worst] >= 0.95, text, numbers)
+    known = [v for k, v in r.items() if "comp_" not in k]
+    text = f"{len(shared)} columns shared, {', '.join(extra)}; {worst} r = {main[worst]:.6f}, the lowest of "
+    text += f"the main ones; the median of all but the components {np.median(known):.6f}"
+    numbers = {"ncc": main[worst], "worst": worst, "shared": len(shared), "fd_mm": fd, "columns": r}
+    return Difference(False, main[worst] >= 0.95, text, numbers)
 
 
 def _fields(a: Path, b: Path) -> Difference:

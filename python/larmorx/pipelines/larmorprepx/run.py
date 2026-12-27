@@ -379,6 +379,9 @@ def _said(todo: Sequence[Group], plans: Mapping[str, Plan], r: Request) -> str:
         runs = sum(len(p.runs) for p in plans.values())
         maps = sum(len(p.estimators) for p in plans.values())
         images += f", {runs} functional run{'s' * (runs != 1)}, {maps} field map{'s' * (maps != 1)}"
+    if r.reconstructions is not None:
+        images += ", FreeSurfer's surfaces"
+    spaces += f", fsLR ({r.cifti} CIFTI files)" if r.cifti is not None else ""
     return f"{names}; {images}; output spaces: {spaces}"
 
 

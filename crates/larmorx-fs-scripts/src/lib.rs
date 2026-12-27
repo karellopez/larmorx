@@ -14,6 +14,7 @@
 //! | `defect2seg` | `specs/defect2seg.md` | [`defect2seg`] |
 //! | `fname2stem` | `specs/freesurfer-small-scripts.md` | [`names`] |
 //! | `fscalc` | `specs/fscalc.md` | [`fscalc`] |
+//! | `fsr-getxopts` | `specs/fsr-getxopts.md` | `experts` |
 //! | `label-cortex` | `specs/label-cortex.md` | [`label_cortex`] |
 //! | `longmc`, `rca-base-init`, `rca-long-tp-init` | `specs/freesurfer-small-scripts.md` | [`longitudinal`] |
 //! | `make_upright` | `specs/freesurfer-small-scripts.md` | [`make_upright`] |
@@ -80,6 +81,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("fs-check-os", checks::fs_check_os),
     ("fs-check-version", checks::fs_check_version),
     ("fsr-checkxopts", checks::fsr_checkxopts),
+    ("fsr-getxopts", experts::program),
     ("fscalc", fscalc::program),
     ("label-cortex", label_cortex::program),
     ("longmc", longitudinal::longmc),

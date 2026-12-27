@@ -6,25 +6,24 @@ use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Process, Stop};
 
 use super::To::{Commands, Log, Own, Status};
-use super::{Given, Pen, head, last_part, new_subject, subjects, subjects_folder};
+use super::{Given, Pen, head, last_part, new_subject, said, subjects, subjects_folder};
 use crate::frame::{
     Frame, as_given, idle, installed, refuse, undefined, unrecognized, untraced, value, words,
 };
-use crate::shell::date;
+use crate::shell::{date, why};
 
 const PROGRAM: &str = "rca-base-init";
 const VERSION: &str = "rca-base-init 8.2.0";
 const HELP: &str = include_str!("base.txt");
 /// What is said where the time points' images differ in their grids.
-const OTHER_GRIDS: &[u8] = b"
-*******************************************************************************
-WARNING: Image parameters differ across time, maybe due to aquisition changes?
-         Consistent changes in, e.g., resolution can potentially bias a \n         \
-longitudinal study! You can check image parameters by running mri_info
-         on each input image. Will continue in 10 seconds ...
-*******************************************************************************
-
-";
+const OTHER_GRIDS: [&[u8]; 6] = [
+    b"\n*******************************************************************************\n",
+    b"WARNING: Image parameters differ across time, maybe due to aquisition changes?\n",
+    b"         Consistent changes in, e.g., resolution can potentially bias a \n",
+    b"         longitudinal study! You can check image parameters by running mri_info\n",
+    b"         on each input image. Will continue in 10 seconds ...\n",
+    b"*******************************************************************************\n\n",
+];
 
 struct Options {
     base: Vec<u8>,
@@ -102,12 +101,20 @@ fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> {
         }
         return Err(refuse(p, &[b"ERROR: must spec subject"]));
     };
+    if base.is_empty() {
+        return Err(refuse(p, &[b"ERROR: must spec subject"]));
+    }
     if points.iter().any(|(name, seen)| !seen && *name == base) {
         return Err(named_twice(p));
     }
     Ok(Options {
         base,
-        points: points.into_iter().map(|(name, _)| name).collect(),
+        // (the shell drops names that are empty)
+        points: points
+            .into_iter()
+            .map(|(name, _)| name)
+            .filter(|name| !name.is_empty())
+            .collect(),
         affine,
         volume,
         make,
@@ -138,7 +145,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let mut pen = Pen::new(&mut f, given, &folder, &subjects);
     let own = pen.own.clone();
     pen.f.log_named(own, PROGRAM)?;
-    pen.f.begin(&head(home.as_deref(), &shown, VERSION), args);
+    let args = said(pen.f.p, args);
+    pen.f.begin(&head(home.as_deref(), &shown, VERSION), &args);
     let work = Work {
         o,
         subjects,
@@ -217,7 +225,12 @@ impl Work {
             .iter()
             .flat_map(|t| [&t[..], b"\n"].concat())
             .collect();
-        let _ = std::fs::write(path_of(&pen.here(b"base-tps")), list);
+        if let Err(e) = std::fs::write(path_of(&pen.here(b"base-tps")), list) {
+            let why = why(&e);
+            let text = format!("rm: cannot remove 'base-tps': {why}\nbase-tps: {why}.\n");
+            pen.f.p.put_err(text.as_bytes());
+            return Err(Stop::Exit(1));
+        }
         self.compare(pen)?;
         match &self.o.points[..] {
             [_] => self.one(pen)?,
@@ -229,6 +242,7 @@ impl Work {
             .create(true)
             .append(true)
             .open(path_of(&pen.here(&touched)))
+            .or_else(|_| std::fs::File::open(path_of(&pen.here(&touched))))
             .and_then(|file| file.set_modified(std::time::SystemTime::now()));
         Ok(())
     }
@@ -237,14 +251,17 @@ impl Work {
     fn compare(&self, pen: &mut Pen) -> Result<(), Stop> {
         let raw = self.each(b"rawavg.mgz");
         let mut differ = false;
-        for name in &raw[1..] {
+        // (a time point that is named again is not compared)
+        for name in raw.iter().filter(|name| **name != raw[0]) {
             let mut argv = words(&["mri_diff", "--notallow-pix", "--notallow-geo"]);
             argv.extend([name.clone(), raw[0].clone()]);
             differ |= self.run(pen, argv)? != 0;
         }
         if differ {
             // (FreeSurfer's script waits ten seconds here)
-            pen.write(&[Log, Own], OTHER_GRIDS);
+            for line in OTHER_GRIDS {
+                pen.write(&[Log, Own], line);
+            }
         }
         Ok(())
     }

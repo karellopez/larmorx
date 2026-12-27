@@ -7,13 +7,14 @@ use larmorx_fs_core::{Process, Stop};
 
 use super::To::{Commands, Log};
 use super::longmc::pair;
-use super::{Given, Pen, copied, head, last_part, new_subject, subjects, subjects_folder};
-use crate::experts::{DOUBLED, Experts, options};
+use super::{Given, Pen, copied, head, last_part, new_subject, said, subjects, subjects_folder, switched};
+use crate::checks::fsr_checkxopts;
+use crate::experts::{Experts, options};
 use crate::frame::{
     Frame, as_given, idle, installed, printed, refuse, there, undefined, unrecognized, untraced,
     value, words,
 };
-use crate::shell::{outdated, why};
+use crate::shell::{outdated, physical, why};
 
 const PROGRAM: &str = "rca-long-tp-init";
 const VERSION: &str = "rca-long-tp-init 8.2.0";
@@ -35,13 +36,13 @@ struct Options {
     expert: Option<Vec<u8>>,
     force: bool,
     dry: bool,
-    always: bool,
+    always: Vec<u8>,
     kept: bool,
     given: Given,
 }
 
 fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> {
-    let set = |name| p.env.get(name).is_some_and(|v: &[u8]| v != b"0");
+    let set = |name| p.env.get(name).unwrap_or(b"0").to_vec();
     let mut o = Options {
         subject: Vec::new(),
         point: Vec::new(),
@@ -54,9 +55,10 @@ fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> {
         force: false,
         dry: false,
         always: set(ALWAYS),
-        kept: set(KEPT),
+        kept: false,
         given: Given::default(),
     };
+    let mut kept = set(KEPT);
     let mut subject = None;
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
@@ -99,10 +101,10 @@ fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> {
             }
             b"--force-update" => o.force = true,
             b"-dontrun" => o.dry = true,
-            b"-cp-force" => o.always = true,
-            b"-no-cp-force" => o.always = false,
-            b"-cp-fp" => o.kept = true,
-            b"-no-cp-fp" => o.kept = false,
+            b"-cp-force" => o.always = b"1".to_vec(),
+            b"-no-cp-force" => o.always = b"0".to_vec(),
+            b"-cp-fp" => kept = b"1".to_vec(),
+            b"-no-cp-fp" => kept = b"0".to_vec(),
             b"-debug" | b"--debug" => untraced(p, PROGRAM),
             _ if o.given.take(p, flag, &mut rest)? => {}
             _ => return Err(unrecognized(p, flag, args)),
@@ -119,21 +121,17 @@ fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> {
         });
     };
     o.subject = subject;
+    o.kept = switched(p, &kept)?;
     Ok(o)
 }
 
 /// The check of a file of expert options.
 fn expert(p: &mut Process, name: &[u8]) -> Result<(), Stop> {
-    if !there(name) {
-        refuse(p, &[b"ERROR: cannot find ", name]);
-        return Err(refuse(p, &[b"ERROR:"]));
+    let argv = [b"fsr-checkxopts".to_vec(), name.to_vec()];
+    match fsr_checkxopts(p, &argv).unwrap_or_else(Stop::status) {
+        0 => Ok(()),
+        _ => Err(refuse(p, &[b"ERROR:"])),
     }
-    let found = Experts::read(name).unwrap_or_else(|_| Experts::none());
-    if found.doubled(p) {
-        refuse(p, &[DOUBLED, name]);
-        return Err(refuse(p, &[b"ERROR:"]));
-    }
-    Ok(())
 }
 
 /// The program.
@@ -156,7 +154,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let own = pen.own.clone();
     // (the log has the other script's name, and says it)
     pen.f.log_named(own, "rca-base-init")?;
-    pen.f.begin(&head(home.as_deref(), &shown, VERSION), args);
+    let args = said(pen.f.p, args);
+    pen.f.begin(&head(home.as_deref(), &shown, VERSION), &args);
     let work = Work {
         point: within(&o.point),
         base: within(&o.base),
@@ -228,8 +227,9 @@ impl Work {
             b"-out".to_vec(),
             own,
         ];
-        pen.say(&[Log, Commands], &[b" ", &argv.join(&b' '), b" "]);
-        pen.say(&[Log, Commands], &[]);
+        // (one line, with an empty one in it)
+        let line = printed(pen.f.p, &[&[b" ", &argv.join(&b' ')[..], b" "].concat()]);
+        pen.write(&[Log, Commands], &[&line[..], b"\n"].concat());
         if self.o.dry {
             return Ok(());
         }
@@ -246,7 +246,12 @@ impl Work {
             argv.push(b"-conf2hires".to_vec());
         }
         if let Some(name) = &self.o.expert {
-            let file = Experts::read(name).unwrap_or_else(|_| Experts::none());
+            let file = Experts::read(name).unwrap_or_else(|e| {
+                let name = physical(name);
+                let text = [b"cat: ", &name[..], b": ", why(&e).as_bytes(), b"\n"].concat();
+                pen.f.p.put_err(&text);
+                Experts::none()
+            });
             argv.extend(options(pen.f.p, &[file], "longmc"));
         }
         // (the shell drops names that are empty)
@@ -276,7 +281,7 @@ impl Work {
         told: bool,
     ) -> Result<Option<Vec<Vec<u8>>>, Stop> {
         let from = [&self.base[..], b"/", from.as_bytes()].concat();
-        if !self.o.always && !outdated(&pen.here(&to), &[pen.here(&from)]) {
+        if !switched(pen.f.p, &self.o.always)? && !outdated(&pen.here(&to), &[pen.here(&from)]) {
             return Ok(None);
         }
         let mut argv = words(if self.o.kept {

@@ -8,7 +8,7 @@ use larmorx_core::defects::{FS_1504, FS_2081, FS_2084, FS_2200};
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Environment, Process, Stop};
 
-use super::{copied, head, last_part, subjects_folder};
+use super::{copied, head, last_part, said, subjects_folder, switched};
 use crate::frame::{
     Frame, LogName, as_given, idle, installed, make_folder, refuse, there, undefined, unrecognized,
     untraced, value, words,
@@ -27,7 +27,7 @@ struct Options {
     subject: Option<Vec<u8>>,
     /// The time point's own voxels stay in `rawavg.mgz`.
     unsampled: bool,
-    always: bool,
+    always: Vec<u8>,
     log: LogName,
 }
 
@@ -37,7 +37,7 @@ fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> {
         base: Vec::new(),
         subject: None,
         unsampled: false,
-        always: p.env.get(ALWAYS) != Some(b"0"),
+        always: p.env.get(ALWAYS).unwrap_or(b"1").to_vec(),
         log: LogName::Own,
     };
     let mut rest = args.iter();
@@ -53,8 +53,8 @@ fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> {
             b"-sd" => subjects_folder(p, flag, &mut rest)?,
             b"-conf2hires" | b"--conf2hires" => o.unsampled = true,
             b"-no-conf2hires" | b"--no-conf2hires" => o.unsampled = false,
-            b"-force-update" | b"--force-update" => o.always = true,
-            b"-no-force-update" | b"--no-force-update" => o.always = false,
+            b"-force-update" | b"--force-update" => o.always = b"1".to_vec(),
+            b"-no-force-update" | b"--no-force-update" => o.always = b"0".to_vec(),
             b"--log" => o.log = LogName::Given(value(p, flag, &mut rest)?),
             b"--nolog" | b"--no-log" => o.log = LogName::No,
             b"--tmp" | b"--tmpdir" => {
@@ -250,7 +250,8 @@ impl Work {
             LogName::Given(name) => f.log_to(name.clone())?,
             LogName::No => {}
         }
-        f.begin(&head(home, subjects, VERSION), args);
+        let args = said(f.p, args);
+        f.begin(&head(home, subjects, VERSION), &args);
         self.env = f.programs();
         self.env.set(b"SUBJECTS_DIR", subjects);
         if let [run] = runs {
@@ -269,12 +270,12 @@ impl Work {
     }
 
     /// Whether a file has to be made; says so when not.
-    fn needed(&self, f: &mut Frame, target: &[u8], sources: &[Vec<u8>]) -> bool {
-        if self.o.always || outdated(target, sources) {
-            return true;
+    fn needed(&self, f: &mut Frame, target: &[u8], sources: &[Vec<u8>]) -> Result<bool, Stop> {
+        if switched(f.p, &self.o.always)? || outdated(target, sources) {
+            return Ok(true);
         }
         f.tell(&[b"Update not needed for ", target]);
-        false
+        Ok(false)
     }
 
     /// A command: its words, then its run.
@@ -298,13 +299,13 @@ impl Work {
     fn one(&self, f: &mut Frame, run: &Run) -> Result<(), Stop> {
         let sources = [self.to_base.clone(), run.volume.clone()];
         let (orig, raw) = (self.made("orig.mgz"), self.made("rawavg.mgz"));
-        if self.needed(f, &orig, &sources) {
+        if self.needed(f, &orig, &sources)? {
             self.convert(f, run, true, orig)?;
         }
         if self.o.unsampled {
             return self.moved(f, run, raw);
         }
-        if self.needed(f, &raw, &sources) {
+        if self.needed(f, &raw, &sources)? {
             self.convert(f, run, false, raw)?;
         }
         Ok(())
@@ -319,7 +320,7 @@ impl Work {
         let mut sources = vec![own.clone(), run.volume.clone()];
         let asked = outdated(&raw, &sources);
         sources.push(self.to_base.clone());
-        if !self.o.always && !asked && outdated(&raw, &sources) {
+        if !switched(f.p, &self.o.always)? && !asked && outdated(&raw, &sources) {
             let reproduce = f.p.mode().reproduce();
             let told = [
                 "rawavg.mgz is made again: the base's transform is newer",
@@ -330,7 +331,7 @@ impl Work {
                 sources.pop();
             }
         }
-        if !self.needed(f, &raw, &sources) {
+        if !self.needed(f, &raw, &sources)? {
             return Ok(());
         }
         let within = |folder: &[u8], name: &str| [folder, b"/mri/", name.as_bytes()].concat();
@@ -375,7 +376,7 @@ impl Work {
                 return Err(f.failed());
             }
             let target = to_base(run);
-            if self.needed(f, &target, &[from[0].clone(), self.to_base.clone()]) {
+            if self.needed(f, &target, &[from[0].clone(), self.to_base.clone()])? {
                 let mut argv = words(&["mri_concatenate_lta"]);
                 argv.extend([from[0].clone(), self.to_base.clone(), target]);
                 self.step(f, argv)?;
@@ -385,7 +386,7 @@ impl Work {
         let each = |name: &dyn Fn(&Run) -> Vec<u8>| runs.iter().map(name).collect::<Vec<_>>();
         let (volumes, transforms) = (each(&|r| r.volume.clone()), each(&to_base));
         let sources = [&volumes[..], &transforms].concat();
-        if !self.o.always && !outdated(&orig, &sources) {
+        if !switched(f.p, &self.o.always)? && !outdated(&orig, &sources) {
             // (this line is not logged)
             crate::frame::line(f.p, &[&[b"Update not needed for ", &orig[..]].concat()]);
             return Ok(());

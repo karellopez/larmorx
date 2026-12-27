@@ -18,7 +18,7 @@ use larmorx_fs_core::files::{is_separator, last_separator, path_of};
 use larmorx_fs_core::{Environment, Process, Stop, system};
 
 use crate::frame::{Frame, Head, lacking, make_folder, printed, shown, undefined, value};
-use crate::shell::{Clocked, date, real, whole, why};
+use crate::shell::{Clocked, date, number, real, whole, why};
 use crate::steps::{Name, launch_called};
 
 pub(crate) use base::program as rca_base_init;
@@ -65,6 +65,24 @@ fn subjects_folder(
     }
     p.env.set(b"SUBJECTS_DIR", &folder);
     Ok(())
+}
+
+/// Whether a variable's value is another number than 0, as the shell's `if` finds; its words end the script where the value is none.
+fn switched(p: &mut Process, value: &[u8]) -> Result<bool, Stop> {
+    if value.is_empty() {
+        return Ok(false);
+    }
+    number(value).map(|n| n != 0).map_err(|text| {
+        p.put_err(format!("{text}\n").as_bytes());
+        Stop::Exit(1)
+    })
+}
+
+/// The arguments without the empty ones, as the script's first lines say them where FreeSurfer is reproduced.
+fn said(p: &Process, args: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let all = p.mode().fix();
+    let kept = args.iter().filter(|a| all || !a.is_empty());
+    kept.cloned().collect()
 }
 
 /// The folders that a new subject has before its first step.
@@ -233,13 +251,14 @@ impl<'f, 'p> Pen<'f, 'p> {
         self.f.folders.here_named(name)
     }
 
-    /// Opens these texts as a row of `tee`s does: what one says of a file that it cannot open goes to those after it.
+    /// Opens these texts as a row of `tee`s does: each one's words for a file that it cannot open go to those after it, before what comes from
+    /// those in front of it; the last one's go to standard error.
     fn tees(&mut self, to: &[To]) -> Tees {
-        let mut files: Vec<File> = Vec::new();
-        let mut waiting: Vec<(usize, Vec<u8>)> = Vec::new();
-        let mut last = None;
-        for (k, to_one) in to.iter().enumerate() {
-            let name = match to_one {
+        let mut files = Vec::new();
+        let mut said: Vec<u8> = Vec::new();
+        let mut whole = true;
+        for (k, text) in to.iter().enumerate() {
+            let name = match text {
                 To::Status => self.given.status.clone(),
                 To::Log => self.given.log.clone(),
                 To::Commands => self.given.commands.clone(),
@@ -251,32 +270,24 @@ impl<'f, 'p> Pen<'f, 'p> {
             } else {
                 name.clone()
             };
-            let opened = OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path_of(&place));
-            match opened {
-                Ok(file) => files.push(file),
+            let mut add = OpenOptions::new();
+            match add.create(true).append(true).open(path_of(&place)) {
+                Ok(mut file) => {
+                    let _ = file.write_all(&said);
+                    files.push(file);
+                }
                 Err(e) => {
                     let text = [b"tee: ", &name[..], b": ", why(&e).as_bytes(), b"\n"].concat();
+                    whole = false;
                     if k + 1 == to.len() {
-                        last = Some(text);
+                        self.f.p.put_err(&text);
                     } else {
-                        waiting.push((files.len(), text));
+                        said.splice(0..0, text);
                     }
                 }
             }
         }
-        let whole = waiting.is_empty() && last.is_none();
-        for (after, text) in waiting {
-            for file in &mut files[after..] {
-                let _ = file.write_all(&text);
-            }
-            self.f.p.put_out(&text);
-        }
-        if let Some(text) = last {
-            self.f.p.put_err(&text);
-        }
+        self.f.p.put_out(&said);
         Tees { files, whole }
     }
 
@@ -316,7 +327,7 @@ impl<'f, 'p> Pen<'f, 'p> {
     /// `pwd`: the line of the folder that the script is in.
     fn say_folder(&mut self, to: &[To]) {
         let folder = real(&self.here(b"."));
-        self.say(to, &[&folder]);
+        self.write(to, &[&folder[..], b"\n"].concat());
     }
 
     /// Runs a program, both its streams into these texts, under `fs_time` where `timed`: its status, 1 where a text could not be opened.

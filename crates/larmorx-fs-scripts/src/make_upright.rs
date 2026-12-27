@@ -5,7 +5,7 @@ use larmorx_core::defects::FS_2082;
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Process, Stop};
 
-use crate::frame::{as_given, lacking, line, make_folder, programs, unused, words};
+use crate::frame::{as_given, lacking, make_folder, programs, unused, words};
 use crate::shell::folder_of;
 use crate::steps::{Stream, launch};
 
@@ -42,7 +42,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             }
             said.push(word);
         }
-        line(p, &said);
+        // (printed as it is: no character of a name is read as another here)
+        p.put_out(&[&said.join(&b' ')[..], b"\n"].concat());
         let status = step(p, &halfway)?;
         failed = if failed == 0 { status } else { failed };
     }

@@ -6,9 +6,9 @@
 - **Reference:** FreeSurfer 8.2.0's mris_label2annot, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-label2annot --tier standard`
-- **Original programs:** 330 runs: 0 from the oracle cache, 330 run (330 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 337 runs: 0 from the oracle cache, 337 run (337 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 110 chosen lines (every option, kind of label and failure) and seeded labels with seeded calls: exit status, both streams and the files written.
+**Compared:** 117 chosen lines (every option, kind of label and failure) and seeded labels with seeded calls: exit status, both streams and the files written.
 
 ## Thresholds
 
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (96a39075e411) |
+| larmorx | 0.1.0rc1 (9af5ce37b6ef) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -50,9 +50,9 @@ The clean room was written from `specs/mris_label2annot.md` and runs of FreeSurf
 | `table` | pass | 2/2 | the labels that the table names |
 | `random-smoke` | pass | 2/2 | 20 lines drawn with volumes made for them |
 | `random-standard` | pass | 2/2 | 200 lines drawn with volumes made for them |
-| `recorded-ds000005-sub-01-classic` | pass | 2/2 | recon-all's calls on a recorded head |
-| `recorded-ds000228-sub-pixar008-classic` | pass | 2/2 | recon-all's calls on a recorded head |
-| `recorded-ds002422-sub-02-classic` | pass | 2/2 | recon-all's calls on a recorded head |
-| `recorded-ds004173-sub-603309-classic` | pass | 2/2 | recon-all's calls on a recorded head |
-| `recorded-ds005003-sub-RS001-classic` | pass | 2/2 | recon-all's calls on a recorded head |
-| `recorded-ds005454-sub-16-classic` | pass | 2/2 | recon-all's calls on a recorded head |
+| `recorded-ds000005-sub-01-classic` | pass | 4/4 | recon-all's calls on a recorded head |
+| `recorded-ds000228-sub-pixar008-classic` | pass | 4/4 | recon-all's calls on a recorded head |
+| `recorded-ds002422-sub-02-classic` | pass | 4/4 | recon-all's calls on a recorded head |
+| `recorded-ds004173-sub-603309-classic` | pass | 4/4 | recon-all's calls on a recorded head |
+| `recorded-ds005003-sub-RS001-classic` | pass | 4/4 | recon-all's calls on a recorded head |
+| `recorded-ds005454-sub-16-classic` | pass | 4/4 | recon-all's calls on a recorded head |

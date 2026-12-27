@@ -339,7 +339,7 @@ fn many_files_by_their_whole_names() {
         ("mris_label2annot --s sub --h lh --ctab @/t.ctab --surf white --annot-path @/sub/label/lh.o.annot --l @/sub/label/lh.a.label".to_owned(), 1),
         ("mri_brainvol_stats --subject sub".to_owned(), 1),
         ("mrisp_paint -a 2 @/m.tif#1 @/sub/surf/lh.sphere.reg @/sub/label/lh.out".to_owned(), 1),
-        ("mrisp_paint -coords white @/m.tif @/sub/surf/lh.sphere.reg @/sub/label/out.mgh".to_owned(), 1),
+        ("mrisp_paint -coords white @/m.tif @/sub/surf/lh.sphere.reg @/sub/label/lh.out.asc".to_owned(), 1),
         ("mris_curvature_stats -m -n -G --shapeIndex -h 9 -o @/sub/label/t.txt -F white sub lh thickness".to_owned(), 21),
         ("mris_curvature_stats -G --continuous --lowPassFilter 0.2 -F white sub lh".to_owned(), 0),
         ("mri_label2label --annot-fill-holes @/sub/surf/lh.white @/sub/label/lh.p.annot @/sub/label/holes.mgh".to_owned(), 1),

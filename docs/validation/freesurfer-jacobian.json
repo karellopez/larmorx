@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "96a39075e411",
+  "larmorx_commit": "9af5ce37b6ef",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 23
    },
-   "seconds": 1.461,
+   "seconds": 0.861,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 27
    },
-   "seconds": 0.873,
+   "seconds": 0.513,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 6
    },
-   "seconds": 0.909,
+   "seconds": 0.603,
    "status": "pass"
   },
   {
@@ -86,67 +86,67 @@
    "reported": {
     "how they compare": 96
    },
-   "seconds": 11.555,
+   "seconds": 29.008,
    "status": "pass"
   },
   {
    "case": "recorded-ds000005-sub-01-classic",
    "category": "recorded",
-   "checks_passed": 2,
-   "checks_total": 2,
+   "checks_passed": 4,
+   "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 7.604,
+   "seconds": 5.441,
    "status": "pass"
   },
   {
    "case": "recorded-ds000228-sub-pixar008-classic",
    "category": "recorded",
-   "checks_passed": 2,
-   "checks_total": 2,
+   "checks_passed": 4,
+   "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 7.762,
+   "seconds": 5.113,
    "status": "pass"
   },
   {
    "case": "recorded-ds002422-sub-02-classic",
    "category": "recorded",
-   "checks_passed": 2,
-   "checks_total": 2,
+   "checks_passed": 4,
+   "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 7.703,
+   "seconds": 7.369,
    "status": "pass"
   },
   {
    "case": "recorded-ds004173-sub-603309-classic",
    "category": "recorded",
-   "checks_passed": 2,
-   "checks_total": 2,
+   "checks_passed": 4,
+   "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 8.12,
+   "seconds": 6.909,
    "status": "pass"
   },
   {
    "case": "recorded-ds005003-sub-RS001-classic",
    "category": "recorded",
-   "checks_passed": 2,
-   "checks_total": 2,
+   "checks_passed": 4,
+   "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 9.257,
+   "seconds": 6.743,
    "status": "pass"
   },
   {
    "case": "recorded-ds005454-sub-16-classic",
    "category": "recorded",
-   "checks_passed": 2,
-   "checks_total": 2,
+   "checks_passed": 4,
+   "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 7.079,
+   "seconds": 4.769,
    "status": "pass"
   }
  ],

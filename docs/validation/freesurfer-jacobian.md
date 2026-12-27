@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (96a39075e411) |
+| larmorx | 0.1.0rc1 (9af5ce37b6ef) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -49,9 +49,9 @@ The clean room was written from `specs/mris_jacobian.md` and runs of FreeSurfer'
 | `messages` | pass | 2/2 | the command line and files that cannot be read |
 | `random-smoke` | pass | 2/2 | 10 lines drawn with volumes made for them |
 | `random-standard` | pass | 2/2 | 150 lines drawn with volumes made for them |
-| `recorded-ds000005-sub-01-classic` | pass | 2/2 | recon-all's calls on a recorded head |
-| `recorded-ds000228-sub-pixar008-classic` | pass | 2/2 | recon-all's calls on a recorded head |
-| `recorded-ds002422-sub-02-classic` | pass | 2/2 | recon-all's calls on a recorded head |
-| `recorded-ds004173-sub-603309-classic` | pass | 2/2 | recon-all's calls on a recorded head |
-| `recorded-ds005003-sub-RS001-classic` | pass | 2/2 | recon-all's calls on a recorded head |
-| `recorded-ds005454-sub-16-classic` | pass | 2/2 | recon-all's calls on a recorded head |
+| `recorded-ds000005-sub-01-classic` | pass | 4/4 | recon-all's calls on a recorded head |
+| `recorded-ds000228-sub-pixar008-classic` | pass | 4/4 | recon-all's calls on a recorded head |
+| `recorded-ds002422-sub-02-classic` | pass | 4/4 | recon-all's calls on a recorded head |
+| `recorded-ds004173-sub-603309-classic` | pass | 4/4 | recon-all's calls on a recorded head |
+| `recorded-ds005003-sub-RS001-classic` | pass | 4/4 | recon-all's calls on a recorded head |
+| `recorded-ds005454-sub-16-classic` | pass | 4/4 | recon-all's calls on a recorded head |

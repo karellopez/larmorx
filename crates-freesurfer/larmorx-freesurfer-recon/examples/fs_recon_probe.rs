@@ -89,7 +89,8 @@ fn set(name: &str) -> Vec<cases::Case> {
 fn played(player: Vec<String>, args: &[String]) -> u8 {
     use larmorx_freesurfer_core::run::Settings;
     let play = move |s: &Settings, prog: &str, args: &[String]| {
-        // recon-all's own look at its volumes, the registration's log, the version checks
+        // recon-all's own look at its volumes, the registration's log, the version checks, and the scripts
+        // that begin a base and a longitudinal time point (their programs are recorded, not they)
         let own = [
             "mri_info",
             "cp",
@@ -97,6 +98,8 @@ fn played(player: Vec<String>, args: &[String]) -> u8 {
             "ln",
             "mv",
             "extract_talairach_avi_QA.awk",
+            "rca-base-init",
+            "rca-long-tp-init",
         ];
         if own.contains(&prog) || prog.starts_with("fs-check-") {
             return None;

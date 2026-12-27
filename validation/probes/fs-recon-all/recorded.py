@@ -4,7 +4,8 @@ subject's folder before each.
 
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it runs the replica's example).
 
-``steps`` (the six heads, three recordings each: classic with 4 threads and with 1, FreeSurfer 8's stream): the
+``steps`` (the six heads, three recordings each: classic with 4 threads and with 1, FreeSurfer 8's stream; a subject's two time
+points, their base and one of them longitudinally; a run with a T2-weighted image): the
 port runs recon-all for real, from the T1-weighted image, and each program it calls is played from the
 recording (``oracles/freesurfer-8.2.0/runs/<run>/record``): its arguments, its folder and its environment must be
 those of the recorded step, and every file of the subject's folder (recon-all's own included: the copies, the
@@ -34,6 +35,7 @@ import subprocess
 import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from itertools import pairwise
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -55,8 +57,9 @@ UNSEEN = {
 }
 # recon-all's own records of the machine and the session, and the run's date
 # (the registration's quality: the recorded session's language made awk read and write it with a comma,
-# 0,00000: FS-1679)
-OWN = {"scripts/recon-all.env", "touch/nu.touch", "mri/transforms/talairach_avi_QA.log"}
+# 0,00000: FS-1679), the logs that hold a run's times: the longitudinal scripts' own, and the correction's of -long (FS-2085)
+OWN = {"scripts/recon-all.env", "touch/nu.touch", "mri/transforms/talairach_avi_QA.log",
+       "scripts/rca-base-init.log", "scripts/rca-long-tp-init.log", "mri/orig_nu.log"}  # fmt: skip
 # the recorder's own exclusions (its README), and what a run without the version files leaves
 RECORDS = ("scripts/recon-all", "scripts/IsRunning", "scripts/lastcall", "scripts/build-stamp",
            "scripts/csurfdir", "tmp/", "trash/")  # fmt: skip
@@ -115,7 +118,11 @@ def play(run: str, work: Path, prog: str, args: list[str]) -> int:
     at = work / "at"
     k = int(at.read_text())
     step = json.loads(steps[k].read_text())
-    subject = next(p for p in (RUNS / run / "subjects").iterdir() if p.name != "fsaverage")
+    while step["argv"][:1] == ["cp"]:
+        # (recon-all's own copies, made for real here: the next step finds them)
+        k += 1
+        step = json.loads(steps[k].read_text())
+    subject = place(run) / told(run, "subject")
     with (work / "calls").open("a") as out:
         if [prog, *args] != step["argv"]:
             line = " ".join([prog, *args])
@@ -155,12 +162,28 @@ def told(run: str, key: str) -> str:
     return next(x.split(": ", 1)[1] for x in text.splitlines() if x.startswith(f"{key}: "))
 
 
+def place(run: str) -> Path:
+    """The recording's ``subjects`` where it was made: some runs were recorded in another folder
+    (``recording/<run>``) and moved to ``runs/`` afterwards, and their steps name the first."""
+    step = json.loads(next((RUNS / run / "record" / "steps").glob("0001-*.json")).read_text())
+    return Path(step["env"]["SUBJECTS_DIR"])
+
+
 def inside(run: str, work: Path) -> list[str]:
-    """The start of a command that runs with the work folder over the recording's ``subjects``."""
-    subjects = RUNS / run / "subjects"
+    """The start of a command that runs with the work folder over the recording's ``subjects``. The
+    recordings themselves can only be read there (a longitudinal run has links to other runs' subjects)."""
+    subjects = place(run)
     (work / "tmp").mkdir(exist_ok=True)
-    return ["bwrap", "--dev-bind", "/", "/", "--bind", str(work / "tmp"), "/tmp",
-            "--bind", str(work / "subjects"), str(subjects), "--chdir", str(subjects), "--"]  # fmt: skip
+    moved = [] if subjects.is_relative_to(RUNS) else ["--tmpfs", str(subjects.parents[1])]
+    return ["bwrap", "--dev-bind", "/", "/", "--bind", str(work / "tmp"), "/tmp", "--ro-bind", str(RUNS), str(RUNS),
+            *moved, "--bind", str(work / "subjects"), str(subjects), "--chdir", str(subjects), "--"]  # fmt: skip
+
+
+def others(run: str, to: Path) -> None:
+    """The links a longitudinal run has beside its own subject: its time points and its base."""
+    for p in (RUNS / run / "subjects").iterdir():
+        if p.is_symlink() and p.name != "fsaverage":
+            (to / p.name).symlink_to(p.resolve())
 
 
 def environment(run: str) -> dict[str, str]:
@@ -192,6 +215,7 @@ def steps(run: str, root: Path) -> dict:
     work = root / run
     shutil.rmtree(work, ignore_errors=True)
     (work / "subjects").mkdir(parents=True)
+    others(run, work / "subjects")
     name = told(run, "subject")
     recorded = RUNS / run / "subjects" / name / "scripts"
     shutil.copy(recorded / "recon-all.log", work / "recon-all.log")
@@ -273,6 +297,18 @@ def changed(p: Path, run: str, name: Path) -> bool:
     return not kept.exists() or kept.stat().st_mtime_ns != p.stat().st_mtime_ns
 
 
+def asked_for(run: str, name: str) -> list[str]:
+    """The words that name the subject: as a base or a longitudinal time point where it is one."""
+    words = told(run, "command").split()
+    if "-base" in words:
+        points = [w for a, b in pairwise(words) if a == "-tp" for w in (a, b)]
+        return ["-base", name, *points]
+    if "-long" in words:
+        at = words.index("-long")
+        return words[at : at + 3]
+    return ["-s", name]
+
+
 def dontrun(run: str, root: Path) -> dict:
     """``-dontrun`` on a finished subject: the official script and the port."""
     classic = "-v8" not in run[-3:]
@@ -284,8 +320,9 @@ def dontrun(run: str, root: Path) -> dict:
             work = root / f"{run}-{k}-{who}"
             shutil.rmtree(work, ignore_errors=True)
             (work / "subjects").mkdir(parents=True)
+            others(run, work / "subjects")
             name = skeleton(run, work / "subjects")
-            call = ["-s", name, *flags, *(["-no-v8"] if classic else []), "-dontrun"]
+            call = [*asked_for(run, name), *flags, *(["-no-v8"] if classic else []), "-dontrun"]
             env = environment(run)
             if who == "official":
                 env["PATH"] = f"{workspace() / FS_HOME / 'bin'}:{env['PATH']}"
@@ -306,7 +343,8 @@ def dontrun(run: str, root: Path) -> dict:
             files = []
             for p in sorted((work / "subjects").rglob("*")):
                 name_ = p.relative_to(work / "subjects")
-                files.append(f"== {name_}")
+                # (a kept copy's name ends with the minute it was made in)
+                files.append("== " + re.sub(r"\.\d{10}$", ".<minute>", str(name_)))
                 # (what the run wrote; the logs are the output once more, the environment is the shell's)
                 own = re.match(r"recon-all.*\.(log|env|local-copy)", p.name)
                 if p.is_file() and not p.is_symlink() and not own and changed(p, run, name_):
@@ -319,6 +357,8 @@ def dontrun(run: str, root: Path) -> dict:
         if not same:
             rows.append(f"DIFFERENT {run} {' '.join(flags)}")
             rows += difflib.unified_diff(*texts, "official", "port", "", "", 1, "")
+    if not n["commands"]:
+        rows.append(f"{run}: no command was printed, nothing was compared")
     return {"run": run, "rows": rows, "counts": dict(n)}
 
 

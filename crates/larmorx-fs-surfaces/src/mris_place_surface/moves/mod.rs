@@ -24,7 +24,7 @@ use larmorx_fs_surf::Mesh;
 use larmorx_fs_surf::closeby::{Bounds, Closeby, Pair};
 use larmorx_fs_surf::crossing::{
     Plane, TINY, Triangle, VERGE, Voxel, around, corners, is_tiny, share_a_corner, triangle_meets,
-    voxels_of, whole_voxels as whole,
+    voxels_as_wide, whole_voxels_as_wide,
 };
 use larmorx_fs_surf::lanes::{LANES, Many, Number, Triple, cross, less};
 use larmorx_fs_surf::mesh::Corner;
@@ -33,8 +33,23 @@ use larmorx_fs_surf::threads::{each, filled, pieces};
 
 mod plain;
 
-/// The longest move of a vertex in one step, mm.
-const LONGEST: f32 = 0.3;
+/// What a program's step is like: the longest move of a vertex in one of them, and the width of the voxels of FreeSurfer's table, mm.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Rule {
+    pub longest: f64,
+    pub voxel: f32,
+}
+
+impl Default for Rule {
+    /// The placement's.
+    fn default() -> Rule {
+        Rule {
+            // (a number of single precision)
+            longest: 0.3f32.into(),
+            voxel: 1.0,
+        }
+    }
+}
 /// The parts of the surface's box, per axis, whose insides do not see each other.
 const PARTS: usize = 4;
 
@@ -137,6 +152,8 @@ pub(crate) struct Tries {
     turn: Vec<u32>,
     /// Closer than this two vertices do not come nearer.
     touching: f32,
+    /// How long the moves are and how wide the table's voxels, for the next step.
+    pub rule: Rule,
     /// FreeSurfer's way with the turns after a vertex turned away from its part (FS-1861).
     lost: bool,
     /// Such a vertex was met.
@@ -186,8 +203,9 @@ impl Tries {
 
     /// The voxels FreeSurfer's table lists face `f` in when vertex `now` has its turn; `t`: the face where it is now.
     fn voxels(&self, f: &[u32; 3], t: &Triangle, now: u32, list: &mut Vec<Voxel>) {
+        let wide = self.rule.voxel.into();
         if self.done.is_empty() {
-            voxels_of(t, list);
+            voxels_as_wide(t, wide, list);
             return;
         }
         let mut old = Vec::new();
@@ -200,10 +218,10 @@ impl Tries {
                     break;
                 }
                 // taken out where it lies, listed where it comes to lie
-                voxels_of(&at, &mut old);
+                voxels_as_wide(&at, wide, &mut old);
                 list.retain(|v| !old.contains(v));
                 at[k] = end[k];
-                voxels_of(&at, &mut old);
+                voxels_as_wide(&at, wide, &mut old);
                 for v in &old {
                     if !list.contains(v) {
                         list.push(*v);
@@ -211,7 +229,7 @@ impl Tries {
                 }
             }
         };
-        voxels_of(&corners(&self.start, f), list);
+        voxels_as_wide(&corners(&self.start, f), wide, list);
         for t in &self.done {
             moved(list, &t.turn, NEVER, &corners(&t.end, f));
         }
@@ -229,11 +247,12 @@ impl Tries {
         unseen: &Cell<bool>,
     ) -> bool {
         let (mut a, mut b) = (Vec::new(), Vec::new());
-        voxels_of(t, &mut a);
+        let wide = self.rule.voxel.into();
+        voxels_as_wide(t, wide, &mut a);
         self.voxels(g, u, now, &mut b);
         let shown = a.iter().any(|v| b.contains(v));
         if !shown && !self.done.is_empty() {
-            voxels_of(u, &mut b);
+            voxels_as_wide(u, wide, &mut b);
             if a.iter().any(|v| b.contains(v)) {
                 unseen.set(true);
             }
@@ -258,21 +277,21 @@ impl Tries {
             // (a try moves its corners one by one)
             b = b.and(&around(&corners(&t.end, f)));
         }
-        whole(b)
+        whole_voxels_as_wide(b, self.rule.voxel)
     }
 }
 
-/// The vertices' steps: `dt` times their pull, none longer than [`LONGEST`]; the fourth number is the step's length.
-fn steps(pull: &[Four], dt: f32, threads: usize) -> Vec<Four> {
+/// The vertices' steps: `dt` times their pull, none longer than `longest`; the fourth number is the step's length.
+fn steps(pull: &[Four], dt: f32, longest: f64, threads: usize) -> Vec<Four> {
     let mut o = vec![[0f32; 4]; pull.len()];
     each(threads, pieces(&mut o, 8192), |(first, to)| {
         for (o, d) in to.iter_mut().zip(&pull[first..]) {
             let e = [dt * d[0], dt * d[1], dt * d[2]];
             let long = f64::from(((e[0] * e[0] + e[1] * e[1]) + e[2] * e[2]).sqrt());
-            let by = f64::from(LONGEST) / long;
-            let cut = long > f64::from(LONGEST);
+            let by = longest / long;
+            let cut = long > longest;
             *o = [0, 1, 2, 3].map(|k| match k {
-                3 => long.min(f64::from(LONGEST)) as f32,
+                3 => long.min(longest) as f32,
                 k if cut => (f64::from(e[k]) * by) as f32,
                 k => e[k],
             });
@@ -1091,7 +1110,8 @@ impl Turn<'_> {
             return false;
         }
         let mut found = false;
-        self.close.around(&whole(around(t)), |g| {
+        let all = whole_voxels_as_wide(around(t), self.tries.rule.voxel);
+        self.close.around(&all, |g| {
             found = found || (new(g) && test(g));
         });
         found
@@ -1274,7 +1294,12 @@ pub(crate) fn step(
     let threads = s.threads;
     let near = &tries.layout;
     let at = near.arranged(&s.at, threads);
-    let step = steps(&near.arranged(pull, threads), dt, threads);
+    let step = steps(
+        &near.arranged(pull, threads),
+        dt,
+        tries.rule.longest,
+        threads,
+    );
     let ways = filled(threads, step.len(), |v| way(&at[v], &step[v]));
     let (parts, lists) = order(near, &ways, tries.touching, threads);
     let is_away = AtomicBool::new(false);
@@ -1460,10 +1485,11 @@ pub(crate) fn step(
             end: near.restored(&t.end),
         };
         let done: Vec<Try> = tries.done.iter().map(|t| of(near, t)).collect();
-        let mut listing = plain::Listing::new();
+        let mut listing = plain::Listing::new(tries.rule.voxel.into());
         listing.after(s, &tries.from, &done);
         let how = (dt, tries.touching, tries.lost);
-        let turn = plain::step(s, &mut listing, pull, refused, how);
+        let longest = tries.rule.longest;
+        let turn = plain::step(s, &mut listing, pull, refused, longest, how);
         tries.turn = tries.layout.arranged(&turn, threads);
         let at = s.at.clone();
         s.place(at);
@@ -1551,6 +1577,14 @@ mod tests {
         for case in 0..24 {
             let n = [9, 14, 40][case % 3];
             let noise = [0.1, 0.5, 1.2, 0.0][case % 4];
+            // (the placement's step, and one of an expansion)
+            let rule = [
+                Rule::default(),
+                Rule {
+                    longest: 0.1,
+                    voxel: 0.7371,
+                },
+            ][case / 4 % 2];
             let mut start = ball(n, noise, &mut draw);
             for v in 0..start.vertices() {
                 if draw() < 0.05 {
@@ -1570,7 +1604,7 @@ mod tests {
                 .collect();
             let mut want = start.clone();
             let (mut pulled, mut refused) = (pull.clone(), vec![false; pull.len()]);
-            let mut listing = plain::Listing::new();
+            let mut listing = plain::Listing::new(rule.voxel.into());
             listing.fill(&want);
             let mut steps = Vec::new();
             for dt in [0.5, 0.25, 0.125] {
@@ -1580,6 +1614,7 @@ mod tests {
                     &mut listing,
                     &mut pulled,
                     &mut refused,
+                    rule.longest,
                     (dt, 0.01, false),
                 );
                 steps.push((want.at.clone(), pulled.clone(), refused.clone()));
@@ -1591,6 +1626,7 @@ mod tests {
                 s.threads = threads;
                 let (mut pulled, mut refused) = (pull.clone(), vec![false; pull.len()]);
                 let mut tries = Tries::new(3.0, false, Layout::default(), &s);
+                tries.rule = rule;
                 tries.begin(&s);
                 for (k, dt) in [0.5, 0.25, 0.125].into_iter().enumerate() {
                     step(&mut s, &mut tries, &mut pulled, &mut refused, dt);

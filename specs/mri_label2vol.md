@@ -35,7 +35,7 @@ a "header" is read without voxels.
    mean -<word> ?` when it starts with one dash and is two characters or more), status 255.
 5. An option without enough arguments after it: `ERROR: <option> flag needs <n> argument` (`n` 1;
    `arguments` for `--proj`'s 4 and `--defects`' 6) on standard error, status 255; `--defects`
-   prints `usage: --defects surf defectno.mgz voltemplate.mgz offset mergeflag <label>` first.
+   prints `usage: --defects surf defectno.mgz voltemplate.mgz offset mergeflag <label>` first (on standard output).
 6. With `--debug` (from the next argument on), each argument read prints `<n> <arg>` first (`n` the
    count of arguments left, this one included).
 7. `--help`: the usage and the help text (§1.1), status 1. `--version` matched by the parser (a
@@ -85,13 +85,13 @@ descriptions, the examples, the known bugs and the references (black box: `mri_l
 3. No label, annotation, segmentation or `--aparc+aseg`: `ERROR: you must spec at least one label
    or annot file`.
 4. Labels and an annotation: `ERROR: you cannot specify a label AND an annot file`; labels and a
-   segmentation: `... a label AND an aseg file`; an annotation and a segmentation: `... an annot
+   segmentation (`--seg` alone counts here and in the next: `--aparc+aseg` beside labels or an annotation is no error **(observed)**: the surface and the annotation are read, with their lines, then the segmentation alone is mapped, status 0, and the labels are not read): `... a label AND an aseg file`; an annotation and a segmentation: `... an annot
    file AND an aseg file`.
 5. No output: `ERROR: no output specified`.
 6. The surface needed without a subject: `ERROR: subject needed in order to load surface.`;
    without a hemisphere: `ERROR: hemi needed in order to load surface.`
 7. A subject given without a projection, annotation or `--aparc+aseg`: `INFO: subject not needed,
-   igorning.` (not an error); a hemisphere without a projection, annotation or `--fill-ribbon`:
+   igorning.` (not an error; printed with `--fill-ribbon` too, though it needs one); a hemisphere without a projection, annotation or `--fill-ribbon`:
    `INFO: hemi not needed, igorning.`
 8. `--label-stat` without labels: `ERROR: mri_label2vol: must specify a --label with --label-stat`.
 9. No registration: `ERROR: you must specify a registration method:` / `  Either: --reg,
@@ -121,7 +121,9 @@ headers (`MRItkRegMtx(labelvol, template)`); `--identity`: `Using Identity Matri
 `RegMat: --------` and `R`; with `--invertmtx`: `Inverting matrix`, `R^-1`, `RegMat: --------` and
 it again. The label-to-voxel matrix `M = T^-1 R` (`float` matrices, `float` sums), `Label
 RAS-to-Vox: --------` and `M`. A template whose matrix cannot be inverted (a NaN voxel size) gives
-the matrix library's messages and ends there (`specs/freesurfer-maths.md`).
+the matrix library's messages and ends there (`specs/freesurfer-maths.md`): `Template RAS-to-Vox: --------`, `error: MatrixPrint: mat = NULL!`, the lines of the voxel's volume and the registration, then `MatrixMultiply: m1 is null`, status 252 **(observed)**.
+
+**The order of the work (observed)**: the template, the registration, the surface with its thickness (whenever `--proj`, `--annot` or `--fill-ribbon` is given), the annotation (`annotidmax`), then a segmentation (§5, §6.1) ends the program, then `nlabels = <n>`.
 
 A point `(x, y, z)` (`float`) maps to the voxel `(c, r, s)` = each of `M`'s first three rows `m1 x +
 m2 y + m3 z + m4` in `float` (left to right), rounded half to even (`rint`) and taken as an `int`
@@ -347,6 +349,14 @@ matrices printed as in §2, unused). After `nlabels = <n>`:
   voxel stays 0); else the closest vertex the hash's search finds (`MHTfindClosestVertexNoXYZ`:
   the probe's cell and its neighbours; none: FS-1271): a vertex 1,000 mm or more away leaves the
   voxel 0, else the voxel takes the overlay's value at that vertex.
+
+### 6.3 What the clean room saw from outside **(observed)** (relay 57; the sixth chain's items 88 to 95)
+
+- §2, §3: a count is left out when it is `<= H`: with an `H` that is no number (`--fillthresh nan`, 0 / 0) every count is kept, and with `H` below 0 a voxel without a point stays 0 all the same.
+- §3, `--pvf` without points: `0 * (1 / V)` everywhere: 0, but no number where the voxel's volume is 0 or no number itself. `Allocating Hit Volume (<n>) voxels`: `<n>` is one number, the product.
+- §4: the colour table's draws are those of making a table of that many entries (drawn again until its colours are unique) and then of making it unique once more (10 tries): `specs/freesurfer-io.md`'s two functions one after the other.
+- §6.1: with a `--resmm` that is no number the count shown is -2147483648 (`c: 5 -2147483648 ...`). A segmentation of zeros: the volume of no frames holds the tag 42 of a frame that is not there (FS-441).
+- §6.2: `--label-stat`'s volume holds the same voxels and vertices as the first; only the lines come again.
 
 ## 7. The command line the outputs record
 

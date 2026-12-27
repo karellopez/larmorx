@@ -9,16 +9,32 @@
 //!
 //! | Program | Spec | Module |
 //! |---|---|---|
+//! | `mri_brainvol_stats` | `specs/mri_brainvol_stats.md` | [`mri_brainvol_stats`] |
 //! | `mri_label2label` | `specs/mri_label2label.md` | [`mri_label2label`] |
+//! | `mri_surf2volseg` | `specs/mri_surf2volseg.md` | [`mri_surf2volseg`] |
+//! | `mris_curvature_stats` | `specs/mris_curvature_stats.md` | [`mris_curvature_stats`] |
+//! | `mris_jacobian` | `specs/mris_jacobian.md` | [`mris_jacobian`] |
+//! | `mris_label2annot` | `specs/mris_label2annot.md` | [`mris_label2annot`] |
 //! | `mris_volmask` | `specs/mris_volmask.md` | [`mris_volmask`] |
+//! | `mrisp_paint` | `specs/mrisp_paint.md` | [`mrisp_paint`] |
 #![forbid(unsafe_code)]
 
+mod about;
 mod annotation;
 mod bits;
 mod held;
+mod loading;
+pub mod mri_brainvol_stats;
 pub mod mri_label2label;
+pub mod mri_surf2volseg;
+pub mod mris_convert;
+pub mod mris_curvature_stats;
+pub mod mris_jacobian;
+pub mod mris_label2annot;
 pub mod mris_volmask;
+pub mod mrisp_paint;
 mod nearest;
+mod numbers;
 mod on_surface;
 
 use std::io::Write;
@@ -32,8 +48,16 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 
 /// The programs, by FreeSurfer's names.
 pub const PROGRAMS: &[(&str, Body)] = &[
+    ("mri_brainvol_stats", mri_brainvol_stats::program),
     ("mri_label2label", mri_label2label::program),
+    ("mri_surf2volseg", mri_surf2volseg::program),
+    // (not finished: no command of larmorx runs it yet)
+    ("mris_convert", mris_convert::program),
+    ("mris_curvature_stats", mris_curvature_stats::program),
+    ("mris_jacobian", mris_jacobian::program),
+    ("mris_label2annot", mris_label2annot::program),
     ("mris_volmask", mris_volmask::program),
+    ("mrisp_paint", mrisp_paint::program),
 ];
 
 /// Runs the program `name` with FreeSurfer's arguments: its exit status, `None` for a program this crate does not have. The
@@ -52,7 +76,8 @@ pub fn run(
     let mut process = Process::new(env, mode, out, err);
     process.progname = argv[0].clone();
     process.set_io_threads(thread_count(process.env.get("OMP_NUM_THREADS")));
-    let status = body(&mut process, &argv).unwrap_or_else(Stop::status);
+    // (what the system keeps of a status: one byte)
+    let status = body(&mut process, &argv).unwrap_or_else(Stop::status) & 0xff;
     let notices = process.take_notices();
     notices.print(process.err());
     process.flush();

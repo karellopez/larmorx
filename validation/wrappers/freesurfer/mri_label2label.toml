@@ -70,3 +70,14 @@ r.output.vertices
 "--direct, --surf-label2mask, --label-cortex, --baryfill, --annot-fill-holes" = "programs of their own: use the command line"
 "--debug, --Gdiag_no" = "what the program says of its options, and of a vertex"
 "--help, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-measures"
+record = "freesurfer-label2label"
+about = """
+Its files are FreeSurfer's: every label of recon-all's calls on the recorded heads, and those of every option; by default it differs only where a defect below
+is corrected.
+
+**Speed.** FreeSurfer reads four surfaces, builds two tables of their vertices and asks for the nearest vertex of each of the target's 130,000. Here only those
+near the label's own vertices are asked for. A label of `fsaverage` on a head, whole program, a first estimate on a busy machine: 0.09 s (FreeSurfer: 5), and
+the cortex's label 0.4 s on one thread, 0.3 on four (FreeSurfer: 10)."""

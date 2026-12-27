@@ -9,7 +9,9 @@
 //! | Program | Spec | Module |
 //! |---|---|---|
 //! | `bbregister` | `specs/bbregister.md` | [`bbregister`] |
+//! | `mri_label2vol` | `specs/mri_label2vol.md` | [`mri_label2vol`] |
 //! | `mri_segreg` | `specs/mri_segreg.md` | [`mri_segreg`] |
+//! | `mri_surf2surf` | `specs/mri_surf2surf.md` | [`mri_surf2surf`] |
 //! | `mri_vol2surf` | `specs/mri_vol2surf.md` | [`mri_vol2surf`] |
 //! | `tkregister2_cmdl` | `specs/tkregister2_cmdl.md` | [`tkregister2`] |
 //!
@@ -17,17 +19,22 @@
 //! averages with the neighbours' ([`blur`]), paint files ([`paint`]).
 #![forbid(unsafe_code)]
 
+mod annotation;
 mod apart;
 pub mod bbregister;
 pub mod blur;
 mod files;
 mod gifti;
 pub mod mapping;
+pub mod mri_label2vol;
 pub mod mri_segreg;
+pub mod mri_surf2surf;
 pub mod mri_vol2surf;
 pub mod nearest;
 pub mod paint;
 mod parts;
+mod patch;
+mod speech;
 mod streams;
 pub mod tkregister2;
 
@@ -49,7 +56,9 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 /// The programs, by FreeSurfer's names.
 pub const PROGRAMS: &[(&str, Body)] = &[
     ("bbregister", bbregister::program),
+    ("mri_label2vol", mri_label2vol::program),
     ("mri_segreg", mri_segreg::program),
+    ("mri_surf2surf", mri_surf2surf::program),
     ("mri_vol2surf", mri_vol2surf::program),
     ("tkregister2_cmdl", tkregister2::program),
 ];

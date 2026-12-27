@@ -3,12 +3,12 @@
 
 use larmorx_core::cscan::{sscanf_f64, sscanf_i32};
 use larmorx_core::defects::{FS_1554, FS_2250};
-use larmorx_fs_core::maths::Returned;
-use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::{each, pieces};
 use larmorx_fs_surf::{Surface, read, values};
+
+use crate::mris_curvature::curvatures;
 
 use super::buckets::Buckets;
 use super::{needed, positions_of, refuse};
@@ -85,7 +85,7 @@ pub(crate) fn curvature(p: &mut Process, args: &[Vec<u8>], threads: usize) -> Re
         shape.set_hops(p, hops)?;
     }
     shape.measure(p)?;
-    let mut map = mean_curvature(p, &shape)?;
+    let mut map = curvatures(p, &shape)?.mean;
     for _ in 0..averages {
         let before = map.clone();
         each(threads, pieces(&mut map, 4096), |(first, to)| {
@@ -99,105 +99,6 @@ pub(crate) fn curvature(p: &mut Process, args: &[Vec<u8>], threads: usize) -> Re
         });
     }
     save(p, &surface, &map, out)
-}
-
-/// The mean of the two principal curvatures at each vertex (`specs/freesurfer-surfio.md` §103).
-fn mean_curvature(p: &mut Process, s: &Shape) -> Result<Vec<f32>, Stop> {
-    let mut map = vec![0f32; s.vertices()];
-    // (each piece of the surface with a process of its own, which prints nothing: one that has something to say is done again with ours)
-    let mut spoke = vec![false; s.vertices().div_ceil(1024)];
-    let mode = p.mode();
-    let jobs = pieces(&mut map, 1024).into_iter().zip(&mut spoke);
-    each(s.threads, jobs.collect(), |((first, to), spoke)| {
-        let mut own = Process::silent(larmorx_fs_core::Environment::default(), mode);
-        for (i, to) in to.iter_mut().enumerate() {
-            match bent(&mut own, s, first + i) {
-                Ok(h) => *to = h,
-                Err(_) => *spoke = true,
-            }
-        }
-        *spoke |= !own.take_notices().is_empty();
-    });
-    for (k, _) in spoke.iter().enumerate().filter(|(_, s)| **s) {
-        for (v, to) in map.iter_mut().enumerate().skip(k * 1024).take(1024) {
-            *to = bent(p, s, v)?;
-        }
-    }
-    Ok(map)
-}
-
-/// The mean curvature at a vertex: a paraboloid through its neighbours in use, over its tangent plane.
-fn bent(p: &mut Process, s: &Shape, v: usize) -> Result<f32, Stop> {
-    let near = s.rings.within(v, s.rings.used(v));
-    let count = near.len();
-    if count == 0 {
-        return Ok(0.0);
-    }
-    let [e1, e2] = s.tangent_plane(v);
-    let (at, n) = (s.at[v], s.normal[v]);
-    // (a neighbour that is refused leaves its numbers in the next one's place, and at the end they count: the matrix has a row for each)
-    let mut rows = vec![[0f32; 3]; count];
-    let mut heights = vec![0f32; count];
-    let (mut low, mut high) = (10_000f32, -10_000f32);
-    let mut taken = 0;
-    for &w in near {
-        let q = s.at[w as usize];
-        let y = [q[0] - at[0], q[1] - at[1], q[2] - at[2]];
-        let u = f64::from((e1[0] * y[0] + e1[1] * y[1]) + e1[2] * y[2]);
-        let v = f64::from((y[1] * e2[1] + y[0] * e2[0]) + y[2] * e2[2]);
-        rows[taken] = [(u * u) as f32, ((u + u) * v) as f32, (v * v) as f32];
-        heights[taken] = (n[0] * y[0] + n[1] * y[1]) + n[2] * y[2];
-        let square = (v * v + u * u) as f32;
-        if square >= f32::EPSILON {
-            let k = heights[taken] / square;
-            if k > high {
-                high = k;
-            }
-            if k < low {
-                low = k;
-            }
-            taken += 1;
-        }
-    }
-    let mut a = Matrix::zeros(3, 3, MATRIX_REAL);
-    for r in 0..3 {
-        for c in 0..3 {
-            let sum = rows.iter().fold(0f32, |s, row| s + row[r] * row[c]);
-            a.set(r as i32 + 1, c as i32 + 1, sum);
-        }
-    }
-    let condition = p.matrix_condition_number(&a);
-    let Returned::New(inverse) = p.matrix_svd_inverse(&a, None)? else {
-        return Ok(0.0);
-    };
-    let mut b = Matrix::zeros(3, 1, MATRIX_REAL);
-    for r in 0..3 {
-        let sum = rows
-            .iter()
-            .zip(&heights)
-            .fold(0f32, |s, (row, h)| s + row[r] * h);
-        b.set(r as i32 + 1, 1, sum);
-    }
-    let Returned::New(fit) = p.matrix_multiply(Some(&inverse), Some(&b), None)? else {
-        return Ok(0.0);
-    };
-    if f64::from(condition) >= 500_000.0 {
-        return Ok((high + low) * 0.5);
-    }
-    let [c1, c2, c3] = [fit.at(1, 1), fit.at(2, 1), fit.at(3, 1)];
-    let mut hessian = Matrix::zeros(2, 2, MATRIX_REAL);
-    hessian.set(1, 1, c1 + c1);
-    hessian.set(1, 2, c2 + c2);
-    hessian.set(2, 1, c2 + c2);
-    hessian.set(2, 2, c3 + c3);
-    let mut k = [0f32; 2];
-    match p.matrix_eigen_system(&hessian, None)? {
-        (Returned::New(_), Some(values)) if values.len() >= 2 => k = [values[0], values[1]],
-        _ => {
-            p.matrix_svd_eigen_values(&hessian, &mut k);
-        }
-    }
-    Ok((k[0] + k[1]) * 0.5)
 }
 
 /// `--thickness <white> <pial> <rings> <max> <out>`: the mean of the way from a vertex's white place to the nearest pial one and from its

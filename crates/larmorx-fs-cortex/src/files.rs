@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The files of a subject that several of these programs read: a number per vertex and labels.
 
-use larmorx_fs_core::files::{file_exists, has_folder};
-use larmorx_fs_core::io::CFile;
+use larmorx_core::defects::FS_621;
+use larmorx_fs_core::clib::printf::sprintf_f64;
+use larmorx_fs_core::files::{file_exists, has_folder, path_of};
+use larmorx_fs_core::io::{CFile, errno_of, ftype};
 use larmorx_fs_core::labels::label::Label;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::arith::Elem;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::names::{file_name_type, format, name_to_read};
+use larmorx_fs_volumes::formats::AnyFormat;
 
 use crate::streams::spoken;
 
@@ -22,6 +25,16 @@ pub(crate) fn first_frame(m: &Mri) -> Vec<f32> {
     let one = |b: &[u8]| Elem::decode(m.kind, b).to_f32();
     let n = m.vox_per_vol as usize;
     bytes.chunks_exact(size).take(n).map(one).collect()
+}
+
+/// `MRIread(name)`: a volume of any format, its values that are no numbers told and made 0.
+pub(crate) fn whole(p: &mut Process, name: &[u8]) -> Result<Option<Mri>, Stop> {
+    match p.mri_identify(name) {
+        ftype::BRIK | ftype::GDF | ftype::NRRD | ftype::GIFTI | ftype::MINC => {
+            p.read_volume(name, ftype::UNKNOWN, true)
+        }
+        _ => p.mri_read_whole(name),
+    }
 }
 
 /// The file `name` as readers take it: its GIFTI form when it is not there. None after the messages when that is not there either.
@@ -120,4 +133,114 @@ pub(crate) fn label(
     let t = [&program[..], b": could not open label file ", &file].concat();
     p.error_printf(codes::NO_FILE, &t);
     Ok(None)
+}
+
+/// `MRISreadValuesIntoArray` (`specs/freesurfer-surfio.md` §124.5): a number a vertex from a volume, a curvature file or a `.w` file,
+/// whatever its name; none after a message.
+pub(crate) fn vertex_values(
+    p: &mut Process,
+    name: &[u8],
+    n: usize,
+) -> Result<Option<Vec<f32>>, Stop> {
+    if p.mri_identify(name) != ftype::UNKNOWN {
+        let Some(m) = whole(p, name)? else {
+            return Ok(None);
+        };
+        let v = first_frame(&m);
+        if v.len() != n {
+            let end = format!(
+                " as volume encoded scalar file, but size doesn't match expected size of {n}\n"
+            );
+            let text = [b"ERROR: Reading ", name, end.as_bytes()].concat();
+            p.error_printf(codes::BAD_FILE, &text);
+            return Ok(None);
+        }
+        return Ok(Some(v));
+    }
+    match CFile::open(name, b"r") {
+        Err(e) => {
+            p.errno = e;
+            let t = b"MRISreadCurvatureVectorIntoArray(";
+            p.error_printf(codes::NO_FILE, &[t, name, b"): fopen failed"].concat());
+        }
+        Ok(_) => {
+            let read = if is_old(name) {
+                counted_as(name, n)
+                    .then(|| old_values(p, name, n))
+                    .flatten()
+            } else {
+                p.curv_read(name, true)?.map(|m| first_frame(&m))
+            };
+            if let Some(v) = read.filter(|v| v.len() == n) {
+                p.put_out(b"reading values from curvature-format file...\n");
+                return Ok(Some(v));
+            }
+        }
+    }
+    let dot = name.iter().rposition(|&c| c == b'.');
+    let file = match dot.and_then(|k| name.get(k + 1)) {
+        Some(b'w') => name.to_vec(),
+        _ => [name, b".w"].concat(),
+    };
+    painted(p, &file, n)
+}
+
+/// Whether a file of the older format is for `n` vertices.
+fn counted_as(file: &[u8], n: usize) -> bool {
+    let mut head = [0; 3];
+    CFile::open(file, b"r").is_ok_and(|mut f| f.read_bytes(&mut head).0 == 3)
+        && u32::from_be_bytes([0, head[0], head[1], head[2]]) as usize == n
+}
+
+/// A `.w` file: 0 where it names no vertex.
+fn painted(p: &mut Process, file: &[u8], n: usize) -> Result<Option<Vec<f32>>, Stop> {
+    let bytes = match std::fs::read(path_of(file)) {
+        Ok(b) => b,
+        Err(e) => {
+            p.errno = errno_of(&e);
+            let t = [b"MRISreadValuesIntoArray: File ", file, b" not found\n"].concat();
+            p.error_printf(codes::NO_FILE, &t);
+            return Ok(None);
+        }
+    };
+    let short = |p: &mut Process, what: &str| {
+        let t = [
+            b"MRISreadValues(",
+            file,
+            b"): could not read ",
+            what.as_bytes(),
+        ]
+        .concat();
+        p.error_printf(codes::BAD_FILE, &t);
+        Ok(None)
+    };
+    let three = |b: &[u8]| u32::from_be_bytes([0, b[0], b[1], b[2]]) as usize;
+    let Some((head, mut rest)) = bytes.split_at_checked(5) else {
+        return short(p, "# of vertices");
+    };
+    let mut to = vec![0f32; n];
+    let mut before = 0f32;
+    for entry in 0..three(&head[2..]) {
+        let Some((v, more)) = rest.split_at_checked(3) else {
+            return short(p, &format!("{entry}th vno"));
+        };
+        let v = three(v);
+        let value = more.first_chunk().map_or(0.0, |b| f32::from_be_bytes(*b));
+        if let Some(to) = to.get_mut(v) {
+            *to = value;
+        } else {
+            let kept = p.mode().reproduce();
+            p.note(&FS_621, "a vertex that the surface does not have");
+            let shown = sprintf_f64(b"%f", f64::from(if kept { before } else { value }));
+            let text = format!("MRISreadValues: vertex index out of range: {v} f=");
+            p.put_out(&[text.as_bytes(), &shown, b"\n"].concat());
+            if kept {
+                rest = more;
+                continue;
+            }
+        }
+        before = value;
+        rest = more.get(4..).unwrap_or_default();
+    }
+    Ok(Some(to))
 }

@@ -520,6 +520,11 @@ impl Shape {
         self.measure_what(p, true, true)
     }
 
+    /// The same measures but for the distances, for a program that asks for none.
+    pub fn measure_but_distances(&mut self, p: &mut Process) -> Result<(), Stop> {
+        self.measure_what(p, false, true)
+    }
+
     /// The measures a descent looks at, the same numbers in less time: normals, distances (when `distances`), faces and their totals; the
     /// mean distance between neighbours and, on a surface that is whole, the vertices' areas stay as they were. The vertices without a
     /// normal move as in [`Shape::measure`].

@@ -147,7 +147,7 @@ The folder `<output's folder>/tmp.make_upright.<process>` is made (with its pare
 ## 7. `fname2stem <name>`
 
 The name without its extension. One argument, else four lines of usage, status 1. The file need not exist. The first of `mgh mgz nii nii.gz img bhdr annot m3z gii` that the name's last part ends with, after a point, is taken off (once; a name that is nothing but the extension has none: `.mgz`); printed: the folder, `/`,
-the rest; without a folder, or with `.` as the folder, the rest alone (`./f.mgz`: `f`; `./a/f.mgz`: `./a/f`; `a//f.mgz` and `a/f.mgz/`: `a/f`). Status 0. None: `ERROR: cannot determine stem`, status 1. FS-2084: a file in the root folder; `/f` without an extension gives the usual message.
+the rest; without a folder, or with `.` as the folder, the rest alone (`./f.mgz`: `f`; `./a/f.mgz`: `./a/f`; `a//f.mgz` and `a/f.mgz/`: `a/f`). Status 0. None: `ERROR: cannot determine stem`, status 1. FS-2084: a file in the root folder (`/f.mgz`), and the names `/` and `//` themselves: the shell's `Division by 0.`, status 1; `/f` without an extension gives the usual message (by default `/f.mgz` gives `/f`, `/` the usual message).
 
 ## 8. `UpdateNeeded <target> <source> [<source> ...]`
 

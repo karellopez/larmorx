@@ -7,6 +7,7 @@
 
 use std::io::Write;
 
+use larmorx_core::defects::FS_2197;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
@@ -454,7 +455,8 @@ pub fn remove_overlap_with_smoothing(
 /// rose by more than `error_ratio`, with `DIAG_SHOW` `sse increased by <%2.0f>%, undoing time
 /// step...`, `dt` back to `base_dt` (when above), the step undone (the stored positions back) and the
 /// surface projected onto its kind. When it fell: `dt` times `dt_increase`. The step's length is
-/// returned.
+/// returned. FS-2197: FreeSurfer's SSE after the step still has the areas of before it; by default the moved
+/// surface's metric properties are made first.
 pub fn adaptive_time_step(
     g: &mut Globals,
     sg: &mut SurfGlobals,
@@ -462,7 +464,7 @@ pub fn adaptive_time_step(
     mris: &mut Mris,
     parms: &mut crate::parms::IntegrationParms,
 ) -> Result<f64, Fatal> {
-    use larmorx_freesurfer_surf::{metric, valmarks};
+    use larmorx_freesurfer_surf::{metric, mp, valmarks};
     let starting_sse = crate::sse::compute_sse(g, sg, io, mris, parms)?;
     metric::store_current_positions(g, io, mris)?;
     let delta_t = momentum_time_step(
@@ -475,6 +477,13 @@ pub fn adaptive_time_step(
         parms.tol as f32,
         parms.n_averages as f32,
     )?;
+    g.notices.add(
+        &FS_2197,
+        "-adaptive: a step is judged by the energy of the moved surface (FreeSurfer's still has the areas of before the step)",
+    );
+    if !g.notices.reproduce() {
+        mp::compute_metric_properties(g, sg, io, mris)?;
+    }
     let sse = crate::sse::compute_sse(g, sg, io, mris, parms)?;
     if sse > starting_sse {
         valmarks::clear_momentum(mris);

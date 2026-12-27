@@ -55,11 +55,24 @@ longer than 0.5 per voxel; §4.7 step 2 says the unit vector everywhere), and re
 averages whatever `-A` gives (§4.5). `LARMORX_CAREG_UFLOOR=<f>` sets another floor (a diagnostic; 0: the unit
 vector).
 
-Not yet: a warp volume (`.mgz`, `.nii`) read or written by `-invert-and-save`, the methods of the options §2.4 lists
-as not stated (`-secondpassrenorm` and `-read_lta`, which need `-align`, included), several inputs (so FS-279's
-frames are not reached), the old atlas layout (version below 4), an atlas's colour table tag (so `-write_gca` never
-writes one).
+The options recon-all does not use whose methods the specification does not state (`src/careg/`, relay 47) were found by
+black-box runs of the official program on the small atlas and heads of
+`validation/investigations/freesurfer-cleanroom-careg/small.py`, one step or one voxel at a time (the trials:
+`.../freesurfer-cleanroom-careg/tools/options/`), and checked there against its files:
 
+| Piece | Relay |
+|---|---|
+| the order of the program's steps; the inputs of any format, the masks, the blur (`careg/inputs.rs`) | 47 |
+| an earlier morph (`-L`, `-X`): what is taken from its file, its nodes without a volume (`careg/given.rs`) | 47 |
+| the changes of the atlas before the registration (`careg/atlas.rs`; the methods are `mri_ca_label`'s and `mri_em_register`'s) | 47 |
+| the renormalisation by structure alignment before the registration, twice, and the transforms' file (`careg/align.rs`, `ca/aligned.rs`) | 47 |
+| control points (`careg/temporal.rs`), the temporal lobes' atlas (`careg/lobe.rs`), the labels taken anew (`careg/relabel.rs`), compressed nodes (`careg/uncompress.rs`) | 47 |
+| the terms `-MAP`, `-DIST`, `-area` and `-LIKELIHOOD` (`careg/terms.rs`, `careg/slopes.rs`) | 47 |
+| several images (`careg/forms.rs`) | 47 |
+| the morph written and read as a warp volume (`morph.rs`, `invert.rs`, through `larmorx-fs-core`) | 47 |
+
+Not yet: `-bigventricles`, and `-align`'s new linear start (without `-no-re-init`): their methods are asked for. The
+sizes of `-uncompress`' steps differ from FreeSurfer's by up to 5 %.
 
 The prior of a label at a prior point is weighed by `specs/freesurfer-io.md` §132 item 6's rule (an unseen label
 `0.1 / total`; the spec's §3.3 since its relay 29).

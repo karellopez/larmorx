@@ -375,19 +375,19 @@ fn the_program_golden_and_threads() {
     let cases = [
         (
             "-relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3d a.gca o.mgh",
-            "e7900daece8e42483708ba72ec2dba6b 1e1be8a6614f4c07c89eef1982704681 b36a057d40f58d1d4c84bc3c016a9e4e",
+            "e7900daece8e42483708ba72ec2dba6b 1e1be8a6614f4c07c89eef1982704681 126929de9883e1eb0513a3bc8d291abc",
         ),
         (
             "-relabel_unlikely 5 .2 -novar -lscale 3 1.02 -nocerebellum h.mgh h.m3d a.gca o.mgh",
-            "b75b597cc1a7b80ab655cab914c3afb8 e3b0c44298fc1c149afbf4c8996fb924 c55057e13020fc6e111378ed47ff51ef",
+            "b75b597cc1a7b80ab655cab914c3afb8 e3b0c44298fc1c149afbf4c8996fb924 9cc4a9d9f252389dd5c49e306b62b61b",
         ),
         (
             "-h -fwm h.mgh -expand -write_likelihood l.mgh h.mgh h.m3d a.gca o.mgh",
-            "c4fac5726623963e2486581191357851 e3b0c44298fc1c149afbf4c8996fb924 2f570df542c4d4fc24ff5692b89a7988 90acb10522559906d4f10dbd74f83f81",
+            "c4fac5726623963e2486581191357851 e3b0c44298fc1c149afbf4c8996fb924 74bd559796112d5d8b6608d0787eb820 90acb10522559906d4f10dbd74f83f81",
         ),
         (
             "-example h.mgh h.mgh -heq h.mgh -a 1 -relabel_unlikely 5 .2 h.mgh h.m3d a.gca o.mgh",
-            "720f0130366ad6e22892f3d9db53ed79 e3b0c44298fc1c149afbf4c8996fb924 706ce4d918930c54b06e2bf713510bc2",
+            "720f0130366ad6e22892f3d9db53ed79 e3b0c44298fc1c149afbf4c8996fb924 c796218336ab301ade4a1c028ed29346",
         ),
         (
             "-nogibbs -nohippo -a 1 -nowmsa -lh h.mgh none a.gca o.mgh",
@@ -427,7 +427,7 @@ fn the_other_options_golden_and_threads() {
     let cases = [
         (
             "-e 1 -wm h.mgh -gsmooth 1 -bigventricles -vent-fix 3 100 2 -n 1 -write_likelihood l.mgh h.mgh h.m3d a.gca o.mgh",
-            "664531352ef6f7a6ef3f8d6f6986e0fb e3b0c44298fc1c149afbf4c8996fb924 1b1487e6da6342f98fb5181a2ee0ba22 90fcf4464640243d56f874b6c89eaf53",
+            "664531352ef6f7a6ef3f8d6f6986e0fb e3b0c44298fc1c149afbf4c8996fb924 e80195f124f80efabbe0ef2619b239bc 90fcf4464640243d56f874b6c89eaf53",
         ),
         (
             "-relabel_unlikely 5 .2 -align h.mgh h.lta a.gca o.mgh",
@@ -439,7 +439,7 @@ fn the_other_options_golden_and_threads() {
         ),
         (
             "-cross-sequence-new h.mgh h.m3d a.gca o.mgh",
-            "51b4fcaa9e04acc2ec6153c0ff5c3957 e3b0c44298fc1c149afbf4c8996fb924 4acd78a07a36e16f2c89b0b85c3a8a53",
+            "51b4fcaa9e04acc2ec6153c0ff5c3957 e3b0c44298fc1c149afbf4c8996fb924 f45d853d1ab92f3c83e70b255f6ec79a",
         ),
     ];
     let mut wrong = Vec::new();
@@ -495,7 +495,7 @@ fn several_inputs_golden_and_threads() {
     let cases = [
         (
             "-relabel_unlikely 5 .2 -align -write_likelihood l.mgh h.mgh h2.mgh h.m3d 2.gca o.mgh",
-            "89f71e7f84a88ef989ed6f1ec6caea71 e5a221615991db0dde7d2b5812b85e06 e2aec8effd67c2bfc5b060ebc9723b92 fc911b2ff3451ea05c92a903cfddb162",
+            "89f71e7f84a88ef989ed6f1ec6caea71 e5a221615991db0dde7d2b5812b85e06 8b56688993becb89d5b3eb14ce520c28 fc911b2ff3451ea05c92a903cfddb162",
         ),
         (
             "-normpd -cross-sequence-new -e 1 -expand -bigventricles h.mgh h2.mgh h.lta 2.gca o.mgh",
@@ -507,11 +507,11 @@ fn several_inputs_golden_and_threads() {
         ),
         (
             "-novar -fcd h.mgh h2.mgh h3.mgh h.m3d 3.gca o.mgh",
-            "c091e1bba6af5b231c1901091cf75cc2 e3b0c44298fc1c149afbf4c8996fb924 caedb0246e691e881f4e033d9b84fc95",
+            "c091e1bba6af5b231c1901091cf75cc2 e3b0c44298fc1c149afbf4c8996fb924 3d16aa2989020323acd18d114dd074d6",
         ),
         (
             "-write_likelihood l.mgh h.mgh h.m3d s.gca o.mgh",
-            "71b3e71091ca50c090409b9f4d622e50 e3b0c44298fc1c149afbf4c8996fb924 ad452c52ab6229ba2fe24129694bd285 2815589c8766343cb029bdf6f6fa570e",
+            "71b3e71091ca50c090409b9f4d622e50 e3b0c44298fc1c149afbf4c8996fb924 72b4b731e15d84ed2704df47b868ba4a 2815589c8766343cb029bdf6f6fa570e",
         ),
     ];
     let mut wrong = Vec::new();

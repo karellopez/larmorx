@@ -11,9 +11,21 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mris_anatomical_stats.md`](../../specs/mris_anatomical_stats.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-anatomical-stats.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-anatomical-stats.md).
+
+It has **a clean room** too (`crates/larmorx-fs-surfaces`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mris_anatomical_stats.md`](../../specs/mris_anatomical_stats.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-surfaces/PROVENANCE.md); [the record](../validation/freesurfer-anatomical-stats.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+With `upstream_defects="reproduce"` it gives every line of FreeSurfer's tables but those of the time, the machine and the folder, and every line it
+prints: recon-all's calls on the recorded heads, and seeded subjects with seeded options. By default it differs only where a defect below is
+corrected. A subject without `stats/brainvol.stats` gets it here too, its numbers FreeSurfer's.
+
+**Speed**, first estimates on a busy machine, recon-all's call on a hemisphere of 119,000 vertices, whole program: 0.38 s on one thread (FreeSurfer
+3.2 s), 0.21 s on four and 0.17 s on eight (FreeSurfer 2.6 and 1.8 s); with each vertex's own volume (`th3`) 0.42 s (FreeSurfer 4.2 s).
+Memory: 61 MiB (FreeSurfer 167 MiB; with `th3` 398 MiB).
 
 ## Python
 
@@ -78,7 +90,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--help`, `--usage`, `--version`, `-?`, `-u` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 

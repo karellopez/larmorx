@@ -15,8 +15,8 @@ The defects:
 
 - FS-1972: the message of step 1 in every run; larmorx says nothing.
 - FS-1973: a file whose last line has no new line: the next file's first vertex goes on that line; larmorx starts a line.
-- FS-1974: a second line that is not a number of vertices (or a file of one line, a folder): the shell's calculator reports `(standard_in) 1: syntax error` and the sum is empty, or it takes a word for 0 and a decimal as it is; status 0. larmorx prints `ERROR: <name> is not a label file: its second line is not a number of vertices`, status 1, nothing written.
-- FS-1975: an output that is one of the inputs is emptied before it is read, its vertices lost and still counted; larmorx reads every input first.
+- FS-1974: a second line that is not a number of vertices (or a file of one line, a folder): the shell's calculator reports `(standard_in) 2: syntax error` where the count is empty, `(standard_in) 1: syntax error` where the sum already is, and the sum is empty (a file of one line: that line is its second line too; a folder: `head: error reading '<name>': Is a directory`, and `tail`'s), or it takes a word for 0 and a decimal as it is; status 0. larmorx prints `ERROR: <name> is not a label file: its second line is not a number of vertices`, status 1, nothing written.
+- FS-1975: an output that is one of the inputs is emptied before it is read, its vertices lost and still counted. Where the output is a **later** input, what was written so far is read when that label's turn comes; when that is more than some 4,096 bytes **the script never ends**: `tail` reads what it writes, and the file grows until the disk is full (6 GB in a minute **(observed)**: never run it without a limit on the file's size). larmorx reads every input first; its `reproduce` ends too, after one copy.
 - FS-1277, FS-1278: the first line and the names read again as shell words, printed through `echo`.
 
 Validation plan: the golden cases (labels with and without a last new line, a count with blanks, files that are no labels, folders, an output among the inputs); inside `label-cortex`'s recorded v8 steps.

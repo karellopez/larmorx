@@ -1,11 +1,11 @@
 # Parity: FreeSurfer mris_place_surface: the clean room
 
-**All cases agree.** 39 cases on the `standard` tier: 39 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 43 cases on the `standard` tier: 43 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_place_surface (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_place_surface, run beside larmorx in a folder made for the case; recon-all's own files and log
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-place --tier standard`
+- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-place --tier standard`
 - **Original programs:** 581 runs: 0 from the oracle cache, 581 run (581 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 419 chosen lines on 25 made heads (voxels of 0.7 to 2 mm, oblique volumes, volumes of whole and of real numbers, surfaces that cross themselves), seeded heads with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
@@ -24,13 +24,13 @@
 |---|---|---|---|---|---|
 | lines | 24 | 24 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
-| recorded | 13 | 13 | 0 | 0 | 0 |
+| recorded | 17 | 17 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (964121e624fc) |
+| larmorx | 0.1.0rc1 (897f8a8dc971) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -73,6 +73,10 @@ The clean room was written from `specs/freesurfer-mris-place-surface.md`, `specs
 | `random-standard` | pass | 2/2 | 150 lines drawn with volumes made for them |
 | `calls-ds000005-sub-01-classic` | pass | 16/16 | recon-all's calls on a recorded head |
 | `calls-ds000005-sub-01-v8` | pass | 16/16 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-base` | pass | 16/16 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-long` | pass | 16/16 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp1` | pass | 16/16 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp2` | pass | 16/16 | recon-all's calls on a recorded head |
 | `calls-ds000228-sub-pixar008-classic` | pass | 16/16 | recon-all's calls on a recorded head |
 | `calls-ds000228-sub-pixar008-v8` | pass | 16/16 | recon-all's calls on a recorded head |
 | `calls-ds000256-sub-CTS203-classic-t2pial` | pass | 18/18 | recon-all's calls on a recorded head |

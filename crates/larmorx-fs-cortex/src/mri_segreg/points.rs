@@ -12,9 +12,9 @@ use larmorx_fs_surf::{Shape, Surface, read};
 
 use crate::files;
 
-use super::annotation::Annotation;
 use super::cost::{Vertex, Vertices};
 use super::options::{Options, Reach, lossy};
+use crate::annotation::Annotation;
 
 /// The regions `--mask` leaves out: where an echo-planar image is distorted, and what is no cortex.
 const LEFT_OUT: [&[u8]; 10] = [

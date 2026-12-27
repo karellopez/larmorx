@@ -9,9 +9,9 @@
 //! Defects: FS-1554 (a number that does not read is used unset), FS-1868 (`--fit`'s input files not
 //! checked), FS-1869 (its target surface never read), FS-1558 (an output that cannot be written).
 
-use larmorx_core::defects::{FS_1554, FS_1558, FS_1868, FS_1869};
+use larmorx_core::defects::{FS_1554, FS_1558, FS_1868, FS_1869, FS_2250};
 use larmorx_freesurfer_core::globals::Globals;
-use larmorx_freesurfer_core::log::Fatal;
+use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
 use larmorx_freesurfer_deform::parms::{INTEGRATE_MOMENTUM, IntegrationParms, NO_PROJECTION};
 use larmorx_freesurfer_deform::position::{PlaceArgs, position_surface};
 use larmorx_freesurfer_io::mriio::mri_read_volume;
@@ -175,7 +175,8 @@ pub fn curv_map(
 }
 
 /// `--area-map <surf> <out>`: the surface's metric properties and its vertices' areas
-/// (`MRISwriteArea`); status 0, 1 when a file does not read or write.
+/// (`MRISwriteArea`); status 0, 1 when the surface does not read. FS-2250: a map that cannot be written ends FreeSurfer
+/// with status 0 (`MRISwriteArea` does not say it); 1 by default.
 pub fn area_map(
     g: &mut Globals,
     sg: &mut SurfGlobals,
@@ -194,8 +195,19 @@ pub fn area_map(
         env: &env,
     };
     compute_metric_properties(g, sg, &mut io, &mut surf)?;
-    if write_area(g, &mut io, r.dir, &mut surf, &args[1])? != 0 {
-        return Err(Fatal::Exit(1));
+    g.gerror = NO_ERROR;
+    write_area(g, &mut io, r.dir, &mut surf, &args[1])?;
+    if g.gerror != NO_ERROR {
+        g.notices.add(
+            &FS_2250,
+            format!(
+                "{NAME} --area-map: {} could not be written (FreeSurfer ends with status 0)",
+                args[1]
+            ),
+        );
+        if !g.notices.reproduce() {
+            return Err(Fatal::Exit(1));
+        }
     }
     Ok(end(surf))
 }

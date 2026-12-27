@@ -199,6 +199,54 @@ impl Line {
     }
 }
 
+/// The other possible edges that cross one (`-edge_table`), by their places in the table.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Crossing {
+    pub edges: Vec<u32>,
+    /// Whether all of them are there.
+    pub whole: bool,
+    /// Whether an edge between the defect's surroundings crosses it.
+    pub barred: bool,
+}
+
+/// How edges are tested for a crossing.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Test {
+    /// Every pair by the test on the sphere alone, no filter before it (`FREESURFER_intersectDefectEdges_old`).
+    pub plain: bool,
+    /// Edges taken by the kinds of their ends (`-variable`).
+    pub by_kinds: bool,
+    /// A list of those that cross it for each possible edge (`-edge_table`).
+    pub list: bool,
+}
+
+/// How many edges the list of those that cross one holds.
+const MOST: usize = 1000;
+
+/// For each possible edge those that cross it, [`MOST`] at most, and whether one of the edges `around` the defect does.
+fn crossings(lines: &[Line], around: &[&Line], threads: usize) -> Vec<Crossing> {
+    let mut all = vec![Crossing::default(); lines.len()];
+    each(threads, pieces(&mut all, 64), |(first, to)| {
+        for (i, to) in to.iter_mut().enumerate() {
+            let own = &lines[first + i];
+            let crosses =
+                |o: &Line| !o.ends.iter().any(|v| own.ends.contains(v)) && own.arc.crosses(&o.arc);
+            to.whole = true;
+            for (j, o) in lines.iter().enumerate() {
+                if j != first + i && crosses(o) {
+                    if to.edges.len() == MOST {
+                        to.whole = false;
+                        break;
+                    }
+                    to.edges.push(j as u32);
+                }
+            }
+            to.barred = around.iter().any(|o| crosses(o));
+        }
+    });
+    all
+}
+
 /// The bench.
 pub(crate) struct Bench {
     /// How many vertices are the defect's own, how many those and the border's, and how many have their lists here.
@@ -209,6 +257,9 @@ pub(crate) struct Bench {
     pub global: Vec<u32>,
     pub at: Vec<Four>,
     pub sphere: Vec<Four>,
+    /// The normals of the patch's vertices before any patch, and the numbers they were reached by in the patches before.
+    pub normal: Vec<Four>,
+    pub reached: Vec<u32>,
     pub near: Vec<Vec<u32>>,
     pub corners: Vec<Vec<Corner>>,
     /// The faces around the listed vertices, and their numbers on the corrected surface.
@@ -219,8 +270,11 @@ pub(crate) struct Bench {
     pub edges: Vec<Edge>,
     pub lines: Vec<Line>,
     pub barred: Vec<bool>,
-    /// Whether part of it lies on the far side of the sphere.
-    pub curious: bool,
+    pub crossing: Option<Vec<Crossing>>,
+    pub test: Test,
+    /// The vertices on the far side of the sphere from the defect's middle, and whether an edge around it reaches one.
+    pub far: Vec<bool>,
+    pub far_around: bool,
 }
 
 impl Bench {
@@ -232,6 +286,7 @@ impl Bench {
         kept: usize,
         hull: &[u32],
         edges: Vec<Edge>,
+        test: Test,
         threads: usize,
     ) -> Bench {
         let mut global = list.to_vec();
@@ -296,10 +351,21 @@ impl Bench {
         let line = |e: &[u32; 2]| {
             let [a, b] = e.map(|v| &sphere[v as usize]);
             let rises = global[e[0] as usize] < global[e[1] as usize];
+            let flat = |q| {
+                if test.plain {
+                    Flat {
+                        cells: u32::MAX,
+                        out: true,
+                        ..Flat::default()
+                    }
+                } else {
+                    frame.flat(q)
+                }
+            };
             Line {
                 ends: *e,
-                flat: frame.flat([a, b]),
-                kept: frame.flat(if rises { [a, b] } else { [b, a] }),
+                flat: flat([a, b]),
+                kept: flat(if rises { [a, b] } else { [b, a] }),
                 arc: Arc::new(a, b),
             }
         };
@@ -316,17 +382,33 @@ impl Bench {
                 *barred = e.kind == Kind::There || fixed.iter().any(|o| to.meets(o));
             }
         });
-        let curious = list
+        let border = list.len() - kept;
+        let crossing = test.list.then(|| {
+            let around: std::collections::HashSet<u32> = hull[border.min(hull.len())..]
+                .iter()
+                .map(|v| place[v])
+                .collect();
+            let around: Vec<&Line> = fixed
+                .iter()
+                .filter(|l| l.ends.iter().any(|v| around.contains(v)))
+                .collect();
+            crossings(&lines, &around, threads)
+        });
+        // (the bench's vertices on the far side of the plane, where nothing is laid out as it lies)
+        let far: Vec<bool> = sphere
             .iter()
-            .enumerate()
-            .map(|(i, _)| i as u32)
-            .chain(fixed.iter().flat_map(|l| l.ends))
-            .any(|v| dot(&frame.axes[2], &sphere[v as usize]) <= 0.1);
+            .map(|q| !test.plain && dot(&frame.axes[2], q) <= 0.1)
+            .collect();
+        let far_around = fixed
+            .iter()
+            .any(|l| l.ends.iter().any(|&v| far[v as usize]));
         Bench {
             kept,
             patch: list.len(),
             listed,
             at: global.iter().map(|&v| c.original[v as usize]).collect(),
+            normal: list.iter().map(|&v| c.normal[v as usize]).collect(),
+            reached: list.iter().map(|&v| c.reached[v as usize]).collect(),
             global,
             sphere,
             near,
@@ -336,7 +418,10 @@ impl Bench {
             edges,
             lines,
             barred,
-            curious,
+            crossing,
+            test,
+            far,
+            far_around,
         }
     }
 }

@@ -6,9 +6,9 @@
 - **Reference:** FreeSurfer 8.2.0's programs, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-small-transforms --tier standard`
-- **Original programs:** 2396 runs: 0 from the oracle cache, 2396 run (2396 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 2394 runs: 0 from the oracle cache, 2394 run (2394 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 796 chosen lines (every option, kind of file and failure) and seeded files with seeded calls: exit status, both streams and the files written.
+**Compared:** 794 chosen lines (every option, kind of file and failure) and seeded files with seeded calls: exit status, both streams and the files written.
 
 ## Thresholds
 
@@ -29,7 +29,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (6d30f80ebe24) |
+| larmorx | 0.1.0rc1 (a5da3bc8c484) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

@@ -406,10 +406,9 @@ def run_inverse(case: Case, checks: CheckList) -> None:
     folder = work() / "inverse" / case.id
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
-    small._make()
     argv = ["-invert-and-save", morph, inverse]
     try:
-        (folder / morph).write_bytes((small._MADE | small._MORE)[morph])
+        (folder / morph).write_bytes(small.data_of(morph))
         freesurfer_words.refuse(argv)
         done = oracle_cache.run(
             [TOOL, *argv], env=tool.official_env(1, folder), cwd=folder, outputs=[folder],

@@ -50,7 +50,8 @@ full call 17 to 22 s (FreeSurfer 286 to 1,713 s on the recorded heads), the quic
 sphere of a full call: 147 s on 80,000 vertices (FreeSurfer 522 to 1,027 s). Memory for the full call at 120,000 vertices:
 223 MiB (FreeSurfer 237).
 
-Not in the clean room yet: `-W`, `-debug` and `-expand` (an error and exit status 1).
+`-expand`, whose steps FreeSurfer counts wrongly (its program crashes), leaves those steps out by default. What `-V`, `-W` and
+`-debug` say and write is FreeSurfer's too, compared with its library: its own program is never run with them.
 
 ## Python
 
@@ -167,5 +168,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1540**: mris_sphere without -name copies the output file's last name part into a 1,024-byte buffer with no check: a part of 1,024 bytes or more overruns it; below about 2,400 bytes nothing observed changes (the run continues, and the output's name then fails as FS-126 says), beyond that (a length that depends on the environment and the other arguments) the program crashes (signal 11) or aborts; larmorx copies the name whole, and reproduce gives the shorter names' outcome, noted.
 - **FS-1882**: mris_sphere -expand with -debug and then -w crashes (status 139): the expansion writes its status line into a log that is opened only later; larmorx writes no line there by default (reproduce: the crash), noted.
 - **FS-1751**: mris_sphere whose output surface cannot be written (a folder that is not there) prints the writer's messages, then its usual last lines (mris_sphere done), and ends with status 0: a script goes on without the file; larmorx prints the same lines and ends with status 1 by default (reproduce: status 0).
+- **FS-2197**: mris_sphere and mris_register -adaptive judge a step by an energy that still has the areas of before the step, so a bad step is seldom undone and the step's length hardly changes; larmorx measures the moved surface first by default (reproduce: as FreeSurfer).
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

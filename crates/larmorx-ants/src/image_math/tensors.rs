@@ -186,18 +186,27 @@ fn skipped(t: &Tensor, mode: UpstreamDefects, taken: &mut usize) -> bool {
 }
 
 /// `TensorToVector`, `TensorToVectorComponent`: the unit eigenvector of the eigenvalue of rank
-/// `which` (2 the largest), three components one after the other.
+/// `which` (2 the largest), three components one after the other. With `used`, only that component
+/// says where ANTS-220 changes something.
 pub fn eigenvectors(
     field: &Field,
     which: usize,
+    used: Option<usize>,
     mode: UpstreamDefects,
     n_threads: usize,
 ) -> Result<Computed<f32>, FilterError> {
     each(field, 3, n_threads, |t, out: &mut [f32], count| {
-        if skipped(t, mode, &mut count.0) {
+        let ground = ground(t);
+        if ground == Ground::Nothing {
             return;
         }
         let (_, v) = eigen(t);
+        if ground == Ground::TakenForNothing {
+            count.0 += usize::from(used.is_none_or(|c| v[c][which] as f32 != 0.0));
+            if mode.reproduce() {
+                return;
+            }
+        }
         for (o, row) in out.iter_mut().zip(&v) {
             *o = row[which] as f32;
         }
@@ -270,6 +279,9 @@ pub enum Frame {
 ///
 /// **ANTS-222** (`ValidTensor`). ANTs never fills the matrix of the eigenvalues: every tensor is 0.
 ///
+/// Where the two agree (the image's own axes, or a direction that is its own transpose), both modes
+/// give ANTs' last digits.
+///
 /// Returns the tensors, and whether ANTs' differ from the corrected ones.
 pub fn reframed(
     field: &Field,
@@ -298,10 +310,15 @@ pub fn reframed(
             (0..3).any(|i| (0..3).any(|j| m[i][j] != f64::from(u8::from(i == j))))
         }
     };
+    let ants =
+        |t: &Tensor, out: &mut [f32], _: &mut _| out.copy_from_slice(&ants_reframed(t, frame));
+    if !compared {
+        return Ok((each(field, TENSOR, n_threads, ants)?.data, false));
+    }
     let computed = each(field, TENSOR, n_threads, |t, out: &mut [f32], _| {
         let own = turned(t, mode);
         // Once one tensor differs, the others need no second look.
-        if compared && !differs.load(Relaxed) {
+        if !differs.load(Relaxed) {
             let theirs = turned(t, other);
             if own.iter().zip(&theirs).any(|(&a, &b)| far(a, b)) {
                 differs.store(true, Relaxed);
@@ -309,6 +326,9 @@ pub fn reframed(
         }
         out.copy_from_slice(&own);
     })?;
+    if mode.fix() && !differs.load(Relaxed) {
+        return Ok((each(field, TENSOR, n_threads, ants)?.data, false));
+    }
     Ok((computed.data, differs.into_inner()))
 }
 
@@ -523,7 +543,7 @@ mod tests {
         };
         assert_eq!(axial(FIX), (vec![3.0, 0.0], 1));
         assert_eq!(axial(REPRODUCE), (vec![0.0, 0.0], 1)); // ANTS-220
-        let v = eigenvectors(&f, 2, FIX, 1).unwrap().data;
+        let v = eigenvectors(&f, 2, None, FIX, 1).unwrap().data;
         assert_eq!([v[0].abs(), v[2], v[4]], [1.0, 0.0, 0.0]);
         let fa = measure(&f, Measure::Anisotropy, REPRODUCE, 1).unwrap().data;
         assert!((fa[0] - (4.0f32 / 11.0).sqrt()).abs() < 1e-6 && fa[1] == 0.0);

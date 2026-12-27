@@ -355,19 +355,33 @@ pub fn comp_corr(
     })?)
 }
 
+/// The standard deviation of a voxel over time, in float.
+fn deviation(series: Series<'_>, v: usize) -> f32 {
+    let times = series.times();
+    let at = |t: usize| series.data[t * series.volume + v];
+    let total = (0..times).fold(0.0f32, |s, t| s + at(t));
+    let mean = total / times as f32;
+    let var = (0..times).fold(0.0f32, |s, t| s + (at(t) - mean) * (at(t) - mean));
+    (var / times as f32).sqrt()
+}
+
+/// How many of the voxels' standard deviations are beyond single precision: ANTs' histogram of them
+/// (`ThreeTissueConfounds`, `CompCorrAuto`) then has bins without end, and it dies (ANTS-237).
+pub fn endless_deviations(
+    series: Series<'_>,
+    voxels: &[usize],
+    n_threads: usize,
+) -> Result<usize, FilterError> {
+    Ok(parallel::with_threads(n_threads, || {
+        (voxels.par_iter())
+            .filter(|&&v| deviation(series, v) == f32::INFINITY)
+            .count()
+    })?)
+}
+
 fn comp_corr_here(series: Series<'_>, voxels: &[usize], components: usize) -> Option<CompCorr> {
     let times = series.times();
-    // The standard deviations, in float.
-    let deviation: Vec<f32> = voxels
-        .par_iter()
-        .map(|&v| {
-            let at = |t: usize| series.data[t * series.volume + v];
-            let total = (0..times).fold(0.0f32, |s, t| s + at(t));
-            let mean = total / times as f32;
-            let var = (0..times).fold(0.0f32, |s, t| s + (at(t) - mean) * (at(t) - mean));
-            (var / times as f32).sqrt()
-        })
-        .collect();
+    let deviation: Vec<f32> = voxels.par_iter().map(|&v| deviation(series, v)).collect();
     let largest = deviation
         .iter()
         .fold(0.0f32, |m, &v| if v > m { v } else { m });

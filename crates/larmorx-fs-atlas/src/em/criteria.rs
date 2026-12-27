@@ -9,6 +9,7 @@
 use larmorx_core::defects::{FS_1450, UpstreamDefects};
 use larmorx_core::math::log;
 use larmorx_core::vnl_fixed;
+use larmorx_core::vnl_qr::Qr;
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::volume::cma;
@@ -144,17 +145,15 @@ pub fn matrix(tri: &[f32], n: usize, whole: bool) -> Vec<f32> {
 
 /// A matrix's determinant and inverse in single precision (zeros for a singular one).
 pub fn determinant_and_inverse(m: &[f32], n: usize) -> (f32, Vec<f32>) {
-    if n <= 4 {
-        let d = vnl_fixed::determinant::<f32>(m, n);
-        if d == 0.0 {
-            return (d, vec![0.0; n * n]);
-        }
-        return (d, vnl_fixed::inverse::<f32>(m, n));
-    }
-    let wide: Vec<f64> = m.iter().map(|&v| f64::from(v)).collect();
-    let (d, inverse) = crate::model::det_inverse(&wide, n);
-    let inverse = inverse.map_or(vec![0.0; n * n], |v| v.iter().map(|&v| v as f32).collect());
-    (d as f32, inverse)
+    let d = vnl_fixed::determinant::<f32>(m, n);
+    let inverse = if d == 0.0 {
+        vec![0.0; n * n]
+    } else if n <= 4 {
+        vnl_fixed::inverse::<f32>(m, n)
+    } else {
+        Qr::<f32>::new(m, n, n).inverse().0
+    };
+    (d, inverse)
 }
 
 /// A sample outside the volume.

@@ -16,7 +16,13 @@ use larmorx_core::cfmt::Streams;
 use larmorx_core::defects::{FS_813, Notices, UpstreamDefects};
 
 use super::msg::*;
+use super::scaled;
 
+#[path = "arithmetic.rs"]
+mod arithmetic;
+use arithmetic::Arithmetic;
+
+const DCTSIZE: usize = 8;
 const DCTSIZE2: usize = 64;
 const NUM_QUANT_TBLS: usize = 4;
 const NUM_HUFF_TBLS: usize = 4;
@@ -65,6 +71,21 @@ pub enum ColorSpace {
     Cmyk,
     /// `JCS_YCCK`.
     Ycck,
+    /// `JCS_BG_YCC` and `JCS_BG_RGB` (release 9: a wider range of colours).
+    WideYcc,
+    WideRgb,
+}
+
+/// Whose reading of a file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Release {
+    /// 6b (1998), the library's default here.
+    #[default]
+    R6b,
+    /// 9f (2024): colour planes of half the size are brought to the full one by the inverse
+    /// transform ([`super::scaled`]), not by interpolation; the green of YCbCr has one more digit;
+    /// and the components' names decide the colour space before the markers do.
+    R9f,
 }
 
 /// What `jpeg_read_header` leaves in the decompress object.
@@ -104,6 +125,15 @@ pub struct Options {
     /// machine's memory as the caller models it: past it the decoder ends as IJG's memory manager
     /// does when `malloc` fails (`Insufficient memory (case 4)`). `None`: no limit.
     pub max_alloc: Option<u64>,
+}
+
+/// How [`decode_own`] and [`read_own_header`] take a file.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Reading {
+    pub release: Release,
+    /// `jpeg_color_space` as a program sets it after the header; [`ColorSpace::Unknown`]: the
+    /// components are what they are (with [`decode_own`]).
+    pub color_space: Option<ColorSpace>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,6 +184,8 @@ struct Comp {
     quant: Option<[u16; DCTSIZE2]>,
     /// `dct_table` (the slow integer IDCT's multipliers: the quantization values).
     dct_table: [i32; DCTSIZE2],
+    /// `DCT_h_scaled_size` and `DCT_v_scaled_size`: the samples a block becomes.
+    block: (usize, usize),
 }
 
 impl Default for Comp {
@@ -177,6 +209,7 @@ impl Default for Comp {
             last_row_height: 0,
             quant: None,
             dct_table: [0; DCTSIZE2],
+            block: (DCTSIZE, DCTSIZE),
         }
     }
 }
@@ -215,6 +248,7 @@ struct D<'a, 's> {
     err: ErrMgr,
     streams: &'s mut dyn Streams,
     opts: Options,
+    reading: Reading,
     notices: Notices,
     // marker reader
     saw_soi: bool,
@@ -230,6 +264,7 @@ struct D<'a, 's> {
     comps: Vec<Comp>,
     progressive: bool,
     arith: bool,
+    baseline: bool,
     restart_interval: u32,
     jpeg_color_space: ColorSpace,
     saw_jfif: bool,
@@ -276,6 +311,7 @@ struct D<'a, 's> {
     cur_dc: [usize; D_MAX_BLOCKS_IN_MCU],
     cur_ac: [usize; D_MAX_BLOCKS_IN_MCU],
     phuff_ac: usize,
+    arithmetic: Box<Arithmetic>,
     // coefficient controller
     input_imcu_row: u32,
     mcu_rows_per_imcu_row: i32,
@@ -290,7 +326,7 @@ struct D<'a, 's> {
 type Blocks = [[i16; DCTSIZE2]];
 
 impl<'a, 's> D<'a, 's> {
-    fn new(data: &'a [u8], streams: &'s mut dyn Streams, opts: Options) -> Self {
+    fn new(data: &'a [u8], streams: &'s mut dyn Streams, opts: Options, reading: Reading) -> Self {
         D {
             src: Src {
                 data,
@@ -302,6 +338,7 @@ impl<'a, 's> D<'a, 's> {
             err: ErrMgr::default(),
             streams,
             opts,
+            reading,
             notices: Notices::new(opts.upstream_defects),
             saw_soi: false,
             saw_sof: false,
@@ -315,6 +352,7 @@ impl<'a, 's> D<'a, 's> {
             comps: Vec::new(),
             progressive: false,
             arith: false,
+            baseline: false,
             restart_interval: 0,
             jpeg_color_space: ColorSpace::Unknown,
             saw_jfif: false,
@@ -358,6 +396,7 @@ impl<'a, 's> D<'a, 's> {
             cur_dc: [0; D_MAX_BLOCKS_IN_MCU],
             cur_ac: [0; D_MAX_BLOCKS_IN_MCU],
             phuff_ac: 0,
+            arithmetic: Box::default(),
             input_imcu_row: 0,
             mcu_rows_per_imcu_row: 0,
             coefs: Vec::new(),
@@ -442,6 +481,7 @@ impl<'a, 's> D<'a, 's> {
         self.saw_adobe = false;
         self.adobe_transform = 0;
         self.saw_soi = true;
+        *self.arithmetic = Arithmetic::default();
         Ok(())
     }
 
@@ -712,7 +752,10 @@ impl<'a, 's> D<'a, 's> {
             }
             match self.unread_marker {
                 0xD8 => self.get_soi()?,
-                0xC0 | 0xC1 => self.get_sof(false, false)?,
+                m @ (0xC0 | 0xC1) => {
+                    self.baseline = m == 0xC0;
+                    self.get_sof(false, false)?;
+                }
                 0xC2 => self.get_sof(true, false)?,
                 0xC9 => self.get_sof(false, true)?,
                 0xCA => self.get_sof(true, true)?,
@@ -729,6 +772,7 @@ impl<'a, 's> D<'a, 's> {
                     self.unread_marker = 0;
                     return Ok(Ret::ReachedEoi);
                 }
+                0xCC if self.reading.release == Release::R9f => self.get_dac()?,
                 // DAC: arithmetic coding is not compiled (get_dac is skip_variable)
                 0xCC => self.skip_variable()?,
                 0xC4 => self.get_dht()?,
@@ -824,6 +868,12 @@ impl<'a, 's> D<'a, 's> {
             c.downsampled_width = div_round_up(w * c.h as u64, mh) as u32;
             c.downsampled_height = div_round_up(hh * c.v as u64, mv) as u32;
             c.quant = None;
+            if self.reading.release == Release::R9f {
+                c.block = (
+                    scaled::block_size(c.h, self.max_h),
+                    scaled::block_size(c.v, self.max_v),
+                );
+            }
         }
         self.total_imcu_rows = div_round_up(hh, mv * 8) as u32;
         self.has_multiple_scans =
@@ -903,7 +953,9 @@ impl<'a, 's> D<'a, 's> {
     fn start_input_pass(&mut self) -> Result<(), Fatal> {
         self.per_scan_setup()?;
         self.latch_quant_tables()?;
-        if self.progressive {
+        if self.arith {
+            self.start_pass_arithmetic()?;
+        } else if self.progressive {
             self.start_pass_phuff()?;
         } else {
             self.start_pass_huff()?;
@@ -958,6 +1010,22 @@ impl<'a, 's> D<'a, 's> {
 
     /// `default_decompress_parms`'s colour space.
     fn default_decompress_parms(&mut self) {
+        if self.reading.release == Release::R9f {
+            let ids: Vec<i32> = self.comps.iter().map(|c| c.id).collect();
+            let known = match ids[..] {
+                [1, 2, 3] => Some(ColorSpace::YCbCr),
+                [1, 0x22, 0x23] => Some(ColorSpace::WideYcc),
+                [0x52, 0x47, 0x42] => Some(ColorSpace::Rgb),
+                [0x72, 0x67, 0x62] => Some(ColorSpace::WideRgb),
+                [1, 2, 3, 4] => Some(ColorSpace::Ycck),
+                [0x43, 0x4d, 0x59, 0x4b] => Some(ColorSpace::Cmyk),
+                _ => None,
+            };
+            if let Some(space) = known {
+                self.jpeg_color_space = space;
+                return;
+            }
+        }
         self.jpeg_color_space = match self.num_components {
             1 => ColorSpace::Grayscale,
             3 => {
@@ -1249,6 +1317,9 @@ impl<'a, 's> D<'a, 's> {
 
     /// `decode_mcu` (sequential): `idx[blkn]` is the slot of each block of the MCU in `blocks`.
     fn decode_mcu(&mut self, blocks: &mut Blocks, idx: &[usize]) -> Result<(), Fatal> {
+        if self.arith {
+            return self.decode_mcu_arithmetic(blocks, idx);
+        }
         if self.restart_interval != 0 && self.restarts_to_go == 0 {
             self.process_restart()?;
         }
@@ -1308,8 +1379,8 @@ impl<'a, 's> D<'a, 's> {
 
     // ---- jdphuff.c ----
 
-    /// `start_pass_phuff_decoder`.
-    fn start_pass_phuff(&mut self) -> Result<(), Fatal> {
+    /// The checks of a progressive scan's parameters, and what the scans have given so far.
+    fn check_progression(&mut self) -> Result<(), Fatal> {
         let is_dc_band = self.ss == 0;
         let mut bad = false;
         if is_dc_band {
@@ -1354,6 +1425,13 @@ impl<'a, 's> D<'a, 's> {
                 self.warn(JWRN_BOGUS_PROGRESSION, &[a, b]);
             }
         }
+        Ok(())
+    }
+
+    /// `start_pass_phuff_decoder`.
+    fn start_pass_phuff(&mut self) -> Result<(), Fatal> {
+        self.check_progression()?;
+        let is_dc_band = self.ss == 0;
         for ci in 0..self.comps_in_scan {
             let k = self.cur_comp[ci];
             if is_dc_band {
@@ -1380,6 +1458,9 @@ impl<'a, 's> D<'a, 's> {
 
     /// The progressive decoders' `decode_mcu` (the one `start_pass_phuff` chose).
     fn decode_mcu_prog(&mut self, blocks: &mut Blocks, idx: &[usize]) -> Result<(), Fatal> {
+        if self.arith {
+            return self.decode_mcu_arithmetic(blocks, idx);
+        }
         if self.restart_interval != 0 && self.restarts_to_go == 0 {
             self.process_restart()?;
         }
@@ -1784,9 +1865,18 @@ fn idct_islow(coef: &[i16; DCTSIZE2], quant: &[i32; DCTSIZE2], out: &mut [u8], s
     }
 }
 
+/// The inverse transform of one of a component's blocks, to the samples it becomes.
+fn idct(coef: &[i16; DCTSIZE2], c: &Comp, out: &mut [u8], stride: usize) {
+    if c.block == (DCTSIZE, DCTSIZE) {
+        idct_islow(coef, &c.dct_table, out, stride);
+    } else {
+        scaled::idct(coef, &c.dct_table, c.block, out, stride);
+    }
+}
+
 /// `IDCT_range_limit(cinfo)[x & RANGE_MASK]`: the table's entries from CENTERJSAMPLE on: 128 to
 /// 255, then 255 (to 511), then 0 (to 895), then 0 to 127.
-fn range_limit(x: i32) -> u8 {
+pub(super) fn range_limit(x: i32) -> u8 {
     let t = ((x & 1023) + 512) & 1023; // x's low ten bits as -512..511, shifted by 512
     (t - 512 + 128).clamp(0, 255) as u8
 }
@@ -1829,7 +1919,13 @@ struct YccTables {
 }
 
 impl YccTables {
-    fn new() -> Self {
+    /// `wide`: `build_bg_ycc_rgb_table`'s, twice as large.
+    fn new(release: Release, wide: bool) -> Self {
+        let (cr_r, cb_b, cr_g, cb_g) = match (release, wide) {
+            (Release::R6b, _) => (1.40200, 1.77200, 0.71414, 0.34414),
+            (Release::R9f, false) => (1.402, 1.772, 0.714136286, 0.344136286),
+            (Release::R9f, true) => (2.804, 3.544, 1.428272572, 0.688272572),
+        };
         let fix = |x: f64| (x * 65536.0 + 0.5) as i64;
         let one_half = 1i64 << 15;
         let mut t = YccTables {
@@ -1840,20 +1936,24 @@ impl YccTables {
         };
         for i in 0..256usize {
             let x = i as i64 - 128;
-            t.cr_r[i] = ((fix(1.40200) * x + one_half) >> 16) as i32;
-            t.cb_b[i] = ((fix(1.77200) * x + one_half) >> 16) as i32;
-            t.cr_g[i] = -fix(0.71414) * x;
-            t.cb_g[i] = -fix(0.34414) * x + one_half;
+            t.cr_r[i] = ((fix(cr_r) * x + one_half) >> 16) as i32;
+            t.cb_b[i] = ((fix(cb_b) * x + one_half) >> 16) as i32;
+            t.cr_g[i] = -fix(cr_g) * x;
+            t.cb_g[i] = -fix(cb_g) * x + one_half;
         }
         t
     }
 }
 
-/// The colour conversion `jinit_color_deconverter` chose (for `JCS_RGB` output).
+/// The colour conversion `jinit_color_deconverter` chose (for `JCS_RGB` output, or for the file's own
+/// kind of colours).
 enum Convert {
     Ycc(Box<YccTables>),
     Gray,
-    Null,
+    /// The components as they are.
+    Null(usize),
+    /// `ycck_cmyk_convert`.
+    Ycck(Box<YccTables>),
 }
 
 /// The output side: planes, upsamplers and converter.
@@ -1934,11 +2034,23 @@ impl Output {
                         self.rgb[3 * x..3 * x + 3].fill(g);
                     }
                 }
-                Convert::Null => {
+                Convert::Null(n) => {
                     for x in 0..w {
-                        for c in 0..3 {
-                            self.rgb[3 * x + c] = self.up_rows[c][x];
+                        for c in 0..*n {
+                            self.rgb[n * x + c] = self.up_rows[c][x];
                         }
+                    }
+                }
+                Convert::Ycck(t) => {
+                    for x in 0..w {
+                        let y0 = self.up_rows[0][x] as i32;
+                        let cb = self.up_rows[1][x] as usize;
+                        let cr = self.up_rows[2][x] as usize;
+                        let green = ((t.cb_g[cb] + t.cr_g[cr]) >> 16) as i32;
+                        self.rgb[4 * x] = clamp_sample(255 - (y0 + t.cr_r[cr]));
+                        self.rgb[4 * x + 1] = clamp_sample(255 - (y0 + green));
+                        self.rgb[4 * x + 2] = clamp_sample(255 - (y0 + t.cb_b[cb]));
+                        self.rgb[4 * x + 3] = self.up_rows[3][x];
                     }
                 }
             }
@@ -1991,7 +2103,16 @@ fn h2v2_fancy(in0: &[u8], in1: &[u8], dw: usize, out: &mut [u8]) {
 /// `jpeg_read_header(cinfo, TRUE)` on a file's bytes (`jpeg_stdio_src`), then
 /// `jpeg_destroy_decompress`: FreeSurfer's `JPEGReadHeader`.
 pub fn read_header(data: &[u8], streams: &mut dyn Streams, opts: Options) -> Result<Header, Fatal> {
-    let mut d = D::new(data, streams, opts);
+    read_own_header(data, streams, (opts, Reading::default()))
+}
+
+/// [`read_header`] as [`decode_own`] takes the file.
+pub fn read_own_header(
+    data: &[u8],
+    streams: &mut dyn Streams,
+    (opts, reading): (Options, Reading),
+) -> Result<Header, Fatal> {
+    let mut d = D::new(data, streams, opts, reading);
     d.read_header()?;
     Ok(d.header())
 }
@@ -2006,16 +2127,49 @@ pub fn decode_rgb(
     notices: &mut Notices,
     row: &mut dyn FnMut(&[u8]),
 ) -> Result<Header, Fatal> {
-    let mut d = D::new(data, streams, opts);
-    let r = decompress(&mut d, row);
+    decode(
+        data,
+        streams,
+        (opts, Reading::default()),
+        notices,
+        true,
+        row,
+    )
+}
+
+/// The decompressor with the output colours `jpeg_read_header` chose: gray for one component, RGB for
+/// three, CMYK for four. Otherwise as [`decode_rgb`].
+pub fn decode_own(
+    data: &[u8],
+    streams: &mut dyn Streams,
+    how: (Options, Reading),
+    notices: &mut Notices,
+    row: &mut dyn FnMut(&[u8]),
+) -> Result<Header, Fatal> {
+    decode(data, streams, how, notices, false, row)
+}
+
+fn decode(
+    data: &[u8],
+    streams: &mut dyn Streams,
+    (opts, reading): (Options, Reading),
+    notices: &mut Notices,
+    rgb: bool,
+    row: &mut dyn FnMut(&[u8]),
+) -> Result<Header, Fatal> {
+    let mut d = D::new(data, streams, opts, reading);
+    let r = decompress(&mut d, rgb, row);
     notices
         .extend(std::mem::replace(&mut d.notices, Notices::new(opts.upstream_defects)).into_vec());
     r?;
     Ok(d.header())
 }
 
-fn decompress(d: &mut D, row: &mut dyn FnMut(&[u8])) -> Result<(), Fatal> {
+fn decompress(d: &mut D, rgb: bool, row: &mut dyn FnMut(&[u8])) -> Result<(), Fatal> {
     d.read_header()?;
+    if let Some(space) = d.reading.color_space {
+        d.jpeg_color_space = space;
+    }
     // jpeg_start_decompress -> master_selection (out_color_space JCS_RGB)
     let w = d.image_width as usize;
     let h = d.image_height as usize;
@@ -2023,25 +2177,34 @@ fn decompress(d: &mut D, row: &mut dyn FnMut(&[u8])) -> Result<(), Fatal> {
     let ncomp = d.num_components;
     let bad_space = match d.jpeg_color_space {
         ColorSpace::Grayscale => ncomp != 1,
-        ColorSpace::Rgb | ColorSpace::YCbCr => ncomp != 3,
+        ColorSpace::Rgb | ColorSpace::YCbCr | ColorSpace::WideYcc | ColorSpace::WideRgb => {
+            ncomp != 3
+        }
         ColorSpace::Cmyk | ColorSpace::Ycck => ncomp != 4,
         ColorSpace::Unknown => ncomp < 1,
     };
     if bad_space {
         return Err(d.fatal(JERR_BAD_J_COLORSPACE, &[]));
     }
+    let release = d.reading.release;
+    let ycc = |wide| Box::new(YccTables::new(release, wide));
     let convert = match d.jpeg_color_space {
-        ColorSpace::YCbCr => Convert::Ycc(Box::new(YccTables::new())),
-        ColorSpace::Grayscale => Convert::Gray,
-        ColorSpace::Rgb => Convert::Null,
+        ColorSpace::YCbCr => Convert::Ycc(ycc(false)),
+        ColorSpace::WideYcc => Convert::Ycc(ycc(true)),
+        ColorSpace::Grayscale if rgb => Convert::Gray,
+        ColorSpace::Grayscale => Convert::Null(1),
+        ColorSpace::Rgb => Convert::Null(3),
+        ColorSpace::Cmyk if !rgb => Convert::Null(4),
+        ColorSpace::Unknown if !rgb => Convert::Null(ncomp as usize),
+        ColorSpace::Ycck if !rgb => Convert::Ycck(ycc(false)),
         _ => return Err(d.fatal(JERR_CONVERSION_NOTIMPL, &[])),
     };
     // jinit_upsampler
     let mut ups = Vec::new();
     for c in &d.comps {
-        let (hi, vi) = (c.h, c.v);
+        let (hi, vi) = (c.h * c.block.0 as i32 / 8, c.v * c.block.1 as i32 / 8);
         let (ho, vo) = (d.max_h, d.max_v);
-        let fancy_ok = c.downsampled_width > 2;
+        let fancy_ok = c.downsampled_width > 2 && release == Release::R6b;
         let u = if hi == ho && vi == vo {
             Up::Full
         } else if hi * 2 == ho && vi == vo {
@@ -2055,7 +2218,11 @@ fn decompress(d: &mut D, row: &mut dyn FnMut(&[u8])) -> Result<(), Fatal> {
         };
         ups.push(u);
     }
-    if d.arith {
+    if release == Release::R9f && !d.baseline && !d.progressive && d.se != 63 {
+        // Release 8 and later take the last coefficient's number for the blocks' size.
+        return Err(d.fatal(JERR_NOT_COMPILED, &[]));
+    }
+    if d.arith && release == Release::R6b {
         return Err(d.fatal(JERR_ARITH_NOTIMPL, &[]));
     }
     if d.progressive {
@@ -2080,13 +2247,18 @@ fn decompress(d: &mut D, row: &mut dyn FnMut(&[u8])) -> Result<(), Fatal> {
         v.resize(total as usize, [0; DCTSIZE2]);
         d.coefs = v;
     }
+    let channels = match &convert {
+        Convert::Null(n) => *n,
+        Convert::Ycck(_) => 4,
+        _ => 3,
+    };
     let mut output = Output {
         planes: d
             .comps
             .iter()
             .map(|c| {
-                let width = c.width_in_blocks as usize * 8;
-                let rows_per_imcu = c.v as usize * 8;
+                let width = c.width_in_blocks as usize * c.block.0;
+                let rows_per_imcu = c.v as usize * c.block.1;
                 Plane {
                     width,
                     rows_per_imcu,
@@ -2111,7 +2283,7 @@ fn decompress(d: &mut D, row: &mut dyn FnMut(&[u8])) -> Result<(), Fatal> {
             })
             .collect(),
         up_rows: vec![vec![0; round_up(w as u64, d.max_h as u64) as usize + 16]; ncomp as usize],
-        rgb: vec![0; 3 * w],
+        rgb: vec![0; channels * w],
     };
     // start_input_pass for the first scan
     d.start_input_pass()?;
@@ -2214,18 +2386,13 @@ fn decompress_onepass(
                 let plane = &mut output.planes[c.index];
                 let width = plane.width;
                 let rows = plane.imcu_rows_mut(imcu);
-                let start_col = mcu_col as usize * c.mcu_width as usize * 8;
+                let start_col = mcu_col as usize * c.mcu_width as usize * c.block.0;
                 for yindex in 0..c.mcu_height {
                     if d.input_imcu_row < last_imcu_row || yoffset + yindex < c.last_row_height {
-                        let r0 = ((yoffset + yindex) * 8) as usize;
+                        let r0 = (yoffset + yindex) as usize * c.block.1;
                         for xindex in 0..useful_width as usize {
-                            let col = start_col + xindex * 8;
-                            idct_islow(
-                                &mcu[blkn + xindex],
-                                &c.dct_table,
-                                &mut rows[r0 * width + col..],
-                                width,
-                            );
+                            let col = start_col + xindex * c.block.0;
+                            idct(&mcu[blkn + xindex], c, &mut rows[r0 * width + col..], width);
                         }
                     }
                     blkn += c.mcu_width as usize;
@@ -2262,10 +2429,10 @@ fn idct_row(d: &D, output: &mut Output, imcu: usize) {
             let brow = imcu * v + br;
             for bn in 0..c.width_in_blocks as usize {
                 let blk = &d.coefs[base + brow * stride + bn];
-                idct_islow(
+                idct(
                     blk,
-                    &c.dct_table,
-                    &mut rows[br * 8 * width + bn * 8..],
+                    c,
+                    &mut rows[br * c.block.1 * width + bn * c.block.0..],
                     width,
                 );
             }
@@ -2397,10 +2564,10 @@ fn idct_smooth_row(d: &D, output: &mut Output, imcu: usize, latch: &[[i32; 6]]) 
                 if al != 0 && ws[2] == 0 {
                     ws[2] = predict(al, 9 * q00 * (d4 + d6 - 2 * d5), q02);
                 }
-                idct_islow(
+                idct(
                     &ws,
-                    &c.dct_table,
-                    &mut rows[br * 8 * width + bn * 8..],
+                    c,
+                    &mut rows[br * c.block.1 * width + bn * c.block.0..],
                     width,
                 );
                 dc1 = dc2;

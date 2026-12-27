@@ -115,8 +115,10 @@ pub struct Plane {
 pub struct Picture {
     pub size: Size,
     pub planes: Vec<Plane>,
-    /// The codestream has its end marker.
+    /// The codestream has its end marker. Every version of OpenJPEG refuses one without; only where
+    /// just two other bytes stand in its place do the newer ones (GDCM's, dcm2niix') read it.
     pub ended: bool,
+    pub nearly_ended: bool,
     /// Some precinct has no code-block, some tile stands in several parts, the main header holds the packet headers.
     pub vacant: bool,
     pub split: bool,
@@ -175,6 +177,7 @@ pub fn decode(b: &[u8]) -> Result<Picture> {
         size,
         planes,
         ended: stream.ended,
+        nearly_ended: stream.nearly_ended,
         vacant,
         split: stream.split,
         packed: stream.packed,
@@ -217,6 +220,16 @@ mod tests {
                 assert_eq!((p.planes[0].width, p.planes[0].height), (w, h));
                 assert_eq!(p.planes[0].values, x, "{w} by {h}, {bits} bits");
                 assert!(p.ended && !p.split && !p.packed);
+                let end = b.len() - 2;
+                for (tail, ended, nearly) in [
+                    (&[][..], false, false),
+                    (&[0xff, 0xd9, 0], true, false),
+                    (&[0xff, 0xd8], false, true),
+                    (&[0, 0, 0], false, false),
+                ] {
+                    let p = decode(&[&b[..end], tail].concat()).unwrap();
+                    assert_eq!((p.ended, p.nearly_ended), (ended, nearly));
+                }
                 let file = boxed(&b, shape);
                 let (inside, boxes) = codestream_of(&file).unwrap();
                 assert_eq!(

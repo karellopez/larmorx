@@ -9,17 +9,15 @@ second (the brain with its segmentation, ``norm.mgz`` to ``brain.mgz``) and the 
 
 from __future__ import annotations
 
-import json
-import re
 from dataclasses import replace
 
 import numpy as np
 
-from larmorx_validation.evidence import common, core, words
+from larmorx_validation.evidence import common, core
+from larmorx_validation.evidence import freesurfer_page as page
 from larmorx_validation.evidence import freesurfer_step as fs
 from larmorx_validation.evidence.freesurfer_step import Side
 from larmorx_validation.figures import cache as fcache
-from larmorx_validation.figures.core import sha256
 
 TOOL = "freesurfer-mri-normalize"
 PROGRAM = "mri_normalize"
@@ -39,35 +37,13 @@ SIDES = [
 ]
 REPLICA_ONLY = [s for s in SIDES if s.who != "clean-room" and s.label != "fs-1"]
 
-#: The heads shown: what they are; their datasets and licences come from the test data's catalog.
-HEADS = {
-    "ds000005-sub-01": "an adult, 3 T",
-    "ds005003-sub-RS001": "an adult with a glioma",
-    "ds004173-sub-603309": "an adult, still",
-    "ds000228-sub-pixar008": "a child of three and a half years",
-    "ds000256-sub-CTS203": "a child, with a T2-weighted image",
-}
-
-
-def data_of(head: str) -> dict:
-    """A head's dataset, subject and licence, from larmorx-testdata's catalog."""
-    from larmorx_validation.evidence.credits import _catalog
-
-    accession, subject = head.split("-", 1)
-    licence = _catalog().collections[f"openneuro-{accession}"].licence
-    return {"dataset": f"OpenNeuro {accession}", "subject": subject, "licence": licence}
-
-
-def head_of(run: str) -> str:
-    return re.sub(r"-(classic|v8)(-.*)?$", "", run)
-
 
 def _entry(ctx: core.Context, run: str, call: str, step: str, sides, inputs, outputs, what: str):
     sides = [replace(s, recording=s.recording.format(run)) for s in sides]
     return fcache.entry(
         ctx.figures_context(),
         TOOL,
-        f"{call}-{head_of(run)}",
+        f"{call}-{page.head_of(run)}",
         f"{what} on {run}: FreeSurfer 8.2.0's program and LARMORX's ports",
         fs.compute(run, step, sides, inputs, outputs),
     )
@@ -91,16 +67,8 @@ def second_image(ctx: core.Context, run: str):
                   {"T2.norm.mgz": "mri/T2.norm.mgz"}, "recon-all's mri_normalize call on a T2-weighted image")  # fmt: skip
 
 
-def finished(run: str, name: str):
-    """A file of the recorded head's finished folder."""
-    from larmorx_validation.evidence.common import oracles
-
-    root = oracles() / "freesurfer-8.2.0" / "runs" / run / "subjects"
-    return next(p for p in root.glob(f"*/{name}") if "fsaverage" not in str(p))
-
-
 def _white_matter(run: str) -> np.ndarray:
-    seg = common.load(str(finished(run, "mri/aseg.mgz")))
+    seg = common.load(str(page.finished(run, "mri/aseg.mgz")))
     return np.isin(seg, (2, 41))
 
 
@@ -125,11 +93,9 @@ def _histogram(wm: np.ndarray, before: np.ndarray, after: dict[str, np.ndarray],
         "x_label": "intensity",
         "x": list(range(40, 181)),
         "key": [{"label": s["label"], "mark": s["mark"]} for s in series],
-        "panels": [
-            {"label": "% of the white matter's voxels at or below each intensity", "series": series}
-        ],
+        "panels": [{"label": "% of the white matter at or below it", "series": series}],
         "note": f"{n:,} voxels labelled white matter in the finished head's `aseg.mgz`, {what}. The three "
-        "lines after normalisation lie on each other: the outputs are the same values. The steeper the line around 110, the more alike the white matter is.",
+        "lines after normalisation lie on each other: the outputs are the same values. The lines give the share of its voxels up to each intensity: the steeper around 110, the more alike the white matter is.",
     }
 
 
@@ -177,7 +143,7 @@ def example(ctx: core.Context, ex_id: str, entry, run: str, *, title: str, outpu
     else:
         from scipy import ndimage
 
-        mask = np.asanyarray(nib.load(str(finished(run, "mri/brainmask.mgz"))).dataobj) > 0
+        mask = np.asanyarray(nib.load(str(page.finished(run, "mri/brainmask.mgz"))).dataobj) > 0
         region = ndimage.binary_dilation(mask, iterations=2)
     grid = core.Grid.around(img, region)
     ex = exm.Example(ctx, grid, region, view=view)
@@ -236,16 +202,13 @@ def example(ctx: core.Context, ex_id: str, entry, run: str, *, title: str, outpu
     for p in parts["panels"]:
         side = next((s for s in sides if s.label == p["id"]), None)
         p["port"] = side.who if side else "input"
-    ds = data_of(head_of(run))
+    ds = page.data_of(page.head_of(run))
     c = _changed(first, arrays[MAIN], wm)
     if through:  # the 10 mm around that place (voxels of 1 mm)
         x, y, z = (np.arange(n) - v for n, v in zip(ex.m.shape, at, strict=True))
         near = x[:, None, None] ** 2 + y[None, :, None] ** 2 + z[None, None, :] ** 2 <= 100
         c["near_before"] = float(ex.values(ex.key(base, out))[near].mean())
         c["near_after"] = float(ex.values(ex.key(MAIN, out))[near].mean())
-    sec = fs.seconds(info)
-    times = "; ".join(f"{fs.label(PROGRAM, s)[0]} ({s.mode + ', ' if s.who != 'original' else ''}{fs.threads(s.threads)}) {sec[s.label]:.1f}"
-                      for s in sides)  # fmt: skip
     lines = {}
     if output != "T2.norm.mgz":
         lines["white-matter"] = _histogram(
@@ -257,15 +220,15 @@ def example(ctx: core.Context, ex_id: str, entry, run: str, *, title: str, outpu
         "title": title,
         "summary": summary,
         "facts": [
-            {"label": "Data", "text": f"{ds['dataset']}, {ds['subject']} ({ds['licence']}): {HEADS[head_of(run)]}; "
+            {"label": "Data", "text": f"{ds['dataset']}, {ds['subject']} ({ds['licence']}): {page.HEADS[page.head_of(run)]}; "
              + ("the whole head: the scan was defaced before it was published" if show == "head"
                 else "shown inside the brain mask, dilated by 2 voxels")},
-            {"label": "Step", "text": f"recon-all's step {info['step'].split('-')[0].lstrip('0')} on this head ({info['recording'].replace(head_of(run) + '-', '')} stream), its folder rebuilt as it was before the step"},
+            {"label": "Step", "text": f"recon-all's step {info['step'].split('-')[0].lstrip('0')} on this head ({info['recording'].replace(page.head_of(run) + '-', '')} stream), its folder rebuilt as it was before the step"},
             {"label": "Command", "text": f"`{call}`"},
             {"label": "White matter", "text": f"median {c['median_before']:.3g} before and {c['median_after']:.3g} after; the middle half of its {c['voxels']:,} voxels "
              f"spans {c['iqr_before']:.2g} units before and {c['iqr_after']:.2g} after"},
             *(facts or []),
-            {"label": "Seconds", "text": f"{times}. FreeSurfer's are recon-all's own run; the ports ran beside other work (load {info['load']:.0f}): a first estimate"},
+            {"label": "Seconds", "text": page.seconds(PROGRAM, sides, info)},
             {"label": "Programs", "text": "; ".join(info["versions"].values())},
             {"label": "Grid", "text": common.describe_grid(img, grid.shape).replace(" around the brain", "")},
         ],
@@ -367,191 +330,18 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
 # --------------------------------------------------------------------------------- the records
 
 
-def _load(ctx: core.Context, name: str) -> dict:
-    return json.loads(
-        fs.repo_file(ctx.repo, f"docs/validation/{name}.json").read_text(encoding="utf-8")
-    )
-
-
-def _source(ctx: core.Context, name: str, rec: dict) -> list[dict]:
-    commit = rec.get("larmorx_commit") or rec["environment"]["larmorx_commit"]
-    out = []
-    text = fs.repo_file(ctx.repo, f"docs/validation/{name}.md").read_text(encoding="utf-8")
-    day = rec.get("generated") or re.search(r"\*\*Generated:\*\* (\S+)", text).group(1)
-    for ext in ("json", "md"):
-        path = f"docs/validation/{name}.{ext}"
-        out.append(
-            {
-                "path": path,
-                "sha256": sha256(fs.repo_file(ctx.repo, path)),
-                "generated": day,
-                "larmorx_commit": commit,
-            }
-        )
-    return out
-
-
-CATEGORIES = {
-    "recon-all": "recon-all's recorded calls",
-    "options": "options, volumes and failures",
-    "lines": "chosen command lines, in groups",
-    "random": "command lines drawn at random",
-    "recorded": "recon-all's recorded calls",
-}
-
-
-def clean_cases(ctx: core.Context, rec: dict) -> list[dict]:
-    """The comparison suite's cases: each one a group of command lines."""
-    text = fs.repo_file(ctx.repo, f"docs/validation/{CLEAN_RECORD}.md").read_text(encoding="utf-8")
-    what = dict(re.findall(r"^\| `([^`]+)` \| \w+ \| [^|]+ \| (.+?) \|$", text, re.M))
-    out = []
-    for r in rec["results"]:
-        lines = next(
-            (
-                re.match(r"(\d+) lines", k)
-                for k in r.get("measured", {})
-                if re.match(r"\d+ lines", k)
-            ),
-            None,
-        )
-        head = head_of(r["case"].removeprefix("calls-"))
-        n = f"{lines.group(1)} command lines: " if lines else ""
-        ok = r["status"] == "pass"
-        example = {"calls-ds000005-sub-01-classic": "t1-ds000005", "calls-ds005003-sub-RS001-classic": "brain-ds005003",
-                   "calls-ds000228-sub-pixar008-classic": "t1-ds000228"}.get(r["case"])  # fmt: skip
-        case = {
-            "id": r["case"], "category": "recon-all" if r["category"] == "recorded" else r["category"],
-            "description": n + what.get(r["case"], ""), "command": "",
-            "results": {"clean-room": {
-                "outcome": r["status"], "verdict": "bit-identical" if ok else "open",
-                "checks": f"{r['checks_passed']}/{r['checks_total']}",
-                "reason": (f"FreeSurfer's volumes of {head}, every byte, in `reproduce` and in `fix`, on one thread and on four" if r["category"] == "recorded"
-                           else "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same but for the corrections it names"),
-            }},
-        }  # fmt: skip
-        if example:
-            case["example"] = example
-        out.append(case)
-    return out
-
-
-def merged(replica: list[dict], clean: list[dict]) -> list[dict]:
-    """The two records' cases, a case both hold on one line."""
-    by = {c["id"]: c for c in replica}
-    out = list(replica)
-    for c in clean:
-        if c["id"] in by:
-            by[c["id"]]["results"].update(c["results"])
-            by[c["id"]].setdefault("example", c.get("example"))
-        else:
-            out.append(c)
-    return out
-
-
-def implementation(cases: list[dict], impl: str, record: str) -> dict:
-    name = impl.replace("-", " ")
-    return common.implementation(
-        cases, impl, f"{name} against the original: {ORIGINAL} (standard comparison)", name, f"docs/validation/{record}.md",
-        "experimental", title=f"Agreement, {name} against the original: FreeSurfer `{PROGRAM}` {fs.VERSION}",
-        comparison="standard comparison", port=impl,
-    )  # fmt: skip
-
-
-def speed_chart(rows: list[dict], program: str, note: str) -> dict | None:
-    """The speed chart from a replica's record (``speed``: each call's medians a thread count)."""
-    rows = [r for r in rows if r.get("clean_room")] or rows
-    if not rows:
-        return None
-    counts = sorted({int(n) for r in rows for n in r["threads"]})
-    series, out = [], []
-    names = (("official_s", "original", f"FreeSurfer {program} {fs.VERSION}"), ("port_s", "replica", "replica"),
-             ("clean_s", "clean-room", "clean room"))  # fmt: skip
-    use = [c for c in (1, 4) if c in counts]
-    for key, port, name in names:
-        for n in use:
-            if any(key in r["threads"].get(str(n), {}) for r in rows):
-                mark = port if n == 1 else f"{port}-open"
-                series.append(
-                    {
-                        "id": f"{port}|{n}",
-                        "label": f"{name}, {fs.threads(n)}",
-                        "mark": mark,
-                        "port": port,
-                    }
-                )
-    for r in rows:
-        s = {f"{port}|{n}": r["threads"][str(n)][key] for key, port, _n in names for n in use
-             if key in r["threads"].get(str(n), {})}  # fmt: skip
-        best = "clean-room|4" if "clean-room|4" in s else "replica|4"
-        out.append(
-            {
-                "label": r["label"],
-                "input": r["label"],
-                "seconds": s,
-                "speedup": s["original|4"] / s[best],
-            }
-        )
-    axis, ticks = common.ticks_log([v for r in out for v in r["seconds"].values()], " s")
-    return {"title": f"Speed, both ports against the original: FreeSurfer `{program}` {fs.VERSION}", "axis": axis, "ticks": ticks,
-            "series": series, "rows": out, "note": note.replace("other agents' work", "other work"),
-            "caption": "Seconds for the whole program (starting, reading, computing, writing), the median of the runs, on a log scale. The factor is how many times faster "
-            "the clean room is than FreeSurfer, both on four threads; without a clean room's time, the replica."}  # fmt: skip
-
-
-def heads_table(rep: dict, clean: dict) -> dict:
-    """recon-all's calls on every recorded head: what the two records hold."""
-    rows = []
-    by = {r["case"]: r for r in clean["results"]}
-    for run in sorted({s["run"] for s in rep["steps"]}):
-        steps = [s for s in rep["steps"] if s["run"] == run]
-        good = {
-            m: sum(s["verdict"] == "reproduced" for s in steps if s["mode"] == m)
-            for m in ("reproduce", "fix")
-        }
-        n = {m: sum(1 for s in steps if s["mode"] == m) for m in ("reproduce", "fix")}
-        c = by.get(f"calls-{run}")
-        stream = (
-            "FreeSurfer 8's stream"
-            if run.endswith("-v8")
-            else "the classic stream" + (", with a T2" if "t2pial" in run else "")
-        )
-        rows.append({"head": head_of(run), "sub": stream, "cells": [
-            {"v": n["reproduce"], "fmt": "count"},
-            {"text": f"{good['reproduce']} of {n['reproduce']}"}, {"text": f"{good['fix']} of {n['fix']}" if n["fix"] else "–"},
-            {"text": "every call, both modes" if c and c["status"] == "pass" else "not in its record yet"},
-        ], "verdict": "bit-identical" if good["reproduce"] == n["reproduce"] and good["fix"] == n["fix"] else "open"})  # fmt: skip
-    cols = [{"label": "Head"}, {"label": "Calls", "num": True}, {"label": "replica, reproduce: FreeSurfer's volume"},
-            {"label": "replica, fix: FreeSurfer's volume"}, {"label": "clean room: FreeSurfer's volume"}]  # fmt: skip
-    return {"id": "heads", "title": f"recon-all's calls on every recorded head, both ports against the original: FreeSurfer `{PROGRAM}` {fs.VERSION}",
-            "columns": cols, "rows": rows,
-            "note": "A call counts when the volume it writes holds FreeSurfer's values and header, every byte but the command line the file keeps, and "
-            "the exit status is the same."}  # fmt: skip
-
-
 def export(ctx: core.Context) -> dict:
-    rep, clean = _load(ctx, REPLICA_RECORD), _load(ctx, CLEAN_RECORD)
+    rep, clean = page.load(ctx, REPLICA_RECORD), page.load(ctx, CLEAN_RECORD)
     exs, entries = examples(ctx)
-    cs = merged(fs.cases_of(rep, "replica"), clean_cases(ctx, clean))
-    return {
-        "schema": 1,
-        "tool": TOOL,
-        "title": PROGRAM,
-        "provenance": {
-            "exporter": core.tree_hash(ctx.repo, "validation/src/larmorx_validation/evidence"),
-            "records": _source(ctx, REPLICA_RECORD, rep) + _source(ctx, CLEAN_RECORD, clean),
-            "benchmarks": [],
-            "cache": [fcache.provenance(x) for x in entries],
-            "command": f"python -m larmorx_validation evidence {TOOL} --site <site>",
-        },
-        "implementations": [
-            implementation(cs, "replica", REPLICA_RECORD),
-            implementation(cs, "clean-room", CLEAN_RECORD),
-        ],
-        "category_labels": CATEGORIES,
-        "cases": cs,
-        "cases_total": len(cs),
-        "tables": [heads_table(rep, clean)],
-        "examples": exs,
-        "speed": speed_chart(rep.get("speed", []), PROGRAM, rep.get("speed_note", "")),
-        "presentation": words.PRESENTATION,
+    shown = {
+        "calls-ds000005-sub-01-classic": "t1-ds000005",
+        "calls-ds005003-sub-RS001-classic": "brain-ds005003",
+        "calls-ds000228-sub-pixar008-classic": "t1-ds000228",
     }
+    cs = page.merged(
+        fs.cases_of(rep, "replica"),
+        page.clean_cases(ctx, clean, CLEAN_RECORD, shown, "FreeSurfer's volumes of {head}, every byte, in `reproduce` and in `fix`, on one thread and on four"),
+    )  # fmt: skip
+    heads = page.heads_table(rep, clean, PROGRAM, "volume", "A call counts when the volume it writes holds FreeSurfer's values and header, every byte but the command line the file "
+                             "keeps, and the exit status is the same.")  # fmt: skip
+    return page.document(ctx, TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cs, examples=exs, entries=entries, tables=[heads])  # fmt: skip

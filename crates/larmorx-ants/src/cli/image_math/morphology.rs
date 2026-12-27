@@ -87,7 +87,15 @@ fn run_morph(ctx: &mut Context<'_>) -> Result<(), OpError> {
         // The image's buffer becomes the output (two images of memory, as ITK's filters).
         let AntsImage { data, geometry, .. } = image;
         let size = geometry.size.clone();
-        let data = grayscale_morphological_owned(data, &size, operation, radius, ctx.n_threads)?;
+        let (data, notices) = grayscale_morphological_owned(
+            data,
+            &size,
+            operation,
+            radius,
+            ctx.n_threads,
+            ctx.notices.mode(),
+        )?;
+        ctx.notices.extend(notices);
         let result = AntsImage {
             data,
             geometry,

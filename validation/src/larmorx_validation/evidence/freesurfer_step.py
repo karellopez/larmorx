@@ -7,7 +7,7 @@ figures cache with its command, threads and time.
 
 The ports' programs: this checkout's release builds, or the files that ``LARMORX_EVIDENCE_REPLICA`` and ``LARMORX_EVIDENCE_CLEAN_ROOM``
 name (a clean room that is still on its own branch: ``LARMORX_EVIDENCE_CLEAN_ROOM_COMMIT`` says
-which commit it was built from). The rebuilt folders go to ``LARMORX_EVIDENCE_WORK`` (a short path:
+which commit it was built from; ``LARMORX_EVIDENCE_REPLICA_COMMIT`` the replica's). The rebuilt folders go to ``LARMORX_EVIDENCE_WORK`` (a short path:
 several of FreeSurfer's programs stop at a file name of 256 bytes), and are removed."""
 
 from __future__ import annotations
@@ -87,8 +87,9 @@ def versions(repo: Path, sides: list[Side]) -> dict[str, str]:
     out = {"original": f"FreeSurfer {VERSION} (its official build for Linux x86-64)"}
     who = {s.who for s in sides}
     if "replica" in who:
+        commit = os.environ.get("LARMORX_EVIDENCE_REPLICA_COMMIT") or git_commit(repo)[:12]
         out["replica"] = (
-            f"the replica: larmorx-freesurfer built from commit `{git_commit(repo)[:12]}` "
+            f"the replica: larmorx-freesurfer built from commit `{commit}` "
             f"(sha256 {sha256(_replica(repo))[:16]}…)"
         )
     if "clean-room" in who:

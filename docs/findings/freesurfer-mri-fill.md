@@ -167,3 +167,13 @@ five edit labels are taken out the same way.
 FreeSurfer / larmorx with `reproduce` / by default, seconds): ds000005 23.8 / 20.8 / 19.5 (before: 31.8 / 74.0 / 69.1 at load 64),
 ds005003 10.5 / 9.9 / 9.5, where few voxels are ambiguous. What is left are the four resamplings into and out of Talairach space,
 one thread in both programs. Voxels: none differs with `reproduce`; by default FS-1297's 102 and 188.
+
+## 11. The memory of a small call (relay 84 of track D, 2026-12-25)
+On a real head the replica's peak is about half of FreeSurfer's (542 MiB against 987, ds004173), so what it holds needlessly does not show. On a
+made head whose stages stay small (`-segmentation sides.mgz bytes.mgz`, 256³) it took 362 MiB against FreeSurfer's 235. Three causes, in
+the order of size, none of them FreeSurfer's: the segmentation and the image copied as `float`s to read them (`local.rs` `Vals`: now read where they
+lie); the Voronoi diagram's first frontier, every labelled voxel of the head, listed with 64 bits a voxel (fs.filter `norm.rs`: now read off
+the marks, and the later lists have 32 bits a voxel); the copy of the cutting plane that only `DIAG_WRITE` writes (made only then now). 234 MiB
+after it, the same volumes. `mri_segment -noauto -thicken 0` on a nearly empty head: 121 MiB against 89, now 89: the relabelling kept every voxel's
+label as a 32-bit number (fs.filter `classify.rs`: bytes for a volume of bytes). `tests/parity/test_memory_peak.py`
+`test_replicas_on_made_heads_need_no_more_memory_than_freesurfer` holds both.

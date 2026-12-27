@@ -147,8 +147,14 @@ Options without an effect in FreeSurfer 8.2.0 (`-pthresh`, `-niter`, `-no_old_re
 `-nobigventricles`, `-debug_voxel`, `-debug_node`, `-debug_prior`, `-debug_label`, `-v`) are accepted with
 FreeSurfer's messages. `-l` ends the command with FreeSurfer's message that it is not supported.
 
-**Not supported yet**, ending the command with a message and exit status 1: several inputs (and `-normpd`, which
-needs two). The only atlas of FreeSurfer's that asks for several is `wmsa_new_eesmith.gca`; recon-all does not use it.
+**Several inputs**: an atlas of several images (of FreeSurfer's own only `wmsa_new_eesmith.gca`; recon-all does not use it)
+takes as many volumes before the transform, on one grid: `mri_ca_label T1.mgz T2.mgz PD.mgz talairach.m3z atlas.gca out.mgz`.
+They are held in the first one's voxel type. `-normpd` scales the second of two. An atlas that also asks for the images'
+derivatives makes them itself. By default the second image's structures are found in volumes of bytes too (FS-341), every image's means are
+fitted by its own (FS-279), and the derivatives of several images are made, where FreeSurfer crashes (FS-342).
+
+The environment: `USE_PARTIAL_VOLUME_STUFF` set looks for voxels that hold two structures; `BUILD_GCA_HISTO` set prints how many
+nodes of an atlas hold one label, two, and so on, and nothing else.
 
 ### Examples of `mri_ca_label`
 

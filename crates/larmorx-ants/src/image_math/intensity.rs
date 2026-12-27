@@ -109,7 +109,34 @@ pub fn truncate_image_intensity(
         }
     }
     let mut notices = Notices::new(mode);
-    if any && (min, max) != (true_min, true_max) {
+    // One value alone, and a single one of it: ANTs' range has no end, and yet its quantiles may
+    // clip nothing.
+    let harmless = any && true_min == true_max && (min, max) != (true_min, true_max) && {
+        let range = [(min, max), (true_min, true_max)];
+        let clipped = range.map(|(low, high)| {
+            histogram_where(
+                data,
+                options.bins,
+                f64::from(low),
+                f64::from(high),
+                n_threads,
+                counted,
+            )
+            .ok()
+            .flatten()
+            .map(|h| {
+                let at = |q: f32| h.quantile(f64::from(q)) as f32;
+                let (lower, upper) = (at(options.lower_quantile), at(options.upper_quantile));
+                (data.iter())
+                    .map(|&v| if v < lower { lower } else { v })
+                    .map(|v| if v > upper { upper } else { v })
+                    .map(f32::to_bits)
+                    .collect::<Vec<_>>()
+            })
+        });
+        clipped[0].is_some() && clipped[0] == clipped[1]
+    };
+    if any && (min, max) != (true_min, true_max) && !harmless {
         notices.add(
             &defects::ANTS_12,
             format!(
@@ -171,7 +198,8 @@ pub enum Normalization<'a> {
     /// `Normalize img <non-zero number>`: divide by the mean of all voxels.
     Mean,
     /// `Normalize img mask`: divide by the mean of the voxels where the mask (read as float)
-    /// is not zero (within `FloatAlmostEqual`).
+    /// is not zero (within `FloatAlmostEqual`). A mask of fewer voxels ends the mean where it ends:
+    /// one of one volume gives the mean in the first volume of a series.
     MaskMean(&'a [f32]),
 }
 
@@ -192,7 +220,7 @@ pub fn normalize(
     };
     match mode {
         Normalization::MaskMean(mask) => {
-            if mask.len() != data.len() {
+            if mask.len() > data.len() {
                 return Err(FilterError::SizeMismatch {
                     what: "mask",
                     actual: mask.len(),

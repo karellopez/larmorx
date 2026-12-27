@@ -13,7 +13,7 @@ import statistics
 from collections.abc import Iterable
 from pathlib import PurePath
 
-VERDICT = {"pass": "bit-identical", "both-error": "both-reject", "expected-divergence": "divergence", "fail": "open"}  # fmt: skip
+VERDICT = {"pass": "bit-identical", "both-error": "both-reject", "expected-divergence": "divergence", "corrected": "d13", "fail": "open"}  # fmt: skip
 
 
 def command(program: str, args: Iterable[str]) -> str:
@@ -26,20 +26,26 @@ def entry(cid: str, category: str, description: str, cmd: str, outcome: str, che
             "outcome": outcome, "verdict": VERDICT[outcome], "checks": checks, "reason": reason}  # fmt: skip
 
 
-def recorded(steps: list[dict], what: dict[str, tuple[str, str]]) -> list[dict]:
+def recorded(
+    steps: list[dict], what: dict[str, tuple[str, str]], corrected: str = ""
+) -> list[dict]:
     """recon-all's recorded steps (``run``, ``step``, ``mode``, ``verdict``), one case a step.
-    ``what``: the step's kind ("1st", ...; :func:`kinds`) -> (description, command)."""
+    ``what``: the step's kind ("1st", ...; :func:`kinds`) -> (description, command); a run with other steps of the
+    same places: "<run>/1". ``corrected``: the defect whose correction ``fix`` shows where ``reproduce`` alone is FreeSurfer's."""
     out = []
     for run, step in sorted({(s["run"], s["step"]) for s in steps}):
         of = [s for s in steps if (s["run"], s["step"]) == (run, step)]
         good = [s["mode"] for s in of if s["verdict"] == "reproduced"]
         kind = kinds(steps)[(run, step)]
-        text, cmd = what[kind] if kind in what else what[""]
+        text, cmd = what.get(f"{run}/{kind}") or (what[kind] if kind in what else what[""])
         ok = len(good) == len(of)
+        fixed = bool(corrected) and not ok and good == ["reproduce"]
         modes = " and in ".join(f"`{m}`" for m in dict.fromkeys(s["mode"] for s in of))
         reason = (
             f"the recorded file's values and header, every byte but the command line it keeps, and the exit status, in {modes}"
             if ok
+            else f"the recorded file's values and header, every one, in `reproduce`; the default corrects {corrected}"
+            if fixed
             else "not reproduced: "
             + ", ".join(f"`{s['mode']}`" for s in of if s["mode"] not in good)
         )
@@ -49,7 +55,7 @@ def recorded(steps: list[dict], what: dict[str, tuple[str, str]]) -> list[dict]:
                 "recon-all",
                 text,
                 cmd,
-                "pass" if ok else "fail",
+                "pass" if ok else "corrected" if fixed else "fail",
                 f"{len(good)}/{len(of)}",
                 reason,
             )
@@ -86,3 +92,59 @@ def speed_rows(
         out.append({"head": run, "step": step, "threads": th, "clean_room": any("clean_s" in x for x in th.values()),
                     "label": f"{labels.get(order[(run, step)], step)}, {re.sub(r'-(classic|v8).*$', '', run)}"})  # fmt: skip
     return out
+
+
+def check_log(
+    log: str, args: dict[str, list[str]], program: str, what: str, port_only: str
+) -> list[dict]:
+    """The command lines of a probe's log (a program's ``check.py``: ``<name>: SAME (exit 0, 2 files)``, ``port only``
+    or ``DIFFERS``), one case each. ``args``: a case's arguments; ``what``: what the probe's inputs are; ``port_only``: why a
+    case has no run of FreeSurfer's to compare."""
+    out = []
+    for line in log.splitlines():
+        m = re.match(
+            r"^(\S+): (SAME \(exit (\d+), (\d+) files\)|port only, exit (\d+)|DIFFERS:? ?(.*))",
+            line,
+        )
+        if not m or m[1] not in args:
+            continue
+        checks = "1/1"
+        if m[2].startswith("SAME"):
+            n = int(m[4])
+            outcome = "both-error" if int(m[3]) else "pass"
+            files = (
+                f"and the {n} file{'' if n == 1 else 's'} it writes" if n else "(it writes no file)"
+            )
+            why = f"FreeSurfer's exit status and lines {files}, every one, in `reproduce`"
+        elif m[2].startswith("port only"):
+            outcome, checks, why = "expected-divergence", "0/0", port_only
+        else:
+            outcome, checks, why = "fail", "0/1", m[6][:240]
+        cmd = command(program, [a if len(a) < 60 else f"{a[:8]}…({len(a)} letters)" for a in args[m[1]]])  # fmt: skip
+        out.append(entry(f"options/{m[1]}", "options", what, cmd, outcome, checks, why))
+    return out
+
+
+def speed_lines(rows: list[dict]) -> list[str]:
+    """The record's speed, a line a call."""
+    out = []
+    for s in rows:
+        parts = [
+            f"{t} thread{'s' if t != '1' else ''}: FreeSurfer {v['official_s']} s, larmorx {v['port_s']} s"
+            + (f", the clean room {v['clean_s']} s" if "clean_s" in v else "")
+            + f" ({v['runs']} runs each)"
+            for t, v in s["threads"].items()
+        ]
+        out.append(f"- {s['label']}: " + "; ".join(parts) + ".")
+    return out
+
+
+def speed_from(files: Iterable, labels: dict[str, str], steps: list[dict]) -> list[dict]:
+    """:func:`speed_rows` of ``time_steps.py``'s JSON files."""
+    import json
+
+    per = {}
+    for f in files:
+        for r in json.loads(f.read_text(encoding="utf-8")):
+            per[(r["run"], r["step"], int(r["threads"]))] = r
+    return speed_rows(per, labels, steps)

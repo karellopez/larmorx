@@ -1,0 +1,223 @@
+{
+ "defect": "ANTS-07",
+ "description": "ClusterThresholdVariate with a mask of another size",
+ "expect": "pass",
+ "found": {
+  "detail": "both succeed: ANTs exit 0: ; larmorx exit 1: larmorx: upstream defect ANTS-07 (ImageMath, MultiplyImages) reproduced: '/tmp/lx-difftest-inputs_s43qvv7z/run/258d89bd8edf90c7/mask.nii' is [10, 8, 11], the first image [27, 12, 16]: an error; ANTs reads it at the other's indices, or outside its voxels [",
+  "n": 2967,
+  "seed": "50505",
+  "shrink_moves": [],
+  "signature": [
+   "both succeed"
+  ]
+ },
+ "id": "clusters-mask-another-size",
+ "implementations": [
+  "port"
+ ],
+ "reason": "reproduce refused what ANTs answers",
+ "recipe": {
+  "extra": {},
+  "features": {
+   "axis0": 0.95,
+   "axis1": 1.1,
+   "axis2": 1.05,
+   "bias0": -0.0025,
+   "bias1": 0.01,
+   "bias2": -0.01,
+   "bias3": -0.0075,
+   "centre0": -2.5,
+   "centre1": 5.5,
+   "centre2": 2.0,
+   "content": "head",
+   "dimension": 3,
+   "dtype": "uint16",
+   "extreme": false,
+   "inter": 10.0,
+   "noise": 3.0,
+   "operand on another grid": true,
+   "operation": "ClusterThresholdVariate",
+   "orientation": "axes",
+   "origin0": -40.5,
+   "origin1": -41.0,
+   "origin2": -4.5,
+   "qfac": 1,
+   "qform_code": 1,
+   "range": "plain",
+   "sform": "same",
+   "sform_code": 1,
+   "shape": "10x8x11",
+   "size": 26.0,
+   "slope": 2.0,
+   "smallest": 0,
+   "spacing0": 1.0,
+   "spacing1": 4.0,
+   "spacing2": 1.0,
+   "specials": 3,
+   "suffix": ".nii",
+   "tissues": "epi",
+   "units": "mm"
+  },
+  "groups": [
+   {
+    "args": [
+     "3"
+    ],
+    "name": "dimension",
+    "optional": false
+   },
+   {
+    "args": [
+     "{out}"
+    ],
+    "name": "output",
+    "optional": false
+   },
+   {
+    "args": [
+     "ClusterThresholdVariate"
+    ],
+    "name": "operation",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:a}"
+    ],
+    "name": "image",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:mask}"
+    ],
+    "name": "operands",
+    "optional": false
+   }
+  ],
+  "inputs": {
+   "a": {
+    "content": {
+     "seed": 764916129,
+     "type": "noise"
+    },
+    "dtype": "uint8",
+    "geometry": {
+     "origin": [
+      23.5,
+      -5.75,
+      -58.75
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      1,
+      -1,
+      1,
+      -1
+     ],
+     "sform": "same",
+     "sform_code": 2,
+     "spacing": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "units": "mm"
+    },
+    "scaling": null,
+    "shape": [
+     27,
+     12,
+     16
+    ],
+    "suffix": ".nii.gz",
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0,
+     "specials": [
+      "nan",
+      "-inf",
+      "-0"
+     ]
+    }
+   },
+   "mask": {
+    "content": {
+     "axes": [
+      0.95,
+      1.1,
+      1.05
+     ],
+     "bias": [
+      -0.0025,
+      0.01,
+      -0.01,
+      -0.0075
+     ],
+     "centre": [
+      -2.5,
+      5.5,
+      2.0
+     ],
+     "noise": 3.0,
+     "seed": 550534593,
+     "size": 26.0,
+     "tissues": "epi",
+     "type": "head"
+    },
+    "dtype": "uint16",
+    "geometry": {
+     "origin": [
+      -40.5,
+      -41.0,
+      -4.5
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      0,
+      0,
+      1,
+      -1
+     ],
+     "sform": "same",
+     "sform_code": 1,
+     "spacing": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "units": "mm"
+    },
+    "scaling": {
+     "inter": 10.0,
+     "slope": 2.0
+    },
+    "shape": [
+     10,
+     8,
+     11
+    ],
+    "suffix": ".nii",
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   }
+  },
+  "n": 2967,
+  "options": [
+   "ClusterThresholdVariate",
+   "ClusterThresholdVariate (1 operands)",
+   "dimension 3"
+  ],
+  "seed": "50505",
+  "tool": "ants-image-math"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "ants-image-math",
+ "tier": "smoke",
+ "tool": "ants-image-math"
+}

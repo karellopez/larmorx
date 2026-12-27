@@ -88,6 +88,7 @@ PARITY_MODULES = {
     "freesurfer-ants-n4": "freesurfer_ants_n4",
     "freesurfer-ants-denoise": "freesurfer_ants_denoise",
     "freesurfer-make-uchar": "freesurfer_make_uchar",
+    "freesurfer-mri-nu-correct-clean-room": "freesurfer_nu_correct",
     "freesurfer-mask": "freesurfer_mask",
     "freesurfer-mri-info": "freesurfer_mri_info",
     "freesurfer-calc": "freesurfer_calc",

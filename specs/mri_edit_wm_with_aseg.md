@@ -335,8 +335,8 @@ errors of §2, the writer's code for the stand-alone options, 139 for FS-1239's 
   against the official program; `reproduce` identical on every comparable case (those with FS-52,
   FS-53 or FS-1236 counted, not compared), the default differing only with a notice. Observed
   (relay 57): seeds 1 and 2, 93 cases each, 91 identical + 2 counted, 0 different; the heads 7/7.
-- **The recorded steps**: recon-all's calls on the 12 recorded heads (`freesurfer-replay run <run>
+- **The recorded steps**: recon-all's calls on the 13 recorded runs (`freesurfer-replay run <run>
   <steps>`: 1 step in the classic stream, 5 in v8): FreeSurfer's files in `reproduce` (observed
-  36/36); by default 27 identical and 9 with FS-1237's voxels (1 to 10 voxels).
+  37/37); by default 27 identical and 10 with FS-1237's voxels (1 to 19 voxels).
 - **Golden**: 9 cases on 32^3 volumes made with integer arithmetic (one `float` T1 with NaNs and
   infinities by their bits).

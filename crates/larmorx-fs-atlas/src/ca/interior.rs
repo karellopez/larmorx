@@ -259,25 +259,32 @@ pub fn cortex_inside(
         };
         far.push(distances(p, &s, like)?);
     }
-    let mean = |l: u16| -> f64 {
+    let every = f.point.len();
+    let mean = |l: u16, k: usize| -> f64 {
         let (sum, n) = labels
             .iter()
-            .zip(f.image)
+            .zip(&f.image[k * every..])
             .filter(|(k, _)| **k == l)
             .fold((0f64, 0u32), |(s, n), (_, &v)| (s + f64::from(v), n + 1));
         if n == 0 { 0.0 } else { sum / f64::from(n) }
     };
-    let [cortex, white, dark] =
-        [[3, 42], [2, 41], [78, 79]].map(|[a, b]| (mean(a) + mean(b)) / 2.0);
+    let [cortex, white, dark] = [[3, 42], [2, 41], [78, 79]].map(|[a, b]| {
+        (0..f.inputs())
+            .map(|k| (mean(a, k) + mean(b, k)) / 2.0)
+            .collect::<Vec<f64>>()
+    });
     let changed: Vec<usize> = (0..labels.len())
         .into_par_iter()
         .filter(|&o| {
-            let v = f64::from(f.image[o]);
-            let off = |m: f64| (v - m).powi(2);
+            let off = |m: &[f64]| -> f64 {
+                let each = m.iter().enumerate();
+                each.map(|(k, m)| (f64::from(f.image[o + k * every]) - m).powi(2))
+                    .sum()
+            };
             matches!(labels[o], 3 | 42)
                 && far.iter().any(|d| d[o] < DEEP)
-                && off(dark) < off(cortex)
-                && off(dark) < off(white)
+                && off(&dark) < off(&cortex)
+                && off(&dark) < off(&white)
         })
         .collect();
     for &o in &changed {

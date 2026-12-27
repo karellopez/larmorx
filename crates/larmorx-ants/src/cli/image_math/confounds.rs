@@ -239,6 +239,7 @@ fn run_three_tissues(ctx: &mut Context<'_>) -> Result<(), OpError> {
             "larmorx: ThreeTissueConfounds: no voxel has the CSF's label {csf} (ANTs writes its table outside its memory and crashes)"
         )));
     }
+    refuse_endless(ctx, series(&image), &all)?;
     let columns = confounds::three_tissues(
         series(&image),
         &all,
@@ -248,6 +249,33 @@ fn run_three_tissues(ctx: &mut Context<'_>) -> Result<(), OpError> {
     )?;
     let text = confounds::table_csv(&["GlobalSignal", "CSF", "WM"], &columns);
     ctx.write_text(&format!("{stem}_compcorr.csv"), &text)
+}
+
+/// ANTS-237: ANTs dies of values whose variance is beyond single precision.
+fn refuse_endless(
+    ctx: &mut Context<'_>,
+    series: confounds::Series<'_>,
+    voxels: &[usize],
+) -> Result<(), OpError> {
+    let n = confounds::endless_deviations(series, voxels, ctx.n_threads)?;
+    if n == 0 {
+        return Ok(());
+    }
+    ctx.notices.add(
+        &defects::ANTS_237,
+        if ctx.fix() {
+            format!("{n} voxels vary beyond single precision, which their histogram takes; ANTs dies of it")
+        } else {
+            format!("{n} voxels vary beyond single precision: an error; ANTs dies of it")
+        },
+    );
+    if ctx.fix() {
+        return Ok(());
+    }
+    Err(OpError::crash(format!(
+        "larmorx: ImageMath {}: {n} voxels vary beyond single precision; ANTs counts them outside its histogram and dies (ANTS-237)",
+        ctx.op()
+    )))
 }
 
 /// `CompCorrAuto`: `ImageMath 4 out.nii.gz CompCorrAuto series labels [n=4]`: writes
@@ -291,6 +319,7 @@ fn run_comp_corr(ctx: &mut Context<'_>) -> Result<(), OpError> {
             "larmorx: CompCorrAuto: {components} components of {times} volumes (ANTs reads outside its memory)"
         )));
     }
+    refuse_endless(ctx, series(&image), &brain)?;
     let Some(out) = confounds::comp_corr(series(&image), &brain, components, ctx.n_threads)? else {
         return Err(OpError::crash(
             "larmorx: CompCorrAuto: no voxel of the brain varies in time (ANTs writes a table of memory it never set)",

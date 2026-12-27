@@ -21,6 +21,9 @@ const FLAGS: [Flag; 2] = [
     Flag::new(None, b"--sd", Takes::One(Text::Text)),
 ];
 
+/// The subject, and the folder of the subjects when it is given.
+type Asked = (Vec<u8>, Option<Vec<u8>>);
+
 /// The command line.
 pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let (subject, folder) = match parsed(p, argv)? {
@@ -32,7 +35,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
 
 /// The subject and the folder asked for; none when the parser has answered. FreeSurfer gives its parser no help here: `--help` is a word like
 /// any other, and a line says so before the message about the missing subject.
-fn parsed(p: &mut Process, argv: &[Vec<u8>]) -> Result<Option<(Vec<u8>, Option<Vec<u8>>)>, Stop> {
+fn parsed(p: &mut Process, argv: &[Vec<u8>]) -> Result<Option<Asked>, Stop> {
     // (such a word under a name that is no option's)
     let hidden = |w: &Vec<u8>| -> Vec<u8> {
         if matches!(&w[..], b"-h" | b"--help") {

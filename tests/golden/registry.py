@@ -14440,7 +14440,9 @@ def _two_heads(folder: Path) -> None:
         colours = [(9, 9, 9), (200, 10, 30), (10, 60, 250)]
         code = np.array([r + 256 * g + 65536 * b for r, g, b in colours])[region]
         rows = np.stack([np.arange(len(at)), code], 1).astype(">i4").tobytes()
-        table = np.array([1, -2, 3, 5], ">i4").tobytes() + b"made\0" + np.array([3], ">i4").tobytes()
+        table = (
+            np.array([1, -2, 3, 5], ">i4").tobytes() + b"made\0" + np.array([3], ">i4").tobytes()
+        )
         for k, c in enumerate(colours):
             table += np.array([k, 3], ">i4").tobytes() + b"r%d\0" % k + np.array([*c, 0], ">i4").tobytes()  # fmt: skip
         (folder / "src/label/lh.p.annot").write_bytes(np.array([len(at)], ">i4").tobytes() + rows + table)  # fmt: skip
@@ -14507,7 +14509,9 @@ def _regions_of(folder: Path) -> None:
         code = np.array([r + 256 * g + 65536 * b for r, g, b in colours])[region]
         code[(np.arange(n) + turn) % 13 < 3] = 0
         rows = np.stack([np.arange(n), code], 1).astype(">i4").tobytes()
-        table = np.array([1, -2, 4, 5], ">i4").tobytes() + b"made\0" + np.array([4], ">i4").tobytes()
+        table = (
+            np.array([1, -2, 4, 5], ">i4").tobytes() + b"made\0" + np.array([4], ">i4").tobytes()
+        )
         for k, c in enumerate(colours):
             table += np.array([k, 3], ">i4").tobytes() + b"r%d\0" % k + np.array([*c, 0], ">i4").tobytes()  # fmt: skip
         (folder / f"{hemi}.p.annot").write_bytes(np.array([n], ">i4").tobytes() + rows + table)
@@ -14626,7 +14630,9 @@ def _measured_head(folder: Path) -> None:
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_brainvol_stats``: recon-all's call and messages."""
     _measured_head(ctx.dir)
-    return _measured(ctx, "mri_brainvol_stats", ["--subject sub", "", "--help", "--subject none", "--zz"])
+    return _measured(
+        ctx, "mri_brainvol_stats", ["--subject sub", "", "--help", "--subject none", "--zz"]
+    )
 
 
 @case("py.freesurfer.mris_label2annot", covers=("lx.freesurfer.mris_label2annot", "lx.freesurfer.mris_jacobian", "lx.freesurfer.mri_brainvol_stats"))  # fmt: skip

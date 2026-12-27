@@ -18,10 +18,10 @@ pub(crate) type Normals = Vec<[f32; 3]>;
 
 /// A file of the run.
 enum Read {
-    Volume(Option<Mri>),
+    Volume(Option<Box<Mri>>),
     /// A surface and, when they were asked for, its vertices' normals.
-    Surface(Option<(Surface, Normals)>),
-    Label(Option<Label>),
+    Surface(Option<Box<(Surface, Normals)>>),
+    Label(Option<Box<Label>>),
 }
 
 /// What a file is.
@@ -45,7 +45,9 @@ impl Job {
     fn done(&mut self) {
         let (p, file) = (&mut self.run.process, &self.file);
         self.read = Some(match self.kind {
-            Kind::Volume => p.read_volume(file, ftype::UNKNOWN, true).map(Read::Volume),
+            Kind::Volume => p
+                .read_volume(file, ftype::UNKNOWN, true)
+                .map(|m| Read::Volume(m.map(Box::new))),
             Kind::Surface | Kind::Sided => mris_read(p, file, true).and_then(|s| {
                 let Some(s) = s else {
                     return Ok(Read::Surface(None));
@@ -55,9 +57,9 @@ impl Job {
                 } else {
                     Vec::new()
                 };
-                Ok(Read::Surface(Some((s, normals))))
+                Ok(Read::Surface(Some(Box::new((s, normals)))))
             }),
-            Kind::Label => on_surface::label_of(p, file).map(Read::Label),
+            Kind::Label => on_surface::label_of(p, file).map(|l| Read::Label(l.map(Box::new))),
         });
     }
 }
@@ -109,7 +111,7 @@ impl Files {
     /// The next file, a volume: none after its reader's message.
     pub fn volume(&mut self, p: &mut Process) -> Result<Option<Mri>, Stop> {
         match self.next(p)? {
-            Read::Volume(m) => Ok(m),
+            Read::Volume(m) => Ok(m.map(|m| *m)),
             _ => Err(Stop::Exit(1)),
         }
     }
@@ -117,7 +119,7 @@ impl Files {
     /// The next file, a surface with its normals.
     pub fn surface(&mut self, p: &mut Process) -> Result<Option<(Surface, Normals)>, Stop> {
         match self.next(p)? {
-            Read::Surface(s) => Ok(s),
+            Read::Surface(s) => Ok(s.map(|s| *s)),
             _ => Err(Stop::Exit(1)),
         }
     }
@@ -125,7 +127,7 @@ impl Files {
     /// The next file, a label.
     pub fn label(&mut self, p: &mut Process) -> Result<Option<Label>, Stop> {
         match self.next(p)? {
-            Read::Label(l) => Ok(l),
+            Read::Label(l) => Ok(l.map(|l| *l)),
             _ => Err(Stop::Exit(1)),
         }
     }

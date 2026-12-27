@@ -175,7 +175,9 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     fine = rng.random() < 0.3
     head(where, rng, steps=int(rng.integers(3, 5)) if not fine else 4, quarters=float(rng.choice([0, 1, 2, 4, 8])), noise=float(rng.uniform(0, 0.4)), name="r.")  # fmt: skip
     kind = rng.integers(0, 3)
-    task = (RIB.replace("ribbon.mgz", "r.ribbon.mgz"), CTX, WM)[kind].replace("--i seg", "--i r.seg")
+    task = (RIB.replace("ribbon.mgz", "r.ribbon.mgz"), CTX, WM)[kind].replace(
+        "--i seg", "--i r.seg"
+    )
     annot = str(rng.choice(["p.annot", "p.annot", "plain.annot"])) if kind else ""
     words = [task, sides("r.", annot=annot)]
     for w, p in (("--nhops {}", 0.3), ("--hashres {}", 0.3), ("--wmparc-dmax {}", 0.3), ("--threads {}", 0.3)):  # fmt: skip

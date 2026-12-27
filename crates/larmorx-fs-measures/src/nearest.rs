@@ -342,6 +342,28 @@ mod tests {
             );
             let near = Nearest::new(&at);
             let mut ties = Vec::new();
+            // (a table's search in cubes of so many mm, every cube looked at)
+            let by_cubes = |p: [f64; 3], side: f64| {
+                let mut best = [(f64::INFINITY, [0i64; 4], 0u32); 2];
+                for v in 0..n as u32 {
+                    let turn = near.turn(v, p, side);
+                    let q = at.at(v as usize).map(f64::from);
+                    let d: f64 = (0..3).map(|k| (q[k] - p[k]) * (q[k] - p[k])).sum();
+                    if turn[1..].iter().all(|t| t.abs() < 2) {
+                        for b in best.iter_mut().skip(turn[0] as usize) {
+                            if (d, turn, v) < *b {
+                                *b = (d, turn, v);
+                            }
+                        }
+                    }
+                }
+                let b = if best[0].0.sqrt() <= side / 2.0 {
+                    best[0]
+                } else {
+                    best[1]
+                };
+                (b.0.sqrt() <= side).then_some(b.2 as usize)
+            };
             for _ in 0..60 {
                 let p = [0, 1, 2].map(|_| draw(2 * wide + 20) as f32 / 2.0 - 10.0);
                 let far = |v: usize| {
@@ -356,6 +378,16 @@ mod tests {
                 if let Some((v, d)) = found {
                     assert_eq!((far(v), d), (least, least.sqrt() as f32));
                 }
+                let q = p.map(f64::from);
+                for side in [2.0f32, 6.0] {
+                    let found = near.in_table(p, side, &mut ties).map(|v| v.0);
+                    assert_eq!(found, by_cubes(q, side.into()), "{p:?} in cubes of {side}");
+                }
+                // the nearest with an odd number
+                let odd = near.first_right(q, |v, _| v % 2 == 1).map(|v| v.0);
+                let mut want: Vec<usize> = (0..n).filter(|v| v % 2 == 1).collect();
+                want.sort_by(|&a, &b| far(a).total_cmp(&far(b)).then(a.cmp(&b)));
+                assert_eq!(odd, want.first().copied());
             }
         }
     }

@@ -7120,7 +7120,11 @@ def test_measures_clean_rooms_need_no_more_memory_than_freesurfer(tmp_path, name
     sides = " ".join(f"--{h}-white s/surf/{h}.white --{h}-pial s/surf/{h}.pial --{h}-cortex-mask {h}.cortex.label" for h in ("lh", "rh"))  # fmt: skip
     call = MEASURES_CASES[name].format(sides=sides).split()
     code, theirs, _ = _original_peak_of(call, tmp_path, SUBJECTS_DIR=str(tmp_path))
-    env = {**os.environ, "SUBJECTS_DIR": str(tmp_path), "FREESURFER_HOME": freesurfer_env()["FREESURFER_HOME"]}
+    env = {
+        **os.environ,
+        "SUBJECTS_DIR": str(tmp_path),
+        "FREESURFER_HOME": freesurfer_env()["FREESURFER_HOME"],
+    }
     cmd = [sys.executable, "-m", "larmorx", "--n-threads", str(threads), "--implementation", "clean-room", "freesurfer", *call]  # fmt: skip
     mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
     assert code == mine_code == 0

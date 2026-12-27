@@ -142,7 +142,7 @@ def write_series(
         "NumberOfSeriesPoints": str(table.shape[0]),
         "SeriesExponent": "0",
         "SeriesStart": "0.0",
-        "SeriesStep": str(repetition_time),
+        "SeriesStep": str(float(repetition_time)),
         "SeriesUnit": "SECOND",
     }
     ElementTree.SubElement(matrix, "MatrixIndicesMap", words)

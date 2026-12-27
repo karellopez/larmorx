@@ -559,7 +559,12 @@ fn end(
             "the crossing faces taken out of positions that are not written",
         );
         // (its answer is not kept: `-wi` writes the positions as they were too)
-        Shape::new(mesh.clone(), c.current.clone(), threads).remove_crossings(p);
+        let mut s = Shape::new(mesh.clone(), c.current.clone(), threads);
+        // (the greedy search measures its surface last: a vertex whose faces have no direction is moved a little)
+        if how == Search::Greedy {
+            s.measure(p)?;
+        }
+        s.remove_crossings(p);
     } else if o.uncross {
         uncross(p, &mesh, &mut c.original, outside, threads);
     }

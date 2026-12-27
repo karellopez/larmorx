@@ -27,9 +27,9 @@ With `upstream_defects="reproduce"` it gives FreeSurfer's corrected surface bit 
 the twelve recorded hemispheres, every line of these runs too, and every option on small made subjects. By default it weighs an obtuse corner of a
 face by its own angle where FreeSurfer takes it for a right one (FS-2207), which leads its search to other patches, as fit and as near to
 FreeSurfer's as those of FreeSurfer's own runs with other seeds are to each other; and it draws the faces that still cut each other apart, which
-FreeSurfer's file keeps (FS-1756): no two faces of the file cross. For that 28 to 954 vertices of the twelve
-hemispheres move, all at the defects, by about 1 mm on average and 15 mm at most. They do not come nearer to the edge the image shows: on eight
-of the twelve they lie farther from it than in FreeSurfer's file. Its answer is the same for any number of threads.
+FreeSurfer's file keeps (FS-1756): no two faces of the file cross. That moves few
+vertices, all at the defects, but some of them far: with FreeSurfer's own patches 28 to 954 of a hemisphere, by about 1 mm on average and 15 mm at
+most, and on eight of the twelve hemispheres not nearer to the edge the image shows. Its answer is the same for any number of threads.
 
 **Speed**, first estimates on a busy machine: the twelve recorded hemispheres 4 to 25 s at 4 threads, where FreeSurfer takes 96 to 1,925 s at one,
 the only number it uses in recon-all; one adult's hemisphere of 15 defects 11 to 14 s at 1 thread and 5 to 7 s at 4 (FreeSurfer 98 s); the slowest

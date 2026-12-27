@@ -5471,6 +5471,10 @@ defects! {
         "mris_convert -p to a GIFTI or STL file writes every face that is not of the patch as a triangle of vertex 0 three times; corrected: the patch's faces alone (every vertex of the surface stays in the file, as in FreeSurfer)";
     FS_2446 = "FS-2446", "FreeSurfer", true,
         "a patch that is read (mris_convert -p) and holds vertex 0 has it marked as a vertex on the cut, whatever its file says; corrected: as the file says";
+    FS_2447 = "FS-2447", "FreeSurfer", true,
+        "mris_convert never measures the surface of --splitgifti's file, nor two surfaces as one (--combinesurfs): the normals it writes (-n, an STL file) are zeros, and with the first a change that needs its measures (--to-scanner, --to-tkr, -s, --upsample) crashes; corrected: as for any surface";
+    FS_2448 = "FS-2448", "FreeSurfer", true,
+        "mris_convert writes the normals (-n, an STL file) of the place where the surface was before -t, --left-right-rev, --to-surf or, for a patch, -o: not those of the surface it writes; corrected: the surface's own";
     FS_2462 = "FS-2462", "FreeSurfer", true,
         "mris_convert --combinesurfs to a FreeSurfer surface file writes the old quadrangle format, which loses faces when it is read again (7,669 of 10,240 of two surfaces come back); corrected: the triangle file, as every other output of this program";
     DCM_01 = "DCM-01", "dcm2niix", true,

@@ -17,6 +17,15 @@ use crate::on_surface;
 /// No face.
 const NONE: u32 = u32::MAX;
 
+/// What FreeSurfer still has of an earlier place of the surface: its lists of neighbours, and where its faces were measured.
+#[derive(Default)]
+pub(super) struct Before {
+    pub lists: Option<Arc<Mesh>>,
+    pub place: Option<Surface>,
+    /// The surface is one that was made finer, not its file's.
+    pub finer: bool,
+}
+
 /// An edge: its two ends and the faces that have it (on a border the second is [`NONE`]).
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Edge {
@@ -37,14 +46,17 @@ pub(super) struct Edges {
     pub stop: Option<String>,
 }
 
-pub(super) fn edges(p: &mut Process, mesh: &Mesh) -> Edges {
-    let near = mesh.neighbours();
+/// The edges of a mesh; `before`: the mesh whose lists of neighbours FreeSurfer still has (it turns the faces round and leaves the lists).
+pub(super) fn edges(p: &mut Process, mesh: &Mesh, before: Option<&Mesh>) -> Edges {
+    let near = before.unwrap_or(mesh).neighbours();
+    let own = |v: usize| near.of(v).iter().filter(move |&&u| u as usize >= v);
+    let count = (0..mesh.vertices()).map(|v| own(v).count()).sum();
     let corners = mesh.corners();
-    let mut all = Vec::with_capacity(mesh.edges());
+    let mut all = Vec::with_capacity(count);
     let mut stop = None;
     let reproduce = p.mode().reproduce();
     for v in 0..mesh.vertices() {
-        for &u in near.of(v).iter().filter(|&&u| u as usize >= v) {
+        for &u in own(v) {
             let mut faces = [NONE; 2];
             let mut n = 0;
             for c in corners.of(v) {
@@ -67,7 +79,7 @@ pub(super) fn edges(p: &mut Process, mesh: &Mesh) -> Edges {
                     // (what the table had there and after it: zeros)
                     let faces = faces.map(|f| if f == NONE { 0 } else { f });
                     all.push(Edge { ends, faces });
-                    all.resize(mesh.edges(), Edge::default());
+                    all.resize(count, Edge::default());
                     return Edges { all, stop };
                 }
             }
@@ -151,12 +163,22 @@ fn said_of(p: &mut Process, edges: &Edges, order: i32) {
     }
 }
 
-/// The order in which the edges are cut.
-fn sorted(p: &mut Process, s: &Surface, edges: &mut Vec<Edge>, order: i32) -> Result<(), Stop> {
+/// The order in which the edges are cut: their lengths are those of `s`, their faces' areas those of the place where the surface was last
+/// measured (the last bits of a surface moved since are others, and decide between edges that are alike).
+fn sorted(
+    p: &mut Process,
+    s: &Surface,
+    place: Option<&Surface>,
+    edges: &mut Vec<Edge>,
+    order: i32,
+) -> Result<(), Stop> {
     if !(1..=4).contains(&order) {
         return Ok(());
     }
-    let shape = on_surface::measured(p, s, p.io_threads())?;
+    let shape = match place {
+        Some(place) => on_surface::measured_here(p, place, p.io_threads())?,
+        None => on_surface::measured(p, s, p.io_threads())?,
+    };
     let area = |f: u32| match f {
         NONE => f64::NEG_INFINITY,
         f => f64::from(shape.face[f as usize][3]),
@@ -193,9 +215,9 @@ fn cut(face: [u32; 3], ends: [u32; 2], middle: u32) -> [[u32; 3]; 2] {
 }
 
 /// The surface once finer.
-fn once(p: &mut Process, s: &Surface, order: i32) -> Result<Surface, Stop> {
+fn once(p: &mut Process, s: &Surface, before: &Before, order: i32) -> Result<Surface, Stop> {
     let mesh = &s.mesh;
-    let table = edges(p, mesh);
+    let table = edges(p, mesh, before.lists.as_deref());
     if table.stop.is_some() {
         let how = if p.mode().fix() {
             "every edge cut"
@@ -206,7 +228,8 @@ fn once(p: &mut Process, s: &Surface, order: i32) -> Result<Surface, Stop> {
     }
     said_of(p, &table, order);
     let mut all = table.all;
-    sorted(p, s, &mut all, order)?;
+    let place = before.place.as_ref().or(before.finer.then_some(s));
+    sorted(p, s, place, &mut all, order)?;
     let (n, m) = (mesh.vertices(), mesh.faces().len());
     p.put_out(
         format!(
@@ -272,14 +295,19 @@ fn once(p: &mut Process, s: &Surface, order: i32) -> Result<Surface, Stop> {
 }
 
 /// The surface `times` times finer.
-pub(super) fn finer(p: &mut Process, s: &Surface, times: i32, order: i32) -> Result<Surface, Stop> {
+pub(super) fn finer(
+    p: &mut Process,
+    s: &Surface,
+    mut before: Before,
+    [times, order]: [i32; 2],
+) -> Result<Surface, Stop> {
     p.put_out(format!("Upsampling {times} times, SortType {order}\n").as_bytes());
     let mut s = std::borrow::Cow::Borrowed(s);
     for level in 0..times {
         if times > 1 {
             if level == 0 {
                 // (the table is made before the first level too)
-                let table = edges(p, &s.mesh);
+                let table = edges(p, &s.mesh, before.lists.as_deref());
                 said_of(p, &table, order);
             }
             let t = format!(
@@ -287,7 +315,11 @@ pub(super) fn finer(p: &mut Process, s: &Surface, times: i32, order: i32) -> Res
             );
             p.put_out(t.as_bytes());
         }
-        s = std::borrow::Cow::Owned(once(p, &s, order)?);
+        s = std::borrow::Cow::Owned(once(p, &s, &before, order)?);
+        before = Before {
+            finer: true,
+            ..Before::default()
+        };
     }
     Ok(s.into_owned())
 }

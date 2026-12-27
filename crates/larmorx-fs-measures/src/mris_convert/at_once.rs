@@ -98,7 +98,12 @@ pub(super) fn run(
             p.write_named(&mut m, &v[2])
         }
         b"--area" => {
-            let s = surface(p, &v[0])?;
+            let mut s = surface(p, &v[0])?;
+            if s.file_real_ras != 0 && s.real_ras == 0 {
+                // (the areas were measured before the surface was moved to tkregister's space: other last bits)
+                let mut quiet = Process::silent(p.env.clone(), p.mode());
+                s = mris_read(&mut quiet, &v[0], false)?.unwrap_or(s);
+            }
             let shape = on_surface::measured(p, &s, p.io_threads())?;
             let mut area = shape.area.clone();
             if s.group_area > 0.0 {
@@ -202,7 +207,7 @@ pub(super) fn run(
 /// The greatest measure of each vertex's edges (`specs/freesurfer-surfio.md` §116): 0 their length, 1 the cosine of the angle between
 /// their faces' normals, 2 that angle in degrees.
 fn edge_measure(p: &mut Process, s: &Surface, which: i32) -> Result<Option<Vec<f32>>, Stop> {
-    let finer::Edges { all, stop } = finer::edges(p, &s.mesh);
+    let finer::Edges { all, stop } = finer::edges(p, &s.mesh, None);
     let reproduce = p.mode().reproduce();
     if let Some(t) = stop {
         let how = if reproduce {

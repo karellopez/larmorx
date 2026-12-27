@@ -83,16 +83,16 @@ fn each(p: &mut Process, input: &[u8], folder: &[u8], overlays: Vec<Overlay>) ->
 /// FreeSurfer's files: a statistic is known when the next begins, the last never, and its file, under the input's whole name, holds nothing.
 fn as_freesurfer(p: &mut Process, input: &[u8], folder: &[u8], overlays: Vec<Overlay>) -> bool {
     let mut list: Vec<Option<Overlay>> = Vec::new();
-    let mut waiting = false;
+    let mut run = None;
     for o in overlays {
         if o.intent == SHAPE_INTENT {
             list.push(Some(o));
         } else {
             p.note(&FS_394, "the last kind of statistic lost");
-            if waiting {
+            if run.is_some_and(|r| r != o.intent) {
                 list.push(None);
             }
-            waiting = true;
+            run = Some(o.intent);
         }
     }
     for (k, o) in list.into_iter().enumerate() {

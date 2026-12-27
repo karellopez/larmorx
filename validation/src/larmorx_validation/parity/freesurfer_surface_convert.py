@@ -80,9 +80,9 @@ def cube(size: tuple[float, ...]) -> tuple[np.ndarray, np.ndarray]:
     return np.array(at, float) * size, np.array(faces)
 
 
-def askew(b: bytes) -> bytes:
+def askew(b: bytes, angle: float = 0.3) -> bytes:
     """A surface whose volume stands askew, with voxels of three sizes."""
-    c, s = np.cos(0.3), np.sin(0.3)
+    c, s = np.cos(angle), np.sin(angle)
     turn = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]) @ np.array([[1, 0, 0], [0, c, -s], [0, s, c]])  # fmt: skip
     for name, v in (("voxelsize", (1.5, 1.25, 1)), *(("xyz"[k] + "ras   ", turn[:, k]) for k in range(3)), ("cras   ", (3, -4, 5))):  # fmt: skip
         line = f"{name} = " + " ".join(f"{x:.15e}" for x in v)
@@ -162,7 +162,7 @@ def fill(where: Path) -> None:
     kept, inner = (np.flatnonzero(at[:, 1] > y) for y in (-10, -4))
     disk, middle = (np.flatnonzero(at[:, 1] > y) for y in (22, 26))
     flat = np.stack([at[:, 0], at[:, 2], np.zeros(n)], 1)
-    for name, b in (("lh.cut.patch", patch(at, kept, inner)), ("rh.cut.patch", patch(at, kept, inner)), ("lh.flat.patch", patch(flat, disk, middle)), ("lh.old.patch", patch(at, kept, inner, None)), ("lh.beyond.patch", patch(np.vstack([at, at]), np.array([3, n + 5]), inner))):
+    for name, b in (("lh.cut.patch", patch(at, kept, inner)), ("rh.cut.patch", patch(at, kept, inner)), ("lh.flat.patch", patch(flat, disk, middle)), ("lh.whole.patch", patch(at, np.arange(n), np.arange(n))), ("lh.old.patch", patch(at, kept, inner, None)), ("lh.odd.patch", patch(at, kept[: len(kept) // 2 * 2 - 1], inner)), ("lh.beyond.patch", patch(np.vstack([at, at]), np.array([3, n + 5]), inner))):
         (surf / name).write_bytes(b)
     (surf / "lh.cut.asc").write_text(f"#!ascii patch\n{len(disk)} 0\n" + "".join(f"{(v + 1) if v in middle else -(v + 1)} vno={v}\n{at[v, 0]:f}  {at[v, 1]:f}  {at[v, 2]:f}\n" for v in disk))
     # surfaces with overlays of every kind in their GIFTI files
@@ -180,6 +180,8 @@ def fill(where: Path) -> None:
         "series": ([xyz, tri, *(("TIME_SERIES", q, {}) for q in v[:3])], []),
         "colours": ([xyz, tri, ("RGBA_VECTOR", rng.uniform(size=(n, 4)).astype("<f4").round(1), {}), ("SHAPE", v[1], named("lh.e", **kind)), ("VECTOR", rng.normal(size=(n, 3)).astype("<f4"), {})], []),
         "part": ([("NODE_INDEX", np.arange(n)[::-1].astype("<i4").copy(), {}), xyz, tri, ("SHAPE", v[0], named("lh.f", **kind)), ("TTEST", v[1], {}), ("ZSCORE", v[2], {})], []),
+        "geo": ([("POINTSET", at.astype("<f4"), {"VolGeomFname": "o.mgz", **dict(zip((f"VolGeom{k}" for k in ("Width", "Height", "Depth", "Xsize", "Ysize", "Zsize", *(f"{a}_{b}" for a in "XYZC" for b in "RAS"))), "256 256 256 1 1 1 -1 0 0 0 0 -1 0 1 0 5 -6 7".split(), strict=True))}), tri, ("SHAPE", v[0], named("lh.k", **kind)), ("TTEST", v[1], {}), ("TTEST", v[2], {})], []),
+        "runs": ([xyz, tri, ("TTEST", v[1], {}), ("SHAPE", v[0], named("lh.k", **kind)), ("TTEST", v[2], {})], []),
         "single": ([xyz, tri, ("TTEST", v[1], {}), ("SHAPE", v[0], named("lh.k", **kind)), ("ZSCORE", v[2], {}), ("SHAPE", v[3], kind), ("SHAPE", v[4], named("", **kind)), ("SHAPE", v[5], named("a//", **kind)), ("CHISQ", v[6], {})], []),
         "untold": ([xyz, tri, ("SHAPE", v[0], named("lh.d")), ("SHAPE", v[1], {})], []),
         "short": ([xyz, tri, ("SHAPE", v[0][:-1].copy(), named("lh.g"))], []),
@@ -194,7 +196,7 @@ IN = {"white": W, "bare": "sd/s/surf/lh.bare", "gifti": "sd/s/surf/lh.g.gii", "o
 OUT = ("out/lh.o", "out/o.gii", "out/lh.o.asc", "out/o.vtk", "out/o.stl", "out/lh.o.tri", "out/o.geo", "out/o.ico", "out/o.mgz", "out/o.nii.gz", "o")  # fmt: skip
 LINES: dict[str, tuple[str, list[str]]] = {
     "messages": ("the command line: the help, versions, unknown options, what does not go together", [
-        "", "--help", "--version", "--all-info", "-?", "-u", "-h", "-x a b", "--zz a b", "-", "a", f"{W}", f"{W} a b", f"--combinesurfs {W} a", "nosuch out/lh.o", f"{W} no/lh.o", f"{W} no/o.gii",
+        "", "--help", "--version", "--all-info", "-?", "-u", "-h", "-x a b", "--zz a b", "-", "a", f"{W}", f"{W} a b", f"--combinesurfs {W} a", "nosuch out/lh.o", f"{W} no/lh.o", f"{W} no/o.gii", f"{W} no/o.stl", f"{W} no/o.vtk", f"{W} no/o.mgz",
         *(f"--{o}" for o in ("da_num", "upsample", "to-surf", "vol-geom", "label2mask", "area", "angle", "volume", "volume2", "to-curv", "max-edge-stat", "annot", "ctab", "parcstats", "label", "labelstats", "giftioutdir")), "-c", "-f", "-o", "-s", "-t", "--upsample 1", "--volume s", "--volume s lh", "--label a",
         f"-c a b {W} o.gii", f"--mergegifti -c a {W} o.mgh", f"--splitgifti {W} o", "--splitgifti sd/s/surf/lh.g.gii o.gii", f"--combinesurfs -c a {W} {W} o", f"--to-scanner --to-tkr {W} out/lh.o", f"-t s -c a {W} o", f"--labelstats o {W} o", f"--parcstats stats.txt {W} o",
     ]),
@@ -202,7 +204,11 @@ LINES: dict[str, tuple[str, list[str]]] = {
     "changes": ("a surface that is changed on its way", [
         *(f"{o} {i} {to}" for o in ("--to-scanner", "--to-tkr", "--userealras", "--usesurfras", "--cras_add", "--cras_correction", "--cras_subtract", "--cras_remove") for i in (W, IN["bare"], "sd/s/surf/lh.scanner") for to in ("out/lh.o",)), *(f"{o} {W} out/o.gii" for o in ("--to-scanner", "--to-tkr", "--cras_add", "--remove-vol-geom", "--vol-geom sd/s/mri/T1.mgz", "--delete-cmds")), *(f"{o} sd/s/surf/lh.scanner out/o.gii" for o in ("--to-scanner", "--to-tkr", "--cras_subtract")),
         "--cras_add --cras_subtract " + W + " out/lh.o", "--to-scanner --cras_add " + W + " out/lh.o", "--cras_add --to-tkr sd/s/surf/lh.scanner out/lh.o", *(f"{o} {W} out/lh.o" for o in ("--center", "--left-right-rev", "--center --left-right-rev", "--delete-cmds", "--remove-vol-geom", "--vol-geom sd/s/mri/T1.mgz", "--vol-geom nosuch", "--to-surf sd/s/surf/lh.pial", "--to-surf sd/s/surf/lh.small", "--to-surf nosuch", "-s 2", "-s 0", "-s -1", "-s x", "-r", "-t s", "-t nobody", "-s 1.5 -t s --center", "--vol-geom sd/s/mri/T1.mgz --to-scanner", "--remove-vol-geom --to-scanner")),
-        *(f"{o} sd/s/surf/lh.group out/lh.o" for o in ("", "-r", "-r -s 2")), "-t s --to-scanner " + W + " out/o.gii", "--cras_add -t s " + W + " out/lh.o", *(f"{o} {i} out/o.gii" for o in ("-t s", "-s 2", "--center", "--left-right-rev", "--to-surf sd/s/surf/lh.pial") for i in (W, "sd/s/surf/lh.scanner")), "-r sd/s/surf/lh.group out/o.gii", "-r sd/s/surf/lh.group out/lh.o.asc",
+        *(f"{o} sd/s/surf/lh.group out/lh.o" for o in ("", "-r", "-r -s 2")), "-t s --to-scanner " + W + " out/o.gii", "--cras_add -t s " + W + " out/lh.o", *(f"{o} {i} out/o.gii" for o in ("-t s", "-s 2", "--center", "--left-right-rev", "--to-surf sd/s/surf/lh.pial") for i in (W, "sd/s/surf/lh.scanner")), "-r sd/s/surf/lh.group out/o.gii", *(f"{o} -s 2.7 {W} out/o.gii" for o in ("", "--cras_add", "--center", "-t s", "--to-scanner")), "-r sd/s/surf/lh.group out/lh.o.asc",
+    ]),
+    "normals": ("the normals after a move", [
+        *(f"{o} {q}sd/s/surf/lh.{i} out/{to}" for i, moves in (("askew", ("", "-t s", "-s 2.7", "--to-scanner", "--to-surf sd/s/surf/lh.pial", "--center", "--left-right-rev", "--cras_add", "--upsample 1 1", "-t s -s 2", "--center --left-right-rev --cras_subtract", "--to-scanner --left-right-rev", "--left-right-rev --upsample 1 0", "--left-right-rev --upsample 2 1")), ("group", ("-r", "-r -t s"))) for o in moves for q, to in (("", "o.stl"), ("-n ", "o.mgh"))), *(f"-p {o} sd/s/surf/lh.cut.patch out/o.stl" for o in ("-t s", "-o lh.pial", "-o lh.pial -s 2", "--to-scanner", "-o lh.pial --cras_add")),
+        *(f"--splitgifti --giftioutdir out {o} {i}.gii out/{to}" for i in ("all", "geo") for o in ("-t s", "-s 2", "--to-scanner", "--cras_add", "--upsample 1 1", "-n", "-n -t s", "") for to in ("o.stl", "o.mgh")),
     ]),
     "finer": ("a surface cut finer", [
         *(f"--upsample {n} {k} sd/s/surf/lh.{i} out/lh.o" for n, k in ((1, 0), (1, 1), (1, 2), (1, 3), (1, 4), (2, 1)) for i in ("small", "box", "open", "hole", "turned")), *(f"--upsample {n} {k} sd/s/surf/lh.small out/lh.o" for n, k in ((0, 1), (-1, 1), (1, 9), (2, -1), (3, 2))), *(f"--upsample 1 1 {i} out/lh.o" for i in (W, "sd/s/surf/lh.told", "sd/s/surf/lh.scanner", "sd/s/surf/lh.group", IN["bare"], IN["gifti"])),
@@ -214,26 +220,26 @@ LINES: dict[str, tuple[str, list[str]]] = {
     ]),
     "annotations": ("regions and labels", [
         *(f"--annot {a} {W} out/{o}" for a in ("sd/s/label/lh.p.annot", "sd/s/label/lh.plain.annot", "nosuch") for o in ("lh.o.annot", "o.gii", "o.mgh", "lh.o")), f"--annot sd/s/label/lh.p.annot --ctab p.ctab {W} out/o.gii", f"--annot sd/s/label/lh.p.annot --no-writect {W} out/o.gii", f"--annot sd/s/label/lh.p.annot --no-writect {W} out/lh.o.annot", f"--annot sd/s/label/lh.p.annot {W} o.annot", f"--annot p.annot {W} no/o.gii", f"--annot p.annot {W} no/lh.o.annot", f"--annot p.annot {W} no/o.mgh", f"--annot p.annot --ctab nosuch {W} out/o.gii", f"--ctab nosuch {W} out/lh.o",
-        *(f"--annot {q} {W} out/{o}" for q in ("two.gii", "two.gii --da_num 0", "two.gii --da_num 1", "two.gii --da_num 2", "two.gii --da_num -1", "two.gii --da_num -2", "two.gii --da_num 7", "two.gii --ctab p.ctab", "p.annot --da_num 7", "p.annot --ctab p.ctab", "rgb.gii", "rgb.gii --ctab p.ctab", "vol.mgz", "vol.mgz --ctab p.ctab", "./labels.gii", "./labels.gii --ctab p.ctab") for o in ("lh.o.annot", "o.gii", "o.mgh")), f"--annot p.annot --label part one {W} out/o.gii", f"--label part one -c lh.thickness {W} out/o.gii", f"--annot p.annot --to-scanner {W} out/o.gii",
+        *(f"--annot {q} {W} out/{o}" for q in ("two.gii", "two.gii --da_num 0", "two.gii --da_num 1", "two.gii --da_num 2", "two.gii --da_num -1", "two.gii --da_num -2", "two.gii --da_num 7", "two.gii --ctab p.ctab", "p.annot --da_num 7", "p.annot --ctab p.ctab", "rgb.gii", "rgb.gii --ctab p.ctab", "vol.mgz", "vol.mgz --ctab p.ctab", "./labels.gii", "./labels.gii --ctab p.ctab") for o in ("lh.o.annot", "o.gii", "o.mgh")), f"--annot p.annot --label part one {W} out/o.gii", f"--label part one -c lh.thickness {W} out/o.gii", f"--annot p.annot --to-scanner {W} out/o.gii", *(f"--label sd/s/label/lh.part.label one {W} {o}" for o in ("o.gii", "o.annot")), f"--annot p.annot {W} o.gii",
         *(f"--annot sd/s/label/lh.p.annot --parcstats {t} {W} out/{o}" for t in ("stats.txt", "nosuch", "names.txt", "more.txt", "first.txt") for o in ("lh.o", "o.gii")), f"--annot plain.annot --parcstats stats.txt {W} out/o.asc", f"--annot p.annot --ctab p.ctab --parcstats stats.txt {W} out/o.asc", *(f"--annot p.annot --parcstats stats.txt {W} {o}" for o in ("no/lh.o", "out/o", "out/o.mgh", "out/o.vtk", "o.gii", "o.asc", "o", "o.mgh", "no/o.gii", "no/o.asc", "no/o.vtk", "out/o.nii.gz")), *(f"--label sd/s/label/lh.part.label Left-Hippocampus {W} out/{o}" for o in ("lh.o.annot", "o.gii")), f"FREESURFER_HOME=/nowhere --label sd/s/label/lh.part.label V1 {W} out/lh.o.annot", f"--label sd/s/label/lh.part.label one {W} no/lh.o.annot", f"--label sd/s/label/lh.part.label one --labelstats no/s.gii {W} out/o.gii", *(f"--label sd/s/label/lh.{q}.label {name} {W} out/{o}" for q in ("part", "beyond", "nosuch") for name in ("one",) for o in ("lh.o.annot", "o.gii", "lh.o", "o.mgh")), f"--label part V1 {W} out/o.gii", f"--label sd/s/label/lh.part.label ctx-lh-unknown {W} out/lh.o.annot", f"--label sd/s/label/lh.part.label one --labelstats out/s.gii {W} out/o.gii", f"--label sd/s/label/lh.part.label one --labelstats out/s.mgh {W} out/o.gii",
     ]),
     "texts": ("normals, neighbours, places, paint files, two surfaces as one", [
-        *(f"{o} {i} {to}" for o in ("-n", "-a") for i, to in ((W, "out/lh.o"), (W, "out/o.asc"), ("sd/s/surf/lh.open", "o.asc"), (W, "out/o.gii"), (W, "no/o"), (W, "out/o.mgh"))), "v.w out/v.txt", "v.txt out/v.w", "one.txt out/v.w", "nosuch.w out/v.txt", "nosuch.txt out/v.w", "v.w no/v.txt", *(f"t-{k}.txt out/{k}.w" for k in TEXTS), "part.w out/v.txt", "t-e.txt no/v.w", "out/v.w v.txt", *(f"--combinesurfs {W} sd/s/surf/lh.small {o}" for o in ("out/lh.o", "out/o.gii", "out/o.asc")), f"--combinesurfs {W} nosuch out/lh.o", f"--combinesurfs --to-scanner {W} {W} out/lh.o",
+        *(f"{o} {i} {to}" for o in ("-n", "-a") for i, to in ((W, "out/lh.o"), (W, "out/o.asc"), ("sd/s/surf/lh.open", "o.asc"), (W, "out/o.gii"), (W, "no/o"), (W, "no/o.asc"), (W, "out/o.mgh"))), "v.w out/v.txt", "v.txt out/v.w", "one.txt out/v.w", "nosuch.w out/v.txt", "nosuch.txt out/v.w", "v.w no/v.txt", *(f"t-{k}.txt out/{k}.w" for k in TEXTS), "part.w out/v.txt", "t-e.txt no/v.w", "out/v.w v.txt", *(f"--combinesurfs {W} sd/s/surf/lh.small {o}" for o in ("out/lh.o", "out/o.gii", "out/o.asc")), f"--combinesurfs {W} nosuch out/lh.o", *(f"--combinesurfs {o} sd/s/surf/lh.small sd/s/surf/lh.small out/{to}" for o in ("", "-s 2", "--upsample 1 1") for to in ("o.stl", "o.geo", "lh.o", "o.mgz")), f"--combinesurfs --to-scanner {W} {W} out/lh.o",
         *(f"-f {v} {W} {o}" for v in ("sd/s/mri/T1.mgz", "nosuch", "sd/s/surf/lh.stack.mgh") for o in ("out/o.nii", "out/o.gii")),
     ]),
     "measures": ("what ends the program at once", [
-        f"--area {W} out/a.mgh", f"--area {W} out/lh.a", "--area sd/s/surf/lh.group out/a.mgh", "--area nosuch a", f"--area {W} no/a.mgh", *(f"--angle {i} {o}" for i in (W, IN["bare"], IN["gifti"], "nosuch", "sd/s/surf/lh.scanner", "sd/s/surf/lh.askew", "sd/s/surf/lh.open") for o in ("out/a.mgz",)), f"--angle {W} out/a", f"--angle {W} out/a.gii", f"--angle {W} no/a.mgh", *(f"--max-edge-stat {i} {m} out/e.mgh" for m in (0, 1, 2, 3, -1, "x") for i in (W, "sd/s/surf/lh.box", "sd/s/surf/lh.open", "sd/s/surf/lh.hole")), f"--max-edge-stat {W} 0 out/lh.e", "--max-edge-stat nosuch 0 out/e.mgh", *(f"--label2mask {W} {q} out/m.mgh" for q in ("sd/s/label/lh.part.label", "sd/s/label/lh.beyond.label", "nosuch")), "--label2mask nosuch sd/s/label/lh.part.label m.mgh",
+        f"--area {W} out/a.mgh", f"--area {W} out/lh.a", "--area sd/s/surf/lh.group out/a.mgh", "--area sd/s/surf/lh.scanner out/a.mgh", "--area sd/s/surf/lh.askew out/a.mgh", "--area nosuch a", f"--area {W} no/a.mgh", *(f"--angle {i} {o}" for i in (W, IN["bare"], IN["gifti"], "nosuch", "sd/s/surf/lh.scanner", "sd/s/surf/lh.askew", "sd/s/surf/lh.open") for o in ("out/a.mgz",)), f"--angle {W} out/a", f"--angle {W} out/a.gii", f"--angle {W} no/a.mgh", *(f"--max-edge-stat {i} {m} out/e.mgh" for m in (0, 1, 2, 3, -1, "x") for i in (W, "sd/s/surf/lh.box", "sd/s/surf/lh.open", "sd/s/surf/lh.hole")), f"--max-edge-stat {W} 0 out/lh.e", "--max-edge-stat nosuch 0 out/e.mgh", *(f"--label2mask {W} {q} out/m.mgh" for q in ("sd/s/label/lh.part.label", "sd/s/label/lh.beyond.label", "nosuch")), "--label2mask nosuch sd/s/label/lh.part.label m.mgh",
         *(f"--volume s {h} {o}" for h, o in (("lh", "out/v.mgh"), ("rh", "out/rh.v"), ("lh", "no/v.mgh"), ("xh", "v"), ("lh", "v.gii"))), "--volume nobody lh v", *(f"--volume2 {W} sd/s/surf/lh.pial {q} {o}" for q in ("nolabel", "sd/s/label/lh.part.label", "nosuch") for o in ("out/lh.v", "out/v.mgh")), f"--volume2 {W} sd/s/surf/lh.small nolabel v", f"--volume2 sd/s/surf/lh.small {W} nolabel out/lh.v", f"--volume2 sd/s/surf/lh.small {W} sd/s/label/lh.part.label v", "--volume2 nosuch a nolabel v", *(f"--to-curv {v} {W} out/{o}" for v in ("sd/s/surf/lh.stack.mgh", "sd/s/surf/lh.one.mgz", "sd/s/mri/T1.mgz", "nosuch") for o in ("lh.c", "c.mgh")),
     ]),
     "patches": ("a part of a surface cut out", [
-        *(f"-p sd/s/surf/lh.{q}.patch out/{o}" for q in ("cut", "flat") for o in ("lh.o", "o.gii", "o.asc", "lh.o.patch", "o.vtk", "o.geo", "o.stl", "o.mgh")), "-p -o sd/s/surf/lh.white sd/s/surf/lh.cut.patch out/lh.o", "-p -o lh.white sd/s/surf/lh.flat.patch out/o.asc", "-p -o sd/s/surf/lh.g.gii sd/s/surf/lh.flat.patch out/o.gii", "-p -o nosuch sd/s/surf/lh.cut.patch out/lh.o", "-p -o sd/s/surf/lh.small sd/s/surf/lh.flat.patch out/o.asc", "-p nosuch out/lh.o", "-p sd/s/surf/lh.nosuch out/lh.o", "-p sd/s/surf/rh.cut.patch out/o.asc", "-p sd/s/surf/lh.old.patch out/o.asc", "-p sd/s/surf/lh.cut.asc out/lh.o",
+        *(f"-p sd/s/surf/lh.{q}.patch out/{o}" for q in ("cut", "flat") for o in ("lh.o", "o.gii", "o.asc", "lh.o.patch", "o.vtk", "o.geo", "o.stl", "o.mgh")), "-p -o sd/s/surf/lh.white sd/s/surf/lh.cut.patch out/lh.o", "-p -o lh.white sd/s/surf/lh.flat.patch out/o.asc", "-p -o sd/s/surf/lh.g.gii sd/s/surf/lh.flat.patch out/o.gii", "-p -o nosuch sd/s/surf/lh.cut.patch out/lh.o", "-p -o sd/s/surf/lh.small sd/s/surf/lh.flat.patch out/o.asc", "-p nosuch out/lh.o", "-p sd/s/surf/lh.nosuch out/lh.o", "-p sd/s/surf/rh.cut.patch out/o.asc", "-p sd/s/surf/lh.old.patch out/o.asc", "-p sd/s/surf/lh.cut.asc out/lh.o", "-p sd/s/surf/lh.odd.patch out/o.geo", *(f"-p sd/s/surf/lh.whole.patch out/{o}" for o in ("o.gii", "o.asc", "o.stl", "lh.o")), "-p -s 2.74 -o lh.pial sd/s/surf/lh.cut.patch out/o.gii",
         "-p sd/s/surf/lh.beyond.patch out/lh.o", "-p sd/s/label/lh.part.label out/lh.o", "-p sd/s/surf/lh.g.gii out/lh.o", "-p sd/s/surf/lh.one.mgz out/o.asc", "-p sd/s/surf/lh.cut.patch no/lh.o", "-p sd/s/surf/lh.cut.patch no/o.gii", "-p sd/s/surf/lh.cut.patch no/o.asc", *(f"-p {o} sd/s/surf/lh.cut.patch out/{to}" for o in ("--to-scanner", "--cras_add", "-s 2", "--center", "--left-right-rev", "--to-surf sd/s/surf/lh.pial", "--vol-geom sd/s/mri/T1.mgz", "--upsample 1 1", "-t s", "-n", "-a", "-c lh.thickness", "--annot sd/s/label/lh.p.annot") for to in ("lh.o", "o.asc", "o.gii")),
     ]),
     "split": ("the overlays of a GIFTI file, each in a file of its own", [
-        "--splitgifti --giftioutdir out sd/s/surf/lh.g.gii out/o.gii", *(f"--splitgifti --giftioutdir out {q}.gii out/{o}" for q in ("all", "labels", "stats", "one", "shapes", "series", "colours", "part", "single", "untold", "short", "nosuch") for o in ("lh.o", "o.gii")), "--splitgifti --giftioutdir no all.gii out/lh.o", "--splitgifti --giftioutdir out/ all.gii out/lh.o", "--splitgifti --giftioutdir out --to-scanner all.gii o.asc", "--splitgifti --giftioutdir out -c lh.thickness all.gii out/lh.o", "all.gii out/lh.o", "all.gii out/o.gii", "-c nosuch all.gii out/lh.o", "-c nosuch --splitgifti --giftioutdir out stats.gii out/o.gii",
+        "--splitgifti --giftioutdir out sd/s/surf/lh.g.gii out/o.gii", *(f"--splitgifti --giftioutdir out {q}.gii out/{o}" for q in ("all", "labels", "stats", "one", "shapes", "series", "colours", "part", "single", "runs", "untold", "short", "nosuch") for o in ("lh.o", "o.gii")), "--splitgifti --giftioutdir no all.gii out/lh.o", "--splitgifti --giftioutdir out/ all.gii out/lh.o", "--splitgifti --giftioutdir out --to-scanner all.gii o.asc", "--splitgifti --giftioutdir out -c lh.thickness all.gii out/lh.o", "all.gii out/lh.o", "all.gii out/o.gii", "-c nosuch all.gii out/lh.o", "-c nosuch --splitgifti --giftioutdir out stats.gii out/o.gii",
     ]),
 }  # fmt: skip
-RANDOM: dict[str, tuple[int, int]] = {}
+RANDOM = {"smoke": (25, 1), "standard": (400, 2)}
 
 
 #: The defects by which FreeSurfer answers from memory: numbers that a short file lacks, a data array that the file does not have, a
@@ -255,8 +261,91 @@ def _here(line: str) -> str:
     return f"SUBJECTS_DIR=sd {more}{line}"
 
 
+def draw(rng: np.random.Generator, where: Path) -> str:
+    """A surface made anew with what belongs to its vertices, and a call that converts it."""
+    one = lambda *of: of[int(rng.integers(len(of)))]  # noqa: E731
+    some = lambda p: bool(rng.random() < p)  # noqa: E731
+    surf, labels = where / "sd/s/surf", where / "sd/s/label"
+    p, f = sphere(int(rng.integers(0, 3)))
+    if some(0.2):
+        p, f = cube(tuple(rng.integers(1, 4, 3)))
+    elif some(0.15):
+        p, f = sheet(int(rng.integers(3, 8)))
+    n = len(p)
+    at = p * rng.uniform(0.5, 60, 3 if some(0.5) else 1) + rng.normal(size=3) * 20
+    if some(0.7):
+        at = at + rng.normal(size=(n, 3)) * rng.uniform(0, 3)
+    f = np.array([np.roll(q, rng.integers(3)) for q in f])
+    if some(0.1):
+        f = np.delete(f, rng.integers(len(f)), 0)
+    hemi = one("lh", "lh", "rh")
+    b = surface(at, f, 1.0) if some(0.85) else surface(at, f)
+    if some(0.4):
+        b = askew(b, float(rng.uniform(-3, 3)))
+    if some(0.2):
+        b = b.replace(struct.pack(">ii", 2, 0), struct.pack(">ii", 2, 1), 1)
+    if some(0.15):
+        b += struct.pack(">iqf", 19, 4, float(rng.uniform(1, 20000)))
+    if some(0.3):
+        b += b"".join(struct.pack(">iq", 3, 9) + b"a step %d\0" % k for k in range(int(rng.integers(1, 4))))
+    (surf / f"{hemi}.d").write_bytes(b)
+    (surf / f"{hemi}.d2").write_bytes(surface(at + rng.normal(size=(n, 3)), f, 1.0))
+    (surf / f"{hemi}.orig").write_bytes(b)
+    for k, name in enumerate(("curv", "thickness", "own")):
+        v = rng.normal(size=n) * 10.0 ** rng.integers(-3, 4)
+        (surf / f"{hemi}.{name}").write_bytes(curvature(np.round(v, 3) if k else v, len(f)))
+    count = int(rng.integers(2, 7))
+    table = [(k, f"r{k}", *(int(c) for c in rng.integers(0, 256, 3)), 0) for k in range(count)]
+    codes = np.array([r + 256 * g + 65536 * c for _, _, r, g, c, _ in table])
+    (labels / f"{hemi}.q.annot").write_bytes(annotation(codes[rng.integers(0, count, n)], table if some(0.9) else None))  # fmt: skip
+    (where / "q.txt").write_text("".join(f"r{rng.integers(0, count + 1)} {rng.normal():.4g}\n" for _ in range(4)))  # fmt: skip
+    inside = np.flatnonzero(rng.random(n) < rng.uniform(0, 1))
+    (labels / f"{hemi}.q.label").write_text(label([(int(v), *at[v], float(np.round(rng.normal(), 4))) for v in inside]))  # fmt: skip
+    kept = np.flatnonzero(rng.random(n) < rng.uniform(0.6, 1))
+    (surf / f"{hemi}.q.patch").write_bytes(patch(at + rng.normal(size=(n, 3)), kept, kept[rng.random(len(kept)) < 0.8]))  # fmt: skip
+    m, i = int(rng.integers(1, 6)), 0
+    arrays = [("POINTSET", at.astype("<f4"), {}), ("TRIANGLE", f.astype("<i4"), {})]
+    for i in range(m):
+        said = {"Name": f"{hemi}.g{i}"} if some(0.7) else {}
+        arrays.append((one("SHAPE", "SHAPE", "TTEST", "ZSCORE"), rng.normal(size=n).astype("<f4"), {**said, "ShapeDataType": "A"}))  # fmt: skip
+    (where / "g.gii").write_bytes(gii(arrays))
+    d, out = f"sd/s/surf/{hemi}.d", one("out/", "out/", "out/", "", "no/")
+    name = one(f"{hemi}.o", f"{hemi}.o.gii", "o.gii", f"{hemi}.o.asc", "o.vtk", "o.stl", "o.mgz", "o.nii.gz", "o.geo", "o.tri", "o")  # fmt: skip
+    ways = ["--to-scanner", "--to-tkr", "--cras_add", "--cras_subtract", "--center", "--left-right-rev", "--delete-cmds", "--remove-vol-geom", "--vol-geom sd/s/mri/T1.mgz", f"-s {rng.uniform(0, 3):.3f}", f"--to-surf {d}2", "-t s", "-r"]  # fmt: skip
+    ways = [w for w in ways if some(0.12)]
+    what = one("surface", "surface", "overlay", "merged", "regions", "label", "normals", "places", "both", "between", "patch", "split", "finer", "at once", "edges")  # fmt: skip
+    if what == "overlay":
+        ways.append(f"-c {one('curv', f'{hemi}.thickness', f'sd/s/surf/{hemi}.own')}")
+    elif what == "merged":
+        ways.append("--mergegifti -c " + " ".join(one("curv", "thickness", "own", f"sd/s/surf/{hemi}.own") for _ in range(int(rng.integers(1, 5)))))  # fmt: skip
+        name = one("o.gii", f"{hemi}.o.gii")
+    elif what == "regions":
+        ways.append("--annot q.annot" + one("", "", " --no-writect", " --ctab p.ctab", " --parcstats q.txt"))  # fmt: skip
+        name = one(name, f"{hemi}.o.annot", "o.gii")
+    elif what == "label":
+        ways.append(f"--label sd/s/label/{hemi}.q.label {one('V1', 'Left-Putamen', 'mine')}" + one("", " --labelstats out/s.gii"))  # fmt: skip
+        name = one("o.gii", f"{hemi}.o.annot")
+    elif what in ("normals", "places"):
+        ways.append({"normals": "-n", "places": "-a"}[what])
+    elif what == "both":
+        return " ".join([*ways, "--combinesurfs", d, one(d, f"{d}2"), out + name])
+    elif what == "between":
+        return f"--volume2 {d} {d}2 {one('nolabel', f'sd/s/label/{hemi}.q.label')} {out}{one(f'{hemi}.v', 'v.mgz')}"
+    elif what == "patch":
+        return " ".join([*ways, "-p", *one([], [f"-o {d}2"]), f"sd/s/surf/{hemi}.q.patch", out + name])
+    elif what == "split":
+        return " ".join([*ways, "--splitgifti --giftioutdir out g.gii", out + name])
+    elif what == "finer":
+        ways.append(f"--upsample {rng.integers(1, 4)} {rng.integers(0, 5)}")
+    elif what == "at once":
+        return f"{one('--area', '--angle')} {d} {out}m.mgh"
+    elif what == "edges":
+        return f"--max-edge-stat {d} {rng.integers(0, 3)} {out}m.mgh"
+    return " ".join([*ways, d, out + name])
+
+
 def _drawn(rng: np.random.Generator, where: Path) -> str:
-    raise NotImplementedError
+    return _here(draw(rng, where))
 
 
 CALLED = {k: (what, [_here(x) for x in lines]) for k, (what, lines) in LINES.items()}

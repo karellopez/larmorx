@@ -14,7 +14,7 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Surface;
 use larmorx_fs_surf::gifti_parts::{Overlay, UNIFORM_INTENT, write_numbers, write_overlay};
-use larmorx_fs_surf::values::write_values;
+use larmorx_fs_surf::values::{write_gifti_labels, write_values};
 
 use super::options::Options;
 use super::{ended, said};
@@ -228,7 +228,13 @@ pub(super) fn label(
             ..ColorTable::default()
         }),
     };
-    if annotation::write(p, s, &a, output)? != 0 {
+    // (a GIFTI file has the name as it is given)
+    let code = if kind == ftype::GIFTI {
+        write_gifti_labels(p, &a.of, a.table.as_ref(), output)?
+    } else {
+        annotation::write(p, s, &a, output)?
+    };
+    if code != 0 {
         return Ok(1);
     }
     let Some(file) = &o.label_values else {

@@ -33,7 +33,7 @@ pub mod parts;
 const LABEL: i32 = 1002;
 const GENMATRIX: i32 = 1004;
 const VECTOR: i32 = 1007;
-const NODE_INDEX: i32 = 2002;
+const NODE_INDEX: i32 = 1011;
 const RGB_VECTOR: i32 = 2003;
 const RGBA_VECTOR: i32 = 2004;
 const SHAPE: i32 = 2005;

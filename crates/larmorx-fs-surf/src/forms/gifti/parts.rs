@@ -22,6 +22,8 @@ pub struct Overlay {
 
 /// `NIFTI_INTENT_SHAPE`.
 pub const SHAPE_INTENT: i32 = SHAPE;
+/// `NIFTI_INTENT_NODE_INDEX` in nifti1.h (the reader beside this module has another number for it, and is given its own).
+const SPARSE: i32 = 2002;
 /// `NIFTI_INTENT_UNIFORM`.
 pub const UNIFORM_INTENT: i32 = 16;
 
@@ -62,8 +64,12 @@ fn arrays_of(o: &Overlay) -> Vec<Option<DataArray>> {
 
 /// An overlay in a file of its own (§109.5): 0, or the error's code after a message.
 pub fn write_overlay(p: &mut Process, o: &Overlay, name: &[u8]) -> i32 {
+    write_overlays(p, std::slice::from_ref(o), name)
+}
+
+fn write_overlays(p: &mut Process, overlays: &[Overlay], name: &[u8]) -> i32 {
     let mut g = image(p);
-    g.darray = arrays_of(o);
+    g.darray = overlays.iter().flat_map(arrays_of).collect();
     g.num_da = g.darray.len() as i32;
     save(p, g, name)
 }
@@ -113,20 +119,45 @@ pub fn write_combined(
         ]));
         return Ok(codes::BAD_FILE);
     }
-    let code = write_surface(p, s, name)?;
-    if code != 0 {
-        return Ok(code);
-    }
-    let mut g = Gifti::new();
-    let there = with(p, |out, notices| {
-        g.read_image(&path, true, &FreeSurfer, out, notices)
-    });
-    let Some(mut image) = there else {
-        return Ok(codes::BAD_FILE);
+    // each file is written once, and the overlays' arrays put behind the surface's: nothing is packed twice
+    let code = write_overlays(p, overlays, name);
+    let theirs = std::fs::read(&path).unwrap_or_default();
+    let arrays = between(&theirs, b"<DataArray", b"</GIFTI>").map(<[u8]>::to_vec);
+    let code = match code {
+        0 => write_surface(p, s, name)?,
+        code => code,
     };
-    image.darray.extend(overlays.iter().flat_map(arrays_of));
-    image.num_da = image.darray.len() as i32;
-    Ok(save(p, image, name))
+    let own = std::fs::read(&path).unwrap_or_default();
+    let (Some(arrays), Some(before), 0) = (arrays, between(&own, b"", b"</GIFTI>"), code) else {
+        return Ok(code);
+    };
+    let count = format!("NumberOfDataArrays=\"{}\"", 2 + overlays.len());
+    let said = b"NumberOfDataArrays=\"2\"";
+    let at = before.windows(said.len()).position(|w| w == said);
+    let at = at.unwrap_or_default();
+    let whole = [
+        &before[..at],
+        count.as_bytes(),
+        &before[at + said.len()..],
+        &arrays,
+        &own[before.len()..],
+    ];
+    if let Err(e) = std::fs::write(&path, whole.concat()) {
+        p.errno = larmorx_fs_core::io::errno_of(&e);
+        return Ok(codes::BAD_FILE);
+    }
+    Ok(0)
+}
+
+/// What stands from the line of `first` to the last `last`.
+fn between<'a>(text: &'a [u8], first: &[u8], last: &[u8]) -> Option<&'a [u8]> {
+    let end = text.windows(last.len()).rposition(|w| w == last)?;
+    if first.is_empty() {
+        return Some(&text[..end]);
+    }
+    let start = text.windows(first.len()).position(|w| w == first)?;
+    let line = text[..start].iter().rposition(|&b| b == b'\n');
+    Some(&text[line.map_or(0, |i| i + 1)..end])
 }
 
 /// A file read and looked at (§107.1, steps 1 to 3); nothing after a message.
@@ -171,6 +202,14 @@ fn opened(p: &mut Process, name: &[u8]) -> Result<Option<(Gifti, GiftiImage)>, S
     });
     if !valid {
         return r.no("GIFTI file", " is invalid!");
+    }
+    for da in image
+        .darray
+        .iter_mut()
+        .flatten()
+        .filter(|d| d.intent == SPARSE)
+    {
+        da.intent = NODE_INDEX;
     }
     Ok(Some((g, image)))
 }
@@ -367,6 +406,8 @@ pub fn read_overlays(
     // (the numbers' vertices, when the file says them)
     let mut of: Vec<usize> = Vec::new();
     let mut run = None;
+    // (FreeSurfer's run: a shape does not end it, and what follows its second array is written outside a volume)
+    let mut theirs = (0, 0);
     for (k, da) in image.darray.iter().flatten().enumerate() {
         match da.intent {
             NIFTI_INTENT_POINTSET | NIFTI_INTENT_TRIANGLE => {}
@@ -387,6 +428,14 @@ pub fn read_overlays(
                 let Some(v) = r.overlay(&g, da, k, &of, n)? else {
                     return Ok(None);
                 };
+                if intent != SHAPE {
+                    if theirs.1 > 1 && r.p.mode().reproduce() {
+                        r.p.note(&FS_394, "FreeSurfer's crash");
+                        return Err(Stop::Exit(139));
+                    }
+                    let same = theirs.0 == intent && theirs.1 > 0;
+                    theirs = (intent, if same { theirs.1 + 1 } else { 1 });
+                }
                 let beside = if intent == SHAPE {
                     &mut values.curvature
                 } else {
@@ -408,11 +457,6 @@ pub fn read_overlays(
                         frames: vec![v],
                     });
                 } else if run == Some(intent) {
-                    if r.p.mode().reproduce() {
-                        // (the second array of a run is written outside its volume)
-                        r.p.note(&FS_394, "FreeSurfer's crash");
-                        return Err(Stop::Exit(139));
-                    }
                     let o = overlays.last_mut().expect("the run's first array");
                     o.frames.push(v);
                 } else {

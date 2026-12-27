@@ -16,17 +16,31 @@ use larmorx_fs_surf::positions::read_vertex_positions;
 use larmorx_fs_surf::read::mris_read;
 use larmorx_fs_surf::shape::{Shape, columns};
 use larmorx_fs_surf::surface::Ripped;
-use larmorx_fs_surf::write::mris_write;
 use larmorx_fs_surf::{Columns, Mesh, Surface};
 
-use super::PROGRAM;
+use super::earlier::{Earlier, Normals};
+use super::{PROGRAM, mris_written, written};
 
 /// What belongs to a patch beside its surface.
 pub(super) struct Patch {
     /// The vertices that lie on the cut.
     border: Vec<bool>,
-    /// The positions of the surface it was cut from.
+    /// The positions of the surface it was cut from; its own, where `-o` gave it others.
     before: Columns,
+    own: Option<Columns>,
+}
+
+impl Patch {
+    /// Where the patch's normals were measured: at its own positions, whatever other surface gave it its places since.
+    pub fn measured_at(&self, s: &Surface) -> Earlier {
+        let mut e = Earlier::default();
+        if let Some(own) = &self.own {
+            let mut q = s.clone();
+            q.position = own.clone();
+            e.moves(&q, false);
+        }
+        e
+    }
 }
 
 /// FreeSurfer's room for a patch's name.
@@ -101,7 +115,11 @@ pub(super) fn read(
         });
         let border = on_the_cut(p, &s, name, shape.vertices());
         let before = s.position.clone();
-        Patch { border, before }
+        Patch {
+            border,
+            before,
+            own: other.is_some().then(|| columns(&shape.at)),
+        }
     });
     if patch.is_some() {
         s.position = columns(&shape.at);
@@ -160,13 +178,19 @@ fn on_the_cut(p: &mut Process, s: &Surface, name: &[u8], n: usize) -> Vec<bool> 
 }
 
 /// The patch in the format its name says (§124.1): 0, or the error's code after a message.
-pub(super) fn write(p: &mut Process, s: &Surface, patch: &Patch, name: &[u8]) -> Result<i32, Stop> {
+pub(super) fn write(
+    p: &mut Process,
+    s: &Surface,
+    earlier: &Earlier,
+    patch: &Patch,
+    name: &[u8],
+) -> Result<i32, Stop> {
     let low = name.to_ascii_lowercase();
     if [&b".gii"[..], b".geo", b".stl"]
         .iter()
         .any(|e| low.ends_with(e))
     {
-        return whole(p, s, patch, name);
+        return whole(p, s, earlier, patch, name);
     }
     let ripped = s.ripped.clone().unwrap_or_default();
     let mut border = patch.border.clone();
@@ -233,22 +257,39 @@ pub(super) fn write(p: &mut Process, s: &Surface, patch: &Patch, name: &[u8]) ->
 }
 
 /// The patch in a surface's format, with every vertex of the surface it was cut from.
-fn whole(p: &mut Process, s: &Surface, patch: &Patch, name: &[u8]) -> Result<i32, Stop> {
+fn whole(
+    p: &mut Process,
+    s: &Surface,
+    earlier: &Earlier,
+    patch: &Patch,
+    name: &[u8],
+) -> Result<i32, Stop> {
     let ripped = s.ripped.as_ref();
     let out = |f: usize| ripped.is_some_and(|r| r.faces[f] != 0);
     let n = s.mesh.faces().len();
     let kind = names::file_name_type(p, name);
+    if kind == format::GIFTI && !s.ripped.as_ref().is_some_and(Ripped::cuts) {
+        // (a patch is a cut surface whatever it leaves out: said by one more place than there are vertices)
+        let mut s = s.clone();
+        if let Some(r) = &mut s.ripped {
+            r.vertices.push(1);
+        }
+        return mris_written(p, &s, name);
+    }
     if kind == format::GEO || !(0..n).any(out) {
-        return mris_write(p, s, name);
+        return written(p, s, earlier, name);
     }
     let faces = s.mesh.faces().iter().enumerate();
     let whole = s;
     let mut s = whole.clone();
-    if kind == format::STL && p.mode().reproduce() {
+    let mut normal = Vec::new();
+    if kind == format::STL {
         // (a face that is taken out keeps the normal it had on the surface before)
         let before = Surface::new(whole.mesh.clone(), patch.before.clone()).face_normals();
-        let now = whole.face_normals().into_iter().zip(before).enumerate();
-        s.face_normal = Some(now.map(|(f, (q, b))| if out(f) { b } else { q }).collect());
+        if let Normals::Of(q) = earlier.normals(p, whole) {
+            let now = q.face_normals().into_iter().zip(before).enumerate();
+            normal = now.map(|(f, (q, b))| if out(f) { b } else { q }).collect();
+        }
     }
     let faces: Vec<[u32; 3]> = if p.mode().reproduce() {
         p.note(&FS_2445, "a triangle of vertex 0 for each");
@@ -257,14 +298,19 @@ fn whole(p: &mut Process, s: &Surface, patch: &Patch, name: &[u8]) -> Result<i32
             .collect()
     } else {
         p.note(&FS_2445, "left out");
+        let there = normal.into_iter().enumerate().filter(|q| !out(q.0));
+        normal = there.map(|q| q.1).collect();
         faces.filter(|(f, _)| !out(*f)).map(|(_, &q)| q).collect()
     };
+    if !normal.is_empty() {
+        s.face_normal = Some(normal);
+    }
     let flags = vec![0; faces.len()];
     s.mesh = Arc::new(Mesh::new(s.mesh.vertices(), faces));
     if let Some(r) = &mut s.ripped {
         r.faces = flags;
     }
-    mris_write(p, &s, name)
+    mris_written(p, &s, name)
 }
 
 /// A file made at once; its error's code after a message.

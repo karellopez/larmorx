@@ -82,6 +82,11 @@ pub(crate) fn measured(p: &mut Process, s: &Surface, threads: usize) -> Result<S
     if let Some(shape) = moved_shape(p, s, threads)? {
         return Ok(shape);
     }
+    measured_here(p, s, threads)
+}
+
+/// The normals and areas of a surface where it is, whatever file it is of.
+pub(crate) fn measured_here(p: &mut Process, s: &Surface, threads: usize) -> Result<Shape, Stop> {
     let mut shape = Shape::of(s, threads);
     shape.measure(p)?;
     Ok(shape)

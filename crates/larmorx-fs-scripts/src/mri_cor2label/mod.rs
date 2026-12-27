@@ -7,7 +7,7 @@
 mod options;
 mod patches;
 
-use larmorx_core::defects::{FS_1958, FS_1959, FS_1960, FS_1961};
+use larmorx_core::defects::{FS_1958, FS_1959, FS_1960, FS_1961, FS_2516};
 use larmorx_fs_core::io::cstream::CFile;
 use larmorx_fs_core::labels::{Label, LabelPoint};
 use larmorx_fs_core::mri::{Mri, types};
@@ -75,7 +75,17 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         Some(Named::Subject(subject, ..) | Named::File(_, subject)) => (Some(&subject[..]), None),
         None => (None, o.label.as_deref()),
     };
-    let mut label = p.label_alloc(1, subject, name)?;
+    let needless = subject == Some(b"") && !p.env.is_set("SUBJECTS_DIR");
+    let mut label = if needless && p.mode().fix() {
+        // (no subject: nothing is looked for in the subjects' folder)
+        p.note(&FS_2516, "the label without the folder");
+        p.label_alloc(1, None, None)?
+    } else {
+        if needless {
+            p.note(&FS_2516, "FreeSurfer's end");
+        }
+        p.label_alloc(1, subject, name)?
+    };
     label.places = scan(p, &o, threshold, &m, surface.as_ref())?;
     label.n_points = label.places.len() as i32;
     finish(p, &o, m, label, surface.as_ref())

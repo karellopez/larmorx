@@ -187,7 +187,7 @@ CRASHES = (4, 6, 7, 8, 11)
 PATIENCE = 900
 #: The defects by which a FreeSurfer program never ends, or may not: FS-1021 uses a volume that was freed, and of
 #: 400 runs of one line on one volume 199 crashed, 149 ended with status 0, 30 with 252 and 22 did not end.
-ENDLESS = ("FS-1162", "FS-1740", "FS-1021", "FS-1842", "FS-1955", "FS-1959")
+ENDLESS = ("FS-1162", "FS-1740", "FS-1021", "FS-1842", "FS-1955", "FS-1959", "FS-2004")
 
 
 @contextlib.contextmanager

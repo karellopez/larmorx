@@ -254,3 +254,40 @@ fn labels_merged() {
         (0, counted.to_owned())
     );
 }
+
+/// Without FreeSurfer's folder (FS-2023): its end with `reproduce`, the work by default.
+#[test]
+fn without_freesurfer() {
+    let at = tempfile::tempdir().unwrap();
+    let mut head = Vec::new();
+    for n in [1i32, 2, 2, 2, 1, 0, 0] {
+        head.extend(n.to_be_bytes());
+    }
+    head.resize(284, 0);
+    head.extend([0u8, 1, 2, 3, 4, 5, 6, 7]);
+    fs::write(at.path().join("a.mgh"), &head).unwrap();
+    for (script, line) in [
+        ("fscalc", "fscalc @/a.mgh mul 2 -o @/out.mgh"),
+        (
+            "mergeseg",
+            "mergeseg --src @/a.mgh --merge @/a.mgh --o @/out.mgh",
+        ),
+    ] {
+        let folder = [("FREESURFER_HOME", "@/none")];
+        let (status, _, err) = run(at.path(), Reproduce, &folder, line);
+        assert_eq!(status, 1, "{script}");
+        assert!(
+            err.contains("/none/sources.csh: No such file or directory."),
+            "{err}"
+        );
+        let (status, out, err) = run(at.path(), Fix, &folder, line);
+        assert_eq!(status, 0, "{script}: {out}{err}");
+        // (the voxels: twice each; the volume itself)
+        let made = fs::read(at.path().join("out.mgh")).unwrap();
+        let factor = if script == "fscalc" { 2.0 } else { 1.0 };
+        let want: Vec<u8> = (0..8)
+            .flat_map(|v| (v as f32 * factor).to_be_bytes())
+            .collect();
+        assert_eq!(made[284..316], want, "{script}");
+    }
+}

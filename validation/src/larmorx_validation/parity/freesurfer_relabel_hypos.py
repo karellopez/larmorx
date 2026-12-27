@@ -63,12 +63,18 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
 }  # fmt: skip
 
 
-def draw(rng: np.random.Generator, where: Path) -> str:
+def drawn(rng: np.random.Generator, where: Path) -> None:
+    """The volume of a drawn line: any size, type, voxels and place."""
     size = tuple(int(n) for n in rng.integers(6, 34, 3))
     labels = rng.choice([0, 2, 3, 3, 3, 42, 42, 42, 77, 78, 79], size).astype(np.float64)
     kind = int(rng.choice([mgh.INT, mgh.UCHAR, mgh.SHORT, mgh.FLOAT]))
     mm = [float(v) for v in rng.choice([0.7, 1.0, 1.5, 2.0], 3)]
     mgh.write(where / "drawn.mgz", mgh.mgh(labels, kind=kind, voxel=mm, centre=tuple(float(v) for v in rng.normal(size=3) * 4)))  # fmt: skip
+
+
+def draw(rng: np.random.Generator, where: Path) -> str:
+    if where != Path():
+        drawn(rng, where)
     option = str(rng.choice(["", "", "-lh ", "-rh ", "-lh-only "]))
     return f"{option}drawn.mgz {rng.choice(['wide', 'mid', 'tiny', 'few'])} out.mgz"
 

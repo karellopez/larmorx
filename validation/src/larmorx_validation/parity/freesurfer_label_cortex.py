@@ -230,8 +230,8 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/label-cortex.md` and runs of FreeSurfer's script, which was never opened. `--fix-ga` (version 8's call) waits for the clean rooms of "
-        "`mris_convert` and `mri_cor2label`: larmorx says so before it writes anything, and those steps are skipped here. On one hemisphere `mri_label2label` prints another number of vertices than FreeSurfer's (7,689, 7,683), the label being the same, every byte: "
+        notes="The clean room was written from `specs/label-cortex.md` and runs of FreeSurfer's script, which was never opened. `--fix-ga` (version 8's call) waits for the clean room of "
+        "`mris_convert`: larmorx says so before it writes anything, and those steps are skipped here. On one hemisphere `mri_label2label` prints another number of vertices than FreeSurfer's (7,689, 7,683), the label being the same, every byte: "
         "that line is named, not compared.",
         highlights=highlights,
     )  # fmt: skip

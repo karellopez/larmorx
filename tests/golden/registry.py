@@ -14335,7 +14335,8 @@ def _(ctx: Context) -> dict[str, Any]:
 #: The lines of a script's log that are the moment's or the machine's.
 _SCRIPT_HIDDEN = (
     r"(?m)^(cd|cwd|pid|Linux|Darwin|Windows_NT|Started at|Ended   at|#@# Surf Reg ..|\S+-Run-Time-\S+|FSRUNTIME@|#VMPC#|registration took) .*$|"
-    r"^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) .*$|elapsed since .*|(?:starting=|done) *[\d.]+ min|TimeStamp: \S+|VmPeak +\d+"
+    r"^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) .*$|elapsed since .*|(?:starting=|done) *[\d.]+ min|TimeStamp: \S+|VmPeak +\d+|"
+    r"^(sysname|hostname|machine|user|seed) .*$|segmentation took .*"
 )
 
 
@@ -14349,8 +14350,11 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
         for name in sorted(here, key=len, reverse=True):
             text = text.replace(name + os.sep, "<dir>/").replace(name, "<dir>")
         text = re.sub(
-            r"(tmpdir\.label-cortex\.)[\d.]+", r"\1*", re.sub(_SCRIPT_HIDDEN, r"\1 *", text)
+            r"(tmpdir\.(?:label-cortex|seg2cc)\.)[\d.]+",
+            r"\1*",
+            re.sub(_SCRIPT_HIDDEN, r"\1\2 *", text),
         )
+        text = re.sub(r"\btmp\.\w{6}\b", "tmp.XXXXXX", text)
         # (`uname`'s line begins with the system's name)
         return re.sub(r"(?m)^(Linux|Darwin|Windows_NT) \*$", "<system> *", text)
 
@@ -14381,6 +14385,10 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
                     # (a surface: without the lines that name its maker and its command)
                     at = b.index(b"\n\n") + 2
                     b = b[at : at + int(8 + 12 * sum(np.frombuffer(b, ">i4", 2, at)))]
+                if path.suffix in (".mgh", ".mgz"):
+                    # (a volume: its content, without the command lines in its tags, which name the machine)
+                    b = gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b
+                    b = re.sub(rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*", b"<command line>", b, flags=re.DOTALL)  # fmt: skip
                 out[f"{k}:{path.relative_to(ctx.dir).as_posix()}"] = np.frombuffer(b, np.uint8)
             for path in {p for pattern in left for p in ctx.dir.glob(pattern)}:
                 path.unlink()
@@ -14490,6 +14498,161 @@ def _(ctx: Context) -> dict[str, Any]:
         "!-i l/a.label -i l/b.label -o l/b.label", f"{both} -o out/m.label", f"!{both} -o out/m.label", "-d l -i a.label -o out/m.label", f"{three} -o out/m.label", f"!{three} -o out/m.label", "",
         "-version", "-i", "-i a.label", both, "-i none.label", "-help",
     ], ["out/*.label", "l/b.label"])  # fmt: skip
+
+
+@case("cli.freesurfer.fscalc", covers=("cli:freesurfer fscalc",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer fscalc``: chains of operations on volumes of every type, the types and the temporary volume asked for, both ways
+    of what FreeSurfer reads wrong, messages, volumes that do not fit."""
+    _fs_inputs(ctx.dir)
+    (ctx.dir / "fsh").mkdir()
+    for name in ("build-stamp.txt", "sources.csh"):
+        (ctx.dir / "fsh" / name).write_bytes(b"made by larmorx\n")
+    return _fs_script(ctx, "fscalc", [
+        "float.mgh mul 2 add seg.mgh -o out.mgh", "!seg.mgh -sum mask.mgz -not --o new/out.mgz --tmp t --odt float", "mask.mgz abs -o out.mgz --log my.log --float", "frames.mgz sub 3 lrl 0 -o out.mgz --nolog", "float.mgh mul 2 -o out.mgz --no-run",
+        "", "--help", "--version", "!a-version", "-o out.mgz", "float.mgh mul 2", "float.mgh mul 2 --odt", "none.mgz mul 2 -o out.mgz --nolog", "word mul float.mgh -o out.mgz --nolog", "!-2.5 mul float.mgh -o out.mgz --nolog", "3 mul 2 -o out.mgz --nolog", "3 mul float.mgh -o out.mgz --nolog", "float.mgh foo -o out.mgz --nolog",
+        "!float.mgh -n -o out.mgz --nolog", "float.mgh mul -o out.mgz --nolog", "float.mgh mul other.mgh -o out.mgz --nolog", "float.mgh mul 2 -o file/out.mgz --nolog", "float.mgh mul 2 -o out.mgz --log none/my.log",
+    ], ["out.mg?", "new/out.mgz", "t/tmp.mgh"])  # fmt: skip
+
+
+@case("cli.freesurfer.mergeseg", covers=("cli:freesurfer mergeseg",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mergeseg``: a volume merged as it is, as one value, one label of it eroded, a colour table put in, messages,
+    volumes that do not fit, the number of erosions as a shell reads it."""
+    _fs_inputs(ctx.dir)
+    (ctx.dir / "fsh").mkdir()
+    for name in ("build-stamp.txt", "sources.csh"):
+        (ctx.dir / "fsh" / name).write_bytes(b"made by larmorx\n")
+    both = "--src seg.mgh --merge mask.mgz --o out.mgz"
+    return _fs_script(ctx, "mergeseg", [
+        both, f"!{both} --segid 9 --tmp t --log my.log", f"{both} --segid-only 2 --segid-erode 1 --nolog", f"{both} --segid-only 2 --segid 7 --ctab lut.txt --nolog",
+        "", "--help", "--version", "!--o a-help", "--foo", "--src", "--src none.mgz", "--merge mask.mgz --o out.mgz", "--src seg.mgh --merge mask.mgz", f"!{both} --segid-only 2 --segid-erode x --nolog", f"{both} --segid-only 2 --segid-erode -e --nolog", "--src seg.mgh --merge other.mgh --o out.mgz --nolog",
+        "--src seg.mgh --merge mask.mgz --o file/out.mgz --nolog",
+    ], ["out.mgz", "t/*.mgh"])  # fmt: skip
+
+
+@case("cli.freesurfer.seg2cc", covers=("cli:freesurfer seg2cc",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer seg2cc``: a segmentation in which no callosum is found, one that is copied for a hemisphere, what is made already,
+    a volume that is not a cube, the file of options that nothing uses, messages."""
+    rng = np.random.default_rng(27)
+    for name, depth in (("s", 16), ("flat", 12)):
+        (ctx.dir / name / "mri").mkdir(parents=True)
+        _fs_grid(ctx.dir / name / "mri/norm.mgz", rng.integers(0, 120, (16, 16, depth)).astype(np.uint8), 0, 1.0)  # fmt: skip
+        _fs_grid(ctx.dir / name / "mri/aseg.auto_noCCseg.mgz", rng.choice([0, 2, 41, 251], (16, 16, depth)).astype(np.int32), 1, 1.0)  # fmt: skip
+        for path in (ctx.dir / name / "mri").iterdir():
+            path.write_bytes(gzip.compress(path.read_bytes(), mtime=0))
+    shutil.copytree(ctx.dir / "s", ctx.dir / "d")
+    (ctx.dir / "d/mri/aseg.auto.mgz").write_bytes(b"made\n")
+    for path in (ctx.dir / "d/mri").iterdir():
+        os.utime(path, (10**9, 10**9))
+    (ctx.dir / "fsh").mkdir()
+    (ctx.dir / "fsh/build-stamp.txt").write_bytes(b"made by larmorx\n")
+    (ctx.dir / "twice.txt").write_bytes(b"a 1\na 2\n")
+    return _fs_script(ctx, "seg2cc", [
+        "--s s -lh", "--s s --force-update", "--s s -rh --cc new --log my.log --tmp t --expert fsh/build-stamp.txt", "--s d", "--s d --force-update --lh-only --nolog", "--s flat --nolog",
+        "", "--help", "--version", "!--s a-help", "--foo", "--s", "--cc x", "--s none", "--s s --n none", "!--s s --expert twice.txt", "--s s --expert twice.txt", "!--s s --expert none",
+    ], ["s/mri/aseg.auto.mgz", "s/mri/new.mgz"])  # fmt: skip
+
+
+def _fs_patches(where: Path) -> None:
+    """An octahedron as a subject's surface ``s/surf/lh.white`` and ``lh.white``, overlays of it with patches and holes (floats, whole numbers, a
+    probability, an area)."""
+    at, faces = _fs_octahedron(8, 3)
+    (where / "s/surf").mkdir(parents=True)
+    (where / "s/label").mkdir()
+    write = lx.freesurfer.write_surface
+    write(lx.freesurfer.Surface(at * 4, faces), where / "lh.white")
+    shutil.copyfile(where / "lh.white", where / "s/surf/lh.white")
+    n = len(at)
+    patch = (at[:, 2] > 3) & (np.hypot(at[:, 0], at[:, 1]) > 1.5) | (at[:, 0] > 6)
+    value = np.round(at[:, 2] * 8) / 64
+    for name, kind, data in (("on", 3, patch.astype(np.float32)), ("ints", 1, (patch * (1 + np.arange(n) % 3)).astype(np.int32)), ("prob", 3, np.clip(value, 0, 1).astype(np.float32)), ("area", 3, (1 + np.arange(n) % 5 / 4).astype(np.float32))):  # fmt: skip
+        _fs_grid(where / f"{name}.mgh", data.reshape(-1, 1, 1), kind, 1.0)
+
+
+@case("cli.freesurfer.mri_cor2label", covers=("cli:freesurfer mri_cor2label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_cor2label``: voxels by a value, a threshold, all of them; vertices, their patches cleaned, grown, eroded, a ring, an
+    overlay, the best threshold; what FreeSurfer reads wrong, both ways; messages."""
+    _fs_patches(ctx.dir)
+    s, f, o = "--surf s lh", "--surf-path lh.white", "--l ./out.label"
+    with mock.patch.dict(os.environ, {"SUBJECTS_DIR": "."}):
+        return _fs_lines(ctx, "mri_cor2label", [
+            f"--i seg.mgh --id 7 {o}", f"--i float.mgh --thresh 100.5 {o} --verbose", f"--i frames.mgz --stat {o}", "--i seg.mgh --id 2 --v out.txt", f"--i on.mgh {s} --id 1 {o} --remove-holes-islands", f"--i ints.mgh {f} --id 2 {o} --dilate 2 --erode 1 --m out.mgh 5", f"--i on.mgh {s} --id 1 {o} --ring 2",
+            f"--i prob.mgh {s} --opt 40 .1 area.mgh {o}", f"--i on.mgh {s} --id 9 {o}", f"--i other.mgh {s} --id 1 {o}",
+            f"--i on.mgh --id 1 {o} --stat {f}", f"!--i on.mgh --id 1 {o} --stat {f}", f"--i on.mgh --id 1 {s} {o} {f}", f"!--i on.mgh --id 1 {s} {o} {f}", f"!--i none.mgh --id 1 {o}", f"--i none.mgh --id 1 {o}", f"--i prob.mgh --opt 40 0 area.mgh {o}", f"--i on.mgh {s} --id 1 --l no/out", f"--i on.mgh --id 1 {o} --ring 1",
+            "", "--help", "--version", "--foo", "--i", "--surf s", "--i on.mgh", "--i on.mgh --l x", "--i on.mgh --l x --id 1 --stat", "--i on.mgh --l x --id 1 --dilate 1",
+        ])  # fmt: skip
+
+
+@case("cli.freesurfer.mri_relabel_hypointensities", covers=("cli:freesurfer mri_relabel_hypointensities",))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_relabel_hypointensities``: both hemispheres and one, on surfaces near the voxels and far from some of them, both ways
+    (FS-1647), a volume beside a surface (FS-608), messages."""
+    _fs_hypos(ctx.dir)
+    return _fs_lines(ctx, "mri_relabel_hypointensities", [
+        "labels.mgh near out.mgh", "!labels.mgh near out.mgh", "-lh labels.mgh wide out.mgh", "!-lh labels.mgh wide out.mgh", "-RH-only floats.mgh near out.mgh", "-lh -rh labels.mgh near out.mgh", "beside.mgh near out.mgh", "!beside.mgh near out.mgh",
+        "", "--version", "-lh --VERSION", "--help", "-foo", "labels.mgh near", "!labels.mgh near", "none.mgh near out.mgh", "labels.mgh none out.mgh", "labels.mgh near no/out.mgh", "!labels.mgh near no/out.mgh", "-debug_voxel 1 2 3 labels.mgh near out.mgh", "-debug_voxel 1",
+    ])  # fmt: skip
+
+
+def _fs_hypos(where: Path) -> None:
+    """Segmentations with every label that ``mri_relabel_hypointensities`` knows, and two folders of octahedra as white surfaces in them."""
+    rng = np.random.default_rng(31)
+    labels = rng.choice([0, 2, 3, 3, 41, 42, 42, 77, 78, 79], (20, 18, 16)).astype(np.int32)
+    _fs_grid(where / "labels.mgh", labels, 1, 2.0)
+    _fs_grid(where / "floats.mgh", (labels + (labels % 2) / 4).astype(np.float32), 3, 2.0)
+    _fs_grid(where / "beside.mgh", labels[:3, :4, :4], 1, 1.0)
+    for name, size, side in (("near", 6, 1.5), ("wide", 5, 4.0)):
+        (where / name).mkdir()
+        at, faces = _fs_octahedron(size, 4)
+        for hemi, x in (("lh", -8), ("rh", 8)):
+            lx.freesurfer.write_surface(lx.freesurfer.Surface(at * side + np.array([x, 0, 0]), faces), where / name / f"{hemi}.white")  # fmt: skip
+
+
+@case("cli.freesurfer.mri_volsynth", covers=("cli:freesurfer mri_volsynth",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_volsynth``: every distribution and shape on a grid of the options' and on a volume's, what is done to the values (their
+    smoothing, by a Fourier transform too), the types; what FreeSurfer does wrong, both ways; noise like a series'; messages."""
+    _fs_inputs(ctx.dir)
+    (ctx.dir / "cp.dat").write_bytes(b"1 2 3\n-4 0 2\n3 -2 5\ninfo\nnumpoints 3\nuseRealRAS 0\n")
+    g, t = "--dim 6 5 4 2 --seed 7 --o out.mgh", "--template frames.mgz --seed 7 --o out.mgh"
+    return _fs_lines(ctx, "mri_volsynth", [
+        *(f"{g} --pdf {x}" for x in ("gaussian --gmean 5 --gstd 0.5", "uniform", "chi2 --dof 3", "z", "t --dof 4", "F --dof-num 5 --dof-den 9", "tr", "Fr", "sphere --mm-radius 2.5", "delta --delta-crsf 1 2 3 1", "voxcrs")), f"!{g} --pdf tr", f"{g} --cube 2.5 --res 1 1 1 3 --p0 1 2 3", f"{g} --cdircos 0 1 0 --rdircos 1 0 0 --c_ras 1 2 3 --tr 9",
+        *(f"{t} --pdf {x}" for x in ("const --val-a 3 --vox-size 3 3 3", "crs", "sliceno --nframes 1", "indexno --precision int")), f"{t} --checker --abs", f"{t} --grid 2 3 1", f"{t} --bb 1 2 3 2 2 2 --val-b -1", f"{t} --cp cp.dat", f"{t} --fwhm 4 --rescale --pdf t", f"!{t} --fwhm 4 --rescale --pdf Fr", f"{t} --hsc 0.5 2 --offset-mid --spike 1 --precision short",
+        "--template float.mgh --seed 7 --o out.mgh --fwhm 4 --fft", "!--template float.mgh --seed 7 --o out.mgh --fwhm 4 --fft --pdf delta", f"{g} --sum2 out.txt", f"{g} --seedfile out.seed --no-output", "--hsynth frames.mgz mask.mgz 1 out.mgh", "!--hsynth frames.mgz none.mgz 0 out.mgh",
+        "", "--version", "--help", "--foo", "-foo", "--dim 1 2", f"{g} --pdf none", "--o out.mgh --seed 1", "--dim 2 2 2 1", "--seed 1 --no-output", f"!{g} --spike 5", f"{g} --spike 5", f"{t} --nframes 4 --pdf voxcrs", f"{t} --grid 0 1 1", f"{t} --bb 9 9 9 9 9 9", f"{g} --precision double", f"{g} --val-b x", "--template none.mgh --o out.mgh --seed 1", f"{g} --o no/out.mgh",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.mri_volsynth", covers=("lx.freesurfer.mri_volsynth",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_volsynth`` on a grid of its own and on a volume's."""
+    _fs_inputs(ctx.dir)
+    room: dict[str, Any] = {"implementation": "clean-room"}
+    own = lx.freesurfer.mri_volsynth(dim=(6, 5, 4, 2), pdf="z", seed=3, **room).output
+    like = lx.freesurfer.mri_volsynth(template=ctx.dir / "float.mgh", pdf="sphere", vox_radius=3, seed=3, **room).output  # fmt: skip
+    return {"own": own.data, "like": like.data, "affine": like.affine}
+
+
+@case("py.freesurfer.mri_cor2label", covers=("lx.freesurfer.mri_cor2label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_cor2label`` of a volume and of an overlay on a surface."""
+    _fs_inputs(ctx.dir)
+    _fs_patches(ctx.dir)
+    room: dict[str, Any] = {"implementation": "clean-room"}
+    voxels = lx.freesurfer.mri_cor2label(ctx.dir / "seg.mgh", id=7, **room).output
+    patch = lx.freesurfer.mri_cor2label(ctx.dir / "on.mgh", thresh=0.5, surface=ctx.dir / "lh.white", remove_holes_islands=True, dilate=1, **room).output  # fmt: skip
+    return {"voxels": voxels.positions, "vertices": patch.vertices, "positions": patch.positions}
+
+
+@case("py.freesurfer.mri_relabel_hypointensities", covers=("lx.freesurfer.mri_relabel_hypointensities",))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_relabel_hypointensities`` of a file, on three threads."""
+    _fs_hypos(ctx.dir)
+    r = lx.freesurfer.mri_relabel_hypointensities(ctx.dir / "labels.mgh", ctx.dir / "wide", n_threads=3, implementation="clean-room")  # fmt: skip
+    return {"labels": r.output.data}
 
 
 @case("py.freesurfer.label_scripts", covers=("lx.freesurfer.label_cortex", "lx.freesurfer.mri_mergelabels"))  # fmt: skip

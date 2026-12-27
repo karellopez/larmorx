@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! FreeSurfer 8.2.0's scripts, clean rooms: what recon-all starts beside its programs.
+//! FreeSurfer 8.2.0's scripts, clean rooms: what recon-all starts beside its programs, and small programs that they and it run.
 //!
 //! In FreeSurfer each is a text for a shell that starts a program for every line it prints and every step it makes. Here a script is a
 //! function of a [`Process`] (its streams, environment and defects' mode) and its arguments, as every other program is, and its steps are
@@ -16,6 +16,7 @@
 //! | `mri_cor2label` | `specs/mri_cor2label.md` | [`mri_cor2label`] |
 //! | `mri_mergelabels` | `specs/mri_mergelabels.md` | [`mri_mergelabels`] |
 //! | `mri_relabel_hypointensities` | `specs/mri_relabel_hypointensities.md` | [`mri_relabel_hypointensities`] |
+//! | `mri_volsynth` | `specs/mri_volsynth.md` | [`mri_volsynth`] |
 //! | `pctsurfcon` | `specs/pctsurfcon.md` | [`pctsurfcon`] |
 //! | `rca-surfreg` | `specs/rca-surfreg.md` | [`rca_surfreg`] |
 //! | `seg2cc` | `specs/seg2cc.md` | [`seg2cc`] |
@@ -33,6 +34,7 @@ pub mod mergeseg;
 pub mod mri_cor2label;
 pub mod mri_mergelabels;
 pub mod mri_relabel_hypointensities;
+pub mod mri_volsynth;
 pub mod pctsurfcon;
 pub mod rca_surfreg;
 pub mod seg2cc;
@@ -65,6 +67,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
         "mri_relabel_hypointensities",
         mri_relabel_hypointensities::program,
     ),
+    ("mri_volsynth", mri_volsynth::program),
     ("pctsurfcon", pctsurfcon::program),
     ("rca-surfreg", rca_surfreg::program),
     ("seg2cc", seg2cc::program),

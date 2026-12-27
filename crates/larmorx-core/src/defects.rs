@@ -5455,6 +5455,14 @@ defects! {
         "label-cortex --o with --hip-amyg looks only at the cortex labels to see whether anything is left to do: where those are newer than what they are made from, the label with the hippocampus and the amygdala is not made though it is not there ('Cortex label update not needed', status 0); corrected: it is made";
     FS_2515 = "FS-2515", "FreeSurfer", true,
         "mri_cor2label --surf-path after --surf: the subject's name is lost and the surface's file is not looked at: it reads <SUBJECTS_DIR>//surf/<hemi>.<surface> and ends with status 1; corrected: the file that --surf-path names";
+    FS_2516 = "FS-2516", "FreeSurfer", true,
+        "mri_cor2label --surf-path without SUBJECTS_DIR ends with 'no subject's directory specified in environment (SUBJECTS_DIR)', status 252, though the surface and the label are named by their files and nothing of a subject is read; corrected: the label is made";
+    FS_2517 = "FS-2517", "FreeSurfer", true,
+        "mri_volsynth --pdf tr and Fr with several frames: only the first frame is a ratio, the others are its numerator (the normal draws times the root of the degrees of freedom, or the first chi2 draws times the ratio of the degrees of freedom); corrected: every frame";
+    FS_2518 = "FS-2518", "FreeSurfer", true,
+        "mri_volsynth --hsynth with a norm and a mask that holds values between 0 and 0.5: such a voxel counts, but its standard deviation is taken for 0, so every frame's variance and the whole volume are no numbers; corrected: it lies outside the mask";
+    FS_2519 = "FS-2519", "FreeSurfer", true,
+        "mri_volsynth --cp with a control point outside the volume: FreeSurfer counts it in memory that is not the volume's (status 139, or a count at another voxel); corrected: it is left out";
     FS_2203 = "FS-2203", "FreeSurfer", true,
         "fs_temp_dir --base (which fscalc, mergeseg and defect2seg run on their output's folder) with a folder that does not exist, cannot be written or is a file makes its folder elsewhere without a message: in the next of TMPDIR, TMP, TEMP and TEMPDIR that is set and writable, else in /tmp; corrected: Can not write to temporary directory <base>, status 1";
     DCM_01 = "DCM-01", "dcm2niix", true,

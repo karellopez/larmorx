@@ -107,7 +107,9 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     return lines(" ".join(behind))[0]
 
 
-LINES = Lines(PROGRAM, fill, GROUPS, {"smoke": (20, 1), "standard": (400, 2)}, draw, {"memory": ("FS-1959",)})
+LINES = Lines(
+    PROGRAM, fill, GROUPS, {"smoke": (20, 1), "standard": (400, 2)}, draw, {"memory": ("FS-1959",)}
+)
 
 
 def opened(made: Callable[[Path], None]) -> contextlib.AbstractContextManager[Kept]:

@@ -10,9 +10,20 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_cor2label.md`](../../specs/mri_cor2label.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-cor2label.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-cor2label.md).
+
+It has **a clean room** too (`crates/larmorx-fs-scripts`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_cor2label.md`](../../specs/mri_cor2label.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-scripts/PROVENANCE.md); [the record](../validation/freesurfer-cor2label-clean-room.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+The label, the overlay and every line are FreeSurfer's, byte for byte. A surface is measured only where its patches are asked for (`remove_holes_islands`).
+
+**Speed**, a first estimate on a busy machine: the label of a recorded hemisphere's thickness in 0.02 s of the processor's time (FreeSurfer: 1.2 s in all).
+
+`--surf-path` takes its one value wherever it stands (FS-1955), also after `--surf`, whose subject FreeSurfer then loses (FS-2515), and needs no SUBJECTS_DIR (FS-2516); an input that cannot be
+read and a result that cannot be written are errors (FS-1958, FS-1960).
 
 ## Python
 
@@ -66,7 +77,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--help`, `--version` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -82,5 +93,7 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1959**: mri_cor2label --opt with a step that is not above 0 never ends, and with a map smaller than the input reads outside its memory; larmorx ends with a message and status 1 (the step in both modes; reproduce: 0 outside the map).
 - **FS-1960**: mri_cor2label ends with status 0 when its label or its binary overlay (--m) cannot be written, after the writer's messages; larmorx finishes and ends with status 1 by default (reproduce: status 0).
 - **FS-1961**: mri_cor2label with a surface's name of 2,000 bytes or more aborts (a checked buffer); larmorx keeps the whole name by default (reproduce: the abort).
+- **FS-2515**: mri_cor2label --surf-path after --surf: the subject's name is lost and the surface's file is not looked at: it reads <SUBJECTS_DIR>//surf/<hemi>.<surface> and ends with status 1; corrected: the file that --surf-path names.
+- **FS-2516**: mri_cor2label --surf-path without SUBJECTS_DIR ends with 'no subject's directory specified in environment (SUBJECTS_DIR)', status 252, though the surface and the label are named by their files and nothing of a subject is read; corrected: the label is made.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

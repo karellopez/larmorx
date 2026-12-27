@@ -45,5 +45,5 @@ line of the log, by default too.
 
 **Speed**, a first estimate on a busy machine: a hemisphere of a recorded head in 0.3 s (FreeSurfer: 10 to 11 s).
 
-`fix_ga` (recon-all's call in version 8's stream) needs `mris_convert` and `mri_cor2label`, whose clean rooms are not written yet: the program says so before
+`fix_ga` (recon-all's call in version 8's stream) needs `mris_convert`, whose clean room is not written yet: the program says so before
 it writes anything. `--hip-amyg` with a folder of its own (`--o`) makes the second label where FreeSurfer's script forgets it (FS-2514)."""

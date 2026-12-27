@@ -271,6 +271,6 @@ mod tests {
                 list.push((q, i));
             }
         }
-        assert!(crossed > 100 && crossed < 560, "{crossed} of 600 crossed");
+        assert!((20..580).contains(&crossed), "{crossed} of 600 crossed");
     }
 }

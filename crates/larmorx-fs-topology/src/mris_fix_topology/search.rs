@@ -7,6 +7,7 @@
 //! turn, and where a child is better nothing more is begun, and what was drawn after it is drawn again from where the stream stood. The
 //! answer is the one of a single thread.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use larmorx_core::defects::{FS_1565, FS_1566};
@@ -193,9 +194,8 @@ struct Judged {
 }
 
 impl Judged {
-    fn new(room: &mut Room, fitness: Fitness, gone: &[bool]) -> Judged {
+    fn new(room: &mut Room, fitness: Fitness) -> Judged {
         let inside = &room.patch.inside;
-        let left = gone.iter().filter(|g| !**g).count();
         Judged {
             fitness,
             moved: inside
@@ -206,11 +206,19 @@ impl Judged {
                 inside.len(),
                 room.patch.taken.len(),
                 room.patch.faces.len(),
-                left - inside.len(),
+                0,
             ],
             flat: std::mem::take(&mut room.lay.flat),
             trouble: room.patch.trouble,
         }
+    }
+
+    /// The same patch made again: what is left out of it, and what went wrong on the way, are this time's.
+    fn again(mut self, room: &Room, gone: &[bool]) -> Judged {
+        let left = gone.iter().filter(|g| !**g).count();
+        self.counts[3] = left - room.patch.inside.len();
+        self.trouble = room.patch.trouble;
+        self
     }
 }
 
@@ -323,6 +331,8 @@ pub(crate) struct Search<'a> {
     saver: Option<&'a Saver<'a>>,
     places: Vec<u32>,
     rooms: Vec<Room>,
+    /// The patches judged so far, by their edges in the order they were taken: one in ten is made again.
+    known: Mutex<HashMap<Vec<u32>, Judged>>,
     gone: Vec<bool>,
     gone_by: Vec<u8>,
     uses: Vec<Use>,
@@ -378,6 +388,7 @@ impl<'a> Search<'a> {
             saver,
             places,
             rooms,
+            known: Mutex::default(),
             gone: vec![false; b.kept],
             gone_by: vec![0; b.kept],
             uses: vec![Use::default(); b.kept],
@@ -400,6 +411,7 @@ impl<'a> Search<'a> {
     /// none is given back.
     fn score(&mut self, jobs: impl Iterator<Item = Job> + Send) -> Result<Vec<Done>, Stop> {
         let (b, judge, gone) = (self.b, self.judge, &self.gone[..]);
+        let (known, remembers) = (&self.known, judge.pull.remembers());
         let desk = Mutex::new(Desk {
             jobs,
             begun: 0,
@@ -425,9 +437,27 @@ impl<'a> Search<'a> {
                     (d.begun - 1, job)
                 };
                 let order = job.order();
-                let done = judge.score(room, b, &order, gone).map(|fitness| {
-                    let judged = Judged::new(room, fitness, gone);
-                    Done { job, order, judged }
+                room.patch.make(b, &order, gone);
+                let known = || known.lock().unwrap_or_else(PoisonError::into_inner);
+                let before = if remembers {
+                    None
+                } else {
+                    known().get(&room.patch.taken).cloned()
+                };
+                let judged = match before {
+                    Some(j) => Ok(j),
+                    None => judge.score_made(room, b).map(|fitness| {
+                        let j = Judged::new(room, fitness);
+                        if !remembers {
+                            known().insert(room.patch.taken.clone(), j.clone());
+                        }
+                        j
+                    }),
+                };
+                let done = judged.map(|j| Done {
+                    judged: j.again(room, gone),
+                    job,
+                    order,
                 });
                 let mut d = open();
                 // (one begun after the last that counts has no place any more)

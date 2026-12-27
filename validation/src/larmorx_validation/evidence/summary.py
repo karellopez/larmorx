@@ -281,6 +281,15 @@ PAGES = [
         ],
     ),
     (
+        "/evidence/freesurfer-mri-ca-label/",
+        "mri_ca_label",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-ca-label", "experimental", None, None),
+            ("clean room", "freesurfer-mri-ca-label-clean-room", "experimental", None, None),
+        ],
+    ),
+    (
         "/evidence/freesurfer-mri-segment/",
         "mri_segment",
         "freesurfer",
@@ -341,6 +350,24 @@ PAGES = [
         [
             ("replica", "freesurfer-mris-curvature", "experimental", None, None),
             ("clean room", "freesurfer-curvature", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mris-place-surface/",
+        "mris_place_surface",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mris-place-surface", "experimental", None, None),
+            ("clean room", "freesurfer-place", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mris-volmask/",
+        "mris_volmask",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mris-volmask", "experimental", None, None),
+            ("clean room", "freesurfer-volmask", "experimental", None, None),
         ],
     ),
 ]

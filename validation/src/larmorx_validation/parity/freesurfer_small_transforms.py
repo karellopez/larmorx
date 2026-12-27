@@ -18,10 +18,12 @@ import numpy as np
 from larmorx_validation.freesurfer_unit import freesurfer_env
 from larmorx_validation.parity import freesurfer_lta_convert as lta
 from larmorx_validation.parity import freesurfer_small
+from larmorx_validation.parity.freesurfer_file_names import available
 from larmorx_validation.parity.freesurfer_lines import Lines
 from larmorx_validation.parity.harness import Case, CheckList, Suite
 
 SUITE = "freesurfer-small-transforms"
+__all__ = ["PROGRAMS", "available", "suite"]
 #: The defects by which FreeSurfer answers from memory that is not the file's.
 MEMORY = (*lta.MEMORY, "FS-859", "FS-1168", "FS-2087")
 

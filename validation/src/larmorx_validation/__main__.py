@@ -119,6 +119,8 @@ PARITY_MODULES = {
     "freesurfer-smooth": "freesurfer_smooth",
     "freesurfer-place": "freesurfer_place",
     "freesurfer-volmask": "freesurfer_volmask",
+    "freesurfer-small-transforms": "freesurfer_small_transforms",
+    "freesurfer-small-volumes": "freesurfer_small_volumes",
     "freesurfer-label2label": "freesurfer_label2label",
     "freesurfer-surf2volseg": "freesurfer_surf2volseg",
     "freesurfer-label2annot": "freesurfer_label2annot",

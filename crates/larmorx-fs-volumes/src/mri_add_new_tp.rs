@@ -313,7 +313,7 @@ impl Run {
             b"identity.nofile",
             &back,
         ];
-        if s.quietly(&words, Through::Output) != 0 {
+        if alone(s, &words) != 0 {
             s.p.note(
                 &FS_2202,
                 if fix {
@@ -361,10 +361,26 @@ fn said(s: &mut Script, words: &[&[u8]]) {
     s.line("");
 }
 
+/// A program run with its own two streams: its status. (Outside a pipe the shell's line about a crash has no blank at
+/// its end.)
+fn alone(s: &mut Script, words: &[&[u8]]) -> i32 {
+    let (status, out, mut err) = apart(s.p, |q| Script::new(q).quietly(words, Through::Output));
+    for text in [&b"Segmentation fault \n"[..], b"Abort \n"] {
+        if err.ends_with(text) {
+            err.truncate(err.len() - 2);
+            err.push(b'\n');
+        }
+    }
+    s.p.put_out(&out);
+    s.p.flush();
+    s.p.put_err(&err);
+    status
+}
+
 /// A command said and run; its failure ends the script.
 fn run(s: &mut Script, words: &[&[u8]], failure: &str) -> Result<(), Stop> {
     said(s, words);
-    if s.quietly(words, Through::Output) != 0 {
+    if alone(s, words) != 0 {
         return Err(refused(s, &[failure.as_bytes()]));
     }
     Ok(())

@@ -18,10 +18,12 @@ import numpy as np
 
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity import freesurfer_morph, freesurfer_small
+from larmorx_validation.parity.freesurfer_file_names import available
 from larmorx_validation.parity.freesurfer_lines import Lines
 from larmorx_validation.parity.harness import Case, CheckList, Suite
 
 SUITE = "freesurfer-small-volumes"
+__all__ = ["PROGRAMS", "available", "suite"]
 
 
 def run_itself(text: str) -> str:
@@ -429,7 +431,7 @@ ADD: dict[str, tuple[str, list[str]]] = {
     "messages": ("the command line, and what is not there", [
         "", "b", "--help", "--version", "b three", *(f"SUBJECTS_DIR=sd {w}" for w in ("nobase three", "b nopoint", "b one", "b two", "b empty-point", "nolist three", "emptylist three", "b three/x")), "SUBJECTS_DIR=nowhere b three", "SUBJECTS_DIR=sd/ nobase three",
     ]),
-    "work": ("a time point added to a base, and steps that fail", [f"SUBJECTS_DIR=sd {w}" for w in ("b three", "affine three", "b three more", "gap three", "b broken", "affine broken", "nonorm three", "b/ three", "b three/")]),
+    "work": ("a time point added to a base, and steps that fail", [f"USER=me SUBJECTS_DIR=sd {w}" for w in ("b three", "affine three", "b three more", "gap three", "b broken", "affine broken", "nonorm three", "b/ three", "b three/")]),
 }  # fmt: skip
 SHAPE = (36, 38, 34)
 
@@ -489,7 +491,7 @@ def draw_base(rng: np.random.Generator, where: Path) -> str:
     image, brain = head_like(tuple(rng.normal(0, 1, 3)), float(rng.normal(0, 0.05)))
     v = np.where(brain, image * rng.uniform(0.8, 1.1), 0)
     mgh.write(where / "sd/three/mri/norm.mgz", mgh.mgh(np.round(np.clip(v, 0, 255)), kind=mgh.UCHAR, voxel=(4.0, 4.0, 4.0)))  # fmt: skip
-    return f"SUBJECTS_DIR=sd {rng.choice(['b', 'affine'])} three"
+    return f"USER=me SUBJECTS_DIR=sd {rng.choice(['b', 'affine'])} three"
 
 
 PROGRAMS: freesurfer_small.Programs = {

@@ -166,6 +166,9 @@ class Description:
     records: tuple[str, ...]
     example: str
     subjects: bool
+    #: the exit statuses besides 0 that are answers, and what the result's ``status`` says
+    answers: tuple[int, ...] = ()
+    status: str = ""
     arguments: list[Argument] = field(default_factory=list)  # on the command line's order
     also: list[Also] = field(default_factory=list)
     left_out: dict[str, str] = field(default_factory=dict)
@@ -217,7 +220,7 @@ def read(path: Path) -> Description:
     d = tomllib.loads(path.read_text(encoding="utf-8"))
     where = path.name
     unknown = set(d) - {"program", "title", "does", "about", "returns", "spec", "records", "example",
-                        "subjects", "arguments", "options", "also", "left_out", "clean_room"}  # fmt: skip
+                        "subjects", "answers", "status", "arguments", "options", "also", "left_out", "clean_room"}  # fmt: skip
     if unknown:
         raise DescriptionError(f"{where}: unknown fields {sorted(unknown)}")
     if path.name != f"{d['program']}.toml":
@@ -233,14 +236,18 @@ def read(path: Path) -> Description:
         records=tuple(d["records"]),
         example=d["example"].strip("\n"),
         subjects=d.get("subjects", False),
+        answers=tuple(d.get("answers", ())),
+        status=" ".join(d.get("status", "").split()),
         left_out=d.get("left_out", {}),
         clean_room=d.get("clean_room", {}),
     )
+    if bool(desc.answers) != bool(desc.status):
+        raise DescriptionError(f"{where}: `answers` are statuses, and `status` says what they mean")
     if desc.clean_room and set(desc.clean_room) != {"crate", "record", "about"}:
         raise DescriptionError(f"{where}: clean_room has the fields crate, record and about")
     #: the function's arguments, and the fields of its result
     names: set[str] = {*COMMON, *(["subjects_dir"] if desc.subjects else [])}
-    fields: set[str] = {"log", "messages", "implementation"}
+    fields: set[str] = {"log", "messages", "implementation", *(["status"] if desc.answers else [])}
 
     def add(name: str, names: set[str] = names) -> str:
         if name in names:
@@ -371,6 +378,8 @@ def _literal(d: Description) -> str:
         lines.append(f"    also=({inner}),")
     if d.subjects:
         lines.append("    subjects=True,")
+    if d.answers:
+        lines.append(f"    answers={d.answers},")
     return "\n".join(lines)
 
 
@@ -381,6 +390,8 @@ def module_source(d: Description) -> str:
     outs.sort(key=lambda a: not a.main)
     fields = [(o.name, o.result_type(), o.text) for o in outs]
     fields += [(x.name, x.result_type(), x.text) for x in d.also]
+    if d.answers:
+        fields.append(("status", "int", d.status))
 
     parameters = [f"    {a.name}: {a.python_type()}{a.default()}," for a in first]
     parameters.append("    *,")

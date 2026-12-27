@@ -299,6 +299,15 @@ PAGES = [
         ],
     ),
     (
+        "/evidence/freesurfer-mri-fill/",
+        "mri_fill",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-fill", "experimental", None, None),
+            ("clean room", "freesurfer-fill", "experimental", None, None),
+        ],
+    ),
+    (
         "/evidence/freesurfer-mris-smooth/",
         "mris_smooth",
         "freesurfer",

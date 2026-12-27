@@ -29,8 +29,9 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 SUITE = "freesurfer-curvature"
 PROGRAM = "mris_curvature"
 #: What FreeSurfer takes from memory never written, or from beside its image: the hemisphere in a
-#: message, the first point of a patch, a frame of a map, what stands before a vertex's faces.
-MEMORY = ("FS-1605", "FS-1010", "FS-1614", "FS-372")
+#: message, the first point of a patch, a frame of a map, what stands before a vertex's faces, the normal
+#: of a vertex whose faces have no direction (two of their corners at one place, in an old patch's 0.01 mm).
+MEMORY = ("FS-1605", "FS-1010", "FS-1614", "FS-372", "FS-121")
 #: What FreeSurfer crashes on, reading and writing outside a list, and larmorx refuses in both modes.
 CRASHES = ("FS-976",)
 

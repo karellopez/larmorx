@@ -1,0 +1,79 @@
+
+USAGE: mris_prepoc
+
+  --out outfile
+  --target TargetSubject (requires ?h.TargetSubject.sphere.reg)
+  --hemi hemi 
+
+  --meas surfmeas
+  --label annotname : look in label/hemi.annotname.(annot,mgz) and use mapmethod nnf
+  --measdir subdir : look in subdir instead of surf
+
+  --s subj1 <--s subj2 ... --s subjN>
+  --fsgd fsgdfile
+  --f subjectlistfile
+  --qdec qdectable
+  --qdec-long longitudinal qdectable
+
+  --is surfmeasfile <--is surfmeasfile> 
+  --srcfmt fmt : source format
+  --surfdir dirname    : alternative directory (instead of surf)
+  --tal-xyz surfname : output xyz in mni305 for each subject
+
+  --iv volmeasfile reg <--iv volmeasfile reg>
+  --projfrac frac : projection fraction for vol2surf
+  --projfrac-max min max delta : find max along projection for vol2surf
+  --projfrac-avg min max delta : compute average along projection for vol2surf
+  --no-mask-non-cortex : do not mask out non-cortex in vol2surf
+
+  --sf sessfile        : fsfast session file
+  --df sessdirfile     : fsfast session directory file
+  --analysis analysis  : fsfast analysis
+  --contrast constrast : fsfast contrast
+  --cvar               : use fsfast contrast variance (cesvar)
+  --offset             : use fsfast mean offset (h-offset)
+  --map mapname        : use fsfast contrast/map
+
+  --etiv : divide each subject's value by the Estimated Total Intra Cranial Volume as found in aseg.stats
+  --fwhm fwhm : smooth by fwhm mm on the target surface
+  --fwhm-src fwhmsrc : smooth by fwhm mm on the source surface
+
+  --niters niters : smooth by niters on the target surface
+  --niters-src niterssrc : smooth by niters on the source surface
+
+  --no-cortex-only : include meidal wall
+  --cortex-only : exclude medial wall (default)
+
+  --mgz : use mgz format internally (mainly good for caching)
+
+  --no-jac : turn off jacobian correction (automatically turned on for
+      area, area.mid, area.pial, and volume)
+
+  --paired-diff
+  --paired-diff-norm
+  --paired-diff-norm1
+  --paired-diff-norm2
+
+  --cache-out cachefile
+  --cache-in  cachefile
+  --cache-out-only tmpdir
+  --cache-out-update tmpdir : implies --cache-out-only
+
+  --no-prune : do not prune, ie, if any subject has a 0 in a vertex, that vertex 
+     is set to 0 (pruned) for all subjects; this flag turns pruning off
+  --mean : compute the mean of all inputs
+  --std : compute the standard deviation of all inputs
+  --reshape : reshape spatial dimensions
+  --surfreg SurfReg : default is sphere.reg
+
+  --SUBJECTS_DIR SUBJECTS_DIR
+  --synth
+  --tmpdir dir : use tmpdir. Implies --nocleanup.
+  --nocleanup  : do not delete tmpdir
+  --cleanup  : delete tmpdir (default)
+  --log logfile : specify log file
+  --nolog    : do not create a log file
+  --help    : short descriptive help
+  --version : script version info
+  --debug   
+

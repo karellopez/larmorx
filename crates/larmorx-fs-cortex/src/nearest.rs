@@ -8,6 +8,8 @@
 //! The nearest vertex is a fact, but for two vertices equally far; then the answer is FreeSurfer's: the one its table of cells of
 //! 16 mm meets first (`specs/freesurfer-surfio.md` §148), or the first in the list where it compares them all (§148.3).
 
+use std::borrow::Cow;
+
 use larmorx_fs_surf::Columns;
 use larmorx_fs_surf::threads::{each, pieces};
 
@@ -55,8 +57,9 @@ impl Best {
 }
 
 /// A surface's vertices in the order of a grid's cells.
+#[derive(Clone)]
 pub struct Cells<'a> {
-    at: &'a Columns,
+    at: Cow<'a, Columns>,
     /// The grid: its corner, its cells' size, how many along each axis.
     low: [f64; 3],
     size: f64,
@@ -88,6 +91,15 @@ fn distance(a: [f32; 3], b: [f32; 3]) -> f32 {
 impl<'a> Cells<'a> {
     /// The grid of a surface's vertices; none when a coordinate is not a number.
     pub fn new(at: &'a Columns) -> Option<Cells<'a>> {
+        Cells::over(Cow::Borrowed(at))
+    }
+
+    /// The same with the vertices its own.
+    pub fn of(at: Columns) -> Option<Cells<'static>> {
+        Cells::over(Cow::Owned(at))
+    }
+
+    fn over(at: Cow<'_, Columns>) -> Option<Cells<'_>> {
         let n = at.len();
         let mut low = [f32::INFINITY; 3];
         let mut high = [f32::NEG_INFINITY; 3];
@@ -110,7 +122,7 @@ impl<'a> Cells<'a> {
         let size = (2.0 * width * (3.2 / n as f64).sqrt()).max(width / 200.0);
         let many = span.map(|s| (s / size) as usize + 1);
         let mut cells = Cells {
-            at,
+            at: Cow::Owned(Columns::default()),
             low,
             size,
             many,
@@ -135,6 +147,7 @@ impl<'a> Cells<'a> {
             cells.vertex[to] = v as u32;
             cells.place[to] = t;
         }
+        cells.at = at;
         Some(cells)
     }
 
@@ -323,7 +336,7 @@ impl<'a> Cells<'a> {
     }
 
     pub fn points(&self) -> &Columns {
-        self.at
+        &self.at
     }
 }
 

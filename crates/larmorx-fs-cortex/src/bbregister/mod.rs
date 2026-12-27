@@ -6,23 +6,23 @@
 //! `--tmp` leaves the same files.
 
 mod options;
-mod steps;
 
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 
 use larmorx_core::cscan::sscanf_f64;
-use larmorx_core::defects::{FS_1274, FS_1277, FS_2023, FS_2055, FS_2056, FS_2352, FS_2353};
+use larmorx_core::defects::{FS_1274, FS_1277, FS_2055, FS_2056, FS_2352, FS_2353};
 use larmorx_fs_core::clib::strerror;
-use larmorx_fs_core::files::{file_exists, last_separator, path_of};
+use larmorx_fs_core::files::{file_exists, path_of};
 use larmorx_fs_core::io::errno_of;
 use larmorx_fs_core::io::format::extension;
 use larmorx_fs_core::strings::file_name_only;
 use larmorx_fs_core::system;
 use larmorx_fs_core::{Process, Stop};
 
+use crate::script::{also, date, folder_of, installed, make_folder, uname, with, words};
+use crate::steps::{Stream, launch};
 use options::{FIRST, First, Options, Reach, checked, parse};
-use steps::{Stream, launch};
 
 pub(crate) type Name = Option<Vec<u8>>;
 
@@ -43,37 +43,11 @@ fn refuse(p: &mut Process, parts: &[&[u8]]) -> Stop {
     Stop::Exit(1)
 }
 
-/// The words of a command line.
-fn words(texts: &[&str]) -> Vec<Vec<u8>> {
-    texts.iter().map(|t| t.as_bytes().to_vec()).collect()
-}
-
-/// An option and its value.
-fn with(args: &mut Vec<Vec<u8>>, option: &str, value: &[u8]) {
-    args.push(option.as_bytes().to_vec());
-    args.push(value.to_vec());
-}
-
-fn also(args: &mut Vec<Vec<u8>>, option: &str, when: bool) {
-    if when {
-        args.push(option.as_bytes().to_vec());
-    }
-}
-
 /// A name without its last part's ending, when it is one of these.
 fn without<'a>(name: &'a [u8], ends: &[&str]) -> &'a [u8] {
     ends.iter()
         .find_map(|e| name.strip_suffix(e.as_bytes()))
         .unwrap_or(name)
-}
-
-/// `dirname`.
-fn folder_of(name: &[u8]) -> Vec<u8> {
-    match last_separator(name) {
-        Some(0) => b"/".to_vec(),
-        Some(k) => name[..k].to_vec(),
-        None => b".".to_vec(),
-    }
 }
 
 /// The program.
@@ -130,22 +104,6 @@ fn script(p: &mut Process, args: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     let mut run = Script::begin(p, o, args);
     run.go()
-}
-
-/// FreeSurfer's folder, which every script of it asks for (FS-2023).
-fn installed(p: &mut Process) -> Result<(), Stop> {
-    let Some(home) = p.env.get("FREESURFER_HOME").map(<[u8]>::to_vec) else {
-        p.note(&FS_2023, "FreeSurfer's end");
-        p.put_err(b"FREESURFER_HOME: Undefined variable.\n");
-        return Err(Stop::Exit(1));
-    };
-    let sources = [&home[..], b"/sources.csh"].concat();
-    if !file_exists(&sources) {
-        p.note(&FS_2023, "FreeSurfer's end");
-        p.put_err(&[&sources[..], b": No such file or directory.\n"].concat());
-        return Err(Stop::Exit(1));
-    }
-    Ok(())
 }
 
 struct Script<'a> {
@@ -261,7 +219,7 @@ impl<'a> Script<'a> {
         self.p.flush();
         let env = self.environment();
         let (p, log) = (&mut *self.p, &mut self.log);
-        let (status, notices) = launch(argv, &env, p.mode(), |from, text| {
+        let (status, notices) = launch(argv, &env, p.mode(), None, |from, text| {
             if from == Stream::Err && !errors {
                 p.put_err(text);
                 return;
@@ -412,7 +370,7 @@ impl<'a> Script<'a> {
         with(&mut argv, "--inlta", start);
         with(&mut argv, "--outlta", &probe);
         let env = self.environment();
-        let (status, _) = launch(&argv, &env, self.p.mode(), |_, _| ());
+        let (status, _) = launch(&argv, &env, self.p.mode(), None, |_, _| ());
         let _ = std::fs::remove_file(path_of(&probe));
         let is = if status == 0 { "1" } else { "0" };
         self.tell(&[is.as_bytes()]);
@@ -1028,55 +986,4 @@ fn threads(p: &Process, o: &Options) -> Vec<u8> {
         .or_else(|| env("FS_OMP_NUM_THREADS"))
         .or_else(own)
         .unwrap_or_else(|| b"1".to_vec())
-}
-
-/// `mkdir -p`.
-fn make_folder(p: &mut Process, name: &[u8]) -> Result<(), Stop> {
-    std::fs::create_dir_all(path_of(name)).map_err(|e| {
-        let why = strerror(errno_of(&e));
-        let text = [
-            b"mkdir: cannot create directory \xe2\x80\x98",
-            name,
-            b"\xe2\x80\x99: ",
-            why.as_bytes(),
-            b"\n",
-        ];
-        p.put_err(&text.concat());
-        Stop::Exit(1)
-    })
-}
-
-/// `date`: `Fri Dec 25 03:29:26 CET 2026`.
-fn date(p: &mut Process, now: i64) -> Vec<u8> {
-    let text = p.local_c_string(now).unwrap_or_default();
-    let zone = p.localtime(now).map(|t| t.zone).unwrap_or_default();
-    // (the year is the last word)
-    let at = text.iter().rposition(|&c| c == b' ').unwrap_or(text.len());
-    [&text[..at], b" ", &zone, &text[at..]].concat()
-}
-
-/// `uname -a`.
-fn uname() -> Vec<u8> {
-    let machine = system::machine_type();
-    let version = std::fs::read("/proc/sys/kernel/version").unwrap_or_default();
-    let end = if cfg!(target_os = "linux") {
-        &b"GNU/Linux"[..]
-    } else {
-        b""
-    };
-    let own = [
-        system::system_name(),
-        system::host_name().unwrap_or_default(),
-        system::kernel_release().unwrap_or_default(),
-        version.strip_suffix(b"\n").unwrap_or(&version).to_vec(),
-        machine.clone(),
-        machine.clone(),
-        machine,
-        end.to_vec(),
-    ];
-    own.iter()
-        .filter(|w| !w.is_empty())
-        .cloned()
-        .collect::<Vec<_>>()
-        .join(&b' ')
 }

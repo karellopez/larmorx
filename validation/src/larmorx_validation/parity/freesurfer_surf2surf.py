@@ -228,6 +228,7 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
             f"{WHITE} --tval-xyz missing.mgz --tval out --surfreg white --norm-var", "--srcsubject s1 --trgsubject s2 --srchemi lh --trghemi rh --sval-xyz white --tval out --tfmt gii --srcfmt mgh --surfreg white --frame 3 --fwhm-src 2.5 --fwhm-trg 1e-3 --label-src a --label-trg b --no-rev-face-order --reg tk.dat --projabs white 2 --mul 4 --reshape --synth --seed 4 --srcicoorder 2 --trgicoorder 4",
             f"{V1} {OUT} --sfmt CURV", f"{V1} {OUT} --sfmt Paint", f"{V1} --tval out --tfmt CURV", f"{V1} {OUT} --cavtx 5", f"{V1} {OUT} --cavtx 5000", f"{V1} {OUT} --cavtx -1", f"{V1} {OUT} --cavtx x", f"--sd nowhere {V1} {OUT}", f"--sd s1 {V1} {OUT} --sd .")]),
     "values": ("the values: volumes, paint and curvature files, other counts, factors, noise, ones, what cannot be read", lines(
+        *(f"{S1} --sval {v} {OUT}" for v in ("v1.curv", "s1/surf/lh.depth", "s2/surf/lh.depth", "s1/label/lh.regions.annot", "s2/label/lh.regions.annot", "s1/label/lh.plain.annot", "over.label", "missing.annot", "s1/surf/lh.white")), f"--srcsubject s1 --trgsubject s2 --hemi lh --sval s1/label/lh.regions.annot --mapmethod nnf {OUT}",
         *(f"{S1} --sval {v} {OUT}" for v in ("one.mgh", "v1.mgz", "v1.nii.gz", "odd.mgh", "tagged.mgz", "bad.mgh", "missing.mgh", "missing.nii", "v2.mgh", "v1.w", "sxa.mgh", "sxb.mgh", "sxc.mgh")), *(f"{TO2.replace('v1', 'sxa')} {o}" for o in ("--mul 2 --nsmooth 1", "--tfmt w", "--split --norm-var", "--reshape", "--tval nowhere/out.mgh")), f"{S1} --sval tk.w --sfmt w {OUT}", *(f"{S1} --sval {v} --sfmt w {OUT}" for v in ("v1.w", "short.w", "empty.w", "zero.w", "missing.w", "depth", "v1.curv", "v1.mgh", "v1", "bad.mgh", "missing.mgh", "s1/surf/lh.depth", "over.label")),
         f"--s s2 --hemi lh --sval v1.w --sfmt paint {OUT}", *(f"{S1} --sval {v} --sfmt curv {OUT}" for v in ("depth", "lh.depth", "v1.curv", "./v1.curv", "v1.mgh", "./v1.mgh", "missing", "nowhere/x", "./bad.mgh")), f"--s s2 --hemi lh --sval ./v1.curv --sfmt curv {OUT}", f"{S1} --sval missing.mgh --sfmt nii {OUT}",
         f"{V1} {OUT} --mul 2 --mul 3 --div 4", f"{V1} {OUT} --mul 1", f"{V1} {OUT} --mul 0", f"{V1} {OUT} --mul -1.7", f"{S1} --sval odd.mgh {OUT} --div 3", f"{V1} {OUT} --synth --seed 5", f"{V1} {OUT} --synth --seed 5 --norm-var", f"{V1} {OUT} --ones", f"{V1} {OUT} --ones --synth --seed 7 --mul 3", f"{V1} {OUT} --norm-var", f"{S1} --sval odd.mgh {OUT} --norm-var",
@@ -347,7 +348,7 @@ LINES = Lines(
     GROUPS,
     {"smoke": (40, 1), "standard": (600, 2)},
     draw,
-    {"mask": mask, "memory": ("FS-2368", "FS-2369")},
+    {"mask": mask, "memory": ("FS-2368", "FS-2369"), "before": True},
 )
 
 # ---------------------------------------------------------------- the calls of recon-all's chain and of people's scripts on real heads

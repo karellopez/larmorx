@@ -151,6 +151,10 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_segstats"),
     cortex("mri_surf2surf"),
     measures("mri_surf2volseg"),
+    CleanRoom {
+        no_replica: Some("larmorx has none yet"),
+        ..cortex("mri_surfcluster")
+    },
     cortex("mri_vol2surf"),
     volumes("mri_vol2vol"),
     CleanRoom {
@@ -175,6 +179,10 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     script("rca-surfreg"),
     cortex("tkregister2_cmdl"),
     surfaces("mris_smooth"),
+    CleanRoom {
+        no_replica: Some("larmorx has none yet"),
+        ..cortex("mris_preproc")
+    },
     measures("mris_volmask"),
     measures("mrisp_paint"),
     CleanRoom {
@@ -242,6 +250,7 @@ pub const TOOLS: &[&str] = &[
     "mri_segstats",
     "mri_surf2surf",
     "mri_surf2volseg",
+    "mri_surfcluster",
     "mri_tessellate",
     "mri_vol2surf",
     "mri_vol2vol",
@@ -263,6 +272,7 @@ pub const TOOLS: &[&str] = &[
     "mris_jacobian",
     "mris_label2annot",
     "mris_place_surface",
+    "mris_preproc",
     "mris_register",
     "mris_remesh",
     "mris_remove_intersection",
@@ -640,7 +650,8 @@ mod tests {
         }
         for tool in TOOLS {
             let r = crate::replica::lookup("freesurfer", tool);
-            assert_eq!(r.is_none(), *tool == "talairach_avi", "{tool}");
+            let alone = matches!(*tool, "talairach_avi" | "mris_preproc" | "mri_surfcluster");
+            assert_eq!(r.is_none(), alone, "{tool}");
             assert!(r.is_none_or(|r| r.original == clean_room(tool).is_some()));
         }
         assert!(no_replica("talairach_avi").is_some_and(|w| w.contains("4dfp")));

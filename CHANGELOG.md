@@ -213,6 +213,12 @@ The changes on `main` since 0.1.0rc1, for the next release.
   instead of minutes. Surfaces (`--annot`, `--slabel`) are not there yet.
 - **FreeSurfer's `mri_segreg`** (`larmorx freesurfer mri_segreg`, `lx.freesurfer.mri_segreg`): a clean room of the program that registers
   a volume by the contrast across the white surface (`bbregister` runs it twice): FreeSurfer's numbers, about ten times faster on one thread.
+- **FreeSurfer's `mri_surfcluster`** (`larmorx freesurfer mri_surfcluster`, `lx.freesurfer.mri_surfcluster`): a clean room of the program that finds the clusters of a map on a surface and
+  gives them their probabilities, by simulations or by random fields: its table, maps, labels and lines are FreeSurfer's, ten to thirty times faster on one thread. With `--fwhm` the maps
+  have the table's numbers by default (FreeSurfer's keep another order).
+- **FreeSurfer's `mris_preproc`** (`larmorx freesurfer mris_preproc`, `lx.freesurfer.mris_preproc`): a clean room of the script that prepares a group's surface maps for their
+  statistics (`recon-all -qcache` runs it): every file and line FreeSurfer's, a group of 24 heads some forty times faster on one thread and a hundred times on four. A folder given with `--tmpdir` keeps
+  what was in it (FreeSurfer's script removes it whole).
 - **FreeSurfer's `mri_label2vol`** (`larmorx freesurfer mri_label2vol`, `lx.freesurfer.mri_label2vol`): a clean room of the program that puts labels, the regions of an
   annotation or a segmentation onto the grid of a volume, such as a functional one: FreeSurfer's volumes and lines, ten to thirty times faster on one thread, with a tenth to a half of its memory.
 - **FreeSurfer's `mri_surf2surf`** (`larmorx freesurfer mri_surf2surf`, `lx.freesurfer.mri_surf2surf`): a clean room of the program that takes values from one person's

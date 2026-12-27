@@ -113,6 +113,8 @@ PARITY_MODULES = {
     "freesurfer-vol2surf": "freesurfer_vol2surf",
     "freesurfer-surf2surf": "freesurfer_surf2surf",
     "freesurfer-label2vol": "freesurfer_label2vol",
+    "freesurfer-preproc": "freesurfer_mris_preproc",
+    "freesurfer-surfcluster": "freesurfer_surfcluster",
     "freesurfer-inflate": "freesurfer_inflate",
     "freesurfer-register": "freesurfer_register",
     "freesurfer-sphere": "freesurfer_sphere",

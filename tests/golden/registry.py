@@ -13157,7 +13157,11 @@ def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_segstats``: volumes, statistics and waveforms of labels, the partial
     volumes of bytes and of ``float`` intensities, the mask, replacements and erosion, a registration in
     both modes (FS-1741), a subject's volumes and holes, a surface's areas, the defects, messages."""
-    hide = r"(?:# )?(?:sysname|hostname|machine|user|cmdline) |# +\w+TimeStamp "
+    # (the last: a temporary colour table's name)
+    hide = (
+        r"(?:# )?(?:sysname|hostname|machine|user|cmdline) |# +\w+TimeStamp "
+        r"|.*tmp\.\w{6}\.ctab"
+    )
     os.environ["SUBJECTS_DIR"] = "subjects"
     _parcelled(ctx.dir / "parcelled")
     areas = "--sd parcelled --sum out.txt --annot s lh made"

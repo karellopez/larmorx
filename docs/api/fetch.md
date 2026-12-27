@@ -32,7 +32,7 @@ lx.fetch(check=True)
 |---|---|---|---|---|---|
 | `freesurfer-atlases` | `freesurfer` | 303 MB | 303 MB | FreeSurfer 8.2.0's atlases, colour tables and meshes for recon-all | The General Hospital Corporation, FreeSurfer Software License; `mni305.cor.mgz` the MNI's notice |
 | `freesurfer-talairach` | `freesurfer` | 134 MB | 134 MB | the atlas of the Talairach step and its mask | Washington University in St. Louis, given out by FreeSurfer; no licence is stated with the files |
-| `freesurfer-fsaverage` | `freesurfer` | 10 MB | 320 MB | the labels of the standard subject `fsaverage` | as `freesurfer-atlases` |
+| `freesurfer-fsaverage` | `freesurfer` | 9.4 MB | 320 MB | the labels of the standard subject `fsaverage` | as `freesurfer-atlases` |
 | `fsl-standard` | `fsl` | 1.4 MB | 196 MB | the three standard images that `bet` and `standard_space_roi` read | the University of Oxford, FSL Licence (non-commercial use only); the MNI152 template also MNI's notice |
 | `sdcflows-syn` | `sdcflows` | 5.8 MB | 5.8 MB | sdcflows' prior of susceptibility distortions, for its method without a field map | the NiPreps developers, Apache-2.0 |
 | `fslr-164k` | `surface` | 8.8 MB | 8.8 MB | the fsLR sphere and its sulcal depth, for `larmorx surface register --reference fsLR` | the Human Connectome Project, its pipelines' licence (of the BSD kind) |
@@ -73,8 +73,8 @@ places it looked in and the `larmorx fetch` that would bring it. (`0` or an empt
   the rest.
 - **Several programs at once.** One process at a time asks a server; the others wait, then find the file there.
 - **Patience with the servers.** FreeSurfer's server refuses clients that ask quickly: between two requests LARMORX waits 3
-  seconds, and when it is refused it tries up to six times, each time waiting 20 seconds longer. Its three sets take about ten
-  minutes in all.
+  seconds, and when it is refused it tries up to six times, each time waiting 20 seconds longer. Its three sets take a few minutes
+  on a fast line (3 measured on 2026-12-28; about 10 a day earlier).
 - **Nothing about you.** A request names the program that asks (`larmorx/<version>`) and nothing else.
 
 The download itself is made by `curl` (part of Windows 10 and later, of macOS and of most Linux systems), else `wget`, else

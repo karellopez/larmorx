@@ -199,7 +199,7 @@ threshold and, given FSL's matrix, every file is FSL's
    196 MB, with the platform's `curl`, else `wget`), checked against its size and SHA-256, and
    only its three standard images kept (each checked against its SHA-256, with a
    `MANIFEST.tsv`); a message names FSL's Licence when it downloads. `larmorx fetch
-   fsl-standard [<package>]` fills the cache ahead and prints its directory. For a machine
+   fsl-standard [<package>]` ([fetch.md](fetch.md)) fills the cache ahead and prints its directory. For a machine
    without the network, copy the package file there and name it (`larmorx fetch fsl-standard
    <file>`, or `LARMORX_FSL_DATA_PACKAGE=<file>`, read instead of the download), or copy a filled
    cache directory.

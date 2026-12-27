@@ -394,7 +394,7 @@ above `atlas_threshold` (`Binarize`).
 
 | Helper | sdcflows | Notes |
 |---|---|---|
-| `fmap_atlas()` → path | `data/fmap_atlas.nii.gz` (5.8 MB, Apache-2.0) | not shipped: `LARMORX_SDCFLOWS_ATLAS` (a local copy), else larmorx's data cache (`LARMORX_DATA_DIR`, or the user's cache folder), fetched there once from sdcflows 2.17.1's release; every copy checked against its SHA-256 (`ValueError`) |
+| `fmap_atlas()` → path | `data/fmap_atlas.nii.gz` (5.8 MB, Apache-2.0) | not shipped: `LARMORX_SDCFLOWS_ATLAS` (a local copy), else larmorx's data cache (`LARMORX_DATA_DIR`, or the user's cache folder), fetched there once from sdcflows 2.17.1's release ([fetch.md](fetch.md)); every copy checked against its SHA-256 (`ValueError`) |
 | `fmap_atlas_affine()` → path | `data/fmap_atlas_2_MNI152NLin2009cAsym_affine.mat` | shipped (193 bytes) |
 | `obliquity(affine)` | nibabel's `affines.obliquity` | radians, numpy's `arccos` |
 | `deoblique(in_file, in_affine=None, *, out_dir=".", n_threads=1)` → path | `interfaces/utils.Deoblique` (`_deoblique`) | the input when every axis's obliquity is below `OBLIQUE_THRESHOLD_DEG` (SDC-13); else `<in>_plumb` with the plumb affine (or `in_affine`'s) as qform and sform, code 1 |

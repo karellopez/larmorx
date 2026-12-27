@@ -9,13 +9,13 @@ Each line runs in a folder with two small made subjects, volumes, labels and seg
 from __future__ import annotations
 
 import re
-import struct
 from collections import Counter
 from pathlib import Path
 
 import nibabel as nib
 import numpy as np
 
+from larmorx_validation.freesurfer_unit import freesurfer_env
 from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import available
@@ -47,7 +47,7 @@ def points(
     name.write_text(head + "".join(rows))
 
 
-def labels(folder: Path, r: np.random.Generator) -> None:
+def labels(folder: Path, r: np.random.Generator, n: int = 900, wide: float = 14) -> None:
     """Labels of a surface's vertices, of a volume's places, in other coordinates, with vertices that are not there."""
     unit, _ = ball(3)
     white, _ = nib.freesurfer.read_geometry(folder / "s1/surf/lh.white")
@@ -62,14 +62,11 @@ def labels(folder: Path, r: np.random.Generator) -> None:
     odd = r.normal(1, 1, len(v))
     odd[:4] = np.nan, np.inf, -np.inf, -0.0
     points(folder / "odd.label", v, white[v], odd)
-    n = 900
-    place = r.normal(0, 14, (n, 3)) + (3, -4, 5)
+    place = r.normal((3, -4, 5), wide, (n, 3))
     points(folder / "volume.label", np.full(n, -1), place, r.normal(0, 1, n))
     points(folder / "scanner.label", v, white[v] + (3, -4, 5), r.random(len(v)), "scanner")
     points(folder / "voxel.label", v, 32 + white[v] / 2, r.random(len(v)), "voxel")
-    points(
-        folder / "beyond.label", np.r_[v[:9], 642, 700, v[9:20]], np.zeros((22, 3)), np.ones(22)
-    )
+    points(folder / "beyond.label", np.r_[v[:9], 642, 700, v[9:20]], np.zeros((22, 3)), np.ones(22))
     points(folder / "minus.label", np.r_[v[:9], -1, v[9:20]], np.zeros((21, 3)), np.ones(21))
     points(folder / "less.label", np.r_[v[:9], -7, v[9:20]], np.zeros((21, 3)), np.ones(21))
     points(folder / "empty.label", v[:0], white[:0], unit[:0, 0])
@@ -79,12 +76,14 @@ def labels(folder: Path, r: np.random.Generator) -> None:
     (folder / "bad.label").write_text("no label\n")
 
 
-def annotations(folder: Path) -> None:
+def annotations(folder: Path, r: np.random.Generator | None = None) -> None:
     """Beside ``more``'s annotations one with regions that no vertex has, and one of the smallest kind."""
     unit, _ = ball(3)
     names = ["none", "a", "gap", "b", "gap2", "c", "gap3"]
     colours = np.array([[20 * k, 9, 200 - k, 0] for k in range(7)])
     regions = np.where(unit[:, 2] > 0.3, 5, np.where(unit[:, 1] > 0, 1, 3))
+    if r is not None:
+        regions = (unit @ r.normal(0, 1, (3, int(r.integers(2, 7))))).argmax(1)
     for h in ("lh", "rh"):
         file = folder / f"s1/label/{h}.gaps.annot"
         nib.freesurfer.write_annot(file, regions, colours, names, fill_ctab=True)
@@ -111,8 +110,8 @@ def parts(shape: tuple[int, int, int], r: np.random.Generator) -> np.ndarray:
     return v.astype(np.int32)
 
 
-def segmentations(folder: Path, r: np.random.Generator) -> None:
-    """Segmentations: with a colour table and without, of voxels of 2.5, 1, 0.5 and 0.4 mm, of every type, with odd labels."""
+def segmentations(folder: Path, r: np.random.Generator, by: float = 1) -> None:
+    """Segmentations: with a colour table and without, of voxels of 2.5, 1, 0.5 and 0.4 mm (times ``by``), of every type, with odd labels."""
     table = mgh.colour_table([(k, n, 5 * i, 200 - i, 7, 0) for i, (k, n) in enumerate(PARTS.items())])  # fmt: skip
     v = parts((26, 24, 22), r)
     axes = ((-0.98, 0.17, 0.05), (-0.03, 0.1, -0.99), (0.17, 0.98, 0.1))
@@ -122,7 +121,7 @@ def segmentations(folder: Path, r: np.random.Generator) -> None:
     def save(
         name: str, x: np.ndarray, size: float | tuple = 2.5, kind: int = mgh.INT, tags=()
     ) -> None:
-        size = size if isinstance(size, tuple) else (size,) * 3
+        size = tuple(by * x for x in (size if isinstance(size, tuple) else (size,) * 3))
         scan = (2300.0, 0.157, 2.9, 900.0, 256.0)
         content = mgh.mgh(x, kind=kind, voxel=size, axes=axes, centre=(3.0, -4.0, 5.0), scan=scan, tags=tags)  # fmt: skip
         mgh.write(folder / name, content)
@@ -280,8 +279,9 @@ SECONDS = re.compile(r"(?m)^(MRIseg2SegPVF\(\): done t = )[-\d.e+]+")
 
 
 def mask(text: str) -> str:
-    """The version line's clock and the seconds a step took hidden."""
+    """The version line's clock, the seconds a step took and the process' name before the line on the seed hidden."""
     text = re.sub(r"TimeStamp: [\d/:-]+-GMT", "TimeStamp: *", text)
+    text = re.sub(r"(?m)^\S+( supposed to be reproducible)", r"*\1", text)
     return SECONDS.sub(r"\1*", text)
 
 
@@ -296,10 +296,16 @@ EVERY = "--hits h.mgz --pvf p.mgz --label-stat st.mgz"
 D = "--defects s1/surf/lh.white d.curv"
 
 
-def lines(*texts: str) -> list[str]:
-    """The lines in the folder's own subjects; those that need FreeSurfer's folder, with it."""
+def with_home(texts: list[str]) -> list[str]:
+    """The lines that need FreeSurfer's folder, with it, and those that draw colours for a file, with a seed."""
     needs = ("--ttype", "--fill-ribbon", "--defects")
-    return [f"SUBJECTS_DIR=. {'FREESURFER_HOME=home ' if any(n in t for n in needs) else ''}{t}" for t in texts]  # fmt: skip
+    texts = [f"FREESURFER_HOME=home {t}" if any(n in t for n in needs) else t for t in texts]
+    return [f"FREESURFER_SEED=1234 {t}" if "--defects" in t else t for t in texts]
+
+
+def lines(*texts: str) -> list[str]:
+    """The lines in the folder's own subjects."""
+    return with_home([f"SUBJECTS_DIR=. {t}" for t in texts])
 
 
 GROUPS: dict[str, tuple[str, list[str]]] = {
@@ -340,11 +346,11 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
         *(f"--label front.label {RIBBON} --hemi lh --lta {t} --label-stat st.mgz" for t in ("from-ribbon.lta", "to-ribbon.lta", "no-ribbon.lta", "none.lta")), f"--label front.label {RIBBON} {S1} --temp t.mgz", f"--label front.label {RIBBON} {S1} --temp missing.mgz", f"--label front.label --fill-ribbon --reg tk.dat --o out.mgz {S1}", f"--label front.label --fill-ribbon --regheader t.mgz --o out.nii.gz {S1} --hits h.mgz --pvf p.mgz --offset 9 --fillthresh 0.9", f"--label scanner.label {RIBBON} {S1} --tkr-template s1/mri/orig.mgz",
         *(f"--annot s1/label/lh.{a}.annot {RIBBON} {S1} {o}" for a in ("regions", "gaps", "zero") for o in ("", "--label-stat st.mgz", "--stat-thresh 0.5")), f"--label front.label {RIBBON} {S1} --sd other", f"--label front.label {RIBBON} {S1} --sd nowhere", f"--label front.label --fill-ribbon --identity --o nowhere/out.mgz {S1}", f"--label front.label {RIBBON} {S1} --label-stat nowhere/st.mgz", f"--label front.label --fill-ribbon --identity --o out.xyz {S1}")
         + [f"SUBJECTS_DIR=other FREESURFER_HOME=home --label front.label {RIBBON} {S1}", f"SUBJECTS_DIR=. FREESURFER_HOME=nowhere --label front.label {RIBBON} {S1}", f"FREESURFER_HOME=home --label front.label {RIBBON} {S1} --sd ."]),
-    "defects": ("a surface's defects painted into a volume", [f"FREESURFER_SEED=1234 {t}" for t in lines(
+    "defects": ("a surface's defects painted into a volume", lines(
         *(f"--defects s1/surf/lh.white {d} s1/mri/orig.mgz 1000 0 out.mgz" for d in ("d.curv", "d.mgh", "d-odd.curv", "d-high.curv", "d-none.curv", "d-short.mgh", "missing.mgh")), *(f"{D} {t} 1000 {m} out.mgz" for t in ("aseg.mgz", "bytes.mgz", "t.mgz", "t-float.mgz", "t-frames.mgz", "t-tagged.mgz", "u.mgz", "missing.mgz") for m in (0, 1)), *(f"{D} s1/mri/orig.mgz {o} 1 out.mgz" for o in (0, 1, 250, -1, 2147483640, "x")), f"{D} s1/mri/orig.mgz 7 x out.mgz", f"{D} s1/mri/orig.mgz 7 -1 out.mgz",
-        f"{D} s1/mri/orig.mgz 1000 0 out.mgz front.label", f"{D} aseg.mgz 1000 1 out.mgz front.label more words", f"{D} s1/mri/orig.mgz 1000 0 out.mgz missing.label", f"{D} s1/mri/orig.mgz 1000 0 out.mgz beyond.label", f"{D} s1/mri/orig.mgz 1000 0 out.mgz empty.label", f"{D} s1/mri/orig.mgz 1000 0 out.mgz --bogus", f"{D} s1/mri/orig.mgz 1000 0 nowhere/out.mgz", f"{D} s1/mri/orig.mgz 1000 0 out.nii.gz", "--defects placeless d.curv t.mgz 5 0 out.mgz", "--defects missing d.curv t.mgz 5 0 out.mgz", f"--bogus {D} t.mgz 1 0 out.mgz", f"--o x {D} t.mgz 1 0 out.mgz")]),
+        f"{D} s1/mri/orig.mgz 1000 0 out.mgz front.label", f"{D} aseg.mgz 1000 1 out.mgz front.label more words", f"{D} s1/mri/orig.mgz 1000 0 out.mgz missing.label", f"{D} s1/mri/orig.mgz 1000 0 out.mgz beyond.label", f"{D} s1/mri/orig.mgz 1000 0 out.mgz empty.label", f"{D} s1/mri/orig.mgz 1000 0 out.mgz --bogus", f"{D} s1/mri/orig.mgz 1000 0 nowhere/out.mgz", f"{D} s1/mri/orig.mgz 1000 0 out.nii.gz", "--defects placeless d.curv t.mgz 5 0 out.mgz", "--defects missing d.curv t.mgz 5 0 out.mgz", f"--bogus {D} t.mgz 1 0 out.mgz", f"--o x {D} t.mgz 1 0 out.mgz")),
     "outputs": ("the outputs: formats, folders that are not there", lines(
-        *(f"--label front.label --label top.label --temp t.mgz --identity --o {o}" for o in ("out.mgh", "out.nii", "out.nii.gz", "out.img", "out.xyz", "out", "nowhere/out.mgz")), *(f"{L} --hits {o}" for o in ("h.nii.gz", "h.xyz", "nowhere/h.mgz")), *(f"{L} --label-stat {o}" for o in ("st.nii.gz", "st.xyz", "nowhere/st.mgz")), *(f"{L} --pvf {o}" for o in ("p.nii.gz", "p.xyz", "nowhere/p.mgz")), *(f"--seg aseg.mgz --temp t.mgz --regheader --o {o}" for o in ("nowhere/out.mgz", "out.nii.gz", "out.mgz --hits nowhere/h.mgz", "out.mgz --pvf nowhere/p.mgz", "out.mgz --hits h.nii.gz --pvf p.nii.gz")), f"--new-aseg2vol --seg aseg.mgz --temp t.mgz --regheader --o nowhere/out.mgz", "--new-aseg2vol --seg aseg.mgz --temp t.mgz --regheader --o out.nii.gz")),
+        *(f"--label front.label --label top.label --temp t.mgz --identity --o {o}" for o in ("out.mgh", "out.nii", "out.nii.gz", "out.img", "out.xyz", "out", "nowhere/out.mgz")), *(f"{L} --hits {o}" for o in ("h.nii.gz", "h.xyz", "nowhere/h.mgz")), *(f"{L} --label-stat {o}" for o in ("st.nii.gz", "st.xyz", "nowhere/st.mgz")), *(f"{L} --pvf {o}" for o in ("p.nii.gz", "p.xyz", "nowhere/p.mgz")), *(f"--seg aseg.mgz --temp t.mgz --regheader --o {o}" for o in ("nowhere/out.mgz", "out.nii.gz", "out.mgz --hits nowhere/h.mgz", "out.mgz --pvf nowhere/p.mgz", "out.mgz --hits h.nii.gz --pvf p.nii.gz")), "--new-aseg2vol --seg aseg.mgz --temp t.mgz --regheader --o nowhere/out.mgz", "--new-aseg2vol --seg aseg.mgz --temp t.mgz --regheader --o out.nii.gz")),
 }  # fmt: skip
 
 
@@ -352,7 +358,11 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     """A line of options drawn together."""
     del where
     one = lambda *v: str(rng.choice(v))  # noqa: E731
-    some = lambda more, n: " ".join(more[k] for k in rng.choice(len(more), rng.integers(0, n), replace=False))  # noqa: E731
+
+    def some(more: list[str], n: int) -> str:
+        """Fewer than ``n`` of them."""
+        return " ".join(more[k] for k in rng.choice(len(more), rng.integers(0, n), replace=False))
+
     u = lambda a, b: f"{rng.uniform(a, b):.3g}"  # noqa: E731
     way = one("--identity", "--identity", "--reg tk.dat", "--reg to-orig.lta", "--reg to-f.lta", "--reg voxels.lta", "--regheader t-own.mgz", "--regheader s1/mri/orig.mgz", "--regheader aseg.mgz")  # fmt: skip
     to = f"--temp {one('t.mgz', 't.mgz', 't-fine.mgz', 't-own.mgz', 't.nii.gz', 't-float.mgz', 't-frames.mgz', 't-tagged.mgz', 't-thin.mgz')} {way} --o {one('out.mgz', 'out.nii.gz')}"
@@ -381,7 +391,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
         more = ["--label-stat st.mgz", f"--stat-thresh {u(-1, 2)}", "--lta from-ribbon.lta", "--lta to-ribbon.lta", f"--surf {one('white', 'pial', 'inflated')}", *odds[:2]]  # fmt: skip
         return lines(f"{what} {RIBBON} --subject s1 --hemi {one('lh', 'lh', 'rh')} {some(more, 5)}")[0]  # fmt: skip
     v = one("s1/mri/orig.mgz", "aseg.mgz", "t.mgz", "t-float.mgz", "t-frames.mgz", "bytes.mgz")
-    return f"FREESURFER_SEED={rng.integers(1, 999)} " + lines(f"--defects s1/surf/lh.{one('white', 'pial', 'inflated')} {one('d.curv', 'd-odd.curv', 'd-high.curv')} {v} {rng.integers(0, 3000)} {rng.integers(0, 2)} out.mgz {one('', 'front.label', 'top.label')}")[0]  # fmt: skip
+    return lines(f"--defects s1/surf/lh.{one('white', 'pial', 'inflated')} {one('d.curv', 'd-odd.curv', 'd-high.curv')} {v} {rng.integers(0, 3000)} {rng.integers(0, 2)} out.mgz {one('', 'front.label', 'top.label')}")[0]  # fmt: skip
 
 
 #: The defects by which FreeSurfer answers from memory that is not the file's: a point at a vertex that is not there, points never
@@ -396,6 +406,86 @@ LINES = Lines(
     draw,
     {"mask": mask, "memory": MEMORY, "crashes": ("FS-420", "FS-509"), "kept": ("FS-04",)},
 )
+
+# ---------------------------------------------------------------- the calls of recon-all and of people's scripts on real heads
+
+#: The heads and their registrations (``validation/investigations/freesurfer-cleanroom-cortex/heads.py make``, ``samples.py make``).
+HEADS = ("sub-01", "sub-02", "sub-16")
+ROOT = workspace() / "oracles" / "inputs" / "fs-cortex"
+
+
+def real_lines(head: str) -> list[str]:
+    """The parcellated segmentation on a functional image's grid by both ways and on the anatomical one, a parcellation along the normals,
+    the ribbon filled, and recon-all's own calls: the defects of both surfaces (FreeSurfer's lines name its threads and seconds: one
+    thread, the seconds hidden)."""
+    h = ROOT / "heads" / head
+    env = (
+        f"SUBJECTS_DIR={ROOT}/heads FREESURFER_HOME={{home}} FREESURFER_SEED=1234 OMP_NUM_THREADS=1"
+    )
+    seg = f"--seg {h}/mri/aparc+aseg.mgz"
+    bold = f"--temp {h}/mov.nii.gz --reg {ROOT}/bbr/{head}/bbr.lta --o out.mgz"
+    texts = [
+        f"{seg} {bold} --hits h.mgz --pvf p.mgz", f"{seg} --temp {h}/mri/orig.mgz --regheader --o out.mgz", f"--new-aseg2vol {seg} {bold} --ttype --resmm 0.5",
+        f"--annot {h}/label/lh.aparc.annot {bold} --proj frac 0 1 0.1 --fillthresh 0.3 --subject {head} --hemi lh", f"--label {h}/label/lh.cortex.label --fill-ribbon --identity --o out.mgz --subject {head} --hemi lh --label-stat st.mgz",
+        *(f"--defects {h}/surf/{s}.orig.nofix {h}/surf/{s}.defect_labels {h}/mri/orig.mgz {k} out.mgz {h}/label/{s}.nofix.cortex.label" for s, k in (("lh", "1000 0"), ("rh", "2000 1"))),
+    ]  # fmt: skip
+    home = freesurfer_env().get("FREESURFER_HOME", "home")
+    return [f"{env.format(home=home)} {t}" for t in texts]
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    out = LINES.cases(tier)
+    there = [h for h in HEADS if (ROOT / "heads" / h / "surf/lh.orig.nofix").exists()]
+    what = "recon-all's calls and those of people's scripts on a real head"
+    out += [
+        Case(f"calls-{h}", "recorded", what, ("real", h))
+        for h in (there[:1] if tier == "smoke" else there)
+    ]
+    return out
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    if case.payload[0] != "real":
+        run_lines(case, checks, LINES, folder)
+        return
+    how: Counter[str] = Counter()
+    chosen = real_lines(case.payload[1])
+    with folder(lambda where: None) as at:
+        wrong = compare_lines(PROGRAM, chosen, at, how, **LINES.more)
+    checks(f"{len(chosen)} calls: every file and line", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong)[:2000])  # fmt: skip
+    checks("how they compare", True, metric="calls", value=how["the same"], threshold="reported", detail=", ".join(f"{k} {v}" for k, v in how.items()))  # fmt: skip
+
+
+def highlights(results: list[CaseResult]) -> list[str]:
+    del results
+    n = sum(len(v) for _, v in GROUPS.values())
+    return [
+        f"**Compared:** {n} chosen lines (every option, message and failure of the specification) and drawn ones on two small made subjects; on real heads the "
+        "parcellated segmentation on a functional image's grid and on the anatomical one, a parcellation along the normals, the ribbon filled, and `recon-all`'s "
+        "own calls (the surfaces' defects as a volume): every file and every line.",
+    ]
+
+
+def suite() -> Suite:
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer mri_label2vol: the clean room",
+        tool="larmorx freesurfer mri_label2vol (the clean room, crates/larmorx-fs-cortex)",
+        reference="FreeSurfer 8.2.0's mri_label2vol, run beside larmorx in a folder made for the case",
+        thresholds=[
+            ("exit status, standard output, standard error, the files written", "identical with `reproduce`"),
+            ("the default", "identical but for FS-01's byte 0, or the defect named"),
+        ],
+        cases=cases,
+        run_case=run_case,
+        notes="The clean room was written from `specs/mri_label2vol.md` and runs of FreeSurfer's program.",
+        highlights=highlights,
+    )  # fmt: skip
+
 
 if __name__ == "__main__":
     import sys

@@ -211,7 +211,11 @@ def speed(
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("what", choices=("make", "compare", "speed"))
-    a.add_argument("--program", choices=("mri_vol2surf", "mri_surf2surf", "mri_label2vol"), default="mri_vol2surf")
+    a.add_argument(
+        "--program",
+        choices=("mri_vol2surf", "mri_surf2surf", "mri_label2vol"),
+        default="mri_vol2surf",
+    )
     a.add_argument("--candidate", default="")
     a.add_argument("--threads", default="1,4")
     a.add_argument("--calls", default="")

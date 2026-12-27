@@ -46,7 +46,7 @@ pub(super) fn painted(p: &mut Process, words: &[Vec<u8>]) -> Result<i32, Stop> {
     if let Some(w) = next.filter(|w| option(w) != option(file)) {
         let taken = "taken as FreeSurfer takes it";
         if told(p, &FS_1251, taken, "a word that is no option is the label") {
-            label = Some(w).filter(|_| !option(file));
+            label = if option(file) { None } else { Some(w) };
         }
     }
     let surface = read::mris_read(p, file, true)?.ok_or(Stop::Exit(1))?;

@@ -103,14 +103,14 @@ impl Run<'_> {
             });
         }
         let vertex = |x: &LabelPoint| usize::try_from(x.vno).ok().filter(|&v| v < n);
-        if let Some(k) = points.iter().position(|x| vertex(x).is_none()) {
-            if !told(self.p, &FS_1269, "the point left out", "an error") {
-                let text = format!(
-                    "ERROR: label point {k} is at vertex {}, not one of the surface's {n} vertices",
-                    points[k].vno
-                );
-                return Err(refuse(self.p, &[text.as_bytes()]));
-            }
+        if let Some(k) = points.iter().position(|x| vertex(x).is_none())
+            && !told(self.p, &FS_1269, "the point left out", "an error")
+        {
+            let text = format!(
+                "ERROR: label point {k} is at vertex {}, not one of the surface's {n} vertices",
+                points[k].vno
+            );
+            return Err(refuse(self.p, &[text.as_bytes()]));
         }
         let mut overlay = vec![0f32; n];
         let mut found = None;
@@ -118,7 +118,7 @@ impl Run<'_> {
             .iter()
             .filter_map(vertex)
             .for_each(|v| overlay[v] = 1.0);
-        let mut out = self.into_ribbon(surface, &ribbon, &overlay, &mut found)?;
+        let mut out = self.ribbon_filled(surface, &ribbon, &overlay, &mut found)?;
         self.p.mri_add_command_line(&mut out, &o.command);
         if ribbon.ct.is_some() {
             out.ct = self.p.ctab_deep_copy(ribbon.ct.as_ref());
@@ -138,7 +138,7 @@ impl Run<'_> {
                 overlay[v] = x.stat;
             }
         }
-        let mut out = self.into_ribbon(surface, &ribbon, &overlay, &mut found)?;
+        let mut out = self.ribbon_filled(surface, &ribbon, &overlay, &mut found)?;
         Ok(self.p.write_named(&mut out, name)? & 0xff)
     }
 
@@ -258,7 +258,7 @@ impl Run<'_> {
 
     /// `MRIsurf2VolOpt`: each voxel of this hemisphere's ribbon gets its nearest vertex' value. `found`: the voxels and their vertices,
     /// once they are known.
-    fn into_ribbon(
+    fn ribbon_filled(
         &mut self,
         surface: &Surface,
         ribbon: &Mri,

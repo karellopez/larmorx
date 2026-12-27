@@ -65,6 +65,7 @@ def replays(path: Path) -> dict:
     return {
         "runs": sorted({r[0] for r in rows}),
         "steps": len(rows),
+        "threads": sorted({int(r[3]) for r in rows}),
         "verdicts": dict(Counter(r[4] for r in rows)),
         "seconds": {
             "recorded": round(sum(float(r[7]) for r in rows), 1),
@@ -182,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
         v = r["verdicts"]
         lines.append(
             f"- `{mode}`: {r['steps']} steps of {len(r['runs'])} runs, **{v.get('REPRODUCED', 0)} "
-            f"reproduced**, {r['steps'] - v.get('REPRODUCED', 0)} not; at one thread "
+            f"reproduced**, {r['steps'] - v.get('REPRODUCED', 0)} not; on {' and '.join(map(str, r['threads']))} thread{'' if r['threads'] == [1] else 's'} "
             f"{r['seconds']['replayed']:.0f} s in all (recorded {r['seconds']['recorded']:.0f} s)."
         )
     lines += [

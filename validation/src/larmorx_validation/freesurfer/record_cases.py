@@ -65,7 +65,7 @@ def recorded(
 
 #: A step's line in the replay tool's text (``freesurfer-replay run``).
 STEP = re.compile(
-    r"^(\S+) (\S+) \((\w+), (\d+) thread\): (\w+); exit (\d+) recorded, (\d+) replayed; "
+    r"^(\S+) (\S+) \((\w+), (\d+) threads?\): (\w+); exit (\d+) recorded, (\d+) replayed; "
     r"([\d.]+) s recorded, ([\d.]+) s now$",
     re.M,
 )

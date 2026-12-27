@@ -14826,8 +14826,9 @@ def _first_surface_lines(ctx: Context, tool: str, lines: Sequence[str]) -> dict[
             globals_ = ["--n-threads", "2", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
             code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", tool, *shlex.split(line.lstrip("!"))], [], "clean-room")  # fmt: skip
             # (a message may name a file by the folder's whole name, as the system writes it)
-            for name in {os.fspath(d) + sep for d in (ctx.dir, ctx.dir.resolve()) for sep in (os.sep, "/")}:  # fmt: skip
-                streams = [s.replace(name, "<dir>/").replace(Path(name).as_posix() + "/", "<dir>/") for s in streams]  # fmt: skip
+            here = {os.fspath(p) for d in (ctx.dir, ctx.dir.resolve()) for p in (d, d.as_posix())}
+            for name, sep in itertools.product(sorted(here, key=len, reverse=True), (os.sep, "/")):
+                streams = [s.replace(name + sep, "<dir>/") for s in streams]
             streams = [re.sub(r"(#VMPC# \w+ ).*", r"\1*", masked(s)) for s in streams]
             streams = [re.sub(r"(?m)^.*supposed to be reproducible but seed not set\n", "", s) for s in streams]  # fmt: skip
             out.update(_status_outputs(f"{k}", (code, *streams)))

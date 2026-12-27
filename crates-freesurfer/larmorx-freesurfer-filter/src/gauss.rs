@@ -13,6 +13,10 @@
 //!   of the image at once for the rows and slices, the line's new voxels at once for the columns;
 //! - the columns and rows of one slice are smoothed together, so a slice is read once.
 //!
+//! The threads work in the volume itself, each with room for a few voxels' lines ([`ROOM`] for all of
+//! them together): FreeSurfer holds two lines a thread beside the volume, and the peak must stay near
+//! its own on any number of threads (relay 88 of track A).
+//!
 //! An integer volume keeps whole numbers between the axes, as FreeSurfer writes every axis back into
 //! the volume. [`smooth`] refuses voxels that are no number, infinite or beyond 1e25 (a zero weight
 //! times one is not 0).
@@ -23,56 +27,81 @@ use larmorx_freesurfer_core::matrix::Matrix;
 use larmorx_freesurfer_core::team;
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_SHORT, MRI_UCHAR, MRI_USHRT, Mri};
 
-/// An axis' weights: `n` rows of `n` (`rows`), the same by column (`columns`), and for each row and
-/// each column where its weights begin and end being other than 0.
+/// The most bytes the threads hold together for the lines they are smoothing, where a strip of
+/// [`NARROW`] voxels a thread fits in it.
+const ROOM: usize = 1 << 20;
+
+/// The fewest voxels side by side in a strip of lines.
+const NARROW: usize = 16;
+
+/// How many lines of `n` voxels a thread takes side by side out of rows of `w` voxels.
+fn strip(threads: usize, w: usize, n: usize) -> usize {
+    let a_voxel = 2 * size_of::<f32>();
+    let fit = ROOM / (threads * n * a_voxel).max(1);
+    (fit / NARROW * NARROW).max(NARROW).min(w)
+}
+
+/// The rows of a matrix, each from its first to its last weight that is not 0.
+struct Spans {
+    /// Each row's first column, and where its weights begin in `weights`.
+    row: Vec<(usize, usize)>,
+    weights: Vec<f32>,
+}
+
+impl Spans {
+    /// `n` rows of `n` weights, `at(row, column)`.
+    fn new(n: usize, at: impl Fn(usize, usize) -> f32) -> Spans {
+        let mut to = Spans {
+            row: Vec::with_capacity(n),
+            weights: Vec::new(),
+        };
+        for r in 0..n {
+            let first = (0..n).find(|&c| at(r, c) != 0.0).unwrap_or(0);
+            let end = (first..n)
+                .rev()
+                .find(|&c| at(r, c) != 0.0)
+                .map_or(first, |c| c + 1);
+            to.row.push((first, to.weights.len()));
+            to.weights.extend((first..end).map(|c| at(r, c)));
+        }
+        to
+    }
+
+    /// Row `r`: its first column and its weights from there.
+    #[inline(always)]
+    fn get(&self, r: usize) -> (usize, &[f32]) {
+        let (first, from) = self.row[r];
+        let to = self.row.get(r + 1).map_or(self.weights.len(), |x| x.1);
+        (first, &self.weights[from..to])
+    }
+}
+
+/// An axis' weights: `n` rows of `n`, and the same by column.
 struct Weights {
     n: usize,
-    rows: Vec<f32>,
-    columns: Vec<f32>,
-    row: Vec<(usize, usize)>,
-    column: Vec<(usize, usize)>,
+    rows: Spans,
+    columns: Spans,
 }
 
 impl Weights {
-    /// `None`: a weight is no number (a deviation far below a voxel).
-    fn new(m: &Matrix) -> Option<Weights> {
+    fn new(m: &Matrix) -> Weights {
         let n = m.rows as usize;
-        let rows: Vec<f32> = (1..=m.rows)
-            .flat_map(|r| (1..=m.cols).map(move |c| (r, c)))
-            .map(|(r, c)| m.relt(r, c))
-            .collect();
-        if rows.iter().any(|x| !x.is_finite()) {
-            return None;
-        }
-        let columns: Vec<f32> = (0..n * n).map(|k| rows[(k % n) * n + k / n]).collect();
-        let spans = |m: &[f32]| {
-            m.chunks_exact(n)
-                .map(|r| {
-                    let first = r.iter().position(|&x| x != 0.0).unwrap_or(0);
-                    let end = r.iter().rposition(|&x| x != 0.0).map_or(0, |k| k + 1);
-                    (first, end.max(first))
-                })
-                .collect()
-        };
-        Some(Weights {
+        let at = |r: usize, c: usize| m.relt(r as i32 + 1, c as i32 + 1);
+        Weights {
             n,
-            row: spans(&rows),
-            column: spans(&columns),
-            rows,
-            columns,
-        })
+            rows: Spans::new(n, at),
+            columns: Spans::new(n, |r, c| at(c, r)),
+        }
     }
 
-    /// The row FreeSurfer takes for the kernel's own weights (its number `n / 2`, counted from 1).
+    /// The row FreeSurfer takes for the kernel's own weights (its number `n / 2`, counted from 1),
+    /// without the zeros around it.
     fn middle(&self) -> Vec<f64> {
         if self.n < 2 {
             return vec![1.0];
         }
-        let r = self.n / 2 - 1;
-        self.rows[r * self.n..(r + 1) * self.n]
-            .iter()
-            .map(|&x| f64::from(x))
-            .collect()
+        let (_, w) = self.rows.get(self.n / 2 - 1);
+        w.iter().map(|&x| f64::from(x)).collect()
     }
 }
 
@@ -91,8 +120,9 @@ impl Kernel for Along<'_> {
         let lines = self.v.chunks_exact(w.n).zip(self.out.chunks_exact_mut(w.n));
         for (line, sums) in lines {
             sums.fill(0.0);
-            for ((&x, by), &(a, b)) in line.iter().zip(w.columns.chunks_exact(w.n)).zip(&w.column) {
-                for (s, &k) in sums[a..b].iter_mut().zip(&by[a..b]) {
+            for (i, &x) in line.iter().enumerate() {
+                let (a, by) = w.columns.get(i);
+                for (s, &k) in sums[a..a + by.len()].iter_mut().zip(by) {
                     *s += k * x;
                 }
             }
@@ -114,20 +144,18 @@ impl Kernel for Across<'_> {
     fn run<const BYTES: usize>(self) {
         let (w, width) = (self.weights, self.width);
         let row = |i: usize| &self.v[i * width..(i + 1) * width];
-        let rows = w.rows.chunks_exact(w.n).zip(&w.row);
-        for (sums, (k, &(a, b))) in self.out.chunks_exact_mut(width).zip(rows) {
+        for (r, sums) in self.out.chunks_exact_mut(width).enumerate() {
             sums.fill(0.0);
-            let mut i = a;
+            let (a, k) = w.rows.get(r);
             // (four products at a time, added in the same order)
-            while i + 4 <= b {
-                let (k0, k1, k2, k3) = (k[i], k[i + 1], k[i + 2], k[i + 3]);
+            let (fours, rest) = k.as_chunks::<4>();
+            for (&[k0, k1, k2, k3], i) in fours.iter().zip((a..).step_by(4)) {
                 let (v0, v1, v2, v3) = (row(i), row(i + 1), row(i + 2), row(i + 3));
                 for (j, s) in sums.iter_mut().enumerate() {
                     *s = (((*s + k0 * v0[j]) + k1 * v1[j]) + k2 * v2[j]) + k3 * v3[j];
                 }
-                i += 4;
             }
-            for (&k, i) in k[i..b].iter().zip(i..) {
+            for (&k, i) in rest.iter().zip(a + 4 * fours.len()..) {
                 for (s, &x) in sums.iter_mut().zip(row(i)) {
                     *s += k * x;
                 }
@@ -269,12 +297,17 @@ fn ordinary(threads: usize, b: &[u8]) -> bool {
     .all(|&x| x)
 }
 
+/// Whether every weight is a number (not with a deviation far below a voxel).
+fn finite(m: &Matrix) -> bool {
+    (1..=m.rows).all(|r| (1..=m.cols).all(|c| m.relt(r, c).is_finite()))
+}
+
 /// `MRIgaussianSmoothNI`'s smoothing of `vol` in place, `weights` its matrices for the columns,
-/// rows and slices (`None`: an axis it leaves as it is), then the division by the kernel's sum.
-/// `false`, the volume untouched: a case for the lines one by one (another type of voxels, a
+/// rows and slices (`None`: an axis it leaves as it is), which are freed first, then the division by
+/// the kernel's sum. `false`, the volume and the matrices untouched: a case for the lines one by one (another type of voxels, a
 /// volume without voxels or whose rows do not follow each other, a voxel or a weight that is not
 /// ordinary).
-pub(crate) fn smooth(threads: usize, vol: &mut Mri, weights: &[Option<Matrix>; 3]) -> bool {
+pub(crate) fn smooth(threads: usize, vol: &mut Mri, weights: &mut [Option<Matrix>; 3]) -> bool {
     let [w, h, d] = [vol.vg.width, vol.vg.height, vol.vg.depth].map(|n| n.max(0) as usize);
     let whole = w * h * d * vol.nframes.max(0) as usize;
     let threads = threads.max(1);
@@ -291,18 +324,15 @@ pub(crate) fn smooth(threads: usize, vol: &mut Mri, weights: &[Option<Matrix>; 3
     else {
         return false;
     };
-    if !plain || (matches!(voxel, Voxel::Float) && !ordinary(threads, chunk)) {
+    if !plain
+        || !weights.iter().flatten().all(finite)
+        || (matches!(voxel, Voxel::Float) && !ordinary(threads, chunk))
+    {
         return false;
     }
-    let mut axes = [None, None, None];
-    for (to, m) in axes.iter_mut().zip(weights) {
-        if let Some(m) = m {
-            let Some(of_axis) = Weights::new(m) else {
-                return false;
-            };
-            *to = Some(of_axis);
-        }
-    }
+    let axes = weights
+        .each_mut()
+        .map(|m| m.take().map(|m| Weights::new(&m)));
     // the kernel's sum, in long double: every product of the three middle rows
     let mut scale = F80::from(0.0f64);
     let middle = axes
@@ -325,68 +355,105 @@ pub(crate) fn smooth(threads: usize, vol: &mut Mri, weights: &[Option<Matrix>; 3
     let row = voxel.size() * w;
     let slice = row * h;
     let [columns, rows, slices] = &axes;
+    // one axis' last values, as the volume keeps them; `last`: the division as well
+    let settle = |v: &mut [f32], last: bool| {
+        voxel.keep(v);
+        if last {
+            divide(v);
+        }
+    };
     for volume in chunk.chunks_exact_mut(slice * d) {
         // the columns and rows, slice by slice
         team::run(threads, volume.chunks_exact_mut(slice).collect(), |s| {
-            let mut v = vec![0.0f32; w * h];
-            let mut to = vec![0.0f32; w * h];
-            voxel.load(s, &mut v);
             if let Some(weights) = columns {
-                wide::run(Along {
-                    weights,
-                    v: &v,
-                    out: &mut to,
-                });
-                voxel.keep(&mut to);
-                std::mem::swap(&mut v, &mut to);
+                let last = rows.is_none() && slices.is_none();
+                let mut v = vec![0.0f32; w];
+                let mut to = vec![0.0f32; w];
+                for line in s.chunks_exact_mut(row) {
+                    voxel.load(line, &mut v);
+                    wide::run(Along {
+                        weights,
+                        v: &v,
+                        out: &mut to,
+                    });
+                    settle(&mut to, last);
+                    voxel.save(&to, line);
+                }
             }
             if let Some(weights) = rows {
-                wide::run(Across {
-                    weights,
-                    width: w,
-                    v: &v,
-                    out: &mut to,
+                let mut lines: Vec<&mut [u8]> = s.chunks_exact_mut(row).collect();
+                across(voxel, strip(threads, w, h), w, weights, &mut lines, |v| {
+                    settle(v, slices.is_none())
                 });
-                voxel.keep(&mut to);
-                std::mem::swap(&mut v, &mut to);
             }
-            if slices.is_none() {
-                divide(&mut v);
+            if columns.is_none() && rows.is_none() && slices.is_none() {
+                let mut v = vec![0.0f32; w];
+                for line in s.chunks_exact_mut(row) {
+                    voxel.load(line, &mut v);
+                    divide(&mut v);
+                    voxel.save(&v, line);
+                }
             }
-            voxel.save(&v, s);
         });
         let Some(weights) = slices else {
             continue;
         };
-        // the slices, some rows at a time (a few MiB), then the division
-        let batch = (4 * threads).max(16);
-        for y0 in (0..h).step_by(batch) {
-            let some: Vec<usize> = (y0..h.min(y0 + batch)).collect();
-            let shared: &[u8] = volume;
-            let done = team::map(threads, some, |y| {
-                let mut v = vec![0.0f32; w * d];
-                let mut to = vec![0.0f32; w * d];
-                for (z, v) in v.chunks_exact_mut(w).enumerate() {
-                    voxel.load(&shared[slice * z + row * y..][..row], v);
-                }
-                wide::run(Across {
-                    weights,
-                    width: w,
-                    v: &v,
-                    out: &mut to,
-                });
-                voxel.keep(&mut to);
-                divide(&mut to);
-                to
-            });
-            let parts: Vec<(usize, &mut [u8])> =
-                volume.chunks_exact_mut(slice).enumerate().collect();
-            team::run(threads, parts, |(z, s)| {
-                for (y, rows) in (y0..).zip(&done) {
-                    voxel.save(&rows[z * w..][..w], &mut s[row * y..][..row]);
-                }
-            });
+        // the slices: each task some rows of every slice
+        let tasks = h.min(2 * threads);
+        let mut parts: Vec<Vec<&mut [u8]>> = (0..tasks).map(|_| Vec::with_capacity(d)).collect();
+        for mut s in volume.chunks_exact_mut(slice) {
+            for (k, part) in parts.iter_mut().enumerate() {
+                let mine = (k + 1) * h / tasks - k * h / tasks;
+                let (some, rest) = s.split_at_mut(mine * row);
+                part.push(some);
+                s = rest;
+            }
         }
+        team::run(threads, parts, |mut part| {
+            for y in 0..part[0].len() / row {
+                let mut lines: Vec<&mut [u8]> = part
+                    .iter_mut()
+                    .map(|s| &mut s[y * row..(y + 1) * row])
+                    .collect();
+                across(voxel, strip(threads, w, d), w, weights, &mut lines, |v| {
+                    settle(v, true)
+                });
+            }
+        });
     }
     true
+}
+
+/// The lines across `lines` (rows of `w` voxels, as many as `weights` has), smoothed in place,
+/// `side` of them at a time, each strip's values through `settle` before they are written.
+fn across(
+    voxel: Voxel,
+    side: usize,
+    w: usize,
+    weights: &Weights,
+    lines: &mut [&mut [u8]],
+    settle: impl Fn(&mut [f32]),
+) {
+    let size = voxel.size();
+    let mut v = vec![0.0f32; side * lines.len()];
+    let mut to = vec![0.0f32; side * lines.len()];
+    for x in (0..w).step_by(side) {
+        let width = side.min(w - x);
+        let bytes = x * size..(x + width) * size;
+        let v = &mut v[..width * lines.len()];
+        let to = &mut to[..width * lines.len()];
+        for (v, line) in v.chunks_exact_mut(width).zip(lines.iter()) {
+            voxel.load(&line[bytes.clone()], v);
+        }
+        wide::run(Across {
+            weights,
+            width,
+            v,
+            out: to,
+        });
+        settle(to);
+        for (to, line) in to.chunks_exact(width).zip(lines.iter_mut()) {
+            voxel.save(to, &mut line[bytes.clone()]);
+        }
+    }
 }

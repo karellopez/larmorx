@@ -150,3 +150,29 @@ fn the_bytes_are_those_of_the_lines_one_by_one() {
     assert!(done.expect("no failure").is_null());
     assert!(!o.is_empty());
 }
+
+/// On many threads each takes fewer voxels side by side, so that the memory beside the volume stays
+/// the same (`mri_convert --fwhm` on 32 threads needed three times FreeSurfer's): the same bytes.
+#[test]
+fn the_bytes_are_the_same_in_narrow_strips() {
+    for size in [(40, 150, 9, 1), (41, 9, 150, 2)] {
+        for mtype in [MRI_FLOAT, MRI_UCHAR] {
+            let mut g = Globals::new(UpstreamDefects::Reproduce);
+            let (mut o, mut e) = (Vec::new(), Vec::new());
+            let src = volume(&mut g, size, mtype, 0);
+            let mut smoothed = |diag: i32, threads: usize| {
+                let mut m = mri_copy(&mut g, &mut o, &mut e, &src, None)
+                    .expect("a copy")
+                    .unwrap_new();
+                (g.gdiag_no, g.threads) = (diag, threads);
+                let p = Pair::Same(&mut m);
+                mri_gaussian_smooth(&mut g, &mut o, &mut e, p, 1.7, 1).expect("smoothed");
+                m.chunk
+            };
+            let want = smoothed(1, 1);
+            for threads in [1, 64] {
+                assert!(smoothed(0, threads) == want, "{size:?} {mtype} {threads}");
+            }
+        }
+    }
+}

@@ -27,7 +27,10 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 
 SUITE = "freesurfer-gwstats"
 PROGRAM = "mris_autodet_gwstats"
-OWN = ((r"VmPeak +\d+", "VmPeak *"),)
+OWN = (
+    (r"VmPeak +\d+", "VmPeak *"),
+    (r"TimeStamp: [\d/:-]+-GMT", "TimeStamp: *"),
+)
 #: Samples beyond a histogram, and the value before its first bin.
 MEMORY = ("FS-1600", "FS-22")
 

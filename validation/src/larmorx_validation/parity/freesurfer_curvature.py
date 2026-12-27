@@ -214,7 +214,12 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     return " ".join([f"-seed {rng.integers(1, 1 << 20)}", *more, "r/lh.in"])
 
 
-LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"memory": MEMORY, "crashes": CRASHES})
+def mask(text: str) -> str:
+    """The second of the run hidden (`--all-info`)."""
+    return re.sub(r"TimeStamp: [\d/:-]+-GMT", "TimeStamp: *", text)
+
+
+LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES})  # fmt: skip
 #: recon-all's two calls a hemisphere.
 CALLS = (
     ("-w -seed 1234", "white.preaparc"),

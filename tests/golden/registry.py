@@ -14209,14 +14209,23 @@ def _(ctx: Context) -> dict[str, Any]:
 
 @case("py.freesurfer.mris_curvature", covers=("lx.freesurfer.mris_curvature",))
 def _(ctx: Context) -> dict[str, Any]:
-    """``lx.freesurfer.mris_curvature`` of a surface in memory: both curvatures and every other map; recon-all's second call."""
+    """``lx.freesurfer.mris_curvature`` of a surface in memory: both curvatures and every other map; recon-all's second call; a map on
+    the sphere read at a surface's vertices; a patch."""
     at, faces = _fs_octahedron(9, 5)
     given = lx.freesurfer.Surface(at, faces, "lh")
     room: dict[str, Any] = {"implementation": "clean-room", "n_threads": 2}
     r = lx.freesurfer.mris_curvature(given, write=True, larger=True, smaller=True, between=True, quotient=True, by_sum=True, **room)  # fmt: skip
     drawn = lx.freesurfer.mris_curvature(given, write=True, normalize=True, averages=5, thresh=0.999, distances=(10, 10), seed=1234, **room)  # fmt: skip
+    (ctx.dir / "map.mgh").write_bytes(struct.pack(">7i", 1, 8, 16, 3, 1, 3, 0) + bytes(256) + ((np.arange(384) * 37 % 101 + 1) / 8).astype(">f4").tobytes())  # fmt: skip
+    ball = lx.freesurfer.Surface(_fs_octahedron(9, 6)[0] * 2, faces, "lh")
+    mapped = lx.freesurfer.mris_curvature(ball, map=ctx.dir / "map.mgh", **room)
+    lx.freesurfer.write_surface(given, ctx.dir / "lh.orig")
+    kept = [v for v in range(len(at)) if at[v][2] > 0.5]
+    (ctx.dir / "lh.part").write_bytes(struct.pack(">2i", -1, len(kept)) + b"".join(struct.pack(">i3f", v + 1, *at[v]) for v in kept))  # fmt: skip
+    part = lx.freesurfer.mris_curvature(ctx.dir / "lh.part", patch=True, write=True, **room)  # fmt: skip
     names = ("mean", "gaussian", "maximum", "minimum", "difference", "ratio", "contrast")
-    return {k: getattr(r, k) for k in names} | {"drawn mean": drawn.mean, "drawn gaussian": drawn.gaussian}  # fmt: skip
+    drawn_out = {"drawn mean": drawn.mean, "drawn gaussian": drawn.gaussian}
+    return {k: getattr(r, k) for k in names} | drawn_out | {"mapped": mapped.parameterized, "patch mean": Path(part.mean).read_bytes()}  # fmt: skip
 
 
 @case("py.freesurfer.mris_smooth", covers=("lx.freesurfer.mris_smooth",))

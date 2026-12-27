@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from larmorx_validation.freesurfer import files as fsfiles
-from larmorx_validation.parity.freesurfer_curvature import FLAT, SURFACES, make, make_flat
+from larmorx_validation.parity.freesurfer_curvature import FLAT, SURFACES, make, make_flat, mask
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
 from larmorx_validation.parity.freesurfer_lines import Lines, folder
 from larmorx_validation.parity.freesurfer_mri_info import recorded
@@ -76,7 +76,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     return " ".join([*more, "r/lh.in lh.out"])
 
 
-LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {})
+LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask})
 #: recon-all's two calls a hemisphere: the options, what is read, what is written.
 CALLS = (
     ("-nw -seed 1234", "orig.nofix", "smoothwm.nofix"),

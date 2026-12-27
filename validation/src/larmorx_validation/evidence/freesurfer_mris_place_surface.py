@@ -51,7 +51,7 @@ def _profiles(volume, series: list[tuple[str, str, np.ndarray]], faces: np.ndarr
     rows = [{"label": name, "mark": mark, "y": profile(volume, x, faces, use, steps)} for name, mark, x in series]  # fmt: skip
     return {
         "title": f"The image's brightness on the way through the surface, both ports against the original: {ORIGINAL}",
-        "x_label": "millimetres from the surface, inwards to the left, outwards to the right", "x": [float(s) for s in steps],
+        "x_label": "mm from the surface (− inwards, + outwards)", "x": [float(s) for s in steps],
         "key": [{"label": r["label"], "mark": r["mark"]} for r in rows],
         "panels": [{"label": "average brightness", "series": rows}], "note": note,
     }  # fmt: skip

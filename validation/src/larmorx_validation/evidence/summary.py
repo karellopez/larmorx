@@ -371,6 +371,15 @@ PAGES = [
         ],
     ),
     (
+        "/evidence/freesurfer-mris-autodet-gwstats/",
+        "mris_autodet_gwstats",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mris-autodet-gwstats", "experimental", None, None),
+            ("clean room", "freesurfer-gwstats", "experimental", None, None),
+        ],
+    ),
+    (
         "/evidence/freesurfer-mris-place-surface/",
         "mris_place_surface",
         "freesurfer",

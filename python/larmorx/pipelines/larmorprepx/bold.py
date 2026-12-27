@@ -25,6 +25,9 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 - PIPE-100: niworkflows' ``CopyXForm`` reads ``3dTshift``'s file and writes it again in its type. A series
   stored as integers with a scale is so rounded a second time, to other steps. Here the values stay as
   ``3dTshift`` gives them (float32).
+- PIPE-97: niworkflows means N4 to fit the reference's bias field on an image shrunk by 2 and hands the number
+  to nipype's node instead of to N4, which shrinks by its own 4. Here by 2: the white matter ends evener in every
+  recorded run, for a third of a second more (``n4_shrink.py``).
 - PIPE-101: niworkflows lays the template's brain on the functional reference to tell N4 where to look,
   and does not look whether it lies on the head: in images that cover a part of it, it often does not.
   Here a crude mask of the image itself (AFNI's ``3dAutomask``) is the judge, and takes its place when the
@@ -218,7 +221,7 @@ class BoldBrain:
     tools: tuple[Tool, ...] = ()
 
 
-@stage("boldmask", version=1)
+@stage("boldmask", version=2)
 def coregistration_reference(
     reference: Path, template: BoldTemplate, *, out_dir: Path, settings: Settings
 ) -> BoldBrain:
@@ -261,12 +264,18 @@ def _checked_brain(reference: Path, expected: Image, settings: Settings) -> Imag
 
 
 def _without_bias(
-    reference: Path, expected: Image, path: Path, settings: Settings, *, shrink: int = 4
+    reference: Path, expected: Image, path: Path, settings: Settings, *, shrink: int | None = None
 ) -> Path:
-    """The reference corrected for its bias field, fitted where the brain is ``expected`` (0 to 1).
-
-    niworkflows means N4 to work on an image shrunk by 2 and hands the number to nipype's node, not
-    to N4, which shrinks by its own 4 (PIPE-97: kept in both modes until it is measured)."""
+    """The reference corrected for its bias field, fitted where the brain is ``expected`` (0 to 1), on an image
+    ``shrink`` times smaller (2, fMRIPrep's 4 with ``"reproduce"``: PIPE-97)."""
+    if shrink is None:
+        shrink = 4 if settings.reproduce else 2
+        detail = f"{Path(reference).name}: the bias field is fitted on an image shrunk by "
+        detail += (
+            "4, as fMRIPrep's is" if settings.reproduce else "2, as niworkflows means it to be"
+        )
+        name = "niworkflows init_enhance_and_skullstrip_bold_wf"
+        _defects.warn([("PIPE-97", name, settings.upstream_defects, detail)])
     head = read(reference)
     # both from files: ITK takes a file's voxel size from its header, an image's in memory from its axes, and refuses
     # two that differ by a millionth

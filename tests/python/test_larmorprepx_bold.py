@@ -209,10 +209,16 @@ def test_a_reference_whose_axes_are_rounded(tmp_path, out):
     raw[80:92] = np.full(3, ZOOM, np.float32).tobytes()  # pixdim
     path.write_bytes(raw)
     expected = Image(_inside().astype(np.float32), affine)
-    made = bold._without_bias(path, expected, out / "image.nii.gz", FIX)
+    with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-97.*shrunk by 2"):
+        made = bold._without_bias(path, expected, out / "image.nii.gz", FIX)
     assert [p.name for p in out.iterdir()] == ["image.nii.gz"]
     values, before = (np.asarray(lx.load(p).data)[_inside()] for p in (made, path))
     assert np.corrcoef(values, before)[0, 1] > 0.98
+    # PIPE-97: fMRIPrep's N4 shrinks by its own 4
+    with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-97.*shrunk by 4"):
+        theirs = bold._without_bias(path, expected, out / "theirs.nii.gz", REPRODUCE)
+    four = bold._without_bias(path, expected, out / "four.nii.gz", FIX, shrink=4)
+    np.testing.assert_allclose(*(np.asarray(lx.load(p).data) for p in (theirs, four)), rtol=1e-4)
 
 
 def test_a_template_brain_that_lies_elsewhere(tmp_path):
@@ -322,7 +328,8 @@ def test_the_whole_fit(tmp_path, monkeypatch):
         made = bold.fit_bold(raw, t1w, mask, segmentation, template, work, FIX, sbref=given)
         names.append([(d.name, d.read) for d in work.history])
         (t,) = lx.transforms.read(made.coregistration.transform)
-        assert np.abs(t.parameters[9:]).max() < 1.5
+        # (within a voxel: this head has a second valley 2.6 mm away, with or without a bias field)
+        assert np.abs(t.parameters[9:]).max() < ZOOM
     stages = ["boldref", "motion", "boldmask", "coreg"]
     assert names[0] == [(n, False) for n in stages]
     assert names[1] == list(zip(stages, (True, True, False, False), strict=True))

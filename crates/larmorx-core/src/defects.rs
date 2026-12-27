@@ -477,6 +477,8 @@ defects! {
         "several T1w images are averaged as mri_robust_template registered them and nothing looks at the result: an image it turned away from the others (two versions of one MP2RAGE scan by 29 degrees) spoils the T1w reference and everything made from it, without a message";
     PIPE_96 = "PIPE-96", "fMRIPrep _create_processing_groups", true,
         "fMRIPrep 25.2 asks for the images of a participant's sessions (--track-sessions, its default), so an image that names no session, a T1w beside the sessions' folders for instance, is not found and the participant fails";
+    PIPE_97 = "PIPE-97", "niworkflows init_enhance_and_skullstrip_bold_wf", true,
+        "N4 is meant to fit the functional reference's bias field on an image shrunk by 2, but the number is given to nipype's node, not to N4, which shrinks by its own 4 and follows the field less closely";
     PIPE_98 = "PIPE-98", "fMRIPrep roi", true,
         "any mask of the anat folder (*_roi) is taken for a lesion and left out of the registration to the template, whatever its label says it is; two masks stop the participant";
     PIPE_99 = "PIPE-99", "sMRIPrep init_ds_template_wf", true,

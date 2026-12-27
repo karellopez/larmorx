@@ -291,6 +291,8 @@ pub trait Find {
     fn least_overlap(&self) -> Option<f64> {
         None
     }
+    /// The fit of `label` was kept.
+    fn fitted(&mut self, _label: i32) {}
     /// The histogram of structure `k` of the alignment list, with how many voxels it counts; `sc`: the
     /// scales of the structures before it. `Err`: the program's status.
     fn counts(&mut self, p: &mut Process, k: usize, sc: &Scales) -> Result<(Vec<f32>, usize), i32>;
@@ -745,7 +747,9 @@ pub fn align_input(
                 f("%2.1f", sc.peak[l as usize])
             ),
         );
-        if !sc.computed[l as usize] {
+        if sc.computed[l as usize] {
+            structures.fitted(l);
+        } else {
             sc.scale[l as usize] = 1.0;
         }
     }
@@ -919,7 +923,9 @@ pub fn align_input(
     }
     for l in 0..nlabels {
         if sc.computed[l] && !before[l] {
-            sc.peak[l] = sc.peak[l] * sc.scale[l] + sc.offset[l];
+            // (in single precision: 60 x 1.025 is 61.5 there, which prints 62)
+            let (peak, scale) = (sc.peak[l] as f32, sc.scale[l] as f32);
+            sc.peak[l] = f64::from(peak * scale + sc.offset[l] as f32);
         }
     }
     // step 9: too bright

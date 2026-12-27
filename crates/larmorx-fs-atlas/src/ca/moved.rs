@@ -130,6 +130,11 @@ pub struct Moved<'a> {
     start: Matrix,
     /// The expanded ventricles' own start (`-bigventricles`).
     pub ventricles: Option<Shapes<'a>>,
+    /// Whether the cortex moves as its side's white matter did, where that was computed.
+    pub cortex_with_white: bool,
+    /// The structures' transforms that are valid, and the labels whose fit was kept.
+    moves: Vec<(u16, Matrix)>,
+    fitted: Vec<u16>,
 }
 
 impl<'a> Moved<'a> {
@@ -211,7 +216,22 @@ impl<'a> Moved<'a> {
             labels: vec![0; region.len()],
             start: start.unwrap_or_else(|| matrix(&single::IDENTITY)),
             ventricles: None,
+            cortex_with_white: false,
+            moves: Vec::new(),
+            fitted: Vec::new(),
         }
+    }
+
+    /// The labels whose fit was kept, by number, with their transforms (without the cortex and those that no valid
+    /// transform moved).
+    pub(crate) fn kept(&self) -> Vec<(u16, Rows)> {
+        let of = self
+            .moves
+            .iter()
+            .filter(|(l, _)| !matches!(l, 3 | 42) && self.fitted.contains(l));
+        let mut kept: Vec<(u16, Rows)> = of.map(|(l, m)| (*l, rows(m))).collect();
+        kept.sort_by_key(|k| k.0);
+        kept
     }
 
     /// The structure of `label` in `values`, by every input's means (and its voxels' labels), with what lies
@@ -592,7 +612,15 @@ impl<'a> Moved<'a> {
         p.put_out(format!("aligning {name}\n").as_bytes());
         let start = self.start.clone();
         let mut m = match label {
-            3 | 42 => start.clone(),
+            3 | 42 => {
+                let white = label - 1;
+                let moved = self.moves.iter().find(|(l, _)| {
+                    *l == white
+                        && self.cortex_with_white
+                        && sc.computed.get(usize::from(white)) == Some(&true)
+                });
+                moved.map_or_else(|| start.clone(), |(_, m)| m.clone())
+            }
             4 | 43 if let Some(shapes) = &self.ventricles => {
                 let image = self.onto.image;
                 let mut whole = vec![0.0; image.data.len()];
@@ -618,6 +646,8 @@ impl<'a> Moved<'a> {
             );
             p.put_out(text.as_bytes());
             m = start;
+        } else {
+            self.moves.push((label, m.clone()));
         }
         if white {
             self.build(label, 0, &mut values, None);
@@ -645,6 +675,10 @@ impl Find for Moved<'_> {
 
     fn least_overlap(&self) -> Option<f64> {
         Some(0.001)
+    }
+
+    fn fitted(&mut self, label: i32) {
+        self.fitted.push(label as u16);
     }
 
     fn counts(&mut self, p: &mut Process, k: usize, sc: &Scales) -> Result<(Vec<f32>, usize), i32> {

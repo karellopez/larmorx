@@ -30,6 +30,12 @@ replica is `crates-freesurfer/larmorx-freesurfer-cortex/src/mris_curvature/` on 
   official build (measured: a 2,000-byte name aborts, status 134; 1,023 bytes works). Names of 1,024 to 1,999 bytes
   reach the volume writer's own limits first (fs.io's FS-221, FS-249).
 
+- **FS-2260** (`main`, `-stretch`): the answer of `MRISreadOriginalProperties` is not looked at; without the `smoothwm` surface the distances have been freed, and
+  `MRISuseCurvatureStretch` reads `v->dist[n]` through `NULL`. Until 2026-12-27 the replica ended with a Rust panic there (status 101); now 139 with `reproduce`, 1 by default.
+- **FS-2261** (`main`, `-distance`): `MRISreadCanonicalCoordinates` answers `Gerror`, which the surface reader leaves at 0 for a file that is not there: the error goes unseen, every canonical
+  place is 0, and the metric properties move each vertex a little for want of a normal: the neighbours are drawn. The message and status 255 by default
+  (`vpos::canonical_coordinates_from` tells the two apart). Both beside FreeSurfer's program: `validation/probes/fs-place-surface/defaults.py`.
+
 ## 2. Behaviour kept (rule C)
 
 - `-nparam`'s branch sets `param_no` and `normalize_param` and writes a `'\0'` at the `#` of `argv[2]` but returns

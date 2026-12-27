@@ -6,9 +6,8 @@ use std::io::Write;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use larmorx_core::defects::{
-    FS_279, FS_332, FS_339, FS_341, FS_500, FS_1426, FS_1440, FS_2191, UpstreamDefects,
-};
+use larmorx_core::defects::{FS_332, FS_339, FS_500, FS_1426, FS_1440, FS_2191, UpstreamDefects};
+use larmorx_fs_core::files::last_separator;
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -16,11 +15,12 @@ use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Environment, Process, system};
 use rayon::prelude::*;
 
+use super::aligned::{self, Apart, How, Of};
 use super::cli::{self, Alone, Parsed, Settings};
 use super::field::Field;
 use super::gibbs::Gibbs;
 use super::more;
-use super::moved::{Moved, Onto, made, matrix, rows};
+use super::moved::{made, matrix, rows};
 use super::order::Orders;
 use super::sequence::{self, By, Forth};
 use super::several::Densities;
@@ -483,7 +483,7 @@ fn place_in_atlas(
         });
     }
     let morph = match std::fs::metadata(place.path(transform)) {
-        Ok(_) => crate::invert::read_morph(transform, place),
+        Ok(_) => crate::invert::read_morph(p, transform, place)?,
         Err(e) => {
             named(p, "ERROR: cannot find or read ", transform);
             p.errno = e.raw_os_error().unwrap_or(2);
@@ -493,9 +493,6 @@ fn place_in_atlas(
     let Some(morph) = morph else {
         return Err(closed(p));
     };
-    if let Some(t) = morph.cell_line(p) {
-        line(p, t);
-    }
     named(p, "Atlas used for the 3D morph was ", &morph.atlas.1);
     let own = [
         morph.image.0.width,
@@ -549,7 +546,7 @@ fn read_atlas(p: &mut Process, name: &[u8], place: &Place, what: &str) -> Result
 
 /// An atlas of tissue parameters or of FLASH images brought to the inputs' sequences, and the inputs scaled
 /// to it.
-fn to_the_inputs(
+pub(crate) fn to_the_inputs(
     p: &mut Process,
     mut atlas: Atlas,
     (input, sequences): (&mut Mri, &[flash::Sequence]),
@@ -749,7 +746,8 @@ fn label(
     }
     if s.by_subjects {
         let priors = renorm::class_priors(&atlas);
-        acquisition::normalize(p, &mut atlas, &output.like, &priors, place)?;
+        let files = (&b"ca_label"[..], place);
+        acquisition::normalize(p, &mut atlas, &output.like, &priors, files)?;
     }
     if s.linear_labels {
         p.errno = 0;
@@ -996,81 +994,38 @@ fn label_with(
                 [] => vec![&of.image],
                 all => all.iter().collect(),
             };
-            let border = &images[0].data[..];
             let mut before: Option<renorm::Scales> = None;
             let mut structures: Vec<Option<Structures>> = (0..inputs).map(|_| None).collect();
             let laid = Mutex::default();
             let (point, stores, like) = (&of.point, of.stores, &of.output.like);
             for _ in 0..2 {
                 let files = (&base[..], place);
-                line(p, "renormalizing by structure alignment....");
-                let mut last: Option<renorm::Scales> = None;
-                for (f, &image) in images.iter().enumerate() {
-                    // (FreeSurfer makes the atlas's histograms of the first input's means for every input)
-                    let first: Option<Vec<f32>> = (f > 0 && p.mode().reproduce()).then(|| {
-                        of.atlas
-                            .class_mean
-                            .iter()
-                            .step_by(inputs)
-                            .copied()
-                            .collect()
-                    });
-                    let with = renorm::Input {
-                        number: f,
-                        first,
-                        peaks: last.map(|sc| sc.peak),
-                    };
-                    let weights = &of.weights;
-                    let sc = if of.morph {
-                        let known = structures[f].take();
-                        of.atlas.with_input(f, |atlas| {
-                            let mut found =
-                                Structures::new(atlas, image, point, stores, known, Some(border));
-                            if f > 0 && stores == Stores::Bytes && p.mode().reproduce() {
-                                found.empty();
-                            }
-                            let sc =
-                                renorm::align_input(p, atlas, &mut found, weights, files, with);
-                            structures[f] = Some(found);
-                            sc
-                        })
-                    } else {
-                        let start = p.mri_get_voxel_to_voxel_xform(like, like)?;
-                        let onto = Onto {
-                            image,
-                            all: &of.image.data,
-                            input: f,
-                        };
-                        let mut found = Moved::new(&of.atlas, onto, point, stores, start);
-                        // (the ventricles' own start, §5.18)
-                        found.ventricles = s.big_ventricles.then_some(Shapes {
+                let with = Of {
+                    images: &images,
+                    point,
+                    stores,
+                    weights: &of.weights,
+                };
+                let how = if of.morph {
+                    How::Map(&mut structures)
+                } else {
+                    How::Moved(Apart {
+                        like,
+                        all: &of.image.data,
+                        ventricles: s.big_ventricles.then_some(Shapes {
                             like,
                             place,
                             command: of.output.command,
                             laid: &laid,
-                        });
-                        of.atlas.with_input(f, |atlas| {
-                            renorm::align_input(p, atlas, &mut found, weights, files, with)
-                        })
-                    }
-                    .map_err(End::Status)?;
-                    marks.mark("a renormalisation");
-                    if p.env.get("EXIT_AFTER_INT").is_some() {
-                        return Ok(0);
-                    }
-                    last = Some(sc);
-                }
-                if inputs > 1 {
-                    p.note(
-                        &FS_279,
-                        "-align with several inputs: each input's atlas histograms from its own means",
-                    );
-                    if stores == Stores::Bytes {
-                        p.note(
-                            &FS_341,
-                            "-align with several inputs of bytes: the structures of the second and later ones",
-                        );
-                    }
+                        }),
+                        cortex_with_white: false,
+                        kept: &mut Vec::new(),
+                    })
+                };
+                let last = aligned::pass(p, &mut of.atlas, &with, files, how)?;
+                marks.mark("a renormalisation");
+                if last.is_none() && p.env.get("EXIT_AFTER_INT").is_some() {
+                    return Ok(0);
                 }
                 let Some(sc) = last else { break };
                 before = Some(match before {
@@ -1454,7 +1409,7 @@ fn among_neighbours(
 /// The output's name without its extension, its folder kept.
 fn beside(out: &[u8]) -> Vec<u8> {
     let base = base_name(out);
-    match out.iter().rposition(|&c| c == b'/') {
+    match last_separator(out) {
         Some(i) => [&out[..=i], &base].concat(),
         None => base,
     }
@@ -1479,4 +1434,22 @@ fn combined(first: &renorm::Scales, second: renorm::Scales) -> renorm::Scales {
         }
     }
     both
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The files beside the output, by its whole name as the system writes it (on Windows parted by `\`).
+    #[test]
+    fn beside_a_whole_name() {
+        let folder = std::env::temp_dir().join("a folder");
+        let bytes = |p: std::path::PathBuf| larmorx_fs_core::env::os_bytes(p.as_os_str());
+        assert_eq!(
+            beside(&bytes(folder.join("aseg.auto.mgz"))),
+            bytes(folder.join("aseg.auto"))
+        );
+        assert_eq!(beside(b"mri/aseg.mgz"), b"mri/aseg");
+        assert_eq!(beside(b"aseg.mgz"), b"aseg");
+    }
 }

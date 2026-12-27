@@ -48,6 +48,46 @@ fn create(p: &mut Process, name: &[u8], who: &str) -> Result<CFile, i32> {
     })
 }
 
+/// The vertices that were not taken out of a surface, as a binary patch file (`MRISwritePatch`, §124.1): each one's number and place;
+/// `border`: next to one that was.
+pub fn write_binary_patch(
+    p: &mut Process,
+    s: &Surface,
+    border: &[bool],
+    name: &[u8],
+) -> Result<i32, Stop> {
+    let there = |v: usize| (s.ripped.as_ref()).is_none_or(|r| r.vertices[v] == 0);
+    let kept: Vec<usize> = (0..s.position.len()).filter(|&v| there(v)).collect();
+    if verbose(p) {
+        let t = format!("writing surface patch with npts={} to ", kept.len());
+        p.put_out(&text(&[t.as_bytes(), name, b"\n"]));
+    }
+    let mut fp = match CFile::open(name, b"wb") {
+        Ok(fp) => fp,
+        Err(e) => {
+            p.errno = e;
+            let t = text(&[b"MRISwritePatch: can't create file ", name, b"\n"]);
+            p.error_printf(codes::NO_FILE, &t);
+            return Ok(codes::NO_FILE);
+        }
+    };
+    let mut b = Vec::with_capacity(8 + 16 * kept.len());
+    int(&mut b, -1);
+    int(&mut b, kept.len() as i32);
+    for (v, at) in s.position.triples().enumerate().filter(|&(v, _)| there(v)) {
+        let number = v as i32 + 1;
+        int(&mut b, if border[v] { -number } else { number });
+        for c in at {
+            b.extend_from_slice(&c.to_be_bytes());
+        }
+    }
+    fp.write_bytes(&b);
+    if let Err(e) = fp.close() {
+        p.errno = e;
+    }
+    Ok(codes::NONE)
+}
+
 /// The bytes made so far written, whatever comes next.
 pub(crate) fn put(p: &mut Process, mut fp: CFile, bytes: &[u8]) {
     let (_, e) = fp.write_bytes(bytes);

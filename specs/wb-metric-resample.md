@@ -52,7 +52,8 @@ surface with 50 or more triangles at one place, WB-19 included). Weights of 0 co
   4. With `-current-roi`, weights of vertices whose value is not above 0 are left out: only here, so
      the region does not change how areas are shared.
   5. Each new vertex's weights are divided by their sum, unless that is 0.
-  Vertex areas: a third of each of its triangles' areas, summed; from `-area-metrics`, the first column.
+  (Step 3 in `float`: the sums of weight times area, then weight * area_new * (area_current / sum); step 5 in `double`.)
+  Vertex areas (`specs/wb-command.md` §7.2): a third of each of its triangles' areas, summed; from `-area-metrics`, the first column.
   **WB-18**: a current vertex all of whose new vertices have the area 0 divides by 0, and every new
   vertex it counts for is NaN. Corrected: it counts 0.
 
@@ -64,6 +65,8 @@ contour very closely everywhere (or have extreme distortion somewhere), resampli
 artifacts.  please check whether you used the appropriate current and new surfaces`.
 
 ## 3. The values
+
+(Each product of a weight and a value in `float`, their sum in `double`.)
 
 The sum of weight times value; with `-largest`, the value of the vertex with the largest weight, of equal ones the one
 with the lowest number, a weight that is no number (WB-18) never. A new vertex without weights is 0. NaN and infinite

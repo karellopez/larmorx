@@ -41,6 +41,9 @@ def test_v_where_it_is_another_option():
     assert names.watching("mris_calc", ["-v"], {}) == ""
     assert names.watching("mri_make_uchar", ["-debug"], {}) == "-debug"
     assert names.watching("mris_calc", ["--v"], {}) == "--v"
+    assert names.watching("mris_fix_topology", ["-verbose_low", "-verbose"], {}) == ""
+    assert names.watching("mris_fix_topology", ["-v", "3"], {}) == "-v"
+    assert names.watching("mris_fix_topology", ["-verbose_low", "-diagonly"], {}) == "-diagonly"
     assert names.watching("mri_normalize", ["-v", "3", "3", "3"], {}) == "-v"
     # (its words are names of files)
     assert names.watching("getfullpath", ["--v", "-debug"], {}) == ""

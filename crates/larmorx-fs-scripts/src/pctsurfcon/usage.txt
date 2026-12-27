@@ -1,0 +1,30 @@
+
+pctsurfcon - compute surface-wise gray/white contrast
+
+Required Arguments:
+
+  --s subject  : FreeSurfer subject name
+
+Other Arguments:
+
+  --fsvol fsvol : use fsvol instead of rawavg
+  --b outbase : use outbase instead of w-g.pct (?h.w-g.pct.mgh)
+  --lh-only, --no-rh : compute lh only
+  --rh-only, --no-lh : compute rh only
+  --gm-proj-frac frac : GM projection fraction (default, 0.3)
+  --gm-proj-abs  dist : GM projection distance (default is to use frac)
+  --wm-proj-abs  dist : WM projection distance (default is 1 mm)
+  --neg : compute G-W instead of W-G
+  --no-mask : do not mask out non-cortical regions
+  --pial : use pial surface as base (instead of white) to compute gray/CSF contrast
+
+Even more arguments
+
+ --mgz : extension, default ext is mgh
+ --nii.gz : extension, default ext is mgh
+
+  --tmp tmpdir  : temporary dir (implies --nocleanup)
+  --nocleanup  : do not delete temporary files
+  --version : print version and exit
+  --help    : print help and exit
+

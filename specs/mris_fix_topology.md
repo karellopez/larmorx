@@ -258,7 +258,7 @@ faces; the vertex normals are not turned. It shows in §4's face term.
    https://surfer.nmr.mgh.harvard.edu/fswiki/FsTutorial/TopologicalDefect_freeview`) and at most 3 patches (at least
    1), 25 edges, 1 unchanged generation; above 100,000 `A large defect has been detected...` with the same advice, at
    most 10, 100 and 1; above 50,000 (silently) half the patches (at least 1), a fifth of the edges and of the unchanged
-   generations (integer divisions).
+   generations (integer divisions). The number of edges is not used: 4.'s lists hold 1,000 for every size of defect **(observed)**.
 4. **The edges' crossing lists** (only with `-edge_table`): for each table edge the later and earlier table edges it
    crosses (§4's crossing test), in table order, at most 1000 kept (the search stops at the 1001st and flags the list
    incomplete); above 50,000 edges `<i> of <n> edges processed` on standard error every 25,000.
@@ -338,8 +338,10 @@ faces; the vertex normals are not turned. It shows in §4's face term.
     neighbours of each other, not a face yet, enclosing no other vertex on the sphere (the test of
     `specs/freesurfer-surfio.md` §97: only the three corners' own neighbours are looked at; no vertex is marked then, so all of
     them) and attachable (no edge with two faces already) gets a face (corners: the vertex, the first, the second), appended to the surface and to
-    each corner's face list (a corner with 255 faces skips it); then for each corner `n` in turn, when the face normal
-    at that corner points away from the face's canonical centroid, the corners before and after `n` are swapped. The
+    each corner's face list (a corner with 255 faces skips it); then for each corner `n` = 0, 1, 2 in turn, with the corners as the turns before left them, when the dot product (`float`, left to right) of the face's normal
+    at that corner with the face's centre is below 0, the corners before and after `n` are swapped.
+    **The normal is that of the current positions, the original surface's** (not the sphere's), by `specs/freesurfer-surfio.md` §97's first item (both sides made unit, `float`); **the centre is the sphere's**: `(c_0 + (c_1 + c_2) / 2) / 2` of the canonical positions, the first corner weighing half. So about half of the faces are turned here for no geometric reason, and the orientation below turns them right.
+    What is left is which corner stands first: a face whose three corners lie on one line has normals of rounding alone, another one at each corner; it can be turned at the second or the third corner and not at the first, or twice, and then begins with another vertex, which moves its normal's last bits later (**observed** with a copy of FreeSurfer's program that prints them: 4 faces of the first 1,000 patches of two large defects begin with another vertex, every one as this rule gives it, and the clean room's two patches with another fitness, 266 and 938, are among them). The
     patch's faces are the first `nedges - ninside + 101` added (`error in the retessellation ` on standard error when
     that room fills). **Euler number**: `ninside - nedges + nfaces`. **Orientation**: each patch face whose canonical
     normal `(v2 - v1) x (v3 - v1)` (`float`) points against the sum of its corners swaps its second and third corners.
@@ -416,7 +418,7 @@ defect vertices its edges reach), "kept" a defect vertex not discarded. All arit
    - `n_f` the face normal, `ei = x(i+1) - xi`, `ni = n_f x ei`, `vali = vi . ni`; all three 0 or more: the
      distance is `n_f . ((v0 + v1 + v2) * 0.3333333)`; else for each edge `i` with `vali <= 0`: `t = vi . ei`; `t < 0`:
      the squared distance `|vi|²` signed by the corner's pseudo-normal (the sum of its faces' normals weighted by
-     their angles there: `acosf` of the cosine cut to **0..1**, so an obtuse corner weighs as a right one; the cosine the `float` dot product of the
+     their angles there: `acosf` of the cosine cut to **0..1**, so an obtuse corner weighs as a right one (**FS-2207**: `reproduce`; by default the cosine is cut to -1..1 and the corner weighs what it is); the cosine the `float` dot product of the
      two sides, to the next corner and to the previous one, over the first's `sqrtf` length, then over the second's) dotted with `vi`; `t < |ei|²`: `max(0, |vi|² - t² / |ei|²)`
      signed by (n_f + the other face on that edge's normal) . `vi`; else the next corner's as the first case; the
      first such edge sets the candidate, a later one replaces it only when strictly nearer. The candidate updates the
@@ -528,7 +530,7 @@ those written** (§5: FS-1756: its lines end with `terminating search with 0 int
 gives the same file: observed): they are the temporary ones, outside the patches the original surface's as read and never smoothed, inside them the
 places of the last matching round, `after
 topology correction, eno=<x> (nv=<n>, nf=<n>, ne=<n>, g=<(2 - x) / 2>)`, the white-matter volume's geometry, with
-`-wi` the temporary positions, which are not the inflated ones (FS-2206), written to `<hemi>.<inflated name><suffix>` first, then `writing corrected surface to
+`-wi` the temporary positions, which are not the inflated ones (FS-2206), written to `<hemi>.<inflated name><suffix>` first (**before** the crossing faces are taken out of the positions; it is announced as `writing corrected surface to <...inflated...>` too), then `writing corrected surface to
 <sdir>/<subject>/<surf dir>/<hemi>.<out name><suffix>...` and the file (original positions); the orientation changes of the surface written
 (an empty line, `<%2.3f> % of the vertices (<n> vertices) exhibit an orientation change`): over every vertex and each of its neighbours, the edges with
 exactly two faces (two other neighbours that make a face with both ends) that both faces run through in the **same** direction, which two faces turned
@@ -634,7 +636,7 @@ that cannot be written gives its writer's message and the program goes on. `<d>`
    with the run's `-smooth` mode but not matched, written to `<name>s`; then, on top of that, not smoothed but matched
    when `-match` is set, written to `<name>sm`. With `-smooth 3` also a curvature file `<name>sm_c`: 1 at each kept
    defect vertex the smoothing chose (§4c 2, type 3; a kept vertex this patch does not reach keeps its last patch's
-   choice), 0 elsewhere. Then the saved state is put back (§4b 11). The patch's fitness terms, which `-verbose_low`
+   choice), 0 elsewhere, but a vertex taken out holds its defect's number plus 1. Then the saved state is put back (§4b 11). The patch's fitness terms, which `-verbose_low`
    prints later, stay those of its last scoring.
 2. **The genetic search** saves, in the order of the work: after the defect volumes `white_<d>.mgh` and `gray_<d>.mgh`
    (`float` volumes, only with a volume term, `-unmri` not 0); with the qsphere selection (`-select 1`) the clusters
@@ -683,6 +685,23 @@ that cannot be written gives its writer's message and the program goes on. `<d>`
    edges added again marked as used, so the next patch does without them (FS-1580: larmorx puts them back; `reproduce`
    as FreeSurfer). Never run the official program with a diagnostic bit: its licence check prints the licence file.
 
+## 4h. What the clean room saw from outside **(observed)** (relay 57; the seventh chain's items 21 to 36)
+
+Each belongs to the place named; where the text above says less, this holds.
+
+1. §4 step 4, §4c 6 (the normals' term): the way to a neighbour is taken in `double` (each coordinate widened, then subtracted), and so are the products, the sum, the difference from the first bin and the quotient. With differences in `float` one product in some ten thousand falls into another bin.
+2. §4b 3, 8 (`-edge_table`): a list is in the table's order, the earlier edges first. An edge that none crosses is exchanged as without lists, and that exchange is **not** noted in the table of where each edge stands: a later exchange with a crossing edge goes to the place where that edge was before. Of a list that is not whole, the part that is there is asked first, then the surroundings.
+3. §4c 2, type 3: the reach order's numbers: one number an **edge** (both its new ends get it), counted from 1 in each patch, and only when the edge reaches a new vertex. The border's vertices keep the number of the first patch of the **run** that reached them (never cleared, not between defects either); the kept ones begin anew. So a patch hangs on those before it, and the last scoring can differ: `Warning - incorrect dp selected!!!!(<new %f> >= <best %f> ) `.
+4. §4c 2, other types: the variance is the mean of the squares less the square of the mean, both over the whole patch's number of vertices. With `-wi` and `-match 0` a vertex that such a smoothing does not choose stands where another patch moved it last.
+5. §4c 6: `normal vector of length zero` only for a vertex with faces; the `first/second tangent vector ...` lines come with the scoring, before the patch's own line.
+6. §4d: `BEST PATCH #` counts from 1. `FS_DEBUG_PATCH` counts every defect, those done in the table's order too. A search ended by `FS_DEBUG_PATCH_N` adds nothing to the run's mutations and crossovers.
+7. §4 step 1, the greedy search: where **no** defect keeps a vertex, the surface keeps the given count of vertices: as many as the defects have lie at (0, 0, 0) at its end, without neighbours or faces (**FS-2400**, the clean room's; rule A: they are left out by default). With `USE_RANDOM_TOPOLOGY_CORRECTION` alone (no `-ga`, no `-random`) the initial statistics are not printed; the count of the random search is `-niters`' (one variable).
+8. §4g 1 to 3, `-save`: a better replacement's files are named by its parent's **place** in the generation (`best_<g>_<place>m`, `surf_<g-1>_<place>`), a crossover's by its parents' ranks; `<g>` counts from 0, so the first generation's parents are `surf_-1_...`. `best_<k>` is written for the first patch too.
+9. §4g 2, the annotation: a colour's last byte is the sign of its third number (`0xffe1e100` for 0, 225, 225; `0x004e3ecd` for 205, 62, 78); of a vertex's edges those between two of the defect's own vertices are written first; no number for a colour table follows the pairs.
+10. §4g 5: in `eliminated_<d>` the vertices that were not kept from the start hold 1; an elimination of a tenth has the number of the next one of a fifth (1 at the start of the run, one more after each elimination of a fifth that took something); the states are those at the search's end, not the best patch's; so are `rp_fitness_<d>`'s zeros.
+11. §4e, §4g 6: with `-save` (any search, any number) the line about the orientation change is printed once more, after `tessellation finished, orienting corrected surface...`; vertices taken out are not looked at there. The written surface has no command line in its tags; its geometry is `valid = 1`.
+12. §3: a missing sphere is told as `MRISread(<file>): could not open file` (no other form of the file is looked for); a missing original surface as `MRISreadOriginalProperties: could not read surface file <name>` besides.
+
 ## 5. Failures, defects and their switches
 
 `larmorx_core::defects`: FS-1523 (`-sphere_smooth` negative: FreeSurfer smooths for about 2^32 rounds; larmorx: a
@@ -699,7 +718,7 @@ FreeSurfer writes past its lists; larmorx: the lists grow, both modes), FS-1563 
 smoothing: kept), FS-1564 (the remaining parents' weights not relative to the best: kept), FS-1565 (a rank never given:
 larmorx reads the first patch, both modes), FS-1566 (no second parent: FreeSurfer loops forever; larmorx: an error),
 FS-1567 (the elimination's count of unused vertices: kept), FS-1568 (the elimination's early end by place: kept),
-FS-1756 (the crossing faces taken out of positions that are not written: by default out of the written ones; `reproduce`: FreeSurfer's file), FS-2207 (the volume term's corner weights take an obtuse corner for a right one, §4c 7: kept in both modes until its effect is measured, rule D), FS-2208 (the two
+FS-1756 (the crossing faces taken out of positions that are not written: by default out of the written ones; `reproduce`: FreeSurfer's file), FS-2207 (the volume term's corner weights take an obtuse corner for a right one, §4c 7: by default its own angle, `reproduce` as FreeSurfer. Measured on 2026-12-27 by the rule of `specs/freesurfer-mris-fix-topology.md` §6 (b) to (e), written down before: a copy of FreeSurfer's program with this one change, recon-all's call on the twelve recorded hemispheres, 410 defects: every hemisphere gets another surface, and every one of the ten measures lies within FreeSurfer's own spread: the patches' fitness 0.037 above its mean, 9.5 % of them less fit than each of its seven runs (its own runs: 11.7 %), the patches 0.130 mm from its own (its runs from each other: 0.133), the white surfaces near them 0.113 mm (0.115)), FS-2208 (the two
 `face area` lines without numbers: the face areas' mean, spread, least and largest by default; `reproduce` FreeSurfer's line), FS-2209 (`-correct_defect`
 ends with status 252 though it did what it was asked: the same words and status 0 by default; `reproduce` 252), FS-2206 (`-wi` writes the original surface's positions as read, the patches' matched ones inside them, under the inflated surface's name: by
 default the kept vertices' inflated positions, noted; `reproduce` FreeSurfer's), FS-1755 (the edge table's cost knows no intensity for a defect vertex: kept, both modes), FS-1569 (more than 1,000 patches: FreeSurfer writes past its room; larmorx's grows), FS-1570 (a negative patch count:

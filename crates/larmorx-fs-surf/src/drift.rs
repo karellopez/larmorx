@@ -56,7 +56,8 @@ impl Shape {
         }
         let moves = self.moved_from(from);
         for (v, step) in steps.iter_mut().enumerate() {
-            if self.is_ripped(v) {
+            // (a vertex beside a face that was taken out stays where the other terms put it: observed)
+            if self.is_ripped(v) || self.border[v] {
                 continue;
             }
             let (mut sum, mut n) = ([0f32; 3], 0);

@@ -50,7 +50,7 @@ left. Corrected: the whole step, from p's place on the edge to q (none when that
 notice gives the number of vertices whose value changes.
 
 `-corrected-areas` (areas averaged over the subjects of a group surface): each step's length times (sqrt(A1) + sqrt(A2)) /
-(sqrt(a1) + sqrt(a2)), A the given areas of its two ends, a the surface's own (a third of each triangle around).
+(sqrt(a1) + sqrt(a2)) (one factor, worked out first), A the given areas of its two ends, a the surface's own (a third of each triangle around).
 
 *Steps without a length*: at a vertex whose place is no number, or whose given area is below 0 or no number. No way within
 a limit goes over one. Areas of 0 at both ends make steps of length 0; where the surface's own areas are 0, infinite ones
@@ -71,7 +71,7 @@ next corner, then the last one).
 
 **Without `-nearest` and `-linear`**, a weighted mean of the good vertices within a reach r:
 
-- each weighs its area / (d_i / d)^e, with d_i / d at least 0.9 (all vertices at distance 0 count alike when d is 0, and all
+- each weighs its area / powf(max(d_i / d, 0.9), e) (`float`; d always the way along the surface, also for a single neighbour), so d_i / d at least 0.9 (all vertices at distance 0 count alike when d is 0, and all
   whatever their distance when d is no number), e `-exponent` (6 without it) and the area from `-corrected-areas` or
   the surface, taken as it is (0, below 0 or no number too);
 - the reach, with m the mean length of the surface's edges and R = 49^(1 / (e - 2)): the smaller of max(R, 1.1) d and
@@ -92,8 +92,11 @@ the nearest one's value.
 - A vertex is *hidden* when the way to it over edges that keeps closest to the straight line in space passes a good
   vertex. That way is the shortest one when each step costs its length times 1 + (f1 + f2) / (2 m), f the distances of
   its two ends from the nearest place of the straight line between the two vertices, and m here the mean of all edges'
-  corrected lengths.
-- The vertices stand in the order of their distance, and a pair goes from the nearer one, a, to the farther one, b. The first
+  corrected lengths. The search takes the vertex with the least cost plus its straight distance to the end (times the least ratio of
+  a corrected length to its own, with areas); a step's cost is added as (cost + length) + length (0.5 / m) (f1 + f2), `float`; the queue is
+  the heap of `specs/wb-surface-sphere-project-unproject.md` §5.3. (Two ways of exactly the same cost may still be taken the other way round: 10 of 187,336 pairs.)
+- The vertices stand in the order of their distance, equally far ones in the heap's order (a vertex's steps by its edges first, then those across edges in the
+  order of the edges' lower ends), and a pair goes from the nearer one, a, to the farther one, b. The first
   pair with the largest slope counts, so with infinite values the first pair whose slope is infinite. A slope that is
   no number (two infinite values of one sign; two equal values at distance 0) never counts; when no other is there, the
   nearest one's value.

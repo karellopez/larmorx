@@ -53,6 +53,10 @@ from larmorx.freesurfer._programs.mris_autodet_gwstats import (
 from larmorx.freesurfer._programs.mris_ca_label import MrisCaLabelResult, mris_ca_label
 from larmorx.freesurfer._programs.mris_convert import MrisConvertResult, mris_convert
 from larmorx.freesurfer._programs.mris_curvature import MrisCurvatureResult, mris_curvature
+from larmorx.freesurfer._programs.mris_curvature_stats import (
+    MrisCurvatureStatsResult,
+    mris_curvature_stats,
+)
 from larmorx.freesurfer._programs.mris_defects_pointset import (
     MrisDefectsPointsetResult,
     mris_defects_pointset,
@@ -84,6 +88,7 @@ from larmorx.freesurfer._programs.mris_topo_fixer import MrisTopoFixerResult, mr
 from larmorx.freesurfer._programs.mris_volmask import MrisVolmaskResult, mris_volmask
 from larmorx.freesurfer._programs.mrisp_paint import MrispPaintResult, mrisp_paint
 from larmorx.freesurfer._programs.pctsurfcon import PctsurfconResult, pctsurfcon
+from larmorx.freesurfer._programs.rca_surfreg import RcaSurfregResult, rca_surfreg
 from larmorx.freesurfer._programs.recon_all import ReconAllResult, recon_all
 from larmorx.freesurfer._programs.tkregister2_cmdl import Tkregister2CmdlResult, tkregister2_cmdl
 from larmorx.freesurfer._programs.vertexvol import VertexvolResult, vertexvol
@@ -119,6 +124,7 @@ __all__ = [
     "MrisCaLabelResult",
     "MrisConvertResult",
     "MrisCurvatureResult",
+    "MrisCurvatureStatsResult",
     "MrisDefectsPointsetResult",
     "MrisEulerNumberResult",
     "MrisExpandResult",
@@ -138,6 +144,7 @@ __all__ = [
     "MrisVolmaskResult",
     "MrispPaintResult",
     "PctsurfconResult",
+    "RcaSurfregResult",
     "ReconAllResult",
     "Tkregister2CmdlResult",
     "VertexvolResult",
@@ -171,6 +178,7 @@ __all__ = [
     "mris_ca_label",
     "mris_convert",
     "mris_curvature",
+    "mris_curvature_stats",
     "mris_defects_pointset",
     "mris_euler_number",
     "mris_expand",
@@ -190,6 +198,7 @@ __all__ = [
     "mris_volmask",
     "mrisp_paint",
     "pctsurfcon",
+    "rca_surfreg",
     "recon_all",
     "tkregister2_cmdl",
     "vertexvol",

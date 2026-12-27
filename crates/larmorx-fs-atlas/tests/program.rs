@@ -9,6 +9,7 @@ use std::io::Write;
 use std::sync::{Arc, Mutex};
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_fs_atlas::mgh::Place;
 use larmorx_fs_atlas::{RunOptions, Stage};
 use larmorx_fs_core::Environment;
 use sha2::{Digest, Sha256};
@@ -265,8 +266,8 @@ fn whole_program_golden_and_threads() {
     let inv = sha(&std::fs::read(dir.join("inv.m3d")).unwrap_or_default());
     let got = format!("{} {} {} {inv}", first.0, first.1, first.2);
     let _ = std::fs::remove_dir_all(&dir);
-    // recorded on Linux x64 (relay 41: the atlas smoothed and scaled in FreeSurfer's precisions)
-    let want = "8ee7aeb172524b4023275e59c6c2fc0810de0b46b872309099e645c73103f6bf 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d 765c912a5453e1eae4422558bc3fa09ec53e738949062cadf696619bca00d055 4265f1b6839ca386fcfada2722a3fb8989bd33c1daf7cab4d978a675289f38fe";
+    // recorded on Linux x64 (relay 47: a slope beside a face of the image, and the affine of a morph without `-T`)
+    let want = "78281515938332fd75fef39c1d9adc3cf740a46816a228212753412ce40dc2b0 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d 6a4cd7b2af34bc82719e6e8326feccd9c208af95ea3d3ecc2114bcf2c40dbd6b bdb8d25c2d76b0a6613e3811ee01706e26fd94e21b86f3044e3240e9c435bd5e";
     if want != "RECORD" {
         assert_eq!(got, want);
     } else {
@@ -369,7 +370,7 @@ fn stated_options_golden_and_threads() {
         "3 threads differ from 1"
     );
     let _ = std::fs::remove_dir_all(&dir);
-    let want = "e25010f60034aa6ec39bfdbe66c7002f99c55a75f16630fdd0a091edf38eb810 fea71a06640beb1e9479a25f3bdae79cecdfcee49743d98c273e062b94c805f9 b6d4a7ad40f87bd1d4f002dd262dbe276b53617443aaf5ba190534988dd4b79a 99f3563aed4dd5f04722566b7e2cc86927207e216ea7e95b5d0c6f2257339f22 cea93e61891a4dc6088f22b8945896d5a560c4d314812580507ec5b91121243a";
+    let want = "11f1aaa34107b771dfc3994817b414b60af41fd35196fa844a0158d2df0fa43e fea71a06640beb1e9479a25f3bdae79cecdfcee49743d98c273e062b94c805f9 b6d4a7ad40f87bd1d4f002dd262dbe276b53617443aaf5ba190534988dd4b79a 2ddeb0e30a9fd3dab6b9a098d50da4c018b27c1da62363a2bbde3d08c3af0160 2bbeb5798a6b401bda53fd17ba28757d974f56332f2e0c20f3b5a0c46c2b0e42";
     if want != "RECORD" {
         assert_eq!(first.0, want);
     } else {
@@ -527,10 +528,90 @@ fn schedule_variants_golden_and_threads() {
     hashes.push(r.0.clone());
     let _ = std::fs::remove_dir_all(&dir);
     let got = hashes.join(" ");
-    let want = "ec29735b8f0d0a4ffa28393b5b89f2fb19510923c6851fd348159cdca9f9007d e0ec4e3154eaae6eda4df5f2349c614730544bc97babdfabce3677f032b5150c 0d6745d40c6268abe4407226ecd2cfd1cfb73f5a17063f1e9591ab4a0df86135 878605781eac6c4c30074af8e77f86228eb6e585e903b82fac096114d4afc48c aaf73a506567d93203ebd07a6799c06a605cda6a1e7ee5b8f6b8e76ade4ac7f9";
+    let want = "f23d6c1e7d38ae0157076e31b6a2dee481f8802bb3c990fcefca46eb04d1f6f5 7efa321d18d0d0fea92c45792c273438e732a76337f9341a1747cfa90dc18f3c bf471537a687c3ff672b4f16e6ba5f7efbde32f8559ad84829d676d512b2ee5f a7ba4a1cd476f6523cc89d54ff66da70400f4d6fc0174c1bb43f52ae1fd970ff 5458844309fd825a9fdf8d2530b3031c4fe58cce0290ac21d1a5f3ac677924d9";
     if want != "RECORD" {
         assert_eq!(got, want);
     } else {
         eprintln!("GOLDEN-SCHEDULE {got}");
     }
+}
+
+/// The options that recon-all does not use and that change the way the nodes go, each run at 1 and 3 threads: the other
+/// terms, the labels taken anew, an earlier morph, a registration of the white matter first, compressed nodes, the
+/// structures moved one by one; a volume in place of the morph's file.
+#[test]
+fn rare_options_golden_and_threads() {
+    let _cwd = CWD.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-rare-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("atlas.gca"), atlas_bytes()).unwrap();
+    std::fs::write(dir.join("norm.mgh"), volume_bytes(false)).unwrap();
+    std::fs::write(dir.join("brainmask.mgh"), volume_bytes(true)).unwrap();
+    std::env::set_current_dir(&dir).unwrap();
+    let fix = UpstreamDefects::Fix;
+    let mut hashes = Vec::new();
+    for (k, options) in [
+        "-MAP 0.5 -DIST 1 -area 1 -LIKELIHOOD 0.3 -levels 1 -N 3",
+        "-RELABEL 1 -RELABEL_AVGS 64 -levels 2 -N 2 -WM",
+        "-L first.m3d identity.nofile -levels 2 -N 3 -FIXED -A 4 -uncompress",
+        "-align -no-re-init -secondpassrenorm -GSMOOTH 2 -levels 1 -N 2",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let args: Vec<&str> = options.split(' ').collect();
+        let one = run_args(&dir, &args, "norm.mgh", 1, fix);
+        assert_eq!(one.3, 0, "{options}: {}", one.2);
+        assert_ne!(one.0, sha(b""), "{options}");
+        hashes.push(one.0.clone());
+        if k == 0 {
+            std::fs::copy(dir.join("sch.m3d"), dir.join("first.m3d")).unwrap();
+        }
+        let three = run_args(&dir, &args, "norm.mgh", 3, fix);
+        assert_eq!(three.0, one.0, "{options}: 3 threads differ from 1");
+        assert_eq!(three.1, one.1, "{options}: 3 threads tell other lines");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    // recorded on Linux x64 (relay 47)
+    let want = "06416cac3c0bbcaa430da2ee0a713ad07be58e9b33995b84dcba9d724265ee99 6d0423c6a1ea7043955d05d6ef598d83d26dd08739e44fd9474a1e147e133db5 47dd2212aecc3a37e1e7379797242ce6c93a91891942d15da034131d09a92eea 3af59a7d5bc8df0b6f5d931ca46793f49c2c8a86b100a2ae645bde2a9b6eb5bb";
+    assert_eq!(hashes.join(" "), want);
+}
+
+/// Every name whole, as the system writes it: the label intensities and the log take the output's name without its
+/// folders and lie where the program runs, the morph where its name says.
+#[test]
+fn whole_names() {
+    let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-whole-{}", std::process::id()));
+    let (inputs, runs) = (dir.join("the inputs"), dir.join("where it runs"));
+    std::fs::create_dir_all(&inputs).unwrap();
+    std::fs::create_dir_all(&runs).unwrap();
+    std::fs::write(inputs.join("atlas.gca"), atlas_bytes()).unwrap();
+    std::fs::write(inputs.join("norm.mgh"), volume_bytes(false)).unwrap();
+    let whole = |name: &str| larmorx_fs_core::env::os_bytes(inputs.join(name).as_os_str());
+    let mut argv: Vec<Vec<u8>> = "mri_ca_register -align-after -levels 1 -N 1"
+        .split(' ')
+        .map(|s| s.as_bytes().to_vec())
+        .collect();
+    argv.extend(["norm.mgh", "atlas.gca", "out.v1.m3z"].map(whole));
+    let out = Buf::default();
+    let opts = RunOptions {
+        mode: UpstreamDefects::Fix,
+        threads: Some(2),
+        stage: Stage::Full,
+        place: Place(Some(runs.clone())),
+    };
+    let sink = || Box::new(Buf::default());
+    let status = larmorx_fs_atlas::run(
+        &argv,
+        Environment::new(),
+        &opts,
+        Box::new(out.clone()),
+        sink(),
+    );
+    let text = String::from_utf8_lossy(&out.0.lock().unwrap()).into_owned();
+    assert_eq!(status, 0, "{text}");
+    assert!(text.contains("\nlogging results to out.v1.log\n"), "{text}");
+    assert!(inputs.join("out.v1.m3z").is_file());
+    assert!(runs.join("out.v1.label_intensities.txt").is_file());
+    let _ = std::fs::remove_dir_all(&dir);
 }

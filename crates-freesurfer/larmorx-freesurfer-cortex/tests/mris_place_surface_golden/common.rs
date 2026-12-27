@@ -543,7 +543,35 @@ pub fn fix_placed_cases() -> Vec<Case> {
     ] {
         v.push(c(&format!("{WHITE} --no-rip {args}"), "lh.out"));
     }
+    v.push(tracks_case());
     v
+}
+
+/// The track file of `--tps-vector` (FS-2196), for points in the scanner's coordinates.
+pub fn tracks_case() -> Case {
+    let vg = WHITE.replace("lh.bumpy", "lh.vgbumpy");
+    c(
+        &format!("{vg} --no-rip --tps 2 scanner.json 4 0 0 40 0 .5 --tps-vector p.trk"),
+        "lh.out p.trk",
+    )
+}
+
+/// The vertices of a surface written in FreeSurfer's binary format, in the scanner's coordinates: its own, for the
+/// inputs' volume lies in the scanner as a conformed one whose middle is the origin.
+pub fn scanner_vertices(path: &Path) -> Vec<[f32; 3]> {
+    let b = std::fs::read(path).expect("a surface");
+    let text = b.windows(2).position(|w| w == b"\n\n").expect("a text") + 2;
+    let n = i32::from_be_bytes(b[text..text + 4].try_into().expect("4 bytes"));
+    b[text + 8..text + 8 + 12 * n as usize]
+        .as_chunks::<12>()
+        .0
+        .iter()
+        .map(|v| {
+            std::array::from_fn(|k| {
+                f32::from_be_bytes(v[4 * k..4 * k + 4].try_into().expect("4 bytes"))
+            })
+        })
+        .collect()
 }
 
 /// A case FreeSurfer has no single answer to (FS-1552): at the first scale one vertex is compared

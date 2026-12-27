@@ -1,0 +1,311 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The way to the targets (`specs/mris_expand.md` §4): rounds with ever fewer averages of the pull, each of the same number of steps.
+
+use larmorx_core::defects::{FS_1861, FS_2060};
+use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::Surface;
+use larmorx_fs_surf::areas::AreaWeights;
+use larmorx_fs_surf::shape::{Four, Shape};
+use larmorx_fs_surf::threads::{each, pieces};
+
+use super::aim::aim;
+use super::hold::Holds;
+use super::options::{Call, Options, refused};
+use super::push::{draw_to_farthest, push};
+use super::{Share, numbered, save};
+use crate::mris_curvature::text;
+use crate::mris_place_surface::moves::{self, Layout, Rule, Tries};
+use crate::mris_place_surface::pull::towards;
+
+/// The longest way towards a target that counts in a step's pull, mm.
+const PULL: f64 = 0.25;
+/// The longest move of a vertex in a step, mm.
+const LONGEST: f64 = 0.1f32 as f64;
+/// How far a vertex is thought to come in a step of length 1, mm.
+const STEP: f64 = 0.1;
+
+/// The rounds, the steps of each, and the springs' weight in all of them.
+struct Plan {
+    rounds: i32,
+    steps: i32,
+    spring: f32,
+}
+
+/// FreeSurfer's count of rounds and steps for `n` surfaces.
+fn plan(p: &mut Process, o: &Options, distance: f32) -> Result<Plan, Stop> {
+    let [most, least] = o.averages.map(f64::from);
+    let w = &o.weights;
+    let mut rounds = cut(most.log2() - (least + 1.0).log2() + 2.0);
+    let mut spring = w.spring * (least as f32 / most as f32).sqrt();
+    if o.averages == [0, 0] {
+        let reproduce = p.mode().reproduce();
+        p.note(
+            &FS_2060,
+            if reproduce {
+                "FreeSurfer's count of rounds"
+            } else {
+                "one round"
+            },
+        );
+        if !reproduce {
+            (rounds, spring) = (1, w.spring);
+        }
+    }
+    let n = o.surfaces as f32;
+    let way = f64::from(2.0 * distance.abs());
+    let by = if o.share {
+        f64::from(n)
+    } else {
+        f64::from(w.location * rounds as f32 * n)
+    };
+    let steps = p.nint(way / (by * o.dt * STEP));
+    if steps == i32::MAX {
+        return Err(refused(
+            p,
+            "steps of no length never arrive: -t or -location is 0",
+        ));
+    }
+    Ok(Plan {
+        rounds,
+        steps,
+        spring,
+    })
+}
+
+/// A whole number as x86-64 cuts one.
+fn cut(v: f64) -> i32 {
+    if v > -2_147_483_649.0 && v < 2_147_483_648.0 {
+        v as i32
+    } else {
+        i32::MIN
+    }
+}
+
+/// A surface on its way.
+struct Way<'a> {
+    o: &'a Options,
+    target: Vec<Four>,
+    spring: f32,
+    tries: Tries,
+    refused: Vec<bool>,
+    start: Vec<Four>,
+    holds: Option<Holds>,
+    /// The width of the table's voxels in this step, mm.
+    wide: f32,
+}
+
+impl Way<'_> {
+    fn pull(&self, p: &mut Process, s: &Shape, averages: i32) -> Result<Vec<Four>, Stop> {
+        let w = &self.o.weights;
+        let mut d = vec![[0f32; 4]; s.vertices()];
+        if w.location != 0.0 {
+            each(s.threads, pieces(&mut d, 4096), |(first, to)| {
+                for (k, d) in to.iter_mut().enumerate() {
+                    let v = first + k;
+                    if !s.is_ripped(v) {
+                        let t = &self.target[v];
+                        let by = self.holds.as_ref().map_or(1.0, |h| h.by[v]);
+                        let weight = f64::from(w.location) * by;
+                        *d = towards(&s.at[v], &[t[0], t[1], t[2]], weight, PULL);
+                    }
+                }
+            });
+        }
+        s.springs(&mut d, self.spring.into());
+        s.push_hollows(&mut d, w.convexity.into());
+        s.normalized_springs(&mut d, w.normalized_spring.into());
+        s.normal_springs(&mut d, w.normal_spring.into());
+        push(p, s, &mut d, w.push.into(), self.wide);
+        s.curvature_term(p, &mut d, w.curvature.into())?;
+        draw_to_farthest(s, &mut d, w.longest_spring.into());
+        s.tangential_springs(&mut d, w.tangential_spring.into());
+        let angle = AreaWeights {
+            area: 0.0,
+            parallel: 0.0,
+            angle: w.angle,
+            nonlinear: 0.0,
+            sharpness: 0.0,
+        };
+        s.pull_to_areas(p, &mut d, &angle);
+        s.average_steps(&mut d, averages);
+        Ok(d)
+    }
+
+    fn step(&mut self, p: &mut Process, s: &mut Shape, averages: i32) -> Result<(), Stop> {
+        s.measure(p)?;
+        self.wide = spacing(s) as f32;
+        if let Some(h) = &mut self.holds {
+            h.look(s, &self.start, &mut self.target);
+        }
+        let mut d = self.pull(p, s, averages)?;
+        self.tries.rule = Rule {
+            longest: LONGEST,
+            voxel: self.wide,
+        };
+        self.tries.begin(s);
+        moves::step(
+            s,
+            &mut self.tries,
+            &mut d,
+            &mut self.refused,
+            self.o.dt as f32,
+        );
+        if self.o.weights.longest_spring != 0.0
+            && let Some(h) = &mut self.holds
+        {
+            h.release();
+        }
+        Ok(())
+    }
+}
+
+/// The mean distance from a vertex to its neighbours in use, those left out not counted.
+fn spacing(s: &Shape) -> f64 {
+    let Some(d) = s.distance.values() else {
+        return 1.0;
+    };
+    let (mut sum, mut n) = (0.0, 0u64);
+    for v in (0..s.vertices()).filter(|&v| !s.is_ripped(v)) {
+        for i in s.rings.places(v, s.rings.used(v)) {
+            sum += f64::from(d[i]);
+            n += 1;
+        }
+    }
+    sum / n as f64
+}
+
+/// The places a share of the way to the outer points; a vertex whose point is its own place is left out from here on.
+fn part_way(
+    s: &mut Shape,
+    start: &[Four],
+    outer: &[Four],
+    share: impl Fn(Option<&f32>) -> f64,
+    shares: Option<&[f32]>,
+) -> Vec<Four> {
+    let mut target = start.to_vec();
+    for (v, to) in target
+        .iter_mut()
+        .enumerate()
+        .filter(|(v, _)| !s.is_ripped(*v))
+        .collect::<Vec<_>>()
+    {
+        let (o, p) = (start[v].map(f64::from), outer[v].map(f64::from));
+        let d = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+        let long = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        if long < f64::from(f32::EPSILON) {
+            s.rip(v);
+            continue;
+        }
+        let far = share(shares.map(|s| &s[v])) * long;
+        for k in 0..3 {
+            to[k] = (o[k] + far * (d[k] / long)) as f32;
+        }
+    }
+    target
+}
+
+/// `MRISexpandSurface`: the surface moved to where it should be, in one go or by way of several, each written then.
+pub(super) fn expand(
+    p: &mut Process,
+    o: &Options,
+    surface: &mut Surface,
+    s: &mut Shape,
+    share: Option<Share>,
+    call: &Call,
+) -> Result<(), Stop> {
+    let (distance, output) = (call.distance, call.output);
+    let shared = share.as_ref().is_some_and(|s| s.shares.is_some());
+    p.put_out(
+        // (FreeSurfer tells where in its memory the shares lie)
+        format!(
+            "MRISexpandSurface, use_thick {}, mri_dtrans {}\n",
+            if shared { -1 } else { i32::from(o.share) },
+            if shared { "1000" } else { "0" }
+        )
+        .as_bytes(),
+    );
+    let start = s.at.clone();
+    let several = o.surfaces > 1;
+    if several {
+        let file = numbered(surface, output, 0);
+        save(p, surface, s, &file)?;
+    }
+    let mut outer = Vec::new();
+    let mut shares = None;
+    if let Some(mut share) = share {
+        shares = share.shares;
+        aim(p, o, s, share.sphere, &mut share.pial, share.wide)?;
+        outer = share.pial;
+    }
+    let plan = plan(p, o, distance)?;
+    p.put_out(format!("nrounds = {}\n", plan.rounds).as_bytes());
+    let across =
+        f64::from(surface.geometry.xsize + surface.geometry.ysize + surface.geometry.zsize);
+    let mut way = Way {
+        o,
+        target: Vec::new(),
+        spring: plan.spring,
+        tries: Tries::default(),
+        refused: vec![false; s.vertices()],
+        start,
+        holds: match &o.intensity {
+            Some(i) => Holds::new(p, i, surface)?,
+            None => None,
+        },
+        wide: 1.0,
+    };
+    let mut layout = Layout::default();
+    for k in 1..=o.surfaces {
+        way.target = if o.share {
+            let far = |v: Option<&f32>| {
+                f64::from(k) * f64::from(v.copied().unwrap_or(distance)) / f64::from(o.surfaces)
+            };
+            part_way(s, &way.start, &outer, far, shares.as_deref())
+        } else {
+            let to = |(q, n): (&Four, &Four)| {
+                [
+                    q[0] + n[0] * distance,
+                    q[1] + n[1] * distance,
+                    q[2] + n[2] * distance,
+                    0.0,
+                ]
+            };
+            way.start.iter().zip(&s.normal).map(to).collect()
+        };
+        way.tries = Tries::new(across, p.mode().reproduce(), layout, s);
+        let mut done = 0;
+        let mut averages = o.averages[0];
+        let all = i64::from(plan.rounds) * i64::from(plan.steps);
+        while averages >= o.averages[1] {
+            p.put_out(format!("***************** integrating with averages = {averages}, niter = {}, l_spring = {} ***********************\n", plan.steps, text("%2.3f", plan.spring.into())).as_bytes());
+            for _ in 0..plan.steps {
+                done += 1;
+                p.put_out(format!("\rstep {done} of {all}     ").as_bytes());
+                way.step(p, s, averages)?;
+            }
+            if averages == 0 {
+                break;
+            }
+            averages /= 2;
+        }
+        p.put_out(b"\n");
+        if way.tries.is_away() {
+            let how = if p.mode().reproduce() {
+                "the turns that FreeSurfer loses or gives twice"
+            } else {
+                "its turn before those of the vertices of no part"
+            };
+            p.note(&FS_1861, how);
+        }
+        layout = std::mem::take(&mut way.tries).into_start().1;
+        if o.smoothing > 0 {
+            p.put_out(format!("smoothing vertex locations {} times\n", o.smoothing).as_bytes());
+            s.average_positions(o.smoothing);
+        }
+        if several {
+            let file = numbered(surface, output, k);
+            save(p, surface, s, &file)?;
+        }
+    }
+    Ok(())
+}

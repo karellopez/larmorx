@@ -11,6 +11,7 @@ use super::explode;
 use super::log::Records;
 use super::options::{Options, RADIUS, text};
 use super::watch::Watch;
+use crate::mris_register::held::Labels;
 
 /// The lines about the height.
 #[derive(Clone, Debug)]
@@ -148,6 +149,8 @@ pub(crate) struct Inflation {
     pub moving: Vec<Four>,
     pub weights: Weights,
     pub fitting: Option<Fitting>,
+    /// Labels a classifier holds in place (`mris_register -L`).
+    pub labels: Labels,
     pub steps: i32,
     pub averages: i32,
     pub target: f64,
@@ -173,8 +176,9 @@ pub(crate) struct Inflation {
     pub told: Option<i32>,
     /// The file's faces are pairs that make quadrangles.
     pub quadrangles: bool,
-    /// The stress from which a vertex is torn (`-explode`).
+    /// The stress from which a vertex is torn (`-explode`), and the mean curvature its snapshots keep.
     explode: Option<f64>,
+    pub(super) bent: Vec<f32>,
     /// The lines about a vertex; the log and the snapshots.
     pub watch: Watch,
     pub records: Option<Records>,
@@ -200,6 +204,7 @@ impl Inflation {
             moving: still(&shape),
             weights: o.weights,
             fitting: None,
+            labels: Labels::default(),
             steps,
             averages: o.averages,
             target: o.target,
@@ -217,6 +222,7 @@ impl Inflation {
             done: 0,
             told: None,
             explode: o.explode,
+            bent: Vec::new(),
             quadrangles: false,
             shape,
         }
@@ -239,8 +245,15 @@ impl Inflation {
         s.store();
         s.average_positions(self.smooth);
         s.scale_to_original_area(p)?;
-        // (the curvatures FreeSurfer computes here are for its snapshots)
         s.patch |= self.explode.is_some();
+        if s.patch && self.records.is_some() {
+            // (for the snapshots alone: the mean curvature, averaged)
+            s.measure(p)?;
+            let bent = s.curvatures(p)?.map(|c| c.mean);
+            let mut v = bent.unwrap_or_else(|| vec![0.0; s.vertices()]);
+            s.average_numbers(&mut v, 10);
+            self.bent = v;
+        }
         Ok(())
     }
 
@@ -261,6 +274,7 @@ impl Inflation {
     /// The energy of the surface as it is: its value when a step needs it; what the environment asks to be told.
     pub fn energy(&mut self, p: &mut Process) -> Result<f64, Stop> {
         let mut e = self.shape.energy(p, &self.weights, self.radius)?;
+        e.labels = self.labels.error(p, &self.shape)?;
         if let Some(f) = &self.fitting
             && self.weights.correlation != 0.0
         {
@@ -327,6 +341,9 @@ impl Inflation {
             ] {
                 t += &format!(" mris->{what}:{}\n", f(v));
             }
+        }
+        if e.labels != 0.0 {
+            t += &format!("new sse_init : {} \n", f(e.labels));
         }
         let names = [
             "sse_area",

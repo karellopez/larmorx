@@ -2,7 +2,7 @@
 //! The log and the snapshots (`specs/mris_inflate.md` §7: `-w`).
 
 use larmorx_fs_core::files::path_of;
-use larmorx_fs_core::process::{BUILD_ROOT, codes};
+use larmorx_fs_core::process::BUILD_ROOT;
 use larmorx_fs_core::sse::{add32, mul32, sqrt32, sub32};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::{Four, columns};
@@ -67,6 +67,23 @@ impl Records {
         if self.file.is_some() {
             return Ok(false);
         }
+        if let Err(name) = self.open_named(p, anew, who, line) {
+            let at = format!("{BUILD_ROOT}/utils/mrisurf_metricProperties.cpp:8934");
+            let t = format!("{at} Error opening parms.fp using filename ");
+            p.put_err(&[t.as_bytes(), &name[..], b" mode w\n"].concat());
+            return Err(Stop::Exit(1));
+        }
+        Ok(true)
+    }
+
+    /// That log opened with nothing said: its name when it cannot be.
+    pub fn open_named(
+        &mut self,
+        p: &mut Process,
+        anew: bool,
+        who: &str,
+        line: u32,
+    ) -> Result<(), Vec<u8>> {
         let side: &[u8] = if self.surface.hemisphere == Hemisphere::Right {
             b"rh."
         } else {
@@ -79,14 +96,27 @@ impl Records {
             .truncate(anew)
             .append(!anew)
             .open(path_of(&name));
-        let Ok(file) = opened else {
-            let at = format!("{BUILD_ROOT}/utils/mrisurf_metricProperties.cpp:8934");
-            let t = format!("{at} Error opening parms.fp using filename ");
-            p.put_err(&[t.as_bytes(), &name[..], b" mode w\n"].concat());
-            return Err(Stop::Exit(1));
-        };
-        self.file = Some(file);
-        Ok(true)
+        self.file = Some(opened.map_err(|_| name)?);
+        Ok(())
+    }
+
+    /// `<folder>/<hemi>.<base>`, which the names of the files beside the surface begin with.
+    pub fn stem(&self) -> Vec<u8> {
+        [
+            &self.folder[..],
+            b"/",
+            side(self.surface.hemisphere),
+            b".",
+            &self.base[..],
+        ]
+        .concat()
+    }
+
+    /// The surface where the shape is, in a file.
+    pub fn write_shape(&mut self, p: &mut Process, s: &Shape, name: &[u8]) -> Result<(), Stop> {
+        place(&mut self.surface, s);
+        write::mris_write(p, &self.surface, name)?;
+        Ok(())
     }
 
     /// The log closed.
@@ -274,10 +304,6 @@ impl Inflation {
         if r.every <= 0 || t % r.every != 0 {
             return Ok(());
         }
-        if self.shape.is_patch() {
-            let t = b"mris_inflate: larmorx does not do the snapshots (-w) of the exploding form (-explode) yet";
-            p.error_exit(codes::UNSUPPORTED, t)?;
-        }
         let geo = b".geo";
         let base = match r.base.windows(geo.len()).position(|w| w == geo) {
             Some(i) => [&r.base[..i], format!("{t:04}").as_bytes(), geo].concat(),
@@ -300,6 +326,14 @@ impl Inflation {
         write::mris_write(p, &r.surface, &name)?;
         if show {
             p.put_out(b"done.\n");
+        }
+        if self.shape.is_patch() {
+            let file = [&name[..], b".patch"].concat();
+            p.put_out(&[b"\nwriting patch to ", &file[..]].concat());
+            write::write_binary_patch(p, &r.surface, &self.shape.border, &file)?;
+            let file = [&name[..], b".curv"].concat();
+            p.put_out(&[b"\nwriting curvature to ", &file[..]].concat());
+            values::write_values(p, &r.surface, &self.bent, &file)?;
         }
         Ok(())
     }

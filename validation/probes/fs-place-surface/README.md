@@ -27,6 +27,10 @@ licence file.
   (`STEP-PASS`).
 - `prog.py --defects <larmorx-freesurfer>`: 35 calls that crash the official program or make it use memory never written
   (`DEFECTS-PASS`).
+- `ends.py --ends --tracks <larmorx-freesurfer> --work <folder>`: two corrected defaults on made heads: the segmentation read past the volume's end
+  (`--mmvol`, FS-2254: the specification's 24 heads) and `--tps-vector`'s file (FS-2196: FreeSurfer's bytes in `reproduce`, the default's read by nibabel).
+- `defaults.py <larmorx-freesurfer> --work <folder> [--clean-room <larmorx>]`: the corrections the clean rooms of this program and of
+  `mris_curvature` brought to the register (FS-2250 to FS-2261), each beside FreeSurfer's program and the clean room's default.
 - `heads.py`: every recorded call of recon-all (six heads in both streams, and one with a T2w image: 80 placements, 130 maps) replayed with the port through
   `freesurfer-replay`, the files and a placement's standard output (`HEADS-PASS`).
 - `real_head.py`: one recorded placement with other options, FreeSurfer's program and the port in turn.

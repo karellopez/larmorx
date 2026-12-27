@@ -5,8 +5,17 @@
 
 use std::io::Write;
 
+use larmorx_fs_core::io::format::ftype;
+use larmorx_fs_core::io::fstags::{NameField, StoredGeom};
+use larmorx_fs_core::io::morphs::GcaMorph;
+use larmorx_fs_core::process::codes;
+use larmorx_fs_core::{Process, Stop};
+
+use crate::em::program::{file_name, named};
+
 use crate::mgh::{Geometry, Place};
 use crate::model::NO_CLASS;
+use crate::reg::P3;
 
 /// The node grid and its fields (nodes x outermost, then y, then z).
 #[derive(Clone, Debug)]
@@ -109,16 +118,119 @@ pub fn matrix_text(m: &[[f32; 4]; 4]) -> Vec<u8> {
     t
 }
 
+/// What a name's field holds before the name is written over it, in a new morph.
+pub const UNNAMED: &[u8] = b"unknown";
+
+/// What a morph's file holds beside its nodes: the image's and the atlas's geometries with their names, the type of
+/// the positions (2: voxels), the affine the registration started from, and what the names' fields held before.
+pub struct Ends<'a> {
+    pub image: (&'a Geometry, &'a [u8]),
+    pub atlas: (&'a Geometry, &'a [u8]),
+    pub kind: i32,
+    pub affine: Option<&'a [[f32; 4]; 4]>,
+    pub before: [&'a [u8]; 2],
+    /// The nodes' integer coordinates: their places' whole parts, not the nodes' own.
+    pub truncated: bool,
+}
+
+/// How a morph is written, by its name's ending.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Written {
+    /// The morph's own file.
+    Morph,
+    /// A volume of the nodes' places.
+    Warp,
+    /// The name is of another format.
+    Nothing,
+}
+
+/// What a name of another format is told.
+pub const NAMES: &[u8] = b": a morph is written as .m3z, .m3d, .mgz, .mgh, .nii or .nii.gz";
+
+impl Written {
+    pub fn of(p: &mut Process, name: &[u8]) -> Written {
+        match p.mri_identify(name) {
+            ftype::MORPH => Written::Morph,
+            ftype::MGH | ftype::NII | ftype::NIFTI1 => Written::Warp,
+            _ => Written::Nothing,
+        }
+    }
+}
+
+/// The nodes a morph's file holds, x outermost.
+pub struct NodesOf<'a> {
+    pub dims: [usize; 3],
+    pub spacing: i32,
+    pub exp_k: f32,
+    /// Node `i`: where it starts, where it is.
+    pub node: &'a dyn Fn(usize) -> [P3; 2],
+    pub label: &'a dyn Fn(usize) -> i32,
+}
+
+/// `GCAMwrite`: the line, and the morph written as its name asks; the status.
+pub fn write(
+    p: &mut Process,
+    name: &[u8],
+    morph: &NodesOf<'_>,
+    ends: &Ends<'_>,
+    written: Written,
+    place: &Place,
+) -> Result<i32, Stop> {
+    if written == Written::Warp {
+        let mut warp = warp_of(p, morph, ends);
+        return p.gcam_write(&mut warp, &file_name(name, place), 0);
+    }
+    named(p, "GCAMwrite(", name, ")");
+    if written == Written::Nothing {
+        return Ok(codes::BAD_PARM);
+    }
+    Ok(write_m3z(p, name, &m3z_bytes(morph, ends), place))
+}
+
+/// The morph as the volume files are written from it.
+fn warp_of(p: &mut Process, morph: &NodesOf<'_>, ends: &Ends<'_>) -> GcaMorph {
+    let stored = |(g, name): (&Geometry, &[u8]), before: &[u8]| {
+        let mut own = NameField::from_bytes(before);
+        own.strcpy(name);
+        StoredGeom {
+            valid: 1,
+            width: g.width,
+            height: g.height,
+            depth: g.depth,
+            xsize: g.sizes[0],
+            ysize: g.sizes[1],
+            zsize: g.sizes[2],
+            x: g.cosines[0],
+            y: g.cosines[1],
+            z: g.cosines[2],
+            c: g.centre,
+            name: own,
+            ..StoredGeom::default()
+        }
+    };
+    let n = morph.dims.iter().product::<usize>();
+    let of = (0..n).map(|i| (morph.node)(i)[0].map(|c| c as f32));
+    let now = (0..n).map(|i| (morph.node)(i)[1]).collect();
+    let labels = (0..n).map(morph.label).collect();
+    let grid = morph.dims.map(|n| n as i32);
+    let mut g = GcaMorph::of_nodes(grid, morph.spacing, of.collect(), now, labels);
+    g.exp_k = f64::from(morph.exp_k);
+    g.kind = ends.kind;
+    g.image = stored(ends.image, ends.before[0]);
+    g.atlas = stored(ends.atlas, ends.before[1]);
+    if let Some(m) = ends.affine {
+        let m = crate::ca::moved::matrix(m);
+        g.det = f64::from(p.matrix_determinant(&m));
+        g.affine = Some(m);
+    }
+    g
+}
+
 /// The morph file's bytes (§3.5), uncompressed.
-pub fn m3z_bytes(
-    morph: &Morph,
-    image: &Geometry,
-    image_name: &[u8],
-    atlas: &Geometry,
-    atlas_name: &[u8],
-    affine: Option<&[[f32; 4]; 4]>,
-) -> Vec<u8> {
-    let n = morph.len();
+fn m3z_bytes(morph: &NodesOf<'_>, ends: &Ends<'_>) -> Vec<u8> {
+    let ((image, image_name), (atlas, atlas_name)) = (ends.image, ends.atlas);
+    let (kind, affine, before) = (ends.kind, ends.affine, ends.before);
+    let n = morph.dims.iter().product::<usize>();
     let mut out = Vec::with_capacity(24 + 36 * n + 4 * n + 4096);
     out.extend_from_slice(&1.0f32.to_be_bytes());
     for v in morph.dims {
@@ -128,25 +240,28 @@ pub fn m3z_bytes(
     out.extend_from_slice(&morph.exp_k.to_be_bytes());
     let [_, ny, nz] = morph.dims;
     for i in 0..n {
-        for v in morph.orig[i] {
-            out.extend_from_slice(&(v as f32).to_be_bytes());
-        }
-        for v in morph.pos[i] {
-            out.extend_from_slice(&(v as f32).to_be_bytes());
+        let both = (morph.node)(i);
+        for v in both.as_flattened() {
+            out.extend_from_slice(&(*v as f32).to_be_bytes());
         }
         let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
-        for v in [x, y, z] {
-            out.extend_from_slice(&(v as i32).to_be_bytes());
+        let own = if ends.truncated {
+            both[1].map(|v| v.trunc() as i32)
+        } else {
+            [x, y, z].map(|v| v as i32)
+        };
+        for v in own {
+            out.extend_from_slice(&v.to_be_bytes());
         }
     }
     out.extend_from_slice(&10i32.to_be_bytes());
-    geometry_block(image, image_name, b"", &mut out);
-    geometry_block(atlas, atlas_name, b"", &mut out);
+    geometry_block(image, image_name, before[0], &mut out);
+    geometry_block(atlas, atlas_name, before[1], &mut out);
     out.extend_from_slice(&11i32.to_be_bytes());
-    out.extend_from_slice(&2i32.to_be_bytes());
+    out.extend_from_slice(&kind.to_be_bytes());
     out.extend_from_slice(&12i32.to_be_bytes());
-    for &l in &morph.label {
-        out.extend_from_slice(&(l as i32).to_be_bytes());
+    for i in 0..n {
+        out.extend_from_slice(&(morph.label)(i).to_be_bytes());
     }
     if let Some(m) = affine {
         out.extend_from_slice(&31i32.to_be_bytes());
@@ -157,8 +272,18 @@ pub fn m3z_bytes(
     out
 }
 
-/// Writes the morph to `name`: gzip-compressed when the name holds `.m3z` anywhere, else plain.
-pub fn write_m3z(name: &[u8], bytes: &[u8], place: &Place) -> std::io::Result<()> {
+/// Writes the morph to `name`: gzip-compressed when the name holds `.m3z` anywhere, else plain; its status.
+fn write_m3z(p: &mut Process, name: &[u8], bytes: &[u8], place: &Place) -> i32 {
+    if write_file(name, bytes, place).is_ok() {
+        return 0;
+    }
+    p.errno = 0;
+    let text = [b"GCAMwrite(", name, b"): could not open file"].concat();
+    p.error_printf(codes::BAD_PARM, &text);
+    codes::BAD_PARM
+}
+
+fn write_file(name: &[u8], bytes: &[u8], place: &Place) -> std::io::Result<()> {
     let file = std::fs::File::create(place.path(name))?;
     let mut w = std::io::BufWriter::with_capacity(1 << 20, file);
     if name.windows(4).any(|x| x == b".m3z") {

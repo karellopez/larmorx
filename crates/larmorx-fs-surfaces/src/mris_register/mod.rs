@@ -4,27 +4,32 @@
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1589, FS_2335, FS_2336};
+use larmorx_core::defects::{FS_1585, FS_1589, FS_2335, FS_2336};
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::map::Map;
-use larmorx_fs_surf::shape::{Shape, columns, form, fours, set};
+use larmorx_fs_surf::shape::{Four, Shape, columns, form, fours, set};
 use larmorx_fs_surf::surface::Values;
 use larmorx_fs_surf::threads::team;
-use larmorx_fs_surf::{Surface, positions, read, values, write};
+use larmorx_fs_surf::{Surface, names, positions, read, values, write};
 
 mod engine;
 mod fields;
+pub(crate) mod held;
 mod literal;
 mod options;
 mod subject;
 mod through;
+mod told;
 mod turn;
 
+use crate::mris_inflate::log::Records;
 use crate::mris_inflate::text;
+use crate::mris_sphere::options::too_long;
 use engine::{Outcome, ordinary};
+use held::Wall;
 use literal::Registration;
 use options::{Options, help, parse};
 use subject::unread;
@@ -51,7 +56,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     first.extend_from_slice(b"\n\n");
     p.put_out(&first);
-    let (mut o, names) = parse(p, left.get(1..).unwrap_or_default())?;
+    let (o, names) = parse(p, left.get(1..).unwrap_or_default())?;
     for (k, file) in o.curvature.iter().enumerate() {
         let line = match file {
             Some(f) => [format!("{k} ").as_bytes(), &f[..], b"\n"].concat(),
@@ -63,15 +68,13 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Err(help(p));
     };
     p.put_out(b"8.2.0\n  8.2.0\n");
+    if names::last_part(output).len() >= options::BUFFER {
+        too_long(p, &FS_1585)?;
+    }
     let threads = match o.threads {
         Some(n) => n.max(1) as usize,
         None => p.io_threads(),
     };
-    if let Some(what) = o.missing.take() {
-        let t = format!("mris_register: larmorx does not do {what} yet");
-        p.error_printf(codes::UNSUPPORTED, t.as_bytes());
-        return Ok(1);
-    }
     p.flush();
     p.put_err(&[b"reading surface from ", &input[..], b"...\n"].concat());
     let Some(mut surface) = read::mris_read(p, input, true)? else {
@@ -85,6 +88,16 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     {
         return Ok(1);
     }
+    let wall = match &o.annotation {
+        Some(name) => {
+            let Some(wall) = Wall::read(p, &surface, name)? else {
+                return Ok(1);
+            };
+            p.put_out(held::SAID);
+            Some(wall)
+        }
+        None => None,
+    };
     let out = match &o.label {
         Some(name) => match outside(p, &surface, name)? {
             Ok(out) => Some(out),
@@ -111,7 +124,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Ok(1);
     }
     let done = team(threads, || {
-        register(p, &mut surface, &atlas, &o, out.as_deref(), output, threads)
+        let left = Left { wall, out };
+        register(p, &mut surface, &atlas, &o, &left, output, threads)
     })?;
     if let Some(status) = done {
         return Ok(status);
@@ -160,6 +174,14 @@ fn atlas(p: &mut Process, template: &[u8]) -> Result<Result<Map, i32>, Stop> {
     Ok(Ok(atlas))
 }
 
+/// What the registration does without.
+struct Left {
+    /// The medial wall (`-annot`).
+    wall: Option<Wall>,
+    /// The vertices outside a label (`-keep-label`).
+    out: Option<Vec<bool>>,
+}
+
 /// The vertices outside a label (`-keep-label`), or the exit status after a message.
 fn outside(
     p: &mut Process,
@@ -194,6 +216,15 @@ fn outside(
     Ok(Ok(out))
 }
 
+/// The base of the names `-w` gives: the output's own, after its first `.`.
+fn base(output: &[u8]) -> Vec<u8> {
+    let last = names::last_part(output);
+    match last.iter().position(|&c| c == b'.') {
+        Some(dot) => last[dot + 1..].to_vec(),
+        None => b"sphere".to_vec(),
+    }
+}
+
 /// No numbers yet for a surface's vertices.
 fn values_of(surface: &Surface) -> Values {
     Values::none(surface.mesh.vertices())
@@ -216,7 +247,7 @@ fn register(
     surface: &mut Surface,
     atlas: &Map,
     o: &Options,
-    out: Option<&[bool]>,
+    left: &Left,
     output: &[u8],
     threads: usize,
 ) -> Result<Option<i32>, Stop> {
@@ -249,10 +280,12 @@ fn register(
     };
     p.flush();
     // (the canonical places give the sphere's radius)
-    let radius = canonical.as_ref().map(|c| {
-        let there = Shape::bare(c.mesh.clone(), fours(&c.position));
+    let mesh = surface.mesh.clone();
+    let of = |p: &mut Process, at: Vec<Four>| {
+        let there = Shape::bare(mesh.clone(), at);
         f64::from(p.nint(there.mean_radius()))
-    });
+    };
+    let mut radius = canonical.as_ref().map(|c| of(p, fours(&c.position)));
     if radius.is_none_or(|r| r == 100.0) && ordinary(p, o, surface, atlas) {
         match engine::register(p, surface, &original, atlas, o, threads)? {
             Outcome::Done => return end(p, surface, None, o, output),
@@ -261,7 +294,10 @@ fn register(
         }
     }
     let mut s = Shape::measured(p, surface, threads)?;
-    for (v, &out) in out.unwrap_or_default().iter().enumerate() {
+    if let Some(wall) = &left.wall {
+        wall.leave_out(&mut s);
+    }
+    for (v, &out) in left.out.iter().flatten().enumerate() {
         if out {
             s.rip(v);
         }
@@ -293,7 +329,18 @@ fn register(
         s.radius = radius.unwrap_or(s.radius);
     }
     if o.mirror {
-        s.mirror();
+        s.mirror(false);
+        if s.any_ripped() {
+            // (the canonical places are mirrored as well, those of the vertices left out are not: the sphere has another middle then)
+            let mut at = s.positions(set::CANONICAL).into_owned();
+            for (v, q) in at.iter_mut().enumerate() {
+                if !s.is_ripped(v) {
+                    q[0] = -q[0];
+                }
+            }
+            radius = radius.map(|_| of(p, at));
+            s.radius = radius.unwrap_or(s.radius);
+        }
     }
     if let Some(name) = &o.start {
         let Ok(start) = positions_of(p, surface, name)? else {
@@ -317,7 +364,11 @@ fn register(
         s.place(fours(&start.position));
     }
     p.flush();
-    let mut r = Registration::new(p, s, o, surface, atlas.clone());
+    let mut r = Registration::new(s, o, surface, atlas.clone(), left.wall.as_ref());
+    if let Some(every) = o.every {
+        let base = base(output);
+        r.records = Some(Records::called(base, every, surface, &surface.name));
+    }
     if !r.run(p, everted || o.mirror)? {
         return Ok(Some(unread(p)));
     }

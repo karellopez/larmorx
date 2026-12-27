@@ -178,8 +178,9 @@ only that the file is refused. What it lets pass (observed):
   - `Base64Binary`: exactly the array's bytes. **WB-05**: white space inside or around the text is
     refused (corrected: ignored). **WB-09**: Workbench decodes past the end of its memory when the
     size is no multiple of 3 or the text holds more; the result is the same when it survives.
-  - `GZipBase64Binary`: a zlib stream of exactly the array's bytes, in base64.
-  - `ExternalFileBinary`: the bytes at `ExternalFileOffset` of `ExternalFileName`, from the GIFTI
+  - `GZipBase64Binary`: a zlib stream of exactly the array's bytes, in base64. (The base64 is taken apart whole before anything is
+    inflated: one wrong character behind the last byte refuses the file.)
+  - `ExternalFileBinary`: the bytes at `ExternalFileOffset` (looked at for this encoding only) of `ExternalFileName`, from the GIFTI
     file's folder.
   - `Endian` says the byte order of the three binary forms.
 - `ColumnMajorOrder` with two dimensions is brought to row order; with more it is refused.
@@ -227,6 +228,10 @@ vertex in triangle array: triangle <t>, vertex <v>`) and differ (`Vertex used tw
 triangle <t>, vertex <v>`). The structure is the coordinates' metadata `AnatomicalStructurePrimary`.
 A surface that is copied keeps all its metadata, the triangles' and the file's too, and its label
 table.
+
+*A surface's areas* (every command that asks for them), bit for bit: with the squared lengths of a triangle's sides, each in `float`, a = |1 - 2|²,
+b = |3 - 1|², c = |2 - 3|² (Heron's formula): the root of |4 a b - (a + b - c)²| in `double`, a quarter of it rounded to `float`; a third of that
+(`float`) goes to each corner, added in `float` in the triangles' order.
 
 ### 7.3 Palettes
 
@@ -398,7 +403,7 @@ any axis has the enclosing voxel's value whatever the method.
 - *trilinear*: between the eight voxels around the place, along x, then y, then z.
 - *cubic*: uniform cubic B-splines through the voxels. Along each axis the coefficients c solve (c[i-1] + 4 c[i] +
   c[i+1]) / 6 = v[i] with c[-1] = c[0] and c[n] = c[n-1]; the value is the sum over the 4 x 4 x 4 coefficients around
-  the place, those outside again the nearest one's. NaN and infinite voxels count as 0 with a WARNING for each map (or
+  the place, those outside again the nearest one's (the four shares are the expanded polynomials in t, highest power first, by 6; at an end the share of the coefficient that is not there is added to its neighbour's first). NaN and infinite voxels count as 0 with a WARNING for each map (or
   component) that has one: `ignored non-numeric input value when calculating cubic splines in volume '<file>', frame
   #<map, from 1>`. The coefficients are worked out in `float`, along the first axis, then the second, then the third,
   each time by elimination from the first voxel to the last and back: with s = 1/6 and m = 2/3, d[0] = m + s and u[0]
@@ -419,8 +424,8 @@ beyond the volume's own, `xyzt_units` 10 (millimetres, seconds), `descrip` `Conn
 2.2.1`, everything else 0 but:
 
 - the sform is the volume's matrix, code 4; the qform with code 4 its rotation, when the three columns,
-  divided by their lengths, are at right angles (each product at most 1e-4), and `pixdim[0]` is -1 when
-  they are left-handed (the third one is then turned); else, and when a column has no length, the qform's code is 0.
+  divided by their lengths, are at right angles (each product at most 1e-4; the third one is turned before the products are looked at
+  when they are left-handed, and `pixdim[0]` is then -1) and the determinant of the three unit columns is not below 0.9; else, and when a column has no length, the qform's code is 0.
   The quaternion comes from the trace t when that is not negative (a = r / 2 with r the root of 1 + t, the others the
   differences of the elements across the diagonal over 2 r), else from the largest element of the diagonal, the first of
   equal ones (r the root of 1 + that one - the two others; its own part r / 2, the others sums and the difference over 2 r;

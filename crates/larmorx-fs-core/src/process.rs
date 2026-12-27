@@ -83,6 +83,9 @@ pub struct Process {
     pub(crate) notices: Notices,
     out: Box<dyn Write + Send>,
     err: Box<dyn Write + Send>,
+    /// Nothing was written on standard error yet: C's `perror` then leaves another `errno` (EINVAL), which the next message tells
+    /// (`specs/freesurfer-io.md` §46). A program sets it; the library alone is as after a first message.
+    pub err_unused: bool,
     pub(crate) random: crate::random::RandomState,
     pub(crate) heartbeat: crate::diag::Heartbeat,
     pub(crate) logic: crate::logic::LogicState,
@@ -142,6 +145,7 @@ impl Process {
             notices: Notices::new(mode),
             out,
             err,
+            err_unused: false,
             random: Default::default(),
             heartbeat: Default::default(),
             logic: Default::default(),
@@ -204,6 +208,11 @@ impl Process {
         &mut *self.out
     }
 
+    /// Another stream in standard output's place, and the one it was: a program whose words may be lost keeps them back.
+    pub fn swap_out(&mut self, out: Box<dyn Write + Send>) -> Box<dyn Write + Send> {
+        std::mem::replace(&mut self.out, out)
+    }
+
     /// Standard error (unbuffered in FreeSurfer: each message reaches it as it is written).
     pub fn err(&mut self) -> &mut (dyn Write + Send) {
         &mut *self.err
@@ -214,8 +223,17 @@ impl Process {
         let _ = self.out.write_all(bytes);
     }
 
+    /// `errno` as C's `perror` leaves it: EINVAL when its line is the first on standard error. Asked before that line is written.
+    pub(crate) fn errno_after_perror(&mut self) {
+        const INVALID: i32 = 22;
+        if self.err_unused {
+            self.errno = INVALID;
+        }
+    }
+
     /// Writes `bytes` on standard error.
     pub fn put_err(&mut self, bytes: &[u8]) {
+        self.err_unused &= bytes.is_empty();
         let _ = self.err.write_all(bytes);
         let _ = self.err.flush();
     }

@@ -7708,6 +7708,14 @@ with `Warning, `); file names in them are cut to 100 bytes where libtiff cuts th
    floats; FreeSurfer's (`reproduce`) 2 for every image. A row that libtiff refuses: `TiffWrite: TIFFWriteScanline
    returned error` (`ERROR_BADFILE`) and the file is left as written (nothing more reaches it).
 
+**What a clean room saw from outside (observed)** (relay 57; the eighth chain's 43 to 46; where the points above can be read otherwise, this holds):
+
+- 1. Which pages: the file is opened and its chain counted (libtiff's `TIFFAdvanceDirectory` message for a chain that is cut), opened again and read directory by directory (its last failure gives `TIFFReadDirectory: <name>: Can not read TIFF directory count.`; this second count is the number of frames), opened a third time, and then once for each page: so a page's warnings come in the order 0, 0..n-1, 0, then 0 and k for each page k.
+- 3. Pages of another size than the first: with floats FreeSurfer aborts (`malloc(): invalid size (unsorted)`, status 134) for the last page too, before its message.
+- 4. The orientation's message ends with a newline of its own before FS-01's byte.
+- 5. `reproduce`: a tile's row is copied up to the picture's edge (`min(tile width, width - x)` pixels), and tile `t` is put at column `t mod (width / tw + 1)`, row `t div (width / tw + 1)`: right where the width is no multiple of the tile's, shifted where it is (9 of 9 sizes tried).
+- `ImageRead`'s messages end with a newline of their own (`ImageRead(<name>) failed`, `ImageRead(<name>, -1) failed`, `Too many color planes in RGBReadImage (<name>)`).
+
 ## 149. Validation plan (part 35)
 
 Piece 23 of the fs.io probe (`ixd`, `ixh`, `ixw`) with TIFF files: track C's generated files of one to three pages

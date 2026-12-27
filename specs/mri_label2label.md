@@ -291,7 +291,7 @@ each smaller segment (`erasing segment <k> (vno[0] = <v>)`) becomes cortex excep
 vertices; the marks inverted back; the label of the marked vertices in vertex order (current
 positions, `stat`). The windows read voxels through the index tables: a place outside the volume counts as the nearest voxel of its edge (once for every
 place, so an edge voxel may count many times), up to 500 voxels away; farther away is memory. A voxel's label
-is `nint` of its value. FS-1451, FS-1452.
+is `nint` of its value. FS-1451, FS-1452. (A volume of no voxels, an MGH header of zeros, is one without cortex: FS-1451, after `LabelErode: NULL label` and `LabelDilate: NULL label`; a file of one line of text: FS-167's memory **(observed)**.)
 
 ### 7.2 Points without a vertex
 

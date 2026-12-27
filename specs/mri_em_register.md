@@ -190,7 +190,7 @@ size replaced by 0.0001); all in `double` with the C library's `exp`, `sin`, `co
   and the stars; T1 then at least 10 and PD at least 0 (a NaN becomes 10 and 0); the means are the signals of each
   input's sequence (`float`); the covariance the identity for a T1 below 50, else `J C J^T` (`J` the n x 2 Jacobian
   in T1 and PD, stored as `float`, `C` the class's 2 x 2 covariance; the products as `freesurfer-maths.md`'s
-  `MatrixMultiply`). At the diagnostic voxel (`-debug_voxel`, and `-debug_label`'s label if one is given) each mean
+  `MatrixMultiply`; off the diagonal **the lower triangle's** number is the one kept: its last bit is not always the upper one's). At the diagnostic voxel (`-debug_voxel`, and `-debug_label`'s label if one is given) each mean
   prints `gcan(<x>, <y>, <z>) <name>: image[<i>] (fa=%2.1f) predicted mean (%2.1f,%2.1f) --> %2.1f` (degrees, T1,
   PD, mean) and then `predicted covariance matrix:` and the matrix (5 decimals). With `-debug_label l` at the end
   `label <name> (<l>): means = ` and each input's mean over that label's classes (`%2.1f `; FS-1448). Then every

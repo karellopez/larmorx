@@ -8,14 +8,14 @@
 //! its header moved (`tkregister2_cmdl`, `mri_vol2vol --no-resample`).
 //!
 //! Defects: FS-1837 (`-sd`), FS-2081 (the runs in the folder's own order), FS-2084 (runs named `001.MGZ`), FS-1504 (the minutes),
-//! FS-1274, FS-1277 to FS-1280 (every script's). Kept as it is: with several runs the transforms to the base
+//! FS-2200 (what `rawavg.mgz` of `-conf2hires` is compared with), FS-1274, FS-1277 to FS-1280 (every script's). Kept as it is: with several runs the transforms to the base
 //! (`001-to-base.lta`) go into the time point's own `mri/orig`, the same names for every base, made anew by
 //! each run (`RCA_LONGMC_FORCE_UPDATE`).
 
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_1504, FS_2081};
+use larmorx_core::defects::{FS_1504, FS_2081, FS_2200};
 use larmorx_freesurfer_core::ctime;
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_volumes::csh::{basename, split_output};
@@ -319,7 +319,24 @@ impl Images<'_, '_> {
         self.one_orig(run)?;
         let average = self.mri("rawavg.mgz");
         let to_orig = self.mri("transforms/rawavgcross2conf.lta");
-        if !self.needed(&average, &[to_orig.clone(), run.to_owned()], true) {
+        let mut sources = vec![to_orig.clone(), run.to_owned()];
+        let old = |sh: &Sh, sources: &[String]| sh.update_needed(&average, sources).0 != "0";
+        let base = std::slice::from_ref(&self.to_base);
+        if !self.force && !old(self.sh, &sources) && old(self.sh, base) {
+            let reproduce = self.sh.reproduce();
+            self.sh.notice(
+                &FS_2200,
+                if reproduce {
+                    "longmc: rawavg.mgz is older than the base's transform and stays, as in FreeSurfer"
+                } else {
+                    "longmc: rawavg.mgz made again, as the base's transform is newer (FreeSurfer's script leaves it in the old place)"
+                },
+            );
+            if !reproduce {
+                sources.push(self.to_base.clone());
+            }
+        }
+        if !self.needed(&average, &sources, true) {
             return Ok(());
         }
         let (_, b) = self.sh.run("fs_temp_file", &words("--suffix .dat"));

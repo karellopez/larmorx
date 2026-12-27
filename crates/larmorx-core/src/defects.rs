@@ -3439,6 +3439,10 @@ defects! {
         "the image of the hypointensities' priors (mri_ca_label -wmsa_probs) holds the prior of the last hypointensity class of a voxel's node alone, not the sum over them";
     FS_2192 = "FS-2192", "FreeSurfer", true,
         "the most likely image under an atlas (mri_ca_label -mri) keeps the input's own values where the atlas has no class of the place's likeliest label (after -lh and -rh), and at a place without labels; corrected: 0";
+    FS_2198 = "FS-2198", "FreeSurfer", true,
+        "growing the ventricles with an atlas of several inputs (mri_ca_label -bigventricles) takes for a label's deviation the root of the mean of its first covariance row's sum: the first input's variance plus its covariances with the other inputs";
+    FS_2199 = "FS-2199", "FreeSurfer", true,
+        "looking for focal dysplasias with an atlas of three inputs or more (mri_ca_label -fcd) writes the third input's means and the later ones' past two tables of its own";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,
@@ -4633,6 +4637,12 @@ defects! {
         "mri_convert --left-right-swap-label-table: a second table that cannot be read crashes the swap of the labels (status 139), a first one gives the built-in swap in place of the tables; larmorx names the table and ends with an error";
     FS_2194 = "FS-2194", "FreeSurfer", true,
         "mri_vol2vol --soap with --inv smooths the moving volume, of which it has read the header alone, and crashes (status 139); larmorx ends with an error";
+    FS_2200 = "FS-2200", "FreeSurfer", true,
+        "longmc -conf2hires told not to force an update (-no-force-update, RCA_LONGMC_FORCE_UPDATE=0) does not look at the base's transform for rawavg.mgz: with a newer one orig.mgz is made again and rawavg.mgz stays in the old place; corrected: the base's transform counts for both";
+    FS_2201 = "FS-2201", "FreeSurfer", true,
+        "mri_add_new_tp keeps the last / of a name (as the shell completes a folder's name) in the names it makes: the first registration's transform cannot be written, and a time point that is in the base already is not found there; corrected: without the last /";
+    FS_2202 = "FS-2202", "FreeSurfer", true,
+        "mri_add_new_tp adds the time point's name to base-tps before its last step: when mri_concatenate_lta fails, the next try is refused (already contained in base) and the transform back is never made; corrected: the name last";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,
@@ -5701,6 +5711,8 @@ defects! {
         "dcm2niix given a PAR or REC file whose extension has large and small letters (x.Par, x.Rec) ends without an image, and without a word; larmorx finds both files";
     DCM_129 = "DCM-129", "dcm2niix", true,
         "dcm2niix looks for the frames of an ECAT 7 file that lie behind its first 2 GiB (a long dynamic scan) at another place, for it reckons with 32 bits: nothing is converted, or a frame has another one's scale and time; corrected: at their places";
+    DCM_130 = "DCM-130", "dcm2niix", false,
+        "a diffusion series in which no file lies at the first one's place (a position that is no number): dcm2niix looks for its b-values among none and takes what memory holds, so its messages and its gradient files change from run to run; larmorx writes no gradients, in both modes, noted";
 }
 
 /// The register entry with ID `id`.

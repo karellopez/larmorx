@@ -151,7 +151,7 @@ def _left_first(image: Any) -> tuple[np.ndarray, np.ndarray]:
             affine = affine.copy()
             affine[:3, 3] += affine[:3, axis] * (data.shape[axis] - 1)
             affine[:3, axis] *= -1
-    return data, affine
+    return data, affine + 0.0  # (no zero with a sign, as nibabel's)
 
 
 def _described(template: FsLR, settings: Settings) -> dict[str, Any]:

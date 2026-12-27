@@ -57,7 +57,7 @@ names are cut at 1,023 bytes, reporting `main: Truncation on line <n>` (183 for 
 ## 2. The run
 
 1. Reports `reading input surface <file>...`; `<subjects>/<subject>/surf/<hemi>.<surface>` read (failure: `<prog>: could not read surface file <file>`,
-   status 255). A surface that carries a group's average area: prints an empty line, `ERROR: subject <subject> is an average subject.
+   status 255). A surface **with a file `<surface's file>.avg.area.mgh` beside it** (what the reader takes a group's average area from; the tag of a group's area in the surface's own file does not count): prints an empty line, `ERROR: subject <subject> is an average subject.
    mris_anatomical_stats`, `cannot currently be used with an average subject. `, an empty line; status 1. Prints `Time <%g seconds>`.
 2. With `-th3`: prints `Using TH3 vertex volume calc`; `<hemi>.white`, `<hemi>.pial` (whatever `-white` and `-pial` say) and
    `label/<hemi>.cortex.label` read (any missing: status 1 with its reader's messages only); §3's vertex volumes inside the label.
@@ -91,7 +91,7 @@ All sums in double over the vertices or faces in order, unless said.
   structure; half the sum of the two surfaces.
 - **Volume** with `-th3`: the sum of the vertices' volumes. A face's volume is that of the prism between its white and pial triangles cut into three
   tetrahedra: with the pial corner `Ap` as the origin, in float, `|Aw . (Bw x Cw)|`, `|Bp . (Cp x Bw)|`, `|Cp . (Cw x Bw)|`; their double sum over 6, kept as a float. A
-  vertex inside the cortex label takes a third of each face around it (double sum, kept as a float), any other 0. Prints `Total face volume <%g>` and
+  vertex inside the cortex label takes a third of the **sum** of the faces around it (their floats added up in double, divided by 3 at the end, kept as a float; not a sum of thirds), any other 0. Prints `Total face volume <%g>` (the faces' volumes added up before they are made floats) and
   `Total vertex volume <%g> (mask=0)`. FS-1639.
 - **Thickness**: the mean; its deviation the root of the mean of the squared differences.
 - **Mean and Gaussian curvature**: the mean of `|H| x area` and `|K| x area` (the product in float, the vertex's own area).
@@ -104,11 +104,11 @@ The structures named `corpuscallosum`, `unknown`, `Medial_wall` and `Unknown` ar
 Lines starting `# `: `Table of FreeSurfer cortical parcellation anatomical statistics ` (a last space), an empty one (`# `), `CreationTime <now>`, `generating_program
 <prog>`, `cvs_version <version>`, `mrisurf.c-cvs_version <version>`, `cmdline <every argument and a space>`, `sysname  <...>`, `hostname <...>`, `machine  <...>`, `user
     <...>`, an empty one, `SUBJECTS_DIR <folder>`, `anatomy_type surface`, `subjectname <subject>`, `hemi <hemi>`, `AnnotationFile <-a's value, else -l's, else the
-surface's file>`, `AnnotationFileTimeStamp <its time>`; then
+surface's file>`, `AnnotationFileTimeStamp <the time of the file that name means>` (`regions`: `label/<hemi>.regions.annot`; `-l`'s where it was found); then
 
 - `Measure Cortex, NumVert, Number of Vertices, <n>, unitless`; `Measure Cortex, WhiteSurfArea, White Surface Total Area, <%g>, mm^2` (`PialSurfArea, Pial Surface
-  Total Area` for `pial`, `SurfArea, Surface Total Area` for any other surface): the whole surface's, or with `-cortex` those of the label's vertices (with `-a` only
-  those with an annotation above 0), each vertex a third of its faces' areas, summed in float; with `-cortex` also `Measure Cortex, MeanThickness, Mean
+  Total Area` for `pial`, `SurfArea, Surface Total Area` for any other surface): the whole surface's, or with `-cortex` those of the label's vertices (with `-a` **or `-l`** only
+  those whose annotation, the number in the file and not the region's place in the table, is above 0), around each vertex the thirds of its faces' areas added up in float first, then the vertices in float; with `-cortex` also `Measure Cortex, MeanThickness, Mean
   Thickness, <%g>, mm` (the float mean).
 - Without `-noglobal`: prints `Global` and `atlas_icv (eTIV) = <%d> mm^3    (det: <%3f> )`; `BrainVolStatsFixed-NotNeeded because voxelvolume=1mm3`, or when the
   surface's voxels differ from 1 mm^3 by more than 0.01 `BrainVolStatsFixed see surfer.nmr.mgh.harvard.edu/fswiki/BrainVolStatsFixed`; then `Measure <names>, <%f>, mm^3`
@@ -147,7 +147,9 @@ else `INFO: cross-check passed`. (All printed.)
 - FS-1636: a thickness file that cannot be read: FreeSurfer goes on with thicknesses (and volumes with `-no-th3`) of 0, status 0; larmorx: `<prog>: could not read
   thickness file <file>`, status 255.
 - FS-1637: `-log` with a second structure: FreeSurfer writes to the log it has closed: status 134 or 139 as its memory falls **(observed: both)**, standard output from the last
-  flush (`Time`) on lost, the first structure's log lines and the table's first two kept; larmorx writes every structure's; `reproduce` status 134.
+  flush (`Time`) on lost, the first structure's log lines and the table's first two kept; larmorx writes every structure's; `reproduce` status 134 (FreeSurfer's is 134, 139 or 0 by its memory).
+- `-a` with an annotation without a colour table: status 139, or 1 after `ERROR: index = ... > MAX_INDICES = 50000`, by its memory. `-h` with a volume's name of 1,024 bytes or more: `main: Truncation on line 377`, then the abort (134).
+- The table's file is made before the brain's volumes are looked for: where those end the program (`-no-th3` without them), its first 20 lines stand there.
 - FS-1638: `-i`: no effect in FreeSurfer; larmorx takes the mean and deviation from the vertices with `low <= thickness <= high` (the number of vertices stays the
   structure's).
 - FS-1639: `-th3` with a pial surface of fewer vertices: FreeSurfer reads past its end; larmorx refuses it, status 1; `reproduce` takes the origin for them.

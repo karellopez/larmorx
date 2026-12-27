@@ -12,8 +12,10 @@ use larmorx_fs_core::labels::{Label, LabelPoint};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::read::mris_read;
 use larmorx_fs_surf::shape::{Shape, columns, fours};
-use larmorx_fs_surf::{Columns, Surface, read};
+use larmorx_fs_surf::{Columns, Surface};
+use larmorx_fs_volumes::formats::AnyFormat;
 
 use super::options::Options;
 use super::{g, mask, needed, text};
@@ -58,7 +60,7 @@ fn icosahedron(p: &mut Process, order: i32) -> Result<Surface, Stop> {
         .unwrap_or_default();
     let file = [&home[..], format!("/lib/bem/ic{order}.tri").as_bytes()].concat();
     p.put_out(&[b"   Reading icosahedron ", &file[..], b"\n"].concat());
-    let Some(mut s) = read::mris_read(p, &file, true)? else {
+    let Some(mut s) = mris_read(p, &file, true)? else {
         p.put_err(b"ERROR: ReadIcoByOrder: failed reading icosahedron file\n");
         p.put_out(b"ERROR reading icosahedron\n");
         return Err(Stop::Exit(1));
@@ -350,7 +352,7 @@ pub(super) fn map(
         fraction: None,
     };
     if o.fraction.is_some() || o.absolute.is_some() {
-        to.normals = Some(on_surface::normals(p, &target)?);
+        to.normals = Some(on_surface::normals(p, &target, p.io_threads())?);
     }
     if let Some(f) = o.fraction {
         let file = in_subject(folder, &o.source, &[&hemi, b".thickness"]);
@@ -448,6 +450,7 @@ pub(super) fn map(
     p.label_remove_duplicates(&mut out);
     if o.invert_target {
         p.put_out(b"Inverting target label\n");
+        empty_places(p, &out)?;
         out = inverted(p, &out, &sphere)?;
     }
     morphology(p, o, &mut out, &target)?;
@@ -459,9 +462,22 @@ pub(super) fn map(
         let Some(mut m) = on_surface::mask(p, &out, sphere.position.len(), o.out_statistic)? else {
             return Err(crash_or(p, FS_1460_TEXT));
         };
-        p.mri_write(&mut m, file, -1)?;
+        p.write_named(&mut m, file)?;
+        if !o.out_statistic {
+            empty_places(p, &out)?;
+        }
     }
     Ok(out)
+}
+
+/// FreeSurfer writes a mark before its mask's memory for a point without a vertex, and aborts when the mask is freed (FS-1456's empty
+/// places, with `reproduce`).
+fn empty_places(p: &mut Process, label: &Label) -> Result<(), Stop> {
+    if label.points().iter().all(|q| q.vno >= 0) || !p.mode().reproduce() {
+        return Ok(());
+    }
+    p.put_err(b"double free or corruption (out)\n");
+    Err(Stop::Exit(134))
 }
 
 const FS_1460_TEXT: &str = "a label with a vertex beyond the surface";
@@ -647,7 +663,7 @@ fn paint(
         if (0..n).contains(&least.1) {
             p.mri_set_vox_val(&mut m, least.1, 0, 0, 0, 1.0, 0)?;
         }
-        if p.mri_write(&mut m, file, -1)? != 0 {
+        if p.write_named(&mut m, file)? != 0 {
             return Err(Stop::Exit(1));
         }
     }

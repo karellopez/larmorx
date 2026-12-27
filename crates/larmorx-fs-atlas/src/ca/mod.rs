@@ -28,6 +28,7 @@
 //! The renormalisation (§4.5) is the registration's ([`crate::renorm`]).
 
 pub mod acquisition;
+pub mod aligned;
 pub mod aqueduct;
 pub mod cli;
 pub mod edits;

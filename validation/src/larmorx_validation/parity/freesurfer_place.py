@@ -37,6 +37,7 @@ MEMORY = ("FS-167", "FS-22", "FS-1552", "FS-1865", "FS-1873", "FS-1874", "FS-225
 KEPT = ("FS-1862", "FS-1867", "FS-1869", "FS-1874", "FS-2195")
 #: What a line holds that is the run's own, not the answer's.
 OWN = (
+    (r"TimeStamp: [\d/:-]+-GMT", "TimeStamp: *"),
     (r"host=\S*,", "host=*,"),
     (r"finished in \S+ min", "finished in * min"),
     (r"(VMPeak = |VmPeak +)\d+", r"\1*"),

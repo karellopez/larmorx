@@ -28,13 +28,14 @@
 //! more), FS-1479 (`--alt-border-low`'s label beyond the surface), FS-1558 (a second output that
 //! cannot be written), FS-1559 (no input volume), FS-1865 (`--cover-seg` frees the
 //! positioning's volume), FS-1866 (`--repulse` and `--surf-repulse` not heeded), and those of the
-//! modules.
+//! modules; FS-2252 (`--spring_nzr` when no edge is free), FS-2255 (the limits given lost where the statistics are
+//! detected).
 
 use std::io::Write;
 
 use larmorx_core::cfmt;
 use larmorx_core::defects::{
-    FS_1140, FS_1479, FS_1558, FS_1559, FS_1560, FS_1865, FS_1866, FS_2195,
+    FS_1140, FS_1479, FS_1558, FS_1559, FS_1560, FS_1865, FS_1866, FS_2195, FS_2252, FS_2255,
 };
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::cstdout;
@@ -81,7 +82,9 @@ use larmorx_freesurfer_surf::views::{
 use larmorx_freesurfer_surf::vpos::read_vertex_positions;
 
 use super::multimodal;
-use super::options::{CONTRAST_FLAIR, Options, check_options, parse_commandline, white_border_low};
+use super::options::{
+    CONTRAST_FLAIR, Options, check_options, limit, parse_commandline, white_border_low,
+};
 use super::preproc::{Volumes, preprocess};
 use super::refine::refine_targets;
 use super::rip;
@@ -295,6 +298,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             return Err(Fatal::Exit(1));
         }
         o.adgws.white_border_low_factor = -10.0;
+        keep_given_limits(g, &mut o);
     }
     if let Some(name) = o.adgwsoutfile.as_deref() {
         let ok = std::fs::write(resolve(r.dir, name), o.adgws.print()).is_ok();
@@ -307,6 +311,34 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     // the surface's many lists are released with the process, as FreeSurfer's
     std::mem::forget(surf);
     e
+}
+
+/// FS-2255: the statistics detected after the options are read take the place of every limit an option gave
+/// (`--white_border_hi` and the nine others); by default the given ones are kept.
+fn keep_given_limits(g: &mut Globals, o: &mut Options) {
+    let given = std::mem::take(&mut o.limits_given);
+    let mut lost = Vec::new();
+    for (name, v) in &given {
+        let Some(limit) = limit(&mut o.adgws, name) else {
+            continue;
+        };
+        if limit.to_bits() == v.to_bits() {
+            continue;
+        }
+        lost.push(format!("{name} {} ({} detected)", g6(*v), g6(*limit)));
+        if !g.notices.reproduce() {
+            *limit = *v;
+        }
+    }
+    if !lost.is_empty() {
+        g.notices.add(
+            &FS_2255,
+            format!(
+                "{NAME} without --adgws-in: FreeSurfer loses {}",
+                lost.join(", ")
+            ),
+        );
+    }
 }
 
 /// The weights of the two repulsions by the surface's kind: the white surface 5 from its own
@@ -611,7 +643,22 @@ fn place(
         if (p.l_hinge > 0.0 || p.l_spring_nzr > 0.0) && p.l_spring_nzr != 0.0 {
             // the edges' mean length, at which the springs rest
             let s = mris_edge_stats(g, sg, &mut io!(r, &env), surf, 0, None)?;
-            p.l_spring_nzr_len = s.map_or(0.0, |s| s[1]) as f32;
+            p.l_spring_nzr_len = match s {
+                Some(s) => s[1] as f32,
+                None => {
+                    // FS-2252: no edge whose four corners are free: FreeSurfer reads through a null pointer
+                    g.notices.add(
+                        &FS_2252,
+                        format!("{NAME} --spring_nzr: no edge has its four corners free (FreeSurfer crashes, status 139): the mean length of all edges is the resting one"),
+                    );
+                    if g.notices.reproduce() {
+                        return Err(Fatal::Exit(SEGFAULT));
+                    }
+                    let edges = surf.edges.as_deref().unwrap_or(&[]);
+                    let sum: f64 = edges.iter().map(|e| e.len).sum();
+                    (sum / edges.len().max(1) as f64) as f32
+                }
+            };
         }
     }
     let mid = (f64::from(surf.nvertices) / 2.0).round() as usize;

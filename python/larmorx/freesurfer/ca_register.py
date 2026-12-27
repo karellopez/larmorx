@@ -67,14 +67,16 @@ class CaRegisterResult:
     spacing
         The grid's step in the atlas's voxels.
     label_intensities
-        The structures' brightness (:class:`LabelIntensity`) by label number; empty without
-        ``align_after``.
+        The structures' brightness (:class:`LabelIntensity`) by label number; empty where it was not
+        matched.
     log
         The program's standard output.
     files
-        The files written, by what they hold (``"morph"``; ``"label_intensities"`` with
-        ``align_after``; ``"atlas"`` and ``"vector_field"`` when they were asked for), when
-        ``output`` was given; empty otherwise.
+        The files written, by what they hold: ``"morph"``; ``"label_intensities"`` where the atlas's
+        brightness was matched; ``"transforms"`` with ``align_before`` (each structure's own); ``"invalid"``
+        and ``"status"`` with ``previous`` (the earlier morph's nodes); ``"control_points"`` with
+        ``control_points``; ``"atlas"`` and ``"vector_field"`` when they were asked for. Without ``output``
+        only the last two.
     implementation
         What computed them (:class:`larmorx.Implementation`: larmorx's clean room).
     """
@@ -125,6 +127,34 @@ def mri_ca_register(
     hemisphere: Literal["both", "left", "right"] = "both",
     cerebellum: bool = True,
     intensity_scales: Sequence[str | os.PathLike[str]] = (),
+    previous: str | os.PathLike[str] | None = None,
+    previous_transform: str | os.PathLike[str] | None = None,
+    align_before: bool = False,
+    same_start: bool = False,
+    second_pass: bool = False,
+    renormalize: Literal["map", "tissues", "subjects"] | None = None,
+    intensities: str | os.PathLike[str] | None = None,
+    example: tuple[Any, Any] | None = None,
+    flash: bool = False,
+    tissue_parameters: str | os.PathLike[str] | None = None,
+    repetition_time: float | None = None,
+    echo_time: float | None = None,
+    flip_angle: float | None = None,
+    insertions: Sequence[tuple[int, int, int, int, int, int]] = (),
+    atlas_smoothing: float | None = None,
+    t2_mask: tuple[Any, float] | None = None,
+    aseg_mask: tuple[Any, Any, float] | None = None,
+    likelihood: float | None = None,
+    prior_likelihood: float | None = None,
+    distance: float | None = None,
+    area: float | None = None,
+    relabel: bool = False,
+    relabel_averages: int | None = None,
+    uncompress: bool = False,
+    compression_ratio: float | None = None,
+    white_matter_first: bool = False,
+    temporal_lobe_atlas: str | os.PathLike[str] | None = None,
+    control_points: str | os.PathLike[str] | None = None,
     atlas_output: str | os.PathLike[str] | None = None,
     vector_field: str | os.PathLike[str] | None = None,
     implementation: ImplementationName = "auto",
@@ -137,11 +167,12 @@ def mri_ca_register(
     ``image`` is a path or an in-memory image: the head after ``mri_ca_normalize`` (recon-all's
     ``norm.mgz``). ``.mgh`` and ``.mgz`` files are read as they are; any other is loaded
     (:func:`larmorx.load`) and its first volume used. ``mask`` (``-mask``), of the same kind, keeps
-    the voxels where it is not 0. ``atlas`` is a ``.gca`` or ``.gcz`` file. ``transform`` (``-T``) is
+    the voxels where it is not 0. For an atlas of several contrasts ``image`` is a list, an image a
+    contrast. ``atlas`` is a ``.gca`` or ``.gcz`` file. ``transform`` (``-T``) is
     the head's linear transform to the atlas, an ``.lta`` file (recon-all's
     ``transforms/talairach.lta``); without it the two voxel grids are taken as they are.
 
-    ``output`` writes the morph there (compressed when its name holds ``.m3z``, else plain), and with
+    ``output`` (``.m3z``, compressed, or ``.m3d``) writes the morph there, and with
     ``align_after`` the label intensities, ``<name>.label_intensities.txt``, beside it (the command
     writes them in the current folder). Without it nothing is written and the result holds everything.
 
@@ -153,6 +184,15 @@ def mri_ca_register(
     cerebellum's; ``folds`` is ``-NONEG``'s number (1, the default: no folds; 0: folds allowed while
     the registration runs). ``atlas_output`` (``-write_gca``, with ``align_after``) writes the matched
     atlas, ``vector_field`` (``-VF``) each node's displacement as text.
+
+    ``previous`` is a morph to start from (``-X``), moved by the inverse of the transform
+    ``previous_transform`` (``-L``, recon-all's longitudinal call: the subject's template's morph and the
+    transform to the template). ``align_before`` matches the atlas's brightness before the first
+    registration (``-align``), with ``second_pass`` twice; it needs ``same_start`` (``-no-re-init``), unless
+    ``previous`` is given. ``renormalize`` matches it from histograms instead: of every structure
+    (``"map"``), of the tissues (``"tissues"``) or of the subjects the atlas was made from (``"subjects"``).
+    ``likelihood``, ``prior_likelihood`` (``-MAP``), ``distance`` and ``area`` are the weights of terms that
+    recon-all leaves out.
 
     The result does not depend on ``n_threads`` (0: every logical CPU); a 1 mm head takes minutes.
     A run that fails raises :class:`RuntimeError` with the program's messages, a missing input
@@ -168,8 +208,18 @@ def mri_ca_register(
         raise ValueError(f"integration must be 'both', 'fixed' or 'optimal', not {integration!r}")
     if hemisphere not in ("both", "left", "right"):
         raise ValueError(f"hemisphere must be 'both', 'left' or 'right', not {hemisphere!r}")
-    if atlas_output is not None and not align_after:
+    if atlas_output is not None and not (align_after or align_before):
         raise ValueError("atlas_output is the atlas align_after makes: give align_after=True too")
+    if align_after and align_before:
+        raise ValueError("align_after and align_before exclude each other")
+    if align_before and not same_start and previous is None and not isinstance(image, list):
+        raise ValueError("align_before needs same_start=True: its new start is not supported yet")
+    if previous_transform is not None and previous is None:
+        raise ValueError("previous_transform moves the morph previous: give that too")
+    if renormalize not in (None, "map", "tissues", "subjects"):
+        raise ValueError(f"renormalize must be 'map', 'tissues' or 'subjects', not {renormalize!r}")
+    if output is not None and not os.fspath(output).endswith((".m3z", ".m3d")):
+        raise ValueError(f"output must end with .m3z or .m3d, not {os.fspath(output)!r}")
 
     args: list[str] = []
     for option, number in (
@@ -185,6 +235,15 @@ def mri_ca_register(
         ("-J", jacobian),
         ("-K", exp_k),
         ("-MAX_GRAD", max_gradient),
+        ("-GSMOOTH", atlas_smoothing),
+        ("-TR", repetition_time),
+        ("-TE", echo_time),
+        ("-ALPHA", flip_angle),
+        ("-LIKELIHOOD", likelihood),
+        ("-MAP", prior_likelihood),
+        ("-DIST", distance),
+        ("-area", area),
+        ("-rthresh", compression_ratio),
     ):
         if number is not None:
             args += [option, repr(float(number))]
@@ -197,6 +256,7 @@ def mri_ca_register(
         ("-NONEG", folds),
         ("-MIN_AVGS", min_averages),
         ("-RESET_AVGS", reset_averages),
+        ("-RELABEL_AVGS", relabel_averages),
     ):
         if count is not None:
             args += [option, str(int(count))]
@@ -209,6 +269,15 @@ def mri_ca_register(
         ("-USEVAR", use_variance),
         ("-RESET", reset),
         ("-align-after", align_after),
+        ("-align", align_before),
+        ("-no-re-init", same_start),
+        ("-secondpassrenorm", second_pass),
+        ("-RENORM_MAP", renormalize == "map"),
+        ("-cross-sequence-new", renormalize == "tissues"),
+        ("-histo-norm", renormalize == "subjects"),
+        ("-FLASH", flash),
+        ("-uncompress", uncompress),
+        ("-WM", white_matter_first),
     ):
         if given:
             args.append(option)
@@ -219,9 +288,27 @@ def mri_ca_register(
         args += ["-REGULARIZE_MEAN", repr(float(regularize_mean))]
     for scales in intensity_scales:
         args += ["-ri", _existing(scales, "intensity scales")]
-    if transform is not None:
-        args += ["-T", _existing(transform, "transform")]
+    if relabel:
+        args += ["-RELABEL", "1"]
+    for one in insertions:
+        args += ["-INSERT", *(str(int(v)) for v in one)]
+    if previous is not None:
+        morph = _existing(previous, "earlier morph")
+        if previous_transform is None:
+            args += ["-X", morph]
+        else:
+            args += ["-L", morph, _existing(previous_transform, "transform")]
+    for option, path, what in (
+        ("-T", transform, "transform"),
+        ("-RENORM", intensities, "intensities"),
+        ("-FLASH_PARMS", tissue_parameters, "tissue parameters"),
+        ("-TL", temporal_lobe_atlas, "temporal lobe atlas"),
+        ("-TWM", control_points, "control points"),
+    ):
+        if path is not None:
+            args += [option, _existing(path, what)]
 
+    images = image if isinstance(image, list) else [image]
     with tempfile.TemporaryDirectory(prefix="larmorx-ca-register-") as tmp:
         # the files go beside the morph: the program names the label intensities after it and
         # writes them where it runs
@@ -231,10 +318,16 @@ def mri_ca_register(
         folder, name = os.path.split(out)
         os.makedirs(folder, exist_ok=True)
         files = {"morph": out}
-        if align_after:
-            files["label_intensities"] = os.path.join(
-                folder, f"{os.path.splitext(name)[0]}.label_intensities.txt"
-            )
+        base = os.path.join(folder, os.path.splitext(name)[0])
+        by_structure = align_after or align_before or renormalize == "subjects"
+        if by_structure or (renormalize == "map" and previous is not None):
+            files["label_intensities"] = f"{base}.label_intensities.txt"
+        if align_before and previous is None and len(images) == 1:
+            files["transforms"] = f"{base}_array.lta"
+        if previous is not None:
+            files |= {"invalid": f"{base}.invalid.mgz", "status": f"{base}.status.mgz"}
+        if control_points is not None:
+            files["control_points"] = os.path.join(folder, "twm.morphed.mgz")
         for option, what, path in (
             ("-write_gca", "atlas", atlas_output),
             ("-VF", "vector_field", vector_field),
@@ -242,13 +335,25 @@ def mri_ca_register(
             if path is not None:
                 files[what] = os.path.abspath(os.fspath(path))
                 args += [option, files[what]]
+
+        def volume(given: Any, name: str) -> str:
+            own = os.path.join(tmp, name)
+            os.mkdir(own)
+            return _run.volume(given, own)
+
         if mask is not None:
-            masks = os.path.join(tmp, "mask")
-            os.mkdir(masks)
-            args += ["-mask", _run.volume(mask, masks)]
+            args += ["-mask", volume(mask, "mask")]
+        if example is not None:
+            args += ["-EXAMPLE", volume(example[0], "t1"), volume(example[1], "segmentation")]
+        if t2_mask is not None:
+            args += ["-T2MASK", volume(t2_mask[0], "t2"), repr(float(t2_mask[1]))]
+        if aseg_mask is not None:
+            aseg, t2, least = aseg_mask
+            args += ["-AMASK", volume(aseg, "aseg"), volume(t2, "aseg-t2"), repr(float(least))]
+        heads = [volume(one, f"input-{k}") for k, one in enumerate(images)]
         log, _, ran = _run.run_chosen(
             _TOOL,
-            [*args, _run.volume(image, tmp), _existing(atlas, "atlas"), name],
+            [*args, *heads, _existing(atlas, "atlas"), name],
             chosen,
             cwd=folder,
             n_threads=n,
@@ -256,17 +361,19 @@ def mri_ca_register(
             rounding=rounding,
         )
         original, positions, labels, spacing = _read_morph(out)
-        intensities = _read_intensities(files["label_intensities"]) if align_after else {}
+        written = {k: v for k, v in files.items() if os.path.isfile(v)}
+        scales = written.get("label_intensities")
+        matched = _read_intensities(scales) if scales else {}
     if output is None:
-        files = {k: v for k, v in files.items() if k in ("atlas", "vector_field")}
+        written = {k: v for k, v in written.items() if k in ("atlas", "vector_field")}
     return CaRegisterResult(
         positions=positions,
         original=original,
         labels=labels,
         spacing=spacing,
-        label_intensities=intensities,
+        label_intensities=matched,
         log=log,
-        files=files,
+        files=written,
         implementation=ran,
     )
 

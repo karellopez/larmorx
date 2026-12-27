@@ -211,7 +211,7 @@ fn spread_literally(
     if o.mirror {
         p.put_out(b"Left-right reversing input\n");
         p.put_out(b"Reversing face order\n");
-        s.mirror();
+        s.mirror(true);
     }
     // (the box is the one before a rotation, as FreeSurfer's)
     let far = |k: usize| f64::from((s.bounds.high[k] - s.bounds.low[k]).abs());

@@ -260,11 +260,26 @@ pub fn read_canonical_coordinates(
     mris: &mut Mris,
     sname: &str,
 ) -> Result<i32, Fatal> {
-    if let Err(code) = read_into(g, sg, io, dir, mris, sname, CANONICAL_VERTICES)? {
-        return Ok(code);
+    Ok(canonical_coordinates_from(g, sg, io, dir, mris, sname)?
+        .err()
+        .unwrap_or(NO_ERROR))
+}
+
+/// [`read_canonical_coordinates`] that tells a file that was not read from one that was: the error's code, which may be
+/// `NO_ERROR` (FreeSurfer's callers then go on as if it had been read).
+pub fn canonical_coordinates_from(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    sname: &str,
+) -> Result<Result<(), i32>, Fatal> {
+    let read = read_into(g, sg, io, dir, mris, sname, CANONICAL_VERTICES)?;
+    if read.is_ok() {
+        positions::compute_canonical_coordinates(g, mris);
     }
-    positions::compute_canonical_coordinates(g, mris);
-    Ok(NO_ERROR)
+    Ok(read)
 }
 
 /// `MRISreadOriginalProperties(mris, sname)` (`smoothwm` when `None`): the current positions

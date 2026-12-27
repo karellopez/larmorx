@@ -251,11 +251,14 @@ impl Shape {
         self.mesh = std::sync::Arc::new(self.mesh.with_corners(turned));
     }
 
-    /// `MRISreverse` of x (§16), and every face's corners in the other order.
-    pub fn mirror(&mut self) {
+    /// Every x with the other sign (`all`), or those of the vertices that were not taken out (`MRISreverse`, §16), and every face's corners in
+    /// the other order.
+    pub fn mirror(&mut self, all: bool) {
         self.forget_distances();
-        for q in &mut self.at {
-            q[0] = -q[0];
+        for v in 0..self.at.len() {
+            if all || !self.is_ripped(v) {
+                self.at[v][0] = -self.at[v][0];
+            }
         }
         let faces = self.mesh.faces().iter().map(|&[a, b, c]| [c, b, a]);
         self.mesh = std::sync::Arc::new(self.mesh.with_corners(faces.collect()));

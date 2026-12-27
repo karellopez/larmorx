@@ -103,7 +103,7 @@ n x n x n evenly spread points, the middles of its n x n x n parts (n: `-voxel-s
 the number of points inside, a half one as a half, over n^3.
 
 - `-weighted`: times the region's value.
-- `-gaussian <scale>`: times exp(-(d / s)^2 / 2), s the vertex's thickness (the distance between its places on the two
+- `-gaussian <scale>`: times expf(-(x x) / 2), x = d / s (`float`), s the vertex's thickness (the distance between its places on the two
   surfaces) times *scale*, d the distance of the voxel's centre to *surface*: exact up to 3 times the largest s,
   farther ones as `specs/wb-create-signed-distance-volume.md` approximates them (exact limit 3 times the largest s,
   approximate limit 20 mm, 3 times the largest s for the rest). At a vertex whose own s is 0 every voxel away from the
@@ -121,7 +121,7 @@ structure; 0 elsewhere).
 `-interpolate <method>`: instead, the mean over the *points* inside the polyhedron, each with weight 2 (1 between the
 two cuts of a side face), of the volume's value at the point (§9.2 of the frame). `-weighted`: times the region's value
 at the point, trilinear, or the enclosing voxel's with `ENCLOSING_VOXEL`; `-gaussian`: times the same bell with the
-distance of the point itself. A vertex whose weights do not add up to more than 0 has no data. The region without
+distance of the point itself. The products in `float`, both sums in `double`. A vertex whose weights do not add up to more than 0 has no data. The region without
 `-weighted` still chooses whole voxels.
 
 `-dilate-missing <dist>`: then every column goes through `-metric-dilate` (`specs/wb-metric-dilate.md`) on *surface*
@@ -140,8 +140,8 @@ column (all settings at their defaults).
 
 For each vertex the voxels of *ribbon-roi*'s first map above 0 whose centre is, from the vertex, less than half the
 thickness along the vertex's normal and less than the thickness across it. The normal is the sum of the unit normals
-of the vertex's triangles, brought to length 1. Weights: exp(-r^2 / (2 sigma^2)), r the distance to the vertex,
-divided by their sum; the value is the weighted sum, 0 without a voxel. *sigma* 0 gives NaN. The voxels' places come
+of the vertex's triangles, brought to length 1 (the distance across it is the length of a cross product). Weights: expf(r² (-1 / (2 sigma²))), r the distance to the vertex,
+divided by their sum (`double`, then rounded); the value is the weighted sum (products in `float`, their sum in `double`), 0 without a voxel. *sigma* 0 gives NaN. The voxels' places come
 from *ribbon-roi*'s own header, which may differ from *volume*'s by a thousandth. A thickness or a normal that is no
 number (the vertex of a triangle with such a corner) lets no voxel in. The box of indices that is looked at reaches,
 along each axis, sqrt(5) / 2 times the thickness from the vertex's index (times the voxels in a millimetre at right

@@ -171,7 +171,7 @@ pub(crate) fn pull<T: Voxel>(
             for (i, d) in to.iter_mut().enumerate() {
                 if !s.is_ripped(first + i) {
                     let to = &of.targets[first + i].at;
-                    *d = towards(&s.at[first + i], to, terms.location, terms.longest);
+                    *d = towards(&s.at[first + i], to, terms.location.into(), terms.longest);
                 }
             }
         }
@@ -325,14 +325,14 @@ fn draw_together(s: &Shape, weight: f32, scale: f32, pulls: &mut [Four]) {
 }
 
 /// The pull towards a target's place, the whole way when it is short.
-fn towards(from: &Four, to: &[f32; 3], weight: f32, longest: f64) -> Four {
+pub(crate) fn towards(from: &Four, to: &[f32; 3], weight: f64, longest: f64) -> Four {
     let d: [f32; 3] = std::array::from_fn(|k| to[k] - from[k]);
     let mut d = d.map(f64::from);
     let long = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
     if long > longest {
         d = d.map(|c| c / long * longest);
     }
-    let [x, y, z] = d.map(|c| (f64::from(weight) * c) as f32);
+    let [x, y, z] = d.map(|c| (weight * c) as f32);
     [x, y, z, 0.0]
 }
 

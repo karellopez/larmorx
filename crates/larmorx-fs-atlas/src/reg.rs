@@ -13,6 +13,9 @@ use std::time::Instant;
 use rayon::prelude::*;
 
 use crate::barrier::{BarrierRows, DirectionBufs, Originals, Plane, Row, Slabs, Start};
+use crate::careg::forms::Forms;
+use crate::careg::slopes::Slopes;
+use crate::careg::terms::Extra;
 use crate::gca::Atlas;
 use crate::image::{Image, convolve_axis_into, convolve_slowest_swapped, gaussian_kernel};
 use crate::likelihood::Nodes;
@@ -20,6 +23,11 @@ use crate::smooth::{Around, Fields, Sums};
 
 /// A node's position.
 pub type P3 = [f64; 3];
+
+/// A node on the grid's border, or one whose cells have no volume, in a morph that was given; and one without
+/// a place ([`Reg::given`]).
+pub const AREA_INVALID: u8 = 1;
+pub const PLACE_INVALID: u8 = 2;
 
 #[inline(always)]
 pub(crate) fn sub(a: P3, b: P3) -> P3 {
@@ -76,6 +84,8 @@ pub struct Weights {
     pub exp_k: f64,
     /// The length limit of every node's direction (§4.7 step 5, `-MAX_GRAD`).
     pub max_grad: f64,
+    /// The terms recon-all gives no weight.
+    pub extra: Extra,
 }
 
 /// §4.4's "unknown" labels: 0, 190, 191 and 255 (the likelihood's left-out neighbourhoods and the
@@ -110,6 +120,11 @@ pub struct Reg<'a> {
     /// The grid the morph was made with, and what the barrier measures against (from the two above).
     start: Start,
     originals: Originals,
+    /// The same for the barrier's energy and the count of folds, where some nodes have no part in them.
+    counted: Option<Originals>,
+    /// The nodes' validity where a morph was given: 0, [`AREA_INVALID`] or [`PLACE_INVALID`] (empty: every
+    /// node valid).
+    pub(crate) invalid: Vec<u8>,
     pub label: Vec<u16>,
     pub class: Vec<u32>,
     /// Unknown nodes (0, 190, 191, 255) whose 26 neighbours have their own label: left out of the
@@ -131,6 +146,20 @@ pub struct Reg<'a> {
     pub label_term: crate::label::LabelTerm,
     pub label_dist: f64,
     pub dist: Vec<f64>,
+    /// The inputs after the first and their blurs, and the classes' Gaussians in all of them (made for one input
+    /// too where a term asks for them).
+    pub(crate) more: Vec<Image>,
+    pub(crate) blurred_more: Vec<Arc<Image>>,
+    /// `-LIKELIHOOD`'s slopes of the image, for the blur that runs.
+    pub(crate) slopes: Option<Slopes>,
+    pub(crate) forms: Option<Forms>,
+    /// The exit status of a registration that could not go on.
+    pub(crate) failed: Option<i32>,
+    /// Whether the nodes have other labels than the atlas's own.
+    pub(crate) relabelled: bool,
+    /// `-TWM`'s points, and the positions of the last gradient that read them.
+    pub(crate) temporal: Option<crate::careg::temporal::Points>,
+    pub(crate) temporal_at: Vec<P3>,
     /// Buffers kept between calls (FREE: no fresh allocation, and so no page faults, per step):
     /// the gradient's, the Jacobian weights', the descent's saved positions, moves and trial
     /// positions.
@@ -261,8 +290,19 @@ pub struct Energy {
     pub jacobian: f64,
     pub smoothness: f64,
     pub label: f64,
+    /// The further terms' sum, weighted.
+    pub extra: f64,
     pub total: f64,
     pub negative: usize,
+}
+
+/// An energy's terms, each with its weight (the further ones' sum has them already).
+fn total(w: &Weights, e: &Energy) -> f64 {
+    // (the likelihood counts once, by the larger of its two weights)
+    let likelihood = w.l_ll.max(w.extra.likelihood);
+    let sum =
+        likelihood * e.ll + w.l_jacobian * e.jacobian + w.l_smoothness * e.smoothness + e.label;
+    if e.extra == 0.0 { sum } else { sum + e.extra }
 }
 
 /// Where an energy's positions come from.
@@ -299,6 +339,8 @@ impl<'a> Reg<'a> {
             dims,
             start: Start::of(&pos, dims),
             originals: Originals::default(),
+            counted: None,
+            invalid: Vec::new(),
             orig: pos.clone(),
             pos,
             a1o: vec![f64::NAN; n],
@@ -318,6 +360,14 @@ impl<'a> Reg<'a> {
             label_term: Default::default(),
             label_dist: 10.0,
             dist: vec![0.0; n],
+            more: Vec::new(),
+            blurred_more: Vec::new(),
+            slopes: None,
+            forms: None,
+            failed: None,
+            relabelled: false,
+            temporal: None,
+            temporal_at: Vec::new(),
             gpool: Vec::new(),
             spool: Default::default(),
             buf_saved: Vec::new(),
@@ -340,6 +390,16 @@ impl<'a> Reg<'a> {
     fn list_likelihood(&mut self) {
         let plane = self.dims[1] * self.dims[2];
         self.likelihood = Nodes::new(plane, &self.skip, &self.label, &self.class, &self.gauss);
+    }
+
+    /// Other labels and classes for the nodes, and the classes' Gaussians.
+    pub(crate) fn relabel(&mut self, label: Vec<u16>, class: Vec<u32>, gauss: Gaussians) {
+        (self.label, self.class, self.gauss) = (label, class, gauss);
+        self.skip = self.zero_neighbourhoods();
+        for (s, &v) in self.skip.iter_mut().zip(&self.invalid) {
+            *s |= v == PLACE_INVALID;
+        }
+        self.list_likelihood();
     }
 
     /// Other Gaussians for the classes (the renormalised atlas's).
@@ -458,6 +518,53 @@ impl<'a> Reg<'a> {
         self.originals = Originals::new(&self.start, &self.orig, self.dims, &self.a1o, &self.a2o);
     }
 
+    /// The registration of a morph that was given: where its nodes started, the volumes the barrier measures
+    /// against (one for every parallelepiped, or `None`: those of the nodes' starts) and the nodes that are
+    /// not valid. An area-invalid node has no part in the barrier's energy nor in the count of folds; it moves,
+    /// and its parallelepipeds push their other corners. One without a place has no part in anything.
+    pub(crate) fn given(&mut self, orig: Vec<P3>, volume: Option<f64>, invalid: Vec<u8>) {
+        let [_, ny, nz] = self.dims;
+        self.start = Start::of(&orig, self.dims);
+        self.orig = orig;
+        self.invalid = invalid;
+        self.original_volumes();
+        let placed = |i: usize| self.invalid[i] != PLACE_INVALID;
+        for i in 0..self.pos.len() {
+            let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+            // (a node has a volume where its three neighbours that way exist: all four must have a place)
+            let volume_of = |own: f64, back: bool| {
+                let to = |a: usize| {
+                    let mut q = [x, y, z];
+                    q[a] = if back { q[a] - 1 } else { q[a] + 1 };
+                    self.idx(q[0], q[1], q[2])
+                };
+                if own.is_nan() || !(placed(i) && (0..3).all(|a| placed(to(a)))) {
+                    f64::NAN
+                } else {
+                    volume.unwrap_or(own)
+                }
+            };
+            let both = (volume_of(self.a1o[i], false), volume_of(self.a2o[i], true));
+            (self.a1o[i], self.a2o[i]) = both;
+        }
+        self.originals = Originals::per_node(nz, &self.a1o, &self.a2o);
+        let less = |o: &[f64]| -> Vec<f64> {
+            let of = |(&v, &k): (&f64, &u8)| if k == 0 { v } else { f64::NAN };
+            o.iter().zip(&self.invalid).map(of).collect()
+        };
+        self.counted = Some(Originals::per_node(nz, &less(&self.a1o), &less(&self.a2o)));
+        for i in 0..self.pos.len() {
+            self.skip[i] |= self.invalid[i] == PLACE_INVALID;
+        }
+        self.list_likelihood();
+    }
+
+    /// Whether node `i` counts among the folded ones where its volumes say so.
+    #[inline]
+    pub(crate) fn counts(&self, i: usize) -> bool {
+        self.invalid.get(i).is_none_or(|&v| v == 0)
+    }
+
     /// The barrier's table from the original volumes as they stand, whatever the grid.
     #[cfg(test)]
     pub(crate) fn originals_per_node(&mut self) {
@@ -538,16 +645,23 @@ impl<'a> Reg<'a> {
         if w.l_smoothness == 0.0 {
             return known;
         }
-        let only = Weights { l_ll: 0.0, ..*w };
+        let only = Weights {
+            l_ll: 0.0,
+            extra: Extra::default(),
+            ..*w
+        };
         let e = self.energy_by(
             Src::Pos(p),
             &only,
             None,
             Some((known.jacobian, known.negative)),
         );
-        let mut e = Energy { ll: known.ll, ..e };
-        e.total =
-            w.l_ll * e.ll + w.l_jacobian * e.jacobian + w.l_smoothness * e.smoothness + e.label;
+        let mut e = Energy {
+            ll: known.ll,
+            extra: known.extra,
+            ..e
+        };
+        e.total = total(w, &e);
         e
     }
 
@@ -608,7 +722,8 @@ impl<'a> Reg<'a> {
                 let mut fields = this.fields_pool.take(Ring::default);
                 let mut out = Vec::with_capacity(x1 - x0);
                 for x in x0..x1 {
-                    let ll = if w.l_ll != 0.0 {
+                    let likely = w.l_ll != 0.0 || w.extra.likelihood != 0.0;
+                    let ll = if likely && !this.several() {
                         let r = x * plane..(x + 1) * plane;
                         let (p, line) = match src {
                             Src::Pos(p) => (&p[r], None),
@@ -652,12 +767,27 @@ impl<'a> Reg<'a> {
         // the label energy of the last gradient's marks, when the label term is weighted (the fold
         // descent's RMS holds none, §4.7)
         e.label = if w.l_label != 0.0 {
-            self.label_energy
+            w.l_label * self.label_energy
         } else {
             0.0
         };
-        e.total =
-            w.l_ll * e.ll + w.l_jacobian * e.jacobian + w.l_smoothness * e.smoothness + e.label;
+        if self.several() && (w.l_ll != 0.0 || w.extra.likelihood != 0.0) {
+            e.ll = match src {
+                Src::Pos(p) => self.several_energy(p, None),
+                Src::Line { g, dt } => self.several_energy(&self.pos, Some((g, dt))),
+            };
+        }
+        if w.extra.any() {
+            e.extra = match src {
+                Src::Pos(p) => self.extra_energy(p, &w.extra),
+                Src::Line { g, dt } => {
+                    let mut at = Vec::new();
+                    self.moved(g, dt, None, &mut at);
+                    self.extra_energy(&at, &w.extra)
+                }
+            };
+        }
+        e.total = total(w, &e);
         self.counters.energy_calls += 1;
         self.counters.energy_secs[0] += t0.elapsed().as_secs_f64();
         e
@@ -691,7 +821,8 @@ impl<'a> Reg<'a> {
 
     /// Row `(x, y)`'s place and what its volumes are measured against.
     fn row(&self, x: usize, y: usize) -> Row<'_> {
-        self.originals.row(x, y, [self.dims[1], self.dims[2]])
+        let table = self.counted.as_ref().unwrap_or(&self.originals);
+        table.row(x, y, [self.dims[1], self.dims[2]])
     }
 
     /// §4.4.1's negative nodes at positions `p`: chunks of x-slabs on threads, a row at once.
@@ -762,6 +893,9 @@ impl<'a> Reg<'a> {
         }
         let tl = Instant::now();
         let pt = crate::prof::start();
+        if labelled && self.temporal.is_some() {
+            self.temporal_at.clone_from(&self.pos);
+        }
         if labelled && let Some(atlas) = self.atlas.take() {
             let mut lt = std::mem::take(&mut self.label_term);
             self.label_energy = lt.compute(
@@ -822,6 +956,7 @@ impl<'a> Reg<'a> {
         let (smooth, barrier) = (w.l_smoothness != 0.0, w.l_jacobian != 0.0);
         let plane = ny * nz;
         let chunk = slab_chunk(nx);
+        let further = (w.extra.any() || this.several()).then(|| this.extra_direction(w));
         let fill = |x: usize, q: &mut Plane| {
             let p = &this.pos[x * plane..(x + 1) * plane];
             q.fill(&this.start, x, nz, p, None);
@@ -845,10 +980,17 @@ impl<'a> Reg<'a> {
                         this.label_term.add_to(x * plane, slab);
                     }
                     // the likelihood's part (§4.7 step 2), where it has one
-                    if w.l_ll != 0.0 {
+                    if w.l_ll != 0.0 && !this.several() {
                         let pos = &this.pos[x * plane..(x + 1) * plane];
                         let images = [this.image, &this.blurred];
                         this.likelihood.direction(x, images, pos, w.l_ll, slab);
+                    }
+                    if let Some(all) = &further {
+                        for (g, v) in slab.iter_mut().zip(&all[x * plane..]) {
+                            for a in 0..3 {
+                                g[a] += v[a];
+                            }
+                        }
                     }
                     if smooth {
                         fields.at(x, d == 0, nx, &fill_fields);

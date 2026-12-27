@@ -180,7 +180,13 @@ impl Shape {
 
     /// The shape of a surface with nothing measured; what its file took out is ripped, and it is a patch then.
     pub fn of(s: &Surface, threads: usize) -> Shape {
-        let mut shape = Shape::new(s.mesh.clone(), fours(&s.position), threads);
+        Shape::with_neighbours(s, 3, threads)
+    }
+
+    /// The same with the neighbours to `hops` hops alone: for a program that measures no distances and asks for no farther ones.
+    pub fn with_neighbours(s: &Surface, hops: u8, threads: usize) -> Shape {
+        let rings = Rings::within_hops(&s.mesh, hops, threads);
+        let mut shape = Shape::with(s.mesh.clone(), rings, fours(&s.position), threads);
         shape.quadrangles = s.kind == crate::kind::QUADRANGLE;
         if let Some(r) = &s.ripped {
             if r.cuts() {
@@ -258,6 +264,11 @@ impl Shape {
         self.at.len()
     }
 
+    /// Whether any vertex was taken out.
+    pub fn any_ripped(&self) -> bool {
+        self.ripped.as_ref().is_some_and(|r| r.contains(&true))
+    }
+
     /// Whether vertex `v` was taken out.
     #[inline(always)]
     pub fn is_ripped(&self, v: usize) -> bool {
@@ -286,6 +297,11 @@ impl Shape {
     pub fn in_file_order(&self) -> impl Iterator<Item = usize> + '_ {
         let new = self.order.as_ref().map(|o| o.new_of());
         (0..self.vertices()).map(move |v| new.map_or(v, |n| n[v] as usize))
+    }
+
+    /// Where the file's vertex `v` stands.
+    pub fn place_of(&self, v: usize) -> usize {
+        self.order.as_ref().map_or(v, |o| o.new_of()[v] as usize)
     }
 
     /// Vertex `v`'s number in the file.

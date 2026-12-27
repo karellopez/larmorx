@@ -256,6 +256,7 @@ dependencies = [
  "larmorx-fs-core",
  "larmorx-fs-cortex",
  "larmorx-fs-measures",
+ "larmorx-fs-scripts",
  "larmorx-fs-surfaces",
  "larmorx-fs-topology",
  "larmorx-fs-volumes",
@@ -361,6 +362,20 @@ dependencies = [
  "larmorx-core",
  "larmorx-fs-core",
  "larmorx-fs-surf",
+ "larmorx-fs-volumes",
+ "tempfile",
+]
+
+[[package]]
+name = "larmorx-fs-scripts"
+version = "0.1.0-rc.1"
+dependencies = [
+ "larmorx-core",
+ "larmorx-fs-core",
+ "larmorx-fs-cortex",
+ "larmorx-fs-measures",
+ "larmorx-fs-surfaces",
+ "larmorx-fs-volumes",
  "tempfile",
 ]
 
@@ -382,6 +397,7 @@ name = "larmorx-fs-surfaces"
 version = "0.1.0-rc.1"
 dependencies = [
  "larmorx-core",
+ "larmorx-fs-atlas",
  "larmorx-fs-core",
  "larmorx-fs-surf",
  "sha2",

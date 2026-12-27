@@ -1,11 +1,11 @@
 # Parity: FreeSurfer mris_inflate: the clean room
 
-**All cases agree.** 29 cases on the `standard` tier: 29 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 32 cases on the `standard` tier: 32 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_inflate (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_inflate, run beside larmorx in a folder made for the case; recon-all's own files
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-inflate --tier standard`
+- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-inflate --tier standard`
 - **Original programs:** 898 runs: 0 from the oracle cache, 898 run (898 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 258 chosen lines (every option, kind of surface and failure), seeded surfaces with seeded options, and recon-all's four calls on the recorded heads, on 1 to 8 threads: exit status, both streams and every file written.
@@ -24,13 +24,13 @@
 |---|---|---|---|---|---|
 | lines | 8 | 8 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
-| recorded | 19 | 19 | 0 | 0 | 0 |
+| recorded | 22 | 22 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (50c6733a3ebd) |
+| larmorx | 0.1.0rc1 (22f718c2e6ae) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -58,6 +58,9 @@ The clean room was written from `specs/freesurfer-mris-inflate.md`, `specs/mris_
 | `calls-ds000005-sub-01-classic` | pass | 8/8 | recon-all's four calls on a recorded head |
 | `calls-ds000005-sub-01-classic-1thread` | pass | 8/8 | recon-all's four calls on a recorded head |
 | `calls-ds000005-sub-01-v8` | pass | 8/8 | recon-all's four calls on a recorded head |
+| `calls-ds000114-sub-01-classic-base` | pass | 8/8 | recon-all's four calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp1` | pass | 8/8 | recon-all's four calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp2` | pass | 8/8 | recon-all's four calls on a recorded head |
 | `calls-ds000228-sub-pixar008-classic` | pass | 8/8 | recon-all's four calls on a recorded head |
 | `calls-ds000228-sub-pixar008-classic-1thread` | pass | 8/8 | recon-all's four calls on a recorded head |
 | `calls-ds000228-sub-pixar008-v8` | pass | 8/8 | recon-all's four calls on a recorded head |

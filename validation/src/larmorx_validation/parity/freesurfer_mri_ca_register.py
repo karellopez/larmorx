@@ -32,6 +32,12 @@ The cases:
     atlas), the label term with the momentum, large steps, folds and their removal; five searched steps per
     registration; and, on each head, one unsmoothed step whose file holds the direction of every node, the label
     term's among them. FreeSurfer's final morph is larmorx's to the digits its file keeps;
+``small``
+    the options that recon-all does not use, on an atlas of 64³ voxels and small heads of plain arithmetic (``small.py``
+    beside the trial's tools): the input and its masks, an earlier morph, every change of the atlas, the other
+    terms, the schedule, several images, the names of the output. With ``--upstream-defects reproduce`` every file and
+    line is FreeSurfer's, the morph node by node to 2e-4 voxel (the steps are fixed ones); in the corrected mode
+    too but for what :data:`BY_DEFAULT` names;
 ``command``
     the 23 command lines of §6.6: the messages, the failures, the exit statuses, in both modes of the
     defects;
@@ -47,6 +53,7 @@ import importlib.util
 import json
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -139,11 +146,13 @@ def available() -> str:
     return ""
 
 
-def larmorx(args: list[str], cwd: Path, *, mode: str = "fix", threads: int = 1) -> tuple[int, str, str]:  # fmt: skip
+def larmorx(args: list[str], cwd: Path, *, mode: str = "fix", threads: int = 1,
+            given: dict[str, str] | None = None) -> tuple[int, str, str]:  # fmt: skip
     """The clean room as the command line runs it: exit status, standard output and error."""
     from larmorx import _core
 
-    env = [*_compare().official_env(threads, cwd).items(), ("LARMORX_UPSTREAM_DEFECTS", mode)]
+    env = [*_compare().official_env(threads, cwd).items(), ("LARMORX_UPSTREAM_DEFECTS", mode),
+           *(given or {}).items()]  # fmt: skip
     return _core.freesurfer_run(TOOL, args, env, str(cwd))
 
 
@@ -364,7 +373,8 @@ def run_command(case: Case, checks: CheckList) -> None:
 
         def answer(mode: str) -> tuple[int, str, str]:
             code, out, err = larmorx(argv, folder, mode=mode)
-            return code, out, freesurfer_words.untold(err)
+            # (a run in this process is given its folder and tells some names whole)
+            return code, out.replace(f"{folder}/", ""), freesurfer_words.untold(err)
 
         same = answer("reproduce") == official
         checks("reproduce: exit status, standard output and error", same or name in NEVER,
@@ -381,6 +391,72 @@ def run_command(case: Case, checks: CheckList) -> None:
 
 
 # ----------------------------------------------------------------------------------- the inverse
+
+#: The small cases of the smoke tier: one of each kind of code.
+SMALL_SMOKE = ("without-transform", "small-input", "aseg-mask", "longitudinal-ras", "white-matter-first", "left-smooth",
+               "flash-parameters", "sequence-new", "aligned-twice", "terms-together", "control-points", "relabelled",
+               "two-map", "two-aligned-before", "volume-nifti", "another-ending", "inverse-volume")  # fmt: skip
+#: What the corrected mode does otherwise than FreeSurfer, by small case.
+_WHY = {
+    "FS-615: the exterior's voxels are removed; FreeSurfer crashes where a voxel is left": ("t2-mask",),
+    "FS-2320: a missing T2 volume is named; FreeSurfer says (null)": ("t2-mask-missing",),
+    "FS-2323: the earlier morph is kept; FreeSurfer starts from the temporal lobe's": ("temporal-lobe-earlier",),
+    "FS-1354, FS-1355: a label the list has not keeps its means, the first subject counts": ("subjects-histograms",),
+    "FS-1352: every label of the atlas is looked at; FreeSurfer crashes without a label above 100": ("sequence", "map-means"),
+    "FS-2321: the voxels are sorted by the earlier morph; FreeSurfer finds none and scales by 1": ("sequence-new-given",),
+    "FS-2324: the option ends the program with a message; FreeSurfer always crashes in it": ("no-bright",),
+    "FS-2327: near the image's faces the slope at the node itself; FreeSurfer takes another place's, or none": (
+        "terms-together", "likelihood", "likelihood-alone"),
+    "FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in "
+    "images of bytes too": ("two-aligned", "two-aligned-before"),
+    "FS-2325: the structure's inputs vary by themselves; FreeSurfer's covariance has no inverse": ("two-inserted",),
+    "FS-2326: a name that is no morph's is refused at once; FreeSurfer registers, writes nothing and ends with status 0": (
+        "another-ending", "inverse-another-ending"),
+    "FS-2328: an atlas of derivatives is refused; FreeSurfer goes on with the first image alone, or crashes": (
+        "derivative", "derivatives", "derivative-aligned", "derivatives-of-two"),
+    "FS-856: a volume that cannot be written gives its status; FreeSurfer's is 0": ("no-folder-volume",),
+}  # fmt: skip
+BY_DEFAULT = {name: why for why, names in _WHY.items() for name in names}
+
+
+def _options() -> ModuleType:
+    """The small cases of this program."""
+    key = "_freesurfer_mri_ca_register_small"
+    if key not in sys.modules:
+        path = INVESTIGATIONS / "freesurfer-cleanroom-careg" / "small.py"
+        spec = importlib.util.spec_from_file_location(key, path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[key] = module
+        spec.loader.exec_module(module)
+    return sys.modules[key]
+
+
+def run_small(case: Case, checks: CheckList) -> None:
+    small, name = _options(), case.payload
+    folder = work() / "small" / name
+    given, argv = small.call(name)
+    try:
+        official = small.official(folder, name)
+        reason = BY_DEFAULT.get(name)
+        for mode in ("reproduce", "fix"):
+            small.clean(folder)
+            small.inputs(folder, argv)
+            code, out, err = larmorx(argv, folder, mode=mode, given=given)
+            got = small.read(folder, argv, subprocess.CompletedProcess([], code, out, err))
+            off = small.differences(official, got)
+            excused = mode == "fix" and reason is not None
+            text = "; ".join(f"{k}: {v.strip()}" for k, v in off.items())
+            checks(f"{mode}: exit status, both streams and {len(official) - 3} files", not off or excused,
+                   detail=(f"expected ({reason}): " if excused and off else "") + text[:400])  # fmt: skip
+            if excused:
+                checks("fix: what is corrected is told", bool(off) and freesurfer_words.explained(err, reason),
+                       detail=", ".join(freesurfer_words.told(err)))  # fmt: skip
+        if reason:
+            raise Outcome(EXPECTED, reason)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
 
 #: The small morphs of ``freesurfer-cleanroom-calabel/small.py`` that ``-invert-and-save`` inverts.
 INVERSES = {
@@ -479,7 +555,7 @@ def run_threads(case: Case, checks: CheckList) -> None:
 
 
 RUN = {"trial": run_trial, "program": run_program, "steps": run_steps, "path": run_path,
-       "command": run_command, "inverse": run_inverse, "threads": run_threads}  # fmt: skip
+       "command": run_command, "small": run_small, "inverse": run_inverse, "threads": run_threads}  # fmt: skip
 
 
 def run_case(case: Case, checks: CheckList) -> None:
@@ -516,6 +592,8 @@ def cases(tier: str) -> list[Case]:
         if freesurfer_words.watching(words):
             continue
         add(name, "command", f"specs/freesurfer-mri-ca-register.md §6.6: {name}", name, True)
+    for name in _options().CASES:
+        add(f"small-{name}", "small", " ".join(_options().call(name)[1]), name, name in SMALL_SMOKE)
     for name, (morph, inverse, what) in INVERSES.items():
         add(name, "inverse", what, (morph, inverse), True)
     add("threads", "threads", "1, 2, 3 and 8 threads; the Python function", None, True)
@@ -571,6 +649,8 @@ def suite() -> Suite:
             ("the first steps' energies", "FreeSurfer's to 3 parts in 10,000"),
             ("the path (fixed steps, five searched steps, one unsmoothed step)",
              "FreeSurfer's morph, node by node: 1e-4 voxel on average (its file keeps 1e-5 to 5e-5), 1e-3 for 99.99 % of the nodes, 0.05 at most"),
+            ("the options recon-all does not use, on small data (--upstream-defects reproduce)",
+             "FreeSurfer's exit status, output and files, bytes; the morph's nodes to 2e-4 voxel, an energy to five digits"),
             ("the inverse of a morph (-invert-and-save)", "FreeSurfer's file and output, bytes"),
             ("the command line", "FreeSurfer's exit status and output, bytes (with --upstream-defects reproduce)"),
             ("threads", "identical files at 1, 2, 3 and 8 threads"),

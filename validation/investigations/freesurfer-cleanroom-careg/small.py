@@ -145,6 +145,16 @@ def morph(data: bytes) -> dict | None:
             "node": nodes["node"], "rest": data[24 + 36 * count :], "n": n}  # fmt: skip
 
 
+def volume_of(name: str, data: bytes) -> tuple[int, str, int] | None:
+    """Where the numbers of a warp volume start, their kind and their count."""
+    if name.endswith((".mgz", ".mgh")):
+        w, h, d, frames, kind = struct.unpack(">5i", data[4:24])
+        return (284, ">f4", w * h * d * frames) if kind == 3 and frames == 3 else None
+    if name.endswith((".nii", ".nii.gz")):
+        return int(struct.unpack("<f", data[108:112])[0]), "<f4", int(np.prod(struct.unpack("<8h", data[40:56])[1:6]))  # fmt: skip
+    return None
+
+
 def difference(name: str, a: str | bytes | None, b: str | bytes | None) -> str:
     """What differs, an empty text where nothing does."""
     if a is None or b is None:
@@ -178,6 +188,13 @@ def difference(name: str, a: str | bytes | None, b: str | bytes | None) -> str:
         e = np.abs(x[:, :3] - y[:, :3]).max()
         means = (x[:, 3] != y[:, 3]).sum()
         return "" if e <= NEAR and not means else f"displacements up to {e:.3g}, {means} means (up to {np.abs(x[:, 3] - y[:, 3]).max():.3g})"  # fmt: skip
+    if len(a) == len(b) and (at := volume_of(name, a)):
+        # the places of the nodes as a volume's voxels, whatever stands before and after them
+        first, kind, n = at
+        u, v = (np.frombuffer(t, kind, count=n, offset=first).astype(float) for t in (a, b))
+        rest = a[:first] == b[:first] and a[first + 4 * n :] == b[first + 4 * n :]
+        e = np.abs(u - v).max()
+        return "" if rest and e <= NEAR else f"places up to {e:.3g}, the rest {'the same' if rest else 'not'}"  # fmt: skip
     if len(a) == len(b):
         u, v = (np.frombuffer(t[: len(t) // 4 * 4], ">f4") for t in (a, b))
         off = np.flatnonzero(u.view(">u4") != v.view(">u4"))

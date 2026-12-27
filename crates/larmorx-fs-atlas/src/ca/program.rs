@@ -482,7 +482,7 @@ fn place_in_atlas(
         });
     }
     let morph = match std::fs::metadata(place.path(transform)) {
-        Ok(_) => crate::invert::read_morph(transform, place),
+        Ok(_) => crate::invert::read_morph(p, transform, place)?,
         Err(e) => {
             named(p, "ERROR: cannot find or read ", transform);
             p.errno = e.raw_os_error().unwrap_or(2);
@@ -492,9 +492,6 @@ fn place_in_atlas(
     let Some(morph) = morph else {
         return Err(closed(p));
     };
-    if let Some(t) = morph.cell_line(p) {
-        line(p, t);
-    }
     named(p, "Atlas used for the 3D morph was ", &morph.atlas.1);
     let own = [
         morph.image.0.width,

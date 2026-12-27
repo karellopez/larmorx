@@ -883,12 +883,12 @@ fn parabola_fit(pairs: &[(f64, f64)], pseudo_inverse_first: bool) -> Option<(f32
 /// morph: its positions at registration 4's last level, before the reset) with the weights of
 /// the level of averages 1, then after the reset, then at the file's current positions; printed
 /// on standard error, and the program ends.
-pub fn eval_diagnostic(reg: &mut Reg, s: &RegSettings) {
+pub fn eval_diagnostic(p: &mut Process, reg: &mut Reg, s: &RegSettings) {
     let Some(v) = crate::diag::switch("LARMORX_CAREG_EVAL") else {
         return;
     };
-    let Some(m) = crate::invert::read_morph(v.to_string_lossy().as_bytes(), &Default::default())
-    else {
+    let name = v.to_string_lossy();
+    let Ok(Some(m)) = crate::invert::read_morph(p, name.as_bytes(), &Default::default()) else {
         eprintln!("eval: the morph does not read");
         std::process::exit(2);
     };

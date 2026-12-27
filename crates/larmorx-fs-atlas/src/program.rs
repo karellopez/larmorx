@@ -5,7 +5,7 @@
 use std::io::Write;
 use std::time::Instant;
 
-use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::defects::{FS_2326, UpstreamDefects};
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Environment, Process};
@@ -19,12 +19,12 @@ use crate::descent::{self, RegSettings};
 use crate::em::affine::single;
 use crate::em::change;
 use crate::em::cli::Rows;
-use crate::em::program::{End, fatal, named};
+use crate::em::program::{End, fatal, file_name, named};
 use crate::gca::Atlas;
 use crate::image::Image;
 use crate::mgh::Place;
 use crate::model;
-use crate::morph::{self, Morph};
+use crate::morph::{self, Morph, NodesOf, Written};
 use crate::options;
 use crate::reg::{Counters, Gaussians, Reg};
 use crate::renorm;
@@ -125,6 +125,7 @@ fn whole(p: &mut Process, argv: &[Vec<u8>], env: &Environment, opts: &RunOptions
         let threads = thread_count(opts, &s, env);
         let status = larmorx_core::parallel::with_threads(threads, || {
             crate::invert::invert_and_save(p, m, inv, &opts.place)
+                .unwrap_or_else(|stop| stop.status())
         })
         .unwrap_or(1);
         p.flush();
@@ -166,6 +167,17 @@ fn register(
     let atlas_name = &s.names[n - 2];
     let out_name = &s.names[n - 1];
     let base = base_name(out_name);
+    let written = Written::of(p, &file_name(out_name, place));
+    if written == Written::Nothing {
+        p.note(
+            &FS_2326,
+            "the output's name is no morph's: FreeSurfer registers, writes nothing and ends with status 0",
+        );
+        if !p.mode().reproduce() {
+            let text = [&b"mri_ca_register: "[..], out_name, morph::NAMES].concat();
+            return Err(fatal(p, codes::BAD_PARM, &text));
+        }
+    }
     line(
         p,
         format!("\n== Number of threads available to mri_ca_register for OpenMP = {threads} == "),
@@ -301,24 +313,36 @@ fn register(
         options::write_vector_field(p, to, &morph.pos, &morph.orig, &morph.class, &atlas)
             .map_err(End::Status)?;
     }
-    named(p, "GCAMwrite(", out_name, ")");
     let (tag, kind) = match &given {
         Some(g) => (g.affine, g.kind),
         None => (Some(affine), 2),
     };
-    let bytes = morph::m3z_bytes(
-        &morph,
-        (&careg::inputs::geometry(&volume), &inputs[0]),
-        (&atlas.geometry, atlas_name),
-        (kind, tag.as_ref()),
-        given
+    let ends = morph::Ends {
+        image: (&careg::inputs::geometry(&volume), &inputs[0]),
+        atlas: (&atlas.geometry, atlas_name),
+        kind,
+        affine: tag.as_ref(),
+        before: given
             .as_ref()
             .map_or([morph::UNNAMED; 2], |g| [&g.names[0][..], &g.names[1][..]]),
-    );
-    if morph::write_m3z(out_name, &bytes, place).is_err() {
-        p.errno = 0;
-        let text = [b"mri_ca_register: GCAMwrite(", &out_name[..], b") failed\n"].concat();
-        return Err(fatal(p, codes::BAD_PARM, &text));
+        truncated: false,
+    };
+    let nodes = NodesOf {
+        dims: morph.dims,
+        spacing: morph.spacing,
+        exp_k: morph.exp_k,
+        node: &|i| [morph.orig[i], morph.pos[i]],
+        label: &|i| i32::from(morph.label[i]),
+    };
+    let status = morph::write(p, out_name, &nodes, &ends, written, place)?;
+    if status != 0 {
+        // (a writer that said nothing left no error: FreeSurfer's status is then 0, FS-2326)
+        let text = [b"mri_ca_register: GCAMwrite(", &out_name[..], b") failed"].concat();
+        let left = match &written {
+            Written::Nothing => p.gerror,
+            _ => status,
+        };
+        return Err(fatal(p, left, &text));
     }
     if let Some(c) = counters {
         timing_lines(p, &c);
@@ -499,7 +523,7 @@ fn registrations(
         line(p, "noneg pre");
         rs.tol = tol;
         rs.l_smoothness_base = l_s;
-        start_from(reg, 2);
+        start_from(p, reg, 2);
         go(p, reg, &mut rs)?;
         if upto < 3 {
             return Ok(None);
@@ -515,7 +539,7 @@ fn registrations(
         // `-A` sets registrations 1 and 2 only: 3 and 4 start from 256 averages (relay 32,
         // FreeSurfer's settings lines with -A 0, 4, 16 and 64)
         rs.averages = 256;
-        start_from(reg, 3);
+        start_from(p, reg, 3);
         go(p, reg, &mut rs)?;
     }
     if upto < 4 || rs.l_label <= 0.0 {
@@ -532,8 +556,8 @@ fn registrations(
         reg.reset_metric();
     }
     rs.l_label = 0.0;
-    descent::eval_diagnostic(reg, &rs);
-    start_from(reg, 4);
+    descent::eval_diagnostic(p, reg, &rs);
+    start_from(p, reg, 4);
     go(p, reg, &mut rs)?;
     Ok(None)
 }
@@ -550,7 +574,7 @@ pub(crate) fn map_of(reg: &Reg, image: [usize; 3], grid: [usize; 3]) -> Vec<u32>
 
 /// A diagnostic outside FreeSurfer's behaviour: `LARMORX_CAREG_START=<k>:<morph>` starts
 /// registration `k` (2 to 4) from that morph file's positions (the original positions kept).
-fn start_from(reg: &mut Reg, k: u32) {
+fn start_from(p: &mut Process, reg: &mut Reg, k: u32) {
     let Some(v) = crate::diag::switch("LARMORX_CAREG_START") else {
         return;
     };
@@ -561,7 +585,7 @@ fn start_from(reg: &mut Reg, k: u32) {
     if kk.parse::<u32>().ok() != Some(k) {
         return;
     }
-    if let Some(m) = crate::invert::read_morph(file.as_bytes(), &Place::default())
+    if let Ok(Some(m)) = crate::invert::read_morph(p, file.as_bytes(), &Place::default())
         && m.pos.len() == reg.pos.len()
     {
         reg.pos = m.pos;

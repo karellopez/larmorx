@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (85c99a56149f) |
+| larmorx | 0.1.0rc1 (9167a69bb5b3) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -39,7 +39,7 @@
 
 ## Notes
 
-The clean room was written from `specs/label-cortex.md` and runs of FreeSurfer's script, which was never opened. `--fix-ga` (version 8's call) waits for the clean rooms of `mris_convert` and `mri_cor2label`: larmorx says so before it writes anything, and those steps are skipped here. On one hemisphere `mri_label2label` prints another number of vertices than FreeSurfer's (7,689, 7,683), the label being the same, every byte: that line is named, not compared.
+The clean room was written from `specs/label-cortex.md` and runs of FreeSurfer's script, which was never opened. `--fix-ga` (version 8's call) waits for the clean room of `mris_convert`: larmorx says so before it writes anything, and those steps are skipped here. On one hemisphere `mri_label2label` prints another number of vertices than FreeSurfer's (7,689, 7,683), the label being the same, every byte: that line is named, not compared.
 
 ## All cases
 

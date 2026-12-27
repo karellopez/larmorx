@@ -6,16 +6,20 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 
 use larmorx_core::defects::{FS_1274, FS_1277, FS_1278, FS_2023};
+use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::files::{file_exists, is_separator, path_of};
 use larmorx_fs_core::{Environment, Process, Stop, system};
 
-use crate::shell::{Clocked, Folders, date, echo, listed, parts_of, uname, why};
-use crate::steps::{Ended, launch};
+use crate::shell::{Clocked, Folders, date, echo, folder_of, listed, parts_of, real, uname, why};
+use crate::steps::{Ended, Name, Stream, launch_called};
 
 /// What the scripts give as their version: the mark that the version system would have replaced.
 pub(crate) const VERSION: &[u8] = b"$Id$";
 /// The build that larmorx follows, for a log where FreeSurfer's folder does not say it.
-const BUILD: &[u8] = b"freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45\n";
+pub(crate) const BUILD: &[u8] = b"freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45\n";
+
+/// `ENOTDIR`.
+const NOT_A_FOLDER: i32 = 20;
 
 /// Several parts as one word.
 pub(crate) fn word(parts: &[&[u8]]) -> Vec<u8> {
@@ -127,10 +131,28 @@ pub(crate) fn make_folder(p: &mut Process, name: &[u8]) {
         }
         if let Err(e) = std::fs::create_dir(&path) {
             let text = [&b"mkdir: cannot create directory '"[..], shown, b"': "].concat();
-            p.put_err(&[&text[..], why(&e).as_bytes(), b"\n"].concat());
+            // (a file where a folder has to go on)
+            let more = name[at.len()..].iter().any(|&c| !is_separator(c));
+            let told = if more && path.exists() {
+                strerror(NOT_A_FOLDER)
+            } else {
+                why(&e)
+            };
+            p.put_err(&[&text[..], told.as_bytes(), b"\n"].concat());
             return;
         }
     }
+}
+
+/// The folder of an output, made where it is not there: its real name. One that cannot be entered ends the script.
+pub(crate) fn output_folder(p: &mut Process, out: &[u8]) -> Result<Vec<u8>, Stop> {
+    let folder = folder_of(out);
+    make_folder(p, folder);
+    if let Err(text) = Folders::new(p).enter(folder) {
+        p.put_err(&text);
+        return Err(Stop::Exit(1));
+    }
+    Ok(real(folder))
 }
 
 /// A name for a temporary folder that nobody uses: FreeSurfer's runs are processes of their own, larmorx's may share one.
@@ -139,6 +161,31 @@ pub(crate) fn unused(name: Vec<u8>) -> Vec<u8> {
     let more = (2..).map(|k| [&name[..], format!(".{k}").as_bytes()].concat());
     let found = std::iter::once(name.clone()).chain(more).find(free);
     found.unwrap_or(name)
+}
+
+/// A script that marks its version `<name> 8.2.0` when it has no work: the usage when it is given nothing, its help (`help`: the usage,
+/// the version, the text), its version. The status then, `None` when there is work.
+pub(crate) fn idle(
+    p: &mut Process,
+    args: &[Vec<u8>],
+    help: &'static str,
+    version: &'static str,
+) -> Option<i32> {
+    if args.is_empty() {
+        let usage = help.split_once(version).map_or(help, |(usage, _)| usage);
+        p.put_out(usage.as_bytes());
+        return Some(1);
+    }
+    match asked(p, args, Asked::Help)? {
+        Asked::Help => {
+            p.put_out(help.as_bytes());
+            Some(1)
+        }
+        Asked::Version => {
+            line(p, &[version.as_bytes()]);
+            Some(0)
+        }
+    }
 }
 
 /// What a script is asked for instead of its work.
@@ -232,6 +279,45 @@ pub(crate) enum LogName {
     No,
 }
 
+/// What the first lines of a script's log say beside the date, the folder, the command, the build and the system.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Head<'a> {
+    /// FreeSurfer's folder.
+    pub home: Option<&'a [u8]>,
+    /// `setenv SUBJECTS_DIR ...`.
+    pub subjects: Option<&'a [u8]>,
+    /// The script's own file as `ls -l` has it.
+    pub listed: bool,
+    pub version: Option<&'a [u8]>,
+    /// `pid ...`.
+    pub process: bool,
+    /// A cluster's variables for a job's number, and what the log calls them.
+    pub jobs: &'a [(&'a str, &'a str)],
+}
+
+/// The variables of both clusters' systems.
+pub(crate) const JOBS: [(&str, &str); 2] =
+    [("PBS_JOBID", "pbsjob"), ("SLURM_JOB_ID", "SLURM_JOB_ID")];
+
+/// Which of a step's streams go into the log.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Logged {
+    /// Both, as one pipe.
+    Both,
+    /// Standard output alone.
+    Output,
+}
+
+/// Where a `tee` writes beside standard output.
+enum Tee {
+    /// The log that is open.
+    Log,
+    /// The file that the log's name leads to from the folder the script is in now.
+    File(File),
+    /// Nothing: no file could be opened.
+    None,
+}
+
 /// A running script: its streams, its log, the folder it is in.
 pub(crate) struct Frame<'a> {
     pub p: &'a mut Process,
@@ -314,21 +400,36 @@ impl<'a> Frame<'a> {
 
     /// Text on standard output and in the log (`tee`): whether both could be written.
     pub fn tee(&mut self, text: &[u8]) -> bool {
-        self.p.put_out(text);
+        let mut tee = self.opened();
+        self.pass(&mut tee, text);
+        !matches!(tee, Tee::None)
+    }
+
+    /// The log as a `tee` finds it that starts now, with its words for a file that it cannot open.
+    fn opened(&mut self) -> Tee {
         if !(self.follows && self.folders.moved()) {
-            self.log_text(text);
-            return true;
+            return Tee::Log;
         }
         let name = self.log_name.clone().unwrap_or_default();
         let there = path_of(&self.folders.here_named(&name));
-        let file = OpenOptions::new().create(true).append(true).open(there);
-        match file.and_then(|mut f| f.write_all(text)) {
-            Ok(()) => true,
+        match OpenOptions::new().create(true).append(true).open(there) {
+            Ok(file) => Tee::File(file),
             Err(e) => {
                 let text = [b"tee: ", &name[..], b": ", why(&e).as_bytes(), b"\n"].concat();
                 self.p.put_err(&text);
-                false
+                Tee::None
             }
+        }
+    }
+
+    fn pass(&mut self, tee: &mut Tee, text: &[u8]) {
+        self.p.put_out(text);
+        match tee {
+            Tee::Log => self.log_text(text),
+            Tee::File(file) => {
+                let _ = file.write_all(text);
+            }
+            Tee::None => {}
         }
     }
 
@@ -342,29 +443,80 @@ impl<'a> Frame<'a> {
         self.tee(&text);
     }
 
-    /// The log's first lines (§4): when, where, what was asked for, the build, the system, the process.
+    /// The first lines of `rca-surfreg` and `label-cortex`, which say all of it.
     pub fn head(&mut self, home: Option<&[u8]>, subjects: &[u8], args: &[Vec<u8>]) {
+        self.begin(
+            &Head {
+                home,
+                subjects: Some(subjects),
+                listed: true,
+                version: Some(VERSION),
+                process: true,
+                jobs: &JOBS,
+            },
+            args,
+        );
+    }
+
+    /// The log's first lines (§4): when, where, what was asked for, the build, the system, the process.
+    pub fn begin(&mut self, head: &Head, args: &[Vec<u8>]) {
+        self.asked_for(head.subjects, head.home, args);
+        self.made_by(head);
+    }
+
+    /// The time.
+    pub fn tell_now(&mut self) {
+        let now = self.p.now();
+        let text = date(self.p, now);
+        self.tell(&[&text]);
+    }
+
+    /// When the script began, and an empty line.
+    pub fn dated(&mut self) {
         let begun = self.begun_text.clone();
         self.tell(&[&begun]);
         self.tell(&[]);
-        self.tell(&[b"setenv SUBJECTS_DIR ", subjects]);
+    }
+
+    /// The first of them: when, where, what was asked for.
+    fn asked_for(&mut self, subjects: Option<&[u8]>, home: Option<&[u8]>, args: &[Vec<u8>]) {
+        self.dated();
+        if let Some(subjects) = subjects {
+            self.tell(&[b"setenv SUBJECTS_DIR ", subjects]);
+        }
         let here = system::working_directory().unwrap_or_default();
         self.tell(&[b"cd ", &here]);
-        let name = self.name.as_bytes();
-        let own = home.map_or_else(|| name.to_vec(), |h| word(&[h, b"/bin/", name]));
+        let own = self.own(home);
         let mut words: Vec<&[u8]> = vec![&own];
         words.extend(args.iter().map(Vec::as_slice));
         self.tell_words(&words);
+    }
+
+    /// The script's own file.
+    fn own(&self, home: Option<&[u8]>) -> Vec<u8> {
+        let name = self.name.as_bytes();
+        home.map_or_else(|| name.to_vec(), |h| word(&[h, b"/bin/", name]))
+    }
+
+    /// The rest: the build, the version, the system, the process.
+    fn made_by(&mut self, head: &Head) {
         // (the script's own file, where FreeSurfer is installed)
-        if let Some(text) = listed(self.p, &own) {
+        let own = self.own(head.home);
+        if head.listed
+            && let Some(text) = listed(self.p, &own)
+        {
             self.tee(&[&text[..], b"\n"].concat());
         }
         self.tell(&[]);
-        self.build(home);
-        self.tell(&[VERSION]);
+        self.build(head.home);
+        if let Some(version) = head.version {
+            self.tell(&[version]);
+        }
         self.tee(&[&uname()[..], b"\n"].concat());
-        self.tell(&[format!("pid {}", std::process::id()).as_bytes()]);
-        for (variable, title) in [("PBS_JOBID", "pbsjob"), ("SLURM_JOB_ID", "SLURM_JOB_ID")] {
+        if head.process {
+            self.tell(&[format!("pid {}", std::process::id()).as_bytes()]);
+        }
+        for (variable, title) in head.jobs {
             if let Some(id) = self.p.env.get(variable).map(<[u8]>::to_vec) {
                 self.logged(&[title.as_bytes(), b" ", &id]);
             }
@@ -391,6 +543,18 @@ impl<'a> Frame<'a> {
 
     /// The log's last lines (§7).
     pub fn tail(&mut self) {
+        self.ended(Some(60));
+        self.done();
+    }
+
+    /// The very last.
+    pub fn done(&mut self) {
+        self.tell(&[self.name.as_bytes(), b" Done"]);
+    }
+
+    /// When the script started and ended, and how long it took (its seconds are given back); `minute`: the seconds of its minutes, where it
+    /// tells them.
+    pub fn ended(&mut self, minute: Option<i64>) -> i64 {
         let now = self.p.now();
         let (begun, ended) = (self.begun_text.clone(), date(self.p, now));
         self.tell(&[b" "]);
@@ -398,16 +562,17 @@ impl<'a> Frame<'a> {
         self.tell(&[b"Ended   at ", &ended]);
         let seconds = now - self.begun;
         let title = self.title;
-        let (minutes, hours) = (parts_of(seconds, 60), parts_of(seconds, 3600));
         for (unit, value) in [
-            ("Sec", seconds.to_string()),
-            ("Min", minutes),
-            ("Hours", hours),
+            ("Sec", Some(seconds.to_string())),
+            ("Min", minute.map(|long| parts_of(seconds, long))),
+            ("Hours", Some(parts_of(seconds, 3600))),
         ] {
-            self.tell(&[format!("{title}-Run-Time-{unit} {value}").as_bytes()]);
+            if let Some(value) = value {
+                self.tell(&[format!("{title}-Run-Time-{unit} {value}").as_bytes()]);
+            }
         }
         self.tell(&[b" "]);
-        self.tell(&[self.name.as_bytes(), b" Done"]);
+        seconds
     }
 
     /// A command's words between two empty lines.
@@ -450,10 +615,32 @@ impl<'a> Frame<'a> {
         env: &Environment,
         clock: Option<Clocked>,
     ) -> Result<(), Stop> {
+        if self.call(argv, env, clock, Logged::Both, &[])? == 0 {
+            Ok(())
+        } else {
+            Err(self.failed())
+        }
+    }
+
+    /// A program run through a `tee`: the status of the pipe, which is the program's, or 1 where the log cannot be written. `names`: what
+    /// the script calls names that the program is given whole.
+    pub fn call(
+        &mut self,
+        argv: &[Vec<u8>],
+        env: &Environment,
+        clock: Option<Clocked>,
+        logged: Logged,
+        names: &[Name],
+    ) -> Result<i32, Stop> {
         self.p.flush();
         let mode = self.p.mode();
-        let ended = launch(argv, env, mode, |_, text| {
-            self.tee(text);
+        let mut tee = self.opened();
+        let ended = launch_called(argv, env, mode, names, |from, text| {
+            if logged == Logged::Output && from == Stream::Err {
+                self.p.put_err(text);
+            } else {
+                self.pass(&mut tee, text);
+            }
             self.p.flush();
         });
         let Some(ended) = ended else {
@@ -466,13 +653,12 @@ impl<'a> Frame<'a> {
         }
         if let Some(clock) = clock {
             let text = clock.stop(self.p, status, signal);
-            self.tee(&text);
+            self.pass(&mut tee, &text);
         }
-        if status == 0 {
-            Ok(())
-        } else {
-            Err(self.failed())
-        }
+        Ok(match (status, tee) {
+            (0, Tee::None) => 1,
+            (status, _) => status,
+        })
     }
 
     /// The end at a step that failed.

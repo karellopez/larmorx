@@ -2,7 +2,7 @@
 
 **Clean-room implementation. No FreeSurfer code was used.**
 
-Clean rooms of the shell and Python scripts of FreeSurfer 8.2.0 that recon-all starts, each written from its behaviour spec in
+Clean rooms of the shell and Python scripts of FreeSurfer 8.2.0 that recon-all starts, and of small programs that they and it run, each written from its behaviour spec in
 [`specs/`](../../specs/) and from black-box runs of the official script, by the ninth FreeSurfer clean-room chain (from 2026-12-27). The specs
 were written by the replicas' authors as spec writers (`docs/porting-guide.md` §1): behaviour, conventions and messages, never code.
 FreeSurfer's scripts are text files: the implementers ran them and never opened one, nor recon-all's own copies in the recordings. They
@@ -16,7 +16,7 @@ agents' scratch folders. The inputs were:
 |---|---|
 | The specs named below | each script's command line, steps, messages, files, exit statuses and defects |
 | Black-box runs of FreeSurfer 8.2.0's scripts, beside the clean room and alone | the usage's text as the script prints it, the order of its checks, which options have one dash, what is logged and what is only printed, how a step's two streams follow each other in a log |
-| larmorx's own Apache-2.0 code: `larmorx_core::defects`; `larmorx-fs-core` (the process, times, the system's names) and the program crates whose programs the scripts run (`larmorx-fs-cortex`, `-fs-measures`, `-fs-surfaces`, `-fs-volumes`), clean rooms too; `bbregister` in `larmorx-fs-cortex` as a model of a script in this way | the process, its messages and files; the steps |
+| larmorx's own Apache-2.0 code: `larmorx_core::defects`; `larmorx-fs-core` (the process, times, the system's names, volumes, labels), `larmorx-fs-surf` (surfaces, the vertex nearest to a point) and the program crates whose programs the scripts run (`larmorx-fs-cortex`, `-fs-measures`, `-fs-surfaces`, `-fs-volumes`), clean rooms too; `bbregister` in `larmorx-fs-cortex` as a model of a script in this way | the process, its messages and files; the steps |
 
 ## Pieces
 
@@ -30,3 +30,12 @@ agents' scratch folders. The inputs were:
 | `label-cortex` (`label_cortex/`; its usage and help as the script prints them, `help.txt`) | `specs/label-cortex.md`; black-box runs for the order of the checks, the names in the commands, what counts as made | 1 |
 | `mri_mergelabels` (`mri_mergelabels.rs`; its usage as the script prints it, `mri_mergelabels.txt`): each file read once (larmorx's own design), the calculator's sums | `specs/mri_mergelabels.md`; black-box runs for the sums of what is no number, an output among the inputs | 1 |
 | `pctsurfcon` (`pctsurfcon/`; its usage and help as the script prints them): not on the command line yet, as `mri_segstats --annot` is not written | `specs/pctsurfcon.md`; black-box runs for the subject a registration names, the log's lines | 1 |
+| `frame.rs`, `shell.rs`, `steps.rs`: the head and the tail that each script says of itself, a `tee` that finds its log from another folder, names that a step is given whole and called as the script calls them (larmorx's own design), what the shell says of a word that is no number, `dirname`; `temporary.rs`: the temporary folder | `specs/mergeseg.md` §2, §3; `specs/fscalc.md` §3; `specs/freesurfer-classic-small.md` §3; black-box runs of `mergeseg` with some eighty words as a number | 2 |
+| `fscalc` (`fscalc/`; its usage and help as the script prints them) | `specs/fscalc.md` | 2 |
+| `mergeseg` (`mergeseg/`; the same) | `specs/mergeseg.md`; black-box runs for `--segid` after `--segid-only` | 2 |
+| `seg2cc` (`seg2cc/`; the same): the steps in the folder the process is in (larmorx's own design) | `specs/seg2cc.md` | 2 |
+| `defect2seg` (`defect2seg/`; the same): not on the command line yet, as `mri_label2vol` and `mris_defects_pointset` are not written | `specs/defect2seg.md` | 2 |
+| `mri_relabel_hypointensities`: the cortex's voxels listed once and tested on all threads, those far from every vertex by a line through the surface (larmorx's own design) | `specs/mri_relabel_hypointensities.md`; `specs/freesurfer-surfio.md` §148 (the search's reach); black-box runs for labels that are no whole numbers and surfaces beside the volume | 2 |
+| `mri_cor2label` (`mri_cor2label/`; its usage and help as the program prints them) | `specs/mri_cor2label.md`; `specs/freesurfer-surfio.md` §128.3, §132 (rings, patches and their table); black-box runs for the options of a surface together, a ring after an erosion, the overlay's header | 2 |
+| `mri_volsynth` (`mri_volsynth/`; the same): the Fourier smoothing as three passes of its own transform (larmorx's own design) | `specs/mri_volsynth.md`; `specs/ranlux.md` §10.4 (the draws' order); black-box runs for the ratios of several frames, the rescaling's arithmetic, the names of formats | 2 |
+| `UpdateNeeded`, `fsr-checkxopts`, `fs-check-os`, `fs-check-version` (`checks/`; the usages and helps as the scripts print them) | `specs/freesurfer-small-scripts.md` §8, §9, §12, §13; the open probe's calls; black-box runs of `fs-check-version --test` and of its log | 2 |

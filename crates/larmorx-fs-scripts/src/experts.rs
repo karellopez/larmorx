@@ -4,11 +4,15 @@
 
 use std::io::Result;
 
-use larmorx_core::defects::{FS_1278, FS_1835};
+use larmorx_core::defects::{FS_1278, FS_1805, FS_1835};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::files::path_of;
 
 use crate::shell::echo;
+
+/// What the scripts say of a file with two lines for one program, before its name.
+pub(crate) const DOUBLED: &[u8] =
+    b"ERROR: multiple occurrences of a command in expert options file ";
 
 /// An expert-options file: its lines without those that hold a `#`, each as its words.
 pub(crate) struct Experts(Vec<Vec<Vec<u8>>>);
@@ -35,15 +39,29 @@ impl Experts {
         Experts(lines.map(words).collect())
     }
 
-    /// Whether two lines name the same program (an empty line names an empty one).
-    pub fn doubled(&self) -> bool {
+    /// Whether two lines name the same program. Two lines without a word are taken for one by FreeSurfer (FS-1805).
+    pub fn doubled(&self, p: &mut Process) -> bool {
+        let [named, blank] = self.twice();
+        if named || !blank {
+            return named;
+        }
+        let reproduce = p.mode().reproduce();
+        let told = ["blank lines count for nothing", "blank lines are a program"];
+        p.note(&FS_1805, told[usize::from(reproduce)]);
+        reproduce
+    }
+
+    /// Whether a program stands on two lines, and whether two lines name none.
+    fn twice(&self) -> [bool; 2] {
         let mut names: Vec<&[u8]> = self
             .0
             .iter()
             .map(|line| line.first().map_or(&b""[..], Vec::as_slice))
             .collect();
         names.sort_unstable();
-        names.windows(2).any(|w| w[0] == w[1])
+        let mut pairs = names.windows(2).filter(|w| w[0] == w[1]);
+        let blank = pairs.clone().any(|w| w[0].is_empty());
+        [pairs.any(|w| !w[0].is_empty()), blank]
     }
 }
 
@@ -88,10 +106,10 @@ mod tests {
 
     #[test]
     fn a_program_named_twice() {
-        let doubled = |text: &str| Experts::of(text.as_bytes()).doubled();
-        assert!(!doubled("a 1\nb\n\n"));
-        assert!(doubled("a\n\nb\n\n"));
-        assert!(doubled("a 1\n  a 2"));
-        assert!(!doubled("a 1\na 2 # not this one\n"));
+        let twice = |text: &str| Experts::of(text.as_bytes()).twice();
+        assert_eq!(twice("a 1\nb\n\n"), [false, false]);
+        assert_eq!(twice("a\n\nb\n\n"), [false, true]);
+        assert_eq!(twice("a 1\n  a 2"), [true, false]);
+        assert_eq!(twice("a 1\na 2 # not this one\n"), [false, false]);
     }
 }

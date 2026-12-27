@@ -111,6 +111,12 @@ TOOLS: dict[str, tuple[str, str]] = {
     "freesurfer-mri-mergelabels-clean-room": ("freesurfer_scripts", "MERGELABELS"),
     "freesurfer-mris-preproc-clean-room": ("freesurfer_cortex", "PREPROC"),
     "freesurfer-mri-surfcluster-clean-room": ("freesurfer_cortex", "SURFCLUSTER"),
+    "freesurfer-fscalc-clean-room": ("freesurfer_scripts", "FSCALC"),
+    "freesurfer-mergeseg-clean-room": ("freesurfer_scripts", "MERGESEG"),
+    "freesurfer-seg2cc-clean-room": ("freesurfer_scripts", "SEG2CC"),
+    "freesurfer-mri-cor2label-clean-room": ("freesurfer_scripts", "COR2LABEL"),
+    "freesurfer-mri-relabel-hypointensities-clean-room": ("freesurfer_scripts", "RELABEL_HYPOS"),
+    "freesurfer-mri-volsynth-clean-room": ("freesurfer_scripts", "VOLSYNTH"),
     # Connectome Workbench's wb_command, by the lines its suites draw (tools/workbench.py)
     "workbench-metric-mask": ("workbench", "METRIC_MASK"),
     "workbench-metric-fill-holes": ("workbench", "METRIC_FILL_HOLES"),

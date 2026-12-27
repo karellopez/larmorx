@@ -374,6 +374,7 @@ dependencies = [
  "larmorx-fs-core",
  "larmorx-fs-cortex",
  "larmorx-fs-measures",
+ "larmorx-fs-surf",
  "larmorx-fs-surfaces",
  "larmorx-fs-volumes",
  "tempfile",

@@ -307,8 +307,12 @@ def build(repo: Path, site: Path | None) -> tuple[dict, list[Program], list[str]
         does = from_api or " ".join(e.get("does", "").split())
         if not does:
             problems.append(f"{where}: no `does`, and {e['api']} has no reference block for it")
-        if not _python_exists(repo, e["python"]):
-            problems.append(f"{where}: no Python name {e['python']}")
+        # (a script whose steps have functions of their own is a command alone: `docs/api/freesurfer-scripts.md`)
+        python = e.get("python", "")
+        if python and not _python_exists(repo, python):
+            problems.append(f"{where}: no Python name {python}")
+        if not (python or cmd):
+            problems.append(f"{where}: neither a command nor a Python name")
         evidence = e.get("evidence", "")
         if evidence and site is not None and not _page_exists(site, evidence):
             problems.append(f"{where}: the site has no page {evidence}")
@@ -345,7 +349,7 @@ def build(repo: Path, site: Path | None) -> tuple[dict, list[Program], list[str]
                 kind="program" if cmd else "module",
                 command=cmd,
                 also=e.get("also", ""),
-                python=e["python"],
+                python=python,
                 does=does,
                 api=e["api"],
                 evidence=evidence,

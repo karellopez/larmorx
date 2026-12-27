@@ -1089,6 +1089,12 @@ records' fix passes show each correction where it applies.
 | FS-2512 | `rca-surfreg --long` with a base that is not there: `ERROR: cannot find <subject>`, the subject's name, which is there | the base's name, noted; `reproduce`: the subject's |
 | FS-2513 | `rca-surfreg` with a relative `SUBJECTS_DIR` or `--log`: the log is looked for from the subject's `surf` folder when the link is made, so that the script ends with `ERROR:` after the first hemisphere, or some lines go to another file | the log's name from the folder the script starts in, noted; `reproduce`: FreeSurfer's end |
 | FS-2514 | `label-cortex --o <folder> --hip-amyg` where the cortex labels are newer than what they are made from: the label with the hippocampus and the amygdala is not made, status 0 | it is made, noted; `reproduce`: `Cortex label update not needed` |
+| FS-2515 | `mri_cor2label --surf-path` after `--surf`: FreeSurfer loses the subject, reads `<SUBJECTS_DIR>//surf/<hemi>.<surface>` and ends with status 1 | the file that `--surf-path` names, noted; `reproduce`: FreeSurfer's end |
+| FS-2516 | `mri_cor2label --surf-path` where `SUBJECTS_DIR` is not set: an error (status 252), though nothing of a subject is read | the label, noted; `reproduce`: the error |
+| FS-2517 | `mri_volsynth --pdf tr`, `Fr` with several frames: the first frame alone is a ratio, the others are its numerator | every frame a ratio, noted; `reproduce`: FreeSurfer's |
+| FS-2518 | `mri_volsynth --hsynth` with a norm and a mask that holds values between 0 and 0.5: a volume of NaN | such a voxel lies outside the mask, noted; `reproduce`: FreeSurfer's NaN |
+| FS-2519 | `mri_volsynth --cp` with a point outside the volume: a crash, or a count at another voxel | the point left out, noted; `reproduce`: the crash's status |
+| FS-2520 | `mri_volsynth --pdf sphere` with a `--sphere-center` more than 46340 voxels away: the squared distance is more than 32 bits hold, and voxels far outside lie in the sphere | the distance as it is, noted; `reproduce`: FreeSurfer's |
 | FS-2431 | `mris_volmask` on a small surface with a face without area: FreeSurfer mostly ends with an error about the face | the voxels labelled, in both modes, noted |
 
 <!-- the eighth clean-room chain, relay 2: place these three rows in FreeSurfer's table by their number -->

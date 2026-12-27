@@ -5074,7 +5074,7 @@
    "6:o.annot": {"dtype": "|u1", "sample": "00002c0000000000", "sha256": "9bdb6d54023af1d4781bd0febe692aa4523042e9d066de4ecd211f43bb7f2f8e", "shape": [1259], "sum": "16021.0"},
    "6:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
    "6:stderr": {"bytes": 146, "sha256": "190cbd8aad1e45b1073ad830ebda99e3647cc4e1cd9900f8c592f6e4d5d8f734"},
-   "6:stdout": {"bytes": 852, "sha256": "bc75b50caaf089a3a816ebc4a710a140b9b407c845c6d1d200116187bb91809a"},
+   "6:stdout": {"bytes": 856, "sha256": "ffcf6e358270a2fb138014ff54eb8dff6ed37a825c1ef97a92da36b4899a2d39"},
    "7:lh.new.annot": {"dtype": "|u1", "sample": "00c82e195d198c00", "sha256": "2f550faf0e56e5a0bb208fb28b0d598cbabf763fdec30808940f3b6572c07d9b", "shape": [1316], "sum": "31348.0"},
    "7:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
    "7:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},

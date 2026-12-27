@@ -15418,10 +15418,14 @@ def _(ctx: Context) -> dict[str, Any]:
         text = (ctx.dir / f"{name}.label").read_text().replace("\n-1  ", "\n7  ")
         (ctx.dir / f"lh.{name}.label").write_text(text, newline="\n")
     (ctx.dir / "t.ctab").write_text("0 unknown 25 5 25 0\n1 A 200 10 30 0\n4 mixed 10 60 250 0\n5 none 1 2 3 0\n", newline="\n")  # fmt: skip
+    # the call that looks for the table's own labels: no name that differs from a label file's in its case alone (lh.a.label), Windows and macOS find that one
+    (ctx.dir / "own.ctab").write_text(
+        (ctx.dir / "t.ctab").read_text().replace("1 A ", "1 first "), newline="\n"
+    )
     on = "--s src --h lh --ctab t.ctab --surf white --annot-path ./o.annot"
     both = "--l lh.a.label --l lh.mixed.label"
     lines = [
-        f"{on} {both} --maxstatwinner --noverbose", f"{on} {both} --nhits n.mgh --prn-ctab p.txt", f"{on} {both} --maxstatwinner --do-unknown-stat", f"{on} {both} --thresh 2 --no-unknown", f"{on} {both} --dilate-into-unknown mixed", f"!{on} {both} --dilate-into-unknown mixed", f"{on}",
+        f"{on} {both} --maxstatwinner --noverbose", f"{on} {both} --nhits n.mgh --prn-ctab p.txt", f"{on} {both} --maxstatwinner --do-unknown-stat", f"{on} {both} --thresh 2 --no-unknown", f"{on} {both} --dilate-into-unknown mixed", f"!{on} {both} --dilate-into-unknown mixed", on.replace("t.ctab", "own.ctab"),
         "--s src --h lh --ctab t.ctab --surf white --l lh.a.label --a new", "", "--zz", "--s", "--s src", f"{on} --l a.label --l t.ctab", f"{on} {both} --surf none", f"{on} {both} --dilate-into-unknown B",
     ]  # fmt: skip
     run = re.compile(r"(?m)^(cwd|cmdline|sysname|hostname|machine|user) .*$")

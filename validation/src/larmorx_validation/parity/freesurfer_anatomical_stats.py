@@ -125,6 +125,9 @@ def fill(where: Path) -> None:
     head(where / "new", 4, cached=False)
     head(where / "newer", 5, cached=False, size=1.25)
     head(where / "bare", 6, cached=False)
+    # (two heads whose -th3 totals show in the sixth digit where a third is taken and a float made; random testing found the first)
+    head(where / "third", 1258955852, size=1.3, voxels=17)
+    head(where / "float", 1355, voxels=6)
     (where / "bare/mri/ribbon.mgz").unlink()
     (where / "bare/mri/aseg.presurf.mgz").unlink()
     for name, lost in (("nopial", "surf/lh.pial"), ("nothick", "surf/lh.thickness"), ("nocortex", "label/lh.cortex.label"), ("noxfm", "mri/transforms/talairach.xfm"), ("nomask", "mri/brainmask.mgz"), ("norh", "surf/rh.white"), ("noaseg", "mri/aseg.presurf.mgz")):  # fmt: skip
@@ -146,7 +149,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"{HERE} {o}" for o in ("-log", "-white", "-pial", "-t", "-l", "-m", "-h", "-a", "-c", "-f", "-suffix", "-nsmooth", "-i", "-i 1", "-sdir", "-cortex")), f"-sdir . {S}", f"-sdir none {S}", f"{HERE} -B -NOGLOBAL -No-TH3 {S}", f"{HERE} - {S}"]),
     "whole": ("the hemisphere as a whole", [f"{HERE} {o}" for o in (
         S, f"-b {S}", "s rh pial", "s lh mid", "fine lh white", f"-no-th3 {S}", "-no-th3 -b fine rh pial", f"-f t.txt {S}", "-b -f t.txt -noglobal s lh pial", "-f t.txt s rh mid", "-no-th3 -f t.txt wide lh white", "-log l.txt s lh", f"-log l.txt -noheader {S}", f"-log none/l.txt {S}", f"-f none/t.txt {S}",
-        f"-cortex s/label/lh.cortex.label -f t.txt {S}", f"-cortex s/label/lh.none.label -f t.txt -noglobal {S}", f"-cortex none.label {S}", f"-crosscheck {S}", f"-crosscheck -f t.txt {S}", f"-th3 -mgz {S}")]),
+        f"-cortex s/label/lh.cortex.label -f t.txt {S}", f"-cortex s/label/lh.none.label -f t.txt -noglobal {S}", f"-cortex none.label {S}", f"-crosscheck {S}", f"-crosscheck -f t.txt {S}", f"-th3 -mgz {S}", "third lh", "float lh")]),
     "regions": ("an annotation's regions", [f"{HERE} {o}" for o in (
         f"-a s/label/lh.regions.annot {S}", f"-b -a s/label/lh.regions.annot -c c.txt -f t.txt -cortex s/label/lh.cortex.label -no-th3 {S}", "-b -a regions -f t.txt fine lh pial", "-b -a rh.regions.annot s rh", f"-b -a s/label/lh.few.annot -f t.txt {S}", f"-b -a s/label/lh.few.annot -cortex s/label/lh.cortex.label -f t.txt {S}", f"-b -a s/label/lh.regions.annot -log l.txt -noheader {S}", f"-a s/label/lh.regions.annot -log l.txt -f t.txt {S}",
         f"-a none {S}", f"-a s/label/lh.bare.annot {S}", f"-a s/label/lh.bare.annot -c c.txt {S}", f"-b -a s/label/lh.regions.annot -c none/c.txt {S}", f"-b -a s/label/lh.regions.annot -cortex s/label/lh.cortex.label -crosscheck -f t.txt {S}", "-b -a s/label/lh.regions.annot -f t.txt fine lh white", f"-b -a s/label/lh.regions.annot -i 1 3 -nsmooth 1 {S}")]),

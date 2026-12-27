@@ -170,6 +170,8 @@ UNDEFINED_DEFECTS: dict[str, str] = {
     "DCM-62": "a study date or time that is no number: a crash",
     "DCM-69": "a sidecar with text that was never set (memory)",
     "DCM-73": "an acceleration between slices that was never set (memory)",
+    "DCM-130": "a diffusion series whose first file lies nowhere (memory)",
+    "FS-2019": "a DICOM file with fewer pixels than its size says, read past its end (memory)",
     "FS-2103": "an image of a DICOM series written after it was freed (memory)",
     "FS-2123": "slices past the last scale factor (memory)",
     "FS-441": "the tags of a volume without frames (memory)",

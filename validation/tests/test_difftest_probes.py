@@ -92,3 +92,21 @@ def test_every_probe_draws_the_same_call_from_the_same_seed():
         assert a == b
         assert a["extra"]["seed"] == b["extra"]["seed"]
         assert all(isinstance(w, str) for w in core.arguments(a))
+
+
+def test_a_notice_after_a_message_without_a_line_end():
+    text = "Error: Image dimensions differ 3 4larmorx: upstream defect DCM-19 (dcm2niix) reproduced: x\nmore\n"
+    assert blackbox.split_notices(text) == ("Error: Image dimensions differ 3 4more\n", ["DCM-19"])
+    assert blackbox.split_notices("larmorx: a line\n") == ("", ["larmorx: a line"])
+
+
+def test_a_name_that_is_no_utf8_text_is_larmorxs_with_a_replacement(tmp_path):
+    kept = tmp_path / "volume.txt"
+    kept.write_text("1 2 3\n")
+    probe = blackbox.Probe("mri_convert", lambda n, seed: [], {})
+    case = blackbox.Case("odd-name", ("in.dcm", "o.mgz"))
+    official, ours, other = (
+        (0, "", "", [], {name: kept}) for name in ("o\udcff.mgz", "o\ufffd.mgz", "o_.mgz")
+    )
+    assert blackbox.differences(case, "reproduce", official, ours, probe) == []
+    assert blackbox.differences(case, "reproduce", official, other, probe)[0][0] == "files left"

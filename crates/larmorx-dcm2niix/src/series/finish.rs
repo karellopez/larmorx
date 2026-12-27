@@ -105,6 +105,12 @@ impl Work<'_> {
         let volumes = i32::from(image.h.dim[4]);
         let (headers, log) = (&mut self.headers, &mut self.log);
         let found = gradients::find(&order, headers, frames, volumes, direction, options, log);
+        if found.unset {
+            self.notices.add(
+                &defects::DCM_130,
+                "a diffusion series whose first file lies nowhere: no gradients",
+            );
+        }
         let mut tables = found.gradients.as_ref();
         if let Some(gradients) = tables
             && !self.beside_image(&image.h, gradients)
@@ -786,9 +792,13 @@ impl Work<'_> {
     fn tilted_place(&mut self, h: &mut NiftiHeader) {
         if self.notices.fix() {
             let m = h.sform();
-            let prefs = &self.options.prefs;
-            set_matrix(h, &reshape::upright(&m), false, prefs, &mut self.log);
-            [h.srow_x, h.srow_y, h.srow_z] = [m[0], m[1], m[2]];
+            let upright = reshape::upright(&m);
+            // (A slice without an end has no plane to set straight: its place stays.)
+            if upright.iter().flatten().all(|v| v.is_finite()) {
+                let prefs = &self.options.prefs;
+                set_matrix(h, &upright, false, prefs, &mut self.log);
+                [h.srow_x, h.srow_y, h.srow_z] = [m[0], m[1], m[2]];
+            }
             return;
         }
         h.srow_y[2] = 0.0;

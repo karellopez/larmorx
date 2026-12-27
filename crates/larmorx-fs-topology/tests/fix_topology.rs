@@ -159,20 +159,17 @@ fn subject(dir: &Path, n: i32) {
     });
 }
 
-/// recon-all's call but for the volumes' names, with fewer patches and generations.
-const CALL: &str = "-nomgz -brain brain.mgh -wm wm.mgh -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh -ga -seed 1234";
+/// recon-all's names but for the volumes' (its search is `-ga -seed 1234`).
+const NAMES: &str = "-nomgz -brain brain.mgh -wm wm.mgh -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh";
 
 /// A run in a folder: its status, its two streams.
-fn fix(dir: &Path, words: &str, mode: UpstreamDefects, threads: usize) -> (i32, String, String) {
+fn fix(dir: &Path, words: &[&str], mode: UpstreamDefects, threads: usize) -> (i32, String, String) {
     let mut env = Environment::new();
     env.set(b"OMP_NUM_THREADS", threads.to_string().as_bytes());
     env.set(b"SURFER_SIDEDOOR", b"1");
     env.set(b"SUBJECTS_DIR", dir.display().to_string().as_bytes());
     let (out, err) = (Text::default(), Text::default());
-    let args: Vec<Vec<u8>> = words
-        .split_whitespace()
-        .map(|w| w.as_bytes().to_vec())
-        .collect();
+    let args: Vec<Vec<u8>> = words.iter().map(|w| w.as_bytes().to_vec()).collect();
     let (o, e) = (Box::new(out.clone()), Box::new(err.clone()));
     let status = larmorx_fs_topology::run("mris_fix_topology", &args, env, mode, o, e);
     (status.expect("a program"), out.get(), err.get())
@@ -193,61 +190,75 @@ fn hash(path: &Path) -> String {
     d.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
-/// Every platform's surfaces: recorded on Linux x64.
+/// The files of a run: the corrected surface, the defects' three files, and one hash of whatever a search saved.
+fn files(dir: &Path) -> String {
+    let surf = dir.join("s/surf");
+    let mut names: Vec<_> = std::fs::read_dir(dir.join("saved"))
+        .expect("a folder")
+        .map(|e| e.expect("an entry").path())
+        .collect();
+    names.sort();
+    let mut saved = Sha256::new();
+    for f in &names {
+        saved.update(f.file_name().expect("a name").to_string_lossy().as_bytes());
+        saved.update(hash(f));
+    }
+    let mut all: Vec<String> = [
+        "orig.premesh",
+        "defect_labels",
+        "defect_borders",
+        "defect_chull",
+    ]
+    .iter()
+    .map(|f| hash(&surf.join(format!("lh.{f}"))))
+    .collect();
+    if !names.is_empty() {
+        let d = saved.finalize();
+        all.push(d.iter().take(8).map(|b| format!("{b:02x}")).collect());
+    }
+    all.join(" ")
+}
+
+/// The cases: the ball's side, the options after the names, the mode, the files. Every one with `reproduce` gives the official program's
+/// files (`beside.py balls`); every search, kind of smoothing and way of taking edges stands in one.
+#[rustfmt::skip]
+const CASES: &[(i32, &str, UpstreamDefects, &str)] = &[
+    (6, "-ga -seed 1234 -patches 4 -niters 3", Reproduce, "40982f5091029c17 a20cfc1709005f04 35af97a1757e4b12 059967ee5794b4a2"),
+    (6, "-ga -seed 1234 -patches 4 -niters 3", Fix, "40982f5091029c17 a20cfc1709005f04 35af97a1757e4b12 059967ee5794b4a2"),
+    (9, "-ga -seed 1234 -niters 12", Reproduce, "0e914c2daab89bab 815873a73625010f d739997ba051cec9 0f8e81977639ab81"),
+    (9, "-ga -seed 1234 -patches 5 -smooth 1 -niters 2 -int", Reproduce, "5881a136f677fae8 815873a73625010f d739997ba051cec9 0f8e81977639ab81"),
+    (9, "-ga -seed 1234 -patches 5 -select 0 -eliminate 0 -generations 2", Fix, "cd3748ae8eb2a22b 815873a73625010f d739997ba051cec9 0f8e81977639ab81"),
+    (9, "-ga -seed 1234 -patches 6 -smooth 3 -keep 1 -niters 2 -s 2", Reproduce, "34d6da19174274a3 815873a73625010f d739997ba051cec9 0f8e81977639ab81"),
+    (9, "-ga -seed 1234 -patches 6 -smooth 4 -match 0 -niters 2 -unmri 0", Reproduce, "d93ca373d64f2ed5 815873a73625010f d739997ba051cec9 0f8e81977639ab81"),
+    (9, "-ga -seed 1234 -patches 6 -edge_table 1 -niters 4", Reproduce, "20a81438ada0c335 815873a73625010f d739997ba051cec9 0f8e81977639ab81"),
+    (9, "-ga -seed 1234 -variable 1 -niters 3", Reproduce, "02bb9ea347c8e125 815873a73625010f d739997ba051cec9 0f8e81977639ab81"),
+    (9, "-ga -seed 1234 -patches 3 -niters 2 -movie -save saved -1", Reproduce, "6605aff34b2201b2 815873a73625010f d739997ba051cec9 0f8e81977639ab81 c44edfd812918c85"),
+    (9, "-seed 1234 -noadd", Reproduce, "fe6b9be6c23682b2 815873a73625010f d739997ba051cec9 0f8e81977639ab81"),
+    (20, "-seed 1234 -add", Reproduce, "85a2f9008ca5d0d1 766e974b9b2bb42d 118fd41aa257381c 596c5920399cc949"),
+    (9, "-random 5 -seed 1234 -noadd -save saved 0", Reproduce, "db6e05cb4480c5a0 815873a73625010f d739997ba051cec9 0f8e81977639ab81 cad82063319184e5"),
+];
+
+/// Every platform's files: recorded on Linux x64.
 #[test]
-fn one_surface_for_every_number_of_threads() {
+fn one_answer_for_every_number_of_threads() {
     let mut wrong = Vec::new();
-    for (n, words, mode, want) in [
-        (
-            6,
-            "-patches 4 -niters 3",
-            Reproduce,
-            "40982f5091029c17 a20cfc1709005f04 35af97a1757e4b12 059967ee5794b4a2",
-        ),
-        (
-            6,
-            "-patches 4 -niters 3",
-            Fix,
-            "40982f5091029c17 a20cfc1709005f04 35af97a1757e4b12 059967ee5794b4a2",
-        ),
-        (
-            9,
-            "-niters 12",
-            Reproduce,
-            "0e914c2daab89bab 815873a73625010f d739997ba051cec9 0f8e81977639ab81",
-        ),
-        (
-            9,
-            "-patches 5 -smooth 1 -niters 2 -int",
-            Reproduce,
-            "5881a136f677fae8 815873a73625010f d739997ba051cec9 0f8e81977639ab81",
-        ),
-        (
-            9,
-            "-patches 5 -select 0 -eliminate 0 -generations 2",
-            Fix,
-            "cd3748ae8eb2a22b 815873a73625010f d739997ba051cec9 0f8e81977639ab81",
-        ),
-    ] {
+    for &(n, words, mode, want) in CASES {
         let mut first: Option<(String, String)> = None;
         for threads in [1, 3] {
             let dir = tempfile::tempdir().expect("a folder");
             subject(dir.path(), n);
-            let (status, out, err) = fix(
-                dir.path(),
-                &format!("{CALL} -verbose_low {words} s lh"),
-                mode,
-                threads,
-            );
-            assert_eq!(status, 0, "{out}{err}");
-            let surf = dir.path().join("s/surf");
-            let names = [
-                "orig.premesh",
-                "defect_labels",
-                "defect_borders",
-                "defect_chull",
-            ];
-            let got = names.map(|f| hash(&surf.join(format!("lh.{f}")))).join(" ");
+            let saved = dir.path().join("saved");
+            std::fs::create_dir(&saved).expect("a folder");
+            // (an absolute name, which holds a drive and backslashes on Windows)
+            let place = saved.display().to_string();
+            let line = format!("{NAMES} {words} -verbose_low s lh");
+            let line: Vec<&str> = line
+                .split_whitespace()
+                .map(|w| if w == "saved" { &place } else { w })
+                .collect();
+            let (status, out, err) = fix(dir.path(), &line, mode, threads);
+            assert_eq!(status, 0, "{words}: {out}{err}");
+            let got = files(dir.path());
             let told = err
                 .lines()
                 .filter(|l| l.starts_with("generation") || l.starts_with("fll"))
@@ -257,7 +268,7 @@ fn one_surface_for_every_number_of_threads() {
                 assert_eq!((g, t), (&got, &told), "{n} {words}: {threads} threads");
             }
             if let Ok(to) = std::env::var("LARMORX_KEEP_TOPOLOGY") {
-                let to = Path::new(&to).join(format!("{n}-{}", words.replace(' ', "")));
+                let to = Path::new(&to).join(format!("{n}{}{mode:?}", words.replace(' ', "")));
                 std::fs::create_dir_all(&to).expect("a folder");
                 subject(&to, n);
                 std::fs::write(
@@ -281,27 +292,88 @@ fn one_surface_for_every_number_of_threads() {
 fn what_is_missing_is_told() {
     let dir = tempfile::tempdir().expect("a folder");
     subject(dir.path(), 6);
-    for (words, status, on_err) in [
-        ("", 1, ""),
-        ("-ga s", 1, "the hemisphere is missing"),
-        ("-ga -seed", 1, "option -seed needs a value"),
-        ("-nonsense s lh", 1, "unknown option -nonsense"),
-        ("-ga -mgz s rh", 1, "could not read input surface"),
-        ("-ga -brain none s lh", 1, "could not read brain volume"),
+    let with = |more: &str| format!("{NAMES} {more} s lh");
+    for (words, mode, status, on_err) in [
+        ("", Fix, 1, ""),
+        ("-ga s", Fix, 1, "the hemisphere is missing"),
+        ("-ga -seed", Fix, 1, "option -seed needs a value"),
+        ("-ga -seed", Reproduce, 139, ""),
+        ("-nonsense s lh", Fix, 1, "unknown option -nonsense"),
+        ("-ga -mgz s rh", Fix, 255, "could not read input surface"),
         (
-            "s lh",
-            1,
-            "does not do a search other than the genetic one (-ga) yet",
+            "-ga -brain none s lh",
+            Fix,
+            255,
+            "could not read brain volume",
         ),
-        ("-ga -smooth 0 s lh", 1, "this form of -smooth"),
         (
             "-ga -sphere_smooth -2 s lh",
+            Fix,
             1,
             "-sphere_smooth needs a number of 0 or more",
         ),
+        (
+            &with("-ga -patches -1"),
+            Fix,
+            252,
+            "-patches needs a number of 0 or more",
+        ),
+        (
+            &with("-ga -seed 1 -patches 2"),
+            Fix,
+            252,
+            "every parent of a generation is the same patch",
+        ),
+        (
+            &with("-ga -seed 1 -mappings 1"),
+            Fix,
+            1,
+            "-mappings is not possible",
+        ),
+        (&with("-ga -seed 1 -mappings 1"), Reproduce, 139, ""),
+        (&with("-seed 1"), Fix, 1, "ASSERTION FAILED"),
+        (&with("-seed 1"), Reproduce, 139, "ASSERTION FAILED"),
     ] {
-        let (got, out, err) = fix(dir.path(), words, Fix, 1);
-        assert!(got != 0 && status != 0, "{words}: {got} {out}{err}");
+        let line: Vec<&str> = words.split_whitespace().collect();
+        let (got, out, err) = fix(dir.path(), &line, mode, 1);
+        assert_eq!(got, status, "{words}: {out}{err}");
         assert!(err.contains(on_err), "{words}: {err}");
+    }
+}
+
+/// The defects' files alone (`-diagonly`), with the state of each of their vertices; the defect's own vertex told in the soap bubble (`-v`);
+/// one defect alone (`-correct_defect`), whose status is an error's in FreeSurfer (FS-2209).
+#[test]
+fn what_is_looked_at_on_the_way() {
+    let dir = tempfile::tempdir().expect("a folder");
+    subject(dir.path(), 9);
+    let run = |more: &str, mode| {
+        let line = format!("{NAMES} {more} s lh");
+        fix(
+            dir.path(),
+            &line.split_whitespace().collect::<Vec<_>>(),
+            mode,
+            2,
+        )
+    };
+    let surf = dir.path().join("s/surf");
+    let (status, out, err) = run("-ga -diagonly", Reproduce);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("saving diagnostic information and exiting....\n"));
+    assert!(!surf.join("lh.orig.premesh").exists());
+    let b = std::fs::read(surf.join("lh.defect_status")).expect("the vertices' states");
+    let state: Vec<f32> = b[15..]
+        .chunks_exact(4)
+        .map(|c| f32::from_be_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
+    let in_defects = state.iter().filter(|v| **v != 0.0).count();
+    assert!(in_defects > 2 && state.contains(&1.0), "{in_defects}");
+    let v = state.iter().position(|v| *v == 1.0).expect("a kept vertex");
+    let (_, out, _) = run(&format!("-ga -seed 1 -niters 0 -s 1 -v {v}"), Reproduce);
+    assert!(!out.is_empty());
+    for (mode, want) in [(Fix, 0), (Reproduce, 252)] {
+        let (status, _, err) = run("-ga -seed 1 -niters 0 -correct_defect 0", mode);
+        assert_eq!(status, want, "{err}");
+        assert!(err.contains("TERMINATING PROGRAM AFTER CORRECTED DEFECT"));
     }
 }

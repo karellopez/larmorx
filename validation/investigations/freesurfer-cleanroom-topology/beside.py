@@ -162,21 +162,27 @@ def patches(args: argparse.Namespace) -> int:
 
 
 def balls(args: argparse.Namespace) -> int:
-    """The crate's own cases (``LARMORX_KEEP_TOPOLOGY``) by the official program."""
-    call = ["-nomgz", "-brain", "brain.mgh", "-wm", "wm.mgh", "-sphere", "qsphere.nofix", "-inflated", "inflated.nofix", "-orig", "orig.nofix", "-out", "orig.premesh", "-ga", "-seed", "1234", "-verbose_low"]  # fmt: skip
+    """The crate's own cases (``LARMORX_KEEP_TOPOLOGY``) by the official program: the same sums of its files."""
+    call = "-nomgz -brain brain.mgh -wm wm.mgh -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh"
+
+    def total(b: bytes) -> str:
+        return hashlib.sha256(b).hexdigest()[:16]
+
     bad = 0
     for case in sorted(Path(args.folder).iterdir()):
         words, mode, got = (case / "ours.txt").read_text().splitlines()[:3]
         with tempfile.TemporaryDirectory(dir=args.scratch) as home:
             sub = Path(home) / "s"
             shutil.copytree(case / "s", sub)
-            status, _ = official(Path(home), sub / "surf", ["mris_fix_topology", *call, *words.split(), "s", "lh"])  # fmt: skip
-            theirs = [
-                hashlib.sha256(numbers(sub / "surf" / f"lh.{n}")).hexdigest()[:16] for n in FILES
-            ]
+            (sub / "surf" / "saved").mkdir()
+            status, _ = official(Path(home), sub / "surf", ["mris_fix_topology", *call.split(), *words.split(), "-verbose_low", "s", "lh"])  # fmt: skip
+            theirs = [total(numbers(sub / "surf" / f"lh.{n}")) for n in FILES]
+            saved = sorted((sub / "surf" / "saved").iterdir())
+            if saved:
+                theirs.append(total(b"".join(f.name.encode() + total(numbers(f)).encode() for f in saved)))  # fmt: skip
         same = got.split() == theirs
         bad += not same
-        print(f"{case.name} ({mode}): status {status}, {'the same files' if same else 'different files'}")  # fmt: skip
+        print(f"{case.name}: status {status}, {'the same files' if same else 'different files'}")
     return bad
 
 

@@ -4,6 +4,7 @@
 
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 HOME = Path(
@@ -12,7 +13,7 @@ HOME = Path(
     )
 )
 sys.path[:0] = [str(HOME / "tools" / "options"), str(HOME)]
-os.environ.setdefault("WORK", str(Path(os.environ.get("TMPDIR", "/tmp"))))
+os.environ.setdefault("WORK", tempfile.gettempdir())
 import trials  # noqa: E402
 
 __all__ = ["trials"]

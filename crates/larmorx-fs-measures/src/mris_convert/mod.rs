@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `mris_convert` (`specs/mris_convert.md`): a surface, and what belongs to its vertices, from one format to another, changed on its way.
-//!
-//! **Not finished** (no command runs it yet): what it says it does not have.
 
+mod angles;
 mod at_once;
+mod finer;
 mod options;
 mod paint;
+mod patch;
+mod regions;
+mod split;
 
 use std::sync::Arc;
 
-use larmorx_core::defects::{FS_1963, FS_1964};
+use larmorx_core::defects::{FS_1963, FS_1964, FS_1971, FS_2440, FS_2462};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::io::ftype;
@@ -18,24 +21,26 @@ use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::{Mri, VolGeom, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::gifti_parts::{Overlay, SHAPE_INTENT, write_combined};
 use larmorx_fs_surf::read::mris_read;
 use larmorx_fs_surf::shape::{Shape, columns, fours};
 use larmorx_fs_surf::surface::{Values, kind};
 use larmorx_fs_surf::values::{read_values, write_values_called};
 use larmorx_fs_surf::write::mris_write;
-use larmorx_fs_surf::{Columns, Mesh, Surface};
+use larmorx_fs_surf::{Columns, Mesh, Surface, names};
 use larmorx_fs_volumes::formats::AnyFormat;
 
+use crate::mri_label2label::show;
 use crate::on_surface;
 use options::{Centre, Options};
 
 const PROGRAM: &[u8] = b"mris_convert";
 const HELP: &[u8] = include_bytes!("help.txt");
 
-/// What is not there yet.
-fn missing(p: &mut Process, what: &str) -> Stop {
-    p.put_err(format!("larmorx does not have mris_convert's {what} yet\n").as_bytes());
-    Stop::Exit(1)
+/// An error of larmorx's own, where FreeSurfer crashes or writes what has no meaning: status 1.
+fn said(p: &mut Process, what: &str) -> i32 {
+    p.put_err(&[PROGRAM, b": ", what.as_bytes(), b"\n"].concat());
+    1
 }
 
 /// The command line.
@@ -75,13 +80,42 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     if let Some(status) = paint::between(p, input, output)? {
         return Ok(status);
     }
-    p.put_out(&[b"Reading in ", &input[..], b"\n"].concat());
-    if o.patch || o.split {
-        return Err(missing(p, "patches and split GIFTI files"));
+    let mut cut = None;
+    let mut unwritten = false;
+    let mut s = if o.patch {
+        let (s, of) = patch::read(p, input, o.original.as_deref())?;
+        cut = of;
+        s
+    } else if let (true, Some(folder)) = (o.split, &o.folder) {
+        let (s, all) = split::split(p, input, folder)?;
+        unwritten = !all;
+        s
+    } else {
+        p.put_out(&[b"Reading in ", &input[..], b"\n"].concat());
+        read(p, input)?
+    };
+    if o.upsample.is_some_and(|[n, _]| n > 0) && cut.is_some() {
+        return no_finer_patch(p);
     }
-    let mut s = read(p, input)?;
     change(p, &mut s, &o, command)?;
-    write(p, &mut s, &o, &files[1], output)
+    let status = write(p, &mut s, &o, cut.as_ref(), &files[1], output)?;
+    if unwritten && status == 0 {
+        return Ok(ended(p, 1));
+    }
+    Ok(status)
+}
+
+/// FS-2440: a patch is not made finer.
+fn no_finer_patch(p: &mut Process) -> Result<i32, Stop> {
+    if p.mode().reproduce() {
+        p.note(
+            &FS_2440,
+            "FreeSurfer's end, without the numbers from memory",
+        );
+        return Ok(252);
+    }
+    p.note(&FS_2440, "an error");
+    Ok(said(p, "--upsample does not go together with a patch (-p)"))
 }
 
 fn read(p: &mut Process, name: &[u8]) -> Result<Surface, Stop> {
@@ -101,13 +135,15 @@ fn moved(s: &mut Surface, by: impl Fn([f32; 3]) -> [f32; 3]) {
 
 /// What is asked of the surface before it is written (§2, step 3).
 fn change(p: &mut Process, s: &mut Surface, o: &Options, command: Vec<u8>) -> Result<(), Stop> {
-    if o.reversed {
+    // (a patch, and a file whose overlays are written one by one, are taken as they are)
+    let as_read = o.patch || o.split;
+    if o.reversed && !as_read {
         p.put_out(b"Reversing faces\n");
         moved(s, |[x, y, z]| [-x, y, z]);
         let faces = s.mesh.faces().iter().map(|&[a, b, c]| [c, b, a]);
         s.mesh = Arc::new(Mesh::new(s.mesh.vertices(), faces.collect()));
     }
-    if o.center {
+    if o.center && !as_read {
         let mut shape = Shape::bare(s.mesh.clone(), fours(&s.position));
         shape.measure_bounds();
         let c = shape.bounds.centre;
@@ -115,8 +151,8 @@ fn change(p: &mut Process, s: &mut Surface, o: &Options, command: Vec<u8>) -> Re
         s.position = columns(&shape.at);
         s.centre = shape.bounds.centre;
     }
-    if o.upsample.is_some_and(|[n, _]| n > 0) {
-        return Err(missing(p, "finer surfaces"));
+    if let Some([times, order]) = o.upsample.filter(|q| q[0] > 0) {
+        *s = finer::finer(p, s, times, order)?;
     }
     if o.no_commands {
         let n = s.commands.len();
@@ -153,15 +189,28 @@ fn change(p: &mut Process, s: &mut Surface, o: &Options, command: Vec<u8>) -> Re
     if o.to_scanner || o.to_tkregister {
         to_space(p, s, o.to_scanner)?;
     }
-    if o.talairach.is_some() {
-        return Err(missing(p, "Talairach coordinates"));
+    if let Some(subject) = &o.talairach {
+        let Returned::New(m) = p.devolve_xfm(subject, None, None)? else {
+            return Err(Stop::Exit(1));
+        };
+        p.put_out(b"Applying talairach transform\n");
+        show(p, &m);
+        // (the box around the surface stays that of before)
+        moved(s, through(&m));
     }
     if o.rescale {
         if s.group_area <= 0.0 {
             p.put_out(b"ERROR: cannot rescale a non-group surface\n");
             return Err(Stop::Exit(1));
         }
-        return Err(missing(p, "group surfaces' own size"));
+        let shape = on_surface::measured(p, s, p.io_threads())?;
+        let by = f64::from(s.group_area) / f64::from(shape.totals.area);
+        let by = by.sqrt() as f32;
+        let mut shape = Shape::bare(s.mesh.clone(), fours(&s.position));
+        shape.scale_around_centre([by; 3]);
+        s.position = columns(&shape.at);
+        s.centre = shape.bounds.centre;
+        s.face_normal = None;
     }
     if o.scale > 0.0 {
         let k = f64::from(o.scale);
@@ -238,17 +287,21 @@ fn write(
     p: &mut Process,
     s: &mut Surface,
     o: &Options,
+    cut: Option<&patch::Patch>,
     second: &[u8],
     output: &[u8],
 ) -> Result<i32, Stop> {
     if !o.overlays.is_empty() {
         if o.merge {
-            return Err(missing(p, "overlays in one GIFTI file"));
+            return merged(p, s, &o.overlays, output);
         }
         return overlay(p, s, &o.overlays[0], output);
     }
-    if o.annotation.is_some() || o.label.is_some() {
-        return Err(missing(p, "annotations"));
+    if let Some(name) = &o.annotation {
+        return regions::annotation(p, s, o, name, output);
+    }
+    if let Some((file, name)) = &o.label {
+        return regions::label(p, s, o, (file, name), output);
     }
     if let Some(name) = &o.volume {
         let Some(mut m) = p.read_volume(name, ftype::UNKNOWN, true)? else {
@@ -258,6 +311,10 @@ fn write(
         let code = p.write_named(&mut m, output)?;
         return Ok(ended(p, code));
     }
+    if let Some(cut) = cut {
+        let code = patch::write(p, s, cut, output)?;
+        return Ok(ended(p, code));
+    }
     if o.normals {
         return normals(p, s, output);
     }
@@ -265,9 +322,22 @@ fn write(
         return told(p, s, o.neighbours, output);
     }
     if o.union {
-        let Some(both) = union(p, s, second)? else {
+        let Some(mut both) = union(p, s, second)? else {
             return Ok(ended(p, 1));
         };
+        if names::file_name_type(p, output) == names::format::BINARY {
+            // (the file's form: the old quadrangles' in FreeSurfer)
+            let reproduce = p.mode().reproduce();
+            let how = if reproduce {
+                "the quadrangle file"
+            } else {
+                "the triangle file"
+            };
+            p.note(&FS_2462, how);
+            if !reproduce {
+                both.kind = kind::TRIANGLE;
+            }
+        }
         let code = mris_write(p, &both, output)?;
         return Ok(ended(p, code));
     }
@@ -299,8 +369,22 @@ fn write(
         p.put_out(b"Adding Vol Geom\n");
         s.geometry = (**g).clone();
     }
+    if o.upsample.is_some_and(|q| q[0] > 0) && names_itself(output) {
+        let how = if p.mode().fix() {
+            "the input's"
+        } else {
+            "a temporary file's (another in every run of FreeSurfer)"
+        };
+        p.note(&FS_1971, how);
+    }
     let code = mris_write(p, s, output)?;
     Ok(ended(p, code))
+}
+
+/// Whether a surface's file holds the surface's name.
+fn names_itself(output: &[u8]) -> bool {
+    let low = output.to_ascii_lowercase();
+    [&b".gii"[..], b".asc"].iter().any(|e| low.ends_with(e))
 }
 
 /// Three numbers of every vertex as a volume of three frames.
@@ -398,19 +482,63 @@ fn union(p: &mut Process, a: &Surface, second: &[u8]) -> Result<Option<Surface>,
     Ok(Some(s))
 }
 
-/// Numbers of the vertices in the output's format.
-fn overlay(p: &mut Process, s: &Surface, name: &[u8], output: &[u8]) -> Result<i32, Stop> {
-    let mut v = Values::none(s.mesh.vertices());
+/// The values of an overlay; the exit status of a run that ends there.
+fn values_of(p: &mut Process, s: &Surface, name: &[u8]) -> Result<Result<Vec<f32>, i32>, Stop> {
+    // (numbers that lay beside the surface in its file stay where an overlay cannot be read)
+    let mut v = s.values.as_deref().cloned();
+    let mut v = v.take().unwrap_or_else(|| Values::none(s.mesh.vertices()));
     let read = read_values(p, s, name, &mut v)?;
     if read != 0 {
         if p.mode().fix() {
             p.note(&FS_1963, "an error");
             let t = [PROGRAM, b": could not read the overlay ", name].concat();
             p.put_err(&[&t[..], b"\n"].concat());
-            return Ok(1);
+            return Ok(Err(1));
         }
         p.note(&FS_1963, "zeros");
     }
-    let code = write_values_called(p, s, &v.curvature, output, Some(name))?;
+    Ok(Ok(v.curvature))
+}
+
+/// Numbers of the vertices in the output's format.
+fn overlay(p: &mut Process, s: &Surface, name: &[u8], output: &[u8]) -> Result<i32, Stop> {
+    let v = match values_of(p, s, name)? {
+        Ok(v) => v,
+        Err(status) => return Ok(status),
+    };
+    let code = write_values_called(p, s, &v, output, Some(name))?;
+    Ok(ended(p, code))
+}
+
+/// What an overlay's name says its numbers are.
+fn what_of(name: &[u8]) -> &'static [u8] {
+    const KNOWN: [(&[u8], &[u8]); 6] = [
+        (b".thickness", b"Thickness"),
+        (b".curv", b"CurvatureRadial"),
+        (b".sulc", b"SulcalDepth"),
+        (b".area", b"Area"),
+        (b".volume", b"Volume"),
+        (b".jacobian", b"Jacobian"),
+    ];
+    let has = |w: &[u8]| name.windows(w.len()).any(|t| t == w);
+    KNOWN.iter().rfind(|q| has(q.0)).map_or(b"", |q| q.1)
+}
+
+/// The surface and several overlays in one GIFTI file.
+fn merged(p: &mut Process, s: &Surface, files: &[Vec<u8>], output: &[u8]) -> Result<i32, Stop> {
+    let mut overlays = Vec::with_capacity(files.len());
+    for name in files {
+        let v = match values_of(p, s, name)? {
+            Ok(v) => v,
+            Err(status) => return Ok(status),
+        };
+        overlays.push(Overlay {
+            name: Some(name.clone()),
+            what: what_of(name).to_vec(),
+            intent: SHAPE_INTENT,
+            frames: vec![v],
+        });
+    }
+    let code = write_combined(p, s, &overlays, output)?;
     Ok(ended(p, code))
 }

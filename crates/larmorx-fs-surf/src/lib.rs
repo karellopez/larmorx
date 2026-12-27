@@ -49,6 +49,7 @@ pub mod mesh;
 mod moves;
 pub mod names;
 pub mod nearest;
+pub mod patch;
 pub mod patches;
 pub mod positions;
 mod quadrangle;
@@ -70,6 +71,7 @@ pub mod values;
 pub mod write;
 
 pub use columns::Columns;
+pub use forms::gifti::parts as gifti_parts;
 pub use mesh::Mesh;
 pub use rings::Rings;
 pub use shape::Shape;

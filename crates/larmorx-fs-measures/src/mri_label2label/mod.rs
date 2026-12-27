@@ -26,6 +26,8 @@ mod paths;
 mod surface;
 mod volume;
 
+pub(crate) use volume::show;
+
 use options::{Asked, Method, Options, parse};
 
 const PROGRAM: &[u8] = b"mri_label2label";

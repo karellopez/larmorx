@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The options of `mris_convert` that do their work where they stand and end the program (`specs/mris_convert.md` §1, §3).
 
-use larmorx_core::defects::FS_1962;
+use larmorx_core::defects::{FS_1962, FS_2437, FS_2441, FS_2444};
+use larmorx_fs_core::clib::atoi;
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::io::ftype;
-use larmorx_fs_core::mri::Mri;
+use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::volume::VolOut;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::read::mris_read;
@@ -14,6 +15,7 @@ use larmorx_fs_surf::{Columns, Surface};
 use larmorx_fs_volumes::formats::AnyFormat;
 
 use super::options::lacking;
+use super::{angles, finer, said};
 use crate::on_surface;
 
 const OPTIONS: [(&[u8], usize, &str); 7] = [
@@ -167,11 +169,81 @@ pub(super) fn run(
                 false,
             )
         }
+        b"--max-edge-stat" => {
+            let s = surface(p, &v[0])?;
+            let Some(greatest) = edge_measure(p, &s, atoi(&v[1]))? else {
+                return Ok(1);
+            };
+            let mut m = row(p, &greatest)?;
+            p.put_out(&[b"Writing vertex max edge stat to ", &v[2][..], b"\n"].concat());
+            p.write_named(&mut m, &v[2])
+        }
         _ => {
-            p.put_err(&[b"larmorx does not have mris_convert's ", option, b" yet\n"].concat());
-            Ok(1)
+            let s = surface(p, &v[0])?;
+            let Some(all) = angles::angles(p, &s)? else {
+                return Ok(said(
+                    p,
+                    "the surface has no volume geometry to measure angles with",
+                ));
+            };
+            let n = s.mesh.vertices() as i32;
+            let mut m = p.mri_alloc_sequence(n, 1, 1, types::FLOAT, 6)?;
+            m.voxels = Some(
+                all.into_iter()
+                    .flatten()
+                    .flat_map(f32::to_le_bytes)
+                    .collect(),
+            );
+            p.write_named(&mut m, &v[1])
         }
     }
+}
+
+/// The greatest measure of each vertex's edges (`specs/freesurfer-surfio.md` §116): 0 their length, 1 the cosine of the angle between
+/// their faces' normals, 2 that angle in degrees.
+fn edge_measure(p: &mut Process, s: &Surface, which: i32) -> Result<Option<Vec<f32>>, Stop> {
+    let finer::Edges { all, stop } = finer::edges(p, &s.mesh);
+    let reproduce = p.mode().reproduce();
+    if let Some(t) = stop {
+        let how = if reproduce {
+            p.put_out(t.as_bytes());
+            "the edges before the first of a border alone"
+        } else {
+            "every edge measured"
+        };
+        p.note(&FS_2437, how);
+    }
+    if !(0..=2).contains(&which) {
+        if reproduce {
+            p.note(&FS_2444, "FreeSurfer's crash");
+            return Err(Stop::Exit(139));
+        }
+        p.note(&FS_2444, "an error");
+        let t = format!("ERROR: MRISmaxEdgeStatToOverlay() metricid {which} unrecognized\n");
+        p.put_out(t.as_bytes());
+        return Ok(None);
+    }
+    let of = |e: finer::Edge| match which {
+        0 => finer::length(&s.position, e),
+        1 => finer::bend(&s.position, &s.mesh, e),
+        _ => finer::degrees(finer::bend(&s.position, &s.mesh, e)),
+    };
+    let mut greatest = vec![0f32; s.mesh.vertices()];
+    let (mut sum, mut count) = (0.0, 0u32);
+    for e in all.into_iter().filter(|e| which == 0 || e.has_two_faces()) {
+        let v = of(e);
+        for end in e.ends {
+            let to = &mut greatest[end as usize];
+            if f64::from(to.abs()) < v.abs() {
+                *to = v as f32;
+            }
+        }
+        (sum, count) = (sum + v, count + 1);
+    }
+    let mean = sprintf_f64(b"%g", sum / f64::from(count));
+    let t = format!("MRISmaxEdgeStatToOverlay(): metric {which}   avg ");
+    p.put_out(&[t.as_bytes(), &mean, b"\n"].concat());
+    Ok(Some(greatest))
 }
 
 /// The volume between two triangles, by three tetrahedra with the outer one's first corner in common.
@@ -207,15 +279,24 @@ fn between(
         let Some(l) = on_surface::label_of(p, name)? else {
             return Ok(1);
         };
-        for q in l.points() {
-            if let Some(i) = usize::try_from(q.vno).ok().and_then(|v| inside.get_mut(v)) {
-                *i = true;
-            }
-        }
+        let Some(m) = on_surface::mask(p, &l, n, false)? else {
+            return Ok(1);
+        };
+        let m = on_surface::first_frame(p, &m, n)?;
+        inside = m.into_iter().map(|v| v != 0.0).collect();
     }
-    if pial.mesh.vertices() != n {
-        p.put_err(b"larmorx does not have mris_convert's answer to surfaces of two sizes yet\n");
-        return Ok(1);
+    let m = pial.mesh.vertices();
+    if m != n && p.mode().fix() {
+        p.note(&FS_2441, "an error");
+        let t = format!("the surfaces have {n} and {m} vertices");
+        return Ok(said(p, &t));
+    }
+    if m < n {
+        p.note(&FS_2441, "FreeSurfer's crash");
+        return Err(Stop::Exit(139));
+    }
+    if m > n {
+        p.note(&FS_2441, "the second one's first vertices");
     }
     let at = |c: &Columns| fours(c);
     let (inner, outer) = (at(&white.position), at(&pial.position));

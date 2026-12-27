@@ -3,7 +3,7 @@
 //! GIFTI file of labels or a volume of one voxel a vertex; and an annotation file read as such a volume (`specs/freesurfer-io.md` §119).
 
 use crate::on_surface::first_frame;
-use larmorx_core::defects::{FS_49, FS_126, FS_355, FS_624};
+use larmorx_core::defects::{FS_49, FS_126, FS_355, FS_624, FS_2439};
 use larmorx_fs_core::files::{has_folder, path_of};
 use larmorx_fs_core::io::ctabbin::Stream;
 use larmorx_fs_core::io::{CFile, ftype};
@@ -11,7 +11,8 @@ use larmorx_fs_core::labels::ctabops::find_annotation;
 use larmorx_fs_core::mri::{ColorTable, Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::values::{read_gifti, write_gifti_labels};
+use larmorx_fs_surf::gifti_parts::{read_regions, write_colours};
+use larmorx_fs_surf::values::write_gifti_labels;
 use larmorx_fs_surf::{Hemisphere, Surface, names};
 use larmorx_fs_volumes::formats::AnyFormat;
 
@@ -123,16 +124,56 @@ fn to_read(p: &mut Process, s: &Surface, name: &[u8]) -> Result<(Vec<u8>, i32), 
 
 /// `MRISreadAnnotation`: none after its message.
 pub(crate) fn read(p: &mut Process, s: &Surface, name: &[u8]) -> Result<Option<Annotation>, Stop> {
+    read_as(p, s, name, None, None)
+}
+
+/// [`read`] from one data array of a GIFTI file, `only`, and with `table` in the place of the file's colours.
+pub(crate) fn read_as(
+    p: &mut Process,
+    s: &Surface,
+    name: &[u8],
+    only: Option<i32>,
+    table: Option<&ColorTable>,
+) -> Result<Option<Annotation>, Stop> {
     let n = s.position.len();
     let (file, kind) = to_read(p, s, name)?;
     match kind {
-        ftype::GIFTI => Ok(read_gifti(p, &file, n)?.map(|v| Annotation {
-            of: v.annotation,
-            table: v.table,
-        })),
-        ftype::MGH | ftype::NII => of_volume(p, &file, n),
-        _ => Ok(of_annotation(p, &file, n)),
+        ftype::GIFTI => of_gifti(p, &file, n, only, table),
+        ftype::MGH | ftype::NII => of_volume(p, &file, n, table),
+        _ => Ok(of_annotation(p, &file, n, table)),
     }
+}
+
+fn of_gifti(
+    p: &mut Process,
+    file: &[u8],
+    n: usize,
+    only: Option<i32>,
+    table: Option<&ColorTable>,
+) -> Result<Option<Annotation>, Stop> {
+    let Some((v, own)) = read_regions(p, file, n, only, table)? else {
+        return Ok(None);
+    };
+    if own && p.mode().reproduce() {
+        p.note(&FS_2439, "the labels left to the file's own surface");
+        return Ok(Some(Annotation {
+            of: vec![0; n],
+            table: None,
+        }));
+    }
+    if own {
+        p.note(&FS_2439, "the file's labels");
+    }
+    if v.annotation.len() != n {
+        let m = v.annotation.len();
+        let t = format!(" has a surface of {m} vertices, not of {n}\n");
+        p.put_err(&[b"larmorx: the annotation ", file, t.as_bytes()].concat());
+        return Ok(None);
+    }
+    Ok(Some(Annotation {
+        of: v.annotation,
+        table: v.table,
+    }))
 }
 
 /// The rows of an annotation file after its count: a vertex and its region each.
@@ -146,7 +187,12 @@ fn rows(p: &mut Process, fp: &mut CFile, n: usize) -> Vec<u8> {
     rows
 }
 
-fn of_annotation(p: &mut Process, file: &[u8], n: usize) -> Option<Annotation> {
+fn of_annotation(
+    p: &mut Process,
+    file: &[u8],
+    n: usize,
+    given: Option<&ColorTable>,
+) -> Option<Annotation> {
     let shown = String::from_utf8_lossy(file).into_owned();
     let mut fp = match CFile::open(file, b"r") {
         Ok(f) => f,
@@ -179,6 +225,10 @@ fn of_annotation(p: &mut Process, file: &[u8], n: usize) -> Option<Annotation> {
         };
         *to = region;
     }
+    if let Some(t) = given {
+        let table = Some(t.clone());
+        return Some(Annotation { of, table });
+    }
     let more = fp.read_bytes(&mut four).0 == 4 && number(&four, 0) == TABLE;
     let table = if more {
         p.ctab_read_from_binary(Some(Stream::C(&mut fp)))
@@ -201,12 +251,21 @@ fn numbers(p: &mut Process, m: &Mri) -> Result<Vec<i32>, Stop> {
 }
 
 /// `__mrisreadseg2annot`: the regions by their place in a volume's colour table.
-fn of_volume(p: &mut Process, file: &[u8], n: usize) -> Result<Option<Annotation>, Stop> {
+fn of_volume(
+    p: &mut Process,
+    file: &[u8],
+    n: usize,
+    given: Option<&ColorTable>,
+) -> Result<Option<Annotation>, Stop> {
     let shown = String::from_utf8_lossy(file).into_owned();
     p.put_out(format!("__mrisreadseg2annot(): reading {shown} as a surface seg\n").as_bytes());
-    let Some(m) = p.read_volume(file, ftype::UNKNOWN, true)? else {
+    let Some(mut m) = p.read_volume(file, ftype::UNKNOWN, true)? else {
         return Ok(None);
     };
+    if let Some(t) = given {
+        p.put_out(b"__mrisreadseg2annot: Use Customized Colortable\n");
+        m.ct = Some(t.clone());
+    }
     let Some(table) = &m.ct else {
         let t = format!("ERROR: __mrisreadseg2annot(): {shown} does not have a colortable\n");
         p.put_out(t.as_bytes());
@@ -274,6 +333,17 @@ pub(crate) fn write(
     a: &Annotation,
     name: &[u8],
 ) -> Result<i32, Stop> {
+    write_as(p, s, a, name, true)
+}
+
+/// [`write`]; a GIFTI file without `labels` holds each vertex's colour in the place of its label.
+pub(crate) fn write_as(
+    p: &mut Process,
+    s: &Surface,
+    a: &Annotation,
+    name: &[u8],
+    labels: bool,
+) -> Result<i32, Stop> {
     let mut file = name.to_vec();
     if !has_folder(name) {
         file = among_labels(s, name, sided(name));
@@ -289,7 +359,8 @@ pub(crate) fn write(
         }
     }
     match kind {
-        ftype::GIFTI => return write_gifti_labels(p, &a.of, a.table.as_ref(), &file),
+        ftype::GIFTI if labels => return write_gifti_labels(p, &a.of, a.table.as_ref(), &file),
+        ftype::GIFTI => return Ok(write_colours(p, &a.of, &file)),
         ftype::MGH | ftype::NII => return write_volume(p, s, a, &file),
         _ => {}
     }

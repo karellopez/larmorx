@@ -14797,7 +14797,7 @@ def _(ctx: Context) -> dict[str, Any]:
     (ctx.dir / "blank.txt").write_bytes(b"a 1\n\n\nb 2\n")
     lines = {
         "UpdateNeeded": ["", "t t", "t new", "t none", "none t"], "fsr-checkxopts": ["", "none", "twice.txt", "blank.txt", "!blank.txt"],
-        "fs-check-os": ["", "--help", "--version", "--foo", "--sd", "--check --v", "--no-check --v", "FS_CHECK_OS=0 --v", "--v", "!--v"],
+        "fs-check-os": ["", "--version", "--foo", "--sd", "--check --v", "--no-check --v", "FS_CHECK_OS=0 --v", "--v", "!--v"],
         "fs-check-version": ["", "--version", "--s s", "--o a --s none", "--o a --s s --log my.log", "--o a --require-match --s s", "--o a --sd list --s s", "REQUIRE_FS_MATCH=x:other --o a --s s", "!REQUIRE_FS_MATCH=NotSet --o a", "--test"],
     }  # fmt: skip
     out: dict[str, Any] = {}

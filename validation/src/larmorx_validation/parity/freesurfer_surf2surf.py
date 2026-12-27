@@ -347,7 +347,7 @@ LINES = Lines(
     GROUPS,
     {"smoke": (40, 1), "standard": (600, 2)},
     draw,
-    {"mask": mask, "memory": ("FS-2368", "FS-2369")},
+    {"mask": mask, "memory": ("FS-2368", "FS-2369"), "before": True},
 )
 
 # ---------------------------------------------------------------- the calls of recon-all's chain and of people's scripts on real heads

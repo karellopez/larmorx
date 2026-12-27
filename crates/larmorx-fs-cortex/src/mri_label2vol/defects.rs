@@ -87,6 +87,7 @@ fn masked(p: &mut Process, surface: &Surface, name: &[u8]) -> Result<Vec<bool>, 
             let v = x.vno;
             let text = format!("ERROR: MRISlabel2Mask(): label vertex {v} is >= nvertices {n}");
             say(p, &[text.as_bytes()]);
+            p.flush();
             if told(p, &FS_1253, "FreeSurfer's crash", "an error") {
                 return Err(CRASHED);
             }
@@ -149,10 +150,7 @@ fn table(
         );
         return Err(refuse(p, &[text.as_bytes()]));
     }
-    if offset < 0 {
-        if told(p, &FS_1249, "FreeSurfer's crash", "an error") {
-            return Err(CRASHED);
-        }
+    if offset < 0 && !told(p, &FS_1249, "FreeSurfer's crash", "an error") {
         let text = format!(
             "ERROR: MRISdefects2Seg(): the offset {offset} is negative: the colour table has no entry {offset}"
         );
@@ -160,6 +158,11 @@ fn table(
     }
     let mut to = p.ctab_alloc(size.max(many as i32))?.ok_or(Stop::Exit(1))?;
     p.ctab_unique(&mut to, TRIES)?;
+    if offset < 0 {
+        // (what it said of the seed is written out by then)
+        p.flush();
+        return Err(CRASHED);
+    }
     let begin = offset as usize;
     for (k, e) in to.entries[begin..]
         .iter_mut()

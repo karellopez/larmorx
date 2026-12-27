@@ -69,6 +69,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         talairach: None,
         colours: None,
         averages: None,
+        no_header: false,
         annotation: None,
         curvature: None,
         painted: None,
@@ -136,6 +137,8 @@ struct Run<'a> {
     colours: Option<ColorTable>,
     /// The values are a selective average's.
     averages: Option<averaged::Averages>,
+    /// A selective average's header stands beside values that are no volume, and FreeSurfer's crash is reproduced (FS-2367).
+    no_header: bool,
     /// The colour table of the source's annotation.
     annotation: Option<ColorTable>,
     /// The numbers of a curvature file or a `.w` file, which FreeSurfer keeps with the source's surface.
@@ -223,6 +226,12 @@ impl Run<'_> {
         if let Some(a) = &self.averages {
             self.p.put_out(b"INFO: Readjusting Frame Power\n");
             a.powers(bytes(&mut values), on.position.len(), true);
+        }
+        if self.no_header {
+            // (FreeSurfer's program writes out what it has said and crashes here)
+            self.p.put_out(b"INFO: Readjusting Frame Power\n");
+            self.p.flush();
+            return Err(CRASHED);
         }
         let surface = target.unwrap_or(source);
         self.written(values, surface)
@@ -501,6 +510,7 @@ impl Run<'_> {
                     point.vno
                 );
                 self.p.put_out(text.as_bytes());
+                self.p.flush();
                 if told(self.p, &FS_1920, "the label left out", "an error") {
                     return Ok(None);
                 }

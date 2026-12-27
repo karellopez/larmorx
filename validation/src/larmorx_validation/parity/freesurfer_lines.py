@@ -231,13 +231,15 @@ def compare(
     program: str, line: str, at: Folder, *, mask: Callable[[str], str] = str,
     memory: tuple[str, ...] = (), crashes: tuple[str, ...] = (), kept: tuple[str, ...] = (), aborts: bool = False,
     near: Callable[[Files, Files], str] | None = None,
+    before: bool = False,
 ) -> tuple[str, str]:  # fmt: skip
     """What is wrong with larmorx's answers to a line (empty: nothing), and how it was compared.
     ``memory`` names the defects by which FreeSurfer answers from memory that is not the file's, ``crashes``
     those by which it crashes and larmorx ends with an error in both modes,
     ``kept`` those that larmorx names and keeps by default. ``aborts``: what FreeSurfer says when it
     aborts is compared too. ``near``: how the default's files may differ from FreeSurfer's without a
-    defect named (the words for it, or an empty text when they differ by more)."""
+    defect named (the words for it, or an empty text when they differ by more).
+    ``before``: what FreeSurfer had said before it crashed is compared too, where larmorx reproduces the crash."""
     words, env = words_of(line)
     if word := watching(program, words, env):
         # (FreeSurfer's program is not started: larmorx's answer has nothing to be compared with)
@@ -267,6 +269,9 @@ def compare(
             return f"reproduce: status {r.reproduce[0][0]} / {code}, {r.reproduce[0][2]!r}", ""
         if aborts and code == -6 and r.reproduce[0][2] != r.theirs[0][2]:
             return f"at the abort: {r.reproduce[0][2]!r} / {r.theirs[0][2]!r}", ""
+        if before and r.reproduce[0][1:] != r.theirs[0][1:]:
+            ours = (code, *r.reproduce[0][1:]), {}
+            return "before the crash: " + first_difference(ours, (r.theirs[0], {})), ""
         if not corrected:
             return f"default at FreeSurfer's crash: {r.default[0]} {r.named}", ""
         return "", f"FreeSurfer crashes ({corrected[0]})"

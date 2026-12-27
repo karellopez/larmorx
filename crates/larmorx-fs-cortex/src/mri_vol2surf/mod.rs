@@ -322,6 +322,8 @@ impl<'a> Run<'a> {
         let ground = self.ground(&subject)?;
         self.p
             .put_out(b"Mapping Source Volume onto Source Subject Surface\n");
+        // (FreeSurfer's program writes out here what it has said: a crash after it leaves these lines)
+        self.p.flush();
         let mut values = if let Some(stem) = &o.fractions {
             let m = rows(self.p, &volume, &registration)?;
             let skin = optimal::Skin {
@@ -892,6 +894,7 @@ impl<'a> Run<'a> {
             self.told_of(v, volume, &steps, &places, &to)?;
         }
         self.p.put_out(b"Done mapping volume to surface\n");
+        self.p.flush();
         self.hits(volume, &places, g.surface.position.len(), steps.len())?;
         Ok(to)
     }

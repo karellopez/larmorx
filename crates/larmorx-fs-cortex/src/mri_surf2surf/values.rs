@@ -43,12 +43,12 @@ impl Run<'_> {
         match (self.kinds.from, &o.field) {
             (From::Paint, _) => {
                 let m = self.painted(sphere.position.len())?;
-                self.no_averages()?;
+                self.no_averages();
                 Ok(Some(m))
             }
             (From::Curvature, _) => {
                 let m = self.curved(sphere)?;
-                self.no_averages()?;
+                self.no_averages();
                 Ok(Some(m))
             }
             (From::Volume(kind), _) => self.read(kind, sphere.position.len()).map(Some),
@@ -440,16 +440,13 @@ impl Run<'_> {
     }
 
     /// Values that are no volume, with a selective average's header beside them (FS-2367).
-    fn no_averages(&mut self) -> Result<(), Stop> {
+    fn no_averages(&mut self) {
         let name = self.o.values.clone().unwrap_or_default();
         let file = beside(self.p, &name);
         if file_exists(&file) {
             let corrected = "the file beside the values left alone";
-            if told(self.p, &FS_2367, "FreeSurfer's crash", corrected) {
-                return Err(CRASHED);
-            }
+            self.no_header = told(self.p, &FS_2367, "FreeSurfer's crash", corrected);
         }
-        Ok(())
     }
 }
 

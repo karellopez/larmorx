@@ -1,8 +1,8 @@
 # larmorprepx against fMRIPrep 25.2.6
 
 What a participant's images go through in larmorprepx, compared with what fMRIPrep recorded for the same participant
-([the runs](../validation/oracle-runs.md); [how the pipeline is made](design.md)): the anatomy without surfaces, and the functional images from the raw runs to every file: field maps, resampling into each
-output space, several echoes, confounds.
+([the runs](../validation/oracle-runs.md); [how the pipeline is made](design.md)): the anatomy, the functional images from the raw runs to every file (field maps, resampling into each
+output space, several echoes, confounds), and the surface part from FreeSurfer's reconstruction on.
 
 - **Each step on fMRIPrep's input**: larmorprepx's function is given the file fMRIPrep gave its own step, with the replicas and `--upstream-defects reproduce`. What differs here is that step's alone.
 - **The chain**: the whole anatomy from the raw images (or a functional run's fit from the raw run), each stage on larmorprepx's own results; once as fMRIPrep does it (replicas, `reproduce`), once with larmorprepx's defaults (clean rooms, defects corrected).
@@ -67,6 +67,47 @@ several threads.
   0.41 to 0.50 against 0.36 to 0.47 in ds002422's three).
 - **PIPE-97, measured**: the reference's bias field fitted on an image shrunk by 2, as niworkflows means it, leaves the white matter evener in all 26 runs, at no cost; the masks are as good, the ways to the T1w as good or better, up to 1.2 mm from fMRIPrep's.
   It is larmorprepx's default since 2026-12-27 ([the finding](../findings/fmriprep-functional.md)).
+
+### The field map from two images of opposite phase encoding
+
+**What a user sees.** In a run whose field map comes from two images taken with opposite phase encoding, larmorprepx's series in the *run's own space* lies up to 2.2 mm along the phase-encoding axis (front to back) from fMRIPrep
+25.2.6's, and correlates with it less than anything else on this page: the mean images at 0.92 to 0.99, a voxel's time course at 0.70 to 1.00 (median). The series in the T1w's space and the template's agree as in other runs. Nothing is wrong with either.
+
+**Why.** Two such images lie apart along the phase encoding for one of two reasons they cannot tell apart: the head moved between them, or the whole field is off by some Hz. sdcflows 2.15.1, inside fMRIPrep 25.2.6, lays the two on each other first, so all of it counts
+as movement. sdcflows 2.17.1, the newest, which larmorprepx follows, lets `topup` estimate the movement in the other directions alone, so it counts as field. The map then differs by a constant (0.8 to 36 Hz), the run's own space is corrected by it, and the
+registration to the T1w takes it back. The corrections larmorprepx makes in `topup` and `3dvolreg` have no part in it (0.01 Hz).
+
+**With fMRIPrep's releases** (`--releases fmriprep-25.2.6`, the errors still corrected) the run's own space agrees as well: @@THEIRS@@ (the table "The whole run on larmorprepx's own field map").
+
+**Which is nearer to the truth?** Neither the images nor fMRIPrep's record can say; three measurements speak for the newest (`opposed_images.py`, `t1w_fit.py`):
+
+- *Where the scanner put the head.* A head that lay still between the T1w and the run needs no step from one to the other. The registration's step along the phase encoding is smaller with the newest in all five runs:
+
+  | Run | Newest | fMRIPrep 25.2.6's record | The same step to the side, for comparison |
+  |---|---:|---:|---:|
+  | ds002603-sub-01 `acq-Mb4Mm3Tr550` | 2.5 mm | 4.7 mm | 2.2, 2.3 mm |
+  | ds002603-sub-01 `acq-SeqMm3Tr2000` | 2.1 mm | 3.6 mm | 2.5, 2.5 mm |
+  | ds004958-sub-fsm64ps | 1.8 mm | 2.3 mm | 0.8, 0.8 mm |
+  | ds005040-sub-002 | 0.7 mm | 2.1 mm | 1.5, 1.5 mm |
+  | ds006736-sub-004 | 0.7 mm | 1.0 mm | 0.3, 0.3 mm |
+
+- *How well the run lies on the T1w.* The two share more information in all five runs: @@FIT@@.
+- *The shift is no movement where it is large.* In the three pairs from Philips scanners the second image lies one voxel (2.7 to 3.0 mm) to the side of the first, where neither the field acts nor a head moves without turning, and 3.0 to 4.5 mm along the phase encoding: most likely the
+  way the scanner writes images of the turned encoding, a voxel along both axes. In the three pairs from Siemens scanners it is 0.05 to 0.15 mm to the side and 0.1 to 1.3 mm along the phase encoding. Taking all of it for movement, as 2.15.1 does, leaves the run where the first image was written.
+
+A field measured from phases could decide it, but its own zero is not known to better than half a turn (203 Hz) in two of the three participants that have one. In the third, ds001600-sub-1, it lies at +0.1 and +3.3 Hz, the two maps from opposed images at -3.0 (2.15.1) and -6.2 (2.17.1).
+
+### The surfaces
+
+Three participants were recorded with FreeSurfer 7.3.2 and `--cifti-output 91k` (ds000005-sub-01, ds000228-sub-pixar008, ds002422-sub-02; seven functional runs). larmorprepx's part begins with the finished reconstruction.
+
+- **On fMRIPrep's input every step is exact**, with the replicas and with the clean rooms: the way between FreeSurfer's head and the T1w (the same text), the refined brain mask, the segmentations on the T1w's grid, every surface and every measure on it, the ribbon, the
+  cortex' vertices, the way to fsLR, surfaces and maps there, a run's registration by `bbregister` (the same text), and all 91,282 courses of a run in its CIFTI file.
+- **The defaults differ where an error is corrected**: 637 voxels more in the mask of the child whose head reaches the image's border (PIPE-107), and a run's way to the T1w by 0.0004 to 0.08 mm, whose two halves fMRIPrep multiplies in the wrong order (PIPE-108;
+  [the findings](../findings/fmriprep-surfaces.md)). The files' metadata name neither the computer nor its user (PIPE-106).
+- **What stands beside these numbers:** the way to fsLR is fMRIPrep's `--no-msm`. The recorded runs refine it by the folds with `msm`, which larmorprepx does not have; the steps after it were given fMRIPrep's refined sphere.
+@@CHAINCORTEX@@
+- **`--project-goodvoxels`**, which no recorded run used, finds the same 42,475 voxels as fMRIPrep's own workflow run in its image on ds002422-sub-02's `task-rest` (`goodvoxels_check.py`).
 
 ### Memory and time
 

@@ -51,7 +51,9 @@ def read_way(path: PathLike) -> np.ndarray:
     if kind == 0:  # from voxel to voxel
         moving, target = _affine(lines[10:18]), _affine(lines[19:27])
         matrix = matmul(matmul(target, matrix), inv(moving))
-    return inv(matrix)
+    way = np.array(inv(matrix))
+    way[3] = (0, 0, 0, 1)  # (32 bits may have left 0.99999994 there)
+    return way
 
 
 def _grid(path: PathLike) -> tuple[tuple[int, ...], np.ndarray]:

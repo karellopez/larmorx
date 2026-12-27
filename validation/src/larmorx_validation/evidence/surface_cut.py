@@ -49,6 +49,8 @@ class Image:
     #: another image of the head (0 outside the brain): what lies farther than this many millimetres from it is left out
     brain: Path | None = None
     beyond: float = 5.0
+    #: how many steps the window is kept in, for an image that is not of bytes
+    steps: int = 255
 
 
 @dataclass(frozen=True)
@@ -86,9 +88,7 @@ def volume(file: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return np.asanyarray(turned.dataobj), a[:3, 3].copy(), np.diag(a)[:3].copy()
 
 
-def cropped(
-    image: Image, around: list[np.ndarray], margin: float = 12.0
-) -> tuple[np.ndarray, dict]:
+def cropped(image: Image, around: list[np.ndarray], margin: float = 8.0) -> tuple[np.ndarray, dict]:
     """The part of an image around the surfaces, as bytes; how to read it."""
     v, origin, side = volume(image.file)
     if image.brain:
@@ -101,9 +101,9 @@ def cropped(
     hi = np.minimum(np.ceil((pts.max(0) + margin - origin) / side) + 1, v.shape).astype(int)
     part = v[tuple(slice(a, b) for a, b in zip(lo, hi, strict=True))]
     scale, inter = 1.0, 0.0
-    if part.dtype != np.uint8:  # the values shown, in 255 steps over the window
-        inter, scale = image.window[0], (image.window[1] - image.window[0]) / 255
-        part = np.clip(np.rint((part.astype(np.float64) - inter) / scale), 0, 255).astype("u1")
+    if part.dtype != np.uint8:  # the values shown, in steps over the window
+        inter, scale = image.window[0], (image.window[1] - image.window[0]) / image.steps
+        part = np.clip(np.rint((part.astype(np.float64) - inter) / scale), 0, image.steps).astype("u1")  # fmt: skip
     return part, {
         "id": image.id, "label": image.label, "note": image.note, "shape": list(part.shape),
         "origin": (origin + lo * side).tolist(), "spacing": side.tolist(), "window": list(image.window), "scale": scale, "inter": inter,

@@ -85,7 +85,7 @@ def example(ctx: core.Context, ex_id: str, call: str, head: str, hemi: str, *, s
     numbers = {"moved": float(moved.mean()), "far": float(np.percentile(moved, 99)), "most": float(moved.max()), "still": int((~use).sum()), "ports": "{ports}",
                "vertices": len(before)}  # fmt: skip
     numbers["minutes"] = fs.seconds(entry.info())["fs"] / 60
-    lines, extra = {}, []
+    lines = {}
     if call == "white":
         value = {k: bright(t1, x) for k, x in (("in", before), *((k, r["position"]) for k, r in runs.items()))}  # fmt: skip
         middle = float(np.median(value["fs"]))
@@ -96,7 +96,6 @@ def example(ctx: core.Context, ex_id: str, call: str, head: str, hemi: str, *, s
         arrays, paint = {"position": before, "bright": value["in"] - middle}, "bright"
         text = ("the smoothed border of the white matter's voxels, its holes repaired", "The input")
     else:
-        white = before if call == "pial" else fs.surface(entry.dir / "in" / f"{hemi}.white")[0]
         thick = fs.curvature(page.finished(run, f"surf/{hemi}.thickness"))
         sf.paint("thickness", "Thickness", thick - 2.5, 1.5, "diverging", "", f"thin cortex blue, thick cortex apricot: FreeSurfer's own map ({hemi}.thickness), which the same program makes of the two finished surfaces",
                  ends=("1 mm", "4 mm"))  # fmt: skip
@@ -104,9 +103,6 @@ def example(ctx: core.Context, ex_id: str, call: str, head: str, hemi: str, *, s
         numbers["thick"] = float(thick[use].mean())
         text = (("the white surface, on the border between white matter and cortex", "The white surface")
                 if call == "pial" else ("the pial surface as it was placed on the T1-weighted image", "The pial surface of the T1"))  # fmt: skip
-        if second:
-            sf.shape("white", "The white surface", white)
-            extra = [sc.Line("shapes:white", "the white surface", "other")]
     if not second:
         fold = surface.bends(before if call == "pial" else after, faces)
         sf.paint("folds", "Folds", fold, float(np.percentile(np.abs(fold), 90)), "folds", "mm", "how far each vertex lies below its neighbours, computed here, valleys dark")  # fmt: skip
@@ -124,9 +120,8 @@ def example(ctx: core.Context, ex_id: str, call: str, head: str, hemi: str, *, s
     numbers["here"] = float(moved[start])
     images = [sc.Image("t1", "T1", f"{T1}: the T1-weighted image without the skull, normalised, as the program reads it", entry.dir / "in" / T1, (15, 135))]  # fmt: skip
     if second:
-        images.insert(0, sc.Image("t2", "T2", "T2.mgz: the T2-weighted image on the same voxels, normalised; shown to 5 mm around the brain", entry.dir / "in" / "T2.mgz", (20, 300), brain=entry.dir / "in" / T1))  # fmt: skip
+        images.insert(0, sc.Image("t2", "T2", "T2.mgz: the T2-weighted image on the same voxels, normalised; shown to 5 mm around the brain", entry.dir / "in" / "T2.mgz", (20, 300), brain=entry.dir / "in" / T1, steps=127))  # fmt: skip
     drawn = [
-        *extra,
         sc.Line("in", f"{text[1].lower().replace('the t1', 'the T1')}: {source}", "input"),
         sc.Line("fs", f"FreeSurfer: {target}", "original"),
         sc.Line("replica-fix", "replica", "replica"),

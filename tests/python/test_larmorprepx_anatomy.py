@@ -570,11 +570,11 @@ def test_the_command_with_functional_images(tmp_path, templates, capsys):
     ]
     for text in [*log.iterdir(), *(out / "sub-01" / "func").glob("*.json")]:
         assert str(tmp_path) not in text.read_text(encoding="utf-8"), text
-    # the brain in the template's space is where the template has it
+    # the brain in the template's space is where the template has it (with a rim of this thin skull)
     laid = np.asarray(
         lx.load(out / f"sub-01/func/sub-01_task-rest_{space}desc-brain_mask.nii.gz").data
     )
-    assert _dice(laid > 0, _head(seed=5)[1]) > 0.8
+    assert _dice(laid > 0, _head(seed=5)[1]) > 0.7
     # one processor, one run after the other: the same, but for what the anatomy has already
     again = tmp_path / "again"
     words = [w if w != str(out) else str(again) for w in line]

@@ -3,7 +3,7 @@
 start (the open probe's, ``../freesurfer-small-scripts-probe/cases.py``: small scripts that write down their call, make their output files and fail
 when told to). The official scripts are run, never opened; larmorx's side is the crate's example program, which takes the same stand-ins:
 
-    cargo build --release -p larmorx-fs-scripts --example program
+    cargo build --release -p larmorx-fs-scripts --example scripts_program
     scripts/orchestration/boxed.sh 4 python -P validation/investigations/freesurfer-cleanroom-scripts/commands.py [program ...]
 
 Printed: every line whose answer differs from FreeSurfer's with ``reproduce`` (the status, both streams, the files made and what they hold), those that
@@ -29,7 +29,7 @@ from larmorx_validation.freesurfer_unit import freesurfer_env  # noqa: E402
 from larmorx_validation.parity.freesurfer_file_names import watching  # noqa: E402
 
 HOME = freesurfer_env()["FREESURFER_HOME"]
-PROGRAM = HERE.parents[2] / "target/release/examples/program"
+PROGRAM = HERE.parents[2] / "target/release/examples/scripts_program"
 OPTIONS = {"x.opts": "longmc --no-force-update\nmri_fill -a\n", "two.opts": "longmc -a\nlongmc -b\n", "blank.opts": "longmc --nolog\n\n\n"}  # fmt: skip
 #: The folders that the lines run in: a time point and its base, the same with several runs or with control points, two time points, a head.
 FOLDERS = {

@@ -9,6 +9,7 @@
 //!
 //! | Script | Spec | Module |
 //! |---|---|---|
+//! | `defect2seg` | `specs/defect2seg.md` | [`defect2seg`] |
 //! | `fscalc` | `specs/fscalc.md` | [`fscalc`] |
 //! | `label-cortex` | `specs/label-cortex.md` | [`label_cortex`] |
 //! | `mergeseg` | `specs/mergeseg.md` | [`mergeseg`] |
@@ -21,6 +22,7 @@
 //! options' files ([`experts`]).
 #![forbid(unsafe_code)]
 
+pub mod defect2seg;
 mod experts;
 mod frame;
 pub mod fscalc;
@@ -49,6 +51,7 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 
 /// The scripts, by FreeSurfer's names.
 pub const PROGRAMS: &[(&str, Body)] = &[
+    ("defect2seg", defect2seg::program),
     ("fscalc", fscalc::program),
     ("label-cortex", label_cortex::program),
     ("mergeseg", mergeseg::program),

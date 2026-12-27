@@ -552,8 +552,9 @@ impl<'a> Frame<'a> {
         self.tell(&[self.name.as_bytes(), b" Done"]);
     }
 
-    /// When the script started and ended, and how long it took; `minute`: the seconds of its minutes, where it tells them.
-    pub fn ended(&mut self, minute: Option<i64>) {
+    /// When the script started and ended, and how long it took (its seconds are given back); `minute`: the seconds of its minutes, where it
+    /// tells them.
+    pub fn ended(&mut self, minute: Option<i64>) -> i64 {
         let now = self.p.now();
         let (begun, ended) = (self.begun_text.clone(), date(self.p, now));
         self.tell(&[b" "]);
@@ -571,6 +572,7 @@ impl<'a> Frame<'a> {
             }
         }
         self.tell(&[b" "]);
+        seconds
     }
 
     /// A command's words between two empty lines.

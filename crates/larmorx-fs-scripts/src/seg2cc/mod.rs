@@ -161,7 +161,7 @@ impl Work {
     }
 
     /// A name that the script reads from the subject's folder: the whole name for a step, and what its texts call it.
-    fn from_there(&self, name: &[u8]) -> Name {
+    fn seen_from_there(&self, name: &[u8]) -> Name {
         let there = real(&self.within("mri"));
         ([&there[..], b"/", name].concat(), name.to_vec())
     }
@@ -170,7 +170,7 @@ impl Work {
     fn conformed(&self, f: &mut Frame) -> Result<bool, Stop> {
         let answer = [&self.temporary[..], b"/isconformed"].concat();
         let (file, shown) = if f.p.mode().reproduce() && !whole(&answer) {
-            self.from_there(&answer)
+            self.seen_from_there(&answer)
         } else {
             (answer.clone(), answer)
         };
@@ -211,7 +211,7 @@ impl Work {
     fn untimed(&self, p: &mut Process) -> bool {
         let home = p.env.get("FREESURFER_HOME").unwrap_or_default();
         let file = [home, b"/sources.csh"].concat();
-        if p.mode().fix() || whole(&file) || there(&self.from_there(&file).0) {
+        if p.mode().fix() || whole(&file) || there(&self.seen_from_there(&file).0) {
             return false;
         }
         p.note(&FS_2023, "FreeSurfer's end");
@@ -225,7 +225,7 @@ impl Work {
             return Ok(());
         }
         f.tell_now();
-        let (transform, shown) = self.from_there(TRANSFORM);
+        let (transform, shown) = self.seen_from_there(TRANSFORM);
         let command = |transform: Vec<u8>| {
             let volume = |name: &[u8]| [name, b".mgz"].concat();
             let mut argv = words(&["mri_cc", "-aseg"]);
@@ -241,7 +241,7 @@ impl Work {
         let mut env = f.programs();
         if !whole(&self.subjects) {
             let folder = if f.p.mode().reproduce() {
-                let name = self.from_there(&self.subjects);
+                let name = self.seen_from_there(&self.subjects);
                 names.push(name.clone());
                 name.0
             } else {

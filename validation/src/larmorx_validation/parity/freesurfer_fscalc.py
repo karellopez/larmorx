@@ -25,8 +25,6 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CaseResult, CheckLi
 
 SUITE = "freesurfer-fscalc-clean-room"
 PROGRAM = "fscalc"
-#: The files that hold the name of a temporary folder in their tags.
-TEXTS = (".log", ".mgh", ".mgz", ".nii", ".nii.gz")
 SIZE = (12, 10, 8)
 
 
@@ -98,7 +96,7 @@ LINES = Lines(PROGRAM, lambda where: volumes(where, np.random.default_rng(3)), G
 
 
 def opened(made: Callable[[Path], None]) -> contextlib.AbstractContextManager[Kept]:
-    return subject(made, (), hide, TEXTS)
+    return subject(made, (), hide)
 
 
 def cases(tier: str) -> list[Case]:

@@ -44,6 +44,10 @@ FSTIME = re.compile(
 FSLOAD = re.compile(r"(?m)^@#@FSLOADPOST [\d:]{19} (\S+ N \d+) \d+\.\d\d \d+\.\d\d \d+\.\d\d$")
 
 
+#: The name of a temporary folder that FreeSurfer's `fs_temp_dir` makes.
+TEMPORARY = re.compile(rb"\btmp\.[A-Za-z0-9]{6}\b(?!\.)")
+
+
 def mask(text: str) -> str:
     """Hides dates, times, the process's number, the figures of `fs_time` (not their form) and where the script itself lies."""
     text = MINUTE.sub("<minute>", DATE.sub("<date>", text))
@@ -61,6 +65,8 @@ class Kept(Folder):
     hide: Callable[[str], str] = staticmethod(mask)
     #: What the names of the files end with in which that is hidden.
     texts: tuple[str, ...] = (".log",)
+    #: The same of volumes whose tags hold a command with the name of a temporary folder, the only thing hidden in them.
+    volumes: tuple[str, ...] = (".mgh", ".mgz", ".nii", ".nii.gz")
 
     def _age(self, p: Path) -> tuple[int, int, int]:
         at = 10**18 + (10**9 if str(p.relative_to(self.where)) in self.newer else 0)
@@ -91,8 +97,11 @@ class Kept(Folder):
         for p, to in self.links.items():
             p.symlink_to(to)
         for name, b in found.items():
-            text = name.endswith(self.texts)
-            out[self.hide(name)] = self.hide(b.decode("latin-1")).encode("latin-1") if text else b
+            if name.endswith(self.texts):
+                b = self.hide(b.decode("latin-1")).encode("latin-1")
+            elif name.endswith(self.volumes):
+                b = TEMPORARY.sub(lambda m: b"tmp." + b"*" * (len(m[0]) - 4), b)
+            out[self.hide(name)] = b
         return out
 
 

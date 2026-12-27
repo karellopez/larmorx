@@ -9,6 +9,7 @@
 - **Original programs:** 163 runs: 0 from the oracle cache, 163 run (163 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 103 chosen lines and drawn ones on small made heads with FreeSurfer's own programs: the exit status, both streams, every volume, transform and log; and how recon-all began a recorded time point.
+**Not compared here yet:** what needs `mri_concatenate_lta`, `mri_diff` or `mri_map_cpdat`, which have no clean room: a base (`rca-base-init` but for its messages and `-nobase-init`), a time point of several runs, `-conf2hires`, control points. Those lines end with larmorx's message that names the program (counted apart in "how they compare"). With FreeSurfer's own programs in the place of the missing ones every volume, transform and log line of the probe's real calls is FreeSurfer's, and recon-all's recorded base (ds000114) too.
 **The commands** that each option gives (some 300 calls: every option, message, failing program and file that cannot be written) are compared with stand-ins in the programs' place, by the open probe `validation/investigations/freesurfer-small-scripts-probe/` and by `validation/investigations/freesurfer-cleanroom-scripts/`.
 
 ## Thresholds
@@ -30,7 +31,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (a638fa6c1033) |
+| larmorx | 0.1.0rc1 (88fa4840d2f6) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -39,7 +40,7 @@
 
 ## Notes
 
-The clean rooms were written from `specs/freesurfer-small-scripts.md`, the open probe's calls and runs of FreeSurfer's scripts, which were never opened.
+The clean rooms were written from `specs/freesurfer-small-scripts.md`, the open probe's calls and runs of FreeSurfer's scripts, which were never opened. FreeSurfer's programs take `cabs`, `csqrt`, `clog` and `acos` as the project has decided them (`validation/investigations/freesurfer-cleanroom-volumes/decided-libm`), as in the record of `mri_robust_register`.
 
 ## All cases
 

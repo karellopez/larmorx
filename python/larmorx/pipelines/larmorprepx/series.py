@@ -177,7 +177,9 @@ def combine_echoes(
     out = Path(out_dir)
     implementation, tool = port("tedana", "t2smap", settings)
     grown = binary_dilation(mask, radius=2, out_dir=out, **settings.tool)
-    versions = "shared" if settings.versions.fmriprep == "25.2.6" else "newest"
+    # fMRIPrep 25.2.6's tedana (25.0.1) capped the values of failed fits, as the correction of TED-05 does; the
+    # release larmorx follows (26.0.3) leaves them, and they spread over their neighbours in the output spaces
+    older = settings.versions.fmriprep == "25.2.6"
     nodes = Path(tempfile.mkdtemp(prefix="t", dir=out))
     t2smap(
         [Path(e) for e in echoes],
@@ -185,10 +187,11 @@ def combine_echoes(
         mask=grown,
         fittype=fit,
         out_dir=nodes,
-        libraries=versions,
+        libraries="shared" if older else "newest",
         implementation=implementation,
         quiet=True,
-        **settings.tool,
+        n_threads=settings.n_threads,
+        upstream_defects="fix" if older else settings.upstream_defects,
     )
     image = Path(shutil.move(nodes / "desc-optcom_bold.nii.gz", out / "bold.nii.gz"))
     t2star = Path(shutil.move(nodes / "T2starmap.nii.gz", out / "t2star.nii.gz"))

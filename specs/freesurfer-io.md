@@ -4340,7 +4340,7 @@ In this order, with §16's writers (an `.mgz` here; FreeSurfer's NIfTI extension
   the field strength as 4 bytes in the machine's (little-endian) order (tag 43); the frames (tag 42)
   when there is more than one or the first has a label other than 0 or a threshold of at least
   `FLT_EPSILON` in magnitude or that is not a number (`0x34000000` is written, `0x33ffffff` not, **(observed)**;
-  FS-441: a volume without frames: FreeSurfer reads a first frame it does not have; both modes write no frames tag,
+  FS-441: a volume without frames: FreeSurfer reads a first frame it does not have, and **writes the tag 42 with a length of 0** in nearly every run seen, `mri_vol2surf --profile`'s 12 of 12: so does `reproduce`; by default no frames tag;
   noted); the colour table (tag 1, §13) when there is one; each command line with its NUL (tag 3, an empty one too);
   in the extension the end tag.
 

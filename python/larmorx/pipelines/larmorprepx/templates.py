@@ -223,6 +223,11 @@ class Templates:
     folder: Path | None = None
     _descriptions: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
 
+    def __getstate__(self) -> dict[str, Any]:
+        """What a process beside this one gets: not the client, which cannot be sent once it has fetched a file (it
+        holds a data base's connection). That process makes its own."""
+        return {k: v for k, v in self.__dict__.items() if k != "_client"}
+
     # -- finding files ----------------------------------------------------------------------
 
     @cached_property

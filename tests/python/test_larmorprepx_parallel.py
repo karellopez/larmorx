@@ -6,12 +6,14 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import threading
 import time
 
 import pytest
 
 from larmorx.pipelines.larmorprepx import parallel
 from larmorx.pipelines.larmorprepx.parallel import Task, side_by_side
+from larmorx.pipelines.larmorprepx.templates import Templates
 
 
 # (functions of the module: another process imports them)
@@ -56,6 +58,22 @@ def test_one_after_the_other(threads, memory):
     tasks = [Task(f"run {i}", measured, (0,), memory=1.0) for i in range(3)]
     done = side_by_side(tasks, n_threads=threads, memory=memory)
     assert {d.value[:2] for d in done} == {(os.getpid(), threads)}
+
+
+def received(templates: Templates, *, n_threads: int) -> tuple[int, dict]:
+    return os.getpid(), dict(templates.__dict__)
+
+
+def test_templates_go_to_another_process(tmp_path):
+    """TemplateFlow's client cannot be sent once it has fetched a file (a data base's connection, as a lock here): what every
+    first run on a computer does before its functional images begin side by side."""
+    templates = Templates(tmp_path)
+    templates.__dict__["_client"] = threading.Lock()
+    tasks = [Task(f"run {i}", received, (templates,)) for i in range(2)]
+    for done in side_by_side(tasks, n_threads=2, memory=10):
+        assert done.error is None and done.value[0] != os.getpid()
+        assert done.value[1]["folder"] == tmp_path and "_client" not in done.value[1]
+    assert "_client" in templates.__dict__  # here it stays
 
 
 def test_what_follows_from_a_task(messages):

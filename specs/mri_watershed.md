@@ -372,7 +372,7 @@ A **pass** moves every vertex at once from the positions the pass began with. Fo
 with normal n and its 1-hop neighbours x_j (in the surface's order, k of them):
 
 - S = (sum of (x_j - x)) / k, d = (sum of |x_j - x|) / k; c = S·n; Sn = c n; St = S - Sn.
-- a displacement D (each fit's own);
+- a displacement D (each fit's own). **Its products and its sum** (relay 57): in the first and the second fit all three factors are `double`, each product too, summed left to right and rounded once; in `-first_temp`'s fit, the last fit (§5.8) and the skin's (§5.9) only 0.8 St is a `double` product: the bend's (`0.5f Sn` or `q Sn`) and every force's `n f` are `float` products of `float` factors, each widened and added in the order written, the sum rounded once; in the shape's fit (§5.6) everything is `float`, sums too;
 - the step is `0.8 previous + 0.9 D` (the previous step 0 at first), divided by its length when it is
   longer than 1; the vertex moves by it.
 

@@ -1011,6 +1011,8 @@ the vertex has no unripped face, or the normal's length (§6, with the normalisa
 rounded to float), the original area becomes it too when it is negative, and the normal is stored
 (unit length; zero for no face). Otherwise the vertex is kept for the next round.
 
+**Any length above 0 counts**, a remainder of the rounding too: where the corner normals cancel in pairs (a flap of faces lying on each other) the `float` sum in the order of the list may leave 6e-8, and that becomes a normal of length 1, whose direction is the rounding's (an example: `specs/mris_fix_topology.md` §3 step 10). Only a sum of exactly 0 goes to the next round.
+
 **The vertex normals alone** (`MRIScomputeNormals`; §86's step 5) are this section on the surface's own fields: the faces' cached normals are
 then the cross products above, **not of unit length**, until something sets them again (**(observed)**).
 

@@ -18,7 +18,6 @@ sys.path.insert(0, str(HERE.parent / "freesurfer-mris-curvature-compare"))
 
 import curvature as cv  # noqa: E402
 
-
 #: What the calls read.
 GIVEN = ("lh.a", "lh.orig", "lh.smoothwm", "lh.sphere", "lh.patch", "lh.part.asc", "lh.map.mgh")
 

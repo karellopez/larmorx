@@ -5,8 +5,8 @@ defects have their rows in the [register](upstream-defects.md); the numbers are 
 
 - **PIPE-97**: `init_enhance_and_skullstrip_bold_wf` means N4 to work on the functional reference shrunk by 2, and writes the number in the wrong place:
   `pe.Node(N4BiasFieldCorrection(...), shrink_factor=2, name='n4_correct')` gives it to nipype's node, which keeps it as an attribute nobody
-  reads. N4 gets no `-s` and shrinks by its own 4. *Verified*: no recorded `n4_correct/command.txt` of a functional run has `-s`. Rule D: kept in
-  both modes until its effect is measured.
+  reads. N4 gets no `-s` and shrinks by its own 4. *Verified*: no recorded `n4_correct/command.txt` of a functional run has `-s`. Measured below; corrected by
+  default since 2026-12-27.
 - **niworkflows 1.15.3 changed how the mask starts**: `antsAI` looks for a rigid transform instead of an affine one (its pull request 1064). larmorprepx follows the newest
   release, and 1.15.2 when it is compared with the recorded runs (`Versions.niworkflows`).
 - **PIPE-100**: after `3dTshift`, niworkflows' `CopyXForm` reads the series and writes it again, in the type of `3dTshift`'s file, to fix its header. ds005040-sub-002's run is
@@ -16,6 +16,19 @@ defects have their rows in the [register](upstream-defects.md); the numbers are 
   brain on the reference differs (r = 0.93). *Verified*: ANTs itself on 6 threads gives fMRIPrep's record exactly. No defect of the port; larmorx's result is ANTs' on one thread, whatever its own thread count.
 - **N4's last bit.** The bias field differs from fMRIPrep's in some runs (at most 0.2 %) where glibc's `expf` or `logf` is not exactly rounded; larmorx equals ANTs run with exactly rounded
   maths ([ants-n4](../validation/ants-n4.md)). A few dozen voxels on the mask's rim follow it.
+
+## The bias field on an image shrunk by 2, as meant, or by 4 (PIPE-97)
+
+*Measured* on the 26 different functional runs on record (`validation/investigations/larmorprepx/n4_shrink.py`), everything else larmorprepx's defaults:
+
+| | Shrunk by 4 (what fMRIPrep does) | By 2 (what niworkflows means) |
+|---|---|---|
+| The white matter's standard deviation over its mean afterwards, on average (0.24 before) | 0.170 | 0.162; smaller in 26 of 26 runs |
+| The mask against the T1w's brain (Dice, on average) | 0.939 | 0.939; at most 0.007 apart |
+| N4's time, on average | 0.2 s | 0.4 s |
+
+The registrations to the T1w that follow end 0.17 mm apart (median), at most 1.2 mm (ds002422's two `task-arithm` runs). Judged on one image for both, the uncorrected reference laid on the T1w by either way, the contrast across the white matter's
+boundary is as good or better with 2: in the runs where the two are more than 0.3 mm apart it is up to 0.4 % higher, and never more than 0.04 % lower. Rule A: larmorprepx shrinks by 2; `reproduce` by 4.
 
 ## The fallback readout time does not reach the templates (PIPE-103)
 

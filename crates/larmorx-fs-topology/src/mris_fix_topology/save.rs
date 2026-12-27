@@ -13,6 +13,7 @@ use super::corrected::Corrected;
 use super::defects::Defect;
 use super::distance::Volume;
 use super::fitness::{Judge, Room};
+use super::moves::tell_flat;
 use super::table::Edge;
 
 /// Where a defect's files go, and what a patch's surface is made of besides the patch.
@@ -63,6 +64,7 @@ impl Saver<'_> {
                 2 => room.lay.sharpen(b, &room.patch, &judge.pull, judge.image),
                 _ => {}
             }
+            tell_flat(p, b, &std::mem::take(&mut room.lay.flat));
             let mut at: Vec<Four> = self.c.original.clone();
             for (v, q) in room.lay.at[..b.kept].iter().enumerate() {
                 at[b.global[v] as usize] = *q;
@@ -71,7 +73,9 @@ impl Saver<'_> {
             s.mesh = mesh.clone();
             s.position = columns(&at);
             s.commands.clear();
-            write::mris_write(p, &s, &self.name(&format!("{name}{end}")))?;
+            let to = self.name(&format!("{name}{end}"));
+            // (a file that cannot be written: its message, and on)
+            let _ = write::mris_write(p, &s, &to);
         }
         if judge.pull.smooth == 3 {
             // (a vertex that is out of use has its defect's number, from 1)
@@ -90,7 +94,7 @@ impl Saver<'_> {
             }
             let mut s = self.given.clone();
             s.mesh = mesh;
-            values::write_values(p, &s, &map, &self.name(&format!("{name}sm_c")))?;
+            let _ = values::write_values(p, &s, &map, &self.name(&format!("{name}sm_c")));
         }
         Ok(())
     }
@@ -145,8 +149,9 @@ impl Saver<'_> {
         }
         let name = self.name(&format!("rh.annotation{d}.annot"));
         if std::fs::write(files::path_of(&name), &file).is_err() {
-            let t = [b"could not write annot file ", &name[..], b"\n"].concat();
-            p.error_exit(larmorx_fs_core::process::codes::NO_FILE, &t)?;
+            let t = [b"could not write annot file ", &name[..]].concat();
+            p.errno = 2;
+            let _ = p.error_exit(larmorx_fs_core::process::codes::NO_FILE, &t);
         }
         Ok(())
     }
@@ -154,14 +159,14 @@ impl Saver<'_> {
     /// The eliminations that took the defect's vertices out (1 for those that were never used), a number per vertex of the given surface.
     pub fn eliminated(&self, p: &mut Process, map: &[f32]) -> Result<(), Stop> {
         let name = self.name(&format!("rh.eliminated_{}", self.defect));
-        values::write_values(p, self.given, map, &name)?;
+        let _ = values::write_values(p, self.given, map, &name);
         Ok(())
     }
 
     /// The vertices' running fitness, a number per vertex of the given surface.
     pub fn fitness(&self, p: &mut Process, map: &[f32]) -> Result<(), Stop> {
         let name = self.name(&format!("rh.rp_fitness_{}", self.defect));
-        values::write_values(p, self.given, map, &name)?;
+        let _ = values::write_values(p, self.given, map, &name);
         Ok(())
     }
 
@@ -172,7 +177,7 @@ impl Saver<'_> {
             let [x, y, z] = v.size().map(|n| n as i32);
             let mut m = p.mri_alloc_sequence(x, y, z, types::FLOAT, 1)?;
             m.voxels = Some(of.iter().flat_map(|v| v.to_le_bytes()).collect());
-            p.mri_write(&mut m, &self.name(&format!("{name}_{d}.mgh")), -1)?;
+            let _ = p.mri_write(&mut m, &self.name(&format!("{name}_{d}.mgh")), -1);
         }
         Ok(())
     }

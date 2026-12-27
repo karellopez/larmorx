@@ -11,7 +11,7 @@ use larmorx_core::defects::{
 };
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
-use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_core::{Process, Stop, files};
 use larmorx_fs_surf::crossing::crossing_faces;
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours, set};
 use larmorx_fs_surf::threads::{each, pieces, team};
@@ -71,13 +71,20 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     tell(p, &o);
     p.put_out(b"8.2.0\n  8.2.0\n");
     p.flush();
-    let Some(hemisphere) = more.first() else {
-        p.note(
-            &FS_1525,
-            "a clear error where the hemisphere is missing (FreeSurfer: (null))",
-        );
-        p.put_err(b"mris_fix_topology: the hemisphere is missing (<subject> <hemisphere>)\n");
-        return Err(Stop::Exit(1));
+    let hemisphere = match more.first() {
+        Some(h) => h.clone(),
+        None if p.mode().reproduce() => {
+            p.note(&FS_1525, "the missing hemisphere used as (null)");
+            b"(null)".to_vec()
+        }
+        None => {
+            p.note(
+                &FS_1525,
+                "a clear error where the hemisphere is missing (FreeSurfer: (null))",
+            );
+            p.put_err(b"mris_fix_topology: the hemisphere is missing (<subject> <hemisphere>)\n");
+            return Err(Stop::Exit(1));
+        }
     };
     let Some(subjects) = o
         .subjects
@@ -100,7 +107,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     let files = Files {
         subject: [&subjects[..], b"/", subject].concat(),
-        hemisphere: hemisphere.clone(),
+        hemisphere,
         o: &o,
     };
     team(threads, || fix(p, &files, command, threads, started))
@@ -155,7 +162,6 @@ fn read_volume(p: &mut Process, file: &[u8], what: &str) -> Result<Option<(Mri, 
         let t = [
             format!("mris_fix_topology: could not read {what} volume from ").as_bytes(),
             file,
-            b"\n",
         ]
         .concat();
         p.error_exit(codes::NO_FILE, &t)?;
@@ -224,11 +230,19 @@ fn open(
     let file = f.surface(&o.sphere);
     let file = cut(p, file, 192);
     p.put_out(&[b"reading input surface ", &file[..], b"...\n"].concat());
-    let Some((mut surface, mut shape)) = read::read_shape(p, &file, true, threads)? else {
+    // (this read looks for no other form of a file that is not there)
+    let given = if files::file_exists(&file) {
+        read::read_shape(p, &file, true, threads)?
+    } else {
+        p.errno = 2;
+        let t = [b"MRISread(", &file[..], b"): could not open file"].concat();
+        let _ = p.error_exit(codes::NO_FILE, &t);
+        None
+    };
+    let Some((mut surface, mut shape)) = given else {
         let t = [
             b"mris_fix_topology: could not read input surface ",
             &file[..],
-            b"\n",
         ]
         .concat();
         p.error_exit(codes::NO_FILE, &t)?;
@@ -266,10 +280,11 @@ fn open(
     p.put_out(&[b"Reading original properties of ", &o.original[..], b"\n"].concat());
     let mut other = surface.clone();
     if positions::read_vertex_positions(p, &mut other, &o.original)? != 0 {
+        let t = b"MRISreadOriginalProperties: could not read surface file ";
+        let _ = p.error_exit(codes::NO_FILE, &[&t[..], &o.original[..]].concat());
         let t = [
             b"mris_fix_topology: could not read original surface ",
             &o.original[..],
-            b"\n",
         ];
         p.error_exit(codes::NO_FILE, &t.concat())?;
         return Ok(None);
@@ -283,7 +298,6 @@ fn open(
         let t = [
             b"mris_fix_topology: could not read inflated surface ",
             &o.inflated[..],
-            b"\n",
         ];
         p.error_exit(codes::NO_FILE, &t.concat())?;
         return Ok(None);
@@ -537,13 +551,24 @@ fn end(
         uncross(p, &mesh, &mut c.original, outside, threads);
     }
     p.put_err(format!("after topology correction, {}\n", Counts::of(&mesh).told()).as_bytes());
-    let mut out = g.surface.clone();
-    out.mesh = mesh;
+    // (a surface of its own: nothing of how the given one was made goes with it)
+    let mut out = Surface {
+        mesh,
+        commands: Vec::new(),
+        talairach: None,
+        group_area: 0.0,
+        group_vertex_area: None,
+        face_normal: None,
+        ripped: None,
+        values: None,
+        ..g.surface.clone()
+    };
     if o.divide {
         finish::divide_long_edges(p, &mut c)?;
         out.mesh = Arc::new(Mesh::new(c.original.len(), c.faces.clone()));
     }
     out.geometry = g.wm.geom.clone();
+    out.geometry.valid = 1;
     if o.write_inflated {
         write_inflated(p, f, &mut out, &c)?;
     }

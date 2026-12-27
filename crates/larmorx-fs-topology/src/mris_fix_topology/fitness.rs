@@ -10,7 +10,7 @@ use super::bend::{Sums, across};
 use super::distance::Volume;
 use super::grid::Image;
 use super::learn::middle;
-use super::moves::{Lay, Pull};
+use super::moves::{Flat, Lay, Pull};
 use super::patch::Patch;
 use super::statistics::{Spread, sides};
 
@@ -108,6 +108,7 @@ impl Judge<'_> {
 
     fn judge(&self, room: &mut Room, b: &Bench) -> Result<Fitness, Stop> {
         let (patch, lay) = (&room.patch, &room.lay);
+        let mut flat = Vec::new();
         let mut f = Fitness::default();
         let count = patch.count(b) as f64;
         let on = |k: usize| self.weights[k] > NEARLY_NOTHING;
@@ -135,7 +136,7 @@ impl Judge<'_> {
         if on(2) {
             let mut sum = 0f64;
             for v in patch.vertices(b) {
-                let k = curvatures(&mut room.process, patch, lay, v as usize)?;
+                let k = curvatures(&mut room.process, patch, lay, v as usize, &mut flat)?;
                 sum += f64::from(self.spread.of_curvatures(k));
             }
             f.curvature = single(sum / count);
@@ -160,14 +161,28 @@ impl Judge<'_> {
         if odd {
             f.whole -= 10_000_000.0;
         }
+        room.lay.flat.append(&mut flat);
         Ok(f)
     }
 }
 
 /// The curvatures of the patch at one of its vertices.
-fn curvatures(p: &mut Process, patch: &Patch, lay: &Lay, v: usize) -> Result<[f32; 2], Stop> {
+fn curvatures(
+    p: &mut Process,
+    patch: &Patch,
+    lay: &Lay,
+    v: usize,
+    flat: &mut Vec<(u32, Flat)>,
+) -> Result<[f32; 2], Stop> {
     let (q, n) = (lay.at[v], lay.normal[v]);
-    let ([e1, e2], _) = across(&n);
+    let ([e1, e2], has_length) = across(&n);
+    for (which, _) in ["first", "second"]
+        .into_iter()
+        .zip(has_length)
+        .filter(|(_, l)| !l)
+    {
+        flat.push((v as u32, Flat::Across(which)));
+    }
     let mut sums = Sums::default();
     let (mut low, mut high) = (10_000f32, -10_000f32);
     for &w in &patch.near[v] {

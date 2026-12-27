@@ -16,7 +16,7 @@ use super::bench::Bench;
 use super::clusters::{clusters, first_order, mutate};
 use super::draws::Draws;
 use super::fitness::{Fitness, Judge, Room};
-use super::moves::Memory;
+use super::moves::{Flat, Memory, tell_flat};
 use super::options::{Options, text};
 use super::patch::Trouble;
 use super::save::Saver;
@@ -109,8 +109,8 @@ struct Judged {
     moved: Vec<(u32, f32)>,
     /// Its vertices, edges and faces, and the kept vertices it does not reach.
     counts: [usize; 4],
-    /// The vertices whose faces' directions cancelled while it was moved, and how many faces each has.
-    flat: Vec<(u32, u32)>,
+    /// The vertices without a direction it met.
+    flat: Vec<(u32, Flat)>,
     trouble: Trouble,
 }
 
@@ -153,13 +153,6 @@ impl Limits {
             unchanged,
         }
     }
-}
-
-/// The line about a vertex without a direction.
-fn tell_flat(p: &mut Process, v: u32, faces: u32) {
-    p.put_err(
-        format!("normal vector of length zero at vertex {v} with {faces} faces\n").as_bytes(),
-    );
 }
 
 /// The lines about the patch that is kept.
@@ -245,6 +238,8 @@ pub(crate) struct Search<'a> {
     /// The mutations and the crossovers that were judged, and of those the ones that were the best so far.
     tried: [usize; 2],
     won: [usize; 2],
+    /// The same of the bests alone, a mutated crossover in both.
+    sum: [usize; 2],
 }
 
 impl<'a> Search<'a> {
@@ -294,6 +289,7 @@ impl<'a> Search<'a> {
             bests: 0,
             tried: [0; 2],
             won: [0; 2],
+            sum: [0; 2],
         }
     }
 
@@ -373,21 +369,24 @@ impl<'a> Search<'a> {
         self.say_low(&t);
     }
 
-    /// Whether a patch is the best so far, which it is then: `what` is told.
-    fn take(&mut self, order: &[u32], j: &Judged, what: &str) -> Result<bool, Stop> {
+    /// A judged patch met in its turn: what went wrong while it was made and judged is told.
+    fn meet(&mut self, j: &Judged) -> Result<(), Stop> {
         j.trouble.check(self.p)?;
-        for &(v, n) in &j.flat {
-            tell_flat(self.p, self.b.global[v as usize], n);
-        }
+        tell_flat(self.p, self.b, &j.flat);
         self.count(j);
         self.judged += 1;
+        Ok(())
+    }
+
+    /// Whether a patch is the best so far, which it is then: `what` is told.
+    fn take(&mut self, order: &[u32], j: &Judged, what: &str) -> bool {
         if j.fitness.whole <= self.best_fitness || j.fitness.whole.is_nan() {
-            return Ok(false);
+            return false;
         }
         self.keep(order, j);
         self.say(what);
         self.tell(j);
-        Ok(true)
+        true
     }
 
     fn keep(&mut self, order: &[u32], j: &Judged) {
@@ -449,7 +448,7 @@ impl<'a> Search<'a> {
         let refs: Vec<&[u32]> = orders.iter().map(Vec::as_slice).collect();
         let judged = self.score(&refs)?;
         for (i, (order, j)) in orders.iter().zip(&judged).enumerate() {
-            j.trouble.check(self.p)?;
+            self.meet(j)?;
             let f = j.fitness.whole;
             if self.o.select {
                 let t = format!("for the patch #{i}, we have fitness = {} \n", text("%f", f));
@@ -459,11 +458,6 @@ impl<'a> Search<'a> {
             self.save_movie(order)?;
             if i == 0 {
                 self.run.first = j.fitness;
-                for &(v, n) in &j.flat {
-                    tell_flat(self.p, self.b.global[v as usize], n);
-                }
-                self.count(j);
-                self.judged += 1;
                 self.keep(order, j);
                 if self.o.select {
                     self.say_low("initial defect\n");
@@ -480,7 +474,7 @@ impl<'a> Search<'a> {
                 self.save_best(order, None)?;
             } else {
                 let t = format!("new optimal fitness found at {i}: {}\n", text("%2.4f", f));
-                if self.take(order, j, &t)? {
+                if self.take(order, j, &t) {
                     self.save_best(order, Some(format!("best_0_{i}")))?;
                 }
             }
@@ -624,9 +618,10 @@ impl<'a> Search<'a> {
                     "replacement {r} MUTATION: new optimal fitness found at {at}: {}\n",
                     text("%2.4e", f)
                 );
-                if self.take(&order, &j[0], &t)? {
+                self.meet(&j[0])?;
+                if self.take(&order, &j[0], &t) {
                     idle = 0;
-                    self.run.mutations += 1;
+                    self.sum[0] += 1;
                     self.won[0] += 1;
                     // (named by its parent's place, a crossover by its parents' ranks: observed)
                     let at = rank[r];
@@ -710,6 +705,11 @@ impl<'a> Search<'a> {
 
     /// The best patch, and the lines about the search.
     fn end(mut self) -> Best {
+        // (a search that is ended early leaves nothing in the run's sums)
+        if !self.is_enough() {
+            self.run.mutations += self.sum[0];
+            self.run.crossovers += self.sum[1];
+        }
         self.best.gone_by = std::mem::take(&mut self.gone_by);
         self.best.fitness = self.best_fitness;
         self.best.memory = std::mem::take(&mut self.rooms[0].lay.memory);
@@ -754,12 +754,7 @@ impl<'a> Search<'a> {
                 if i % 100 == 0 {
                     self.p.put_err(format!("iteration {i}\n").as_bytes());
                 }
-                j.trouble.check(self.p)?;
-                for &(v, n) in &j.flat {
-                    tell_flat(self.p, self.b.global[v as usize], n);
-                }
-                self.count(&j);
-                self.judged += 1;
+                self.meet(&j)?;
                 if i == 0 || j.fitness.whole > self.best_fitness {
                     self.keep(order, &j);
                     let f = text("%2.4f", j.fitness.whole);
@@ -874,8 +869,9 @@ impl<'a> Search<'a> {
                 let f = j.fitness.whole;
                 done += 1;
                 self.tried[1] += 1;
-                if self.take(&d.order, &j, &what("", f, at))? {
-                    self.run.crossovers += 1;
+                self.meet(&j)?;
+                if self.take(&d.order, &j, &what("", f, at)) {
+                    self.sum[1] += 1;
                     self.won[1] += 1;
                     self.save_child(all, rank, [own, d.other], (&d.order, at, "c"), generation)?;
                     next.push(Candidate {
@@ -892,9 +888,10 @@ impl<'a> Search<'a> {
                 let j = one(self, 2 * i + 1)?;
                 let f = j.fitness.whole;
                 self.tried[0] += 1;
-                if self.take(&d.mutated, &j, &what(" & MUTATION", f, at))? {
-                    self.run.crossovers += 1;
-                    self.run.mutations += 1;
+                self.meet(&j)?;
+                if self.take(&d.mutated, &j, &what(" & MUTATION", f, at)) {
+                    self.sum[1] += 1;
+                    self.sum[0] += 1;
                     self.won[0] += 1;
                     let new = (&d.mutated[..], at, "cm");
                     self.save_child(all, rank, [own, d.other], new, generation)?;

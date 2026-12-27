@@ -17,7 +17,7 @@ use super::draws::Draws;
 use super::fitness::{Judge, Room};
 use super::grid::Image;
 use super::learn::Learnt;
-use super::moves::Pull;
+use super::moves::{Flat, Pull, tell_flat};
 use super::options::{Options, Search as How, text};
 use super::save::Saver;
 use super::search::{Best, Limits, Run, Search, Site};
@@ -223,7 +223,9 @@ fn patch(
         room.patch.make(b, &best.order, &best.gone);
         room.patch.trouble.check(p)?;
         room.lay.settle(b, &room.patch, &judge.pull, judge.image);
+        tell_flat(p, b, &room.lay.flat);
         c.build(b, &room.patch, &room.lay);
+        run.searched += 1;
         return Ok(());
     }
     if run.searched == 0
@@ -312,8 +314,13 @@ fn patch(
         let [a, b] = [last.whole, best.fitness].map(|v| text("%f", v));
         p.put_err(format!("Warning - incorrect dp selected!!!!({a} >= {b} ) \n").as_bytes());
     }
+    tell_flat(p, b, &room.lay.flat);
     super::search::tell_last(p, o, &room, &best, &last, run);
     run.eliminated += best.gone.iter().filter(|g| **g).count();
+    // (made, smoothed and fitted once more: the same lines about its normals)
+    let is_normal = |(_, what): &(u32, Flat)| matches!(what, Flat::Normal(_));
+    room.lay.flat.retain(is_normal);
+    tell_flat(p, b, &room.lay.flat);
     c.build(b, &room.patch, &room.lay);
     if o.verbose == 4 && !best.story.is_empty() {
         p.put_err(best.story.as_bytes());

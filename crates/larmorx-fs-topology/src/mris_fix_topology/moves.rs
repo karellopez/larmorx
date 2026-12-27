@@ -2,6 +2,7 @@
 //! A patch's vertices moved: smoothed, then drawn to the edge between gray and white (`specs/mris_fix_topology.md` §4c steps 2 to 5).
 
 use larmorx_core::math;
+use larmorx_fs_core::Process;
 use larmorx_fs_surf::shape::Four;
 
 use super::bench::Bench;
@@ -31,11 +32,38 @@ pub(crate) struct Lay {
     pub normal: Vec<Four>,
     next: Vec<Four>,
     given: usize,
-    /// The vertices whose faces' directions cancelled, and how many faces each has.
-    pub flat: Vec<(u32, u32)>,
+    /// The vertices without a direction, as they were met.
+    pub flat: Vec<(u32, Flat)>,
     /// The vertices the third kind of smoothing chose last.
     pub chosen: Vec<u32>,
     pub memory: Memory,
+}
+
+/// What a vertex has no length for: its normal, whose faces' directions cancel (of so many faces), or one of the two directions across it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Flat {
+    Normal(usize),
+    Across(&'static str),
+}
+
+/// The lines about vertices without a direction.
+pub(crate) fn tell_flat(p: &mut Process, b: &Bench, list: &[(u32, Flat)]) {
+    if list.is_empty() {
+        return;
+    }
+    let mut t = String::new();
+    for &(v, what) in list {
+        let v = b.global[v as usize];
+        t += &match what {
+            Flat::Normal(n) => {
+                format!("normal vector of length zero at vertex {v} with {n} faces\n")
+            }
+            Flat::Across(which) => {
+                format!("{which} tangent vector of length zero at vertex {v}\n")
+            }
+        };
+    }
+    p.put_err(t.as_bytes());
 }
 
 /// What a patch leaves that those after it may look at: by which number each vertex was reached, and where each of the defect's own
@@ -153,7 +181,9 @@ impl Lay {
             let mut l = ((n[0] * n[0] + n[1] * n[1]) + n[2] * n[2]).sqrt();
             if l < f32::EPSILON {
                 l = 1.0;
-                self.flat.push((v as u32, p.corners[v].len() as u32));
+                if !p.corners[v].is_empty() {
+                    self.flat.push((v as u32, Flat::Normal(p.corners[v].len())));
+                }
             }
             self.normal[v] = [n[0] / l, n[1] / l, n[2] / l, 0.0];
         }

@@ -146,7 +146,7 @@ def fill(where: Path) -> None:
     count = len(at)
     for name, v in {
         "numbers": np.repeat([0, 1, 2, 0, 4], [count - 60, 20, 20, 5, 15]),
-        "parts": np.repeat([0, 0.5, 2.5, -3, 1.75], [count - 60, 20, 20, 5, 15]),
+        "mixed": np.repeat([0, 0.5, 2.5, -3, 1.75], [count - 60, 20, 20, 5, 15]),
         "small": np.repeat([0, 0.5], [count - 9, 9]),
         "zero": np.zeros(count),
         "big": np.repeat([0, 1, 2147483648.0 * 2, -5e9, 16777220], [count - 9, 3, 2, 3, 1]),
@@ -190,7 +190,7 @@ LINES: dict[str, dict[str, tuple[str, list[str]]]] = {
     "mris_defects_pointset": {
         "surfaces": ("numbers of every kind, labels, both formats, what is missing or does not fit", [
             "", "-h", "--help", "--version", "--all-info", "-s lh.cube", "-s lh.cube -d lh.numbers.defects", "-s lh.cube -o x", "-z", "-s", "-s lh.cube -d lh.numbers.defects -o x", "--surf lh.cube --defects lh.numbers.defects --out x --control", "-s lh.cube -d lh.numbers.defects -o x -c -l some.label",
-            "-s lh.cube -d lh.numbers.defects -o x -l some.label", "-s lh.cube -d numbers.mgh -o x", "-s lh.cube -d whole.mgh -o x", "-s lh.cube -d lh.parts.defects -o x", "-s lh.cube -d lh.small.defects -o x", "-s lh.cube -d lh.zero.defects -o x", "-s lh.cube -d lh.big.defects -o x",
+            "-s lh.cube -d lh.numbers.defects -o x -l some.label", "-s lh.cube -d numbers.mgh -o x", "-s lh.cube -d whole.mgh -o x", "-s lh.cube -d lh.mixed.defects -o x", "-s lh.cube -d lh.small.defects -o x", "-s lh.cube -d lh.zero.defects -o x", "-s lh.cube -d lh.big.defects -o x",
             "-s lh.cube -d lh.few.defects -o x", "-s lh.cube -d none -o x", "-s none -d lh.numbers.defects -o x", "-s lh.cube -d lh.numbers.defects -o nowhere/x", "-s lh.cube -d lh.numbers.defects -o x -l none.label", "-s lh.cube -d lh.numbers.defects -o x -l nowhere/none", "-s lh.cube -d lh.numbers.defects -o x -l sub", "-s lh.cube -d lh.numbers.defects -o x -l lh.cube", "-s lh.none -d lh.numbers.defects -o x", "-s lh.cube -d lh.numbers.defects -o x -l beyond.label",
             "-s lh.cube -d lh.numbers.defects -o x -l empty.label", "-s lh.cube -d lh.numbers.defects -o x more", "-s lh.peak -d lh.numbers.defects -o x.json -c", "-s lh.nan -d lh.numbers.defects -o x", "-s lh.pieces.asc -d lh.numbers.defects -o x"]),
     },

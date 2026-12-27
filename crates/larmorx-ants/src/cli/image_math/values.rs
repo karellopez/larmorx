@@ -236,8 +236,40 @@ fn run_neighborhood_stats(ctx: &mut Context<'_>) -> Result<(), OpError> {
             to_stderr: true,
         });
     };
-    let data = values::neighborhood_statistic(image.view(), statistic, radius, ctx.n_threads)?;
-    ctx.write(&output, image.derived(data))?;
+    let mode = ctx.notices.mode();
+    let result =
+        values::neighborhood_statistics(image.view(), statistic, radius, ctx.n_threads, mode)?;
+    for (there, defect, why) in [
+        (
+            result.lost_lines,
+            &defects::ITK_95,
+            "at the start of a line on an image this narrow",
+        ),
+        (result.nan, &defects::ITK_170, "after NaN"),
+    ] {
+        if !there || result.differing == Some(0) {
+            continue;
+        }
+        let Some(n) = result.differing else {
+            if mode.fix() {
+                ctx.notices.add(defect, format!("the statistic of each voxel's box; ITK's moving histogram takes away values it does not hold {why} and ends ANTs"));
+                continue;
+            }
+            return Err(OpError::crash(format!(
+                "larmorx: NeighborhoodStats: ITK's moving histogram takes away values it does not hold {why}, which ends ANTs: an error ({})",
+                defect.id
+            )));
+        };
+        ctx.notices.add(
+            defect,
+            if mode.fix() {
+                format!("{n} voxel(s) hold the statistic of their box; ITK's moving histogram gives that of another place {why}")
+            } else {
+                format!("{n} voxel(s) hold what ITK's moving histogram gives {why}, not the statistic of their box")
+            },
+        );
+    }
+    ctx.write(&output, image.derived(result.data))?;
     Ok(())
 }
 
@@ -256,7 +288,26 @@ fn run_correlation_update(ctx: &mut Context<'_>) -> Result<(), OpError> {
         ))
     })?;
     let image1: AntsImage<f32> = ctx.read(&fn1)?;
-    let image2: AntsImage<f32> = ctx.read(&fn2)?;
+    let Some(image2) = ctx.try_read::<f32>(&fn2)? else {
+        // ANTs never looks at the second image where the first has no voxel far enough inside.
+        if image1.size().iter().all(|&n| n >= 2 * radius + 2) {
+            return Err(super::null_image(&fn2));
+        }
+        ctx.notices.add(
+            &defects::ANTS_238,
+            if ctx.fix() {
+                "a second image that cannot be read is an error; ANTs goes on, as no voxel of the first is far enough inside to be compared"
+            } else {
+                "the second image cannot be read, and no voxel asks for it, as in ANTs"
+            },
+        );
+        if ctx.fix() {
+            return Err(super::null_image(&fn2));
+        }
+        let zeros = vec![0.0f32; image1.len()];
+        ctx.write(&output, image1.with_data(zeros))?;
+        return Ok(());
+    };
     let b = ctx.aligned(&fn2, &image2, image1.size())?;
     let data = values::correlation_update(&image1.data, &b, image1.size(), radius, ctx.n_threads)?;
     ctx.write(&output, image1.with_data(data))?;

@@ -28,7 +28,7 @@ FreeSurfer 8.2.0 builds its own copy of the same version. That copy was compared
 | `base64.cpp`, `.h` | 185 | Jouni Malinen, "the terms of the BSD license. See README" (hostap's: three clauses) | not taken: base 64 (RFC 4648) is a table of 64 letters, written anew |
 | `tinydir.h` | 403 | Cong Xu, BSD-2-Clause (its header) | not taken: Rust's own folders (the order in which `-r` takes the files, folders first, then by name, is told in its header's one comparison) |
 | `dcm2niix_fswrapper.cpp`, `.h` | 510 | in the release under its BSD-3-Clause; FreeSurfer's copy has changed it | not ported here: `crates-freesurfer/`, part 4 |
-| `charls/` | 4,702 | CharLS, Copyright (c) 2007-2010, Jan de Vaan, BSD-3-Clause (its `License.txt`) | the decoder: `src/voxels/jpeg_ls.rs`, with its notice |
+| `charls/` | 4,702 | CharLS, Copyright (c) 2007-2010, Jan de Vaan, BSD-3-Clause (its `License.txt`) | the decoder: `crates/larmorx-io/src/jpeg_ls.rs`, with its notice |
 | OpenJPEG (not in the release: its build fetches it) | | BSD-2-Clause | larmorx-io's JPEG 2000 decoder (`crates/larmorx-io/PROVENANCE.md`); how the program uses it (lines 66 to 274): `src/voxels/source.rs` |
 
 No file's terms are unclear for what is ported or planned.
@@ -70,7 +70,7 @@ The conditional parts for FreeSurfer (`USING_DCM2NIIXFSWRAPPER`) that the releas
 | `nifti_dicom2mat`, `nifti_mat44_to_quatern`, `nifti_mat33_polar` and what they call (`nifti1_io_core.cpp`, 159 to 573) | `src/matrix.rs` |
 | `nii_readParRec`, `cleanStr`, `changeExt` (1,735 to 2,763) | `src/par/` (`text.rs` the lines, `table.rs` the slices' order, `place.rs` where the image lies) |
 | `imagetoimg`, `nii_loadImgCoreOpenJPEG`, `nii_loadImgJPEGLS` (66 to 274, 3,741) | `src/voxels/source.rs` |
-| `JpegStreamReader`, `JlsCodec`, `DecoderStrategy`, `JlsContext`, `CContextRunMode`, the traits and HP's colour transforms (`charls/`) | `src/voxels/jpeg_ls.rs` |
+| `JpegStreamReader`, `JlsCodec`, `DecoderStrategy`, `JlsContext`, `CContextRunMode`, the traits and HP's colour transforms (`charls/`) | `crates/larmorx-io/src/jpeg_ls.rs` |
 | `nifti_quatern_to_mat44`, `nifti_vect33_norm`, `dotProduct` (`nifti1_io_core.cpp`, 193, 575) | `src/matrix.rs` |
 
 | From (`nii_dicom_batch.cpp`, lines) | To |

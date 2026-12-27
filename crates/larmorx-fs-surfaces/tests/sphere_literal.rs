@@ -222,13 +222,13 @@ const CASES: [(&str, &str, UpstreamDefects, &str); 19] = [
         "ball",
         "-q -adaptive -seed 1 -a 1 -in 5 -tol 0.001",
         Reproduce,
-        "15521656f6c61c1e9a0a479d77df975c68e55db6d64f90d7e70e14a9e02a3bb3",
+        "91afa11209ee5d55489386c1d339ec2b4be5d6e3eedef6d9399c2b6cef6dce3d",
     ),
     (
         "rough",
         "-q -adaptive -dt 0.7 -b 0.3 -dt_inc 1.3 -dt_dec 0.33 -error_ratio 1.01 -seed 1 -n 5 -a 4 -in 3",
         Reproduce,
-        "cc97bc2a446ee1e940c73c6080a6a846d661d02892ebb7f2dc4385178a69fc08",
+        "6889d1673e1da03c9e333b04d14e9e968342dab3b38df0400e694286d748f253",
     ),
     (
         "rough",

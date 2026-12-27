@@ -55,8 +55,10 @@ ITK 4's threading.
   histogram took. The variance divides by `count − 1`: radius 0 gives 0/0, NaN. Voxels outside the
   image are left out, not repeated. The entropy is in nats. On an image with an axis of one voxel
   ITK's moving histogram removes values it does not hold (ITK-95, known from the grayscale
-  morphology): radius 0 crashes, larger radii give wrong statistics; larmorx gives the true ones
-  in both modes.
+  morphology): radius 0 crashes, larger radii give wrong statistics; larmorx gives the true ones, and ANTs' with `reproduce`.
+  The wrong ones are not memory's: `RemovePixel` takes the map's end for the value it did not find, and what stands behind it is the
+  histogram's own count, which so goes down twice. Only when that reaches 0 does the map erase its end, and the program
+  dies. larmorx tells every such case (8,000 tiny images at random, 699 of them deadly).
 - **`MajorityVoting`** breaks a tie for the label that first reached the winning count in the
   images' order. With a fraction it writes a second image whose name it makes with
   `find_last_of(".nii")`, a search for the last of the *characters* `.`, `n`, `i`: `out.nii.gz`
@@ -318,3 +320,20 @@ vnl's symmetric eigensystem.
 - **`ConvertLandmarkFile`** (1250) is a tool on `itk::ants::LabeledPointSetFileReader/Writer`: the
   reader's defects are antsRegistration's (ANTS-62, -63). The writer begins its VTK files with
   `#vtk DataFile` (ANTS-233): VTK's own readers refuse them, ANTs' reader does not look.
+
+## Images of different sizes (2026-12-25)
+
+- **What ANTs reads is mostly defined.** `GetPixel(index)` computes an offset from the image's own strides. A second image that is shorter
+  along an axis but the last gives the voxel of another row; only beyond its last voxel does memory begin. ANTs answers the same in every
+  run then, and with memory filled with two different patterns (`MALLOC_PERTURB_`): of 189 random calls that differed, 103 were defined,
+  and `reproduce` gives them now. The others agree in every voxel whose reads lie inside.
+- **Who walks over what.** Most operations walk over the first image; `ClusterThresholdVariate`, `MTR` and `PearsonCorrelation` over the
+  mask, and the first two write at its indices too (beyond the image into other memory: ANTs often dies). `CorrelationVoting` walks over
+  its first *moving* image and compares neighbourhoods clipped to the target. `PropagateLabelsThroughMask` walks over the labels, while the
+  fronts run on the mask's grid from the seeds whose index is in it.
+- **`ClusterThresholdVariate`** (567) asks, for every voxel of the mask, for the mask's value at the *end* of an iterator that is done, which
+  ITK leaves on the first voxel. Below 0 there, nothing is removed (ANTS-236).
+- **`ThreeTissueConfounds`, `CompCorrAuto`**: an infinite standard deviation gives a bin of `(int)NaN − 1`, 2,147,483,647 (ANTS-237).
+- **`TruncateImageIntensity`**: ITK's statistics refuse a mask elsewhere in space ("Inputs do not occupy the same physical space!"), unless one
+  more argument stands after the mask: then its place is the image's. An error in both modes here.
+- **`BlobDetector`** writes the first image's blobs before it looks at anything else it was given.

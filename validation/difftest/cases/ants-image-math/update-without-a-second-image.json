@@ -1,0 +1,209 @@
+{
+ "defect": "ANTS-238",
+ "description": "CorrelationUpdate whose second image cannot be read",
+ "expect": "pass",
+ "found": {
+  "detail": "both succeed: ANTs exit 0: file /tmp/lx-difftest-inputs_4uhan2k5/run/1f1496f48a1fc2e2/b.nii.gz; larmorx exit 1: larmorx: cannot read image '/tmp/lx-difftest-inputs_4uhan2k5/run/1f1496f48a1fc2e2/b.nii.gz' (ANTs crashes here: it uses the null image)",
+  "n": 64446,
+  "seed": "50505",
+  "shrink_moves": [],
+  "signature": [
+   "both succeed"
+  ]
+ },
+ "id": "update-without-a-second-image",
+ "implementations": [
+  "port"
+ ],
+ "reason": "ANTs never looks at the second image where the first is too thin",
+ "recipe": {
+  "extra": {},
+  "features": {
+   "axis0": 1.05,
+   "axis1": 1.2,
+   "axis2": 1.15,
+   "blobs": 1,
+   "centre0": 3.0,
+   "centre1": 3.5,
+   "centre2": 3.0,
+   "content": "noise",
+   "dimension": 3,
+   "dtype": "int16",
+   "extreme": false,
+   "operand on another grid": true,
+   "operation": "CorrelationUpdate",
+   "orientation": "oblique",
+   "origin0": -13.25,
+   "origin1": 8.75,
+   "origin2": 8.0,
+   "qfac": 1,
+   "qform_code": 0,
+   "radius": "1",
+   "range": "plain",
+   "sform": "other",
+   "sform_code": 1,
+   "shape": "13x20x1",
+   "shear0": 0.025,
+   "shear1": -0.05,
+   "shear2": -0.1,
+   "size": 30.0,
+   "spacing0": 0.8,
+   "spacing1": 4.0,
+   "spacing2": 3.0,
+   "suffix": ".nii.gz",
+   "units": "mm"
+  },
+  "groups": [
+   {
+    "args": [
+     "3"
+    ],
+    "name": "dimension",
+    "optional": false
+   },
+   {
+    "args": [
+     "{out}"
+    ],
+    "name": "output",
+    "optional": false
+   },
+   {
+    "args": [
+     "CorrelationUpdate"
+    ],
+    "name": "operation",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:a}"
+    ],
+    "name": "image",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:b}",
+     "1"
+    ],
+    "name": "operands",
+    "optional": false
+   }
+  ],
+  "inputs": {
+   "a": {
+    "content": {
+     "axes": [
+      1.05,
+      1.2,
+      1.15
+     ],
+     "centre": [
+      3.0,
+      3.5,
+      3.0
+     ],
+     "n": 1,
+     "seed": 1957675969,
+     "size": 30.0,
+     "type": "blobs"
+    },
+    "dtype": "uint8",
+    "geometry": {
+     "origin": [
+      -4.0,
+      -35.0,
+      -11.0
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      39,
+      0,
+      3,
+      -2
+     ],
+     "sform": "same",
+     "sform_code": 3,
+     "spacing": [
+      1.5,
+      1.2,
+      4.0
+     ],
+     "units": "mm"
+    },
+    "scaling": null,
+    "shape": [
+     1,
+     32,
+     16
+    ],
+    "suffix": ".nii",
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   },
+   "b": {
+    "content": {
+     "seed": 485397119,
+     "type": "noise"
+    },
+    "dtype": "int16",
+    "geometry": {
+     "origin": [
+      -13.25,
+      8.75,
+      8.0
+     ],
+     "qfac": 1,
+     "qform_code": 0,
+     "quaternion": [
+      10,
+      -2,
+      0,
+      1
+     ],
+     "sform": "other",
+     "sform_code": 1,
+     "shear": [
+      0.025,
+      -0.05,
+      -0.1
+     ],
+     "spacing": [
+      0.8,
+      4.0,
+      3.0
+     ],
+     "units": "mm"
+    },
+    "scaling": null,
+    "shape": [
+     13,
+     20,
+     1
+    ],
+    "suffix": ".nii.gz",
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   }
+  },
+  "n": 64446,
+  "options": [
+   "CorrelationUpdate",
+   "CorrelationUpdate (2 operands)",
+   "dimension 3"
+  ],
+  "seed": "50505",
+  "tool": "ants-image-math"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "ants-image-math",
+ "tier": "smoke",
+ "tool": "ants-image-math"
+}

@@ -94,7 +94,7 @@ const CASES: &[(&str, bool, bool, &str)] = &[
     (
         "FS-1721",
         false,
-        false,
+        true,
         "hrobust 3 3 3f800000 c1200000 c1000000 c1200000 c1100000 c1000000 40400000 41a00000 421c0000 3fefae147ae147ae",
     ),
     ("FS-25", false, true, "msum 2 1 1 c294b01c c23169fc"),

@@ -413,7 +413,13 @@ fn run_vector(ctx: &mut Context<'_>) -> Result<(), OpError> {
         check_which(ctx, which, 3)?;
         return Err(no_vector(ctx, which));
     }
-    let c = tensors::eigenvectors(&field, which as usize, ctx.notices.mode(), ctx.n_threads)?;
+    let c = tensors::eigenvectors(
+        &field,
+        which as usize,
+        None,
+        ctx.notices.mode(),
+        ctx.n_threads,
+    )?;
     ctx.tensor_notices(&c);
     ctx.write_field(&output, field.derived(c.data, 3), ItkComponents::Vector)
 }
@@ -426,7 +432,8 @@ fn run_vector_component(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let field = ctx.read_tensors(&name)?;
     let out = match which {
         0..=2 => {
-            let c = tensors::eigenvectors(&field, 2, ctx.notices.mode(), ctx.n_threads)?;
+            let used = Some(which as usize);
+            let c = tensors::eigenvectors(&field, 2, used, ctx.notices.mode(), ctx.n_threads)?;
             ctx.tensor_notices(&c);
             let n = field.voxels();
             c.data[which as usize * n..(which as usize + 1) * n].to_vec()

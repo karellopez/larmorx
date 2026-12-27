@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_ca_label: the clean room
 
-**All cases agree.** 233 cases on the `standard` tier: 180 pass, 0 rejected by both, 53 expected divergences, 0 failures.
+**All cases agree.** 312 cases on the `standard` tier: 220 pass, 0 rejected by both, 92 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_ca_label (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_label, on the same input (oracle cache)
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-label-clean-room --tier standard`
-- **Original programs:** 202 runs: 197 from the oracle cache, 5 run; cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 281 runs: 273 from the oracle cache, 8 run; cache `<workspace>/oracles/cache`, mode `use`
 
 ## Thresholds
 
@@ -27,7 +27,7 @@
 | head | 24 | 24 | 0 | 0 | 0 |
 | heads | 39 | 39 | 0 | 0 | 0 |
 | morphs | 6 | 6 | 0 | 0 | 0 |
-| options | 163 | 110 | 0 | 53 | 0 |
+| options | 242 | 150 | 0 | 92 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
 
 ## Expected divergences
@@ -82,6 +82,45 @@
 | `options-no-transform` | FS-01: no NUL byte after an error's text |
 | `options-no-lta` | FS-01: no NUL byte after an error's text |
 | `options-two-inputs` | FS-01: no NUL byte after an error's text |
+| `options-count-labels-none` | FS-01: no NUL byte after an error's text |
+| `options-two-align` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-two-float-first` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-two-affine-align` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-two-affine-align-float` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-three-affine-align` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-two-lh` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-two-nowmsa` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-two-novar` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-two-lscale` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-two-renormalize` | FS-01: no NUL byte after an error's text |
+| `options-two-example` | FS-01: no NUL byte after an error's text |
+| `options-two-histogram` | FS-1721: the width of the second input's peak, which FreeSurfer sums over the memory beside its histogram |
+| `options-two-normpd-align` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-one-normpd` | FS-01: no NUL byte after an error's text |
+| `options-two-edges` | FS-1431, FS-1432: a voxel is held against its own label's class, white matter that stays is not counted |
+| `options-two-fcd` | FS-1427, FS-1428: hypointensities keep their side, white matter is compared with its own side's cortex |
+| `options-two-wmsa` | FS-1435: the white matter's own covariance, and a missing caudate told by its name; FS-2191: the priors of all the hypointensities of a node |
+| `options-two-iterate` | FS-1352: every label of the atlas is looked at; FreeSurfer crashes without a label above 100 |
+| `options-two-cross-sequence` | FS-1352: every label of the atlas is looked at; FreeSurfer crashes without a label above 100 |
+| `options-two-lh-bright` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-two-gsmooth` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-two-histo-norm` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-two-histo-norm-plain` | FS-1354, FS-1355: a label the list has not keeps its means, the first subject counts |
+| `options-two-conform` | FS-01: no NUL byte after an error's text |
+| `options-two-flash` | FS-1721: the width of the second input's peak, which FreeSurfer sums over the memory beside its histogram |
+| `options-two-flash-align` | FS-1721: the width of the second input's peak, which FreeSurfer sums over the memory beside its histogram |
+| `options-two-flash-raw` | FS-1721: the width of the second input's peak, which FreeSurfer sums over the memory beside its histogram |
+| `options-two-tissue` | FS-1721: the width of the second input's peak, which FreeSurfer sums over the memory beside its histogram |
+| `options-two-tissue-steps` | FS-1721: the width of the second input's peak, which FreeSurfer sums over the memory beside its histogram |
+| `options-two-missing` | FS-01: no NUL byte after an error's text |
+| `options-three-align` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-three-options` | FS-1431, FS-1432: a voxel is held against its own label's class, white matter that stays is not counted |
+| `options-three-fcd` | FS-1427, FS-1428: hypointensities keep their side, white matter is compared with its own side's cortex |
+| `options-thin-align` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-derivative-z` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-derivatives-align` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
+| `options-derivatives-of-two` | FS-342: the derivatives of several images are made; FreeSurfer crashes |
+| `options-derivatives-missing` | FS-01: no NUL byte after an error's text |
 | `options-no-previous` | FS-01: no NUL byte after an error's text |
 | `options-no-mask` | FS-01: no NUL byte after an error's text |
 | `options-no-intensities` | FS-01: no NUL byte after an error's text |
@@ -92,7 +131,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (51c12ad58c85) |
+| larmorx | 0.1.0rc1 (a4c453777ddf) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -335,6 +374,85 @@ A program-level clean room. The specification's rule (`specs/mri_ca_label.md` §
 | `options-no-transform` | expected-divergence | 3/3 | `h.mgh none.m3z a.gca o.mgh` |
 | `options-no-lta` | expected-divergence | 3/3 | `h.mgh none.lta a.gca o.mgh` |
 | `options-two-inputs` | expected-divergence | 3/3 | `h.mgh h.mgh h.m3z a.gca o.mgh` |
+| `options-dim` | pass | 2/2 | `-w 1 step dim.mgh h.m3z a.gca o.mgh` |
+| `options-negative` | pass | 2/2 | `-w 1 step neg.mgh h.m3z a.gca o.mgh` |
+| `options-dim-align` | pass | 2/2 | `-w 1 step -relabel_unlikely 9 .3 -prior 0.5 -align dim.mgh h.m3z a.gca o.mgh` |
+| `options-count-labels` | pass | 2/2 | `BUILD_GCA_HISTO=1 a.gca` |
+| `options-count-labels-option` | pass | 2/2 | `BUILD_GCA_HISTO=1 -nogibbs two.gca h.m3z` |
+| `options-count-labels-alone` | pass | 2/2 | `BUILD_GCA_HISTO=1 x.gca` |
+| `options-count-labels-none` | expected-divergence | 3/3 | `BUILD_GCA_HISTO=1 none.gca` |
+| `options-partial` | pass | 2/2 | `USE_PARTIAL_VOLUME_STUFF=1 -w 1 step h.mgh h.m3z a.gca o.mgh` |
+| `options-partial-align` | pass | 2/2 | `USE_PARTIAL_VOLUME_STUFF=1 -relabel_unlikely 9 .3 -prior 0.5 -align f.mgh h.m3z a.gca o.mgh` |
+| `options-partial-dark` | pass | 2/2 | `USE_PARTIAL_VOLUME_STUFF=1 -w 1 step x.mgh h.lta a.gca o.mgh` |
+| `options-two-partial` | pass | 2/2 | `USE_PARTIAL_VOLUME_STUFF=1 -w 1 step h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two` | pass | 2/2 | `h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-align` | expected-divergence | 3/3 | `-relabel_unlikely 9 .3 -prior 0.5 -align -write_renorm r.gca -save_gca q.gca h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-steps` | pass | 2/2 | `-w 1 step -relabel_unlikely 5 .1 h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-pregibbs` | pass | 2/2 | `-pregibbs p.mgh h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-float` | pass | 2/2 | `h.mgh h2f.mgh h.m3z two.gca o.mgh` |
+| `options-two-float-first` | expected-divergence | 3/3 | `-relabel_unlikely 9 .3 -prior 0.5 -align f.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-short` | pass | 2/2 | `s.mgh h2f.mgh h.m3z two.gca o.mgh` |
+| `options-two-affine` | pass | 2/2 | `h.mgh h2.mgh h.lta two.gca o.mgh` |
+| `options-two-affine-align` | expected-divergence | 3/3 | `-relabel_unlikely 9 .3 -prior 0.5 -align -write_renorm r.gca h.mgh h2.mgh h.lta two.gca o.mgh` |
+| `options-two-affine-align-float` | expected-divergence | 3/3 | `-relabel_unlikely 9 .3 -prior 0.5 -align f.mgh h2.mgh h.lta two.gca o.mgh` |
+| `options-three-affine-align` | expected-divergence | 3/3 | `-relabel_unlikely 9 .3 -prior 0.5 -align f.mgh h2.mgh h3f.mgh h.lta three.gca o.mgh` |
+| `options-two-lh` | expected-divergence | 3/3 | `-lh -save_gca q.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-nowmsa` | expected-divergence | 3/3 | `-nowmsa -save_gca q.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-novar` | expected-divergence | 3/3 | `-novar -save_gca q.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-regularize` | pass | 2/2 | `-regularize 0.3 -regularize_mean 0.2 h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-smooth` | pass | 2/2 | `-a 3 h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-lscale` | expected-divergence | 3/3 | `-lscale 3 1.05 -write_renorm r.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-intensities` | pass | 2/2 | `-ri i.txt h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-renormalize` | expected-divergence | 3/3 | `-renormalize r.txt h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-example` | expected-divergence | 3/3 | `-example g.mgh k.mgh -write_renorm r.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-histogram` | expected-divergence | 3/3 | `-h h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-heq` | pass | 2/2 | `-heq g.mgh h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-normpd` | pass | 2/2 | `-normpd h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-normpd-align` | expected-divergence | 3/3 | `-normpd -relabel_unlikely 9 .3 -prior 0.5 -align f.mgh h2f.mgh h.m3z two.gca o.mgh` |
+| `options-one-normpd` | expected-divergence | 3/3 | `-normpd h.mgh h.m3z a.gca o.mgh` |
+| `options-two-wm` | pass | 2/2 | `-fwm wm.mgh h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-previous` | pass | 2/2 | `-r k.mgh h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-mask` | pass | 2/2 | `-m m.mgh -write_likelihood lk.mgz h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-probs` | pass | 2/2 | `-write_probs pb h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-expand` | pass | 2/2 | `-expand h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-edges` | expected-divergence | 3/3 | `-e 1 h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-big-ventricles` | pass | 2/2 | `-bigventricles h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-fcd` | expected-divergence | 3/3 | `-fcd h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-wmsa` | expected-divergence | 3/3 | `-wmsa -wmsa_probs wp -w 1 step dark.mgh h2.mgh h.m3z twosides.gca o.mgh` |
+| `options-two-wmsa-surf` | pass | 2/2 | `-wmsa -surf . in dark.mgh h2f.mgh h.m3z twosides.gca o.mgh` |
+| `options-two-iterate` | expected-divergence | 3/3 | `-renormalize_iter 9 1 -save_gca q.gca h.mgh h2.mgh h.m3z twopons.gca o.mgh` |
+| `options-two-cross-sequence` | expected-divergence | 3/3 | `-cross-sequence -save_gca q.gca g.mgh h2.mgh h.m3z twopons.gca o.mgh` |
+| `options-two-cross-sequence-new` | pass | 2/2 | `-cross-sequence-new -save_gca q.gca h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-cross-sequence-new-steps` | pass | 2/2 | `-cross-sequence-new -w 1 step -save_gca q.gca h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-lh-bright` | pass | 2/2 | `-lh -lscale 12 1.1 -lscale 13 1.1 -relabel_unlikely 9 .3 -prior 0.5 -align x.mgh h.m3z a.gca o.mgh` |
+| `options-two-lh-bright` | expected-divergence | 3/3 | `-lh -lscale 12 1.1 -lscale 13 1.1 -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-gsmooth` | expected-divergence | 3/3 | `-gsmooth 2 -save_gca q.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-histo-norm` | expected-divergence | 3/3 | `-histo-norm -write_renorm r.gca -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-histo-norm-plain` | expected-divergence | 3/3 | `-histo-norm -write_likelihood lk.mgz h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-mri` | pass | 2/2 | `-mri ml.mgh h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-conform` | expected-divergence | 3/3 | `-conform h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-two-flash` | expected-divergence | 3/3 | `-flash -save_gca q.gca t.mgh h2.mgh h.m3z pd.gca o.mgh` |
+| `options-two-flash-align` | expected-divergence | 3/3 | `-flash -tr 25 -te 4 -alpha 20 -write_renorm r.gca -relabel_unlikely 9 .3 -prior 0.5 -align t.mgh h2.mgh h.m3z pd.gca o… |
+| `options-two-flash-raw` | expected-divergence | 3/3 | `-flash -relabel_unlikely 9 .3 -prior 0.5 -align -regularize 0 -a 0 -write_renorm r.gca t.mgh h2.mgh h.m3z pd.gca o.mgh` |
+| `options-two-tissue` | expected-divergence | 3/3 | `t.mgh h2.mgh h.m3z pd.gca o.mgh` |
+| `options-two-tissue-steps` | expected-divergence | 3/3 | `-w 1 step t.mgh h2.mgh h.m3z pd.gca o.mgh` |
+| `options-two-smaller` | pass | 2/2 | `h.mgh small.mgh h.m3z two.gca o.mgh` |
+| `options-two-larger` | pass | 2/2 | `small.mgh h.mgh h.lta two.gca o.mgh` |
+| `options-two-missing` | expected-divergence | 3/3 | `h.mgh none.mgh h.m3z two.gca o.mgh` |
+| `options-two-letter-f` | pass | 2/2 | `-f h.mgh h2.mgh h.m3z two.gca o.mgh` |
+| `options-three` | pass | 2/2 | `h.mgh h2.mgh h3.mgh h.m3z three.gca o.mgh` |
+| `options-three-align` | expected-divergence | 3/3 | `-relabel_unlikely 9 .3 -prior 0.5 -align -write_renorm r.gca -save_gca q.gca h.mgh h2.mgh h3f.mgh h.m3z three.gca o.mg… |
+| `options-three-options` | expected-divergence | 3/3 | `-expand -e 1 -bigventricles -write_likelihood lk.mgz h.mgh h2.mgh h3.mgh h.m3z three.gca o.mgh` |
+| `options-three-fcd` | expected-divergence | 3/3 | `-fcd h.mgh h2.mgh h3.mgh h.m3z three.gca o.mgh` |
+| `options-thin` | pass | 2/2 | `h.mgh h2.mgh h3.mgh h.m3z thin.gca o.mgh` |
+| `options-thin-align` | expected-divergence | 3/3 | `-relabel_unlikely 9 .3 -prior 0.5 -align -write_renorm r.gca f.mgh h2.mgh h3f.mgh h.m3z thin.gca o.mgh` |
+| `options-derivative-x` | pass | 2/2 | `h.mgh h.m3z x.gca o.mgh` |
+| `options-derivative-y` | pass | 2/2 | `-w 1 step -a 1 s.mgh h.m3z y.gca o.mgh` |
+| `options-derivative-z` | expected-divergence | 3/3 | `-relabel_unlikely 9 .3 -prior 0.5 -align -write_renorm r.gca f.mgh h.m3z z.gca o.mgh` |
+| `options-derivatives` | pass | 2/2 | `-w 1 step -write_likelihood lk.mgz h.mgh h.m3z xyz.gca o.mgh` |
+| `options-derivatives-align` | expected-divergence | 3/3 | `-relabel_unlikely 9 .3 -prior 0.5 -align -write_renorm r.gca h.mgh h.m3z xyz.gca o.mgh` |
+| `options-derivatives-of-two` | expected-divergence | 3/3 | `h.mgh h2f.mgh h.m3z pairs.gca o.mgh` |
+| `options-derivatives-missing` | expected-divergence | 3/3 | `h.mgh h2.mgh h.m3z xyz.gca o.mgh` |
 | `options-no-previous` | expected-divergence | 3/3 | `-r none.mgh h.mgh h.m3z a.gca o.mgh` |
 | `options-no-mask` | expected-divergence | 3/3 | `-m none.mgh h.mgh h.m3z a.gca o.mgh` |
 | `options-no-intensities` | expected-divergence | 3/3 | `-ri none.txt h.mgh h.m3z a.gca o.mgh` |

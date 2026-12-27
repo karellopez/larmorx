@@ -24,19 +24,50 @@ import json
 import platform
 import re
 import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "validation" / "src"))
+
+from larmorx_validation.freesurfer import record_cases  # noqa: E402
+
 NAME = "freesurfer-mris-curvature"
 PROGRAM = "mris_curvature"
 REAL = re.compile(
     r"^(\S+) ((?:lh|rh) [\w-]+): (SAME|DIFF) \(exit (\d+)\)(?:; == the run's files (\w+))?$", re.M
 )
-CASE = re.compile(r"^case (\d+): exit (\d+), .*?(SAME|DIFF)", re.M)
+CASE = re.compile(r"^case (\d+): exit (\d+), .*?(SAME|DIFF)[^|\n]*(?:\| (.*))?$", re.M)
 EXTRA = re.compile(r"^([\w-]+): (SAME|DIFF[^;\n]*)(?:; the default (differs|is the same))?$", re.M)
 REPLAY = re.compile(r"^\S+ (\w+) t(\d+) \(\w+\):\s+(\d+) \): REPRODUCED;\s+skipped: (\d+)", re.M)
+
+
+WHITE = (
+    "recon-all's first call: the white surface's curvatures",
+    "mris_curvature -w -seed 1234 ?h.white.preaparc",
+)
+INFLATED = (
+    "recon-all's second call: the inflated surface's curvatures, comparable between people",
+    "mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 ?h.inflated",
+)
+#: recon-all's four calls a run, in its order: what they do, the command
+CALLS = {"1": WHITE, "2": INFLATED, "3": WHITE, "4": INFLATED}
+LABELS = {"1": "the white surface, left", "2": "the inflated surface, left", "3": "the white surface, right", "4": "the inflated surface, right"}  # fmt: skip
+
+
+def steps_of(folders: list[str]) -> list[dict]:
+    """The replay tool's reports (``<mode>:<folder>``): each step's run, name and verdict."""
+    out = []
+    for f in folders:
+        mode, _, d = f.partition(":")
+        for p in sorted(Path(d).glob("*.json")):
+            out += [
+                {"run": s["run"], "step": s["step"], "mode": mode, "verdict": s["verdict"]}
+                for s in json.loads(p.read_text(encoding="utf-8"))
+            ]
+    return out
 
 
 def commit() -> str:
@@ -90,12 +121,30 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--golden", required=True)
     ap.add_argument("--golden-fix", required=True)
     ap.add_argument("--beside", default="", help="what else ran on the machine during the timings")
+    ap.add_argument(
+        "--steps", nargs="+", required=True, help="<mode>:<folder of the replays' reports>"
+    )
+    ap.add_argument(
+        "--speed",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="time_steps.py's JSON files (its --base the clean room)",
+    )
+    ap.add_argument("--speed-note", default="", help="where and beside what those times were taken")
+    ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
     a = ap.parse_args(argv)
-    stamp = commit()
+    stamp = a.commit or commit()
+    steps = steps_of(a.steps)
+    totals: dict[tuple[str, int], list[int]] = {}
+    for m in REPLAY.findall(a.replays.read_text(encoding="utf-8")):  # a line a batch of runs
+        t = totals.setdefault((m[0], int(m[1])), [0, 0])
+        t[0] += int(m[2])
+        t[1] += int(m[3])
     replays = [
-        {"mode": m[0], "threads": int(m[1]), "reproduced": int(m[2]), "skipped": int(m[3])}
-        for m in REPLAY.findall(a.replays.read_text(encoding="utf-8"))
+        {"mode": mode, "threads": n, "reproduced": done, "skipped": left}
+        for (mode, n), (done, left) in totals.items()
     ]
     real_text = a.real.read_text(encoding="utf-8")
     rows = REAL.findall(real_text)
@@ -113,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     m = re.search(r"golden OFFICIAL_SHA256 ([0-9a-f]{64})", golden_text)
     official = m[1] if m else ""
     cases = [
-        {"case": int(c[0]), "official_exit": int(c[1]), "verdict": c[2]}
+        {"case": int(c[0]), "official_exit": int(c[1]), "verdict": c[2], "args": c[3].split()}
         for c in CASE.findall(golden_text)
     ]
     extra_text = a.extra.read_text(encoding="utf-8")
@@ -154,7 +203,27 @@ def main(argv: list[str] | None = None) -> int:
         "golden_compare_pass": "COMPARE-PASS" in golden_text,
         "extra": extra,
         "memory": memory,
-        "speed": {"rows": times, "beside": a.beside},
+        "times": {"rows": times, "beside": a.beside},
+        "steps": steps,
+        "cases": record_cases.recorded(steps, CALLS)
+        + [
+            record_cases.entry(
+                f"options/{c['case']:02d}",
+                "options",
+                "small made-up surfaces, both programs' files, lines and exit status",
+                " ".join(["mris_curvature", *c["args"]]),
+                ("both-error" if c["official_exit"] else "pass")
+                if c["verdict"] == "SAME"
+                else "fail",
+                "1/1" if c["verdict"] == "SAME" else "0/1",
+                "FreeSurfer's exit status, lines and files, every one, in `reproduce`"
+                if c["verdict"] == "SAME"
+                else "the files differ",
+            )
+            for c in cases
+        ],
+        "speed": record_cases.speed_from(a.speed, LABELS, steps),
+        "speed_note": a.speed_note,
     }
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{NAME}.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
@@ -173,15 +242,15 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "Every recorded call of recon-all (`mris_curvature -w -seed 1234 <hemi>.white.preaparc` and "
         "`mris_curvature -seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 <hemi>.inflated`, both "
-        "hemispheres, six classic and six v8 runs and the six classic runs again at one thread; "
-        "the classic and v8 runs recorded at 4 threads) replayed by the port in the subject "
+        f"hemispheres, {len({s['run'] for s in steps})} runs: the classic and FreeSurfer 8's stream, recorded at 4 threads, and the classic one again at one) "
+        "replayed by the port in the subject "
         "folder as it was before the step (`larmorx_validation freesurfer-replay`), the two "
         "files compared with the recorded ones:",
         "",
     ]
     for r in replays:
         lines.append(
-            f"- `{r['mode']}`, the port at {r['threads']} thread: **{r['reproduced']} "
+            f"- `{r['mode']}`, the port at {r['threads']} thread{'' if r['threads'] == 1 else 's'}: **{r['reproduced']} "
             f"reproduced** (skipped for disk space: {r['skipped']})."
         )
     lines += [
@@ -261,6 +330,14 @@ def main(argv: list[str] | None = None) -> int:
             f"{'yes' if t['port_faster_in_every_call'] else 'no'}; exit statuses 0: "
             f"{'yes' if t['exit_ok'] else 'NO'})."
         )
+    if payload["speed"]:
+        lines += [
+            "",
+            "Beside the clean room (`validation/probes/fs-speed/time_steps.py`: the programs in turns in one memory box, the same "
+            f"thread count on every side, the medians in seconds a call). {a.speed_note}",
+            "",
+            *record_cases.speed_lines(payload["speed"]),
+        ]
     (a.out / f"{NAME}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {a.out / NAME}.json and .md from {stamp}")
     return 1 if stamp.endswith("-dirty") else 0

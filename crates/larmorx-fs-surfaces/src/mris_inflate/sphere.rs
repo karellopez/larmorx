@@ -18,16 +18,24 @@ impl Inflation {
         if self.quadrangles {
             self.shape.remove_triangle_links(p);
         }
-        self.open_log(p, true)?;
+        if self.done == 0 {
+            self.open_log(p, true)?;
+        } else {
+            self.tell_again(p);
+        }
         self.shape.measure(p)?;
         self.shape.store();
         let mut off = self.off_sphere();
         let least = text("%2.2f", self.tolerance * radius / 100.0);
         p.put_out(format!("inflating to sphere (rms error < {least})\n").as_bytes());
-        self.snapshot(p, 0)?;
+        if self.done == 0 {
+            self.snapshot(p, 0)?;
+        }
         self.energy(p)?;
         let mut averages = self.averages;
-        if let Some(r) = &mut self.records {
+        if let Some(r) = &mut self.records
+            && self.done == 0
+        {
             let off = text("%2.3f", off);
             r.tell(&format!(
                 "000: dt: 0.0000, rms radial error={off}, avgs={averages}\n"
@@ -52,6 +60,10 @@ impl Inflation {
                 watch.distances(p, s, &d, w.distance)?;
                 s.pull_to_sphere(&mut d, w.sphere, self.radius);
                 watch.sphere(p, s, &d, w.sphere, self.radius);
+                if self.expansion.abs() >= f64::from(f32::EPSILON) {
+                    s.push_outwards(&mut d, self.expansion);
+                    watch.outwards(p, s, self.expansion);
+                }
                 s.push_hollows(&mut d, w.convexity);
                 watch.hollow(p, s, w.convexity);
                 s.tangential_springs(&mut d, w.tangential_spring);

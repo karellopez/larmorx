@@ -33,11 +33,13 @@ deadline (``timeout``).
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import multiprocessing
 import os
 import re
 import signal
+import sys
 import tempfile
 import time
 import traceback
@@ -194,6 +196,27 @@ def note_defects(*ids: str) -> None:
     _NOTICES.extend(ids)
 
 
+class _Copy(io.StringIO):
+    """Standard error that keeps what passes through it."""
+
+    def __init__(self, stream) -> None:
+        super().__init__()
+        self.stream = stream
+
+    def write(self, text: str) -> int:
+        self.stream.write(text)
+        return super().write(text)
+
+    def flush(self) -> None:
+        self.stream.flush()
+
+
+@contextlib.contextmanager
+def _copied_stderr():
+    with contextlib.redirect_stderr(_Copy(sys.stderr)) as copy:
+        yield copy
+
+
 def _watch_notices() -> None:
     """Wraps ``larmorx._core.cli_main`` (every suite's in-process larmorx run goes through it) so
     the defects larmorx names while reproducing the original are known to the verdict: a
@@ -207,14 +230,20 @@ def _watch_notices() -> None:
     original = _core.cli_main
 
     def cli_main(*args, **kw):
-        code, out, err = original(*args, **kw)
+        # With ``stream`` (the console script's way) the output goes to ``sys.stderr`` while the
+        # program runs, and the strings returned are empty: a copy is kept.
+        with _copied_stderr() as copy:
+            code, out, err = original(*args, **kw)
+        err = f"{err}{copy.getvalue()}"
         if os.environ.get("LARMORX_UPSTREAM_DEFECTS") == "reproduce":
             from larmorx_validation.parity.defects import notices_in
 
-            _NOTICES.extend(notices_in(err))
+            # Reads of another image's voxels that all lie in its memory are defined: compared.
+            defined = [n for n in err.splitlines() if "; 0 of these reads lie beyond" not in n]
+            _NOTICES.extend(notices_in("\n".join(defined)))
             # A class (a) case larmorx refuses in both modes names its defect in the error.
             if code != 0:
-                _NOTICES.extend(_REFUSAL.findall(err if isinstance(err, str) else str(err)))
+                _NOTICES.extend(_REFUSAL.findall(err))
         return code, out, err
 
     cli_main._difftest = True

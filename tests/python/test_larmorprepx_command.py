@@ -13,6 +13,7 @@ import larmorx as lx
 from larmorx.pipelines.larmorprepx import cli, participants, run
 from larmorx.pipelines.larmorprepx.estimators import fmriprep_layout
 from larmorx.pipelines.larmorprepx.functional import Options
+from larmorx.pipelines.larmorprepx.settings import FMRIPREP_25_2_6, Versions
 from larmorx.pipelines.larmorprepx.templates import Space, TemplateError, parse_spaces, templates_of
 
 
@@ -178,13 +179,12 @@ def test_fmripreps_command_line_is_understood():
     line = "/data /out participant --participant-label sub-02 01 -w /work --fs-license-file /l.txt "
     line += "--skip-bids-validation --notrack --stop-on-first-crash --nprocs 6 --omp-nthreads 4 "
     line += "--random-seed 0 --skull-strip-fixed-seed --output-spaces MNI152NLin2009cAsym:res-2 T1w func "
-    line += "--fs-no-reconall --anat-only --mem 16000 --ignore slicetiming fieldmaps --cifti-output"
+    line += "--fs-no-reconall --anat-only --mem 16000 --ignore slicetiming fieldmaps --medial-surface-nan"
     args = cli.build_parser().parse_args(line.split())
     assert args.no_meaning == [
         "--fs-license-file", "--skip-bids-validation", "--notrack", "--skull-strip-fixed-seed",
-        "--fs-no-reconall",
     ]  # fmt: skip
-    assert args.surfaces == ["--cifti-output"]
+    assert args.surfaces == ["--medial-surface-nan"] and args.fs_no_reconall
     assert args.participant_label == ["02", "01"] and args.mem == 16
     request = cli._request(args, [])
     assert request.settings.n_threads == 4 and request.settings.random_seed == 0
@@ -223,10 +223,47 @@ def test_words_about_the_functional_images():
     assert options("--output-spaces").spaces == ()  # no functional series at all, as fMRIPrep
 
 
+def test_whose_releases_the_steps_follow():
+    """The newest, fMRIPrep's when its errors are kept, and either when it is said."""
+
+    def versions(*words: str):
+        args = cli.build_parser().parse_args(["d", "o", "participant", *words])
+        return cli._request(args, []).settings.versions
+
+    assert (
+        versions()
+        == Versions()
+        == versions("--releases", "newest", "--upstream-defects", "reproduce")
+    )
+    assert versions("--upstream-defects", "reproduce") == FMRIPREP_25_2_6
+    assert versions("--releases", "fmriprep-25.2.6") == FMRIPREP_25_2_6 != Versions()
+
+
+def test_words_about_the_surfaces(tmp_path):
+    def request(*words: str):
+        args = cli.build_parser().parse_args(["d", "o", "participant", *words])
+        return cli._request(args, [])
+
+    heads = ["--fs-subjects-dir", str(tmp_path)]
+    assert request().reconstructions is None and request().cifti is None
+    made = request(*heads, "--cifti-output")
+    assert made.reconstructions == tmp_path.absolute() and made.cifti == "91k"
+    assert request(*heads, "--cifti-output", "170k").cifti == "170k"
+    assert not made.functional.good_voxels
+    assert request(*heads, "--cifti-output", "--project-goodvoxels").functional.good_voxels
+    with pytest.raises(ValueError, match="needs --cifti-output"):
+        request(*heads, "--project-goodvoxels")
+    assert request(*heads, "--fs-no-reconall").reconstructions is None
+    with pytest.raises(ValueError, match="needs the participants' surfaces"):
+        request("--cifti-output")
+    with pytest.raises(ValueError, match="there is no folder"):
+        request("--fs-subjects-dir", str(tmp_path / "none"))
+
+
 @pytest.mark.parametrize(
     ("words", "message"),
     [
-        (["--cifti-output"], "--cifti-output: larmorprepx"),
+        (["--medial-surface-nan"], "--medial-surface-nan: larmorprepx"),
         (["--slice-time-ref", "2"], "a number from 0 to 1"),
         (["--fallback-total-readout-time", "no"], "a time in seconds"),
         (["--reports-only", "--anat-only"], "does not have --reports-only"),

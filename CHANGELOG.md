@@ -12,10 +12,11 @@ The changes on `main` since 0.1.0rc1, for the next release.
 
 ### Added
 
-- **`larmorprepx` runs the anatomy and the functional images** (a preview: `larmorprepx BIDS_DIR OUTPUT_DIR participant`, in the volume: no surfaces, no report yet):
+- **`larmorprepx` runs the anatomy and the functional images** (a preview: `larmorprepx BIDS_DIR OUTPUT_DIR participant`; it does not run `recon-all` and writes no report yet):
   fMRIPrep's words where the meaning is the same, a run started again goes on from its results, and one participant that fails does not stop the others. One T1w reference, the brain,
   its tissues and the registration to the output spaces; for every functional run its reference, head motion, slice timing, field map, registration to the T1w, several echoes combined, each volume interpolated
-  once into every output space, and the confounds; the derivatives with fMRIPrep's names
+  once into every output space, and the confounds; the derivatives with fMRIPrep's names. With finished FreeSurfer reconstructions (`--fs-subjects-dir`) also the surfaces, the registration on the
+  cortex' boundary and CIFTI files on fsLR (`--cifti-output`; by the way of fMRIPrep's `--no-msm`, so not vertex by vertex its usual ones). Participants and runs go side by side within `--n-threads` and `--mem`. `--releases fmriprep-25.2.6` follows the releases inside that fMRIPrep where the steps changed since
   ([docs/larmorprepx/design.md](docs/larmorprepx/design.md)), compared with recorded fMRIPrep runs step by step
   ([docs/larmorprepx/comparison.md](docs/larmorprepx/comparison.md)).
 

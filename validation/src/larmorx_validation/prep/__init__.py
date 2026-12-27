@@ -152,6 +152,11 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     )
     p.add_argument("--implementation", choices=("replica", "clean-room"), default="replica")
     p.add_argument("--upstream-defects", choices=("reproduce", "fix"), default="reproduce")
+    p.add_argument(
+        "--releases",
+        choices=("newest", "fmriprep-25.2.6"),
+        help="as larmorprepx's option (default: fMRIPrep's with 'reproduce', else the newest)",
+    )
     p.add_argument("--threads", type=int, default=4)
     p.add_argument("--keep", help="keep larmorprepx's files in this folder")
     p.add_argument(
@@ -188,12 +193,13 @@ def cmd(args: argparse.Namespace) -> int:
     wanted = names if wanted == ["all"] else wanted
     if unknown := set(wanted) - set(names):
         raise SystemExit(f"unknown steps {sorted(unknown)}: {', '.join(names)}")
-    reproduce = args.upstream_defects == "reproduce"
+    usual = "fmriprep-25.2.6" if args.upstream_defects == "reproduce" else "newest"
+    releases = args.releases or usual
     settings = Settings(
         implementation=args.implementation,
         upstream_defects=args.upstream_defects,
         n_threads=args.threads,
-        versions=FMRIPREP_25_2_6 if reproduce else Versions(),
+        versions=Versions() if releases == "newest" else FMRIPREP_25_2_6,
     )
     commit = os.environ.get("LARMORX_COMMIT") or _git_commit(Path(__file__).parents[4])
     rows: list[Row] = []
@@ -227,6 +233,7 @@ def cmd(args: argparse.Namespace) -> int:
                         "between"
                         if args.between
                         else f"{args.implementation} {args.upstream_defects}"
+                        + (f" {releases}" if releases != usual else "")
                     )
                     with open(args.json, "a", encoding="utf-8") as f:
                         for r in new:

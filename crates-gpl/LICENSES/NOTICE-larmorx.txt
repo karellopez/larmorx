@@ -591,7 +591,8 @@ also the ITK text writer and asaffine, in python/larmorx/niworkflows/nitransform
 maps' part B; since 2026-11-12 also ITKLinearTransformArray.from_string, ITKLinearTransform's
 from_string and to_ras, FSLLinearTransform.from_ras with _fsl_aff_adapt and linear.load's
 one-transform case, in crates/larmorx-confounds/src/motion.rs and python/larmorx/confounds/motion.py,
-for the confounds' part) - MIT License
+for the confounds' part; since 2026-12-27 io/lta.py's one-transform case, in
+python/larmorx/pipelines/larmorprepx/_lta.py) - MIT License
   Copyright (c) 2021 The NiPy developers
 
 nibabel 5.4.2 (orientation helpers, from_matvec, apply_affine; since 2026-11-08 also the scaled
@@ -603,7 +604,8 @@ also the loading of ANALYZE 7.5 (SPM2) and MGH/MGZ images and MATLAB .mat sideca
 spm99analyze.py, spm2analyze.py, freesurfer/mghformat.py and the scaling of arrayproxy.py and
 volumeutils.py, in crates/larmorx-tedana/src/formats.rs; since 2026-11-12 also eulerangles.mat2euler,
 in crates/larmorx-confounds/src/nipy.rs and python/larmorx/confounds/_nipy.py, for the confounds'
-part) - MIT License
+part; since 2026-12-27 the GIFTI reader and writer (gifti/gifti.py, parse_gifti_fast.py) and the CIFTI-2
+writer (cifti2/cifti2.py, cifti2_axes.py), in python/larmorx/pipelines/larmorprepx/) - MIT License
   Copyright (c) 2009-2019 Matthew Brett <matthew.brett@gmail.com>
   Copyright (c) 2010-2013 Stephan Gerhard <git@unidesign.ch>
   Copyright (c) 2006-2014 Michael Hanke <michael.hanke@gmail.com>
@@ -676,7 +678,8 @@ get_template_specs (utils/misc.py) in python/larmorx/pipelines/larmorprepx/, and
 settings files of its data/ in python/larmorx/pipelines/larmorprepx/data/; since 2026-12-25
 init_enhance_and_skullstrip_bold_wf (func/util.py), MCFLIRT2ITK (interfaces/itk.py), dseg_label
 (utils/images.py) and collect_data with its queries and group_multiecho (utils/bids.py) in the same package, and its
-epi_atlasbased_brainmask.json) - Apache License, Version 2.0
+epi_atlasbased_brainmask.json; since 2026-12-27 refine_aseg and grow_mask (interfaces/freesurfer.py) and
+GenerateCifti (interfaces/cifti.py) in the same package) - Apache License, Version 2.0
   niworkflows
   Copyright 2021 The NiPreps Developers <nipreps@gmail.com>
 
@@ -685,7 +688,8 @@ epi_atlasbased_brainmask.json) - Apache License, Version 2.0
 
 sMRIPrep 0.19.2 (the anatomical workflow without FreeSurfer: workflows/anatomical.py,
 workflows/fit/registration.py, workflows/outputs.py, interfaces/templateflow.py, utils/misc.py, as plain
-functions in python/larmorx/pipelines/larmorprepx/, since 2026-12-24) - Apache License, Version 2.0
+functions in python/larmorx/pipelines/larmorprepx/, since 2026-12-24; since 2026-12-27 also what follows
+FreeSurfer: workflows/surfaces.py, interfaces/surf.py, gifti.py and cifti.py) - Apache License, Version 2.0
   sMRIPrep
   Copyright 2021 The NiPreps Developers.
 
@@ -1007,7 +1011,8 @@ since 2026-12-25, as plain functions in python/larmorx/pipelines/larmorprepx/: f
 workflows/bold/reference.py, hmc.py, stc.py and registration.py (init_fsl_bbr_wf, compare_xforms), the
 processing groups of config.py, and the words of cli/parser.py and utils/bids.py; since 2026-12-27 its
 workflows/base.py (init_single_subject_wf's functional part), workflows/bold/base.py, fit.py, apply.py,
-t2s.py and outputs.py, and BIDSURI of interfaces/bids.py) - Apache License, Version 2.0
+t2s.py, outputs.py and resampling.py, init_bbreg_wf of registration.py, and BIDSURI of interfaces/bids.py) -
+Apache License, Version 2.0
   fMRIPrep
   Copyright The NiPreps Developers.
 

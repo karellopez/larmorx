@@ -5,7 +5,9 @@ Names, data types, header fixes and JSON files are niworkflows' ``DerivativesDat
 (:func:`larmorx.niworkflows.derivatives_data_sink`); which files and which entities are sMRIPrep
 0.19.2's ``workflows/outputs.py`` (``init_ds_template_wf``, ``init_ds_mask_wf``,
 ``init_ds_dseg_wf``, ``init_ds_tpms_wf``, ``init_ds_template_registration_wf``,
-``init_ds_anat_volumes_wf``; Apache-2.0, the NiPreps developers).
+``init_ds_anat_volumes_wf``, and with FreeSurfer ``init_ds_fs_registration_wf``, ``init_ds_surfaces_wf``,
+``init_ds_surface_metrics_wf``, ``init_ds_surface_masks_wf``, ``init_ds_fs_segs_wf``, ``init_ds_grayord_metrics_wf``;
+Apache-2.0, the NiPreps developers).
 
 The functional files' (:class:`RunDerivatives`) are fMRIPrep 25.2.6's ``workflows/bold/outputs.py``
 (``init_ds_boldref_wf``, ``init_ds_boldmask_wf``, ``init_ds_registration_wf``, ``init_ds_hmc_wf``,
@@ -21,6 +23,7 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
   that ran fMRIPrep (``_bids_relative`` builds the relative ones and returns its input). Here
   they are relative to the dataset, as BIDS asks.
 - PIPE-105: the same of a field map's ``RawSources`` (sdcflows').
+- PIPE-110: the same of the ``Sources`` of the cortex' vertices, which are derivatives: here BIDS addresses.
 - PIPE-99: the T1w's JSON file says ``"SkullStripped": false`` also for an image that came without
   its skull.
 """
@@ -43,11 +46,13 @@ from larmorx.niworkflows import derivatives_data_sink
 from larmorx.pipelines.larmorprepx.anatomy import Anatomy, StandardVolumes, Tissues
 from larmorx.pipelines.larmorprepx.bold import BoldFit
 from larmorx.pipelines.larmorprepx.distortion import Fieldmap
+from larmorx.pipelines.larmorprepx.grayordinates import Grayordinates
 from larmorx.pipelines.larmorprepx.participants import BoldRun
 from larmorx.pipelines.larmorprepx.series import Combined, Confounds, Series, SeriesInSpace
 from larmorx.pipelines.larmorprepx.settings import Settings
+from larmorx.pipelines.larmorprepx.surfaces import FsLRSurfaces, Pair, Surfaces
 from larmorx.pipelines.larmorprepx.templates import Space, TemplateHead, Templates
-from larmorx.pipelines.larmorprepx.tools import Tool
+from larmorx.pipelines.larmorprepx.tools import Tool, port
 
 __all__ = ["Derivatives", "RunDerivatives", "Written", "timing"]
 
@@ -234,6 +239,94 @@ class Derivatives:
         )
         return written, Written(files)
 
+    def cortex(self, made: Anatomy) -> tuple[Anatomy, Written]:
+        """The surface part's files. Returns them, and the anatomy with these files in place of the working folder's."""
+        c, sources = made.cortex, made.reference.sources
+        if c is None:
+            return made, Written({})
+        files: dict[str, Path] = {}
+        common: dict[str, Any] = {"mode": "image", "suffix": "xfm", "extension": "txt"}
+        files["to fsnative"] = self.write(
+            c.way.from_t1w, sources, c.way.tools, from_="T1w", to="fsnative", **common
+        )
+        files["from fsnative"] = self.write(
+            c.way.to_t1w, sources, c.way.tools, from_="fsnative", to="T1w", **common
+        )
+        maker = c.way.tools
+        for name, path, desc in (("aseg", c.aseg, "aseg"), ("aparc", c.aparc, "aparcaseg")):
+            files[name] = self.write(path, sources, maker, compress=True, desc=desc, suffix="dseg")
+
+        def pair(name: str, two: Pair, tools: Sequence[Tool], **entities: Any) -> Pair:
+            left, right = (
+                self.write(path, sources, tools, hemi=h, **entities)
+                for h, path in zip("LR", two, strict=True)
+            )
+            files[f"{name} L"], files[f"{name} R"] = left, right
+            return left, right
+
+        s, surface, shape = c.surfaces, {"extension": ".surf.gii"}, {"extension": ".shape.gii"}
+        reg = {"desc": "reg", "suffix": "sphere", **surface}
+        there = Surfaces(
+            **{
+                k: pair(k, getattr(s, k), s.tools, suffix=k, **surface)
+                for k in ("white", "pial", "midthickness", "inflated", "sphere")
+            },
+            registration=pair("registration", s.registration, s.tools, space="fsaverage", **reg),
+            thickness=pair("thickness", s.thickness, s.tools, suffix="thickness", **shape),
+            sulc=pair("sulc", s.sulc, s.tools, suffix="sulc", **shape),
+            curvature=pair("curvature", s.curvature, s.tools, suffix="curv", **shape),
+            tools=s.tools,
+        )
+        raw = {"Type": "ROI", "RawSources": self._raw(sources)}
+        ribbon = files["ribbon"] = self.write(
+            c.ribbon, sources, c.tools, metadata=raw, compress=True, desc="ribbon", suffix="mask"
+        )
+        vertices = []
+        for i, h in enumerate("LR"):
+            made_of = [there.midthickness[i], there.thickness[i]]
+            # PIPE-110
+            names = [os.fspath(f) if self.settings.reproduce else self.uri(f) for f in made_of]
+            path = self.write(
+                c.vertices[i],
+                sources,
+                c.tools,
+                metadata={"Type": "ROI", "Sources": names},
+                hemi=h,
+                desc="cortex",
+                suffix="mask",
+                extension=".label.gii",
+            )
+            files[f"cortex {h}"] = path
+            vertices.append(path)
+        sphere = pair("sphere on fsLR", c.sphere, c.tools, space="fsLR", **reg)
+        on_fslr, maps = c.on_fslr, c.maps
+        if on_fslr is not None and maps is not None:
+            density = {"space": "fsLR", "density": maps.density, **surface}
+            on_fslr = FsLRSurfaces(
+                **{
+                    k: pair(f"{k} on fsLR", getattr(on_fslr, k), on_fslr.tools, suffix=k, **density)
+                    for k in ("white", "pial", "midthickness")
+                },
+                tools=on_fslr.tools,
+            )
+            for k, suffix in (("curvature", "curv"), ("sulc", "sulc"), ("thickness", "thickness")):
+                files[f"{k} on fsLR"] = self.write(
+                    getattr(maps, k), sources, maps.tools, metadata=maps.description, compress=False,
+                    space="fsLR", density=maps.grayordinates, suffix=suffix, extension=".dscalar.nii",
+                )  # fmt: skip
+        placed = replace(
+            c,
+            way=replace(c.way, to_t1w=files["from fsnative"], from_t1w=files["to fsnative"]),
+            aseg=files["aseg"],
+            aparc=files["aparc"],
+            surfaces=there,
+            ribbon=ribbon,
+            vertices=(vertices[0], vertices[1]),
+            sphere=sphere,
+            on_fslr=on_fslr,
+        )
+        return replace(made, cortex=placed), Written(files)
+
     def standard(self, volumes: StandardVolumes, sources: Sequence[Path]) -> Written:
         """The anatomy in an output space."""
         space = volumes.space
@@ -376,8 +469,10 @@ class RunDerivatives:
         mask = self._write(
             "mask", brain.mask, brain.tools, [coreg], compress=True, desc="brain", suffix="mask"
         )
+        cost = made.coregistration.cost
         t1w = self._write(
             "to T1w", made.coregistration.transform, made.coregistration.tools, [coreg],
+            metadata=None if cost is None else {"FinalCost": cost},
             from_="boldref", to="T1w", desc="coreg", dismiss=(*self.dismiss, "part"), **xfm,
         )  # fmt: skip
         return replace(
@@ -454,4 +549,18 @@ class RunDerivatives:
         self._write(
             "confounds", made.table, made.tools, None,
             metadata=about, desc="confounds", suffix="timeseries",
+        )  # fmt: skip
+
+    def good_voxels(self, mask: Path) -> Path:
+        """The voxels that give their values to the cortex' surface (``--project-goodvoxels``)."""
+        return self._write(
+            "good voxels", mask, [port("fsl", "fslmaths", self.out.settings)[1]], None, compress=True, space="T1w", desc="goodvoxels", suffix="mask"
+        )  # fmt: skip
+
+    def grayordinates(self, made: Grayordinates, tools: Sequence[Tool], density: str) -> None:
+        """The series on fsLR's cortex and in the structures below it."""
+        self._write(
+            "grayordinates", made.image, (*tools, *made.tools), None,
+            metadata={**self.times, **made.description},
+            compress=False, space="fsLR", density=density, suffix="bold", extension=".dtseries.nii",
         )  # fmt: skip

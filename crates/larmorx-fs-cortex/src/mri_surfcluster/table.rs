@@ -42,7 +42,7 @@ impl Run<'_> {
     pub(super) fn table(&mut self, clusters: &[Cluster], found: &Found) -> Vec<u8> {
         let mut t = Lines::default();
         head(self.p, &mut t, self.o, &self.surface);
-        search(self.p, &mut t, self.o, found, clusters.len());
+        search(&mut t, self.o, found, clusters.len());
         columns(&mut t, self.o);
         let libm = Libm::quiet(self.p.mode());
         for (k, c) in clusters.iter().enumerate() {
@@ -89,7 +89,7 @@ fn head(p: &mut Process, t: &mut Lines, o: &Options, s: &Surface) {
 }
 
 /// What was looked for, and where.
-fn search(p: &mut Process, t: &mut Lines, o: &Options, found: &Found, clusters: usize) {
+fn search(t: &mut Lines, o: &Options, found: &Found, clusters: usize) {
     if o.fdr > 0.0 {
         t.real("FDR ", b"%lf", o.fdr);
     }
@@ -139,7 +139,6 @@ fn search(p: &mut Process, t: &mut Lines, o: &Options, found: &Found, clusters: 
     t.count("NClusters          ", clusters);
     t.flag("FixMNI = ", o.corrected);
     t.add("", b"");
-    let _ = p;
 }
 
 /// The columns' names.

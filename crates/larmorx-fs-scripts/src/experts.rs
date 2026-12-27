@@ -53,7 +53,13 @@ pub(crate) fn options(p: &mut Process, files: &[Experts], program: &str) -> Vec<
     let of_it = lines.filter(|l| l.first().is_some_and(|w| w == program.as_bytes()));
     let words: Vec<Vec<u8>> = of_it.flat_map(|l| l[1..].iter().cloned()).collect();
     // (printed as one word: `-n` is lost only when it is alone)
-    let printed = echo(&[&words.join(&b' ')]);
+    let line = words.join(&b' ');
+    // (on Windows a backslash parts folders)
+    let printed = if cfg!(windows) && line != b"-n" {
+        line
+    } else {
+        echo(&[&line])
+    };
     let read: Vec<Vec<u8>> = printed
         .split(|&c| matches!(c, b' ' | b'\t' | b'\n'))
         .filter(|w| !w.is_empty())

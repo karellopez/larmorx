@@ -249,5 +249,8 @@ fn labels_merged() {
     let joined = whole.replace("0 0 0 0\n1", "0 0 0 01");
     assert_eq!(merged(Reproduce, "-i @/lb -i @/la"), (0, joined));
     let counted = "#!ascii label , a\n2\n1  0 0 0 0\n2  0 0 0 0\n4  0 0 0 0\n";
-    assert_eq!(merged(Reproduce, "-i @/la -i @/lc"), (0, counted.to_owned()));
+    assert_eq!(
+        merged(Reproduce, "-i @/la -i @/lc"),
+        (0, counted.to_owned())
+    );
 }

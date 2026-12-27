@@ -24,8 +24,12 @@ pub(crate) fn word(parts: &[&[u8]]) -> Vec<u8> {
 
 /// A line of these words as the script prints it.
 fn printed(p: &mut Process, words: &[&[u8]]) -> Vec<u8> {
-    let shell = echo(words);
     let as_written = [&words.join(&b' ')[..], b"\n"].concat();
+    // (on Windows, where FreeSurfer has no shell, a backslash parts folders)
+    if cfg!(windows) {
+        return as_written;
+    }
+    let shell = echo(words);
     if shell == as_written {
         return shell;
     }

@@ -1309,6 +1309,20 @@ reference = "FreeSurfer 8.2.0's `bbregister`, run beside larmorx in a folder mad
 status = "`experimental` ({freesurfer-bbr.pass} of {freesurfer-bbr.compared} cases identical)"
 
 [[tool]]
+id = "freesurfer-label2vol"
+title = "FreeSurfer's mri_label2vol (labels, an annotation or a segmentation on a volume's grid)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_label2vol", "lx.freesurfer.mri_label2vol"]
+how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mri_label2vol.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1249 to FS-1273)"
+validation = "[{freesurfer-label2vol.pass} of {freesurfer-label2vol.compared}](record:freesurfer-label2vol) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; on three real heads the parcellated segmentation on a functional image's grid, a parcellation along the normals, the ribbon filled and recon-all's own calls: every file and line"
+
+[[record]]
+id = "freesurfer-label2vol"
+larmorx = "`lx.freesurfer.mri_label2vol` and `larmorx freesurfer mri_label2vol` (clean room, `crates/larmorx-fs-cortex`)"
+reference = "FreeSurfer 8.2.0's `mri_label2vol`, run beside larmorx in a folder made for the case and on real heads"
+status = "`experimental` ({freesurfer-label2vol.pass} of {freesurfer-label2vol.compared} cases identical)"
+
+[[tool]]
 id = "freesurfer-surf2surf"
 title = "FreeSurfer's mri_surf2surf (values of one surface on another's vertices)"
 eco = "freesurfer"

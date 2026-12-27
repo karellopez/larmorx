@@ -8,7 +8,7 @@ normals, the ribbon filled.
 
     python -P samples.py make                       # what the calls need beside heads.py's heads (copies, links): once
     python -P samples.py compare --candidate '...' [--threads 1,4] [--calls sub-01.own]   # every file and line
-    python -P samples.py speed --candidate '...' [--threads 1,4,8] [--rounds 1]           # both programs in turns on as many threads, with their peaks
+    python -P samples.py speed --candidate '...' [--threads 1,4,8] [--rounds 1]           # both programs in turns on as many threads, with their peaks (larmorx's default mode)
 
 `<candidate>` is a command to which the program's arguments are added; its threads are `OMP_NUM_THREADS`. `compare` runs
 FreeSurfer's program on one thread.
@@ -196,6 +196,8 @@ def speed(
     threads: list[int],
     rounds: int,
 ) -> None:
+    # (as people run it: `reproduce` also makes FreeSurfer's own compressed bytes, which takes zlib's time on one thread)
+    os.environ.setdefault("LARMORX_UPSTREAM_DEFECTS", "fix")
     for name in names:
         best: dict[str, tuple[float, float]] = {}
         with tempfile.TemporaryDirectory() as made:

@@ -13459,11 +13459,80 @@ def _(ctx: Context) -> dict[str, Any]:
     ], _CORTEX_HIDDEN)  # fmt: skip
 
 
+def _cortex_labels(folder: Path) -> None:
+    """Beside :func:`_cortex`'s subject: two labels, one with places of no vertex, regions one of which no vertex has, a segmentation of
+    the head (``h/seg.mgh``; ``h/odd.mgh`` with a label the colour table lacks), the ribbon, defects, a colour table."""
+    (folder / "h").mkdir()
+    white = (folder / "s/surf/lh.white").read_bytes()
+    begin = white.index(b"\n\n") + 2
+    count = struct.unpack(">i", white[begin : begin + 4])[0]
+    at = np.frombuffer(white, ">f4", 3 * count, begin + 8).reshape(-1, 3)
+
+    def label(name: str, vertex: np.ndarray, place: np.ndarray, space: str = "TkReg") -> None:
+        rows = [f"{v} {x:g} {y:g} {z:g} {k % 5}\n" for k, (v, (x, y, z)) in enumerate(zip(vertex, place, strict=True))]  # fmt: skip
+        text = f"#!ascii label , from subject s vox2ras={space}\n{len(rows)}\n{''.join(rows)}"
+        (folder / name).write_bytes(text.encode())
+
+    up, front = np.flatnonzero(at[:, 2] > 2), np.flatnonzero(at[:, 1] > 1)
+    label("h/up.label", up, at[up])
+    label("h/front.label", front, at[front])
+    label("h/scanner.label", up, at[up], "scanner")
+    places = np.arange(900).reshape(-1, 3) * 7919 % 353 / 8 - 22
+    label("h/places.label", np.full(300, -1), places)
+    names = b"".join(struct.pack(">2i", k, 2) + b"r\0" + struct.pack(">4i", k, 9, k, 0) for k in range(4))  # fmt: skip
+    regions = b"".join(struct.pack(">2i", v, (3 if at[v, 2] > 0 else 1) * 65537 + 9 * 256) for v in range(count))  # fmt: skip
+    table = struct.pack(">4i", 1, -2, 4, 2) + b"c\0" + struct.pack(">i", 4) + names
+    (folder / "s/label/lh.gaps.annot").write_bytes(struct.pack(">i", count) + regions + table)
+
+    def head(n: int, size: int, parts: tuple[int, ...]) -> np.ndarray:
+        # (twice the places in mm, so that they are whole)
+        x, y, z = np.meshgrid(*[size * (2 * np.arange(n) - n)] * 3, indexing="ij")
+        far = [abs(-x + away) + abs(y) + abs(z) for away in (28, -28)]
+        side = [np.select([f < 6, f < 18, f < 28], parts[k::2], 0) for k, f in enumerate(far)]
+        return np.where(far[0] < far[1], side[0], side[1]).astype(np.int32)
+
+    _fs_grid(folder / "h/seg.mgh", head(20, 3, (4, 77, 2, 41, 3, 42)), 1, 3.0)
+    _fs_grid(folder / "h/odd.mgh", head(20, 3, (4, 99, 2, 41, 3, 42)), 1, 3.0)
+    _fs_grid(folder / "h/coarse.mgh", np.zeros((6, 6, 6), np.int32), 1, 11.0)
+    _fs_grid(folder / "s/mri/ribbon.mgz", head(24, 2, (2, 41, 2, 41, 3, 42)), 1, 2.0)
+    ribbon = folder / "s/mri/ribbon.mgz"
+    ribbon.write_bytes(gzip.compress(ribbon.read_bytes(), mtime=0))
+    numbers = np.where(np.arange(count) % 61 < 7, np.arange(count) // 61 % 4, 0)
+    _fs_grid(folder / "h/d.mgh", numbers.astype(np.int32)[:, None, None], 1, 1.0)
+    kinds = {0: "Unknown", 2: "Left-WM", 3: "Left-Cortex", 4: "Left-Ventricle", 41: "Right-WM", 42: "Right-Cortex", 77: "WM-hypo"}  # fmt: skip
+    rows = "".join(f"{k} {name} {k} {255 - k} 9 0\n" for k, name in kinds.items())
+    (folder / "h/FreeSurferColorLUT.txt").write_bytes(rows.encode())
+
+
+@case("cli.freesurfer.mri_label2vol", covers=("cli:freesurfer mri_label2vol",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_label2vol``: labels by their places and along the normals, thresholds, counts and parts, other coordinates, an
+    annotation, a segmentation by the most voxels, finer, by tissue and by its parts, the ribbon filled, defects, messages."""
+    _cortex(ctx.dir)
+    _cortex_labels(ctx.dir)
+    to = "--temp mov.mgh --o out.mgh"
+    side, seg = "--subject s --hemi lh", f"--seg h/seg.mgh {to} --regheader h/seg.mgh"
+    both, every = (
+        "--label h/up.label --label h/front.label",
+        "--hits out.h.mgh --label-stat out.s.mgh",
+    )
+    fill = f"--fill-ribbon --identity --o out.mgz {side}"
+    own = {"FREESURFER_HOME": "h", "SUBJECTS_DIR": ".", "FREESURFER_SEED": "7"}
+    with mock.patch.dict(os.environ, own):
+        return _fs_lines(ctx, "mri_label2vol", [
+        f"{both} {to} --identity {every} --offset 7", f"--label h/places.label {to} --reg start.dat --fillthresh 0.05 --labvoxvol 0.7 --stat-thresh 1 {every}", f"{both} {to} --reg start.dat {side} --proj frac 0 1 0.1 --fillthresh 0.2 --pvf out.p.mgh", f"!--label h/up.label {to} --identity --invertmtx {side} --proj abs -1 2 0.75 --pvf out.p.mgh",
+        f"--label h/scanner.label --tkr-template s/mri/orig.mgz {to} --regheader s/mri/orig.mgz", f"--annot s/label/lh.gaps.annot {to} --reg start.dat {side} --proj frac 0 1 0.25 --hits out.h.mgh", f"{seg} --hits out.h.mgh --pvf out.p.mgh", f"{seg} --upsample 2 --fillthresh 0.6 --ttype",
+        "--seg h/seg.mgh --temp s/mri/orig.mgz --o out.mgh --reg start.dat", f"--new-aseg2vol {seg} --resmm 1", f"--new-aseg2vol {seg} --resmm 0.9 --ttype+head", f"!--new-aseg2vol {seg} --resmm -0.4 --ttype", f"{both} {fill} --label-stat out.s.mgh", f"--annot s/label/lh.gaps.annot {fill}", f"!--annot s/label/lh.gaps.annot {fill}",
+        "--defects s/surf/lh.white h/d.mgh s/mri/orig.mgz 1000 0 out.mgh", "!--defects s/surf/lh.white h/d.mgh h/seg.mgh 60 1 out.mgh h/up.label", "", "--version", "--label", "--foo", to, f"--label none.label {to} --identity", f"--label h/places.label {to} --identity {side} --proj abs 0 1 1",
+        "--new-aseg2vol --seg h/odd.mgh --temp h/coarse.mgh --reg start.dat --o out.mgh --resmm 1 --ttype", f"--label h/up.label {to} --identity --offset 2147483647",
+    ], r"MRIseg2SegPVF\(\): (?:Initilizing|done)")  # fmt: skip
+
+
 @case(
     "py.freesurfer.cortex",
     covers=(
         "lx.freesurfer.mri_segreg", "lx.freesurfer.bbregister", "lx.freesurfer.tkregister2_cmdl", "lx.freesurfer.mri_vol2surf",
-        "lx.freesurfer.mri_surf2surf",
+        "lx.freesurfer.mri_surf2surf", "lx.freesurfer.mri_label2vol",
     ),
 )  # fmt: skip
 def _(ctx: Context) -> dict[str, Any]:
@@ -13496,7 +13565,21 @@ def _(ctx: Context) -> dict[str, Any]:
     smooth = lx.freesurfer.mri_surf2surf(
         subject="s", hemisphere="lh", sval=values.output, nsmooth_out=2, cortex=True, **more
     )
+    label = ctx.dir / "s/label/lh.cortex.label"
+    filled = lx.freesurfer.mri_label2vol(
+        volume,
+        labels=[label],
+        regheader=[ctx.dir / "s/mri/orig.mgz"],
+        proj=("frac", 0, 1, 0.25),
+        fillthresh=0.1,
+        subject="s",
+        hemisphere="lh",
+        hits=True,
+        **more,
+    )
     return {
+        "mri_label2vol": filled.output,
+        "mri_label2vol hits": filled.hits,
         "mri_surf2surf": smooth.output,
         "mri_vol2surf": values.output,
         "mri_segreg": one.output.matrix,

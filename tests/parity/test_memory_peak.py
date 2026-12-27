@@ -7165,6 +7165,14 @@ FS_CORTEX_CLEAN_ROOMS = [
     ("mri_surf2surf", "--srcsubject sub-01 --trgsubject fsaverage --hemi lh --sval thickness --sfmt curv --tval out.mgh", 4),
     ("mri_surf2surf", "--srcsubject sub-01 --trgsubject fsaverage5 --hemi lh --sval {mapped} --tval out.mgh --fwhm-src 5 --cortex", 1),
     ("mri_surf2surf", "--srcsubject sub-01 --trgsubject fsaverage5 --hemi lh --sval {mapped} --tval out.mgh --fwhm-src 5 --cortex", 4),
+    ("mri_label2vol", "--seg {head}/mri/aparc+aseg.mgz --temp {mov} --regheader --o out.mgz --hits h.mgz", 1),
+    ("mri_label2vol", "--seg {head}/mri/aparc+aseg.mgz --temp {mov} --regheader --o out.mgz --hits h.mgz", 4),
+    ("mri_label2vol", "--new-aseg2vol --seg {head}/mri/aparc+aseg.mgz --temp {head}/mri/orig.mgz --regheader --o out.mgz --resmm 0.5 --ttype", 1),
+    ("mri_label2vol", "--new-aseg2vol --seg {head}/mri/aparc+aseg.mgz --temp {head}/mri/orig.mgz --regheader --o out.mgz --resmm 0.5 --ttype", 4),
+    ("mri_label2vol", "--annot {head}/label/lh.aparc.annot --temp {head}/mri/orig.mgz --identity --o out.mgz --proj frac 0 1 0.1 --subject sub-01 --hemi lh", 1),
+    ("mri_label2vol", "--annot {head}/label/lh.aparc.annot --temp {head}/mri/orig.mgz --identity --o out.mgz --proj frac 0 1 0.1 --subject sub-01 --hemi lh", 4),
+    ("mri_label2vol", "--label {head}/label/lh.cortex.label --fill-ribbon --identity --o out.mgz --subject sub-01 --hemi lh", 1),
+    ("mri_label2vol", "--label {head}/label/lh.cortex.label --fill-ribbon --identity --o out.mgz --subject sub-01 --hemi lh", 4),
 ]  # fmt: skip
 
 
@@ -7188,7 +7196,10 @@ def test_freesurfer_cortex_clean_rooms_need_no_more_memory_than_freesurfer(
     mapped = suite.ROOT / "series" / "sub-01.lh.mgh"
     if "fsaverage" in line and not (mapped.is_file() and (heads / "fsaverage").is_dir()):
         pytest.skip("freesurfer-cleanroom-cortex/samples.py make was not run")
-    call = [program, *line.format(mov=heads / "sub-01" / "mov.nii.gz", series=series, mapped=mapped).split()]  # fmt: skip
+    head = heads / "sub-01"
+    if "{head}" in line and not (head / "mri/ribbon.mgz").is_file():
+        pytest.skip("freesurfer-cleanroom-cortex/samples.py make was not run")
+    call = [program, *line.format(mov=head / "mov.nii.gz", head=head, series=series, mapped=mapped).split()]  # fmt: skip
     more = {"SUBJECTS_DIR": str(heads), "FS_OMP_NUM_THREADS": str(threads)}
     more["OMP_NUM_THREADS"] = str(threads)
     code, theirs, _ = _original_peak_of(call, tmp_path, **more)

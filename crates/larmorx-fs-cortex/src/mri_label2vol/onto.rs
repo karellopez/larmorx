@@ -541,7 +541,8 @@ pub(super) fn onto(
     // the way back, and the segmentation cut out and made finer
     let mut fine = None;
     let mut way = if factor == -1 {
-        copied(p.lta_copy(lta, None)?)?
+        // (FreeSurfer's copy forgets the matrix' type, FS-195, which nothing here asks for)
+        lta.clone()
     } else {
         let Some((cut, mut to_cut)) = p.mri_mask_and_upsample(seg, None, factor, 2, false)? else {
             return Ok(None);

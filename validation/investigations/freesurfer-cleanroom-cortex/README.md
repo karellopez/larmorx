@@ -1,10 +1,10 @@
 # The clean rooms between images and the cortex, compared with FreeSurfer 8.2.0
 
 `larmorx-fs-cortex` ([`crates/larmorx-fs-cortex/`](../../../crates/larmorx-fs-cortex/PROVENANCE.md)): `mri_segreg`, `tkregister2_cmdl`,
-`bbregister`, `mri_vol2surf` and `mri_surf2surf`, each written from its specification ([`mri_segreg`](../../../specs/mri_segreg.md), [`tkregister2_cmdl`](../../../specs/tkregister2_cmdl.md),
-[`bbregister`](../../../specs/bbregister.md), [`mri_vol2surf`](../../../specs/mri_vol2surf.md), [`mri_surf2surf`](../../../specs/mri_surf2surf.md)) alone, beside FreeSurfer's programs as black boxes.
+`bbregister`, `mri_vol2surf`, `mri_surf2surf` and `mri_label2vol`, each written from its specification ([`mri_segreg`](../../../specs/mri_segreg.md), [`tkregister2_cmdl`](../../../specs/tkregister2_cmdl.md),
+[`bbregister`](../../../specs/bbregister.md), [`mri_vol2surf`](../../../specs/mri_vol2surf.md), [`mri_surf2surf`](../../../specs/mri_surf2surf.md), [`mri_label2vol`](../../../specs/mri_label2vol.md)) alone, beside FreeSurfer's programs as black boxes.
 
-- `golden.py`: the golden cases of `crates/larmorx-fs-cortex/tests/segreg.rs`, `vol2surf.rs` and `surf2surf.rs` beside FreeSurfer's programs.
+- `golden.py`: the golden cases of `crates/larmorx-fs-cortex/tests/segreg.rs`, `vol2surf.rs`, `surf2surf.rs` and `label2vol.rs` beside FreeSurfer's programs.
 - `heads.py`: `bbregister`'s two calls of `mri_segreg` on five real heads (four functional reference images of fMRIPrep's runs, one
   T2-weighted image): `make` copies the heads and runs FreeSurfer's `bbregister` once on each, `compare` runs both calls again by a candidate
   (every file and every printed line), `speed` runs the second call by both programs in turns; `whole-make` and `whole` do the same with whole runs of
@@ -131,3 +131,31 @@ as many threads):
 **The design.** The spheres' vertices stand in the order of a grid's cells, so a search reads a few pieces of memory (`nearest.rs`), and the way between two surfaces is a list of
 pairs found once for all frames (`mapping.rs`). The averages with the neighbours' take sixteen frames side by side; a mask is a shorter list of neighbours, made once (`blur.rs`). The
 Gaussian on the sphere walks from a vertex over its neighbours once and applies the weights to every frame (`gaussian.rs`).
+
+## `mri_label2vol` (2026-12-27): equal
+
+489 chosen lines and some 4,500 drawn ones on two small made subjects, the 21 golden cases (`golden.py`), and 36 real calls on three heads at 1 and 4 threads
+(`samples.py compare --program mri_label2vol`; recon-all's own two, the defects of either surface as a volume, among them): with `reproduce` every file and line is FreeSurfer's; by
+default the same or the defect named. First timings (a busy machine, load 21 to 38 on 32 threads; whole runs in larmorx's default mode, the better of two, both programs on as many
+threads; FreeSurfer's works on one):
+
+| Call (sub-01) | FreeSurfer, 1, 4, 8 threads | clean room, 1, 4, 8 threads | memory |
+|---|---|---|---|
+| `aparc+aseg` on a functional image's grid, with counts and parts | 2.5, 2.5, 2.5 s | 0.30, 0.15, 0.13 s | 839 and 77 MiB |
+| the same by kinds of tissue | 2.6, 2.4, 3.0 s | 0.17, 0.09, 0.07 s | 844 and 79 MiB |
+| on the anatomical grid | 3.0, 2.9, 3.0 s | 0.34, 0.18, 0.13 s | 650 and 202 MiB |
+| `--new-aseg2vol` on the functional grid, 110 labels a frame each | 1.8, 1.6, 1.6 s | 0.12, 0.06, 0.04 s | 200 and 111 MiB |
+| the same for sub-16 (904,000 voxels a frame) | 10.1, 11.6, 10.4 s | 1.16, 0.25, 0.18 s | 200 and 138 MiB |
+| `--new-aseg2vol --ttype --resmm 0.5` on the anatomical grid | 5.7, 4.9, 4.5 s | 0.27, 0.13, 0.10 s | 337 and 128 MiB |
+| `aparc` along the normals, 11 depths, on the anatomical grid | 5.4, 5.4, 5.8 s | 0.14, 0.10, 0.08 s | 242 and 76 MiB |
+| the same on the functional grid | 0.7, 0.6, 0.6 s | 0.09, 0.08, 0.06 s | 141 and 37 MiB |
+| the cortex' label by its places, functional grid | 0.05 s | 0.02 s | 10 and 16 MiB |
+| the ribbon filled, with the label's numbers | 10.8, 11.6, 11.2 s | 0.51, 0.21, 0.18 s | 330 and 101 MiB |
+| recon-all's defects of the left surface | 1.3, 1.1, 1.2 s | 0.13, 0.11, 0.10 s | 220 and 105 MiB |
+
+With `reproduce` the runs that write large `.mgz` files take longer (sub-16's parts 3.2 s): the compressed bytes are then zlib's own, on one thread.
+
+**The design.** The labels' points are few beside a volume's voxels: each gives its voxel and its label as one number, and the sorted list takes the place of FreeSurfer's volume a label
+(`hits.rs`). A segmentation's voxels go straight into the output, which keeps each voxel's first label and its count; only what differs goes to a list (`onto.rs`), and every thread
+has slices of the output of its own. The parts of a voxel are asked for a row at a time, only where the segmentation has labels, and a voxel whose points all meet one label is told by
+comparing rows (`shares.rs`). The ribbon's voxels look for their nearest vertex from their neighbour's (`nearest.rs`). A volume of many frames is held only where something is written.

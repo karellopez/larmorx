@@ -35,6 +35,21 @@ are made to be shared. Rule A: larmorprepx's files hold what they are and no com
 from the other end: the box is empty and the voxel is never taken into the brain. *Verified*: the child ds000228-sub-pixar008, whose head reaches the image's border, has 637 voxels fewer in its mask (Dice 0.9997); the two others have none.
 At the last planes the box ends at the border, as meant. Rule A: larmorprepx's box ends at the border on both sides.
 
+## aCompCor's masks with FreeSurfer (PIPE-79), measured
+
+`init_bold_confs_wf` tells `acompcor_masks` that the tissue maps come from FreeSurfer (`is_aseg=True`) whenever FreeSurfer ran. They never do: they are FAST's fractions. The function then smooths them as if they were labels, and takes for grey matter
+only the voxels whose fraction is exactly 1, instead of all above 5 %. *Measured* on the seven recorded functional runs with surfaces, both ways on the same series (`validation/investigations/larmorprepx/acompcor_masks.py`):
+
+| | As without FreeSurfer | fMRIPrep's way with FreeSurfer |
+|---|---|---|
+| Grey matter in the masks (FAST's fraction, the mean) | 0.0 % | 0.0 to 0.3 % |
+| Voxels of the fluid's mask | 259 to 4,575 | 177 to 3,038: 7 to 45 % fewer |
+| Voxels of the white matter's mask | 149 to 445 | 502 to 1,039: 1.6 to 3.5 times as many |
+| Of the mean grey-matter signal, the first five components explain: the fluid's | 12 to 85 % | 12 to 79 %, the same or less in every run |
+| the white matter's | 16 to 42 % | 22 to 57 %, more in every run |
+
+The masks are clean either way, larger in the white matter with fMRIPrep's way; the fluid's components take a little less of the grey matter's signal, the white matter's more. Rule C: no gain in changing it; larmorprepx does as fMRIPrep in both modes.
+
 ## Smaller ones
 
 - **PIPE-109**: niworkflows' `GenerateCifti` writes, into the CIFTI file and its JSON file, which surfaces the rows belong to under `CIFTI_STRUCTURE_LEFT_CORTEX` and `CIFTI_STRUCTURE_RIGHT_CORTEX`. The format's names, and those

@@ -180,7 +180,13 @@ impl Shape {
 
     /// The shape of a surface with nothing measured; what its file took out is ripped, and it is a patch then.
     pub fn of(s: &Surface, threads: usize) -> Shape {
-        let mut shape = Shape::new(s.mesh.clone(), fours(&s.position), threads);
+        Shape::with_neighbours(s, 3, threads)
+    }
+
+    /// The same with the neighbours to `hops` hops alone: for a program that measures no distances and asks for no farther ones.
+    pub fn with_neighbours(s: &Surface, hops: u8, threads: usize) -> Shape {
+        let rings = Rings::within_hops(&s.mesh, hops, threads);
+        let mut shape = Shape::with(s.mesh.clone(), rings, fours(&s.position), threads);
         shape.quadrangles = s.kind == crate::kind::QUADRANGLE;
         if let Some(r) = &s.ripped {
             if r.cuts() {

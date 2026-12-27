@@ -179,7 +179,8 @@ impl Run<'_> {
     fn rest(&self, p: &mut Process, surface: &Surface, file: &[u8]) -> Result<i32, Stop> {
         let o = self.o;
         let n = surface.mesh.vertices();
-        let mut s = Shape::measured(p, surface, self.threads)?;
+        let mut s = Shape::with_neighbours(surface, 2, self.threads);
+        s.measure_but_distances(p)?;
         let volumes = if o.prisms {
             match self.volumes(p, &s)? {
                 Some(v) => Some(v),
@@ -205,7 +206,6 @@ impl Run<'_> {
             }
         }
         let thickness = self.thickness(p, surface, &s)?;
-        s.set_hops(p, 2)?;
         let lists = Lists::of_rings(&s, 2);
         let bends = curvatures(p, &s, &lists, -1.0, self.threads)?;
         drop(lists);

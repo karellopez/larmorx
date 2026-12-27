@@ -1118,6 +1118,21 @@ status = "`experimental` ({freesurfer-curvature.pass} of {freesurfer-curvature.c
 
 
 [[tool]]
+id = "freesurfer-anatomical-stats"
+title = "FreeSurfer's mris_anatomical_stats, clean room (the cortex measured region by region: vertices, area, volume, thickness, curvatures)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_anatomical_stats"]
+how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mris_anatomical_stats.md`, the brain's volumes of a subject without its cache too; the replica in `larmorx-freesurfer`, not released yet; FS-312, FS-355 and FS-1635 to FS-1642 corrected by default)"
+validation = "[{freesurfer-anatomical-stats.pass} of {freesurfer-anatomical-stats.compared}](record:freesurfer-anatomical-stats) cases: the same exit status, output, messages and files with `reproduce`, but for the times; by default the same, or the defect named; recon-all's calls on the recorded heads, every line of the tables but those of the time, the machine and the folder"
+
+[[record]]
+id = "freesurfer-anatomical-stats"
+larmorx = "`larmorx freesurfer mris_anatomical_stats` (clean room, `crates/larmorx-fs-surfaces`)"
+reference = "FreeSurfer 8.2.0's `mris_anatomical_stats`, run beside larmorx in a folder made for the case; recon-all's own tables"
+status = "`experimental` ({freesurfer-anatomical-stats.pass} of {freesurfer-anatomical-stats.compared} cases identical)"
+
+
+[[tool]]
 id = "freesurfer-smooth"
 title = "FreeSurfer's mris_smooth, clean room (a surface's vertices averaged with their neighbours, with the curvature and area of what comes out)"
 eco = "freesurfer"

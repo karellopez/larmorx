@@ -279,7 +279,6 @@ impl Run<'_> {
         let home = self.p.env.get("FREESURFER_HOME").unwrap_or(b"(null)");
         let file = [home, format!("/lib/bem/ic{order}.tri").as_bytes()].concat();
         say(self.p, &[b"   Reading icosahedron ", &file]);
-        self.p.flush();
         let read = read::mris_read(self.p, &file, true)?;
         Ok(match read {
             Some(mut s) => {

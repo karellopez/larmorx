@@ -10,6 +10,7 @@ use larmorx_fs_core::io::{CFile, ftype};
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::BUILD_ROOT;
+use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::fours;
 use larmorx_fs_surf::surface::Values;
@@ -59,6 +60,8 @@ impl Run<'_> {
 
     /// `--sfmt paint`, `w`.
     fn painted(&mut self, n: usize) -> Result<Mri, Stop> {
+        // (FreeSurfer's program writes out here what it has said)
+        self.p.flush();
         let name = self.o.values.clone();
         let read = match &name {
             Some(name) => files::vertex_values(self.p, name, n)?,
@@ -89,6 +92,8 @@ impl Run<'_> {
             self.file(&self.o.source, "surf", &name)
         };
         say(self.p, &[b"Reading curvature file ", &shown]);
+        // (FreeSurfer's program writes out here what it has said)
+        self.p.flush();
         let mut to = Values::none(on.position.len());
         if values::read_values(self.p, on, &shown, &mut to)? != 0 {
             return Err(refuse(self.p, &[b"ERROR: reading curvature file"]));
@@ -101,10 +106,17 @@ impl Run<'_> {
     /// A volume of one voxel a vertex, in any shape.
     fn read(&mut self, kind: i32, n: usize) -> Result<Mri, Stop> {
         let name = self.o.values.clone().unwrap_or_default();
-        let read = if kind == ftype::CURV {
-            None
-        } else {
-            self.p.read_volume(&name, kind, true)?
+        let read = match kind {
+            ftype::ANNOT => annotation::as_volume(self.p, &name)?,
+            ftype::GCA | ftype::VTK | ftype::LABEL => {
+                self.p
+                    .put_err(format!("mri_read(): type = {kind}\n").as_bytes());
+                self.p.errno = 0;
+                let text = b"mri_read(): code inconsistency (file type recognized but not caught)";
+                self.p.error_printf(codes::BAD_PARM, text);
+                None
+            }
+            _ => self.p.read_volume(&name, kind, true)?,
         };
         let Some(mut m) = read else {
             if told(self.p, &FS_1912, "FreeSurfer's crash", "an error") {
@@ -120,17 +132,17 @@ impl Run<'_> {
             let to = self.p.mri_reshape(&mut m, all, 1, 1, frames)?;
             m = to.ok_or(Stop::Exit(1))?;
         }
-        if m.kind != types::FLOAT {
-            self.p.put_out(b"Converting source to float\n");
-            let to = self.p.mri_change_type(&m, types::FLOAT, 0.0, 0.0, 1)?;
-            m = to.ok_or(Stop::Exit(1))?;
-        }
         let have = m.geom.width;
         if have as usize != n {
             let text = format!(
                 "ERROR: dimension inconsistency in source data\n       Number of surface vertices = {n}\n       Number of value vertices = {have}"
             );
             return Err(fail(self.p, &[text.as_bytes()]));
+        }
+        if m.kind != types::FLOAT {
+            self.p.put_out(b"Converting source to float\n");
+            let to = self.p.mri_change_type(&m, types::FLOAT, 0.0, 0.0, 1)?;
+            m = to.ok_or(Stop::Exit(1))?;
         }
         self.averages(&mut m)?;
         Ok(m)

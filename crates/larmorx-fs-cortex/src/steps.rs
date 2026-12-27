@@ -11,11 +11,11 @@ use larmorx_core::defects::{Notice, UpstreamDefects};
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::{Environment, Process, Stop};
 
-use crate::streams::{Holding, streams};
+use crate::streams::{BLOCK, Holding, streams};
 use crate::{ABORTED, Body, CRASHED};
 
-/// What a pipe's stream holds before it is written.
-const BLOCK: usize = 4096;
+/// The defects a step met.
+pub(crate) type Notices = Vec<Notice>;
 
 /// The clean rooms a script can run.
 fn body(name: &str) -> Option<Body> {
@@ -63,7 +63,7 @@ pub(crate) fn launch(
     env: &Environment,
     mode: UpstreamDefects,
     mut text: impl FnMut(Stream, &[u8]),
-) -> (i32, Vec<Notice>) {
+) -> (i32, Notices) {
     let name = argv
         .first()
         .map(|n| String::from_utf8_lossy(n).into_owned());

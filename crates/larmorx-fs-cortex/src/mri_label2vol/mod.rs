@@ -224,6 +224,7 @@ impl Run<'_> {
         let side = o.hemisphere.as_deref().unwrap_or_default();
         let file = self.path("surf", &[side, b".", &o.surface]);
         say(self.p, &[b"  INFO: loading surface  ", &file]);
+        self.p.flush();
         let Some(surface) = read::mris_read(self.p, &file, true)? else {
             let text = b"ERROR: could not load registration surface";
             return Err(refuse(self.p, &[text]));

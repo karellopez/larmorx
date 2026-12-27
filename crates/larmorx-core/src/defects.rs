@@ -5453,6 +5453,22 @@ defects! {
         "mri_surf2surf --patch with another choice of values (--sval-xyz, --sval-area, --projabs, ...): FreeSurfer takes them of the registration surface that the patch cuts, whatever surface was named, and may write them as a patch; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's output";
     FS_2372 = "FS-2372", "FreeSurfer", true,
         "mri_surf2surf --jac with --trgdist: FreeSurfer writes the sum of a target vertex' distances to the source vertices it was mapped with, not their mean as without --jac; corrected: the mean";
+    FS_2373 = "FS-2373", "FreeSurfer", true,
+        "mris_preproc --f and --fsgd with a file whose lines end in carriage returns (a file written on Windows): the names keep them and no subject is found; larmorx lets a carriage return end a line by default, as FreeSurfer does for --qdec's tables, noted";
+    FS_2374 = "FS-2374", "FreeSurfer", true,
+        "mris_preproc with a registration .lta whose first line names the subject: FreeSurfer's reader crashes, and the words of that line are taken for subjects; larmorx takes the subject named by default, noted";
+    FS_2375 = "FS-2375", "FreeSurfer", true,
+        "mris_preproc --xhemi with volumes (--iv, --sf) or files (--is): the mirrored subjects are counted, but nothing is asked for them, so files are taken for the wrong ones until the shell ends with 'Subscript out of range.', after the first subjects' work; larmorx ends with an error before it by default (rule B), noted";
+    FS_2394 = "FS-2394", "FreeSurfer", true,
+        "mris_preproc --area and --tal-xyz alone always end with an error: a measure without a name is looked for; larmorx measures the surface by default, as the usage says, noted";
+    FS_2395 = "FS-2395", "FreeSurfer", true,
+        "mris_preproc --projfrac-avg has no effect (the volume is read on the white surface), and --projfrac-max always ends with an error of mri_vol2surf's: an option too much is passed on; larmorx passes both on as they are asked for by default, noted";
+    FS_2396 = "FS-2396", "FreeSurfer", true,
+        "mris_preproc removes the folder of --tmpdir and of --cache-out-only at its end with everything it held before, although the usage says that --tmpdir implies --nocleanup; larmorx removes the run's own files by default and keeps a folder that was there, noted";
+    FS_2397 = "FS-2397", "FreeSurfer", true,
+        "mris_preproc --cache-out-update looks for a subject's kept map without its ending: every map is made again, or none where a file of that bare name is there; larmorx looks for the map itself by default, noted";
+    FS_2398 = "FS-2398", "FreeSurfer", true,
+        "mris_preproc --label with a name whose file ends in .annot or .mgz: not found, although the usage promises both; larmorx finds it by default, noted";
     FS_2430 = "FS-2430", "FreeSurfer", true,
         "mris_volmask --cap_distance with a number of 2^31 or more (or inf): no voxel gets a distance and the masks are empty, with status 0; larmorx measures the distances by default, noted; reproduce: the empty masks";
     FS_2431 = "FS-2431", "FreeSurfer", false,

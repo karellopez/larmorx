@@ -292,6 +292,7 @@ impl<'a> Run<'a> {
         }
         let _ = code;
         self.shown("original matrix", &registration);
+        self.p.flush();
         self.p.put_out(b"-------- original matrix -----------\n");
         let map = match &o.shift_map {
             None => None,
@@ -1043,6 +1044,7 @@ impl<'a> Run<'a> {
         let source_at = self.sphere(subject, true)?;
         self.p
             .put_out(b"Done loading source registration surface\n");
+        self.p.flush();
         let target_at = self.sphere(target, false)?;
         self.p
             .put_out(b"Done loading target registration surface\n");

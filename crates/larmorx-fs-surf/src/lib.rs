@@ -41,6 +41,7 @@ pub mod distance;
 mod drift;
 pub mod energy;
 pub mod face_table;
+pub mod follow;
 mod forms;
 pub mod fundamental;
 pub mod globe;

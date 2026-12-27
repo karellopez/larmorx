@@ -15,13 +15,13 @@ pub(crate) const USAGE: &[u8] = include_bytes!("usage.txt");
 /// The status of a crash.
 pub(super) const CRASH: i32 = 139;
 
-/// Each vertex's own share of the thickness.
-#[derive(Clone, Debug)]
-pub(super) enum Shares {
-    /// From a volume.
-    Map(Vec<u8>),
-    /// Drawn: their deviation, the least and the largest, the averages.
-    Drawn([f32; 3], i32),
+/// Each vertex's own share of the thickness, drawn.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Drawn {
+    /// Their deviation (0: none are drawn), the least and the largest.
+    pub deviation: f32,
+    pub limits: [f32; 2],
+    pub averages: i32,
 }
 
 /// A vertex stops where a volume falls to a value.
@@ -48,7 +48,11 @@ pub(super) struct Weights {
 pub(super) struct Options {
     /// `<mm>` is a share of the thickness.
     pub share: bool,
-    pub shares: Option<Shares>,
+    /// Each vertex has a share of its own (`-tmap`), and not `<mm>` (a later `-thickness`; the shares are read or drawn all the same).
+    pub own: bool,
+    /// The volume of the shares; it is taken rather than drawn ones.
+    pub map: Option<Vec<u8>>,
+    pub drawn: Option<Drawn>,
     /// Where drawn shares are written.
     pub shares_to: Option<Vec<u8>>,
     pub thickness: Vec<u8>,
@@ -63,13 +67,24 @@ pub(super) struct Options {
     pub original: Option<Vec<u8>>,
     pub intensity: Option<Intensity>,
     pub weights: Weights,
+    /// The targets, how far they are, and the surface after every so many steps are written.
+    pub snapshots: Option<i32>,
+}
+
+impl Options {
+    /// The shares to be drawn, if any are.
+    pub fn drawn(&self) -> Option<&Drawn> {
+        self.drawn.as_ref().filter(|d| d.deviation != 0.0)
+    }
 }
 
 impl Default for Options {
     fn default() -> Options {
         Options {
             share: false,
-            shares: None,
+            own: false,
+            map: None,
+            drawn: None,
             shares_to: None,
             thickness: b"thickness".to_vec(),
             pial: b"pial".to_vec(),
@@ -93,6 +108,7 @@ impl Default for Options {
                 tangential_spring: 0.0,
                 angle: 0.0,
             },
+            snapshots: None,
         }
     }
 }
@@ -256,12 +272,12 @@ fn option(p: &mut Process, o: &mut Options, word: &str, v: &mut Values) -> Resul
     }
     match word {
         "thickness" => {
-            o.share = true;
+            (o.share, o.own) = (true, false);
             say(p, "using distance as a % of thickness".into());
         }
         "tmap" => {
             let map = &v.take(p, 1, "a map")?[0];
-            o.share = true;
+            (o.share, o.own) = (true, true);
             if map.eq_ignore_ascii_case(b"random") {
                 let d = v.take(p, 4, "a deviation, two limits and a count of averages")?;
                 let [sd, low, high] = [0, 1, 2].map(|k| atof(&d[k]) as f32);
@@ -275,7 +291,11 @@ fn option(p: &mut Process, o: &mut Options, word: &str, v: &mut Values) -> Resul
                         two(sd)
                     ),
                 );
-                o.shares = Some(Shares::Drawn([sd, low, high], n));
+                o.drawn = Some(Drawn {
+                    deviation: sd,
+                    limits: [low, high],
+                    averages: n,
+                });
             } else {
                 p.put_out(
                     &[
@@ -285,7 +305,7 @@ fn option(p: &mut Process, o: &mut Options, word: &str, v: &mut Values) -> Resul
                     ]
                     .concat(),
                 );
-                o.shares = Some(Shares::Map(map.clone()));
+                o.map = Some(map.clone());
             }
         }
         "wd" => {
@@ -389,15 +409,18 @@ fn option(p: &mut Process, o: &mut Options, word: &str, v: &mut Values) -> Resul
             w.spring = v.number(p)?;
             say(p, format!("setting spring term to {}", two(w.spring)));
         }
-        "v" | "w" => {
-            v.take(p, 1, "a number")?;
-            let what = if word == "v" {
-                "-v (a watched vertex)"
-            } else {
-                "-w (snapshots)"
-            };
-            p.put_err(format!("mris_expand: larmorx does not have {what} yet\n").as_bytes());
-            return Err(Stop::Exit(1));
+        "v" => {
+            let n = v.whole(p)?;
+            say(p, format!("debugging vertex {n}"));
+            p.put_err(b"larmorx tells nothing about a single vertex: -v changes nothing else\n");
+        }
+        "w" => {
+            let n = v.whole(p)?;
+            say(
+                p,
+                format!("writing snapshots of expansion every {n} iterations"),
+            );
+            o.snapshots = Some(n);
         }
         "u" | "?" => return Err(usage(p, 0)),
         _ => {

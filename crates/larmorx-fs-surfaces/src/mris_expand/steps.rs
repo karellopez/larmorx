@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The way to the targets (`specs/mris_expand.md` §4): rounds with ever fewer averages of the pull, each of the same number of steps.
 
-use larmorx_core::defects::{FS_1861, FS_2059, FS_2060};
+use larmorx_core::defects::{FS_1861, FS_2059, FS_2060, FS_2068};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Surface;
 use larmorx_fs_surf::areas::AreaWeights;
@@ -12,7 +12,7 @@ use super::aim::aim;
 use super::hold::Holds;
 use super::options::{Call, Options, refused};
 use super::push::{draw_to_farthest, push};
-use super::{Share, numbered, save};
+use super::{Share, icosahedron, numbered, save, snapshot, write_targets};
 use crate::mris_curvature::text;
 use crate::mris_place_surface::moves::{self, Layout, Rule, Tries};
 use crate::mris_place_surface::pull::towards;
@@ -105,8 +105,11 @@ impl Way<'_> {
                     if !s.is_ripped(v) {
                         let t = &self.target[v];
                         let by = self.holds.as_ref().map_or(1.0, |h| h.by[v]);
-                        let weight = f64::from(w.location) * by;
-                        *d = towards(&s.at[v], &[t[0], t[1], t[2]], weight, PULL);
+                        *d = towards(&s.at[v], &[t[0], t[1], t[2]], w.location.into(), PULL);
+                        // (a held vertex's stronger pull is worked out from the pull itself, rounded twice)
+                        if by != 1.0 {
+                            *d = d.map(|c| (f64::from(c) * by) as f32);
+                        }
                     }
                 }
             });
@@ -204,6 +207,12 @@ fn part_way(
     target
 }
 
+/// `-a`: the positions averaged.
+fn smooth(p: &mut Process, s: &mut Shape, passes: i32) {
+    p.put_out(format!("smoothing vertex locations {passes} times\n").as_bytes());
+    s.average_positions(passes);
+}
+
 /// `MRISexpandSurface`: the surface moved to where it should be, in one go or by way of several, each written then.
 pub(super) fn expand(
     p: &mut Process,
@@ -215,17 +224,40 @@ pub(super) fn expand(
 ) -> Result<(), Stop> {
     let (distance, output) = (call.distance, call.output);
     let shared = share.as_ref().is_some_and(|s| s.shares.is_some());
+    let mut share = share;
     p.put_out(
         // (FreeSurfer tells where in its memory the shares lie)
         format!(
             "MRISexpandSurface, use_thick {}, mri_dtrans {}\n",
-            if shared { -1 } else { i32::from(o.share) },
+            if o.own { -1 } else { i32::from(o.share) },
             if shared { "1000" } else { "0" }
         )
         .as_bytes(),
     );
-    let start = s.at.clone();
+    if o.share {
+        icosahedron(p)?;
+    }
     let several = o.surfaces > 1;
+    if several && o.smoothing > 0 {
+        if share.is_none() {
+            if p.mode().reproduce() {
+                p.note(&FS_2068, "refused: FreeSurfer's program does not end");
+                return Err(refused(
+                    p,
+                    "-n and -a with a distance in mm: FreeSurfer smooths positions it never read, and does not end",
+                ));
+            }
+            p.note(&FS_2068, "the surface given smoothed");
+        }
+        smooth(p, s, o.smoothing);
+        if let Some(share) = &mut share {
+            let white = std::mem::replace(&mut s.at, std::mem::take(&mut share.pial));
+            s.average_positions(o.smoothing);
+            share.pial = std::mem::replace(&mut s.at, white);
+            s.place(s.at.clone());
+        }
+    }
+    let start = s.at.clone();
     if several {
         let file = numbered(surface, output, 0);
         save(p, surface, s, &file)?;
@@ -234,7 +266,7 @@ pub(super) fn expand(
     let mut shares = None;
     if let Some(mut share) = share {
         shares = share.shares;
-        aim(p, o, s, share.sphere, &mut share.pial, share.wide)?;
+        aim(p, s, share.sphere, &mut share.pial, share.wide)?;
         outer = share.pial;
         // every vertex takes part from here on, those without a thickness too; those outside the label stay where they are
         if share.outside.is_some() {
@@ -285,6 +317,9 @@ pub(super) fn expand(
             way.start.iter().zip(&s.normal).map(to).collect()
         };
         way.tries = Tries::new(across, p.mode().reproduce(), layout, s);
+        if o.snapshots.is_some() {
+            write_targets(p, surface, s, &way.target, output, k)?;
+        }
         let mut done = 0;
         let mut averages = o.averages[0];
         let all = i64::from(plan.rounds) * i64::from(plan.steps);
@@ -294,6 +329,9 @@ pub(super) fn expand(
                 done += 1;
                 p.put_out(format!("\rstep {done} of {all}     ").as_bytes());
                 way.step(p, s, averages)?;
+                if o.snapshots.is_some_and(|n| n > 0 && done % n == 0) {
+                    snapshot(p, surface, s, output, done)?;
+                }
             }
             if averages == 0 {
                 break;
@@ -311,8 +349,7 @@ pub(super) fn expand(
         }
         layout = std::mem::take(&mut way.tries).into_start().1;
         if o.smoothing > 0 {
-            p.put_out(format!("smoothing vertex locations {} times\n", o.smoothing).as_bytes());
-            s.average_positions(o.smoothing);
+            smooth(p, s, o.smoothing);
         }
         if several {
             let file = numbered(surface, output, k);

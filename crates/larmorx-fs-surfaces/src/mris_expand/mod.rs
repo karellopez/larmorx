@@ -17,7 +17,10 @@ mod steps;
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_2063, FS_2064};
+use larmorx_core::defects::{FS_2057, FS_2058, FS_2063, FS_2064, FS_2380};
+use larmorx_fs_core::files::file_exists;
+use larmorx_fs_core::io::errno::ENOENT;
+use larmorx_fs_core::mri::types;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
@@ -26,7 +29,7 @@ use larmorx_fs_surf::threads::team;
 use larmorx_fs_surf::{Surface, names, positions, read, values, write};
 
 use crate::mris_curvature::text;
-use options::{Call, Options, Shares, failed, parse, refused};
+use options::{CRASH, Call, Options, failed, parse, refused};
 
 const PROGRAM: &str = "mris_expand";
 
@@ -45,14 +48,18 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
 /// What the program says it is about to do.
 fn tell(p: &mut Process, c: &Call) {
     let o = &c.options;
-    let how = match &o.shares {
-        Some(Shares::Map(name)) => [b"by percentages in ", &name[..]].concat(),
-        Some(Shares::Drawn(..)) => b"by percentages in random".to_vec(),
-        None if o.share => {
-            let of = text("%2.1f", 100.0 * f64::from(c.distance));
-            format!("by {of}% of thickness").into_bytes()
-        }
-        None => format!("by {} mm", text("%2.1f", c.distance.into())).into_bytes(),
+    let how = if o.own {
+        let map = if o.drawn().is_some() {
+            b"random"
+        } else {
+            o.map.as_deref().unwrap_or(b"(null)")
+        };
+        [b"by percentages in ", map].concat()
+    } else if o.share {
+        let of = text("%2.1f", 100.0 * f64::from(c.distance));
+        format!("by {of}% of thickness").into_bytes()
+    } else {
+        format!("by {} mm", text("%2.1f", c.distance.into())).into_bytes()
     };
     p.put_out(
         &[
@@ -127,6 +134,7 @@ fn expand(p: &mut Process, c: &Call, threads: usize, started: Instant) -> Result
         && let Some(i) = &o.intensity
     {
         surface.geometry = i.volume.geom.clone();
+        surface.geometry.valid = 1;
     }
     steps::expand(p, o, &mut surface, &mut s, share, c)?;
     if o.surfaces == 1 {
@@ -186,6 +194,15 @@ fn share(
     let sphere = if read {
         fours(&other.position)
     } else {
+        // FreeSurfer goes on with positions it never set
+        if !p.mode().reproduce() {
+            p.note(&FS_2380, "refused");
+            return Err(refused(
+                p,
+                "there is no sphere beside the surface to look for the outer points on",
+            ));
+        }
+        p.note(&FS_2380, "every vertex at one point");
         vec![[0.0; 4]; pial.len()]
     };
     let g = &surface.geometry;
@@ -195,7 +212,15 @@ fn share(
             s.rip(v);
         }
     }
-    let wide = ((g.xsize + g.ysize) + g.zsize) / 3.0;
+    let mut wide = ((g.xsize + g.ysize) + g.zsize) / 3.0;
+    if wide <= 0.0 {
+        if p.mode().reproduce() {
+            p.note(&FS_2058, "FreeSurfer's crash");
+            return Err(Stop::Exit(CRASH));
+        }
+        p.note(&FS_2058, "voxels of 1 mm");
+        wide = 1.0;
+    }
     let shares = shares::shares(p, o, s, distance)?;
     Ok(Share {
         pial,
@@ -204,6 +229,29 @@ fn share(
         shares,
         outside,
     })
+}
+
+/// FreeSurfer reads the finest icosahedron of its own, which it never uses, and ends without it.
+fn icosahedron(p: &mut Process) -> Result<(), Stop> {
+    // (without a FreeSurfer to ask there is nothing to look for)
+    let Some(home) = p.env.get("FREESURFER_HOME").map(<[u8]>::to_vec) else {
+        return Ok(());
+    };
+    let file = [&home[..], b"/lib/bem/ic7.tri"].concat();
+    if !p.mode().reproduce() || file_exists(&file) {
+        return Ok(());
+    }
+    p.note(&FS_2057, "FreeSurfer's messages");
+    p.errno = ENOENT;
+    let t = [b"read_icosahedron: could not open ", &file[..], b"\n"].concat();
+    p.error_printf(codes::NO_FILE, &t);
+    let t = [b"ICOreadOverAlloc(", &file[..], b"): could not open file\n"].concat();
+    p.error_printf(codes::NO_FILE, &t);
+    Err(failed(
+        p,
+        codes::NO_FILE,
+        &[b"could not open surface file ", &file, b"\n"],
+    ))
 }
 
 /// The vertices that are not among some left out, and the faces that have one of them.
@@ -254,15 +302,59 @@ fn original(p: &mut Process, surface: &Surface, s: &mut Shape, name: &[u8]) -> R
     Ok(())
 }
 
-/// The name of one of several surfaces: `<lh|rh>.<b><number>`.
-fn numbered(surface: &Surface, output: &[u8], k: i32) -> Vec<u8> {
+/// What follows the first dot of the output's name.
+fn base(output: &[u8]) -> &[u8] {
     let last = names::last_part(output);
     let dot = last.iter().position(|&b| b == b'.');
-    let base = dot.map_or(&b"expanded"[..], |i| &last[i + 1..]);
-    [
-        surface.hemisphere.prefix(),
-        base,
-        format!("{k:03}").as_bytes(),
-    ]
-    .concat()
+    dot.map_or(&b"expanded"[..], |i| &last[i + 1..])
+}
+
+/// The name of one of several surfaces: `<lh|rh>.<b><number>`.
+fn numbered(surface: &Surface, output: &[u8], k: i32) -> Vec<u8> {
+    let number = format!("{k:03}");
+    [surface.hemisphere.prefix(), base(output), number.as_bytes()].concat()
+}
+
+/// `-w`: the places the vertices are on their way to, and how far they are, before the way to surface `k` begins. (FreeSurfer's log of the
+/// steps is not written.)
+fn write_targets(
+    p: &mut Process,
+    surface: &Surface,
+    s: &Shape,
+    target: &[Four],
+    output: &[u8],
+    k: i32,
+) -> Result<(), Stop> {
+    let name = |what: &str| [base(output), what.as_bytes()].concat();
+    let far: Vec<u8> = target
+        .iter()
+        .zip(&s.at)
+        .flat_map(|(t, q)| {
+            let d = [t[0] - q[0], t[1] - q[1], t[2] - q[2]].map(f64::from);
+            ((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() as f32).to_le_bytes()
+        })
+        .collect();
+    let mut m = p.mri_alloc_sequence(target.len() as i32, 1, 1, types::FLOAT, 1)?;
+    m.voxels = Some(far);
+    p.mri_write(&mut m, &name(&format!(".target_dist.{}.mgz", k - 1)), -1)?;
+    let mut there = surface.clone();
+    there.position = columns(target);
+    write::mris_write(p, &mut there, &name(&format!(".targets.{}", k - 1)))?;
+    Ok(())
+}
+
+/// `-w`: the surface after a number of steps, `<lh|rh>.<b>.<step>`.
+fn snapshot(
+    p: &mut Process,
+    surface: &Surface,
+    s: &Shape,
+    output: &[u8],
+    step: i32,
+) -> Result<(), Stop> {
+    let mut there = surface.clone();
+    (there.position, there.centre) = (columns(&s.at), s.bounds.centre);
+    let step = format!(".{step:04}");
+    let file = [surface.hemisphere.prefix(), base(output), step.as_bytes()].concat();
+    write::mris_write(p, &mut there, &file)?;
+    Ok(())
 }

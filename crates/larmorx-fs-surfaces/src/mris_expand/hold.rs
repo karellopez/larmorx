@@ -61,7 +61,8 @@ impl Holds {
                 target[v] = s.at[v];
             }
             let off = now.map_or(0.0, |now| f64::from((now as f32 - self.value as f32).abs()));
-            self.by[v] = if self.held[v] && off > OFF {
+            // (a held vertex that is back above the value it started above is pulled as any other)
+            self.by[v] = if reached && off > OFF {
                 (off / OFF).min(OFF)
             } else {
                 1.0

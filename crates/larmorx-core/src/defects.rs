@@ -5439,6 +5439,8 @@ defects! {
         "mri_vol2surf --closest-vertex with a surface that holds no volume's geometry ends with the library's error (status 252) even for a point in the surface's own coordinates, which need none; corrected: the vertex is found (a point in scanner coordinates: an error, status 1)";
     FS_2365 = "FS-2365", "FreeSurfer", true,
         "mri_vol2surf --mask or --cortex with a paint file on another subject's vertices looks the label up on the subject's own surface too and says ERROR when that one has fewer vertices (the values are right, status 0); corrected: nothing said";
+    FS_2380 = "FS-2380", "FreeSurfer", true,
+        "mris_expand -thickness (or -tmap) goes on when there is no sphere beside the surface: its positions were never set (all 0), and the surface ends millimetres from where it belongs, status 0; larmorx says that the sphere is missing by default, status 1 (reproduce: FreeSurfer's surface), noted";
     FS_2430 = "FS-2430", "FreeSurfer", true,
         "mris_volmask --cap_distance with a number of 2^31 or more (or inf): no voxel gets a distance and the masks are empty, with status 0; larmorx measures the distances by default, noted; reproduce: the empty masks";
     FS_2431 = "FS-2431", "FreeSurfer", false,

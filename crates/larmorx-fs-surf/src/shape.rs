@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use larmorx_fs_core::process::{BUILD_ROOT, Process, Stop};
 
+use crate::average::Partly;
 use crate::columns::Columns;
 use crate::mesh::{Mesh, Order};
 use crate::rings::Rings;
@@ -153,6 +154,8 @@ pub struct Shape {
     pub(crate) sets: BTreeMap<i32, Vec<Four>>,
     pub(crate) ripped: Option<Vec<bool>>,
     pub(crate) ripped_faces: Option<Vec<bool>>,
+    /// How the averages go through the vertices that take part.
+    pub(crate) partly: Partly,
 }
 
 /// The columns as fours.
@@ -248,6 +251,7 @@ impl Shape {
             sets: BTreeMap::new(),
             ripped: None,
             ripped_faces: None,
+            partly: Partly::default(),
         };
         s.count_neighbours();
         s

@@ -24,6 +24,7 @@ pub mod mris_curvature;
 pub mod mris_inflate;
 pub mod mris_place_surface;
 pub mod mris_register;
+pub mod mris_remesh;
 pub mod mris_smooth;
 pub mod mris_sphere;
 
@@ -44,6 +45,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mris_inflate", mris_inflate::program),
     ("mris_place_surface", mris_place_surface::program),
     ("mris_register", mris_register::program),
+    ("mris_remesh", mris_remesh::program),
     ("mris_smooth", mris_smooth::program),
     ("mris_sphere", mris_sphere::program),
 ];

@@ -313,8 +313,12 @@ def test_the_cut_an_example_stores(tmp_path):
     )
     assert made["lines"][0]["of"] == "fs:position" and made["follow"] == "fs:position"
     (image,) = made["images"]
-    raw = np.frombuffer(zlib.decompress((ctx.blobs / image["blob"]).read_bytes()), "u1")
-    part = raw.reshape(image["shape"], order="F")
+    from PIL import Image
+
+    nx, ny, nz = image["shape"]
+    sheet = np.asarray(Image.open(ctx.blobs / image["blob"]).convert("L"))
+    part = np.stack([sheet[i * ny : (i + 1) * ny, j * nx : (j + 1) * nx].T
+                     for i, j in (divmod(k, image["columns"]) for k in range(nz))], 2)  # fmt: skip
     again = np.rint((tkr[:3] - image["origin"]) / image["spacing"]).astype(int)
     assert part[tuple(again)] == 200
     assert (ctx.blobs / still).stat().st_size > 1000

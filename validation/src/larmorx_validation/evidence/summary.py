@@ -281,6 +281,15 @@ PAGES = [
         ],
     ),
     (
+        "/evidence/freesurfer-mri-ca-normalize/",
+        "mri_ca_normalize",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-ca-normalize", "experimental", None, None),
+            ("clean room", "freesurfer-mri-ca-normalize-clean-room", "experimental", None, None),
+        ],
+    ),
+    (
         "/evidence/freesurfer-mri-ca-label/",
         "mri_ca_label",
         "freesurfer",
@@ -305,6 +314,15 @@ PAGES = [
         [
             ("replica", "freesurfer-mri-edit-wm-with-aseg", "experimental", None, None),
             ("clean room", "freesurfer-edit-wm", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mri-pretess/",
+        "mri_pretess",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-pretess", "experimental", None, None),
+            ("clean room", "freesurfer-pretess", "experimental", None, None),
         ],
     ),
     (

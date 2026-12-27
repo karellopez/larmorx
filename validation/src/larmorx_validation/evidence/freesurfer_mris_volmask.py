@@ -101,17 +101,20 @@ def example(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str
     changed = own.astype(int) != ribbon
     grey, white = (3, 42), (2, 41)
     count = lambda v: int(np.count_nonzero(v))  # noqa: E731
-    deep = count((own == 0) & np.isin(ribbon, white))
+    deep = count((own == 0) & (seg > 0) & np.isin(ribbon, white))
     inside, outside = count(np.isin(own, grey) & np.isin(ribbon, white)), count(np.isin(own, grey) & (ribbon == 0))  # fmt: skip
     added = count(~np.isin(own, grey) & np.isin(ribbon, grey))
     effect["reason"] = f"The two disagree at {count(changed):,} voxels. {deep:,} of them lie deep inside: all that a white surface encloses counts as white matter here, the ventricles and the grey nuclei too. The others follow the cortex."  # fmt: skip
     effect["range"] = {out: 3.0}
+    effect["range_note"] = (
+        "3 label numbers; what differs by more is another label too, and drawn in full"
+    )
     s = exm.PLANE_AXES[plane][0]
     if through:
         at = [int(v) for v in np.rint(np.linalg.inv(grid.affine()) @ [*through, 1])[:3]]
-    else:  # in the slice with the most cortex, the voxel of the left cortex with the most disagreement around it
+    else:  # in the slice with the most thalamus, the voxel of the left cortex with the most disagreement around it
         cortex = grid.take(ribbon == 3)
-        k = int(np.argmax(cortex.sum(axis=tuple(i for i in range(3) if i != s))))
+        k = int(np.argmax(grid.take(np.isin(seg, (10, 49))).sum(axis=tuple(i for i in range(3) if i != s))))  # fmt: skip
         around = ndimage.uniform_filter(
             np.take(grid.take(changed), k, axis=s).astype(np.float32), 9
         )

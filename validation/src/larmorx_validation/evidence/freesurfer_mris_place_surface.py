@@ -98,7 +98,8 @@ def example(ctx: core.Context, ex_id: str, call: str, head: str, hemi: str, *, s
     else:
         white = before if call == "pial" else fs.surface(entry.dir / "in" / f"{hemi}.white")[0]
         thick = fs.curvature(page.finished(run, f"surf/{hemi}.thickness"))
-        sf.paint("thickness", "Thickness", thick, 4.5, "sequential", "mm", f"the cortex's thickness, FreeSurfer's own map ({hemi}.thickness), which the same program makes of the two finished surfaces")  # fmt: skip
+        sf.paint("thickness", "Thickness", thick - 2.5, 1.5, "diverging", "", f"thin cortex blue, thick cortex apricot: FreeSurfer's own map ({hemi}.thickness), which the same program makes of the two finished surfaces",
+                 ends=("1 mm", "4 mm"))  # fmt: skip
         arrays, paint = {"position": before}, "thickness"
         numbers["thick"] = float(thick[use].mean())
         text = (("the white surface, on the border between white matter and cortex", "The white surface")
@@ -106,13 +107,14 @@ def example(ctx: core.Context, ex_id: str, call: str, head: str, hemi: str, *, s
         if second:
             sf.shape("white", "The white surface", white)
             extra = [sc.Line("shapes:white", "the white surface", "other")]
-    fold = surface.bends(before if call == "pial" else after, faces)
-    sf.paint("folds", "Folds", fold, float(np.percentile(np.abs(fold), 90)), "folds", "mm", "how far each vertex lies below its neighbours, computed here, valleys dark")  # fmt: skip
+    if not second:
+        fold = surface.bends(before if call == "pial" else after, faces)
+        sf.paint("folds", "Folds", fold, float(np.percentile(np.abs(fold), 90)), "folds", "mm", "how far each vertex lies below its neighbours, computed here, valleys dark")  # fmt: skip
     if call == "pial":
         marks = [("the white surface", "input", before), (ORIGINAL, "original", after), ("replica, fix", "replica", runs["replica-fix"]["position"]),
                  ("clean room, fix", "clean-room", runs["clean-fix"]["position"])]  # fmt: skip
-        lines["profile"] = _profiles(t1, marks, faces, use, f"`{T1}`, the average over the {int(use.sum()):,} vertices of the cortex. Through the white surface the image falls from the white matter's "
-                                     "110 to the cortex, and the surface lies where it falls fastest. The pial surface lies where the cortex gives way to the dark fluid around it; farther out the next fold begins. "
+        lines["profile"] = _profiles(t1, marks, faces, use, f"`{T1}`, the average over the {int(use.sum()):,} vertices of the cortex. Through the white surface the image falls from white matter "
+                                     "to cortex, and the surface lies where it falls fastest. The pial surface lies where the cortex gives way to the dark fluid around it; farther out the next fold begins. "
                                      "The lines of FreeSurfer and of both ports lie on each other: the surfaces are the same.")  # fmt: skip
     # the vertex the page opens at: on the side looked at, not at its edge, moved as few others are
     towards = surface.normals(after, faces) @ surface.camera(hemi, side)[2]
@@ -122,7 +124,7 @@ def example(ctx: core.Context, ex_id: str, call: str, head: str, hemi: str, *, s
     numbers["here"] = float(moved[start])
     images = [sc.Image("t1", "T1", f"{T1}: the T1-weighted image without the skull, normalised, as the program reads it", entry.dir / "in" / T1, (15, 135))]  # fmt: skip
     if second:
-        images.insert(0, sc.Image("t2", "T2", "T2.mgz: the T2-weighted image on the same voxels, normalised", entry.dir / "in" / "T2.mgz", (20, 300)))  # fmt: skip
+        images.insert(0, sc.Image("t2", "T2", "T2.mgz: the T2-weighted image on the same voxels, normalised; shown to 5 mm around the brain", entry.dir / "in" / "T2.mgz", (20, 300), brain=entry.dir / "in" / T1))  # fmt: skip
     drawn = [
         *extra,
         sc.Line("in", f"{text[1].lower().replace('the t1', 'the T1')}: {source}", "input"),
@@ -140,7 +142,7 @@ def example(ctx: core.Context, ex_id: str, call: str, head: str, hemi: str, *, s
         "The records' threshold for both ports: every coordinate FreeSurfer's.",
         caption=f"The {cortex.side_name(hemi)} hemisphere from its {'outer' if side == 'lateral' else 'inner'} side" + (f", {zoom:g} times enlarged" if zoom > 1 else "") + ". The first map shows how far the program moved each vertex.",
         facts=[], lines=lines or None,
-        cut=sc.Cut(images, drawn, fields=(40, 90), note="FreeSurfer's line is wide and light; the ports' are dashes in it, blue the replica's, orange the clean room's: they follow the same line."),
+        cut=sc.Cut(images, drawn, fields=(40, 90), around=[fs.surface(page.finished(run, f"surf/{hemi}.pial"))[0]], note="FreeSurfer's line is wide and light; the ports' are dashes in it, blue the replica's, orange the clean room's: they follow the same line."),
     )  # fmt: skip
     return ex, entry
 
@@ -156,7 +158,7 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
                 "between the voxels too.",
                 shows="A vertex moves {moved:.2f} mm on average, one by {most:.1f} mm; the marked one by {here:.1f} mm. {ports} FreeSurfer's surface, every coordinate."),
         example(ctx, "t2-ds000256", "t2", "ds000256-sub-CTS203", "lh", stream="classic-t2pial", zoom=1.0, title="A second image: the pial surface placed again on a T2",
-                summary="On a T1-weighted image the membranes and vessels around the brain can be as bright as the cortex; on a T2-weighted one they are dark. With `-T2pial` recon-all calls the program a third time for each hemisphere: it starts from the "
+                summary="On a T1-weighted image the membranes and vessels around the brain can be as bright as the cortex; on a T2-weighted one they are dark. With `-T2pial` recon-all calls the program once more for each hemisphere: it starts from the "
                 "pial surface of the T1 and looks for the cortex's end on the T2. It is recon-all's longest call: {minutes:.0f} minutes here for FreeSurfer, on four threads.",
                 shows="The second image moves a vertex {moved:.2f} mm on average, one by {most:.1f} mm. {ports} FreeSurfer's surface, every coordinate."),
     ]  # fmt: skip

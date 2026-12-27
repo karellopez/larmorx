@@ -7,7 +7,8 @@ An example's ``cut``:
 
 - ``images``: each a volume of bytes cropped to the hemisphere, x to the subject's right, y to the front, z up, with the
   place of its first voxel in the surfaces' own coordinates (``origin``), its ``spacing`` and the image value of a
-  byte (``scale``, ``inter``);
+  byte (``scale``, ``inter``); stored as one picture without loss, its layers side by side, ``columns`` in a row (three quarters
+  of a compressed volume's room);
 - ``lines``: the surfaces cut (a panel's own, or a shape all share), each with its name and its line's form (``style``:
   the ports' marks on this site; ``input`` and ``other``: dotted and thin);
 - ``follow``: the surface the chosen vertex is looked up on; ``fields``: the widths offered, in millimetres."""
@@ -45,6 +46,9 @@ class Image:
     note: str
     file: Path
     window: tuple[float, float]
+    #: another image of the head (0 outside the brain): what lies farther than this many millimetres from it is left out
+    brain: Path | None = None
+    beyond: float = 5.0
 
 
 @dataclass(frozen=True)
@@ -64,7 +68,8 @@ class Cut:
     follow: str = "fs"
     fields: tuple[int, ...] = (40, 90)
     note: str = ""
-    shown: list[str] = field(default_factory=list)
+    #: surfaces the images are cropped around in place of the lines' (one box for several examples of a head)
+    around: list[np.ndarray] = field(default_factory=list)
 
 
 def volume(file: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -81,9 +86,16 @@ def volume(file: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return np.asanyarray(turned.dataobj), a[:3, 3].copy(), np.diag(a)[:3].copy()
 
 
-def cropped(image: Image, around: list[np.ndarray], margin: float = 6.0) -> tuple[np.ndarray, dict]:
+def cropped(
+    image: Image, around: list[np.ndarray], margin: float = 12.0
+) -> tuple[np.ndarray, dict]:
     """The part of an image around the surfaces, as bytes; how to read it."""
     v, origin, side = volume(image.file)
+    if image.brain:
+        from scipy import ndimage
+
+        far = ndimage.distance_transform_edt(volume(image.brain)[0] == 0, sampling=side)
+        v = np.where(far <= image.beyond, v, 0).astype(v.dtype)
     pts = np.concatenate([x.reshape(-1, 3) for x in around])
     lo = np.maximum(np.floor((pts.min(0) - margin - origin) / side), 0).astype(int)
     hi = np.minimum(np.ceil((pts.max(0) + margin - origin) / side) + 1, v.shape).astype(int)
@@ -96,6 +108,22 @@ def cropped(image: Image, around: list[np.ndarray], margin: float = 6.0) -> tupl
         "id": image.id, "label": image.label, "note": image.note, "shape": list(part.shape),
         "origin": (origin + lo * side).tolist(), "spacing": side.tolist(), "window": list(image.window), "scale": scale, "inter": inter,
     }  # fmt: skip
+
+
+def tiles(part: np.ndarray) -> tuple[bytes, int]:
+    """A volume as one picture: its layers (z) side by side, the first row at the top; the picture and how many a row."""
+    from PIL import Image as Pic
+
+    nx, ny, nz = part.shape
+    columns = min(nz, max(1, 8000 // nx))
+    rows = -(-nz // columns)
+    sheet = np.zeros((rows * ny, columns * nx), "u1")
+    for k in range(nz):
+        i, j = divmod(k, columns)
+        sheet[i * ny : (i + 1) * ny, j * nx : (j + 1) * nx] = part[:, :, k].T
+    buf = io.BytesIO()
+    Pic.fromarray(np.repeat(sheet[:, :, None], 3, 2), "RGB").save(buf, "WEBP", lossless=True, quality=100, method=4)  # fmt: skip
+    return buf.getvalue(), columns
 
 
 def section(xyz: np.ndarray, faces: np.ndarray, axis: int, at: float) -> list[np.ndarray]:
@@ -215,11 +243,12 @@ def store(
     """The example's ``cut`` and its still picture's blob. ``surfaces``: each line's coordinates by its ``of``."""
     from PIL import Image as Pic
 
-    around = [surfaces[x.of].reshape(-1, 3) for x in cut.lines]
+    around = cut.around or [surfaces[x.of].reshape(-1, 3) for x in cut.lines]
     images, first = [], None
     for image in cut.images:
         part, spec = cropped(image, around)
-        images.append({**core.blob(ctx, part), **spec})
+        sheet, columns = tiles(part)
+        images.append({"blob": core.put(ctx, sheet, "webp"), "columns": columns, "bytes": len(sheet), **spec})  # fmt: skip
         first = first or (part, spec)
     at = surfaces[cut.follow].reshape(-1, 3)[vertex].astype(np.float64)
     drawn = [(x.style, surfaces[x.of].reshape(-1, 3)) for x in cut.lines if x.shown]

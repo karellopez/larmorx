@@ -159,6 +159,7 @@ class Surface:
         self.paints: list[dict] = []
         self.values: dict[str, np.ndarray] = {}  # "panel:array", "shapes:<id>", "paints:<id>"
         self.panels: list[dict] = []
+        self.stills: dict[str, str] = {}  # each still picture drawn, by what is in it
 
     @property
     def count(self) -> int:
@@ -278,18 +279,26 @@ class Surface:
             colour = PALETTES[p["palette"]](value.astype(np.float64), p["range"])
         else:
             colour = (diverging if signed else sequential)(value.astype(np.float64), rng)
-        return still(
-            self.ctx,
-            picture(
-                xyz.astype(np.float64),
-                self.faces,
-                colour,
-                rot,
-                ball=bool(spec.get("ball")),
-                zoom=zoom,
-                at=at,
-            ),
-        )
+        # (two programs' panels are often the same picture: it is drawn once)
+        import hashlib
+
+        h = hashlib.sha256(xyz.tobytes() + colour.tobytes() + rot.tobytes())
+        h.update(repr((bool(spec.get("ball")), zoom, at)).encode())
+        name = h.hexdigest()
+        if name not in self.stills:
+            self.stills[name] = still(
+                self.ctx,
+                picture(
+                    xyz.astype(np.float64),
+                    self.faces,
+                    colour,
+                    rot,
+                    ball=bool(spec.get("ball")),
+                    zoom=zoom,
+                    at=at,
+                ),
+            )
+        return self.stills[name]
 
 
 # -------------------------------------------------------------------------------- measures

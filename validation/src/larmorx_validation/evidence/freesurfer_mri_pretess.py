@@ -113,6 +113,7 @@ def example(ctx: core.Context, ex_id: str, run: str, call: str, *, title: str, s
     if np.any(on["in"] & ~on["fs"]):
         raise ValueError(f"{run}: a voxel is taken away")
     effect["range"] = {out: 255.0}
+    effect["range_note"] = "255, the largest value a voxel can have"
     # the added voxel with the most others near it
     where = grid.take(new)
     near = np.where(where, ndimage.uniform_filter(where.astype(np.float32), 7), 0)
@@ -128,14 +129,15 @@ def example(ctx: core.Context, ex_id: str, run: str, call: str, *, title: str, s
     ds = page.data_of(head)
     by = {x["id"]: x for x in diffs}
     ok = all(same[x["id"]] for x in diffs[:-1])
-    told = {"n": f"{n:,}", "of": f"{np.count_nonzero(on['in']):,}", "edge": f"{ways[0][0]:,}", "corner": f"{ways[0][1]:,}", "edge1": f"{ways[1][0]:,}", "corner1": f"{ways[1][1]:,}"}  # fmt: skip
+    told = {"n": f"{n:,}", "of": f"{np.count_nonzero(on['in']):,}", "edge": f"{ways[0][0]:,}", "corner": f"{ways[0][1]:,}", "edge1": f"{ways[1][0]:,}", "corner1": f"{ways[1][1]:,}",
+            "left": f"{ways[1][0]:,} and {ways[1][1]:,}" if any(ways[1]) else "none"}  # fmt: skip
     return {
         "id": ex_id, "title": title, "summary": summary.format(**told),
         "facts": [
             {"label": "Data", "text": f"{ds['dataset']}, {ds['subject']} ({ds['licence']}): {page.HEADS[head]}; shown inside the brain, dilated by 2 voxels"},
             {"label": "Step", "text": f"recon-all's step {info['step'].split('-')[0].lstrip('0')} on this head ({info['recording'].replace(head + '-', '')} stream), its folder rebuilt as it was before the step"},
             {"label": "Command", "text": f"`{PROGRAM} {source} {label} norm.mgz {target}`"},
-            {"label": "Pairs of voxels that touch only so", "text": f"at an edge: {told['edge']} before, {told['edge1']} after; at a corner: {told['corner']} before, {told['corner1']} after"},
+            {"label": "Loose contacts", "text": f"pairs of voxels that touch only at an edge: {told['edge']} before, {told['edge1']} after; only at a corner: {told['corner']} before, {told['corner1']} after"},
             {"label": "Seconds", "text": page.seconds(PROGRAM, SIDES, info)},
             {"label": "Programs", "text": "; ".join(info["versions"].values())},
             {"label": "Grid", "text": common.describe_grid(img, grid.shape).replace(" around the brain", "")},
@@ -154,7 +156,7 @@ def example(ctx: core.Context, ex_id: str, run: str, call: str, *, title: str, s
 def examples(ctx: core.Context) -> tuple[list[dict], list]:
     made = [
         example(ctx, "wm-ds000228", "ds000228-sub-pixar008-classic", "wm", plane="coronal", title="recon-all's first call, on a child's head: voxels joined",
-                shows="{n} voxels are added to {of}. Before, {edge} pairs of voxels touched only at an edge and {corner} only at a corner; after, {edge1} and {corner1}.",
+                shows="{n} voxels are added to {of}. Before, {edge} pairs of voxels touched only at an edge and {corner} only at a corner; after, {left}.",
                 summary="A surface is laid around the voxels of the white matter along their sides. Where two of them touch only at an edge or a corner, it would touch itself there and would no longer be a sheet. The program fills one of the voxels beside such a place, "
                 "the brighter one, and looks again until nothing is left to do. The view is enlarged: the crosshair is on an added voxel."),
         example(ctx, "left-ds000005", "ds000005-sub-01-classic", "left", plane="coronal", title="The second call: the left half, before its surface is made",

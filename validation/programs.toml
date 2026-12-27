@@ -811,6 +811,7 @@ command = "larmorx freesurfer mri_pretess"
 python = "lx.freesurfer.mri_pretess"
 does = "Joins a label's voxels by faces."
 api = "docs/api/freesurfer-mri-pretess.md"
+evidence = "/evidence/freesurfer-mri-pretess/"
 records = { replica = ["freesurfer-mri-pretess"], clean-room = ["freesurfer-pretess"] }
 next_release = ["replica", "clean-room"]
 

@@ -7,7 +7,7 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::columns;
 use larmorx_fs_surf::write::mris_write;
 
-use super::balloon::{Balloon, Until, V3, displaced, three};
+use super::balloon::{Balloon, Until, V3, pulled, three};
 use super::fitted::Samples;
 use super::options::Options;
 use super::template::smoothed;
@@ -113,66 +113,7 @@ pub fn save(p: &mut Process, o: &Options, brain: &Balloon, head: &Head) -> Resul
 fn skin(p: &mut Process, brain: &Balloon, head: &Head) -> Result<Balloon, Stop> {
     let mut b = Balloon::read(p, "ic5.tri", brain.grid.clone())?;
     let scale = f64::from((1.8 * f64::from(head.radius)) as f32);
-    let k = super::balloon::mode();
-    let vox = brain.grid.at(head.middle.map(|v| v as f32));
-    let middle = if k == 0 || k == 33 || k >= 40 {
-        head.middle
-    } else if k == 34 {
-        head.middle.map(|v| f64::from(v as f32))
-    } else if k == 35 {
-        let c = vox.map(f64::from);
-        brain.grid.to_surface.map(|r| {
-            f64::from(r[0]) * c[0]
-                + f64::from(r[1]) * c[1]
-                + f64::from(r[2]) * c[2]
-                + f64::from(r[3])
-        })
-    } else if k == 32 {
-        let v = [0, 1, 2].map(|r| {
-            let m = &brain.grid.inverse()[r];
-            f64::from(m[0]) * head.middle[0]
-                + f64::from(m[1]) * head.middle[1]
-                + f64::from(m[2]) * head.middle[2]
-                + f64::from(m[3])
-        });
-        super::fitted::to_surface(&brain.grid, v)
-    } else {
-        super::fitted::to_surface(&brain.grid, vox.map(f64::from))
-    };
-    let scale = if k == 33 {
-        1.8 * f64::from(head.radius)
-    } else {
-        scale
-    };
-    if (120..132).contains(&k) {
-        let q = k - 120;
-        let r = f64::from(head.radius);
-        let c = head.middle;
-        for at in &mut b.shape.at {
-            for a in 0..3 {
-                let x: f32 = at[a];
-                at[a] = match q {
-                    0 => x * (1.8f32 * head.radius as f32) + c[a] as f32,
-                    1 => x * (1.8 * r) as f32 + c[a] as f32,
-                    2 => (f64::from(x * (1.8 * r) as f32) + c[a]) as f32,
-                    3 => (f64::from(x) * (1.8 * r) + c[a]) as f32,
-                    4 => (f64::from(x) * f64::from(1.8f32 * head.radius as f32) + c[a]) as f32,
-                    5 => (1.8 * f64::from(x * head.radius as f32) + c[a]) as f32,
-                    6 => (1.8 * f64::from(x) * r + c[a]) as f32,
-                    7 => (1.8 * f64::from(x) * r + f64::from(c[a] as f32)) as f32,
-                    8 => ((1.8 * r * f64::from(x)) as f32) + c[a] as f32,
-                    9 => (f64::from((1.8 * r * f64::from(x)) as f32) + c[a]) as f32,
-                    10 => ((1.8 * r).trunc() * f64::from(x) + c[a]) as f32,
-                    _ => (1.8 * r.trunc() * f64::from(x) + c[a]) as f32,
-                };
-            }
-        }
-    } else {
-        b.place([scale; 3], middle);
-    }
-    if std::env::var("LX_D").is_ok() {
-        eprintln!("  start {:?} {:?}", head.middle, head.radius);
-    }
+    b.place([scale; 3], head.middle);
     p.put_out(b"\n      outer skin surface matching...");
     let bone = (head.white / 3).min(head.tissue.max);
     let transition = head.tissue.transition;
@@ -190,16 +131,7 @@ fn skin(p: &mut Process, brain: &Balloon, head: &Head) -> Result<Balloon, Stop> 
             let (x, n): (V3, V3) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
             let samples = Samples::of(b, head.input, x, n, planes.borrow()[v]);
             let f = samples.skin(bone, transition);
-            samples.log(v, bone, transition);
-            let (t, s) = (
-                if super::balloon::mode() == 69 {
-                    super::balloon::held(around.tangent)
-                } else {
-                    around.tangent
-                },
-                around.normal,
-            );
-            displaced(t, s, 0.5, n, f as f32)
+            pulled(around.tangent, around.normal, n, f as f32)
         },
         |b, _, _| {
             *planes.borrow_mut() = tissues::planes(b);

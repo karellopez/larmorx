@@ -654,9 +654,45 @@ impl Watershed {
     /// A main basin far too small: the largest of those met above the centre joins it.
     fn complement(&mut self, p: &mut Process, size: Size, head: &Head) -> Result<(), Stop> {
         p.put_out(b"\n      Main basin size probably too small...looking for complement...");
-        let _ = (&FS_1657, &FS_1658, size, head);
-        if std::env::var("LX_COMP").is_ok() {
-            p.put_out(b"OK\n");
+        let _ = (&FS_1657, &FS_1658);
+        let [cx, cy, cz] = head.centre.map(|v| v as i32);
+        let reach = head.radius as i32;
+        let mut met: Option<u32> = None;
+        for z in cz - reach..=cz + reach {
+            for y in cy - reach..=cy {
+                for x in cx - reach..=cx + reach {
+                    if [x, y, z]
+                        .iter()
+                        .zip(size)
+                        .any(|(&v, s)| v < 0 || v >= s as i32)
+                    {
+                        continue;
+                    }
+                    let k = x as usize
+                        + size[0] as usize * (y as usize + size[1] as usize * z as usize);
+                    if self.of[k] == NONE {
+                        continue;
+                    }
+                    let b = self.top(self.of[k]);
+                    let n = u64::from(self.basins[b as usize].size);
+                    if b != MAIN
+                        && n < 2 * head.size
+                        && met.is_none_or(|m| n > u64::from(self.basins[m as usize].size))
+                    {
+                        met = Some(b);
+                    }
+                }
+            }
+        }
+        if let Some(b) = met {
+            self.join(b, MAIN);
+            p.put_out(
+                format!(
+                    "OK\n      Corrected main basin size = {}\n",
+                    self.basins[MAIN as usize].size
+                )
+                .as_bytes(),
+            );
             return Ok(());
         }
         p.put_out(b"Could not find a correcting basin\n");

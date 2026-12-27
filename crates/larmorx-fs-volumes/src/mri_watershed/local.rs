@@ -6,7 +6,7 @@ use larmorx_core::math::tanh_glibc;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::{Process, Stop};
 
-use super::balloon::{Balloon, Until, V3, bitw, displaced, held, three};
+use super::balloon::{Balloon, Until, V3, displaced, held, three};
 use super::fitted::{Samples, smooth};
 use super::tissues::{self, Tissue};
 
@@ -85,38 +85,24 @@ pub fn values(
                 continue;
             }
             let (here, inner) = (at(e), at(e - 1.0));
-            let d = if bitw(27) {
-                [0, 1, 2].map(|k| here[k] - inner[k])
-            } else {
-                [0, 1, 2].map(|k| inner[k] - here[k])
-            };
+            let d = [0, 1, 2].map(|k| inner[k] - here[k]);
             let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             let d = d.map(|v| v / l);
             let mut slope = 0.0;
             p.mri_sample_volume_derivative_scale(
                 m, here[0], here[1], here[2], d[0], d[1], d[2], &mut slope, 1.0,
             )?;
-            if if bitw(23) {
-                slope >= best
-            } else {
-                slope > best
-            } {
+            if slope > best {
                 best = slope;
                 found[v] = Some((f as f32, g as f32, e));
             }
         }
-        if best <= 5.0 || bitw(14) && best <= 0.0 {
+        if best <= 5.0 {
             found[v] = None;
         }
     }
     let count = found.iter().flatten().count();
-    if if bitw(15) {
-        4 * count < 3 * n
-    } else if bitw(16) {
-        false
-    } else {
-        4 * (n - count) < 3 * n
-    } {
+    if 4 * (n - count) < 3 * n {
         let mean = |of: fn(&(f32, f32, f32)) -> f32| {
             found
                 .iter()
@@ -143,19 +129,13 @@ pub fn values(
                 .iter()
                 .filter_map(|&j| found[j as usize]);
             let (mut sum, mut k) = (0f32, 0u32);
-            if bitw(24) {
-                sum = e;
-                k = 1;
-            }
             for t in near {
                 sum += t.2;
                 k += 1;
             }
             match k {
                 0 => [f, g, 0.5],
-                1 if bitw(24) => [f, g, 0.5],
                 _ if ((sum / k as f32 - e).abs() < 3.0) => [f, g, 1.0],
-                _ if bitw(18) => [f, g, 1.0],
                 _ => usual,
             }
         })
@@ -175,11 +155,7 @@ pub fn values(
                 [
                     sum[0] / sum[2],
                     sum[1] / sum[2],
-                    if bitw(22) {
-                        w
-                    } else {
-                        sum[2] / (near.len() + 1) as f32
-                    },
+                    sum[2] / (near.len() + 1) as f32,
                 ]
             })
             .collect()
@@ -201,16 +177,7 @@ pub fn values(
                 }
                 let mean = sum / k;
                 let deviation = (squares / k - mean * mean).max(0.0).sqrt();
-                [
-                    mean,
-                    if bitw(19) {
-                        deviation
-                    } else if bitw(20) {
-                        deviation.max(5.0)
-                    } else {
-                        deviation.clamp(5.0, 20.0)
-                    },
-                ]
+                [mean, deviation.clamp(5.0, 20.0)]
             };
             let ([f, df], [g, dg]) = (of(0), of(1));
             [f, df, g, dg, own[v][2]]
@@ -231,17 +198,7 @@ pub fn values(
                     weight += q[4];
                 }
                 let [a, b, c, d] = sum.map(|s| s / weight);
-                [
-                    a,
-                    b,
-                    c,
-                    d,
-                    if bitw(21) {
-                        w
-                    } else {
-                        weight / (near.len() + 1) as f32
-                    },
-                ]
+                [a, b, c, d, weight / (near.len() + 1) as f32]
             })
             .collect();
     }
@@ -249,13 +206,7 @@ pub fn values(
         .into_iter()
         .map(|[f, df, g, dg, _]| Own {
             fluid: f,
-            transition: if bitw(25) {
-                (f * df + g * dg) / (df + dg)
-            } else if bitw(26) {
-                (f + g) / 2.0
-            } else {
-                (f * dg + g * df) / (df + dg)
-            },
+            transition: (f * dg + g * df) / (df + dg),
             grey: g,
         })
         .collect())
@@ -282,15 +233,12 @@ pub fn last(
         &until,
         |b, v, around, _| {
             let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
-            let [f, t, g] = [own[v].fluid, own[v].transition, own[v].grey]
-                .map(|v| if bitw(13) { (v + 0.5) as i32 } else { v as i32 });
+            let [f, t, g] = [own[v].fluid, own[v].transition, own[v].grey].map(|v| v as i32);
             let samples = Samples::of(b, source, x, n, planes.borrow()[v]);
             let full = pull(b, source, x, n, &samples, [f, t, g], bright);
-            let force = full as f32;
             let q = bend(around.bend, around.far);
             let s = held(around.tangent);
-            let _ = full;
-            displaced(s, around.normal, q, n, force)
+            displaced(s, around.normal, f64::from(q), n, full)
         },
         |b, _, _| {
             *planes.borrow_mut() = tissues::planes(b);
@@ -354,7 +302,13 @@ pub fn darkest(p: &mut Process, b: &mut Balloon, image: &Image, passes: i32) -> 
         &until,
         |b, v, around, _| {
             let n = three(&b.shape.normal[v]);
-            displaced(around.tangent, around.normal, 0.5, n, way.borrow()[v])
+            displaced(
+                around.tangent,
+                around.normal,
+                0.5,
+                n,
+                f64::from(way.borrow()[v]),
+            )
         },
         |b, _, _| {
             let mut e: Vec<f32> = (0..b.vertices())
@@ -388,19 +342,6 @@ fn bend(c: f32, far: f32) -> f32 {
     const E: f64 = (1.0 / 3.33 + 1.0 / 10.0) / 2.0;
     const F: f64 = 6.0 / (1.0 / 3.33 - 1.0 / 10.0);
     let (e, f) = (E as f32, F as f32);
-    let r = if bitw(10) {
-        (f64::from(far * far) / (2.0 * (f64::from(c.abs()) + 0.00001))) as f32
-    } else if bitw(11) {
-        far * far / (2.0 * (f64::from(c.abs()) + 0.00001) as f32)
-    } else {
-        far * far / (2.0 * (c.abs() + 0.00001))
-    };
-    if bitw(12) {
-        return ((1.0 + tanh_glibc(F * (1.0 / f64::from(r) - E))) / 2.0) as f32;
-    }
-    if bitw(14) {
-        return ((1.0 + f64::from(tanhf_glibc((F * (1.0 / f64::from(r) - E)) as f32))) / 2.0)
-            as f32;
-    }
+    let r = far * far / (2.0 * (c.abs() + 0.00001));
     (1.0 + tanhf_glibc(f * (1.0 / r - e))) / 2.0
 }

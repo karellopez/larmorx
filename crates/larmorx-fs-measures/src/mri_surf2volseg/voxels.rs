@@ -2,7 +2,7 @@
 //! The label of a voxel (`specs/mri_surf2volseg.md` §2.3): by the ribbon, or by the region of the vertex nearest to it.
 
 use larmorx_fs_core::clib::printf::sprintf_f64;
-use larmorx_fs_core::mri::{Mri, types};
+use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::volume::cma::{is_cerebellar_gm, is_cerebral_wm, is_cortex, is_hypo};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::mesh::Lists;
@@ -10,6 +10,7 @@ use larmorx_fs_surf::{Columns, Surface};
 
 use super::options::{Options, Task};
 use crate::nearest::Nearest;
+use crate::numbers::Numbers;
 
 /// A surface that voxels ask for their nearest vertex.
 pub(super) struct Sheet<'a> {
@@ -42,51 +43,6 @@ pub(super) struct Hemisphere<'a> {
     pub vertices: usize,
     pub neighbours: &'a Lists<u32>,
     pub offset: i32,
-}
-
-/// Numbers of a volume, whatever their type, without their fractions.
-#[derive(Clone, Copy)]
-struct Numbers<'a> {
-    kind: i32,
-    bytes: &'a [u8],
-    dims: [usize; 3],
-}
-
-impl<'a> Numbers<'a> {
-    fn of(m: &'a Mri) -> Numbers<'a> {
-        let g = &m.geom;
-        Numbers {
-            kind: m.kind,
-            bytes: m.voxels.as_deref().unwrap_or_default(),
-            dims: [g.width, g.height, g.depth].map(|n| n.max(0) as usize),
-        }
-    }
-
-    /// The row `(r, s)`, 0 beyond the volume.
-    fn row(&self, r: usize, s: usize, out: &mut [i32]) {
-        out.fill(0);
-        let [w, h, d] = self.dims;
-        if r >= h || s >= d {
-            return;
-        }
-        let at = (s * h + r) * w;
-        let n = out.len().min(w);
-        let out = &mut out[..n];
-        fn each<const N: usize>(b: &[u8], at: usize, out: &mut [i32], of: impl Fn([u8; N]) -> i32) {
-            for (to, &v) in out.iter_mut().zip(b.as_chunks::<N>().0.iter().skip(at)) {
-                *to = of(v);
-            }
-        }
-        let b = self.bytes;
-        match self.kind {
-            types::UCHAR => each::<1>(b, at, out, |v| v[0].into()),
-            types::SHORT => each::<2>(b, at, out, |v| i16::from_le_bytes(v).into()),
-            types::USHRT => each::<2>(b, at, out, |v| u16::from_le_bytes(v).into()),
-            types::INT => each::<4>(b, at, out, |v| i32::from_le_bytes(v) as f32 as i32),
-            types::FLOAT => each::<4>(b, at, out, |v| f32::from_le_bytes(v) as i32),
-            _ => {}
-        }
-    }
 }
 
 /// A vertex found: which, how far, on which hemisphere.

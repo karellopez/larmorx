@@ -65,6 +65,11 @@ impl Apart {
         Apart { process, out, err }
     }
 
+    /// What it wrote on standard output and on standard error, its notices left out.
+    pub fn said(self) -> [Vec<u8>; 2] {
+        [self.out.take(false), self.err.take(false)]
+    }
+
     /// Its messages and notices given to `p`; without the lines of standard output that were not flushed when they are `lost`.
     pub fn join(mut self, p: &mut Process, lost: bool) {
         p.put_out(&self.out.take(lost));

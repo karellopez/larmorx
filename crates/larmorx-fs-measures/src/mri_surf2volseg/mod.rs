@@ -10,18 +10,16 @@ use larmorx_core::defects::{
     FS_530, FS_1947, FS_1948, FS_1949, FS_1950, FS_1951, FS_1952, FS_1953, FS_1954, FS_2433,
     FS_2434,
 };
-use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::labels::Label;
 use larmorx_fs_core::mri::{ColorTable, Mri, types};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Surface;
-use larmorx_fs_surf::read::mris_read;
 use larmorx_fs_surf::threads::each;
 use larmorx_fs_volumes::formats::AnyFormat;
 
 use crate::annotation::{self, Annotation};
-use crate::held::{Apart, held};
-use crate::on_surface;
+use crate::held::held;
+use crate::loading::{Files, Kind, Normals};
 
 mod options;
 mod voxels;
@@ -165,8 +163,6 @@ fn told(p: &mut Process, counts: &Counts) {
     }
 }
 
-type Normals = Vec<[f32; 3]>;
-
 /// One hemisphere's files, read.
 struct Side {
     white: Surface,
@@ -185,103 +181,30 @@ struct Given {
     sides: [Option<Side>; 2],
 }
 
-/// A file of the run, read beside the others.
-enum Read {
-    Volume(Option<Mri>),
-    /// A surface and its vertices' normals.
-    Surface(Option<(Surface, Normals)>),
-    Label(Option<Label>),
-}
-
-/// What a file is.
-#[derive(Clone, Copy)]
-enum Kind {
-    Volume,
-    Surface,
-    Label,
-}
-
-struct Job {
-    file: Vec<u8>,
-    /// A surface whose sides matter.
-    sided: bool,
-    kind: Kind,
-    run: Option<Apart>,
-    read: Option<Result<Read, Stop>>,
-}
-
-impl Job {
-    fn done(&mut self) {
-        let Some(run) = &mut self.run else {
-            return;
-        };
-        let (p, file) = (&mut run.process, &self.file);
-        self.read = Some(match self.kind {
-            Kind::Volume => p.read_volume(file, ftype::UNKNOWN, true).map(Read::Volume),
-            Kind::Surface => mris_read(p, file, true).and_then(|s| {
-                let Some(s) = s else {
-                    return Ok(Read::Surface(None));
-                };
-                let normal = if self.sided {
-                    on_surface::normals(p, &s, 1)?
-                } else {
-                    Vec::new()
-                };
-                Ok(Read::Surface(Some((s, normal))))
-            }),
-            Kind::Label => on_surface::label_of(p, file).map(Read::Label),
-        });
-    }
-}
-
 /// The files, read side by side; what was said of each stands after its name, in FreeSurfer's order, up to the first that cannot be read.
 fn read_all(p: &mut Process, o: &mut Options, threads: usize) -> Result<Given, Stop> {
-    let mut files = vec![(o.segmentation.clone().unwrap_or_default(), Kind::Volume)];
-    files.extend(o.ribbon.clone().map(|f| (f, Kind::Volume)));
+    let sheet = if o.task() == Task::Ribbon {
+        Kind::Surface
+    } else {
+        Kind::Sided
+    };
+    let mut list = vec![(o.segmentation.clone().unwrap_or_default(), Kind::Volume)];
+    list.extend(o.ribbon.clone().map(|f| (f, Kind::Volume)));
     for (side, used) in o.sides.iter().zip(o.use_side) {
         if used {
-            files.push((side.white.clone().unwrap_or_default(), Kind::Surface));
-            files.push((side.pial.clone().unwrap_or_default(), Kind::Surface));
-            files.push((side.mask.clone().unwrap_or_default(), Kind::Label));
+            list.push((side.white.clone().unwrap_or_default(), sheet));
+            list.push((side.pial.clone().unwrap_or_default(), sheet));
+            list.push((side.mask.clone().unwrap_or_default(), Kind::Label));
         }
     }
-    let sided = o.task() != Task::Ribbon;
-    let mut jobs: Vec<Job> = files
-        .into_iter()
-        .map(|(file, kind)| {
-            let mut run = Apart::new(p);
-            run.process.set_io_threads(1);
-            let run = Some(run);
-            Job {
-                file,
-                sided,
-                kind,
-                run,
-                read: None,
-            }
-        })
-        .collect();
-    if threads > 1 {
-        each(threads, jobs.iter_mut().collect(), Job::done);
-    }
-    let mut jobs = jobs.into_iter();
-    let mut next = |p: &mut Process| -> Result<Read, Stop> {
-        let Some(mut job) = jobs.next() else {
-            return Err(Stop::Exit(1));
-        };
-        p.put_out(&[b"Loading ", &job.file[..], b"\n"].concat());
+    let mut files = Files::new(p, list, threads);
+    let begin = |p: &mut Process, files: &Files| {
+        p.put_out(&[b"Loading ", &files.name()[..], b"\n"].concat());
         p.flush();
-        if job.read.is_none() {
-            job.done();
-        }
-        if let Some(run) = job.run.take() {
-            run.join(p, false);
-        }
-        job.read.unwrap_or(Err(Stop::Exit(1)))
     };
-    let Read::Volume(segmentation) = next(p)? else {
-        return Err(Stop::Exit(1));
-    };
+    let end = || Stop::Exit(1);
+    begin(p, &files);
+    let segmentation = files.volume(p)?;
     let Some(segmentation) = segmentation else {
         if o.onto.is_none() {
             p.note(
@@ -308,25 +231,21 @@ fn read_all(p: &mut Process, o: &mut Options, threads: usize) -> Result<Given, S
     }
     let mut ribbon = None;
     if o.ribbon.is_some() {
-        let Read::Volume(Some(m)) = next(p)? else {
-            return Err(Stop::Exit(1));
-        };
-        ribbon = Some(m);
+        begin(p, &files);
+        ribbon = Some(files.volume(p)?.ok_or_else(end)?);
     }
     let mut sides = [None, None];
     for k in 0..2 {
         if !o.use_side[k] {
             continue;
         }
-        let mut surface = |p: &mut Process| match next(p)? {
-            Read::Surface(Some(s)) => Ok(s),
-            _ => Err(Stop::Exit(1)),
-        };
-        let ((white, inner), (pial, outer)) = (surface(p)?, surface(p)?);
+        begin(p, &files);
+        let (white, inner) = files.surface(p)?.ok_or_else(end)?;
+        begin(p, &files);
+        let (pial, outer) = files.surface(p)?.ok_or_else(end)?;
         let normals = [inner, outer];
-        let Read::Label(Some(mask)) = next(p)? else {
-            return Err(Stop::Exit(1));
-        };
+        begin(p, &files);
+        let mask = files.label(p)?.ok_or_else(end)?;
         beyond(p, SIDES[k], &white, &pial, &mask)?;
         if o.rip {
             let n = white.position.len();

@@ -20,6 +20,7 @@ from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import available, freesurfer_env, larmorx
 from larmorx_validation.parity.freesurfer_lines import compare_lines, folder, undated
 from larmorx_validation.parity.freesurfer_mri_info import recorded
+from larmorx_validation.parity.freesurfer_robust_register import decided
 from larmorx_validation.parity.freesurfer_scripts import HERE, Kept, mask, recorded_log, subject
 from larmorx_validation.parity.harness import SKIPPED, Case, CaseResult, CheckList, Outcome, Suite
 
@@ -138,8 +139,10 @@ def opened(rng: np.random.Generator | None = None):
 
 def compare_all(script: str, lines: list[str], checks: CheckList, rng: np.random.Generator | None = None) -> None:  # fmt: skip
     how: Counter[str] = Counter()
+    # (FreeSurfer's registrations take the C library's functions of a complex number as the project has decided them: the last digits)
+    first = f"LD_PRELOAD={decided()} " if decided() else ""
     with opened(rng) as at:
-        lines = [f"{'' if 'SUBJECTS_DIR' in x else f'SUBJECTS_DIR={HERE} '}FREESURFER_HOME={HERE}/fs TZ=UTC {x}".replace(HERE, str(at.where)) for x in lines]  # fmt: skip
+        lines = [f"{first}{'' if 'SUBJECTS_DIR' in x else f'SUBJECTS_DIR={HERE} '}FREESURFER_HOME={HERE}/fs TZ=UTC {x}".replace(HERE, str(at.where)) for x in lines]  # fmt: skip
         wrong = compare_lines(script, lines, at, how, mask=hide)
     checks(f"{script}: {len(lines)} lines", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong[:5])[:2000])  # fmt: skip
     counts = ", ".join(f"{k} {v}" for k, v in sorted(how.items()) if k)
@@ -264,6 +267,7 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean rooms were written from `specs/freesurfer-small-scripts.md`, the open probe's calls and runs of FreeSurfer's scripts, which were never opened.",
+        notes="The clean rooms were written from `specs/freesurfer-small-scripts.md`, the open probe's calls and runs of FreeSurfer's scripts, which were never opened. FreeSurfer's programs take `cabs`, `csqrt`, `clog` and `acos` as the project has decided them "
+        "(`validation/investigations/freesurfer-cleanroom-volumes/decided-libm`), as in the record of `mri_robust_register`.",
         highlights=highlights,
     )  # fmt: skip

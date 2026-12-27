@@ -348,6 +348,11 @@ impl Reader<'_> {
                 if self.space(0) || self.peek(0) == Some('#') {
                     return Ok(None);
                 }
+                if self.peek(0) == Some(':') && self.space(1) {
+                    // (a name for nothing: the key is empty)
+                    self.anchored(name, &Value::None);
+                    return Ok(Some(Value::None));
+                }
                 let value = self.key()?;
                 if let Some(value) = &value {
                     self.anchored(name, value);

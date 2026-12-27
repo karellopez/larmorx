@@ -1192,6 +1192,21 @@ fn is_negative_number(s: &str) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_text_as_python_writes_it() {
+        for (text, shown) in [
+            ("it's", "\"it's\""),
+            ("a\\b\t\n", r"'a\\b\t\n'"),
+            ("\u{feff}RID", r"'\ufeffRID'"),
+            ("a\u{a0}b\u{ad}\u{7f}", r"'a\xa0b\xad\x7f'"),
+            ("\u{200b}\u{3000}\u{e000}", r"'\u200b\u3000\ue000'"),
+            ("\u{1d173}\u{f0000}", r"'\U0001d173\U000f0000'"),
+            ("\u{e9}\u{4e2d} \u{1f600}", "'\u{e9}\u{4e2d} \u{1f600}'"),
+        ] {
+            assert_eq!(py_repr_str(text), shown);
+        }
+    }
+
     fn demo() -> Parser {
         let mut p = Parser::new("prog", true);
         let g = p.add_group("Group");

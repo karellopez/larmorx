@@ -4752,6 +4752,51 @@ signature = ["reproduce: exit status"]
 status = "explained"
 explanation = "The third trial: a damaged Siemens image header (0029,1010) crashes the original while it reads the file; larmorx reads it and names DCM-19 since 2026-12-25, so the case is undefined (seed 17751940 of the probe)."
 
+[[difference]]
+tool = "freesurfer-mri-info-dicom"
+implementation = "replica"
+signature = ["fix, without a notice: stdout"]
+status = "fixed"
+explanation = "The orchestrator's trial of 2026-12-25 (seed 87003, 36,845 calls, four of them): an image whose file tells a tilted gantry while its slices lie above one another: FreeSurfer shears it and adds a row, larmorx leaves it as it is by default and said nothing; DCM-47 is told since 2026-12-27, along the rows too."
+link = "validation/difftest/cases/freesurfer-mri-info-dicom/tilt-that-the-places-do-not-show.json"
+
+[[difference]]
+tool = "freesurfer-mri-info-dicom"
+implementation = "replica"
+signature = ["fix, without a notice: stderr"]
+status = "fixed"
+explanation = "The same trial: a tilted slice of a thickness beyond single precision lost its place by default (the upright plane's directions are no numbers); it keeps what its file tells."
+link = "validation/difftest/cases/freesurfer-mri-info-dicom/tilt-of-an-endless-slice.json"
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["fix, without a notice: file o.x.mgz"]
+status = "fixed"
+explanation = "The same trial: a series scaled by another file's scales (DCM-45) in FreeSurfer, by its own by default, without a word: larmorx looked at the last file by name, the original reads the disk's last. The notice looks at that one."
+link = "validation/difftest/cases/freesurfer-mri-convert-dicom/last-file-of-the-disk.json"
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["reproduce: stdout"]
+status = "explained"
+explanation = "The same trial: a diffusion series of which no file lies at the first one's place: FreeSurfer looks at b-values it never set, 8 of 40 runs of one call warn of a missing B=0 volume, the others do not (DCM-130, named since)."
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["reproduce: file o.mgh"]
+status = "explained"
+explanation = "The same trial: FreeSurfer's older loader on a file with fewer pixels than its size says: memory in the rest (FS-2019; three runs, two results), 0 in larmorx: undefined since."
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["reproduce: exit status"]
+status = "explained"
+explanation = "The same trial, three calls: a damaged Siemens image header (0029,1010) read past its end crashes FreeSurfer (each ten times of ten); larmorx names DCM-19 since 2026-12-25."
+
 # ---------------------------------------------------------------- mri_ca_normalize, clean room (relay 44, 2026-12-24)
 
 [[difference]]

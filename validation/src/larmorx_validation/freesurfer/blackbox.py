@@ -149,7 +149,8 @@ def differences(case: Case, mode: str, a: tuple, b: tuple, probe: Probe) -> list
     (rc0, o0, e0, _, f0), (rc1, o1, e1, _, f1) = a, b
     # (a name that is no UTF-8 text: larmorx's have U+FFFD for each such byte, on every system)
     f0, f1 = (
-        {k.encode("utf-8", "surrogateescape").decode("utf-8", "replace"): v for k, v in f.items()} for f in (f0, f1)
+        {k.encode("utf-8", "surrogateescape").decode("utf-8", "replace"): v for k, v in f.items()}
+        for f in (f0, f1)
     )
     diffs = [] if rc0 == rc1 else [("exit status", f"exit {rc0} vs {rc1}")]
     endless = isinstance(rc0, str)

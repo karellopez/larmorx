@@ -1,0 +1,52 @@
+{
+ "defect": null,
+ "description": "random testing: fix, without a notice: stdout",
+ "expect": "pass",
+ "found": {
+  "detail": "fix, without a notice: stdout: stdout line 12: ['Gantry Tilt Correction is new: please validate conversions'] vs ['Volume information for in/this.dcm']",
+  "n": 2538,
+  "seed": "87003",
+  "shrink_moves": [
+   "tool move 1",
+   "tool move 1"
+  ],
+  "signature": [
+   "fix, without a notice: stdout"
+  ]
+ },
+ "id": "tilt-that-the-places-do-not-show",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 1457949347
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "in/this.dcm"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 2538,
+  "options": [
+   "--conformed",
+   "--format"
+  ],
+  "seed": "87003",
+  "tool": "freesurfer-mri-info-dicom"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-probes",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-info-dicom"
+}

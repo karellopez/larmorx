@@ -191,6 +191,8 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
 - **FS-1440**: `-tl`. FreeSurfer's program always crashes. Here the step that its text describes is done.
 - **FS-1804**: `-bigventricles` with `-align` and a linear transform. FreeSurfer lays the atlas's ventricles on the
   image's by their distances, but multiplies the atlas's own by a number it never sets (0 in its runs). Here they count.
+- **FS-2198**: `-bigventricles` with an atlas of several inputs. FreeSurfer adds a label's covariances with the other inputs to
+  its variance, so its deviation is wrong. Here it is the first input's own.
 - **FS-608**: `-wmsa -surf` with a surface that lies outside the volume. FreeSurfer ends for want of memory. Here the
   message says why.
 - **FS-291**: `-f`. FreeSurfer reads any head as one of bytes. Here a head of another type is refused.

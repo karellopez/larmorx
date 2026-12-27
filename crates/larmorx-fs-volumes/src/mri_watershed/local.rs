@@ -2,7 +2,7 @@
 //! The last fit (`specs/mri_watershed.md` §5.7, §5.8): each vertex with values of its own for the fluid and the grey matter
 //! beside it.
 
-use larmorx_core::math::tanh_glibc;
+use larmorx_core::math::tanhf_glibc;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::{Process, Stop};
 
@@ -227,6 +227,7 @@ pub fn last(
         more: 0,
     };
     let planes = std::cell::RefCell::new(Vec::new());
+
     let bright = bright as f32;
     b.fit(
         p,
@@ -235,10 +236,12 @@ pub fn last(
             let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
             let [f, t, g] = [own[v].fluid, own[v].transition, own[v].grey].map(|v| v as i32);
             let samples = Samples::of(b, source, x, n, planes.borrow()[v]);
-            let full = pull(b, source, x, n, &samples, [f, t, g], bright);
+            let force = pull(b, source, x, n, &samples, [f, t, g], bright) as f32;
             let q = bend(around.bend, around.far);
-            let s = held(around.tangent);
-            displaced(s, around.normal, f64::from(q), n, full)
+            let (t, s) = (around.tangent, around.normal);
+            [0, 1, 2].map(|a| {
+                (0.8 * f64::from(t[a]) + f64::from(q * s[a]) + f64::from(force * n[a])) as f32
+            })
         },
         |b, _, _| {
             *planes.borrow_mut() = tissues::planes(b);
@@ -332,16 +335,15 @@ pub fn darkest(p: &mut Process, b: &mut Balloon, image: &Image, passes: i32) -> 
             Ok(())
         },
     )?;
-    let _ = tanh_glibc;
     Ok(())
 }
 
 /// §5.5's share of the bend in single precision.
 fn bend(c: f32, far: f32) -> f32 {
-    use larmorx_core::math::tanhf_glibc;
-    const E: f64 = (1.0 / 3.33 + 1.0 / 10.0) / 2.0;
-    const F: f64 = 6.0 / (1.0 / 3.33 - 1.0 / 10.0);
-    let (e, f) = (E as f32, F as f32);
+    const LOW: f32 = 1.0 / 3.33;
+    const HIGH: f32 = 1.0 / 10.0;
+    const E: f32 = (LOW + HIGH) / 2.0;
+    const F: f32 = 6.0 / (LOW - HIGH);
     let r = far * far / (2.0 * (c.abs() + 0.00001));
-    (1.0 + tanhf_glibc(f * (1.0 / r - e))) / 2.0
+    (1.0 + tanhf_glibc(F * (1.0 / r - E))) / 2.0
 }

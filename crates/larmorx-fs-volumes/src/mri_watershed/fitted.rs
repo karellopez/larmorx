@@ -6,7 +6,7 @@ use larmorx_core::math::tanh_glibc;
 use larmorx_fs_core::mri::{Mri, VolGeom};
 use larmorx_fs_core::{Process, Stop};
 
-use super::balloon::{Balloon, Grid, Until, along, displaced, held, reach, three};
+use super::balloon::{Balloon, Grid, Until, along, displaced, held, pulled, reach, three};
 use super::basins::Watershed;
 use super::guide::Guide;
 use super::options::{Options, Template};
@@ -217,7 +217,7 @@ fn second(
             measure: 1.0,
             least: 10,
             most: 60,
-            more: 1,
+            more: 0,
         };
         fine.fit(
             p,
@@ -230,7 +230,7 @@ fn second(
                     -0.25
                 };
                 let (t, s) = (around.tangent, around.normal);
-                displaced(t, s, 0.5, n, f)
+                pulled(t, s, n, f as f32)
             },
             |_, _, _| Ok(()),
         )?;
@@ -262,8 +262,7 @@ fn second(
             let q = smooth(c, f64::from(around.far));
             let samples = Samples::of(b, source, x, n, planes.borrow()[v]);
             let f = samples.pull(t.max, t.transition, t.grey) + tanh_glibc(0.1 * c);
-            let t = held(around.tangent);
-            displaced(t, around.normal, q, n, f)
+            displaced(held(around.tangent), around.normal, q, n, f)
         },
         |b, _, _| {
             **planes.borrow_mut() = tissues::planes(b);

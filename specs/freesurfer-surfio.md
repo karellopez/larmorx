@@ -1656,7 +1656,7 @@ ends after its POINT_DATA line` (or `inside its FIELD lines`). Returns the surfa
 **`MRISwriteGeo(mris, fname)`**: cannot be created: `ERROR_NOFILE` after `MRISwriteGeo: could not
 open file <fname>`. Lines: `    1 <V> <F> <3F>` and `    1 <F>` (V and F the vertices and faces that
 are not ripped); the unripped vertices' `x y z` as `%12.5e %12.5e %12.5e`, two vertices to a line
-(a space between them, a newline after the second; a last odd one ends its line); per unripped
+(a space between them, a newline after the second; a last odd one ends its line, its space before the newline); per unripped
 face, with each vertex's number among the unripped ones from 1: `<first> <third> -<second>` and a
 newline. **FS-141** (rule B): an unripped face with a ripped vertex makes FreeSurfer write a number
 from memory contents; larmorx returns `ERROR_BADPARM` without writing, after `MRISwriteGeo(<fname>):

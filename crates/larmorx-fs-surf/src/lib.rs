@@ -33,6 +33,7 @@ pub mod average;
 pub mod closeby;
 pub mod columns;
 pub mod crossing;
+pub mod discrete;
 pub mod distance;
 mod drift;
 pub mod energy;

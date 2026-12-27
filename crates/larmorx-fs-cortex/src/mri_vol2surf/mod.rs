@@ -1010,6 +1010,8 @@ impl Run<'_> {
         let (once, never, others, mean) = counted(&map.source_hits);
         self.p
             .put_out(format!("INFO: nSrcLost = {never}\nDone mapping surfaces\n").as_bytes());
+        // (FreeSurfer's program writes out here what it has said: a crash after it leaves these lines)
+        self.p.flush();
         let line = format!(
             "nSrc121 = {once:5}, nSrcLost = {never:5}, nSrcMulti = {others:5}, MnSrcMultiHits = "
         );

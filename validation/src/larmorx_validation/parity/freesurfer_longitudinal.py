@@ -115,6 +115,8 @@ def hide(text: str) -> str:
     text = re.sub(r"(?m)^# created by .*$", "# created by *", mask(text))
     text = re.sub(r"(?m)^(sysname|hostname|machine|user)( +)\S+$", r"\1\2*", text)
     text = re.sub(r"\btook \d+ minutes? and \d+ seconds?", "took *", text)
+    # (the byte 0 after an error's line, FS-01, which the default leaves out, stands in the logs too)
+    text = text.replace("\0", "")
     return re.sub(r"tmp\.make_upright\.\d+(\.\d+)?", "tmp.make_upright.*", text)
 
 

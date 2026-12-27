@@ -144,6 +144,10 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Ok(status);
     }
     let mut o = parse(p, args)?;
+    if o.unsampled && !o.surfaces && !o.dry {
+        // (longmc's, before anything is written)
+        have(p, &["mri_concatenate_lta"])?;
+    }
     let (shown, subjects) = subjects(p)?;
     as_given(p, args);
     let given = std::mem::take(&mut o.given);

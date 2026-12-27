@@ -13,14 +13,17 @@ import argparse
 import os
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
-import fs
 import numpy as np
 from larmorx_validation.freesurfer_unit import freesurfer_env
 from larmorx_validation.parity.freesurfer_file_names import official
 from larmorx_validation.parity.freesurfer_lines import undated
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fs
 
 W = "sub-01/surf/lh.white"
 LINES = [

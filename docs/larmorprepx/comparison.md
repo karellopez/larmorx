@@ -78,11 +78,11 @@ corrected image, ends 3.5 mm from fMRIPrep's. What stays the same in all five: h
 as movement. sdcflows 2.17.1, the newest, which larmorprepx follows, lets `topup` estimate the movement in the other directions alone, so it counts as field. The map then differs by a constant (0.8 to 36 Hz), the run's own space is corrected by it, and the
 registration to the T1w takes it back. The corrections larmorprepx makes in `topup` and `3dvolreg` have no part in it (0.01 Hz).
 
-**With fMRIPrep's releases** (`--releases fmriprep-25.2.6`, the errors still corrected) the run's own space agrees as well: @@THEIRS@@ (the table "The whole run on larmorprepx's own field map").
+**With fMRIPrep's releases** (`--releases fmriprep-25.2.6`, the errors still corrected) the run's own space agrees as well: the field map within 0.03 Hz of fMRIPrep's, the mean images at 0.998 or more, a voxel's time course at 0.999 or more, the way to the T1w 0.1 to 0.5 mm away (the table "The whole run on larmorprepx's own field map").
 
-**Which is nearer to the truth?** Neither the images nor fMRIPrep's record can say; three measurements speak for the newest (`opposed_images.py`, `t1w_fit.py`):
+**Which is nearer to the truth?** Neither the images nor fMRIPrep's record can say. Of three measurements (`opposed_images.py`, `t1w_fit.py`) two speak for the newest and one does not decide:
 
-- *Where the scanner put the head.* A head that lay still between the T1w and the run needs no step from one to the other. The registration's step along the phase encoding is smaller with the newest in all five runs:
+- *Where the scanner put the head.* A head that lay still between the T1w and the run needs no step from one to the other. The registration's step along the phase encoding is smaller with the newest in all five runs; larmorprepx with fMRIPrep's releases makes fMRIPrep's step (within 0.12 mm), so the release alone is the cause:
 
   | Run | Newest | fMRIPrep 25.2.6's record | The same step to the side, for comparison |
   |---|---:|---:|---:|
@@ -92,11 +92,12 @@ registration to the T1w takes it back. The corrections larmorprepx makes in `top
   | ds005040-sub-002 | 0.7 mm | 2.1 mm | 1.5, 1.5 mm |
   | ds006736-sub-004 | 0.7 mm | 1.0 mm | 0.3, 0.3 mm |
 
-  One number speaks the other way: in ds006736-sub-004 the step upwards is larger with the newest, 1.3 mm against 0.2.
+  One number speaks the other way: in ds006736-sub-004 the step upwards is larger with the newest, 1.3 mm against 0.2 (0.3 with fMRIPrep's releases).
 
-- *How well the run lies on the T1w.* The two share more information in all five runs: @@FIT@@.
 - *The shift is no movement where it is large.* In the three pairs from Philips scanners the second image lies one voxel (2.7 to 3.0 mm) to the side of the first, where neither the field acts nor a head moves without turning, and 3.0 to 4.5 mm along the phase encoding: most likely the
   way the scanner writes images of the turned encoding, a voxel along both axes. In the three pairs from Siemens scanners it is 0.05 to 0.15 mm to the side and 0.1 to 1.3 mm along the phase encoding. Taking all of it for movement, as 2.15.1 does, leaves the run where the first image was written.
+- *How well the run lies on the T1w* does not decide it. With everything else equal (larmorprepx with the newest against larmorprepx with fMRIPrep's releases) the two images share more information with the newest in three runs (0.209 against 0.198, 0.325 against 0.320, 0.141 against 0.120) and as much in two; the part of the run's
+  variance that the T1w explains is larger with the newest in two runs and smaller in three. Both lie better on the T1w than fMRIPrep's record by the first measure, in all five runs: that comes from the other corrections.
 
 A field measured from phases could decide it, but its own zero is not known to better than half a turn (203 Hz) in two of the three participants that have one. In the third, ds001600-sub-1, it lies at +0.1 and +3.3 Hz, the two maps from opposed images at -3.0 (2.15.1) and -6.2 (2.17.1).
 

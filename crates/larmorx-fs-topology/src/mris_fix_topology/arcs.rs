@@ -23,7 +23,7 @@ fn cross(a: Point, b: Point) -> Point {
 }
 
 #[inline(always)]
-pub(super) fn dot(a: Point, b: Point) -> f64 {
+fn dot(a: Point, b: Point) -> f64 {
     (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2]
 }
 
@@ -33,7 +33,7 @@ fn less(a: Point, b: Point) -> Point {
 }
 
 /// Below this a product of an end and the other arc's normal is too small to be trusted.
-pub(super) const SMALL: f64 = 1e-7;
+const SMALL: f64 = 1e-7;
 
 impl Arc {
     #[inline(always)]
@@ -43,11 +43,6 @@ impl Arc {
             ends,
             normal: cross(ends[0], ends[1]),
         }
-    }
-
-    /// The normal of its plane.
-    pub fn normal(&self) -> [f64; 3] {
-        self.normal
     }
 
     /// The middle of the edge, the sum of its ends rounded to single precision, and the edge from its first end, rounded likewise.

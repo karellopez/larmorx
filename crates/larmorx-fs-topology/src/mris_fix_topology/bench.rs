@@ -2,25 +2,17 @@
 //! The bench a defect's patches are made on: the defect's kept vertices, its border and what lies next to it, numbered from 0, with the
 //! lists of the corrected surface as it is before any patch. It does not change while patches are tried on it.
 
+use std::sync::atomic::AtomicU32;
+
+use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_surf::mesh::Corner;
 use larmorx_fs_surf::shape::Four;
 use larmorx_fs_surf::threads::{each, pieces};
 
 use super::arcs::Arc;
 use super::corrected::{Corrected, corner};
-use super::refused::Refused;
+use super::laid::{Laid, Line};
 use super::table::{Edge, Kind};
-
-/// An edge as FreeSurfer's filter sees it: laid out on a plane that touches the sphere in the middle of the defect, and the cells of a grid
-/// of 16 by 16 its box covers.
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct Flat {
-    pub w: [f32; 2],
-    pub h: [f32; 2],
-    /// The cells' columns and rows, a bit each; every bit for an edge that leaves the grid.
-    pub cells: u32,
-    pub out: bool,
-}
 
 /// The plane and the grid.
 #[derive(Clone, Copy, Debug, Default)]
@@ -107,8 +99,9 @@ impl Frame {
         [dot(&self.axes[1], q) / far, dot(&self.axes[0], q) / far]
     }
 
-    fn flat(&self, ends: [&Four; 2]) -> Flat {
-        let p = ends.map(|q| self.lay(q));
+    /// The edge between two vertices of these places on the sphere.
+    fn line(&self, ends: [u32; 2], q: [&Four; 2], rises: bool) -> Line {
+        let p = q.map(|q| self.lay(q));
         let cell = |k: usize| p.map(|p| ((p[k] - self.low[k]) * self.scale[k]) as i32);
         let cells = [cell(0), cell(1)];
         let out = cells.iter().flatten().any(|c| !(0..CELLS).contains(c));
@@ -116,7 +109,8 @@ impl Frame {
             let (low, high) = (c[0].min(c[1]), c[0].max(c[1]));
             ((1u32 << (high + 1)) - 1) & !((1u32 << low) - 1)
         };
-        Flat {
+        Line {
+            ends,
             w: [p[0][0], p[1][0]],
             h: [p[0][1], p[1][1]],
             cells: if out {
@@ -125,81 +119,27 @@ impl Frame {
                 bits(cells[0]) | bits(cells[1]) << 16
             },
             out,
+            rises,
         }
     }
 }
 
-/// Two edges closer to one direction than this are looked at in another way: the first single-precision number above 1e-8.
-pub(super) const STEEP: f32 = f32::from_bits(1e-8f32.to_bits() + 1);
-
-/// Whether FreeSurfer's test in single precision lets the edge `e` through to the exact one for the query `q`.
-#[inline(always)]
-fn may_cross(e: &Flat, q: &Flat) -> bool {
-    let (a, b) = (e.w[1] - e.w[0], q.w[0] - q.w[1]);
-    let (c, d) = (e.h[1] - e.h[0], q.h[0] - q.h[1]);
-    let (x, y) = (q.w[0] - e.w[0], q.h[0] - e.h[0]);
-    let whole = a * d - b * c;
-    if whole.abs() >= STEEP {
-        let half = whole / 2.0;
-        return half.abs() >= (d * x - b * y - half).abs()
-            && half.abs() >= (a * y - c * x - half).abs();
-    }
-    // nearly along each other: the query's ends along and across the edge
-    let place = |k: usize| {
-        let (x, y) = (q.w[k] - e.w[0], q.h[k] - e.h[0]);
-        (x * a + y * c, y * a - x * c)
-    };
-    let end = a * a + c * c;
-    let ((w0, h0), (w1, h1)) = (place(0), place(1));
-    let apart = (h0 > 0.0 && h1 > 0.0)
-        || (h0 < 0.0 && h1 < 0.0)
-        || (w0 < 0.0 && w1 < 0.0)
-        || (w0 > end && w1 > end);
-    if apart {
-        return false;
-    }
-    // where the query's line meets the edge's, times the difference of the heights
-    let (over, at) = (h1 - h0, w0 * h1 - w1 * h0);
-    if over == 0.0 {
-        return true;
-    }
-    let at = if over < 0.0 { -at } else { at };
-    at >= 0.0 && at <= end * over.abs()
+/// Which of a piece of the possible edges are crossed by those around the defect.
+struct Barred<'a> {
+    around: &'a Laid,
+    sphere: &'a [Four],
+    lines: &'a [Line],
+    barred: &'a mut [bool],
 }
 
-/// An edge on the sphere and on the plane.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Line {
-    pub(super) ends: [u32; 2],
-    /// As it is when it asks, and as it stands in the grid: from the end of the lesser number (observed).
-    pub(super) flat: Flat,
-    pub(super) kept: Flat,
-    pub(super) arc: Arc,
-}
+impl Kernel for Barred<'_> {
+    type Out = ();
 
-impl Line {
-    /// Whether FreeSurfer sees the edge `e` when it asks what crosses this one.
     #[inline(always)]
-    pub fn meets(&self, e: &Line) -> bool {
-        let shared = e.flat.cells & self.flat.cells;
-        if shared & 0xffff == 0 || shared >> 16 == 0 {
-            return false;
+    fn run<const BYTES: usize>(self) {
+        for (l, barred) in self.lines.iter().zip(self.barred) {
+            *barred |= self.around.crossing(l, self.sphere).is_some();
         }
-        if e.ends[0] == self.ends[0]
-            || e.ends[0] == self.ends[1]
-            || e.ends[1] == self.ends[0]
-            || e.ends[1] == self.ends[1]
-        {
-            return false;
-        }
-        if !(e.flat.out || self.flat.out) && !may_cross(&e.kept, &self.flat) {
-            return false;
-        }
-        self.arc.crosses(&e.arc)
-    }
-
-    pub fn cells(&self) -> u32 {
-        self.flat.cells
     }
 }
 
@@ -228,16 +168,20 @@ pub(crate) struct Test {
 const MOST: usize = 1000;
 
 /// For each possible edge those that cross it, [`MOST`] at most, and whether one of the edges `around` the defect does.
-fn crossings(lines: &[Line], around: &[&Line], threads: usize) -> Vec<Crossing> {
+fn crossings(lines: &[Line], around: &[&Line], sphere: &[Four], threads: usize) -> Vec<Crossing> {
+    let arc = |l: &Line| Arc::new(&sphere[l.ends[0] as usize], &sphere[l.ends[1] as usize]);
+    let arcs: Vec<Arc> = lines.iter().map(arc).collect();
+    let around: Vec<(&Line, Arc)> = around.iter().map(|l| (*l, arc(l))).collect();
     let mut all = vec![Crossing::default(); lines.len()];
     each(threads, pieces(&mut all, 64), |(first, to)| {
         for (i, to) in to.iter_mut().enumerate() {
-            let own = &lines[first + i];
-            let crosses =
-                |o: &Line| !o.ends.iter().any(|v| own.ends.contains(v)) && own.arc.crosses(&o.arc);
+            let (own, mine) = (&lines[first + i], &arcs[first + i]);
+            let crosses = |o: &Line, arc: &Arc| {
+                !o.ends.iter().any(|v| own.ends.contains(v)) && mine.crosses(arc)
+            };
             to.whole = true;
             for (j, o) in lines.iter().enumerate() {
-                if j != first + i && crosses(o) {
+                if j != first + i && crosses(o, &arcs[j]) {
                     if to.edges.len() == MOST {
                         to.whole = false;
                         break;
@@ -245,11 +189,14 @@ fn crossings(lines: &[Line], around: &[&Line], threads: usize) -> Vec<Crossing> 
                     to.edges.push(j as u32);
                 }
             }
-            to.barred = around.iter().any(|o| crosses(o));
+            to.barred = around.iter().any(|(o, arc)| crosses(o, arc));
         }
     });
     all
 }
+
+/// No edge.
+pub(super) const NOBODY: u32 = u32::MAX;
 
 /// The bench.
 pub(crate) struct Bench {
@@ -277,8 +224,8 @@ pub(crate) struct Bench {
     pub lines: Vec<Line>,
     pub barred: Vec<bool>,
     pub crossing: Option<Vec<Crossing>>,
-    /// What each edge refuses once it is taken, where the edges are not too many and are taken by nothing but their order.
-    pub refused: Option<Refused>,
+    /// For each possible edge one that crosses it and was there when it was looked at last, by whatever thread: a place to look first.
+    pub witness: Vec<AtomicU32>,
     pub test: Test,
     /// The vertices on the far side of the sphere from the defect's middle, and whether an edge around it reaches one.
     pub far: Vec<bool>,
@@ -359,36 +306,39 @@ impl Bench {
         let line = |e: &[u32; 2]| {
             let [a, b] = e.map(|v| &sphere[v as usize]);
             let rises = global[e[0] as usize] < global[e[1] as usize];
-            let flat = |q| {
-                if test.plain {
-                    Flat {
-                        cells: u32::MAX,
-                        out: true,
-                        ..Flat::default()
-                    }
-                } else {
-                    frame.flat(q)
-                }
-            };
-            Line {
-                ends: *e,
-                flat: flat([a, b]),
-                kept: flat(if rises { [a, b] } else { [b, a] }),
-                arc: Arc::new(a, b),
+            if test.plain {
+                return Line {
+                    ends: *e,
+                    cells: u32::MAX,
+                    out: true,
+                    rises,
+                    ..Line::default()
+                };
             }
+            frame.line(*e, [a, b], rises)
         };
         let fixed: Vec<Line> = fixed.iter().map(line).collect();
+        let mut around = Laid::default();
+        for (l, i) in fixed.iter().zip(0..) {
+            around.push(l, i, &sphere);
+        }
         let mut lines = vec![Line::default(); edges.len()];
         let mut barred = vec![false; edges.len()];
         let jobs = pieces(&mut lines, 1024)
             .into_iter()
             .zip(pieces(&mut barred, 1024));
         each(threads, jobs.collect(), |((first, to), (_, barred))| {
-            for (i, (to, barred)) in to.iter_mut().zip(barred).enumerate() {
+            for (i, (to, barred)) in to.iter_mut().zip(barred.iter_mut()).enumerate() {
                 let e = &edges[first + i];
                 *to = line(&e.ends);
-                *barred = e.kind == Kind::There || fixed.iter().any(|o| to.meets(o));
+                *barred = e.kind == Kind::There;
             }
+            wide::run(Barred {
+                around: &around,
+                sphere: &sphere,
+                lines: to,
+                barred,
+            });
         });
         let border = list.len() - kept;
         let crossing = test.list.then(|| {
@@ -400,13 +350,10 @@ impl Bench {
                 .iter()
                 .filter(|l| l.ends.iter().any(|v| around.contains(v)))
                 .collect();
-            crossings(&lines, &around, threads)
+            crossings(&lines, &around, &sphere, threads)
         });
-        let refused = if test.plain || test.by_kinds || test.list {
-            None
-        } else {
-            Refused::new(&lines, &sphere)
-        };
+        let mut witness = Vec::new();
+        witness.resize_with(edges.len(), || AtomicU32::new(NOBODY));
         // (the bench's vertices on the far side of the plane, where nothing is laid out as it lies)
         let far: Vec<bool> = sphere
             .iter()
@@ -433,7 +380,7 @@ impl Bench {
             lines,
             barred,
             crossing,
-            refused,
+            witness,
             test,
             far,
             far_around,

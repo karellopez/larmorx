@@ -2,21 +2,19 @@
 //! A patch made on the bench: an order of the possible edges, each taken unless it crosses one taken before, and the triangles they close
 //! (`specs/mris_fix_topology.md` §4b steps 9 and 10).
 
+use std::sync::atomic::Ordering;
+
 use larmorx_core::defects::{FS_1574, FS_1575, FS_1576};
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::process::BUILD_ROOT;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::mesh::Corner;
 
-use super::bench::{Bench, Line};
+use super::bench::{Bench, NOBODY};
 use super::corrected::corner;
 use super::faces::{Triangle, is_turned, looks_inwards};
-use super::refused::Scratch;
+use super::laid::Laid;
 use super::table::Kind;
-
-/// How many more crossed edges than the last one each possible edge remembers.
-const WITNESSES: usize = 3;
-const NOBODY: u32 = u32::MAX;
 
 /// A patch on the bench, with the room it is made in: one a thread.
 pub(crate) struct Patch {
@@ -31,18 +29,13 @@ pub(crate) struct Patch {
     pub reached: Vec<bool>,
     /// The bench's own faces.
     given: usize,
-    /// The edges taken: their cells side by side, and which they are.
-    cells: Vec<u32>,
+    /// The edges taken: laid out, and which they are.
+    laid: Laid,
     is_taken: Bits,
-    /// For each edge the one that refused it last, and those before; [`Patch::shut`] for one that is never taken.
-    first: Vec<u32>,
-    witness: Vec<[u32; WITNESSES]>,
-    /// The edges that are never taken while the vertices `without` are gone, and those that are refused by the ones taken.
+    /// The edges that are never taken while the vertices `without` are gone, and whether one of the others reaches the sphere's far side.
     never: Bits,
     without: Option<Vec<bool>>,
-    never_far: bool,
-    refused: Bits,
-    scratch: Scratch,
+    reaches_far: bool,
     /// Vertices whose lists a patch has changed besides its own.
     touched: Vec<u32>,
     pub trouble: Trouble,
@@ -116,35 +109,37 @@ impl Bits {
     }
 }
 
-/// The first of sixteen or more edges' cells that share a column and a row with `q`, from the place `from`.
-struct Next<'a> {
-    cells: &'a [u32],
-    q: u32,
-    from: usize,
+/// The edges of an order taken, each unless one before it refuses it.
+struct Walk<'a> {
+    patch: &'a mut Patch,
+    b: &'a Bench,
+    order: &'a [u32],
 }
 
-impl Kernel for Next<'_> {
-    type Out = usize;
+impl Kernel for Walk<'_> {
+    type Out = ();
 
     #[inline(always)]
-    fn run<const BYTES: usize>(self) -> usize {
-        let met = |c: u32| {
-            let x = c & self.q;
-            (x & 0xffff != 0) & (x >> 16 != 0)
-        };
-        let (blocks, _) = self.cells[self.from..].as_chunks::<16>();
-        let mut at = self.from;
-        for b in blocks {
-            let any = b.iter().fold(false, |a, &c| a | met(c));
-            if any {
-                break;
+    fn run<const BYTES: usize>(self) {
+        let Walk { patch, b, order } = self;
+        for &e in order {
+            if !patch.never.has(e) && !patch.is_crossed(b, e) {
+                patch.take(b, e);
+                patch.connect(b, e);
             }
-            at += 16;
         }
-        at + self.cells[at..]
-            .iter()
-            .position(|&c| met(c))
-            .unwrap_or(self.cells.len() - at)
+    }
+}
+
+/// Whether an edge taken before crosses an edge.
+struct Crossed<'a>(&'a Patch, &'a Bench, u32);
+
+impl Kernel for Crossed<'_> {
+    type Out = bool;
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> bool {
+        self.0.is_crossed(self.1, self.2)
     }
 }
 
@@ -158,15 +153,11 @@ impl Patch {
             inside: Vec::new(),
             reached: vec![false; b.kept],
             given: b.faces.len(),
-            cells: Vec::new(),
-            is_taken: Bits::new(b.edges.len() + 1),
-            first: Vec::new(),
-            witness: Vec::new(),
+            laid: Laid::default(),
+            is_taken: Bits::new(b.edges.len()),
             never: Bits::default(),
             without: None,
-            never_far: false,
-            refused: Bits::default(),
-            scratch: Scratch::default(),
+            reaches_far: false,
             touched: Vec::new(),
             trouble: Trouble::default(),
             asked: false,
@@ -187,7 +178,7 @@ impl Patch {
             self.is_taken.put(e, false);
         }
         self.taken.clear();
-        self.cells.clear();
+        self.laid.clear();
         self.inside.clear();
         self.reached.fill(false);
     }
@@ -214,35 +205,21 @@ impl Patch {
     /// The edges of an order taken, each unless one before it refuses it.
     fn take_in_order(&mut self, b: &Bench, order: &[u32], gone: &[bool]) {
         self.close_off(b, gone);
-        if let Some(rows) = &b.refused {
-            self.refused.0.clone_from(&self.never.0);
+        if b.crossing.is_some() {
             for &e in order {
-                if !self.refused.has(e) {
-                    rows.join(&b.lines, e as usize, &mut self.scratch, &mut self.refused.0);
-                    self.taken.push(e);
+                if !self.never.has(e) && !self.is_blocked(b, e) {
+                    self.take(b, e);
                     self.connect(b, e);
                 }
             }
-            self.trouble.far |= self.never_far;
             return;
         }
-        for &e in order {
-            if self.crossing_known(e) {
-                continue;
-            }
-            if !self.is_blocked(b, e) {
-                self.take(b, e);
-                self.connect(b, e);
-            }
-        }
-        self.trouble.far |= self.never_far;
-    }
-
-    /// Whether the edge that refused `e` last is taken now, or `e` is never taken.
-    #[inline(always)]
-    fn crossing_known(&self, e: u32) -> bool {
-        let w = self.first.get(e as usize).copied().unwrap_or(NOBODY);
-        w != NOBODY && self.is_taken.has(w)
+        self.trouble.far |= self.reaches_far;
+        wide::run(Walk {
+            patch: self,
+            b,
+            order,
+        });
     }
 
     /// An edge's ends made neighbours.
@@ -264,34 +241,16 @@ impl Patch {
             return;
         }
         self.without = Some(gone.to_vec());
-        let n = b.edges.len();
+        self.never = Bits::new(b.edges.len());
+        self.reaches_far = false;
+        // (with a list of its own an edge is asked for by that)
+        let by_list = b.crossing.is_some();
         let is_gone = |v: u32| (v as usize) < b.kept && gone[v as usize];
-        // (one more edge than there are, which is always taken)
-        let shut = n as u32;
-        let by_rows = b.refused.is_some();
-        if by_rows {
-            self.never = Bits::new(n);
-        } else {
-            self.is_taken.put(shut, true);
-            self.first.resize(n, NOBODY);
-            self.witness.resize(n, [NOBODY; WITNESSES]);
-        }
-        self.never_far = false;
-        for (i, e) in b.edges.iter().enumerate() {
+        for ((e, &barred), i) in b.edges.iter().zip(&b.barred).zip(0..) {
             let [v, w] = e.ends;
             let looked = e.kind != Kind::There && !is_gone(v) && !is_gone(w);
-            // (with a list of its own an edge is asked for by that)
-            let by_list = b.crossing.is_some();
-            let far = b.far_around || b.far[v as usize] || b.far[w as usize];
-            self.never_far |= looked && !by_list && far;
-            let never = !looked || (b.barred[i] && !by_list);
-            if by_rows {
-                self.never.put(i as u32, never);
-            } else if never {
-                self.first[i] = shut;
-            } else if self.first[i] == shut {
-                self.first[i] = NOBODY;
-            }
+            self.reaches_far |= looked && (b.far_around || b.far[v as usize] || b.far[w as usize]);
+            self.never.put(i, !looked || (barred && !by_list));
         }
     }
 
@@ -319,7 +278,7 @@ impl Patch {
     fn look(&mut self, b: &Bench, e: u32) -> bool {
         let [v, w] = b.edges[e as usize].ends;
         self.trouble.far |= b.far_around | b.far[v as usize] | b.far[w as usize];
-        b.barred[e as usize] || self.is_crossed(b, e)
+        b.barred[e as usize] || wide::run(Crossed(self, b, e))
     }
 
     /// The edge `e` noted among those taken.
@@ -327,7 +286,7 @@ impl Patch {
     pub(super) fn take(&mut self, b: &Bench, e: u32) {
         self.is_taken.put(e, true);
         self.taken.push(e);
-        self.cells.push(b.lines[e as usize].cells());
+        self.laid.push(&b.lines[e as usize], e, &b.sphere);
     }
 
     /// The edge between two vertices taken back.
@@ -337,9 +296,9 @@ impl Patch {
             ends == [v, w] || ends == [w, v]
         };
         if let Some(k) = self.taken.iter().position(is) {
-            self.is_taken.put(self.taken[k], false);
-            self.taken.remove(k);
-            self.cells.remove(k);
+            let e = self.taken.remove(k);
+            self.is_taken.put(e, false);
+            self.laid.remove(e);
         }
     }
 
@@ -351,39 +310,20 @@ impl Patch {
         self.faces.clear();
     }
 
-    /// Whether an edge taken before crosses the edge `e`.
+    /// Whether an edge taken before crosses the edge `e`: the one that did so last time first.
     #[inline(always)]
-    fn is_crossed(&mut self, b: &Bench, e: u32) -> bool {
-        if self.first.is_empty() {
-            self.first.resize(b.edges.len(), NOBODY);
-            self.witness.resize(b.edges.len(), [NOBODY; WITNESSES]);
+    fn is_crossed(&self, b: &Bench, e: u32) -> bool {
+        let witness = &b.witness[e as usize];
+        let last = witness.load(Ordering::Relaxed);
+        if last != NOBODY && self.is_taken.has(last) {
+            return true;
         }
-        let first = &mut self.first[e as usize];
-        let known = &mut self.witness[e as usize];
-        for w in known.iter_mut() {
-            if *w != NOBODY && self.is_taken.has(*w) {
-                std::mem::swap(first, w);
-                return true;
+        match self.laid.crossing(&b.lines[e as usize], &b.sphere) {
+            Some(other) => {
+                witness.store(other, Ordering::Relaxed);
+                true
             }
-        }
-        let own: &Line = &b.lines[e as usize];
-        let mut from = 0;
-        loop {
-            let k = wide::run(Next {
-                cells: &self.cells,
-                q: own.cells(),
-                from,
-            });
-            let Some(&other) = self.taken.get(k) else {
-                return false;
-            };
-            if own.meets(&b.lines[other as usize]) {
-                known.rotate_right(1);
-                known[0] = *first;
-                *first = other;
-                return true;
-            }
-            from = k + 1;
+            None => false,
         }
     }
 

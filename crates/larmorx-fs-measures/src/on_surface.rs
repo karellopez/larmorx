@@ -32,7 +32,7 @@ pub(crate) fn positions_beside(
 /// Whether FreeSurfer may have moved vertices of a surface as it read it: it moves one whose faces' normals add up to nothing (its faces flat, or
 /// back to back) by some thousandths of a millimetre, and the normals around it are then those of neither place. More surfaces are taken
 /// for such than are.
-fn moved(s: &Surface) -> bool {
+pub(crate) fn moved(s: &Surface) -> bool {
     let less = |a: [f32; 3], b: [f32; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     let square = |a: [f32; 3]| a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
     let mut sum = vec![[0f32; 4]; s.position.len()];

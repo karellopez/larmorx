@@ -23,6 +23,7 @@ use larmorx_fs_surf::values::read_values;
 use larmorx_fs_surf::{Mesh, Surface};
 
 use crate::nearest::Nearest;
+use crate::on_surface::moved;
 use files::Written;
 use options::{Options, columns, left, number, right};
 
@@ -196,7 +197,10 @@ impl<'a> Run<'a> {
         let Some(out) = Written::open(p, o, side, curvatures)? else {
             return Ok(None);
         };
-        shape.measure(p)?;
+        // (a second measure of the same surface says the same, but where the first one moved a vertex)
+        if o.label.is_some() || moved(&s) {
+            shape.measure(p)?;
+        }
         let n = shape.vertices();
         Ok(Some(Run {
             o,
@@ -458,19 +462,7 @@ impl<'a> Run<'a> {
     fn quietly_bent(&self, p: &Process) -> Result<Curvatures, Stop> {
         let mut quiet = Process::silent(p.env.clone(), p.mode());
         let mut shape = self.shape.clone();
-        self.bent(&mut quiet, &mut shape)
-    }
-
-    fn bent(&self, p: &mut Process, shape: &mut Shape) -> Result<Curvatures, Stop> {
-        shape.set_hops(p, 2)?;
-        if self.o.discrete {
-            let mut c = shape.discrete_curvatures(p, self.o.signed)?;
-            c.gauss_range = extremes(&c.gauss);
-            c.mean_range = extremes(&c.mean);
-            Ok(c)
-        } else {
-            Ok(shape.curvatures(p)?.unwrap_or_else(|| self.bends.clone()))
-        }
+        Ok(bent(&mut quiet, self.o, &mut shape)?.unwrap_or_else(|| self.bends.clone()))
     }
 
     /// The surface's own curvatures (§2, step 5).
@@ -481,9 +473,9 @@ impl<'a> Run<'a> {
             "Calculating Continuous Principal Curvatures..."
         };
         left(p, what);
-        let mut shape = self.shape.clone();
-        self.bends = self.bent(p, &mut shape)?;
-        self.shape = shape;
+        if let Some(c) = bent(p, self.o, &mut self.shape)? {
+            self.bends = c;
+        }
         self.walked = self.o.discrete;
         if !self.o.discrete {
             right(p, b"ok");
@@ -711,6 +703,19 @@ impl<'a> Run<'a> {
         }
         Ok(())
     }
+}
+
+/// A surface's own curvatures, over the neighbours of the neighbours too when they come from a fit (the polyhedron's need none); none for
+/// a plane.
+fn bent(p: &mut Process, o: &Options, shape: &mut Shape) -> Result<Option<Curvatures>, Stop> {
+    if !o.discrete {
+        shape.set_hops(p, 2)?;
+        return shape.curvatures(p);
+    }
+    let mut c = shape.discrete_curvatures(p, o.signed)?;
+    c.gauss_range = extremes(&c.gauss);
+    c.mean_range = extremes(&c.mean);
+    Ok(Some(c))
 }
 
 /// Every number's extremes, those of vertices that are left out too: the first starts both.

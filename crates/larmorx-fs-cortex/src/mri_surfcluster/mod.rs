@@ -25,7 +25,7 @@ use larmorx_fs_core::sse::{add32, add64, div32, div64, mul64, narrow, widen};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::fours;
 use larmorx_fs_surf::surface::Values;
-use larmorx_fs_surf::threads::ranges;
+use larmorx_fs_surf::threads::{each, ranges};
 use larmorx_fs_surf::{Shape, Surface, read, values};
 use larmorx_fs_volumes::formats::AnyFormat;
 
@@ -61,6 +61,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         annotation,
         areas,
         transform,
+        threads,
         failed: false,
         p,
     };
@@ -189,6 +190,31 @@ impl Areas {
     }
 }
 
+/// The mean distance between neighbouring vertices, mm: every vertex to each of its neighbours, added up in FreeSurfer's parts.
+fn mean_distance(p: &mut Process, s: &Surface, threads: usize) -> Result<f64, Stop> {
+    let near = s.mesh.neighbours();
+    let at = fours(&s.position);
+    let mut parts = vec![(0f64, 0usize); s.position.len().min(128)];
+    let jobs = parts.iter_mut().zip(ranges(s.position.len())).collect();
+    each(threads, jobs, |(part, of): (&mut (f64, usize), _)| {
+        for v in of {
+            let [x, y, z, _] = at[v];
+            for &u in near.of(v) {
+                let q = &at[u as usize];
+                let [x, y, z] = [x - q[0], y - q[1], z - q[2]];
+                part.0 += f64::from((x * x + y * y + z * z).sqrt());
+            }
+            part.1 += near.of(v).len();
+        }
+    });
+    let (sum, n) = parts.iter().fold((0.0, 0), |t, p| (t.0 + p.0, t.1 + p.1));
+    let far = sum / n as f64;
+    if s.ripped.is_none() && !far.is_nan() {
+        return Ok(far);
+    }
+    Ok(Shape::measured(p, s, threads)?.totals.distance)
+}
+
 /// The map.
 struct Map {
     values: Vec<f32>,
@@ -273,6 +299,7 @@ struct Run<'a> {
     annotation: Option<Annotation>,
     areas: Areas,
     transform: Option<Matrix>,
+    threads: usize,
     /// An output was not written, and the default says so by its status (FS-2390).
     failed: bool,
 }
@@ -357,7 +384,12 @@ impl Run<'_> {
         clusters::sort(&mut clusters);
         let moved = (1..).zip(&clusters).any(|(k, c)| c.number != k);
         let corrected = "the maps numbered as the table";
-        if moved && !told(self.p, &FS_2377, "the maps keep the first order", corrected) {
+        if moved && told(self.p, &FS_2377, "the maps keep the first order", corrected) {
+            // (from here on a vertex' number is taken for a place in the table)
+            for (k, c) in (1..).zip(&mut clusters) {
+                c.number = k;
+            }
+        } else {
             clusters::renumber(&mut number, &mut clusters);
         }
         self.first_chance(&clusters)?;
@@ -562,8 +594,7 @@ impl Run<'_> {
     fn by_field(&mut self, clusters: &mut [Cluster], found: &Found) -> Result<(), Stop> {
         let o = self.o;
         options::fit_for_field(self.p, found.threshold)?;
-        let shape = Shape::measured(self.p, &self.surface, 1)?;
-        let far = shape.totals.distance;
+        let far = mean_distance(self.p, &self.surface, self.threads)?;
         let width = div64(o.fwhm, far);
         let mut vertices = found.vertices as f64;
         if o.sign == 0 {

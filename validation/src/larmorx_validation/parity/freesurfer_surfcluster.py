@@ -123,9 +123,14 @@ class Masked(Folder):
     """A folder whose tables are compared without what differs from run to run."""
 
     def written(self) -> Files:
-        table = b"# Cluster Growing Summary"
-        text = lambda b: mask(b.decode("latin-1")).encode("latin-1")  # noqa: E731
-        return {k: text(v) if v.startswith(table) else v for k, v in super().written().items()}
+        return {k: table(v) for k, v in super().written().items()}
+
+
+def table(b: bytes) -> bytes:
+    """A file, the table's without what differs from run to run."""
+    if not b.startswith(b"# Cluster Growing Summary"):
+        return b
+    return mask(b.decode("latin-1")).encode("latin-1")
 
 
 @contextlib.contextmanager
@@ -147,7 +152,11 @@ MAPS = "--o out.mgh --ocn out-n.mgh --cwsig out-p.mgh --olab ./out --oannot ./ou
 
 def lines(*texts: str) -> list[str]:
     """Calls in the made folder; those that draw colours with a seed (without one they are the clock's)."""
-    seed = lambda t: "FREESURFER_SEED=3 " if re.search("--ocn|--oannot", t) and "SEED" not in t else ""  # noqa: E731
+
+    def seed(text: str) -> str:
+        drawn = re.search("--ocn|--oannot", text) and "SEED" not in text
+        return "FREESURFER_SEED=3 " if drawn else ""
+
     return [f"{seed(t)}FREESURFER_HOME=home SUBJECTS_DIR=. {t}" for t in texts]
 
 
@@ -241,5 +250,89 @@ LINES = Lines(
     GROUPS,
     {"smoke": (40, 1), "standard": (600, 2)},
     draw,
-    {"mask": mask, "memory": ("FS-2386", "FS-2389", "FS-2383", "FS-504", "FS-2377"), "crashes": ("FS-2387",), "kept": ("FS-2391",), "before": True, "wild": ("FS-2377",)},
+    {"mask": mask, "memory": ("FS-2386", "FS-2389", "FS-2383", "FS-504", "FS-2378"), "crashes": ("FS-2387",), "kept": ("FS-2391",), "before": True, "wild": ("FS-2378",)},
 )  # fmt: skip
+
+# ---------------------------------------------------------------- maps of real heads
+
+#: The heads (``validation/investigations/freesurfer-cleanroom-cortex/heads.py make``, ``samples.py make``).
+HEADS = ("sub-01", "sub-02", "sub-16", "fsaverage")
+ROOT = workspace() / "oracles" / "inputs" / "fs-cortex"
+
+
+def real_fill(where: Path) -> None:
+    """Files of simulations for the heads."""
+    r = np.random.default_rng(12)
+    for head in HEADS:
+        who = {"anattype": f"surface {head} lh", "thresh": "5.000000"}
+        simulations(where / f"{head}.csd", r, 1000, 4000, 1234, **who)
+
+
+def real_lines(head: str) -> list[str]:
+    """The clusters of a head's own measures: thick cortex with its regions and every map, deep folds by simulations, curved places by the
+    theory of random fields, one cluster of the whole hemisphere."""
+    env = f"SUBJECTS_DIR={ROOT}/heads FREESURFER_HOME=/nowhere FREESURFER_SEED=3"
+    maps = "--o out.mgh --ocn out-n.mgz --cwsig out-p.mgh --olab ./out --oannot ./out.annot --pointset out.points"
+    who = f"{env} --subject {head}"
+    return [
+        f"{who} --hemi lh --in thickness curv --thmin 3 --minarea 20 --annot aparc --o out.mgh --ocn out-n.mgz --oannot ./out.annot {SUM}",
+        f"{who} --hemi lh --in sulc curv --csd {head}.csd --cortex --bonferroni 2 --cwpvalthresh .9 --vwsig out-v.mgh {maps} {SUM}",
+        f"{who} --hemi rh --in sulc curv --thmin 1 --thmax 9 --sign neg --fwhm 9 --centroid --nofixmni {SUM}",
+        f"{who} --hemi rh --in thickness curv --thmin 0 {SUM}",
+    ]
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    out = LINES.cases(tier)
+    there = [h for h in HEADS if (ROOT / "heads" / h / "surf/lh.white").exists()]
+    chosen = there[:1] if tier == "smoke" else there
+    what = "clusters of a real head's own measures"
+    return out + [Case(f"calls-{h}", "recorded", what, ("real", h)) for h in chosen]
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    if case.payload[0] != "real":
+        run_lines(case, checks, LINES, subject)
+        return
+    how: Counter[str] = Counter()
+    chosen = real_lines(case.payload[1])
+    with subject(real_fill) as at:
+        wrong = compare_lines(PROGRAM, chosen, at, how, **LINES.more)
+    checks(f"{len(chosen)} calls: every file and line", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong)[:2000])  # fmt: skip
+    checks("how they compare", True, metric="calls", value=how["the same"], threshold="reported", detail=", ".join(f"{k} {v}" for k, v in how.items()))  # fmt: skip
+
+
+def highlights(results: list[CaseResult]) -> list[str]:
+    del results
+    n = sum(len(v) for _, v in GROUPS.values())
+    return [
+        f"**Compared:** {n} chosen lines (every option, message and failure of the specification) and drawn ones on small made subjects with made files of simulations; on real "
+        "heads and `fsaverage` the clusters of the thickness and of the depth of the folds, with simulations and with random fields: the table, every map, label and annotation, every line.",
+    ]
+
+
+def suite() -> Suite:
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer mri_surfcluster: the clean room",
+        tool="larmorx freesurfer mri_surfcluster (the clean room, crates/larmorx-fs-cortex)",
+        reference="FreeSurfer 8.2.0's mri_surfcluster, run beside larmorx in a folder made for the case",
+        thresholds=[
+            ("exit status, standard output, standard error, the files written", "identical with `reproduce`"),
+            ("the default", "identical, or the defect named"),
+        ],
+        cases=cases,
+        run_case=run_case,
+        notes="The clean room was written from `specs/mri_surfcluster.md`, `specs/freesurfer-surfio.md` §132 and runs of FreeSurfer's program.",
+        highlights=highlights,
+    )  # fmt: skip
+
+
+if __name__ == "__main__":
+    import sys
+
+    fill(Path(sys.argv[1]))

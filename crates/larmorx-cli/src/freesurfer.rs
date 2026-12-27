@@ -130,6 +130,10 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     cortex("mri_segreg"),
     volumes("mri_segstats"),
     cortex("mri_surf2surf"),
+    CleanRoom {
+        no_replica: Some("larmorx has none yet"),
+        ..cortex("mri_surfcluster")
+    },
     cortex("mri_vol2surf"),
     volumes("mri_vol2vol"),
     CleanRoom {
@@ -218,6 +222,7 @@ pub const TOOLS: &[&str] = &[
     "mri_segstats",
     "mri_surf2surf",
     "mri_surf2volseg",
+    "mri_surfcluster",
     "mri_tessellate",
     "mri_vol2surf",
     "mri_vol2vol",
@@ -595,7 +600,7 @@ mod tests {
         }
         for tool in TOOLS {
             let r = crate::replica::lookup("freesurfer", tool);
-            let alone = matches!(*tool, "talairach_avi" | "mris_preproc");
+            let alone = matches!(*tool, "talairach_avi" | "mris_preproc" | "mri_surfcluster");
             assert_eq!(r.is_none(), alone, "{tool}");
             assert!(r.is_none_or(|r| r.original == clean_room(tool).is_some()));
         }

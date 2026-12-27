@@ -5504,7 +5504,9 @@ defects! {
     FS_2376 = "FS-2376", "FreeSurfer", true,
         "mri_surfcluster --csd with a file that holds no simulation (or its header alone): the probabilities are divided by 0 (inf, nan in the table) under messages of a mathematical library; larmorx ends with an error by default (rule B), noted; reproduce: the same numbers";
     FS_2377 = "FS-2377", "FreeSurfer", true,
-        "mri_surfcluster --fwhm (random fields): when the probabilities put the clusters in another order than their areas did, only the table is sorted again: the numbers of --ocn, the annotation and the labels are those of the first order, --cwsig gives a cluster another's significance, and a label of more vertices than the table's cluster of that number overruns its memory (a crash); corrected: one numbering, the table's, noted; reproduce: the two orders, status 134 at such a label";
+        "mri_surfcluster --fwhm (random fields): when the probabilities put the clusters in another order than their areas did, only the table is sorted again: the numbers of --ocn, the annotation and the labels are those of the first order, --cwsig gives a cluster another's significance, a label has another's vertices; corrected: one numbering, the table's, noted; reproduce: the two orders";
+    FS_2378 = "FS-2378", "FreeSurfer", true,
+        "mri_surfcluster --olab after FS-2377's two orders: a label of more vertices than the table's cluster of that number has is written past its memory: mostly a crash (status 134), by the C library's own messages, now and then a label cut short; larmorx's labels are whole by default (one order); reproduce: status 134 at such a label";
     FS_2381 = "FS-2381", "FreeSurfer", true,
         "mri_surfcluster --csd: the lower limit of the probability of a cluster that every simulation passes (a probability of 1) is -1 over the number of simulations, a number below 0; corrected: 1, noted; reproduce: the number below 0";
     FS_2382 = "FS-2382", "FreeSurfer", true,

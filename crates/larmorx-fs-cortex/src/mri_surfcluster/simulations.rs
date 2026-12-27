@@ -376,6 +376,8 @@ impl Simulations {
         let above = |v: f64| n - self.significances.partition_point(|&s| s <= v);
         let below = |v: f64| self.significances.partition_point(|&s| s < v);
         let k = match sign {
+            // (no comparison with what is no number tells it from the simulations)
+            _ if v.is_nan() => n,
             0 => above(v.abs()) + below(-v.abs()),
             1 => above(v),
             _ => below(v),

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What `mri_surfcluster` writes beside its table (spec §6): maps, labels, an annotation, the places.
 
-use larmorx_core::defects::{FS_906, FS_2388};
+use larmorx_core::defects::{FS_906, FS_2378, FS_2388};
 use larmorx_core::math::{log10f, log10f_glibc};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::path_of;
@@ -202,9 +202,10 @@ impl Run<'_> {
             });
         }
         for (k, mut places) in of.into_iter().enumerate() {
-            // (in the table's order, the maps in another: FS-2377)
+            // (as many as the table's cluster of this number has, whose vertices the maps may give another: FS-2377)
             let room = clusters[k].vertices as usize;
             if places.len() > room {
+                self.p.note(&FS_2378, "FreeSurfer's crash");
                 let name = [base, format!("-{:04}.label", k + 1).as_bytes()].concat();
                 let _ = std::fs::write(path_of(&name), b"");
                 self.p.put_err(b"malloc(): invalid size (unsorted)\n");

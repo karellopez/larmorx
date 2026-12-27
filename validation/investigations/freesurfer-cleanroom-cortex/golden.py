@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The golden cases of ``crates/larmorx-fs-cortex/tests/segreg.rs``, ``vol2surf.rs``, ``surf2surf.rs``, ``label2vol.rs`` and ``preproc.rs`` beside FreeSurfer's programs: the test writes each case's subject,
+"""The golden cases of ``crates/larmorx-fs-cortex/tests/segreg.rs``, ``vol2surf.rs``, ``surf2surf.rs``, ``label2vol.rs``, ``preproc.rs`` and ``surfcluster.rs`` beside FreeSurfer's programs: the test writes each case's subject,
 volumes, words and answers into a folder, FreeSurfer's program (a black box) runs on the same files, and its status, every line and every
 file are compared (what the machine and the moment say aside).
 
-    FS_CORTEX_GOLDEN_DUMP=<folder> cargo test --release -p larmorx-fs-cortex --test segreg --test vol2surf --test surf2surf --test label2vol --test preproc golden
+    FS_CORTEX_GOLDEN_DUMP=<folder> cargo test --release -p larmorx-fs-cortex --test segreg --test vol2surf --test surf2surf --test label2vol --test preproc --test surfcluster golden
     PYTHONPATH=validation/src python -P golden.py <folder>
 """
 
@@ -20,6 +20,9 @@ from larmorx_validation.parity.freesurfer_lines import capped
 
 OWN = ("cd ", "sysname ", "hostname ", "machine ", "user ", "SynthSeed ", "OptimizationTime ",
        "Search time ", "# created by ", "larmorx: ", "MRIseg2SegPVF(): done t = ")  # fmt: skip
+
+#: What the table of ``mri_surfcluster`` says of the machine and the moment.
+TABLE = (b"# CreationTime ", b"# cmdline ", b"# cwd ", b"# sysname ", b"# hostname ", b"# machine ")
 
 
 def numbers(line: str) -> list[str] | None:
@@ -122,8 +125,8 @@ def main() -> int:
             program = named.read_text() if named.exists() else "mri_segreg"
             own = ["--target-volume", "@/s/mri/orig.mgh"] if program == "mri_segreg" else []
             env = {"SUBJECTS_DIR": folder}
-            if program == "mri_label2vol":
-                env |= {"FREESURFER_SEED": "7", "OMP_NUM_THREADS": "1"}
+            if program in ("mri_label2vol", "mri_surfcluster"):
+                env |= {"FREESURFER_SEED": "7", "OMP_NUM_THREADS": "1", "FREESURFER_HOME": folder}
             if (at / "lib/bem").exists() or (at / "FreeSurferColorLUT.txt").exists():
                 env["FREESURFER_HOME"] = folder
             line = [w.replace("@", folder) for w in [*own, *words.split()]]
@@ -139,6 +142,8 @@ def main() -> int:
             text = named.exists() or name.endswith(".mgh")  # (another program's files: every byte)
             a = theirs[name] if text else show(theirs[name].decode()).encode()
             a = a.replace(folder.encode(), b"@")
+            if a.startswith(b"# Cluster Growing Summary"):
+                a = b"".join(x for x in a.splitlines(True) if not x.startswith(TABLE))
             bad += [name] if a != mine[name] else []
         wrong += bool(bad)
         print(case.name, repr(words), ", ".join(bad) or "the same")

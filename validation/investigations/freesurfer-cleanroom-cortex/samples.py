@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Real calls of `mri_vol2surf`, `mri_surf2surf` and `mri_label2vol`, FreeSurfer's program beside a candidate. `mri_vol2surf`: fMRIPrep's of a whole
+"""Real calls of `mri_vol2surf`, `mri_surf2surf`, `mri_label2vol`, `mris_preproc` and `mri_surfcluster`, FreeSurfer's program beside a candidate. `mri_vol2surf`: fMRIPrep's of a whole
 functional series on the subject's own vertices, on fsaverage5's and on fsaverage's, and recon-all's (inside `pctsurfcon`). `mri_surf2surf`
 (`--program`): the thickness on fsaverage as `mris_preproc` takes it, recon-all's `-qcache` smoothing, a parcellation from fsaverage, a
 surface moved into a functional image's space, functional series on the cortex mapped and smoothed. `mri_label2vol`: the parcellated
 segmentation on a functional image's grid by both ways and back on the anatomical one, a parcellation and the cortex' label along the
-normals, the ribbon filled; `mris_preproc`'s: groups of the heads on `fsaverage`.
+normals, the ribbon filled; `mris_preproc`'s: groups of the heads on `fsaverage`; `mri_surfcluster`'s: the clusters of the heads' and
+`fsaverage`'s own measures.
 
     python -P samples.py make                       # what the calls need beside heads.py's heads (copies, links): once
     python -P samples.py compare --candidate '...' [--threads 1,4] [--calls sub-01.own]   # every file and line
@@ -29,6 +30,7 @@ from pathlib import Path
 
 from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_mris_preproc as group_suite
+from larmorx_validation.parity import freesurfer_surfcluster as cluster_suite
 from larmorx_validation.parity.freesurfer_lines import undated
 from larmorx_validation.parity.freesurfer_segreg import ROOT
 
@@ -45,7 +47,7 @@ SERIES = {
 
 
 #: What `mri_label2vol`'s calls need of a head beside heads.py's files.
-MORE = ("mri/ribbon.mgz", *(f for h in ("lh", "rh") for f in (f"surf/{h}.orig.nofix", f"surf/{h}.defect_labels", f"label/{h}.nofix.cortex.label")))  # fmt: skip
+MORE = ("mri/ribbon.mgz", "mri/transforms/talairach.xfm", *(f for h in ("lh", "rh") for f in (f"surf/{h}.sulc", f"surf/{h}.orig.nofix", f"surf/{h}.defect_labels", f"label/{h}.nofix.cortex.label")))  # fmt: skip
 
 
 def calls() -> dict[str, str]:
@@ -129,16 +131,31 @@ def group_calls() -> dict[str, str]:
     }
 
 
+def cluster_calls() -> dict[str, str]:
+    """`mri_surfcluster`'s: the suite's calls of a real head, their simulations' files in ``clusters`` beside the heads."""
+    out = {}
+    for s in cluster_suite.HEADS:
+        for name, line in zip(("thickness", "simulations", "fields", "whole"), cluster_suite.real_lines(s), strict=True):  # fmt: skip
+            words = line.split()
+            words = words[next(k for k, w in enumerate(words) if w.startswith("--")) :]
+            text = " ".join(words).replace(f"{s}.csd", f"{ROOT}/clusters/{s}.csd").replace("./out", "out")  # fmt: skip
+            out[f"{s}.{name}"] = re.sub(r"(?<= )(out[-.a-z]*)", r"@/\1", text)
+    return out
+
+
 def make() -> None:
     runs = workspace() / "oracles/freesurfer-8.2.0/runs"
     for s in SERIES:
         for f in (*FILES, *MORE):
             to = ROOT / "heads" / s / f
             if not to.exists():
+                to.parent.mkdir(exist_ok=True)
                 shutil.copyfile(runs / f"{HEADS[s][0]}-classic/subjects" / s / f, to)
     for s in ("fsaverage", "fsaverage5"):
         if not (ROOT / "heads" / s).exists():
             (ROOT / "heads" / s).symlink_to(HOME / "subjects" / s)
+    (ROOT / "clusters").mkdir(exist_ok=True)
+    cluster_suite.real_fill(ROOT / "clusters")
     (ROOT / "series").mkdir(exist_ok=True)
     for s in SERIES:
         to = ROOT / "series" / f"{s}.lh.mgh"
@@ -186,6 +203,9 @@ def run(
         for p in folder.iterdir()
         if p.name not in ("said", "peak")
     }
+    if "mri_surfcluster" in command[-1]:
+        text = re.sub(r"\S*bin/(?=mri_surfcluster)", "", text)
+        files = {n: cluster_suite.table(b) for n, b in files.items()}
     if group:
         plain = lambda b: group_suite.mask(b.decode("latin-1")).encode("latin-1")  # noqa: E731
         files = {n: plain(b) if n.endswith(".log") else group_suite.temporary(b) for n, b in files.items()}  # fmt: skip
@@ -238,7 +258,13 @@ if __name__ == "__main__":
     a.add_argument("what", choices=("make", "compare", "speed"))
     a.add_argument(
         "--program",
-        choices=("mri_vol2surf", "mri_surf2surf", "mri_label2vol", "mris_preproc"),
+        choices=(
+            "mri_vol2surf",
+            "mri_surf2surf",
+            "mri_label2vol",
+            "mris_preproc",
+            "mri_surfcluster",
+        ),
         default="mri_vol2surf",
     )
     a.add_argument("--candidate", default="")
@@ -250,6 +276,7 @@ if __name__ == "__main__":
         "mri_surf2surf": surface_calls,
         "mri_label2vol": volume_calls,
         "mris_preproc": group_calls,
+        "mri_surfcluster": cluster_calls,
     }.get(o.program, calls)()
     chosen = [
         c for c in all_calls if not o.calls or any(c.startswith(x) for x in o.calls.split(","))

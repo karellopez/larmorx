@@ -36,6 +36,7 @@ from larmorx.freesurfer._programs.mri_robust_template import (
 from larmorx.freesurfer._programs.mri_segreg import MriSegregResult, mri_segreg
 from larmorx.freesurfer._programs.mri_surf2surf import MriSurf2surfResult, mri_surf2surf
 from larmorx.freesurfer._programs.mri_surf2volseg import MriSurf2volsegResult, mri_surf2volseg
+from larmorx.freesurfer._programs.mri_surfcluster import MriSurfclusterResult, mri_surfcluster
 from larmorx.freesurfer._programs.mri_tessellate import MriTessellateResult, mri_tessellate
 from larmorx.freesurfer._programs.mri_vol2surf import MriVol2surfResult, mri_vol2surf
 from larmorx.freesurfer._programs.mri_vol2vol import MriVol2volResult, mri_vol2vol
@@ -107,6 +108,7 @@ __all__ = [
     "MriSegregResult",
     "MriSurf2surfResult",
     "MriSurf2volsegResult",
+    "MriSurfclusterResult",
     "MriTessellateResult",
     "MriVol2surfResult",
     "MriVol2volResult",
@@ -158,6 +160,7 @@ __all__ = [
     "mri_segreg",
     "mri_surf2surf",
     "mri_surf2volseg",
+    "mri_surfcluster",
     "mri_tessellate",
     "mri_vol2surf",
     "mri_vol2vol",

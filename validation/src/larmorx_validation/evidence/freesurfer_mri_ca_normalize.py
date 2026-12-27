@@ -240,5 +240,5 @@ def export(ctx: core.Context) -> dict:
     exs, entries = examples(ctx)
     cases = page.merged(fs.cases_of(rep, "replica"), clean_cases(ctx, clean))
     heads = page.heads_table(rep, None, PROGRAM, "image", "One call a run, in both streams. A call counts when the image and the control points it writes hold FreeSurfer's values and header, every byte but the command line the files keep, and the exit status is the same. "
-                             "In `fix` the images differ by the correction of the control points (FS-1461), so no call counts there.")  # fmt: skip
+                             "In `fix` a call counts only where the correction of the control points (FS-1461) changes nothing.")  # fmt: skip
     return page.document(ctx, TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=exs, entries=entries, tables=[heads])  # fmt: skip

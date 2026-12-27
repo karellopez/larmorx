@@ -180,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "The replay tool (`larmorx_validation freesurfer-replay`): recon-all's `mri_ca_normalize` call "
         "(`-c ctrl_pts.mgz -mask brainmask.mgz nu.mgz RB_all_2020-01-02.gca transforms/talairach.lta "
-        "norm.mgz`, both streams), replayed with the port at one thread; `norm.mgz`, `ctrl_pts.mgz` "
+        "norm.mgz`, both streams), replayed with the port at 4 threads; `norm.mgz`, `ctrl_pts.mgz` "
         "(their provenance aside) and the exit status compared:",
         "",
     ]
@@ -243,9 +243,10 @@ def main(argv: list[str] | None = None) -> int:
             "## A nonlinear morph",
             "",
             "The open probe `validation/investigations/freesurfer-mri-ca-normalize-probe/compare.py "
-            "--heads` (cases 1007 to 1016): recon-all's call with each classic head's "
+            "--heads` (cases 1007 to 1015): recon-all's call with each classic head's "
             "`transforms/talairach.m3z` in place of the linear transform on the six reference heads, "
-            "and on ds000005 `-n 2`, `-fsamples`, `-nsamples` and `-debug_voxel`; the official program "
+            "and on ds000005 `-n 2`, `-fsamples` and `-nsamples` (case 1016, `-debug_voxel`, was the same on 2026-12-15 and "
+            "is not run again: no official program is started with an option of debugging any more); the official program "
             "through the oracle-output cache: "
             f"{rec['morph']['cases']} cases, `reproduce` {v.get('identical', 0)} identical, "
             f"{v.get('different', 0)} different; `fix` {v.get('fix-identical', 0)} identical, "

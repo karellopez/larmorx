@@ -63,10 +63,12 @@ pub(crate) const CRASH: i32 = 139;
 /// Standard output, held back while the options are read: a crash there loses what they have said, which FreeSurfer's
 /// program had still in its buffer.
 #[derive(Clone)]
-struct Held(Arc<Mutex<(Option<Vec<u8>>, Box<dyn Write + Send>)>>);
+struct Held(Arc<Mutex<(Option<Vec<u8>>, Out)>>);
+
+type Out = Box<dyn Write + Send>;
 
 impl Held {
-    fn new(out: Box<dyn Write + Send>) -> Held {
+    fn new(out: Out) -> Held {
         Held(Arc::new(Mutex::new((Some(Vec::new()), out))))
     }
 

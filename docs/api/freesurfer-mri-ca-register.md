@@ -73,6 +73,9 @@ With `output`, the call writes the morph there (compressed when the name holds `
 Without `output` neither is written. The command writes the label intensities in the current folder,
 as FreeSurfer's does.
 
+The command's output may also be a volume of the nodes' places: `.mgz`, `.mgh`, `.nii` or `.nii.gz`. The
+Python function takes `.m3z` and `.m3d` names.
+
 The result is a `CaRegisterResult`:
 
 | Field | What |
@@ -95,11 +98,13 @@ A run that fails raises `RuntimeError` with the program's messages, and a missin
 
 | `mri_ca_register` | Python | Notes |
 |---|---|---|
-| `<input>` | `image` | the head; `.mgh`, `.mgh.gz` and `.mgz` on the command line. Several inputs (an atlas of several contrasts) are not supported yet |
+| `<input>` | `image` | the head, in any volume format FreeSurfer reads. For an atlas of several contrasts one image a contrast: several names on the command line, a list in Python |
 | `<atlas>` | `atlas` | the atlas, `.gca` or `.gcz` |
 | `<output>` | `output` | the morph |
 | `-T <file>` | `transform` | the linear transform, an `.lta` file from voxels to voxels |
 | `-mask <file>` | `mask` | voxels where it is 0 are set to 0 |
+| `-L <morph> <lta>` | `previous`, `previous_transform` | the registration starts from an earlier morph, moved by the inverse of the transform (`identity.nofile`: not moved): recon-all's longitudinal call. Writes `<name>.invalid.mgz` and `<name>.status.mgz`, the nodes' states, too |
+| `-X <morph>` | `previous` | the same, not moved |
 | `-align-after` | `align_after` | recon-all's: a first, stiff registration, the atlas's brightness matched to the head's, then three more |
 | `-levels <n>` | `levels` | the levels of smoothing (6) |
 | `-A <n>` | `averages` | the smoothing of the first level, in averages (256) |
@@ -126,6 +131,34 @@ A run that fails raises `RuntimeError` with the program's messages, and a missin
 | `-RESET` | `reset` | the same before the first and the last registration |
 | `-REGULARIZE <v>`, `-REGULARIZE_MEAN <v>` | `regularize`, `regularize_mean` | how much the classes' variances and means are drawn to the atlas's average (0; 0.5 with `-align-after`) |
 | `-USEVAR`, `-NOVAR` | `use_variance` | the atlas's own variances instead of one for all |
+| `-align` | `align_before` | the atlas's brightness matched before the first registration, each structure moved onto the head by a transform of its own (written as `<name>_array.lta`), or by the earlier morph with `-L` and `-X`. **Only with `-no-re-init`**, an earlier morph or several images (see below) |
+| `-no-re-init` | `same_start` | with `-align`: the nodes stay where they are after the matching |
+| `-secondpassrenorm` | `second_pass` | with `-align`: the matching done twice |
+| `-read_lta` | (command line only) | with `-align`: asks for `<name>_array.lta`; its transforms are not used, as in FreeSurfer |
+| `-RENORM_MAP`, `-cross-sequence` | `renormalize="map"` | the atlas's brightness matched before the registration by each structure's histogram, or, with an earlier morph, structure by structure |
+| `-cross-sequence-new` | `renormalize="tissues"` | the same by the histograms of fluid, grey and white matter |
+| `-histo-norm` | `renormalize="subjects"` | the same by the histograms of the subjects the atlas was made from (`label_scales.dat`) |
+| `-RENORM <file>` | `intensities` | the atlas's brightness from a text file: a label and its value on each line |
+| `-EXAMPLE <T1> <seg>` | `example` | ... from an example head with its labels |
+| `-FLASH` | `flash` | ... from an atlas of tissue parameters, for the head's sequence |
+| `-FLASH_PARMS <file>` | `tissue_parameters` | ... from a file of labels with their T1 and proton density |
+| `-TR`, `-TE`, `-ALPHA` | `repetition_time`, `echo_time`, `flip_angle` | the head's sequence (milliseconds, degrees) for the two before; without them the file's own |
+| `-INSERT <label> <value> <x> <y> <z> <half>` | `insertions` | a structure put into the atlas around a voxel of the head |
+| `-GSMOOTH <mm>` | `atlas_smoothing` | the atlas's classes blurred |
+| `-T2MASK <T2> <t>` | `t2_mask` | bright voxels of a T2 image outside the brain removed from the head |
+| `-AMASK <aseg> <T2> <t>` | `aseg_mask` | the same, kept away from the labels of an `aseg` |
+| `-LIKELIHOOD <w>` | `likelihood` | the weight of a second brightness term, the slope of the distance to the structure's mean |
+| `-MAP <w>` | `prior_likelihood` | the weight of the fit to all the structures possible at a node |
+| `-DIST <w>` | `distance` | the weight of the distances between neighbouring nodes |
+| `-area <w>` | `area` | the weight of the volume around each node |
+| `-RELABEL <0 or 1>` | `relabel` | each node takes the likeliest structure at its place before a level |
+| `-RELABEL_AVGS <n>` | `relabel_averages` | the same from `n` averages down |
+| `-uncompress` | `uncompress` | compressed nodes are freed before a level and after every step (the sizes of these steps are not FreeSurfer's to the digit: see below) |
+| `-rthresh <r>` | `compression_ratio` | how small a node's volume may become before that |
+| `-WM` | `white_matter_first` | a first registration of the white matter's nodes alone |
+| `-TL <atlas>` | `temporal_lobe_atlas` | a first registration to an atlas of the temporal lobes. FreeSurfer throws its result away; larmorx too |
+| `-TWM <points>` | `control_points` | control points of the temporal lobes' white matter: the border term keeps the hippocampus off them. Writes `twm.morphed.mgz` too |
+| `-Z <k>` | (command line only) | no effect in version 8.2.0 |
 | `-LH`, `-RH` | `hemisphere` | `"left"` or `"right"`: the other hemisphere's structures removed from the atlas |
 | `-NOCEREBELLUM` | `cerebellum=False` | the cerebellum and brain stem removed from the atlas |
 | `-ri <file>` | `intensity_scales` | label intensities of earlier runs, whose mean is applied to the atlas; up to 100 |
@@ -144,12 +177,15 @@ FreeSurfer's options that do nothing in its version 8.2.0 (`-F`, `-P`, `-SAMPLES
 `-WRITE_MEAN`, `-rusage`), its default `-nobigventricles` and those that only write diagnostic images are
 accepted with FreeSurfer's messages.
 
-**Not supported yet**, each ending the command with a message and exit status 1: `-GSMOOTH`,
-`-bigventricles`, `-uncompress`, `-NOBRIGHT`, `-TL`, `-WM`, `-TWM`, `-L`, `-X`, `-FLASH`,
-`-FLASH_PARMS`, `-EXAMPLE`, `-RENORM`, `-RENORM_MAP`, `-align`, `-secondpassrenorm`, `-read_lta`,
-`-cross-sequence`, `-cross-sequence-new`, `-histo-norm`, `-T2MASK`, `-AMASK`, `-INSERT`, `-area`,
-`-DIST`, and `-LIKELIHOOD`, `-MAP` and `-RELABEL` with a value other than 0. recon-all uses none of
-them.
+**Not supported yet**, each ending the command with a message and exit status 1: `-bigventricles` (a
+registration of enlarged ventricles before the others; recon-all's `-bigventricles` flag asks for it), and
+`-align` without `-no-re-init` for a head without an earlier morph (FreeSurfer then moves all the nodes by one
+new linear transform). `-NOBRIGHT` ends with a message too: FreeSurfer's program crashes with it on every
+head.
+
+With `-uncompress` the steps that free the compressed nodes have sizes up to 5 % from FreeSurfer's. Every
+other option gives FreeSurfer's files on the small heads of the validation (`--upstream-defects reproduce`,
+steps of a fixed size): the same bytes but for the nodes' places, which agree to 0.0002 voxel.
 
 ### Examples of `mri_ca_register`
 
@@ -157,6 +193,13 @@ recon-all's call, from the subject's `mri` folder:
 
 ```bash
 larmorx --n-threads 8 freesurfer mri_ca_register -nobigventricles -T transforms/talairach.lta -align-after -mask brainmask.mgz norm.mgz $FREESURFER_HOME/average/RB_all_2020-01-02.gca transforms/talairach.m3z
+```
+
+recon-all's longitudinal call for one time point (`previous` in Python), from its `mri` folder: it starts
+from the morph of the subject's template, and only the last levels run:
+
+```bash
+larmorx --n-threads 8 freesurfer mri_ca_register -nobigventricles -levels 2 -A 1 -L $SUBJECTS_DIR/template/mri/transforms/talairach.m3z identity.nofile -align-after -mask brainmask.mgz norm.mgz $FREESURFER_HOME/average/RB_all_2020-01-02.gca transforms/talairach.m3z
 ```
 
 A morph's inverse:
@@ -180,6 +223,23 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
   an error that names the line.
 - **FS-1486**: a head of unsigned 16-bit voxels is never blurred. Here it is blurred like the other
   types.
+
+- **FS-615**: `-T2MASK` crashes where a voxel outside the brain is left. Here the mask is made.
+- **FS-1352**: `-cross-sequence` and `-RENORM_MAP` crash with an atlas that has no label above 100. Here
+  every label is looked at.
+- **FS-2320**: a missing T2 image is told as `(null)`. Here it is named.
+- **FS-2321**: `-cross-sequence-new` with an earlier morph finds no voxel of any tissue, tells an error for
+  each and changes nothing. Here the voxels are sorted by the morph.
+- **FS-2322**: `-TWM` crashes without `-T`. Here it works.
+- **FS-2323**: `-TL` with an earlier morph loses that morph: the registration starts where the temporal
+  lobes' ended. Here the earlier morph is kept.
+- **FS-2324**: `-NOBRIGHT` always crashes. Here a message, in both modes.
+- **FS-2325**: `-INSERT` with several images gives the structure variances without an inverse, and the
+  registration ends with an error. Here each image varies by itself.
+- **FS-2326**: an output whose name is no morph's is not written after the whole registration, with status 0.
+  Here the name is refused at once.
+- **FS-2327**: `-LIKELIHOOD` takes the slope at a node near a first face of the head's volume from another
+  place, and none near a last face. Here the node's own.
 
 Several other behaviours are kept in both modes, because pipelines may rely on them or because
 correcting them has not been measured yet. The specification lists them

@@ -11718,6 +11718,73 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+@case("cli.freesurfer.mri_ca_register.options", covers=("cli:freesurfer mri_ca_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """The options recon-all does not use: the other terms with the labels taken anew; an earlier morph, its compressed
+    nodes freed, written as a volume; the atlas matched before the registration, twice, each structure by its own
+    transform; by tissues, with a structure put in and the white matter registered first; two images; an atlas of T1 and
+    PD brought to a FLASH image behind a T2 mask; what is refused."""
+    _car_atlas(ctx.dir / "atlas.gca")
+    _car_mgh(ctx.dir / "norm.mgh", _car_head()[0])
+    small = ctx.dir / "two"
+    small.mkdir()
+    _emr_files(small)
+    (small / "two.gca").write_bytes(_emr_atlas(0))
+    (small / "tissue.gca").write_bytes(_emr_atlas(2))
+    (small / "flash.mgh").write_bytes(
+        (small / "head.mgh").read_bytes() + struct.pack(">4f", 18, 0.5, 4, 0)
+    )
+    one, few = ["norm.mgh", "atlas.gca"], ["-levels", "1", "-N", "2"]
+    terms = [
+        "-MAP",
+        "0.5",
+        "-DIST",
+        "1",
+        "-area",
+        "1",
+        "-LIKELIHOOD",
+        "0.3",
+        "-RELABEL",
+        "1",
+        "-VF",
+        "field.txt",
+    ]
+    earlier = ["-L", "terms.m3d", "identity.nofile", "-FIXED", "-A", "4", "-uncompress"]
+    aligned = ["-align", "-no-re-init", "-secondpassrenorm", "-GSMOOTH", "2", "-write_gca", "matched.gca"]  # fmt: skip
+    tissues = ["-cross-sequence-new", "-INSERT", "17", "80", "8", "8", "8", "1", "-WM"]
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    os.environ.pop("OMP_NUM_THREADS", None)
+    os.chdir(ctx.dir)
+    out: dict[str, Any] = {}
+    try:
+        folders = (os.getcwd(), ctx.dir)
+        for name, globals_, argv in (
+            ("terms", ["--n-threads", "3"], [*few, *terms, *one, "terms.m3d"]),
+            ("earlier", ["--n-threads", "2"], [*few, *earlier, *one, "earlier.mgh"]),
+            ("aligned", ["--n-threads", "2"], [*few, *aligned, *one, "aligned.m3d"]),
+            ("tissues", ["--n-threads", "3"], [*few, *tissues, *one, "tissues.m3d"]),
+            ("two", ["--n-threads", "2"], [*few, "-align-after", "two/head.mgh", "two/mask.mgh", "two/two.gca", "two.m3d"]),
+            ("flash", ["--n-threads", "2"], [*few, "-FLASH", "-T2MASK", "two/head.mgh", "110", "two/flash.mgh", "two/tissue.gca", "flash.m3d"]),
+            ("ventricles", [], ["-bigventricles", *one, "x.m3d"]),
+            ("ending", ["--n-threads", "1"], [*one, "x.txt"]),
+        ):  # fmt: skip
+            code, *streams = _core.cli_main(["larmorx", "--implementation", "clean-room", *globals_, "freesurfer", "mri_ca_register", *argv], [], None)  # fmt: skip
+            texts = (_car_text(t, *folders) for t in streams)
+            out.update(_status_outputs(name, (code, *texts)))
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+    for path in sorted(p for p in ctx.dir.iterdir() if p.is_file()):
+        if path.name not in ("atlas.gca", "norm.mgh"):
+            data = path.read_bytes()
+            data = gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
+            # (the transforms' file says who wrote it and when)
+            data = re.sub(rb"(?m)^# created by .*$", b"", data)
+            out[path.name] = hashlib.sha256(data).hexdigest()
+    return out
+
+
 @case("py.freesurfer.mri_ca_register", covers=("lx.freesurfer.mri_ca_register",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mri_ca_register`` of the head and its mask in memory, recon-all's settings on

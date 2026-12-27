@@ -88,3 +88,6 @@ def by_lines(program: str, module: str) -> Tool:
 
 MRI_LABEL2LABEL = by_lines("mri_label2label", "freesurfer_label2label")
 MRI_SURF2VOLSEG = by_lines("mri_surf2volseg", "freesurfer_surf2volseg")
+MRIS_LABEL2ANNOT = by_lines("mris_label2annot", "freesurfer_label2annot")
+MRIS_JACOBIAN = by_lines("mris_jacobian", "freesurfer_jacobian")
+MRI_BRAINVOL_STATS = by_lines("mri_brainvol_stats", "freesurfer_brainvol_stats")

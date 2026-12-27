@@ -13,9 +13,20 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_label2label.md`](../../specs/mri_label2label.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-label2label.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-label2label.md).
+
+It has **a clean room** too (`crates/larmorx-fs-measures`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_label2label.md`](../../specs/mri_label2label.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-measures/PROVENANCE.md); [the record](../validation/freesurfer-label2label.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its files are FreeSurfer's: every label of recon-all's calls on the recorded heads, and those of every option; by default it differs only where a defect below
+is corrected.
+
+**Speed.** FreeSurfer reads four surfaces, builds two tables of their vertices and asks for the nearest vertex of each of the target's 130,000. Here only those
+near the label's own vertices are asked for. A label of `fsaverage` on a head, whole program, a first estimate on a busy machine: 0.09 s (FreeSurfer: 5), and
+the cortex's label 0.4 s on one thread, 0.3 on four (FreeSurfer: 10).
 
 ## Python
 
@@ -103,7 +114,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--help`, `--version` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -138,5 +149,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1502**: mri_label2label --baryfill with a label point at a negative vertex (a volume label's) writes into the memory before its vertex mask, and glibc aborts the program when the mask is freed (status 134, double free or corruption (out) measured for a surface of fewer than 32,768 vertices; the program's buffered output lost); larmorx leaves such points out of the mask by default (reproduce: the abort).
 - **FS-2023**: FreeSurfer's scripts (bbregister, mri_nu_correct.mni, vertexvol, pctsurfcon, seg2cc and others) and mri_vol2vol, mri_surf2surf and mri_label2label end at once where FREESURFER_HOME is not set (mri_vol2vol and mri_label2vol also without SUBJECTS_DIR), or the folder holds no sources.csh, although most calls read nothing there; larmorx asks for a folder only where it reads one of its files by default, without a notice (reproduce: FreeSurfer's messages and status 1).
 - **FS-1996**: label-cortex --hip-amyg with the v8 options (FS_V8_XOPTS) and their file missing gives the message 'ERROR: cannot find ...' to mri_label2label as its next arguments, which then fails on a volume named ERROR:; corrected: the message, status 1.
+- **FS-2432**: mri_label2label --annot-fill-holes with an annotation (or volume) of another number of vertices than the surface's: with fewer FreeSurfer crashes, with more it takes the first ones, status 0; corrected: an error, status 1; reproduce: the crash, or the first vertices.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

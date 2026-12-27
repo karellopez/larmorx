@@ -83,6 +83,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("lta_convert"),
     volumes("mri_add_xform_to_header"),
     volumes("mri_binarize"),
+    measures("mri_brainvol_stats"),
     CleanRoom {
         tool: "mri_ca_label",
         no_replica: None,
@@ -142,6 +143,8 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     surfaces("mris_autodet_gwstats"),
     surfaces("mris_curvature"),
     surfaces("mris_inflate"),
+    measures("mris_jacobian"),
+    measures("mris_label2annot"),
     surfaces("mris_place_surface"),
     surfaces("mris_register"),
     surfaces("mris_sphere"),

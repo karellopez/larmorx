@@ -364,7 +364,7 @@ fn run(p: &mut Process, argv: &[Vec<u8>], args: &[Vec<u8>]) -> Result<i32, Stop>
         .entries
         .first()
         .and_then(Option::as_ref)
-        .map_or(-1, colour);
+        .map_or(0, colour);
     if o.largest && o.unknown_wins && !o.limited {
         p.put_out(format!("\nApply unknown stat ... (annot_unknown={zero} (0))\n").as_bytes());
         let mut lines = String::new();

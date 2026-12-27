@@ -16,6 +16,14 @@ LARMORX_KEEP_TOPOLOGY=<folder> cargo test --release -p larmorx-fs-topology --tes
 - Every official run goes through the oracle-output cache; `beside.py` refuses any option it does not know to be harmless (a debugging option of an official FreeSurfer program prints the licence file).
 - **One term at a time**: `-mri 0 -curv 0 -unmri 0` leaves the curvatures alone in the printed fitness, six decimals of it, over a thousand first patches a run (`-niters 0 -patches 1000`): the way each rounding was found.
 
+## Results (relay 3, 2026-12-27; `reproduce`)
+
+- **Every line of the runs on the twelve recorded hemispheres is FreeSurfer's**, and every file (relay 2: nine of twelve). Question 16 below was which corner of a new face stands first: the
+  specification says now that each corner's normal is the unsmoothed original surface's, looked at from the sphere's middle to the face's; 1,500 of 1,500 first patches of the two defects then have FreeSurfer's fitness.
+- Three of the five random cases left open: the sphere is centred from the positions that were kept, not from those the measures had moved (a vertex without a direction is moved by up to a thousandth of a millimetre).
+- Faster with the same bits, three to four times on one thread (`crates/larmorx-fs-topology`): ds005454 lh 27 s of processor time before, 10 after, on a busy machine.
+- `many_pieces.py`: `mris_extract_main_component` on surfaces of up to 65,919 pieces, both modes as FreeSurfer or as the specification corrects it.
+
 ## Results (relay 2, 2026-12-27; `reproduce`)
 
 - **Every option but the printed counts of FreeSurfer's own data structure**: 103 calls on small made subjects give the official program's status, both streams and every file (up to 945 files a call): the three searches, every kind of smoothing, `-edge_table`, `-variable`, `-add`, the soap bubble, `-save` with `-movie`, the louder

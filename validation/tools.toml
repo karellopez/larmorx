@@ -1132,6 +1132,20 @@ status = "`experimental` ({freesurfer-curvature.pass} of {freesurfer-curvature.c
 
 
 [[tool]]
+id = "freesurfer-first-surface"
+title = "FreeSurfer's mri_tessellate, mris_extract_main_component, mris_euler_number and mris_defects_pointset, clean rooms (the cortex's first surface cut out of a volume, its largest part kept, its holes counted, its defects as points)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_tessellate", "larmorx freesurfer mris_extract_main_component", "larmorx freesurfer mris_euler_number", "larmorx freesurfer mris_defects_pointset"]
+how = "clean room, `experimental` (2026-12-27: every option, format, message and failure case of the four programs' texts in `specs/`; the replicas in `larmorx-freesurfer`, not released yet; FS-1337 to FS-1340, FS-1395 to FS-1400, FS-1516 to FS-1519 and FS-2401 corrected by default)"
+validation = "[{freesurfer-first-surface.pass} of {freesurfer-first-surface.compared}](record:freesurfer-first-surface) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's calls on the recorded heads, every byte of the files but their dates"
+
+[[record]]
+id = "freesurfer-first-surface"
+larmorx = "`larmorx freesurfer mri_tessellate`, `mris_extract_main_component`, `mris_euler_number`, `mris_defects_pointset` (clean rooms, `crates/larmorx-fs-topology`)"
+reference = "FreeSurfer 8.2.0's programs of these names, run beside larmorx in a folder made for the case; recon-all's own files and log"
+status = "`experimental` ({freesurfer-first-surface.pass} of {freesurfer-first-surface.compared} cases identical)"
+
+[[tool]]
 id = "freesurfer-fix-topology"
 title = "FreeSurfer's mris_fix_topology, clean room (a surface of the cortex without holes and handles)"
 eco = "freesurfer"

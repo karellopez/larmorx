@@ -11,9 +11,18 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_tessellate.md`](../../specs/mri_tessellate.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-tessellate.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-tessellate.md).
+
+It has **a clean room** too (`crates/larmorx-fs-topology`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_tessellate.md`](../../specs/mri_tessellate.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-topology/PROVENANCE.md); [the record](../validation/freesurfer-first-surface.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+With `upstream_defects="reproduce"` it gives FreeSurfer's files byte for byte (the time and the user in its command-line record aside) and every
+printed line. By default the same but for a label that is not a number (FS-1339: an error; FreeSurfer goes around the voxels of 0), an STL file
+of `new` that is told as a failure though it was written (FS-2401), and the failures FS-1337, FS-1340, FS-1395 and FS-174. A row of corners is looked
+at whole, many at a time, where FreeSurfer looks at twelve faces around each corner.
 
 ## Python
 
@@ -59,7 +68,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-seed` | | Read, and without an effect on anything. |
 | `-help`, `-usage`, `-version`, `-?`, `-U` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -72,6 +81,7 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1339**: mri_tessellate given a label value that is not a number tessellates the label 0 (the background) without a word: larmorx ends with an error (exit status 1) by default (reproduce: FreeSurfer's).
 - **FS-1340**: mri_tessellate sizes two of its tables as 600 and 800 times a slice's voxels in int arithmetic: for slices of more than 3,579,139 voxels the size wraps, so the program stops with 'Cannot calloc()' (a negative size) or writes past a table too small (a crash); larmorx's tables are what the program uses by default, noted (reproduce: FreeSurfer's end).
 - **FS-1395**: mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted.
+- **FS-2401**: mri_tessellate -new to an STL file (<name>.stl) writes the file and ends with status 1, without its last line, as if it had failed; corrected: status 0 and the line.
 - **FS-1835**: recon-all loses the expert options of a program when they are -n alone (mri_tessellate -n, mri_watershed -n): the program runs without them; corrected: it gets -n.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

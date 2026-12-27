@@ -136,6 +136,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_segment"),
     cortex("mri_segreg"),
     volumes("mri_segstats"),
+    topology("mri_tessellate"),
     cortex("mri_vol2surf"),
     volumes("mri_vol2vol"),
     CleanRoom {
@@ -148,6 +149,9 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mris_calc"),
     surfaces("mris_autodet_gwstats"),
     surfaces("mris_curvature"),
+    topology("mris_defects_pointset"),
+    topology("mris_euler_number"),
+    topology("mris_extract_main_component"),
     topology("mris_fix_topology"),
     surfaces("mris_inflate"),
     surfaces("mris_place_surface"),

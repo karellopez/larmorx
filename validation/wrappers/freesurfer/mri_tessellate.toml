@@ -31,3 +31,12 @@ output = { is = "surface: The surface.", out = true, main = true }
 [left_out]
 "-seed" = "read, and without an effect on anything"
 "-help, -usage, -version, -?, -U" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-topology"
+record = "freesurfer-first-surface"
+about = """
+With `upstream_defects="reproduce"` it gives FreeSurfer's files byte for byte (the time and the user in its command-line record aside) and every
+printed line. By default the same but for a label that is not a number (FS-1339: an error; FreeSurfer goes around the voxels of 0), an STL file
+of `new` that is told as a failure though it was written (FS-2401), and the failures FS-1337, FS-1340, FS-1395 and FS-174. A row of corners is looked
+at whole, many at a time, where FreeSurfer looks at twelve faces around each corner."""

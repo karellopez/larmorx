@@ -120,10 +120,9 @@ pub(crate) fn squares(
         }
         if z < d {
             count(z + 1, &mut next);
-            let mut n = out.vertices.len() as u32;
-            for (to, _) in numbers[1].iter_mut().zip(&next).filter(|(_, f)| **f != 0) {
+            let after = numbers[1].iter_mut().zip(&next).filter(|(_, f)| **f != 0);
+            for ((to, _), n) in after.zip(out.vertices.len() as u32..) {
                 *to = n;
-                n += 1;
             }
         }
         for k in first..out.vertices.len() {

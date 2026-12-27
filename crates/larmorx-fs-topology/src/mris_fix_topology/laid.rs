@@ -148,10 +148,10 @@ impl Laid {
         for (k, block) in self.blocks.iter().enumerate() {
             let mut met = [false; LANES];
             let mut any = false;
-            for i in 0..LANES {
-                let shared = block.cells[i] & q.cells;
-                met[i] = (shared & 0xffff != 0) & (shared >> 16 != 0);
-                any |= met[i];
+            for (met, cells) in met.iter_mut().zip(&block.cells) {
+                let shared = cells & q.cells;
+                *met = (shared & 0xffff != 0) & (shared >> 16 != 0);
+                any |= *met;
             }
             if !any {
                 continue;
@@ -168,7 +168,8 @@ impl Laid {
                 let half = whole / 2.0;
                 let inside = (half.abs() >= (d * x - b * y - half).abs())
                     & (half.abs() >= (a * y - c * x - half).abs());
-                let ask = !(whole.abs() >= STEEP) | (block.out[i] != 0) | all;
+                let steep = whole.abs() >= STEEP;
+                let ask = !steep | (block.out[i] != 0) | all;
                 let what = if ask { 2 } else { u8::from(inside) };
                 may[i] = if met[i] & apart { what } else { 0 };
             }

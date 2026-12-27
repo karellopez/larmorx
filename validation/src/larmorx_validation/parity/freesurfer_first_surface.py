@@ -9,16 +9,22 @@ kept. No option of debugging, no diagnostic variable: FreeSurfer's programs may 
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
 import struct
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 
-from larmorx_validation.parity.freesurfer_file_names import available
+from larmorx_validation.parity.freesurfer_file_names import available, larmorx
 from larmorx_validation.parity.freesurfer_fix_topology import write_surface
-from larmorx_validation.parity.freesurfer_lines import Lines
+from larmorx_validation.parity.freesurfer_lines import Lines, folder
+from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-first-surface"
@@ -257,3 +263,108 @@ DRAWN: dict[str, Callable[[np.random.Generator, Path], str]] = {
 #: Seeded lines of each tier: their count and seed.
 RANDOM = {"smoke": (12, 1), "standard": (150, 2)}
 LINES_OF = {p: Lines(p, fill, LINES[p], RANDOM, DRAWN[p], {"mask": mask}) for p in PROGRAMS}
+#: The programs whose recorded steps are replayed; the others' answers are in the subject's folder and its log.
+REPLAYED = ("mri_tessellate", "mris_extract_main_component")
+REPLAY = [sys.executable, "-P", "-m", "larmorx_validation", "freesurfer-replay"]
+
+
+def replay(run: str, checks: CheckList) -> None:
+    """recon-all's own calls of a recording done again on what it kept before each: every file the recorded one."""
+    listed = subprocess.run([*REPLAY, "steps", run], capture_output=True, text=True, check=True)
+    steps = [w[0] for w in map(str.split, listed.stdout.splitlines()) if len(w) > 1 and w[1] in REPLAYED]  # fmt: skip
+    checks("the recorded steps", len(steps) > 0, metric="steps", value=len(steps))
+    if not steps:
+        return
+    with folder(lambda where: None) as at:
+        import larmorx
+
+        # (the replay starts it with an environment of its own)
+        home = Path(larmorx.__file__).resolve().parents[1]
+        ours = f"env PYTHONPATH={home} {sys.executable} -m larmorx --implementation clean-room --upstream-defects reproduce freesurfer"
+        out = at.where / "report.json"
+        call = [*REPLAY, "run", "--threads", "1", "--work", str(at.where / "work"), "--command", ours, "--json", str(out), run, *steps]  # fmt: skip
+        done = subprocess.run(call, capture_output=True, text=True, check=False)
+        reports = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else []
+        checks("every step done", len(reports) == len(steps), detail=done.stderr[-300:])
+        for r in reports:
+            files = "; ".join(f"{x['path']}: {x['detail']}" for x in r["files"])
+            checks(r["step"], r["verdict"] == "reproduced", detail=files[:600])
+
+
+def run_head(head: Path, checks: CheckList) -> None:
+    """recon-all's calls on a recorded head: both programs that make surfaces again, the counts its log holds, the defects' points."""
+    replay(head.parent.parent.name, checks)
+    log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    with folder(lambda where: None) as at:
+        for side in ("lh", "rh"):
+            for name in (f"surf/{side}.orig.premesh", f"surf/{side}.orig.nofix", f"surf/{side}.defect_labels", f"label/{side}.nofix.cortex.label"):  # fmt: skip
+                if (head / name).is_file():
+                    (at.where / name).parent.mkdir(exist_ok=True)
+                    shutil.copyfile(head / name, at.where / name)
+            kept = re.search(rf"\n mris_euler_number \S*{side}\.orig\.premesh ?\n\n?(.*?total defect index = \d+)", log, re.S)  # fmt: skip
+            points = head / "surf" / f"{side}.defects.pointset"
+            for mode in ("reproduce", "fix"):
+                if kept:
+                    (code, out, err), _ = larmorx("mris_euler_number", [f"surf/{side}.orig.premesh"], at.where, {}, mode)  # fmt: skip
+                    same = code == 0 and out.strip() == kept[1].strip()
+                    checks(f"{side}, {mode}: mris_euler_number", same, detail=f"{out[-300:]} {err[-200:]}")  # fmt: skip
+                if not points.is_file():
+                    continue
+                words = f"-s surf/{side}.orig.nofix -d surf/{side}.defect_labels -o out --label label/{side}.nofix.cortex.label"
+                (code, _, err), _ = larmorx("mris_defects_pointset", words.split(), at.where, {}, mode)  # fmt: skip
+                made = at.where / "out"
+                same = code == 0 and made.is_file() and made.read_bytes() == points.read_bytes()
+                checks(f"{side}, {mode}: mris_defects_pointset", same, detail=err[-300:])
+                made.unlink(missing_ok=True)
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    if case.payload[0] == "recorded":
+        run_head(Path(case.payload[1]), checks)
+    else:
+        LINES_OF[case.payload[0]].run(case.payload[1], checks)
+
+
+#: The run the smoke tier looks at.
+QUICK = "ds005454-sub-16-classic"
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    out = []
+    for program in PROGRAMS:
+        for c in LINES_OF[program].cases(tier):
+            out.append(Case(f"{program}-{c.id}", c.category, f"{program}: {c.description}", (program, c)))  # fmt: skip
+    heads = [h for h in recorded() if (h / "surf" / "lh.orig.premesh").is_file()]
+    if tier == "smoke":
+        heads = [h for h in heads if h.parent.parent.name == QUICK]
+    what = "recon-all's calls of the four programs on a recorded head"
+    return out + [
+        Case(f"calls-{h.parent.parent.name}", "recorded", what, ("recorded", os.fspath(h)))
+        for h in heads
+    ]
+
+
+def suite() -> Suite:
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer's small programs around the cortex's first surface: the clean rooms",
+        tool="larmorx freesurfer mri_tessellate, mris_extract_main_component, mris_euler_number and mris_defects_pointset (the clean rooms, crates/larmorx-fs-topology)",
+        reference="FreeSurfer 8.2.0's programs of these names, run beside larmorx in a folder made for the case; recon-all's own files and log",
+        thresholds=[
+            ("exit status, standard output, standard error, every file", "identical with `reproduce`"),
+            ("the default", "identical, or the specification's answer with the defect named"),
+            ("recon-all's calls", "every byte of the files but their dates and users, every line of the counts"),
+        ],
+        cases=cases,
+        run_case=run_case,
+        notes="The clean rooms were written from `specs/mri_tessellate.md`, `specs/mris_extract_main_component.md`, `specs/mris_euler_number.md` and `specs/mris_defects_pointset.md`, the library's texts and runs of FreeSurfer's programs. "
+        "A surface without a face, or one whose text file says that vertices are taken out, ends FreeSurfer's programs with a failed assertion while they read it: larmorx says so and ends with status 1 (FS-03). "
+        "More than 32,767 pieces of a surface (FS-1397) were compared once by hand, on three surfaces of up to 65,919 pieces (`validation/investigations/freesurfer-cleanroom-topology/many_pieces.py`): FreeSurfer needs a minute for one.",
+        highlights=lambda results: [
+            f"**Compared:** {sum(len(v) for p in LINES.values() for _, v in p.values())} chosen lines and seeded ones of the four programs on small made volumes and surfaces, and recon-all's calls on the recorded heads.",
+        ],
+    )  # fmt: skip

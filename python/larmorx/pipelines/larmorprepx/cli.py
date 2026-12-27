@@ -282,6 +282,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--upstream-defects", choices=("fix", "reproduce"), default="fix",
         help="'reproduce' keeps the errors of the original programs, to compare with fMRIPrep 25.2.6",
     )  # fmt: skip
+    g.add_argument(
+        "--releases", choices=("newest", "fmriprep-25.2.6"),
+        help="where fMRIPrep's own steps changed between releases (the field map from images of opposite phase "
+        "encoding, for one), which to follow: the newest (default), or those inside fMRIPrep 25.2.6 (default with "
+        "'--upstream-defects reproduce')",
+    )  # fmt: skip
 
     g = parser.add_argument_group("the computer")
     g.add_argument(
@@ -394,7 +400,9 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         fd_threshold=args.fd_spike_threshold,
         dvars_threshold=args.dvars_spike_threshold,
     )
-    reproduce = args.upstream_defects == "reproduce"
+    releases = args.releases or (
+        "fmriprep-25.2.6" if args.upstream_defects == "reproduce" else "newest"
+    )
     threads = args.n_threads or _processors()
     if args.omp_nthreads:
         threads = min(threads, args.omp_nthreads)
@@ -404,7 +412,7 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         n_threads=threads,
         random_seed=args.random_seed,
         sloppy=args.sloppy,
-        versions=FMRIPREP_25_2_6 if reproduce else Versions(),
+        versions=Versions() if releases == "newest" else FMRIPREP_25_2_6,
     )
     return Request(
         dataset=args.bids_dir.absolute(),

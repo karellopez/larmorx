@@ -79,25 +79,32 @@ def _maps_recorded(run: Recorded) -> dict[str, Any]:
     return out
 
 
-def _estimators(run: Recorded, settings: Settings) -> dict[str, distortion.Estimator]:
+def _estimators(
+    run: Recorded, settings: Settings
+) -> tuple[dict[str, distortion.Estimator], dict[Path, str]]:
     syn = "--use-syn-sdc" in run.run.arguments
     label = re.search(r"--participant-label (\S+)", run.run.arguments)
     runs = [r.echoes for r in _runs(run)]
     return distortion.find_estimators(
         _layout(run), label[1] if label else "", None, runs, without_fieldmap=syn, settings=settings
-    )[0]
+    )
+
+
+def _head(run: Recorded, estimator: distortion.Estimator) -> Head | None:
+    """fMRIPrep's anatomy, for a field map made from it."""
+    if estimator.kind != "ANAT":
+        return None
+    return Head(
+        run.derivative("*_desc-preproc_T1w.nii.gz"),
+        run.derivative("*_desc-brain_mask.nii.gz"),
+        run.derivative("*_from-MNI152NLin2009cAsym_to-T1w_mode-image_xfm.h5"),
+    )
 
 
 def _maps(run: Recorded, settings: Settings, folder: Path) -> dict[str, Any]:
     out = {}
-    for name, estimator in _estimators(run, settings).items():
-        head = None
-        if estimator.kind == "ANAT":
-            head = Head(
-                run.derivative("*_desc-preproc_T1w.nii.gz"),
-                run.derivative("*_desc-brain_mask.nii.gz"),
-                run.derivative("*_from-MNI152NLin2009cAsym_to-T1w_mode-image_xfm.h5"),
-            )
+    for name, estimator in _estimators(run, settings)[0].items():
+        head = _head(run, estimator)
         place = folder / name
         place.mkdir(parents=True)
         made = distortion.estimate_fieldmap(estimator, head, out_dir=place, settings=settings)
@@ -349,21 +356,46 @@ def _whole_recorded(run: Recorded, b: str) -> dict[str, Any]:
     }
 
 
-def _whole(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str, Any]:
-    """The run from the raw images to its files, on fMRIPrep's anatomy and field map."""
+def _whole(
+    run: Recorded, b: str, settings: Settings, folder: Path, own_map: bool = False
+) -> dict[str, Any]:
+    """The run from the raw images to its files, on fMRIPrep's anatomy and field map (``own_map``: on
+    larmorprepx's own field map)."""
     templates, space = _templates(run), parse_space(SPACE)
     made, this = _anatomy(run), _bold_run(run, b)
     out = Derivatives(folder / "out", templates, settings, Path(run.run.mounts["/data"]))
+    work, fieldmap, files = Work(folder / "work"), _fieldmap(run, b), {}
+    if own_map:
+        found, of_run = _estimators(run, settings)
+        estimator = found[of_run[this.file]]
+        fieldmap, written = out.fieldmap(
+            work.run(
+                distortion.estimate_fieldmap, estimator, _head(run, estimator), settings=settings
+            )
+        )
+        name = fieldmap.image.name
+        files["field map"] = next(p for k, p in written.files.items() if k == name)
     target = functional.Target(
         space, templates.head(space, 2), made.normalization(space).to_template
     )
     functional.process_run(
-        this, made, _fieldmap(run, b), templates.bold(), out, Work(folder / "work"),
+        this, made, fieldmap, templates.bold(), out, work,
         functional.Options(), settings, native=True, in_t1w=True, targets=[target],
     )  # fmt: skip
     root = folder / "out" / this.file.parent.relative_to(run.run.mounts["/data"])
     theirs = _whole_recorded(run, b)
-    return {k: root / v.name if (root / v.name).is_file() else None for k, v in theirs.items()}
+    return files | {
+        k: root / v.name if (root / v.name).is_file() else None for k, v in theirs.items()
+    }
+
+
+def _own_map_recorded(run: Recorded, b: str) -> dict[str, Any]:
+    fieldmap = _fieldmap(run, b)
+    return {"field map": fieldmap.image, **_whole_recorded(run, b)} if fieldmap else {}
+
+
+def _own_map(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str, Any]:
+    return _whole(run, b, settings, folder, True) if _fieldmap(run, b) else {}
 
 
 STEPS = (
@@ -373,4 +405,5 @@ STEPS = (
     ("bold-space", "the series, reference, mask and T2* in the T1w's space and the template's", _space_recorded, _space, False),
     ("bold-confounds", "the table of confounds, from the series in the run's own space", _confounds_recorded, _confounds, False),
     ("bold-chain", "a run from the raw images to all its files, on fMRIPrep's anatomy and field map", _whole_recorded, _whole, True),
+    ("bold-chain-map", "the same with larmorprepx's own field map, for the runs that have one", _own_map_recorded, _own_map, True),
 )  # fmt: skip

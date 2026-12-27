@@ -102,13 +102,18 @@ def _volumes(path: Path) -> Iterator[np.ndarray]:
 
 def _series(a: Path, b: Path) -> Difference:
     """Two series of volumes, without either in memory whole: how many values differ, the largest difference,
-    the correlation of all values."""
+    the correlation of all values; and where a brain mask lies beside the recorded one (``a``), inside it the correlation
+    of the mean images and of each voxel's time course."""
     import nibabel as nb
 
     x, y = nb.load(a), nb.load(b)
     if x.shape != y.shape:
         return Difference(False, False, f"the size {x.shape} against {y.shape}")
-    n = np.zeros(6)
+    beside = a.with_name(a.name.replace("desc-preproc_bold", "desc-brain_mask"))
+    brain = None
+    if beside != a and beside.is_file():
+        brain = np.asarray(nb.load(beside).dataobj).ravel(order="F") > 0
+    n, each = np.zeros(6), np.zeros((5, 0 if brain is None else int(brain.sum())))
     differ, largest, count = 0, 0.0, 0
     for p, q in zip(_volumes(a), _volumes(b), strict=True):
         gap = np.abs(p - q)
@@ -116,6 +121,9 @@ def _series(a: Path, b: Path) -> Difference:
         largest = max(largest, float(np.nanmax(gap)))
         count += p.size
         n += [p.sum(), q.sum(), p @ p, q @ q, p @ q, 0]
+        if brain is not None:
+            u, v = p[brain], q[brain]
+            each += [u, v, u * u, v * v, u * v]
     spread = (n[2] - n[0] ** 2 / count) * (n[3] - n[1] ** 2 / count)
     r = float((n[4] - n[0] * n[1] / count) / np.sqrt(spread)) if spread > 0 else float(differ == 0)
     affine = float(np.abs(x.affine - y.affine).max())
@@ -124,7 +132,38 @@ def _series(a: Path, b: Path) -> Difference:
         text = "every value" + (f"; the affines differ by {affine:.2g}" if affine else "")
         return Difference(affine == 0, affine < 1e-4, text, numbers)
     text = f"{differ:,} of {count:,} values differ, at most {largest:.3g}, r = 1 - {1 - r:.2g}"
+    if brain is not None:
+        t = x.shape[3]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            courses = (each[4] - each[0] * each[1] / t) / np.sqrt(
+                (each[2] - each[0] ** 2 / t) * (each[3] - each[1] ** 2 / t)
+            )
+        courses = courses[np.isfinite(courses)]
+        numbers["brain_mean_image"] = float(np.corrcoef(each[0], each[1])[0, 1])
+        numbers["brain_courses"] = [float(v) for v in np.percentile(courses, [50, 5])]
+        text += f"; in the brain: mean image r = {numbers['brain_mean_image']:.4f}, a voxel's time course r = "
+        text += "{:.4f} (median), {:.4f} (5 %)".format(*numbers["brain_courses"])
     return Difference(False, r >= NCC and affine < 1e-4, text, numbers)
+
+
+def _field(a: Path, b: Path) -> Difference:
+    """Two field maps (Hz), inside the brain mask beside the recorded one (``a``): how far apart they lie as a
+    whole, and how much they differ besides."""
+    (x, first, _), (y, second, _) = load(a), load(b)
+    x, y = np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
+    if x.shape != y.shape:
+        return Difference(False, False, f"the size {x.shape} against {y.shape}")
+    affine = float(np.abs(first - second).max())
+    if np.array_equal(x, y) and affine == 0:
+        return Difference(True, True, "every value")
+    mask = a.with_name(re.sub(r"desc-[^_]+_fieldmap", "desc-brain_mask", a.name))
+    inside = np.asarray(load(mask)[0]).reshape(x.shape) > 0
+    gap = (y - x)[inside]
+    middle, r = float(np.median(gap)), float(np.corrcoef(x[inside], y[inside])[0, 1])
+    rest = float(np.sqrt(np.mean((gap - middle) ** 2)))
+    text = f"in the brain {middle:+.3g} Hz from fMRIPrep's (median), {rest:.3g} Hz besides, r = {r:.5f}"
+    numbers = {"ncc": r, "median_hz": middle, "rest_hz": rest, "affine_diff": affine}
+    return Difference(False, r >= NCC and abs(middle) < 1 and affine < 1e-4, text, numbers)
 
 
 def _decay(a: Path, b: Path) -> Difference:
@@ -152,8 +191,10 @@ def _images(name: str, a: Path, b: Path) -> Difference:
         return _series(a, b)
     if "T2" in name:
         return _decay(a, b)
+    if name == "field map":
+        return _field(a, b)
     labels = name.endswith("mask") or name in ("labels", "segmentation")
-    d = compare_files(a, b, "labels" if labels else None)
+    d = compare_files(a, b, "labels" if labels else "intensity")
     text = d.summary()
     if d.note:
         return Difference(False, False, d.note, {"note": d.note})

@@ -5,6 +5,7 @@
 //! [`options`] reads the command line (§1), [`program`] follows FreeSurfer's steps (§2), [`guide`] says what an
 //! atlas knows, [`masks`] makes the last changes of the result.
 
+mod alike;
 mod balloon;
 mod basins;
 mod fitted;
@@ -253,7 +254,7 @@ fn strip(
     let on = if o.template == Template::None {
         alone(&found, &v, size)
     } else {
-        fitted::fitted(p, o, &found, [input, &v], size, m, guide, threads)?
+        fitted::fitted(p, o, &found, input, size, m, guide, threads)?
     };
     let mut out = crate::voxels::like(p, m, types::UCHAR, 1)?;
     let voxels = out.voxels.as_deref_mut().ok_or(CRASHED)?;

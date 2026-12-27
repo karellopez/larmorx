@@ -7,6 +7,7 @@ use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::{Process, Stop};
 use rayon::prelude::*;
 
+use super::alike;
 use super::guide::Guide;
 use super::options::Options;
 use super::white::{self, White};
@@ -14,9 +15,9 @@ use super::{CRASHED, Size, error};
 use crate::text::doubles;
 
 /// Outside every basin.
-const NONE: u32 = 0;
+pub(super) const NONE: u32 = 0;
 /// The brain's basin.
-const MAIN: u32 = 1;
+pub(super) const MAIN: u32 = 1;
 /// What each of FreeSurfer's seeds adds to the size that it prints, in memory's place (FS-1656).
 const STAND_IN: u64 = 93_824_992_251_904;
 /// The value of normalized white matter.
@@ -24,21 +25,23 @@ pub const T1: u8 = 110;
 
 /// A basin.
 #[derive(Clone, Copy, Debug)]
-struct Basin {
+pub(super) struct Basin {
     /// The one it went into; itself while it stands.
     up: u32,
     depth: u8,
-    size: u32,
-    /// Its voxels that look like white matter.
-    ambiguous: u32,
+    pub size: u32,
+    /// The voxel that started it.
+    pub own: u32,
 }
 
 /// The volume's numbers by which the surface is fitted later.
 pub struct Watershed {
     /// Each voxel's basin.
-    of: Vec<u32>,
-    basins: Vec<Basin>,
-    /// What the basins hold of the input's values, scaled as it was.
+    pub(super) of: Vec<u32>,
+    pub(super) basins: Vec<Basin>,
+    /// How often each value came into the brain's basin while the volume was flooded (§3.5): of the voxels beside it, up
+    /// to the white matter's least value.
+    pub flooded: [u64; 256],
     pub csf: i32,
     pub brightest: u8,
     pub white: White,
@@ -55,7 +58,7 @@ pub struct Head {
 }
 
 impl Watershed {
-    fn top(&mut self, mut k: u32) -> u32 {
+    pub(super) fn top(&mut self, mut k: u32) -> u32 {
         while self.basins[k as usize].up != k {
             let up = self.basins[self.basins[k as usize].up as usize].up;
             self.basins[k as usize].up = up;
@@ -64,34 +67,29 @@ impl Watershed {
         k
     }
 
-    /// How often each value of a volume comes in the brain's basin.
-    pub fn counts(&self, v: &[u8]) -> [u64; 256] {
-        let mut counts = [0; 256];
-        for (on, &v) in self.brain().iter().zip(v) {
-            counts[usize::from(v)] += u64::from(*on);
-        }
-        counts
-    }
-
-    /// Whether each voxel lies in the brain's basin, a byte each.
-    pub fn brain(&self) -> Vec<u8> {
-        let main: Vec<bool> = (0..self.basins.len() as u32)
+    /// The basin that each went into.
+    pub(super) fn tops(&self) -> Vec<u32> {
+        // (a basin goes into an older one or a younger one: each followed to its end)
+        (0..self.basins.len() as u32)
             .map(|mut k| {
                 while self.basins[k as usize].up != k {
                     k = self.basins[k as usize].up;
                 }
-                k == MAIN
+                k
             })
-            .collect();
-        self.of
-            .par_iter()
-            .map(|&k| u8::from(main[k as usize]))
             .collect()
+    }
+
+    /// Whether each voxel lies in the brain's basin, a byte each.
+    pub fn brain(&self) -> Vec<u8> {
+        let tops = self.tops();
+        let on = self.of.par_iter();
+        on.map(|&k| u8::from(tops[k as usize] == MAIN)).collect()
     }
 }
 
 /// The inner region's rows: slices, rows and columns from 2 to 3 before the end.
-fn inner(size: Size) -> impl Iterator<Item = (usize, std::ops::Range<usize>)> {
+pub(super) fn inner(size: Size) -> impl Iterator<Item = (usize, std::ops::Range<usize>)> {
     let [w, h, d] = size;
     let rows = move |z| (2..h.saturating_sub(2)).map(move |y| (z, y));
     (2..d.saturating_sub(2)).flat_map(rows).map(move |(z, y)| {
@@ -122,7 +120,7 @@ pub fn find(
     p.put_out(b"\n*************************WATERSHED**************************");
     p.put_out(b"\nSorting...");
     let main = normalized(p, o, v, size, guide.is_some(), input)?;
-    let mut scale = 1f32;
+    let (mut scale, mut scaled) = (1f32, None);
     let (head, csf, brightest, white) = loop {
         let (csf, brightest, head) = place(p, o, v, size)?;
         let half = (head.radius / 2.0) as i32;
@@ -139,7 +137,7 @@ pub fn find(
         let white = if o.t1 {
             White::normalized()
         } else {
-            white::white(p, &table)?
+            white::white(p, &table, scaled)?
         };
         if white.value < csf {
             let stars = "*".repeat(60);
@@ -155,6 +153,7 @@ pub fn find(
                 return Ok(None);
             }
             scale = 160.0 / white.max as f32;
+            scaled = Some(white.max as f32 * scale);
             p.put_out(b"\nmean intensity too low !");
             p.put_out(&doubles(
                 "\nModification of the image: intensity*%2.2f",
@@ -167,10 +166,18 @@ pub fn find(
         break (head, csf, brightest, (white, table, cube));
     };
     let (mut white, table, cube) = white;
-    let least = table.flattest(&cube, white.half[1]);
-    let Some(top) = least else {
+    let top = table.flattest(&cube, white.half[1]).unwrap_or_else(|| {
+        // (FreeSurfer takes the centre's own numbers for a place in the cube)
+        [0, 1, 2].map(|a| cube.first[a] + (head.centre[a] + 0.5) as usize + 1)
+    });
+    if (0..3).any(|a| top[a] >= size[a]) {
+        let ([i, j, k], [w, h, d]) = (top, size);
+        let text = format!(
+            "\nWM coord ({i}, {j}, {k}) out of bounds ({w}, {h}, {d}), normalization failed?\n"
+        );
+        p.put_out(text.as_bytes());
         return Err(error(p, "indices out of bounds\n"));
-    };
+    }
     let place_of = |[x, y, z]: [usize; 3]| x + size[0] * (y + size[1] * z);
     let kept = v[place_of(top)];
     v[place_of(top)] = brightest;
@@ -191,15 +198,16 @@ pub fn find(
                 up: 0,
                 depth: 0,
                 size: 0,
-                ambiguous: 0,
+                own: 0,
             },
             Basin {
                 up: MAIN,
                 depth: brightest,
                 size: 0,
-                ambiguous: 0,
+                own: 0,
             },
         ],
+        flooded: [0; 256],
         csf,
         brightest,
         white,
@@ -217,6 +225,9 @@ pub fn find(
             w.basins[MAIN as usize].size += 1;
         }
         v[k] = brightest;
+    }
+    if table.constant() == Some(i64::from(T1)) && white.max == i32::from(T1) {
+        (white.value, white.variance) = (i32::from(T1), 5);
     }
     let [x, y, z] = top;
     p.put_out(
@@ -276,7 +287,7 @@ pub fn find(
     }
     p.put_out(b"\ndone.");
     p.put_out(b"\nPostAnalyze...");
-    w.after(p, o, v, size, guide, &head, told)?;
+    w.after(p, o, v, size, guide, &head, told, threads)?;
     p.put_out(b"done.\n");
     Ok(Some(w))
 }
@@ -568,33 +579,25 @@ impl Watershed {
                     up: own,
                     depth: value,
                     size: 1,
-                    ambiguous: 0,
+                    own: k as u32,
                 });
                 self.of[k] = own;
-                best = own;
             } else {
                 for &b in &near[..n] {
                     if b == best {
                         continue;
                     }
-                    let Basin {
-                        depth,
-                        size,
-                        ambiguous,
-                        ..
-                    } = self.basins[b as usize];
+                    let Basin { depth, size, .. } = self.basins[b as usize];
                     if 100 * u32::from(depth - value) < limit {
                         self.basins[b as usize].up = best;
-                        let to = &mut self.basins[best as usize];
-                        to.size += size;
-                        to.ambiguous += ambiguous;
+                        self.basins[best as usize].size += size;
                     }
                 }
                 self.of[k] = best;
                 self.basins[best as usize].size += 1;
-            }
-            if o.analysis && best != MAIN && self.white.has_around(v, k, w, h) {
-                self.basins[best as usize].ambiguous += 1;
+                if best == MAIN && i32::from(value) <= self.white.min {
+                    self.flooded[usize::from(value)] += 1;
+                }
             }
         }
     }
@@ -610,26 +613,31 @@ impl Watershed {
         guide: Option<&Guide>,
         head: &Head,
         told: u64,
+        threads: usize,
     ) -> Result<(), Stop> {
         if told < head.size / 5 {
             self.complement(p, size, head)?;
         }
         if let (Some(guide), Some(prior)) = (guide, o.basin_prior.filter(|&b| b != 0.0)) {
             p.put_out(b"Basin Prior\n");
-            let mut priors = vec![0f32; self.basins.len()];
+            let mut priors = vec![0f64; self.basins.len()];
             for (row, range) in inner(size) {
                 for (x, k) in (2..).zip(range) {
-                    if self.of[k] != NONE {
-                        let top = self.top(self.of[k]);
-                        priors[top as usize] +=
-                            guide.at(&guide.brain, [x, row % size[1], row / size[1]]);
+                    let b = self.of[k];
+                    if b == NONE {
+                        continue;
+                    }
+                    let top = self.top(b);
+                    if top != MAIN {
+                        let at = [x, row % size[1], row / size[1]];
+                        priors[top as usize] += guide.within(&guide.brain, at);
                     }
                 }
             }
             let mut merged = 0;
             for k in MAIN + 1..self.basins.len() as u32 {
                 let b = self.basins[k as usize];
-                if b.up == k && priors[k as usize] / b.size as f32 > prior {
+                if b.up == k && priors[k as usize] / f64::from(b.size) > f64::from(prior) {
                     self.join(k, MAIN);
                     merged += 1;
                 }
@@ -639,33 +647,32 @@ impl Watershed {
         if !o.analysis {
             return Ok(());
         }
-        self.ambiguous(p, o, v, size);
+        alike::merge(p, self, o.share, v, size, threads);
         Ok(())
     }
 
-    fn join(&mut self, k: u32, to: u32) {
+    pub(super) fn join(&mut self, k: u32, to: u32) {
         let b = self.basins[k as usize];
         self.basins[k as usize].up = to;
-        let to = &mut self.basins[to as usize];
-        to.size += b.size;
-        to.ambiguous += b.ambiguous;
+        self.basins[to as usize].size += b.size;
     }
 
     /// A main basin far too small: the largest of those met above the centre joins it.
     fn complement(&mut self, p: &mut Process, size: Size, head: &Head) -> Result<(), Stop> {
         p.put_out(b"\n      Main basin size probably too small...looking for complement...");
-        let _ = (&FS_1657, &FS_1658);
-        let [cx, cy, cz] = head.centre.map(|v| v as i32);
-        let reach = head.radius as i32;
+        let reproduce = p.mode().reproduce();
+        let [x, y, z] = head.centre;
+        let reach = f64::from((head.radius / 5.0) as i32);
+        let beside = |v: f64| (v - reach) as i32..(v + reach) as i32;
+        let above = (y - 2.0 * reach) as i32..y as i32;
         let mut met: Option<u32> = None;
-        for z in cz - reach..=cz + reach {
-            for y in cy - reach..=cy {
-                for x in cx - reach..=cx + reach {
-                    if [x, y, z]
-                        .iter()
-                        .zip(size)
-                        .any(|(&v, s)| v < 0 || v >= s as i32)
-                    {
+        let (mut passed, mut beyond) = (false, false);
+        for x in beside(x) {
+            for y in above.clone() {
+                for z in beside(z) {
+                    let at = [x, y, z];
+                    if at.iter().zip(size).any(|(&v, s)| v < 0 || v >= s as i32) {
+                        beyond = true;
                         continue;
                     }
                     let k = x as usize + size[0] * (y as usize + size[1] * z as usize);
@@ -673,60 +680,49 @@ impl Watershed {
                         continue;
                     }
                     let b = self.top(self.of[k]);
-                    let n = u64::from(self.basins[b as usize].size);
-                    if b != MAIN
-                        && n < 2 * head.size
-                        && met.is_none_or(|m| n > u64::from(self.basins[m as usize].size))
-                    {
+                    let Basin {
+                        own, depth, size, ..
+                    } = self.basins[b as usize];
+                    if b == MAIN {
+                        continue;
+                    }
+                    if own as usize == k {
+                        passed = true;
+                        if reproduce {
+                            if depth <= 2 {
+                                p.note(&FS_1657, "FreeSurfer's crash");
+                                return Err(CRASHED);
+                            }
+                            continue;
+                        }
+                    }
+                    let n = u64::from(size);
+                    let largest = met.map_or(0, |m| u64::from(self.basins[m as usize].size));
+                    if n < 2 * head.size && n > largest {
                         met = Some(b);
                     }
                 }
             }
         }
+        if passed {
+            let what = if reproduce {
+                "the basins' own voxels passed over"
+            } else {
+                "every voxel looked at"
+            };
+            p.note(&FS_1657, what);
+        }
+        if beyond {
+            p.note(&FS_1658, "the voxels outside the volume passed over");
+        }
         if let Some(b) = met {
             self.join(b, MAIN);
-            p.put_out(
-                format!(
-                    "OK\n      Corrected main basin size = {}\n",
-                    self.basins[MAIN as usize].size
-                )
-                .as_bytes(),
-            );
-            return Ok(());
+            let n = self.basins[MAIN as usize].size;
+            p.put_out(format!("OK\n      Corrected main basin size = {n}\n").as_bytes());
+        } else {
+            p.put_out(b"Could not find a correcting basin\n");
         }
-        p.put_out(b"Could not find a correcting basin\n");
         Ok(())
-    }
-
-    /// The basins that look like white matter go into the brain's until none does.
-    fn ambiguous(&mut self, p: &mut Process, o: &Options, v: &[u8], size: Size) {
-        let (mut merged, mut rounds, mut added) = (0, 0, 0u64);
-        loop {
-            rounds += 1;
-            let now = self.look(o, v, size);
-            for &(k, n) in &now {
-                let size = self.basins[k as usize].size;
-                let text = format!(
-                    "\n      ambiguous basin, merged: at least {n} ambiguous voxels; size: {size} voxels"
-                );
-                p.put_out(text.as_bytes());
-                added += u64::from(size);
-                merged += 1;
-                self.join(k, MAIN);
-            }
-            if now.is_empty() {
-                break;
-            }
-        }
-        let text = format!(
-            "\n      ***** {merged} basin(s) merged in {rounds} iteration(s)\n      ***** {added} voxel(s) added to the main basin\n"
-        );
-        p.put_out(text.as_bytes());
-    }
-
-    /// The basins with enough voxels that look like white matter, and how many.
-    fn look(&mut self, _o: &Options, _v: &[u8], _size: Size) -> Vec<(u32, u32)> {
-        Vec::new()
     }
 }
 

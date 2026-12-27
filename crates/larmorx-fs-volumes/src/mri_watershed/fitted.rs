@@ -20,7 +20,7 @@ pub fn fitted(
     p: &mut Process,
     o: &Options,
     found: &Watershed,
-    [input, weighted]: [&[u8]; 2],
+    input: &[u8],
     size: Size,
     volume: &Mri,
     guide: Option<&Guide>,
@@ -96,17 +96,8 @@ pub fn fitted(
     }
     let split = guide.filter(|_| o.regions);
     let regions = tissues::regions(p, &coarse, split);
-    let basins = found.counts(weighted);
-    let (tissues, csf) = tissues::measure(
-        p,
-        o,
-        &coarse,
-        &source,
-        found,
-        &basins,
-        &regions,
-        split.is_some(),
-    )?;
+    let (tissues, csf) =
+        tissues::measure(p, o, &coarse, &source, found, &regions, split.is_some())?;
     let outside = coarse.outside(0.0);
     outside.places().for_each(|k| source[k] = 0);
     p.put_out(b"\n      mri_strip_skull: done peeling brain");

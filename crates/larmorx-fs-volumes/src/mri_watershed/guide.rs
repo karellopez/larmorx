@@ -169,7 +169,24 @@ impl Guide {
         (place, within)
     }
 
-    /// The value of one of the maps at a head's voxel.
+    /// The value of one of the maps at a head's voxel; 0 outside the grid and at its first faces.
+    pub fn within(&self, map: &[f32], [x, y, z]: [usize; 3]) -> f64 {
+        const LIMIT: f32 = 128.0;
+        let mut place = 0;
+        for (v, n) in apply(&self.whole, [x as f32, y as f32, z as f32])
+            .into_iter()
+            .zip(self.dims)
+        {
+            let k = v.floor();
+            if !(k > 0.0 && k < LIMIT && k < n as f32) {
+                return 0.0;
+            }
+            place = place * n + k as usize;
+        }
+        f64::from(map[place])
+    }
+
+    /// The value of one of the maps at a head's voxel, held in the grid.
     pub fn at(&self, map: &[f32], [x, y, z]: [usize; 3]) -> f32 {
         map[self.below([x as f32, y as f32, z as f32]).0]
     }

@@ -11,6 +11,9 @@ use super::error;
 use super::guide::{Guide, region};
 use super::options::{Hold, Options};
 
+/// A number that is none as FreeSurfer's program has it for a whole number of 64 bits.
+const NO_NUMBER: f64 = 9_223_372_036_854_775_808.0;
+
 /// How often each value comes.
 type Counts = [u64; 256];
 
@@ -30,8 +33,6 @@ pub struct Tissue {
     least: i32,
     pub fluid: i32,
     half: i32,
-    /// Where going out ends (see `the_fluid`).
-    fall: i32,
     pub max: i32,
     /// Between the fluid and the grey matter.
     pub transition: i32,
@@ -200,7 +201,6 @@ pub fn measure(
     b: &Balloon,
     source: &[u8],
     found: &Watershed,
-    basins: &Counts,
     regions: &[u8],
     split: bool,
 ) -> Result<([Tissue; region::COUNT], i32), Stop> {
@@ -307,7 +307,7 @@ pub fn measure(
             inner -= 1;
         }
         let mut outer = inner;
-        let stop = of[own].fall;
+        let stop = of[own].half;
         while outer >= 0 && on_normal(outer) >= stop {
             outer -= 1;
         }
@@ -325,21 +325,13 @@ pub fn measure(
         }
     }
     // §5.4.5
-    let basins = doubles(basins);
+    let mut basins = doubles(&found.flooded);
     for r in 0..count {
         if grey[r].iter().sum::<u64>() > 10 {
-            // (each region from the brain's own counts and with the whole brain's fluid)
-            let mut basins = basins;
-            let csf = of[r].fluid;
-            the_grey(
-                p,
-                &mut of[r],
-                &grey[r],
-                &fluid[0],
-                &mut basins,
-                csf,
-                white.min,
-            );
+            // (each region takes its fluid from what the one before it left)
+            let least = white.min - 10;
+            let (of, grey, fluid) = (&mut of[r], &grey[r], &fluid[r]);
+            the_grey(p, of, grey, fluid, &mut basins, csf, least);
         } else if r > 0 {
             (of[r].grey, of[r].grey_least) = (of[0].grey, of[0].grey_least);
         }
@@ -361,11 +353,6 @@ fn the_fluid(p: &mut Process, counts: &mut Counts, c3: i32) -> Result<Tissue, St
     }
     let whole = |v: f64, by: f64| (v / by).floor();
     let half = end(&h, peak, 1, whole(h[peak as usize], 2.0), limit) - 1;
-    // (one before the last count above half the peak's)
-    let fall = (peak..limit)
-        .find(|&k| h[k as usize] <= h[peak as usize] / 2.0)
-        .unwrap_or(limit)
-        - 2;
     let mut max = end(&h, half, 1, whole(h[half as usize], 2.0), 256) - 1 + 2;
     if max > 255 {
         p.put_out(b"\n Problem with CSF_MAX\n");
@@ -392,7 +379,6 @@ fn the_fluid(p: &mut Process, counts: &mut Counts, c3: i32) -> Result<Tissue, St
         least,
         fluid: peak,
         half,
-        fall,
         max,
         ..Tissue::default()
     })
@@ -411,25 +397,35 @@ fn the_grey(
     let near = |h: &[f64; 256]| {
         (csf - 2..=csf + 2)
             .filter(|k| (0..256).contains(k))
-            .map(|k| h[k as usize])
-            .sum::<f64>()
+            .fold(0f32, |s, k| s + h[k as usize] as f32)
     };
     if csf < 2 {
         p.note(&FS_1662, "0 in both modes");
     }
     let fluid = doubles(fluid);
     let sum = near(&fluid);
+    let reproduce = p.mode().reproduce();
     let mut without = |h: &mut [f64; 256]| {
         let own = near(h);
         if sum == 0.0 {
-            p.note(&FS_1663, "the histogram as it is");
-            return;
+            let what = if reproduce {
+                "FreeSurfer's numbers"
+            } else {
+                "the histogram as it is"
+            };
+            p.note(&FS_1663, what);
+            if !reproduce {
+                return;
+            }
         }
         for k in 0..256 {
+            let left = h[k] as f32 - own * fluid[k] as f32 / sum;
             h[k] = if (k as i32) < csf {
                 0.0
+            } else if left.is_nan() {
+                NO_NUMBER
             } else {
-                (h[k] - own * fluid[k] / sum).max(0.0).floor()
+                f64::from(left.max(0.0)).floor()
             };
         }
     };
@@ -450,14 +446,16 @@ fn the_grey(
             p.put_out(b"\n Problem with the least square interpolation in GM_MIN calculation.");
         }
     }
-    if basins.iter().sum::<f64>() < 100_000.0 {
+    // (whole numbers of 64 bits, which FS-1663's counts pass)
+    if basins.iter().fold(0u64, |s, &v| s.wrapping_add(v as u64)) < 100_000 {
         basins.fill(1.0);
     }
-    let both: [f64; 256] = std::array::from_fn(|k| basins[k] * grey[k]);
-    let mut best = 0f64;
+    let both: [f64; 256] =
+        std::array::from_fn(|k| (basins[k] as u64).wrapping_mul(grey[k] as u64) as f64);
+    let mut best = 0f32;
     for k in 0..white.clamp(0, 256) {
-        if both[k as usize] > best {
-            best = both[k as usize];
+        if both[k as usize] > f64::from(best) {
+            best = both[k as usize] as f32;
             t.grey = k;
         }
     }

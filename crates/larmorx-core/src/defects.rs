@@ -4499,6 +4499,8 @@ defects! {
         "mris_fix_topology's two lines about the corrected surface's face areas hold no numbers (-nan +- -nan (1000.00-->-1.00)): it divides by an area that was never set; corrected: the areas' mean, spread, least and largest";
     FS_2209 = "FS-2209", "FreeSurfer", true,
         "mris_fix_topology -correct_defect ends with an error's status (252) though it did what it was asked; corrected: status 0";
+    FS_2399 = "FS-2399", "FreeSurfer", true,
+        "mri_watershed's analysis of the basins beside the brain's: a basin that is not taken for brain, but whose first voxel was marked as looking like white matter, goes into the brain's basin from that voxel on in the order of the voxels, its voxels before it do not; larmorx leaves the whole basin outside by default (rule A), noted; reproduce: the part that FreeSurfer takes";
     FS_2400 = "FS-2400", "FreeSurfer", true,
         "mris_fix_topology's greedy search (without -ga), where no defect keeps a vertex, writes a surface with as many vertices as the given one had: those of the defects lie at the coordinates' origin, without a face; corrected: they are left out";
     FS_1759 = "FS-1759", "FreeSurfer", true,

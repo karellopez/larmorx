@@ -370,7 +370,10 @@ version = "0.1.0-rc.1"
 dependencies = [
  "larmorx-core",
  "larmorx-fs-core",
+ "larmorx-fs-cortex",
+ "larmorx-fs-measures",
  "larmorx-fs-surfaces",
+ "larmorx-fs-volumes",
  "tempfile",
 ]
 

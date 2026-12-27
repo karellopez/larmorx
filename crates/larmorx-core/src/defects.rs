@@ -5451,6 +5451,8 @@ defects! {
         "rca-surfreg --long with a base that is not there ends with 'ERROR: cannot find <subject>', the name of the subject, which is there; corrected: the base's name";
     FS_2513 = "FS-2513", "FreeSurfer", true,
         "rca-surfreg with a relative SUBJECTS_DIR (or --sd) or a relative --log reads the log's name again from the subject's surf folder, where it makes the link: with the first it ends there with ERROR: (status 1) after the first hemisphere, the second never registered; with the second some of the log's lines go to a file of that name in surf; corrected: the log's name from the folder the script starts in";
+    FS_2514 = "FS-2514", "FreeSurfer", true,
+        "label-cortex --o with --hip-amyg looks only at the cortex labels to see whether anything is left to do: where those are newer than what they are made from, the label with the hippocampus and the amygdala is not made though it is not there ('Cortex label update not needed', status 0); corrected: it is made";
     DCM_01 = "DCM-01", "dcm2niix", true,
         "dcm2niix takes RF spoiling (0018,9016 = RF) for RF and gradient spoiling, which its sidecar then tells; corrected: RF is RF (reproduce: both)";
     DCM_02 = "DCM-02", "dcm2niix", true,

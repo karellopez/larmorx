@@ -8,11 +8,12 @@ mod options;
 
 use larmorx_core::defects::{FS_2136, FS_2137, FS_2138, FS_2512, FS_2513};
 use larmorx_fs_core::files::path_of;
-use larmorx_fs_core::{Environment, Process, Stop, system};
+use larmorx_fs_core::{Environment, Process, Stop};
 
 use crate::experts::{self, Experts};
 use crate::frame::{
     Asked, Frame, LogName, VERSION, as_given, asked, installed, line, refuse, there, undefined,
+    words,
 };
 use crate::shell::{number, outdated, whole, why};
 use options::{ATLAS, Options, count, parse};
@@ -25,7 +26,7 @@ const V8: &[u8] = b"/etc/global-expert-options.v8.txt";
 /// The program.
 pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let args = argv.get(1..).unwrap_or_default();
-    let home = installed(p)?;
+    let home = installed(p, false)?;
     if args.is_empty() {
         usage(p, home.as_deref());
         return Ok(1);
@@ -147,12 +148,12 @@ impl Work {
             LogName::No => {}
         }
         f.head(self.home.as_deref(), &self.subjects, args);
-        let env = self.environment(f.p);
+        let env = self.environment(&f);
         if self.o.josa {
             let argv = self.josa();
             f.show(&argv);
             if !self.o.dry {
-                f.step(&argv, &env)?;
+                f.timed(&argv, &env)?;
             }
         } else {
             for side in self.sides() {
@@ -164,20 +165,11 @@ impl Work {
     }
 
     /// The programs' environment.
-    fn environment(&self, p: &Process) -> Environment {
-        let mut env = p.env.clone();
+    fn environment(&self, f: &Frame) -> Environment {
+        let mut env = f.programs();
         env.set(b"SUBJECTS_DIR", &self.subjects);
         env.set(b"OMP_NUM_THREADS", &self.threads);
         env.set(b"FS_OMP_NUM_THREADS", &self.threads);
-        // (the script's shell sets both)
-        for (name, value) in [
-            ("USER", system::effective_user()),
-            ("HOST", system::host_name()),
-        ] {
-            if let Some(value) = value.filter(|_| !env.is_set(name)) {
-                env.set(name.as_bytes(), &value);
-            }
-        }
         env
     }
 
@@ -202,7 +194,7 @@ impl Work {
         if self.o.dry {
             return Ok(());
         }
-        f.step(&argv, env)?;
+        f.timed(&argv, env)?;
         self.linked(f, side, env)
     }
 
@@ -290,10 +282,6 @@ impl Work {
         }
         relative
     }
-}
-
-fn words(texts: &[&str]) -> Vec<Vec<u8>> {
-    texts.iter().map(|t| t.as_bytes().to_vec()).collect()
 }
 
 /// The options that the options' files give the program that is run (§3).

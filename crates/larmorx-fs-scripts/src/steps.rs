@@ -6,7 +6,7 @@
 //! loses what it held.
 
 use std::io::Write;
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use larmorx_core::defects::{Notice, UpstreamDefects};
 use larmorx_fs_core::romp::thread_count;
@@ -19,11 +19,20 @@ const BLOCK: usize = 4096;
 
 /// The clean rooms a script can run.
 fn body(name: &[u8]) -> Option<Body> {
-    [larmorx_fs_surfaces::PROGRAMS]
-        .into_iter()
-        .flatten()
-        .find(|(n, _)| n.as_bytes() == name)
-        .map(|(_, body)| *body)
+    let crates = [
+        crate::PROGRAMS,
+        larmorx_fs_cortex::PROGRAMS,
+        larmorx_fs_measures::PROGRAMS,
+        larmorx_fs_surfaces::PROGRAMS,
+        larmorx_fs_volumes::PROGRAMS,
+    ];
+    let mut all = crates.into_iter().flatten();
+    all.find(|(n, _)| n.as_bytes() == name).map(|(_, b)| *b)
+}
+
+/// Whether a program has a clean room that a script can run.
+pub(crate) fn known(name: &[u8]) -> bool {
+    body(name).is_some()
 }
 
 /// How a step ended: its exit status (128 and a signal's number for a crash) and the defects it met.
@@ -39,46 +48,60 @@ impl Ended {
     }
 }
 
-/// Standard output into a pipe.
-struct Held {
-    free: bool,
-    held: Vec<u8>,
+/// What a step's standard output holds back.
+#[derive(Clone)]
+struct Pipe {
+    held: Arc<Mutex<Vec<u8>>>,
     to: mpsc::Sender<Vec<u8>>,
 }
 
-impl Held {
-    fn send(&mut self, bytes: usize) {
-        if bytes > 0 {
+impl Pipe {
+    /// Adds to it, and lets go of what `free` says of its length then.
+    fn pass(&self, b: &[u8], free: impl FnOnce(usize) -> usize) {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.extend_from_slice(b);
+        let free = free(held.len());
+        if free > 0 {
             // (the receiver outlives the step)
-            let _ = self.to.send(self.held.drain(..bytes).collect());
+            let _ = self.to.send(held.drain(..free).collect());
         }
     }
+}
+
+/// Standard output into a pipe.
+struct Held {
+    pipe: Pipe,
+    /// The program has written its output out once: from then on FreeSurfer's programs do it line by line (observed in a script's log).
+    free: bool,
 }
 
 impl Write for Held {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.held.extend_from_slice(b);
-        if self.free {
-            self.send(self.held.len());
-        } else if self.held.len() > BLOCK {
-            self.send(self.held.len() / BLOCK * BLOCK);
-        }
+        let all = self.free;
+        self.pipe.pass(b, |n| match n {
+            n if all => n,
+            n if n > BLOCK => n / BLOCK * BLOCK,
+            _ => 0,
+        });
         Ok(b.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
-        self.send(self.held.len());
+        self.pipe.pass(b"", |n| n);
         self.free = true;
         Ok(())
     }
 }
 
-/// Standard error into the same pipe.
-struct Told(mpsc::Sender<Vec<u8>>);
+/// Standard error into the same pipe. FreeSurfer's library writes standard output out before its own errors.
+struct Told(Pipe);
 
 impl Write for Told {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        let _ = self.0.send(b.to_vec());
+        if b.starts_with(b"error: ") {
+            self.0.pass(b"", |n| n);
+        }
+        let _ = self.0.to.send(b.to_vec());
         Ok(b.len())
     }
 
@@ -99,12 +122,13 @@ pub(crate) fn launch(
     let (to, pieces) = mpsc::channel();
     std::thread::scope(|scope| {
         let step = scope.spawn(move || {
-            let out = Held {
-                free: false,
-                held: Vec::new(),
-                to: to.clone(),
+            let pipe = Pipe {
+                held: Arc::default(),
+                to,
             };
-            let mut p = Process::new(env.clone(), mode, Box::new(out), Box::new(Told(to)));
+            let told = Told(pipe.clone());
+            let out = Held { pipe, free: false };
+            let mut p = Process::new(env.clone(), mode, Box::new(out), Box::new(told));
             p.progname = argv[0].clone();
             p.set_io_threads(thread_count(p.env.get("OMP_NUM_THREADS")));
             let status = body(&mut p, argv).unwrap_or_else(Stop::status);

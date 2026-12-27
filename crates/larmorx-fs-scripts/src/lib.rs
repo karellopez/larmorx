@@ -9,6 +9,8 @@
 //!
 //! | Script | Spec | Module |
 //! |---|---|---|
+//! | `label-cortex` | `specs/label-cortex.md` | [`label_cortex`] |
+//! | `mri_mergelabels` | `specs/mri_mergelabels.md` | [`mri_mergelabels`] |
 //! | `rca-surfreg` | `specs/rca-surfreg.md` | [`rca_surfreg`] |
 //!
 //! What they share: the shell's and the system's small programs ([`shell`]), the log, its first and its last lines ([`frame`]), the
@@ -17,6 +19,8 @@
 
 mod experts;
 mod frame;
+pub mod label_cortex;
+pub mod mri_mergelabels;
 pub mod rca_surfreg;
 mod shell;
 mod steps;
@@ -35,7 +39,11 @@ const ABORTED: i32 = 134;
 pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 
 /// The scripts, by FreeSurfer's names.
-pub const PROGRAMS: &[(&str, Body)] = &[("rca-surfreg", rca_surfreg::program)];
+pub const PROGRAMS: &[(&str, Body)] = &[
+    ("label-cortex", label_cortex::program),
+    ("mri_mergelabels", mri_mergelabels::program),
+    ("rca-surfreg", rca_surfreg::program),
+];
 
 /// Runs the script `name` with FreeSurfer's arguments: its exit status, `None` for a script this crate does not have. The
 /// notices of the defects met are written on standard error at the end.

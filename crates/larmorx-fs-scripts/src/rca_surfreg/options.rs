@@ -6,7 +6,7 @@ use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Process, Stop, system};
 
 use crate::experts::Experts;
-use crate::frame::{LogName, line, refuse, there};
+use crate::frame::{LogName, line, refuse, there, unrecognized, untraced, value};
 use crate::shell::{whole, why};
 
 /// The folding atlas's file, without its hemisphere.
@@ -35,13 +35,7 @@ pub(super) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
     let mut o = Options::default();
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
-        let mut value = |p: &mut Process| match rest.next() {
-            Some(v) => Ok(v.clone()),
-            None => Err(refuse(
-                p,
-                &[b"ERROR: flag ", flag, b" requires one argument"],
-            )),
-        };
+        let mut value = |p: &mut Process| value(p, flag, &mut rest);
         match &flag[..] {
             b"--s" | b"-s" => o.subject = Some(value(p)?),
             b"--sd" | b"-sd" | b"--sdir" => o.subjects = Some(value(p)?),
@@ -67,18 +61,8 @@ pub(super) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
                 value(p)?;
             }
             b"--cleanup" | b"--nocleanup" => {}
-            b"--debug" => {
-                p.put_err(b"larmorx: rca-surfreg --debug: the shell's trace of its commands is not given\n");
-            }
-            _ => {
-                line(
-                    p,
-                    &[&[b"ERROR: Flag ", &flag[..], b" unrecognized."].concat()],
-                );
-                let words: Vec<&[u8]> = args.iter().map(Vec::as_slice).collect();
-                line(p, &words);
-                return Err(Stop::Exit(1));
-            }
+            b"--debug" => untraced(p, "rca-surfreg"),
+            _ => return Err(unrecognized(p, flag, args)),
         }
     }
     Ok(o)

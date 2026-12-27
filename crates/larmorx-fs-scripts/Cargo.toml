@@ -10,7 +10,10 @@ repository.workspace = true
 larmorx-core.workspace = true
 # FreeSurfer's core services and files, and the programs the scripts run (clean rooms too)
 larmorx-fs-core.workspace = true
+larmorx-fs-cortex.workspace = true
+larmorx-fs-measures.workspace = true
 larmorx-fs-surfaces.workspace = true
+larmorx-fs-volumes.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

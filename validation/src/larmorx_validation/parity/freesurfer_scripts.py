@@ -80,19 +80,22 @@ class Kept(Folder):
         out |= {str(p.relative_to(self.where)): b"gone" for p in self.links if p not in now}
         for p in now:
             p.unlink()
+        for d in sorted(d for d in self.folders if not d.is_dir()):
+            out[f"{d.relative_to(self.where)}/"] = b"gone"
+            d.mkdir()
         found = super().written()
         for p, to in self.links.items():
             p.symlink_to(to)
         for name, b in found.items():
             text = name.endswith(".log")
-            out[mask(name)] = self.hide(b.decode("latin-1")).encode("latin-1") if text else b
+            out[self.hide(name)] = self.hide(b.decode("latin-1")).encode("latin-1") if text else b
         return out
 
 
-def recorded_log(head: Path, name: str) -> tuple[list[str], str]:
-    """A recorded head's own log of a script (the newest ``scripts/<name>*.log``): the script's arguments, and the text with the head's folder
+def recorded_log(head: Path, name: str, log: Path | None = None) -> tuple[list[str], str]:
+    """A recorded head's own log of a script (``log``, or the newest ``scripts/<name>*.log``): the script's arguments, and the text with the head's folder
     as it is named now, its dates and the lines that name the machine's files hidden."""
-    log = max((head / "scripts").glob(f"{name}*.log"), key=lambda p: p.stat().st_mtime)
+    log = log or max((head / "scripts").glob(f"{name}*.log"), key=lambda p: p.stat().st_mtime)
     text = log.read_text(encoding="utf-8", errors="replace")
     text = text.replace(f"{folder_then(head).rsplit('/', 1)[0]}", str(head.parent))
     call = re.search(rf"(?m)^\S*bin/{re.escape(name)} (.*)$", text)

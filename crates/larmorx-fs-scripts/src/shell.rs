@@ -5,7 +5,8 @@
 use std::time::{Instant, SystemTime};
 
 use larmorx_fs_core::clib::strerror;
-use larmorx_fs_core::files::{is_separator, path_of};
+use larmorx_fs_core::env::os_bytes;
+use larmorx_fs_core::files::{is_separator, last_separator, path_of};
 use larmorx_fs_core::io::errno_of;
 use larmorx_fs_core::usage::{ResourceUsage, resource_usage};
 use larmorx_fs_core::{Process, system};
@@ -271,6 +272,20 @@ fn plain(name: &[u8]) -> Vec<u8> {
         b""
     };
     [first, &parts.join(&b'/')].concat()
+}
+
+/// `getfullpath` of a name: the real name of its folder (every link followed), then its own last part.
+pub(crate) fn physical(name: &[u8]) -> Vec<u8> {
+    let end = name
+        .iter()
+        .rposition(|&c| !is_separator(c))
+        .map_or(0, |k| k + 1);
+    let (name, at) = (&name[..end], last_separator(&name[..end]));
+    let (folder, last) = at.map_or((&b"."[..], name), |k| (&name[..k.max(1)], &name[k + 1..]));
+    match std::fs::canonicalize(path_of(folder)) {
+        Ok(real) => [&os_bytes(real.as_os_str())[..], b"/", last].concat(),
+        Err(_) => name.to_vec(),
+    }
 }
 
 /// `UpdateNeeded`: whether a file must be made (again): it, or one of those it is made from, is not there, or one of those is newer.

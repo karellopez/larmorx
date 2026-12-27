@@ -6,7 +6,7 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 
 use larmorx_core::defects::{FS_1274, FS_1277, FS_1278, FS_2023};
-use larmorx_fs_core::files::{file_exists, path_of};
+use larmorx_fs_core::files::{file_exists, is_separator, path_of};
 use larmorx_fs_core::{Environment, Process, Stop, system};
 
 use crate::shell::{Clocked, Folders, date, echo, listed, parts_of, uname, why};
@@ -53,14 +53,88 @@ pub(crate) fn undefined(p: &mut Process, name: &str) -> Stop {
     Stop::Exit(1)
 }
 
-/// FreeSurfer's folder, which every script asks for at its start; larmorx where it reads one of its files (FS-2023).
-pub(crate) fn installed(p: &mut Process) -> Result<Option<Vec<u8>>, Stop> {
+/// FreeSurfer's folder, which every script asks for at its start (some for a file of it too, `sources`); larmorx where it reads one of its
+/// files (FS-2023).
+pub(crate) fn installed(p: &mut Process, sources: bool) -> Result<Option<Vec<u8>>, Stop> {
     let home = p.env.get("FREESURFER_HOME").map(<[u8]>::to_vec);
-    if home.is_none() && p.mode().reproduce() {
+    if p.mode().fix() {
+        return Ok(home);
+    }
+    let Some(folder) = &home else {
         p.note(&FS_2023, "FreeSurfer's end");
         return Err(undefined(p, "FREESURFER_HOME"));
+    };
+    let file = word(&[folder, b"/sources.csh"]);
+    if sources && !there(&file) {
+        p.note(&FS_2023, "FreeSurfer's end");
+        p.put_err(&[&file[..], b": No such file or directory.\n"].concat());
+        return Err(Stop::Exit(1));
     }
     Ok(home)
+}
+
+/// The words of a command line.
+pub(crate) fn words(texts: &[&str]) -> Vec<Vec<u8>> {
+    texts.iter().map(|t| t.as_bytes().to_vec()).collect()
+}
+
+/// An option's value: the next argument.
+pub(crate) fn value(
+    p: &mut Process,
+    flag: &[u8],
+    rest: &mut std::slice::Iter<Vec<u8>>,
+) -> Result<Vec<u8>, Stop> {
+    match rest.next() {
+        Some(v) => Ok(v.clone()),
+        None => Err(refuse(
+            p,
+            &[b"ERROR: flag ", flag, b" requires one argument"],
+        )),
+    }
+}
+
+/// The end at an option that the script does not know: it, and all the arguments.
+pub(crate) fn unrecognized(p: &mut Process, flag: &[u8], args: &[Vec<u8>]) -> Stop {
+    line(p, &[&word(&[b"ERROR: Flag ", flag, b" unrecognized."])]);
+    let words: Vec<&[u8]> = args.iter().map(Vec::as_slice).collect();
+    line(p, &words);
+    Stop::Exit(1)
+}
+
+/// `--debug`: the shell would show each command it runs.
+pub(crate) fn untraced(p: &mut Process, script: &str) {
+    let text =
+        format!("larmorx: {script} --debug: the shell's trace of its commands is not given\n");
+    p.put_err(text.as_bytes());
+}
+
+/// `mkdir -p`: its words for a folder that cannot be made (the scripts do not look at them).
+pub(crate) fn make_folder(p: &mut Process, name: &[u8]) {
+    let mut at = Vec::new();
+    for part in name.split_inclusive(|&c| is_separator(c)) {
+        at.extend_from_slice(part);
+        let shown = match at.split_last() {
+            Some((&c, before)) if is_separator(c) && !before.is_empty() => before,
+            _ => &at[..],
+        };
+        let path = path_of(shown);
+        if path.is_dir() {
+            continue;
+        }
+        if let Err(e) = std::fs::create_dir(&path) {
+            let text = [&b"mkdir: cannot create directory '"[..], shown, b"': "].concat();
+            p.put_err(&[&text[..], why(&e).as_bytes(), b"\n"].concat());
+            return;
+        }
+    }
+}
+
+/// A name for a temporary folder that nobody uses: FreeSurfer's runs are processes of their own, larmorx's may share one.
+pub(crate) fn unused(name: Vec<u8>) -> Vec<u8> {
+    let free = |n: &Vec<u8>| !path_of(n).exists();
+    let more = (2..).map(|k| [&name[..], format!(".{k}").as_bytes()].concat());
+    let found = std::iter::once(name.clone()).chain(more).find(free);
+    found.unwrap_or(name)
 }
 
 /// What a script is asked for instead of its work.
@@ -315,9 +389,46 @@ impl<'a> Frame<'a> {
         self.tee(&text);
     }
 
-    /// A step: a program run with both its streams printed and logged, `fs_time`'s lines after them. A step that fails ends the script.
-    pub fn step(&mut self, argv: &[Vec<u8>], env: &Environment) -> Result<(), Stop> {
+    /// The log is taken away again.
+    pub fn unlogged(&mut self) {
+        self.log = None;
+        if let Some(name) = self.log_name.take() {
+            let _ = std::fs::remove_file(path_of(&name));
+        }
+    }
+
+    /// The environment of the programs that the script runs.
+    pub fn programs(&self) -> Environment {
+        let mut env = self.p.env.clone();
+        // (the script's shell sets both)
+        for (name, value) in [
+            ("USER", system::effective_user()),
+            ("HOST", system::host_name()),
+        ] {
+            if let Some(value) = value.filter(|_| !env.is_set(name)) {
+                env.set(name.as_bytes(), &value);
+            }
+        }
+        env
+    }
+
+    /// A step under `fs_time`, whose lines come after the program's.
+    pub fn timed(&mut self, argv: &[Vec<u8>], env: &Environment) -> Result<(), Stop> {
         let clock = Clocked::start(self.p, argv);
+        self.step(argv, env, clock)
+    }
+
+    /// A step: a program run with both its streams printed and logged. A step that fails ends the script.
+    pub fn run(&mut self, argv: &[Vec<u8>], env: &Environment) -> Result<(), Stop> {
+        self.step(argv, env, None)
+    }
+
+    fn step(
+        &mut self,
+        argv: &[Vec<u8>],
+        env: &Environment,
+        clock: Option<Clocked>,
+    ) -> Result<(), Stop> {
         self.p.flush();
         let mode = self.p.mode();
         let ended = launch(argv, env, mode, |text| {

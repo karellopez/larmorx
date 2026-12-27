@@ -5779,7 +5779,7 @@ around the probe's voxel (x, then y, then z from -1 to 1, those already scanned 
 most `(R - 1) vres`; scan the shell at Chebyshev distance `R` (x from -R to R, y from -R to R, z from
 -R to R, but where neither x nor y is on the shell's wall only z = -R and z = R). (f) *the answer*:
 the best's number and distance, or -1 and 1000 when there is none or its distance is above the limit.
-Equal distances keep the first found.
+Equal distances keep the first found. **Not always the nearest**: a vertex was put into its bucket by a `float` division (136.1), so one beside a wall may lie in the next bucket, and the early ends of (e) can then answer with a vertex that is not the nearest (seen with voxels of 2 mm: 1.0 mm in place of 0.99996): the buckets and the ends together decide.
 
 A shell beyond the farthest bucket of the table (by Chebyshev distance from the probe's voxel) holds
 no bucket, so an implementation may stop there with the same answer (FreeSurfer looks at every voxel

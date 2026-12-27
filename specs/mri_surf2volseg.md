@@ -23,11 +23,11 @@ The version options first; no argument: the help, status 1; `SUBJECTS_DIR` not s
 | `--hypo-as-wm`*, `--no-hypo-as-wm`*; `--rip-unknown`* | hypointensities treated as white matter; vertices outside the cortex's label left out |
 | `--label-wm-unknown <lh> <rh>` (5001, 5002), `--wmparc-dmax <mm>` (5), `--nhops <n>` (5), `--hashres <mm>` (16) | step 3 below |
 | `--src <volume>` | written over instead of a new volume (read at once; status 1 when it cannot) |
-| `--ctab <table>` | the table put in the output instead of FreeSurfer's `FreeSurferColorLUT.txt` |
+| `--ctab <table>` | the table put in the output instead of FreeSurfer's `FreeSurferColorLUT.txt`; read where it stands among the options (its reader's message, status 1). FreeSurfer's own is read right after the segmentation all the same (none there: a crash, FS-416); with `--src` it is not, and the volume keeps its own table unless `--ctab` gives one |
 | `--sd <folder>`, `--threads`*, `--nthreads`* `<n>` (1) | |
 | `--crs-test <c> <r> <s>` | one voxel only, with `--debug`'s lines, nothing written |
 | `--debug`* | lines for every voxel (section 3) |
-| `--help`*, `-h`*, `--usage`*, `-u`*, `--version`* | status 1 |
+| `--help`*, `-h`*, `--usage`*, `-u`*, `--version`* | status 1 (`--version` after other options: `8.2.0` alone on standard output) |
 
 A missing value reports `ERROR: <option> flag needs <n> argument(s)`, status 255; an unknown option prints `ERROR: Option <option> unknown` (after one dash also `       Did you really mean -<option> ?`), status 255. Numbers that
 cannot be read change nothing. The checks, each printed with status 1, in this order: `ERROR: must specify an output with --o`; `ERROR: must specify an input segmentation with --i`; `ERROR: you must include lh white and pial surfaces`, the
@@ -37,8 +37,8 @@ include annotations when fixing presurf with ribbon`, `ERROR: do not use --rip-u
 ## 2. The run
 
 1. Prints `SUBJECTS_DIR <folder>`, `outvol <output>`, `<processors> avail.processors, using <threads>`, then `Loading <file>` before each file: the segmentation (FS-1947); the ribbon; for `lh`, then `rh`: white, pial, the cortex's label
-   (its vertices are *masked*; with `--rip-unknown` prints `Ripping lh vertices labeled not in lh.cortex.label` and `  ripped <n> vertices from lh hemi`: the others are out of every search), the annotation (`ERROR: MRISreadAnnotation() white failed
-   <file>`, or `pial`). A file that cannot be read: status 1. Prints `Done loading`.
+   (its vertices are *masked*; one beyond the surface: a crash, FS-2433; with `--rip-unknown` prints `Ripping lh vertices labeled not in lh.cortex.label`, a fixed text whatever the file's name, and `  ripped <n> vertices from lh hemi`: the others are out of every search), the annotation (`ERROR: MRISreadAnnotation() white failed
+   <file>`, or `pial`). A file that cannot be read: status 1. Prints `Done loading`. (Standard output is flushed after every `Loading ...`, `Done loading` and every column's number.)
 2. The output: a new volume of `int` with the segmentation's geometry, or `--src`'s, in which only voxels whose new label differs from the segmentation's are written.
 3. **Each voxel**, on its own. Its position `p` is the tkregister RAS of its indices (a `float` product, used in double).
 
@@ -56,12 +56,13 @@ include annotations when fixing presurf with ribbon`, `ERROR: do not use --rip-u
 
    *Cortex* (`V` 3 or 42): the closest vertex on that side's white and pial surfaces, the voxel expected outside the white one and inside the pial one. *White matter* (2, 41, hypointensities; 77 and the labels without a side: left where `x <= 0`): on that side's
    white surface, the voxel expected inside. The vertex's annotation as its place in the annotation's table `a` (-1: not in it; without a table, FreeSurfer's own `Simple_surface_labels2009.txt`). `a` = -1: that of the first annotated vertex around it, ring by ring up to
-   `--nhops` - 1 links away, in the order the rings are found (each vertex's neighbours in the surface's order); none: 0. No vertex found: 0.
+   `--nhops` - 1 links away, in the order the rings are found (each vertex's neighbours in the surface's order); none: 0. No vertex found: 0 for the cortex.
+   (An annotation without a table: FreeSurfer's own table is read at the first vertex asked for its region, its line behind the column's number; with several threads the threads read it at once: the counts it prints are wrong and the run mostly crashes, signal 6 or 11; larmorx: one thread's volume. When it cannot be read, a message at every look, two for the voxel's vertex and one for every vertex of the rings: FS-2434.)
    - Cortex: `a` + the hemisphere's offset; 0 when `a` is 0.
-   - White matter: 0 when the distance is above `--wmparc-dmax`; then `a` + the offset, or for 0 the hemisphere's unknown label (5001, 5002).
+   - White matter: `a` + the offset; the hemisphere's **unknown label** (`--label-wm-unknown`: 5001, 5002) when `a` is 0, when the distance is above `--wmparc-dmax` and when no vertex is found.
 
    **The closest vertex** of a surface: within `--hashres` of `p` (`specs/freesurfer-surfio.md`, the table's search; none: the surface is not used), its distance in `float`. When a side is expected and the way from the vertex to `p` has a cosine with the vertex's normal of the wrong
-   sign (FS-1952), the closest vertex over the whole surface whose dot product (normal . way, in double) has the right sign or is 0 takes its place (the first of equal distances), and the voxel counts as *checked*. Of the surfaces the least distance wins, in the order left white,
+   sign (FS-1952; each component of the way is divided by that length first, in double, then the three products are added in x, y, z order: the sign of an angle of 0 follows from those roundings), the closest vertex over the whole surface whose dot product (normal . way, in double) has the right sign or is 0 takes its place (the first of equal distances); **with none such the surface takes no part**; in both cases the voxel counts as *checked*. Of the surfaces the least distance wins, in the order left white,
    left pial, right white, right pial.
 4. Prints each column's number as it is begun (`%3d `, a new line after every 20th): with several threads FreeSurfer's order is the threads'. Then a new line, `nrelabeled = 0` (FS-1950), `ndotcheck = <the checks made for the voxels whose label changed>`.
 5. The output written; prints `Starting Surf2VolSeg free`, `free done`, `#VMPC# mri_surf2volseg VmPeak  <kB>`, `mri_surf2volseg done`; status 0 (FS-1948).

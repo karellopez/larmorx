@@ -31,10 +31,23 @@ pub(crate) fn folder(p: &mut Process, base: &[u8]) -> Result<Vec<u8>, Stop> {
             )?;
         }
     }
-    // (the variable is the small program's own: the script's environment keeps what it had)
+    placed(p, base, |p| p.make_temp_dir())
+}
+
+/// `mktemp`'s empty file `tmp.XXXXXX` in `base`.
+pub(crate) fn file(p: &mut Process, base: &[u8]) -> Result<Vec<u8>, Stop> {
+    placed(p, base, |p| p.make_temp_file(b""))
+}
+
+/// What `make` makes in `base`. (The variable is the small program's own: the script's environment keeps what it had.)
+fn placed(
+    p: &mut Process,
+    base: &[u8],
+    make: impl FnOnce(&mut Process) -> Result<Vec<u8>, Stop>,
+) -> Result<Vec<u8>, Stop> {
     let before = p.env.get(PLACE).map(<[u8]>::to_vec);
     p.env.set(PLACE.as_bytes(), base);
-    let made = p.make_temp_dir();
+    let made = make(p);
     match before {
         Some(value) => p.env.set(PLACE.as_bytes(), &value),
         None => p.env.remove(PLACE.as_bytes()),

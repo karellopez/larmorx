@@ -307,7 +307,7 @@ fn test(p: &mut Process, home: Option<&[u8]>) -> Result<i32, Stop> {
             }
             let text = format!("\n\n\ns = {name} REQ = {n} ===================================\n");
             p.put_out(text.as_bytes());
-            let answer = [&temporary::folder(p, &base)?[..], b"/answer"].concat();
+            let answer = temporary::file(p, &base)?;
             let mut argv = vec![PROGRAM.as_bytes().to_vec(), b"--o".to_vec(), answer.clone()];
             if k > 0 {
                 argv.extend([b"--s".to_vec(), name.as_bytes().to_vec()]);
@@ -316,7 +316,7 @@ fn test(p: &mut Process, home: Option<&[u8]>) -> Result<i32, Stop> {
             let status = program(p, &argv).unwrap_or_else(Stop::status);
             p.env = before;
             let said = std::fs::read(path_of(&answer)).unwrap_or_default();
-            let _ = std::fs::remove_dir_all(path_of(&answer).parent().unwrap_or(&path_of(&answer)));
+            let _ = std::fs::remove_file(path_of(&answer));
             if status != 0 || said.first() != Some(&right[n]) {
                 let _ = std::fs::remove_dir_all(path_of(&folder));
                 return Err(refuse(

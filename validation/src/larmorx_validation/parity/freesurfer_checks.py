@@ -63,7 +63,7 @@ LINES: dict[str, list[str]] = {
 def hide(text: str) -> str:
     """Beside what every script's suite hides: the line of the script's own file, and the self-test's temporary names."""
     text = re.sub(r"(?m)^-rwx.*\n", "", text)
-    text = re.sub(r"\S*/tmp\.[A-Za-z0-9]{6}(?:/answer)?", "<answer>", text)
+    text = re.sub(r"\S*/tmp\.[A-Za-z0-9]{6}", "<answer>", text)
     return re.sub(r"\S*fs-check-version-test-\d+", "<test>", mask(text))
 
 

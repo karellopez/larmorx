@@ -53,7 +53,7 @@ them within 14 s (FreeSurfer 234 to 1,044 s). FreeSurfer's exact sphere: 147 to 
 
 ## Python
 
-`lx.freesurfer.mris_register(surface, template, output=None, *, single_subject=False, curv=None, inflated=None, nosulc=False, norot=False, min_degrees=None, max_degrees=None, nangles=None, sigmas=(), scales=None, averages=None, steps=None, tol=None, corr=None, dist=None, area=None, parea=None, nlarea=None, spring=None, laplacian=None, distances=None, nbrs=None, map_scale=None, dt=None, dt_inc=None, dt_dec=None, error_ratio=None, momentum=None, lm=False, search=False, adaptive=False, topology=False, remove_negative=None, jacobian=False, annotation=None, keep_label=None, held_label=None, held_label_weight=None, rotate=None, rotation=None, reverse=False, start=None, inflated_name=None, sulc_name=None, sphere_name=None, original=None, curv0=None, curv1=None, curv2=None, surf0=None, surf1=None, surf2=None, nsurfaces=None, median=False, nonorm=False, trinarize=None, nonmax=False, curvature=None, overlays=(), distance_overlays=(), overlay_folder=None, overlay_weight=None, frames=(), initial=False, vsmooth=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
+`lx.freesurfer.mris_register(surface, template, output=None, *, single_subject=False, curv=None, inflated=None, nosulc=False, norot=False, min_degrees=None, max_degrees=None, nangles=None, sigmas=(), scales=None, averages=None, steps=None, tol=None, corr=None, dist=None, area=None, parea=None, nlarea=None, spring=None, laplacian=None, distances=None, nbrs=None, scale=None, dt=None, dt_inc=None, dt_dec=None, error_ratio=None, momentum=None, lm=False, search=False, adaptive=False, topology=False, remove_negative=None, jacobian=False, annotation=None, keep_label=None, held_label=None, held_label_weight=None, rotate=None, rotation=None, reverse=False, start=None, inflated_name=None, sulc_name=None, sphere_name=None, original=None, curv0=None, curv1=None, curv2=None, surf0=None, surf1=None, surf2=None, nsurfaces=None, median=False, nonorm=False, trinarize=None, nonmax=False, curvature=None, overlays=(), distance_overlays=(), overlay_folder=None, overlay_weight=None, frames=(), initial=False, vsmooth=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -94,20 +94,20 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-max_degrees` | `max_degrees` | Its largest angle (64). |
 | `-nangles` | `nangles` | The angles tried on each side at every scale (8). |
 | `-sigma` | `sigmas` | The blurs of the maps, one after the other (4, 2, 1 and 0.5 mm). As many as wanted. |
-| `-multi_scale` | `scales` | Registers so many times, the rounds between with distances over ten rings. |
+| `-multi_scale` | `scales` | How many scales the movement is made at. |
 | `-A` | `averages` | Over how many neighbours the movement is averaged at first (1024). |
 | `-N` | `steps` | The steps of each round (25); 0: only the turn as a whole. |
 | `-tol` | `tol` | The tolerance: how small a gain ends a round (0.5). |
 | `-corr` | `corr` | The weight of the folding (1). |
 | `-dist` | `dist` | The weight of the distances between neighbours (5). |
-| `-area` | `area` | The weight of the folded triangles' areas (0). |
-| `-parea` | `parea` | The weight of the triangles' areas (0.2; 0.1 once any weight is given). |
-| `-nlarea` | `nlarea` | The weight of a term that pushes folded triangles apart (1). |
+| `-area` | `area` | The weight of the triangles' areas. |
+| `-parea` | `parea` | The weight of the areas compared as a whole (0.2). |
+| `-nlarea` | `nlarea` | The weight of the areas that counts folded triangles most (1). |
 | `-spring` | `spring` | The weight of springs between neighbours (0). |
 | `-lap` | `laplacian` | The weight of a smooth movement (0). |
 | `-vnum`, `-distances` | `distances` | The distances that are compared: over so many rings of neighbours, and so many vertices a ring. |
 | `-nbrs` | `nbrs` | How many rings of neighbours the vertices next to each other are. |
-| `-S` | `map_scale` | With `single_subject`: the size of the other subject's maps over 256 columns (1). |
+| `-S` | `scale` | A scale of the distances (1). |
 | `-dt` | `dt` | The size of a step (0.9). |
 | `-dt_inc` | `dt_inc` | The growth of an adaptive step (1). |
 | `-dt_dec` | `dt_dec` | Its cut (1). |
@@ -129,7 +129,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-sreg` | `start` | Starts from the positions of this sphere. |
 | `-infname` | `inflated_name` | The inflated surface's name in the folder (`inflated`); begins with it. |
 | `-sulc` | `sulc_name` | The sulcal depth's name in the folder (`sulc`). |
-| `-canon` | `sphere_name` | The canonical surface read, by its name without the hemisphere (`sphere`); its radius is used. |
+| `-canon` | `sphere_name` | The name of the sphere whose distances are kept (`sphere`). |
 | `-O` | `original` | The name of the surface whose distances and areas are kept (`smoothwm`). |
 | `-curv0` | `curv0` | Another file of values in the place of the inflated surface's curvature. |
 | `-curv1` | `curv1` | Another in the place of the sulcal depth. |
@@ -137,8 +137,8 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-surf0` | `surf0` | With `single_subject`: the surface whose curvature is the first map of the other subject. |
 | `-surf1` | `surf1` | The same for the second map. |
 | `-surf2` | `surf2` | The same for the third map. |
-| `-nsurfaces` | `nsurfaces` | The features end before this number (3). |
-| `-median` | `median=True` | Features less their median, in place of their mean. |
+| `-nsurfaces` | `nsurfaces` | Ends before this one of the three (0: uses all). |
+| `-median` | `median=True` | Divides the values by their median. |
 | `-nonorm` | `nonorm=True` | Leaves the values as they are. |
 | `-trinarize` | `trinarize` | Makes the values -1, 0 or 1, at this height. |
 | `-nonmax` | `nonmax=True` | Blurs the folding a little first (meant to keep its ridges alone: FS-1586). |

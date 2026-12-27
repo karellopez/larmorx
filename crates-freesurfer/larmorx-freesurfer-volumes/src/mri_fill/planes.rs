@@ -1357,7 +1357,7 @@ pub fn find_rh_seed_point(
 /// `mri_erase_nonmidline_voxels(mri_cc, mri_seg_tal)`: the cutting plane's voxels (x outermost)
 /// that are not where the left and right neighbours are white matter of which one differs from the
 /// voxel's label set to 0. (FreeSurfer also marks a copy of the plane, written as `mid.mgz` with
-/// `DIAG_WRITE`.)
+/// `DIAG_WRITE`; here it is made only then.)
 pub fn mri_erase_nonmidline_voxels(
     g: &mut Globals,
     r: &mut Run,
@@ -1365,7 +1365,11 @@ pub fn mri_erase_nonmidline_voxels(
     seg: &Mri,
 ) -> Result<i32, Fatal> {
     let sv = Vals::new(g, r.err, seg)?;
-    let mut mid = mri_copy(g, r.out, r.err, cc, None)?.unwrap_new();
+    let mut mid = if diag_verbose(g, DIAG_WRITE) {
+        Some(mri_copy(g, r.out, r.err, cc, None)?.unwrap_new())
+    } else {
+        None
+    };
     let (w, h, d) = (cc.vg.width, cc.vg.height, cc.vg.depth);
     for x in 0..w {
         for y in 0..h {
@@ -1375,8 +1379,12 @@ pub fn mri_erase_nonmidline_voxels(
                 let label = sv.label(g, r.err, x, y, z)?;
                 let rlabel = sv.label(g, r.err, xr, y, z)?;
                 let llabel = sv.label(g, r.err, xl, y, z)?;
-                if is_wm(rlabel) && !is_wm(llabel) && (rlabel != label || llabel != label) {
-                    set_vox(g, &mut mid, x, y, z, 128);
+                if let Some(m) = mid.as_mut()
+                    && is_wm(rlabel)
+                    && !is_wm(llabel)
+                    && (rlabel != label || llabel != label)
+                {
+                    set_vox(g, m, x, y, z, 128);
                 }
                 if vox(g, cc, x, y, z) == 0 {
                     continue;
@@ -1387,8 +1395,8 @@ pub fn mri_erase_nonmidline_voxels(
             }
         }
     }
-    if diag_verbose(g, DIAG_WRITE) {
-        write_diag(g, r, &mut mid, "mid.mgz")?;
+    if let Some(m) = mid.as_mut() {
+        write_diag(g, r, m, "mid.mgz")?;
     }
     Ok(NO_ERROR)
 }

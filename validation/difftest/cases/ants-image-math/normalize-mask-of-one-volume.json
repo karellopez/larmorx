@@ -1,0 +1,210 @@
+{
+ "defect": null,
+ "description": "Normalize of a series with a mask of one volume",
+ "expect": "pass",
+ "found": {
+  "detail": "both succeed: ANTs exit 0: ; larmorx exit 1: larmorx: the mask size [5, 3, 26, 1] differs from the image size [5, 3, 26, 7] (ANTs reads outside one of them): an error (ANTS-163)",
+  "n": 8156,
+  "seed": "50505",
+  "shrink_moves": [],
+  "signature": [
+   "both succeed"
+  ]
+ },
+ "id": "normalize-mask-of-one-volume",
+ "implementations": [
+  "port"
+ ],
+ "reason": "a mask of one volume takes the mean from the first volume, as in ANTs",
+ "recipe": {
+  "extra": {},
+  "features": {
+   "axis0": 0.8,
+   "axis1": 1.05,
+   "axis2": 0.75,
+   "centre0": 3.0,
+   "centre1": -3.0,
+   "centre2": -2.5,
+   "content": "labels",
+   "dimension": 4,
+   "dtype": "float32",
+   "extreme": false,
+   "image dimension differs": false,
+   "labels": 3,
+   "normalize operand": "mask",
+   "operation": "Normalize",
+   "orientation": "axes+oblique",
+   "origin0": -22.75,
+   "origin1": 59.25,
+   "origin2": -47.75,
+   "qfac": 1,
+   "qform_code": 3,
+   "range": "plain",
+   "sform": "same",
+   "sform_code": 1,
+   "shape": "5x3x26x7",
+   "size": 8.0,
+   "spacing0": 0.5,
+   "spacing1": 0.8,
+   "spacing2": 1.0,
+   "suffix": ".nii.gz",
+   "tr": 2.0,
+   "tunits": "msec",
+   "units": "mm"
+  },
+  "groups": [
+   {
+    "args": [
+     "4"
+    ],
+    "name": "dimension",
+    "optional": false
+   },
+   {
+    "args": [
+     "{out}"
+    ],
+    "name": "output",
+    "optional": false
+   },
+   {
+    "args": [
+     "Normalize"
+    ],
+    "name": "operation",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:a}"
+    ],
+    "name": "image",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:mask}"
+    ],
+    "name": "operands",
+    "optional": false
+   }
+  ],
+  "inputs": {
+   "a": {
+    "content": {
+     "seed": 1386568897,
+     "type": "noise"
+    },
+    "dtype": "uint8",
+    "geometry": {
+     "origin": [
+      -22.75,
+      59.25,
+      -47.75
+     ],
+     "qfac": 1,
+     "qform_code": 3,
+     "quaternion": [
+      10,
+      -20,
+      -14,
+      16
+     ],
+     "sform": "same",
+     "sform_code": 1,
+     "spacing": [
+      0.5,
+      0.8,
+      1.0
+     ],
+     "units": "mm"
+    },
+    "scaling": null,
+    "shape": [
+     5,
+     3,
+     26,
+     7
+    ],
+    "suffix": ".nii",
+    "timing": {
+     "slice_code": 0,
+     "tr": 2000.0,
+     "tunits": "msec"
+    },
+    "values": {
+     "offset": 0.0,
+     "scale": 1e-30
+    }
+   },
+   "mask": {
+    "binary": true,
+    "content": {
+     "axes": [
+      0.8,
+      1.05,
+      0.75
+     ],
+     "centre": [
+      3.0,
+      -3.0,
+      -2.5
+     ],
+     "n": 3,
+     "seed": 1077582830,
+     "size": 8.0,
+     "type": "labels"
+    },
+    "dtype": "float32",
+    "geometry": {
+     "origin": [
+      -22.75,
+      59.25,
+      -47.75
+     ],
+     "qfac": 1,
+     "qform_code": 3,
+     "quaternion": [
+      10,
+      -20,
+      -14,
+      16
+     ],
+     "sform": "same",
+     "sform_code": 1,
+     "spacing": [
+      0.5,
+      0.8,
+      1.0
+     ],
+     "units": "mm"
+    },
+    "scaling": null,
+    "shape": [
+     5,
+     3,
+     26
+    ],
+    "suffix": ".nii.gz",
+    "values": {
+     "binarize": true,
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   }
+  },
+  "n": 8156,
+  "options": [
+   "Normalize",
+   "Normalize (1 operands)",
+   "dimension 4"
+  ],
+  "seed": "50505",
+  "tool": "ants-image-math"
+ },
+ "rule": "C",
+ "status": "fixed",
+ "suite": "ants-image-math",
+ "tier": "smoke",
+ "tool": "ants-image-math"
+}

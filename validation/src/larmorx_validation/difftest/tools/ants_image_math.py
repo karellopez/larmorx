@@ -183,6 +183,9 @@ OPERATIONS = (
     "Grad",
     *MORE,
 )
+#: Defects whose correction an operation's result need not show: the sign ITK-168 loses in both
+#: images of a product, and what the memory behind a short axis held when ANTs ran (ITK-98).
+SILENT = {"vm": ("ITK-168",), "TimeSeriesInterpolationSubtraction": ("ITK-98",)}
 #: How often each operation is drawn (the pipelines' operations a little more).
 WEIGHTS = (
     {op: 1.0 for op in OPERATIONS}
@@ -542,8 +545,10 @@ def case(recipe: dict, impl: str, **kw):
     operation = recipe["options"][0]
     if operation in PRINTS:
         kw |= {"outputs": (), "stdout": True}
-    if operation == "BlobDetector":
+    if operation in ("BlobDetector", "NeighborhoodStats", "GD", "GE", "GO", "GC"):
+        # (On a thin image the last five depend on how ITK cuts it among its threads: ITK-95.)
         kw["ants_threads"] = 1
+    kw["silent_ok"] = SILENT.get(operation, ())
     if operation in TABLES:
         kw |= {"outputs": ("{out:" + TABLES[operation] + "}",)}
     return _ants.ants_case(recipe, "ImageMath", **kw)

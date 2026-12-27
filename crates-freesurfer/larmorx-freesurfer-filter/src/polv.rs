@@ -38,7 +38,7 @@ use larmorx_freesurfer_core::utils::{nint, resolve};
 use larmorx_freesurfer_io::mriio::mri_write;
 use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::mri::{MGZ_INTENT_UNKNOWN, MRI_UCHAR, Mri};
-use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_mri::voxel::{PlainVoxels, mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_volume::arith::{Pair, Tri, mri_binarize, mri_clear, mri_clone};
 use larmorx_freesurfer_volume::coords::index_not_in_volume;
 use larmorx_freesurfer_volume::deriv::neighbors_on;
@@ -961,8 +961,12 @@ fn nonzero_box(g: &mut Globals, err: &mut dyn Write, m: &Mri) -> Result<Option<B
         (i32::MAX, i32::MAX, i32::MAX),
         (i32::MIN, i32::MIN, i32::MIN),
     );
+    let plain = m.mtype == MRI_UCHAR && PlainVoxels::of(m).is_some();
     for z in 0..d {
         for y in 0..h {
+            if plain && !on_in_row(m, y, z) {
+                continue;
+            }
             for x in 0..w {
                 if vox_val(g, err, m, x, y, z)? != 0.0 {
                     lo = (lo.0.min(x), lo.1.min(y), lo.2.min(z));
@@ -1208,8 +1212,13 @@ pub fn fill_planar_holes_in_place(
     // the voxels a pass looks at further, in its order (slices outer): a voxel's own test reads
     // only its own place in the volume and the border, which only filling it changes
     let mut candidates: Vec<(i32, i32, i32)> = Vec::new();
+    let planes = PlaneCounts::of(g, &strand);
+    let plain = PlainVoxels::of(dst).is_some() && dst.mtype == MRI_UCHAR && planes.is_some();
     for z in 0..depth {
         for y in 0..height {
+            if plain && !on_in_row(&border, y, z) {
+                continue; // a row without border voxels, as most are
+            }
             for x in 0..width {
                 if byte_read(g, WHAT, dst, x, y, z) > WM_MIN_VAL as f32
                     || byte_read(g, WHAT, &border, x, y, z) == 0.0
@@ -1224,7 +1233,10 @@ pub fn fill_planar_holes_in_place(
         let mut nfilled = 0i32;
         let mut kept = Vec::with_capacity(candidates.len());
         for &(x, y, z) in &candidates {
-            let vertex = cpolv_max_white_at_voxel(g, err, &strand, x, y, z, 5)?;
+            let vertex = match planes.as_ref().and_then(|p| p.max_white(&strand, x, y, z)) {
+                Some(v) => v,
+                None => cpolv_max_white_at_voxel(g, err, &strand, x, y, z, 5)?,
+            };
             if cpolv_all_quadrants_filled(g, err, &strand, x, y, z, vertex, 5)
                 && neighbors_on(g, err, &strand, x, y, z, 1)?
                     == neighbors_on(g, err, dst, x, y, z, WM_MIN_VAL)?
@@ -1252,6 +1264,96 @@ pub fn fill_planar_holes_in_place(
         let _ = writeln!(err, "{total_filled} planar holes filled");
     }
     Ok(())
+}
+
+/// Whether a row of a plain byte volume of frame 0 holds a voxel that is not 0.
+fn on_in_row(m: &Mri, y: i32, z: i32) -> bool {
+    let w = m.vg.width as usize;
+    let o = (z as usize * m.vg.height as usize + y as usize) * w;
+    m.chunk
+        .as_ref()
+        .is_none_or(|c| c.get(o..o + w).is_none_or(|r| r.iter().any(|&b| b != 0)))
+}
+
+/// The voxels of [`cpolv_max_white_at_voxel`]'s 5 x 5 planes through every place of a volume, an axis at a time: a sample's
+/// column depends on the voxel's column alone (as its row and its slice), so its `float` sums and `nint`s are worked out once for
+/// each column, not for each voxel. For byte volumes of 0 and 1 and voxels whose planes lie inside.
+struct PlaneCounts {
+    /// For each column (row, slice): the 22 x 25 samples' columns (rows, slices), as offsets into the volume.
+    at: [Vec<i32>; 3],
+    extent: [i32; 3],
+}
+
+impl PlaneCounts {
+    const HALF: i32 = 2;
+    const PLANE: usize = 25;
+    /// How far a sample may lie from its voxel: 2 (1 + 1), as the vectors' largest elements are 1.
+    const REACH: i32 = 4;
+
+    fn of(g: &mut Globals, m: &Mri) -> Option<Self> {
+        PlainVoxels::of(m)?;
+        let extent = [m.vg.width, m.vg.height, m.vg.depth];
+        let stride = [
+            1i64,
+            i64::from(extent[0]),
+            i64::from(extent[0]) * i64::from(extent[1]),
+        ];
+        let total = stride[2] * i64::from(extent[2]);
+        if m.mtype != MRI_UCHAR || i32::try_from(total).is_err() {
+            return None;
+        }
+        let b = basis();
+        let mut axis = |a: usize| -> Vec<i32> {
+            let mut v = Vec::with_capacity(extent[a] as usize * NVERTICES * Self::PLANE);
+            for c in 0..extent[a] {
+                for vertex in 0..NVERTICES {
+                    for yk in -Self::HALF..=Self::HALF {
+                        let base = c as f32 + yk as f32 * b.e2[vertex][a];
+                        for xk in -Self::HALF..=Self::HALF {
+                            let i = nint(g, f64::from(base + xk as f32 * b.e1[vertex][a]));
+                            v.push((i64::from(i) * stride[a]) as i32);
+                        }
+                    }
+                }
+            }
+            v
+        };
+        Some(PlaneCounts {
+            at: [axis(0), axis(1), axis(2)],
+            extent,
+        })
+    }
+
+    /// [`cpolv_max_white_at_voxel`] with a window of 5; `None` near the volume's border.
+    fn max_white(&self, m: &Mri, x: i32, y: i32, z: i32) -> Option<usize> {
+        let inside = |c: i32, n: i32| c >= Self::REACH && c < n - Self::REACH;
+        let [w, h, d] = self.extent;
+        if !(inside(x, w) && inside(y, h) && inside(z, d)) {
+            return None;
+        }
+        let on = m.chunk.as_deref()?;
+        let n = NVERTICES * Self::PLANE;
+        let of = |a: usize, c: i32| -> &[[i32; Self::PLANE]] {
+            self.at[a][c as usize * n..(c as usize + 1) * n]
+                .as_chunks()
+                .0
+        };
+        let planes = of(0, x).iter().zip(of(1, y)).zip(of(2, z));
+        let (mut most, mut peak) = (0u32, 0usize);
+        for (vertex, ((xs, ys), zs)) in planes.enumerate() {
+            let num: u32 = xs
+                .iter()
+                .zip(ys)
+                .zip(zs)
+                .map(|((&x, &y), &z)| u32::from(on[(x + y + z) as usize] != 0))
+                .sum();
+            if num >= most {
+                peak = vertex;
+                most = num;
+            }
+        }
+        Some(peak)
+    }
 }
 
 /// `MRIcpolvMaxWhiteAtVoxel(mri, x, y, z, wsize)`: the last direction (of the 22, in order) whose
@@ -1349,4 +1451,54 @@ pub fn cpolv_all_quadrants_filled(
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_freesurfer_mri::mri::mri_alloc;
+
+    /// The planes' counts worked out a column at a time give every voxel's direction, and leave the border's to the
+    /// walk; a volume with few voxels on, one with half of them and a sheet.
+    #[test]
+    fn the_planes_columns_are_the_walk() {
+        let mut g = Globals::new(UpstreamDefects::Reproduce);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let (w, h, d) = (19, 14, 16);
+        let mut seed = 9u64;
+        for share in [3, 50, 0] {
+            let mut m =
+                mri_alloc(&mut g, &mut out, &mut err, w, h, d, MRI_UCHAR).expect("a volume");
+            for (i, b) in m.chunk.as_mut().expect("voxels").iter_mut().enumerate() {
+                seed = seed
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                *b = if share == 0 {
+                    u8::from((i as i32 % w + i as i32 / (w * h)) / 2 == 8)
+                } else {
+                    u8::from((seed >> 33) % 100 < share)
+                };
+            }
+            let p = PlaneCounts::of(&mut g, &m).expect("a plain volume");
+            let (mut same, mut left) = (0, 0);
+            for z in 0..d {
+                for y in 0..h {
+                    for x in 0..w {
+                        let walk = cpolv_max_white_at_voxel(&mut g, &mut err, &m, x, y, z, 5)
+                            .expect("no exit");
+                        match p.max_white(&m, x, y, z) {
+                            Some(v) => {
+                                assert_eq!(v, walk, "({x}, {y}, {z}), {share}");
+                                same += 1;
+                            }
+                            None => left += 1,
+                        }
+                    }
+                }
+            }
+            assert_eq!(same, (w - 8) * (h - 8) * (d - 8));
+            assert!(left > 0);
+        }
+    }
 }

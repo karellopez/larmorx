@@ -5,7 +5,7 @@
 use larmorx_core::defects;
 use larmorx_image::fast_marching::TopologyCheck;
 
-use super::labels::same_size;
+use super::labels::{other_size, same_size};
 use super::values::split_name;
 use super::{Context, OpError, Operation};
 use crate::image::AntsImage;
@@ -59,7 +59,7 @@ fn propagate(ctx: &mut Context<'_>, operation: Propagation) -> Result<(), OpErro
     let speed: AntsImage<f32> = ctx.read(&speed_name)?;
     let labels: AntsImage<f32> = ctx.read(&labels_name)?;
     let size = labels.size().to_vec();
-    same_size(ctx, &speed_name, speed.size(), &size)?;
+    let apart = other_size(ctx, &speed_name, speed.size(), &size)?;
     let names = match operation {
         Propagation::Itk => None,
         Propagation::Ants => Some(split_name(ctx, &output).ok_or_else(|| {
@@ -77,7 +77,11 @@ fn propagate(ctx: &mut Context<'_>, operation: Propagation) -> Result<(), OpErro
         );
     }
     let mode = ctx.notices.mode();
-    let p = fronts::propagate_labels(speed.view(), &labels.data, operation, check, stop, mode)?;
+    let p = if apart {
+        fronts::propagate_apart(speed.view(), labels.view(), operation, check, stop)?
+    } else {
+        fronts::propagate_labels(speed.view(), &labels.data, operation, check, stop, mode)?
+    };
     border_notice(ctx, p.border);
     if p.components {
         ctx.notices.add(

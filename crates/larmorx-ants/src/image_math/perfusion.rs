@@ -13,6 +13,8 @@ use larmorx_image::FilterError;
 use larmorx_image::itk_math::almost_equal_f32;
 use rayon::prelude::*;
 
+use super::grids::offsets_at;
+
 /// The labelling of [`blood_flow`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Labelling {
@@ -218,6 +220,30 @@ pub fn transfer_ratio(
             }
         })
         .collect()
+}
+
+/// [`transfer_ratio`] as ANTs does it with a mask of another size (ANTS-07): it walks over the mask
+/// and reads and writes the images at its indices. Beyond `m1`'s memory 0 is read; nothing is
+/// written beyond the output's, where ANTs writes into other memory.
+pub fn transfer_ratio_apart(
+    m0: &[f32],
+    size: &[usize],
+    (m1, m1_size): (&[f32], &[usize]),
+    (mask, mask_size): (&[f32], &[usize]),
+) -> Vec<f32> {
+    let mut out = vec![0.0; m0.len()];
+    let places = offsets_at(size, mask_size).zip(offsets_at(m1_size, mask_size));
+    for (&m, (at, at1)) in mask.iter().zip(places) {
+        if m > 0.0 && at < m0.len() {
+            let ratio = (m0[at] - m1.get(at1).copied().unwrap_or(0.0)) / m0[at];
+            out[at] = if ratio.is_nan() {
+                invalid_nan()
+            } else {
+                ratio.clamp(0.0, 1.0)
+            };
+        }
+    }
+    out
 }
 
 #[cfg(test)]

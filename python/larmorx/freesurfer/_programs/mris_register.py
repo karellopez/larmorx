@@ -52,7 +52,7 @@ PROGRAM = Program(
         Argument("laplacian", "-lap", "float"),
         Argument("distances", "-vnum", "float float"),
         Argument("nbrs", "-nbrs", "int"),
-        Argument("map_scale", "-S", "float"),
+        Argument("scale", "-S", "float"),
         Argument("dt", "-dt", "float"),
         Argument("dt_inc", "-dt_inc", "float"),
         Argument("dt_dec", "-dt_dec", "float"),
@@ -147,7 +147,7 @@ def mris_register(
     laplacian: float | None = None,
     distances: tuple[float, float] | None = None,
     nbrs: int | None = None,
-    map_scale: float | None = None,
+    scale: float | None = None,
     dt: float | None = None,
     dt_inc: float | None = None,
     dt_dec: float | None = None,
@@ -236,7 +236,7 @@ def mris_register(
         ``-sigma``. The blurs of the maps, one after the other (4, 2, 1 and 0.5 mm). As many as
         wanted.
     scales
-        ``-multi_scale``. Registers so many times, the rounds between with distances over ten rings.
+        ``-multi_scale``. How many scales the movement is made at.
     averages
         ``-A``. Over how many neighbours the movement is averaged at first (1024).
     steps
@@ -248,11 +248,11 @@ def mris_register(
     dist
         ``-dist``. The weight of the distances between neighbours (5).
     area
-        ``-area``. The weight of the folded triangles' areas (0).
+        ``-area``. The weight of the triangles' areas.
     parea
-        ``-parea``. The weight of the triangles' areas (0.2; 0.1 once any weight is given).
+        ``-parea``. The weight of the areas compared as a whole (0.2).
     nlarea
-        ``-nlarea``. The weight of a term that pushes folded triangles apart (1).
+        ``-nlarea``. The weight of the areas that counts folded triangles most (1).
     spring
         ``-spring``. The weight of springs between neighbours (0).
     laplacian
@@ -262,8 +262,8 @@ def mris_register(
         vertices a ring.
     nbrs
         ``-nbrs``. How many rings of neighbours the vertices next to each other are.
-    map_scale
-        ``-S``. With ``single_subject``: the size of the other subject's maps over 256 columns (1).
+    scale
+        ``-S``. A scale of the distances (1).
     dt
         ``-dt``. The size of a step (0.9).
     dt_inc
@@ -308,8 +308,7 @@ def mris_register(
     sulc_name
         ``-sulc``. The sulcal depth's name in the folder (``sulc``).
     sphere_name
-        ``-canon``. The canonical surface read, by its name without the hemisphere (``sphere``); its
-        radius is used.
+        ``-canon``. The name of the sphere whose distances are kept (``sphere``).
     original
         ``-O``. The name of the surface whose distances and areas are kept (``smoothwm``).
     curv0
@@ -326,9 +325,9 @@ def mris_register(
     surf2
         ``-surf2``. The same for the third map.
     nsurfaces
-        ``-nsurfaces``. The features end before this number (3).
+        ``-nsurfaces``. Ends before this one of the three (0: uses all).
     median
-        ``-median``. Features less their median, in place of their mean.
+        ``-median``. Divides the values by their median.
     nonorm
         ``-nonorm``. Leaves the values as they are.
     trinarize

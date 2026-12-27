@@ -1,0 +1,172 @@
+{
+ "defect": "ITK-95",
+ "description": "NeighborhoodStats on an image one voxel wide",
+ "expect": "pass",
+ "found": {
+  "detail": "values (bit-identical): 29 of 30 values differ; max |diff| 7.22 (1.0e+02 of max |ANTs|), at most 55982678 ulp",
+  "n": 2926,
+  "seed": "50505",
+  "shrink_moves": [],
+  "signature": [
+   "values (bit-identical)"
+  ]
+ },
+ "id": "statistics-one-voxel-wide",
+ "implementations": [
+  "port"
+ ],
+ "reason": "reproduce gave the true statistics, not ANTs'",
+ "recipe": {
+  "extra": {},
+  "features": {
+   "axis0": 0.85,
+   "axis1": 1.25,
+   "axis2": 0.8,
+   "bias0": -0.005,
+   "bias1": -0.0075,
+   "bias2": -0.01,
+   "bias3": 0.01,
+   "centre0": -1.0,
+   "centre1": -3.5,
+   "centre2": 1.5,
+   "content": "head",
+   "dimension": 3,
+   "dtype": "float64",
+   "extreme": false,
+   "noise": 6.0,
+   "operation": "NeighborhoodStats",
+   "orientation": "axes",
+   "origin0": -17.75,
+   "origin1": -2.0,
+   "origin2": 13.0,
+   "qfac": 1,
+   "qform_code": 2,
+   "radius": "1",
+   "range": "plain",
+   "sform": "same",
+   "sform_code": 1,
+   "shape": "1x1x30",
+   "size": 13.0,
+   "spacing0": 0.8,
+   "spacing1": 1.5,
+   "spacing2": 1.0,
+   "statistic": 4,
+   "suffix": ".nii.gz",
+   "tissues": "t2",
+   "units": "unknown"
+  },
+  "groups": [
+   {
+    "args": [
+     "3"
+    ],
+    "name": "dimension",
+    "optional": false
+   },
+   {
+    "args": [
+     "{out}"
+    ],
+    "name": "output",
+    "optional": false
+   },
+   {
+    "args": [
+     "NeighborhoodStats"
+    ],
+    "name": "operation",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:a}"
+    ],
+    "name": "image",
+    "optional": false
+   },
+   {
+    "args": [
+     "4",
+     "1"
+    ],
+    "name": "operands",
+    "optional": false
+   }
+  ],
+  "inputs": {
+   "a": {
+    "content": {
+     "axes": [
+      0.85,
+      1.25,
+      0.8
+     ],
+     "bias": [
+      -0.005,
+      -0.0075,
+      -0.01,
+      0.01
+     ],
+     "centre": [
+      -1.0,
+      -3.5,
+      1.5
+     ],
+     "noise": 6.0,
+     "seed": 1427927119,
+     "size": 13.0,
+     "tissues": "t2",
+     "type": "head"
+    },
+    "dtype": "float64",
+    "geometry": {
+     "origin": [
+      -17.75,
+      -2.0,
+      13.0
+     ],
+     "qfac": 1,
+     "qform_code": 2,
+     "quaternion": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "sform": "same",
+     "sform_code": 1,
+     "spacing": [
+      0.8,
+      1.5,
+      1.0
+     ],
+     "units": "unknown"
+    },
+    "scaling": null,
+    "shape": [
+     1,
+     1,
+     30
+    ],
+    "suffix": ".nii.gz",
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   }
+  },
+  "n": 2926,
+  "options": [
+   "NeighborhoodStats",
+   "NeighborhoodStats (2 operands)",
+   "dimension 3"
+  ],
+  "seed": "50505",
+  "tool": "ants-image-math"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "ants-image-math",
+ "tier": "smoke",
+ "tool": "ants-image-math"
+}

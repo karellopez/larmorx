@@ -110,7 +110,8 @@ fn store(atlas: &mut Atlas, c: usize, m: Option<&Matrix>) {
     for r in 0..n {
         for col in r..n {
             atlas.class_cov[k] = match m {
-                Some(m) => m.at(r as i32 + 1, col as i32 + 1),
+                // (the lower triangle's numbers, whose last bits are not the upper one's)
+                Some(m) => m.at(col as i32 + 1, r as i32 + 1),
                 None => f32::from(u8::from(r == col)),
             };
             k += 1;

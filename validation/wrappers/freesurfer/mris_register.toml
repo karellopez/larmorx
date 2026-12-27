@@ -35,20 +35,20 @@ output = { is = "surface: The registered sphere.", out = true, main = true }
 "-max_degrees" = "float: Its largest angle (64)."
 "-nangles" = "int: The angles tried on each side at every scale (8)."
 "-sigma" = { is = "float: The blurs of the maps, one after the other (4, 2, 1 and 0.5 mm).", name = "sigmas", many = true }
-"-multi_scale" = { is = "int: Registers so many times, the rounds between with distances over ten rings.", name = "scales" }
+"-multi_scale" = { is = "int: How many scales the movement is made at.", name = "scales" }
 "-A" = { is = "int: Over how many neighbours the movement is averaged at first (1024).", name = "averages" }
 "-N" = { is = "int: The steps of each round (25); 0: only the turn as a whole.", name = "steps" }
 "-tol" = "float: The tolerance: how small a gain ends a round (0.5)."
 "-corr" = "float: The weight of the folding (1)."
 "-dist" = "float: The weight of the distances between neighbours (5)."
-"-area" = "float: The weight of the folded triangles' areas (0)."
-"-parea" = "float: The weight of the triangles' areas (0.2; 0.1 once any weight is given)."
-"-nlarea" = "float: The weight of a term that pushes folded triangles apart (1)."
+"-area" = "float: The weight of the triangles' areas."
+"-parea" = "float: The weight of the areas compared as a whole (0.2)."
+"-nlarea" = "float: The weight of the areas that counts folded triangles most (1)."
 "-spring" = "float: The weight of springs between neighbours (0)."
 "-lap" = { is = "float: The weight of a smooth movement (0).", name = "laplacian" }
 "-vnum, -distances" = { is = "float float: The distances that are compared: over so many rings of neighbours, and so many vertices a ring.", name = "distances" }
 "-nbrs" = "int: How many rings of neighbours the vertices next to each other are."
-"-S" = { is = "float: With `single_subject`: the size of the other subject's maps over 256 columns (1).", name = "map_scale" }
+"-S" = { is = "float: A scale of the distances (1).", name = "scale" }
 "-dt" = "float: The size of a step (0.9)."
 "-dt_inc" = "float: The growth of an adaptive step (1)."
 "-dt_dec" = "float: Its cut (1)."
@@ -70,7 +70,7 @@ output = { is = "surface: The registered sphere.", out = true, main = true }
 "-sreg" = { is = "file: Starts from the positions of this sphere.", name = "start" }
 "-infname" = { is = "str: The inflated surface's name in the folder (`inflated`); begins with it.", name = "inflated_name" }
 "-sulc" = { is = "str: The sulcal depth's name in the folder (`sulc`).", name = "sulc_name" }
-"-canon" = { is = "str: The canonical surface read, by its name without the hemisphere (`sphere`); its radius is used.", name = "sphere_name" }
+"-canon" = { is = "str: The name of the sphere whose distances are kept (`sphere`).", name = "sphere_name" }
 "-O" = { is = "str: The name of the surface whose distances and areas are kept (`smoothwm`).", name = "original" }
 "-curv0" = "str: Another file of values in the place of the inflated surface's curvature."
 "-curv1" = "str: Another in the place of the sulcal depth."
@@ -78,8 +78,8 @@ output = { is = "surface: The registered sphere.", out = true, main = true }
 "-surf0" = "str: With `single_subject`: the surface whose curvature is the first map of the other subject."
 "-surf1" = "str: The same for the second map."
 "-surf2" = "str: The same for the third map."
-"-nsurfaces" = "int: The features end before this number (3)."
-"-median" = "flag: Features less their median, in place of their mean."
+"-nsurfaces" = "int: Ends before this one of the three (0: uses all)."
+"-median" = "flag: Divides the values by their median."
 "-nonorm" = "flag: Leaves the values as they are."
 "-trinarize" = "float: Makes the values -1, 0 or 1, at this height."
 "-nonmax" = "flag: Blurs the folding a little first (meant to keep its ridges alone: FS-1586)."

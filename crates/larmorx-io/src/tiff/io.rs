@@ -19,6 +19,8 @@ pub(crate) enum Fd {
     /// A folder opened for reading: reads fail, seeks succeed, its size is what `fstat` gives
     /// (modelled as 4,096 bytes, ext4's).
     Folder(u64),
+    /// A file's bytes, only read, and the position in them.
+    Memory(Vec<u8>, u64),
 }
 
 /// `whence` of `lseek`.
@@ -59,6 +61,13 @@ impl Fd {
         }
         match self {
             Fd::Folder(_) => -1,
+            Fd::Memory(bytes, at) => {
+                let from = (*at).min(bytes.len() as u64) as usize;
+                let n = (size as usize).min(buf.len()).min(bytes.len() - from);
+                buf[..n].copy_from_slice(&bytes[from..from + n]);
+                *at += n as u64;
+                n as i32
+            }
             Fd::File(f) => {
                 let want = (size as u64).min(MAX_RW_COUNT).min(buf.len() as u64) as usize;
                 let mut got = 0usize;
@@ -81,7 +90,7 @@ impl Fd {
             return -1;
         }
         match self {
-            Fd::Folder(_) => -1,
+            Fd::Folder(_) | Fd::Memory(..) => -1,
             Fd::File(f) => {
                 let n = (size as u64).min(MAX_RW_COUNT).min(buf.len() as u64) as usize;
                 match f.write_all(&buf[..n]) {
@@ -105,6 +114,15 @@ impl Fd {
                 *pos = p;
                 p as u32
             }
+            Fd::Memory(bytes, at) => {
+                *at = u64::from(off)
+                    + match whence {
+                        Whence::Set => 0,
+                        Whence::Cur => *at,
+                        Whence::End => bytes.len() as u64,
+                    };
+                *at as u32
+            }
             Fd::File(f) => {
                 let r = match whence {
                     Whence::Set => f.seek(SeekFrom::Start(u64::from(off))),
@@ -123,6 +141,7 @@ impl Fd {
     pub(crate) fn size(&self) -> u32 {
         match self {
             Fd::Folder(_) => 4096,
+            Fd::Memory(bytes, _) => bytes.len() as u32,
             Fd::File(f) => f.metadata().map(|m| m.len() as u32).unwrap_or(0),
         }
     }

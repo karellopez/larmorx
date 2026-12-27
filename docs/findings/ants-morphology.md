@@ -153,9 +153,28 @@ zeros and its maximum is zero, the output's sign depends on the order the histog
 filled in (and so on ITK's thread split). On an image of `-0.0`, `+0.0`, `-1`, `-2`, `GD 1`
 returns `-0.0` for about half of those voxels. *Verified* (`GD-signed-zeros`,
 `GC-signed-zeros`: up to 820 of 1680 values differ, all in the sign of zero only).
-*larmorx:* compares values as the integers of `f32::total_cmp`, so a zero maximum is `+0.0`
-and a zero minimum `-0.0`; the parity cases declare a tolerance of 0 ulp with this reason.
+The direct scan takes the first zero it meets in the ball's order, since neither is smaller than the
+other. *larmorx* (since 2026-12-25): the same zero as the algorithm ITK chooses, in both modes.
 Images read from NIfTI rarely hold `-0.0`; it appears after multiplying negative values by 0.
+
+### The moving histogram and its place
+
+*Read and verified, 2026-12-25 (ITK-95; 12,000 tiny images at random, `validation/investigations/itk-moving-histogram/`).*
+
+- **Which algorithm runs** is not what it seems. `SetKernel` compares the size of `this->GetKernel()` with the work of one step,
+  *before* it stores the new kernel: the size is the default box's, `3^D`. So dilation and erosion scan in 2D and 3D from radius 1
+  on (in 2D at 0 too), and use the histogram in 4D always; opening and closing use it at radius 0 only.
+- **The histogram loses its place on a thin image.** The filter keeps one histogram per axis, each at the start of that axis' last line,
+  and after a move along an axis copies the moved one to every axis that has made *more steps* so far, meaning the faster ones. The first
+  axis has made `nx` steps a line, the second one step a line. With `nx = 1` they have made equally many until the first plane is
+  done: the first axis' histogram stays behind, one voxel further each line, and the plane's values come from there. An axis of two voxels
+  that is neither the first nor the last does the same to the one before it.
+- **With threads** each piece of the image has a first plane of its own, so ANTs' wrong values depend on their number; larmorx's
+  `reproduce` gives those of one thread.
+- **NaN** (ITK-170) is neither less nor greater than any value, so `std::map` takes it for its first key: it is counted as the extreme of the
+  moment and taken off another one later. A NaN that comes first swallows every value after it.
+- **The direct scan** starts from `±FLT_MAX` and takes what is smaller (larger): NaN never, and a ball of nothing but
+  infinities gives `±FLT_MAX`.
 
 **larmorx's algorithm:** the ball split into runs along the first axis. For every half-width
 `w ≤ r`, the running maximum over `[x − w, x + w]` is computed once per row (from the one for

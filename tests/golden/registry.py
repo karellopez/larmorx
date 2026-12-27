@@ -13899,8 +13899,8 @@ def _(ctx: Context) -> dict[str, Any]:
     own = {"FREESURFER_HOME": ".", "SUBJECTS_DIR": ".", "FREESURFER_SEED": "7"}
     with mock.patch.dict(os.environ, own):
         return _fs_lines(ctx, "mri_surfcluster", [
-        f"{on} --thmin 1.5 {to} --annot aparc --maxareafile out.a", f"{on} --csd a.csd {to} {maps} --maxcwpval out.c", f"!{on} --csd a.csd --csd b.csd --csd-out out.c --csdpdf out.d --bonferroni 2 --cwpvalthresh 0.9 --vwsig out.v.mgh --vwsigmax out.w {to} {maps}",
-        f"{on} --csd neg.csd --frame 1 --csdpdf out.d --vwsig out.v.mgh --centroid {to}", f"{on} --thmin 1 --fwhm 6 --mask mask.mgh --mask-inv {to} --o out.o.w --ocn out.n.w", f"--in many.mgh --subject s --hemi lh --thmin 2 --fwhm 2 --fwhm-map wide.mgh {to} --ocn out.n.mgh",
+        f"{on} --thmin 1.5 {to} --annot aparc --maxareafile out.a", f"{on} --csd a.csd {to} {maps} --maxcwpval out.c", f"!{on} --csd a.csd --csd b.csd --csd-out out.c --csdpdf out.d --bonferroni 2 --cwpvalthresh 0.98 --vwsig out.v.mgh --vwsigmax out.w {to} {maps}",
+        f"{on} --csd neg.csd --frame 1 --csdpdf out.d --vwsig out.v.mgh --centroid {to}", f"{on} --thmin 1 --fwhm 6 --mask mask.mgh --mask-thresh 0.9 --mask-inv {to} --o out.o.w --ocn out.n.w", f"--in many.mgh --subject s --hemi lh --thmin 2 --fwhm 2 --fwhm-map wide.mgh {to} --ocn out.n.mgh",
         f"!--in many.mgh --subject s --hemi lh --thmin 2 --fwhm 2 --fwhm-map wide.mgh --cwpvalthresh 0.9 {to} --ocn out.n.mgh", f"{on} --fdr 0.1 --sign neg --minarea 10 --nofixmni --sig2p-max --bonferroni-max 3 {to}", f"{on} --thmin 0.5 --thmax 3 --nclusters-max 2 --cortex --clabelinv {to} --ocn out.n.mgh",
         f"{on} --thmin 1.5 --no-fix-vertex-area --use-avg-vertex-area {to}", f"--in map.mgh --surfpath s/surf/lh.white --thmin 1.5 {to}", f"!--in map.mgh --surfpath s/surf/lh.white --thmin 1.5 {to} --olab ./out --ocn out.n.mgh", f"{on} --csd small.csd {to}", f"!{on} --csd small.csd {to}",
         f"--in lone.mgh --subject s --hemi lh --csd a.csd --maxcwpval out.c {to}", f"--in s/surf/lh.thickness --subject s --hemi lh --thmin 3 --mask mask.mgh --mask-sign neg {to}",

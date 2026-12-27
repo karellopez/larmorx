@@ -5,10 +5,13 @@
 //! [`options`] reads the command line (§1), [`program`] follows FreeSurfer's steps (§2), [`guide`] says what an
 //! atlas knows, [`masks`] makes the last changes of the result.
 
+mod balloon;
 mod basins;
+mod fitted;
 mod guide;
 mod masks;
 mod options;
+mod tissues;
 mod white;
 
 use larmorx_core::defects::{FS_1668, FS_1669, FS_1670};
@@ -247,7 +250,7 @@ fn strip(
     let on = if o.template == Template::None {
         alone(&found, &v, size)
     } else {
-        found.brain()
+        fitted::fitted(p, o, &found, [input, &v], size, g, guide, threads)?
     };
     let mut out = crate::voxels::like(p, m, types::UCHAR, 1)?;
     let voxels = out.voxels.as_deref_mut().ok_or(CRASHED)?;

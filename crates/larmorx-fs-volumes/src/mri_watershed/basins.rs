@@ -64,6 +64,15 @@ impl Watershed {
         k
     }
 
+    /// How often each value of a volume comes in the brain's basin.
+    pub fn counts(&self, v: &[u8]) -> [u64; 256] {
+        let mut counts = [0; 256];
+        for (on, &v) in self.brain().iter().zip(v) {
+            counts[usize::from(v)] += u64::from(*on);
+        }
+        counts
+    }
+
     /// Whether each voxel lies in the brain's basin, a byte each.
     pub fn brain(&self) -> Vec<u8> {
         let main: Vec<bool> = (0..self.basins.len() as u32)
@@ -456,8 +465,8 @@ fn from_atlas(
         || (0..d).flat_map(move |z| (0..h).flat_map(move |y| (0..w).map(move |x| [x, y, z])));
     let (mut n, mut sum, mut squares) = (0u32, 0f32, 0f32);
     let mut sure = Vec::new();
-    for at in voxels().filter(|&at| v[place(at)] != 0 || true) {
-        let prior = guide.at(&guide.cerebellum, at);
+    for at in voxels() {
+        let prior = guide.at(&guide.white_cerebellum, at);
         if prior > 0.0 {
             let v = f32::from(v[place(at)]);
             n += 1;

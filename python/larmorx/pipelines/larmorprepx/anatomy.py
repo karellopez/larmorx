@@ -124,7 +124,7 @@ def anatomical_reference(
     )
     (out / "report.html").unlink()
     result = Path(checked.out_file).replace(out / "reference.nii.gz")
-    for f in out.glob("denoised*.nii.gz"):
+    for f in out.glob("denoised*.nii*"):
         f.unlink()
     for f in out.glob("conformed*.nii.gz"):
         f.unlink()
@@ -148,7 +148,8 @@ def _denoised(image: Path, path: Path, settings: Settings) -> Path:
             cwd=path.parent, input_image=os.fspath(image), noise_model="Rician"
         )
         _nipype.run(whole_names(command), **settings.tool)
-        return Path(command.outputs["output_image"]).replace(path)
+        made = Path(command.outputs["output_image"])  # compressed when the raw image is
+        return made.replace(path if made.suffix == ".gz" else path.with_suffix(""))
     clean = ants.denoise_image(image, "Rician", **settings.tool).denoised
     return write_like(clean, read(image), path, n_threads=settings.n_threads)
 

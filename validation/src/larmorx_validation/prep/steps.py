@@ -20,7 +20,7 @@ from larmorx.pipelines.larmorprepx.conform import Grid, conform, template_dimens
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import Templates, parse_space
 from larmorx.pipelines.larmorprepx.work import Work
-from larmorx_validation.prep import bold_steps
+from larmorx_validation.prep import bold_steps, series_steps
 from larmorx_validation.prep.measure import Transform
 from larmorx_validation.prep.record import Recorded
 
@@ -342,6 +342,7 @@ STEPS: tuple[Step, ...] = (
     Step("chain", "everything from the raw images, each stage on our own results", _chain_recorded, _chain, long=True),
     *(
         Step(name, covers, bold_steps._all(recorded), bold_steps._each(ours), long, functional=True)
-        for name, covers, recorded, ours, long in bold_steps.STEPS
+        for name, covers, recorded, ours, long in (*bold_steps.STEPS, *series_steps.STEPS)
     ),
+    Step(*series_steps.FIELDMAPS, functional=True),
 )  # fmt: skip

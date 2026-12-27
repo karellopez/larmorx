@@ -33,8 +33,13 @@ part, the report and larmorprepx's own ways come after it.
 | `StandardVolumes` | T1w, mask, segmentation and probability maps in one standard space | `standard_volumes` | the report |
 | `Derivatives` | the output folder and how files are named and described in it | the command | the end of each part |
 | `Request`, `Group`, `Outcome` | what the command was asked for; the images processed together (a participant's, or one session's); what became of them | the command, `collect`, `run` | `run` |
-| `FieldmapEstimates`, `BoldFitFieldmapResult`, `ResamplingFieldmapResult` | the field maps and what a BOLD run makes of them | `fieldmaps.py`, `estimators.py` (done) | the functional part |
+| `BoldRun`, `Plan` | a functional run's echoes with their metadata and its single-band references; a participant's runs and each one's field map | `functional_runs`, `functional.plan` | `functional.py` |
+| `Estimator`, `Fieldmap` | a way to a field map (its images, their metadata); the map: its B-spline coefficients, its reference image and mask | `find_estimators`, `estimate_fieldmap` | every run that uses it |
 | `MotionReference`, `HeadMotion`, `BoldBrain`, `Coregistration` | a functional run's reference and dummy scans; its motion; the reference without its bias field and its mask; its way to the T1w | the stages of `bold.py` | the field map's part, resampling, confounds |
+| `Unwarped`, `Correction` | the reference without its distortion, its mask and its way to the field map; all of this with the run's phase encoding, for the resampling | `unwarp_reference` | the registration to the T1w; `series.py` |
+| `BoldFit` | the five above: all that is needed to resample the run | `fit_bold` | `process_run` |
+| `Series`, `Combined`, `SeriesInSpace` | the volumes in the run's own space; several echoes as one series and T2*; the volumes, reference and mask in the T1w's space or a template's | the stages of `series.py` | the derivatives, the confounds, the report |
+| `Confounds` | the table, what its columns are, and the voxels the components come from | `series.confounds` | the derivatives, the report |
 
 ## The volume part, step by step
 
@@ -58,17 +63,35 @@ one-thread result; fMRIPrep ran ANTs on 4 to 8 threads, where ANTs' own result c
 | T1w outputs in a standard space (`ds_std_volumes_wf`) | Lanczos, MultiLabel, Gaussian | `standard_volumes` | exact |
 | Derivatives (`ds_*`) | niworkflows' data sink | `Derivatives` | names, data and headers exact |
 | **Field maps** | | | |
-| Estimators and estimation (`fmap_preproc_wf`) | sdcflows' | `estimators.py` | done: see its record |
+| Which field map each run gets (`map_fieldmap_estimation`) | `B0FieldSource`, else `IntendedFor` | `find_estimators` | exact |
+| The field map (`fmap_preproc_wf`): two phases, a phase difference, a measured field, images of opposite phase encoding, or the T1w (`--use-syn-sdc`) | sdcflows' | `estimate_fieldmap` | see [comparison.md](comparison.md) |
 | **Functional images** | | | |
 | Motion reference (`raw_boldref_wf`) | dummy scans, `3dvolreg`, median | `motion_reference` | see [comparison.md](comparison.md) |
 | Head motion (`bold_hmc_wf`) | `mcflirt -mats` | `head_motion`: `mri.hmc` or mcflirt's replica | see there |
 | Slice timing (`bold_stc_wf`) | `3dTshift -ignore <dummies> -tzero <middle>` | `correct_slice_timing` | see there |
 | Coregistration reference and mask (`enhance_and_skullstrip_bold_wf`) | antsAI, affine, N4, `bet -f 0.2`, `3dUnifize`, `3dAutomask` | `coregistration_reference` | see there |
-| Field map on the run (`fmapreg_wf`, `unwarp_boldref`) | sdcflows' | `fieldmaps.bold_fit_fieldmap` | done |
+| Field map on the run (`fmapreg_wf`, `unwarp_boldref`), and the final mask (`skullstrip_bold_wf`) | sdcflows' | `unwarp_reference` | exact |
 | BOLD to T1w (`bold_reg_wf`) | `mri_coreg`, then `flirt` with `bbr.sch`; the first kept when the second goes astray | `register_to_t1w` | see there; `mri_coreg`: clean room or replica |
-| Resampling (`bold_anat_wf`, `bold_std_wf`) | one interpolation, cubic spline | `transforms.resample_series` | exact |
-| Multi-echo (`bold_t2s_wf`) | `t2smap` | `tedana.t2smap` | replica exact; clean room measured |
-| Confounds (`bold_confounds_wf`) | fMRIPrep's | `confounds.py` | done: exact |
+| The run's own space (`bold_native_wf`) | one interpolation of each volume, cubic spline | `native_series` | exact |
+| Several echoes (`bold_t2s_wf`) | `t2smap --fittype curvefit` in the mask grown by 2 | `combine_echoes` | tedana 26.0.3's; fMRIPrep 25.2.6 has 25.0.1 |
+| The T1w's space and the templates' (`bold_anat_wf`, `bold_std_wf`, `ds_volumes_wf`) | one interpolation from the slice-timed volumes; Lanczos for the reference, MultiLabel for the mask | `series_in_space` | exact |
+| Confounds (`bold_confounds_wf`) | fMRIPrep's | `series.confounds` | exact |
+
+## The surface part, to come
+
+What fMRIPrep 25.2.6 runs besides, read from its recorded run of ds002422-sub-02 with FreeSurfer and `--cifti-output 91k` (2026-12-25; ds000005-sub-01 and ds000228-sub-pixar008 are recorded the same way). Every program
+has an exact replica in larmorx but MSM.
+
+| Step (fMRIPrep's node) | Programs | A clean room |
+|---|---|---|
+| The cortex reconstructed (`surface_recon_wf`): five calls of `recon-all`, its brain mask replaced by the pipeline's between them | `recon-all` 7.3.2's classic stream | of most of its programs; `recon-all` itself, no |
+| The T1w and FreeSurfer's head (`fsnative2t1w_xfm`), the brain mask refined by both (`refinement_wf`, `applyrefined`), the segmentations on the T1w's grid | `mri_robust_register`, `mri_vol2vol`, `fslmaths` | yes |
+| Surfaces and maps as GIFTI (`gifti_*_wf`), the middle surface (`midthickness`) | `mris_convert`, `mris_expand` | not yet |
+| The cortical ribbon (`anat_ribbon_wf`), the cortex' mask (`cortex_masks_wf`) | `wb_command -create-signed-distance-volume`, `-metric-fill-holes`, `-metric-remove-islands` | yes |
+| fsLR registration (`fsLR_reg_wf`; `msm_sulc_wf`) | `wb_command -surface-sphere-project-unproject`, `-surface-affine-regression`, `-surface-apply-affine`, `-surface-modify-sphere`; `msm` | yes; MSM: larmorx's own registration in its place once it is as good, until then none |
+| Surfaces, curvature, thickness and depth on fsLR (`resample_surfaces_wf`, `hcp_morphometrics_wf`, `morph_grayords_wf`) | `wb_command -surface-resample`, `-metric-resample`, `-metric-dilate`, `-metric-mask` | yes |
+| A functional run's way to the T1w on the cortex' boundary (`bbreg_wf`, in place of `flirt`) | `mri_coreg`, `bbregister` | yes |
+| A run on the cortex and as CIFTI (`bold_fsLR_resampling_wf`, `bold_MNI6_wf`, `bold_grayords_wf`) | `wb_command -volume-to-surface-mapping`, `-metric-dilate`, `-metric-resample`, `-metric-mask`; `series_in_space` | yes |
 
 ## Which port runs
 
@@ -97,31 +120,37 @@ short, for Windows' limit on paths.
 ## Threads and memory
 
 `--n-threads` is the number of processors for everything together, `--mem` the memory. Within a participant the stages follow each other and each
-takes every thread; larmorx's tools scale inside one call. Runs and participants side by side come with the functional part: a small scheduler with
-those two numbers as its budget, each stage declaring its peak memory (measured, a multiple of its input's voxels). For the anatomy
-`anatomy.memory` says it (2.4 GB for a head of 12.6 million voxels), and the command warns when `--mem` gives less.
+takes every thread; larmorx's tools scale inside one call. A participant's functional runs go side by side (`parallel.py`), each in a process of its own with its share of the
+processors, as many as the processors and the memory allow: most of a run's steps keep one processor busy. What is written does not depend on it. `anatomy.memory` and `functional.memory` say
+what an image needs (2.4 GB for a head of 12.6 million voxels), and the command warns when `--mem` gives less; without `--mem` the budget is what the computer has free. Participants follow each other still.
 
 ## The command
 
 fMRIPrep's words where the meaning is the same:
 
 ```
-larmorprepx BIDS_DIR OUTPUT_DIR participant --anat-only [--participant-label 01 02] [--session-label ...] [--bids-filter-file F]
-            [-w WORK] [--output-spaces MNI152NLin2009cAsym:res-2 T1w func] [--level minimal|resampling|full]
+larmorprepx BIDS_DIR OUTPUT_DIR participant [--participant-label 01 02] [--session-label ...] [--bids-filter-file F] [--task-id rest]
+            [-w WORK] [--anat-only] [--output-spaces MNI152NLin2009cAsym:res-2 T1w func] [--level minimal|resampling|full]
+            [--ignore fieldmaps slicetiming sbref fmap-jacobian] [--force bbr|no-bbr syn-sdc fmap-jacobian] [--use-syn-sdc [warn]]
+            [--dummy-scans N] [--slice-time-ref 0.5] [--bold2anat-dof 6|9|12] [--fallback-total-readout-time 0.05|estimated]
+            [--echo-idx N] [--me-t2s-fit-method curvefit|loglin] [--me-output-echos]
+            [--return-all-components] [--fd-spike-threshold 0.5] [--dvars-spike-threshold 1.5]
             [--subject-anatomical-reference first-lex|unbiased|sessionwise]
             [--skull-strip-t1w force|skip|auto] [--skull-strip-template OASIS30ANTs] [--random-seed N] [--sloppy]
             [--n-threads N] [--mem 16G] [--templates FOLDER] [--stop-on-first-crash] [-v]
             [--implementation clean-room|replica] [--upstream-defects fix|reproduce]
 ```
 
-This version needs `--anat-only`: without it the command says what is missing and does nothing. `--nprocs`, `--nthreads` and `--n-cpus` are
-`--n-threads`; `--omp-nthreads` is the most one tool may take. Options of fMRIPrep's that make no sense here (`--notrack`,
-`--fs-license-file`, `--use-plugin`) and, with `--anat-only`, the ones about functional images are accepted and named in one line, so an
+There are no surfaces yet: every run is what fMRIPrep's is with `--fs-no-reconall`, and the options about surfaces (`--cifti-output`,
+`--project-goodvoxels`) are refused. `--nprocs`, `--nthreads` and `--n-cpus` are `--n-threads`; `--omp-nthreads` is the most one tool may take.
+Options of fMRIPrep's that make no sense here (`--notrack`, `--fs-license-file`, `--use-plugin`) are accepted and named in one line, so an
 existing command line runs. What does not exist yet (`--derivatives`, `--reports-only`, `--config-file`) is refused.
 
-**Before any work** the command looks at everything that can stop it: the folders, the participants, their images, the programs, the templates (fetched now
-if they are not there). It refuses an output folder that holds another program's results, fMRIPrep's for instance: the files have the same names.
-**While it works** one participant follows the other, and one that fails is said and does not stop the others. A run that is started again reads
+The functional images are written in the templates of `--output-spaces`, with `T1w` in the T1w's space and with `func` in their own, as in fMRIPrep.
+
+**Before any work** the command looks at everything that can stop it: the folders, the participants, their images, the runs' metadata and field maps, the
+programs, the templates (fetched now if they are not there). A run of two echoes is an error that says what to choose (PIPE-104), a run of five volumes or fewer is left out. It refuses an output folder that holds another program's results, fMRIPrep's for instance: the files have the same names.
+**While it works** one participant follows the other, and what fails, a participant or one of its functional runs, is said and does not stop the others. A run that is started again reads
 the stages that are complete. The exit status is 0, 1 when a participant failed, 2 when the command cannot run as it is, 127 when a program is missing.
 
 **What it writes beside the derivatives**: `dataset_description.json`, `.bidsignore`, and for each participant `log/<run>/` with
@@ -129,7 +158,8 @@ the stages that are complete. The exit status is 0, 1 when a participant failed,
 stage's folder and seconds) and, after a failure, `crash.txt`. These files are published with the derivatives, so the computer's folders are
 replaced by words (`<dataset>/sub-01/...`).
 
-Three things differ from fMRIPrep on purpose. The random seed is 0 unless given, so two runs of one command are equal (fMRIPrep draws one).
+Four things differ from fMRIPrep on purpose. A field map without a name of its own is numbered within its participant (`auto_00000`), so its files' names do not depend on
+who else is processed. The random seed is 0 unless given, so two runs of one command are equal (fMRIPrep draws one).
 Atropos always uses its fixed seed (fMRIPrep's `--skull-strip-fixed-seed`). `--templates FOLDER` reads a folder laid out as TemplateFlow's, for
 machines without a network; else TemplateFlow's client fetches what a run needs before the first stage starts.
 
@@ -137,7 +167,9 @@ machines without a network; else TemplateFlow's client fetches what a run needs 
 
 fMRIPrep's, letter for letter, by the same rules (`niworkflows.derivatives_data_sink`, the `nipreps.json` patterns): `sub-01_desc-preproc_T1w.nii.gz`,
 `sub-01_from-T1w_to-MNI152NLin2009cAsym_mode-image_xfm.h5`, ... The JSON beside each file has fMRIPrep's fields and one more, `GeneratedBy`: larmorprepx's
-version and, for each tool that made the file, which port ran, its package and version. So files that have no JSON in fMRIPrep have one here. `dataset_description.json` names larmorprepx, so nobody takes the output for
+version and, for each tool that made the file, which port ran, its package and version. A functional file's `Sources` are BIDS addresses (`bids::sub-01/...`,
+`bids:raw:sub-01/...`); `DatasetLinks.raw` says where the raw dataset is when it lies beside the output or around it, and is left out, with a message, when it would tell this computer's
+folders. So files that have no JSON in fMRIPrep have one here. `dataset_description.json` names larmorprepx, so nobody takes the output for
 fMRIPrep's.
 
 ## Decided by the user

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The functional steps of the comparison: what fMRIPrep recorded for every functional run of a
+"""The first half of the functional steps (:mod:`.series_steps` has the second): what fMRIPrep recorded for every functional run of a
 participant, and larmorprepx's function run on fMRIPrep's own input of that step.
 
 A result's name begins with its run's (``task_rest: motion``).
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,6 @@ from larmorx.pipelines.larmorprepx import bold
 from larmorx.pipelines.larmorprepx._images import read
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import Templates
-from larmorx.pipelines.larmorprepx.work import Work
 from larmorx_validation.prep.record import Recorded
 
 __all__ = ["STEPS"]
@@ -69,10 +69,19 @@ def _raw(run: Recorded, b: str) -> Path:
     return found
 
 
+def _files(run: Recorded, b: str) -> dict[str, Path]:
+    """The derivatives of a run, by the end of their names."""
+    raw = _raw(run, b)
+    start = re.sub(r"_echo-\d+", "", raw.name.split("_bold.nii")[0]) + "_"
+    folder = run.run.root / "out" / raw.parent.relative_to(run.run.mounts["/data"])
+    found = (p for p in folder.glob(f"{start}*") if p.is_file())
+    return {p.name.removeprefix(start).split(".", 1)[0]: p for p in found if p.suffix != ".json"}
+
+
 def _reference_recorded(run: Recorded, b: str) -> dict[str, Any]:
     return {
         "dummy scans": int(_dummies(run, b).outputs["n_dummy"]),
-        "boldref": run.output(f"{FIT.format(b)}/hmc_boldref_wf/gen_avg"),
+        "boldref": _files(run, b)["desc-hmc_boldref"],
     }
 
 
@@ -207,47 +216,6 @@ def _coreg(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str,
     return {"to T1w": made.transform, "method": made.method}
 
 
-# -- everything ---------------------------------------------------------------------------------
-
-
-def _fit_recorded(run: Recorded, b: str) -> dict[str, Any]:
-    if list(run.subject.glob(f"{FIT.format(b)}/fmapreg_wf")):  # its reference is unwarped first
-        return {}
-    return {
-        **_reference_recorded(run, b),
-        **_motion_recorded(run, b),
-        **_bias_recorded(run, b),
-        **_mask_recorded(run, b),
-        **_coreg_recorded(run, b),
-    }
-
-
-def _fit(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str, Any]:
-    if not _fit_recorded(run, b):
-        return {}
-    source = run.input(run.node(f"{MASK.format(b)}/n4_correct"), "input_image")
-    assert source is not None
-    made = bold.fit_bold(
-        _raw(run, b),
-        run.derivative("*_desc-preproc_T1w.nii.gz"),
-        run.derivative("*_desc-brain_mask.nii.gz"),
-        run.derivative("*_dseg.nii.gz"),
-        _templates(run).bold(),
-        Work(folder),
-        settings,
-        sbref=source if "sbref" in source.name else None,
-    )
-    return {
-        "dummy scans": made.reference.detected,
-        "boldref": made.reference.image,
-        "motion": made.motion.transforms,
-        "without bias": made.brain.image,
-        "mask": made.brain.mask,
-        "to T1w": made.coregistration.transform,
-        "method": made.coregistration.method,
-    }
-
-
 STEPS = (
     ("bold-reference", "the functional run's dummy scans and its motion reference, from the raw run", _reference_recorded, _reference, False),
     ("bold-motion", "head motion, from the checked run and its reference", _motion_recorded, _motion, False),
@@ -256,5 +224,4 @@ STEPS = (
     ("bold-bias", "the reference's bias field, from where the template expects the brain", _bias_recorded, _bias, False),
     ("bold-mask", "the reference's brain mask, from the image without its bias field", _mask_recorded, _mask, False),
     ("bold-t1w", "the coregistration reference to the T1w, from the derivatives", _coreg_recorded, _coreg, False),
-    ("bold-chain", "a run without a field map from the raw run, on fMRIPrep's anatomy, each stage on our own results", _fit_recorded, _fit, True),
 )  # fmt: skip

@@ -5,35 +5,33 @@ which files each has, and how far apart they are.
     python -P outputs_check.py RUN OUTPUT_FOLDER
 """
 
-import json
 import sys
 from pathlib import Path
 
-from larmorx_validation.prep.measure import compare
+from larmorx_validation.prep.measure import Transform, compare
 from larmorx_validation.prep.record import Recorded
+
+PARTS = ("anat", "fmap", "func")
 
 
 def main() -> None:
     run, out = Recorded(sys.argv[1]), Path(sys.argv[2])
     theirs = run.run.root / "out"
+    mask = run.derivative("*_desc-brain_mask.nii.gz")
     a, b = (
-        {p.relative_to(root) for p in root.rglob("*") if p.is_file() and p.parent.name == "anat"}
+        {p.relative_to(root) for p in root.rglob("*") if p.is_file() and p.parent.name in PARTS}
         for root in (theirs, out)
     )
     more = sorted(b - a)
     print(f"{len(a)} files of fMRIPrep's, {len(a - b)} missing here: {sorted(map(str, a - b))}")
     print(f"{len(more)} more here, all JSON files: {all(p.suffix == '.json' for p in more)}")
     for p in sorted(a & b):
-        if p.suffix == ".json":
-            x, y = (json.loads((root / p).read_text("utf-8")) for root in (theirs, out))
-            differ = [k for k in sorted(set(x) | set(y)) if x.get(k) != y.get(k)]
-            print(f"  {p.name}: fields that differ: {', '.join(differ) or 'none'}")
-        elif p.suffix != ".h5":
-            name = {"mask": "mask", "dseg": "segmentation"}.get(
-                p.name.split(".")[0].split("_")[-1], "t1w"
-            )
-            d = compare(name, theirs / p, out / p)
-            print(f"  {p.name}: {d.text}")
+        x, y = theirs / p, out / p
+        if p.suffix == ".h5":
+            x, y = (Transform((f,), mask) for f in (x, y))
+        end = p.name.split(".")[0].split("_")[-1]
+        d = compare({"mask": "mask", "dseg": "segmentation"}.get(end, end), x, y)
+        print(f"  {p.name}: {d.verdict}: {d.text}")
 
 
 if __name__ == "__main__":

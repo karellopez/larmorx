@@ -7,7 +7,10 @@ plain values by equality. The limits are PLAN.md §11.3's.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import gzip
+import json
+import re
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -21,6 +24,9 @@ __all__ = ["Difference", "Transform", "compare"]
 #: PLAN.md §11.3 for what the anatomy writes.
 NCC = 0.995
 DICE = {"mask": 0.98, "1": 0.95, "2": 0.95, "3": 0.90}
+#: The confounds whose agreement is judged: the others are their derivatives and squares, or components, whose
+#: signs and order are free.
+MAIN = ("global_signal", "white_matter", "csf", "dvars", "framewise_displacement")
 #: The displacement of brain points (mm): mean and 95th percentile.
 POINTS = (0.2, 0.5)
 
@@ -78,8 +84,75 @@ def _transforms(a: Transform, b: Transform) -> Difference:
     )
 
 
+def _volumes(path: Path) -> Iterator[np.ndarray]:
+    """A series' volumes one by one (float64), its file read once from start to end."""
+    import nibabel as nb
+
+    image = nb.load(path)
+    header = image.header
+    kind, shape = header.get_data_dtype(), header.get_data_shape()
+    slope, start = header.get_slope_inter()
+    size = int(np.prod(shape[:3])) * kind.itemsize
+    with (gzip.open if path.suffix == ".gz" else open)(path, "rb") as f:
+        f.read(image.dataobj.offset)
+        for _ in range(shape[3]):
+            values = np.frombuffer(f.read(size), kind).astype(np.float64)
+            yield values if slope is None else values * slope + (start or 0.0)
+
+
+def _series(a: Path, b: Path) -> Difference:
+    """Two series of volumes, without either in memory whole: how many values differ, the largest difference,
+    the correlation of all values."""
+    import nibabel as nb
+
+    x, y = nb.load(a), nb.load(b)
+    if x.shape != y.shape:
+        return Difference(False, False, f"the size {x.shape} against {y.shape}")
+    n = np.zeros(6)
+    differ, largest, count = 0, 0.0, 0
+    for p, q in zip(_volumes(a), _volumes(b), strict=True):
+        gap = np.abs(p - q)
+        differ += int(np.count_nonzero((gap != 0) & ~(np.isnan(p) & np.isnan(q))))
+        largest = max(largest, float(np.nanmax(gap)))
+        count += p.size
+        n += [p.sum(), q.sum(), p @ p, q @ q, p @ q, 0]
+    spread = (n[2] - n[0] ** 2 / count) * (n[3] - n[1] ** 2 / count)
+    r = float((n[4] - n[0] * n[1] / count) / np.sqrt(spread)) if spread > 0 else float(differ == 0)
+    affine = float(np.abs(x.affine - y.affine).max())
+    numbers = {"ncc": r, "n_diff": differ, "n": count, "max_abs": largest, "affine_diff": affine}
+    if differ == 0:
+        text = "every value" + (f"; the affines differ by {affine:.2g}" if affine else "")
+        return Difference(affine == 0, affine < 1e-4, text, numbers)
+    text = f"{differ:,} of {count:,} values differ, at most {largest:.3g}, r = 1 - {1 - r:.2g}"
+    return Difference(False, r >= NCC and affine < 1e-4, text, numbers)
+
+
+def _decay(a: Path, b: Path) -> Difference:
+    """Two T2* maps (s): the voxels where both are below a second, which hold brain, and how many are not in
+    one of the two (fits that failed, whose values are any number)."""
+    x, y = (np.asarray(load(f)[0], dtype=np.float64) for f in (a, b))
+    if x.shape != y.shape:
+        return Difference(False, False, f"the size {x.shape} against {y.shape}")
+    good, failed = (x < 1) & (y < 1), (x < 1) != (y < 1)
+    differ = int(np.count_nonzero(x != y))
+    if not differ:
+        return Difference(True, True, "every value")
+    r = float(np.corrcoef(x[good], y[good])[0, 1])
+    much = int(np.count_nonzero(np.abs(x - y)[good] > 0.01 * np.maximum(x, y)[good]))
+    text = f"{differ:,} of {x.size:,} voxels differ, {much:,} by more than 1 %, {int(failed.sum()):,} fits failed in one; "
+    text += f"r = 1 - {1 - r:.2g} below 1 s"
+    numbers = {"ncc": r, "n_diff": differ, "more_than_1_percent": much, "failed": int(failed.sum())}
+    return Difference(False, r >= NCC, text, numbers)
+
+
 def _images(name: str, a: Path, b: Path) -> Difference:
-    labels = name in ("mask", "labels", "segmentation")
+    import nibabel as nb
+
+    if len(nb.load(a).shape) > 3:
+        return _series(a, b)
+    if "T2" in name:
+        return _decay(a, b)
+    labels = name.endswith("mask") or name in ("labels", "segmentation")
     d = compare_files(a, b, "labels" if labels else None)
     text = d.summary()
     if d.note:
@@ -117,8 +190,66 @@ def _linear_files(a: Path, b: Path) -> Difference:
     return Difference(False, mean <= POINTS[0] and p95 <= POINTS[1], text, numbers)
 
 
+def _tables(a: Path, b: Path) -> Difference:
+    """Two tables of confounds: the same text, or how far the columns they share are apart."""
+    if a.read_bytes() == b.read_bytes():
+        return Difference(True, True, "the same text")
+    cells = []
+    for f in (a, b):
+        names, *lines = (line.split("\t") for line in f.read_text("utf-8").splitlines())
+        cells.append(dict(zip(names, zip(*lines, strict=True), strict=True)))
+    if cells[0] == cells[1]:  # fMRIPrep's order of the squares follows the process (PIPE-43)
+        return Difference(True, True, f"the same text in {len(cells[0])} columns, in another order")
+    x, y = (np.genfromtxt(f, delimiter="\t", names=True, missing_values="n/a", deletechars="") for f in (a, b))  # fmt: skip
+    shared = [c for c in x.dtype.names if c in y.dtype.names]
+    extra = [f"{len(set(p.dtype.names) - set(shared))} {w}" for p, w in ((x, "only fMRIPrep's"), (y, "only ours"))]  # fmt: skip
+    if len(x) != len(y):
+        return Difference(False, False, f"{len(x)} rows against {len(y)}")
+    r = {}
+    for c in shared:
+        good = np.isfinite(x[c]) & np.isfinite(y[c])
+        if good.sum() > 2 and x[c][good].std() > 0 and y[c][good].std() > 0:
+            r[c] = float(np.corrcoef(x[c][good], y[c][good])[0, 1])
+    main = {k: r[k] for k in MAIN if k in r}
+    worst = min(main, key=lambda k: main[k])
+    fd = float(np.nanmean(np.abs(x["framewise_displacement"] - y["framewise_displacement"])))
+    known = [v for k, v in r.items() if "comp_" not in k]
+    text = f"{len(shared)} columns shared, {', '.join(extra)}; {worst} r = {main[worst]:.6f}, the lowest of "
+    text += f"the main ones; the median of all but the components {np.median(known):.6f}"
+    numbers = {"ncc": main[worst], "worst": worst, "shared": len(shared), "fd_mm": fd, "columns": r}
+    return Difference(False, main[worst] >= 0.95, text, numbers)
+
+
+def _fields(a: Path, b: Path) -> Difference:
+    """Two JSON files: every field of fMRIPrep's but ``GeneratedBy``, which each fills with itself."""
+
+    def read(path: Path) -> dict[str, Any]:
+        # what is not the pipeline's: TemplateFlow's release, and a recorded anatomy given as our own
+        text = re.sub(
+            r"curated by TemplateFlow [\d.]+", "curated by TemplateFlow", path.read_text("utf-8")
+        )
+        return json.loads(re.sub(r'"/[^"]*/out/', '"bids::', text))
+
+    x, y = read(a), read(b)
+    differ = {k: (x[k], y.get(k)) for k in x if k != "GeneratedBy" and x[k] != y.get(k)}
+    more = sorted(set(y) - set(x) - {"GeneratedBy"})
+    if not differ and not more:
+        return Difference(True, True, "the same fields")
+    text = f"{len(differ)} fields differ: " + ", ".join(sorted(differ)[:6]) if differ else ""
+    text += (
+        f"{'; ' if text and more else ''}{len(more)} more: {', '.join(more[:6])}" if more else ""
+    )
+    return Difference(False, False, text, {"fields": {k: str(v)[:300] for k, v in differ.items()}})
+
+
 def compare(name: str, recorded: Any, ours: Any) -> Difference:
     """The difference between a recorded result and ours."""
+    if ours is None and recorded is not None:
+        return Difference(False, False, "larmorprepx writes no such file")
+    if isinstance(recorded, Path) and recorded.suffix == ".tsv":
+        return _tables(recorded, ours)
+    if isinstance(recorded, Path) and recorded.suffix == ".json":
+        return _fields(recorded, ours)
     if isinstance(recorded, Transform):
         return _transforms(recorded, ours)
     if isinstance(recorded, Path) and recorded.suffix in (".nii", ".gz"):

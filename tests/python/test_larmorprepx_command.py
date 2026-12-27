@@ -12,6 +12,7 @@ import pytest
 import larmorx as lx
 from larmorx.pipelines.larmorprepx import cli, participants, run
 from larmorx.pipelines.larmorprepx.estimators import fmriprep_layout
+from larmorx.pipelines.larmorprepx.functional import Options
 from larmorx.pipelines.larmorprepx.templates import Space, TemplateError, parse_spaces, templates_of
 
 
@@ -183,21 +184,51 @@ def test_fmripreps_command_line_is_understood():
         "--fs-license-file", "--skip-bids-validation", "--notrack", "--skull-strip-fixed-seed",
         "--fs-no-reconall",
     ]  # fmt: skip
-    assert args.functional == ["--ignore", "--cifti-output"]
+    assert args.surfaces == ["--cifti-output"]
     assert args.participant_label == ["02", "01"] and args.mem == 16
     request = cli._request(args, [])
     assert request.settings.n_threads == 4 and request.settings.random_seed == 0
     assert request.spaces == (Space("MNI152NLin2009cAsym", None, "2"),)
     assert request.skull_strip == "force" and request.reference == "first-lex"
+    assert request.functional is None  # --anat-only
     # A second parser starts anew
     again = cli.build_parser().parse_args(["d", "o", "participant"])
-    assert again.no_meaning == [] and again.functional == []
+    assert again.no_meaning == [] and again.surfaces == []
+
+
+def test_words_about_the_functional_images():
+    def options(*words: str):
+        args = cli.build_parser().parse_args(["d", "o", "participant", *words])
+        return cli._request(args, [])
+
+    plain = options()
+    assert plain.functional == Options() and not plain.native and not plain.in_t1w
+    assert plain.spaces == (Space("MNI152NLin2009cAsym"),)
+    line = "--output-spaces T1w func MNI152NLin2009cAsym:res-2 --task-id task-rest --echo-idx 2 --dummy-scans 0 "
+    line += "--ignore sbref slicetiming fieldmaps fmap-jacobian --force no-bbr syn-sdc --bold2anat-dof 9 "
+    line += "--slice-time-ref start --fallback-total-readout-time 0.05 --use-syn-sdc --me-t2s-fit-method loglin "
+    line += "--me-output-echos --return-all-components --fd-spike-threshold 0.2 --dvars-spike-threshold 2"
+    r = options(*line.split())
+    assert r.native and r.in_t1w and len(r.spaces) == 1
+    assert r.functional == Options(
+        task="rest", echo=2, sbref=False, dummy_scans=0, slice_timing=False, slice_time_ref=0.0, dof=9,
+        boundary=False, fieldmaps=False, without_fieldmap="error", also_without=True, jacobian=False,
+        fallback_readout=0.05, fit="loglin", save_echoes=True, all_components=True, fd_threshold=0.2,
+        dvars_threshold=2.0,
+    )  # fmt: skip
+    old = options("--force-bbr", "--force-syn", "--fallback-total-readout-time", "estimated")
+    assert old.functional.boundary is True and old.functional.also_without
+    assert old.functional.fallback_readout == "estimated"
+    assert options("--force", "fmap-jacobian").functional.jacobian is True
+    assert options("--output-spaces").spaces == ()  # no functional series at all, as fMRIPrep
 
 
 @pytest.mark.parametrize(
     ("words", "message"),
     [
-        ([], "the anatomy only"),
+        (["--cifti-output"], "--cifti-output: larmorprepx"),
+        (["--slice-time-ref", "2"], "a number from 0 to 1"),
+        (["--fallback-total-readout-time", "no"], "a time in seconds"),
         (["--reports-only", "--anat-only"], "does not have --reports-only"),
         (["--anat-only", "--mem", "much"], "no amount of memory"),
         (["--anat-only", "--n-threads", "0"], "not 1 or more"),
@@ -223,6 +254,11 @@ def test_what_stops_a_run_before_any_work(tmp_path, capsys, no_replica):
         return capsys.readouterr().err
 
     one = ("--participant-label", "01")
+    # without --anat-only a participant needs functional images
+    assert cli.main([str(data), str(out), "participant", *templates, *one]) == 2
+    assert "no functional run to process (*_bold.nii.gz); --anat-only" in capsys.readouterr().err
+    both = ("--force", "bbr", "no-bbr")
+    assert "bbr or no-bbr, not both" in stopped(2, *one, *both)
     assert "is no BIDS dataset" in stopped(2, dataset=tmp_path)
     assert "is the dataset itself" in stopped(2, output=data)
     assert "inside the dataset" in stopped(2, "-w", str(data / "work"))

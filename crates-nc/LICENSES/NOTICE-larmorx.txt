@@ -675,7 +675,7 @@ confounds' part; since 2026-12-24 its brain extraction (anat/ants.py), TemplateD
 get_template_specs (utils/misc.py) in python/larmorx/pipelines/larmorprepx/, and eight registration
 settings files of its data/ in python/larmorx/pipelines/larmorprepx/data/; since 2026-12-25
 init_enhance_and_skullstrip_bold_wf (func/util.py), MCFLIRT2ITK (interfaces/itk.py), dseg_label
-(utils/images.py) and collect_data with its queries (utils/bids.py) in the same package, and its
+(utils/images.py) and collect_data with its queries and group_multiecho (utils/bids.py) in the same package, and its
 epi_atlasbased_brainmask.json) - Apache License, Version 2.0
   niworkflows
   Copyright 2021 The NiPreps Developers <nipreps@gmail.com>
@@ -1005,7 +1005,9 @@ and init_bold_confs_wf of workflows/bold/confounds.py with ds_confounds of workf
 python/larmorx/pipelines/larmorprepx/confounds.py;
 since 2026-12-25, as plain functions in python/larmorx/pipelines/larmorprepx/: fMRIPrep 25.2.6's
 workflows/bold/reference.py, hmc.py, stc.py and registration.py (init_fsl_bbr_wf, compare_xforms), the
-processing groups of config.py, and the words of cli/parser.py and utils/bids.py) - Apache License, Version 2.0
+processing groups of config.py, and the words of cli/parser.py and utils/bids.py; since 2026-12-27 its
+workflows/base.py (init_single_subject_wf's functional part), workflows/bold/base.py, fit.py, apply.py,
+t2s.py and outputs.py, and BIDSURI of interfaces/bids.py) - Apache License, Version 2.0
   fMRIPrep
   Copyright The NiPreps Developers.
 

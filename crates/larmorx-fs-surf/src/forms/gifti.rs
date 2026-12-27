@@ -33,7 +33,7 @@ const NORMAL: i32 = 11;
 const LABEL: i32 = 1002;
 const GENMATRIX: i32 = 1004;
 const VECTOR: i32 = 1007;
-const NODE_INDEX: i32 = 1011;
+const NODE_INDEX: i32 = 2002;
 const RGB_VECTOR: i32 = 2003;
 const RGBA_VECTOR: i32 = 2004;
 const SHAPE: i32 = 2005;
@@ -1079,7 +1079,8 @@ pub(crate) fn as_volume(p: &mut Process, name: &[u8]) -> Result<Option<Frames>, 
         return say(p, "no overlay data found in file ", "");
     };
     let mut kind = *kind;
-    let mixed = arrays.iter().any(|a| known(a) && a.intent != kind);
+    // (an array of no overlay's kind, the coordinates' or the vertices' numbers, counts here too)
+    let mixed = arrays.iter().any(|a| a.intent != kind);
     let lost = mixed && p.mode().reproduce();
     if mixed {
         let what = if lost {

@@ -275,7 +275,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
 
 /// The lines before the work: the version, the folder, the call.
 fn header(p: &mut Process, argv: &[Vec<u8>]) {
-    let folder = std::env::current_dir().unwrap_or_default();
+    let folder = larmorx_fs_core::system::working_folder();
     let mut folder = folder.display().to_string();
     if folder.len() >= ROOM {
         let how = if p.mode().reproduce() {

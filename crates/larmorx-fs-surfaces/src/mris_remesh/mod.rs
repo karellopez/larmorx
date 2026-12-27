@@ -194,6 +194,7 @@ fn finish(
     }
     p.flush();
     surface.position = larmorx_fs_surf::shape::columns(&s.at);
+    surface.centre = s.bounds.centre;
     let output = output.unwrap_or_default();
     if write::mris_write(p, &surface, output)? != 0 {
         if p.mode().fix() {

@@ -564,6 +564,24 @@ fn ends() {
     // a template that is no map
     let odd = "@lh.sphere @lh.sulc @lh.o";
     assert_eq!((run(odd, Fix).0, run(odd, Reproduce).0), (251, 139));
+    // fewer frames than the features need: an error in both modes, whatever stays in FreeSurfer's memory
+    let mut short = std::fs::read(dir.path().join("map.mgh")).expect("the map");
+    // (two features' six slices of the nine)
+    short[12..16].copy_from_slice(&6i32.to_be_bytes());
+    short.truncate(284 + 6 * 32 * 64 * 4);
+    std::fs::write(dir.path().join("short.mgh"), short).expect("written");
+    for mode in [Fix, Reproduce] {
+        let (status, _, said) = run("-n 1 -a 1 @lh.sphere @short.mgh @lh.o", mode);
+        assert_eq!(status, 251);
+        assert!(
+            said.contains("6 frames of the 8 this registration reads"),
+            "{said}"
+        );
+        assert_eq!(
+            run("-n 1 -a 1 -nocurv -norot @lh.sphere @short.mgh @lh.o", mode).0,
+            0
+        );
+    }
     // the depth, or the start, cannot be read
     for words in ["-curv1 none", "-sreg none"] {
         let line = format!("{words} {FILES}");

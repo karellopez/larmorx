@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use larmorx_core::defects::UpstreamDefects::{self, Fix, Reproduce};
 use larmorx_core::wide::{self, Width};
 use larmorx_fs_core::Environment;
+use larmorx_fs_core::files::Here;
 use sha2::{Digest, Sha256};
 
 #[derive(Clone, Default)]
@@ -146,6 +147,35 @@ fn steady(text: &str) -> String {
     text.split_inclusive('\n')
         .filter(|l| !l.starts_with("mris_inflate ") && !l.starts_with("inflation took"))
         .collect()
+}
+
+/// Two runs at once, each with names from a folder of its own.
+#[test]
+fn names_from_folders_of_their_own() {
+    let folders = [folder(7, 3), folder(6, 2)];
+    let whole = |k: usize| inflate(&folders[k].1, "-n 2", Fix, 1);
+    let expected = [whole(0), whole(1)].map(|r| (r.surface, r.depth));
+    std::thread::scope(|s| {
+        for ((_, path), expected) in folders.iter().zip(&expected) {
+            s.spawn(move || {
+                for f in ["lh.out", "lh.sulc"] {
+                    std::fs::remove_file(path.join(f)).expect("the first run's");
+                }
+                let name = path.to_str().expect("a plain name").as_bytes();
+                let args = ["-n", "2", "lh.in", "lh.out"].map(|w| w.as_bytes().to_vec());
+                let env = Environment::from_pairs([("OMP_NUM_THREADS", "3"), ("USER", "someone")]);
+                let quiet = || Box::new(std::io::sink());
+                let status = Here::at(name).expect("the folder").enter(|| {
+                    larmorx_fs_surfaces::run("mris_inflate", &args, env, Fix, quiet(), quiet())
+                });
+                assert_eq!(status, Some(0));
+                let read = |f| std::fs::read(path.join(f)).ok();
+                assert_eq!(read("lh.out").map(|b| numbers(&b)), expected.0);
+                assert_eq!(read("lh.sulc"), expected.1);
+            });
+        }
+    });
+    assert!(!Path::new("lh.out").exists() && !Path::new("lh.sulc").exists());
 }
 
 fn hash(r: &Run) -> String {

@@ -9,6 +9,7 @@ use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use larmorx_core::defects::{Notice, UpstreamDefects};
+use larmorx_fs_core::files::Here;
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::{Environment, Process, Stop};
 
@@ -127,6 +128,7 @@ pub(crate) fn launch(
 ) -> Option<Ended> {
     let body = body(argv.first()?)?;
     let (to, pieces) = mpsc::channel();
+    let here = Here::now();
     std::thread::scope(|scope| {
         let step = scope.spawn(move || {
             let pipe = Pipe {
@@ -138,7 +140,9 @@ pub(crate) fn launch(
             let mut p = Process::new(env.clone(), mode, Box::new(out), Box::new(told));
             p.progname = argv[0].clone();
             p.set_io_threads(thread_count(p.env.get("OMP_NUM_THREADS")));
-            let status = body(&mut p, argv).unwrap_or_else(Stop::status);
+            let status = here
+                .enter(|| body(&mut p, argv))
+                .unwrap_or_else(Stop::status);
             let notices = p.take_notices().into_vec();
             let ended = Ended { status, notices };
             if ended.signal().is_none() {

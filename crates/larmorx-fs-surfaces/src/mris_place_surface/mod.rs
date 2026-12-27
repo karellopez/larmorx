@@ -181,7 +181,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Ok(0);
     }
     let version = larmorx_fs_core::version::VERSION;
-    let folder = std::env::current_dir().unwrap_or_default();
+    let folder = larmorx_fs_core::system::working_folder();
     let subjects = p.env.get("SUBJECTS_DIR").unwrap_or(b"(null)").to_vec();
     p.put_out(format!("{version}\n{version}\n\ncd {}\n", folder.display()).as_bytes());
     say(p, &[b"setenv SUBJECTS_DIR ", &subjects]);

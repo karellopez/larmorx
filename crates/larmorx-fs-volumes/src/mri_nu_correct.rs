@@ -5,7 +5,7 @@
 use larmorx_core::defects::{FS_1343, FS_1344, FS_2023, FS_2233};
 use larmorx_fs_core::clib::atoi;
 use larmorx_fs_core::env::os_bytes;
-use larmorx_fs_core::files::{file_exists, path_of};
+use larmorx_fs_core::files::{as_path, file_exists, path_of};
 use larmorx_fs_core::{Process, Stop};
 
 use crate::script::{Script, Through, dirname, folder_here, number, uname, words};
@@ -255,7 +255,7 @@ fn parse(s: &mut Script<'_>, args: &[Vec<u8>], zeros: Vec<u8>) -> Ended<Settings
             }
             _ => {
                 // (a whole name without its flag)
-                if path_of(flag).is_absolute() {
+                if as_path(flag).is_absolute() {
                     s.name(&flag[..]);
                 }
                 s.line([b"ERROR: flag ", &flag[..], b" not recognized"].concat());

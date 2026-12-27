@@ -6,7 +6,7 @@ use std::time::{Instant, SystemTime};
 
 use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::env::os_bytes;
-use larmorx_fs_core::files::{is_separator, last_separator, path_of};
+use larmorx_fs_core::files::{as_path, is_separator, last_separator, path_of};
 use larmorx_fs_core::io::errno_of;
 use larmorx_fs_core::usage::{ResourceUsage, resource_usage};
 use larmorx_fs_core::{Process, system};
@@ -251,7 +251,7 @@ impl Folders {
 
 /// Whether a name says its whole way from the top.
 pub(crate) fn whole(name: &[u8]) -> bool {
-    name.first() == Some(&b'/') || path_of(name).is_absolute()
+    name.first() == Some(&b'/') || as_path(name).is_absolute()
 }
 
 /// A whole name without `.`, `..` and doubled separators, taken off as text.

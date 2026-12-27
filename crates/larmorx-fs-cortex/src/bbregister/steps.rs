@@ -8,6 +8,7 @@ use std::io::Write;
 use std::sync::mpsc;
 
 use larmorx_core::defects::{Notice, UpstreamDefects};
+use larmorx_fs_core::files::Here;
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::{Environment, Process, Stop};
 
@@ -77,6 +78,7 @@ pub(crate) fn launch(
     };
     let (out, err) = (stream(Stream::Out), stream(Stream::Err));
     drop(send);
+    let here = Here::now();
     std::thread::scope(|scope| {
         let step = scope.spawn(move || {
             let holding = Holding {
@@ -88,7 +90,9 @@ pub(crate) fn launch(
             let mut p = Process::new(env.clone(), mode, Box::new(out), Box::new(err));
             p.progname = argv[0].clone();
             p.set_io_threads(thread_count(p.env.get("OMP_NUM_THREADS")));
-            let status = body(&mut p, argv).unwrap_or_else(Stop::status);
+            let status = here
+                .enter(|| body(&mut p, argv))
+                .unwrap_or_else(Stop::status);
             if matches!(status, CRASHED | ABORTED) {
                 pending.lose();
             }

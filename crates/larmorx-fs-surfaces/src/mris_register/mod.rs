@@ -4,11 +4,11 @@
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1585, FS_1589, FS_2335, FS_2336};
-use larmorx_fs_core::files::path_of;
+use larmorx_core::defects::{FS_1585, FS_1589, FS_2335, FS_2336, FS_2342};
 use larmorx_fs_core::process::codes;
+use larmorx_fs_core::system::working_folder;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::map::{Map, may_be_a_map};
+use larmorx_fs_surf::map::Map;
 use larmorx_fs_surf::shape::{Four, Shape, columns, form, fours, set};
 use larmorx_fs_surf::surface::Values;
 use larmorx_fs_surf::threads::team;
@@ -46,9 +46,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Ok(0);
     }
     p.diag_init();
-    let here = std::env::current_dir()
-        .map_or_else(|_| String::new(), |d| d.to_string_lossy().into_owned());
-    let mut first = format!("\ncwd {here}\ncmdline ").into_bytes();
+    let here = working_folder();
+    let mut first = format!("\ncwd {}\ncmdline ", here.to_string_lossy()).into_bytes();
     for a in argv {
         first.extend_from_slice(a);
         first.push(b' ');
@@ -114,7 +113,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let read = if o.subject {
         team(shared, || subject::map(p, template, &o, shared))?
     } else {
-        atlas(p, template)?
+        atlas(p, template, &o)?
     };
     let atlas = match read {
         Ok(atlas) => atlas,
@@ -140,7 +139,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
 }
 
 /// The average brain's map, or the exit status after a message.
-fn atlas(p: &mut Process, template: &[u8]) -> Result<Result<Map, i32>, Stop> {
+fn atlas(p: &mut Process, template: &[u8], o: &Options) -> Result<Result<Map, i32>, Stop> {
     p.put_err(
         &[
             b"reading template parameterization from ",
@@ -150,7 +149,12 @@ fn atlas(p: &mut Process, template: &[u8]) -> Result<Result<Map, i32>, Stop> {
         .concat(),
     );
     p.flush();
-    if !may_be_a_map(p, template) && std::fs::exists(path_of(template)).unwrap_or(false) {
+    let Some(atlas) = Map::read(p, template)? else {
+        let t = [b"mris_register: could not open template file ", template].concat();
+        p.error_exit(codes::NO_FILE, &t)?;
+        return Ok(Err(1));
+    };
+    if atlas.cols * atlas.rows == 0 {
         if p.mode().reproduce() {
             p.note(&FS_2336, "FreeSurfer's crash");
             return Err(Stop::Exit(139));
@@ -164,11 +168,20 @@ fn atlas(p: &mut Process, template: &[u8]) -> Result<Result<Map, i32>, Stop> {
         p.error_exit(codes::BAD_FILE, &t)?;
         return Ok(Err(1));
     }
-    let Some(atlas) = Map::read(p, template)? else {
-        let t = [b"mris_register: could not open template file ", template].concat();
-        p.error_exit(codes::NO_FILE, &t)?;
+    let (there, needed) = (atlas.frames.len(), literal::frames_needed(o));
+    if there < needed {
+        // (what FreeSurfer reads past them is no map: there is nothing to reproduce)
+        p.note(&FS_2342, "an error");
+        let t = [
+            b"mris_register: the template has ",
+            format!("{there} frames of the {needed} this registration reads (three a feature): ")
+                .as_bytes(),
+            template,
+        ]
+        .concat();
+        p.error_exit(codes::BAD_FILE, &t)?;
         return Ok(Err(1));
-    };
+    }
     Ok(Ok(atlas))
 }
 

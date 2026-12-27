@@ -3,6 +3,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
+use larmorx_fs_core::files::Here;
 use rayon::prelude::*;
 
 /// `work` done by a team of `threads` threads that stays together: every [`each`] inside it finds them waiting, where it otherwise starts
@@ -11,7 +12,9 @@ pub fn team<T: Send>(threads: usize, work: impl FnOnce() -> T + Send) -> T {
     if threads <= 1 {
         return work();
     }
-    match rayon::ThreadPoolBuilder::new().num_threads(threads).build() {
+    let here = Here::now();
+    let pool = rayon::ThreadPoolBuilder::new().start_handler(move |_| here.stay());
+    match pool.num_threads(threads).build() {
         Ok(pool) => pool.install(work),
         // (no more threads to be had: the same work without them)
         Err(_) => work(),
@@ -39,10 +42,11 @@ pub fn each<J: Send>(threads: usize, jobs: Vec<J>, work: impl Fn(J) + Sync) {
             }
         }
     };
+    let here = Here::now();
     std::thread::scope(|s| {
         for _ in 1..many {
             // (fewer threads do the same work)
-            let _ = std::thread::Builder::new().spawn_scoped(s, run);
+            let _ = std::thread::Builder::new().spawn_scoped(s, || here.enter(run));
         }
         run();
     });
@@ -111,6 +115,22 @@ mod tests {
                     .all(|(i, &x)| x == 3 * i)
             );
         }
+    }
+
+    #[test]
+    fn a_folder_goes_with_the_work() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let name = dir.path().to_str().expect("a plain name");
+        let here = Here::at(name.as_bytes()).expect("the folder");
+        let same = || {
+            let jobs: Vec<u32> = (0..64).collect();
+            each(4, jobs, |_| {
+                assert_eq!(Here::now().folder(), here.folder());
+            });
+        };
+        here.enter(same);
+        here.enter(|| team(4, same));
+        assert_eq!(Here::now().folder(), None);
     }
 
     #[test]

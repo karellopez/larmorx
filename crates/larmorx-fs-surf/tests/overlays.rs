@@ -232,13 +232,18 @@ fn a_map_that_is_not_there() {
         ("m.mat", format!("{why}error: ImageRead(m.mat) failed\n\n")),
         ("m.PGM", format!("{why}error: pgm not supported\n")),
         ("m.tif", "TIFFOpen: m.tif: Cannot open.\n".to_owned()),
-        (
-            "m.rgb",
-            format!("{why}error: ImageRead(m.rgb, -1) failed\n\n"),
-        ),
+        // (FreeSurfer crashes: FS-718)
+        ("m.rgb", String::new()),
     ] {
         assert_eq!(read(name, Fix), (Ok(false), own + &last(name)), "{name}");
     }
+    // files that are there: one that only HIPS's reader could read is a map without pixels, or none when a page of it is asked for
+    std::fs::write(dir.join("h.xyz"), "no picture").expect("written");
+    let twice = "error: hips is not supported\n".repeat(2);
+    assert_eq!(read("h.xyz", Fix), (Ok(true), twice.clone()));
+    let own = twice + "error: ImageFRead(h.xyz, 1) - frame out of bounds\n";
+    let own = own + "error: MRISPread(h.xyz#1): could not open file\n";
+    assert_eq!(read("h.xyz#1", Fix), (Ok(false), own));
     let own = format!("{why}error: JPEGReadImage:  Input file does not exist\n\n");
     assert_eq!(read("m.jpg", Fix), (Err(255), own));
     assert_eq!(read("m.rgb", Reproduce), (Err(139), String::new()));

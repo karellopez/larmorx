@@ -190,7 +190,7 @@ fn whole_name(name: &[u8]) -> Vec<u8> {
     if larmorx_fs_core::files::has_folder(name) {
         return name.to_vec();
     }
-    let folder = std::env::current_dir().unwrap_or_default();
+    let folder = larmorx_fs_core::system::working_folder();
     let folder = folder.to_string_lossy();
     [folder.as_bytes(), b"/", name].concat()
 }

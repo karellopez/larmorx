@@ -245,6 +245,8 @@ def highlights(results: list[CaseResult]) -> list[str]:
     n = sum(len(v) for v in LINES.values())
     return [
         f"**Compared:** {n} chosen lines and drawn ones on small made heads with FreeSurfer's own programs: the exit status, both streams, every volume, transform and log; and how recon-all began a recorded time point.",
+        "**Not compared here yet:** what needs `mri_concatenate_lta`, `mri_diff` or `mri_map_cpdat`, which have no clean room: a base (`rca-base-init` but for its messages and `-nobase-init`), a time point of several runs, `-conf2hires`, control points. Those lines end with "
+        "larmorx's message that names the program (counted apart in \"how they compare\"). With FreeSurfer's own programs in the place of the missing ones every volume, transform and log line of the probe's real calls is FreeSurfer's, and recon-all's recorded base (ds000114) too.",
         "**The commands** that each option gives (some 300 calls: every option, message, failing program and file that cannot be written) are compared with stand-ins in the programs' place, by the open probe `validation/investigations/freesurfer-small-scripts-probe/` "
         "and by `validation/investigations/freesurfer-cleanroom-scripts/`.",
     ]  # fmt: skip

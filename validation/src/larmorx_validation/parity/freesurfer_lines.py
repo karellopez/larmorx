@@ -97,6 +97,8 @@ def undated(b: bytes) -> bytes:
     b = re.sub(rb"\A(\xff\xff\xfecreated by .* on ).*", rb"\1*", b)
     # (the last line of a file of control points)
     b = re.sub(rb"(?m)^(written by .* on ).*$", rb"\1*", b)
+    # (a program's own log)
+    b = re.sub(rb"(?m)^(timestamp +)\d{4}/\S+-GMT$", rb"\1*", b)
     if b"<GIFTI" in b[:300]:
         b = plain_gifti(b)
     return re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)

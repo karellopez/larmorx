@@ -68,6 +68,8 @@ WATCHING = re.compile(r"-{1,2}(deb|dbg|diag|gdiag|verb|watch|vno).*|-{1,2}v", re
 #: The programs whose ``-v`` is something else, by their specifications: a volume to write
 #: (specs/mri_make_uchar.md) and the version (mris_calc's help).
 OTHER_V = ("mri_make_uchar", "mris_calc")
+#: The options that sound so and are something else, by their program's specification: mri_diff's list of what differs.
+NO_WATCHING = {"mri_diff": ("--verbose",)}
 #: The programs that take names of files and nothing else.
 NAMES_ALONE = ("getfullpath",)
 
@@ -76,6 +78,7 @@ def watching(program: str, args: Iterable[str], env: Mapping[str, str]) -> str:
     """The first word or variable of a call for which FreeSurfer's program is never started (none: empty).
     larmorx's own answer to it is written from the specification and compared with nothing."""
     words = [] if program in NAMES_ALONE else [w for w in args if WATCHING.fullmatch(w)]
+    words = [w for w in words if w not in NO_WATCHING.get(program, ())]
     if program in OTHER_V:
         words = [w for w in words if w.lower() != "-v"]
     return next(iter([*words, *(k for k in env if k.upper().startswith("DIAG"))]), "")

@@ -5517,6 +5517,10 @@ defects! {
         "mris_convert never measures the surface of --splitgifti's file, nor two surfaces as one (--combinesurfs): the normals it writes (-n, an STL file) are zeros, and with the first a change that needs its measures (--to-scanner, --to-tkr, -s, --upsample) crashes; corrected: as for any surface";
     FS_2448 = "FS-2448", "FreeSurfer", true,
         "mris_convert writes the normals (-n, an STL file) of the place where the surface was before -t, --left-right-rev, --to-surf or, for a patch, -o: not those of the surface it writes; corrected: the surface's own";
+    FS_2201 = "FS-2201", "FreeSurfer", true,
+        "mri_add_new_tp keeps the last / of a name (a folder's name completed by the shell) in the files' names (three_to_b/.lta, two/_to_b.lta): the first registration's transform cannot be written, and a time point that is in the base already is not found there; corrected: the names without their last /";
+    FS_2202 = "FS-2202", "FreeSurfer", true,
+        "mri_add_new_tp adds the time point's name to the base's list before its last step: when mri_concatenate_lta fails, the next try is refused (already contained in base); corrected: the name last";
     FS_2462 = "FS-2462", "FreeSurfer", true,
         "mris_convert --combinesurfs to a FreeSurfer surface file writes the old quadrangle format, which loses faces when it is read again (7,669 of 10,240 of two surfaces come back); corrected: the triangle file, as every other output of this program";
     DCM_01 = "DCM-01", "dcm2niix", true,

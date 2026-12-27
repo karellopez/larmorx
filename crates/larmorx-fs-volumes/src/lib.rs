@@ -14,15 +14,19 @@
 //! | `fs_temp_file` | `specs/fs_temp_file.md` | [`fs_temp_file`] |
 //! | `getfullpath` | `specs/getfullpath.md` | [`getfullpath`] |
 //! | `lta_convert` | `specs/lta_convert.md` | [`lta_convert`] |
+//! | `mri_add_new_tp` | `specs/freesurfer-small-scripts.md` §5 | [`mri_add_new_tp`] |
 //! | `mri_add_xform_to_header` | `specs/mri_add_xform_to_header.md` | [`mri_add_xform_to_header`] |
 //! | `mri_binarize` | `specs/mri_binarize.md` | [`mri_binarize`] |
 //! | `mri_cc` | `specs/mri_cc.md` | [`mri_cc`] |
+//! | `mri_compile_edits` | `specs/freesurfer-longitudinal.md` §4 | [`mri_compile_edits`] |
 //! | `mri_concat` | `specs/mri_concat.md` | [`mri_concat`] |
 //! | `mri_concatenate_lta` | `specs/freesurfer-longitudinal.md` §1 | [`mri_concatenate_lta`] |
 //! | `mri_convert` | `specs/mri_convert.md` | [`mri_convert`] |
 //! | `mri_coreg` | `specs/mri_coreg.md` | [`mri_coreg`] |
+//! | `mri_diff` | `specs/freesurfer-longitudinal.md` §5 | [`mri_diff`] |
 //! | `mri_edit_wm_with_aseg` | `specs/mri_edit_wm_with_aseg.md` | [`mri_edit_wm_with_aseg`] |
 //! | `mri_fill` | `specs/mri_fill.md` | [`mri_fill`] |
+//! | `mri_fuse_segmentations` | `specs/freesurfer-longitudinal.md` §3 | [`mri_fuse_segmentations`] |
 //! | `mri_info` | `specs/mri_info.md` | [`mri_info`] |
 //! | `mri_make_uchar` | `specs/mri_make_uchar.md` | [`mri_make_uchar`] |
 //! | `mri_map_cpdat` | `specs/freesurfer-longitudinal.md` §2 | [`mri_map_cpdat`] |
@@ -33,6 +37,7 @@
 //! | `mri_pretess` | `specs/mri_pretess.md` | [`mri_pretess`] |
 //! | `mri_robust_register` | `specs/mri_robust_register.md` | [`mri_robust_register`] |
 //! | `mri_robust_template` | `specs/mri_robust_template.md` | [`mri_robust_template`] |
+//! | `mri_seg_diff` | `specs/freesurfer-small-scripts.md` §15 | [`mri_seg_diff`] |
 //! | `mri_segment` | `specs/mri_segment.md` | [`mri_segment`] |
 //! | `mri_segstats` | `specs/mri_segstats.md` | [`mri_segstats`] |
 //! | `mri_vol2vol` | `specs/mri_vol2vol.md` | [`mri_vol2vol`] |
@@ -57,15 +62,19 @@ pub mod interior;
 pub mod itk_image;
 pub mod labels;
 pub mod lta_convert;
+pub mod mri_add_new_tp;
 pub mod mri_add_xform_to_header;
 pub mod mri_binarize;
 pub mod mri_cc;
+pub mod mri_compile_edits;
 pub mod mri_concat;
 pub mod mri_concatenate_lta;
 pub mod mri_convert;
 pub mod mri_coreg;
+pub mod mri_diff;
 pub mod mri_edit_wm_with_aseg;
 pub mod mri_fill;
+pub mod mri_fuse_segmentations;
 pub mod mri_info;
 pub mod mri_make_uchar;
 pub mod mri_map_cpdat;
@@ -76,6 +85,7 @@ pub mod mri_nu_correct;
 pub mod mri_pretess;
 pub mod mri_robust_register;
 pub mod mri_robust_template;
+pub mod mri_seg_diff;
 pub mod mri_segment;
 pub mod mri_segstats;
 pub mod mri_vol2vol;
@@ -113,15 +123,19 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("fs_temp_file", fs_temp_file::program),
     ("getfullpath", getfullpath::program),
     ("lta_convert", lta_convert::program),
+    ("mri_add_new_tp", mri_add_new_tp::program),
     ("mri_add_xform_to_header", mri_add_xform_to_header::program),
     ("mri_binarize", mri_binarize::program),
     ("mri_cc", mri_cc::program),
+    ("mri_compile_edits", mri_compile_edits::program),
     ("mri_concat", mri_concat::program),
     ("mri_concatenate_lta", mri_concatenate_lta::program),
     ("mri_convert", mri_convert::program),
     ("mri_coreg", mri_coreg::program),
+    ("mri_diff", mri_diff::program),
     ("mri_edit_wm_with_aseg", mri_edit_wm_with_aseg::program),
     ("mri_fill", mri_fill::program),
+    ("mri_fuse_segmentations", mri_fuse_segmentations::program),
     ("mri_info", mri_info::program),
     ("mri_make_uchar", mri_make_uchar::program),
     ("mri_map_cpdat", mri_map_cpdat::program),
@@ -132,6 +146,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_pretess", mri_pretess::program),
     ("mri_robust_register", mri_robust_register::program),
     ("mri_robust_template", mri_robust_template::program),
+    ("mri_seg_diff", mri_seg_diff::program),
     ("mri_segment", mri_segment::program),
     ("mri_segstats", mri_segstats::program),
     ("mri_vol2vol", mri_vol2vol::program),

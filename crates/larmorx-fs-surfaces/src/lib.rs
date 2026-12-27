@@ -13,6 +13,7 @@
 //! | `mris_curvature` | `specs/freesurfer-mris-curvature.md`, `specs/mris_curvature.md` | [`mris_curvature`] |
 //! | `mris_inflate` | `specs/freesurfer-mris-inflate.md`, `specs/mris_inflate.md` | [`mris_inflate`] |
 //! | `mris_register` | `specs/freesurfer-mris-register.md`, `specs/mris_register.md` | [`mris_register`] |
+//! | `mris_remesh` | `specs/mris_remesh.md` | [`mris_remesh`] |
 //! | `mris_sphere` | `specs/freesurfer-mris-sphere.md`, `specs/mris_sphere.md` | [`mris_sphere`] |
 //! | `mris_smooth` | `specs/mris_smooth.md` | [`mris_smooth`] |
 //! | `mris_place_surface` | `specs/freesurfer-mris-place-surface.md`, `specs/mris_place_surface.md` | [`mris_place_surface`] |

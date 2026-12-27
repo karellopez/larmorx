@@ -14310,6 +14310,17 @@ def _(ctx: Context) -> dict[str, Any]:
     return {k: getattr(r, k) for k in names} | {"drawn mean": drawn.mean, "drawn gaussian": drawn.gaussian}  # fmt: skip
 
 
+@case("py.freesurfer.mris_remesh", covers=("lx.freesurfer.mris_remesh",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_remesh`` of a surface in memory: even triangles, then fewer of them."""
+    at, faces = _fs_octahedron(6, 5)
+    given = lx.freesurfer.Surface(at, faces, "lh")
+    room: dict[str, Any] = {"implementation": "clean-room", "n_threads": 2}
+    even = lx.freesurfer.mris_remesh(given, remesh=True, iters=3, **room).output
+    fewer = lx.freesurfer.mris_remesh(even, nvert=60, iters=2, **room).output
+    return {"vertices": even.vertices, "faces": even.faces, "fewer": fewer.vertices, "fewer_faces": fewer.faces}  # fmt: skip
+
+
 @case("py.freesurfer.mris_smooth", covers=("lx.freesurfer.mris_smooth",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mris_smooth`` of a surface in memory with its maps; the vertices that bend most drawn to their neighbours."""

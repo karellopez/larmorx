@@ -106,6 +106,9 @@ const FLOAT: &str = "FLOAT32";
 const A: &[i32] = &[3, -1, 4, 0, 5, -9];
 const B: &[i32] = &[2, 7, 1, 8, -2, 8];
 
+/// A file's numbers, or the error's code; or the program's end.
+type Answer = Result<Result<Vec<f32>, i32>, Stop>;
+
 /// Reads a file's numbers: they or the error's code, the words, the defects.
 fn read_one(
     dir: &Path,
@@ -113,11 +116,7 @@ fn read_one(
     text: Option<&str>,
     mode: UpstreamDefects,
     frame: &str,
-) -> (
-    Result<Result<Vec<f32>, i32>, Stop>,
-    String,
-    Vec<&'static str>,
-) {
+) -> (Answer, String, Vec<&'static str>) {
     let s = surface(dir);
     if let Some(t) = text {
         std::fs::write(dir.join(name), t).expect("a file");

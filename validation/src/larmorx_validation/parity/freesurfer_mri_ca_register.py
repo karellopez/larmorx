@@ -373,7 +373,8 @@ def run_command(case: Case, checks: CheckList) -> None:
 
         def answer(mode: str) -> tuple[int, str, str]:
             code, out, err = larmorx(argv, folder, mode=mode)
-            return code, out, freesurfer_words.untold(err)
+            # (a run in this process is given its folder and tells some names whole)
+            return code, out.replace(f"{folder}/", ""), freesurfer_words.untold(err)
 
         same = answer("reproduce") == official
         checks("reproduce: exit status, standard output and error", same or name in NEVER,

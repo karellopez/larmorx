@@ -264,6 +264,10 @@ the build just before those changes took 889 s and the present one 457 s, with t
 written. The present build has not been timed against FreeSurfer's program yet; that waits for a machine
 doing nothing else.
 
+recon-all's longitudinal call for one time point (ds000114, `-levels 2 -A 1 -L`) took 19 s on four threads
+on a machine that other jobs were using; FreeSurfer's program took 26 min on four threads in the recorded run (a first
+estimate: the two did not run beside each other).
+
 The processor's widest vectors are used where they help (AVX2 on Intel and AMD processors since 2013 to
 2017, AVX-512 on many newer ones). The program asks the processor once and takes the copy of its
 loops compiled for it; the result is the same bytes on all of them, and there is nothing to set.

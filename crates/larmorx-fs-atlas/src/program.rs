@@ -6,6 +6,7 @@ use std::io::Write;
 use std::time::Instant;
 
 use larmorx_core::defects::{FS_2326, UpstreamDefects};
+use larmorx_fs_core::files::last_separator;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Environment, Process};
@@ -57,7 +58,7 @@ pub struct RunOptions {
 
 /// The output morph's base name: without its folders and its last extension (§2.1 step 5).
 pub fn base_name(out: &[u8]) -> Vec<u8> {
-    let file = match out.iter().rposition(|&c| c == b'/') {
+    let file = match last_separator(out) {
         Some(i) => &out[i + 1..],
         None => out,
     };
@@ -755,5 +756,20 @@ pub fn initial_morph(atlas: &Atlas, l_inv: &[[f64; 4]; 4], exp_k: f32) -> Morph 
         pos,
         label,
         class,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A whole name as the system writes it (on Windows its folders are parted by `\\`).
+    #[test]
+    fn the_base_of_a_whole_name() {
+        let whole = std::env::temp_dir().join("a folder").join("out.v1.m3z");
+        let whole = larmorx_fs_core::env::os_bytes(whole.as_os_str());
+        assert_eq!(base_name(&whole), b"out.v1");
+        assert_eq!(base_name(b"transforms/talairach.m3z"), b"talairach");
+        assert_eq!(base_name(b"out"), b"out");
     }
 }

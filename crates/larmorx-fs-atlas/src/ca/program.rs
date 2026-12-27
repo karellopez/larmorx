@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use larmorx_core::defects::{FS_332, FS_339, FS_500, FS_1426, FS_1440, FS_2191, UpstreamDefects};
+use larmorx_fs_core::files::last_separator;
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -1408,7 +1409,7 @@ fn among_neighbours(
 /// The output's name without its extension, its folder kept.
 fn beside(out: &[u8]) -> Vec<u8> {
     let base = base_name(out);
-    match out.iter().rposition(|&c| c == b'/') {
+    match last_separator(out) {
         Some(i) => [&out[..=i], &base].concat(),
         None => base,
     }
@@ -1433,4 +1434,22 @@ fn combined(first: &renorm::Scales, second: renorm::Scales) -> renorm::Scales {
         }
     }
     both
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The files beside the output, by its whole name as the system writes it (on Windows parted by `\`).
+    #[test]
+    fn beside_a_whole_name() {
+        let folder = std::env::temp_dir().join("a folder");
+        let bytes = |p: std::path::PathBuf| larmorx_fs_core::env::os_bytes(p.as_os_str());
+        assert_eq!(
+            beside(&bytes(folder.join("aseg.auto.mgz"))),
+            bytes(folder.join("aseg.auto"))
+        );
+        assert_eq!(beside(b"mri/aseg.mgz"), b"mri/aseg");
+        assert_eq!(beside(b"aseg.mgz"), b"aseg");
+    }
 }

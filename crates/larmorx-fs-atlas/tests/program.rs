@@ -9,6 +9,7 @@ use std::io::Write;
 use std::sync::{Arc, Mutex};
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_fs_atlas::mgh::Place;
 use larmorx_fs_atlas::{RunOptions, Stage};
 use larmorx_fs_core::Environment;
 use sha2::{Digest, Sha256};
@@ -533,4 +534,84 @@ fn schedule_variants_golden_and_threads() {
     } else {
         eprintln!("GOLDEN-SCHEDULE {got}");
     }
+}
+
+/// The options that recon-all does not use and that change the way the nodes go, each run at 1 and 3 threads: the other
+/// terms, the labels taken anew, an earlier morph, a registration of the white matter first, compressed nodes, the
+/// structures moved one by one; a volume in place of the morph's file.
+#[test]
+fn rare_options_golden_and_threads() {
+    let _cwd = CWD.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-rare-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("atlas.gca"), atlas_bytes()).unwrap();
+    std::fs::write(dir.join("norm.mgh"), volume_bytes(false)).unwrap();
+    std::fs::write(dir.join("brainmask.mgh"), volume_bytes(true)).unwrap();
+    std::env::set_current_dir(&dir).unwrap();
+    let fix = UpstreamDefects::Fix;
+    let mut hashes = Vec::new();
+    for (k, options) in [
+        "-MAP 0.5 -DIST 1 -area 1 -LIKELIHOOD 0.3 -levels 1 -N 3",
+        "-RELABEL 1 -RELABEL_AVGS 64 -levels 2 -N 2 -WM",
+        "-L first.m3d identity.nofile -levels 2 -N 3 -FIXED -A 4 -uncompress",
+        "-align -no-re-init -secondpassrenorm -GSMOOTH 2 -levels 1 -N 2",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let args: Vec<&str> = options.split(' ').collect();
+        let one = run_args(&dir, &args, "norm.mgh", 1, fix);
+        assert_eq!(one.3, 0, "{options}: {}", one.2);
+        assert_ne!(one.0, sha(b""), "{options}");
+        hashes.push(one.0.clone());
+        if k == 0 {
+            std::fs::copy(dir.join("sch.m3d"), dir.join("first.m3d")).unwrap();
+        }
+        let three = run_args(&dir, &args, "norm.mgh", 3, fix);
+        assert_eq!(three.0, one.0, "{options}: 3 threads differ from 1");
+        assert_eq!(three.1, one.1, "{options}: 3 threads tell other lines");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    // recorded on Linux x64 (relay 47)
+    let want = "06416cac3c0bbcaa430da2ee0a713ad07be58e9b33995b84dcba9d724265ee99 6d0423c6a1ea7043955d05d6ef598d83d26dd08739e44fd9474a1e147e133db5 47dd2212aecc3a37e1e7379797242ce6c93a91891942d15da034131d09a92eea 3af59a7d5bc8df0b6f5d931ca46793f49c2c8a86b100a2ae645bde2a9b6eb5bb";
+    assert_eq!(hashes.join(" "), want);
+}
+
+/// Every name whole, as the system writes it: the label intensities and the log take the output's name without its
+/// folders and lie where the program runs, the morph where its name says.
+#[test]
+fn whole_names() {
+    let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-whole-{}", std::process::id()));
+    let (inputs, runs) = (dir.join("the inputs"), dir.join("where it runs"));
+    std::fs::create_dir_all(&inputs).unwrap();
+    std::fs::create_dir_all(&runs).unwrap();
+    std::fs::write(inputs.join("atlas.gca"), atlas_bytes()).unwrap();
+    std::fs::write(inputs.join("norm.mgh"), volume_bytes(false)).unwrap();
+    let whole = |name: &str| larmorx_fs_core::env::os_bytes(inputs.join(name).as_os_str());
+    let mut argv: Vec<Vec<u8>> = "mri_ca_register -align-after -levels 1 -N 1"
+        .split(' ')
+        .map(|s| s.as_bytes().to_vec())
+        .collect();
+    argv.extend(["norm.mgh", "atlas.gca", "out.v1.m3z"].map(whole));
+    let out = Buf::default();
+    let opts = RunOptions {
+        mode: UpstreamDefects::Fix,
+        threads: Some(2),
+        stage: Stage::Full,
+        place: Place(Some(runs.clone())),
+    };
+    let sink = || Box::new(Buf::default());
+    let status = larmorx_fs_atlas::run(
+        &argv,
+        Environment::new(),
+        &opts,
+        Box::new(out.clone()),
+        sink(),
+    );
+    let text = String::from_utf8_lossy(&out.0.lock().unwrap()).into_owned();
+    assert_eq!(status, 0, "{text}");
+    assert!(text.contains("\nlogging results to out.v1.log\n"), "{text}");
+    assert!(inputs.join("out.v1.m3z").is_file());
+    assert!(runs.join("out.v1.label_intensities.txt").is_file());
+    let _ = std::fs::remove_dir_all(&dir);
 }

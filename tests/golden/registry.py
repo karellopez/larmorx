@@ -14137,7 +14137,7 @@ def _(ctx: Context) -> dict[str, Any]:
     lines = [
         "-w lh.a", "-seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 lh.a", "-diff -ratio -contrast -neg -max -min -stretch -suffix .s -nbrs 3 lh.a", "-distance 9.5 -w -n -median lh.a",
         "-mgz -thresh 0.8 -w lh.a", "-distance 3 -w lh.alone", "-a", "-w lh.none", "-zzz lh.a", "-seed 7 -distances 100 2 lh.a",
-        "-p -w -neg lh.part", "-p -seed 5 -distances 4 3 -stretch lh.part", "-curvs lh.a 2 out", "-k1k2 lh.a x out", "-nparam -n#1 -param map.mgh lh.sphere", "-param none.mgh lh.a",
+        "-p -w -neg lh.part", "-p -seed 5 -distances 4 3 -stretch lh.part", "-curvs lh.a 2 out", "-k1k2 lh.a x out", "-nparam -n#1 -param map.mgh lh.sphere", "-param none.tif lh.a",
     ]  # fmt: skip
     with _fs_files(ctx):
         at, faces = _fs_octahedron(9, 5)

@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "88fa4840d2f6",
+  "larmorx_commit": "eb9713f4b974",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -15,11 +15,11 @@
  "oracle_cache": {
   "differences": 0,
   "fresh": {
-   "never cached: the key does not hold the folder's files": 1020
+   "never cached: the key does not hold the folder's files": 1026
   },
   "location": "<workspace>/oracles/cache",
   "mode": "use",
-  "ran": 1020,
+  "ran": 1026,
   "saved_seconds": 0.0,
   "served": 0
  },
@@ -38,7 +38,7 @@
    "reported": {
     "fname2stem: how they compare": 38
    },
-   "seconds": 3.193,
+   "seconds": 1.415,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "fsr-getxopts: how they compare": 20
    },
-   "seconds": 1.71,
+   "seconds": 0.618,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "csvprint: how they compare": 61
    },
-   "seconds": 5.546,
+   "seconds": 2.844,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "rca-config: how they compare": 99
    },
-   "seconds": 11.41,
+   "seconds": 6.294,
    "status": "pass"
   },
   {
@@ -96,13 +96,13 @@
    "checks_total": 4,
    "failed_checks": [],
    "measured": {
-    "rca-config2csh: 179 lines": 0
+    "rca-config2csh: 185 lines": 0
    },
    "reason": "",
    "reported": {
-    "rca-config2csh: how they compare": 179
+    "rca-config2csh: how they compare": 185
    },
-   "seconds": 18.692,
+   "seconds": 10.57,
    "status": "pass"
   },
   {
@@ -124,7 +124,7 @@
     "rca-config2csh: how they compare": 86,
     "rca-config: how they compare": 266
    },
-   "seconds": 73.17,
+   "seconds": 47.153,
    "status": "pass"
   }
  ],

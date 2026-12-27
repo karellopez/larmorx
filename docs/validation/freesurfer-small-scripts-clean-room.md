@@ -6,9 +6,9 @@
 - **Reference:** FreeSurfer 8.2.0's scripts, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-small-scripts-clean-room --tier standard`
-- **Original programs:** 1020 runs: 0 from the oracle cache, 1020 run (1020 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 1026 runs: 0 from the oracle cache, 1026 run (1026 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 416 chosen lines (every option and message; 174 files of parameters, right and wrong, 36 tables, recon-all's own parameters) and drawn ones, each with a file made for it: the exit status, both streams, every file; of an error of Python's own its words, not the lines before them, which quote the script. In drawn files of parameters that are broken only that both readers find a fault is compared, not which one they name.
+**Compared:** 422 chosen lines (every option and message; 180 files of parameters, right and wrong, 36 tables, recon-all's own parameters) and drawn ones, each with a file made for it: the exit status, both streams, every file; of an error of Python's own its words, not the lines before them, which quote the script. In drawn files of parameters that are broken only that both readers find a fault is compared, not which one they name.
 
 ## Thresholds
 
@@ -28,7 +28,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (88fa4840d2f6) |
+| larmorx | 0.1.0rc1 (eb9713f4b974) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

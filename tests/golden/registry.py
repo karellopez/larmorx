@@ -14250,7 +14250,7 @@ def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mris_anatomical_stats`` of an annotation's regions: the table's columns, the brain's measures, the colours."""
     _anatomical_subject(ctx.dir)
     room: dict[str, Any] = {"subjects_dir": ctx.dir, "n_threads": 2, "implementation": "clean-room"}
-    r = lx.freesurfer.mris_anatomical_stats("s", "lh", "white", annotation=ctx.dir / "s/label/lh.regions.annot", cortex=ctx.dir / "s/label/lh.cortex.label", color_table=True, th3=False, **room)  # fmt: skip
+    r = lx.freesurfer.mris_anatomical_stats("s", "lh", surface="white", annotation=ctx.dir / "s/label/lh.regions.annot", cortex=ctx.dir / "s/label/lh.cortex.label", color_table=True, th3=False, **room)  # fmt: skip
     names = " ".join(str(n) for n in r.table.columns["StructName"])
     out: dict[str, Any] = {"names": names.encode(), "colours": str(r.color_table).encode()}
     out |= {k: np.asarray(v) for k, v in r.table.columns.items() if k != "StructName"}

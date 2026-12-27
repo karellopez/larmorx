@@ -4,7 +4,9 @@
 //! programs of this crate and taken from there; what no specification states yet was found by running
 //! FreeSurfer's program on small made heads (`validation/investigations/freesurfer-cleanroom-careg/small.py`).
 
+pub(crate) mod align;
 pub(crate) mod atlas;
+pub(crate) mod forms;
 pub(crate) mod given;
 pub(crate) mod inputs;
 pub(crate) mod lobe;

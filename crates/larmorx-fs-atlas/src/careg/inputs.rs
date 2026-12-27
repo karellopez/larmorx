@@ -99,7 +99,7 @@ fn below_white(input: &mut Mri, mask: &Mri) {
     };
     let size = (input.bytes_per_vox as usize).max(1);
     let n = voxels.len() / size;
-    if one == 0 || n % one != 0 {
+    if one == 0 || !n.is_multiple_of(one) {
         return;
     }
     for frame in voxels.chunks_mut(one * size) {

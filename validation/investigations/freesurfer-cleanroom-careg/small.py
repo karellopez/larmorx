@@ -110,6 +110,8 @@ def read(d: Path, argv: list[str], p) -> dict[str, str | bytes]:
             if f.name.endswith(".label_intensities.txt"):
                 # (FS-1354: with -histo-norm the labels that label_scales.dat does not list are memory)
                 data = b"\n".join(v for v in data.splitlines() if int(v.split()[0]) < 64)
+            if f.name.endswith(".lta"):
+                data = re.sub(rb"(?m)^# created by .*$", b"# created", data)
             out[f.name] = data.replace(str(d).encode(), b"<folder>")
     return out
 

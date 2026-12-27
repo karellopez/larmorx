@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The atlas before the registration, with every option that changes it, in FreeSurfer's order (its lines show it).
 
-use larmorx_core::defects::{FS_1411, FS_2321, FS_2324};
+use larmorx_core::defects::{FS_1411, FS_2321, FS_2324, FS_2325};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
@@ -164,8 +164,30 @@ pub(crate) fn change(
         line(p, options::rh_mapping_line(atlas.geometry.width, &wide));
     }
     let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
+    let classes = atlas.class_label.len();
     for one in &s.insertions {
         change::insert(p, atlas, one, l, extent);
+    }
+    let (n, k) = (atlas.ninputs, atlas.ncov());
+    if n > 1 && atlas.class_label.len() > classes {
+        p.note(
+            &FS_2325,
+            "-INSERT with several inputs: the structure's covariance",
+        );
+        if !p.mode().reproduce() {
+            // (a class of 25 everywhere is an inserted one: its inputs vary by themselves)
+            for of in atlas
+                .class_cov
+                .chunks_mut(k)
+                .filter(|of| of.iter().all(|&v| v == 25.0))
+            {
+                let mut at = 0;
+                for i in 0..n {
+                    of[at + 1..at + n - i].fill(0.0);
+                    at += n - i;
+                }
+            }
+        }
     }
     Ok(points)
 }
@@ -210,7 +232,7 @@ pub(crate) fn by_input(
             codes::UNSUPPORTED,
             b"TransformSample: gcam has not been inverted!",
         );
-        nowhere = vec![0; input.data.len() / atlas.ninputs];
+        nowhere = vec![0; input.data.len()];
         &nowhere
     } else {
         if kept.is_none() {
@@ -225,9 +247,15 @@ pub(crate) fn by_input(
     let forth = Forth::Linear(moved::made(l).map_or(*run.affine, |m| moved::rows(&m)));
     let every = point.len();
     let stores = Stores::of(run.volume.kind);
+    let all = if atlas.ninputs > 1 {
+        Some(super::inputs::values(run.volume).data)
+    } else {
+        None
+    };
+    let data = all.as_deref().unwrap_or(&input.data);
     for f in 0..atlas.ninputs {
         line(p, format!("renormalizing input #{f}"));
-        let values = &input.data[f * every..][..every];
+        let values = &data[f * every..][..every];
         let bins = Bins::new(values, stores);
         let (scales, order) = if !s.by_label {
             let (table, forms) = (Table::new(atlas), Densities::new(p, atlas));
@@ -236,7 +264,7 @@ pub(crate) fn by_input(
                 table: &table,
                 forms: &forms,
                 beside: None,
-                image: &input.data,
+                image: data,
                 dims: input.dims,
                 point,
             };

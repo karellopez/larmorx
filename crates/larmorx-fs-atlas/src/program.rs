@@ -12,6 +12,8 @@ use larmorx_fs_core::{Environment, Process};
 
 use crate::ca::map;
 use crate::careg;
+use crate::careg::align::Next;
+use crate::careg::forms::Forms;
 use crate::cli::{self, Parsed, Settings};
 use crate::descent::{self, RegSettings};
 use crate::em::affine::single;
@@ -133,12 +135,7 @@ fn whole(p: &mut Process, argv: &[Vec<u8>], env: &Environment, opts: &RunOptions
         p.flush();
         return 1;
     }
-    let align = if s.align_before && !s.align_after && !(s.by_label || s.by_tissue) {
-        Some("align".to_owned())
-    } else {
-        None
-    };
-    if let Some(o) = s.unsupported.first().or(align.as_ref()) {
+    if let Some(o) = s.unsupported.first() {
         p.flush();
         p.put_err(format!("mri_ca_register: -{o} is not supported yet\n").as_bytes());
         return 1;
@@ -211,11 +208,6 @@ fn register(
         careg::relabel::told(p, 0, morph.len());
     } else {
         let input = careg::inputs::values(&volume);
-        if input.frames != 1 {
-            p.flush();
-            p.put_err(b"mri_ca_register: only one input volume is supported yet\n");
-            return Ok(1);
-        }
         let image = Image::new(
             [
                 input.geometry.width as usize,
@@ -223,8 +215,12 @@ fn register(
                 input.geometry.depth as usize,
             ],
             input.geometry.sizes.map(|v| v as f64),
-            input.data,
+            input.frame(0).to_vec(),
         );
+        let more: Vec<Image> = (1..input.frames)
+            .map(|f| Image::new(image.dims, image.sizes, input.frame(f).to_vec()))
+            .collect();
+        drop(input);
         let mut reg = Reg::new(
             morph.dims,
             std::mem::take(&mut morph.pos),
@@ -248,6 +244,11 @@ fn register(
             given: given.is_some(),
         };
         reg.atlas = Some(atlas.clone());
+        if !more.is_empty() {
+            reg.with_more(more, &atlas);
+        } else if s.extra.map != 0.0 {
+            reg.forms = Some(Forms::new(&atlas));
+        }
         if s.averages <= s.relabel_averages {
             reg.labels_of_the_image(p);
         } else {
@@ -380,6 +381,9 @@ fn follow(reg: &mut Reg, atlas: &Atlas) {
     reg.set_gaussians(Gaussians::new(atlas));
     reg.atlas = Some(atlas.clone());
     reg.label_term = Default::default();
+    if reg.forms.is_some() {
+        reg.forms = Some(Forms::new(atlas));
+    }
 }
 
 /// The registrations and what comes between them (§4.5): the exit status where the program ends there.
@@ -399,6 +403,10 @@ fn registrations(
     let l_s = s.l_smoothness.unwrap_or(2.0);
     let align = s.align_after;
     let mut rs = settings(run, atlas);
+    let go = |p: &mut Process, reg: &mut Reg, rs: &mut RegSettings| {
+        descent::register(reg, p, image, rs);
+        reg.failed.map_or(Ok(()), |status| Err(End::Status(status)))
+    };
     // The renormalisation's structures (§4.9 "The map", FS-1482) follow the affine's map, made before
     // registration 1 (in both modes, rule D until measured).
     let mut kept = (!run.given).then(|| {
@@ -418,7 +426,7 @@ fn registrations(
             follow(reg, atlas);
         }
         line(p, "initial white matter registration...");
-        descent::register(reg, p, image, &mut rs);
+        go(p, reg, &mut rs)?;
         line(
             p,
             "initial white matter registration complete - full registration...",
@@ -426,14 +434,25 @@ fn registrations(
     }
     if s.by_label && run.given {
         // (with an earlier morph the structures are aligned by it, not the labels' histograms)
-        let map = &*kept.get_or_insert_with(|| map_of(reg, image.dims, atlas.prior_dims));
-        let stores = renorm::Stores::of(run.volume.kind);
-        let mut found = renorm::Structures::new(atlas, image, map, stores, None, None);
-        let weights = renorm::class_priors(atlas);
-        renorm::align(p, atlas, &mut found, &weights, (run.base, place)).map_err(End::Status)?;
+        if let Next::Ends = careg::align::by_morph(p, run, atlas, reg, &mut kept)? {
+            p.flush();
+            return Ok(Some(0));
+        }
         changed = true;
     } else if s.by_label || s.by_tissue {
         careg::atlas::by_input(p, run, atlas, reg, &mut kept)?;
+        changed = true;
+    } else if s.align_before {
+        // (of several inputs no transform is kept: the nodes stay where they are)
+        if !s.same_start && !run.given && atlas.ninputs == 1 {
+            p.flush();
+            p.put_err(b"mri_ca_register: -align's new start of the nodes is not supported yet: give -no-re-init too\n");
+            return Ok(Some(1));
+        }
+        if let Next::Ends = careg::align::before(p, run, atlas, reg, &mut kept)? {
+            p.flush();
+            return Ok(Some(0));
+        }
         changed = true;
     }
     if s.regularize_mean > 0.0 {
@@ -464,10 +483,12 @@ fn registrations(
         rs.tol = tol * 5.0;
         rs.l_smoothness_base = l_s * 20.0;
     }
-    descent::register(reg, p, image, &mut rs);
+    go(p, reg, &mut rs)?;
     if align {
-        if let Err(status) = after_first(p, run, atlas, reg, kept.as_deref())? {
-            return Ok(Some(status));
+        if let Next::Ends = careg::align::after_first(p, run, atlas, reg, kept.as_deref())? {
+            // §4.9 step 10: the program ends right after the label intensities are written
+            p.flush();
+            return Ok(Some(0));
         }
         follow(reg, atlas);
     }
@@ -479,7 +500,7 @@ fn registrations(
         rs.tol = tol;
         rs.l_smoothness_base = l_s;
         start_from(reg, 2);
-        descent::register(reg, p, image, &mut rs);
+        go(p, reg, &mut rs)?;
         if upto < 3 {
             return Ok(None);
         }
@@ -495,7 +516,7 @@ fn registrations(
         // FreeSurfer's settings lines with -A 0, 4, 16 and 64)
         rs.averages = 256;
         start_from(reg, 3);
-        descent::register(reg, p, image, &mut rs);
+        go(p, reg, &mut rs)?;
     }
     if upto < 4 || rs.l_label <= 0.0 {
         return Ok(None);
@@ -513,7 +534,7 @@ fn registrations(
     rs.l_label = 0.0;
     descent::eval_diagnostic(reg, &rs);
     start_from(reg, 4);
-    descent::register(reg, p, image, &mut rs);
+    go(p, reg, &mut rs)?;
     Ok(None)
 }
 
@@ -525,48 +546,6 @@ pub(crate) fn map_of(reg: &Reg, image: [usize; 3], grid: [usize; 3]) -> Vec<u32>
         dims: reg.dims,
     };
     map::prior_points(&nodes, image, grid)
-}
-
-/// The renormalisation by structure alignment after registration 1 (§4.9) and `-write_gca`'s file: `Err` the exit
-/// status where the program ends there.
-fn after_first(
-    p: &mut Process,
-    run: &Run,
-    atlas: &mut Atlas,
-    reg: &Reg,
-    kept: Option<&[u32]>,
-) -> Result<Result<(), i32>, End> {
-    let (place, image) = (&run.opts.place, run.image);
-    let other;
-    let map: &[u32] = if let Some(file) = crate::diag::switch("LARMORX_CAREG_RENORM_MORPH") {
-        let Some(m) = crate::invert::read_morph(file.as_encoded_bytes(), &Place::default()) else {
-            p.flush();
-            p.put_err(b"mri_ca_register: LARMORX_CAREG_RENORM_MORPH does not read\n");
-            return Ok(Err(1));
-        };
-        other = map::prior_points(&(&m).into(), image.dims, m.dims);
-        &other
-    } else {
-        match kept {
-            Some(m) if crate::diag::switch("LARMORX_CAREG_RENORM_REGISTERED").is_none() => m,
-            // (with `-L` and `-X` no map was made before, unless a renormalisation asked for one)
-            _ => {
-                other = map_of(reg, image.dims, atlas.prior_dims);
-                &other
-            }
-        }
-    };
-    let stores = renorm::Stores::of(run.volume.kind);
-    renorm::renormalize(p, atlas, image, map, (run.base, place), stores).map_err(End::Status)?;
-    if p.env.get("EXIT_AFTER_INT").is_some() {
-        // §4.9 step 10: the program ends right after the label intensities are written
-        p.flush();
-        return Ok(Err(0));
-    }
-    if let Some(name) = &run.s.write_gca {
-        options::write_gca(p, atlas, name, place);
-    }
-    Ok(Ok(()))
 }
 
 /// A diagnostic outside FreeSurfer's behaviour: `LARMORX_CAREG_START=<k>:<morph>` starts

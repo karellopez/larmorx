@@ -13,6 +13,7 @@ use std::collections::HashMap;
 
 use rayon::prelude::*;
 
+use crate::careg::forms::RegionalOfMore;
 use crate::gca::Atlas;
 use crate::image::Image;
 use crate::model::NO_CLASS;
@@ -129,6 +130,8 @@ impl Regional {
 #[derive(Default)]
 pub struct LabelTerm {
     cache: HashMap<(usize, u16), Regional>,
+    /// The same of several inputs.
+    more: HashMap<(usize, u16), RegionalOfMore>,
     nodes: Vec<usize>,
     g: Vec<f64>,
 }
@@ -192,19 +195,34 @@ impl LabelTerm {
             })
             .collect();
         for &(_, cn, c, wm, _) in &cands {
-            self.cache
-                .entry((cn, wm))
-                .or_insert_with(|| Regional::new(atlas, c, wm));
+            if reg.several() {
+                let made = || RegionalOfMore::new(atlas, c, wm);
+                self.more.entry((cn, wm)).or_insert_with(made);
+            } else {
+                let made = || Regional::new(atlas, c, wm);
+                self.cache.entry((cn, wm)).or_insert_with(made);
+            }
         }
-        let cache = &self.cache;
+        let (cache, more) = (&self.cache, &self.more);
         let img: &Image = reg.image;
         let found: Vec<Found> = cands
             .par_iter()
             .map(|&(i, cn, _c, wm, gwm)| {
-                let r = &cache[&(cn, wm)];
                 let p = reg.pos[i];
                 let lab = reg.label[i];
                 let at = |yv: f64| img.sample([p[0], yv, p[2]]);
+                let values = |yv: f64| {
+                    let mut v = Vec::new();
+                    reg.values([p[0], yv, p[2]], &mut v);
+                    v
+                };
+                // the region's most likely label where the image has the node's column at `yv`
+                let (one, all) = (cache.get(&(cn, wm)), more.get(&(cn, wm)));
+                let likely = |yv: f64| match (one, all) {
+                    (Some(r), _) => r.most_likely(at(yv)),
+                    (_, Some(r)) => r.most_likely(&values(yv)),
+                    _ => 0,
+                };
                 let twm_test = |yv: f64| -> bool {
                     let mut count = 0;
                     for k in 1..=5 {
@@ -212,7 +230,7 @@ impl LabelTerm {
                         if yy < 0.0 {
                             break;
                         }
-                        let l = r.most_likely(at(yy));
+                        let l = likely(yy);
                         if is_wm_like(l) || is_thalamus(l) {
                             count += 1;
                         }
@@ -222,7 +240,7 @@ impl LabelTerm {
                         if yy < 0.0 || yy >= h {
                             break;
                         }
-                        let l = r.most_likely(at(yy));
+                        let l = likely(yy);
                         if is_wm_like(l) || is_thalamus(l) {
                             count += 1;
                         } else {
@@ -251,7 +269,7 @@ impl LabelTerm {
                         (best, manual) = (tt, true);
                         break;
                     }
-                    let l = r.most_likely(at(yv));
+                    let l = likely(yv);
                     if tt < 0.0 {
                         if is_csf_like(l) {
                             nv += 1;
@@ -292,7 +310,12 @@ impl LabelTerm {
                             manual = true;
                             0.0
                         } else {
-                            logd(at(yv))
+                            match &reg.forms {
+                                Some(forms) if reg.several() => {
+                                    -0.5 * (forms.logdet[gwm] + forms.squared(gwm, &values(yv)))
+                                }
+                                _ => logd(at(yv)),
+                            }
                         };
                         if bt.is_none_or(|(_, b)| s > b) {
                             bt = Some((t as f64, s));
@@ -710,7 +733,8 @@ mod tests {
         for y in 1..4 {
             dist[y * 6 + 2] = -6.0; // a column far off, of the other sign
         }
-        let (trusted, removed) = super::remove_outliers(&nodes, &marked, &mut dist, &mut g, dims);
+        let (trusted, removed) =
+            super::remove_outliers(&nodes, &[], &marked, &mut dist, &mut g, dims);
         assert!(removed > 0);
         for &i in &nodes {
             let far = i % 6 == 2;
@@ -718,6 +742,23 @@ mod tests {
             assert_eq!(dist[i], if far { 0.0 } else { 1.0 }, "{i}");
             assert_eq!(g[i], if far { 0.0 } else { 1.0 }, "{i}");
         }
+    }
+
+    /// A node put by hand is never an outlier, nor is the one above it; the one below goes with its column.
+    #[test]
+    fn nodes_put_by_hand_stay() {
+        let dims = [1usize, 1, 9];
+        let nodes: Vec<usize> = (1..8).collect();
+        let marked: Vec<bool> = (0..9).map(|i| nodes.contains(&i)).collect();
+        let far = |by_hand: &[usize]| {
+            let mut dist: Vec<f64> = marked.iter().map(|&m| f64::from(u8::from(m))).collect();
+            dist[4] = -6.0;
+            let mut g = vec![1.0; 9];
+            super::remove_outliers(&nodes, by_hand, &marked, &mut dist, &mut g, dims);
+            dist[4]
+        };
+        assert_eq!(far(&[]), 0.0);
+        assert_eq!(far(&[4]), -6.0);
     }
 
     /// The fill relaxes (relay 35): on a line of seven label nodes, trusted at the ends (1 and 3),

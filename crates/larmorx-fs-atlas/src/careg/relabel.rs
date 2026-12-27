@@ -11,6 +11,8 @@ use crate::gca::Atlas;
 use crate::model::{self, NO_CLASS};
 use crate::reg::{Gaussians, Reg};
 
+use super::forms::Forms;
+
 /// The line that says how many nodes got another label.
 pub(crate) fn told(p: &mut Process, changed: usize, nodes: usize) {
     p.flush();
@@ -51,11 +53,19 @@ impl Reg<'_> {
     }
 
     fn likeliest(&self, atlas: &Atlas) -> (Vec<u16>, Vec<u32>) {
+        let own;
+        let forms = match &self.forms {
+            Some(forms) => forms,
+            None => {
+                own = Forms::new(atlas);
+                &own
+            }
+        };
         let [_, ny, nz] = self.dims;
         (0..self.pos.len())
             .into_par_iter()
             .with_min_len(1024)
-            .map(|i| {
+            .map_init(Vec::new, |v, i| {
                 let own = [i / (ny * nz), i / nz % ny, i % nz];
                 if (0..3).any(|a| own[a] >= atlas.prior_dims[a]) {
                     return (0, NO_CLASS);
@@ -63,18 +73,15 @@ impl Reg<'_> {
                 let point = atlas.prior_index(own[0], own[1], own[2]);
                 let of = |a: usize| atlas.node_of_prior(own[a], a);
                 let node = atlas.node_index(of(0), of(1), of(2));
-                let v = self.image.sample(self.pos[i]);
+                self.values(self.pos[i], v);
                 let mut best: Option<(f64, u16, u32)> = None;
                 for e in atlas.prior_start[point] as usize..atlas.prior_start[point + 1] as usize {
                     let label = atlas.prior_label[e];
                     let Some(c) = atlas.class_of(node, label) else {
                         continue;
                     };
-                    let mean = f64::from(atlas.class_mean[c * atlas.ninputs]);
-                    let var = f64::from(atlas.class_cov[c * atlas.ncov()]);
-                    let d = v - mean;
                     let log = larmorx_core::math::log(f64::from(atlas.prior_value[e]))
-                        - 0.5 * (d * d / var + larmorx_core::math::log(var));
+                        - 0.5 * (forms.squared(c, v) + forms.logdet[c]);
                     if best.is_none_or(|b| log > b.0) {
                         best = Some((log, label, c as u32));
                     }

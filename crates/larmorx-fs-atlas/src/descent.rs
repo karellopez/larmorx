@@ -996,6 +996,9 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &mut RegSettin
             line(p, "enabling zero nodes");
         }
         register_pass(reg, p, image, s, pass, base, scaled);
+        if reg.failed.is_some() {
+            return;
+        }
         if !scaled && pass + 1 < npasses {
             // the smoothness weight for this registration alone; FS-1484: the distance's by 16 for all that
             // follow too
@@ -1105,6 +1108,7 @@ fn register_pass(
             if sigma.abs() < 1e-15 {
                 // `-S 0`: no blur and no line; the descent reads the input itself
                 reg.blurred = Arc::new(image.clone().for_sampling());
+                reg.blurred_more = reg.more.iter().map(|m| Arc::new(m.clone())).collect();
             } else {
                 line(
                     p,
@@ -1114,6 +1118,11 @@ fn register_pass(
                     ),
                 );
                 reg.blurred = blur_input(p, image, sigma, s.input_kind, &mut reg.blurs);
+                if !(s.input_kind == crate::mgh::kind::USHRT && p.mode().reproduce()) {
+                    let more = reg.more.iter();
+                    let blurred = more.map(|m| Arc::new(blur(m, sigma, s.input_kind)));
+                    reg.blurred_more = blurred.collect();
+                }
             }
             if let Some(n) =
                 crate::diag::text("LARMORX_CAREG_BENCH").and_then(|v| v.parse::<usize>().ok())
@@ -1121,6 +1130,9 @@ fn register_pass(
                 // a diagnostic outside FreeSurfer's behaviour: the parts' times, then the end
                 reg.bench(&w, a, n);
                 std::process::exit(0);
+            }
+            if reg.stops_at_a_singular_class(p) {
+                return;
             }
             reg.descent(p, s, &w, a);
             sigma /= 4.0;
@@ -1386,6 +1398,7 @@ mod tests {
         let (o1, o2) = (reg.a1o.clone(), reg.a2o.clone());
         assert!(o1.iter().chain(&o2).all(|&v| v.is_nan() || v == 8.0));
         let w = Weights {
+            extra: Default::default(),
             l_ll: 0.0,
             l_jacobian: 1.0,
             l_smoothness: 0.0,
@@ -1556,6 +1569,7 @@ mod fold_tests {
             Box::new(Buf::default()),
         );
         let w = Weights {
+            extra: Default::default(),
             l_ll: 0.2,
             l_jacobian: 1.0,
             l_smoothness: 2.0,

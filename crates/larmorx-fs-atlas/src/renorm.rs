@@ -291,6 +291,8 @@ pub trait Find {
     fn least_overlap(&self) -> Option<f64> {
         None
     }
+    /// The fit of `label` was kept.
+    fn fitted(&mut self, _label: i32) {}
     /// The histogram of structure `k` of the alignment list, with how many voxels it counts; `sc`: the
     /// scales of the structures before it. `Err`: the program's status.
     fn counts(&mut self, p: &mut Process, k: usize, sc: &Scales) -> Result<(Vec<f32>, usize), i32>;
@@ -745,7 +747,9 @@ pub fn align_input(
                 f("%2.1f", sc.peak[l as usize])
             ),
         );
-        if !sc.computed[l as usize] {
+        if sc.computed[l as usize] {
+            structures.fitted(l);
+        } else {
             sc.scale[l as usize] = 1.0;
         }
     }

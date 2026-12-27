@@ -6,9 +6,7 @@ use std::io::Write;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use larmorx_core::defects::{
-    FS_279, FS_332, FS_339, FS_341, FS_500, FS_1426, FS_1440, FS_2191, UpstreamDefects,
-};
+use larmorx_core::defects::{FS_332, FS_339, FS_500, FS_1426, FS_1440, FS_2191, UpstreamDefects};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -16,11 +14,12 @@ use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Environment, Process, system};
 use rayon::prelude::*;
 
+use super::aligned::{self, Apart, How, Of};
 use super::cli::{self, Alone, Parsed, Settings};
 use super::field::Field;
 use super::gibbs::Gibbs;
 use super::more;
-use super::moved::{Moved, Onto, made, matrix, rows};
+use super::moved::{made, matrix, rows};
 use super::order::Orders;
 use super::sequence::{self, By, Forth};
 use super::several::Densities;
@@ -997,81 +996,38 @@ fn label_with(
                 [] => vec![&of.image],
                 all => all.iter().collect(),
             };
-            let border = &images[0].data[..];
             let mut before: Option<renorm::Scales> = None;
             let mut structures: Vec<Option<Structures>> = (0..inputs).map(|_| None).collect();
             let laid = Mutex::default();
             let (point, stores, like) = (&of.point, of.stores, &of.output.like);
             for _ in 0..2 {
                 let files = (&base[..], place);
-                line(p, "renormalizing by structure alignment....");
-                let mut last: Option<renorm::Scales> = None;
-                for (f, &image) in images.iter().enumerate() {
-                    // (FreeSurfer makes the atlas's histograms of the first input's means for every input)
-                    let first: Option<Vec<f32>> = (f > 0 && p.mode().reproduce()).then(|| {
-                        of.atlas
-                            .class_mean
-                            .iter()
-                            .step_by(inputs)
-                            .copied()
-                            .collect()
-                    });
-                    let with = renorm::Input {
-                        number: f,
-                        first,
-                        peaks: last.map(|sc| sc.peak),
-                    };
-                    let weights = &of.weights;
-                    let sc = if of.morph {
-                        let known = structures[f].take();
-                        of.atlas.with_input(f, |atlas| {
-                            let mut found =
-                                Structures::new(atlas, image, point, stores, known, Some(border));
-                            if f > 0 && stores == Stores::Bytes && p.mode().reproduce() {
-                                found.empty();
-                            }
-                            let sc =
-                                renorm::align_input(p, atlas, &mut found, weights, files, with);
-                            structures[f] = Some(found);
-                            sc
-                        })
-                    } else {
-                        let start = p.mri_get_voxel_to_voxel_xform(like, like)?;
-                        let onto = Onto {
-                            image,
-                            all: &of.image.data,
-                            input: f,
-                        };
-                        let mut found = Moved::new(&of.atlas, onto, point, stores, start);
-                        // (the ventricles' own start, §5.18)
-                        found.ventricles = s.big_ventricles.then_some(Shapes {
+                let with = Of {
+                    images: &images,
+                    point,
+                    stores,
+                    weights: &of.weights,
+                };
+                let how = if of.morph {
+                    How::Map(&mut structures)
+                } else {
+                    How::Moved(Apart {
+                        like,
+                        all: &of.image.data,
+                        ventricles: s.big_ventricles.then_some(Shapes {
                             like,
                             place,
                             command: of.output.command,
                             laid: &laid,
-                        });
-                        of.atlas.with_input(f, |atlas| {
-                            renorm::align_input(p, atlas, &mut found, weights, files, with)
-                        })
-                    }
-                    .map_err(End::Status)?;
-                    marks.mark("a renormalisation");
-                    if p.env.get("EXIT_AFTER_INT").is_some() {
-                        return Ok(0);
-                    }
-                    last = Some(sc);
-                }
-                if inputs > 1 {
-                    p.note(
-                        &FS_279,
-                        "-align with several inputs: each input's atlas histograms from its own means",
-                    );
-                    if stores == Stores::Bytes {
-                        p.note(
-                            &FS_341,
-                            "-align with several inputs of bytes: the structures of the second and later ones",
-                        );
-                    }
+                        }),
+                        cortex_with_white: false,
+                        kept: &mut Vec::new(),
+                    })
+                };
+                let last = aligned::pass(p, &mut of.atlas, &with, files, how)?;
+                marks.mark("a renormalisation");
+                if last.is_none() && p.env.get("EXIT_AFTER_INT").is_some() {
+                    return Ok(0);
                 }
                 let Some(sc) = last else { break };
                 before = Some(match before {

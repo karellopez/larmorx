@@ -13,6 +13,7 @@ use std::time::Instant;
 use rayon::prelude::*;
 
 use crate::barrier::{BarrierRows, DirectionBufs, Originals, Plane, Row, Slabs, Start};
+use crate::careg::forms::Forms;
 use crate::careg::terms::Extra;
 use crate::gca::Atlas;
 use crate::image::{Image, convolve_axis_into, convolve_slowest_swapped, gaussian_kernel};
@@ -144,6 +145,13 @@ pub struct Reg<'a> {
     pub label_term: crate::label::LabelTerm,
     pub label_dist: f64,
     pub dist: Vec<f64>,
+    /// The inputs after the first and their blurs, and the classes' Gaussians in all of them (made for one input
+    /// too where a term asks for them).
+    pub(crate) more: Vec<Image>,
+    pub(crate) blurred_more: Vec<Arc<Image>>,
+    pub(crate) forms: Option<Forms>,
+    /// The exit status of a registration that could not go on.
+    pub(crate) failed: Option<i32>,
     /// Whether the nodes have other labels than the atlas's own.
     pub(crate) relabelled: bool,
     /// `-TWM`'s points, and the positions of the last gradient that read them.
@@ -346,6 +354,10 @@ impl<'a> Reg<'a> {
             label_term: Default::default(),
             label_dist: 10.0,
             dist: vec![0.0; n],
+            more: Vec::new(),
+            blurred_more: Vec::new(),
+            forms: None,
+            failed: None,
             relabelled: false,
             temporal: None,
             temporal_at: Vec::new(),
@@ -703,7 +715,8 @@ impl<'a> Reg<'a> {
                 let mut fields = this.fields_pool.take(Ring::default);
                 let mut out = Vec::with_capacity(x1 - x0);
                 for x in x0..x1 {
-                    let ll = if w.l_ll != 0.0 || w.extra.likelihood != 0.0 {
+                    let likely = w.l_ll != 0.0 || w.extra.likelihood != 0.0;
+                    let ll = if likely && !this.several() {
                         let r = x * plane..(x + 1) * plane;
                         let (p, line) = match src {
                             Src::Pos(p) => (&p[r], None),
@@ -751,6 +764,12 @@ impl<'a> Reg<'a> {
         } else {
             0.0
         };
+        if self.several() && (w.l_ll != 0.0 || w.extra.likelihood != 0.0) {
+            e.ll = match src {
+                Src::Pos(p) => self.several_energy(p, None),
+                Src::Line { g, dt } => self.several_energy(&self.pos, Some((g, dt))),
+            };
+        }
         if w.extra.any() {
             e.extra = w.extra.likelihood * e.ll
                 + match src {
@@ -931,7 +950,7 @@ impl<'a> Reg<'a> {
         let (smooth, barrier) = (w.l_smoothness != 0.0, w.l_jacobian != 0.0);
         let plane = ny * nz;
         let chunk = slab_chunk(nx);
-        let further = w.extra.any().then(|| this.extra_direction(&w.extra));
+        let further = (w.extra.any() || this.several()).then(|| this.extra_direction(w));
         let fill = |x: usize, q: &mut Plane| {
             let p = &this.pos[x * plane..(x + 1) * plane];
             q.fill(&this.start, x, nz, p, None);
@@ -955,7 +974,7 @@ impl<'a> Reg<'a> {
                         this.label_term.add_to(x * plane, slab);
                     }
                     // the likelihood's part (§4.7 step 2), where it has one
-                    if w.l_ll != 0.0 {
+                    if w.l_ll != 0.0 && !this.several() {
                         let pos = &this.pos[x * plane..(x + 1) * plane];
                         let images = [this.image, &this.blurred];
                         this.likelihood.direction(x, images, pos, w.l_ll, slab);

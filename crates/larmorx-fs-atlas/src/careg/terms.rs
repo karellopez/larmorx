@@ -16,7 +16,9 @@ use rayon::prelude::*;
 
 use crate::gca::Atlas;
 use crate::model::NO_CLASS;
-use crate::reg::{P3, PLACE_INVALID, Reg, cross, dot, sub};
+use crate::reg::{P3, PLACE_INVALID, Reg, Weights, cross, dot, sub};
+
+use super::forms::Values;
 
 /// The terms' weights.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -83,21 +85,30 @@ impl Reg<'_> {
         entries.filter_map(move |e| atlas.class_of(node, atlas.prior_label[e]))
     }
 
-    /// The sum of the listed classes' densities at the value `v`, and the pull `sum w (mean - v) / variance` by
-    /// their shares `w`.
-    fn mixture(&self, atlas: &Atlas, i: usize, v: f64) -> (f64, f64) {
-        let (mut sum, mut pull) = (0.0, 0.0);
+    /// The sum of the listed classes' densities at the inputs' values `of.v`, and into `of.pull` the pulls
+    /// `S^-1 (mean - v)` by their shares of it.
+    fn mixture(&self, atlas: &Atlas, i: usize, of: &mut Values) -> f64 {
+        let Some(forms) = &self.forms else {
+            return TINY;
+        };
+        let n = forms.n;
+        of.pull.clear();
+        of.pull.resize(2 * n, 0.0);
+        let (sum_of, one) = of.pull.split_at_mut(n);
+        let mut sum = 0.0;
         for c in self.listed(atlas, i) {
-            let mean = f64::from(atlas.class_mean[c * atlas.ninputs]);
-            let var = f64::from(atlas.class_cov[c * atlas.ncov()]);
-            let scale = 1.0 / (2.0 * std::f64::consts::PI * var).sqrt();
-            let d = mean - v;
-            let p = scale * larmorx_core::math::exp(-0.5 * d * d / var);
+            let p = forms.density(c, &of.v);
+            forms.pull(c, &of.v, one);
             sum += p;
-            pull += p * d / var;
+            for (s, e) in sum_of.iter_mut().zip(&*one) {
+                *s += p * e;
+            }
         }
-        let pull = if sum < NOTHING { 0.0 } else { pull / sum };
-        (if sum < LEAST { TINY } else { sum }, pull)
+        for s in sum_of {
+            *s = if sum < NOTHING { 0.0 } else { *s / sum };
+        }
+        of.pull.truncate(n);
+        if sum < LEAST { TINY } else { sum }
     }
 
     /// The 26 neighbours of node `i`, held inside the grid.
@@ -136,11 +147,12 @@ impl Reg<'_> {
         let plane = (self.dims[1] * self.dims[2]).max(1);
         let slabs: Vec<[f64; 3]> = (0..p.len().div_ceil(plane))
             .into_par_iter()
-            .map(|x| {
+            .map_init(Values::default, |of, x| {
                 let mut s = [0.0f64; 3];
                 for i in x * plane..((x + 1) * plane).min(p.len()) {
                     if let Some(atlas) = atlas.filter(|_| self.placed(i)) {
-                        let (sum, _) = self.mixture(atlas, i, self.image.sample(p[i]));
+                        self.values(p[i], &mut of.v);
+                        let sum = self.mixture(atlas, i, of);
                         s[0] -= larmorx_core::math::log(sum);
                     }
                     if w.distance != 0.0 && self.counts(i) {
@@ -161,8 +173,9 @@ impl Reg<'_> {
         w.map * sum(0) + w.distance * sum(1) + w.area * sum(2)
     }
 
-    /// The terms' part of every node's direction at the current positions.
-    pub(crate) fn extra_direction(&self, w: &Extra) -> Vec<P3> {
+    /// The terms' part of every node's direction at the current positions, with several inputs' likelihood.
+    pub(crate) fn extra_direction(&self, weights: &Weights) -> Vec<P3> {
+        let w = &weights.extra;
         let atlas = self.atlas.as_ref();
         let p = &self.pos;
         let mut out = vec![[0.0f64; 3]; p.len()];
@@ -170,10 +183,14 @@ impl Reg<'_> {
             .enumerate()
             .with_min_len(1024)
             .filter(|(i, _)| self.placed(*i))
-            .for_each(|(i, g)| {
+            .for_each_init(Values::default, |of, (i, g)| {
+                if self.several() && weights.l_ll != 0.0 {
+                    self.several_direction(i, weights.l_ll, of, g);
+                }
                 if let Some(atlas) = atlas.filter(|_| w.map != 0.0) {
-                    let (_, pull) = self.mixture(atlas, i, self.image.sample(p[i]));
-                    add(g, w.map * pull, unit(self.blurred.gradient(p[i])));
+                    self.values(p[i], &mut of.v);
+                    self.mixture(atlas, i, of);
+                    self.along_slopes(p[i], w.map, &of.pull, g);
                 }
                 if let Some(atlas) =
                     atlas.filter(|_| w.likelihood != 0.0 && !self.skip[i] && !self.label_node[i])

@@ -14635,6 +14635,72 @@ def _(ctx: Context) -> dict[str, Any]:
     )
 
 
+def _tiff_maps(pages: np.ndarray, bits: int = 32, top: bool = False) -> bytes:
+    """A TIFF file of pages (page, row, column) of floats, or of bytes, a strip a page."""
+    kind, out, link = ("<f4" if bits == 32 else "u1"), bytearray(b"II*\0" + bytes(4)), 4
+    for page in pages:
+        at = len(out)
+        out += page.astype(kind).tobytes()
+        tags = [(256, 4, page.shape[1]), (257, 4, page.shape[0]), (258, 3, bits), (259, 3, 1), (262, 3, 1), (273, 4, at), (274, 3, 1 if top else 4), (277, 3, 1), (278, 4, page.shape[0]), (279, 4, len(out) - at), (284, 3, 1), (339, 3, 3 if bits == 32 else 1)]  # fmt: skip
+        out[link : link + 4] = struct.pack("<I", len(out))
+        out += struct.pack("<H", len(tags)) + b"".join(struct.pack("<HHII", k, t, 1, v) for k, t, v in tags)  # fmt: skip
+        link = len(out)
+        out += bytes(4)
+    return bytes(out)
+
+
+def _maps_and_fields(folder: Path) -> None:
+    """:func:`_two_heads` with maps of 8 columns and 16 rows as pictures and as a volume, and fields of the source's vertices."""
+    _two_heads(folder)
+    k, r, c = np.meshgrid(np.arange(4), np.arange(16), np.arange(8), indexing="ij")
+    maps = (((3 * r + 5 * c + 7 * k) % 17) / 8 - (k % 2 == 0)).astype(np.float32)
+    (folder / "m.tif").write_bytes(_tiff_maps(maps))
+    (folder / "top.tif").write_bytes(_tiff_maps(maps, top=True))
+    (folder / "bytes.tif").write_bytes(_tiff_maps(maps * 8 + 8, bits=8))
+    _fs_grid(folder / "m.mgh", maps.transpose(2, 1, 0), 3, 1)
+    n = 146
+    for name, v in (("sulc", np.arange(n) % 9 - 4), ("amygdala_dist", np.arange(n) % 31 / 2), ("curv", (np.arange(n) * 5 % 23 - 11) / 8)):  # fmt: skip
+        (folder / f"src/surf/lh.{name}").write_bytes(b"\xff\xff\xff" + np.array([n, 288, 1], ">i4").tobytes() + v.astype(">f4").tobytes())  # fmt: skip
+
+
+@case("cli.freesurfer.mrisp_paint", covers=("cli:freesurfer mrisp_paint",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mrisp_paint``: recon-all's call, maps of three formats, the frame's ways, averages, a variance's root, square roots,
+    positions, a subject's field beside the map, a frame that is not there (FS-1614), a picture of bytes (FS-1615), messages."""
+    _maps_and_fields(ctx.dir)
+    on = "src/surf/lh.sphere.reg ./lh.out"
+    lines = [
+        f"-a 5 m.tif#2 {on}", f"!-a 5 m.tif#2 {on}", f"-n -a 1 m.mgh {on}", f"-s -f 1 top.tif {on}", f"-coords white m.tif {on[:-6]}out.mgh", f"-variance src lh 1 m.tif {on}", f"-a 2 -variance src lh 7 m.tif#2 {on}", f"m.tif#4 {on}", f"bytes.tif#1 {on}", f"!bytes.tif {on}",
+        "", "-x", "-a", f"none.tif {on}", f"m.tif none {on}", f"-variance src lh 16 m.tif {on}", f"-coords pial m.tif {on}", "-nframes 2",
+    ]  # fmt: skip
+    return _measured(ctx, "mrisp_paint", lines)
+
+
+@case("cli.freesurfer.mris_curvature_stats", covers=("cli:freesurfer mris_curvature_stats",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_curvature_stats``: recon-all's call, the curvatures of a fitted sheet, files scaled and normalized, a label, a filter
+    (FS-1625), a histogram, weights, messages."""
+    _maps_and_fields(ctx.dir)
+    label = (ctx.dir / "a.label").read_text()
+    (ctx.dir / "src/label/lh.a.label").write_text(label, newline="\n")
+    on = "-F white src lh"
+    lines = [
+        f"-m --writeCurvatureFiles -G -o ./t.txt {on} curv sulc", f"!-m -G {on} curv", f"-G --continuous --shapeIndex -m {on}", f"-n -a 2 -c 1.5 -m {on} curv", f"-d -1 -e 2 --postScale 0.5 {on} sulc", f"-l lh.a -m -G --signedPrincipals {on} curv", f"--lowPassFilter 1 --regionalPercentages -m {on} curv", f"!--lowPassFilter 1 -G -m {on} curv", f"-h 5 {on} curv", f"-p 4 -b 0.25 -i -0.5 {on} curv",
+        f"-G -m --vertexAreaNormalize {on}", f"-z 3 -m {on} curv", f"{on} none curv", "-x", "-h 0", "-c", "-F none src lh", f"-l none {on}",
+    ]  # fmt: skip
+    return _measured(ctx, "mris_curvature_stats", lines)
+
+
+@case("py.freesurfer.mrisp_paint", covers=("lx.freesurfer.mrisp_paint", "lx.freesurfer.mris_curvature_stats"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer``'s ``mrisp_paint`` and ``mris_curvature_stats`` of files."""
+    _maps_and_fields(ctx.dir)
+    room: dict[str, Any] = {"implementation": "clean-room", "n_threads": 2}
+    a = lx.freesurfer.mrisp_paint(ctx.dir / "m.tif", ctx.dir / "src/surf/lh.sphere.reg", frame=2, averages=1, **room)  # fmt: skip
+    b = lx.freesurfer.mris_curvature_stats("src", "lh", curvatures=["curv"], surface="white", own=True, extremes=True, subjects_dir=ctx.dir, **room)  # fmt: skip
+    return {"values": np.asarray(a.output), "table": b.table}
+
+
 @case("py.freesurfer.mris_label2annot", covers=("lx.freesurfer.mris_label2annot", "lx.freesurfer.mris_jacobian", "lx.freesurfer.mri_brainvol_stats"))  # fmt: skip
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer``'s ``mris_label2annot``, ``mris_jacobian`` and ``mri_brainvol_stats`` of files."""

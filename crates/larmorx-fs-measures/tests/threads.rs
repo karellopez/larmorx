@@ -110,13 +110,20 @@ fn head(folder: &Path) {
 }
 
 /// The files of the head's folders.
-const GIVEN: [&str; 6] = [
+const GIVEN: [&str; 13] = [
     "aseg.mgz",
     "brainmask.mgz",
     "talairach.xfm",
     "lh.a.label",
     "lh.p.annot",
     "rh.p.annot",
+    "lh.thickness",
+    "lh.white",
+    "lh.pial",
+    "lh.sphere.reg",
+    "rh.white",
+    "rh.pial",
+    "rh.sphere.reg",
 ];
 
 /// More of the head: regions, a brain mask, a transform, tables of names and colours.
@@ -150,6 +157,13 @@ fn more(folder: &Path) {
         std::fs::write(sub.join(format!("label/{hemi}.p.annot")), &b).expect("an annotation");
     }
     std::fs::copy(sub.join("mri/aseg.mgz"), sub.join("mri/brainmask.mgz")).expect("a mask");
+    std::fs::write(folder.join("m.tif"), map()).expect("a map");
+    let mut values = b"\xff\xff\xff".to_vec();
+    for n in [count, 2 * count - 4, 1] {
+        values.extend(n.to_be_bytes());
+    }
+    values.extend((0..count).flat_map(|v| ((v % 7) as f32 / 4.0).to_be_bytes()));
+    std::fs::write(sub.join("surf/lh.thickness"), values).expect("a thickness");
     let xfm = "MNI Transform File\n\nTransform_Type = Linear;\nLinear_Transform =\n1 0 0 2\n0 1 0 0\n0 0 1 0;\n";
     std::fs::write(sub.join("mri/transforms/talairach.xfm"), xfm).expect("a transform");
     let names: String = [0, 2, 3, 17, 41, 42]
@@ -159,6 +173,45 @@ fn more(folder: &Path) {
     for name in ["FreeSurferColorLUT.txt", "ASegStatsLUT.txt", "t.ctab"] {
         std::fs::write(folder.join(name), names.replace("L17", "a")).expect("a table");
     }
+}
+
+/// A map of 8 columns and 16 rows: a TIFF file of three pages of floats.
+fn map() -> Vec<u8> {
+    let mut b = b"II*\0\0\0\0\0".to_vec();
+    let mut link = 4;
+    for page in 0..3u32 {
+        let at = b.len() as u32;
+        for k in 0..128u32 {
+            b.extend((((k * 7 + page * 5) % 23) as f32 / 4.0 - 1.0).to_le_bytes());
+        }
+        let next = (b.len() as u32).to_le_bytes();
+        b[link..link + 4].copy_from_slice(&next);
+        let tags = [
+            (256u16, 8u32),
+            (257, 16),
+            (258, 32),
+            (259, 1),
+            (262, 1),
+            (273, at),
+            (274, 4),
+            (277, 1),
+            (278, 16),
+            (279, 512),
+            (284, 1),
+            (339, 3),
+        ];
+        b.extend((tags.len() as u16).to_le_bytes());
+        for (tag, value) in tags {
+            let long = matches!(tag, 256 | 257 | 273 | 278 | 279);
+            b.extend(tag.to_le_bytes());
+            b.extend(if long { 4u16 } else { 3 }.to_le_bytes());
+            b.extend(1u32.to_le_bytes());
+            b.extend(value.to_le_bytes());
+        }
+        link = b.len();
+        b.extend([0; 4]);
+    }
+    b
 }
 
 /// A program's status, lines and files on so many threads.
@@ -212,7 +265,7 @@ fn run(
         .collect::<Vec<_>>()
         .join("\n");
     let mut files = Vec::new();
-    for d in ["mri", "label", "stats"] {
+    for d in ["mri", "label", "stats", "surf"] {
         for f in std::fs::read_dir(folder.join("sub").join(d)).expect("a folder") {
             let f = f.expect("a file").path();
             if f.is_dir() {
@@ -285,6 +338,10 @@ fn many_files_by_their_whole_names() {
         ("mris_jacobian @/sub/surf/lh.white @/sub/surf/lh.sphere.reg @/sub/label/lh.out".to_owned(), 1),
         ("mris_label2annot --s sub --h lh --ctab @/t.ctab --surf white --annot-path @/sub/label/lh.o.annot --l @/sub/label/lh.a.label".to_owned(), 1),
         ("mri_brainvol_stats --subject sub".to_owned(), 1),
+        ("mrisp_paint -a 2 @/m.tif#1 @/sub/surf/lh.sphere.reg @/sub/label/lh.out".to_owned(), 1),
+        ("mrisp_paint -coords white @/m.tif @/sub/surf/lh.sphere.reg @/sub/label/out.mgh".to_owned(), 1),
+        ("mris_curvature_stats -m -n -G --shapeIndex -h 9 -o @/sub/label/t.txt -F white sub lh thickness".to_owned(), 21),
+        ("mris_curvature_stats -G --continuous --lowPassFilter 0.2 -F white sub lh".to_owned(), 0),
         ("mri_label2label --annot-fill-holes @/sub/surf/lh.white @/sub/label/lh.p.annot @/sub/label/holes.mgh".to_owned(), 1),
     ] {
         let line = own(line);

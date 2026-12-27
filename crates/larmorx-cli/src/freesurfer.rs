@@ -142,6 +142,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mris_calc"),
     surfaces("mris_autodet_gwstats"),
     surfaces("mris_curvature"),
+    measures("mris_curvature_stats"),
     surfaces("mris_inflate"),
     measures("mris_jacobian"),
     measures("mris_label2annot"),
@@ -151,6 +152,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     cortex("tkregister2_cmdl"),
     surfaces("mris_smooth"),
     measures("mris_volmask"),
+    measures("mrisp_paint"),
     CleanRoom {
         tool: "talairach_avi",
         no_replica: Some(
@@ -227,6 +229,7 @@ pub const TOOLS: &[&str] = &[
     "mris_calc",
     "mris_convert",
     "mris_curvature",
+    "mris_curvature_stats",
     "mris_defects_pointset",
     "mris_euler_number",
     "mris_expand",

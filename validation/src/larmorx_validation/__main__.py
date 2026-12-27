@@ -122,6 +122,8 @@ PARITY_MODULES = {
     "freesurfer-surf2volseg": "freesurfer_surf2volseg",
     "freesurfer-label2annot": "freesurfer_label2annot",
     "freesurfer-jacobian": "freesurfer_jacobian",
+    "freesurfer-paint": "freesurfer_paint",
+    "freesurfer-curvature-stats": "freesurfer_curvature_stats",
     "freesurfer-brainvol-stats": "freesurfer_brainvol_stats",
     "freesurfer-segstats": "freesurfer_segstats",
     "dcm2niix": "dcm2niix",

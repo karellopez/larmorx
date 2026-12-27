@@ -7075,6 +7075,8 @@ MEASURES_CASES = {
     "annotation": "mris_label2annot --s s --h lh --ctab t.ctab --surf white --annot-path ./o.annot --maxstatwinner --noverbose --l lh.a.label --l lh.b.label",
     "jacobian": "mris_jacobian s/surf/lh.white s/surf/lh.pial ./lh.out",
     "volumes": "mri_brainvol_stats --subject s",
+    "map": "mrisp_paint -a 5 ./map.tif#6 s/surf/lh.white ./lh.out",
+    "bending": "mris_curvature_stats -m --writeCurvatureFiles -G -o ./t.txt -F white s lh",
 }
 
 
@@ -7117,6 +7119,11 @@ def test_measures_clean_rooms_need_no_more_memory_than_freesurfer(tmp_path, name
     for file in ("aseg", "ribbon", "brainmask"):
         info.mgh.write(tmp_path / f"s/mri/{file}.mgz", info.mgh.mgh(np.roll(seg, file == "ribbon", 1), kind=info.mgh.UCHAR))  # fmt: skip
     (tmp_path / "s/mri/transforms/talairach.xfm").write_text("MNI Transform File\n% made\n\nTransform_Type = Linear;\nLinear_Transform =\n1 0 0 0\n0 1 0 0\n0 0 1 0;\n")  # fmt: skip
+    if name == "map":
+        # (an atlas of the folding pattern: nine pages of 256 columns and 512 rows)
+        paint = pytest.importorskip("larmorx_validation.parity.freesurfer_paint")
+        k, r, c = np.meshgrid(np.arange(9), np.arange(512), np.arange(256), indexing="ij")
+        (tmp_path / "map.tif").write_bytes(paint.tiff(list(((r + 3 * c + k) % 11).astype(np.float32))))  # fmt: skip
     sides = " ".join(f"--{h}-white s/surf/{h}.white --{h}-pial s/surf/{h}.pial --{h}-cortex-mask {h}.cortex.label" for h in ("lh", "rh"))  # fmt: skip
     call = MEASURES_CASES[name].format(sides=sides).split()
     code, theirs, _ = _original_peak_of(call, tmp_path, SUBJECTS_DIR=str(tmp_path))

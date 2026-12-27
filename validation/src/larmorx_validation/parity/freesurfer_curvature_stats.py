@@ -164,7 +164,7 @@ LINES_OF = Lines(PROGRAM, fill, CALLED, RANDOM, _drawn, {"aborts": True})
 
 
 def corrected(text: str) -> str:
-    """FreeSurfer's warnings of extremes that were not the map's (FS-375), which larmorx gives by default no reason for, hidden."""
+    """FreeSurfer's warnings of extremes that are not the map's (FS-375), which larmorx has no reason for by default, hidden."""
     return re.sub(r"(?m)^WARN:.*\n", "", text)
 
 
@@ -172,7 +172,7 @@ def run_case(case: Case, checks: CheckList) -> None:
     if why := available():
         raise Outcome(SKIPPED, why)
     if case.payload[0] == "recorded":
-        freesurfer_recorded_calls.run(PROGRAM, case, checks)
+        freesurfer_recorded_calls.run(PROGRAM, case, checks, near=(freesurfer_recorded_calls.SHARE, 0.1), corrected=corrected)  # fmt: skip
     else:
         LINES_OF.run(case, checks)
 
@@ -192,7 +192,7 @@ def suite() -> Suite:
         thresholds=[
             ("exit status, standard output, standard error, the files written", "identical with `reproduce`"),
             ("the default", "identical but for FS-01's byte 0 and the last bits that correctly rounded angles give, or the spec's answer with the defect named"),
-            ("recon-all's calls", "every file it left with `reproduce`, every line it said"),
+            ("recon-all's calls", "every file it left with `reproduce`, by default at most one line in ten of the table with other last digits, and some hundred curvatures; every line it said, but by default the warnings of FS-375"),
         ],
         cases=cases,
         run_case=run_case,

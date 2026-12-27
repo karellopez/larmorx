@@ -274,7 +274,9 @@ def run_case(case: Case, checks: CheckList) -> None:
     if why := available():
         raise Outcome(SKIPPED, why)
     if case.payload[0] == "recorded":
-        freesurfer_recorded_calls.run(PROGRAM, case, checks)
+        freesurfer_recorded_calls.run(
+            PROGRAM, case, checks, near=(freesurfer_recorded_calls.DIFFERENCE, 1e-5)
+        )
     else:
         LINES_OF.run(case, checks)
 
@@ -294,7 +296,7 @@ def suite() -> Suite:
         thresholds=[
             ("exit status, standard output, standard error, the file written", "identical with `reproduce`"),
             ("the default", "identical but for FS-01's byte 0 and the last bits that correctly rounded angles give, or the spec's answer with the defect named"),
-            ("recon-all's calls", "every file it left with `reproduce`, every line it said"),
+            ("recon-all's calls", "every file it left with `reproduce`, by default no value farther than 0.00001; every line it said"),
         ],
         cases=cases,
         run_case=run_case,

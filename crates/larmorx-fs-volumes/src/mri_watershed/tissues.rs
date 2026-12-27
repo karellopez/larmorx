@@ -298,11 +298,7 @@ pub fn measure(
             let mut values = [0f32; 36];
             for c in 0..4 {
                 for (k, ab) in NINE.into_iter().enumerate() {
-                    let at = if k_ & 1 == 0 {
-                        across(x, n, planes[v], (h + c) as f32, ab)
-                    } else {
-                        across_wide(x, n, planes[v], (h + c) as f32, ab)
-                    };
+                    let at = across(x, n, planes[v], (h + c) as f32, ab);
                     values[c as usize * 9 + k] = f32::from(b.grid.value(source, at));
                 }
             }
@@ -322,33 +318,27 @@ pub fn measure(
         }
         let Some(deep) = deep else { continue };
         let on_normal = |h: i32| {
-            i32::from(b.grid.value(
-                source,
-                [0, 1, 2].map(|k| {
-                    if k_ & 4 == 0 {
-                        x[k] - h as f32 * n[k]
-                    } else {
-                        (f64::from(x[k]) - f64::from(h) * f64::from(n[k])) as f32
-                    }
-                }),
-            ))
+            i32::from(
+                b.grid
+                    .value(source, [0, 1, 2].map(|k| x[k] - h as f32 * n[k])),
+            )
         };
         let mut inner = deep;
         while inner >= 0 && on_normal(inner) >= below {
             inner -= 1;
         }
         let mut outer = inner;
-        let stop = of[own].fall;
+        let stop = if k_ % 10 == 1 {
+            of[0].fall
+        } else {
+            of[own].fall
+        };
         while outer >= 0 && on_normal(outer) >= stop {
             outer -= 1;
         }
         for h in outer..inner {
             for ab in NINE {
-                let at = if k_ & 2 == 0 {
-                    across(x, n, planes[v], h as f32, ab)
-                } else {
-                    across_wide(x, n, planes[v], h as f32, ab)
-                };
+                let at = across(x, n, planes[v], h as f32, ab);
                 let value = b.grid.value(source, at);
                 if i32::from(value) > lowest / 4 && i32::from(value) < below {
                     grey[0][usize::from(value)] += 1;
@@ -362,17 +352,30 @@ pub fn measure(
     // §5.4.5
     let mut basins = doubles(basins);
 
-    for r in 0..count {
+    let start = basins;
+    let order: Vec<usize> = if k_ / 10 % 10 == 1 {
+        (0..count).rev().collect()
+    } else if k_ / 10 % 10 == 2 {
+        (1..count).chain([0]).collect()
+    } else {
+        (0..count).collect()
+    };
+    for r in order {
+        if k_ / 100 % 10 == 1 {
+            basins = start;
+        }
+        let csf = match k_ / 1000 % 10 {
+            1 => of[r].fluid,
+            2 => found.csf,
+            _ => csf,
+        };
         if grey[r].iter().sum::<u64>() > 10 {
-            the_grey(
-                p,
-                &mut of[r],
-                &grey[r],
-                &fluid[r],
-                &mut basins,
-                csf,
-                white.min,
-            );
+            let f = if k_ / 10_000 % 10 == 1 {
+                fluid[0]
+            } else {
+                fluid[r]
+            };
+            the_grey(p, &mut of[r], &grey[r], &f, &mut basins, csf, white.min);
         } else if r > 0 {
             (of[r].grey, of[r].grey_least) = (of[0].grey, of[0].grey_least);
         }

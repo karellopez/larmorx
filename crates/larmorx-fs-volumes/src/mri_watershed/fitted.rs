@@ -96,7 +96,11 @@ pub fn fitted(
     }
     let split = guide.filter(|_| o.regions);
     let regions = tissues::regions(p, &coarse, split);
-    let basins = found.counts(weighted);
+    let basins = match super::balloon::mode() / 100_000 % 10 {
+        1 => found.counts(&source),
+        2 => found.counts(input),
+        _ => found.counts(weighted),
+    };
     let (tissues, csf) = tissues::measure(
         p,
         o,

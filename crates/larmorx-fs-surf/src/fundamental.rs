@@ -2,7 +2,14 @@
 //! How a surface bends at every vertex (`specs/freesurfer-surfio.md` §103): the quadratic surface over the tangent plane that fits the
 //! neighbours' heights best, its two principal curvatures, their product and their mean, and the plane's axes turned along them; and the
 //! edits of a number per vertex that programs make of a curvature (§22).
+//!
+//! Every vertex is fitted by itself, on every thread. The sums over its neighbours are FreeSurfer's floats in the list's order; one
+//! decomposition of their 3 x 3 matrix gives both its condition and its inverse; and the two principal curvatures alone are written down in
+//! double precision wherever that cannot give another float than the library's iteration. A vertex whose matrix cannot be decomposed that
+//! way (a number that is none, no end of the iteration) is fitted again step by step, one after the other, with all that FreeSurfer's
+//! library has to say about it.
 
+use larmorx_core::{vnl_eigen, vnl_svd_f32};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::process::{Process, Stop};
@@ -16,6 +23,10 @@ type E = Exact;
 
 /// A fit whose matrix is worse conditioned than this is not taken.
 const ILL: f32 = 500_000.0;
+/// FreeSurfer looks at a list this many times at most, until four of its vertices are far enough.
+const PASSES: usize = 102;
+/// The vertices of one job.
+const PIECE: usize = 512;
 
 /// The curvatures of a surface's vertices.
 #[derive(Clone, Debug, Default)]
@@ -26,7 +37,7 @@ pub struct Curvatures {
     /// Their product and their mean (`K`, `H`).
     pub gauss: Vec<f32>,
     pub mean: Vec<f32>,
-    /// The tangent planes' axes, along the principal directions where the fit was taken.
+    /// The tangent planes' axes, along the principal directions where the fit was taken; none unless they were asked for.
     pub planes: Planes,
     /// The least and the greatest product and mean, and the integral of the product over the surface.
     pub gauss_range: [f32; 2],
@@ -34,72 +45,306 @@ pub struct Curvatures {
     pub gauss_total: f64,
 }
 
-/// What one vertex's fit gives.
-enum Fit {
-    /// The two curvatures and the principal directions (by rows).
-    Whole([f32; 2], [[f32; 2]; 2]),
-    /// The two curvatures alone.
-    Rough([f32; 2]),
+/// What a fit is asked for beside the curvatures.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Ask {
+    /// The square of the least distance in the tangent plane a neighbour counts from, mm² (0: every one that is not at the vertex itself).
+    pub least: f64,
+    /// The tangent planes' axes along the principal directions.
+    pub directions: bool,
 }
 
-impl Shape {
-    /// The curvatures of every vertex over the neighbours in use (`MRIScomputeSecondFundamentalForm`); none for a plane. A vertex that was
-    /// taken out, or without neighbours, has zeros.
-    pub fn curvatures(&self, p: &mut Process) -> Result<Option<Curvatures>, Stop> {
-        if self.kind == form::PLANE {
-            return Ok(None);
+/// What one vertex's fit gives: the two curvatures, whether they count in the surface's sums, and the principal directions (by rows).
+#[derive(Clone, Copy, Debug)]
+struct Bend {
+    of: [f32; 2],
+    counts: bool,
+    directions: Option<[[f32; 2]; 2]>,
+}
+
+/// A vertex's fit, or how it stands before there is one.
+#[derive(Clone, Copy, Debug)]
+enum Fit {
+    /// Taken out, or without neighbours.
+    None,
+    Made(Bend),
+    /// To be made step by step.
+    Odd,
+}
+
+/// A row of the fit: the plane's coordinates' products and the height.
+type Row = [f32; 4];
+
+/// The rows' sums: `U'U`'s six numbers, `U'z`'s three.
+#[derive(Default)]
+struct Sums([f32; 9]);
+
+impl Sums {
+    #[inline(always)]
+    fn add(&mut self, [a, b, c, z]: &Row) {
+        let more = [
+            a * a,
+            a * b,
+            a * c,
+            b * b,
+            b * c,
+            c * c,
+            a * z,
+            b * z,
+            c * z,
+        ];
+        for (to, x) in self.0.iter_mut().zip(more) {
+            *to += x;
         }
-        let n = self.vertices();
-        let mut c = Curvatures {
+    }
+
+    /// The curvatures; `rough`: the greatest and the least of the heights over the squared distances, for a fit that cannot be trusted.
+    fn solve(&self, rough: [f32; 2], directions: bool) -> Fit {
+        let [a, b, c, d, e, f, x, y, z] = self.0;
+        if self.0.iter().any(|v| !v.is_finite()) {
+            return Fit::Odd;
+        }
+        let square = [a, b, c, b, d, e, c, e, f];
+        let flat = Bend {
+            of: [0.0; 2],
+            counts: true,
+            directions: Some([[1.0, 0.0], [0.0, 1.0]]),
+        };
+        if square.iter().all(|v| f64::from(v.abs()) <= 1e-11) {
+            // (no inverse)
+            return Fit::Made(flat);
+        }
+        let svd = vnl_svd_f32::vnl_svd_f32_full(&square, 3, 3);
+        if svd.info != 0 {
+            return Fit::Odd;
+        }
+        // the largest of the singular values and the smallest
+        let w = [svd.w[0], svd.w[1], svd.w[2]];
+        let most = w.iter().fold(0f32, |m, &v| if v > m { v } else { m });
+        let low = w.iter().fold(most, |m, &v| if v < m { v } else { m });
+        let condition = if low < f32::EPSILON { 1e8 } else { most / low };
+        if condition >= ILL {
+            return Fit::Made(Bend {
+                of: rough,
+                counts: false,
+                directions: None,
+            });
+        }
+        // V (W^-1 U'), then its product with U'z
+        let least = (1e-4 * f64::from(most)) as f32;
+        let one_over = w.map(|v| if v < least { 0.0 } else { 1.0 / v });
+        let scaled = |k: usize, j: usize| one_over[k] * svd.u[k * 3 + j];
+        let inverse = |i: usize, j: usize| {
+            let v = |k: usize| svd.v[k * 3 + i];
+            (v(0) * scaled(0, j) + v(1) * scaled(1, j)) + v(2) * scaled(2, j)
+        };
+        let by = |i: usize| (inverse(i, 0) * x + inverse(i, 1) * y) + inverse(i, 2) * z;
+        let [p, q, r] = [by(0), by(1), by(2)].map(|c| c + c);
+        if ![p, q, r].iter().all(|v| v.is_finite()) {
+            return Fit::Odd;
+        }
+        principal([p, q, r], directions).map_or(Fit::Odd, Fit::Made)
+    }
+}
+
+/// The eigenvalues of the symmetric matrix `a b / b d`, the greater by size first, as VNL gives them in floats, and its vectors when
+/// they are asked for; none where VNL's iteration has no end.
+fn principal([a, b, d]: [f32; 3], directions: bool) -> Option<Bend> {
+    let made = |low: f32, high: f32, vectors: Option<[[f32; 2]; 2]>| {
+        let turned = low.abs() < high.abs();
+        let pair = |[x, y]: [f32; 2]| if turned { [y, x] } else { [x, y] };
+        Some(Bend {
+            of: pair([low, high]),
+            counts: true,
+            directions: vectors.map(|v| v.map(pair)),
+        })
+    };
+    if !directions {
+        let [x, y, z] = [a, b, d].map(f64::from);
+        let (middle, half) = ((x + z) * 0.5, (x - z) * 0.5);
+        let r = (half * half + y * y).sqrt();
+        // (both ways are right to some units of the last place of a double beside the matrix's size)
+        let unsure = 1e-13 * (middle.abs() + r);
+        let sure = |v: f64| {
+            let f = (v - unsure) as f32;
+            (f == (v + unsure) as f32).then_some(f)
+        };
+        if let (Some(low), Some(high)) = (sure(middle - r), sure(middle + r)) {
+            return made(low, high, None);
+        }
+    }
+    let e = vnl_eigen::symmetric_eigensystem_f32_full(&[a, b, b, d], 2);
+    if e.ierr != 0 {
+        return None;
+    }
+    let v = |r: usize, c: usize| e.vectors[r * 2 + c];
+    let vectors = [[v(0, 0), v(0, 1)], [v(1, 0), v(1, 1)]];
+    made(e.values[0], e.values[1], Some(vectors))
+}
+
+impl Curvatures {
+    fn new(n: usize) -> Curvatures {
+        Curvatures {
             first: vec![0.0; n],
             second: vec![0.0; n],
             gauss: vec![0.0; n],
             mean: vec![0.0; n],
-            planes: self.tangent_planes(),
+            planes: Planes::new(),
             gauss_range: [10_000.0, -10_000.0],
             mean_range: [10_000.0, -10_000.0],
             gauss_total: 0.0,
+        }
+    }
+
+    /// Vertex `v`'s two principal curvatures, their product and their mean.
+    pub fn set(&mut self, v: usize, [k1, k2]: [f32; 2]) {
+        (self.first[v], self.second[v]) = (k1, k2);
+        (self.gauss[v], self.mean[v]) = (E::mul(k1, k2), halfway(k1, k2));
+    }
+}
+
+/// The plane's axes turned by the vectors of a fit.
+fn turned([e1, e2]: [[f32; 3]; 2], [[a11, a12], [a21, a22]]: [[f32; 2]; 2]) -> [[f32; 3]; 2] {
+    let both = |x: f32, a: f32, y: f32, b: f32| E::add(E::mul(x, a), E::mul(y, b));
+    [
+        [
+            both(e2[0], a21, e1[0], a11),
+            both(e1[1], a11, e2[1], a21),
+            both(a21, e2[2], a11, e1[2]),
+        ],
+        [
+            both(e1[0], a12, e2[0], a22),
+            both(e1[1], a12, e2[1], a22),
+            both(a12, e1[2], a22, e2[2]),
+        ],
+    ]
+}
+
+impl Shape {
+    /// The curvatures of every vertex over the neighbours in use, and the principal directions (`MRIScomputeSecondFundamentalForm`); none
+    /// for a plane. A vertex that was taken out, or without neighbours, has zeros.
+    pub fn curvatures(&self, p: &mut Process) -> Result<Option<Curvatures>, Stop> {
+        if self.kind == form::PLANE {
+            return Ok(None);
+        }
+        let near = |v: usize| self.rings.within(v, self.rings.used(v));
+        let ask = Ask {
+            directions: true,
+            ..Ask::default()
         };
-        let mut rows = Vec::new();
+        self.curvatures_over(p, &near, ask).map(Some)
+    }
+
+    /// The curvatures of every vertex over the neighbours `near` gives; one that stands in a list twice counts twice.
+    pub fn curvatures_over<'a>(
+        &self,
+        p: &mut Process,
+        near: &(impl Fn(usize) -> &'a [u32] + Sync),
+        ask: Ask,
+    ) -> Result<Curvatures, Stop> {
+        let n = self.vertices();
+        let mut fits = vec![Fit::None; n];
+        each(self.threads, pieces(&mut fits, PIECE), |(first, to)| {
+            for (k, to) in to.iter_mut().enumerate() {
+                *to = self.fit(first + k, near(first + k), ask);
+            }
+        });
+        let mut c = Curvatures::new(n);
+        if ask.directions {
+            c.planes = self.tangent_planes();
+        }
         for v in self.in_file_order() {
-            if self.is_ripped(v) || self.rings.places(v, self.rings.used(v)).is_empty() {
+            let bend = match fits[v] {
+                Fit::None => continue,
+                Fit::Made(bend) => bend,
+                Fit::Odd => self.fit_step_by_step(p, v, near(v), ask.least)?,
+            };
+            c.set(v, bend.of);
+            if ask.directions
+                && let Some(d) = bend.directions
+            {
+                c.planes[v] = turned(c.planes[v], d);
+            }
+            if !bend.counts {
                 continue;
             }
-            let [e1, e2] = c.planes[v];
-            let k = self.rows_around(v, self.rings.used(v), [e1, e2], &mut rows);
-            let (k1, k2) = match fit(p, &rows, k)? {
-                Fit::Whole([k1, k2], [[a11, a12], [a21, a22]]) => {
-                    let both = |x: f32, a: f32, y: f32, b: f32| E::add(E::mul(x, a), E::mul(y, b));
-                    c.planes[v] = [
-                        [
-                            both(e2[0], a21, e1[0], a11),
-                            both(e1[1], a11, e2[1], a21),
-                            both(a21, e2[2], a11, e1[2]),
-                        ],
-                        [
-                            both(e1[0], a12, e2[0], a22),
-                            both(e1[1], a12, e2[1], a22),
-                            both(a12, e1[2], a22, e2[2]),
-                        ],
-                    ];
-                    (k1, k2)
-                }
-                Fit::Rough([k1, k2]) => {
-                    let (g, h) = (E::mul(k1, k2), halfway(k1, k2));
-                    (c.first[v], c.second[v], c.gauss[v], c.mean[v]) = (k1, k2, g, h);
-                    continue;
-                }
-            };
-            let (g, h) = (E::mul(k1, k2), halfway(k1, k2));
-            (c.first[v], c.second[v], c.gauss[v], c.mean[v]) = (k1, k2, g, h);
-            for (range, x) in [(&mut c.gauss_range, g), (&mut c.mean_range, h)] {
+            for (range, x) in [
+                (&mut c.gauss_range, c.gauss[v]),
+                (&mut c.mean_range, c.mean[v]),
+            ] {
                 range[0] = if x < range[0] { x } else { range[0] };
                 range[1] = if x > range[1] { x } else { range[1] };
             }
-            let of_vertex = E::mul64(E::mul64(E::wide(k1), E::wide(k2)), E::wide(self.area[v]));
+            let [k1, k2] = bend.of.map(E::wide);
+            let of_vertex = E::mul64(E::mul64(k1, k2), E::wide(self.area[v]));
             c.gauss_total = E::add64(of_vertex, c.gauss_total);
         }
-        Ok(Some(c))
+        Ok(c)
+    }
+
+    /// One neighbour's row, and the square of its distance in the plane.
+    #[inline(always)]
+    fn row(&self, v: usize, [e1, e2]: &[[f32; 3]; 2], w: u32) -> (Row, f32) {
+        let (p, n, q) = (&self.at[v], &self.normal[v], &self.at[w as usize]);
+        let y = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+        let u = f64::from((e1[0] * y[0] + e1[1] * y[1]) + e1[2] * y[2]);
+        let t = f64::from((y[1] * e2[1] + y[0] * e2[0]) + y[2] * e2[2]);
+        let z = (n[0] * y[0] + n[1] * y[1]) + n[2] * y[2];
+        let row = [(u * u) as f32, ((u + u) * t) as f32, (t * t) as f32, z];
+        (row, (t * t + u * u) as f32)
+    }
+
+    /// The fit at a vertex over a list.
+    fn fit(&self, v: usize, near: &[u32], ask: Ask) -> Fit {
+        if self.is_ripped(v) || near.is_empty() {
+            return Fit::None;
+        }
+        let plane = plane_of(three(&self.normal[v]));
+        let mut sums = Sums::default();
+        let (mut most, mut least) = (-10_000f32, 10_000f32);
+        let mut taken = 0;
+        // (a neighbour too near leaves its numbers in the next row, where the next one that counts writes over them)
+        let mut left: Option<Row> = None;
+        for &w in near {
+            if self.is_ripped(w as usize) {
+                continue;
+            }
+            let (row, square) = self.row(v, &plane, w);
+            if square >= f32::EPSILON && f64::from(square) > ask.least {
+                sums.add(&row);
+                let k = row[3] / square;
+                most = if k > most { k } else { most };
+                least = if k < least { k } else { least };
+                taken += 1;
+                left = None;
+            } else {
+                left = Some(row);
+            }
+        }
+        let mut rough = [most, least];
+        if taken < 4 && ask.least > 0.0 {
+            let mut rows = Vec::new();
+            rough = self.rows_around(v, near, plane, ask.least, &mut rows);
+            sums = Sums::default();
+            rows.iter().for_each(|r| sums.add(r));
+        } else if let Some(row) = &left {
+            sums.add(row);
+        }
+        sums.solve(rough, ask.directions)
+    }
+
+    /// The same with FreeSurfer's matrices, one step after the other.
+    fn fit_step_by_step(
+        &self,
+        p: &mut Process,
+        v: usize,
+        near: &[u32],
+        least: f64,
+    ) -> Result<Bend, Stop> {
+        let mut rows = Vec::new();
+        let plane = plane_of(three(&self.normal[v]));
+        let rough = self.rows_around(v, near, plane, least, &mut rows);
+        solve_step_by_step(p, &rows, rough)
     }
 
     /// The mean curvature of every vertex over its three rings, worked out in double precision on every thread: what
@@ -114,11 +359,12 @@ impl Shape {
                 *to = self.bend_at(first + k).unwrap_or(ODD);
             }
         });
-        let mut rows = Vec::new();
         for (v, to) in out.iter_mut().enumerate().filter(|(_, x)| x.is_nan()) {
-            let plane = plane_of(three(&self.normal[v]));
-            let k = self.rows_around(v, 3, plane, &mut rows);
-            let (Fit::Whole([a, b], _) | Fit::Rough([a, b])) = fit(p, &rows, k)?;
+            let near = self.rings.within(v, 3);
+            let [a, b] = match self.fit(v, near, Ask::default()) {
+                Fit::Made(bend) => bend.of,
+                _ => self.fit_step_by_step(p, v, near, 0.0)?.of,
+            };
             *to = halfway(a, b);
         }
         Ok(out)
@@ -162,53 +408,60 @@ impl Shape {
         Some(((first + last) / det) as f32)
     }
 
-    /// Vertex `v`'s rows of the fit over `hops` rings, `(u², 2uv, v², height)` a neighbour, and the greatest and least curvature of a line to one of them. A row that was not taken stands until the next one replaces it: the last may stay (§103.2).
+    /// Vertex `v`'s rows of the fit over a list, `(u², 2uv, v², height)` a neighbour, and the greatest and least curvature of a line to one
+    /// of them. A row that was not taken stands until the next one replaces it: the last may stay (§103.2). Where fewer than four are
+    /// farther than `least` (a square, mm²), again and again with those half as far, each time over what the time before left.
     fn rows_around(
         &self,
         v: usize,
-        hops: u8,
+        near: &[u32],
         [e1, e2]: [[f32; 3]; 2],
-        rows: &mut Vec<[f32; 4]>,
+        mut least: f64,
+        rows: &mut Vec<Row>,
     ) -> [f32; 2] {
-        let near = self.rings.within(v, hops);
         rows.clear();
         rows.resize(near.len(), [0.0; 4]);
-        let (mut taken, mut most, mut least) = (0, -10_000f32, 10_000f32);
         let (at, n) = (three(&self.at[v]), three(&self.normal[v]));
-        for &w in near {
-            if self.is_ripped(w as usize) {
-                continue;
+        let mut range = [0f32; 2];
+        for _ in 0..PASSES {
+            let mut taken = 0;
+            range = [-10_000f32, 10_000f32];
+            for &w in near.iter().filter(|&&w| !self.is_ripped(w as usize)) {
+                let y = less::<E>(three(&self.at[w as usize]), at);
+                let sum = |a: f32, b: f32, c: f32| E::add(E::add(a, b), c);
+                let u = E::wide(sum(
+                    E::mul(e1[0], y[0]),
+                    E::mul(e1[1], y[1]),
+                    E::mul(e1[2], y[2]),
+                ));
+                let t = E::wide(sum(
+                    E::mul(y[1], e2[1]),
+                    E::mul(y[0], e2[0]),
+                    E::mul(y[2], e2[2]),
+                ));
+                let z = sum(E::mul(n[0], y[0]), E::mul(n[1], y[1]), E::mul(n[2], y[2]));
+                let (uu, tt) = (E::mul64(u, u), E::mul64(t, t));
+                rows[taken] = [
+                    E::narrow(uu),
+                    E::narrow(E::mul64(E::add64(u, u), t)),
+                    E::narrow(tt),
+                    z,
+                ];
+                let square = E::narrow(E::add64(tt, uu));
+                // (a square that is no number is not below the bound, and not above the threshold either)
+                if square >= f32::EPSILON && f64::from(square) > least {
+                    let k = E::div(z, square);
+                    range[0] = if k > range[0] { k } else { range[0] };
+                    range[1] = if k < range[1] { k } else { range[1] };
+                    taken += 1;
+                }
             }
-            let y = less::<E>(three(&self.at[w as usize]), at);
-            let sum = |a: f32, b: f32, c: f32| E::add(E::add(a, b), c);
-            let u = E::wide(sum(
-                E::mul(e1[0], y[0]),
-                E::mul(e1[1], y[1]),
-                E::mul(e1[2], y[2]),
-            ));
-            let t = E::wide(sum(
-                E::mul(y[1], e2[1]),
-                E::mul(y[0], e2[0]),
-                E::mul(y[2], e2[2]),
-            ));
-            let z = sum(E::mul(n[0], y[0]), E::mul(n[1], y[1]), E::mul(n[2], y[2]));
-            let (uu, tt) = (E::mul64(u, u), E::mul64(t, t));
-            rows[taken] = [
-                E::narrow(uu),
-                E::narrow(E::mul64(E::add64(u, u), t)),
-                E::narrow(tt),
-                z,
-            ];
-            let square = E::narrow(E::add64(tt, uu));
-            // (a square that is no number is not below the bound, and not above the threshold either)
-            if square >= f32::EPSILON {
-                let k = E::div(z, square);
-                most = if k > most { k } else { most };
-                least = if k < least { k } else { least };
-                taken += 1;
+            if taken >= 4 || least <= 0.0 {
+                break;
             }
+            least *= 0.25;
         }
-        [most, least]
+        range
     }
 }
 
@@ -218,7 +471,12 @@ fn halfway(k1: f32, k2: f32) -> f32 {
 }
 
 /// The curvatures of the surface that fits the rows best; `rough` are those of a fit that cannot be trusted (§103.3).
-fn fit(p: &mut Process, rows: &[[f32; 4]], rough: [f32; 2]) -> Result<Fit, Stop> {
+fn solve_step_by_step(p: &mut Process, rows: &[Row], rough: [f32; 2]) -> Result<Bend, Stop> {
+    let rough_one = |of: [f32; 2]| Bend {
+        of,
+        counts: false,
+        directions: None,
+    };
     let n = rows.len() as i32;
     let mut u = Matrix::zeros(3, n, MATRIX_REAL);
     let mut z = Matrix::zeros(n, 1, MATRIX_REAL);
@@ -238,12 +496,16 @@ fn fit(p: &mut Process, rows: &[[f32; 4]], rough: [f32; 2]) -> Result<Fit, Stop>
     let square = times(p, &u, &whole)?;
     let condition = p.matrix_condition_number(&square);
     let Some(inverse) = p.matrix_svd_inverse(&square, None)?.new_object() else {
-        return Ok(Fit::Whole([0.0; 2], [[1.0, 0.0], [0.0, 1.0]]));
+        return Ok(Bend {
+            of: [0.0; 2],
+            counts: true,
+            directions: Some([[1.0, 0.0], [0.0, 1.0]]),
+        });
     };
     let right = times(p, &u, &z)?;
     let c = times(p, &inverse, &right)?;
     if condition >= ILL {
-        return Ok(Fit::Rough(rough));
+        return Ok(rough_one(rough));
     }
     let [c1, c2, c3] = [1, 2, 3].map(|i| E::add(c.at(i, 1), c.at(i, 1)));
     let mut bend = Matrix::zeros(2, 2, MATRIX_REAL);
@@ -252,12 +514,15 @@ fn fit(p: &mut Process, rows: &[[f32; 4]], rough: [f32; 2]) -> Result<Fit, Stop>
     }
     let (vectors, values) = p.matrix_eigen_system(&bend, None)?;
     if let (Some(e), Some(k)) = (vectors.new_object(), values) {
-        let e = [[e.at(1, 1), e.at(1, 2)], [e.at(2, 1), e.at(2, 2)]];
-        return Ok(Fit::Whole([k[0], k[1]], e));
+        return Ok(Bend {
+            of: [k[0], k[1]],
+            counts: true,
+            directions: Some([[e.at(1, 1), e.at(1, 2)], [e.at(2, 1), e.at(2, 2)]]),
+        });
     }
     let mut k = [0.0; 2];
     p.matrix_svd_eigen_values(&bend, &mut k);
-    Ok(Fit::Rough(k))
+    Ok(rough_one(k))
 }
 
 /// The mean and the deviation of the numbers of the vertices that are there, in the file's order.

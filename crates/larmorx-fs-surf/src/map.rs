@@ -6,10 +6,11 @@
 use std::f64::consts::PI;
 
 use larmorx_core::cfmt::Streams;
-use larmorx_core::defects::FS_1582;
+use larmorx_core::defects::{FS_864, FS_1582};
 use larmorx_core::libtiff::TiffMessages;
 use larmorx_core::math::Libm;
 use larmorx_fs_core::atan;
+use larmorx_fs_core::clib::atoi;
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::process::{Process, Stop, codes};
@@ -92,7 +93,13 @@ impl Map {
                 frames,
             }));
         }
-        let map = Map::from_tiff(p, name)?;
+        // (`#n` at the name's end: from page n on)
+        let mark = name.iter().rposition(|&b| b == b'#');
+        let (file, first) = match mark {
+            Some(i) => (&name[..i], atoi(&name[i + 1..]).max(0) as u32),
+            None => (name, 0),
+        };
+        let map = Map::from_tiff(p, file, first)?;
         if map.is_none() {
             let t = text(&[b"MRISPread(", name, b"): could not open file"]);
             p.error_printf(codes::NO_FILE, &t);
@@ -100,9 +107,9 @@ impl Map {
         Ok(map)
     }
 
-    /// The pages of a TIFF file (`specs/freesurfer-io.md` §148) as frames: strips of one float a pixel. A page's rows are the map's from
+    /// The pages of a TIFF file from page `first` on (`specs/freesurfer-io.md` §148) as frames: strips of one float a pixel. A page's rows are the map's from
     /// the last to the first when it says that its first row is the lowest one, which FreeSurfer's do.
-    fn from_tiff(p: &mut Process, name: &[u8]) -> Result<Option<Map>, Stop> {
+    fn from_tiff(p: &mut Process, name: &[u8], first: u32) -> Result<Option<Map>, Stop> {
         let file = String::from_utf8_lossy(name).into_owned();
         let options = tiff::Options {
             upstream_defects: p.mode(),
@@ -110,15 +117,23 @@ impl Map {
             messages: TiffMessages::default(),
         };
         let mut map = Map::default();
-        let (mut count, mut k, mut shape) = (1, 0, None);
-        while k < count {
+        let (mut count, mut k, mut shape) = (0, 0, None);
+        // (the file is opened again for every page; the first time its pages are counted)
+        let mut counted = false;
+        while !counted || k < count {
             let mut s = Out(p);
             let open = Tiff::open(&file, "r", options, &mut s).ok().flatten();
             let Some(mut t) = open else {
                 return Ok(None);
             };
-            if k == 0 {
+            if !counted {
                 count = t.number_of_directories(&mut s);
+                (k, counted) = (first as u16, true);
+                if first >= u32::from(count) {
+                    let [w, h, ..] = page(&mut t, &mut s);
+                    t.close(&mut s);
+                    return no_page(p, name, [w as usize, h as usize], [first, count.into()]);
+                }
             }
             if !matches!(t.set_directory(k, &mut s), Ok(true)) {
                 break;
@@ -178,6 +193,37 @@ impl Map {
         }
         Ok((!map.frames.is_empty()).then_some(map))
     }
+}
+
+/// A map from a page on that its file does not have (FS-864).
+fn no_page(
+    p: &mut Process,
+    name: &[u8],
+    [cols, rows]: [usize; 2],
+    [first, count]: [u32; 2],
+) -> Result<Option<Map>, Stop> {
+    const NO_MEMORY: i32 = 12;
+    if !p.mode().reproduce() {
+        p.note(&FS_864, "refused");
+        let last = i64::from(count) - 1;
+        let what = format!("): frames {first} to {last} asked of a file of {count} pages");
+        let t = text(&[b"TiffReadImage(", name, what.as_bytes()]);
+        p.error_printf(codes::BAD_PARM, &t);
+        return Ok(None);
+    }
+    if first == count {
+        p.note(&FS_864, "an image of no page");
+        let frames = Vec::new();
+        return Ok(Some(Map { cols, rows, frames }));
+    }
+    p.note(
+        &FS_864,
+        "the program's end where it has no memory for fewer than no pages",
+    );
+    p.errno = NO_MEMORY;
+    let t = format!("ImageAlloc: could not allocate {rows}x{cols} buffer\n");
+    p.error_exit(codes::NONE, t.as_bytes())?;
+    Err(Stop::Exit(0))
 }
 
 /// Which arctangent and which last digits; it sees whether the C library's own would have been others.

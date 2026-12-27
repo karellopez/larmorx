@@ -14398,11 +14398,12 @@ def _(ctx: Context) -> dict[str, Any]:
 @case("cli.freesurfer.mris_curvature", covers=("cli:freesurfer mris_curvature",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mris_curvature``: recon-all's two calls, every other map, the median, a volume, neighbours by the
-    distance on a sphere, messages (FS-1608, FS-2261)."""
+    distance on a sphere, messages (FS-1608, FS-2261), a patch (FS-986), the surface as a polyhedron (FS-1609), a map on the sphere (FS-1622)."""
     out: dict[str, Any] = {}
     lines = [
         "-w lh.a", "-seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 lh.a", "-diff -ratio -contrast -neg -max -min -stretch -suffix .s -nbrs 3 lh.a", "-distance 9.5 -w -n -median lh.a",
         "-mgz -thresh 0.8 -w lh.a", "-distance 3 -w lh.alone", "-a", "-w lh.none", "-zzz lh.a", "-seed 7 -distances 100 2 lh.a",
+        "-p -w -neg lh.part", "-p -seed 5 -distances 4 3 -stretch lh.part", "-curvs lh.a 2 out", "-k1k2 lh.a x out", "-nparam -n#1 -param map.mgh lh.sphere", "-param none.tif lh.a",
     ]  # fmt: skip
     with _fs_files(ctx):
         at, faces = _fs_octahedron(9, 5)
@@ -14412,6 +14413,10 @@ def _(ctx: Context) -> dict[str, Any]:
             head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(x), len(faces)], ">i4").tobytes()  # fmt: skip
             (ctx.dir / name).write_bytes(head + x.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
         (ctx.dir / "lh.alone").rename(ctx.dir / "other" / "lh.alone")
+        shutil.copyfile(ctx.dir / "lh.a", ctx.dir / "lh.orig")
+        kept = [v for v in range(len(at)) if at[v][2] > 0.5]
+        (ctx.dir / "lh.part").write_bytes(struct.pack(">2i", -1, len(kept)) + b"".join(struct.pack(">i3f", v + 1, *at[v]) for v in kept))  # fmt: skip
+        (ctx.dir / "map.mgh").write_bytes(struct.pack(">7i", 1, 8, 16, 3, 1, 3, 0) + bytes(256) + ((np.arange(384) * 37 % 101 + 1) / 8).astype(">f4").tobytes())  # fmt: skip
         given = {p.name for p in ctx.dir.iterdir()}
         for k, line in enumerate(lines):
             words = line.replace("lh.alone", "other/lh.alone").split()
@@ -14539,14 +14544,23 @@ def _(ctx: Context) -> dict[str, Any]:
 
 @case("py.freesurfer.mris_curvature", covers=("lx.freesurfer.mris_curvature",))
 def _(ctx: Context) -> dict[str, Any]:
-    """``lx.freesurfer.mris_curvature`` of a surface in memory: both curvatures and every other map; recon-all's second call."""
+    """``lx.freesurfer.mris_curvature`` of a surface in memory: both curvatures and every other map; recon-all's second call; a map on
+    the sphere read at a surface's vertices; a patch."""
     at, faces = _fs_octahedron(9, 5)
     given = lx.freesurfer.Surface(at, faces, "lh")
     room: dict[str, Any] = {"implementation": "clean-room", "n_threads": 2}
     r = lx.freesurfer.mris_curvature(given, write=True, larger=True, smaller=True, between=True, quotient=True, by_sum=True, **room)  # fmt: skip
     drawn = lx.freesurfer.mris_curvature(given, write=True, normalize=True, averages=5, thresh=0.999, distances=(10, 10), seed=1234, **room)  # fmt: skip
+    (ctx.dir / "map.mgh").write_bytes(struct.pack(">7i", 1, 8, 16, 3, 1, 3, 0) + bytes(256) + ((np.arange(384) * 37 % 101 + 1) / 8).astype(">f4").tobytes())  # fmt: skip
+    ball = lx.freesurfer.Surface(_fs_octahedron(9, 6)[0] * 2, faces, "lh")
+    mapped = lx.freesurfer.mris_curvature(ball, map=ctx.dir / "map.mgh", **room)
+    lx.freesurfer.write_surface(given, ctx.dir / "lh.orig")
+    kept = [v for v in range(len(at)) if at[v][2] > 0.5]
+    (ctx.dir / "lh.part").write_bytes(struct.pack(">2i", -1, len(kept)) + b"".join(struct.pack(">i3f", v + 1, *at[v]) for v in kept))  # fmt: skip
+    part = lx.freesurfer.mris_curvature(ctx.dir / "lh.part", patch=True, write=True, **room)  # fmt: skip
     names = ("mean", "gaussian", "maximum", "minimum", "difference", "ratio", "contrast")
-    return {k: getattr(r, k) for k in names} | {"drawn mean": drawn.mean, "drawn gaussian": drawn.gaussian}  # fmt: skip
+    drawn_out = {"drawn mean": drawn.mean, "drawn gaussian": drawn.gaussian}
+    return {k: getattr(r, k) for k in names} | drawn_out | {"mapped": mapped.parameterized, "patch mean": Path(part.mean).read_bytes()}  # fmt: skip
 
 
 @case("py.freesurfer.mris_smooth", covers=("lx.freesurfer.mris_smooth",))

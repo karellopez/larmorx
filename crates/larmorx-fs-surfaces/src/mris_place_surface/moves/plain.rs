@@ -7,23 +7,23 @@
 #![allow(clippy::needless_range_loop)]
 
 use larmorx_fs_surf::crossing::{
-    Triangle, Voxel, corners, share_a_corner, triangles_meet, voxels_of,
+    Triangle, Voxel, corners, share_a_corner, triangles_meet, voxels_as_wide,
 };
 use larmorx_fs_surf::shape::{Four, Shape};
 
-/// The longest move of a vertex in one step, mm.
-const LONGEST: f32 = 0.3;
-
 /// The faces listed by the voxels they pass, as they were when they were listed.
 pub(super) struct Listing {
+    /// The voxels' width, mm.
+    wide: f64,
     low: Voxel,
     size: [usize; 3],
     cells: Vec<Vec<u32>>,
 }
 
 impl Listing {
-    pub fn new() -> Listing {
+    pub fn new(wide: f64) -> Listing {
         Listing {
+            wide,
             low: [0; 3],
             size: [0; 3],
             cells: Vec::new(),
@@ -54,14 +54,14 @@ impl Listing {
                 high[k] = high[k].max(p[k]);
             }
         }
-        self.low = low.map(|c| (f64::from(c - ROOM) + 1000.0) as i32);
-        let top = high.map(|c| (f64::from(c + ROOM) + 1000.0) as i32);
+        self.low = low.map(|c| (f64::from(c - ROOM) / self.wide + 1000.0) as i32);
+        let top = high.map(|c| (f64::from(c + ROOM) / self.wide + 1000.0) as i32);
         self.size = std::array::from_fn(|k| (top[k] - self.low[k] + 1).max(1) as usize);
         self.cells.iter_mut().for_each(Vec::clear);
         self.cells.resize_with(self.size.iter().product(), Vec::new);
         let mut list = Vec::new();
         for (f, face) in s.mesh.faces().iter().enumerate() {
-            voxels_of(&corners(&s.at, face), &mut list);
+            voxels_as_wide(&corners(&s.at, face), self.wide, &mut list);
             for &v in &list {
                 if let Some(c) = self.cell(v) {
                     self.cells[c].push(f as u32);
@@ -95,7 +95,7 @@ impl Listing {
     }
 
     fn add(&mut self, f: u32, t: &Triangle, list: &mut Vec<Voxel>) {
-        voxels_of(t, list);
+        voxels_as_wide(t, self.wide, list);
         for &v in &*list {
             if let Some(c) = self.cell(v)
                 && !self.cells[c].contains(&f)
@@ -106,7 +106,7 @@ impl Listing {
     }
 
     fn take_out(&mut self, f: u32, t: &Triangle, list: &mut Vec<Voxel>) {
-        voxels_of(t, list);
+        voxels_as_wide(t, self.wide, list);
         for &v in &*list {
             if let Some(c) = self.cell(v)
                 && let Some(i) = self.cells[c].iter().position(|g| *g == f)
@@ -117,14 +117,14 @@ impl Listing {
     }
 }
 
-/// The vertices' steps `o` = `dt` times `pull`, none longer than [`LONGEST`].
-fn steps(pull: &[Four], dt: f32) -> Vec<Four> {
+/// The vertices' steps `o` = `dt` times `pull`, none longer than `longest`.
+fn steps(pull: &[Four], dt: f32, longest: f64) -> Vec<Four> {
     pull.iter()
         .map(|d| {
             let mut o = [dt * d[0], dt * d[1], dt * d[2], 0.0];
             let long = f64::from(((o[0] * o[0] + o[1] * o[1]) + o[2] * o[2]).sqrt());
-            if long > f64::from(LONGEST) {
-                let by = f64::from(LONGEST) / long;
+            if long > longest {
+                let by = longest / long;
                 for c in &mut o[..3] {
                     *c = (f64::from(*c) * by) as f32;
                 }
@@ -262,7 +262,7 @@ impl Hands<'_> {
         let blocked = mesh.corners().of(v).iter().any(|c| {
             let face = &faces[c.face()];
             let t = corners(at, face);
-            voxels_of(&t, list);
+            voxels_as_wide(&t, listing.wide, list);
             seen.clear();
             list.iter().any(|x| {
                 let Some(cell) = listing.cell(*x) else {
@@ -306,9 +306,10 @@ pub(super) fn step(
     listing: &mut Listing,
     pull: &mut [Four],
     refused: &mut [bool],
+    longest: f64,
     (dt, touching, lost): (f32, f32, bool),
 ) -> Vec<u32> {
-    let o = steps(pull, dt);
+    let o = steps(pull, dt, longest);
     let (parts, mut lists) = order(s, &o, touching);
     let border = lists.pop().unwrap_or_default();
     let n = s.vertices();

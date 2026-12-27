@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mris_curvature: the clean room
 
-**All cases agree.** 22 cases on the `standard` tier: 22 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 31 cases on the `standard` tier: 31 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_curvature (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_curvature, run beside larmorx in a folder made for the case; recon-all's own files and log
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-curvature --tier standard`
-- **Original programs:** 400 runs: 0 from the oracle cache, 400 run (400 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-curvature --tier standard`
+- **Original programs:** 599 runs: 0 from the oracle cache, 599 run (599 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 138 chosen lines on 6 made surfaces, seeded surfaces with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
+**Compared:** 337 chosen lines on 10 made surfaces, seeded surfaces with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
 
 ## Thresholds
 
@@ -22,15 +22,15 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| lines | 7 | 7 | 0 | 0 | 0 |
+| lines | 12 | 12 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
-| recorded | 13 | 13 | 0 | 0 | 0 |
+| recorded | 17 | 17 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (964121e624fc) |
+| larmorx | 0.1.0rc1 (897f8a8dc971) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -39,7 +39,7 @@
 
 ## Notes
 
-The clean room was written from `specs/freesurfer-mris-curvature.md`, `specs/mris_curvature.md` and runs of FreeSurfer's program. Not in it yet, refused by name: `-p` (patches), `-param`, and the `-curvs`, `-H`, `-K`, `-k1`, `-k2`, `-k1k2` volumes.
+The clean room was written from `specs/freesurfer-mris-curvature.md`, `specs/mris_curvature.md` and runs of FreeSurfer's program. FreeSurfer 8.2.0's program is run, never opened.
 
 ## All cases
 
@@ -51,11 +51,20 @@ The clean room was written from `specs/freesurfer-mris-curvature.md`, `specs/mri
 | `share` | pass | 2/2 | the extremes cut |
 | `sampled` | pass | 2/2 | neighbours drawn from far rings |
 | `sphere` | pass | 2/2 | neighbours by their distance on the sphere |
+| `stretch` | pass | 2/2 | the stretch over other neighbours |
+| `flat` | pass | 2/2 | surfaces without a fold or a size |
+| `patches` | pass | 2/2 | patches in every kind of file |
+| `polyhedron` | pass | 2/2 | the curvatures of the surface as a polyhedron |
+| `maps on the sphere` | pass | 2/2 | a map's numbers in the curvatures' place |
 | `names` | pass | 2/2 | other places and names |
 | `random-smoke` | pass | 2/2 | 12 lines drawn with volumes made for them |
 | `random-standard` | pass | 2/2 | 250 lines drawn with volumes made for them |
 | `calls-ds000005-sub-01-classic` | pass | 8/8 | recon-all's calls on a recorded head |
 | `calls-ds000005-sub-01-v8` | pass | 8/8 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-base` | pass | 8/8 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-long` | pass | 8/8 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp1` | pass | 8/8 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp2` | pass | 8/8 | recon-all's calls on a recorded head |
 | `calls-ds000228-sub-pixar008-classic` | pass | 8/8 | recon-all's calls on a recorded head |
 | `calls-ds000228-sub-pixar008-v8` | pass | 8/8 | recon-all's calls on a recorded head |
 | `calls-ds000256-sub-CTS203-classic-t2pial` | pass | 8/8 | recon-all's calls on a recorded head |

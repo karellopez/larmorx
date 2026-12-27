@@ -5,12 +5,12 @@
 use larmorx_core::defects::{FS_1136, FS_1137};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::fundamental::Curvatures;
 use larmorx_fs_surf::shape::{Four, Shape, columns};
 use larmorx_fs_surf::threads::filled;
 use larmorx_fs_surf::{Surface, values, write};
 
-use crate::mris_curvature::fit::{Curvatures, curvatures};
-use crate::mris_curvature::lists::Lists;
+use crate::mris_curvature::curvatures;
 
 /// What the option and those beside it say.
 #[derive(Clone, Copy, Debug)]
@@ -227,8 +227,6 @@ pub(super) fn smooth(
         }
         p.note(&FS_1137, "fewer than two averages taken for the last ones");
     }
-    let lists = Lists::of_rings(s, s.rings.used(0));
-    let bends = |p: &mut Process, s: &Shape| curvatures(p, s, &lists, -1.0, threads);
     let mut made = vec![[0f32; 4]; s.vertices()];
     let mut averages = path.averages;
     let mut round = 0;
@@ -243,7 +241,7 @@ pub(super) fn smooth(
                 s.average_positions(2);
                 s.measure(p)?;
             }
-            now = bends(p, s)?;
+            now = curvatures(p, s)?;
             s.place(at);
             s.measure(p)?;
             soften(s, averages);
@@ -252,7 +250,7 @@ pub(super) fn smooth(
                 s,
             };
             marks.sort(&now);
-            now = bends(p, s)?;
+            now = curvatures(p, s)?;
             marks.largest(p, &now.gauss);
             marks.sort(&now);
             let marks = marks.of;

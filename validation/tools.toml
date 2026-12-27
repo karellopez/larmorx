@@ -1122,7 +1122,7 @@ id = "freesurfer-curvature"
 title = "FreeSurfer's mris_curvature, clean room (how a surface bends at every vertex: its Gaussian and mean curvature)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mris_curvature"]
-how = "clean room, `experimental` (2026-12-25: recon-all's two calls to the last bit, every map, neighbourhood, cut, average and normalization of `specs/mris_curvature.md`; not there yet, refused by name: patches (`-p`), `-param` and the `-curvs` volumes; the replica in `larmorx-freesurfer`, not released yet; FS-1604 to FS-1608, FS-2260 and FS-2261 corrected by default)"
+how = "clean room, `experimental` (2026-12-26: every option of `specs/mris_curvature.md`, patches, maps on the sphere and the `-curvs` volumes included; recon-all's two calls to the last bit; the replica in `larmorx-freesurfer`, not released yet; FS-1604 to FS-1608, FS-2260 and FS-2261 corrected by default)"
 validation = "[{freesurfer-curvature.pass} of {freesurfer-curvature.compared}](record:freesurfer-curvature) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's four calls on the recorded heads, every byte of the maps and every line"
 page = "/evidence/freesurfer-mris-curvature/"
 

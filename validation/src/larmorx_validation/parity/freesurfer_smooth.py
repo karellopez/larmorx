@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from larmorx_validation.freesurfer import files as fsfiles
-from larmorx_validation.parity.freesurfer_curvature import SURFACES, make
+from larmorx_validation.parity.freesurfer_curvature import FLAT, SURFACES, make, make_flat, mask
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
 from larmorx_validation.parity.freesurfer_lines import Lines, folder
 from larmorx_validation.parity.freesurfer_mri_info import recorded
@@ -31,6 +31,8 @@ PROGRAM = "mris_smooth"
 def fill(where: Path) -> None:
     for name, how in SURFACES.items():
         make(where / name, seed=sum(name.encode()), **how)
+    for name in FLAT:
+        make_flat(where / name, name)
     shutil.copyfile(where / "a/lh.in", where / "a/rh.in")
     shutil.copyfile(where / "a/lh.in", where / "a/surface")
 
@@ -49,6 +51,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "-n 1 a/rh.in rh.out", "-n 1 a/surface out", "-n 1 -c c.mgz -b b.mgz a/lh.in lh.out", on("a", "-n 1 -nw", "lh.out.gii"), on("a", "-n 1 -nw", "lh.out.asc"), on("a", "-n 1", "a/lh.two")]),
     "bends": ("the vertices that bend most alone (-gt)", [on(h, m) for h in ("a", "crushed", "fine") for m in ("-gt 0.9", "-gt 0.5 -d 0 -p 3", "-gt 0.99 -d 2 -p 2", "-gt 1", "-gt 2", "-gt 0.2 -nbrs 1 -p 0")]),
     "drawn": ("the vertices that bend most drawn to their neighbours (-g)", [on(h, m) for h in ("a", "crushed", "few") for m in ("-g 20 2 -n 1 -nw", "-g 5 4 -m 0.5 -n 1", "-g 1 8 -m 0.9 -n 2 -nw -nbrs 3")]),
+    "flat": ("surfaces without a fold or a size", [on(h, m) for h in FLAT for m in ("-n 1", "-n 1 -normalize", "-n 1 -a 2 -normalize -r", "-gt 0.9", "-n 0 -r -nw", "-g 5 4 -n 1", "-g 5 4 -n 1 -normalize -r")]),
 }  # fmt: skip
 
 #: Seeded surfaces of each tier, each with one line: their count and seed.
@@ -73,7 +76,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     return " ".join([*more, "r/lh.in lh.out"])
 
 
-LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {})
+LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask})
 #: recon-all's two calls a hemisphere: the options, what is read, what is written.
 CALLS = (
     ("-nw -seed 1234", "orig.nofix", "smoothwm.nofix"),
@@ -145,6 +148,6 @@ def suite() -> Suite:
         notes="The clean room was written from `specs/mris_smooth.md` and runs of FreeSurfer's program. Not compared: `-w` (snapshots on the way of `-g`) and `-v`, "
         "with which FreeSurfer's licence check may print the licence file; `-v` prints its own line here and nothing about the vertex.",
         highlights=lambda results: [
-            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines on {len(SURFACES)} made surfaces, seeded surfaces with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.",
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines on {len(SURFACES) + len(FLAT)} made surfaces, seeded surfaces with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.",
         ],
     )  # fmt: skip

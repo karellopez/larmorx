@@ -6,6 +6,7 @@ use larmorx_fs_core::clib::{Stol, atof, atoi, stol};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 
+use super::family::Family;
 use super::text;
 
 pub(crate) const HELP: &[u8] = include_bytes!("help.txt");
@@ -41,6 +42,10 @@ pub(crate) struct Options {
     pub suffix: Vec<u8>,
     pub volumes: bool,
     pub patch: bool,
+    /// A map on the sphere whose numbers are written in the curvatures' place.
+    pub map: Option<Vec<u8>>,
+    /// Its frame, over the root of the next one's.
+    pub frame: Option<i32>,
 }
 
 impl Default for Options {
@@ -58,6 +63,8 @@ impl Default for Options {
             suffix: Vec::new(),
             volumes: false,
             patch: false,
+            map: None,
+            frame: None,
         }
     }
 }
@@ -77,14 +84,28 @@ fn help(p: &mut Process) -> Stop {
     Stop::Exit(1)
 }
 
-/// An option this program does not have yet.
-pub(crate) fn later(p: &mut Process, what: &str) -> Stop {
-    p.put_err(format!("mris_curvature: larmorx does not have {what} yet\n").as_bytes());
+/// The end of a call whose last option has no value.
+fn missing(p: &mut Process, option: &[u8], needs: &str) -> Stop {
+    if p.mode().reproduce() {
+        p.note(&FS_1608, "FreeSurfer's crash");
+        return Stop::Exit(139);
+    }
+    p.note(&FS_1608, "an error");
+    let shown = String::from_utf8_lossy(option);
+    p.put_err(format!("mris_curvature: option {shown} needs {needs}\n").as_bytes());
     Stop::Exit(1)
 }
 
-/// The options, and the surface after them.
-pub(crate) fn parse<'a>(p: &mut Process, args: &'a [Vec<u8>]) -> Result<(Options, &'a [u8]), Stop> {
+/// What a command line asks for.
+pub(crate) enum Call<'a> {
+    /// The options, and the surface after them.
+    Surface(Box<Options>, &'a [u8]),
+    /// `-curvs` and its kin.
+    Family(Family<'a>),
+}
+
+/// The command line.
+pub(crate) fn parse<'a>(p: &mut Process, args: &'a [Vec<u8>]) -> Result<Call<'a>, Stop> {
     let mut o = Options::default();
     let mut rest = args;
     // (`-nparam`'s value, cut at its first `#`, is looked at next)
@@ -98,7 +119,7 @@ pub(crate) fn parse<'a>(p: &mut Process, args: &'a [Vec<u8>]) -> Result<(Options
         let Some(name) = arg.strip_prefix(b"-") else {
             // (a cut name is shorter than the argument)
             let n = arg.len();
-            return Ok((o, &rest[0][..n]));
+            return Ok(Call::Surface(Box::new(o), &rest[0][..n]));
         };
         rest = &rest[1..];
         cut = None;
@@ -106,6 +127,7 @@ pub(crate) fn parse<'a>(p: &mut Process, args: &'a [Vec<u8>]) -> Result<(Options
         if let (b"nparam", Some(map)) = (&lower[..], rest.first()) {
             // (its value is not taken: the next argument looked at)
             let end = map.iter().position(|&b| b == b'#');
+            o.frame = Some(end.map_or(0, |i| atoi(&map[i + 1..])));
             cut = end.map(|i| map[..i].to_vec());
             continue;
         }
@@ -114,14 +136,7 @@ pub(crate) fn parse<'a>(p: &mut Process, args: &'a [Vec<u8>]) -> Result<(Options
                 rest = more;
                 return Ok(v);
             }
-            if p.mode().reproduce() {
-                p.note(&FS_1608, "FreeSurfer's crash");
-                return Err(Stop::Exit(139));
-            }
-            p.note(&FS_1608, "an error");
-            let shown = String::from_utf8_lossy(&arg);
-            p.put_err(format!("mris_curvature: option {shown} needs {needs}\n").as_bytes());
-            Err(Stop::Exit(1))
+            Err(missing(p, &arg, needs))
         };
         let say = |p: &mut Process, t: String| p.put_err(format!("{t}\n").as_bytes());
         match &lower[..] {
@@ -170,9 +185,32 @@ pub(crate) fn parse<'a>(p: &mut Process, args: &'a [Vec<u8>]) -> Result<(Options
                 let shown = text("%2.2f", 100.0 * o.share);
                 p.put_out(format!("thresholding curvature at {shown}% level\n").as_bytes());
             }
-            b"param" => return Err(later(p, "-param")),
+            b"param" => {
+                let given = rest.split_first();
+                let shown = given.map_or(&b"(null)"[..], |(v, _)| v);
+                p.put_err(&[b"using parameterization file ", shown, b"\n"].concat());
+                if let Some((v, more)) = given {
+                    o.map = Some(v.clone());
+                    rest = more;
+                }
+            }
             b"curvs" | b"h" | b"k" | b"k1" | b"k2" | b"k1k2" => {
-                return Err(later(p, "-curvs, -H, -K, -k1, -k2 and -k1k2"));
+                let surface = value(p, "a surface")?;
+                let hops = value(p, "a neighbourhood size")?;
+                let base = match rest.first() {
+                    Some(base) => base,
+                    None if p.mode().reproduce() => {
+                        p.note(&FS_1608, "FreeSurfer's (null)");
+                        &b"(null)"[..]
+                    }
+                    None => return Err(missing(p, &arg, "the outputs' name")),
+                };
+                return Ok(Call::Family(Family {
+                    kind: lower,
+                    surface,
+                    hops,
+                    base,
+                }));
             }
             b"nparam" => {
                 value(p, "a map's name")?;

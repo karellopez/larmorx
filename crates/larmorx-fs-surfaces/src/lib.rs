@@ -21,6 +21,7 @@
 pub mod mris_anatomical_stats;
 pub mod mris_autodet_gwstats;
 pub mod mris_curvature;
+pub mod mris_expand;
 pub mod mris_inflate;
 pub mod mris_place_surface;
 pub mod mris_register;
@@ -41,6 +42,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mris_anatomical_stats", mris_anatomical_stats::program),
     ("mris_autodet_gwstats", mris_autodet_gwstats::program),
     ("mris_curvature", mris_curvature::program),
+    ("mris_expand", mris_expand::program),
     ("mris_inflate", mris_inflate::program),
     ("mris_place_surface", mris_place_surface::program),
     ("mris_register", mris_register::program),

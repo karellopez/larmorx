@@ -16,8 +16,7 @@ use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
 use larmorx_fs_surf::threads::{filled, team};
 use larmorx_fs_surf::{Hemisphere, Surface, kind, names, read, values, write};
 
-use crate::mris_curvature::fit::curvatures;
-use crate::mris_curvature::lists::Lists;
+use crate::mris_curvature::curvatures;
 use crate::mris_curvature::{atol, average, normalize, text};
 
 const PROGRAM: &str = "mris_smooth";
@@ -300,8 +299,7 @@ fn smooth(
     // (the line of `-normalize` stands there, and the curvature's name is made, whether anything is written or not: observed)
     let mut mean = Vec::new();
     if o.write || o.normalize {
-        let lists = Lists::of_rings(&s, s.rings.used(0));
-        mean = curvatures(p, &s, &lists, -1.0, threads)?.mean;
+        mean = curvatures(p, &s)?.mean;
         average(&s, &mut mean, o.averages, threads);
     }
     if o.normalize {
@@ -379,9 +377,7 @@ fn written(p: &mut Process, surface: &Surface, output: &[u8]) -> Result<i32, Sto
 /// others stay.
 fn bubble(p: &mut Process, o: &Options, s: &mut Shape, threads: usize) -> Result<(), Stop> {
     const ROUNDS: usize = 1000;
-    let lists = Lists::of_rings(s, s.rings.used(0));
-    let bends =
-        |p: &mut Process, s: &Shape| curvatures(p, s, &lists, -1.0, threads).map(|c| c.gauss);
+    let bends = |p: &mut Process, s: &Shape| curvatures(p, s).map(|c| c.gauss);
     let gauss = bends(p, s)?;
     let least = threshold(p, s, &gauss, o.share)?;
     p.put_out(

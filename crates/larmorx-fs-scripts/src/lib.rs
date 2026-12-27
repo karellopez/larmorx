@@ -10,15 +10,20 @@
 //! | Script | Spec | Module |
 //! |---|---|---|
 //! | `UpdateNeeded`, `fs-check-os`, `fs-check-version`, `fsr-checkxopts` | `specs/freesurfer-small-scripts.md` | [`checks`] |
+//! | `csvprint` | `specs/freesurfer-small-scripts.md` | [`csvprint`] |
 //! | `defect2seg` | `specs/defect2seg.md` | [`defect2seg`] |
+//! | `fname2stem` | `specs/freesurfer-small-scripts.md` | [`names`] |
 //! | `fscalc` | `specs/fscalc.md` | [`fscalc`] |
 //! | `label-cortex` | `specs/label-cortex.md` | [`label_cortex`] |
+//! | `longmc`, `rca-base-init`, `rca-long-tp-init` | `specs/freesurfer-small-scripts.md` | [`longitudinal`] |
+//! | `make_upright` | `specs/freesurfer-small-scripts.md` | [`make_upright`] |
 //! | `mergeseg` | `specs/mergeseg.md` | [`mergeseg`] |
 //! | `mri_cor2label` | `specs/mri_cor2label.md` | [`mri_cor2label`] |
 //! | `mri_mergelabels` | `specs/mri_mergelabels.md` | [`mri_mergelabels`] |
 //! | `mri_relabel_hypointensities` | `specs/mri_relabel_hypointensities.md` | [`mri_relabel_hypointensities`] |
 //! | `mri_volsynth` | `specs/mri_volsynth.md` | [`mri_volsynth`] |
 //! | `pctsurfcon` | `specs/pctsurfcon.md` | [`pctsurfcon`] |
+//! | `rca-config`, `rca-config2csh` | `specs/freesurfer-small-scripts.md` | [`config`] |
 //! | `rca-surfreg` | `specs/rca-surfreg.md` | [`rca_surfreg`] |
 //! | `seg2cc` | `specs/seg2cc.md` | [`seg2cc`] |
 //!
@@ -27,22 +32,31 @@
 #![forbid(unsafe_code)]
 
 pub mod checks;
+pub mod config;
+pub mod csvprint;
 pub mod defect2seg;
 mod experts;
 mod frame;
 pub mod fscalc;
 pub mod label_cortex;
+pub mod longitudinal;
+pub mod make_upright;
 pub mod mergeseg;
 pub mod mri_cor2label;
 pub mod mri_mergelabels;
 pub mod mri_relabel_hypointensities;
 pub mod mri_volsynth;
+pub mod names;
 pub mod pctsurfcon;
+mod python;
 pub mod rca_surfreg;
 pub mod seg2cc;
 mod shell;
 mod steps;
 mod temporary;
+
+#[doc(hidden)]
+pub use steps::{StandIns, stand_in};
 
 use std::io::Write;
 
@@ -60,12 +74,16 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 /// The scripts, by FreeSurfer's names.
 pub const PROGRAMS: &[(&str, Body)] = &[
     ("UpdateNeeded", checks::update_needed),
+    ("csvprint", csvprint::program),
     ("defect2seg", defect2seg::program),
+    ("fname2stem", names::fname2stem),
     ("fs-check-os", checks::fs_check_os),
     ("fs-check-version", checks::fs_check_version),
     ("fsr-checkxopts", checks::fsr_checkxopts),
     ("fscalc", fscalc::program),
     ("label-cortex", label_cortex::program),
+    ("longmc", longitudinal::longmc),
+    ("make_upright", make_upright::program),
     ("mergeseg", mergeseg::program),
     ("mri_cor2label", mri_cor2label::program),
     ("mri_mergelabels", mri_mergelabels::program),
@@ -75,6 +93,10 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ),
     ("mri_volsynth", mri_volsynth::program),
     ("pctsurfcon", pctsurfcon::program),
+    ("rca-base-init", longitudinal::rca_base_init),
+    ("rca-config", config::rca_config),
+    ("rca-config2csh", config::rca_config2csh),
+    ("rca-long-tp-init", longitudinal::rca_long_tp_init),
     ("rca-surfreg", rca_surfreg::program),
     ("seg2cc", seg2cc::program),
 ];

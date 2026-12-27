@@ -5509,6 +5509,8 @@ defects! {
         "mri_volsynth --pdf sphere with a --sphere-center more than 46340 voxels away: FreeSurfer's squared distance is more than its 32 bits hold, and voxels far outside are in the sphere; corrected: the distance as it is";
     FS_2203 = "FS-2203", "FreeSurfer", true,
         "fs_temp_dir --base (which fscalc, mergeseg and defect2seg run on their output's folder) with a folder that does not exist, cannot be written or is a file makes its folder elsewhere without a message: in the next of TMPDIR, TMP, TEMP and TEMPDIR that is set and writable, else in /tmp; corrected: Can not write to temporary directory <base>, status 1";
+    FS_2200 = "FS-2200", "FreeSurfer", true,
+        "longmc -conf2hires with -no-force-update (or RCA_LONGMC_FORCE_UPDATE=0) does not look at the base's transform to decide whether rawavg.mgz is up to date: when that transform is newer, orig.mgz is made again and rawavg.mgz stays in the old place; corrected: the transform counts for both";
     DCM_01 = "DCM-01", "dcm2niix", true,
         "dcm2niix takes RF spoiling (0018,9016 = RF) for RF and gradient spoiling, which its sidecar then tells; corrected: RF is RF (reproduce: both)";
     DCM_02 = "DCM-02", "dcm2niix", true,

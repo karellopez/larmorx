@@ -1,0 +1,13 @@
+
+longmc 
+ -long CrossTPname Basename
+ -conf2hires, -no-conf2hires
+ -sd SUBJECTS_DIR
+ -s subjectname : override, must be after -long
+ -no-force-update : or setenv RCA_LONGMC_FORCE_UPDATE 0
+
+longmc 8.2.0
+
+Performes the motion correction step for the longitudinal recon-all stream
+when creating the longitudinal timepoint of a subject.
+

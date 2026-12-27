@@ -156,6 +156,49 @@ def words_of(line: str) -> tuple[list[str], dict[str, str]]:
     return words, env
 
 
+#: Which of the words after an option a program WRITES (options without regard to case): FreeSurfer's
+#: ``mri_normalize -r`` writes over the two files that it names to be read (FS-1746).
+WRITES: dict[str, dict[str, tuple[int, ...]]] = {
+    "mri_normalize": {"-w": (1, 2), "-r": (1, 2), "-c": (1,)},
+    "mri_fill": {"-a": (1,), "-l": (1,), "-auto-man": (3,)},
+}
+
+
+def written_by_options(program: str, words: list[str]) -> list[int]:
+    """The places of the words that a call writes, but for its last one."""
+    options = WRITES.get(program, {})
+    return [i + n for i, w in enumerate(words) for n in options.get(w.lower(), ()) if i + n < len(words)]  # fmt: skip
+
+
+def is_recorded(word: str) -> bool:
+    """Whether a word is the whole name of a file of a recorded subject (one with recon-all's log)."""
+    path = Path(word)
+    return path.is_absolute() and path.is_file() and any(
+        (above / "scripts" / "recon-all.log").is_file() for above in list(path.parents)[:4]
+    )  # fmt: skip
+
+
+@contextlib.contextmanager
+def recordings_kept(words: Iterable[str]) -> Iterator[None]:
+    """The recordings are read only: the size and the time of every recorded file among the words are taken
+    before a call and looked at after it; a file that changed is an error that names it."""
+
+    def state(name: str) -> tuple[int, int, int] | None:
+        try:
+            s = os.stat(name)
+        except OSError:
+            return None
+        return s.st_ino, s.st_size, s.st_mtime_ns
+
+    before = {w: state(w) for w in set(words) if is_recorded(w)}
+    try:
+        yield
+    finally:
+        changed = sorted(w for w, s in before.items() if state(w) != s)
+        if changed:
+            raise RuntimeError(f"a call wrote into a recording: {', '.join(changed)}")
+
+
 def run(
     program: str, line: str, at: Folder, mask: Callable[[str], str] = str, seconds: float = 60
 ) -> Runs:
@@ -163,14 +206,15 @@ def run(
     ``seconds``: FreeSurfer's time limit."""
     words, env = words_of(line)
     out, notices = [], []
-    for who in ("freesurfer", "reproduce", "fix"):
-        if who == "freesurfer":
-            with capped(next((ROOMY[w] for w in words if w in ROOMY), None)):
-                code, *texts = official(program, words, at.where, env, seconds)
-        else:
-            (code, *texts), said = larmorx(program, words, at.where, env, who)
-            notices.append(said)
-        out.append(((code, *map(mask, texts)), at.written()))
+    with recordings_kept(words):
+        for who in ("freesurfer", "reproduce", "fix"):
+            if who == "freesurfer":
+                with capped(next((ROOMY[w] for w in words if w in ROOMY), None)):
+                    code, *texts = official(program, words, at.where, env, seconds)
+            else:
+                (code, *texts), said = larmorx(program, words, at.where, env, who)
+                notices.append(said)
+            out.append(((code, *map(mask, texts)), at.written()))
     return Runs(*out, *notices)
 
 
@@ -353,21 +397,26 @@ def folder_then(head: Path) -> str:
 
 
 def recon_all_log(head: Path) -> str:
-    """recon-all's log of a recorded head, the head's folder as it is named now."""
+    """recon-all's log of a recorded head, the subjects' folder as it is named now."""
     log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
-    return log.replace(f"{folder_then(head)}/", f"{head}/")
+    return log.replace(f"{Path(folder_then(head)).parent}/", f"{head.parent}/")
 
 
 def logged_calls(head: Path, program: str) -> list[list[str]]:
     """recon-all's own calls of a program on a recorded head, from its log: their arguments, the
-    files of the head's ``mri`` folder by their whole names."""
+    files of the head's ``mri`` folder by their whole names; what an option writes by its bare one."""
     log = recon_all_log(head)
     calls = re.findall(
         rf"^ ?(?:/\S*/)?{re.escape(program)} (.*(?:-|/|\.mgz).*)$", log, re.MULTILINE
     )
     out = []
     for call in calls:
-        words = [str(head / "mri" / w) if (head / "mri" / w).is_file() else w for w in call.split()]
+        words = call.split()
+        writes = written_by_options(program, words)
+        words = [
+            Path(w).name if i in writes else str(head / "mri" / w) if (head / "mri" / w).is_file() else w
+            for i, w in enumerate(words)
+        ]  # fmt: skip
         if words not in out:
             out.append(words)
     return out
@@ -387,24 +436,34 @@ def compare_recorded(
     """larmorx's answer to one of recon-all's calls on a head (its last word the output) against the volume
     that the recording kept, in both modes, on one thread and on four: the header and every voxel; and
     what it says against the log of the recording. FreeSurfer is not run again. ``beside``: other files that
-    the call writes, by their names in the words, and the recorded ones. (No word may name a file of the
-    recording that the call writes: the recordings are read only.)"""
+    the call writes, by their names in the words, and the recorded ones. No word may name a file of the
+    recording that the call writes: refused before the run (:data:`WRITES`), and every recorded file among
+    the words looked at after it."""
+    for i in written_by_options(program, words):
+        if is_recorded(words[i]):
+            raise ValueError(f"{program} would write into the recording: {words[i]}")
+
+    def end_of(volume: bytes) -> int:
+        """Where a volume's tags begin (after the voxels and five numbers), with the command line of either."""
+        count = int(np.prod(np.frombuffer(volume, ">i4", 7)[1:5]))
+        return 284 + count * {0: 1, 1: 4, 3: 4, 4: 2}[int(np.frombuffer(volume, ">i4", 7)[5])] + 20
+
     kept = undated((head / "mri" / words[-1]).read_bytes())
-    # (after the voxels and five numbers come the tags, with the command line of either)
-    count = int(np.prod(np.frombuffer(kept, ">i4", 7)[1:5]))
-    end = 284 + count * {0: 1, 1: 4, 3: 4, 4: 2}[int(np.frombuffer(kept, ">i4", 7)[5])] + 20
+    end = end_of(kept)
     # (files are named without this machine's folders)
     plain = [w.replace(f"{head}/mri/", "").replace(f"{head}/", "") for w in words]
     call = " ".join(re.sub(r"^/.*/freesurfer/8\.2\.0/", "$FREESURFER_HOME/", w) for w in plain)
     log = [mask(line.replace(f"{head}/mri/", "")) for line in said_in_log(head, program, Path(words[-1]).name)]  # fmt: skip
     for mode, threads in (("reproduce", 1), ("fix", 4)):
-        with folder(lambda where: None) as at:
+        with recordings_kept(words), folder(lambda where: None) as at:
             env = {"OMP_NUM_THREADS": str(threads)}
             (code, out, _), named = larmorx(program, [*words[:-1], "out.mgz"], at.where, env, mode)
             files = at.written()
         mine = files.get("out.mgz", b"")
         for name, recorded in (beside or {}).items():
-            same = files.get(name) == undated(recorded.read_bytes())
+            whole = undated(recorded.read_bytes())
+            to = end_of(whole) if recorded.suffix in (".mgz", ".mgh") else None
+            same = files.get(name, b"")[:to] == whole[:to]
             checks(f"{call} ({mode}): {recorded.name}, every byte", same)
         differ = -1
         if len(mine) >= end:

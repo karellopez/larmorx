@@ -249,3 +249,5 @@ A hemisphere of 79,909 vertices, whole program, first estimates on a busy machin
 - With a count of vertices the quality told at the end is that of the last tables, before the points moved for the last time.
 - On an open surface FreeSurfer always crashes at the lines about the triangles (FS-535), and what it had not flushed is lost: `Remeshed surface quality stats` is not seen.
 - A point whose triangles' normals cancel out gets no place, its neighbours after it, and the program crashes on the surface it made (FS-2341, new: one seeded cube of 150). By default the point stays where it is.
+- Two faces nearly in one plane can count as cutting each other though they lie apart (0.09 mm; one random case of 1,450, on a cube's flat side): the test takes a corner within 1e-6 of the other's plane for one on it. `larmorx_fs_surf::crossing` now looks at a face that lies flat
+  with a neighbour as FreeSurfer does, with every face of its voxels; two such faces without a flat neighbour would still be missed. No recorded head has any.

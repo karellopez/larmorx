@@ -286,6 +286,40 @@ pub fn is_tiny(t: &Triangle) -> bool {
     square < TINY * TINY || square.is_nan()
 }
 
+/// The sine of the angle between two faces at one vertex below which they lie in one plane to that test. Of faces in one plane it can say
+/// that they meet though they lie apart (observed: 0.09 mm, their corners within 6e-6 mm of the plane): they too are looked at with all faces
+/// that share a voxel with them. A cortex has next to none.
+const FLAT: f64 = 1e-4;
+
+/// The faces that lie in one plane with another face at one of their vertices.
+fn flat_faces(mesh: &Mesh, at: &[Four], threads: usize) -> Vec<bool> {
+    let faces = mesh.faces();
+    let mut normals = vec![[0f64; 3]; faces.len()];
+    each(threads, pieces(&mut normals, 8192), |(first, to)| {
+        for (to, f) in to.iter_mut().zip(&faces[first..]) {
+            let t = corners(at, f);
+            let n = cross(less(t[1], t[0]), less(t[2], t[0]));
+            let long = dot(n, n).sqrt();
+            *to = n.map(|c| c / long);
+        }
+    });
+    let about = mesh.corners();
+    let mut flat = vec![false; faces.len()];
+    each(threads, pieces(&mut flat, 8192), |(first, to)| {
+        for (k, to) in to.iter_mut().enumerate() {
+            let f = first + k;
+            let beside = |g: usize| {
+                let c = cross(normals[f], normals[g]);
+                g != f && dot(c, c) < FLAT * FLAT
+            };
+            *to = faces[f]
+                .iter()
+                .any(|&v| about.of(v as usize).iter().any(|c| beside(c.face())));
+        }
+    });
+    flat
+}
+
 /// The box around a triangle.
 pub fn around(t: &Triangle) -> Bounds {
     Bounds {
@@ -306,11 +340,12 @@ pub fn whole_voxels(b: Bounds) -> Bounds {
 /// The faces that cut another one they share no corner with.
 pub fn crossing_faces(mesh: &Mesh, at: &[Four], threads: usize) -> Vec<bool> {
     let faces = mesh.faces();
+    let flat = flat_faces(mesh, at, threads);
     let mut boxes = vec![Bounds::NONE; faces.len()];
     each(threads, pieces(&mut boxes, 8192), |(first, to)| {
-        for (to, f) in to.iter_mut().zip(&faces[first..]) {
+        for (k, (to, f)) in to.iter_mut().zip(&faces[first..]).enumerate() {
             let t = corners(at, f);
-            *to = if is_tiny(&t) {
+            *to = if flat[first + k] || is_tiny(&t) {
                 whole_voxels(around(&t))
             } else {
                 around(&t).grown(VERGE / 2.0)
@@ -475,6 +510,42 @@ mod tests {
     }
 
     /// The faces that cross others beside a look at every pair, on one thread and on three.
+    /// Two faces nearly in one plane, 0.09 mm apart: FreeSurfer's test takes them to meet, and they share a voxel.
+    #[test]
+    fn faces_apart_in_one_plane() {
+        let one = [
+            [3.358_612_5, 3.25, 2.033_611],
+            [3.848_355_5, 3.250_000_5, 2.379_273_4],
+            [3.999_187_2, 3.25, 1.819_551_5],
+        ];
+        let two = [
+            [3.485_693_5, 3.250_003_3, 2.710_112_6],
+            [3.070_627_5, 3.249_999_8, 2.473_203_7],
+            [3.086_577_9, 3.250_005_7, 3.031_222],
+        ];
+        // (each with a neighbour in its plane)
+        let far = |t: [[f32; 3]; 3]| std::array::from_fn(|k| t[1][k] + t[2][k] - t[0][k]);
+        let at: Vec<Four> = [
+            one[0],
+            one[1],
+            one[2],
+            far(one),
+            two[0],
+            two[1],
+            two[2],
+            far(two),
+        ]
+        .map(|q: [f32; 3]| [q[0], q[1], q[2], 0.0])
+        .to_vec();
+        let faces = vec![[0, 1, 2], [3, 2, 1], [4, 5, 6], [7, 6, 5]];
+        let mesh = Mesh::new(8, faces);
+        let found = crossing_faces(&mesh, &at, 2);
+        assert_eq!(found, [true, false, true, false]);
+        // the same two alone have no neighbour that says so
+        let alone = Mesh::new(8, vec![[0, 1, 2], [4, 5, 6]]);
+        assert_eq!(crossing_faces(&alone, &at, 1), [false, false]);
+    }
+
     #[test]
     fn crossings_beside_every_pair() {
         let mut state = 9u32;

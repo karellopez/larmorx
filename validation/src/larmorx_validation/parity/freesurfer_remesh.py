@@ -58,6 +58,8 @@ def fill(where: Path) -> None:
     put("lh.free", np.insert(at, 9, 9, 0), np.where(faces >= 9, faces + 1, faces))
     put("rh.cube", at / 2, faces)
     put("lh.rough", at + np.round(np.random.default_rng(3).normal(size=at.shape) * 1.2) / 4, faces)
+    # (its flat sides hold two faces that lie apart and are taken to cut each other: found by random testing, 1 case of 1,450)
+    rough(where / "lh.flat", 1527442892, 13, 0, 0.6, 0)
     # (an edge with three triangles)
     put("lh.fin", np.concatenate([at, [[0, 0, 9]]]), np.concatenate([faces, [[*faces[0][:2], len(at)]]]))  # fmt: skip
 
@@ -72,7 +74,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *on("lh.open", "--remesh --iters 2"), *on("lh.free", "--remesh --iters 2"), *on("rh.cube", "--remesh --iters 2"), *on("lh.rough", "--remesh --iters 4"), *on("lh.fin", "--remesh --iters 2")]),
     "count": ("--nvert and --desired-face-area: a count of vertices", [
         *on("lh.cube", "--nvert 150 --iters 2", "--nvert 300", "--nvert -5", "--nvert 100 --iters 0", "--nvert 12 --iters 2", "--nvert 0 --iters 1", "--desired-face-area 0.8 --iters 2", "--desired-face-area -1", "--desired-face-area 0", "--desired-face-area nan"),
-        *on("lh.dent", "--nvert 200 --iters 1"), *on("lh.rough", "--nvert 120 --iters 3", "--desired-face-area 0.4", "--nvert 385 --iters 1")]),
+        *on("lh.dent", "--nvert 200 --iters 1"), *on("lh.rough", "--nvert 120 --iters 3", "--desired-face-area 0.4", "--nvert 385 --iters 1"), *on("lh.flat", "--desired-face-area 0.15 --iters 7")]),
     "length": ("--edge-len", [
         *on("lh.cube", "--edge-len 0.6 --iters 2", "--edge-len 1.7", "--edge-len nan", "--edge-len 30"), *on("lh.dent", "--edge-len -1 --iters 1"), *on("lh.rough", "--edge-len 0.9")]),
     "messages": ("the command line, and files that are not there or cannot be written", [

@@ -218,6 +218,11 @@ def _segmentations(where: Path, rng: np.random.Generator) -> None:
     mgh.write(where / "far.mgz", mgh.mgh(made["seg"][:70, :90], kind=mgh.UCHAR))
     ento = np.where((r < 45) & (y > 25), 3006, 0).astype(np.int32)
     mgh.write(where / "ento.mgz", mgh.mgh(ento, kind=mgh.INT))
+    # (no volumes: a line of text, a header of no voxels, half a volume)
+    whole = mgh.mgh(made["seg"], kind=mgh.UCHAR)
+    (where / "text.mgz").write_bytes(b"bad\n")
+    (where / "none.mgh").write_bytes(whole[:4] + bytes(12) + whole[16:300])
+    (where / "half.mgh").write_bytes(whole[: len(whole) // 2])
 
 
 S = "--srcsubject src --trgsubject trg"
@@ -253,8 +258,8 @@ LINES: dict[str, tuple[str, list[str]]] = {
         + [f"--srclabel zero.label --srcsubject ico --trgsubject ico --hemi lh --regmethod surface {T} --srcicoorder 0 --trgicoorder 0"]),
     "direct": ("an annotation taken from one head to another, and its regions' holes filled", [f"{A} {T} --direct {a} {b}" for a, b in (("p.annot", "lh.new"), ("p", "lh.new"), ("lh.p.annot", "sub/new.annot"), ("sd/src/label/lh.p.annot", "new"), ("nosuch.annot", "x"), ("plain.annot", "y"), ("p.annot", "no/z"), ("short.annot", "x"), ("more.annot", "x"), ("long.annot", "x"), ("p.label.gii", "lh.new"), ("v.mgz", "lh.new"), ("v", "lh.new"), ("notable.mgz", "x"), ("few.mgz", "x"), ("odd.mgz", "lh.new"), ("p.annot", "lh.new.mgz"), ("p.annot", "sub/lh.new.nii.gz"), ("p.annot", "lh.new.label.gii"), ("p.annot", "sub/new.gii"), ("v.mgz", "lh.new.gii"), ("p.label.gii", "lh.new.mgh"), ("plain.annot", "lh.new.mgz"), ("plain.annot", "lh.new.gii"), ("nosuch.gii", "x"))]
         + [f"--srclabel a.label {T} --direct p.annot q {S} --srchemi lh --trghemi rh --regmethod surface", f"{A} {T} --direct p.annot q --hashres 2", f"--direct p.annot q {H}"] + [f"--annot-fill-holes {FACE} {a} m.mgh" for a in ("p.annot", "plain.annot", "p", "nosuch.annot", "sd/src/label/lh.p.annot", "sd/src/label/lh.short.annot", "sd/src/label/lh.more.annot", "sd/src/label/lh.long.annot", "sd/src/label/lh.whole.annot", "sd/src/label/lh.v.mgz", "sd/src/label/lh.odd.mgz", "sd/src/label/lh.notable.mgz", "sd/src/label/lh.few.mgz", "sd/src/label/lh.p.label.gii")] + [f"--annot-fill-holes {FACE} sd/src/label/lh.p.annot {o}" for o in ("m.mgz", "no/m.mgz", "m.annot")] + ["--annot-fill-holes nosuch p.annot m.mgh", f"--annot-fill-holes {FACE} p.annot no/m.mgz", f"--annot-fill-holes {FACE} p.annot m.mgz"]),
-    "cortex": ("the label of the cortex from a segmentation", [f"--label-cortex {f} {s}.mgz {k} out.label {o}" for f, s, k, o in ((FACE, "seg", 1, ""), (FACE, "seg", 0, ""), (FACE, "seg", "x", ""), (FACE, "seg", 0, "ento.mgz"), (FACE, "seg", 0, "nosuch.mgz"), ("nosuch", "seg", 0, ""), (FACE, "nosuch", 0, ""), (FACE, "wall", 0, ""), (FACE, "specks", 0, ""), (FACE, "putamen", 0, ""), (FACE, "short", 0, ""), (FACE, "far", 0, ""), (FACE, "only", 0, ""), ("sd/trg/surf/lh.white", "seg", 1, ""), ("sd/trg/surf/rh.white", "seg", 0, ""), ("sd/trg/surf/lh.white", "wild", 1, ""), ("sd/trg/surf/rh.white", "wild", 0, ""), ("sd/trg/surf/lh.white", "wild2", 0, ""))]
-        + [f"--label-cortex {FACE} seg.mgz 0 no/out.label"]),
+    "cortex": ("the label of the cortex from a segmentation", [f"--label-cortex {f} {s}.mgz {k} out.label {o}" for f, s, k, o in ((FACE, "seg", 1, ""), (FACE, "seg", 0, ""), (FACE, "seg", "x", ""), (FACE, "seg", 0, "ento.mgz"), (FACE, "seg", 0, "nosuch.mgz"), (FACE, "seg", 0, "text.mgz"), (FACE, "text", 0, ""), ("nosuch", "seg", 0, ""), (FACE, "nosuch", 0, ""), (FACE, "wall", 0, ""), (FACE, "specks", 0, ""), (FACE, "putamen", 0, ""), (FACE, "short", 0, ""), (FACE, "far", 0, ""), (FACE, "only", 0, ""), ("sd/trg/surf/lh.white", "seg", 1, ""), ("sd/trg/surf/rh.white", "seg", 0, ""), ("sd/trg/surf/lh.white", "wild", 1, ""), ("sd/trg/surf/rh.white", "wild", 0, ""), ("sd/trg/surf/lh.white", "wild2", 0, ""))]
+        + [f"--label-cortex {FACE} seg.mgz 0 no/out.label", *(f"--label-cortex {FACE} {s} 0 out.label" for s in ("none.mgh", "half.mgh"))]),
     "alone": ("the options that are programs of their own", [f"--surf-label2mask {k}.label {FACE} m.mgh" for k in ("a", "loose", "beyond", "none", "nosuch")] + ["--surf-label2mask a.label nosuch m.mgh", f"--surf-label2mask a.label {FACE} no/m.mgh", f"--surf-label2mask a.label {FACE} m.mgh more"]
         + [f"--baryfill {FACE} {k}.label {d} out.label" for k, d in (("a", 0.1), ("a", 0.25), ("one", "x"), ("a", 0), ("a", -1), ("beyond", 0.1), ("loose", 0.5), ("nosuch", 0.1), ("one", 2))] + ["--baryfill nosuch a.label 0.1 out.label", f"--baryfill {FACE} one.label 0.1 no/out.label"]),
 }  # fmt: skip
@@ -393,7 +398,7 @@ CALLED = {k: (what, [_here(x) for x in lines]) for k, (what, lines) in LINES.ite
 # (FreeSurfer's programs always run with FREESURFER_HOME here: larmorx's answer without it is the specification's)
 CALLED["messages"][1].append(_here(f"{A} {T}").replace(" SUBJECTS_DIR=sd", ""))
 # (FS-630: a mark for a point without a vertex, before the vertices' memory: now and then a crash)
-LINES_OF = Lines(PROGRAM, fill, CALLED, RANDOM, _drawn, {"mask": mask, "memory": ("FS-49", "FS-630", "FS-1455", "FS-1492", "FS-1493"), "aborts": True})  # fmt: skip
+LINES_OF = Lines(PROGRAM, fill, CALLED, RANDOM, _drawn, {"mask": mask, "memory": ("FS-49", "FS-167", "FS-630", "FS-1455", "FS-1492", "FS-1493"), "aborts": True})  # fmt: skip
 
 
 def run_case(case: Case, checks: CheckList) -> None:

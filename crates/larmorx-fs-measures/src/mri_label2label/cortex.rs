@@ -318,9 +318,11 @@ fn cortex(
     near_thalamus.spread(2);
 
     let n = s.position.len();
-    let mut is_cortex = vec![true; n];
+    // (a volume of no voxels has cortex nowhere)
+    let empty = dims.contains(&0);
+    let mut is_cortex = vec![!empty; n];
     let mut lesion = vec![false; n];
-    for v in 0..n {
+    for v in (0..n).filter(|_| !empty) {
         let at = s.position.at(v).map(f64::from);
         let normal = shape.normal[v];
         let mut base = 0;

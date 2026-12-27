@@ -24,8 +24,3 @@ pub fn crash(p: &mut Process, defect: &'static Defect, message: &[&[u8]]) -> Sto
     p.note(defect, "an error");
     failed(p, message)
 }
-
-/// A program's own name in its messages: the last part of the word that called it.
-pub fn progname(p: &Process) -> Vec<u8> {
-    p.progname.clone()
-}

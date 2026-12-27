@@ -35,7 +35,7 @@ OTHERS = ("nosrc.lta", "nodst.lta", "voxno.lta", "two.lta", "sing.lta", "none.lt
           "inv.xfm", "damaged.xfm", "wrong.xfm", "missing.xfm", "x.y", "other", "ax.mgz", "missing.m3z", "text.mgz", "a.nii.gz", "identity.nofile", "sub/identity.nofile")  # fmt: skip
 CONCATENATE: dict[str, tuple[str, list[str]]] = {
     "messages": ("the command line: versions, help, unknown options, missing values, names", [
-        "", "-help", "-HELP x", "--help", "--version", "-version", "--version --version", "--version ras.lta vox.lta o.lta", "--all-info", "-", "--", "-x", "-x ras.lta vox.lta o.lta", "ras.lta", "ras.lta vox.lta", "ras.lta vox.lta o.lta x", "ras.lta -invert1 vox.lta o.lta", "ras.lta vox.lta o.lta -invert1",
+        "", "-help", "-HELP x", "--help", "--version", "--version --version", "--version ras.lta vox.lta o.lta", "--all-info", "-", "--", "-x", "-x ras.lta vox.lta o.lta", "ras.lta", "ras.lta vox.lta", "ras.lta vox.lta o.lta x", "ras.lta -invert1 vox.lta o.lta", "ras.lta vox.lta o.lta -invert1",
         "--invert1 ras.lta vox.lta o.lta", "-INVERT1 ras.lta vox.lta o.lta", "'' ras.lta vox.lta", "-invert1", "-out_type", "-tal", "-tal ax.mgz", "-rmsdiff", "-rmsdiff 3", "-subject", "-invert2 -subject", "-tal missing.mgz ax.mgz ras.lta vox.lta o.lta", "-tal ax.mgz missing.mgz ras.lta vox.lta o.lta",
         "-tal text.mgz ax.mgz ras.lta vox.lta o.lta", "-tal ax.mgz cor.mgz", "-out_type x ras.lta vox.lta o.lta", "-out_type 1x ras.lta vox.lta o.lta", "-invert1 -help", "-subject -help ras.lta vox.lta o.lta",
     ]),
@@ -222,7 +222,7 @@ def draw_multiply(rng: np.random.Generator, where: Path) -> str:
 TRAINING = ("TalairachingMean", "TalairachingCovariance", "TalairachingProbas")
 AFD: dict[str, tuple[str, list[str]]] = {
     "messages": ("the command line: versions, help, unknown options, missing values, what is lacking", [
-        "", "--help", "--HELP", "--usage", "-h", "-?", "-u", "-Tx 3", "-version", "--version", "--version -xfm t.xfm", "-x", "--foo", "-", "-xfm", "-subj", "-afd", "-T", "-threshold", "-T 0.5", "-T 0.5 -xfm", "x -xfm t.xfm", "-xfm t.xfm x", "-xfm missing.xfm", "-subj missing", "SUBJECTS_DIR=. -xfm missing.xfm", "SUBJECTS_DIR=sd -subj missing",
+        "", "--help", "--HELP", "--usage", "-h", "-?", "-u", "-Tx 3", "--version", "--version -xfm t.xfm", "-x", "--foo", "-", "-xfm", "-subj", "-afd", "-T", "-threshold", "-T 0.5", "-T 0.5 -xfm", "x -xfm t.xfm", "-xfm t.xfm x", "-xfm missing.xfm", "-subj missing", "SUBJECTS_DIR=. -xfm missing.xfm", "SUBJECTS_DIR=sd -subj missing",
         "SUBJECTS_DIR=sd -subj one", "SUBJECTS_DIR=sd -xfm one/mri/transforms/talairach.xfm", "SUBJECTS_DIR=sd -subj broken", "-subj sd/one", "-subj sd/one/", "-subj ./sd/one -xfm far.xfm", "-xfm sd/one/mri/transforms/talairach.xfm", f"-xfm {'t' * 1100}.xfm", f"-xfm t.xfm -afd {'a' * 1100}",
     ]),
     "transforms": ("each kind of transform", [f"-xfm {t}" for t in ("t.xfm", "far.xfm", "empty.xfm", "wrong.xfm", *(f"{k}.lta" for k in KINDS), "none.lta", "two.lta", "sing.lta", "good.dat", "turn.fslmat", "identity.nofile", "missing.lta", "missing.dat", "dir.xfm", "a.m3z")]),

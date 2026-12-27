@@ -75,7 +75,8 @@ segmentation: recon-all runs it at its stage "CC Seg" in both streams, on
   (GNU); elsewhere the program alone. `FS_TIME_ALLOW=0` runs the program alone; `FSTIME_LOAD=0`
   leaves the loads out (the resource line then ends with `O <n> `); fs_time sets `FS_TIME_ALLOW=1`
   and `FSTIME_LOAD=1` for the program when they are unset. The figures describe the run; they are
-  never compared.
+  never compared. A relative `FREESURFER_HOME` is looked for from the folder the step runs in (the subject's):
+  `<it>/sources.csh: No such file or directory.`, and the step fails.
 - **`UpdateNeeded <target> <source>...`** (FreeSurfer's csh script) prints `1` when the target does
   not exist, when a source does not exist (then status 1), or when a source's modification time is
   later than the target's (nanoseconds), else `0`.
@@ -166,7 +167,7 @@ Any other argument: `ERROR: Flag <flag> unrecognized.`, then all the arguments, 
   `--version`) ask.
 - **FS-1275**: `--expert <file>` runs FreeSurfer's check of the file (`ERROR: cannot find <file>`,
   or `ERROR: multiple occurrences of a command in expert options file <file>` when two of its lines
-  without `#` have the same first word, blank lines counting as an empty word; standard output) and
+  without `#` have the same first word, blank lines counting as an empty word: two blank lines are FS-1805, here and in `rca-surfreg -expert`; standard output) and
   then always ends: after a failed check `cmd: Undefined variable.`, after a passed one
   `XOptsFiles: Undefined variable.` (standard error, status 1). By default the check alone: status 1
   after its message when it fails, else seg2cc goes on (the file is not used).

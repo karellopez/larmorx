@@ -20,11 +20,12 @@ after the third are ignored.
 
 1. The segmentation read (failure: `<prog>: could not read input segmentation <file>`, `ERROR_NOFILE`, status 255).
 2. For `lh` (cortex 3), then `rh` (cortex 42), those asked for: prints `reading input surface <folder>/<hemi>.white...`; read (failure: `<prog>: could not read surface file <file>`, status 255); prints
-   `relabeling <hemi> hypointensities...`; every voxel labelled 78 or 79 becomes 77; then each voxel of the hemisphere's cortex is tested on its own:
+   `relabeling <hemi> hypointensities...`; every voxel labelled 78 or 79 becomes 77; then each voxel of the hemisphere's cortex (its value cut to a whole number: 3.4 is 3) is tested on its own:
    - its tkregister RAS position `p` (doubles from a float product); the closest vertex among those in the 8 mm cells around it (`specs/freesurfer-surfio.md`: a table of the current positions at a
      resolution of 8, no global search);
    - with a vertex: `d = p - vertex` (each difference in double, kept as a float), `dot = normal . d`, `dist = |d|` in float; the voxel becomes 77 when `dot < 0` and `dist > 1`;
    - without one: FS-1647.
+   (FreeSurfer computes the signed distance to the surface over the whole volume for each hemisphere asked for, needed or not: **a surface that does not cross the volume ends the program**, FS-608's messages, status 1, also where no voxel has its cortex's label.)
    Prints `<n> voxels changed to hypointensity...`.
 3. Twice: every voxel labelled 77 with a voxel labelled 3 at one of its six faces becomes 3; otherwise one with a 42 becomes 42; the neighbours as they stood before the round (a face at the volume's border is
    the voxel itself). Prints `<n> hypointense voxels neighboring cortex changed` (both rounds').

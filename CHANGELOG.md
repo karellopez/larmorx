@@ -201,6 +201,10 @@ The changes on `main` since 0.1.0rc1, for the next release.
   instead of minutes. Surfaces (`--annot`, `--slabel`) are not there yet.
 - **FreeSurfer's `mri_segreg`** (`larmorx freesurfer mri_segreg`, `lx.freesurfer.mri_segreg`): a clean room of the program that registers
   a volume by the contrast across the white surface (`bbregister` runs it twice): FreeSurfer's numbers, about ten times faster on one thread.
+- **FreeSurfer's `mri_label2vol`** (`larmorx freesurfer mri_label2vol`, `lx.freesurfer.mri_label2vol`): a clean room of the program that puts labels, the regions of an
+  annotation or a segmentation onto the grid of a volume, such as a functional one: FreeSurfer's volumes and lines, ten to thirty times faster on one thread, with a tenth to a half of its memory.
+- **FreeSurfer's `mri_surf2surf`** (`larmorx freesurfer mri_surf2surf`, `lx.freesurfer.mri_surf2surf`): a clean room of the program that takes values from one person's
+  cortex to another's or to `fsaverage` and smooths them there: FreeSurfer's values and lines, ten to thirty times faster on as many threads.
 - **FreeSurfer's `mri_vol2surf`** (`larmorx freesurfer mri_vol2surf`, `lx.freesurfer.mri_vol2surf`): a clean room of the program fMRIPrep samples every
   functional series with: FreeSurfer's values and lines, a whole series five times faster on one thread and some twenty times on eight.
 - **FreeSurfer's `bbregister`** (`larmorx freesurfer bbregister`, `lx.freesurfer.bbregister`): a clean room of the script fMRIPrep registers every

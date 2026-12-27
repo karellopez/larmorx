@@ -118,6 +118,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     },
     volumes("mri_fill"),
     volumes("mri_info"),
+    cortex("mri_label2vol"),
     volumes("mri_make_uchar"),
     volumes("mri_mask"),
     volumes("mri_normalize"),
@@ -128,6 +129,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_segment"),
     cortex("mri_segreg"),
     volumes("mri_segstats"),
+    cortex("mri_surf2surf"),
     cortex("mri_vol2surf"),
     volumes("mri_vol2vol"),
     CleanRoom {

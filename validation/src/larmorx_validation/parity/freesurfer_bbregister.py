@@ -163,11 +163,13 @@ LINES = Lines(PROGRAM, fill, GROUPS, {"smoke": (4, 1), "standard": (80, 2)}, dra
 
 #: FreeSurfer's own whole runs, kept by ``validation/investigations/freesurfer-cleanroom-cortex/heads.py whole``.
 WHOLE = segreg.ROOT / "whole"
-#: Head and call: fMRIPrep's (`--init-coreg`, `--init-header`, an array of `mri_coreg`; 6 and 9 parameters) and sMRIPrep's for a T2w image.
+#: Head and call: fMRIPrep's (`--init-coreg`, `--init-header`, an array of `mri_coreg`; 6 and 9 parameters), sMRIPrep's for a T2w image, and one
+#: begun with `mri_robust_register`.
 CALLS = {
     "sub-01.coreg": "--t2 --6 --init-coreg --initcost @/out.initcost",
     "sub-02.header9": "--t2 --9 --init-header --initcost @/out.initcost",
     "sub-16.array": "--t2 --6 --init-reg {root}/bbr/sub-16/tmp/mri_coreg.lta --initcost @/out.initcost",
+    "sub-16.robust": "--t2 --6 --init-rr --initcost @/out.initcost",
     "sub-RS001.reports": "--bold --12 --init-coreg --o @/out.mgz --fslmat @/out.mat --rms @/out.rms --surf-cost @/out.cost --epi-mask",
     "sub-CTS203.t2w": "--t2 --init-coreg --6 --gm-proj-abs 2 --wm-proj-abs 1",
 }  # fmt: skip

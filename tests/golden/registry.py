@@ -13671,10 +13671,132 @@ def _(ctx: Context) -> dict[str, Any]:
     ])  # fmt: skip
 
 
+@case("cli.freesurfer.mri_surf2surf", covers=("cli:freesurfer mri_surf2surf",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_surf2surf``: values on another subject's vertices both ways and by the nearest alone, shared out, smoothed within
+    a label and by a Gaussian on the sphere, a surface moved by a registration, areas, normals, an annotation, a patch, a selective
+    average, noise, messages."""
+    _cortex(ctx.dir)
+    for d in ("surf", "label"):
+        (ctx.dir / "t" / d).mkdir(parents=True)
+    left, right = ((ctx.dir / f"s/surf/{h}.white").read_bytes() for h in ("lh", "rh"))
+    begin = right.index(b"\n\n") + 2
+    count = struct.unpack(">i", right[begin : begin + 4])[0]
+
+    def moved(surface: bytes, by: tuple[int, int, int], times: int) -> bytes:
+        at = np.frombuffer(surface, ">f4", 3 * count, begin + 8).reshape(-1, 3)
+        to = (times * (at - by)).astype(">f4").tobytes()
+        return surface[: begin + 8] + to + surface[begin + 8 + 12 * count :]
+
+    # (the two sides around the middle, as spheres)
+    (ctx.dir / "s/surf/lh.sphere.reg").write_bytes(moved(left, (-14, 0, 0), 4))
+    (ctx.dir / "t/surf/lh.sphere.reg").write_bytes(moved(right, (14, 1, 0), 4))
+    for name in ("s/surf/lh.orig", "t/surf/lh.orig", "t/surf/lh.white"):
+        (ctx.dir / name).write_bytes(left if name[0] == "s" else right)
+    (ctx.dir / "t/label/lh.cortex.label").write_bytes((ctx.dir / "s/label/lh.cortex.label").read_bytes())  # fmt: skip
+    values = (np.arange(18 * count) * 7919 % 1601 / 16 - 40).astype(np.float32)
+    values[4::9] = 0
+    for name, v in (("v", values), ("avg", np.abs(values[: 4 * count]))):
+        axes = (1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+        head = struct.pack(">7ih15f", 1, count, 1, 1, len(v) // count, 3, 0, 1, *axes)
+        (ctx.dir / f"{name}.mgh").write_bytes(head.ljust(284, b"\0") + v.astype(">f4").tobytes() + bytes(20))  # fmt: skip
+    rows = "TR 2\nTimeWindow 20\nTPreStim 4\nnCond 2\nNh 1\nversion 2\nTER 2\nDOF 100\nNPerCond 10 12\nnruns 1\nntp 90\nnrows 1\nncols 9\nnskip 0\n"
+    rows += "DTOrder 0\nRescaleFactor 1\nHanningRadius 0\nnNoiseAC 0\nBrainAirSeg 0\nGammaFit 0\nNullCondId 0\nSumXtX\n5\nhCovMtx\n0.25\nCondIdMap 0 1\n"
+    (ctx.dir / "avg.dat").write_text(rows)
+    at = np.frombuffer(left, ">f4", 3 * count, begin + 8).reshape(-1, 3)
+    kept = np.flatnonzero(at[:, 2] > 3)
+    points = b"".join(struct.pack(">i", v + 1) + at[v].tobytes() for v in kept)
+    (ctx.dir / "s/surf/lh.up.patch").write_bytes(struct.pack(">2i", -1, len(kept)) + points)
+    regions = b"".join(struct.pack(">2i", v, (v // 40 % 3 + 1) * 65793) for v in range(count))
+    names = b"".join(struct.pack(">2i", k, 2) + b"r\0" + struct.pack(">4i", k, k, k, 0) for k in range(4))  # fmt: skip
+    table = struct.pack(">4i", 1, -2, 4, 2) + b"c\0" + struct.pack(">i", 4) + names
+    (ctx.dir / "s/label/lh.regions.annot").write_bytes(struct.pack(">i", count) + regions + table)
+    given = "--sd . --hemi lh"
+    across, own = f"{given} --srcsubject s --trgsubject t", f"{given} --s s"
+    v = "--sval v.mgh --tval out.mgh"
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": "."}):
+        return _fs_lines(ctx, "mri_surf2surf", [
+        f"{across} {v} --srchits out.h --srcdist out.d --trghits out.i --trgdist out.e.mgh --vtxmap out.m", f"{across} {v} --new --mapmethod nnf --nsmooth 2", f"!{across} {v} --jac --mul 1.5 --trgdist out.e.mgh", f"{own} {v} --fwhm-src 9 --cortex --reshape-factor 5", f"!{across} {v} --prune --nsmooth-in 2 --nsmooth-out 2 --label-src lh.cortex",
+        f"{own} {v} --conv --fwhm 20", f"{across} --sval-xyz white --reg start.dat --tval-xyz s/mri/orig.mgz --tval ./out.asc", f"{own} --projfrac white 0.5 --tval ./out.asc", f"{across} --sval-area white --tval out.mgh --fwhm 6 --norm-var", f"{own} --sval-nxyz white --tval out --tfmt w --frame 2", f"{across} --sval avg.mgh --tval out.mgh --nsmooth 1 --split",
+        f"{across} --sval-annot regions.annot --tval ./out.annot", f"{across} --patch up.patch white 1 --tval ./out.patch", f"{own} --sval-xyz white --reg start.dat --rms out.r", f"{own} {v} --synth --seed 11", "--proj-norm s/surf/lh.white 1.5 ./out.asc",
+        "", "--version", "--sval", "--foo", given, f"{own} --sval none.mgh --tval out.mgh", f"!{own} --sval avg.dat --sfmt w --tval out.mgh", f"{own} {v} --trgsurfreg none", f"!{own} --sval v.mgh --tval out --tfmt w --frame 40",
+    ], _CORTEX_HIDDEN)  # fmt: skip
+
+
+def _cortex_labels(folder: Path) -> None:
+    """Beside :func:`_cortex`'s subject: two labels, one with places of no vertex, regions one of which no vertex has, a segmentation of
+    the head (``h/seg.mgh``; ``h/odd.mgh`` with a label the colour table lacks), the ribbon, defects, a colour table."""
+    (folder / "h").mkdir()
+    white = (folder / "s/surf/lh.white").read_bytes()
+    begin = white.index(b"\n\n") + 2
+    count = struct.unpack(">i", white[begin : begin + 4])[0]
+    at = np.frombuffer(white, ">f4", 3 * count, begin + 8).reshape(-1, 3)
+
+    def label(name: str, vertex: np.ndarray, place: np.ndarray, space: str = "TkReg") -> None:
+        rows = [f"{v} {x:g} {y:g} {z:g} {k % 5}\n" for k, (v, (x, y, z)) in enumerate(zip(vertex, place, strict=True))]  # fmt: skip
+        text = f"#!ascii label , from subject s vox2ras={space}\n{len(rows)}\n{''.join(rows)}"
+        (folder / name).write_bytes(text.encode())
+
+    up, front = np.flatnonzero(at[:, 2] > 2), np.flatnonzero(at[:, 1] > 1)
+    label("h/up.label", up, at[up])
+    label("h/front.label", front, at[front])
+    label("h/scanner.label", up, at[up], "scanner")
+    places = np.arange(900).reshape(-1, 3) * 7919 % 353 / 8 - 22
+    label("h/places.label", np.full(300, -1), places)
+    names = b"".join(struct.pack(">2i", k, 2) + b"r\0" + struct.pack(">4i", k, 9, k, 0) for k in range(4))  # fmt: skip
+    regions = b"".join(struct.pack(">2i", v, (3 if at[v, 2] > 0 else 1) * 65537 + 9 * 256) for v in range(count))  # fmt: skip
+    table = struct.pack(">4i", 1, -2, 4, 2) + b"c\0" + struct.pack(">i", 4) + names
+    (folder / "s/label/lh.gaps.annot").write_bytes(struct.pack(">i", count) + regions + table)
+
+    def head(n: int, size: int, parts: tuple[int, ...]) -> np.ndarray:
+        # (twice the places in mm, so that they are whole)
+        x, y, z = np.meshgrid(*[size * (2 * np.arange(n) - n)] * 3, indexing="ij")
+        far = [abs(-x + away) + abs(y) + abs(z) for away in (28, -28)]
+        side = [np.select([f < 6, f < 18, f < 28], parts[k::2], 0) for k, f in enumerate(far)]
+        return np.where(far[0] < far[1], side[0], side[1]).astype(np.int32)
+
+    _fs_grid(folder / "h/seg.mgh", head(20, 3, (4, 77, 2, 41, 3, 42)), 1, 3.0)
+    _fs_grid(folder / "h/odd.mgh", head(20, 3, (4, 99, 2, 41, 3, 42)), 1, 3.0)
+    _fs_grid(folder / "h/coarse.mgh", np.zeros((6, 6, 6), np.int32), 1, 11.0)
+    _fs_grid(folder / "s/mri/ribbon.mgz", head(24, 2, (2, 41, 2, 41, 3, 42)), 1, 2.0)
+    ribbon = folder / "s/mri/ribbon.mgz"
+    ribbon.write_bytes(gzip.compress(ribbon.read_bytes(), mtime=0))
+    numbers = np.where(np.arange(count) % 61 < 7, np.arange(count) // 61 % 4, 0)
+    _fs_grid(folder / "h/d.mgh", numbers.astype(np.int32)[:, None, None], 1, 1.0)
+    kinds = {0: "Unknown", 2: "Left-WM", 3: "Left-Cortex", 4: "Left-Ventricle", 41: "Right-WM", 42: "Right-Cortex", 77: "WM-hypo"}  # fmt: skip
+    rows = "".join(f"{k} {name} {k} {255 - k} 9 0\n" for k, name in kinds.items())
+    (folder / "h/FreeSurferColorLUT.txt").write_bytes(rows.encode())
+
+
+@case("cli.freesurfer.mri_label2vol", covers=("cli:freesurfer mri_label2vol",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_label2vol``: labels by their places and along the normals, thresholds, counts and parts, other coordinates, an
+    annotation, a segmentation by the most voxels, finer, by tissue and by its parts, the ribbon filled, defects, messages."""
+    _cortex(ctx.dir)
+    _cortex_labels(ctx.dir)
+    to = "--temp mov.mgh --o out.mgh"
+    side, seg = "--subject s --hemi lh", f"--seg h/seg.mgh {to} --regheader h/seg.mgh"
+    both, every = (
+        "--label h/up.label --label h/front.label",
+        "--hits out.h.mgh --label-stat out.s.mgh",
+    )
+    fill = f"--fill-ribbon --identity --o out.mgz {side}"
+    own = {"FREESURFER_HOME": "h", "SUBJECTS_DIR": ".", "FREESURFER_SEED": "7"}
+    with mock.patch.dict(os.environ, own):
+        return _fs_lines(ctx, "mri_label2vol", [
+        f"{both} {to} --identity {every} --offset 7", f"--label h/places.label {to} --reg start.dat --fillthresh 0.05 --labvoxvol 0.7 --stat-thresh 1 {every}", f"{both} {to} --reg start.dat {side} --proj frac 0 1 0.1 --fillthresh 0.2 --pvf out.p.mgh", f"!--label h/up.label {to} --identity --invertmtx {side} --proj abs -1 2 0.75 --pvf out.p.mgh",
+        f"--label h/scanner.label --tkr-template s/mri/orig.mgz {to} --regheader s/mri/orig.mgz", f"--annot s/label/lh.gaps.annot {to} --reg start.dat {side} --proj frac 0 1 0.25 --hits out.h.mgh", f"{seg} --hits out.h.mgh --pvf out.p.mgh", f"{seg} --upsample 2 --fillthresh 0.6 --ttype",
+        "--seg h/seg.mgh --temp s/mri/orig.mgz --o out.mgh --reg start.dat", f"--new-aseg2vol {seg} --resmm 1", f"--new-aseg2vol {seg} --resmm 0.9 --ttype+head", f"!--new-aseg2vol {seg} --resmm -0.4 --ttype", f"{both} {fill} --label-stat out.s.mgh", f"--annot s/label/lh.gaps.annot {fill}", f"!--annot s/label/lh.gaps.annot {fill}",
+        "--defects s/surf/lh.white h/d.mgh s/mri/orig.mgz 1000 0 out.mgh", "!--defects s/surf/lh.white h/d.mgh h/seg.mgh 60 1 out.mgh h/up.label", "", "--version", "--label", "--foo", to, f"--label none.label {to} --identity", f"--label h/places.label {to} --identity {side} --proj abs 0 1 1",
+        "--new-aseg2vol --seg h/odd.mgh --temp h/coarse.mgh --reg start.dat --o out.mgh --resmm 1 --ttype", f"--label h/up.label {to} --identity --offset 2147483647",
+    ], r"MRIseg2SegPVF\(\): (?:Initilizing|done)")  # fmt: skip
+
+
 @case(
     "py.freesurfer.cortex",
     covers=(
         "lx.freesurfer.mri_segreg", "lx.freesurfer.bbregister", "lx.freesurfer.tkregister2_cmdl", "lx.freesurfer.mri_vol2surf",
+        "lx.freesurfer.mri_surf2surf", "lx.freesurfer.mri_label2vol",
     ),
 )  # fmt: skip
 def _(ctx: Context) -> dict[str, Any]:
@@ -13702,7 +13824,27 @@ def _(ctx: Context) -> dict[str, Any]:
         cortex=True,
         **more,
     )
+    white = (ctx.dir / "s/surf/lh.white").read_bytes()
+    (ctx.dir / "s/surf/lh.sphere.reg").write_bytes(white)
+    smooth = lx.freesurfer.mri_surf2surf(
+        subject="s", hemisphere="lh", sval=values.output, nsmooth_out=2, cortex=True, **more
+    )
+    label = ctx.dir / "s/label/lh.cortex.label"
+    filled = lx.freesurfer.mri_label2vol(
+        volume,
+        labels=[label],
+        regheader=[ctx.dir / "s/mri/orig.mgz"],
+        proj=("frac", 0, 1, 0.25),
+        fillthresh=0.1,
+        subject="s",
+        hemisphere="lh",
+        hits=True,
+        **more,
+    )
     return {
+        "mri_label2vol": filled.output.data,
+        "mri_label2vol hits": filled.hits.data,
+        "mri_surf2surf": smooth.output,
         "mri_vol2surf": values.output,
         "mri_segreg": one.output.matrix,
         "bbregister": whole.output.matrix,

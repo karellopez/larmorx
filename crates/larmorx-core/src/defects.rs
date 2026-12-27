@@ -5483,6 +5483,20 @@ defects! {
         "mri_vol2surf --closest-vertex with a surface that holds no volume's geometry ends with the library's error (status 252) even for a point in the surface's own coordinates, which need none; corrected: the vertex is found (a point in scanner coordinates: an error, status 1)";
     FS_2365 = "FS-2365", "FreeSurfer", true,
         "mri_vol2surf --mask or --cortex with a paint file on another subject's vertices looks the label up on the subject's own surface too and says ERROR when that one has fewer vertices (the values are right, status 0); corrected: nothing said";
+    FS_2366 = "FS-2366", "FreeSurfer", true,
+        "mri_surf2surf --sval-tal-xyz with --reg, --reg-inv or --reg-inv-lrrev: the registration given is not used, the Talairach transform is applied twice; corrected: the registration after the Talairach transform";
+    FS_2367 = "FS-2367", "FreeSurfer", true,
+        "mri_surf2surf with a file <values>.dat beside the values that is no header of their selective average (a registration, for example): FreeSurfer ends with an error about the number of frames, or crashes with a .w or curvature file; larmorx leaves that file alone by default, noted; reproduce: FreeSurfer's end";
+    FS_2368 = "FS-2368", "FreeSurfer", true,
+        "mri_surf2surf --cavtx: with a vertex the surface does not have FreeSurfer prints memory (larmorx ends with an error in both modes), and with a registration surface that cannot be read it crashes before its message; larmorx ends with that message by default, noted; reproduce: the crash's status, 139";
+    FS_2369 = "FS-2369", "FreeSurfer", true,
+        "mri_surf2surf --frame below 0 with a .w or curvature file as output: FreeSurfer writes memory that lies before its values; larmorx ends with an error in both modes, noted";
+    FS_2370 = "FS-2370", "FreeSurfer", true,
+        "mri_surf2surf leaves out files that were asked for, without a word: every report of the mapping (--srchits, --srcdist, --trghits, --trgdist, --vtxmap) with --new, and --vtxmap with --jac; corrected: written";
+    FS_2371 = "FS-2371", "FreeSurfer", true,
+        "mri_surf2surf --patch with another choice of values (--sval-xyz, --sval-area, --projabs, ...): FreeSurfer takes them of the registration surface that the patch cuts, whatever surface was named, and may write them as a patch; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's output";
+    FS_2372 = "FS-2372", "FreeSurfer", true,
+        "mri_surf2surf --jac with --trgdist: FreeSurfer writes the sum of a target vertex' distances to the source vertices it was mapped with, not their mean as without --jac; corrected: the mean";
     FS_2430 = "FS-2430", "FreeSurfer", true,
         "mris_volmask --cap_distance with a number of 2^31 or more (or inf): no voxel gets a distance and the masks are empty, with status 0; larmorx measures the distances by default, noted; reproduce: the empty masks";
     FS_2431 = "FS-2431", "FreeSurfer", false,

@@ -94,3 +94,18 @@ lx.freesurfer.mri_surf2surf(srcsubject="fsaverage", trgsubject="sub-01", hemisph
 "--srcdump, --trgdump, --cavtx" = "text for the program's authors"
 "--usediff, --nousediff" = "read, and without an effect"
 "--help, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-cortex"
+record = "freesurfer-surf2surf"
+about = """
+Its files and lines are FreeSurfer's: on three real heads the thickness and the areas on `fsaverage`, its parcellation on a head, the white surface in a functional
+image's space and a whole functional series on the cortex mapped and smoothed, and `recon-all -qcache`'s smoothing on `fsaverage`: every one is the same, to the last bit; by default
+it differs only where a defect below is corrected. The files are the same for any number of threads.
+
+**Speed.** First estimates on a busy machine, both programs on one thread, on four and on eight: a thickness map onto `fsaverage` 5.6, 5.0 and 3.8 s for FreeSurfer's program, 0.20, 0.12
+and 0.12 s here; a series of 240 time points onto `fsaverage` 7.2, 6.0 and 6.2 s against 0.5; the same series smoothed by 6 mm on the subject's own surface 21, 14 and 12 s against 1.4, 0.7 and
+0.7; `-qcache`'s smoothing by 25 mm 4.0, 2.2 and 2.3 s against 0.8, 0.3 and 0.3. It holds an eighth to a half of FreeSurfer's memory.
+
+The reports of the mapping (`srchits`, `srcdist`, `trghits`, `trgdist`, `vtxmap`) are written with `new=True` too. The smoothing by a Gaussian on the sphere (`--conv`), the
+distances of a registration (`--rms`), patches and the two programs of their own are there on the command line."""

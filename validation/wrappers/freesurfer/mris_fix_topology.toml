@@ -77,3 +77,17 @@ defect_labels = { is = "values: The number of the defect each vertex of the sphe
 "-rusage" = "read, and without an effect on anything"
 "-verbose, -verbose_low, -warnings, -errors, -diag, -save, -movie, -V" = "what the program says, and files for looking at its work while it runs"
 "-help, -usage, -version, -?, -H, -U" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-topology"
+record = "freesurfer-fix-topology"
+about = """
+With `upstream_defects="reproduce"` it gives FreeSurfer's corrected surface bit for bit and its three defect files byte for byte: recon-all's call on
+the twelve recorded hemispheres, and every option on small made subjects. By default it makes the same patches and then draws the faces that
+still cut each other apart, which FreeSurfer's file keeps (FS-1756): a few vertices of the patches move for it, and where the first surface
+crosses itself outside them a few there; no two faces of the file cross. Its answer is the same for any number of threads.
+
+**Speed**, first estimates on a busy machine: one adult's hemisphere of 15 defects 28, 12 and 9 s at 1, 4 and 8 threads (FreeSurfer 98 s at one,
+the only number it uses in recon-all); the slowest recorded one, 78 defects of a head that moved, 86 s at 4 (FreeSurfer 1,925 s at one). Memory: as FreeSurfer's, about 700 MiB.
+
+Not there: the counts of FreeSurfer's own data structure that a variable of its environment prints (`FREESURFER_intersectDefectEdges_stats`)."""

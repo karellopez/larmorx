@@ -44,6 +44,8 @@ pub(crate) struct Patch {
 /// Where FreeSurfer's program comes to grief while it makes a patch.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Trouble {
+    /// An edge that reaches the far side of the sphere was laid out (FreeSurfer says so once a run).
+    pub far: bool,
     /// An edge without a whole list of those that cross it was looked at after another was taken (FS-1576).
     pub late: bool,
     /// A vertex with edges was done without (FS-1574).
@@ -54,7 +56,11 @@ pub(crate) struct Trouble {
 
 impl Trouble {
     /// What a patch's trouble does to the program, once its turn has come.
-    pub fn check(self, p: &mut Process) -> Result<(), Stop> {
+    pub fn check(self, p: &mut Process, curious: &mut bool) -> Result<(), Stop> {
+        if self.far && !*curious {
+            *curious = true;
+            p.put_out(b"Large defect found - not a problem, but a curiousity\n");
+        }
         if self.late {
             p.note(
                 &FS_1576,
@@ -192,7 +198,7 @@ impl Patch {
     #[inline(always)]
     pub(super) fn is_blocked(&mut self, b: &Bench, e: u32) -> bool {
         let Some(list) = b.crossing.as_ref().map(|c| &c[e as usize]) else {
-            return b.barred[e as usize] || self.is_crossed(b, e);
+            return self.look(b, e);
         };
         let taken =
             |e: &u32| self.is_taken[*e as usize] || b.edges[*e as usize].kind == Kind::There;
@@ -205,6 +211,14 @@ impl Patch {
         // (FreeSurfer lays the edges out at the first such question, and only then takes in those added since)
         self.trouble.late |= !self.asked && !self.taken.is_empty();
         self.asked = true;
+        self.look(b, e)
+    }
+
+    /// Whether an edge that is there crosses the edge `e`, looked for on the plane.
+    #[inline(always)]
+    fn look(&mut self, b: &Bench, e: u32) -> bool {
+        let [v, w] = b.edges[e as usize].ends;
+        self.trouble.far |= b.far_around | b.far[v as usize] | b.far[w as usize];
         b.barred[e as usize] || self.is_crossed(b, e)
     }
 

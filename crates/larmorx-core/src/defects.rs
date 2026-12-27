@@ -4465,6 +4465,8 @@ defects! {
         "mris_fix_topology's two lines about the corrected surface's face areas hold no numbers (-nan +- -nan (1000.00-->-1.00)): it divides by an area that was never set; corrected: the areas' mean, spread, least and largest";
     FS_2209 = "FS-2209", "FreeSurfer", true,
         "mris_fix_topology -correct_defect ends with an error's status (252) though it did what it was asked; corrected: status 0";
+    FS_2400 = "FS-2400", "FreeSurfer", true,
+        "mris_fix_topology's greedy search (without -ga), where no defect keeps a vertex, writes a surface with as many vertices as the given one had: those of the defects lie at the coordinates' origin, without a face; corrected: they are left out";
     FS_1759 = "FS-1759", "FreeSurfer", true,
         "mri_em_register -trans 0, -max_angle 0 and fewer than one step (-steps, -s) make a search that never ends; larmorx looks at a range of one value once, and fewer than one step is an error, in both modes";
     FS_1800 = "FS-1800", "FreeSurfer", true,

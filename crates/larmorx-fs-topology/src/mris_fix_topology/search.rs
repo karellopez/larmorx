@@ -32,6 +32,8 @@ pub(crate) struct Run {
     /// The defects searched so far, the number the next elimination of a fifth goes by (those of a tenth have it too), the surfaces saved
     /// for a movie.
     pub searched: i32,
+    /// Whether an edge on the far side of the sphere has been told of.
+    pub curious: bool,
     eliminations: u8,
     pub movie: usize,
     /// The weights in use: the options', or the environment's from the first defect searched on.
@@ -51,6 +53,7 @@ impl Run {
             crossovers: 0,
             eliminated: 0,
             searched: 0,
+            curious: false,
             eliminations: 1,
             movie: 0,
             weights: o.weights,
@@ -371,7 +374,7 @@ impl<'a> Search<'a> {
 
     /// A judged patch met in its turn: what went wrong while it was made and judged is told.
     fn meet(&mut self, j: &Judged) -> Result<(), Stop> {
-        j.trouble.check(self.p)?;
+        j.trouble.check(self.p, &mut self.run.curious)?;
         tell_flat(self.p, self.b, &j.flat);
         self.count(j);
         self.judged += 1;

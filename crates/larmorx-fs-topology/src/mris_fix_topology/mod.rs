@@ -324,6 +324,12 @@ impl Counts {
         Counts([mesh.vertices(), mesh.faces().len(), mesh.edges()].map(|n| n as i64))
     }
 
+    /// The corrected surface's, by its lists: a vertex without a face counts, and an edge that no face has.
+    fn of_lists(c: &Corrected) -> Counts {
+        let ends: usize = c.near.iter().map(Vec::len).sum();
+        Counts([c.near.len(), c.faces.len(), ends / 2].map(|n| n as i64))
+    }
+
     fn told(&self) -> String {
         let [v, f, e] = self.0;
         let x = v - e + f;
@@ -550,7 +556,13 @@ fn end(
     } else if o.uncross {
         uncross(p, &mesh, &mut c.original, outside, threads);
     }
-    p.put_err(format!("after topology correction, {}\n", Counts::of(&mesh).told()).as_bytes());
+    p.put_err(
+        format!(
+            "after topology correction, {}\n",
+            Counts::of_lists(&c).told()
+        )
+        .as_bytes(),
+    );
     // (a surface of its own: nothing of how the given one was made goes with it)
     let mut out = Surface {
         mesh,

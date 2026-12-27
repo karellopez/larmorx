@@ -170,7 +170,7 @@ def balls(args: argparse.Namespace) -> int:
 
     bad = 0
     for case in sorted(Path(args.folder).iterdir()):
-        words, mode, got = (case / "ours.txt").read_text().splitlines()[:3]
+        words, _, got = (case / "ours.txt").read_text().splitlines()[:3]
         with tempfile.TemporaryDirectory(dir=args.scratch) as home:
             sub = Path(home) / "s"
             shutil.copytree(case / "s", sub)
@@ -250,7 +250,13 @@ def calls(args: argparse.Namespace) -> int:
                     t0 = time.monotonic()
                     done = subprocess.run([*shlex.split(args.program), *argv], cwd=sub / "surf", env=env, capture_output=True, text=True, check=False)  # fmt: skip
                     seconds = time.monotonic() - t0
-                status = 139 if done.returncode == -11 else 134 if done.returncode == -6 else done.returncode
+                status = (
+                    139
+                    if done.returncode == -11
+                    else 134
+                    if done.returncode == -6
+                    else done.returncode
+                )
                 got.append((status, stream(done.stdout, place), stream(done.stderr, place), kept(place)))  # fmt: skip
                 if args.keep:
                     to = Path(args.keep) / name / {"a": "official", "b": "ours"}[who]

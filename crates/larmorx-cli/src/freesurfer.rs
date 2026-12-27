@@ -615,6 +615,8 @@ mod tests {
         // every program of the volumes' and the surfaces' crates is a tool (`mris_place_surface` once all its options are there)
         let volumes = larmorx_fs_volumes::PROGRAMS.iter().map(|p| p.0);
         let surfaces = larmorx_fs_surfaces::PROGRAMS.iter().map(|p| p.0);
+        let topology = larmorx_fs_topology::PROGRAMS.iter().map(|p| p.0);
+        let surfaces = surfaces.chain(topology);
         for name in volumes.chain(surfaces.filter(|name| *name != "mris_place_surface")) {
             assert!(clean_room(name).is_some(), "{name}");
         }

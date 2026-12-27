@@ -363,8 +363,10 @@ fn what_is_looked_at_on_the_way() {
     assert!(!surf.join("lh.orig.premesh").exists());
     let b = std::fs::read(surf.join("lh.defect_status")).expect("the vertices' states");
     let state: Vec<f32> = b[15..]
-        .chunks_exact(4)
-        .map(|c| f32::from_be_bytes([c[0], c[1], c[2], c[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_be_bytes(*c))
         .collect();
     let in_defects = state.iter().filter(|v| **v != 0.0).count();
     assert!(in_defects > 2 && state.contains(&1.0), "{in_defects}");

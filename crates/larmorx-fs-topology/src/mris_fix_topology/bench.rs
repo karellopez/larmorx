@@ -272,8 +272,9 @@ pub(crate) struct Bench {
     pub barred: Vec<bool>,
     pub crossing: Option<Vec<Crossing>>,
     pub test: Test,
-    /// Whether part of it lies on the far side of the sphere.
-    pub curious: bool,
+    /// The vertices on the far side of the sphere from the defect's middle, and whether an edge around it reaches one.
+    pub far: Vec<bool>,
+    pub far_around: bool,
 }
 
 impl Bench {
@@ -393,12 +394,14 @@ impl Bench {
                 .collect();
             crossings(&lines, &around, threads)
         });
-        let curious = list
+        // (the bench's vertices on the far side of the plane, where nothing is laid out as it lies)
+        let far: Vec<bool> = sphere
             .iter()
-            .enumerate()
-            .map(|(i, _)| i as u32)
-            .chain(fixed.iter().flat_map(|l| l.ends))
-            .any(|v| dot(&frame.axes[2], &sphere[v as usize]) <= 0.1);
+            .map(|q| !test.plain && dot(&frame.axes[2], q) <= 0.1)
+            .collect();
+        let far_around = fixed
+            .iter()
+            .any(|l| l.ends.iter().any(|&v| far[v as usize]));
         Bench {
             kept,
             patch: list.len(),
@@ -417,7 +420,8 @@ impl Bench {
             barred,
             crossing,
             test,
-            curious,
+            far,
+            far_around,
         }
     }
 }

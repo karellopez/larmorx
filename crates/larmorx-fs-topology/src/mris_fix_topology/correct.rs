@@ -2,7 +2,7 @@
 //! Each defect's best patch looked for and built into the corrected surface (`specs/mris_fix_topology.md` §4 steps 5 to 7, §4d step 4,
 //! §4f).
 
-use larmorx_core::defects::{FS_1561, FS_1569, FS_1570, FS_1572, FS_2209};
+use larmorx_core::defects::{FS_1561, FS_1569, FS_1570, FS_1572, FS_2209, FS_2400};
 use larmorx_fs_core::clib::{atof, atoi};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
@@ -49,9 +49,18 @@ pub(crate) fn correct(p: &mut Process, w: &Work) -> Result<(Corrected, Run), Sto
     let is_greedy = w.how == How::Greedy;
     let mut c = Corrected::new(&s.mesh, w.all, &l.inside, &at, is_greedy);
     drop(sphere);
+    // (the vertices are counted anew with the first defect's vertex that is used again: observed)
+    if is_greedy && c.near.len() < c.given && !w.all.iter().any(|d| d.kept.contains(&true)) {
+        p.note(
+            &FS_2400,
+            "vertices of defects that keep none, at the coordinates' origin",
+        );
+        if p.mode().reproduce() {
+            c.fill_up();
+        }
+    }
     let mut run = Run::new(o);
     let plain = p.env.get("FREESURFER_intersectDefectEdges_old").is_some();
-    let mut curious = false;
     for (i, d) in w.all.iter().enumerate() {
         if o.only >= 0 && i as i32 != o.only {
             continue;
@@ -92,10 +101,6 @@ pub(crate) fn correct(p: &mut Process, w: &Work) -> Result<(Corrected, Run), Sto
                 }
             }
             let b = Bench::new(&c, &list, kept, &hull, edges, test, s.threads);
-            if b.curious && !curious && !plain {
-                curious = true;
-                p.put_out(b"Large defect found - not a problem, but a curiousity\n");
-            }
             patch(p, w, &mut c, &mut run, (i, d), &b, limits)?;
             let [v, f, e] = c.counts();
             let (x, t) = (v - e + f, 3 + i as i64 - w.all.len() as i64);
@@ -221,7 +226,7 @@ fn patch(
     if in_order {
         let best = Best::plain(b.edges.len(), b.kept);
         room.patch.make(b, &best.order, &best.gone);
-        room.patch.trouble.check(p)?;
+        room.patch.trouble.check(p, &mut run.curious)?;
         room.lay.settle(b, &room.patch, &judge.pull, judge.image);
         tell_flat(p, b, &room.lay.flat);
         c.build(b, &room.patch, &room.lay);

@@ -74,11 +74,9 @@ impl Corrected {
         }
         let of = |at: &[Four]| list.iter().map(|&v| at[v as usize]).collect::<Vec<_>>();
         let mut ripped = vec![false; n];
-        for d in all {
-            for (&v, &kept) in d.vertices.iter().zip(&d.kept) {
-                if place_of[v as usize] != u32::MAX {
-                    ripped[place_of[v as usize] as usize] = !kept;
-                }
+        if !only_kept {
+            for (&v, &kept) in all.iter().flat_map(|d| d.vertices.iter().zip(&d.kept)) {
+                ripped[place_of[v as usize] as usize] = !kept;
             }
         }
         let mut near = vec![Vec::new(); n];
@@ -122,6 +120,24 @@ impl Corrected {
             faces,
             corners,
         }
+    }
+
+    /// Vertices at the coordinates' origin without a neighbour or a face behind the others, as many as the given surface has more.
+    pub fn fill_up(&mut self) {
+        let n = self.given;
+        for at in [
+            &mut self.original,
+            &mut self.sphere,
+            &mut self.current,
+            &mut self.normal,
+        ] {
+            at.resize(n, [0.0; 4]);
+        }
+        self.reached.resize(n, 0);
+        self.was.resize(n, [0, 0]);
+        self.ripped.resize(n, false);
+        self.near.resize(n, Vec::new());
+        self.corners.resize(n, Vec::new());
     }
 
     /// A defect's patch built in for good, its vertices where they were moved to; the kept ones it does not reach are ripped.

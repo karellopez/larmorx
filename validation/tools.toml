@@ -1118,6 +1118,20 @@ status = "`experimental` ({freesurfer-curvature.pass} of {freesurfer-curvature.c
 
 
 [[tool]]
+id = "freesurfer-fix-topology"
+title = "FreeSurfer's mris_fix_topology, clean room (a surface of the cortex without holes and handles)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_fix_topology"]
+how = "clean room, `experimental` (2026-12-27: every search, option, message, file and failure case of `specs/mris_fix_topology.md`; not there: the counts of FreeSurfer's own data structure, `FREESURFER_intersectDefectEdges_stats`; `-diag`, `-diagonly` and `-v` from the specification alone; the replica in `larmorx-freesurfer`, not released yet; FS-1756, FS-2206, FS-2208 and FS-2209 corrected by default)"
+validation = "[{freesurfer-fix-topology.pass} of {freesurfer-fix-topology.compared}](record:freesurfer-fix-topology) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's call on the recorded hemispheres, every vertex and face of the corrected surface"
+
+[[record]]
+id = "freesurfer-fix-topology"
+larmorx = "`larmorx freesurfer mris_fix_topology` (clean room, `crates/larmorx-fs-topology`)"
+reference = "FreeSurfer 8.2.0's `mris_fix_topology`, run beside larmorx in a folder made for the case; recon-all's own files and log"
+status = "`experimental` ({freesurfer-fix-topology.pass} of {freesurfer-fix-topology.compared} cases identical)"
+
+[[tool]]
 id = "freesurfer-smooth"
 title = "FreeSurfer's mris_smooth, clean room (a surface's vertices averaged with their neighbours, with the curvature and area of what comes out)"
 eco = "freesurfer"

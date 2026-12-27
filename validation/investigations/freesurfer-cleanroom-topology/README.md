@@ -9,11 +9,23 @@ B="scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurf
 $B recorded [--heads ds005454-sub-16] [--threads 4]        # recon-all's call on the recorded hemispheres: the four files and every line of the run
 $B one --head ds005454-sub-16 --hemi lh -- -niters 0 -patches 400 -correct_defect 11 -seed 3   # both programs on one call: the lines, first patches by their fitness
 $B patches --head ds005454-sub-16 --hemi lh --defect 6 -- -niters 1       # `-save`: each first patch as it is made, smoothed and fitted, bit by bit
+$B calls --file <calls> --balls <folder> [--only <name>] [--keep <folder>]   # both programs on the calls of a file (`<name> | <a ball, or head:hemi> | <NAME=value ...> | <options>`): status, both streams, every file
 LARMORX_KEEP_TOPOLOGY=<folder> cargo test --release -p larmorx-fs-topology --test fix_topology; $B balls --folder <folder>   # the crate's own small cases by the official program
 ```
 
 - Every official run goes through the oracle-output cache; `beside.py` refuses any option it does not know to be harmless (a debugging option of an official FreeSurfer program prints the licence file).
 - **One term at a time**: `-mri 0 -curv 0 -unmri 0` leaves the curvatures alone in the printed fitness, six decimals of it, over a thousand first patches a run (`-niters 0 -patches 1000`): the way each rounding was found.
+
+## Results (relay 2, 2026-12-27; `reproduce`)
+
+- **Every option but the printed counts of FreeSurfer's own data structure**: 103 calls on small made subjects give the official program's status, both streams and every file (up to 945 files a call): the three searches, every kind of smoothing, `-edge_table`, `-variable`, `-add`, the soap bubble, `-save` with `-movie`, the louder
+  modes, the environment's switches; on recorded heads the same but for the lines about crossing faces (below). The suite `freesurfer-fix-topology` holds the lines.
+- **Found by these runs, not in the options' specification** (all sent to its writer): one number per edge in the order the third smoothing chooses by, kept by the border from patch to patch; the lists of crossing edges hold 1,000 whatever the defect's size, in the table's order, and a general exchange does not note where the edges went;
+  a replacement's files are named by its parent's place; the elimination's number of `-save`; the positions `-wi` writes after each kind of smoothing.
+- **Question 16 is one face**: in the patches that differ, FreeSurfer has turned the corners of one thin triangle round (the same face at the same place of the list, another first corner), so its normal's last bits differ and the rounds of moves blow them up. ds005454 lh, defect 11, seed 3, patch 938: the face 92690, 63345, 69997 is
+  63345, 69997, 92690 in FreeSurfer; ds002422 lh, defect 15, seed 6, patch 266: 146259, 90668, 146308 is 146308, 146259, 90668. In both the first vertex lies nearly on the line between the other two. The corners' normals as the specification has them do not say so in either precision.
+- **Faces of no area**: in 1,200 pairs of small triangles the crossing test of `larmorx-fs-surf` gives the official answer on all 591 proper pairs; where one triangle's corners lie on a line it says "crossing" in 255 pairs of 559 where FreeSurfer says "none" (FreeSurfer: only where the line runs through the other triangle, or lies in its plane as the second of the two).
+  The greedy search makes such faces from a surface of whole half millimetres: other counts in the lines, the same corrected surface.
 
 ## Results (relay 1, 2026-12-25; `reproduce`)
 
@@ -21,4 +33,3 @@ LARMORX_KEEP_TOPOLOGY=<folder> cargo test --release -p larmorx-fs-topology --tes
 - 2,000 of 2,000 first patches of five defects have FreeSurfer's fitness to the sixth decimal; four small balls with a handle and a fold (`tests/fix_topology.rs`) its files and lines.
 - **Open.** One term at a time, over 6,012 first patches of three large defects (seeds 3 to 6): four patches differ in the intensities' term (one of them in the curvatures' too), by 1e-6 to 1e-3; a fifth differs in
   all four terms, so its shape or its place does. The generations' lines that differ on three hemispheres are of this kind. No kept patch of the twelve hemispheres is touched.
-- The program is not in larmorx's command line yet (it refuses, by name, the options it does not do): until it is, `--program` is a small runner of `larmorx_fs_topology::run`.

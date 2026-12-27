@@ -69,7 +69,7 @@ MEMORY = ("FS-308", "FS-309", "FS-504", "FS-307", "FS-310", "FS-167")
 
 
 #: How many grey levels ``nu.mgz`` may lie from the recorded one by default. FreeSurfer's own script with correctly rounded
-#: maths lies as far from it (ds000114's three heads: 21 to 61 voxels by up to 3) and is the default's volume, voxel for
+#: maths lies as far from it (ds000114's four heads: 21 to 61 voxels by up to 3) and is the default's volume, voxel for
 #: voxel; one voxel of the head a grey level brighter moves another by 3 too
 #: (``validation/investigations/freesurfer-cleanroom-nu-correct/spread.py``).
 GREY = 3

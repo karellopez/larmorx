@@ -17,14 +17,14 @@ FreeSurfer's N4 runs on one thread whatever the count. An official program is ne
 `python -P spread.py --work <folder> <run> ...` runs recon-all's call for `nu.mgz` on recorded heads again by FreeSurfer's
 script, changed as little as it can be, and compares each volume with the recorded one (16,777,216 voxels):
 
-| | ds000114 base | long | tp1 |
-|---|---|---|---|
-| FreeSurfer, 1 and 4 threads | 0 | 0 | 0 |
-| FreeSurfer with correctly rounded logarithms and exponentials | 35, by up to 3 | 21, by up to 3 | 61, by up to 3 |
-| FreeSurfer, the middle voxel a grey level brighter | 0 | 1, by 2 | 0 |
-| FreeSurfer, a voxel 20 rows on a grey level brighter | 0 | 1, by 3 | 1, by 3 |
-| larmorx by default | 35, by up to 3 | 21, by up to 3 | 61, by up to 3 |
-| ... against FreeSurfer with correctly rounded maths | **0** | **0** | **0** |
-| larmorx with `reproduce` | 0 | 0 | 0 |
+| | ds000114 base | long | tp1 | tp2 |
+|---|---|---|---|---|
+| FreeSurfer, 1 and 4 threads | 0 | 0 | 0 | 0 |
+| FreeSurfer with correctly rounded logarithms and exponentials | 35, by up to 3 | 21, by up to 3 | 61, by up to 3 | 48, by up to 3 |
+| FreeSurfer, the middle voxel a grey level brighter | 0 | 1, by 2 | 0 | 0 |
+| FreeSurfer, a voxel 20 rows on a grey level brighter | 0 | 1, by 3 | 1, by 3 | 1, by 2 |
+| larmorx by default | 35, by up to 3 | 21, by up to 3 | 61, by up to 3 | 48, by up to 3 |
+| ... against FreeSurfer with correctly rounded maths | **0** | **0** | **0** | **0** |
+| larmorx with `reproduce` | 0 | 0 | 0 | 0 |
 
 So the default's 3 grey levels are the last bits of the C library's logarithms and exponentials and nothing else.

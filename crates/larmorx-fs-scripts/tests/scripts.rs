@@ -192,13 +192,16 @@ fn cortex_commands() {
             "mri_label2label --label-cortex @/s/surf/rh.white.preaparc @/s/mri/aseg.presurf.mgz {k} @/o/rh.{name}.label"
         )
     };
-    // (the labels' folder by its real name, which may be another)
+    // (the labels' folder by its real name, which may be another; macOS's holds the given one, which `run` has
+    // made `@` already)
+    let given = at.path().to_str().unwrap().replace('\\', "/");
     let real = fs::canonicalize(at.path().join("o")).unwrap();
     let real = real
         .to_str()
         .unwrap()
         .replace(r"\\?\", "")
-        .replace('\\', "/");
+        .replace('\\', "/")
+        .replace(&given, "@");
     let out = out.replace('\\', "/").replace(&real, "@/o");
     assert_eq!(
         (status, lines(&out, "mri_label2label")),

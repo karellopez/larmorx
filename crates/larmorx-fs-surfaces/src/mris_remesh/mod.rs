@@ -174,10 +174,10 @@ fn finish(
     say(p, "Removing intersections\n");
     s.remove_crossings(p);
     let now = s.vertices();
-    let by = now as f32 / before as f32;
+    let by = now as f64 / before as f64;
     let line = format!(
         "Remeshed surface quality stats nv0 = {before}  nv = {now}  {}\n",
-        g(by.into())
+        g(by)
     );
     let at = s.at.clone();
     s.measure_but_distances(p)?;

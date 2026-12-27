@@ -72,7 +72,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *on("lh.open", "--remesh --iters 2"), *on("lh.free", "--remesh --iters 2"), *on("rh.cube", "--remesh --iters 2"), *on("lh.rough", "--remesh --iters 4"), *on("lh.fin", "--remesh --iters 2")]),
     "count": ("--nvert and --desired-face-area: a count of vertices", [
         *on("lh.cube", "--nvert 150 --iters 2", "--nvert 300", "--nvert -5", "--nvert 100 --iters 0", "--nvert 12 --iters 2", "--nvert 0 --iters 1", "--desired-face-area 0.8 --iters 2", "--desired-face-area -1", "--desired-face-area 0", "--desired-face-area nan"),
-        *on("lh.dent", "--nvert 200 --iters 1"), *on("lh.rough", "--nvert 120 --iters 3", "--desired-face-area 0.4")]),
+        *on("lh.dent", "--nvert 200 --iters 1"), *on("lh.rough", "--nvert 120 --iters 3", "--desired-face-area 0.4", "--nvert 385 --iters 1")]),
     "length": ("--edge-len", [
         *on("lh.cube", "--edge-len 0.6 --iters 2", "--edge-len 1.7", "--edge-len nan", "--edge-len 30"), *on("lh.dent", "--edge-len -1 --iters 1"), *on("lh.rough", "--edge-len 0.9")]),
     "messages": ("the command line, and files that are not there or cannot be written", [

@@ -69,7 +69,7 @@ line 125` reported (FreeSurfer's behaviour, kept).
 ## 3. The neighbourhoods
 
 The neighbourhood size and distances set (`-nbrs`, 2 by default). With `-distances n k` (n > 0) the long-range
-neighbours sampled (random draws: with `-seed` reproducible; without, FS-04).
+neighbours sampled (random draws: with `-seed` reproducible; without, FS-04; once the smallest angle between a ring's accepted draws is below 2^-23, every further draw is taken, one in the same place as another too).
 
 ## 4. `-distance <mm>` (when above 0)
 
@@ -100,7 +100,7 @@ Truncation on line <L>`):
 | `contrast` | the curvature contrast | * | `writing curvature contrast to ...`, `done.` | 262 |
 | `neg` | (a patch's status set to plane first; the metric properties computed; negative faces counted) the negative curvature | no | `writing negative vertex curvature to ...`, `<n> negative triangles`, `done.`; then **prints** each unripped vertex with a face of negative area, one number per line | 281 |
 | `max`, `min` | the larger, smaller principal curvature (`max` prints the range the library reports, `kmin = ..., kmax = ...`; `min` nothing) | * | `writing curvature maxima to ...` / `minima`, `done.` | 325, 342 |
-| `stretch` | (the original properties read: the `smoothwm` surface beside it; none: FS-2260) the stretch, with a scale of 1: the total area kept is the present surface's | * | `writing curvature stretch to ...`, `done.` | 360 |
+| `stretch` | (the original properties read: the `smoothwm` surface beside it; none: FS-2260) the stretch, with a scale of 1: the total area kept is the present surface's (`smoothwm` is measured as a patch: a vertex without a normal is moved within a plane, no face turned round) | * | `writing curvature stretch to ...`, `done.` | 360 |
 | `-w` | the Gaussian curvature; with `-thresh` above 0 its histogram threshold; averaged; reported `writing Gaussian curvature to <path>/<name><suffix>.K<type>...`; normalized with `-n`; written twice (with and without the curvature name `<name><suffix>.K<type>`); then the mean curvature the same way, reported `done.` and `writing mean curvature to ...H<type>...`, its curvature name **printed**, written (a failure ends with status 1) | | | 377, 401 |
 
 `<type>` is `.mgz` with `-mgz`, else nothing. Each `writing ...` line ends with a new line, `done.` stands on its own. Each write that fails (other than the mean curvature's): FS-1607 (the Gaussian map is written twice, so what its writer says comes twice).
@@ -109,10 +109,10 @@ Last, prints `mris_curvature done.`; status 0.
 
 ## 6. `-param <file>`
 
-The map on the sphere in `<file>` is read (`specs/mrisp_paint.md` §3: a TIFF's pages or a volume's slices as frames; the name is
-used whole; `#<n>` in it makes page `n` of a TIFF the map's first frame) and sampled at the surface's vertices (§3 there): its frame 0, or with
+The map on the sphere in `<file>` is read (`specs/mrisp_paint.md` §3: a TIFF's pages or a volume's slices as frames; **for a TIFF alone** the last `#<n>`
+of the name is cut off: the pages from `n` on are the frames, all of them for `n` below 0, none for `n` equal to their count, and beyond it `ImageAlloc: could not allocate <rows>x<cols> buffer`, status 0: FS-864; any other name is used whole) and sampled at the surface's vertices (§3 there): its frame 0, or with
 `-nparam`'s `#<n>` the frame `n`, normalized by the root of the next frame's sample when `-nparam` was given; then normalized
-with `-n` (or `-median`), not averaged. Reports `writing parameterized curvature to <path>/<name><suffix>.param...`, writes it
+with `-n` (or `-median`), not averaged. Reports `writing parameterized curvature to <path>/<name><suffix>.param...` (with a line end), writes it
 (FS-1607), reports `done.`; prints `mris_curvature done.`; no other output is written. A file that cannot be read: FS-1622. The
 map's own refusals: FS-1614 to FS-1616.
 

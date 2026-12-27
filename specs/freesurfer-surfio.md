@@ -5078,9 +5078,23 @@ else 1. The coplanar test projects onto the axis plane where `N1` is largest (`|
 edge of U (Antonio's test: `A` the V edge, `B = U0 - U1`, `C = V0 - U0` in the plane's two axes, `f =
 Ay Bx - Ax By`, `d = By Cx - Bx Cy`; when `f > 0` and `0 <= d <= f`, or `f < 0` and `f <= d <= 0`,
 `e = Ax Cy - Ay Cx` in `[0, f]` (or `[f, 0]`) is an intersection), then whether `V0` lies in U or `U0`
-in V (the three edge-line values all of one sign, strictly). `triangle_ray_intersect` and
-`intersect_RayTriangle` (the file's ray tests) as their sources; no default-path program in this wave
-calls them.
+in V (the three edge-line values all of one sign, strictly).
+
+**136.6a A ray and a face** (`triangle_ray_intersect(p, n, U0, U1, U2)`; `mris_expand -norm`, §158.9; relay 56). `p`, `n` and the
+corners in `double`, but **how far the plane lies is worked out in single precision**:
+1. `b1 = U1 - U0`; `b2 = b1 x (b1 x (U2 - U0))`; each over its length (`sqrt((x² + y²) + z²)`; a length below
+   `FLT_EPSILON`: no hit), all `double`.
+2. The 3 x 3 matrix of `float`s with the columns `b1`, `b2`, `-n` (each number rounded), its inverse by
+   `specs/freesurfer-maths.md` §17.5's "SVD inverse" (`float`), times `p - U0` rounded to `float` (§8.1's
+   product): the third number of the product is `t` (a `float`).
+3. The hit `q = p + t n` (`double`). (A `t` below 0 is a hit too: §158.9 asks for its side.)
+4. For each edge in turn, from `A` to `B` with the third corner `C` (U0 U1 U2, then U1 U2 U0, then U2 U0 U1):
+   `l = (B - A) / |B - A|`, `f = l (l . (C - A))`; `(C - A - f) . ((q - A) - f)` (`double`, dot products left to
+   right) below 0 and not within 1e-15 of it: no hit.
+`intersect_RayTriangle` (softsurfer's test): `n = (V1 - V0) x (V2 - V0)`, length 0: -1; `a = -n . (p - V0)`, `b = n . d`
+(rounded to `float`); `|b| < 1e-8`: 2 when `a` is 0, else 0; `r = a / b` (`float`) below 0: 0; `q = p + r d`; then with
+`uu, uv, vv, wu, wv` (`float`, `w = q - V0`) and `D = uv uv - uu vv`: `s = (uv wv - vv wu) / D` outside `[0, 1]`: 0;
+`t = (uv wu - uu wv) / D` below 0 or `s + t` above 1: 0; else 1.
 
 **136.7 Filling holes** (`MRISfillHoles(surf, fieldname, mri, thresh)`). Both a field name and a
 volume: `ERROR: MRISfillHoles(): fieldname=<name> and mri is non-null`, -1; neither: `ERROR:
@@ -6260,7 +6274,7 @@ face <n> is outside the surface's <nf> faces (FreeSurfer reads memory outside th
 of each `float` coordinate, §136's; beyond the table nothing with `reproduce`, the table's edge by
 default: §136's FS-910); no bucket: returns 0. Else the bucket's faces in its order, skipping a face that
 has vertex `vno` as a corner (-1: none skipped): the ray from the widened `p` along the widened `n`
-against the face's current positions (§136.6's ray-triangle intersection); for a hit, `o` its offset from
+against the face's current positions (§136.6a); for a hit, `o` its offset from
 `p` rounded per coordinate, `s = (ox² + oy²) + oz²`, `dot = (ox nx + oy ny) + oz nz`; a hit with `dot >= 0`
 whose widened `sqrt(s)` is below the nearest so far (from 10,000) becomes the nearest and is stored in
 `dist`. Returns 1 when a hit was taken, else 0 (`dist` unchanged). FS-1012: a table of vertices lists

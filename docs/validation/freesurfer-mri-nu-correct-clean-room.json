@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "a4c453777ddf",
+  "larmorx_commit": "9418fb5c9c08",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 28
    },
-   "seconds": 1.771,
+   "seconds": 1.237,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 21
    },
-   "seconds": 14.377,
+   "seconds": 12.949,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 15
    },
-   "seconds": 13.082,
+   "seconds": 10.856,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 13.303,
+   "seconds": 12.356,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 1
    },
-   "seconds": 0.771,
+   "seconds": 0.856,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 7
    },
-   "seconds": 14.347,
+   "seconds": 20.823,
    "status": "pass"
   },
   {
@@ -134,7 +134,7 @@
    "reported": {
     "how they compare": 4
    },
-   "seconds": 1.332,
+   "seconds": 2.469,
    "status": "pass"
   },
   {
@@ -150,7 +150,7 @@
    "reported": {
     "how they compare": 44
    },
-   "seconds": 77.06,
+   "seconds": 42.576,
    "status": "pass"
   },
   {
@@ -171,7 +171,7 @@
    "reported": {
     "recon-all's calls in the log": 2
    },
-   "seconds": 57.441,
+   "seconds": 50.634,
    "status": "pass"
   },
   {
@@ -189,7 +189,91 @@
    "reported": {
     "recon-all's calls in the log": 1
    },
-   "seconds": 32.339,
+   "seconds": 31.418,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000114-sub-01-classic-base",
+   "category": "recorded",
+   "checks_passed": 7,
+   "checks_total": 7,
+   "failed_checks": [],
+   "measured": {
+    "--i orig.mgz --o nu.mgz --uchar transforms/talairach.xfm --n 2 --ants-n4 (fix, 4 threads): the recorded volume": 35,
+    "--i orig.mgz --o nu.mgz --uchar transforms/talairach.xfm --n 2 --ants-n4 (reproduce, 1 threads): the recorded volume": 0,
+    "--i orig.mgz --o nu.mgz --uchar transforms/talairach.xfm --n 2 --ants-n4 (reproduce, 4 threads): the recorded volume": 0,
+    "--no-rescale --i orig.mgz --o orig_nu.mgz --ants-n4 --n 1 --proto-iters 1000 --distance 50 (fix, 4 threads): the recorded volume": 35,
+    "--no-rescale --i orig.mgz --o orig_nu.mgz --ants-n4 --n 1 --proto-iters 1000 --distance 50 (reproduce, 1 threads): the recorded volume": 0,
+    "--no-rescale --i orig.mgz --o orig_nu.mgz --ants-n4 --n 1 --proto-iters 1000 --distance 50 (reproduce, 4 threads): the recorded volume": 0
+   },
+   "reason": "",
+   "reported": {
+    "recon-all's calls in the log": 2
+   },
+   "seconds": 35.101,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000114-sub-01-classic-long",
+   "category": "recorded",
+   "checks_passed": 7,
+   "checks_total": 7,
+   "failed_checks": [],
+   "measured": {
+    "--i orig.mgz --o nu.mgz --uchar transforms/talairach.xfm --n 2 --ants-n4 (fix, 4 threads): the recorded volume": 21,
+    "--i orig.mgz --o nu.mgz --uchar transforms/talairach.xfm --n 2 --ants-n4 (reproduce, 1 threads): the recorded volume": 0,
+    "--i orig.mgz --o nu.mgz --uchar transforms/talairach.xfm --n 2 --ants-n4 (reproduce, 4 threads): the recorded volume": 0,
+    "--no-rescale --i orig.mgz --o orig_nu.mgz --n 1 --proto-iters 1000 --distance 200 --ants-n4 (fix, 4 threads): the recorded volume": 22,
+    "--no-rescale --i orig.mgz --o orig_nu.mgz --n 1 --proto-iters 1000 --distance 200 --ants-n4 (reproduce, 1 threads): the recorded volume": 0,
+    "--no-rescale --i orig.mgz --o orig_nu.mgz --n 1 --proto-iters 1000 --distance 200 --ants-n4 (reproduce, 4 threads): the recorded volume": 0
+   },
+   "reason": "",
+   "reported": {
+    "recon-all's calls in the log": 2
+   },
+   "seconds": 40.914,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000114-sub-01-classic-tp1",
+   "category": "recorded",
+   "checks_passed": 7,
+   "checks_total": 7,
+   "failed_checks": [],
+   "measured": {
+    "--i orig.mgz --o nu.mgz --uchar transforms/talairach.xfm --n 2 --ants-n4 (fix, 4 threads): the recorded volume": 61,
+    "--i orig.mgz --o nu.mgz --uchar transforms/talairach.xfm --n 2 --ants-n4 (reproduce, 1 threads): the recorded volume": 0,
+    "--i orig.mgz --o nu.mgz --uchar transforms/talairach.xfm --n 2 --ants-n4 (reproduce, 4 threads): the recorded volume": 0,
+    "--no-rescale --i orig.mgz --o orig_nu.mgz --ants-n4 --n 1 --proto-iters 1000 --distance 50 (fix, 4 threads): the recorded volume": 65,
+    "--no-rescale --i orig.mgz --o orig_nu.mgz --ants-n4 --n 1 --proto-iters 1000 --distance 50 (reproduce, 1 threads): the recorded volume": 0,
+    "--no-rescale --i orig.mgz --o orig_nu.mgz --ants-n4 --n 1 --proto-iters 1000 --distance 50 (reproduce, 4 threads): the recorded volume": 0
+   },
+   "reason": "",
+   "reported": {
+    "recon-all's calls in the log": 2
+   },
+   "seconds": 41.0,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000114-sub-01-classic-tp2",
+   "category": "recorded",
+   "checks_passed": 7,
+   "checks_total": 7,
+   "failed_checks": [],
+   "measured": {
+    "--i orig.mgz --o nu.mgz --uchar transforms/talairach.xfm --n 2 --ants-n4 (fix, 4 threads): the recorded volume": 48,
+    "--i orig.mgz --o nu.mgz --uchar transforms/talairach.xfm --n 2 --ants-n4 (reproduce, 1 threads): the recorded volume": 0,
+    "--i orig.mgz --o nu.mgz --uchar transforms/talairach.xfm --n 2 --ants-n4 (reproduce, 4 threads): the recorded volume": 0,
+    "--no-rescale --i orig.mgz --o orig_nu.mgz --ants-n4 --n 1 --proto-iters 1000 --distance 50 (fix, 4 threads): the recorded volume": 51,
+    "--no-rescale --i orig.mgz --o orig_nu.mgz --ants-n4 --n 1 --proto-iters 1000 --distance 50 (reproduce, 1 threads): the recorded volume": 0,
+    "--no-rescale --i orig.mgz --o orig_nu.mgz --ants-n4 --n 1 --proto-iters 1000 --distance 50 (reproduce, 4 threads): the recorded volume": 0
+   },
+   "reason": "",
+   "reported": {
+    "recon-all's calls in the log": 2
+   },
+   "seconds": 57.784,
    "status": "pass"
   },
   {
@@ -210,7 +294,7 @@
    "reported": {
     "recon-all's calls in the log": 2
    },
-   "seconds": 38.976,
+   "seconds": 57.671,
    "status": "pass"
   },
   {
@@ -228,7 +312,7 @@
    "reported": {
     "recon-all's calls in the log": 1
    },
-   "seconds": 32.288,
+   "seconds": 24.957,
    "status": "pass"
   },
   {
@@ -249,7 +333,7 @@
    "reported": {
     "recon-all's calls in the log": 2
    },
-   "seconds": 34.255,
+   "seconds": 30.978,
    "status": "pass"
   },
   {
@@ -270,7 +354,7 @@
    "reported": {
     "recon-all's calls in the log": 2
    },
-   "seconds": 34.495,
+   "seconds": 36.853,
    "status": "pass"
   },
   {
@@ -288,7 +372,7 @@
    "reported": {
     "recon-all's calls in the log": 1
    },
-   "seconds": 20.833,
+   "seconds": 22.691,
    "status": "pass"
   },
   {
@@ -309,7 +393,7 @@
    "reported": {
     "recon-all's calls in the log": 2
    },
-   "seconds": 28.707,
+   "seconds": 55.247,
    "status": "pass"
   },
   {
@@ -327,7 +411,7 @@
    "reported": {
     "recon-all's calls in the log": 1
    },
-   "seconds": 20.116,
+   "seconds": 33.434,
    "status": "pass"
   },
   {
@@ -348,7 +432,7 @@
    "reported": {
     "recon-all's calls in the log": 2
    },
-   "seconds": 29.718,
+   "seconds": 48.449,
    "status": "pass"
   },
   {
@@ -366,7 +450,7 @@
    "reported": {
     "recon-all's calls in the log": 1
    },
-   "seconds": 22.565,
+   "seconds": 34.979,
    "status": "pass"
   },
   {
@@ -387,7 +471,7 @@
    "reported": {
     "recon-all's calls in the log": 2
    },
-   "seconds": 23.866,
+   "seconds": 31.421,
    "status": "pass"
   },
   {
@@ -405,7 +489,7 @@
    "reported": {
     "recon-all's calls in the log": 1
    },
-   "seconds": 16.915,
+   "seconds": 19.496,
    "status": "pass"
   }
  ],
@@ -414,7 +498,7 @@
   "both-error": 0,
   "expected-divergence": 0,
   "fail": 0,
-  "pass": 21,
+  "pass": 25,
   "skipped": 0
  },
  "tier": "standard"

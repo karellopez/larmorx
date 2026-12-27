@@ -235,7 +235,8 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "-1 a/lh.sphere none lh.o", "-1 a/lh.sphere b/lh.none lh.o")]),
     "label": ("a label's vertices alone", [told_all(f"{x} {A}") for x in (
         *(f"{SHORT} -keep-label a/lh.keep.label {o}" for o in ("", "-median", "-nonmax -nocurv", "-lap 0.5", "-search", "-jacobian jac", "-trinarize 0.4 -nonmax")), "-keep-label a/lh.odd.label", "-keep-label none", f"{SHORT} -nocurv -nonmax -keep-label a/lh.apart.label", f"{SHORT} -nocurv -nonmax -keep-label a/lh.two.label")]
-        + [told_all(f"{x} -keep-label d/lh.some.label d/lh.sphere m.mgh lh.o") for x in ("-n 1 -a 1", "-n 1 -a 1 -norot -lap 0.4", f"{SHORT} -median -nocurv")]),
+        + [told_all(f"{x} -keep-label d/lh.some.label d/lh.sphere m.mgh lh.o") for x in ("-n 1 -a 1", "-n 1 -a 1 -norot -lap 0.4", f"{SHORT} -median -nocurv")]
+        + [told_all(f"-n 1 -a 1 -reverse -nosulc -nocurv {o} -keep-label a/lh.keep.label {A}") for o in ("", "-corr 0", "-m 0.7 -median")]),
     "surfaces": ("recon-all's call on every kind of sphere, and other maps", [told_all(x) for x in (
         f"-curv -threads 1 {F}", f"-curv -threads 1 {R}", f"{SHORT} e/lh.sphere m.mgh lh.o", "-n 3 -a 16 b/lh.sphere m.mgz lh.o", "-n 5 -a 64 f/lh.sphere m.mgz lh.o", f"-n 4 -a 1 {F}", f"{SHORT} -nosulc {F}", f"{SHORT} -remove_negative 0 {F}")]),
     "transform": ("the rotation of a transform first (-reg)", [

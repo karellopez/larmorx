@@ -337,6 +337,8 @@ fn register(
             }
             radius = radius.map(|_| of(p, at));
             s.radius = radius.unwrap_or(s.radius);
+            // (the faces between the vertices that moved and those that did not are folded now)
+            s.measure(p)?;
         }
     }
     if let Some(name) = &o.start {

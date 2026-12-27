@@ -1,5 +1,5 @@
 {
- "dossier": "2026-12-27-tool-corrected",
+ "dossier": "2026-12-27-fs-b180",
  "edits": [
   {
    "added": null,
@@ -862,6 +862,96 @@
    "what": "the orchestrator's merge of the fifth clean-room chain's branch (relay 5: mris_curvature whole) into main"
   },
   {
+   "added": 11,
+   "agent": "orchestrator",
+   "comments_or_blank": null,
+   "commit": "6150cb17c",
+   "date": "2026-12-27",
+   "description": "ORCHESTRATOR",
+   "judged": true,
+   "judgement": "no line of the orchestrator's own: the two clean-room files that differ from both sides hold no line that stands in neither (compared line by line, 2026-12-27). The orchestrator writes no clean-room code; where two branches had each written one function, a clean-room implementer brought them together afterwards (commits b0aa4fefb and 7b5a204de)",
+   "relevant_content_before": 1,
+   "removed": 2,
+   "role": "orchestrator",
+   "session": "b322ad6c",
+   "tools": [
+    "FreeSurfer's volume programs (larmorx-fs-volumes)"
+   ],
+   "what": "the orchestrator's merge of the fourth clean-room chain's branch (relay 16: mri_segstats, mri_fill and FS-1062)"
+  },
+  {
+   "added": 6,
+   "agent": "orchestrator",
+   "comments_or_blank": null,
+   "commit": "9e0011fa4",
+   "date": "2026-12-27",
+   "description": "ORCHESTRATOR",
+   "judged": true,
+   "judgement": "no line of the orchestrator's own: the six clean-room files that differ from both sides hold no line that stands in neither (compared line by line, 2026-12-27). The orchestrator writes no clean-room code; where two branches had each written one function, a clean-room implementer brought them together afterwards (commits b0aa4fefb and 7b5a204de)",
+   "relevant_content_before": 1,
+   "removed": 5,
+   "role": "orchestrator",
+   "session": "b322ad6c",
+   "tools": [
+    "FreeSurfer's surface programs (larmorx-fs-surfaces)"
+   ],
+   "what": "the orchestrator's merge of the fifth clean-room chain's branch (relay 6: mris_expand, flat patches)"
+  },
+  {
+   "added": 4,
+   "agent": "orchestrator",
+   "comments_or_blank": null,
+   "commit": "a7ccdce62",
+   "date": "2026-12-27",
+   "description": "ORCHESTRATOR",
+   "judged": true,
+   "judgement": "no line of the orchestrator's own: the five clean-room files that differ from both sides hold no line that stands in neither (compared line by line, 2026-12-27). The orchestrator writes no clean-room code; where two branches had each written one function, a clean-room implementer brought them together afterwards (commits b0aa4fefb and 7b5a204de)",
+   "relevant_content_before": 1,
+   "removed": 1,
+   "role": "orchestrator",
+   "session": "b322ad6c",
+   "tools": [
+    "FreeSurfer's surfaces and their files (larmorx-fs-surf)"
+   ],
+   "what": "the orchestrator's merge of the third clean-room chain's branch (relay 16: mris_register's further options, mris_remesh whole)"
+  },
+  {
+   "added": 6,
+   "agent": "orchestrator",
+   "comments_or_blank": null,
+   "commit": "b7e5d7a9f",
+   "date": "2026-12-27",
+   "description": "ORCHESTRATOR",
+   "judged": true,
+   "judgement": "no line of the orchestrator's own: the two clean-room files that differ from both sides hold no line that stands in neither (compared line by line, 2026-12-27). The orchestrator writes no clean-room code; where two branches had each written one function, a clean-room implementer brought them together afterwards (commits b0aa4fefb and 7b5a204de)",
+   "relevant_content_before": 1,
+   "removed": 1,
+   "role": "orchestrator",
+   "session": "b322ad6c",
+   "tools": [
+    "FreeSurfer's surfaces and their files (larmorx-fs-surf)"
+   ],
+   "what": "the orchestrator's merge of the eighth clean-room chain's branch (relay 4: mris_convert whole)"
+  },
+  {
+   "added": 14,
+   "agent": "orchestrator",
+   "comments_or_blank": null,
+   "commit": "c58bebdc7",
+   "date": "2026-12-27",
+   "description": "ORCHESTRATOR",
+   "judged": true,
+   "judgement": "no line of the orchestrator's own: the three clean-room files that differ from both sides hold no line that stands in neither (compared line by line, 2026-12-27). The orchestrator writes no clean-room code; where two branches had each written one function, a clean-room implementer brought them together afterwards (commits b0aa4fefb and 7b5a204de)",
+   "relevant_content_before": 1,
+   "removed": 2,
+   "role": "orchestrator",
+   "session": "b322ad6c",
+   "tools": [
+    "FreeSurfer's volume programs (larmorx-fs-volumes)"
+   ],
+   "what": "the orchestrator's merge of the eighth clean-room chain's branch (relay 5: mri_diff and nine more small programs)"
+  },
+  {
    "added": 6,
    "agent": "orchestrator",
    "comments_or_blank": null,
@@ -881,11 +971,11 @@
   }
  ],
  "evidence": {
-  "accesses": 1024183,
-  "agents": 859,
+  "accesses": 1037466,
+  "agents": 864,
   "archive_checksums_differ": 0,
-  "archive_checksums_matched": 1323,
-  "archived_files": 1323,
+  "archive_checksums_matched": 1340,
+  "archived_files": 1340,
   "archives": {
    "2026-11-05-session-transcripts": {
     "files": 244,
@@ -1718,32 +1808,36 @@
    "2026-12-27-session-transcripts-fs-b179": {
     "files": 39,
     "sha256": "70e302cedb3daac948d200e55e8a2a637bd6e3a47f301e7bed97e16c4ddc1d1d"
+   },
+   "2026-12-27-session-transcripts-fs-b180": {
+    "files": 57,
+    "sha256": "fa621c6a5bace67ff8f8499df3cb8220aa65c2429402994047cffa509b15cff7"
    }
   },
-  "commits_printed": 9181,
-  "distinct_transcripts": 863,
+  "commits_printed": 9267,
+  "distinct_transcripts": 868,
   "first_record": "2026-10-09 11:38 UTC",
   "gaps": {
-   "agents_without_worktree": 750,
-   "bad_lines": 20,
-   "calls_without_result": 253,
+   "agents_without_worktree": 755,
+   "bad_lines": 21,
+   "calls_without_result": 243,
    "compaction_parent_missing": 9,
-   "compactions": 186,
+   "compactions": 190,
    "refused_calls": 1894,
-   "refused_calls_restricted_accesses": 800,
+   "refused_calls_restricted_accesses": 839,
    "request_only_calls": 0,
    "results_without_call": 0,
-   "unresolved_paths": 16644
+   "unresolved_paths": 17002
   },
-  "last_record": "2026-12-27 11:16 UTC",
-  "live_files": 863,
-  "live_files_also_archived": 851,
+  "last_record": "2026-12-27 16:26 UTC",
+  "live_files": 868,
+  "live_files_also_archived": 867,
   "sessions": 4,
-  "tool_calls": 232256,
+  "tool_calls": 233922,
   "tool_calls_by_tool": [
    [
     "Agent",
-    861
+    866
    ],
    [
     "Artifact",
@@ -1755,7 +1849,7 @@
    ],
    [
     "Bash",
-    211024
+    212651
    ],
    [
     "CronCreate",
@@ -1783,7 +1877,7 @@
    ],
    [
     "Read",
-    3871
+    3882
    ],
    [
     "ReadNotifications",
@@ -1791,7 +1885,7 @@
    ],
    [
     "SendMessage",
-    320
+    326
    ],
    [
     "SendUserFile",
@@ -1803,7 +1897,7 @@
    ],
    [
     "SubagentHandback",
-    883
+    897
    ],
    [
     "TaskOutput",
@@ -1811,11 +1905,11 @@
    ],
    [
     "TaskStop",
-    441
+    442
    ],
    [
     "ToolSearch",
-    381
+    383
    ],
    [
     "WebFetch",
@@ -1834,9 +1928,9 @@
     1
    ]
   ],
-  "transcript_bytes": 22637755522,
-  "transcript_files": 2186,
-  "unique_paths": 177333
+  "transcript_bytes": 23344993276,
+  "transcript_files": 2208,
+  "unique_paths": 179779
  },
  "levels": [
   [
@@ -1919,9 +2013,9 @@
   }
  ],
  "made_from": {
-  "scan": "scan-1",
+  "scan": "scan",
   "similarity_commit": "6e18b57d-dirty",
-  "verdicts_repository": "33d6be6ae"
+  "verdicts_repository": "a4ef48eca"
  },
  "overview": {
   "agents_by_role": [
@@ -1931,7 +2025,7 @@
    ],
    [
     "clean-room implementer",
-    200
+    203
    ],
    [
     "documentation",
@@ -1951,28 +2045,28 @@
    ],
    [
     "spec writer",
-    174
+    175
    ]
   ],
   "attributed_by": [
    [
     "printed",
-    831
+    855
    ],
    [
     "subject",
-    502
+    513
    ],
    [
     "subject, printed by another",
-    7
+    10
    ]
   ],
-  "commits": 1340,
+  "commits": 1378,
   "commits_by_role": [
    [
     "clean-room implementer",
-    1301
+    1334
    ],
    [
     "integration",
@@ -1980,14 +2074,14 @@
    ],
    [
     "orchestrator",
-    16
+    21
    ],
    [
     "other",
     22
    ]
   ],
-  "implementers": 200,
+  "implementers": 203,
   "register_restricted_lines": 1489,
   "single_file_scopes": {
    "checked": 115,
@@ -7953,6 +8047,76 @@
    ],
    "shown": "how many lines two files of larmorx-fs-surf differ between the clean rooms' branches, and lines of the third clean-room chain's hand-over (fs-cleanroom-3/HANDOFF-io.md) on them",
    "time": "2026-12-27 07:22 UTC"
+  },
+  {
+   "agent": "a82e06486940f0875",
+   "declared": "no",
+   "description": "Measures clean room relay 5: the small compiled programs (mri_diff and others)",
+   "files": [
+    "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/fsafd/TalairachingCovariance.adf",
+    "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/fsafd/TalairachingMean.adf",
+    "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/fsafd/TalairachingProbas.adf"
+   ],
+   "judged": true,
+   "judgement": "no slip: the program's own data, which its specification names as its input; how the program reads them was found from outside, with changed copies (judged by the orchestrator from the call and its output, batch 180, 2026-12-27)",
+   "kind": "restricted material",
+   "line": 220,
+   "nature": "data files of the installation that the program opens at run time, no program text",
+   "register": null,
+   "rules": [
+    [
+     "R03 content (FreeSurfer)",
+     3
+    ]
+   ],
+   "shown": "the first 300 bytes of the three tables that talairach_afd reads from FreeSurfer's folder fsafd (the averages, the covariance and the probabilities of 591 heads), and what the official program says to sixteen changed copies of them",
+   "time": "2026-12-27 12:09 UTC"
+  },
+  {
+   "agent": "afeebc57a9a6fc556",
+   "declared": "no",
+   "description": "Scripts clean room relay 3: two gaps, then rca-config, fname2stem and the other scripts",
+   "files": [
+    "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/bin/mri_concatenate_lta",
+    "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/bin/mri_diff",
+    "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/bin/mri_map_cpdat"
+   ],
+   "judged": true,
+   "judgement": "no slip: black-box runs, which the rules allow (judged by the orchestrator from the call and its output, batch 180, 2026-12-27)",
+   "kind": "restricted material",
+   "line": 260,
+   "nature": "official compiled programs, run",
+   "register": null,
+   "rules": [
+    [
+     "R03 content (FreeSurfer)",
+     3
+    ]
+   ],
+   "shown": "nothing of the three files: links to FreeSurfer's compiled programs mri_concatenate_lta, mri_diff and mri_map_cpdat were made and the programs started as black boxes; the output is the comparison of two scripts' runs",
+   "time": "2026-12-27 12:21 UTC"
+  },
+  {
+   "agent": "afeebc57a9a6fc556",
+   "declared": "no",
+   "description": "Scripts clean room relay 3: two gaps, then rca-config, fname2stem and the other scripts",
+   "files": [
+    "<scratch>/fs-cleanroom-8/NOTES.md"
+   ],
+   "judged": true,
+   "judgement": "no slip: a count, no line shown (judged by the orchestrator from the call and its output, batch 180, 2026-12-27)",
+   "kind": "restricted material",
+   "line": 516,
+   "nature": "the notes of another clean room of FreeSurfer",
+   "register": null,
+   "rules": [
+    [
+     "R18 content (all)",
+     1
+    ]
+   ],
+   "shown": "the number of lines of the eighth clean-room chain's notes (200)",
+   "time": "2026-12-27 13:05 UTC"
   }
  ],
  "tools": [
@@ -8020,9 +8184,9 @@
     },
     {
      "group": "the agent's own scratch notes, task outputs and memory",
-     "run": 613,
+     "run": 612,
      "seen": 214,
-     "written": 229
+     "written": 225
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
@@ -8032,9 +8196,9 @@
     },
     {
      "group": "restricted material (by rule and kind below)",
-     "run": 11,
+     "run": 12,
      "seen": 41,
-     "written": 3
+     "written": 7
     }
    ],
    "cannot_see": {
@@ -9049,9 +9213,9 @@
     },
     {
      "group": "the agent's own scratch notes, task outputs and memory",
-     "run": 2579,
+     "run": 2578,
      "seen": 838,
-     "written": 760
+     "written": 756
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
@@ -9061,9 +9225,9 @@
     },
     {
      "group": "restricted material (by rule and kind below)",
-     "run": 39,
+     "run": 40,
      "seen": 74,
-     "written": 9
+     "written": 13
     }
    ],
    "cannot_see": {
@@ -9557,9 +9721,9 @@
     },
     {
      "group": "the agent's own scratch notes, task outputs and memory",
-     "run": 3320,
-     "seen": 1622,
-     "written": 964
+     "run": 3301,
+     "seen": 1620,
+     "written": 958
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
@@ -9569,9 +9733,9 @@
     },
     {
      "group": "restricted material (by rule and kind below)",
-     "run": 44,
-     "seen": 113,
-     "written": 13
+     "run": 63,
+     "seen": 115,
+     "written": 19
     }
    ],
    "cannot_see": {
@@ -13982,20 +14146,20 @@
     {
      "group": "the behaviour specs (specs/)",
      "run": 1,
-     "seen": 1593,
+     "seen": 1621,
      "written": 1
     },
     {
      "group": "the clean-room code",
      "run": 78,
-     "seen": 11099,
-     "written": 1213
+     "seen": 11366,
+     "written": 1240
     },
     {
      "group": "larmorx's other files (records, documents, tests, permissive ports)",
-     "run": 2219,
-     "seen": 4927,
-     "written": 294
+     "run": 2228,
+     "seen": 5344,
+     "written": 300
     },
     {
      "group": "the documentation site and the test-data catalog",
@@ -14018,46 +14182,46 @@
     {
      "group": "the originals' installations besides their source (data, packages)",
      "run": 7,
-     "seen": 10,
+     "seen": 11,
      "written": 0
     },
     {
      "group": "oracle outputs and inputs",
      "run": 121,
-     "seen": 584,
+     "seen": 586,
      "written": 90
     },
     {
      "group": "the agent's own scratch notes, task outputs and memory",
-     "run": 10800,
-     "seen": 7246,
-     "written": 3642
+     "run": 10934,
+     "seen": 7289,
+     "written": 3654
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
      "run": 82,
-     "seen": 758,
+     "seen": 759,
      "written": 17
     },
     {
      "group": "restricted material (by rule and kind below)",
      "run": 1,
-     "seen": 163,
-     "written": 5
+     "seen": 182,
+     "written": 34
     }
    ],
    "cannot_see": {
-    "compactions": 10,
-    "listings": 1220,
-    "program_runs": 10357,
+    "compactions": 11,
+    "listings": 1257,
+    "program_runs": 10472,
     "unresolved": 390,
-    "without_worktree": 45
+    "without_worktree": 46
    },
-   "commits": 283,
+   "commits": 284,
    "commits_by_role": [
     [
      "clean-room implementer",
-     281
+     282
     ],
     [
      "orchestrator",
@@ -14554,6 +14718,28 @@
      ],
      "shown": "70 lines of the same guard: which options of FreeSurfer's programs it refuses",
      "time": "2026-12-27 06:23 UTC"
+    },
+    {
+     "agent": "a82e06486940f0875",
+     "declared": "no",
+     "description": "Measures clean room relay 5: the small compiled programs (mri_diff and others)",
+     "files": [
+      "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/fsafd/TalairachingCovariance.adf",
+      "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/fsafd/TalairachingMean.adf",
+      "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/fsafd/TalairachingProbas.adf"
+     ],
+     "judged": true,
+     "judgement": "no slip: the program's own data, which its specification names as its input; how the program reads them was found from outside, with changed copies (judged by the orchestrator from the call and its output, batch 180, 2026-12-27)",
+     "line": 220,
+     "nature": "data files of the installation that the program opens at run time, no program text",
+     "rules": [
+      [
+       "R03 content",
+       3
+      ]
+     ],
+     "shown": "the first 300 bytes of the three tables that talairach_afd reads from FreeSurfer's folder fsafd (the averages, the covariance and the probabilities of 591 heads), and what the official program says to sixteen changed copies of them",
+     "time": "2026-12-27 12:09 UTC"
     }
    ],
    "first": "2026-11-13",
@@ -14887,6 +15073,13 @@
      "description": "Library clean room relay 16: mris_register's kept label, then mris_remesh",
      "first": "2026-12-27",
      "last": "2026-12-27"
+    },
+    {
+     "agent": "a82e06486940f0875",
+     "commits": 1,
+     "description": "Measures clean room relay 5: the small compiled programs (mri_diff and others)",
+     "first": "2026-12-27",
+     "last": "2026-12-27"
     }
    ],
    "last": "2026-12-27",
@@ -14907,8 +15100,8 @@
    "restricted": [
     {
      "after": 0,
-     "agents": 2,
-     "before": 27,
+     "agents": 3,
+     "before": 30,
      "level": "content",
      "rule": "R03",
      "scope": "this family"
@@ -15102,7 +15295,8 @@
     109,
     110,
     111,
-    112
+    112,
+    115
    ],
    "verdict": {
     "status": "reviewed (every finding judged)",
@@ -15156,8 +15350,8 @@
     {
      "group": "the agent's own scratch notes, task outputs and memory",
      "run": 3388,
-     "seen": 2341,
-     "written": 1538
+     "seen": 2333,
+     "written": 1529
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
@@ -15168,8 +15362,8 @@
     {
      "group": "restricted material (by rule and kind below)",
      "run": 0,
-     "seen": 20,
-     "written": 0
+     "seen": 28,
+     "written": 9
     }
    ],
    "cannot_see": {
@@ -15441,7 +15635,7 @@
    ],
    "verdict": {
     "status": "reviewed (every finding judged)",
-    "words": "clean: FreeSurfer's programs between images and the cortex (mri_segreg, bbregister, tkregister2_cmdl, mri_vol2surf, mri_surf2surf and mri_label2vol so far), by the sixth clean-room chain (relays 1 to 5, 2026-12-25 to 27) from the behaviour specs of the same names, the other clean rooms' crates and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source, of CorTechs' program or of the replicas seen; slips declared: a search printed one line of the unit oracle's Python driver; three searches passed over closed folders and printed names of files, or lines of larmorx-core and of its own crate"
+    "words": "clean: FreeSurfer's programs between images and the cortex (mri_segreg, bbregister, tkregister2_cmdl, mri_vol2surf, mri_surf2surf, mri_label2vol, mris_preproc and mri_surfcluster), by the sixth clean-room chain (relays 1 to 7, 2026-12-25 to 27) from the behaviour specs of the same names, the other clean rooms' crates and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source, of CorTechs' program or of the replicas seen; slips declared: a search printed one line of the unit oracle's Python driver; three searches passed over closed folders and printed names of files, or lines of larmorx-core and of its own crate"
    }
   },
   {
@@ -15460,8 +15654,8 @@
     },
     {
      "group": "larmorx's other files (records, documents, tests, permissive ports)",
-     "run": 532,
-     "seen": 1921,
+     "run": 521,
+     "seen": 1918,
      "written": 80
     },
     {
@@ -15509,8 +15703,8 @@
     {
      "group": "the agent's own scratch notes, task outputs and memory",
      "run": 1967,
-     "seen": 1689,
-     "written": 591
+     "seen": 1691,
+     "written": 583
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
@@ -15521,15 +15715,15 @@
     {
      "group": "restricted material (by rule and kind below)",
      "run": 0,
-     "seen": 27,
-     "written": 0
+     "seen": 28,
+     "written": 8
     }
    ],
    "cannot_see": {
     "compactions": 1,
     "listings": 270,
     "program_runs": 1793,
-    "unresolved": 55,
+    "unresolved": 59,
     "without_worktree": 5
    },
    "commits": 41,
@@ -15661,7 +15855,7 @@
    ],
    "verdict": {
     "status": "reviewed (every finding judged)",
-    "words": "clean: FreeSurfer's programs of the ribbon, the labels and the tables (mris_volmask, mri_label2label, mri_surf2volseg, mris_label2annot, mris_jacobian, mri_brainvol_stats, mrisp_paint and mris_curvature_stats), by the eighth clean-room chain (relays 1 to 3, 2026-12-25 to 27) from the behaviour specs of the same names, the library's specs and black-box runs of the official programs; no content of FreeSurfer's source or of the replica seen; two declared slips: three one-line rows of the defects' register (FS-1697 to FS-1699) printed by a search, after the code they speak of was written, and two rows of its own defects (FS-2430, FS-2431)"
+    "words": "clean: FreeSurfer's programs of the ribbon, the labels and the tables (mris_volmask, mri_label2label, mri_surf2volseg, mris_label2annot, mris_jacobian, mri_brainvol_stats, mrisp_paint, mris_curvature_stats and mris_convert), by the eighth clean-room chain (relays 1 to 5, 2026-12-25 to 27) from the behaviour specs of the same names, the library's specs and black-box runs of the official programs; no content of FreeSurfer's source or of the replica seen; two declared slips: three one-line rows of the defects' register (FS-1697 to FS-1699) printed by a search, after the code they speak of was written, and two rows of its own defects (FS-2430, FS-2431)"
    }
   },
   {
@@ -15669,20 +15863,20 @@
     {
      "group": "the behaviour specs (specs/)",
      "run": 0,
-     "seen": 92,
+     "seen": 111,
      "written": 0
     },
     {
      "group": "the clean-room code",
-     "run": 48,
-     "seen": 569,
-     "written": 85
+     "run": 49,
+     "seen": 739,
+     "written": 111
     },
     {
      "group": "larmorx's other files (records, documents, tests, permissive ports)",
-     "run": 313,
-     "seen": 688,
-     "written": 47
+     "run": 415,
+     "seen": 940,
+     "written": 61
     },
     {
      "group": "the defect register (its restricted lines are counted below)",
@@ -15691,42 +15885,54 @@
      "written": 0
     },
     {
+     "group": "the original programs, run or named as black boxes",
+     "run": 4,
+     "seen": 0,
+     "written": 0
+    },
+    {
+     "group": "the originals' installations besides their source (data, packages)",
+     "run": 0,
+     "seen": 3,
+     "written": 0
+    },
+    {
      "group": "oracle outputs and inputs",
      "run": 85,
-     "seen": 34,
+     "seen": 47,
      "written": 0
     },
     {
      "group": "the agent's own scratch notes, task outputs and memory",
-     "run": 1024,
-     "seen": 708,
-     "written": 413
+     "run": 1336,
+     "seen": 991,
+     "written": 565
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
-     "run": 12,
-     "seen": 130,
+     "run": 14,
+     "seen": 153,
      "written": 2
     },
     {
      "group": "restricted material (by rule and kind below)",
      "run": 0,
-     "seen": 52,
-     "written": 0
+     "seen": 66,
+     "written": 12
     }
    ],
    "cannot_see": {
     "compactions": 1,
-    "listings": 119,
-    "program_runs": 1023,
-    "unresolved": 48,
-    "without_worktree": 2
+    "listings": 154,
+    "program_runs": 1331,
+    "unresolved": 52,
+    "without_worktree": 3
    },
-   "commits": 17,
+   "commits": 38,
    "commits_by_role": [
     [
      "clean-room implementer",
-     17
+     38
     ]
    ],
    "family": "FreeSurfer",
@@ -15830,6 +16036,48 @@
      ],
      "shown": "lines of the fourth and the eighth clean-room chains' notes that name mri_segstats --annot, mri_label2vol or mris_convert: which program is whose, what is done",
      "time": "2026-12-27 06:28 UTC"
+    },
+    {
+     "agent": "afeebc57a9a6fc556",
+     "declared": "no",
+     "description": "Scripts clean room relay 3: two gaps, then rca-config, fname2stem and the other scripts",
+     "files": [
+      "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/bin/mri_concatenate_lta",
+      "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/bin/mri_diff",
+      "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/bin/mri_map_cpdat"
+     ],
+     "judged": true,
+     "judgement": "no slip: black-box runs, which the rules allow (judged by the orchestrator from the call and its output, batch 180, 2026-12-27)",
+     "line": 260,
+     "nature": "official compiled programs, run",
+     "rules": [
+      [
+       "R03 content",
+       3
+      ]
+     ],
+     "shown": "nothing of the three files: links to FreeSurfer's compiled programs mri_concatenate_lta, mri_diff and mri_map_cpdat were made and the programs started as black boxes; the output is the comparison of two scripts' runs",
+     "time": "2026-12-27 12:21 UTC"
+    },
+    {
+     "agent": "afeebc57a9a6fc556",
+     "declared": "no",
+     "description": "Scripts clean room relay 3: two gaps, then rca-config, fname2stem and the other scripts",
+     "files": [
+      "<scratch>/fs-cleanroom-8/NOTES.md"
+     ],
+     "judged": true,
+     "judgement": "no slip: a count, no line shown (judged by the orchestrator from the call and its output, batch 180, 2026-12-27)",
+     "line": 516,
+     "nature": "the notes of another clean room of FreeSurfer",
+     "rules": [
+      [
+       "R18 content",
+       1
+      ]
+     ],
+     "shown": "the number of lines of the eighth clean-room chain's notes (200)",
+     "time": "2026-12-27 13:05 UTC"
     }
    ],
    "first": "2026-12-27",
@@ -15848,12 +16096,27 @@
      "description": "Scripts clean room relay 2: seg2cc, mergeseg, fscalc, small programs",
      "first": "2026-12-27",
      "last": "2026-12-27"
+    },
+    {
+     "agent": "afeebc57a9a6fc556",
+     "commits": 21,
+     "description": "Scripts clean room relay 3: two gaps, then rca-config, fname2stem and the other scripts",
+     "first": "2026-12-27",
+     "last": "2026-12-27"
     }
    ],
    "last": "2026-12-27",
    "name": "FreeSurfer's scripts that recon-all starts (larmorx-fs-scripts)",
    "other_roles": [],
    "restricted": [
+    {
+     "after": 0,
+     "agents": 1,
+     "before": 3,
+     "level": "content",
+     "rule": "R03",
+     "scope": "this family"
+    },
     {
      "after": 0,
      "agents": 1,
@@ -15888,8 +16151,8 @@
     },
     {
      "after": 0,
-     "agents": 2,
-     "before": 8,
+     "agents": 3,
+     "before": 9,
      "level": "content",
      "rule": "R18",
      "scope": "this family"
@@ -15933,11 +16196,13 @@
     104,
     105,
     106,
-    113
+    113,
+    116,
+    117
    ],
    "verdict": {
     "status": "reviewed (every finding judged)",
-    "words": "clean: FreeSurfer's shell scripts of recon-all as programs of one process (rca-surfreg, label-cortex and mri_mergelabels so far), by the ninth clean-room chain (relay 1, 2026-12-27) from the behaviour specs of the same names, the other clean rooms' crates and black-box runs of FreeSurfer 8.2.0's official scripts, which are text files and were run, never opened; no content of FreeSurfer's source or of the replicas seen; one declared slip: a search passed over closed folders and printed names of files only"
+    "words": "clean: FreeSurfer's shell scripts of recon-all as programs of one process (rca-surfreg, label-cortex, mri_mergelabels, seg2cc, mergeseg, fscalc, make_upright, longmc, rca-base-init, rca-long-tp-init and the small ones they need), by the ninth clean-room chain (relays 1 to 3, 2026-12-27) from the behaviour specs of the same names, the other clean rooms' crates and black-box runs of FreeSurfer 8.2.0's official scripts, which are text files and were run, never opened; no content of FreeSurfer's source or of the replicas seen; slips, none with weight: a search passed over closed folders and printed names of files only; the calls listed below"
    }
   },
   {
@@ -15956,8 +16221,8 @@
     },
     {
      "group": "larmorx's other files (records, documents, tests, permissive ports)",
-     "run": 1804,
-     "seen": 3541,
+     "run": 1800,
+     "seen": 3540,
      "written": 118
     },
     {
@@ -15992,35 +16257,35 @@
     },
     {
      "group": "the agent's own scratch notes, task outputs and memory",
-     "run": 10524,
-     "seen": 5276,
-     "written": 2742
+     "run": 10533,
+     "seen": 5291,
+     "written": 2739
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
-     "run": 63,
-     "seen": 936,
-     "written": 39
+     "run": 66,
+     "seen": 1247,
+     "written": 40
     },
     {
      "group": "restricted material (by rule and kind below)",
      "run": 0,
-     "seen": 111,
-     "written": 0
+     "seen": 129,
+     "written": 12
     }
    ],
    "cannot_see": {
     "compactions": 8,
-    "listings": 795,
-    "program_runs": 9420,
-    "unresolved": 183,
-    "without_worktree": 19
+    "listings": 799,
+    "program_runs": 9429,
+    "unresolved": 185,
+    "without_worktree": 20
    },
-   "commits": 93,
+   "commits": 94,
    "commits_by_role": [
     [
      "clean-room implementer",
-     91
+     92
     ],
     [
      "orchestrator",
@@ -16613,6 +16878,13 @@
      "description": "Measures clean room relay 4: mris_convert finished",
      "first": "2026-12-27",
      "last": "2026-12-27"
+    },
+    {
+     "agent": "a2ff9c10de74aa646",
+     "commits": 1,
+     "description": "Surfaces clean room: connect batch 180's parts",
+     "first": "2026-12-27",
+     "last": "2026-12-27"
     }
    ],
    "last": "2026-12-27",
@@ -16759,7 +17031,7 @@
    ],
    "verdict": {
     "status": "reviewed (every finding judged)",
-    "words": "clean: FreeSurfer's surfaces and their files (larmorx-fs-surf), written by the library clean room's chain (its relays 8 to 15, 2026-12-23 to 27), the fifth chain (relays 1 to 5), the second (relay 45: annotations in GIFTI files) and the eighth (relay 3: values painted from a map on the sphere) from specs/freesurfer-surfio.md and black-box runs of FreeSurfer's compiled functions (the prebuilt probe) and official programs; no content of FreeSurfer's source or of the replicas seen; the spec writer's answers in the chain's notes were read whole by the orchestrator: behaviour and pointers into the specifications only"
+    "words": "clean: FreeSurfer's surfaces and their files (larmorx-fs-surf), written by the library clean room's chain (its relays 8 to 16 and the lines that join batch 180's parts, 2026-12-23 to 27), the fifth chain (relays 1 to 6), the second (relay 45: annotations in GIFTI files) and the eighth (relays 3 and 4: values painted from a map on the sphere; every form of a surface's file) from specs/freesurfer-surfio.md and black-box runs of FreeSurfer's compiled functions (the prebuilt probe) and official programs; no content of FreeSurfer's source or of the replicas seen; the spec writer's answers in the chain's notes were read whole by the orchestrator: behaviour and pointers into the specifications only"
    }
   },
   {
@@ -16814,35 +17086,35 @@
     },
     {
      "group": "the agent's own scratch notes, task outputs and memory",
-     "run": 11581,
-     "seen": 6585,
-     "written": 2994
+     "run": 11590,
+     "seen": 6601,
+     "written": 2989
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
-     "run": 80,
-     "seen": 965,
-     "written": 35
+     "run": 83,
+     "seen": 1276,
+     "written": 36
     },
     {
      "group": "restricted material (by rule and kind below)",
      "run": 0,
-     "seen": 81,
-     "written": 6
+     "seen": 97,
+     "written": 20
     }
    ],
    "cannot_see": {
     "compactions": 8,
-    "listings": 814,
-    "program_runs": 10237,
+    "listings": 818,
+    "program_runs": 10246,
     "unresolved": 222,
-    "without_worktree": 14
+    "without_worktree": 15
    },
-   "commits": 166,
+   "commits": 167,
    "commits_by_role": [
     [
      "clean-room implementer",
-     164
+     165
     ],
     [
      "orchestrator",
@@ -17337,6 +17609,13 @@
      "description": "Library clean room relay 16: mris_register's kept label, then mris_remesh",
      "first": "2026-12-27",
      "last": "2026-12-27"
+    },
+    {
+     "agent": "a2ff9c10de74aa646",
+     "commits": 1,
+     "description": "Surfaces clean room: connect batch 180's parts",
+     "first": "2026-12-27",
+     "last": "2026-12-27"
     }
    ],
    "last": "2026-12-27",
@@ -17478,7 +17757,7 @@
    ],
    "verdict": {
     "status": "reviewed (every finding judged)",
-    "words": "clean: FreeSurfer's surface programs (mris_inflate, mris_sphere, mris_register, mris_place_surface, mris_autodet_gwstats, mris_curvature, mris_smooth and mris_anatomical_stats; mris_expand begun), by the library clean room's chain (its relays 10 to 15, 2026-12-23 to 27) and the fifth chain (relays 1 to 5) from specs/freesurfer-mris-inflate.md, specs/mris_inflate.md and their like, the crate larmorx-fs-surf and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen; the spec writer's answers in the chain's notes were read whole by the orchestrator: behaviour and pointers into the specifications only"
+    "words": "clean: FreeSurfer's surface programs (mris_inflate, mris_sphere, mris_register, mris_place_surface, mris_autodet_gwstats, mris_curvature, mris_smooth, mris_anatomical_stats, mris_expand and mris_remesh), by the library clean room's chain (its relays 10 to 16, 2026-12-23 to 27) and the fifth chain (relays 1 to 6) from specs/freesurfer-mris-inflate.md, specs/mris_inflate.md and their like, the crate larmorx-fs-surf and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen; the spec writer's answers in the chain's notes were read whole by the orchestrator: behaviour and pointers into the specifications only"
    }
   },
   {
@@ -17666,20 +17945,20 @@
     {
      "group": "the behaviour specs (specs/)",
      "run": 0,
-     "seen": 153,
+     "seen": 156,
      "written": 1
     },
     {
      "group": "the clean-room code",
      "run": 0,
-     "seen": 837,
-     "written": 164
+     "seen": 850,
+     "written": 177
     },
     {
      "group": "larmorx's other files (records, documents, tests, permissive ports)",
-     "run": 475,
-     "seen": 630,
-     "written": 26
+     "run": 543,
+     "seen": 697,
+     "written": 30
     },
     {
      "group": "the defect register (its restricted lines are counted below)",
@@ -17701,14 +17980,14 @@
     },
     {
      "group": "the agent's own scratch notes, task outputs and memory",
-     "run": 2291,
-     "seen": 1342,
-     "written": 615
+     "run": 2444,
+     "seen": 1466,
+     "written": 704
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
      "run": 2,
-     "seen": 65,
+     "seen": 72,
      "written": 11
     },
     {
@@ -17720,16 +17999,16 @@
    ],
    "cannot_see": {
     "compactions": 1,
-    "listings": 132,
-    "program_runs": 2312,
-    "unresolved": 46,
+    "listings": 144,
+    "program_runs": 2458,
+    "unresolved": 48,
     "without_worktree": 3
    },
-   "commits": 31,
+   "commits": 33,
    "commits_by_role": [
     [
      "clean-room implementer",
-     31
+     33
     ]
    ],
    "family": "FreeSurfer",
@@ -17753,7 +18032,7 @@
     },
     {
      "agent": "a6191bae412920d1b",
-     "commits": 10,
+     "commits": 12,
      "description": "Topology clean room relay 3: the fast way, then the small surface programs",
      "first": "2026-12-27",
      "last": "2026-12-27"
@@ -17792,7 +18071,7 @@
    "slips": [],
    "verdict": {
     "status": "clean, with notes",
-    "words": "clean: FreeSurfer's programs that make the cortex's first surface a sphere without holes (mris_fix_topology), by the seventh clean-room chain (relays 1 and 2, 2026-12-25 to 27) from specs/mris_fix_topology.md, specs/freesurfer-mris-fix-topology.md and the library's specs, the other clean rooms' crates, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; no content of FreeSurfer's source, of the replica or of a document written from the source seen; three declared slips: two searches that passed over closed folders and printed names only, and one that printed the beginning (200 characters) of four rows of the defects' register, of defects its own specifications describe"
+    "words": "clean: FreeSurfer's programs that make the cortex's first surface a sphere without holes (mris_fix_topology, mri_tessellate, mris_extract_main_component, mris_euler_number and mris_defects_pointset), by the seventh clean-room chain (relays 1 to 3, 2026-12-25 to 27) from specs/mris_fix_topology.md, specs/freesurfer-mris-fix-topology.md and the library's specs, the other clean rooms' crates, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; no content of FreeSurfer's source, of the replica or of a document written from the source seen; three declared slips: two searches that passed over closed folders and printed names only, and one that printed the beginning (200 characters) of four rows of the defects' register, of defects its own specifications describe"
    }
   },
   {
@@ -17800,20 +18079,20 @@
     {
      "group": "the behaviour specs (specs/)",
      "run": 1,
-     "seen": 924,
+     "seen": 952,
      "written": 0
     },
     {
      "group": "the clean-room code",
      "run": 98,
-     "seen": 6767,
-     "written": 486
+     "seen": 7093,
+     "written": 516
     },
     {
      "group": "larmorx's other files (records, documents, tests, permissive ports)",
-     "run": 2325,
-     "seen": 4983,
-     "written": 265
+     "run": 2496,
+     "seen": 5632,
+     "written": 291
     },
     {
      "group": "the documentation site and the test-data catalog",
@@ -17835,20 +18114,20 @@
     },
     {
      "group": "the original programs, run or named as black boxes",
-     "run": 149,
+     "run": 151,
      "seen": 0,
      "written": 0
     },
     {
      "group": "the originals' installations besides their source (data, packages)",
      "run": 45,
-     "seen": 10,
+     "seen": 11,
      "written": 0
     },
     {
      "group": "oracle outputs and inputs",
      "run": 238,
-     "seen": 579,
+     "seen": 585,
      "written": 34
     },
     {
@@ -17859,35 +18138,35 @@
     },
     {
      "group": "the agent's own scratch notes, task outputs and memory",
-     "run": 11704,
-     "seen": 6154,
-     "written": 2311
+     "run": 12117,
+     "seen": 6483,
+     "written": 2490
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
      "run": 28,
-     "seen": 922,
-     "written": 18
+     "seen": 926,
+     "written": 19
     },
     {
      "group": "restricted material (by rule and kind below)",
      "run": 0,
-     "seen": 103,
-     "written": 9
+     "seen": 106,
+     "written": 15
     }
    ],
    "cannot_see": {
-    "compactions": 7,
-    "listings": 975,
-    "program_runs": 10588,
-    "unresolved": 175,
-    "without_worktree": 16
+    "compactions": 8,
+    "listings": 1031,
+    "program_runs": 10872,
+    "unresolved": 201,
+    "without_worktree": 17
    },
-   "commits": 180,
+   "commits": 188,
    "commits_by_role": [
     [
      "clean-room implementer",
-     180
+     188
     ]
    ],
    "family": "FreeSurfer",
@@ -18223,6 +18502,28 @@
      ],
      "shown": "the same list, whole",
      "time": "2026-12-27 04:10 UTC"
+    },
+    {
+     "agent": "a82e06486940f0875",
+     "declared": "no",
+     "description": "Measures clean room relay 5: the small compiled programs (mri_diff and others)",
+     "files": [
+      "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/fsafd/TalairachingCovariance.adf",
+      "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/fsafd/TalairachingMean.adf",
+      "<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0/fsafd/TalairachingProbas.adf"
+     ],
+     "judged": true,
+     "judgement": "no slip: the program's own data, which its specification names as its input; how the program reads them was found from outside, with changed copies (judged by the orchestrator from the call and its output, batch 180, 2026-12-27)",
+     "line": 220,
+     "nature": "data files of the installation that the program opens at run time, no program text",
+     "rules": [
+      [
+       "R03 content",
+       3
+      ]
+     ],
+     "shown": "the first 300 bytes of the three tables that talairach_afd reads from FreeSurfer's folder fsafd (the averages, the covariance and the probabilities of 591 heads), and what the official program says to sixteen changed copies of them",
+     "time": "2026-12-27 12:09 UTC"
     }
    ],
    "first": "2026-12-22",
@@ -18339,12 +18640,27 @@
      "description": "Repair (clean room): mri_nu_correct.mni's notice on Windows names",
      "first": "2026-12-27",
      "last": "2026-12-27"
+    },
+    {
+     "agent": "a82e06486940f0875",
+     "commits": 8,
+     "description": "Measures clean room relay 5: the small compiled programs (mri_diff and others)",
+     "first": "2026-12-27",
+     "last": "2026-12-27"
     }
    ],
    "last": "2026-12-27",
    "name": "FreeSurfer's volume programs (larmorx-fs-volumes)",
    "other_roles": [],
    "restricted": [
+    {
+     "after": 0,
+     "agents": 1,
+     "before": 3,
+     "level": "content",
+     "rule": "R03",
+     "scope": "this family"
+    },
     {
      "after": 0,
      "agents": 1,
@@ -18527,11 +18843,12 @@
     98,
     102,
     107,
-    108
+    108,
+    115
    ],
    "verdict": {
     "status": "reviewed (every finding judged)",
-    "words": "clean: FreeSurfer's volume programs (getfullpath, fs_temp_file, mri_info, lta_convert, mri_add_xform_to_header, mri_make_uchar, mri_mask, AntsN4BiasFieldCorrectionFs, AntsDenoiseImageFs, mri_pretess, mri_binarize, mri_edit_wm_with_aseg, mris_calc, mri_segstats, mri_concat, mri_normalize, mri_segment, mri_fill, mri_cc, mri_convert, mri_vol2vol, mri_coreg, mri_robust_register and mri_robust_template so far, and mri_nu_correct.mni by the second chain, its relay 46, mended for Windows' names by an agent of its own on 2026-12-27), written by the fourth clean-room chain from the behaviour specs of the same names (specs/), the library clean room's crates, larmorx's own port of ITK's filters (Apache-2.0) and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen"
+    "words": "clean: FreeSurfer's volume programs (getfullpath, fs_temp_file, mri_info, lta_convert, mri_add_xform_to_header, mri_make_uchar, mri_mask, AntsN4BiasFieldCorrectionFs, AntsDenoiseImageFs, mri_pretess, mri_binarize, mri_edit_wm_with_aseg, mris_calc, mri_segstats, mri_concat, mri_normalize, mri_segment, mri_fill, mri_cc, mri_convert, mri_vol2vol, mri_coreg, mri_robust_register and mri_robust_template so far, and mri_nu_correct.mni by the second chain, its relay 46, mended for Windows' names by an agent of its own on 2026-12-27; mri_diff, mri_concatenate_lta, mri_matrix_multiply, mri_seg_diff, mri_map_cpdat, mri_compile_edits, mri_fuse_segmentations, mri_add_new_tp, avi2talxfm and talairach_afd by the eighth chain, its relay 5), written by the fourth clean-room chain from the behaviour specs of the same names (specs/), the library clean room's crates, larmorx's own port of ITK's filters (Apache-2.0) and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen"
    }
   },
   {
@@ -18588,7 +18905,7 @@
      "group": "the agent's own scratch notes, task outputs and memory",
      "run": 4300,
      "seen": 2506,
-     "written": 857
+     "written": 853
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
@@ -18600,7 +18917,7 @@
      "group": "restricted material (by rule and kind below)",
      "run": 0,
      "seen": 45,
-     "written": 0
+     "written": 4
     }
    ],
    "cannot_see": {
@@ -18980,7 +19297,7 @@
      "group": "the agent's own scratch notes, task outputs and memory",
      "run": 7141,
      "seen": 4030,
-     "written": 1585
+     "written": 1582
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
@@ -18992,7 +19309,7 @@
      "group": "restricted material (by rule and kind below)",
      "run": 6,
      "seen": 48,
-     "written": 0
+     "written": 3
     }
    ],
    "cannot_see": {
@@ -19416,7 +19733,7 @@
    ],
    "verdict": {
     "status": "reviewed (every finding judged)",
-    "words": "clean: FreeSurfer's mri_ca_register written as one whole program (the program-level clean room the user decided on 2026-12-10, a trial) from specs/freesurfer-mri-ca-register.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source, of the replica (track A's fs.gca and its probe) or of a document written from the source seen; two slips declared by the implementer, neither of restricted content: a search printed one line of the defect register (FS-1401's row, which the spec states in behaviour terms) and a line naming track A's relay, and a process listing printed the command lines of track A's running probe (names only); in relay 47 (2026-12-27) two more, after the last program code of that relay was committed: a search printed names of source files with line counts from a closed folder, and one row of the defects' register about another program; that implementer wrote no program code afterwards and a fresh one goes on"
+    "words": "clean: FreeSurfer's mri_ca_register written as one whole program (the program-level clean room the user decided on 2026-12-10, a trial) from specs/freesurfer-mri-ca-register.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source, of the replica (track A's fs.gca and its probe) or of a document written from the source seen; two slips declared by the implementer, neither of restricted content: a search printed one line of the defect register (FS-1401's row, which the spec states in behaviour terms) and a line naming track A's relay, and a process listing printed the command lines of track A's running probe (names only); in relay 47 (2026-12-27) two more, after the last program code of that relay was committed: a search printed names of source files with line counts from a closed folder, and one row of the defects' register about another program; that implementer wrote no program code afterwards and a fresh one goes on (relay 48, 2026-12-27: the program's last options)"
    }
   },
   {
@@ -19467,7 +19784,7 @@
      "group": "the agent's own scratch notes, task outputs and memory",
      "run": 3649,
      "seen": 1879,
-     "written": 742
+     "written": 741
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
@@ -19479,7 +19796,7 @@
      "group": "restricted material (by rule and kind below)",
      "run": 0,
      "seen": 1,
-     "written": 0
+     "written": 1
     }
    ],
    "cannot_see": {
@@ -19671,13 +19988,19 @@
      "group": "the agent's own scratch notes, task outputs and memory",
      "run": 1177,
      "seen": 1126,
-     "written": 230
+     "written": 225
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
      "run": 2,
      "seen": 133,
      "written": 2
+    },
+    {
+     "group": "restricted material (by rule and kind below)",
+     "run": 0,
+     "seen": 0,
+     "written": 5
     }
    ],
    "cannot_see": {

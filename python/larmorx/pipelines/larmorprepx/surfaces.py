@@ -19,8 +19,8 @@ Ported from sMRIPrep 0.19.2, fMRIPrep 25.2.6's (Apache-2.0, the NiPreps develope
 
 Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 
-- PIPE-106: the GIFTI files keep what FreeSurfer and Workbench wrote about the computer they ran on: the account's name, the
-  folders, the command lines, the time. Here a file says what it is and nothing of where it was made.
+- PIPE-106: the GIFTI files keep what FreeSurfer and Workbench wrote about the computer they ran on: the account's and the
+  computer's name, the folders, the command lines, the time (FreeSurfer 8 one entry a program, back to the first). Here a file says what it is and nothing of where it was made.
 - PIPE-107: a voxel of the refined mask's rim is judged by the grey matter around it; within seven voxels of the image's
   first planes the neighbourhood comes out empty (a negative start of a slice counts from the other end), so such
   a voxel is never taken in. Here the neighbourhood ends at the border.
@@ -29,6 +29,7 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -43,10 +44,11 @@ from larmorx.pipelines.larmorprepx._images import read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import FsLR
 from larmorx.pipelines.larmorprepx.tools import Tool, freesurfer_home, port
-from larmorx.pipelines.larmorprepx.work import stage
+from larmorx.pipelines.larmorprepx.work import Work, stage
 
 __all__ = [
     "BrainMask",
+    "Cortex",
     "CortexMaps",
     "FsLRSurfaces",
     "HeadWay",
@@ -56,6 +58,7 @@ __all__ = [
     "Surfaces",
     "cortex_masks",
     "cortical_ribbon",
+    "fit_cortex",
     "maps_on_fslr",
     "native_surfaces",
     "programs",
@@ -452,13 +455,17 @@ _PRIVATE = ("UserName", "Date", "WorkingDirectory", "ProgramProvenance", "Proven
 
 
 def _clean(gifti: _gifti.Gifti, source: Path) -> None:
-    """The metadata without the computer's names (PIPE-106): a file's own name stays, from the participant's
+    """The metadata without the computer's names (PIPE-106): file names stay, from the participant's
     FreeSurfer folder on."""
+    own = f"{source.parent.name}/{source.name}"
     for entries in (gifti.metadata, *(a.metadata for a in gifti.arrays)):
-        for name in _PRIVATE:
-            entries.pop(name, None)
-        if os.path.isabs(entries.get("Name", "")):
-            entries["Name"] = f"{source.parent.name}/{source.name}"
+        for name in [n for n in entries if n in _PRIVATE or "TAG_CMDLINE" in n]:
+            del entries[name]
+        for name in ("Name", "VolGeomFname"):
+            # (a path of another computer's, perhaps of another system's: a reconstruction may have been moved)
+            parts = re.split(r"[\\/]", entries.get(name, ""))
+            if len(parts) > 2:
+                entries[name] = own if name == "Name" else "/".join(parts[-2:])
 
 
 # ------------------------------------------------------------------------------------------------
@@ -590,12 +597,14 @@ def surfaces_on_fslr(
 @dataclass(frozen=True)
 class CortexMaps:
     """Curvature, the folds' depth and thickness on fsLR's cortex, each a CIFTI file of one map (HCP's signs: a
-    fold's crown is positive)."""
+    fold's crown is positive). ``density``, ``grayordinates``: fsLR's and the file's (``"32k"``, ``"91k"``)."""
 
     curvature: Path
     sulc: Path
     thickness: Path
     description: Mapping[str, Any]
+    density: str
+    grayordinates: str
     tools: tuple[Tool, ...] = ()
 
 
@@ -640,7 +649,13 @@ def maps_on_fslr(
         made[field_name] = _cifti.write_maps(
             Path(out_dir) / f"{name}.dscalar.nii", table, parts, [name], about
         )
-    return CortexMaps(**made, description=about, tools=(tool,))
+    return CortexMaps(
+        **made,
+        description=about,
+        density=template.density,
+        grayordinates=template.name,
+        tools=(tool,),
+    )
 
 
 def cortex_rows(template: FsLR) -> tuple[_cifti.Cortex, _cifti.Cortex]:
@@ -668,3 +683,62 @@ def _described(template: FsLR) -> dict[str, Any]:
             "CIFTI_STRUCTURE_CORTEX_RIGHT": surface % "R",
         },
     }
+
+
+# ------------------------------------------------------------------------------------------------
+# Everything, in order
+
+
+@dataclass(frozen=True)
+class Cortex:
+    """What the surface part gives. ``made``: FreeSurfer's folder; ``way``: between its head and the T1w; ``aseg``,
+    ``aparc``: its segmentations on the T1w's grid; ``surfaces``; ``ribbon``: the cortex' voxels; ``vertices``: the cortex'
+    vertices; ``sphere``: the participant's, on fsLR; for CIFTI files, the surfaces and maps there."""
+
+    made: Reconstruction
+    way: HeadWay
+    aseg: Path
+    aparc: Path
+    surfaces: Surfaces
+    ribbon: Path
+    vertices: Pair
+    sphere: Pair
+    on_fslr: FsLRSurfaces | None = None
+    maps: CortexMaps | None = None
+    #: What made the ribbon, the cortex' vertices and the sphere on fsLR.
+    tools: tuple[Tool, ...] = ()
+
+
+def fit_cortex(
+    made: Reconstruction,
+    way: HeadWay,
+    t1w: Path,
+    template: FsLR,
+    work: Work,
+    settings: Settings,
+    *,
+    cifti: bool = False,
+) -> Cortex:
+    """Stages 4 to 8. ``way`` is :func:`register_reconstruction`'s; ``t1w``: the T1w without its bias field; ``cifti``:
+    surfaces and maps on fsLR too."""
+    head = made["mri/T1.mgz"]
+    aseg, aparc = (
+        work.run(segmentation_on_t1w, made[f"mri/{name}.mgz"], head, t1w, way.to_t1w, settings=settings)
+        for name in ("aseg", "aparc+aseg")
+    )  # fmt: skip
+    native = work.run(native_surfaces, made, way.to_t1w, settings=settings)
+    ribbon = work.run(cortical_ribbon, t1w, native.white, native.pial, settings=settings)
+    vertices = work.run(cortex_masks, native.midthickness, native.thickness, settings=settings)
+    sphere = work.run(register_to_fslr, native.registration, template, settings=settings)
+    there = maps = None
+    if cifti:
+        there = work.run(
+            surfaces_on_fslr, native.white, native.pial, native.midthickness, sphere, template,
+            settings=settings,
+        )  # fmt: skip
+        maps = work.run(
+            maps_on_fslr, native, vertices, sphere, there.midthickness, template,
+            subject=made.folder.name, settings=settings,
+        )  # fmt: skip
+    tools = (_workbench(settings)[1],)
+    return Cortex(made, way, aseg, aparc, native, ribbon, vertices, sphere, there, maps, tools)

@@ -52,7 +52,7 @@ from larmorx import _defects, _nipype, afni, ants, fsl
 from larmorx.image import Image
 from larmorx.pipelines.larmorprepx._images import data_path, read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
-from larmorx.pipelines.larmorprepx.surfaces import Reconstruction
+from larmorx.pipelines.larmorprepx.surfaces import Cortex, Reconstruction
 from larmorx.pipelines.larmorprepx.templates import BoldTemplate
 from larmorx.pipelines.larmorprepx.tools import Tool, freesurfer_home, own, port, whole_names
 from larmorx.pipelines.larmorprepx.work import Work, stage
@@ -378,6 +378,8 @@ class Coregistration:
     method: str
     distance: float | None
     tools: tuple[Tool, ...] = ()
+    #: ``bbregister``'s cost of the result: below 0.5 it lies well on the boundary, near 1 it does not.
+    cost: float | None = None
 
 
 #: fMRIPrep's limit between a refinement and a registration that went astray (``compare_xforms``).
@@ -492,18 +494,21 @@ def register_to_cortex(
         implementation=implementation, **whose, **run,
     )  # fmt: skip
     way, method, tools, distance = _lta.read_way(start), "mri_coreg", (coreg,), None
+    cost = None
     if boundary is not False:
         implementation, boundary_program = port("freesurfer", "bbregister", settings)
-        found = out / "bbregister.lta"
+        found, costs = out / "bbregister.lta", [out / "start.cost"]
         with freesurfer_home(settings):
             freesurfer.bbregister(
-                reference, output=found, t2=True, init_reg=start, nolog=True, **{f"dof{dof}": True},
+                reference, output=found, t2=True, init_reg=start, nolog=True, initcost=costs[0], **{f"dof{dof}": True},
                 implementation=implementation, **whose, **run,
             )  # fmt: skip
         refined = _lta.read_way(found)
         distance = _displacement(way, refined)
         if boundary or distance <= FAR:
             way, method, tools = refined, "bbregister", (coreg, boundary_program)
+            costs = [*out.glob("*.mincost")]
+        cost = float(costs[0].read_text("utf-8").split()[0]) if costs else None
     head = np.asarray(load_itk_linear(to_t1w).matrix, dtype=np.float64)
     # a point of the T1w goes to FreeSurfer's space first, from there to the reference's
     whole, theirs = matmul(way, head), matmul(head, way)
@@ -521,7 +526,7 @@ def register_to_cortex(
     for f in out.iterdir():
         if f != path:
             shutil.rmtree(f) if f.is_dir() else f.unlink()
-    return Coregistration(path, method, distance, tools)
+    return Coregistration(path, method, distance, tools, cost)
 
 
 def _fsl_grid(image: Image) -> np.ndarray:
@@ -575,14 +580,15 @@ class BoldFit:
     to_fieldmap: Path | None = None
 
 
-def programs() -> list[tuple[str, str, str]]:
+def programs(cortex: bool = False) -> list[tuple[str, str, str]]:
     """The programs with a clean room and a replica, or a replica alone, that a functional run needs, and
-    what for (:func:`.tools.check`)."""
+    what for (:func:`.tools.check`); ``cortex``: with the participant's surfaces."""
+    boundary = ("freesurfer", "bbregister") if cortex else ("fsl", "flirt")
     return [
         ("fsl", "mcflirt", "head motion"),
         ("fsl", "bet", "the functional reference's mask"),
         ("freesurfer", "mri_coreg", "every functional run's registration to the T1w"),
-        ("fsl", "flirt", "the same, on the white matter's boundary"),
+        (*boundary, "the same, on the white matter's boundary"),
     ]
 
 
@@ -603,14 +609,16 @@ def fit_bold(
     dummy_scans: int | None = None,
     dof: int = 6,
     boundary: bool | None = None,
+    cortex: Cortex | None = None,
 ) -> BoldFit:
-    """fMRIPrep's ``init_bold_fit_wf`` without surfaces.
+    """fMRIPrep's ``init_bold_fit_wf``.
 
     ``bold``: the raw run (of several echoes the shortest); ``t1w``, ``mask``, ``segmentation``: the
     anatomy's; ``sbref``: a single-band reference, which then takes the place of the run's own for the
     mask and the registration, never for head motion; ``fieldmap``: the run's field map
     (:func:`.distortion.estimate_fieldmap`), with the run's ``metadata``, whether its brightness is corrected for the
-    stretching (``jacobian``) and a readout time where they give none."""
+    stretching (``jacobian``) and a readout time where they give none; ``cortex``: the participant's surfaces, on which
+    the run is then registered."""
     from larmorx.pipelines.larmorprepx.distortion import unwarp_reference
 
     reference = work.run(motion_reference, bold, dummy_scans, settings=settings)
@@ -629,8 +637,14 @@ def fit_bold(
         )  # fmt: skip
         brain = BoldBrain(unwarped.image, unwarped.mask, (*brain.tools, *unwarped.tools))
         to_fieldmap = unwarped.to_fieldmap
-    way = work.run(
-        register_to_t1w, brain.image, t1w, mask, segmentation,
-        dof=dof, boundary=boundary, settings=settings,
-    )  # fmt: skip
+    if cortex is not None:
+        way = work.run(
+            register_to_cortex, brain.image, cortex.made, cortex.way.to_t1w,
+            dof=dof, boundary=boundary, settings=settings,
+        )  # fmt: skip
+    else:
+        way = work.run(
+            register_to_t1w, brain.image, t1w, mask, segmentation,
+            dof=dof, boundary=boundary, settings=settings,
+        )  # fmt: skip
     return BoldFit(reference, motion, source, brain, way, to_fieldmap)

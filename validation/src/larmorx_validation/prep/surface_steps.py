@@ -244,8 +244,7 @@ def _bbr_recorded(run: Recorded, b: str) -> Results:
 
 
 def _bbr(run: Recorded, b: str, settings: Settings, folder: Path) -> Results:
-    source = run.input(run.node(f"{BBR.format(b)}/bbregister"), "source_file")
-    assert source is not None
+    source = bold_steps._files(run, b)["desc-coreg_boldref"]
     # the programs find the head by its folder: a copy, so that nothing is written beside the recorded one
     made = _made(run)
     copied = folder / "subjects" / made.folder.name

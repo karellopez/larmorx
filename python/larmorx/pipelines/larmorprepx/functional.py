@@ -4,7 +4,7 @@ map each gets (:func:`plan`), the field maps (:func:`field_maps`), and one run a
 
 The order of the stages and what is written when are fMRIPrep 25.2.6's (Apache-2.0, the NiPreps
 developers): ``workflows/base.py`` (``init_single_subject_wf``) and ``workflows/bold/base.py``
-(``init_bold_wf``), without surfaces and without the report.
+(``init_bold_wf``), without the report.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from larmorx.pipelines.larmorprepx.bold import BoldFit
 from larmorx.pipelines.larmorprepx.derivatives import Derivatives, RunDerivatives, timing
 from larmorx.pipelines.larmorprepx.distortion import Correction, Estimator, Fieldmap, Head
 from larmorx.pipelines.larmorprepx.fieldmaps import fieldmap_jacobian
+from larmorx.pipelines.larmorprepx.grayordinates import on_grayordinates
 from larmorx.pipelines.larmorprepx.participants import (
     BoldRun,
     Group,
@@ -30,10 +31,11 @@ from larmorx.pipelines.larmorprepx.participants import (
     functional_runs,
 )
 from larmorx.pipelines.larmorprepx.settings import Settings
-from larmorx.pipelines.larmorprepx.templates import BoldTemplate, Space, TemplateHead
+from larmorx.pipelines.larmorprepx.templates import BoldTemplate, FsLR, Space, TemplateHead
 from larmorx.pipelines.larmorprepx.work import Work
 
 __all__ = [
+    "OnCortex",
     "Options",
     "Plan",
     "Target",
@@ -174,9 +176,10 @@ def _untimed(run: BoldRun, shape: Sequence[int]) -> str | None:
     return None
 
 
-def programs(todo: Plan) -> list[tuple[str, str, str]]:
-    """The programs with a clean room and a replica that ``todo`` runs (:func:`.tools.check`)."""
-    needed = bold.programs() + distortion.programs(list(todo.estimators.values()))
+def programs(todo: Plan, *, cortex: bool = False) -> list[tuple[str, str, str]]:
+    """The programs with a clean room and a replica that ``todo`` runs (:func:`.tools.check`); ``cortex``: with
+    the participant's surfaces."""
+    needed = bold.programs(cortex) + distortion.programs(list(todo.estimators.values()))
     if any(r.multi_echo for r in todo.runs):
         needed.append(("tedana", "t2smap", "several echoes"))
     return needed
@@ -220,6 +223,17 @@ class Target:
     to_template: Path
 
 
+@dataclass(frozen=True)
+class OnCortex:
+    """What a run's CIFTI file needs besides the participant's surfaces: ``template``: fsLR's files; ``mask``: the brain mask of
+    MNI152NLin6Asym at the file's voxel size, the grid of the structures below the cortex; ``to_template``: the way to it from the
+    T1w."""
+
+    template: FsLR
+    mask: Path
+    to_template: Path
+
+
 def process_run(
     run: BoldRun,
     made: Anatomy,
@@ -233,11 +247,12 @@ def process_run(
     native: bool = False,
     in_t1w: bool = True,
     targets: Sequence[Target] = (),
+    cifti: OnCortex | None = None,
     level: str = "full",
 ) -> dict[str, Path]:
     """One run from the raw images to its files (by what they are). ``made``: the anatomy, as it was written;
     ``native``: write the series in the run's own space; ``in_t1w``: in the T1w's; ``targets``: in these
-    templates'; ``level``: ``"minimal"`` stops after the fit, ``"resampling"`` after the run's own space."""
+    templates'; ``cifti``: write the run on the cortex and below it as a CIFTI file; ``level``: ``"minimal"`` stops after the fit, ``"resampling"`` after the run's own space."""
     about = run.metadata[0]
     jacobian = _jacobian(fieldmap, options)
     fit = bold.fit_bold(
@@ -256,6 +271,7 @@ def process_run(
         dummy_scans=options.dummy_scans,
         dof=options.dof,
         boundary=options.boundary,
+        cortex=made.cortex,
     )
     times = timing(about, options.slice_timing, options.slice_time_ref)
     files = RunDerivatives(out, run, times, keep_echo=options.echo is not None)
@@ -292,13 +308,27 @@ def process_run(
             fit.coregistration.transform, to, **start, native=on, t2star=t2star, settings=settings,
         )  # fmt: skip
 
-    if in_t1w:
-        files.in_space(in_space(made.brain.t1w, made.brain.mask, True, None), tools)
+    if in_t1w or cifti is not None:
+        on_head = in_space(made.brain.t1w, made.brain.mask, True, None)
+        if in_t1w:
+            files.in_space(on_head, tools)
     for t in targets:
         found = in_space(
             t.head.head, t.head.brain_mask, t.space.resolution == "native", t.to_template
         )
         files.in_space(found, tools, t.space, t.head, t.to_template)
+    if cifti is not None:
+        cortex = made.cortex
+        if cortex is None or cortex.on_fslr is None:
+            raise ValueError("a CIFTI file needs the participant's surfaces on fsLR")
+        below = in_space(cifti.mask, cifti.mask, False, cifti.to_template)
+        surfaces = cortex.surfaces
+        gray = work.run(
+            on_grayordinates, on_head.image, below.image, surfaces.white, surfaces.pial, surfaces.midthickness,
+            cortex.on_fslr.midthickness, cortex.sphere, cortex.vertices, cifti.template, about["RepetitionTime"],
+            settings=settings,
+        )  # fmt: skip
+        files.grayordinates(gray, tools, cifti.template.name)
     signals = work.run(
         series.confounds, whole.image, fit.brain.mask, fit.reference.image,
         fit.motion.transforms, fit.reference.dummy_scans, made.brain.mask,

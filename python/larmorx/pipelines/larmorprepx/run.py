@@ -32,10 +32,10 @@ from typing import Any
 
 from larmorx import __version__
 from larmorx._defects import UpstreamDefectWarning
-from larmorx.pipelines.larmorprepx import anatomy, functional
+from larmorx.pipelines.larmorprepx import anatomy, functional, surfaces
 from larmorx.pipelines.larmorprepx.derivatives import Derivatives
 from larmorx.pipelines.larmorprepx.distortion import Fieldmap
-from larmorx.pipelines.larmorprepx.functional import Options, Plan, Target
+from larmorx.pipelines.larmorprepx.functional import OnCortex, Options, Plan, Target
 from larmorx.pipelines.larmorprepx.parallel import Result, Task, side_by_side
 from larmorx.pipelines.larmorprepx.participants import (
     BoldRun,
@@ -47,7 +47,9 @@ from larmorx.pipelines.larmorprepx.participants import (
 )
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import (
+    GRAYORDINATES,
     BoldTemplate,
+    FsLR,
     Space,
     TemplateHead,
     Templates,
@@ -63,6 +65,8 @@ CODE_URL = "https://github.com/karellopez/larmorx"
 ALWAYS = Space("MNI152NLin2009cAsym")
 #: The brain extraction's template, fMRIPrep's default.
 HEADS = Space("OASIS30ANTs")
+#: The volume a CIFTI file's structures below the cortex lie in.
+BELOW = Space("MNI152NLin6Asym")
 #: fMRIPrep's: what a BIDS validator does not know.
 BIDSIGNORE = (
     "*.html", "logs/", "figures/", "*_xfm.*", "*.surf.gii", "*_boldref.nii.gz",
@@ -84,7 +88,8 @@ class Request:
     ``"sessionwise"``, each session alone); ``functional``: how the functional images are processed
     (``None``: only the anatomy); ``native``, ``in_t1w``: write them in the run's own space, in the T1w's;
     ``memory``: what it may use (GB; ``None``: not said);
-    ``skull_strip``: ``"force"``, ``"skip"`` or ``"auto"``;
+    ``skull_strip``: ``"force"``, ``"skip"`` or ``"auto"``; ``reconstructions``: FreeSurfer's folder of participants, whose
+    surfaces are then used (``None``: the volume alone); ``cifti``: write CIFTI files of this kind (``"91k"``, ``"170k"``);
     ``command``: the words the run was started with, for its record."""
 
     dataset: Path
@@ -104,6 +109,8 @@ class Request:
     skull_strip_template: Space = HEADS
     filters: Path | None = None
     memory: float | None = None
+    reconstructions: Path | None = None
+    cifti: str | None = None
     stop_on_error: bool = False
     command: tuple[str, ...] = ()
 
@@ -135,11 +142,23 @@ def run(request: Request) -> list[Outcome]:
                 plans[g.name] = _plan(r, layout, g)
             except (ParticipantError, NotImplementedError) as exc:
                 problems[g.name] = str(exc)
+        heads: dict[str, surfaces.Reconstruction] = {}
+        for g in found:
+            if g.name in problems or r.reconstructions is None:
+                continue
+            try:
+                heads[g.name] = _reconstruction(r.reconstructions, g)
+            except surfaces.ReconstructionError as exc:
+                problems[g.name] = str(exc)
         todo = [g for g in found if g.name not in problems]
         if not todo:
             raise ParticipantError("; ".join(f"{k}: {v}" for k, v in problems.items()))
         needed = dict.fromkeys(p for g in todo for p in anatomy.programs(g.images["t1w"]))
-        needed |= dict.fromkeys(p for t in plans.values() for p in functional.programs(t))
+        cortex = r.reconstructions is not None
+        needed |= dict.fromkeys(surfaces.programs() if cortex else ())
+        needed |= dict.fromkeys(
+            p for t in plans.values() for p in functional.programs(t, cortex=cortex)
+        )
         check(needed, r.settings)
         spaces = _spaces(r)
     r.output.mkdir(parents=True, exist_ok=True)
@@ -153,7 +172,7 @@ def run(request: Request) -> list[Outcome]:
     for k, v in problems.items():
         _LOGGER.warning("%s is left out: %s", k, v)
     for g in todo:
-        outcomes.append(_participant(r, g, plans.get(g.name), spaces, name))
+        outcomes.append(_participant(r, g, plans.get(g.name), heads.get(g.name), spaces, name))
         if outcomes[-1].error is not None and r.stop_on_error:
             break
     return outcomes
@@ -246,6 +265,14 @@ def _plan(r: Request, layout: Any, group: Group) -> Plan:
     )
 
 
+def _reconstruction(folder: Path, group: Group) -> surfaces.Reconstruction:
+    """The participant's FreeSurfer reconstruction: fMRIPrep's names of it (``sub-01``, ``sub-01_ses-a``)."""
+    name = f"sub-{group.participant}"
+    if group.sessions is not None and len(group.sessions) == 1:
+        name += f"_ses-{group.sessions[0]}"
+    return surfaces.reconstruction(folder / name)
+
+
 def _problem(group: Group) -> str | None:
     """Why a participant cannot be processed, or ``None``."""
     if not group.images["t1w"]:
@@ -259,18 +286,22 @@ def _problem(group: Group) -> str | None:
 
 @dataclass(frozen=True)
 class _Spaces:
-    """The templates to register to, each output space with its template's head, and the functional
-    images' template."""
+    """The templates to register to, each output space with its template's head, the functional
+    images' template; the surfaces' (``fslr``), and the head whose grid holds the structures below the cortex
+    (``below``) of CIFTI files."""
 
     registered: tuple[Space, ...]
     written: tuple[tuple[Space, TemplateHead], ...]
     bold: BoldTemplate | None
+    fslr: FsLR | None = None
+    below: TemplateHead | None = None
 
 
 def _spaces(r: Request) -> _Spaces:
     """Every template file the run reads, fetched now."""
     written = tuple(dict.fromkeys(r.spaces)) if r.level == "full" else ()
-    registered = tuple({s.name: s for s in (*r.spaces, ALWAYS)}.values())
+    also = (BELOW,) if r.cifti is not None else ()
+    registered = tuple({s.name: s for s in (*r.spaces, ALWAYS, *also)}.values())
     finest = 2 if r.settings.sloppy else 1
     atlas = (r.skull_strip_template,) if r.skull_strip != "skip" else ()
     for s in (*registered, *written, *atlas):
@@ -286,6 +317,8 @@ def _spaces(r: Request) -> _Spaces:
             for s in written
         ),
         None if r.functional is None else r.templates.bold(),
+        None if r.reconstructions is None else r.templates.fslr(r.cifti or "91k"),
+        None if r.cifti is None else r.templates.head(BELOW, int(GRAYORDINATES[r.cifti][3])),
     )
 
 
@@ -333,7 +366,12 @@ def _said(todo: Sequence[Group], plans: Mapping[str, Plan], r: Request) -> str:
 
 
 def _participant(
-    r: Request, group: Group, plan: Plan | None, spaces: _Spaces, name: str
+    r: Request,
+    group: Group,
+    plan: Plan | None,
+    head: surfaces.Reconstruction | None,
+    spaces: _Spaces,
+    name: str,
 ) -> Outcome:
     """A participant's images and their files; a failure is written down, not raised."""
     folder = r.output / f"sub-{group.participant}"
@@ -347,7 +385,7 @@ def _participant(
     with _log_file(folder / "larmorprepx.log", hide), _warnings_as_messages() as defects:
         _LOGGER.info("%s", group.name)
         try:
-            made, files = _anatomy(r, group, spaces, work)
+            made, files = _anatomy(r, group, head, spaces, work)
             if plan is not None:
                 files += _functional(r, plan, made, spaces, work, defects)
         except Exception as exc:
@@ -437,6 +475,7 @@ def _one_run(
     fieldmap: Fieldmap | None,
     template: BoldTemplate,
     targets: tuple[Target, ...],
+    cifti: OnCortex | None,
     folder: Path,
     *,
     n_threads: int,
@@ -448,7 +487,7 @@ def _one_run(
     with _warnings_as_messages() as defects:
         written = functional.process_run(
             run, made, fieldmap, template, out, work, r.functional, settings,
-            native=r.native, in_t1w=r.in_t1w, targets=targets, level=r.level,
+            native=r.native, in_t1w=r.in_t1w, targets=targets, cifti=cifti, level=r.level,
         )  # fmt: skip
     return _RunDone(tuple(written.values()), tuple(work.history), tuple(defects))
 
@@ -465,18 +504,23 @@ def _functional(
     targets = tuple(
         Target(s, head, made.normalization(s).to_template) for s, head in spaces.written
     )
+    cifti = None
+    if r.cifti is not None and spaces.fslr is not None and spaces.below is not None:
+        way = made.normalization(BELOW).to_template
+        cifti = OnCortex(spaces.fslr, spaces.below.brain_mask, way)
+    grids = [t.head.head for t in targets] + ([] if cifti is None else [cifti.mask])
     tasks = []
     for run in plan.runs:
         name = plan.of_run.get(run.file)
         _LOGGER.info("%s: %s", run.name, "no field map" if name is None else f"field map {name}")
         fieldmap = None if name is None else maps[name]
-        words = (r, run, made, fieldmap, spaces.bold, targets, work.folder)
+        words = (r, run, made, fieldmap, spaces.bold, targets, cifti, work.folder)
         tasks.append(
             Task(
                 run.name,
                 _one_run,
                 words,
-                memory=functional.memory(run, [t.head.head for t in targets]),
+                memory=functional.memory(run, grids),
             )
         )
     done = side_by_side(tasks, n_threads=r.settings.n_threads, memory=r.memory)
@@ -491,7 +535,7 @@ def _functional(
 
 
 def _anatomy(
-    r: Request, group: Group, spaces: _Spaces, work: Work
+    r: Request, group: Group, head: surfaces.Reconstruction | None, spaces: _Spaces, work: Work
 ) -> tuple[anatomy.Anatomy, tuple[Path, ...]]:
     images = group.images["t1w"]
     if r.skull_strip == "force" and all(anatomy.is_skull_stripped(p) for p in images):
@@ -510,10 +554,14 @@ def _anatomy(
         skull_strip=r.skull_strip,
         skull_strip_template=r.skull_strip_template,
         longitudinal=r.reference == "unbiased",
+        reconstruction=head,
+        fslr=spaces.fslr,
+        cifti=r.cifti is not None,
     )
     out = Derivatives(r.output, r.templates, r.settings, r.dataset)
     made, written = out.anatomy(made)
-    files = list(written.files.values())
+    made, of_cortex = out.cortex(made)
+    files = [*written.files.values(), *of_cortex.files.values()]
     for space, head in spaces.written:
         volumes = work.run(
             anatomy.standard_volumes,

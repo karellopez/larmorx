@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The anatomy of a participant, without surfaces: one T1w reference, its brain, its tissues and
-its way to the templates (docs/larmorprepx/design.md).
+"""The anatomy of a participant: one T1w reference, its brain, its tissues and its way to the
+templates; with FreeSurfer's reconstruction the cortex too (:mod:`.surfaces`; docs/larmorprepx/design.md).
 
 :func:`fit_anatomy` calls the stages in order; each can be called alone:
 
@@ -35,7 +35,7 @@ from __future__ import annotations
 import os
 import shutil
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -52,7 +52,14 @@ from larmorx.pipelines.larmorprepx.brain import (
 )
 from larmorx.pipelines.larmorprepx.conform import conform, template_dimensions
 from larmorx.pipelines.larmorprepx.settings import Settings
-from larmorx.pipelines.larmorprepx.templates import Space, TemplateHead, Templates
+from larmorx.pipelines.larmorprepx.surfaces import (
+    Cortex,
+    Reconstruction,
+    fit_cortex,
+    refine_brain_mask,
+    register_reconstruction,
+)
+from larmorx.pipelines.larmorprepx.templates import FsLR, Space, TemplateHead, Templates
 from larmorx.pipelines.larmorprepx.tools import Tool, check, own, port, whole_names
 from larmorx.pipelines.larmorprepx.work import Work, stage
 
@@ -506,13 +513,14 @@ def standard_volumes(
 
 @dataclass(frozen=True)
 class Anatomy:
-    """What the functional part needs of the anatomy."""
+    """What the functional part needs of the anatomy (``cortex``: with FreeSurfer's reconstruction)."""
 
     reference: Reference
     brain: Brain
     tissues: Tissues
     normalizations: tuple[Normalization, ...]
     skull_stripped: bool
+    cortex: Cortex | None = None
 
     def normalization(self, space: Space) -> Normalization:
         """The registration to ``space``'s template."""
@@ -552,13 +560,18 @@ def fit_anatomy(
     skull_strip: str = "force",
     skull_strip_template: Space | None = None,
     longitudinal: bool = False,
+    reconstruction: Reconstruction | None = None,
+    fslr: FsLR | None = None,
+    cifti: bool = False,
 ) -> Anatomy:
-    """sMRIPrep's ``init_anat_fit_wf`` without surfaces.
+    """sMRIPrep's ``init_anat_fit_wf``.
 
     ``images``: the participant's T1w images. ``spaces``: the templates to register to (each
     once, whatever its resolutions). ``lesion``: a lesion mask (``*_label-lesion_roi``).
     ``skull_strip``: ``"force"`` (the heads have their skulls: fMRIPrep's default), ``"skip"`` (they are
-    brains already) or ``"auto"`` (look at the images)."""
+    brains already) or ``"auto"`` (look at the images). ``reconstruction``: the participant's from FreeSurfer: its brain
+    refines the mask, which the tissues and the registrations then use, and its surfaces are the ``cortex``; ``fslr``: their
+    template's files; ``cifti``: the surfaces and maps of CIFTI files too."""
     if skull_strip not in ("auto", "force", "skip"):
         raise ValueError(f"skull_strip must be 'auto', 'force' or 'skip', not {skull_strip!r}")
     paths = tuple(Path(i).absolute() for i in images)
@@ -578,6 +591,17 @@ def fit_anatomy(
         brain = work.run(mask_stripped_brain, reference.image, settings=settings)
     else:
         brain = work.run(extract_brain, reference.image, brain_template, settings=settings)
+    way = None
+    if reconstruction is not None:
+        head = reconstruction["mri/T1.mgz"]
+        way = work.run(register_reconstruction, head, reference.image, settings=settings)
+        refined = work.run(
+            refine_brain_mask, brain.t1w, brain.labels, reconstruction["mri/aseg.mgz"], head, way.to_t1w,
+            settings=settings,
+        )  # fmt: skip
+        brain = replace(
+            brain, mask=refined.mask, brain=refined.brain, tools=(*brain.tools, *refined.tools)
+        )
     tissues = work.run(segment_tissues, brain.brain, settings=settings)
     ways = [
         work.run(
@@ -590,4 +614,9 @@ def fit_anatomy(
         )
         for head in reversed(heads.values())
     ]
-    return Anatomy(reference, brain, tissues, tuple(ways), stripped)
+    cortex = None
+    if reconstruction is not None and way is not None:
+        if fslr is None:
+            raise ValueError("a reconstruction's surfaces need fsLR's files: give fslr")
+        cortex = fit_cortex(reconstruction, way, brain.t1w, fslr, work, settings, cifti=cifti)
+    return Anatomy(reference, brain, tissues, tuple(ways), stripped, cortex)

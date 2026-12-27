@@ -187,12 +187,12 @@ def _decay(a: Path, b: Path) -> Difference:
 def _images(name: str, a: Path, b: Path) -> Difference:
     import nibabel as nb
 
+    if name == "field map":
+        return _field(a, b)
     if len(nb.load(a).shape) > 3:
         return _series(a, b)
     if "T2" in name:
         return _decay(a, b)
-    if name == "field map":
-        return _field(a, b)
     labels = name.endswith(("mask", "labels")) or name == "segmentation"
     d = compare_files(a, b, "labels" if labels else "intensity")
     text = d.summary()
@@ -252,7 +252,14 @@ def _gifti_files(a: Path, b: Path) -> Difference:
     said = []
     for f in (x, y):
         entries = [("file", f.metadata), *((v.intent, v.metadata) for v in f.arrays)]
-        said.append({(k, n, v) for k, m in entries for n, v in m.items() if n not in own})
+        said.append(
+            {
+                (k, n, v)
+                for k, m in entries
+                for n, v in m.items()
+                if n not in own and "TAG_CMDLINE" not in n
+            }
+        )
     if other := said[0] ^ said[1]:
         names = sorted({n for _, n, _ in other})
         texts.append(
@@ -271,6 +278,8 @@ def _cifti_files(a: Path, b: Path) -> Difference:
         return Difference(False, False, f"the size {x.shape} against {y.shape}")
     same = first == second
     words = "" if same else "; the words that describe the rows differ"
+    if not same and first.replace("LEFT_CORTEX", "CORTEX_LEFT").replace("RIGHT_CORTEX", "CORTEX_RIGHT") == second:  # fmt: skip
+        same, words = True, "; the cortex' surfaces under the format's own names (PIPE-109)"
     differ = int(np.count_nonzero((x != y) & ~(np.isnan(x) & np.isnan(y))))
     if not differ:
         return Difference(same, same, "every value" + words, {"n_diff": 0, "ncc": 1.0})

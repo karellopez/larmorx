@@ -284,7 +284,7 @@ class Templates:
         if not _is_there(path):
             if self.folder is not None:
                 raise TemplateError(f"{path} is an empty placeholder: it was never downloaded")
-            self._client.get(template, extension=path.name.partition(".")[2], **entities)
+            self._client.get(template, **{**entities, "extension": path.name.partition(".")[2]})
             if not _is_there(path):
                 raise TemplateError(f"TemplateFlow could not fetch {path.name}")
         return path

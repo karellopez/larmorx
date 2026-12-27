@@ -541,7 +541,7 @@ def test_the_command_with_functional_images(tmp_path, templates, capsys):
     ]
     assert cli.main(line) == 1
     said = capsys.readouterr().err
-    assert "no surfaces yet: the volume alone" in said and "task-rest: no field map" in said
+    assert "no surfaces: the volume alone" in said and "task-rest: no field map" in said
     assert "sub-02 is left out: no functional run to process" in said and "1 of 2 done" in said
     assert "2 functional runs, 0 field maps; output spaces: " in said
     assert "2 runs, 2 at a time" in said and "task-more: confounds: " in said

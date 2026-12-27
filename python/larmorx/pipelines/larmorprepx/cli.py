@@ -4,7 +4,8 @@
 
     larmorprepx BIDS_DIR OUTPUT_DIR participant [options]
 
-This version runs the anatomy and the functional images in the volume, without surfaces. Options of
+This version runs the anatomy and the functional images in the volume, and on the cortex when the participants'
+FreeSurfer reconstructions are there (``--fs-subjects-dir``). Options of
 fMRIPrep's that change nothing here (:data:`NO_MEANING`) are accepted and said in one line, so an
 fMRIPrep command line runs as it is; what is not there yet is refused with a message. The
 parser's options are after fMRIPrep 25.2.6's ``cli/parser.py`` (Apache-2.0, the NiPreps developers).
@@ -30,8 +31,8 @@ ROADMAP = "https://github.com/karellopez/larmorx/blob/main/docs/next-steps.md"
 PREP_MODULES = ("templateflow", "matplotlib", "nilearn", "pandas", "jinja2")
 
 NO_SURFACES = (
-    f"larmorprepx {__version__} has no surfaces yet: the anatomy and the functional images are processed in "
-    f"the volume ({ROADMAP})"
+    f"larmorprepx {__version__} does not run recon-all yet: without --fs-subjects-dir the anatomy and the functional "
+    f"images are processed in the volume, without surfaces ({ROADMAP})"
 )
 
 
@@ -42,7 +43,6 @@ NO_MEANING: dict[tuple[str, ...], int | str] = {
     ("--track-sessions",): 0,
     ("--no-track-sessions",): 0,
     ("--fs-license-file",): 1,
-    ("--fs-no-reconall",): 0,
     ("--use-plugin", "--nipype-plugin-file"): 1,
     ("--low-mem",): 0,
     ("--resource-monitor",): 0,
@@ -58,12 +58,10 @@ NO_MEANING: dict[tuple[str, ...], int | str] = {
     ("--submm-recon",): 0,
     ("--no-submm-recon",): 0,
     ("--fs-no-resume",): 0,
-    ("--fs-subjects-dir",): 1,
 }
-#: fMRIPrep's options about the functional images on surfaces: refused, but with ``--anat-only``, where
-#: they mean nothing.
+#: fMRIPrep's options about the functional images on surfaces that are not there yet: refused, but with
+#: ``--anat-only``, where they mean nothing.
 SURFACES: dict[tuple[str, ...], int | str] = {
-    ("--cifti-output",): "?",
     ("--medial-surface-nan",): 0,
     ("--project-goodvoxels",): 0,
     ("--msm",): 0,
@@ -200,6 +198,19 @@ def build_parser() -> argparse.ArgumentParser:
         "own. The anatomy is always written in the T1w's",
     )  # fmt: skip
     g.add_argument(
+        "--fs-subjects-dir", type=Path, metavar="FOLDER",
+        help="FreeSurfer's folder of participants (FOLDER/sub-01, ...): their finished reconstructions give the cortex, a "
+        "better brain mask and the registration of the functional images on the cortex' boundary",
+    )  # fmt: skip
+    g.add_argument(
+        "--fs-no-reconall", action="store_true", help="the volume alone, whatever --fs-subjects-dir says"
+    )  # fmt: skip
+    g.add_argument(
+        "--cifti-output", nargs="?", choices=("91k", "170k"), const="91k", metavar="KIND",
+        help="write the functional images on fsLR's cortex and in the structures below it as CIFTI files too (91k: 2 mm, the "
+        "default; 170k: 1.6 mm), with the surfaces and their curvature, depth and thickness there; needs --fs-subjects-dir",
+    )  # fmt: skip
+    g.add_argument(
         "--subject-anatomical-reference", choices=("first-lex", "unbiased", "sessionwise"),
         default="first-lex",
         help="several T1w images: averaged on the first one's position (default), on a position in "
@@ -226,7 +237,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--force-syn", action="store_true", help=argparse.SUPPRESS)
     g.add_argument(
         "--bold2anat-init", choices=("auto", "t1w", "t2w", "header"), default="auto",
-        help="what the functional images are first registered to; without surfaces always the T1w",
+        help="what the functional images are first registered to: always the T1w",
     )  # fmt: skip
     g.add_argument(
         "--bold2anat-dof", type=int, choices=(6, 9, 12), default=6,
@@ -361,7 +372,8 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
                 continue
             if space.template.startswith("fs"):
                 log.warning(
-                    "%s is a surface: larmorprepx has no surfaces yet, it is left out", text
+                    "%s is a surface: the functional images are written on fsLR alone (--cifti-output), it is left out",
+                    text,
                 )
                 continue
             spaces.append(space)
@@ -373,10 +385,19 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         raise ValueError("--force takes bbr or no-bbr, not both")
     if args.bold2anat_init == "header" and not args.anat_only:
         raise ValueError(
-            "--bold2anat-init header needs surfaces (fMRIPrep's bbregister), which are not there yet"
+            "--bold2anat-init header (bbregister from the scanner's positions alone) is not there yet"
         )
     if args.bold2anat_init == "t2w" and not args.anat_only:
-        log.warning("--bold2anat-init t2w: without surfaces the T1w is used, as in fMRIPrep")
+        log.warning(
+            "--bold2anat-init t2w: the T1w is used (fMRIPrep takes FreeSurfer's T2, when it has one)"
+        )
+    reconstructions = None
+    if args.fs_subjects_dir is not None and not args.fs_no_reconall:
+        reconstructions = args.fs_subjects_dir.absolute()
+        if not reconstructions.is_dir():
+            raise ValueError(f"--fs-subjects-dir: there is no folder {args.fs_subjects_dir}")
+    if args.cifti_output is not None and reconstructions is None:
+        raise ValueError(f"--cifti-output needs the participants' surfaces: {NO_SURFACES}")
     jacobian = True if "fmap-jacobian" in force else None
     if jacobian is None and "fmap-jacobian" in args.ignore:
         jacobian = False
@@ -432,6 +453,8 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         skull_strip_template=parse_space(args.skull_strip_template),
         filters=args.bids_filter_file,
         memory=args.mem,
+        reconstructions=reconstructions,
+        cifti=args.cifti_output,
         stop_on_error=args.stop_on_first_crash,
         command=("larmorprepx", *words),
     )
@@ -485,8 +508,10 @@ def _main(args: argparse.Namespace, words: Sequence[str], log: logging.Logger) -
         log.info("no effect in larmorprepx: %s", " ".join(dict.fromkeys(args.no_meaning)))
     if args.surfaces:
         log.info("no effect with --anat-only: %s", " ".join(dict.fromkeys(args.surfaces)))
-    if not args.anat_only and "--fs-no-reconall" not in args.no_meaning:
-        log.info("no surfaces yet: the volume alone, as fMRIPrep's --fs-no-reconall")
+    if args.fs_subjects_dir is None and not args.fs_no_reconall:
+        log.info(
+            "no surfaces: the volume alone, as fMRIPrep's --fs-no-reconall (--fs-subjects-dir gives them)"
+        )
     try:
         request = _request(args, words)
         outcomes = run(request)

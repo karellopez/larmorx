@@ -145,6 +145,12 @@ pub fn fitted(
     let image = local::Image::of(input, size);
     let mut csf = csf;
     let mut whole = tissues[0];
+    if let Some(g) = std::env::var("LX_G").ok().and_then(|v| v.parse().ok()) {
+        whole.grey = g;
+    }
+    if let Some(c) = std::env::var("LX_C").ok().and_then(|v| v.parse().ok()) {
+        csf = c;
+    }
     fine.normals(p);
     let own = local::values(p, &fine, volume, &image, &mut csf, &mut whole)?;
     p.put_out(b"\nFine Segmentation...");

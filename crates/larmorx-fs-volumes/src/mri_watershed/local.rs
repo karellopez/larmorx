@@ -140,44 +140,182 @@ pub fn values(
             }
         })
         .collect();
-    let averaged = |own: &Vec<[f32; 3]>| -> Vec<[f32; 3]> {
-        (0..n)
-            .map(|v| {
-                let near = b.shape.rings.within(v, 1);
-                let w = own[v][2];
-                let mut sum = [own[v][0] * w, own[v][1] * w, w];
+    // (forms of the averages, by LX_K: ones the first, tens the deviations, hundreds the second)
+    let k_ = super::balloon::mode();
+    let (ka, kd, ks, kt) = (k_ % 10, k_ / 10 % 10, k_ / 100 % 10, k_ / 1000 % 10);
+    let e = |v: f32| f64::from(v);
+    let mean = |values: &dyn Fn(usize) -> (f32, f32), v: usize, form: u32| -> f32 {
+        let near = b.shape.rings.within(v, 1);
+        let (x, w) = values(v);
+        match form {
+            0 => {
+                let (mut s, mut q) = (x * w, w);
                 for &j in near {
-                    let q = own[j as usize];
-                    sum[0] += q[0] * q[2];
-                    sum[1] += q[1] * q[2];
-                    sum[2] += q[2];
+                    let (y, u) = values(j as usize);
+                    s += y * u;
+                    q += u;
                 }
-                [
-                    sum[0] / sum[2],
-                    sum[1] / sum[2],
-                    sum[2] / (near.len() + 1) as f32,
-                ]
-            })
-            .collect()
+                s / q
+            }
+            1 => {
+                let (mut s, mut q) = (e(x) * e(w), e(w));
+                for &j in near {
+                    let (y, u) = values(j as usize);
+                    s += e(y) * e(u);
+                    q += e(u);
+                }
+                (s / q) as f32
+            }
+            2 => {
+                let (mut s, mut q) = (0f32, 0f32);
+                for &j in near {
+                    let (y, u) = values(j as usize);
+                    s += y * u;
+                    q += u;
+                }
+                (s + x * w) / (q + w)
+            }
+            3 => {
+                let (mut s, mut q) = (e(x * w), e(w));
+                for &j in near {
+                    let (y, u) = values(j as usize);
+                    s += e(y * u);
+                    q += e(u);
+                }
+                (s / q) as f32
+            }
+            4 => {
+                let (mut s, mut q) = (e(x * w), w);
+                for &j in near {
+                    let (y, u) = values(j as usize);
+                    s += e(y * u);
+                    q += u;
+                }
+                (s / e(q)) as f32
+            }
+            5 => {
+                let (mut s, mut q) = (x * w, w);
+                for &j in near {
+                    let (y, u) = values(j as usize);
+                    s += y * u;
+                    q += u;
+                }
+                s * (1.0 / q)
+            }
+            6 => {
+                let (mut s, mut q) = (e(x) * e(w), w);
+                for &j in near {
+                    let (y, u) = values(j as usize);
+                    s += e(y) * e(u);
+                    q += u;
+                }
+                (s / e(q)) as f32
+            }
+            _ => {
+                let (mut s, mut q) = (0f64, 0f64);
+                for &j in near {
+                    let (y, u) = values(j as usize);
+                    s += e(y) * e(u);
+                    q += e(u);
+                }
+                ((s + e(x) * e(w)) / (q + e(w))) as f32
+            }
+        }
+    };
+    let weight = |values: &dyn Fn(usize) -> f32, v: usize, form: u32| -> f32 {
+        let near = b.shape.rings.within(v, 1);
+        let k = (near.len() + 1) as f32;
+        if form % 2 == 0 && form != 2 {
+            near.iter().fold(values(v), |s, &j| s + values(j as usize)) / k
+        } else if form == 2 {
+            (near.iter().fold(0f32, |s, &j| s + values(j as usize)) + values(v)) / k
+        } else {
+            (near
+                .iter()
+                .fold(e(values(v)), |s, &j| s + e(values(j as usize)))
+                / e(k)) as f32
+        }
     };
     for _ in 0..2 {
-        own = averaged(&own);
+        own = (0..n)
+            .map(|v| {
+                [
+                    mean(&|j| (own[j][0], own[j][2]), v, ka),
+                    mean(&|j| (own[j][1], own[j][2]), v, ka),
+                    weight(&|j| own[j][2], v, ka),
+                ]
+            })
+            .collect();
     }
-    // the fluid's and the grey matter's mean and deviation around each vertex, the weight
     let mut all: Vec<[f32; 5]> = (0..n)
         .map(|v| {
             let near = b.shape.rings.within(v, 1);
             let k = (near.len() + 1) as f32;
-            let of = |a: usize| {
-                let (mut sum, mut squares) = (own[v][a], own[v][a] * own[v][a]);
-                for &j in near {
-                    let q = own[j as usize][a];
-                    sum += q;
-                    squares += q * q;
+            let of = |a: usize| -> [f32; 2] {
+                let x = own[v][a];
+                match kd {
+                    0 => {
+                        let (mut s, mut q) = (x, x * x);
+                        for &j in near {
+                            let y = own[j as usize][a];
+                            s += y;
+                            q += y * y;
+                        }
+                        let m = s / k;
+                        [m, (q / k - m * m).max(0.0).sqrt().clamp(5.0, 20.0)]
+                    }
+                    1 => {
+                        let (mut s, mut q) = (e(x), e(x) * e(x));
+                        for &j in near {
+                            let y = e(own[j as usize][a]);
+                            s += y;
+                            q += y * y;
+                        }
+                        let m = s / e(k);
+                        [
+                            m as f32,
+                            (q / e(k) - m * m).max(0.0).sqrt().clamp(5.0, 20.0) as f32,
+                        ]
+                    }
+                    2 => {
+                        let (mut s, mut q) = (0f32, 0f32);
+                        for &j in near {
+                            let y = own[j as usize][a];
+                            s += y;
+                            q += y * y;
+                        }
+                        let m = (s + x) / k;
+                        [
+                            m,
+                            ((q + x * x) / k - m * m).max(0.0).sqrt().clamp(5.0, 20.0),
+                        ]
+                    }
+                    3 => {
+                        let m = near.iter().fold(x, |s, &j| s + own[j as usize][a]) / k;
+                        let q = near.iter().fold((x - m) * (x - m), |s, &j| {
+                            let y = own[j as usize][a] - m;
+                            s + y * y
+                        });
+                        [m, (q / k).sqrt().clamp(5.0, 20.0)]
+                    }
+                    4 => {
+                        let m = near.iter().fold(x, |s, &j| s + own[j as usize][a]) / k;
+                        let q = near.iter().fold(0f32, |s, &j| {
+                            let y = own[j as usize][a] - m;
+                            s + y * y
+                        }) + (x - m) * (x - m);
+                        [m, (e(q) / e(k)).sqrt().clamp(5.0, 20.0) as f32]
+                    }
+                    _ => {
+                        let m = (near.iter().fold(e(x), |s, &j| s + e(own[j as usize][a])) / e(k))
+                            as f32;
+                        let q = near.iter().fold(e((x - m) * (x - m)), |s, &j| {
+                            let y = own[j as usize][a] - m;
+                            s + e(y * y)
+                        });
+                        [m, (q / e(k)).sqrt().clamp(5.0, 20.0) as f32]
+                    }
                 }
-                let mean = sum / k;
-                let deviation = (squares / k - mean * mean).max(0.0).sqrt();
-                [mean, deviation.clamp(5.0, 20.0)]
             };
             let ([f, df], [g, dg]) = (of(0), of(1));
             [f, df, g, dg, own[v][2]]
@@ -186,19 +324,8 @@ pub fn values(
     for _ in 0..5 {
         all = (0..n)
             .map(|v| {
-                let near = b.shape.rings.within(v, 1);
-                let w = all[v][4];
-                let mut sum = [0, 1, 2, 3].map(|a| all[v][a] * w);
-                let mut weight = w;
-                for &j in near {
-                    let q = all[j as usize];
-                    for a in 0..4 {
-                        sum[a] += q[a] * q[4];
-                    }
-                    weight += q[4];
-                }
-                let [a, b, c, d] = sum.map(|s| s / weight);
-                [a, b, c, d, weight / (near.len() + 1) as f32]
+                let [a, b_, c, d] = [0, 1, 2, 3].map(|a| mean(&|j| (all[j][a], all[j][4]), v, ks));
+                [a, b_, c, d, weight(&|j| all[j][4], v, ks)]
             })
             .collect();
     }
@@ -206,7 +333,11 @@ pub fn values(
         .into_iter()
         .map(|[f, df, g, dg, _]| Own {
             fluid: f,
-            transition: (f * dg + g * df) / (df + dg),
+            transition: match kt {
+                0 => (f * dg + g * df) / (df + dg),
+                1 => ((e(f) * e(dg) + e(g) * e(df)) / (e(df) + e(dg))) as f32,
+                _ => (g * df + f * dg) / (dg + df),
+            },
             grey: g,
         })
         .collect())

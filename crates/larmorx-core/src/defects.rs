@@ -503,6 +503,8 @@ defects! {
         "the CIFTI file of a functional run and its JSON file name the cortex' surfaces CIFTI_STRUCTURE_LEFT_CORTEX and CIFTI_STRUCTURE_RIGHT_CORTEX, which are no structures of the format (CIFTI_STRUCTURE_CORTEX_LEFT and _RIGHT)";
     PIPE_110 = "PIPE-110", "sMRIPrep init_ds_surface_masks_wf", true,
         "the Sources of the cortex mask's JSON file are absolute paths on the computer that ran the pipeline";
+    PIPE_111 = "PIPE-111", "niworkflows medial_wall_to_nan", true,
+        "--medial-surface-nan does nothing: the step that should put NaN on the middle wall of the functional images on FreeSurfer's surfaces looks for the surface's name in the second word of the file's path, where the run's name stands";
     PD_01 = "PD-01", "pandas read_csv", true,
         "the default float parser (precise_xstrtod) keeps at most 17 digit characters, the leading zeros of 0.00... included, accumulates them in a double and divides by one power of ten, so most values to_csv writes (their shortest repr, up to 17 significant digits) are read back as another double, one or more units in the last place off";
     PD_02 = "PD-02", "pandas to_json", true,

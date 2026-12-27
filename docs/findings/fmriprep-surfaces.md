@@ -50,6 +50,17 @@ only the voxels whose fraction is exactly 1, instead of all above 5 %. *Measured
 
 The masks are clean either way, larger in the white matter with fMRIPrep's way; the fluid's components take a little less of the grey matter's signal, the white matter's more. Rule C: no gain in changing it; larmorprepx does as fMRIPrep in both modes.
 
+## The middle wall that is never emptied (PIPE-111)
+
+fMRIPrep writes the functional images on FreeSurfer's surfaces with `--output-spaces fsnative fsaverage5 ...`; with `--medial-surface-nan` the vertices of the middle wall, which is no cortex, should hold "not a number".
+niworkflows' `medial_wall_to_nan` finds out which surface a file lies on from its path: `in_file.split('.')[1]` must begin with `fs`. That was so when fMRIPrep named the file after the surface (`lh.fsaverage5.gii`). In 25.2.6 it is named after
+the run (`lh.sub-02_task-rest_..._bold.gii`), so the function returns the file as it is, for every surface; for `fsnative` it never did anything else, as the word there is the participant's name. No message says so.
+
+*Verified* with fMRIPrep's own workflow in its image (`validation/investigations/larmorprepx/surface_series_check.py`: ds002422-sub-02's `task-rest`, ten volumes, `fsnative`, `fsaverage5`, `fsaverage`): no vertex is "not a number" with the
+option, and the values are those without it. Rule A: larmorprepx empties the middle wall when it is asked to (of the participant's surface by `?h.cortex.label`, of fsaverage by the same vertices); `reproduce` leaves it, with a notice.
+
+On the same volumes larmorprepx's values are fMRIPrep's bit for bit on the three surfaces, with `mri_vol2surf`'s replica and with its clean room.
+
 ## Smaller ones
 
 - **PIPE-109**: niworkflows' `GenerateCifti` writes, into the CIFTI file and its JSON file, which surfaces the rows belong to under `CIFTI_STRUCTURE_LEFT_CORTEX` and `CIFTI_STRUCTURE_RIGHT_CORTEX`. The format's names, and those
@@ -57,6 +68,14 @@ The masks are clean either way, larger in the white matter with fMRIPrep's way; 
 - **PIPE-110**: the `Sources` of the cortex mask's JSON file are absolute paths of the computer that ran the pipeline (`/out/sub-02/anat/...`), PIPE-94's cause (`_bids_relative` returns its input). Rule A: BIDS addresses.
 - **The maps' `Density`** speaks of 91,282 grayordinates; the files of curvature, depth and thickness hold the 59,412 of the cortex. The text is fMRIPrep's; kept.
 - **`desc-cortex_mask.label.gii` is no label file**: a metric of zeros and ones under a label file's name. Workbench and nibabel read it; kept, the name is fMRIPrep's (rule C).
+
+- **The files of a run on FreeSurfer's surfaces say `TimeStep` 0**, whatever the repetition time (`mri_vol2surf` does not hand it on); the JSON file beside them has the right one. Kept: which unit the word has differs between programs.
+
+## fsaverage without FreeSurfer
+
+fMRIPrep takes fsaverage's sphere (`?h.sphere.reg`) and cortex (`?h.cortex.label`) from the installed FreeSurfer. *Measured* against FreeSurfer 6.0.0's and 7.3.2's folders: TemplateFlow's `tpl-fsaverage_hemi-?_den-{164k,41k,10k,3k}_sphere.surf.gii` hold
+the same numbers as the `?h.sphere.reg` of `fsaverage`, `fsaverage6`, `fsaverage5` and `fsaverage4`, and the vertices without a parcel in its `atlas-Destrieux2009` are exactly those outside `?h.cortex.label`, at every density. So larmorprepx needs no
+FreeSurfer for them. `fsaverage3` (642 vertices) is not in TemplateFlow and is refused. (`desc-std_sphere` is another file: the same places on a rounder sphere, up to 0.006 mm away.)
 
 ## What TemplateFlow does not have
 

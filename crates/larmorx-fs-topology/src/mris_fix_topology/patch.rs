@@ -37,6 +37,8 @@ pub(crate) struct Patch {
     /// Vertices whose lists a patch has changed besides its own.
     touched: Vec<u32>,
     pub trouble: Trouble,
+    /// Whether an edge without a whole list has been looked at in this patch.
+    asked: bool,
 }
 
 /// Where FreeSurfer's program comes to grief while it makes a patch.
@@ -125,6 +127,7 @@ impl Patch {
             witness: vec![[NOBODY; WITNESSES]; b.edges.len()],
             touched: Vec::new(),
             trouble: Trouble::default(),
+            asked: false,
         }
     }
 
@@ -151,6 +154,7 @@ impl Patch {
     pub fn make(&mut self, b: &Bench, order: &[u32], gone: &[bool]) {
         self.clear(b);
         self.trouble = Trouble::default();
+        self.asked = false;
         if b.test.by_kinds {
             self.trouble.failed = !self.take_by_kinds(b, order, gone);
             if self.trouble.failed {
@@ -190,12 +194,17 @@ impl Patch {
         let Some(list) = b.crossing.as_ref().map(|c| &c[e as usize]) else {
             return b.barred[e as usize] || self.is_crossed(b, e);
         };
-        if list.whole {
-            return list.is_crossed(|e| {
-                self.is_taken[e as usize] || b.edges[e as usize].kind == Kind::There
-            });
+        let taken =
+            |e: &u32| self.is_taken[*e as usize] || b.edges[*e as usize].kind == Kind::There;
+        if list.edges.iter().any(taken) {
+            return true;
         }
-        self.trouble.late |= !self.taken.is_empty();
+        if list.whole {
+            return list.barred;
+        }
+        // (FreeSurfer lays the edges out at the first such question, and only then takes in those added since)
+        self.trouble.late |= !self.asked && !self.taken.is_empty();
+        self.asked = true;
         b.barred[e as usize] || self.is_crossed(b, e)
     }
 

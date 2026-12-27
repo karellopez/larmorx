@@ -74,7 +74,8 @@ pub(crate) fn correct(p: &mut Process, w: &Work) -> Result<(Corrected, Run), Sto
         );
         let here = |v: &u32| c.place_of[*v as usize];
         let list: Vec<u32> = list.iter().map(here).collect();
-        let hull: Vec<u32> = d.hull.iter().map(here).collect();
+        // (a hull may hold another defect's vertices, which need not be there)
+        let hull: Vec<u32> = d.hull.iter().map(here).filter(|&v| v != u32::MAX).collect();
         if is_greedy {
             greedy::take_edges(&mut c, &list, kept, &hull, &edges);
         } else {
@@ -82,8 +83,14 @@ pub(crate) fn correct(p: &mut Process, w: &Work) -> Result<(Corrected, Run), Sto
             let test = Test {
                 plain,
                 by_kinds: o.variable,
-                list: (o.edge_table && w.how == How::Genetic).then_some(limits.crossing),
+                list: o.edge_table && w.how == How::Genetic,
             };
+            if test.list && edges.len() > 50_000 {
+                let n = edges.len();
+                for i in (0..n).step_by(25_000) {
+                    p.put_err(format!("{i} of {n} edges processed\n").as_bytes());
+                }
+            }
             let b = Bench::new(&c, &list, kept, &hull, edges, test, s.threads);
             if b.curious && !curious && !plain {
                 curious = true;
@@ -290,7 +297,7 @@ fn patch(
             s.eliminated(p, &map)?;
             map.fill(0.0);
             for (k, &m) in best.moved.iter().enumerate() {
-                if !best.gone[k] {
+                if best.gone_by[k] == 0 {
                     map[own[k]] = m;
                 }
             }
@@ -298,9 +305,13 @@ fn patch(
         }
         best
     };
-    // the best made once more, for good
+    // the best made once more, for good (one that hangs on those before it may come out otherwise)
     room.lay.memory.clone_from(&best.memory);
     let last = judge.score(&mut room, b, &best.order, &best.gone)?;
+    if last.whole.to_bits() != best.fitness.to_bits() {
+        let [a, b] = [last.whole, best.fitness].map(|v| text("%f", v));
+        p.put_err(format!("Warning - incorrect dp selected!!!!({a} >= {b} ) \n").as_bytes());
+    }
     super::search::tell_last(p, o, &room, &best, &last, run);
     run.eliminated += best.gone.iter().filter(|g| **g).count();
     c.build(b, &room.patch, &room.lay);

@@ -173,13 +173,6 @@ pub(crate) struct Line {
     arc: Arc,
 }
 
-impl Crossing {
-    /// Whether an edge with a whole list is crossed, by one that is taken or by the defect's surroundings.
-    pub fn is_crossed(&self, taken: impl Fn(u32) -> bool) -> bool {
-        self.barred || self.edges.iter().any(|&e| taken(e))
-    }
-}
-
 impl Line {
     /// Whether FreeSurfer sees the edge `e` when it asks what crosses this one.
     #[inline(always)]
@@ -213,7 +206,7 @@ pub(crate) struct Crossing {
     /// Whether all of them are there.
     pub whole: bool,
     /// Whether an edge between the defect's surroundings crosses it.
-    barred: bool,
+    pub barred: bool,
 }
 
 /// How edges are tested for a crossing.
@@ -223,12 +216,15 @@ pub(crate) struct Test {
     pub plain: bool,
     /// Edges taken by the kinds of their ends (`-variable`).
     pub by_kinds: bool,
-    /// A list of those that cross it for each possible edge, of so many at most (`-edge_table`).
-    pub list: Option<usize>,
+    /// A list of those that cross it for each possible edge (`-edge_table`).
+    pub list: bool,
 }
 
-/// For each possible edge those that cross it, `most` at most, and whether one of the edges `around` the defect does.
-fn crossings(lines: &[Line], around: &[&Line], most: usize, threads: usize) -> Vec<Crossing> {
+/// How many edges the list of those that cross one holds.
+const MOST: usize = 1000;
+
+/// For each possible edge those that cross it, [`MOST`] at most, and whether one of the edges `around` the defect does.
+fn crossings(lines: &[Line], around: &[&Line], threads: usize) -> Vec<Crossing> {
     let mut all = vec![Crossing::default(); lines.len()];
     each(threads, pieces(&mut all, 64), |(first, to)| {
         for (i, to) in to.iter_mut().enumerate() {
@@ -238,7 +234,7 @@ fn crossings(lines: &[Line], around: &[&Line], most: usize, threads: usize) -> V
             to.whole = true;
             for (j, o) in lines.iter().enumerate() {
                 if j != first + i && crosses(o) {
-                    if to.edges.len() == most {
+                    if to.edges.len() == MOST {
                         to.whole = false;
                         break;
                     }
@@ -386,7 +382,7 @@ impl Bench {
             }
         });
         let border = list.len() - kept;
-        let crossing = test.list.map(|most| {
+        let crossing = test.list.then(|| {
             let around: std::collections::HashSet<u32> = hull[border.min(hull.len())..]
                 .iter()
                 .map(|v| place[v])
@@ -395,7 +391,7 @@ impl Bench {
                 .iter()
                 .filter(|l| l.ends.iter().any(|v| around.contains(v)))
                 .collect();
-            crossings(&lines, &around, most, threads)
+            crossings(&lines, &around, threads)
         });
         let curious = list
             .iter()

@@ -29,7 +29,8 @@ pub(crate) struct Run {
     pub mutations: usize,
     pub crossovers: usize,
     pub eliminated: usize,
-    /// The defects searched so far, the eliminations made, the surfaces saved for a movie.
+    /// The defects searched so far, the number the next elimination of a fifth goes by (those of a tenth have it too), the surfaces saved
+    /// for a movie.
     pub searched: i32,
     eliminations: u8,
     pub movie: usize,
@@ -50,7 +51,7 @@ impl Run {
             crossovers: 0,
             eliminated: 0,
             searched: 0,
-            eliminations: 0,
+            eliminations: 1,
             movie: 0,
             weights: o.weights,
             first: Fitness::default(),
@@ -67,10 +68,11 @@ impl Run {
 pub(crate) struct Best {
     pub order: Vec<u32>,
     pub gone: Vec<bool>,
-    /// The elimination that took each of them out; 0 for none.
+    /// The elimination that took each of the vertices out by the search's end; 0 for none.
     pub gone_by: Vec<u8>,
     /// How far each of the defect's vertices moved on average, over all patches of the search.
     pub moved: Vec<f32>,
+    pub fitness: f64,
     /// What the patches left for those after them.
     pub memory: Memory,
     /// The lines about the search as a whole (`-errors`).
@@ -85,6 +87,7 @@ impl Best {
             gone: vec![false; kept],
             gone_by: vec![0; kept],
             moved: vec![0.0; kept],
+            fitness: 0.0,
             memory: Memory::default(),
             story: String::new(),
         }
@@ -127,34 +130,27 @@ fn same(a: f64, b: f64) -> bool {
 pub(crate) struct Limits {
     patches: usize,
     unchanged: i32,
-    /// The most edges in the list of those that cross an edge (`-edge_table`).
-    pub crossing: usize,
 }
 
 impl Limits {
     pub fn new(p: &mut Process, o: &Options, edges: usize) -> Limits {
         let (mut patches, mut unchanged) = (o.patches, o.unchanged);
-        let mut crossing = 1000;
         let advice = b"This often happens because cerebellum or dura has not been removed from wm.mgz.\nThis may cause recon-all to run very slowly or crash.\nif so, see https://surfer.nmr.mgh.harvard.edu/fswiki/FsTutorial/TopologicalDefect_freeview\n";
         if edges > 200_000 {
             p.put_out(&[&b"An extra large defect has been detected...\n"[..], advice].concat());
             patches = patches.clamp(1, 3);
-            crossing = 25;
             unchanged = unchanged.min(1);
         } else if edges > 100_000 {
             p.put_out(&[&b"A large defect has been detected...\n"[..], advice].concat());
             patches = patches.min(10);
-            crossing = 100;
             unchanged = unchanged.min(1);
         } else if edges > 50_000 {
             patches = (patches / 2).max(1);
             unchanged /= 5;
-            crossing = 200;
         }
         Limits {
             patches: patches.max(1) as usize,
             unchanged,
-            crossing,
         }
     }
 }
@@ -398,7 +394,6 @@ impl<'a> Search<'a> {
         self.best_fitness = j.fitness.whole;
         self.best.order = order.to_vec();
         self.best.gone.clone_from(&self.gone);
-        self.best.gone_by.clone_from(&self.gone_by);
         self.best_at = self.judged;
         self.bests += 1;
     }
@@ -697,6 +692,7 @@ impl<'a> Search<'a> {
                 if n == 0 {
                     break;
                 }
+                self.run.eliminations = self.run.eliminations.wrapping_add(1);
             } else if g > 10 && (g - 1) % 3 == 0 {
                 match self.eliminate(0.1) {
                     0 => {}
@@ -714,6 +710,8 @@ impl<'a> Search<'a> {
 
     /// The best patch, and the lines about the search.
     fn end(mut self) -> Best {
+        self.best.gone_by = std::mem::take(&mut self.gone_by);
+        self.best.fitness = self.best_fitness;
         self.best.memory = std::mem::take(&mut self.rooms[0].lay.memory);
         self.best.moved = self.uses.iter().map(|u| u.mean).collect();
         let gone = self.best.gone.iter().filter(|g| **g).count();
@@ -937,7 +935,6 @@ impl<'a> Search<'a> {
     /// The defect's vertices that no patch used taken out, and of the others the worst, a part `p` of them: how many.
     fn eliminate(&mut self, p: f64) -> usize {
         let mut count = 0;
-        self.run.eliminations = self.run.eliminations.wrapping_add(1);
         let by = self.run.eliminations;
         for (v, u) in self.uses.iter().enumerate() {
             if !self.gone[v] && u.count == 0 {

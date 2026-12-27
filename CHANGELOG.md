@@ -22,10 +22,15 @@ The changes on `main` since 0.1.0rc1, for the next release.
 
 - **FreeSurfer's topology correction** (`larmorx freesurfer mris_fix_topology`, `lx.freesurfer.mris_fix_topology`
   ([docs/api/freesurfer-mris-fix-topology.md](docs/api/freesurfer-mris-fix-topology.md))): the holes and handles of the cortex's first
-  surface found, cut out and closed. A clean room (`crates/larmorx-fs-topology`), every search and option of FreeSurfer's program. On
-  the twelve recorded hemispheres it makes FreeSurfer's patches, vertex for vertex, and then draws the faces apart that
-  FreeSurfer's file leaves crossing (`--upstream-defects reproduce`: FreeSurfer's file bit for bit), on any number of threads.
-  *Experimental*; first times: 28 s on one thread and 9 on eight where FreeSurfer takes 98.
+  surface found, cut out and closed. A clean room (`crates/larmorx-fs-topology`), every search and option of FreeSurfer's program.
+  With `--upstream-defects reproduce` FreeSurfer's file bit for bit and every line of its log on the twelve recorded hemispheres; by
+  default patches as fit as FreeSurfer's (an obtuse corner weighed by its own angle, FS-2207) and no faces that cross, on any number of
+  threads. *Experimental*; first times: 4 to 25 s a hemisphere on four threads where FreeSurfer takes 96 to 1,925 s on one.
+
+- **The small programs around the cortex's first surface** (`larmorx freesurfer mri_tessellate`, `mris_extract_main_component`,
+  `mris_euler_number`, `mris_defects_pointset`; the same names in `lx.freesurfer`): the surface cut out of a volume, its largest part
+  kept, its holes counted, its defects as points. Clean rooms (`crates/larmorx-fs-topology`), every option and format of FreeSurfer's
+  programs. *Experimental*; first times: 0.02 to 0.08 s each where FreeSurfer takes 0.7 to 1.6 s.
 
 - **A surface registration of LARMORX's own**, in MSM's place: `larmorx surface register`,
   `lx.surface.register` ([docs/api/surface-register.md](docs/api/surface-register.md)). It lays a person's

@@ -15755,6 +15755,121 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"vertices": new.vertices, "faces": new.faces, "labels": _surface_numbers(Path(r.defect_labels))}  # fmt: skip
 
 
+def _letters(text: str) -> np.ndarray:
+    return np.frombuffer(text.encode(), np.uint8)
+
+
+def _first_surface_inputs(folder: Path) -> None:
+    """The files of the small programs around a first surface: a volume of labels, the surface of a slab with a hole and a cube beside it, a
+    curvature file of defects' numbers, a label."""
+    rng = np.random.default_rng(11)
+    voxels = np.zeros((9, 10, 11), np.uint8)
+    voxels[1:7, 1:8, 1:9] = rng.choice([0, 127, 255], (6, 7, 8), p=(0.2, 0.1, 0.7))
+    voxels[7, 8, 9] = 17
+    head = struct.pack(">7ih", 1, 11, 10, 9, 1, 0, 0, 1)
+    head += struct.pack(">15f", 1, 1.5, 0.5, -1, 0, 0, 0, 0, -1, 0, 1, 0, 5, -3, 7)
+    (folder / "v.mgh").write_bytes(head.ljust(284, b"\0") + voxels.tobytes())
+    solid = np.zeros((14, 6, 3), bool)
+    solid[:6], solid[2:4, 2:4], solid[8:12, 1:5, :2] = True, False, True
+    number: dict[tuple[int, ...], int] = {}
+    faces = []
+    filled = {tuple(map(int, v)) for v in np.argwhere(solid)}
+    for v in sorted(filled):
+        for axis, way in itertools.product(range(3), (0, 1)):
+            other = tuple(c + (2 * way - 1) * (k == axis) for k, c in enumerate(v))
+            if other in filled:
+                continue
+            a, b = (axis + 1) % 3, (axis + 2) % 3
+            corners = [tuple(c + way * (k == axis) + i * (k == a) + j * (k == b) for k, c in enumerate(v)) for i, j in ((0, 0), (1, 0), (1, 1), (0, 1))]  # fmt: skip
+            p, q, r, s = (number.setdefault(c, len(number)) for c in (corners if way else corners[::-1]))  # fmt: skip
+            faces += [[p, q, r], [p, r, s]]
+    at = np.array(list(number), float)
+    at[7, 2] += 1.75
+    head = b"\xff\xff\xfecreated by larmorx\n\n" + struct.pack(">2i", len(at), len(faces))
+    (folder / "lh.two").write_bytes(head + at.astype(">f4").tobytes() + np.array(faces, ">i4").tobytes())  # fmt: skip
+    value = np.repeat([0, 1, 2.5, 4], [len(at) - 60, 20, 25, 15]).astype(">f4")
+    (folder / "lh.defects").write_bytes(b"\xff\xff\xff" + struct.pack(">3i", len(at), len(faces), 1) + value.tobytes())  # fmt: skip
+    rows = "".join(f"{v} 0 0 0 0\n" for v in range(len(at) - 50, len(at) - 5))
+    (folder / "some.label").write_text(f"#!ascii label  , from subject  vox2ras=TkReg\n45\n{rows}")
+
+
+def _first_surface_lines(ctx: Context, tool: str, lines: Sequence[str]) -> dict[str, Any]:
+    """The answers of one of these programs to some lines, with every file a line writes; ``!`` before a line: the defects reproduced."""
+    out: dict[str, Any] = {}
+    with _fs_files(ctx) as masked:
+        _first_surface_inputs(ctx.dir)
+        given = {p: p.read_bytes() for p in ctx.dir.rglob("*") if p.is_file()}
+        for k, line in enumerate(lines):
+            globals_ = ["--n-threads", "2", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", tool, *shlex.split(line.lstrip("!"))], [], "clean-room")  # fmt: skip
+            # (a message may name a file by the folder's whole name, as the system writes it)
+            here = {os.fspath(p) for d in (ctx.dir, ctx.dir.resolve()) for p in (d, d.as_posix())}
+            for name, sep in itertools.product(sorted(here, key=len, reverse=True), (os.sep, "/")):
+                streams = [s.replace(name + sep, "<dir>/") for s in streams]
+            streams = [re.sub(r"(#VMPC# \w+ ).*", r"\1*", masked(s)) for s in streams]
+            streams = [re.sub(r"(?m)^.*supposed to be reproducible but seed not set\n", "", s) for s in streams]  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for path in sorted(p for p in ctx.dir.rglob("*") if p.is_file()):
+                content = path.read_bytes()
+                if content != given.get(path):
+                    if content[:3] == b"\xff\xff\xfe":
+                        content = _surface_numbers(path).tobytes()
+                    # (the command line kept after a surface of squares names the user, the machine and the time: it, its tag and its length)
+                    if b"ProgramName: " in content:
+                        content = content.split(b"ProgramName: ")[0][:-12]
+                    out[f"{k}:{path.name}"] = np.frombuffer(content, np.uint8)
+                    path.unlink()
+            for path, content in given.items():
+                path.write_bytes(content)
+    return out
+
+
+@case("cli.freesurfer.mri_tessellate", covers=("cli:freesurfer mri_tessellate",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_tessellate``: a label's surface and that of every value, both kinds of coordinates, the library's surface in three
+    formats (FS-2401 in both modes), the limits, a label that is none (FS-1339), messages."""
+    return _first_surface_lines(ctx, "mri_tessellate", [
+        "v.mgh 255 x", "-a v.mgh 255 x", "-n v.mgh 127 x", "-h v.mgh 1 x", "v.mgh rh.x", "-new v.mgh 255 x", "-new -a v.mgh 255 x.asc", "-new v.mgh 255 x.stl", "!-new v.mgh 255 x.stl", "-maxv 90 v.mgh 255 x", "v.mgh abc x", "!v.mgh abc x", "-maxv", "-zz", "", "v.mgh x", "none.mgh 255 x",
+    ])  # fmt: skip
+
+
+@case("cli.freesurfer.mris_extract_main_component", covers=("cli:freesurfer mris_extract_main_component",))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_extract_main_component``: the larger of two pieces, as numbers and as text, a file that cannot be written in both
+    modes (FS-1396), messages."""
+    lines = ["lh.two x", "lh.two x.asc", "lh.two x.stl", "lh.two none/x", "!lh.two none/x", "", "none x"]  # fmt: skip
+    return _first_surface_lines(ctx, "mris_extract_main_component", lines)
+
+
+@case("cli.freesurfer.mris_euler_number", covers=("cli:freesurfer mris_euler_number",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_euler_number``: the counts, the holes' file, the steep edges taken out and the patch, messages."""
+    lines = ["lh.two", "-o x lh.two", "-p lh.two", "-p -t 0.2 -o x lh.two", "-o none/x lh.two", "!-o none/x lh.two", "-t", "!-t", "-zz", "", "none"]  # fmt: skip
+    return _first_surface_lines(ctx, "mris_euler_number", lines)
+
+
+@case("cli.freesurfer.mris_defects_pointset", covers=("cli:freesurfer mris_defects_pointset",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_defects_pointset``: both formats, a label, numbers that are not whole in both modes (FS-1398), messages."""
+    call = "-s lh.two -d lh.defects -o x"
+    lines = [call, f"!{call}", f"{call} -c -l some.label", "-h", "-s lh.two", f"{call} -l none.label", "-s lh.two -d lh.defects -o none/x"]  # fmt: skip
+    return _first_surface_lines(ctx, "mris_defects_pointset", lines)
+
+
+@case("py.freesurfer.first_surface", covers=("lx.freesurfer.mri_tessellate", "lx.freesurfer.mris_extract_main_component", "lx.freesurfer.mris_euler_number", "lx.freesurfer.mris_defects_pointset"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """The Python functions of the four small programs around a first surface: a surface around a label, its largest part, its counts, the
+    defects' middles."""
+    _first_surface_inputs(ctx.dir)
+    room: dict[str, Any] = {"implementation": "clean-room"}
+    first = lx.freesurfer.mri_tessellate(ctx.dir / "v.mgh", 255, **room).output
+    main = lx.freesurfer.mris_extract_main_component(first, **room).output
+    counts = lx.freesurfer.mris_euler_number(ctx.dir / "lh.two", holes_file=True, **room)
+    points = lx.freesurfer.mris_defects_pointset(ctx.dir / "lh.two", defects=ctx.dir / "lh.defects", **room)  # fmt: skip
+    return {"first": first.vertices, "faces": first.faces, "main": main.vertices, "main_faces": main.faces,
+            "counts": _letters(str(counts.log)), "holes": _letters(str(counts.holes_file)), "points": _letters(str(points.output))}  # fmt: skip
+
+
 def _two_heads(folder: Path) -> None:
     """Two subjects of a left and a right surface each (``src``, ``trg``: the target finer), their registered surfaces, labels, regions, a
     path, a transform, a mask, and a segmentation with cortex around the surfaces and structures at places."""

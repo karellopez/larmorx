@@ -151,8 +151,9 @@ def _read_transform(path: str) -> LinearTransform:
 
 
 def _read_surface(path: str) -> Surface:
-    """A surface; one of quadrangles, as ``mri_tessellate`` writes, through ``mris_convert``, which halves
-    them as every program of FreeSurfer's does that reads such a file."""
+    """A surface; one in another format than FreeSurfer's own through ``mris_convert``."""
+    if formats.is_of_squares(path):
+        return formats.read_squares(path)
     if not formats.is_of_triangles(path):
         tool, converted = "mris_convert", f"{path}.gii"
         chosen = _run.choose(tool, "auto")

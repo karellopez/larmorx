@@ -4511,12 +4511,16 @@ defects! {
         "mris_fix_topology's last step takes the faces that cut each other out of other positions than those it writes: it reports none left and its file keeps them (14 to 754 pairs in recon-all's recorded files); corrected: taken out of the surface that is written (reproduce: FreeSurfer's file)";
     FS_2206 = "FS-2206", "FreeSurfer", true,
         "mris_fix_topology -wi writes the original surface's positions (the patches' where they were moved to) under the inflated surface's name; corrected: the inflated surface's own positions of the vertices that are left";
+    FS_2207 = "FS-2207", "FreeSurfer", true,
+        "mris_fix_topology takes an obtuse corner of a face for a right one where it weighs the faces around a vertex by their angles there (the cosine is cut to 0..1): which side of the surface some voxels lie on; corrected: the corner's own angle";
     FS_2208 = "FS-2208", "FreeSurfer", true,
         "mris_fix_topology's two lines about the corrected surface's face areas hold no numbers (-nan +- -nan (1000.00-->-1.00)): it divides by an area that was never set; corrected: the areas' mean, spread, least and largest";
     FS_2209 = "FS-2209", "FreeSurfer", true,
         "mris_fix_topology -correct_defect ends with an error's status (252) though it did what it was asked; corrected: status 0";
     FS_2400 = "FS-2400", "FreeSurfer", true,
         "mris_fix_topology's greedy search (without -ga), where no defect keeps a vertex, writes a surface with as many vertices as the given one had: those of the defects lie at the coordinates' origin, without a face; corrected: they are left out";
+    FS_2401 = "FS-2401", "FreeSurfer", true,
+        "mri_tessellate -new to an STL file (<name>.stl) writes the file and ends with status 1, without its last line, as if it had failed; corrected: status 0 and the line";
     FS_1759 = "FS-1759", "FreeSurfer", true,
         "mri_em_register -trans 0, -max_angle 0 and fewer than one step (-steps, -s) make a search that never ends; larmorx looks at a range of one value once, and fewer than one step is an error, in both modes";
     FS_1800 = "FS-1800", "FreeSurfer", true,

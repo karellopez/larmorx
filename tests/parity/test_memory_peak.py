@@ -7409,6 +7409,29 @@ def test_mris_curvature_clean_room_needs_no_more_memory_than_freesurfer(tmp_path
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+@pytest.mark.parametrize("call", ["mri_tessellate filled.mgz 127 rh.new", "mris_extract_main_component rh.orig.nofix rh.new", "mris_euler_number rh.orig.nofix", "mris_defects_pointset -s rh.orig.nofix -d rh.defect_labels -o new"])  # fmt: skip
+def test_first_surface_clean_rooms_need_no_more_memory_than_freesurfer(tmp_path, call):
+    """FreeSurfer's small programs around the cortex's first surface against their clean rooms (2026-12-27) through the Python entry point: on a
+    recorded head's filled white matter and on its first surface of 80,036 vertices, one thread."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_first_surface")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    heads = [h for h in suite.recorded() if h.parent.parent.name == "ds005003-sub-RS001-classic"]
+    if not heads:
+        pytest.skip("the recorded head was not found")
+    for name in ("mri/filled.mgz", "surf/rh.orig.nofix", "surf/rh.defect_labels"):
+        shutil.copyfile(heads[0] / name, tmp_path / Path(name).name)
+    words = call.split()
+    code, theirs, _ = _original_peak_of(words, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "--implementation", "clean-room", "freesurfer", *words]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"{call}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 @pytest.mark.parametrize("words", ["--remesh --iters 3", "--nvert 20000 --iters 2"])
 def test_mris_remesh_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, words):
     """FreeSurfer's ``mris_remesh`` against its clean room (2026-12-27) through the Python entry point: recon-all's call and one to a count

@@ -177,6 +177,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
         no_replica: Some("larmorx has none yet"),
         ..cortex("mri_surfcluster")
     },
+    topology("mri_tessellate"),
     cortex("mri_vol2surf"),
     volumes("mri_vol2vol"),
     script("mri_volsynth"),
@@ -192,6 +193,9 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     surfaces("mris_autodet_gwstats"),
     measures("mris_convert"),
     surfaces("mris_curvature"),
+    topology("mris_defects_pointset"),
+    topology("mris_euler_number"),
+    topology("mris_extract_main_component"),
     topology("mris_fix_topology"),
     measures("mris_curvature_stats"),
     surfaces("mris_inflate"),

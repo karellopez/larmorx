@@ -8,6 +8,7 @@ use larmorx_fs_surf::shape::Four;
 
 use super::bench::Bench;
 use super::defects::Defect;
+use super::faces::at_corner;
 use super::moves::Lay;
 use super::options::text;
 use super::patch::Patch;
@@ -45,6 +46,16 @@ pub(crate) struct Places<'a> {
     pub sphere: &'a [Four],
     pub current: &'a [Four],
     pub normal: &'a [Four],
+}
+
+/// The move FreeSurfer draws from a round, a vertex and a count: a hash (FNV-1a) of the three numbers, as up to a thousandth to either side.
+fn shift(round: u32, v: u32, k: u32) -> f32 {
+    let bytes = [round, v, k].map(u32::to_le_bytes).concat();
+    let hash = bytes.iter().fold(0x811c_9dc5u64, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(16_777_619)
+    });
+    let f = (hash % (1 << 32)) as f64 / 4_294_967_295.0;
+    (0.002 * f - 0.001) as f32
 }
 
 /// A face's number and a vertex's place in it as one.
@@ -172,6 +183,37 @@ impl Corrected {
                 self.corners[here(v) as usize].push(corner(f, k));
             }
         }
+    }
+
+    /// The positions `at` after FreeSurfer's measures of this surface (`specs/freesurfer-surfio.md` §40): a vertex whose faces' directions
+    /// cancel is moved by up to a thousandth of a millimetre on each axis, its neighbours with it in the order of their list, up to five times.
+    pub fn settled(&self, mut at: Vec<Four>) -> Vec<Four> {
+        let mut left: Vec<usize> = (0..at.len()).filter(|&v| !self.ripped[v]).collect();
+        for round in 0..5 {
+            left.retain(|&v| {
+                let mut n = [0f32; 3];
+                for c in &self.corners[v] {
+                    let q = self.faces[c.face()].map(|v| &at[v as usize]);
+                    let own = at_corner(q, c.place());
+                    let l = ((own[0] * own[0] + own[1] * own[1]) + own[2] * own[2]).sqrt();
+                    for (n, c) in n.iter_mut().zip(own) {
+                        *n += if l > 0.0 { c / l } else { c };
+                    }
+                }
+                let l = ((n[0] * n[0] + n[1] * n[1]) + n[2] * n[2]).sqrt();
+                !self.corners[v].is_empty() && (l <= 0.0 || l.is_nan())
+            });
+            for &v in &left {
+                let mut k = 0;
+                for u in std::iter::once(v as u32).chain(self.near[v].iter().copied()) {
+                    for c in &mut at[u as usize][..3] {
+                        *c += shift(round, v as u32, k);
+                        k += 1;
+                    }
+                }
+            }
+        }
+        at
     }
 
     /// Its vertices in use, its faces and its edges.

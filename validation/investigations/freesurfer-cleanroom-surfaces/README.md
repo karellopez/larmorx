@@ -205,3 +205,21 @@ Peak memory: 77 MiB on one thread, 90 on eight (FreeSurfer 177 to 179), on a rin
 | all fetched, all turned in one long loop, then operations on rows of sixteen (**chosen**) | 1.2 |
 
 The compiler makes the last one of the widest vectors on every platform (with vectors of 16 bytes 2.1, of 32 bytes 1.5); in the others it mixed single numbers in.
+
+## `mris_anatomical_stats`: the cortex region by region
+
+recon-all runs it twelve times a head. The program reads, adds up and writes; what takes time in FreeSurfer is what it measures of every surface it reads (distances to three rings of neighbours, which
+nobody asks for here) and the curvatures. larmorx looks for the two rings the curvatures need, measures faces and vertices once, and fits the curvatures on all threads (`mris_curvature`'s fits).
+A hemisphere of 119,000 vertices, whole program, first estimates on a busy machine: 0.38, 0.21 and 0.17 s on one, four and eight threads (FreeSurfer 3.2, 2.6 and 1.8 s); with each vertex's own volume 0.42 s
+(FreeSurfer 4.2 s). Memory 61 MiB (167; 398).
+
+**Compared** (the suite `freesurfer-anatomical-stats`): every option and failure on small made subjects, seeded subjects with seeded options, and recon-all's calls on the recorded heads: with
+`reproduce` every line and file is FreeSurfer's but the times. What the runs showed beside the text:
+
+- The area of the cortex a label names (`-cortex`) is added up in single precision around each vertex first (a third of each face), then over the vertices: one digit of the sixth place depends on it (40 of 40 made
+  subjects; the vertex's own area instead: 39, every third added to the total at once: 29).
+- "An average subject" is a surface with `<name>.avg.area.mgh` beside it.
+- The table's file is made before the brain's volumes are looked for: when those end the program, its first twenty lines stand there.
+- With `-log` and several regions FreeSurfer aborts, crashes or goes on, as its memory falls; larmorx writes a line for each region.
+
+A subject without `stats/brainvol.stats` gets it (`larmorx_fs_surf::brain`): the volumes inside the four surfaces and one pass over the segmentation, the ribbon and the mask, counted as whole numbers.

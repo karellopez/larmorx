@@ -264,6 +264,11 @@ impl Shape {
         self.at.len()
     }
 
+    /// Whether any vertex was taken out.
+    pub fn any_ripped(&self) -> bool {
+        self.ripped.as_ref().is_some_and(|r| r.contains(&true))
+    }
+
     /// Whether vertex `v` was taken out.
     #[inline(always)]
     pub fn is_ripped(&self, v: usize) -> bool {

@@ -143,7 +143,8 @@ def regions(where: Path) -> None:
         (where / f"{name}.label").write_text(head + "".join(f"{v}  0.000  0.000  0.000 0.0000000000\n" for v in vs))  # fmt: skip
     home = workspace() / "oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0"
     # (the classifier's sphere is FreeSurfer's file: a line that needs it names this folder)
-    (where / "home").symlink_to(home)
+    if not (where / "home").is_symlink():
+        (where / "home").symlink_to(home)
     words = (home / "lib/bem/ic2.tri").read_text().split()
     places = np.array(words[1 : 1 + 4 * int(words[0])], float).reshape(-1, 4)[:, 1:]
     out = struct.pack(">I3i2i", 0xABABCDCD, 1, 0, 2, 0, 5) + b"sulc\0" + struct.pack(">2i", 0, 0)
@@ -226,7 +227,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "-norot -sigma 2 -overlay ov 0 a/lh.sphere one.mgh lh.o", "-norot -sigma 2 -distance di 0 -ocorr 3 -overlay ov 0 a/lh.sphere m2.mgh lh.o", "-norot -sigma 2 -overlay-dir a -overlay graymid 0 a/lh.sphere m1.mgh lh.o", "-norot -overlay lost 0 a/lh.sphere m1.mgh lh.o",
         "-norot -overlay ov 0 a/lh.sphere m2.mgh lh.o", "-norot -sigma 2 -1 -s 0.25 -overlay ov 0 -distance di 0 a/lh.sphere a/lh.sphere lh.o", "-norot -1 -overlay lost 0 a/lh.sphere a/lh.sphere lh.o")] + ["-n 1 -a 1 -norot -addframe 1 1 1 0 a/lh.sphere m4.mgh lh.o"]),
     "regions": ("the medial wall left out (-annot), labels a classifier holds in place (-L, -E)", [told_all(x) for x in (
-        *(f"{SHORT} -annot a/{o} {A}" for o in ("wall.annot", "half.annot", "wall.annot -keep-label a/lh.keep.label", "wall.annot -jacobian jac -nonmax", "wall.annot -multi_scale 1", "wall.annot -topology", "none")),
+        *(f"{SHORT} -annot a/{o} {A}" for o in ("wall.annot", "half.annot", "wall.annot -keep-label a/lh.keep.label", "wall.annot -jacobian jac -nonmax", "wall.annot -multi_scale 1", "wall.annot -topology", "wall.annot -lap 1 -reverse", "none")),
         *(f"{HOME} {SHORT} {o} {A}" for o in ("-L top.label c.gcs one", "-norot -L top.label c.gcs one", "-E 100 -L top.label c.gcs one -L end.label c.gcs TWO", "-L top.label c.gcs one -annot a/wall.annot", "-multi_scale 1 -L end.label c.gcs two",
             "-L none.label c.gcs one", "-L top.label none.gcs one", "-L top.label c.gcs three", "-L top.label bare.gcs one", "-L top.label")), f"{HOME} {SHORT} -1 -L top.label c.gcs one -max_degrees 20 -nangles 6 a/lh.sphere b/lh.sphere lh.o",
         f"-n 1 -a 1 -dist 0 -norot -sigma 2 -annot a/wall.annot -addframe 1 1 1 0 -addframe 3 2 1 0 {A.replace('m.mgh', 'm4.mgh')}", f"-n 1 -a 1 -dist 0 -norot -sigma 2 -annot a/wall.annot -overlay ov 0 {A.replace('m.mgh', 'm1.mgh')}",
@@ -270,7 +271,15 @@ def draw(rng: np.random.Generator, where: Path) -> str:
         words += ["-vsmooth", "-norot"]
     flags = (("-nonmax", 0.1), ("-norot", 0.2), ("-nocurv", 0.3), ("-median", 0.1), ("-search", 0.1), ("-reverse", 0.1), ("-nosulc", 0.1))  # fmt: skip
     words += [w for w, p in flags if rng.random() < p]
-    return told_all(" ".join([*words, "a/lh.sphere", "m.mgh", "lh.o"]))
+    before = [f"{OLDER}=1"] if rng.random() < 0.06 else []
+    if rng.random() < 0.2:
+        regions(where)
+        before.append(HOME)
+        words += [f"-annot a/{rng.choice(['wall', 'half'])}.annot"] if rng.random() < 0.6 else []
+        for name in rng.choice(["top", "end"], size=rng.integers(0, 3), replace=False):
+            words.append(f"-L {name}.label c.gcs {rng.choice(['one', 'two'])}")
+        words += ["-E", str(rng.integers(1, 5000))] if rng.random() < 0.3 else []
+    return told_all(" ".join([*before, *words, "a/lh.sphere", "m.mgh", "lh.o"]))
 
 
 # ---------------------------------------------------------------- recon-all's call

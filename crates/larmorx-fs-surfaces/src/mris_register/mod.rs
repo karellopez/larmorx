@@ -10,7 +10,7 @@ use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::map::Map;
-use larmorx_fs_surf::shape::{Shape, columns, form, fours, set};
+use larmorx_fs_surf::shape::{Four, Shape, columns, form, fours, set};
 use larmorx_fs_surf::surface::Values;
 use larmorx_fs_surf::threads::team;
 use larmorx_fs_surf::{Surface, names, positions, read, values, write};
@@ -280,10 +280,12 @@ fn register(
     };
     p.flush();
     // (the canonical places give the sphere's radius)
-    let radius = canonical.as_ref().map(|c| {
-        let there = Shape::bare(c.mesh.clone(), fours(&c.position));
+    let mesh = surface.mesh.clone();
+    let of = |p: &mut Process, at: Vec<Four>| {
+        let there = Shape::bare(mesh.clone(), at);
         f64::from(p.nint(there.mean_radius()))
-    });
+    };
+    let mut radius = canonical.as_ref().map(|c| of(p, fours(&c.position)));
     if radius.is_none_or(|r| r == 100.0) && ordinary(p, o, surface, atlas) {
         match engine::register(p, surface, &original, atlas, o, threads)? {
             Outcome::Done => return end(p, surface, None, o, output),
@@ -327,7 +329,18 @@ fn register(
         s.radius = radius.unwrap_or(s.radius);
     }
     if o.mirror {
-        s.mirror();
+        s.mirror(false);
+        if s.any_ripped() {
+            // (the canonical places are mirrored as well, those of the vertices left out are not: the sphere has another middle then)
+            let mut at = s.positions(set::CANONICAL).into_owned();
+            for (v, q) in at.iter_mut().enumerate() {
+                if !s.is_ripped(v) {
+                    q[0] = -q[0];
+                }
+            }
+            radius = radius.map(|_| of(p, at));
+            s.radius = radius.unwrap_or(s.radius);
+        }
     }
     if let Some(name) = &o.start {
         let Ok(start) = positions_of(p, surface, name)? else {

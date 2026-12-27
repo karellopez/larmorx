@@ -339,7 +339,7 @@ fn write_targets(
     p.mri_write(&mut m, &name(&format!(".target_dist.{}.mgz", k - 1)), -1)?;
     let mut there = surface.clone();
     there.position = columns(target);
-    write::mris_write(p, &mut there, &name(&format!(".targets.{}", k - 1)))?;
+    write::mris_write(p, &there, &name(&format!(".targets.{}", k - 1)))?;
     Ok(())
 }
 
@@ -355,6 +355,6 @@ fn snapshot(
     (there.position, there.centre) = (columns(&s.at), s.bounds.centre);
     let step = format!(".{step:04}");
     let file = [surface.hemisphere.prefix(), base(output), step.as_bytes()].concat();
-    write::mris_write(p, &mut there, &file)?;
+    write::mris_write(p, &there, &file)?;
     Ok(())
 }

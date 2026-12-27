@@ -328,7 +328,8 @@ impl<'a> Follow<'a> {
                 room = self.room_of(f);
                 own.store(room.to_bits(), Relaxed);
             }
-            if plane.height(q).abs() > f64::from(room.abs()) {
+            // (at a corner the height can be 0 too)
+            if room == 0.0 || plane.height(q).abs() > f64::from(room.abs()) {
                 break;
             }
             if room > 0.0 && weights[least] >= INSIDE {
@@ -440,8 +441,13 @@ mod tests {
             (0.3, 0.0, 1.0),
             (1.2, 0.1, 0.7),
             (0.4, 0.9, 1.3),
+            // (faces far wider than the voxels, and than the reach)
+            (0.02, 0.0, 0.2),
+            (0.1, 0.2, 0.15),
+            // (folded over itself nearly everywhere)
+            (4.0, 0.0, 1.0),
         ] {
-            let (mesh, mut at) = ball(24, 20.0);
+            let (mesh, mut at) = ball(if wide < 0.5 { 7 } else { 24 }, 20.0);
             for p in &mut at {
                 for c in &mut p[..3] {
                     *c += noise * (draw() - 0.5);
@@ -474,6 +480,16 @@ mod tests {
                         quick += u32::from(f32::from_bits(room).abs() > 0.0);
                         last = got.face;
                     }
+                }
+            }
+            // (at the corners themselves, on the table's own places)
+            for (v, p) in at.iter().enumerate() {
+                let q = [p[0], p[1], p[2]];
+                for c in mesh.corners().of(v).iter().filter(|c| there[c.face()]) {
+                    let inside = table.find(q, 8.0, Some(8), true);
+                    let want = inside.or_else(|| table.find(q, FARTHEST, None, false));
+                    let got = follow.place(c.face() as u32, q, 8);
+                    assert_eq!(got.map(|g| g.0), want, "{noise} {hole}: corner {v}");
                 }
             }
             assert!(

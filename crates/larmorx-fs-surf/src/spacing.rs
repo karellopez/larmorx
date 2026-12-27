@@ -170,7 +170,6 @@ impl Kernel for Part<'_> {
     fn run<const BYTES: usize>(self) -> (f64, bool) {
         let (start, at) = (&self.of.start, self.at);
         let mut sum = 0.0;
-        let mut least = f32::INFINITY;
         let mut good = true;
         for v in self.range {
             let p = &at[v];
@@ -190,16 +189,15 @@ impl Kernel for Part<'_> {
                     *d = 1.0;
                 }
                 let mut own = 0.0;
-                for l in 0..LANES {
-                    own += f64::from(d[l]);
-                    least = if d[l] < least { d[l] } else { least };
-                    // (a number that is none is less than nothing)
-                    good &= d[l] >= SHORTEST;
+                for d in d {
+                    own += f64::from(d);
+                    // (a number that is none is no such number)
+                    good &= d >= SHORTEST;
                 }
                 sum += own - (LANES - near.len()) as f64;
             }
         }
-        (sum, good && least >= SHORTEST)
+        (sum, good)
     }
 }
 

@@ -234,7 +234,7 @@ impl Nearby {
                 } else {
                     far
                 };
-                if !(far <= most) {
+                if far > most || far.is_nan() {
                     to[0].push((first + i) as u32);
                 }
             }

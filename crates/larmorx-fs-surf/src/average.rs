@@ -623,9 +623,12 @@ fn one(s: &Shape, from: &[Four], v: usize, divided: bool) -> Option<Four> {
     })
 }
 
-/// The arrangement of the vertices that take part, for the ones that do not (each a mean of itself alone).
+/// The vertices that do not take part, and the arrangement of those that do (each of the others a mean of itself alone).
+type Part = (Vec<bool>, Arc<Arrangement>);
+
+/// The last such arrangement.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Partly(Arc<Mutex<Option<(Vec<bool>, Arc<Arrangement>)>>>);
+pub(crate) struct Partly(Arc<Mutex<Option<Part>>>);
 
 impl Shape {
     /// The arrangement without the vertices that do not take part, kept for the next time; none where all do.

@@ -13129,18 +13129,45 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"contrast": contrast.data, "var": var.data, "product": product.data}
 
 
+def _parcelled(folder: Path) -> None:
+    """A subject with a white surface, a parcellation of three regions on it and a label."""
+    for f in ("surf", "label"):
+        (folder / "s" / f).mkdir(parents=True)
+    at, faces = _fs_octahedron(8, 21)
+    counts = struct.pack(">2i", len(at), len(faces))
+    corners = faces.astype(">i4").tobytes()
+    surface = b"\xff\xff\xfemade\n\n" + counts + at.astype(">f4").tobytes() + corners
+    (folder / "s/surf/lh.white").write_bytes(surface)
+    colours = {"unknown": (25, 5, 25), "one": (100, 60, 20), "two": (7, 200, 90)}
+    number = [r + (g << 8) + (b << 16) for r, g, b in colours.values()]
+    pairs = [q for v, x in enumerate(at) for q in (v, number[0 if x[2] > 5 else 1 + (x[0] > 0)])]
+    annot = struct.pack(f">{len(pairs) + 1}i", len(at), *pairs) + struct.pack(">3i", 1, -2, 3)
+    annot += struct.pack(">i5si", 5, b"made", 3)
+    for k, (name, rgb) in enumerate(colours.items()):
+        word = name.encode() + b"\0"
+        annot += struct.pack(f">2i{len(word)}s4i", k, len(word), word, *rgb, 0)
+    (folder / "s/label/lh.made.annot").write_bytes(annot)
+    rows = [f"{v} 0 0 0 0" for v in np.flatnonzero(at[:, 1] > 2)]
+    text = "\n".join(["#!ascii label", str(len(rows)), *rows]) + "\n"
+    (folder / "s/label/lh.top.label").write_text(text, newline="\n")
+
+
 @case("cli.freesurfer.mri_segstats", covers=("cli:freesurfer mri_segstats",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_segstats``: volumes, statistics and waveforms of labels, the partial
     volumes of bytes and of ``float`` intensities, the mask, replacements and erosion, a registration in
-    both modes (FS-1741), a subject's volumes and holes, the defects, messages."""
+    both modes (FS-1741), a subject's volumes and holes, a surface's areas, the defects, messages."""
     hide = r"(?:# )?(?:sysname|hostname|machine|user|cmdline) |# +\w+TimeStamp "
     os.environ["SUBJECTS_DIR"] = "subjects"
+    _parcelled(ctx.dir / "parcelled")
+    areas = "--sd parcelled --sum out.txt --annot s lh made"
+    label = "--sd parcelled --sum out.txt --slabel s lh parcelled/s/label/lh.top.label"
     return _fs_lines(ctx, "mri_segstats", [
         "--seg seg.mgh --sum out.txt --in float.mgh --snr --ctab lut.txt --empty --ctab-out out.ctab", "--seg seg.mgh --sum out.txt --in frames.mgz --frame 1 --avgwf out.dat --sfavg out.sf --avgwfvol out.mgh --excludeid 0 2", "--seg seg.mgh --sum out.txt --in float.mgh --robust 10 --mul 0.3",
         "--seg seg.mgh --sum out.txt --pv mask.mgz", "--seg seg.mgh --sum out.txt --pv float.mgh --excludeid 0", "--seg mask.mgz --sum out.txt --pv float.mgh --in float.mgh --sqrt", "--seg seg.mgh --sum out.txt --mask mask.mgz --maskerode 1 --maskinvert --in float.mgh", "!--seg seg.mgh --sum out.txt --mask mask.mgz --maskinvert",
         "--seg seg.mgh --sum out.txt --replace 2 3 --gtm-default-seg-merge-choroid", "--seg mask.mgz --sum out.txt --seg-erode 1", "--seg mask.mgz --sum out.txt --in float.mgh --regheader", "!--seg mask.mgz --sum out.txt --in float.mgh --regheader", "--seg seg.mgh --sum out.txt --subject s --etiv --euler --stiv 9.5", "--seg-from-input --in float.mgh --sum out.txt --avgwf out.dat --no-newprint",
         "", "--foo", "--seg seg.mgh", "--seg seg.mgh --sum out.txt --in other.mgh", "--seg seg.mgh --sum out.txt --ctab lut.txt --id 2 500", "!--seg seg.mgh --sum out.txt --ctab lut.txt --id 2 500", "--seg none.mgh --sum out.txt", "--rescale-by-seg float.mgh seg.mgh 50 out.mgh 2 3", "--xfm2etiv t.xfm out.txt", "--annot s lh aparc --sum out.txt",
+        areas, f"{areas} --segbase 1000 --excludeid 1000", label, f"!{label}",
     ], hide)  # fmt: skip
 
 
@@ -13553,7 +13580,7 @@ def _(ctx: Context) -> dict[str, Any]:
     seg = "-segmentation aseg.mgh"
     return _fs_lines(ctx, "mri_fill", [
         f"-a out.log -L out.txt -xform t.lta {seg} -ctab colours.txt wm.mgh out.mgh", f"{seg} -lhonly wm.mgh out.mgh", f"!{seg} -rhonly -rval 90 wm.mgh out.mgh", f"{seg} -auto-man wm.mgh edited.mgh out.edits wm.mgh out.mgh",
-        "wm.mgh out.mgh", "-C 0 0 12 -P 0 0 -20 -T 2 -rval 100 wm.mgh out.mgh", "-xform t.lta -ccmask wm.mgh out.mgh", "-lhonly wm.mgh out.mgh", "-C 0 0 11 -P 0 0 -20 touch.mgh out.mgh", "!-C 0 0 11 -P 0 0 -20 touch.mgh out.mgh", "!-lhonly wm.mgh out.mgh", "-fillonly -rhv 8 12 16 wm.mgh out.mgh", "-findrhv -fillonly wm.mgh out.mgh", "-pointset wm.mgh out.mgh points.dat",
+        "wm.mgh out.mgh", "-C 0 0 12 -P 0 0 -20 -T 2 -rval 100 wm.mgh out.mgh", "-xform t.lta -ccmask wm.mgh out.mgh", "-lhonly wm.mgh out.mgh", "-C 0 0 11 -P 0 0 -20 touch.mgh out.mgh", "!-C 0 0 11 -P 0 0 -20 touch.mgh out.mgh", "!-lhonly wm.mgh out.mgh", "-fillonly -rhv 8 12 16 wm.mgh out.mgh", "-findrhv -fillonly wm.mgh out.mgh", "-pointset wm.mgh out.mgh points.dat", f"{seg} -topofix wm.mgh wm.mgh out.mgh",
         "", "-foo", "-T", "!-T", "none.mgh out.mgh", f"{seg} -CV 40 1 1 wm.mgh out.mgh", f"{seg} wm.mgh no/out.mgh", f"!{seg} wm.mgh no/out.mgh",
     ])  # fmt: skip
 

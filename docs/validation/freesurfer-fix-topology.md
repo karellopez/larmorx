@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (3413596a13b6) |
+| larmorx | 0.1.0rc1 (6d2c253b788e) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -39,7 +39,7 @@
 
 ## Notes
 
-The clean room was written from `specs/mris_fix_topology.md`, `specs/freesurfer-mris-fix-topology.md` and runs of FreeSurfer's program. Not compared: `-diag`, `-diagonly` and `-v`, with which FreeSurfer's licence check may print the licence file, and `-mappings`, which always ends FreeSurfer's program with a crash. Not there: the counters of FreeSurfer's own data structure (`FREESURFER_intersectDefectEdges_stats`). **Open:** one small made ball in about a thousand has other last digits in the first statistics (one count of two histograms in another bin), and its patches differ from there. A surface with triangles whose corners lie on a line (the greedy search on a surface of whole half millimetres) may have other counts in the lines about crossing faces (643 for 644 at the first step on one recorded hemisphere): the corrected surface is FreeSurfer's.
+The clean room was written from `specs/mris_fix_topology.md`, `specs/freesurfer-mris-fix-topology.md` and runs of FreeSurfer's program. Not compared: `-diag`, `-diagonly` and `-v`, with which FreeSurfer's licence check may print the licence file, and `-mappings`, which always ends FreeSurfer's program with a crash. Not there: the counters of FreeSurfer's own data structure (`FREESURFER_intersectDefectEdges_stats`). **Open:** with `-sphere_smooth 0` the made balls have many triangles whose corners lie on a great circle of the sphere, and about one call in ten has other patches than FreeSurfer's: left out of the seeded lines. One line about a triangle in a plane through the sphere's centre after the greedy search (`face <n> seems to have inverted normal!`), said for all three of its corners by FreeSurfer and for one by larmorx, on one small made ball of some 3,500: the surface is the same.
 
 ## All cases
 

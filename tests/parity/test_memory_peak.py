@@ -6309,15 +6309,19 @@ def test_mris_autodet_gwstats_replica_needs_no_more_memory_than_freesurfer(tmp_p
 
 #: ``mris_curvature`` (queue item 3.5-12, track F's relay 1): recon-all's two calls (``-w -seed 1234
 #: lh.white.preaparc`` and ``-seed 1234 -thresh .999 -n -a 5 -w -distances 10 10 lh.inflated``) on
-#: ds000005 sub-01's classic recording, one thread.
+#: ds000005 sub-01's classic recording, one thread; and the second on the default count, every logical
+#: processor (2026-12-27: 4 MB a thread before, 458 MiB on 32 against FreeSurfer's 323 on any count).
 MRIS_CURVATURE_CASES = [
-    ("white", "ds000005-sub-01-classic", "0056-mris_curvature"),
-    ("inflated", "ds000005-sub-01-classic", "0057-mris_curvature"),
+    ("white", "ds000005-sub-01-classic", "0056-mris_curvature", "1"),
+    ("inflated", "ds000005-sub-01-classic", "0057-mris_curvature", "1"),
+    ("inflated, every processor", "ds000005-sub-01-classic", "0057-mris_curvature", None),
 ]
 
 
-@pytest.mark.parametrize(("name", "run", "step"), MRIS_CURVATURE_CASES)
-def test_mris_curvature_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, run, step):
+@pytest.mark.parametrize(("name", "run", "step", "threads"), MRIS_CURVATURE_CASES)
+def test_mris_curvature_replica_needs_no_more_memory_than_freesurfer(
+    tmp_path, name, run, step, threads
+):
     import hashlib
     import json
 
@@ -6367,7 +6371,8 @@ def test_mris_curvature_replica_needs_no_more_memory_than_freesurfer(tmp_path, n
         r_dir = tmp_path / f"larmorx-{mode}"
         fresh(r_dir)
         cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mris_curvature"]
-        code, mib = _peak([*cmd, *words], env, r_dir)
+        mine = {k: v for k, v in env.items() if threads or k != "OMP_NUM_THREADS"}
+        code, mib = _peak([*cmd, *words], mine, r_dir)
         assert code == 0
         print(f"mris_curvature {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
         assert mib <= allowance(fs_mib), (

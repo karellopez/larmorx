@@ -37,9 +37,13 @@ use crate::topology;
 /// vertices comes near the 500 km at which FreeSurfer gives up.
 const FAR: f32 = 1000.0;
 /// The vertices of a block of walks.
-const BLOCK: usize = 64;
+const BLOCK: usize = 32;
 /// The vertices whose samples wait to be stored.
-const WINDOW: usize = 64 * BLOCK;
+const WINDOW: usize = 4096;
+/// The most threads this step runs on, the one that draws among them. The draws follow each other, so more walkers
+/// only wait for them, each with its columns and its blocks ahead (a few MB a thread on a head): with a bound here the
+/// step needs the same memory for every count above.
+const MOST_THREADS: usize = 4;
 /// The `float` cosine of two unit vectors against FreeSurfer's (a `float` dot product over the
 /// lengths in `double`): farther apart than this they never are (each is within 5e-7 of the
 /// cosine of the angle).
@@ -51,9 +55,8 @@ const SHORT: f32 = 1e-2;
 struct Walked<'a> {
     pos: Vec<[f32; 3]>,
     ring: Ring,
-    /// Each edge of `ring.nbr`: its length, and that divided by the distance correction.
-    len: Vec<f32>,
-    scaled: Vec<f32>,
+    /// The distance correction.
+    scale: f32,
     rows: Vec<Row>,
     nbrs: &'a [i32],
     max_nbhd: usize,
@@ -215,6 +218,13 @@ impl Walker {
 }
 
 impl Walked<'_> {
+    /// The length of the edge from `v` to `w`.
+    #[inline(always)]
+    fn len(&self, v: usize, w: usize) -> f32 {
+        let (p, q) = (self.pos[v], self.pos[w]);
+        fdist(q[0] - p[0], q[1] - p[1], q[2] - p[2])
+    }
+
     /// The shortest way to `v` through the walk's vertices next to it (their places in `e`), or
     /// `least`.
     #[inline(always)]
@@ -240,7 +250,8 @@ impl Walked<'_> {
         }
         let (a, b) = (self.ring.off[v] as usize, self.ring.off[v + 1] as usize);
         for i in (a + ROW).min(b)..b {
-            let y = d[usize::from(place[self.ring.nbr[i] as usize])] + self.scaled[i];
+            let w = self.ring.nbr[i] as usize;
+            let y = d[usize::from(place[w])] + self.len(v, w) / self.scale;
             m = if y < m { y } else { m };
         }
         m
@@ -257,14 +268,12 @@ impl Walked<'_> {
         to: usize,
         least: f32,
     ) -> f32 {
-        let (a, b) = (self.ring.off[v as usize], self.ring.off[v as usize + 1]);
-        let e = a as usize..b as usize;
-        let l = if hop == 1 { &self.len } else { &self.scaled };
         let mut m = least;
-        for (&w, &l) in self.ring.nbr[e.clone()].iter().zip(&l[e]) {
+        for &w in self.ring.list(v as usize) {
             let at = usize::from(place[w as usize]);
             if at >= to || (hop == 1 && at == 1) {
-                let y = d[at] + l;
+                let l = self.len(v as usize, w as usize);
+                let y = d[at] + if hop == 1 { l } else { l / self.scale };
                 m = if y < m { y } else { m };
             }
         }
@@ -672,7 +681,7 @@ pub(crate) fn run(
         return (0, 0);
     };
     mris.nsize = nsize as i8;
-    let threads = g.threads.max(1);
+    let threads = g.threads.clamp(1, MOST_THREADS);
     let walkers = Mutex::new(Vec::new());
     let blocks = n.div_ceil(BLOCK);
     let mut draws = Draws::default();
@@ -712,7 +721,7 @@ pub(crate) fn run(
         std::thread::scope(|sc| {
             let from: Vec<Receiver<Walks>> = (0..others)
                 .map(|k| {
-                    let (to, from) = sync_channel(2);
+                    let (to, from) = sync_channel(1);
                     let block = &block;
                     sc.spawn(move || {
                         for b in (k..blocks).step_by(others) {
@@ -896,7 +905,7 @@ impl Window {
         let (first, n) = (self.first, self.ends.len());
         // every third window's lists are made on the calling thread, whose arena has as much room to
         // spare after the read (40 MB on a head) as such lists take; the others on the run's threads
-        let here = n < 8 * BLOCK || (first / WINDOW).is_multiple_of(3);
+        let here = n < WINDOW / 8 || (first / WINDOW).is_multiple_of(3);
         let t = if here { 1 } else { threads };
         let ps: Vec<_> = (0..t).map(|k| (k * n / t, (k + 1) * n / t)).collect();
         let here = first..first + n;
@@ -1036,43 +1045,35 @@ impl<'a> Walked<'a> {
             pos.push(p);
         }
         let ring = Ring::of(mris)?;
-        let mut len = Vec::with_capacity(ring.nbr.len());
         for v in 0..n {
             for &w in ring.list(v) {
                 let w = usize::try_from(w).ok().filter(|&w| w < n)?;
                 if !ring.list(w).contains(&(v as i32)) {
                     return None;
                 }
-                let (p, q) = (pos[v], pos[w]);
-                len.push(fdist(q[0] - p[0], q[1] - p[1], q[2] - p[2]));
             }
         }
-        let scaled: Vec<f32> = len.iter().map(|l| l / dist_scale).collect();
-        let rows = (0..n)
+        let mut s = Walked {
+            pos,
+            ring,
+            scale: dist_scale,
+            rows: Vec::new(),
+            nbrs,
+            max_nbhd,
+        };
+        s.rows = (0..n)
             .map(|v| {
                 let mut r = Row {
                     to: [v as i32; ROW],
                     scaled: [f32::INFINITY; ROW],
                 };
-                let e = ring.off[v] as usize..ring.off[v + 1] as usize;
-                for (k, i) in e.take(ROW).enumerate() {
-                    (r.to[k], r.scaled[k]) = (ring.nbr[i], scaled[i]);
+                for (k, &w) in s.ring.list(v).iter().take(ROW).enumerate() {
+                    (r.to[k], r.scaled[k]) = (w, s.len(v, w as usize) / dist_scale);
                 }
                 r
             })
             .collect();
-        Some((
-            nsize,
-            Walked {
-                pos,
-                ring,
-                len,
-                scaled,
-                rows,
-                nbrs,
-                max_nbhd,
-            },
-        ))
+        Some((nsize, s))
     }
 }
 

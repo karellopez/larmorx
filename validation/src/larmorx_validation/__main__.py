@@ -268,7 +268,13 @@ def cmd_parity(args: argparse.Namespace) -> int:
     import os
 
     from larmorx_validation import oracle_cache
-    from larmorx_validation.parity import FAIL, run, summarise
+    from larmorx_validation.parity import (
+        FAIL,
+        NOTHING_COMPARED,
+        nothing_compared,
+        run,
+        summarise,
+    )
     from larmorx_validation.parity.harness import suite_by_name
     from larmorx_validation.parity.render import render
 
@@ -330,6 +336,13 @@ def cmd_parity(args: argparse.Namespace) -> int:
                 print(f"    {c.name}: {c.detail}", file=sys.stderr)
             if r.reason:
                 print("    " + r.reason.strip().replace("\n", "\n    "), file=sys.stderr)
+    nothing = nothing_compared(results)
+    if nothing:
+        which = f" that --case '{args.case}' matches" if args.case and not results else ""
+        kept = " No record is written." if args.out and not args.allow_none else ""
+        print(f"NOTHING COMPARED: {nothing}{which} on the {args.tier} tier.{kept}", file=sys.stderr)
+        if not args.allow_none:
+            return NOTHING_COMPARED
     if args.out:
         results = [_redacted(r) for r in results]
         env = environment.describe(suite.packages)
@@ -406,7 +419,7 @@ def _python_step(args: argparse.Namespace) -> None:
             file=sys.stderr,
         )
         done = subprocess.run(cmd, env=env, check=False)
-        if done.returncode not in (0, 1):
+        if done.returncode not in (0, 1):  # (4: the step's environment compared nothing)
             print(f"the step run ended with status {done.returncode}", file=sys.stderr)
     os.environ[pv.STEP_FROM] = step_dir  # the workers inherit it
 
@@ -505,6 +518,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "contain it)",
     )
     p.add_argument("--out", help="write <suite>.md and <suite>.json to this directory")
+    p.add_argument(
+        "--allow-none",
+        action="store_true",
+        help="a run that has no case, or whose every case is skipped, ends with status 0 and "
+        "writes its record (without this: status 4 and no record)",
+    )
     p.add_argument(
         "--jobs",
         type=int,

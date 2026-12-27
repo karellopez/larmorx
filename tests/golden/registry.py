@@ -15333,6 +15333,92 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+@case(
+    "cli.freesurfer.small_scripts",
+    covers=("cli:freesurfer fname2stem", "cli:freesurfer fsr-getxopts", "cli:freesurfer csvprint", "cli:freesurfer rca-config", "cli:freesurfer rca-config2csh"),
+)  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """Names without their extensions; the options of a file for a program; columns of a table; recon-all's parameters read (every kind of value and of
+    text), changed by arguments, written, and as lines of the shell; what FreeSurfer reads wrong, both ways; messages, Python's among them."""
+    (ctx.dir / "fsh").mkdir()
+    texts = {
+        "a.opts": "# no\nmri_fill -a 1\n mri_fill -d 2\nmris_smooth -n\n01 x\n", "b.opts": 'mri_fill -c "x y"',
+        "t.csv": 'subject,b,RID,Label\nbert,"2,3",41,a\nernie,"say ""no""",7,b\nshort,1\nlast,"two\nlines",7,b\r\n', "t.tsv": "a\tb\n1\t2,3\n",
+        "in.yaml": "# parameters\nAtlas:\n    value: a.gca\n    flags: -gca\n    descr: The atlas\n\nFast:\n    value: No\n    flags: [-fast, --fast]\n    action: enable\n    descr: Don't be slow\n\nSeed:\n    value: [ 1, 0x1F, 1.50, ~, 'it''s' ]\n    flags: -seed\n    nargs: 3\n    descr: \"three: numbers\"\n\nNames:\n    value:\n    flags: -names\n    nargs: +\n    descr: two\n      lines\n",
+        "values.yaml": "A: &x\n  value: |\n    two\n    lines\nB: *x\nC:\n  value: >-\n    one\n    line\nD:\n  value: 1:30\nE:\n  value: 2026-12-25\nF:\n  value: 1.0e-7\nG:\n  value: {a: [b, 1.0], c}\nH:\n  value:\n  - 12345678901234567890\n  - x y\nI:\n  value: say \"no\"\n",
+        "bad.yaml": "A:\n  value: a: b\n", "open.yaml": "A:\n  value: [a, b\n", "none.yaml": "A:\n  value: 1\n  flags: -a\n",
+    }  # fmt: skip
+    for name, text in texts.items():
+        (ctx.dir / name).write_bytes(text.encode())
+    config = "in.yaml o.yaml r.txt"
+    lines = {
+        "fname2stem": ["", "f.mgz", "./f.nii.gz", "a/b/lh.thickness.mgh", "f.lta", ".mgz", "/f.mgz", "!/f.mgz", "f.MGZ", "!f.MGZ"],
+        "fsr-getxopts": ["", "mri_fill a.opts b.opts", "1 a.opts", "mris_smooth a.opts", "!mris_smooth a.opts", "mri_fill none"],
+        "csvprint": ["", "--csv t.csv --f b subject --rid 7", "--csv t.csv --f Label --s 0041", "!--csv t.csv --f RID --l b", "--csv t.csv --f b", "--csv t.tsv --f b", "--csv t.csv --f x", "--csv t.csv --f b --s x", "--csv none.csv --f b", "--csv t.csv", "--f b", "--x"],
+        "rca-config": ["", "in.yaml o.yaml", config, f"{config} -s bert -gca=x -all --fast -seed 1 -2 .5 -names a b -- -gca", f"COLUMNS=80 {config} -gca", f"COLUMNS=80 {config} -fast=1", f"COLUMNS=60 {config} -seed 1", f"FS_RECON_VERSION=8 {config} -no", "bad.yaml o.yaml r.txt", "none.yaml o.yaml r.txt"],
+        "rca-config2csh": ["", "in.yaml", "values.yaml", "bad.yaml", "open.yaml", "missing.yaml"],
+    }  # fmt: skip
+    out: dict[str, Any] = {}
+    for script, asked in lines.items():
+        for name, value in _fs_script(ctx, script, asked, ["o.yaml", "r.txt"]).items():
+            out[f"{script} {name}"] = value
+    return out
+
+
+@case(
+    "cli.freesurfer.longitudinal",
+    covers=("cli:freesurfer make_upright", "cli:freesurfer longmc", "cli:freesurfer rca-base-init", "cli:freesurfer rca-long-tp-init"),
+)  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """The scripts that begin the longitudinal stream, on a small head: a time point put into its base's space and begun anew from it, again where nothing
+    is needed, every command where nothing is run; a head turned upright; what FreeSurfer does wrong, both ways; messages."""
+    n = 16
+    x, y, z = np.meshgrid(*(np.arange(n) - 7,) * 3, indexing="ij")
+    r = (x + 1) ** 2 * 2 + y**2 + z**2
+    image = (np.where(r < 60, 100 - r, 0) + 8 * ((x * 3 + y * 5 + z * 7) % 4) * (r < 50)).astype(np.float32)  # fmt: skip
+    for name in ("one/mri/orig", "b/mri/transforms", "b/surf", "fsh"):
+        (ctx.dir / name).mkdir(parents=True)
+    _fs_grid(ctx.dir / "one/mri/orig/001.mgz", image, 3, 1.0)
+    _fs_grid(ctx.dir / "b/mri/norm.mgz", image.astype(np.uint8), 0, 1.0)
+    for path in (ctx.dir / "one/mri/orig/001.mgz", ctx.dir / "b/mri/norm.mgz"):
+        path.write_bytes(gzip.compress(path.read_bytes(), mtime=0))
+    side = "volume = 16 16 16\nvoxelsize = 1.0 1.0 1.0\nxras   = -1.0 0.0 0.0\nyras   = 0.0 0.0 -1.0\nzras   = 0.0 1.0 0.0\ncras   = 0.0 0.0 0.0\n"  # fmt: skip
+    ends = "".join(f"{e} volume info\nvalid = 1  # volume info valid\nfilename = {e}.mgz\n{side}" for e in ("src", "dst"))  # fmt: skip
+    lta = f"type      = 0 # LINEAR_VOX_TO_VOX\nnxforms   = 1\nmean      = 0.0 0.0 0.0\nsigma     = 1.0\n1 4 4\n1.0 0.0 0.0 0.5\n0.0 1.0 0.0 -0.25\n0.0 0.0 1.0 1.0\n0.0 0.0 0.0 1.0\n{ends}subject \nfscale 0.000000\n"  # fmt: skip
+    small = {"b/mri/transforms/one_to_b.lta": lta, "b/mri/transforms/talairach.lta": lta, "b/base-tps": "one\n", "x.opts": "longmc --no-force-update\n"}  # fmt: skip
+    small |= {f"b/mri/{v}.mgz": f"{v}\n" for v in ("brainmask", "aseg")}
+    small |= {f"b/surf/{h}.{s}": f"{h} {s}\n" for h in ("lh", "rh") for s in ("white", "pial", "sphere")}  # fmt: skip
+    small |= {"fsh/build-stamp.txt": "made by larmorx\n", "kept/mri/orig.mgz": "made\n", "kept/mri/rawavg.mgz": "made\n"}  # fmt: skip
+    (ctx.dir / "kept/mri").mkdir(parents=True)
+    for name, text in small.items():
+        (ctx.dir / name).write_bytes(text.encode())
+    for path in ctx.dir.rglob("*"):
+        os.utime(path, (10**9, 10**9))
+    long = "-long one b"
+    kept = [f"new/{d}" for d in ("mri/*.mgz", "mri/transforms/*.lta", "surf/*.*", "scripts/*.*", "touch/*.touch")]  # fmt: skip
+    lines = {
+        "longmc": ["", "--help", "--version", "-x", "-long one", "-long none b", "-long b one", f"{long} -s made", f"{long} -s kept -no-force-update", f"!RCA_LONGMC_FORCE_UPDATE=0 {long} -s kept --nolog", "!-sd . -x"],
+        "rca-long-tp-init": ["", "--version", "-hemi lh", "!-hemi lh", f"{long} -hemi x", f"{long} -expert none", f"{long} -s new -dontrun -cf r.cmd", f"{long} -s new -expert x.opts -log r.log", f"{long} -s new -hemi rh -conf2hires -dontrun -cp-force -cp-fp", "-long-samseg b new -hemi lh"],
+        "rca-base-init": ["", "--version", "-tp one", "!-tp one", "-base one -tp one", "-base b", "-base new -tp one -nobase-init -noskullstrip -log r.log -cf none/r.cmd"],
+        "make_upright": ["", "b/mri/norm.mgz up.mgz up.lta", "none.mgz up.mgz up.lta", "!none.mgz up.mgz up.lta"],
+    }  # fmt: skip
+    out: dict[str, Any] = {}
+    for script, asked in lines.items():
+        for name, value in _fs_script(ctx, script, asked, ["made/mri/*.mgz", "r.cmd", "up.mgz"] if script != "rca-long-tp-init" else [*kept, "r.cmd"]).items():  # fmt: skip
+            if isinstance(value, str):
+                # (a slow machine's minutes: told only where they are more than one)
+                value = re.sub(r"(?m)^larmorx: .*FS-1504.*\n", "", value)
+                value = re.sub(r"tmp\.make_upright\.[\d.]+", "tmp.make_upright.*", value)
+            elif name.endswith((".cmd", ".touch")):
+                # (the commands, whose names are whole where the subjects' folder is not)
+                text = bytes(value).decode()
+                for d in {os.fspath(p) for f in (ctx.dir, ctx.dir.resolve()) for p in (f, f.as_posix())}:  # fmt: skip
+                    text = text.replace(d, "<dir>")
+                value = np.frombuffer(text.encode(), np.uint8)
+            out[f"{script} {name}"] = value
+    return out
+
+
 @case("cli.freesurfer.fscalc", covers=("cli:freesurfer fscalc",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer fscalc``: chains of operations on volumes of every type, the types and the temporary volume asked for, both ways

@@ -295,3 +295,15 @@ fn without_freesurfer() {
         assert_eq!(made[284..316], want, "{script}");
     }
 }
+
+/// What a program that FreeSurfer has compiled still held when it crashed is not seen; what it says before another end is.
+#[test]
+fn a_crash_loses_what_was_held() {
+    let at = folder();
+    let line = "mri_volsynth --o @/o.mgz --dim 4 4 4 1 --pdf checker --offset";
+    let (status, out, _) = run(at.path(), Reproduce, &[], line);
+    assert_eq!((status, &out[..]), (139, ""));
+    let (status, out, err) = run(at.path(), Fix, &[], line);
+    assert_eq!(status, 1);
+    assert!(out.contains("Synthesizing") && err.contains("needs --template"));
+}

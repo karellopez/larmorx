@@ -6,7 +6,7 @@
 //! loses what it held.
 
 use std::io::Write;
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 
 use larmorx_core::defects::{Notice, UpstreamDefects};
 use larmorx_fs_core::romp::thread_count;
@@ -17,8 +17,26 @@ use crate::{ABORTED, Body, CRASHED};
 /// What a pipe's stream holds before it is written.
 const BLOCK: usize = 4096;
 
+/// Programs in the place of the clean rooms, by name.
+pub type StandIns = fn(&[u8]) -> Option<Body>;
+
+static STAND_INS: OnceLock<StandIns> = OnceLock::new();
+
+/// From now on the scripts of this process run what `find` gives for a program's name, and the clean rooms for the others: how a test sees the
+/// commands of a script whose programs take minutes.
+#[doc(hidden)]
+pub fn stand_in(find: StandIns) {
+    let _ = STAND_INS.set(find);
+}
+
+/// The programs that write their output out at the end of every line (observed: beside them no line of standard error stands inside a line).
+const LINE_BY_LINE: [&str; 2] = ["mri_robust_register", "mri_robust_template"];
+
 /// The clean rooms a script can run.
 fn body(name: &[u8]) -> Option<Body> {
+    if let Some(body) = STAND_INS.get().and_then(|find| find(name)) {
+        return Some(body);
+    }
     let crates = [
         crate::PROGRAMS,
         larmorx_fs_cortex::PROGRAMS,
@@ -170,7 +188,8 @@ pub(crate) fn launch_called(
                 names: names.into(),
             };
             let told = Told(pipe.clone());
-            let out = Held { pipe, free: false };
+            let lines = LINE_BY_LINE.iter().any(|n| n.as_bytes() == argv[0]);
+            let out = Held { pipe, free: lines };
             let mut p = Process::new(env.clone(), mode, Box::new(out), Box::new(told));
             p.progname = argv[0].clone();
             p.set_io_threads(thread_count(p.env.get("OMP_NUM_THREADS")));

@@ -1762,11 +1762,39 @@ use = ["larmorx freesurfer UpdateNeeded", "larmorx freesurfer fsr-checkxopts", "
 how = "clean rooms, `experimental` (2026-12-27: every option, message, exit status and rule of `specs/freesurfer-small-scripts.md` §8, §9, §12 and §13; the replicas in `larmorx-freesurfer`, not released yet; FS-1805, FS-1806 and FS-1274 corrected by default)"
 validation = "[{freesurfer-checks-clean-room.pass} of {freesurfer-checks-clean-room.compared}](record:freesurfer-checks-clean-room) cases: the same exit status, output and files with `reproduce`; by default the same, or the defect named; every combination of the version check's rule"
 
+[[tool]]
+id = "freesurfer-small-scripts-clean-room"
+title = "FreeSurfer's fname2stem, fsr-getxopts, csvprint, rca-config and rca-config2csh (names, options, tables, recon-all's parameters)"
+eco = "freesurfer"
+use = ["larmorx freesurfer fname2stem", "larmorx freesurfer fsr-getxopts", "larmorx freesurfer csvprint", "larmorx freesurfer rca-config", "larmorx freesurfer rca-config2csh"]
+how = "clean rooms, `experimental` (2026-12-27: every option, message and exit status of `specs/freesurfer-small-scripts.md` §7, §10, §11 and §14 and of `specs/fsr-getxopts.md`, YAML 1.1 and Python's own errors included; the replicas in `larmorx-freesurfer`, not released yet; FS-1830, FS-1835 and FS-2084 corrected by default)"
+validation = "[{freesurfer-small-scripts-clean-room.pass} of {freesurfer-small-scripts-clean-room.compared}](record:freesurfer-small-scripts-clean-room) cases: the same exit status, output and files with `reproduce`; by default the same, or the defect named; files of parameters and tables drawn at random, some of them broken"
+
+[[tool]]
+id = "freesurfer-longitudinal-clean-room"
+title = "FreeSurfer's make_upright, longmc, rca-base-init and rca-long-tp-init (the longitudinal stream's start)"
+eco = "freesurfer"
+use = ["larmorx freesurfer make_upright", "larmorx freesurfer longmc", "larmorx freesurfer rca-base-init", "larmorx freesurfer rca-long-tp-init"]
+how = "clean rooms, `experimental` (2026-12-27: every option, message, command and file of `specs/freesurfer-small-scripts.md` §2, §3, §4 and §6; `rca-base-init`, a time point of several runs and `-conf2hires` wait for the clean rooms of `mri_concatenate_lta` and `mri_diff`, control points for `mri_map_cpdat`'s; the replicas in `larmorx-freesurfer`, not released yet; FS-1504, FS-1837, FS-2080, FS-2081, FS-2082, FS-2084 and FS-2200 corrected by default)"
+validation = "[{freesurfer-longitudinal-clean-room.pass} of {freesurfer-longitudinal-clean-room.compared}](record:freesurfer-longitudinal-clean-room) cases: the same exit status, output, volumes, transforms and logs with `reproduce`; by default the same, or the defect named; a recorded time point begun again, every voxel"
+
 [[record]]
 id = "freesurfer-checks-clean-room"
 larmorx = "`larmorx freesurfer UpdateNeeded`, `fsr-checkxopts`, `fs-check-os`, `fs-check-version` (clean rooms, `crates/larmorx-fs-scripts`)"
 reference = "FreeSurfer 8.2.0's scripts, run beside larmorx in a folder made for the case"
 status = "`experimental` ({freesurfer-checks-clean-room.pass} of {freesurfer-checks-clean-room.compared} cases identical)"
+
+[[record]]
+id = "freesurfer-small-scripts-clean-room"
+larmorx = "`larmorx freesurfer fname2stem`, `fsr-getxopts`, `csvprint`, `rca-config`, `rca-config2csh` (clean rooms, `crates/larmorx-fs-scripts`)"
+reference = "FreeSurfer 8.2.0's scripts, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-small-scripts-clean-room.pass} of {freesurfer-small-scripts-clean-room.compared} cases identical)"
+
+[[record]]
+id = "freesurfer-longitudinal-clean-room"
+larmorx = "`larmorx freesurfer make_upright`, `longmc`, `rca-base-init`, `rca-long-tp-init` (clean rooms, `crates/larmorx-fs-scripts`)"
+reference = "FreeSurfer 8.2.0's scripts, run beside larmorx in a folder made for the case; recon-all's recording of a time point"
+status = "`experimental` ({freesurfer-longitudinal-clean-room.pass} of {freesurfer-longitudinal-clean-room.compared} cases identical)"
 
 [[tool]]
 id = "freesurfer-fscalc-clean-room"

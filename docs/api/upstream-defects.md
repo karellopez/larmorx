@@ -1105,6 +1105,13 @@ records' fix passes show each correction where it applies.
 | FS-2518 | `mri_volsynth --hsynth` with a norm and a mask that holds values between 0 and 0.5: a volume of NaN | such a voxel lies outside the mask, noted; `reproduce`: FreeSurfer's NaN |
 | FS-2519 | `mri_volsynth --cp` with a point outside the volume: a crash, or a count at another voxel | the point left out, noted; `reproduce`: the crash's status |
 | FS-2520 | `mri_volsynth --pdf sphere` with a `--sphere-center` more than 46340 voxels away: the squared distance is more than 32 bits hold, and voxels far outside lie in the sphere | the distance as it is, noted; `reproduce`: FreeSurfer's |
+| FS-1830 | `csvprint` on a row that is one value too short for a field asked for: an error of Python's (`IndexError`), status 1; shorter rows are missing data | every short row is left out, noted; `reproduce`: the error |
+| FS-1837 | `rca-base-init`, `rca-long-tp-init` and `longmc` with `-sd <folder>`: `setenv: Too many arguments.`, status 0, nothing done | the folder is taken, noted; `reproduce`: FreeSurfer's end |
+| FS-2080 | `rca-base-init` with `-tp` before `-base`, and it and `rca-long-tp-init` without a subject: the shell's `subjid: Undefined variable.` | the options in any order, the script's own message, noted; `reproduce`: FreeSurfer's end |
+| FS-2081 | `longmc` takes the several runs of a time point as the file system lists them: the order of the average changes from disk to disk | by their names, noted; `reproduce`: as listed |
+| FS-2082 | `make_upright` where one of its programs fails: `make_upright done`, status 0 | the program's status, noted; `reproduce`: FreeSurfer's end |
+| FS-2084 | `fname2stem` with a file in the root folder: `Division by 0.`; its extensions in small letters only, so that `longmc` stops at `001.MGZ` beside other runs | both are taken, noted; `reproduce`: FreeSurfer's end |
+| FS-2200 | `longmc -conf2hires -no-force-update` where the base's transform is newer: `orig.mgz` is made again, `rawavg.mgz` stays in the old place | both are made again, noted; `reproduce`: FreeSurfer's |
 | FS-2431 | `mris_volmask` on a small surface with a face without area: FreeSurfer mostly ends with an error about the face | the voxels labelled, in both modes, noted |
 
 <!-- the eighth clean-room chain, relay 2: place these three rows in FreeSurfer's table by their number -->

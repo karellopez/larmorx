@@ -11,7 +11,7 @@ use larmorx_fs_core::files::{file_exists, is_separator, path_of};
 use larmorx_fs_core::{Environment, Process, Stop, system};
 
 use crate::shell::{Clocked, Folders, date, echo, folder_of, listed, parts_of, real, uname, why};
-use crate::steps::{Ended, Name, Stream, launch_called};
+use crate::steps::{Ended, Name, Stream, known, launch_called};
 
 /// What the scripts give as their version: the mark that the version system would have replaced.
 pub(crate) const VERSION: &[u8] = b"$Id$";
@@ -26,8 +26,18 @@ pub(crate) fn word(parts: &[&[u8]]) -> Vec<u8> {
     parts.concat()
 }
 
+/// A command's words between two empty lines, as the scripts show what they run.
+pub(crate) fn shown(p: &mut Process, argv: &[Vec<u8>]) -> Vec<u8> {
+    let words: Vec<&[u8]> = argv.iter().map(Vec::as_slice).collect();
+    let line = word(&[b" ", &words.join(&b' '), b" "]);
+    let mut text = vec![b'\n'];
+    text.extend(printed(p, &[&line]));
+    text.push(b'\n');
+    text
+}
+
 /// A line of these words as the script prints it.
-fn printed(p: &mut Process, words: &[&[u8]]) -> Vec<u8> {
+pub(crate) fn printed(p: &mut Process, words: &[&[u8]]) -> Vec<u8> {
     let as_written = [&words.join(&b' ')[..], b"\n"].concat();
     // (on Windows, where FreeSurfer has no shell, a backslash parts folders)
     if cfg!(windows) {
@@ -268,6 +278,14 @@ pub(crate) fn lacking(p: &mut Process, argv: &[Vec<u8>]) -> Stop {
     Stop::Exit(1)
 }
 
+/// The end, before anything is written, at the first of these programs that has no clean room yet.
+pub(crate) fn have(p: &mut Process, programs: &[&str]) -> Result<(), Stop> {
+    match programs.iter().find(|name| !known(name.as_bytes())) {
+        Some(name) => Err(lacking(p, &[name.as_bytes().to_vec()])),
+        None => Ok(()),
+    }
+}
+
 /// Where a script's log goes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum LogName {
@@ -365,6 +383,11 @@ impl<'a> Frame<'a> {
 
     /// Begins the log anew with its first line; a log that cannot be made ends the script.
     pub fn log_to(&mut self, name: Vec<u8>) -> Result<(), Stop> {
+        self.log_named(name, self.name)
+    }
+
+    /// [`Frame::log_to`] with the name that the first line says.
+    pub fn log_named(&mut self, name: Vec<u8>, says: &str) -> Result<(), Stop> {
         let path = path_of(&name);
         if std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir()) {
             let text = [b"rm: cannot remove '", &name[..], b"': Is a directory\n"].concat();
@@ -382,7 +405,7 @@ impl<'a> Frame<'a> {
         }
         self.follows = self.p.mode().reproduce() && !crate::shell::whole(&name);
         self.log_name = Some(name);
-        self.logged(&[b"Log file for ", self.name.as_bytes()]);
+        self.logged(&[b"Log file for ", says.as_bytes()]);
         Ok(())
     }
 
@@ -547,6 +570,11 @@ impl<'a> Frame<'a> {
         self.done();
     }
 
+    /// When the script began, as `date` has it.
+    pub fn began(&self) -> &[u8] {
+        &self.begun_text
+    }
+
     /// The very last.
     pub fn done(&mut self) {
         self.tell(&[self.name.as_bytes(), b" Done"]);
@@ -577,11 +605,7 @@ impl<'a> Frame<'a> {
 
     /// A command's words between two empty lines.
     pub fn show(&mut self, argv: &[Vec<u8>]) {
-        let words: Vec<&[u8]> = argv.iter().map(Vec::as_slice).collect();
-        let line = word(&[b" ", &words.join(&b' '), b" "]);
-        let mut text = vec![b'\n'];
-        text.extend(printed(self.p, &[&line]));
-        text.push(b'\n');
+        let text = shown(self.p, argv);
         self.tee(&text);
     }
 

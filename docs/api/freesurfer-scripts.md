@@ -1,4 +1,4 @@
-# FreeSurfer's small scripts: `fscalc`, `mergeseg`, `seg2cc`, `UpdateNeeded`, `fsr-checkxopts`, `fs-check-os`, `fs-check-version`
+# FreeSurfer's small scripts: `fscalc`, `mergeseg`, `seg2cc`, recon-all's checks and parameters, the longitudinal stream's start
 
 Clean rooms of scripts that FreeSurfer 8.2.0's recon-all runs, each one program here: no shell and no other program is started (`crates/larmorx-fs-scripts`; written
 from their specifications in [`specs/`](../../specs/) and runs of FreeSurfer's scripts). They are commands; what they do to images is in Python in the functions named
@@ -12,10 +12,14 @@ larmorx freesurfer mergeseg --src aseg.mgz --merge lesion.mgz --segid 25 --o ase
 larmorx --n-threads 4 freesurfer seg2cc --s sub-01
 larmorx freesurfer UpdateNeeded brain.mgz norm.mgz
 larmorx freesurfer fs-check-version --s sub-01 --o answer.txt
+larmorx freesurfer csvprint --csv participants.tsv --f participant_id age
+larmorx freesurfer make_upright head.mgz upright.mgz upright.lta
+larmorx --n-threads 4 freesurfer longmc -long sub-01_ses-1 sub-01_base
 ```
 
 In this order: how much `a.mgz` lies above `b.mgz`, in percent; a mask of 3; a lesion put into a segmentation; recon-all's own call of `seg2cc`, which makes
-`aseg.auto.mgz` from `aseg.auto_noCCseg.mgz`; 1 where `brain.mgz` must be made again, else 0; whether this version may work on the subject.
+`aseg.auto.mgz` from `aseg.auto_noCCseg.mgz`; 1 where `brain.mgz` must be made again, else 0; whether this version may work on the subject; two columns of a table; a head turned upright; a time point's
+`orig.mgz` and `rawavg.mgz` in the space of its base.
 
 | Command | What it does | In Python |
 |---|---|---|
@@ -26,18 +30,33 @@ In this order: how much `a.mgz` lies above `b.mgz`, in percent; a mask of 3; a l
 | `fsr-checkxopts` | whether a file of expert options names a program twice | |
 | `fs-check-os` | whether this system is one of `$SUBJECTS_DIR/fs-allowed-os.txt`; `--get`: its name | |
 | `fs-check-version` | whether this version may work on a subject, by `REQUIRE_FS_MATCH`, `$SUBJECTS_DIR/fs-allowed-versions.txt` and the subject's own version | |
+| `fname2stem` | a file's name without its extension (`mgh`, `mgz`, `nii`, `nii.gz`, `img`, `bhdr`, `annot`, `m3z`, `gii`) | |
+| `fsr-getxopts` | the options that files of expert options hold for a program, on one line | |
+| `csvprint` | columns of a table (`.csv`, `.tsv`) whose first row names them, of the rows wanted (`--rid`, `--s`, `--viscode`, `--label`) | |
+| `rca-config` | recon-all's parameters: read from a file (YAML 1.1), changed by the arguments that name them, written again; the other arguments, a line each | |
+| `rca-config2csh` | the same parameters as lines of the shell, `set <name> = <value>` | |
+| `make_upright` | a head registered to its own left-right mirror and moved half of the way | |
+| `longmc` | a time point's `orig.mgz` and `rawavg.mgz` in the space of its base; `-conf2hires` keeps its own voxels in `rawavg.mgz` | |
+| `rca-base-init` | a base, the average head of one person's time points: the registrations (`-base-affine`: affine ones too), the averages, the transforms both ways, the brain's mask | |
+| `rca-long-tp-init` | a time point's new subject, begun from its base: `longmc`, the base's masks, transform and surfaces | |
 
-Every option and message is FreeSurfer's (`--help` gives its text), but `--debug`, whose trace of the shell's lines is not given.
+Every option and message is FreeSurfer's (`--help` gives its text), but `--debug`, whose trace of the shell's lines is not given. The forms of `fs-check-os --v` and
+`csvprint --v` are compared with FreeSurfer's answers in the open probe's tables alone, as a word that begins with `-v` is never given to one of its programs here.
+`fsr-getxopts`, `csvprint`, `rca-config` and `rca-config2csh` read text; where the originals end with an error of Python's, larmorx prints its words, not the lines before them.
+`rca-base-init` goes on at once where FreeSurfer's waits ten seconds after its warning of grids that differ.
 
 **What they need of FreeSurfer:** nothing. Without `FREESURFER_HOME` the logs name the script alone and the version larmorx follows.
 
 **Not done yet:** `seg2cc` on a segmentation that is not a cube of voxels as small as its smallest size (recon-all's always is one) needs `mri_label2vol`, whose clean room is not
-written: it says so and ends with status 1.
+written: it says so and ends with status 1. `rca-base-init` needs `mri_concatenate_lta` (and `mri_diff` for several time points), `longmc` needs the first for a time point of
+several runs and for `-conf2hires`, `rca-long-tp-init` needs `mri_map_cpdat` for a time point with control points: until their clean rooms are there each says so before it writes
+anything, and ends with status 1.
 
 ## Speed
 
 First estimates on a busy machine, on a recorded head, on one thread: `seg2cc` 1.4 s (FreeSurfer: 23 s); `fscalc` with three operations on volumes of 256³ voxels 0.8 s of the
-processor's time (FreeSurfer: 7 s); `mergeseg --segid` 0.9 s (FreeSurfer: 11 s).
+processor's time (FreeSurfer: 7 s); `mergeseg --segid` 0.9 s (FreeSurfer: 11 s). On one, four and eight threads: `make_upright` 7.8, 3.9 and 3.4 s (FreeSurfer: 40, 31 and
+30 s); a time point begun again from its base (`rca-long-tp-init`, with `longmc` in it) 2.5, 1.0 and 0.6 s (FreeSurfer: 12, 11 and 11 s).
 
 ## What FreeSurfer does wrong
 
@@ -47,7 +66,16 @@ By default larmorx does what the script means to do and says so; with `--upstrea
 - **FS-1275**: `seg2cc --expert` always ends the script. Here its file is checked, and used by nothing.
 - **FS-1279**, **FS-1280**: `seg2cc` with a relative `SUBJECTS_DIR`, `--log` or `--tmp` looks for them again from the subject's folder.
 - **FS-1341**: `mergeseg` ends where `SUBJECTS_DIR` is not set, though it reads nothing there.
+- **FS-1504**: `longmc`'s log gives its minutes as seconds divided by 50.
 - **FS-1805**: two blank lines in a file of expert options are taken for a program named twice (`fsr-checkxopts`, `rca-surfreg -expert`, `seg2cc --expert`).
 - **FS-1806**: `fs-check-os` without `--check` ends with a message of the shell's.
+- **FS-1830**: `csvprint` ends with an error of Python's at a row that is one value too short; here such a row is left out, as shorter ones are.
+- **FS-1835**: `fsr-getxopts` prints nothing where the only option is `-n`.
+- **FS-1837**: `rca-base-init`, `rca-long-tp-init` and `longmc` end at `-sd <folder>` with status 0, nothing done.
 - **FS-2013**, **FS-2014**: `fscalc` takes a negative first number for a file's name, and a misspelled name for the number 1.
+- **FS-2080**: `rca-base-init` takes `-base` only before `-tp`; without a subject it and `rca-long-tp-init` end with the shell's message, not their own.
+- **FS-2081**: `longmc` takes several runs in the order in which the file system lists them; here by their names.
+- **FS-2082**: `make_upright` says that it is done where a program failed.
+- **FS-2084**: `fname2stem` stops at a file in the root folder, and at an extension in capitals; `longmc` at `001.MGZ` beside other runs.
+- **FS-2200**: `longmc -conf2hires` with `-no-force-update` leaves `rawavg.mgz` in its old place when the base's transform is newer.
 - **FS-2203**: where no temporary folder can be made beside the output, it is made elsewhere without a word.

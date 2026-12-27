@@ -2,13 +2,47 @@
 //! The expert options: files whose lines give a program's name and the options it gets beside the script's own
 //! (`specs/fsr-getxopts.md`; the check of such a file: `specs/seg2cc.md` §6, FS-1275).
 
-use std::io::Result;
+use std::io;
 
+use larmorx_core::cscan::strtod;
 use larmorx_core::defects::{FS_1278, FS_1805, FS_1835};
-use larmorx_fs_core::Process;
 use larmorx_fs_core::files::path_of;
+use larmorx_fs_core::{Process, Stop};
 
-use crate::shell::echo;
+use crate::frame::{line, refuse, there};
+use crate::shell::{echo, why};
+
+/// `fsr-getxopts <key> <file> ...`.
+pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
+    let [_, key, names @ ..] = argv else {
+        return Ok(0);
+    };
+    if names.is_empty() {
+        return Ok(0);
+    }
+    let mut files = Vec::new();
+    for name in names {
+        if !there(name) {
+            return Err(refuse(p, &[b"ERROR: cannot find ", name]));
+        }
+        files.push(Experts::read(name).unwrap_or_else(|e| {
+            p.put_err(&[b"cat: ", &name[..], b": ", why(&e).as_bytes(), b"\n"].concat());
+            Experts::none()
+        }));
+    }
+    let words = kept(&files, key);
+    if words == [b"-n"] {
+        let reproduce = p.mode().reproduce();
+        let told = ["-n is printed", "-n is lost"];
+        p.note(&FS_1835, told[usize::from(reproduce)]);
+        if !reproduce {
+            p.put_out(b"-n\n");
+        }
+        return Ok(0);
+    }
+    line(p, &[&words.join(&b' ')]);
+    Ok(0)
+}
 
 /// What the scripts say of a file with two lines for one program, before its name.
 pub(crate) const DOUBLED: &[u8] =
@@ -18,7 +52,7 @@ pub(crate) const DOUBLED: &[u8] =
 pub(crate) struct Experts(Vec<Vec<Vec<u8>>>);
 
 impl Experts {
-    pub fn read(name: &[u8]) -> Result<Experts> {
+    pub fn read(name: &[u8]) -> io::Result<Experts> {
         Ok(Experts::of(&std::fs::read(path_of(name))?))
     }
 
@@ -65,11 +99,32 @@ impl Experts {
     }
 }
 
-/// The options these files give a program, line after line, file after file, as the script gets them from `fsr-getxopts`.
+/// Whether two words are the same key: as numbers where both are numbers.
+fn same(a: &[u8], b: &[u8]) -> bool {
+    let number = |word: &[u8]| {
+        let (value, used) = strtod(word);
+        (used > 0 && used == word.trim_ascii_end().len()).then_some(value)
+    };
+    a == b || number(a).is_some_and(|x| number(b) == Some(x))
+}
+
+/// The words that these files have for a key, line after line, file after file: the key itself is taken off a file's first line of it and stays on
+/// the others.
+fn kept(files: &[Experts], key: &[u8]) -> Vec<Vec<u8>> {
+    let mut words = Vec::new();
+    for file in files {
+        let lines = file.0.iter();
+        let of_it = lines.filter(|l| l.first().is_some_and(|w| same(w, key)));
+        for (k, line) in of_it.enumerate() {
+            words.extend(line[usize::from(k == 0)..].iter().cloned());
+        }
+    }
+    words
+}
+
+/// The options these files give a program, as a script gets them from `fsr-getxopts`.
 pub(crate) fn options(p: &mut Process, files: &[Experts], program: &str) -> Vec<Vec<u8>> {
-    let lines = files.iter().flat_map(|f| &f.0);
-    let of_it = lines.filter(|l| l.first().is_some_and(|w| w == program.as_bytes()));
-    let words: Vec<Vec<u8>> = of_it.flat_map(|l| l[1..].iter().cloned()).collect();
+    let words = kept(files, program.as_bytes());
     // (printed as one word: `-n` is lost only when it is alone)
     let line = words.join(&b' ');
     // (on Windows a backslash parts folders)
@@ -103,6 +158,12 @@ pub(crate) fn options(p: &mut Process, files: &[Experts], program: &str) -> Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys() {
+        assert!(same(b"01", b"1.0") && same(b"a", b"a"));
+        assert!(!same(b"1x", b"1") && !same(b"A", b"a"));
+    }
 
     #[test]
     fn a_program_named_twice() {

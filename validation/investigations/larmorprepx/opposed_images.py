@@ -3,7 +3,7 @@
 shift between the two images, in the field or in a movement of the head.
 
     python -P opposed_images.py RUN [RUN ...] [--json FILE]
-    python -P opposed_images.py --positions KEPT-NEWEST KEPT-THEIRS
+    python -P opposed_images.py --positions KEPT [KEPT ...]
 
 Two such images lie apart along the phase encoding for one of two reasons that they themselves cannot tell from each other: the head moved, or the whole
 field is off by some Hz. 2.15.1 lays them on each other first (``3dvolreg``), so the shift counts as movement; 2.17.1 lets ``topup``
@@ -12,7 +12,7 @@ estimate the movement along the other axes and the turns, so the shift counts as
 participant has a field map measured from phases as well, its median before sdcflows takes it away (a phase says how fast the field makes
 the spins turn, so it is no guess).
 
-``--positions``: two folders kept by ``prep --steps bold-chain-map --keep``, the second with ``--releases fmriprep-25.2.6``. How far the
+``--positions``: folders kept by ``prep --steps bold-chain-map --keep``, with ``--releases newest`` or ``fmriprep-25.2.6``. How far the
 registration to the T1w moves each run's brain from where the scanner put it: a head that lay still between the two scans moves by nothing, so
 the map that needs the smaller step along the phase encoding is the likelier one.
 """
@@ -75,27 +75,31 @@ def measured(run: Recorded, folder: Path) -> list[dict]:
 def positions(folders: list[str]) -> None:
     from larmorx.pipelines.larmorprepx.surfaces import _way
 
-    for file in sorted(Path(folders[0]).glob("*/*/out/**/*_from-boldref_to-T1w_*_xfm.txt")):
-        texts = []
-        for folder in folders:
-            path = Path(folder) / file.relative_to(folders[0])
-            mask = read(
-                next(path.parent.glob(path.name.split("_from-")[0] + "_desc-brain_mask.nii.gz"))
-            )
-            inside = np.argwhere(np.asarray(mask.data) > 0).mean(axis=0)
-            # the way holds the points' road from the T1w to the run: the image moves the other way
-            back = np.linalg.inv(_way(path)) @ np.append(
-                mask.affine[:3, :3] @ inside + mask.affine[:3, 3], 1
-            )
-            d = back[:3] - (mask.affine[:3, :3] @ inside + mask.affine[:3, 3])
-            texts.append("right {:+.2f}, front {:+.2f}, up {:+.2f} mm".format(*d))
-        print(f"{file.name.split('_from-')[0]}: newest {texts[0]}; fMRIPrep 25.2.6's {texts[1]}")
+    def step(path: Path) -> str:
+        mask = read(
+            next(path.parent.glob(path.name.split("_from-")[0] + "_desc-brain_mask.nii.gz"))
+        )
+        middle = np.argwhere(np.asarray(mask.data) > 0).mean(axis=0)
+        here = np.append(mask.affine[:3, :3] @ middle + mask.affine[:3, 3], 1)
+        # the way holds the points' road from the T1w to the run: the image moves the other way
+        d = (np.linalg.inv(_way(path)) @ here - here)[:3]
+        return "right {:+.2f}, front {:+.2f}, up {:+.2f} mm".format(*d)
+
+    first = Path(folders[0])
+    for file in sorted(first.glob("*/*/out/**/*_from-boldref_to-T1w_*_xfm.txt")):
+        inside = file.relative_to(first)
+        record = Recorded(inside.parts[0].split("-bold-chain")[0]).run.root / Path(
+            *inside.parts[2:]
+        )
+        print(file.name.split("_from-")[0])
+        for name, path in (("fMRIPrep's record", record), *((Path(f).name, Path(f) / inside) for f in folders)):  # fmt: skip
+            print(f"    {name}: {step(path) if path.is_file() else 'not there'}")
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("runs", nargs="*")
-    p.add_argument("--positions", nargs=2, metavar="FOLDER")
+    p.add_argument("--positions", nargs="+", metavar="KEPT")
     p.add_argument("--json")
     p.add_argument("--threads", type=int, default=4)
     args = p.parse_args()

@@ -243,6 +243,10 @@ impl Reader<'_> {
                 return self.tagged(&tag, from, parent, same);
             }
             Some('|' | '>') => return self.lines(parent),
+            Some('?') if self.space(1) && inline => {
+                let problem = "mapping keys are not allowed here";
+                return Err(self.fault("scanner.ScannerError", None, problem, self.here));
+            }
             Some('?') if self.space(1) && !inline => return self.map(column),
             _ => {}
         }
@@ -310,8 +314,13 @@ impl Reader<'_> {
         inline: bool,
     ) -> Result<Value, Fault> {
         let at = self.here;
-        let quoted = matches!(self.peek(0), Some('"' | '\''));
         let value = self.block(parent, inline)?;
+        self.typed(tag, from, at, value)
+    }
+
+    /// The value of the text that begins at `at` as its tag, which stands at `from`, has it.
+    fn typed(&self, tag: &str, from: Place, at: Place, value: Value) -> Result<Value, Fault> {
+        let quoted = matches!(self.text.get(at.at), Some('"' | '\''));
         let written: String = self.text[at.at..self.here.at].iter().collect();
         let own = if quoted {
             value.text()
@@ -533,7 +542,7 @@ impl Reader<'_> {
                 None => "'\\0'".to_owned(),
             };
             let (kind, what, problem) = match c {
-                Some(c @ (',' | ']' | '}')) => (
+                Some(c @ (',' | ']' | '}' | ':')) if c != ':' || depth > 0 => (
                     "parser.ParserError",
                     ["while parsing a block node", "while parsing a flow node"]
                         [usize::from(depth > 0)],
@@ -831,8 +840,14 @@ impl Reader<'_> {
                 self.step(1);
                 return Ok(Value::List(items));
             }
-            let item = self.item(depth)?;
-            items.push(match self.paired(depth, "]")? {
+            let key = self.marked(depth)?;
+            let marked = key.is_some();
+            let item = match key {
+                Some(key) => key,
+                None => self.item(depth)?,
+            };
+            let value = self.paired(depth, "]")?;
+            items.push(match value.or(marked.then_some(Value::None)) {
                 Some(value) => Value::Map(vec![(item, value)]),
                 None => item,
             });
@@ -851,7 +866,10 @@ impl Reader<'_> {
                 self.step(1);
                 return Ok(Value::Map(pairs));
             }
-            let key = self.item(depth)?;
+            let key = match self.marked(depth)? {
+                Some(key) => key,
+                None => self.item(depth)?,
+            };
             let value = self.paired(depth, "}")?.unwrap_or(Value::None);
             match pairs.iter_mut().find(|(k, _)| k.same_key(&key)) {
                 Some(pair) => pair.1 = value,
@@ -861,12 +879,42 @@ impl Reader<'_> {
         }
     }
 
-    /// A node inside a flow collection.
+    /// A node inside a flow collection, nothing where its end or the next one follows.
     fn item(&mut self, depth: usize) -> Result<Value, Fault> {
-        if matches!(self.peek(0), Some('&' | '!')) {
-            return Err("larmorx does not read anchors and tags inside [] and {}".into());
+        let from = self.here;
+        match self.peek(0) {
+            Some('&') => {
+                let name = self.name("an anchor")?;
+                let value = self.item_or_nothing(depth)?;
+                self.anchored(name, &value);
+                Ok(value)
+            }
+            Some('!') => {
+                let tag = self.word(|c| !" \t\n\r,[]{}".contains(c));
+                self.next_token();
+                let at = self.here;
+                let value = self.item_or_nothing(depth)?;
+                self.typed(&tag, from, at, value)
+            }
+            _ => self.leaf(-1, depth),
         }
-        self.leaf(-1, depth)
+    }
+
+    fn item_or_nothing(&mut self, depth: usize) -> Result<Value, Fault> {
+        self.next_token();
+        if self.peek(0).is_none_or(|c| ",]}:".contains(c)) {
+            return Ok(Value::None);
+        }
+        self.item(depth)
+    }
+
+    /// `? a`: a key of a flow collection with its mark; `None` where none stands.
+    fn marked(&mut self, depth: usize) -> Result<Option<Value>, Fault> {
+        if self.peek(0) != Some('?') {
+            return Ok(None);
+        }
+        self.step(1);
+        self.item_or_nothing(depth).map(Some)
     }
 
     /// The value after a `:` in a flow collection; `None` without one.
@@ -934,6 +982,11 @@ mod tests {
             ("- - a\n  - b\n- c\n", "[['a', 'b'], 'c']"),
             ("? a\n: b\n", "{'a': 'b'}"),
             ("a: &x [1]\nb: *x\n", "{'a': [1], 'b': [1]}"),
+            (
+                "[?a, ? b: c, ?, &x d, *x, !!str 1, e: ]",
+                "[{'a': None}, {'b': 'c'}, {None: None}, 'd', 'd', '1', {'e': None}]",
+            ),
+            ("{? a, b: , ?c: 1}", "{'a': None, 'b': None, 'c': 1}"),
             ("a: 1\n&x: 2\n&y b: *x\n", "{'a': 1, None: 2, 'b': None}"),
             ("a: 1\na: 2\n1: x\nyes: y\n", "{'a': 2, 1: 'y'}"),
             ("---\na: b\n...\n", "{'a': 'b'}"),

@@ -141,11 +141,17 @@ fn moved(s: &mut Surface, by: impl Fn([f32; 3]) -> [f32; 3]) {
     s.face_normal = None;
 }
 
-/// The centre of the box around the vertices.
-fn centre(s: &Surface) -> [f32; 3] {
+/// The surface measured where it is now: FreeSurfer moves a vertex whose faces' normals cancel by some thousandths of a millimetre, with its
+/// neighbours, until it has one; the box around the vertices is another.
+fn settle(p: &mut Process, s: &mut Surface) -> Result<(), Stop> {
+    if s.ripped.is_some() || on_surface::moved(s) {
+        let shape = on_surface::measured_here(p, s, p.io_threads())?;
+        s.position = columns(&shape.at);
+    }
     let mut shape = Shape::bare(s.mesh.clone(), fours(&s.position));
     shape.measure_bounds();
-    shape.bounds.centre
+    s.centre = shape.bounds.centre;
+    Ok(())
 }
 
 /// What is asked of the surface before it is written (§2, step 3).
@@ -243,15 +249,15 @@ fn change(
         let mut shape = Shape::bare(s.mesh.clone(), fours(&s.position));
         shape.scale_around_centre([by; 3]);
         s.position = columns(&shape.at);
-        s.centre = shape.bounds.centre;
         s.face_normal = None;
+        settle(p, s)?;
     }
     if o.scale > 0.0 {
         let k = o.scale;
         p.put_out(&[b"scale = ", &sprintf_f64(b"%f", k)[..], b"\n"].concat());
         moved(s, |q| q.map(|x| (f64::from(x) * k) as f32));
-        s.centre = centre(s);
         earlier.measures(p)?;
+        settle(p, s)?;
     }
     Ok(())
 }
@@ -291,7 +297,7 @@ fn to_space(p: &mut Process, s: &mut Surface, scanner: bool) -> Result<bool, Sto
     };
     let by = through(&m);
     moved(s, by);
-    s.centre = centre(s);
+    settle(p, s)?;
     s.real_ras = i32::from(scanner);
     Ok(true)
 }

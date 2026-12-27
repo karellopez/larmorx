@@ -9,9 +9,9 @@ use larmorx_core::glibc_qsort::merge_order;
 use larmorx_core::math::acos;
 use larmorx_core::x87::F80;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::shape::Shape;
 use larmorx_fs_surf::{Columns, Hemisphere, Mesh, Surface};
 
+use super::settle;
 use crate::on_surface;
 
 /// No face.
@@ -268,12 +268,7 @@ fn once(p: &mut Process, s: &Surface, before: &Before, order: i32) -> Result<Sur
         Columns::from_triples(at.into_iter()),
     );
     finer.geometry = s.geometry.clone();
-    let mut shape = Shape::bare(
-        finer.mesh.clone(),
-        larmorx_fs_surf::shape::fours(&finer.position),
-    );
-    shape.measure_bounds();
-    finer.centre = shape.bounds.centre;
+    settle(p, &mut finer)?;
     if p.mode().reproduce() {
         // (FreeSurfer writes the surface into a file of its own and reads it again)
         const FILE: &str = "/tmp/MRISupsample.tmpsurf.larmor";

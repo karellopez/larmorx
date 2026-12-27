@@ -1,0 +1,38 @@
+{
+ "defect": null,
+ "description": "--volume2 of a small surface with a label: the total at the edge of its sixth digit",
+ "expect": "pass",
+ "found": {
+  "detail": "the answer: 'SUBJECTS_DIR=sd FREESURFER_HOME=<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0 --volume2 sd/s/surf/lh.d sd/s/surf/lh.d2 sd/s/label/lh.q.label out/lh.v': reproduce: out at 171: '979.5\\nTotal vertex volume 8018.01 (mask=0)\\n#@# mris_co",
+  "n": 497,
+  "seed": "20261229",
+  "shrink_moves": [],
+  "signature": [
+   "the answer"
+  ]
+ },
+ "id": "mris-convert-volume2-total",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "the total of --volume2 (printed with %g) is the sum of the vertices' volumes before they are cut to single precision: the sixth digit told them apart once",
+ "recipe": {
+  "extra": {
+   "seed": 1555169100
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [],
+  "inputs": {},
+  "n": 497,
+  "options": [],
+  "seed": "20261229",
+  "tool": "freesurfer-mris-convert-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-surface-convert",
+ "tier": "standard",
+ "tool": "freesurfer-mris-convert-clean-room"
+}

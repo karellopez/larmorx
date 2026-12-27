@@ -4900,3 +4900,11 @@ signature = ["as FreeSurfer's, or a defect named"]
 status = "fixed"
 explanation = "First trial 2026-12-25 (184 of 11,913 cases, three kinds, all larmorx's): `--fixtkreg` with a registration of another voxel size, which FreeSurfer refuses whatever `--float2int` says (179); its message about a label and a paint file on another subject's vertices (2; FS-2365, by default nothing said); a zero below 0, which FreeSurfer's sums over the source's vertices make one above 0 (3), and so do its sums over points of which one is outside the volume (found beside it). Second trial, the same day: 19,209 cases, no difference."
 link = "validation/src/larmorx_validation/parity/freesurfer_vol2surf.py (the groups registration, vertices, points)"
+
+[[difference]]
+tool = "freesurfer-mris-convert-clean-room"
+implementation = "clean-room"
+signature = ["the answer"]
+status = "fixed"
+explanation = "First trial 2026-12-27 (seed 20261229, half an hour, two kinds, both larmorx's): after a scale or a move to another space FreeSurfer measures the surface anew and moves a vertex whose faces' normals cancel (`mris-convert-scale-moves-a-vertex.json` beside this one); and the total volume that `--volume2` prints is the sum of the vertices' volumes before they are cut to single precision; larmorx added the cut ones, and the sixth digit told them apart in one call of some thousands. (2,100 lines drawn before the trial had shown what else there was: the tables of the earlier places of a surface that FreeSurfer keeps, FS-2447 and FS-2448.)"
+link = "validation/difftest/cases/freesurfer-mris-convert-clean-room/mris-convert-volume2-total.json"

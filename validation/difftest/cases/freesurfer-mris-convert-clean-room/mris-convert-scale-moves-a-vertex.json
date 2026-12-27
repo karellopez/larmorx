@@ -1,0 +1,38 @@
+{
+ "defect": null,
+ "description": "a small patch scaled: one vertex has as many faces up as down",
+ "expect": "pass",
+ "found": {
+  "detail": "the answer: 'SUBJECTS_DIR=sd FREESURFER_HOME=<workspace>/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0 --remove-vol-geom --vol-geom sd/s/mri/T1.mgz -s 0.132 -p sd/s/surf/lh.q.patch out/lh.o.gii': reproduce: file out/lh.o.gii at 5480: b'194b418cb006c01f58e24",
+  "n": 2088,
+  "seed": "20261229",
+  "shrink_moves": [],
+  "signature": [
+   "the answer"
+  ]
+ },
+ "id": "mris-convert-scale-moves-a-vertex",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "after a change that measures the surface anew FreeSurfer moves a vertex whose faces' normals cancel, with its neighbours: the positions written have it",
+ "recipe": {
+  "extra": {
+   "seed": 184566660
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [],
+  "inputs": {},
+  "n": 2088,
+  "options": [],
+  "seed": "20261229",
+  "tool": "freesurfer-mris-convert-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-surface-convert",
+ "tier": "standard",
+ "tool": "freesurfer-mris-convert-clean-room"
+}

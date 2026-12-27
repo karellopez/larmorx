@@ -320,7 +320,8 @@ fn between(
         .zip(&inside)
         .map(|(&s, &inside)| if inside { s as f32 } else { 0.0 })
         .collect();
-    let whole: f64 = own.iter().map(|&v| f64::from(v)).sum();
+    // (the sum is one of the numbers before they are cut to single precision)
+    let whole: f64 = sums.iter().zip(&inside).filter(|q| *q.1).map(|q| q.0).sum();
     let g = |v: f64| String::from_utf8_lossy(&sprintf_f64(b"%g", v)).into_owned();
     let t = format!(
         "Total face volume {}\nTotal vertex volume {} (mask={})\n",

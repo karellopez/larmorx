@@ -378,6 +378,26 @@ def test_a_run_on_grayordinates(tmp_path, cortex, template, settings):
     assert (names == known) != settings.reproduce
 
 
+def test_good_voxels(tmp_path):
+    """A few voxels of the cortex swing twenty times as much as the others: they give nothing to the surface."""
+    r = np.minimum(_radius(0), _radius(1))
+    ribbon = (r > 10) & (r < 14)
+    noise = np.random.default_rng(4).normal(size=(*r.shape, 20))
+    size = np.ones(r.shape)
+    wild = np.argwhere(ribbon)[::97]
+    size[tuple(wild.T)] = 20
+    data = np.where(r[..., None] < 18, 1000 + size[..., None] * 5 * noise, 0).astype(np.float32)
+    made = grayordinates.good_voxels(
+        _volume(tmp_path / "bold.nii", data), _volume(tmp_path / "ribbon.nii", ribbon.astype(np.uint8)),
+        out_dir=tmp_path, settings=FIX,
+    )  # fmt: skip
+    good = np.asarray(read(made).data)
+    assert good.dtype == np.uint8 and not good[tuple(wild.T)].any() and not good[r > 18].any()
+    others = ribbon.copy()
+    others[tuple(wild.T)] = False
+    assert good[others].mean() > 0.6
+
+
 def test_the_atlas_that_templateflow_does_not_have(tmp_path):
     """With ``--templates`` nothing is fetched: the message says what to save where."""
     with pytest.raises(TemplateError, match="fs_L-to-fs_LR") as said:

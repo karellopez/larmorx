@@ -23,7 +23,7 @@ from larmorx.pipelines.larmorprepx.bold import BoldFit
 from larmorx.pipelines.larmorprepx.derivatives import Derivatives, RunDerivatives, timing
 from larmorx.pipelines.larmorprepx.distortion import Correction, Estimator, Fieldmap, Head
 from larmorx.pipelines.larmorprepx.fieldmaps import fieldmap_jacobian
-from larmorx.pipelines.larmorprepx.grayordinates import on_grayordinates
+from larmorx.pipelines.larmorprepx.grayordinates import good_voxels, on_grayordinates
 from larmorx.pipelines.larmorprepx.participants import (
     BoldRun,
     Group,
@@ -63,7 +63,8 @@ class Options:
     ``jacobian``: correct the brightness for the stretching (``None``: with field maps from images of
     opposite phase encoding); ``fallback_readout``: a readout time where the metadata give none, or ``"estimated"``;
     ``fit``: how T2* is fitted; ``save_echoes``: write each echo's series; ``all_components``,
-    ``fd_threshold``, ``dvars_threshold``: the confounds'."""
+    ``fd_threshold``, ``dvars_threshold``: the confounds'; ``good_voxels``: only voxels with a steady signal give their
+    values to the cortex' surface."""
 
     task: str | None = None
     echo: int | None = None
@@ -83,6 +84,7 @@ class Options:
     all_components: bool = False
     fd_threshold: float = 0.5
     dvars_threshold: float = 1.5
+    good_voxels: bool = False
 
 
 @dataclass(frozen=True)
@@ -322,11 +324,14 @@ def process_run(
         if cortex is None or cortex.on_fslr is None:
             raise ValueError("a CIFTI file needs the participant's surfaces on fsLR")
         below = in_space(cifti.mask, cifti.mask, False, cifti.to_template)
-        surfaces = cortex.surfaces
+        surfaces, good = cortex.surfaces, None
+        if options.good_voxels:
+            good = work.run(good_voxels, on_head.image, cortex.ribbon, settings=settings)
+            good = files.good_voxels(good)
         gray = work.run(
             on_grayordinates, on_head.image, below.image, surfaces.white, surfaces.pial, surfaces.midthickness,
             cortex.on_fslr.midthickness, cortex.sphere, cortex.vertices, cifti.template, about["RepetitionTime"],
-            settings=settings,
+            good_voxels=good, settings=settings,
         )  # fmt: skip
         files.grayordinates(gray, tools, cifti.template.name)
     signals = work.run(

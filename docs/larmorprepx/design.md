@@ -104,9 +104,10 @@ read it, and every functional run is registered on the cortex' boundary. A parti
 | Curvature, depth and thickness there (`hcp_morphometrics_wf`, `morph_grayords_wf`) | `-metric-dilate 10 -nearest`, `-metric-resample ... ADAP_BARY_AREA` | `maps_on_fslr` | exact |
 | A functional run's way to the T1w (`bbreg_wf`, in place of `flirt`) | `mri_coreg`, `bbregister --t2`; the first kept when the second goes astray | `register_to_cortex` | exact |
 | A run on the cortex and below it (`bold_fsLR_resampling_wf`, `bold_MNI6_wf`, `bold_grayords_wf`) | `-volume-to-surface-mapping -ribbon-constrained`, `-metric-dilate`, `-metric-mask`, `-metric-resample`; `GenerateCifti` | `on_grayordinates`, `series_in_space` | exact |
+| Voxels with an unsteady signal left out of it (`--project-goodvoxels`, `goodvoxels_bold_mask_wf`) | `fslmaths`, `fslstats` | `good_voxels` | exact (on no record: against fMRIPrep's own workflow in its image) |
 
 Not there yet: `recon-all` itself (its atlases are FreeSurfer's: where a computer without FreeSurfer gets them is to be decided), a T2w or FLAIR image for the outer surface, the functional images on fsaverage or on the participant's own surface
-(`--output-spaces fsaverage`, `fsnative`), `--project-goodvoxels`, `--medial-surface-nan`, and the tables of names of the two segmentations (`desc-aseg_dseg.tsv`).
+(`--output-spaces fsaverage`, `fsnative`; `--medial-surface-nan`), and the tables of names of the two segmentations (`desc-aseg_dseg.tsv`).
 
 ## Which port runs
 
@@ -155,14 +156,14 @@ larmorprepx BIDS_DIR OUTPUT_DIR participant [--participant-label 01 02] [--sessi
             [--echo-idx N] [--me-t2s-fit-method curvefit|loglin] [--me-output-echos]
             [--return-all-components] [--fd-spike-threshold 0.5] [--dvars-spike-threshold 1.5]
             [--subject-anatomical-reference first-lex|unbiased|sessionwise]
-            [--fs-subjects-dir FOLDER] [--fs-no-reconall] [--cifti-output 91k|170k]
+            [--fs-subjects-dir FOLDER] [--fs-no-reconall] [--cifti-output 91k|170k] [--project-goodvoxels]
             [--skull-strip-t1w force|skip|auto] [--skull-strip-template OASIS30ANTs] [--random-seed N] [--sloppy]
             [--n-threads N] [--mem 16G] [--templates FOLDER] [--stop-on-first-crash] [-v]
             [--implementation clean-room|replica] [--upstream-defects fix|reproduce] [--releases newest|fmriprep-25.2.6]
 ```
 
 Without `--fs-subjects-dir` every run is what fMRIPrep's is with `--fs-no-reconall`, the volume alone, as larmorprepx does not run `recon-all` yet; `--cifti-output` needs the folder. Its other options about surfaces
-(`--msm`, `--medial-surface-nan`, `--project-goodvoxels`) are refused. `--nprocs`, `--nthreads` and `--n-cpus` are `--n-threads`; `--omp-nthreads` is the most one tool may take.
+(`--msm`, `--medial-surface-nan`) are refused. `--nprocs`, `--nthreads` and `--n-cpus` are `--n-threads`; `--omp-nthreads` is the most one tool may take.
 Options of fMRIPrep's that make no sense here (`--notrack`, `--fs-license-file`, `--use-plugin`) are accepted and named in one line, so an
 existing command line runs. What does not exist yet (`--derivatives`, `--reports-only`, `--config-file`) is refused.
 

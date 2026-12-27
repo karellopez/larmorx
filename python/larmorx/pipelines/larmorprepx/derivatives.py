@@ -52,7 +52,7 @@ from larmorx.pipelines.larmorprepx.series import Combined, Confounds, Series, Se
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.surfaces import FsLRSurfaces, Pair, Surfaces
 from larmorx.pipelines.larmorprepx.templates import Space, TemplateHead, Templates
-from larmorx.pipelines.larmorprepx.tools import Tool
+from larmorx.pipelines.larmorprepx.tools import Tool, port
 
 __all__ = ["Derivatives", "RunDerivatives", "Written", "timing"]
 
@@ -549,6 +549,12 @@ class RunDerivatives:
         self._write(
             "confounds", made.table, made.tools, None,
             metadata=about, desc="confounds", suffix="timeseries",
+        )  # fmt: skip
+
+    def good_voxels(self, mask: Path) -> Path:
+        """The voxels that give their values to the cortex' surface (``--project-goodvoxels``)."""
+        return self._write(
+            "good voxels", mask, [port("fsl", "fslmaths", self.out.settings)[1]], None, compress=True, space="T1w", desc="goodvoxels", suffix="mask"
         )  # fmt: skip
 
     def grayordinates(self, made: Grayordinates, tools: Sequence[Tool], density: str) -> None:

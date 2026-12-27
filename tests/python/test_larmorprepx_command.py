@@ -249,6 +249,10 @@ def test_words_about_the_surfaces(tmp_path):
     made = request(*heads, "--cifti-output")
     assert made.reconstructions == tmp_path.absolute() and made.cifti == "91k"
     assert request(*heads, "--cifti-output", "170k").cifti == "170k"
+    assert not made.functional.good_voxels
+    assert request(*heads, "--cifti-output", "--project-goodvoxels").functional.good_voxels
+    with pytest.raises(ValueError, match="needs --cifti-output"):
+        request(*heads, "--project-goodvoxels")
     assert request(*heads, "--fs-no-reconall").reconstructions is None
     with pytest.raises(ValueError, match="needs the participants' surfaces"):
         request("--cifti-output")
@@ -259,7 +263,7 @@ def test_words_about_the_surfaces(tmp_path):
 @pytest.mark.parametrize(
     ("words", "message"),
     [
-        (["--project-goodvoxels"], "--project-goodvoxels: larmorprepx"),
+        (["--medial-surface-nan"], "--medial-surface-nan: larmorprepx"),
         (["--slice-time-ref", "2"], "a number from 0 to 1"),
         (["--fallback-total-readout-time", "no"], "a time in seconds"),
         (["--reports-only", "--anat-only"], "does not have --reports-only"),

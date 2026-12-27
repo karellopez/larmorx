@@ -63,7 +63,6 @@ NO_MEANING: dict[tuple[str, ...], int | str] = {
 #: ``--anat-only``, where they mean nothing.
 SURFACES: dict[tuple[str, ...], int | str] = {
     ("--medial-surface-nan",): 0,
-    ("--project-goodvoxels",): 0,
     ("--msm",): 0,
 }
 #: fMRIPrep's options larmorprepx does not have (yet).
@@ -209,6 +208,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--cifti-output", nargs="?", choices=("91k", "170k"), const="91k", metavar="KIND",
         help="write the functional images on fsLR's cortex and in the structures below it as CIFTI files too (91k: 2 mm, the "
         "default; 170k: 1.6 mm), with the surfaces and their curvature, depth and thickness there; needs --fs-subjects-dir",
+    )  # fmt: skip
+    g.add_argument(
+        "--project-goodvoxels", action="store_true",
+        help="for the CIFTI files: voxels whose signal varies much more than the cortex' near them give nothing to the surface",
     )  # fmt: skip
     g.add_argument(
         "--subject-anatomical-reference", choices=("first-lex", "unbiased", "sessionwise"),
@@ -396,6 +399,8 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         reconstructions = args.fs_subjects_dir.absolute()
         if not reconstructions.is_dir():
             raise ValueError(f"--fs-subjects-dir: there is no folder {args.fs_subjects_dir}")
+    if args.project_goodvoxels and args.cifti_output is None:
+        raise ValueError("--project-goodvoxels is for CIFTI files: it needs --cifti-output")
     if args.cifti_output is not None and reconstructions is None:
         raise ValueError(f"--cifti-output needs the participants' surfaces: {NO_SURFACES}")
     jacobian = True if "fmap-jacobian" in force else None
@@ -420,6 +425,7 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         all_components=args.return_all_components,
         fd_threshold=args.fd_spike_threshold,
         dvars_threshold=args.dvars_spike_threshold,
+        good_voxels=args.project_goodvoxels,
     )
     releases = args.releases or (
         "fmriprep-25.2.6" if args.upstream_defects == "reproduce" else "newest"

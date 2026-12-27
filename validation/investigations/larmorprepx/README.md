@@ -37,3 +37,7 @@ apptainer exec --cleanenv --contain --env OPENBLAS_CORETYPE=Haswell -B FOLDER:/e
   record's file, ANTs with exact maths larmorx's, bit for bit; 0.084 mm between the two.
 - `recorded_starts.py`: the affine part of a participant's normalisation in each recording, and in kept chains.
 - `fieldmap_fit.py`: a run's way to its field map, fMRIPrep's and larmorprepx's default one, judged by the registration's own measure.
+- `opposed_images.py`: a field map from two images of opposite phase encoding by sdcflows 2.15.1 and 2.17.1: how far the two images lie apart along each axis, and what each release makes of it; with `--positions`, how far
+  each way moves a run's brain from where the scanner put it.
+- `t1w_fit.py`: how well a functional run lies on the T1w, fMRIPrep's and larmorprepx's kept whole runs, the same voxels for all.
+- `goodvoxels_check.py`: `--project-goodvoxels`, which no recorded run used, against fMRIPrep's own workflow in its image. ds002422-sub-02's `task-rest`, 2026-12-27: the same 42,475 voxels of 95,940, with the replicas and with the defaults.

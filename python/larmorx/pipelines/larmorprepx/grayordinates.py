@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """A functional run on the cortex' surface and in the structures below it, as one CIFTI file (docs/larmorprepx/design.md).
 
+:func:`good_voxels`: the voxels whose signal is steady enough to stand for the cortex around them (on request).
 :func:`on_grayordinates`: the run's volumes in the T1w's space go onto the participant's cortex, from there to fsLR's
 vertices; its volumes in MNI152NLin6Asym give the voxels of the structures below.
 
 Ported from fMRIPrep 25.2.6 (Apache-2.0, the NiPreps developers): ``workflows/bold/resampling.py``
-(``init_bold_fsLR_resampling_wf``, ``init_bold_grayords_wf``), and niworkflows 1.15.2's ``interfaces/cifti.py``
+(``init_goodvoxels_bold_mask_wf``, ``init_bold_fsLR_resampling_wf``, ``init_bold_grayords_wf``), and niworkflows 1.15.2's ``interfaces/cifti.py``
 (``GenerateCifti``).
 
 Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
@@ -26,7 +27,7 @@ import numpy as np
 
 from larmorx import _defects
 from larmorx.pipelines.larmorprepx import _cifti
-from larmorx.pipelines.larmorprepx._images import read
+from larmorx.pipelines.larmorprepx._images import read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.surfaces import (
     _TEMPLATES,
@@ -36,10 +37,10 @@ from larmorx.pipelines.larmorprepx.surfaces import (
     cortex_rows,
 )
 from larmorx.pipelines.larmorprepx.templates import FsLR
-from larmorx.pipelines.larmorprepx.tools import Tool
+from larmorx.pipelines.larmorprepx.tools import Tool, port
 from larmorx.pipelines.larmorprepx.work import stage
 
-__all__ = ["Grayordinates", "on_grayordinates"]
+__all__ = ["Grayordinates", "good_voxels", "on_grayordinates"]
 
 #: The structures below the cortex in the file's order, with FreeSurfer's label of each.
 BELOW = {
@@ -63,6 +64,42 @@ BELOW = {
     "THALAMUS_LEFT": 10,
     "THALAMUS_RIGHT": 49,
 }
+
+
+@stage("goodvox", version=1)
+def good_voxels(series: Path, ribbon: Path, *, out_dir: Path, settings: Settings) -> Path:
+    """The voxels of ``series`` (in the T1w's space) but those that vary much more than the cortex near them, large vessels for
+    instance (fMRIPrep's ``--project-goodvoxels``, after the HCP pipelines): the variation over the mean, evened by its smooth
+    average over the ribbon, below the ribbon's mean and half a standard deviation. ``ribbon``: on the T1w's grid."""
+    from larmorx import ants, fsl
+
+    implementation, _ = port("fsl", "fslmaths", settings)
+    counting, _ = port("fsl", "fslstats", settings)
+
+    def maths(image: Any, *operations: Any) -> Any:
+        return fsl.fslmaths(image, *operations, implementation=implementation, **settings.tool)
+
+    def over(image: Any, mask: Any) -> tuple[float, float]:
+        """The mean and the standard deviation of the voxels inside, with the digits ``fslstats`` prints."""
+        said = fsl.fslstats(
+            maths(image, "-mas", mask), "-M", "-S", implementation=counting, **settings.tool
+        )
+        middle, spread = (float(word) for word in said.split())
+        return middle, spread
+
+    mean = maths(series, "-Tmean")
+    varies = maths(maths(series, "-Tstd"), "-div", mean)
+    laid = ants.apply_transforms(ribbon, mean, [], interpolation="MultiLabel", **settings.tool)
+    average = f"{over(varies, laid)[0]:.8f}"
+    inside = maths(maths(varies, "-mas", laid), "-div", average)
+    weight = maths(inside, "-bin", "-s", 5)
+    smooth = maths(inside, "-s", 5, "-div", weight, "-dilD")
+    evened = maths(maths(varies, "-div", average), "-div", smooth)
+    middle, spread = over(evened, laid)
+    wild = maths(evened, "-thr", f"{middle + spread * 0.5:.10f}")
+    good = maths(wild, "-bin", "-sub", maths(mean, "-bin"), "-mul", -1)
+    kept = np.asarray(good.data) > 0.5
+    return write_like(kept.astype(np.uint8), good, Path(out_dir) / "good.nii.gz")
 
 
 @dataclass(frozen=True)

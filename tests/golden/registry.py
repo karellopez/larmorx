@@ -14670,7 +14670,7 @@ def _(ctx: Context) -> dict[str, Any]:
     _maps_and_fields(ctx.dir)
     on = "src/surf/lh.sphere.reg ./lh.out"
     lines = [
-        f"-a 5 m.tif#2 {on}", f"!-a 5 m.tif#2 {on}", f"-n -a 1 m.mgh {on}", f"-s -f 1 top.tif {on}", f"-coords white m.tif {on[:-6]}out.mgh", f"-variance src lh 1 m.tif {on}", f"-a 2 -variance src lh 7 m.tif#2 {on}", f"m.tif#4 {on}", f"bytes.tif#1 {on}", f"!bytes.tif {on}",
+        f"-a 5 m.tif#2 {on}", f"!-a 5 m.tif#2 {on}", f"-n -a 1 m.mgh {on}", f"-s -f 1 top.tif {on}", f"-coords white m.tif {on[:-6]}out.asc", f"-variance src lh 1 m.tif {on}", f"-a 2 -variance src lh 7 m.tif#2 {on}", f"m.tif#4 {on}", f"bytes.tif#1 {on}", f"!bytes.tif {on}",
         "", "-x", "-a", f"none.tif {on}", f"m.tif none {on}", f"-variance src lh 16 m.tif {on}", f"-coords pial m.tif {on}", "-nframes 2",
     ]  # fmt: skip
     return _measured(ctx, "mrisp_paint", lines)

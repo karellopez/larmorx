@@ -116,5 +116,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1632**: mris_curvature_stats with a surface or label file name of 65,536 bytes or more aborts (a checked buffer), and with more than 1,000 maps writes past an array; larmorx keeps the names whole and needs no such array by default (reproduce: the abort; the maps past 1,000 as the others, noted).
 - **FS-1633**: mris_curvature_stats -p with a number of bins below 1 reports a histogram without bins (-h refuses it); larmorx ends with -h's message and status 252 by default (reproduce: no bins).
 - **FS-1634**: mris_curvature_stats -h and -p refuse a histogram whose last bin ends a rounding error above the largest value (Invalid <binSize> and <bins> combination, status 250): values above about 1e5, as the folding index of a real surface has, meet it by chance; larmorx checks only a size given by -b, with room for the rounding, by default (reproduce: the refusal).
+- **FS-2436**: mris_curvature_stats -G with no vertex to look at (an empty label, filters that leave none) stops with a failed assertion about distances (signal 11); corrected: an error, status 1; reproduce: the assertion.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

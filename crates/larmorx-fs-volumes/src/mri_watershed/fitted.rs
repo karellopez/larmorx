@@ -6,7 +6,7 @@ use larmorx_core::math::tanh_glibc;
 use larmorx_fs_core::mri::{Mri, VolGeom};
 use larmorx_fs_core::{Process, Stop};
 
-use super::balloon::{Balloon, Grid, Until, along, displaced, held, pulled, reach, three};
+use super::balloon::{Balloon, Grid, Until, V3, along, displaced, held, pulled, reach, three};
 use super::basins::Watershed;
 use super::guide::Guide;
 use super::options::{Options, Template};
@@ -145,12 +145,6 @@ pub fn fitted(
     let image = local::Image::of(input, size);
     let mut csf = csf;
     let mut whole = tissues[0];
-    if let Some(g) = std::env::var("LX_G").ok().and_then(|v| v.parse().ok()) {
-        whole.grey = g;
-    }
-    if let Some(c) = std::env::var("LX_C").ok().and_then(|v| v.parse().ok()) {
-        csf = c;
-    }
     fine.normals(p);
     let own = local::values(p, &fine, volume, &image, &mut csf, &mut whole)?;
     p.put_out(b"\nFine Segmentation...");
@@ -266,7 +260,7 @@ fn second(
                 + f64::from(s[2]) * f64::from(n[2]);
             flat |= c == 0.0;
             let q = smooth(c, f64::from(around.far));
-            let samples = Samples::of(b, source, x, n, planes.borrow()[v]);
+            let samples = Samples::wide(b, source, x, n, planes.borrow()[v]);
             let f = samples.pull(t.max, t.transition, t.grey) + tanh_glibc(0.1 * c);
             displaced(held(around.tangent), around.normal, q, n, f)
         },
@@ -285,7 +279,20 @@ fn second(
 pub struct Samples([[f32; 9]; 4]);
 
 impl Samples {
-    pub fn of(b: &Balloon, v: &[u8], x: [f32; 3], n: [f32; 3], planes: [[f32; 3]; 2]) -> Samples {
+    /// The same with [`tissues::across_wide`]'s places, the second fit's.
+    fn wide(b: &Balloon, v: &[u8], x: V3, n: V3, planes: [V3; 2]) -> Samples {
+        let layer = |h: usize| {
+            tissues::NINE.map(|ab| {
+                f32::from(
+                    b.grid
+                        .value(v, tissues::across_wide(x, n, planes, h as f32, ab)),
+                )
+            })
+        };
+        Samples([layer(0), layer(1), layer(2), layer(3)])
+    }
+
+    pub fn of(b: &Balloon, v: &[u8], x: V3, n: V3, planes: [V3; 2]) -> Samples {
         let layer = |h: usize| {
             tissues::NINE
                 .map(|ab| f32::from(b.grid.value(v, tissues::across(x, n, planes, h as f32, ab))))

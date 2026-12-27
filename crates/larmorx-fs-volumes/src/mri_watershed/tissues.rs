@@ -84,6 +84,13 @@ pub fn planes(b: &Balloon) -> Vec<[V3; 2]> {
         .collect()
 }
 
+/// The same, each sum in double precision and rounded once.
+#[inline(always)]
+pub fn across_wide(x: V3, n: V3, [u, w]: [V3; 2], h: f32, [a, b]: [f32; 2]) -> V3 {
+    let d = |v: f32| f64::from(v);
+    [0, 1, 2].map(|k| (d(x[k]) - d(h) * d(n[k]) + d(a) * d(u[k]) + d(b) * d(w[k])) as f32)
+}
+
 /// `x - h n + a n1 + b n2`.
 #[inline(always)]
 pub fn across(x: V3, n: V3, [u, w]: [V3; 2], h: f32, [a, b]: [f32; 2]) -> V3 {

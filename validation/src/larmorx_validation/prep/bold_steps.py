@@ -45,7 +45,7 @@ def _each(ours: Ours) -> Callable[[Recorded, Settings, Path], dict[str, Any]]:
         out = {}
         for b in run.bold_runs:
             place = folder / b
-            place.mkdir(parents=True)
+            place.mkdir(parents=True, exist_ok=True)
             out |= {f"{b}: {k}": v for k, v in ours(run, b, settings, place).items()}
         return out
 

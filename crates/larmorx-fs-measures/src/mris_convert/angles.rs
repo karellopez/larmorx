@@ -6,6 +6,7 @@ use larmorx_core::math::{Libm, acos};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Surface;
 use larmorx_fs_surf::shape::{Four, fours};
+use larmorx_fs_surf::threads::filled;
 
 const CAUTION: &[u8] = b"\
 ************************************* CAUTION **************************************
@@ -44,14 +45,17 @@ fn nudge(round: u32, v: u32, k: &mut u32) -> f32 {
 
 /// The vertices' unit normals from those of their corners, each weighted with its angle's sine (the faces' normals not made of unit
 /// length).
-fn normals(s: &Surface) -> Vec<[f32; 3]> {
+fn normals(s: &Surface, threads: usize) -> Vec<[f32; 3]> {
     let mesh = &s.mesh;
     let mut at: Vec<Four> = fours(&s.position);
     let mut n = vec![[0f32; 3]; at.len()];
     let mut left: Vec<u32> = (0..at.len() as u32).collect();
+    let corners_of = mesh.corners();
     for round in 0..5 {
-        left.retain(|&v| {
-            let corners = mesh.corners().of(v as usize);
+        // each vertex's normal, and whether it has one or needs none
+        let made = filled(threads, left.len(), |k| {
+            let v = left[k];
+            let corners = corners_of.of(v as usize);
             let mut sum = [0f32; 3];
             for c in corners {
                 let (f, k) = (mesh.faces()[c.face()], c.place());
@@ -63,12 +67,17 @@ fn normals(s: &Surface) -> Vec<[f32; 3]> {
                 sum[2] += a[0] * b[1] - b[0] * a[1];
             }
             let (u, l) = unit(sum);
-            if l > 0.0 || corners.is_empty() {
-                n[v as usize] = u;
-                return false;
-            }
-            true
+            (u, l > 0.0 || corners.is_empty())
         });
+        let mut kept = Vec::new();
+        for (&v, (u, well)) in left.iter().zip(made) {
+            if well {
+                n[v as usize] = u;
+            } else {
+                kept.push(v);
+            }
+        }
+        left = kept;
         for &v in &left {
             let mut k = 0;
             let mut push = |at: &mut Four| {
@@ -103,7 +112,7 @@ pub(super) fn angles(p: &mut Process, s: &Surface) -> Result<Option<Vec<Vec<f32>
         v.map(|x| x / l)
     };
     let axes = [1, 2, 3].map(axis);
-    let n = normals(s);
+    let n = normals(s, p.io_threads());
     let degrees = 180.0 / std::f64::consts::PI;
     let mut all = Vec::with_capacity(6);
     for a in axes {

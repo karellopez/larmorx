@@ -9,6 +9,7 @@ use larmorx_core::glibc_qsort::merge_order;
 use larmorx_core::math::acos;
 use larmorx_core::x87::F80;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::threads::filled;
 use larmorx_fs_surf::{Columns, Hemisphere, Mesh, Surface};
 
 use super::settle;
@@ -119,6 +120,12 @@ pub(super) fn length(at: &Columns, e: Edge) -> f64 {
     way(a, b).1.to_f64()
 }
 
+/// The faces' unit normals.
+pub(super) fn unit_normals(threads: usize, s: &Surface) -> Vec<[f64; 3]> {
+    let faces = s.mesh.faces();
+    filled(threads, faces.len(), |f| unit_normal(&s.position, faces[f]))
+}
+
 /// A face's unit normal, in extended precision until its last step.
 fn unit_normal(at: &Columns, f: [u32; 3]) -> [f64; 3] {
     let [p, q, r] = f.map(|v| at.at(v as usize).map(F80::from_f32));
@@ -134,8 +141,8 @@ fn unit_normal(at: &Columns, f: [u32; 3]) -> [f64; 3] {
 }
 
 /// The cosine of the angle between the normals of an edge's two faces.
-pub(super) fn bend(at: &Columns, mesh: &Mesh, e: Edge) -> f64 {
-    let [m, n] = e.faces.map(|f| unit_normal(at, mesh.faces()[f as usize]));
+pub(super) fn bend(normals: &[[f64; 3]], e: Edge) -> f64 {
+    let [m, n] = e.faces.map(|f| normals[f as usize]);
     let mut dot = F80::from_f64(0.0);
     for (a, b) in m.into_iter().zip(n) {
         dot += F80::from_f64(a) * F80::from_f64(b);
@@ -186,11 +193,12 @@ fn sorted(
         NONE => f64::NEG_INFINITY,
         f => f64::from(shape.face[f as usize][3]),
     };
-    let key = |&e: &Edge| {
+    let key = |k: usize| {
+        let e = edges[k];
         let [a, b] = e.faces.map(area);
         (length(&s.position, e), if a > b { a } else { b }, e)
     };
-    let mut keyed: Vec<(f64, f64, Edge)> = edges.iter().map(key).collect();
+    let mut keyed: Vec<(f64, f64, Edge)> = filled(p.io_threads(), edges.len(), key);
     let by_length = order < 3;
     let largest = matches!(order, 1 | 3);
     keyed.sort_by(|a, b| {

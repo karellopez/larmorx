@@ -10,6 +10,7 @@ use larmorx_fs_core::volume::VolOut;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::read::mris_read;
 use larmorx_fs_surf::shape::fours;
+use larmorx_fs_surf::threads::filled;
 use larmorx_fs_surf::values::write_values;
 use larmorx_fs_surf::{Columns, Surface};
 use larmorx_fs_volumes::formats::AnyFormat;
@@ -228,15 +229,24 @@ fn edge_measure(p: &mut Process, s: &Surface, which: i32) -> Result<Option<Vec<f
         p.put_out(t.as_bytes());
         return Ok(None);
     }
-    let of = |e: finer::Edge| match which {
-        0 => finer::length(&s.position, e),
-        1 => finer::bend(&s.position, &s.mesh, e),
-        _ => finer::degrees(finer::bend(&s.position, &s.mesh, e)),
+    let threads = p.io_threads();
+    let normals = if which == 0 {
+        Vec::new()
+    } else {
+        finer::unit_normals(threads, s)
     };
+    let of = |k: usize| match which {
+        0 => finer::length(&s.position, all[k]),
+        // (an edge of a border has one face, and no angle)
+        _ if !all[k].has_two_faces() => 0.0,
+        1 => finer::bend(&normals, all[k]),
+        _ => finer::degrees(finer::bend(&normals, all[k])),
+    };
+    let measured = filled(threads, all.len(), of);
     let mut greatest = vec![0f32; s.mesh.vertices()];
     let (mut sum, mut count) = (0.0, 0u32);
-    for e in all.into_iter().filter(|e| which == 0 || e.has_two_faces()) {
-        let v = of(e);
+    let looked = all.iter().zip(measured);
+    for (e, v) in looked.filter(|(e, _)| which == 0 || e.has_two_faces()) {
         for end in e.ends {
             let to = &mut greatest[end as usize];
             if f64::from(to.abs()) < v.abs() {

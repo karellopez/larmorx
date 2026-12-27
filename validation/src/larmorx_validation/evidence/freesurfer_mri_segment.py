@@ -32,7 +32,8 @@ SIDES = [
 ]
 IN, OUT = "antsdn.brain.mgz", "wm.seg.mgz"
 ON = 5  # a voxel is white matter from this value on
-#: The labels recon-all gives the head three steps later: name, labels, what a surface around the white matter needs there.
+#: The labels of recon-all's segmentation, made before this step and not read by it: name, labels, what a surface around
+#: the white matter needs there.
 STRUCTURES = (
     ("White matter of the cerebrum", (2, 41, 85, 251, 252, 253, 254, 255), "wanted, all of it"),
     ("Dark spots in the white matter", (77, 78, 79, 80, 81, 82), "wanted, but too dark to be found: the next program fills them"),
@@ -83,9 +84,9 @@ def by_structure(ex_id: str, seg: np.ndarray, cut: np.ndarray, found: np.ndarray
         rows.append({"head": "Other labels", "sub": "", "cells": cells(rest, share=False)})
     rows.append({"head": "Together", "sub": "", "class": "is-total", "cells": cells(total, share=False)})  # fmt: skip
     return {"id": f"{ex_id}-structures", "title": f"What is called white matter, structure by structure: one threshold and {ORIGINAL}",
-            "columns": [{"label": "The label the head gets later"}, {"label": "Voxels", "num": True}, {"label": f"at or above {low:g}", "num": True}, {"label": "of them", "num": True},
+            "columns": [{"label": "The segmentation's label"}, {"label": "Voxels", "num": True}, {"label": f"at or above {low:g}", "num": True}, {"label": "of them", "num": True},
                         {"label": "found by the program", "num": True}, {"label": "of them", "num": True}],
-            "rows": rows, "note": f"Voxels of 1 mm³, counted in the files (`{IN}`, `{OUT}`, and recon-all's own `aseg.presurf.mgz`, which it makes from the same head afterwards)."}  # fmt: skip
+            "rows": rows, "note": f"Voxels of 1 mm³, counted in the files (`{IN}`, `{OUT}`, and the segmentation recon-all has made by then, `aseg.presurf.mgz`: `mri_segment` does not look at it)."}  # fmt: skip
 
 
 def example(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str, shows: str, view: str, plane: str, sides: list[Side],
@@ -133,18 +134,19 @@ def example(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str
     effect["range"] = {out: 120.0}
     if through:
         at = [int(v) for v in np.rint(np.linalg.inv(grid.affine()) @ [*through, 1])[:3]]
-    else:  # in the slice where most is left out, the voxel with the most of it around it
+    else:  # in the slice where most of the cortex is left out, the voxel of it with the most of its kind around it
         s = exm.PLANE_AXES[plane][0]
-        gone = grid.take(above & ~found)
+        gone = grid.take(above & ~found & np.isin(seg, (3, 42)))
         k = int(np.argmax(gone.sum(axis=tuple(i for i in range(3) if i != s))))
-        around = ndimage.uniform_filter(np.take(gone, k, axis=s).astype(np.float32), 9)
+        flat = np.take(gone, k, axis=s)
+        around = np.where(flat, ndimage.uniform_filter(flat.astype(np.float32), 9), 0)
         at = [int(v) for v in np.unravel_index(int(np.argmax(around)), around.shape)]
         at.insert(s, k)
     default = {
         "output": out, "plane": plane, "voxel": at, "panels": ["brain", "cut", "fs", "replica-fix", "clean-fix"],
         "diffs": ["fs-cut", "replica-fix-fs", "clean-fix-fs"], "compare": {"a": "cut", "b": "fs"},
     }  # fmt: skip
-    caption = "the crosshair " + ("in the tumour." if through else "where the program leaves most of the bright voxels out.")  # fmt: skip
+    caption = "the crosshair " + ("in the tumour." if through else "on a bright voxel of the cortex that the program leaves out, in the slice with most of them.")  # fmt: skip
     parts = common.finish(ctx, ex, diffs, outputs, default=default, window_panel="fs", input_windows={"brain": "zero"}, caption=caption)  # fmt: skip
     for p in parts["panels"]:
         side = next((s for s in sides if s.label == p["id"]), None)
@@ -187,7 +189,7 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
                     summary="The program works out two limits from the head itself. Between them brightness alone does not decide: a voxel is compared with the ones around it, first in a cube of 13 mm, then in the flat sheet through it along which the brightness changes least. "
                     "The first difference panel shows what that does to a plain threshold: blue where bright voxels are left out, apricot where darker ones are taken in.")  # fmt: skip
     child = example(ctx, "segment-ds000228", "ds000228-sub-pixar008-classic", title="The call on a child of three and a half years", view="slices", plane="coronal", sides=SIDES, before=adult[2],
-                    shows="In this child's scan {dark} % of the voxels that recon-all later labels as white matter are darker than the program's limit (in the adult above {dark_before} %). It finds {share} % of them, against {share_before} % in the adult.",
+                    shows="In this child's scan {dark} % of the voxels that recon-all's segmentation calls white matter are darker than the program's limit (in the adult above {dark_before} %). It finds {share} % of them, against {share_before} % in the adult.",
                     summary="The same command; the limits are this head's own. The surfaces do not end where this volume does: they start from it and are then moved to the border in the image.")  # fmt: skip
     glioma = example(ctx, "segment-ds005003", "ds005003-sub-RS001-classic", title="The call on a brain with a glioma", view="slices", plane="axial", sides=SIDES, through=(-24.4, 40.0, 45.0),
                      shows="The program knows brightness and shape, not anatomy: the parts of the tumour that are as bright as white matter are called white matter, the darker ones are not.",

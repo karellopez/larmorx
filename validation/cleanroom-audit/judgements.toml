@@ -828,6 +828,42 @@ nature = "the notes of another clean room of FreeSurfer, whose author has seen n
 judgement = "no slip: a clean room's notes and the orchestrator's entries, which name results and tasks, no method of FreeSurfer's (judged by the orchestrator from the call and its output, batch 178, 2026-12-27)"
 
 [[access]]
+agent = "a4587bd48a09a5b62"
+line = 28
+time = "2026-12-27T04:10:41Z"
+declared = "no"
+shown = "the headings of the second clean-room chain's general brief and its list of what is never opened (fs-cleanroom-2/BRIEF.md)"
+nature = "a brief written by the orchestrator that serves several clean-room chains: the task, what is closed, how to check with black-box runs, how a part runs"
+judgement = "no slip: the repair's own prompt orders it to read, before anything else, the list of what a clean-room implementer never opens, and names this file; the text names closed places and no program's method, and no file of FreeSurfer's source (judged by the orchestrator from the call, batch 178's repair, 2026-12-27)"
+
+[[access]]
+agent = "a4587bd48a09a5b62"
+line = 34
+time = "2026-12-27T04:10:47Z"
+declared = "no"
+shown = "the same list, whole"
+nature = "a brief written by the orchestrator that serves several clean-room chains: the task, what is closed, how to check with black-box runs, how a part runs"
+judgement = "no slip: the repair's own prompt orders it to read, before anything else, the list of what a clean-room implementer never opens, and names this file; the text names closed places and no program's method, and no file of FreeSurfer's source (judged by the orchestrator from the call, batch 178's repair, 2026-12-27)"
+
+[[access]]
+agent = "ab99e9348b4bbd5a0"
+line = 28
+time = "2026-12-27T05:05:24Z"
+declared = "no"
+shown = "the second clean-room chain's general brief (fs-cleanroom-2/BRIEF.md)"
+nature = "a brief written by the orchestrator that serves several clean-room chains: the task, what is closed, how to check with black-box runs, how a part runs"
+judgement = "no slip: ordered by its own brief (fs-cleanroom-3/BRIEF-cont.md); the text names closed places and no program's method, and no file of FreeSurfer's source (the same three files as at batches 176 to 178, judged by the orchestrator from the call, 2026-12-27)"
+
+[[access]]
+agent = "ab99e9348b4bbd5a0"
+line = 33
+time = "2026-12-27T05:05:27Z"
+declared = "no"
+shown = "the second clean-room chain's briefs for the volume and the file functions (fs-cleanroom-2/BRIEF-volume.md and BRIEF-io.md)"
+nature = "a brief written by the orchestrator that serves several clean-room chains: the task, what is closed, how to check with black-box runs, how a part runs"
+judgement = "no slip: ordered by its own brief (fs-cleanroom-3/BRIEF-cont.md); the text names closed places and no program's method, and no file of FreeSurfer's source (the same three files as at batches 176 to 178, judged by the orchestrator from the call, 2026-12-27)"
+
+[[access]]
 agent = "a3001977331a4f639"
 line = 33
 time = "2026-12-25T11:22:54Z"

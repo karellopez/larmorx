@@ -273,7 +273,7 @@ def test_the_fallback_reaches_every_space(tmp_path):
             native=False, out_dir=out, settings=settings,
         )  # fmt: skip
         assert {p.name for p in out.iterdir()} == {
-            "bold.nii.gz", "reference.nii.gz", "mask.nii.gz",
+            "bold.nii", "reference.nii.gz", "mask.nii.gz",
         }  # fmt: skip
         return np.asarray(lx.load(found.image).data)
 

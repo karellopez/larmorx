@@ -14,8 +14,10 @@ is no further from the recordings, on average, than the one of them that lies fu
 import argparse
 import itertools
 import json
+import os
 from pathlib import Path
 
+from larmorx_validation.environment import _git_commit
 from larmorx_validation.prep import _gap, measure, steps
 from larmorx_validation.prep.record import Recorded, again, yardstick
 
@@ -105,10 +107,11 @@ def main() -> None:
             text += f"; {c} {average:.3g} ({'inside' if inside else 'OUTSIDE'})"
         rows.append(row)
         print(text, flush=True)
+    commit = os.environ.get("LARMORX_COMMIT") or _git_commit(Path(__file__).parents[3])
     if a.json:
         with open(a.json, "a", encoding="utf-8") as f:
             for r in rows:
-                f.write(json.dumps(r) + "\n")
+                f.write(json.dumps({"larmorx": commit, **r}) + "\n")
 
 
 if __name__ == "__main__":

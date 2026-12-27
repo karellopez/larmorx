@@ -168,7 +168,7 @@ def head_motion(bold: Path, reference: Path, *, out_dir: Path, settings: Setting
 SLICE_TIMING = own("3dTshift")
 
 
-@stage("slices", version=1)
+@stage("slices", version=2)
 def correct_slice_timing(
     bold: Path,
     slice_times: Sequence[float],
@@ -204,7 +204,7 @@ def correct_slice_timing(
         else:
             detail += "the corrected series is kept as float32 (fMRIPrep rounds it again)"
         _defects.warn([("PIPE-100", "niworkflows CopyXForm", settings.upstream_defects, detail)])
-    path = Path(out_dir) / "bold.nii.gz"
+    path = Path(out_dir) / "bold.nii"  # not compressed: read again at once
     return write_like(shifted, like, path, dtype=kind, n_threads=settings.n_threads)
 
 

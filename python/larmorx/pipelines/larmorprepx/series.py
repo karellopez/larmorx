@@ -54,6 +54,11 @@ __all__ = [
 ]
 
 
+#: A series in the working folder: not compressed, as the output is (once: floating point shrinks by a fifth, and
+#: takes half a minute for 200 volumes at 2 mm).
+SERIES = "bold.nii"
+
+
 @dataclass(frozen=True)
 class Checked:
     """An image whose header is sound (the raw file, when it was), and what was wrong with it."""
@@ -119,7 +124,7 @@ def _field(
     }
 
 
-@stage("native", version=1)
+@stage("native", version=2)
 def native_series(
     series: Path,
     raw: Path,
@@ -141,7 +146,7 @@ def native_series(
         **_field(correction, reference, (), raw, settings),
         **settings.tool,
     )
-    path = Path(out_dir) / "bold.nii.gz"
+    path = Path(out_dir) / SERIES
     save_nibabel(made, path, n_threads=settings.n_threads)
     return Series(path, own("ResampleSeries"))
 
@@ -216,7 +221,7 @@ class SeriesInSpace:
     tools: tuple[Tool, ...] = ()
 
 
-@stage("space", version=1)
+@stage("space", version=2)
 def series_in_space(
     series: Path,
     reference: Path,
@@ -272,7 +277,7 @@ def series_in_space(
     made = resample_series(
         series, grid, [*([motion] if motion is not None else []), *ways], **words, **run
     )
-    path = out / "bold.nii.gz"
+    path = out / SERIES
     save_nibabel(made, path, n_threads=settings.n_threads)
     like, back = read(grid), list(reversed(ways))
 

@@ -376,6 +376,12 @@ def native_surfaces(
         left, right = (function(p, name, h, **more) for p, (_, h) in zip(made.pair(f"surf/{source}"), HEMISPHERES, strict=True))  # fmt: skip
         return left, right
 
+    detail = "what FreeSurfer's programs write about the computer they run on is "
+    detail += (
+        "kept in the surfaces' files" if settings.reproduce else "taken out of the surfaces' files"
+    )
+    name = "sMRIPrep init_gifti_surfaces_wf"
+    _defects.warn([("PIPE-106", name, settings.upstream_defects, detail)])
     middle = []
     for _, h in HEMISPHERES:
         there = made.files.get(f"surf/{h}.midthickness") or made.files.get(f"surf/{h}.graymid")

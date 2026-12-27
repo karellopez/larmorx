@@ -1,0 +1,524 @@
+# SPDX-License-Identifier: Apache-2.0
+"""larmorprepx's surface part on spheres (no data, no network): the files it writes, the refined mask, the ribbon, fsLR and
+CIFTI, FreeSurfer's folder, and the way to the T1w on the cortex' boundary."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import larmorx as lx
+from larmorx import _replica
+from larmorx.freesurfer import formats
+from larmorx.image import Image
+from larmorx.pipelines.larmorprepx import _cifti, _gifti, _lta, bold, grayordinates, surfaces
+from larmorx.pipelines.larmorprepx._images import read
+from larmorx.pipelines.larmorprepx.derivatives import Derivatives
+from larmorx.pipelines.larmorprepx.settings import FMRIPREP_25_2_6, Settings
+from larmorx.pipelines.larmorprepx.templates import FsLR, TemplateError, templates_of
+
+FIX = Settings(n_threads=2)
+REPRODUCE = dataclasses.replace(FIX, upstream_defects="reproduce", versions=FMRIPREP_25_2_6)
+
+
+@pytest.fixture(autouse=True)
+def quiet():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", lx.UpstreamDefectWarning)
+        yield
+
+
+# -- spheres ----------------------------------------------------------------------------------------
+
+
+def _finer(points: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Each triangle split into four, the new points on the sphere."""
+    edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]], axis=2)
+    pairs, where = np.unique(edges.reshape(-1, 2), axis=0, return_inverse=True)
+    x, y, z = (where.reshape(-1, 3) + len(points)).T
+    a, b, c = faces.T
+    split = np.concatenate([np.stack(t, 1) for t in ((a, x, z), (b, y, x), (c, z, y), (x, y, z))])
+    points = np.concatenate([points, points[pairs].sum(axis=1)])
+    return points / np.linalg.norm(points, axis=1, keepdims=True), split
+
+
+def _icosphere(times: int) -> tuple[np.ndarray, np.ndarray]:
+    """Points on the unit sphere and their triangles, seen from outside counterclockwise."""
+    g = (1 + 5**0.5) / 2
+    corners = [(-1, g, 0), (1, g, 0), (-1, -g, 0), (1, -g, 0), (0, -1, g), (0, 1, g)]
+    corners += [(0, -1, -g), (0, 1, -g), (g, 0, -1), (g, 0, 1), (-g, 0, -1), (-g, 0, 1)]
+    sides = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4)]
+    sides += [(11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8)]
+    sides += [(3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+    points = np.array(corners) / np.linalg.norm(corners, axis=1, keepdims=True)
+    faces = np.array(sides)
+    for _ in range(times):
+        points, faces = _finer(points, faces)
+    return points, faces
+
+
+CENTRES = (np.array([-16.0, 3.0, 1.0]), np.array([16.0, 3.0, 1.0]))
+SIDES = ("CortexLeft", "CortexRight")
+
+
+def _surface(path: Path, points: np.ndarray, faces: np.ndarray, side: str) -> Path:
+    points_array = _gifti.Array("NIFTI_INTENT_POINTSET", points, {"AnatomicalStructurePrimary": side})  # fmt: skip
+    faces_array = _gifti.Array("NIFTI_INTENT_TRIANGLE", faces, {}, type="NIFTI_TYPE_INT32")
+    return _gifti.write(_gifti.Gifti([points_array, faces_array]), path)
+
+
+def _values(path: Path, values: np.ndarray, side: str) -> Path:
+    array = _gifti.Array("NIFTI_INTENT_SHAPE", np.asarray(values, dtype=np.float32))
+    return _gifti.write(_gifti.Gifti([array], {"AnatomicalStructurePrimary": side}), path)
+
+
+def _pair(folder: Path, name: str, make) -> surfaces.Pair:
+    folder.mkdir(parents=True, exist_ok=True)
+    left, right = (make(folder / f"{h}.{name}", i) for i, h in enumerate(("lh", "rh")))
+    return left, right
+
+
+@pytest.fixture(scope="module")
+def cortex(tmp_path_factory) -> surfaces.Surfaces:
+    """Two balls of white matter of 10 mm in a cortex 4 mm thick; no thickness at the pole that looks at the other."""
+    folder = tmp_path_factory.mktemp("cortex")
+    points, faces = _icosphere(3)
+    wall = [points[:, 0] * s > 0.9 for s in (1, -1)]  # the middle wall
+
+    def ball(radius: float, centred: bool = True):
+        return lambda path, i: _surface(path, points * radius + (CENTRES[i] if centred else 0), faces, SIDES[i])  # fmt: skip
+
+    def map_of(make):
+        return lambda path, i: _values(path, make(i), SIDES[i])
+
+    return surfaces.Surfaces(
+        white=_pair(folder, "white.surf.gii", ball(10)),
+        pial=_pair(folder, "pial.surf.gii", ball(14)),
+        midthickness=_pair(folder, "midthickness.surf.gii", ball(12)),
+        inflated=_pair(folder, "inflated.surf.gii", ball(12)),
+        sphere=_pair(folder, "sphere.surf.gii", ball(100, False)),
+        registration=_pair(folder, "reg.surf.gii", ball(100, False)),
+        thickness=_pair(folder, "thickness.shape.gii", map_of(lambda i: np.where(wall[i], 0, 4))),
+        sulc=_pair(folder, "sulc.shape.gii", map_of(lambda i: points[:, 2])),
+        curvature=_pair(folder, "curv.shape.gii", map_of(lambda i: points[:, 1] / 10)),
+    )
+
+
+@pytest.fixture(scope="module")
+def template(tmp_path_factory) -> FsLR:
+    """A small fsLR: a coarser sphere, its middle wall, an atlas that turns nothing, and three voxels below the cortex."""
+    folder = tmp_path_factory.mktemp("template")
+    coarse, faces = _icosphere(2)
+    fine, more = _icosphere(3)
+    labels = np.zeros((20, 20, 20), np.int16)
+    labels[4, 5, 6], labels[4, 5, 7], labels[9, 9, 9] = 26, 26, 16
+    affine = np.diag([-4.0, 4, 4, 1])
+    affine[:3, 3] = (38, -38, -38)
+    below = folder / "tpl-MNI152NLin6Asym_res-02_atlas-HCP_dseg.nii.gz"
+    lx.save(Image(np.asfortranarray(labels), affine), below)
+
+    def sphere(points, triangles):
+        return lambda path, i: _surface(path, points * 100, triangles, SIDES[i])
+
+    wall = [coarse[:, 0] * s < 0.8 for s in (1, -1)]
+    return FsLR(
+        "32k", "91k", "91,282", "2mm",
+        sphere=_pair(folder, "sphere.surf.gii", sphere(coarse, faces)),
+        cortex=_pair(folder, "cortex.label.gii", lambda path, i: _values(path, wall[i], SIDES[i])),
+        fsaverage=_pair(folder, "fsaverage.surf.gii", sphere(fine, more)),
+        fsaverage_on_fslr=_pair(folder, "there.surf.gii", sphere(fine, more)),
+        subcortex=below,
+    )  # fmt: skip
+
+
+SIZE, ZOOM = 40, 2.0
+AFFINE = np.diag([ZOOM, ZOOM, ZOOM, 1.0])
+AFFINE[:3, 3] = -(SIZE - 1) / 2 * ZOOM
+
+
+def _grid() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    axis = (np.arange(SIZE) - (SIZE - 1) / 2) * ZOOM
+    x, y, z = np.meshgrid(axis, axis, axis, indexing="ij")
+    return x, y, z
+
+
+def _radius(i: int) -> np.ndarray:
+    """Each voxel's distance to a hemisphere's middle (mm)."""
+    return np.sqrt(sum((a - c) ** 2 for a, c in zip(_grid(), CENTRES[i], strict=True)))
+
+
+def _head() -> np.ndarray:
+    """The T1w of the two balls."""
+    r = np.minimum(_radius(0), _radius(1))
+    return np.select([r < 10, r < 14, r < 18], [200, 100, 30], 5).astype(np.float32)
+
+
+def _volume(path: Path, data: np.ndarray, affine: np.ndarray = AFFINE) -> Path:
+    lx.save(Image(np.asfortranarray(data), affine), path)
+    return path
+
+
+# -- the files --------------------------------------------------------------------------------------
+
+
+def test_gifti_files_are_nibabels(tmp_path):
+    """The same bytes, for every kind of array; what is read is what was written."""
+    nb = pytest.importorskip("nibabel")
+    rng = np.random.default_rng(1)
+    system = _gifti.CoordinateSystem("NIFTI_XFORM_SCANNER_ANAT", "NIFTI_XFORM_TALAIRACH", rng.random((4, 4)))  # fmt: skip
+    made = _gifti.Gifti(
+        [
+            _gifti.Array("NIFTI_INTENT_POINTSET", rng.random((7, 3)), {"Name": "a < b & c", "Empty": ""}, system),
+            _gifti.Array("NIFTI_INTENT_TRIANGLE", np.arange(12).reshape(4, 3), type="NIFTI_TYPE_INT32", order="ColumnMajorOrder"),
+            _gifti.Array("NIFTI_INTENT_LABEL", np.arange(7) > 3, type="NIFTI_TYPE_UINT8", encoding="Base64Binary"),
+        ],
+        {"Date": "today"},
+        [_gifti.Label(0, "???", {"Red": 0.5, "Green": 1.0, "Blue": 0.0, "Alpha": 1.0})],
+    )  # fmt: skip
+    ours = _gifti.write(made, tmp_path / "ours.gii")
+    nb.save(nb.load(ours), tmp_path / "theirs.gii")
+    assert ours.read_bytes() == (tmp_path / "theirs.gii").read_bytes()
+    back = _gifti.read(ours)
+    assert back.arrays[0].metadata == {"Name": "a < b & c", "Empty": ""} and back.labels == made.labels  # fmt: skip
+    for a, b in zip(made.arrays, back.arrays, strict=True):
+        np.testing.assert_array_equal(np.asarray(a.data, dtype=b.data.dtype), b.data)
+    (tmp_path / "no.gii").write_text("no", "utf-8")
+    with pytest.raises(ValueError, match="not a GIFTI file"):
+        _gifti.read(tmp_path / "no.gii")
+    with pytest.raises(ValueError, match="no array of the intent POINTSET"):
+        _gifti.Gifti([]).of("POINTSET")
+
+
+def test_cifti_files_are_nibabels(tmp_path):
+    nb = pytest.importorskip("nibabel")
+    rng = np.random.default_rng(2)
+    parts = [
+        _cifti.Cortex("CIFTI_STRUCTURE_CORTEX_LEFT", np.array([0, 2, 5]), 9),
+        _cifti.Cortex("CIFTI_STRUCTURE_CORTEX_RIGHT", np.array([1]), 9),
+        _cifti.Voxels("CIFTI_STRUCTURE_BRAIN_STEM", np.array([[1, 2, 3], [4, 5, 6]])),
+    ]
+    table, grid = rng.random((4, 6)).astype(np.float32), ((9, 9, 9), np.diag([-2.0, 2, 2, 1]))
+    series = _cifti.write_series(tmp_path / "a.dtseries.nii", table, parts, grid, 0.72, {"a": 1})
+    maps = _cifti.write_maps(tmp_path / "a.dscalar.nii", table[:1, :4], parts[:2], ["x & y"], {})
+    for path, values in ((series, table), (maps, table[:1, :4])):
+        image = nb.load(path)
+        np.testing.assert_array_equal(np.asarray(image.dataobj), values)
+        nb.save(nb.Cifti2Image(values, image.header, image.nifti_header), tmp_path / "theirs.nii")
+        assert path.read_bytes() == (tmp_path / "theirs.nii").read_bytes()
+        np.testing.assert_array_equal(_cifti.read_matrix(path)[0], values)
+    axis = nb.load(series).header.get_axis(0)
+    assert (axis.step, axis.unit, axis.size) == (0.72, "SECOND", 4)
+    with pytest.raises(ValueError, match="not a CIFTI-2 file"):
+        _cifti.read_matrix(_volume(tmp_path / "v.nii", np.zeros((9, 9, 9), np.float32)))
+
+
+def test_lta_files(tmp_path):
+    """A way written and read again; and one from voxel to voxel, as FreeSurfer's older programs write it."""
+    nb = pytest.importorskip("nibabel")
+    turn = np.array([[0.0, 1, 0, 5], [-1, 0, 0, -3], [0, 0, 1, 2], [0, 0, 0, 1]])
+    oblique = AFFINE @ np.array([[0.8, 0.6, 0, 1], [-0.6, 0.8, 0, 2], [0, 0, 1.5, 3], [0, 0, 0, 1]])
+    data = np.zeros((5, 6, 7), np.float32)
+    nifti = _volume(tmp_path / "a.nii", data, oblique)
+    nb.save(nb.MGHImage(data, oblique), tmp_path / "b.mgz")
+    shape, affine = _lta._grid(tmp_path / "b.mgz")
+    assert shape == (5, 6, 7)
+    np.testing.assert_array_equal(affine, nb.load(tmp_path / "b.mgz").affine)
+    path = _lta.write_way(turn, tmp_path / "w.lta", moving=tmp_path / "b.mgz", target=nifti)
+    np.testing.assert_allclose(_lta.read_way(path), turn, atol=1e-6)
+    text = path.read_text("utf-8")
+    lines = text.splitlines()
+    voxels = np.linalg.inv(affine) @ np.linalg.inv(turn) @ np.asarray(read(nifti).affine)
+    lines[1] = "type      = 0 # LINEAR_VOX_TO_VOX"
+    lines[6:10] = [" ".join(f"{v:.15e}" for v in row) for row in voxels]
+    path.write_text("\n".join(lines) + "\n", "utf-8")
+    # (its source is the target, as nitransforms writes it)
+    np.testing.assert_allclose(_lta.read_way(path), turn, atol=1e-4)
+    path.write_text("no", "utf-8")
+    with pytest.raises(ValueError, match="not an LTA file"):
+        _lta.read_way(path)
+
+
+# -- the mask ---------------------------------------------------------------------------------------
+
+
+def _ball(radius: int) -> np.ndarray:
+    axis = np.arange(-radius, radius + 1)
+    x, y, z = np.meshgrid(axis, axis, axis, indexing="ij")
+    return np.argwhere(x**2 + y**2 + z**2 <= radius**2) - radius
+
+
+def _dilated(mask: np.ndarray, outside: bool = False) -> np.ndarray:
+    """Every voxel within 4 of one of ``mask`` (``outside``: what lies outside the image counts as one)."""
+    n = 4
+    wide = np.pad(mask, 2 * n, constant_values=outside)
+    out = np.zeros_like(wide)
+    for shift in _ball(n):
+        out |= np.roll(wide, tuple(shift), (0, 1, 2))
+    return out[(slice(2 * n, -2 * n),) * 3]
+
+
+@pytest.mark.parametrize("settings", [FIX, REPRODUCE], ids=["fix", "reproduce"])
+def test_the_mask_grows_by_what_looks_like_grey_matter(settings):
+    """Against the definition written out: a slab of brain that touches the image's first plane, a rim half as bright as
+    the grey matter and half dark."""
+    rng = np.random.default_rng(3)
+    shape = (26, 26, 26)
+    aseg = np.zeros(shape, np.int16)
+    aseg[3:16, 8:18, 8:18] = 3
+    aseg[6:12, 11:15, 11:15] = 41
+    aseg[14:16, 8:18, 8:18] = 42
+    head = np.where((np.arange(26) > 12)[None, :, None], 100, 20) + rng.random(shape) * 10
+    head = head.astype(np.float32)
+    head[aseg > 0] = 100 + 10 * rng.random(int((aseg > 0).sum()))
+    labels = (rng.random(shape) > 0.9).astype(np.int16) * 2
+    made = surfaces._grown(head, aseg, labels, settings, "head")
+
+    brain = ~_dilated(~_dilated(aseg > 0))
+    grown = brain.copy()
+    grey = np.where((aseg == 3) | (aseg == 42), head, 0)
+    for v in np.argwhere(_dilated(brain) & ~brain):
+        at = tuple(v)
+        if labels[at] == 2:
+            grown[at] = True
+            continue
+        low = v - 7
+        if (low < 0).any() and settings.reproduce:
+            continue
+        box = grey[tuple(slice(max(a, 0), a + 14) for a in low)]
+        box = box[box > 0]
+        grown[at] = box.size > 0 and abs(head[at] - box.mean()) / max(box.std(), 1e-5) < 2
+    grown = _dilated(~_dilated(~grown))
+    np.testing.assert_array_equal(made > 0, grown)
+    other = surfaces._grown(head, aseg, labels, REPRODUCE if settings == FIX else FIX, "head")
+    assert (made[:4] != other[:4]).any()  # beside the first plane, where fMRIPrep takes nothing in
+
+
+# -- the ribbon, fsLR, CIFTI --------------------------------------------------------------------------
+
+
+def test_ribbon_and_cortex(tmp_path, cortex):
+    t1w = _volume(tmp_path / "t1w.nii.gz", _head())
+    ribbon = surfaces.cortical_ribbon(
+        t1w, cortex.white, cortex.pial, out_dir=tmp_path, settings=FIX
+    )
+    found = np.asarray(read(ribbon).data) > 0
+    r = np.minimum(_radius(0), _radius(1))
+    assert found[(r > 10.3) & (r < 13.7)].all() and not found[(r < 9.7) | (r > 14.1)].any()
+
+    thickness = [_gifti.read(p).arrays[0].data for p in cortex.thickness]
+    left = thickness[0].copy()
+    hole = int(np.argmin(_gifti.read(cortex.sphere[0]).of("POINTSET").data[:, 0]))
+    left[hole] = 0
+    holed = (_values(tmp_path / "t.shape.gii", left, SIDES[0]), cortex.thickness[1])
+    made = surfaces.cortex_masks(cortex.midthickness, holed, out_dir=tmp_path, settings=FIX)
+    for path, values in zip(made, thickness, strict=True):
+        np.testing.assert_array_equal(_gifti.read(path).arrays[0].data, values > 0)
+        assert "UserName" not in _gifti.read(path).metadata
+
+
+def _on_template(cortex, template, folder: Path) -> tuple:
+    way = surfaces.register_to_fslr(cortex.registration, template, out_dir=folder, settings=FIX)
+    there = surfaces.surfaces_on_fslr(
+        cortex.white, cortex.pial, cortex.midthickness, way, template, out_dir=folder, settings=FIX
+    )
+    vertices = surfaces.cortex_masks(cortex.midthickness, cortex.thickness, out_dir=folder, settings=FIX)  # fmt: skip
+    return way, there, vertices
+
+
+def test_surfaces_and_maps_on_fslr(tmp_path, cortex, template):
+    way, there, vertices = _on_template(cortex, template, tmp_path)
+    for made, before in zip(way, cortex.registration, strict=True):
+        a, b = (_gifti.read(p).of("POINTSET").data for p in (made, before))
+        np.testing.assert_allclose(a, b, atol=1e-3)
+    points = _gifti.read(there.white[1]).of("POINTSET").data
+    assert len(points) == 162
+    np.testing.assert_allclose(np.linalg.norm(points - CENTRES[1], axis=1), 10, atol=0.3)
+    maps = surfaces.maps_on_fslr(
+        cortex, vertices, way, there.midthickness, template, subject="sub-1", out_dir=tmp_path, settings=FIX,
+    )  # fmt: skip
+    parts = surfaces.cortex_rows(template)
+    table, text = _cifti.read_matrix(maps.thickness)
+    assert table.shape == (1, sum(map(len, parts)))
+    np.testing.assert_allclose(table, 4, atol=1e-4)
+    assert "<MapName>thickness</MapName>" in text and "/home" not in text
+    height = np.concatenate([_gifti.read(p).of("POINTSET").data[r.vertices, 2] / 100 for p, r in zip(template.sphere, parts, strict=True)])  # fmt: skip
+    np.testing.assert_allclose(_cifti.read_matrix(maps.sulc)[0][0], -height, atol=0.05)
+
+
+@pytest.mark.parametrize("settings", [FIX, REPRODUCE], ids=["fix", "reproduce"])
+def test_a_run_on_grayordinates(tmp_path, cortex, template, settings):
+    """The cortex' voxels swing, its surroundings do not; three voxels below the cortex have courses of their own."""
+    way, there, vertices = _on_template(cortex, template, tmp_path)
+    r = np.minimum(_radius(0), _radius(1))
+    course = np.array([1.0, 2.0, 3.0, 2.0])
+    inside = ((r > 6) & (r < 18)).astype(np.float32)
+    in_t1w = _volume(tmp_path / "t1w.nii", inside[..., None] * course.astype(np.float32))
+    below = np.zeros((20, 20, 20, 4), np.float32)
+    below[4, 5, 6], below[4, 5, 7], below[9, 9, 9] = (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 5, 0)
+    # the same grid with its first axis the other way round
+    affine = np.asarray(read(template.subcortex).affine) @ np.array([[-1.0, 0, 0, 19], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])  # fmt: skip
+    in_mni = _volume(tmp_path / "mni.nii", below[::-1], affine)
+    made = grayordinates.on_grayordinates(
+        in_t1w, in_mni, cortex.white, cortex.pial, cortex.midthickness, there.midthickness, way, vertices,
+        template, 1.5, out_dir=tmp_path, settings=settings,
+    )  # fmt: skip
+    table, text = _cifti.read_matrix(made.image)
+    count = sum(map(len, surfaces.cortex_rows(template)))
+    assert table.shape == (4, count + 3)
+    np.testing.assert_allclose(table[:, :count], np.tile(course[:, None], count), atol=1e-4)
+    np.testing.assert_array_equal(table[:, count:].T, [(1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 5, 0)])
+    assert "4 5 6\n4 5 7" in text and 'SeriesStep="1.5"' in text
+    names = set(made.description["SpatialReference"]) - {"VolumeReference"}
+    known = {"CIFTI_STRUCTURE_CORTEX_LEFT", "CIFTI_STRUCTURE_CORTEX_RIGHT"}
+    assert (names == known) != settings.reproduce
+
+
+def test_the_atlas_that_templateflow_does_not_have(tmp_path):
+    """With ``--templates`` nothing is fetched: the message says what to save where."""
+    with pytest.raises(TemplateError, match="fs_L-to-fs_LR") as said:
+        templates_of(tmp_path)._fsaverage_on_fslr()
+    assert "https://" in str(said.value) and str(tmp_path / "atlases") in str(said.value)
+
+
+# -- FreeSurfer's folder ------------------------------------------------------------------------------
+
+
+def _reconstructed(folder: Path) -> Path:
+    """FreeSurfer's folder of the two balls."""
+    points, faces = _icosphere(3)
+    for name in surfaces.VOLUMES:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        lx.io.mgh.write_mgh(Image(np.asfortranarray(_head()), AFFINE), folder / name)
+    (folder / "surf").mkdir()
+    (folder / "label").mkdir()
+    for i, h in enumerate(("lh", "rh")):
+        for name, radius in (("white", 10), ("pial", 14), ("midthickness", 12), ("inflated", 12)):
+            s = formats.Surface(points * radius + CENTRES[i], faces)
+            formats.write_surface(s, folder / "surf" / f"{h}.{name}")
+        for name in ("sphere", "sphere.reg"):
+            formats.write_surface(
+                formats.Surface(points * 100, faces), folder / "surf" / f"{h}.{name}"
+            )
+        for name in ("thickness", "sulc", "curv"):
+            formats.write_values(
+                np.full(len(points), 4.0), folder / "surf" / f"{h}.{name}", len(faces)
+            )
+        (folder / "label" / f"{h}.cortex.label").write_text("#!ascii label\n0\n", "utf-8")
+    return folder
+
+
+def test_a_folder_that_is_not_finished(tmp_path):
+    folder = _reconstructed(tmp_path / "sub-1")
+    made = surfaces.reconstruction(folder)
+    assert made.pair("surf/white") == (folder / "surf/lh.white", folder / "surf/rh.white")
+    assert made.pair("label/cortex.label")[1] == folder / "label/rh.cortex.label"
+    (folder / "surf/rh.pial").unlink()
+    with pytest.raises(surfaces.ReconstructionError, match=r"no surf/rh\.pial"):
+        surfaces.reconstruction(folder)
+
+
+def _can(*programs: str) -> bool:
+    known = _replica.registry()
+    return all(known["freesurfer", p].original or _replica.find("freesurfer", p) for p in programs)
+
+
+@pytest.mark.skipif(not _can("mris_convert"), reason="mris_convert's replica is not installed")
+def test_the_surfaces_as_files(tmp_path):
+    """Moved to the T1w's space, and nothing in them says who made them where."""
+    made = surfaces.reconstruction(_reconstructed(tmp_path / "somebody" / "sub-1"))
+    way = tmp_path / "to_t1w.txt"
+    shift = np.eye(4)
+    shift[:3, 3] = (-5, 0, 0)  # a point of the T1w lies 5 mm further left in FreeSurfer's space
+    from larmorx.transforms.chain import _itk_linear_text
+
+    way.write_text(_itk_linear_text(shift), "utf-8")
+    out = tmp_path / "out"
+    out.mkdir()
+    found = surfaces.native_surfaces(made, way, out_dir=out, settings=FIX)
+    original = formats.read_surface(made["surf/lh.white"]).vertices
+    np.testing.assert_allclose(_gifti.read(found.white[0]).of("POINTSET").data - original, [(5, 0, 0)] * len(original), atol=1e-3)  # fmt: skip
+    sphere = _gifti.read(found.sphere[0]).of("POINTSET")
+    np.testing.assert_allclose(np.linalg.norm(sphere.data, axis=1), 100, atol=1e-3)
+    assert sphere.metadata["GeometricType"] == "Spherical"
+    middle = _gifti.read(found.midthickness[1]).of("POINTSET").metadata
+    assert middle["AnatomicalStructureSecondary"] == "MidThickness"
+    assert _gifti.read(found.sulc[0]).arrays[0].metadata["Name"] == "surf/lh.sulc"
+    files = sorted(out.iterdir())
+    assert len(files) == 18
+    for f in files:
+        text = f.read_text("utf-8")
+        assert "somebody" not in text and "UserName" not in text and "CMDLINE" not in text, f.name
+
+
+def test_the_ways_order(tmp_path, monkeypatch):
+    """A point of the T1w goes to FreeSurfer's space first, from there to the run's (PIPE-108)."""
+    from larmorx import freesurfer
+    from larmorx.pipelines.larmorprepx.surfaces import _way
+    from larmorx.transforms.chain import _itk_linear_text
+
+    folder = _reconstructed(tmp_path / "sub-1")
+    head = np.array([[0.0, -1, 0, 4], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
+    run = np.array([[1.0, 0, 0, 0], [0, 1, 0, 7], [0, 0, 1, 0], [0, 0, 0, 1]])
+    way = tmp_path / "head.txt"
+    way.write_text(_itk_linear_text(head), "utf-8")
+    volume = _volume(tmp_path / "ref.nii.gz", _head())
+
+    def coreg(moving, *, output, **_):
+        _lta.write_way(run, output, moving=volume, target=volume)
+
+    monkeypatch.setattr(freesurfer, "mri_coreg", coreg)
+    made = {}
+    for name, settings in (("fix", FIX), ("reproduce", dataclasses.replace(REPRODUCE, implementation="clean-room"))):  # fmt: skip
+        out = tmp_path / name
+        out.mkdir()
+        found = bold.register_to_cortex(
+            volume, surfaces.reconstruction(folder), way, boundary=False, out_dir=out, settings=settings
+        )  # fmt: skip
+        assert found.method == "mri_coreg" and list(out.iterdir()) == [found.transform]
+        made[name] = _way(found.transform)
+    np.testing.assert_allclose(made["fix"], run @ head, atol=1e-5)
+    np.testing.assert_allclose(made["reproduce"], head @ run, atol=1e-5)
+
+
+def test_the_surfaces_derivatives(tmp_path, cortex, template):
+    """fMRIPrep's names, and addresses that hold on every computer."""
+    from larmorx.pipelines.larmorprepx import anatomy
+    from larmorx.pipelines.larmorprepx.brain import Brain
+
+    raw = tmp_path / "data" / "sub-1" / "anat" / "sub-1_T1w.nii.gz"
+    raw.parent.mkdir(parents=True)
+    t1w = _volume(raw, _head())
+    work = tmp_path / "work"
+    work.mkdir()
+    way, there, vertices = _on_template(cortex, template, work)
+    maps = surfaces.maps_on_fslr(cortex, vertices, way, there.midthickness, template, subject="sub-1", out_dir=work, settings=FIX)  # fmt: skip
+    text = work / "way.txt"
+    text.write_text("#Insight Transform File V1.0\n", "utf-8")
+    labels = _volume(work / "seg.nii.gz", np.zeros((SIZE,) * 3, np.int32))
+    made = surfaces.Cortex(
+        surfaces.reconstruction(_reconstructed(tmp_path / "fs" / "sub-1")), surfaces.HeadWay(text, text), labels, labels,
+        cortex, labels, vertices, way, there, maps,
+    )  # fmt: skip
+    head = anatomy.Anatomy(
+        anatomy.Reference(t1w, (t1w,), (), (), (1, 1, 1), (1, 1, 1), None), Brain(t1w, t1w, t1w, t1w, t1w),
+        anatomy.Tissues(t1w, t1w, t1w, t1w), (), False, made,
+    )  # fmt: skip
+    out = Derivatives(tmp_path / "out", templates_of(tmp_path), FIX, tmp_path / "data")
+    placed, written = out.cortex(head)
+    names = {p.name.removeprefix("sub-1_") for p in written.files.values()}
+    assert len(names) == len(written.files) == 2 + 2 + 18 + 1 + 2 + 2 + 6 + 3
+    assert {
+        "from-T1w_to-fsnative_mode-image_xfm.txt", "from-fsnative_to-T1w_mode-image_xfm.txt",
+        "desc-aseg_dseg.nii.gz", "desc-aparcaseg_dseg.nii.gz", "desc-ribbon_mask.nii.gz",
+        "hemi-L_white.surf.gii", "hemi-R_space-fsaverage_desc-reg_sphere.surf.gii", "hemi-L_curv.shape.gii",
+        "hemi-L_space-fsLR_desc-reg_sphere.surf.gii", "hemi-R_desc-cortex_mask.label.gii",
+        "hemi-L_space-fsLR_den-32k_midthickness.surf.gii", "space-fsLR_den-91k_thickness.dscalar.nii",
+    } <= names  # fmt: skip
+    assert placed.cortex.surfaces.white[1] == written["white R"]
+    about = json.loads((written["cortex L"].parent / "sub-1_hemi-L_desc-cortex_mask.json").read_text("utf-8"))  # fmt: skip
+    assert about["Sources"][0] == "bids::sub-1/anat/sub-1_hemi-L_midthickness.surf.gii"

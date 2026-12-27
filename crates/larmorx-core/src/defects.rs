@@ -493,6 +493,16 @@ defects! {
         "--fallback-total-readout-time reaches the resampling into the run's own space and the T1w's, not the one into the templates: where the metadata give no readout time, the series there keep their distortion, without a message";
     PIPE_105 = "PIPE-105", "sdcflows init_fmap_derivatives_wf", true,
         "the RawSources of a field map's JSON file are the raw images' absolute paths on the computer that ran the pipeline";
+    PIPE_106 = "PIPE-106", "sMRIPrep init_gifti_surfaces_wf", true,
+        "the GIFTI files of the surfaces keep what FreeSurfer and Workbench wrote about the computer that made them: the account's and the computer's name, folders, command lines and times";
+    PIPE_107 = "PIPE-107", "niworkflows grow_mask", true,
+        "a voxel around FreeSurfer's brain is taken into the refined mask when it is as bright as the grey matter in a box around it; within seven voxels of the image's first planes the box comes out empty (its negative start counts from the other end) and the voxel is never taken in";
+    PIPE_108 = "PIPE-108", "fMRIPrep init_bbreg_wf", true,
+        "with FreeSurfer the way of a functional run to the T1w is made of two, to FreeSurfer's space and from there to the T1w's, and the two are multiplied in the wrong order: nothing when recon-all was given this T1w, an error of the size of the second when the reconstruction was made from another image";
+    PIPE_109 = "PIPE-109", "niworkflows GenerateCifti", true,
+        "the CIFTI file of a functional run and its JSON file name the cortex' surfaces CIFTI_STRUCTURE_LEFT_CORTEX and CIFTI_STRUCTURE_RIGHT_CORTEX, which are no structures of the format (CIFTI_STRUCTURE_CORTEX_LEFT and _RIGHT)";
+    PIPE_110 = "PIPE-110", "sMRIPrep init_ds_surface_masks_wf", true,
+        "the Sources of the cortex mask's JSON file are absolute paths on the computer that ran the pipeline";
     PD_01 = "PD-01", "pandas read_csv", true,
         "the default float parser (precise_xstrtod) keeps at most 17 digit characters, the leading zeros of 0.00... included, accumulates them in a double and divides by one power of ten, so most values to_csv writes (their shortest repr, up to 17 significant digits) are read back as another double, one or more units in the last place off";
     PD_02 = "PD-02", "pandas to_json", true,

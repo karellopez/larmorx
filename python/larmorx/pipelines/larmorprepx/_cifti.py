@@ -50,6 +50,8 @@ class Voxels:
 
 
 def _metadata(parent: ElementTree.Element, entries: Mapping[str, Any]) -> None:
+    if not entries:
+        return
     metadata = ElementTree.SubElement(parent, "MetaData")
     for name, value in entries.items():
         md = ElementTree.SubElement(metadata, "MD")

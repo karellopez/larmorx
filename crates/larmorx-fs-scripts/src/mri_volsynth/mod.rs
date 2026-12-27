@@ -455,7 +455,14 @@ fn after(
         } else {
             p.put_out(b"Smoothing\n");
             let norm = i32::from(o.normalised);
-            let made = p.mri_gaussian_smooth(m, deviation.into(), norm, Dst::Src, threads)?;
+            // (each of its threads holds eight rows of every slice, 2 MB here: two threads keep the memory near FreeSurfer's, and the
+            // values take longer than the smoothing. A diagnostic level names the threads.)
+            let few = if p.gdiag_no > 0 {
+                threads
+            } else {
+                threads.min(2)
+            };
+            let made = p.mri_gaussian_smooth(m, deviation.into(), norm, Dst::Src, few)?;
             if matches!(made, larmorx_fs_core::volume::VolOut::Nothing) {
                 status = failed(p, "--nogmnnorm: nothing is smoothed");
                 if status != 0 {

@@ -3036,7 +3036,7 @@ stop at the same 87 and ask about the same 108 entries.
 - D6 of 2026-10-26 stands: recon-all's atlases and `fsaverage` are fetched from FreeSurfer's own server on first use, each file's SHA-256 checked, never shipped by us. The user, told of it: "Yes? But how can they be downloaded and where?", then "Can
   we test if that download works and if we get what we need?"
 - **It works** (`validation/investigations/freesurfer-data-download/`): 109 files of the classic stream, all right; of 192 recorded steps of a whole recon-all, 173 by the clean rooms give what FreeSurfer recorded with the installed folder and with the
-  downloaded files alone, no value other with the download; the 19 others are OTHER both ways (17 of programs that build did not have). The list lacked eight meshes of `lib/bem` (`mri_watershed` and `mris_ca_label` open three of them in every run): listed since.
+  downloaded files alone, no value other with the download; the 19 others are OTHER both ways (17 of programs that build did not have). With batch 180's programs 182 steps, eight of the ten others of programs without a clean room yet. The list lacked eight meshes of `lib/bem` (`mri_watershed` and `mris_ca_label` open three of them in every run): listed since.
 - **What follows**: with `recon-all` inside larmorprepx, `larmorx fetch` brings all of them at once (for a computer without a network later on); the test again with batch 180's programs and before a release.
 
 ## 2026-12-27: how many relays a day (the orchestrator, by the user's rule that the week must last)

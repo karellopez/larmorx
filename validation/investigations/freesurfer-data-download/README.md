@@ -14,6 +14,9 @@ Asked by the user and measured on 2026-12-27:
   the other folder in a file (a transform's or a colour table's source). The 19 others are OTHER both ways: 17 of programs that build did
   not have, `talairach_avi` (a transform's numbers by at most 0.0006) and `mri_ca_register` (judged by FreeSurfer's own spread:
   `docs/validation/freesurfer-mri-ca-register-clean-room.md`).
+- **With batch 180's programs** (the same evening): 182 of the 192 steps, again no value other with the download; left are eight steps of the
+  five programs that have no clean room yet (`mri_watershed`, `defect2seg`, `mris_remove_intersection`, `vertexvol`, `pctsurfcon`) and the
+  two above.
 - **What the list lacked** (`opened.sh`, FreeSurfer's own programs under `strace`): the meshes `lib/bem/ic0.tri` to `ic7.tri`, left out
   with the package's code; listed since.
 

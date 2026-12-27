@@ -93,6 +93,82 @@ def P(name: str, *words: str, files=None) -> Call:
     return Call(name, words, files or {}, more=pairs)
 
 
+def geometry(
+    size=(8, 10, 12), voxel=(1.0, 1.0, 1.0), centre=(0.0, 0.0, 0.0), name="norm.mgz"
+) -> bytes:
+    """A volume's geometry as a morph's file holds it."""
+    axes = (-1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0)
+    return struct.pack(">4i15f", 1, *size, *voxel, *axes, *centre) + name.encode().ljust(512, b"\0")
+
+
+def morph(at: Path, change=None, **k) -> None:
+    """A morph of 4 x 5 x 6 nodes, 2 voxels apart (``specs/freesurfer-mri-ca-register.md`` §3.5); ``change`` alters
+    the nodes' table: original place, place, own numbers, label."""
+    n = k.get("grid", (4, 5, 6))
+    own = np.stack(np.meshgrid(*map(np.arange, n), indexing="ij"), -1).reshape(-1, 3)
+    first, now = own * 2.0, own * 2.0 + (own[:, [1, 2, 0]] % 3) * 0.25
+    label = own.sum(1) % 4 * 10
+    nodes = [first, now, own, label]
+    if change:
+        change(nodes)
+    out = struct.pack(">f4if", 1.0, *n, k.get("spacing", 2), k.get("exp_k", 20.0))
+    for f, p, i in zip(*nodes[:3], strict=True):
+        out += struct.pack(">6f3i", *f, *p, *i)
+    out += (
+        struct.pack(">i", 10)
+        + k.get("image", geometry())
+        + k.get("atlas", geometry(name="atlas.gca"))
+    )
+    out += struct.pack(">3i", 11, k.get("kind", 2), 12) + np.asarray(nodes[3], ">i4").tobytes()
+    if (m := k.get("affine")) is not None:
+        text = "Matrix " + " ".join(f"{v:10f}" for v in np.asarray(m, float).ravel())
+        out += struct.pack(">iiii", 31, 0, 0, 1600) + text.encode().ljust(1600, b"\0")
+    at.write_bytes(gzip.compress(out, mtime=0) if at.suffix == ".m3z" else out)
+
+
+def morphs(d: Path) -> None:
+    """``a.m3z`` and morphs that differ from it in one thing each."""
+
+    def places(nodes: list) -> None:
+        nodes[1][[7, 30]] += [[0.5, 0, -0.125], [0, 0.0625, 0]]
+
+    def begins(nodes: list) -> None:
+        nodes[0][11, 2] += 1
+
+    def numbers(nodes: list) -> None:
+        nodes[2][5] = (3, 3, 3)
+
+    def labels(nodes: list) -> None:
+        nodes[3][[2, 3, 50]] = 77
+
+    def all_of_them(nodes: list) -> None:
+        for f in (places, begins, numbers, labels):
+            f(nodes)
+
+    turned = np.eye(4)
+    turned[0, 1], turned[2, 3] = 0.25, -3
+    morph(d / "a.m3z")
+    morph(d / "copy.m3z")
+    morph(d / "plain.m3d")
+    morph(d / "places.m3z", places)
+    morph(d / "begins.m3z", begins)
+    morph(d / "numbers.m3z", numbers)
+    morph(d / "labels.m3z", labels)
+    morph(d / "all.m3z", all_of_them, kind=1, spacing=3, exp_k=5.0, image=geometry(centre=(1, 2, 3)), atlas=geometry((9, 9, 9), name="other.gca"))  # fmt: skip
+    morph(d / "smaller.m3z", grid=(3, 5, 4))
+    morph(d / "kind.m3z", kind=1)
+    morph(d / "image.m3z", image=geometry(voxel=(1.0, 1.0, 1.5)))
+    morph(d / "names.m3z", image=geometry(name="nu.mgz"))
+    morph(d / "affine.m3z", affine=np.eye(4))
+    morph(d / "affine2.m3z", affine=turned)
+    (d / "cut.m3z").write_bytes(b"nothing")
+    mgz(d / "a.mgz", BASE)
+
+
+def M(name: str, *words: str) -> Call:
+    return Call(name, words, {}, more=morphs)
+
+
 DIFF = [
     Call("none", []),
     Call("help", ["--help"]),
@@ -153,6 +229,30 @@ DIFF = [
     P("merge-edits", "--merge-edits", "a.mgz", "copy.mgz", "b.mgz", "m.mgz"),
     P("merge-edits-new", "--merge-edits", "b.mgz", "a.mgz", "seg.mgz", "m.mgz"),
     P("merge-edits-cannot", "--merge-edits", "a.mgz", "copy.mgz", "b.mgz", "none/m.mgz"),
+    M("morphs-same", "a.m3z", "copy.m3z"),
+    M("morphs-plain", "a.m3z", "plain.m3d", "--verbose"),
+    M("morphs-places", "a.m3z", "places.m3z"),
+    M("morphs-places-verbose", "a.m3z", "places.m3z", "--verbose"),
+    M("morphs-places-thresh", "a.m3z", "places.m3z", "--thresh", "0.1", "--verbose"),
+    M("morphs-places-log", "a.m3z", "places.m3z", "--log", "l.txt", "--no-exit-on-diff"),
+    M("morphs-begins", "a.m3z", "begins.m3z", "--verbose"),
+    M("morphs-numbers", "a.m3z", "numbers.m3z", "--verbose"),
+    M("morphs-labels", "a.m3z", "labels.m3z", "--verbose"),
+    M("morphs-all", "a.m3z", "all.m3z", "--verbose"),
+    M("morphs-all-short", "a.m3z", "all.m3z"),
+    M("morphs-smaller", "a.m3z", "smaller.m3z"),
+    M("morphs-kind", "a.m3z", "kind.m3z"),
+    M("morphs-image", "a.m3z", "image.m3z"),
+    M("morphs-names", "a.m3z", "names.m3z"),
+    M("morphs-affine-one", "a.m3z", "affine.m3z"),
+    M("morphs-affine-one-first", "affine.m3z", "a.m3z"),
+    M("morphs-affine-same", "affine.m3z", "affine.m3z"),
+    M("morphs-affine", "affine.m3z", "affine2.m3z"),
+    M("morphs-affine-thresh", "affine.m3z", "affine2.m3z", "--geo-thresh", "1"),
+    M("morphs-volume-second", "a.m3z", "a.mgz"),
+    M("morphs-volume-first", "a.mgz", "a.m3z"),
+    M("morphs-missing", "a.m3z", "x.m3z"),
+    M("morphs-cut", "a.m3z", "cut.m3z"),
 ]  # fmt: skip
 
 

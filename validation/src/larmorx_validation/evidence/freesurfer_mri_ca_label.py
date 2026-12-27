@@ -113,6 +113,11 @@ def example(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str
     ok = all(same.values())
     labelled = int(np.count_nonzero(seg))
     told = {"n": len(present), "labelled": f"{labelled:,}", "minutes": f"{fs.seconds(info)['fs'] / 60:.0f}"}  # fmt: skip
+    if through:  # what the voxels within 15 mm of the place are called
+        ijk = np.stack(np.meshgrid(*(np.arange(n) for n in seg.shape), indexing="ij"), -1)
+        near = np.linalg.norm(ijk @ img.affine[:3, :3].T + img.affine[:3, 3] - np.array(through), axis=-1) < 15  # fmt: skip
+        for key, labels in (("cortex", (3, 42)), ("white", (2, 41))):
+            told[key] = f"{100 * np.count_nonzero(np.isin(seg[near], labels)) / np.count_nonzero(near):.0f}"  # fmt: skip
     return {
         "id": ex_id, "title": title, "summary": summary.format(**told),
         "facts": [
@@ -165,7 +170,7 @@ def examples(ctx: core.Context) -> tuple[list[dict], list, list]:
                     summary="The same command on a head whose white matter is still ripening.")  # fmt: skip
     glioma = example(ctx, "label-ds005003", "ds005003-sub-RS001-classic", title="The call on a brain with a glioma", view="slices", plane="axial", through=(-24.4, 40.0, 45.0),
                      caption="the crosshair in the tumour.",
-                     shows="The atlas has no label for a tumour. Its voxels get the names of what the atlas expects there and of what is as bright: cortex, white matter, dark spots in it.",
+                     shows="The atlas has no label for a tumour. Its voxels get the names of what the atlas expects there and of what is as bright: within 15 mm of the tumour's middle {cortex} % of them are called cortex and {white} % white matter.",
                      summary="The three slices go through the tumour, a 70 ml frontal glioma. That the ports agree with FreeSurfer here too says nothing about the labels being right.")  # fmt: skip
     made = [adult, child, glioma]
     return [m[0] for m in made], [m[1] for m in made], [("The adult", adult[2]), ("The child", child[2]), ("With a glioma", glioma[2])]  # fmt: skip

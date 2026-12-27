@@ -124,8 +124,8 @@ CASES = {
     "area": f"{V} -area 1 {END}",
     "area-given": f"{V} -area 1 -L h.m3z identity.nofile {GIVEN}",
     "distance-given": f"{V} -DIST 1 -L h.m3z identity.nofile {GIVEN}",
-    "terms-together": f"-levels 2 -N 4 -FIXED -VF v.txt -MAP .5 -DIST 1 -area 1 -LIKELIHOOD .2 -L h.m3z identity.nofile {GIVEN}",
-    "three-levels": f"-levels 3 -N 5 -FIXED -VF v.txt -T h.lta g.mgh a.gca o.m3z",
+    "terms-together": f"{V} -MAP .5 -DIST 1 -area 1 -LIKELIHOOD .2 -L h.m3z identity.nofile {GIVEN}",
+    "three-levels": "-levels 3 -N 5 -FIXED -VF v.txt -T h.lta g.mgh a.gca o.m3z",
     "likelihood": f"{V} -LIKELIHOOD .5 {END}",
     "likelihood-alone": f"-levels 2 -N 2 -FIXED -VF v.txt -LL 0 -LIKELIHOOD .5 {END}",
     "two-likelihoods": f"{F} -LIKELIHOOD .5 {TWO}",
@@ -207,6 +207,11 @@ MASKS = (
 def masked(text: str, d: Path) -> str:
     # (FreeSurfer writes a NUL byte after an error's text: FS-01)
     text = freesurfer_words.untold(text).replace(str(d), "<folder>").replace("\0", "")
+    # (one a voxel, which larmorx tells once: FS-2321)
+    text = text.replace(
+        "error: No such file or directory\nerror: TransformSample: gcam has not been inverted!\n",
+        "",
+    )
     for a, b in MASKS:
         text = re.sub(a, b, text)
     return text
@@ -340,6 +345,16 @@ def clean(d: Path) -> None:
             f.unlink()
 
 
+def differences(a: dict, b: dict) -> dict[str, str]:
+    """What differs between FreeSurfer's run and another, by file or stream."""
+    if a["status"] == b["status"] == "139":
+        # where both crash, FreeSurfer's last lines were still in its buffer
+        lines = str(a["output"]).splitlines()[:-1]
+        a = a | {"output": "\n".join(lines)}
+        b = b | {"output": "\n".join(str(b["output"]).splitlines()[: len(lines)])}
+    return {k: t for k in {**a, **b} if (t := difference(k, a.get(k), b.get(k)))}
+
+
 def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
     """A case run by both, in one folder (the morph names its input whole)."""
     a = official(d, name)
@@ -350,12 +365,7 @@ def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
     env["PATH"] = "/usr/bin:/bin"
     env |= {k: v for k, v in os.environ.items() if k.startswith("LARMORX_CAREG_")}
     p = subprocess.run([*shlex.split(args.candidate), "--upstream-defects", args.mode, *argv], cwd=d, env=env, capture_output=True, text=True)  # fmt: skip
-    b = read(d, argv, p)
-    if a["status"] == b["status"] == "139":
-        # where both crash, FreeSurfer's last lines were still in its buffer
-        lines = str(a["output"]).splitlines()[:-1]
-        a["output"], b["output"] = "\n".join(lines), "\n".join(str(b["output"]).splitlines()[: len(lines)])  # fmt: skip
-    off = {k: t for k in {**a, **b} if (t := difference(k, a.get(k), b.get(k)))}
+    off = differences(a, read(d, argv, p))
     text = f"{name}: status {a['status']}, {'same' if not off else 'DIFFERENT: ' + ', '.join(off)}"
     if ids := freesurfer_words.told(p.stderr):
         text += f" (told: {', '.join(ids)})"

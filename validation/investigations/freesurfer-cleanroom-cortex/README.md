@@ -113,3 +113,21 @@ a vertex's points are weighted sums of its rows, sixteen frames at a time; the v
 places (FreeSurfer keeps each point's beside their sum). The compressed GIFTI file took most of what was left: every thread now takes a frame, and by default zlib-rs finds the
 same matches (level 2: files as large as zlib's level 6 makes them, 136.6 MB; level 1 158 MB in 0.7 s less). For the largest series the reading of the
 2.5 GB file is what is left.
+
+## `mri_surf2surf` (2026-12-27): equal
+
+580 chosen lines and some thousands of drawn ones on three small made subjects, the open probe (`freesurfer-mri-surf2surf-probe`: `COMPARE-PASS` with 400 drawn calls), the 26
+golden cases (`golden.py`), and 29 real calls on three heads and `fsaverage` at 1 and 4 threads (`samples.py compare --program mri_surf2surf`): with `reproduce` every file and line is
+FreeSurfer's, the bits of what is no number too; by default the same or the defect named. First timings (a busy machine, load 34 to 44 on 32 threads; whole runs, both programs on
+as many threads):
+
+| Call | FreeSurfer, 1, 4, 8 threads | clean room, 1, 4, 8 threads | memory |
+|---|---|---|---|
+| sub-01's thickness on `fsaverage` | 5.6, 5.0, 3.8 s | 0.20, 0.12, 0.12 s | 356 and 47 MiB |
+| a series of 240 time points on `fsaverage` | 7.2, 6.0, 6.2 s | 0.52, 0.47, 0.53 s | 619 and 304 MiB |
+| the same smoothed by 6 mm on its own surface, within the cortex | 21.1, 13.8, 12.5 s | 1.4, 0.7, 1.6 s | 514 and 150 MiB |
+| `recon-all -qcache`'s smoothing of the thickness by 25 mm on `fsaverage` | 4.0, 2.2, 2.3 s | 0.8, 0.3, 0.3 s | 397 and 47 MiB |
+
+**The design.** The spheres' vertices stand in the order of a grid's cells, so a search reads a few pieces of memory (`nearest.rs`), and the way between two surfaces is a list of
+pairs found once for all frames (`mapping.rs`). The averages with the neighbours' take sixteen frames side by side; a mask is a shorter list of neighbours, made once (`blur.rs`). The
+Gaussian on the sphere walks from a vertex over its neighbours once and applies the weights to every frame (`gaussian.rs`).

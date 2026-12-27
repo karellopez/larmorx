@@ -196,7 +196,7 @@ pub(crate) fn regions(p: &mut Process, places: impl Iterator<Item = f32>) -> Vec
     let mut of = Vec::new();
     for place in places {
         // (what is no `int` is the lowest one, as an x86-64 processor makes it)
-        let inside = place >= -2_147_483_648.0 && place < 2_147_483_648.0;
+        let inside = (-2_147_483_648.0..2_147_483_648.0).contains(&place);
         let k = if inside { place as i32 } else { i32::MIN };
         let region = match last {
             Some((before, region)) if before == k => region,

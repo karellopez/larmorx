@@ -171,7 +171,7 @@ impl Run<'_> {
                     self.along(&mut s, by, whole.as_ref().zip(kept.as_deref()))?;
                 }
                 if field == Field::Talairach {
-                    self.to_talairach(&mut s)?;
+                    self.in_talairach(&mut s)?;
                 }
                 if self.registered(&mut s, field)? {
                     return Ok(None);
@@ -258,7 +258,7 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn to_talairach(&mut self, s: &mut Surface) -> Result<(), Stop> {
+    fn in_talairach(&mut self, s: &mut Surface) -> Result<(), Stop> {
         let subject = self.o.source.subject.clone().unwrap_or_default();
         let m = self.p.devolve_xfm(&subject, None, None)?.new_object();
         let m = m.ok_or(Stop::Exit(1))?;

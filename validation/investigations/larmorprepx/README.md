@@ -33,3 +33,7 @@ apptainer exec --cleanenv --contain --env OPENBLAS_CORETYPE=Haswell -B FOLDER:/e
   lie beside that.
 - `functional_wiring.py`: PIPE-103 and PIPE-104 shown with fMRIPrep's own functions in its image.
 - `n4_shrink.py`: PIPE-97 measured: the functional reference's bias field fitted on an image shrunk by 2 (what niworkflows meant) and by 4 (what it does), over every recorded run.
+- `one_thread.py`: fMRIPrep's two registrations of the anatomy, recorded with one thread, run again by ANTs as built, by ANTs with exactly rounded maths, and by larmorx. ds000228-sub-pixar008, 2026-12-27, the brain extraction's: ANTs as built gives the
+  record's file, ANTs with exact maths larmorx's, bit for bit; 0.084 mm between the two.
+- `recorded_starts.py`: the affine part of a participant's normalisation in each recording, and in kept chains.
+- `fieldmap_fit.py`: a run's way to its field map, fMRIPrep's and larmorprepx's default one, judged by the registration's own measure.

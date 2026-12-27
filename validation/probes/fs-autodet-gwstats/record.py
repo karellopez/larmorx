@@ -24,18 +24,34 @@ import json
 import platform
 import re
 import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "validation" / "src"))
+
+from larmorx_validation.freesurfer import record_cases  # noqa: E402
+
 NAME = "freesurfer-mris-autodet-gwstats"
 PROGRAM = "mris_autodet_gwstats"
 REAL = re.compile(
     r"^(\S+) ([\w-]+): (SAME|DIFF) \(exit (\d+)\)(?:; == the run's file (\w+))?$", re.M
 )
-CASE = re.compile(r"^case (\d+): exit (\d+), .*?(SAME|DIFF)", re.M)
+CASE = re.compile(r"^case (\d+): exit (\d+), .*?(SAME|DIFF)[^:\n]*(?:: (.*))?$", re.M)
 EXTRA = re.compile(r"^([\w-]+): (SAME|DIFF[^;\n]*)(?:; the default (differs|is the same))?$", re.M)
+#: recon-all's two calls: what each is and its command.
+CALLS = {
+    k: (f"recon-all's call: the limits for the {side} hemisphere's surfaces",
+        f"mris_autodet_gwstats --o autodet.gw.stats.{h}.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf {h}.orig.premesh")
+    for k, h, side in (("1", "lh", "left"), ("2", "rh", "right"))
+}  # fmt: skip
+#: ``prog.py --real``'s other forms of the call.
+OTHER = {
+    "surfs": "--o both.dat --i brain.finalsurfs.mgz --wm wm.mgz --surfs lh.orig.premesh rh.orig.premesh",
+    "overrides": "--o ov.dat --i brain.finalsurfs.mgz --wm wm.mgz --lh-surf lh.orig.premesh -wlo 75 --max_csf 50 -ghi 88.5",
+}
 REPLAY = re.compile(r"^\S+ (\w+) t(\d+) \(\w+\):\s+(\d+) \): REPRODUCED;\s+skipped: (\d+)", re.M)
 
 
@@ -82,6 +98,22 @@ def speed(result: dict) -> list:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--replays", type=Path, required=True)
+    ap.add_argument(
+        "--steps",
+        nargs=2,
+        type=Path,
+        required=True,
+        help="the replay tool's texts, reproduce and fix",
+    )
+    ap.add_argument(
+        "--quick",
+        type=Path,
+        nargs="+",
+        required=True,
+        help="time_steps.py's files (its --base the clean room)",
+    )
+    ap.add_argument("--quick-note", required=True, help="where and beside what these were taken")
+    ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
     ap.add_argument("--real", type=Path, required=True)
     ap.add_argument("--golden-log", type=Path, required=True)
     ap.add_argument("--extra", type=Path, required=True)
@@ -92,7 +124,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--beside", default="", help="what else ran on the machine during the timings")
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
     a = ap.parse_args(argv)
-    stamp = commit()
+    stamp = a.commit or commit()
+    steps = record_cases.recorded_steps({"reproduce": a.steps[0], "fix": a.steps[1]})
     replays = [
         {"mode": m[0], "threads": int(m[1]), "reproduced": int(m[2]), "skipped": int(m[3])}
         for m in REPLAY.findall(a.replays.read_text(encoding="utf-8"))
@@ -134,6 +167,16 @@ def main(argv: list[str] | None = None) -> int:
             }
         )
     times = speed(json.loads(a.times.read_text(encoding="utf-8")))
+    listed = record_cases.recorded(steps, CALLS)
+    for run, form, verdict, *_ in rows:
+        if form in OTHER:  # (the recorded calls themselves: above)
+            same = verdict == "SAME"
+            listed.append(record_cases.entry(f"options/{run}-{form}", "options", "a recorded head, called otherwise", f"{PROGRAM} {OTHER[form]}", "pass" if same else "fail", "1/1" if same else "0/1",
+                                             "FreeSurfer's exit status, lines and file, every one, in both modes"))  # fmt: skip
+    for c in CASE.findall(golden_text):
+        good = c[2] == "SAME"
+        listed.append(record_cases.entry(f"options/made-{int(c[0]):03d}", "options", "a small made head", f"{PROGRAM} {c[3]}", "fail" if not good else "both-error" if c[1] != "0" else "pass", "1/1" if good else "0/1",
+                                         "FreeSurfer's exit status, lines and file, every one, in `reproduce`"))  # fmt: skip
     payload = {
         "name": NAME,
         "tool": f"{PROGRAM} (FreeSurfer 8.2.0)",
@@ -157,7 +200,11 @@ def main(argv: list[str] | None = None) -> int:
         "extra": extra,
         "fs1600_official": [{"input": f[0], "exit": int(f[1]), "output": f[2]} for f in fs1600],
         "memory": memory,
-        "speed": {"rows": times, "beside": a.beside},
+        "steps": steps,
+        "cases": listed,
+        "speed": record_cases.speed_from(a.quick, {"1": "recon-all's call, left"}, steps),
+        "speed_note": a.quick_note,
+        "speed_of_eight_calls": {"rows": times, "beside": a.beside},
     }
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{NAME}.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")

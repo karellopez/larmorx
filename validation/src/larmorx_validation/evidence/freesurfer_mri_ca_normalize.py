@@ -122,7 +122,7 @@ def example(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str
     ex = exm.Example(ctx, grid, region, view=view)
     out = "volume"
     cut = np.where(brain, nu, 0).astype(nu.dtype)
-    ex.add(exm.Panel("nu", "input", f"the input: {IN}, inside the mask", "the head without its uneven brightness, as the scanner's coils left it", {out: cut}))  # fmt: skip
+    ex.add(exm.Panel("nu", "input", f"the input: {IN}, inside the mask", "the head after the unevenness that a scanner's coils leave was taken out", {out: cut}))  # fmt: skip
     for s in sides:
         name, sub = fs.label(PROGRAM, s)
         ex.add(exm.Panel(s.label, "original" if s.who == "original" else "larmorx", name, sub, {out: arrays[s.label]}))  # fmt: skip
@@ -172,7 +172,7 @@ def example(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str
         for key, x in (("near", through[0]), ("mirror", 2 * middle - through[0])):
             told[key] = f"{int((np.linalg.norm(xyz - [x, *through[1:]], axis=1) < 15).sum()):,}"
     f = fixed.get("replica-fix")
-    tail = f" By default both also correct a slip of FreeSurfer's in the choice of the control points, which moves {100 * f['n'] / f['of']:.0f} % of the brain's voxels, nearly all by 1." if f else ""  # fmt: skip
+    tail = f" By default both also correct a slip of FreeSurfer's in the choice of the control points, which moves {100 * f['n'] / f['of']:.0f} % of the brain's voxels, {'nearly all by 1' if f['one'] > 0.99 * f['n'] else '{:.0f} % of them by 1 and none by more than {}'.format(100 * f['one'] / f['n'], f['most'])}." if f else ""  # fmt: skip
     return {
         "id": ex_id, "title": title, "summary": summary.format(**told),
         "facts": [

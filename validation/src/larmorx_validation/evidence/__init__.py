@@ -55,6 +55,7 @@ TOOLS: dict[str, str] = {
     "freesurfer-mri-pretess": "freesurfer_mri_pretess",
     "freesurfer-mri-ca-label": "freesurfer_mri_ca_label",
     "freesurfer-mri-ca-normalize": "freesurfer_mri_ca_normalize",
+    "freesurfer-mris-autodet-gwstats": "freesurfer_mris_autodet_gwstats",
     "freesurfer-mris-inflate": "freesurfer_mris_inflate",
     "freesurfer-mris-smooth": "freesurfer_mris_smooth",
     "freesurfer-mris-curvature": "freesurfer_mris_curvature",

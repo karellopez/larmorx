@@ -665,7 +665,9 @@ pub fn mri_build_voronoi_diagram(
     // source's extent; its marks are then kept as bytes
     let frontier_ok = ctrl.mtype == MRI_UCHAR
         && (ec.w, ec.h, ec.d) == (e.w, e.h, e.d)
-        && matches!(ver, Ver::Uchar | Ver::Float | Ver::Short);
+        && matches!(ver, Ver::Uchar | Ver::Float | Ver::Short)
+        // its lists name voxels by 32 bits
+        && u32::try_from(e.n()).is_ok();
     // a byte control volume laid out in one buffer, of the source's extent: its bytes read
     // straight (each the value `MRIgetVoxVal` gives; relay 62, speed)
     let plain_ctrl = frontier_ok && PlainVoxels::of(ctrl).is_some();
@@ -774,15 +776,14 @@ pub fn mri_build_voronoi_diagram(
         const TMP8: u8 = CONTROL_TMP as u8;
         const NBR8: u8 = CONTROL_NBR as u8;
         let marked = &mut marks8;
-        let mut frontier: Vec<usize> = Vec::new();
-        let mut tmp0: Vec<usize> = Vec::new();
-        for (p, &m) in marked.iter().enumerate() {
-            if m == NBR8 {
-                frontier.push(p);
-            } else if m == TMP8 {
-                tmp0.push(p);
-            }
-        }
+        // the first step's frontier is every control point, a head's worth: it is not listed but read off the
+        // marks; the lists are of the voxels reached after it (32 bits a voxel)
+        let mut frontier: Option<Vec<u32>> = None;
+        let mut tmp0: Vec<u32> = (0u32..)
+            .zip(marked.iter())
+            .filter(|&(_, &m)| m == TMP8)
+            .map(|(p, _)| p)
+            .collect();
         let coords = |p: usize| -> (i32, i32, i32) {
             (
                 (p % ec.w) as i32,
@@ -844,18 +845,18 @@ pub fn mri_build_voronoi_diagram(
                 break;
             }
             let mut nchanged = 0i32;
-            let mut next: Vec<usize> = Vec::new();
-            for &p in &frontier {
+            let mut next: Vec<u32> = Vec::new();
+            let mut reach = |marked: &mut [u8], p: usize| {
                 let (x, y, z) = coords(p);
                 if inner(x, y, z) {
                     for &o in &offs {
                         let j = (p as isize + o) as usize;
                         if marked[j] == NONE8 {
                             marked[j] = TMP8;
-                            next.push(j);
+                            next.push(j as u32);
                         }
                     }
-                    continue;
+                    return;
                 }
                 for zk in -1..=1 {
                     let zi = tc.zi(z + zk);
@@ -865,22 +866,36 @@ pub fn mri_build_voronoi_diagram(
                             let j = ec.at(tc.xi(x + xk), yi, zi);
                             if marked[j] == NONE8 {
                                 marked[j] = TMP8;
-                                next.push(j);
+                                next.push(j as u32);
                             }
                         }
                     }
                 }
-            }
-            for &p in &frontier {
-                marked[p] = MARKED8;
+            };
+            if let Some(f) = &frontier {
+                for &p in f {
+                    reach(marked, p as usize);
+                }
+                for &p in f {
+                    marked[p as usize] = MARKED8;
+                }
+            } else {
+                for p in 0..marked.len() {
+                    if marked[p] == NBR8 {
+                        reach(marked, p);
+                    }
+                }
+                for m in marked.iter_mut().filter(|m| **m == NBR8) {
+                    *m = MARKED8;
+                }
             }
             next.append(&mut tmp0);
             for &p in &next {
-                marked[p] = NBR8;
+                marked[p as usize] = NBR8;
             }
-            frontier = next;
-            let visited = frontier.len() as i32;
-            for &p in &frontier {
+            let visited = next.len() as i32;
+            for &p in &next {
+                let p = p as usize;
                 let (x, y, z) = coords(p);
                 let mut mean = 0.0f32;
                 let mut n = 0i32;
@@ -920,6 +935,7 @@ pub fn mri_build_voronoi_diagram(
             if !(nchanged > 0 && total > 0) {
                 break;
             }
+            frontier = Some(next);
         }
     }
     // otherwise the full scans of every step (the loop ends with its own `break`)

@@ -32,6 +32,8 @@ use larmorx_image::FilterError;
 use larmorx_image::itk_math::{almost_equal_f32, almost_equal_f64};
 use rayon::prelude::*;
 
+use super::grids::gathered;
+
 const CHUNK: usize = 1 << 16;
 
 /// A voxel-wise operation of `ImageMath<DIM>`.
@@ -208,27 +210,7 @@ pub fn operand_values(
              ANTs does)"
         )));
     }
-    let n: usize = first.iter().product();
-    let mut out = Vec::with_capacity(n);
-    let mut outside = 0;
-    for linear in 0..n {
-        let mut rest = linear;
-        let mut offset = 0;
-        let mut stride = 1;
-        for (axis, &extent) in first.iter().enumerate() {
-            offset += (rest % extent) * stride;
-            rest /= extent;
-            stride *= size[axis];
-        }
-        out.push(match data.get(offset) {
-            Some(&v) => v,
-            None => {
-                outside += 1;
-                0.0
-            }
-        });
-    }
-    Ok(Some((out, outside)))
+    Ok(Some(gathered(data, size, first)))
 }
 
 /// What [`arithmetic`] returns.
@@ -286,10 +268,8 @@ pub fn arithmetic(
                     &defects::ANTS_07,
                     format!(
                         "the second image ({bsize:?}) is smaller than the first ({size:?}) and is \
-                         read at the first image's indices as ANTs reads it; {outside} of {} \
-                         reads land beyond its voxels, where ANTs reads whatever memory follows: \
-                         here 0",
-                        a.len()
+                         read at the first image's indices as ANTs reads it; {outside} of these \
+                         reads lie beyond its memory: there 0, in ANTs whatever it finds"
                     ),
                 );
             }
@@ -373,7 +353,7 @@ pub fn arithmetic(
                     continue;
                 }
                 let corrected = if d == 0.0 { 0.0 } else { a[i] / d };
-                if corrected.to_bits() != result.to_bits() {
+                if corrected != result && !(corrected.is_nan() && result.is_nan()) {
                     changed += 1;
                 }
                 *v = if mode.fix() { corrected } else { result };
@@ -451,7 +431,32 @@ pub fn negative(
             Some((hi, lo)) => Some((hi.max(v), lo.min(v))),
         })
         .unwrap_or((mx, mn));
+    // Each value from the range's top, computed as ANTs does (a constant image: from 1).
+    let negated = |mx: f64, mn: f64| -> Result<Vec<f32>, FilterError> {
+        let (mx, mn) = if almost_equal_f64(mx, mn) {
+            (1.0, 0.0)
+        } else {
+            (mx, mn)
+        };
+        Ok(parallel::with_threads(n_threads, || {
+            data.par_iter()
+                .with_min_len(CHUNK)
+                .map(|&v| {
+                    let mut pix = f64::from(v);
+                    pix = (pix - mn) / (mx - mn);
+                    pix = (1.0 - pix) * (mx - mn);
+                    pix as f32
+                })
+                .collect()
+        })?)
+    };
+    let mut out = negated(mx, mn)?;
     if (tmx, tmn) != (mx, mn) {
+        let corrected = negated(tmx, tmn)?;
+        let same = |(a, b): (&f32, &f32)| a == b || (a.is_nan() && b.is_nan());
+        if out.iter().zip(&corrected).all(same) {
+            return Ok((out, notices.into_vec()));
+        }
         let detail = format!(
             "the range is [{tmn}, {tmx}]; ANTs finds [{}, {mx}]",
             if mn == 1.0e12 {
@@ -462,24 +467,9 @@ pub fn negative(
         );
         notices.add(&defects::ANTS_11, detail);
         if mode.fix() {
-            (mx, mn) = (tmx, tmn);
+            out = corrected;
         }
     }
-    if almost_equal_f64(mx, mn) {
-        mx = 1.0;
-        mn = 0.0;
-    }
-    let out = parallel::with_threads(n_threads, || {
-        data.par_iter()
-            .with_min_len(CHUNK)
-            .map(|&v| {
-                let mut pix = f64::from(v);
-                pix = (pix - mn) / (mx - mn);
-                pix = (1.0 - pix) * (mx - mn);
-                pix as f32
-            })
-            .collect()
-    })?;
     Ok((out, notices.into_vec()))
 }
 
@@ -622,7 +612,7 @@ mod tests {
         // Offsets i + 2j: 0, 1, 2, 2, 3, 4 (the last beyond the 4 values).
         assert_eq!(out.data, [10.0, 40.0, 90.0, 120.0, 200.0, 0.0]);
         assert_eq!(ids(&out.notices), ["ANTS-07"]);
-        assert!(out.notices[0].detail.contains("1 of 6"));
+        assert!(out.notices[0].detail.contains("1 of these reads"));
     }
 
     #[test]

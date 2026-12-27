@@ -2,9 +2,9 @@
  "name": "freesurfer-mri-label2label",
  "tool": "mri_label2label (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "f5ba6198d20c",
- "build_commit": "f5ba6198d20c",
- "generated": "2026-12-24",
+ "larmorx_commit": "3d2d3ec9dafd",
+ "build_commit": "547ea127f",
+ "generated": "2026-12-25",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mri_label2label/) on larmorx-freesurfer-surf (cortexlabel.rs, labelmap.rs, the surface reader, hash tables and label functions), the larmorx-freesurfer program",
  "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_label2label) and its recon-all runs' recorded mri_label2label steps (oracles/freesurfer-8.2.0/runs/)",
@@ -15,6 +15,7 @@
     "ds000005-sub-01-v8",
     "ds000228-sub-pixar008-classic",
     "ds000228-sub-pixar008-v8",
+    "ds000256-sub-CTS203-classic-t2pial",
     "ds002422-sub-02-classic",
     "ds002422-sub-02-v8",
     "ds004173-sub-603309-classic",
@@ -24,13 +25,13 @@
     "ds005454-sub-16-classic",
     "ds005454-sub-16-v8"
    ],
-   "steps": 888,
+   "steps": 962,
    "verdicts": {
-    "REPRODUCED": 888
+    "REPRODUCED": 962
    },
    "seconds": {
-    "recorded": 3020.3,
-    "replayed": 1889.0
+    "recorded": 4360.3,
+    "replayed": 1962.0
    }
   },
   "fix": {
@@ -39,6 +40,7 @@
     "ds000005-sub-01-v8",
     "ds000228-sub-pixar008-classic",
     "ds000228-sub-pixar008-v8",
+    "ds000256-sub-CTS203-classic-t2pial",
     "ds002422-sub-02-classic",
     "ds002422-sub-02-v8",
     "ds004173-sub-603309-classic",
@@ -48,84 +50,83 @@
     "ds005454-sub-16-classic",
     "ds005454-sub-16-v8"
    ],
-   "steps": 888,
+   "steps": 962,
    "verdicts": {
-    "REPRODUCED": 888
+    "REPRODUCED": 962
    },
    "seconds": {
-    "recorded": 3020.3,
-    "replayed": 1950.2
+    "recorded": 4360.3,
+    "replayed": 2037.8
    }
   }
  },
  "golden": {
   "cases": 93,
-  "not_run": 1,
   "reproduce": "40ec72533787d6db9583b29e584707c43dcdb66c6104b6d84d6be3ea6ba5e871",
   "fix": "bf59a697924c3c9623189e10ba758e0f719a0e78c519454cdf7494bd7c274535",
-  "official": "a2f59843f2b5e07e080607ecfb073a219fe45232c09fc0e775a06baad218e8f9",
+  "official": "40ec72533787d6db9583b29e584707c43dcdb66c6104b6d84d6be3ea6ba5e871",
   "cases_differ": 0
  },
  "memory": [
   {
    "case": "mri_label2label map ds000005-sub-01-classic",
    "mode": "reproduce",
-   "larmorx_mib": 386.9,
-   "freesurfer_mib": 515.3
+   "larmorx_mib": 386.5,
+   "freesurfer_mib": 514.8
   },
   {
    "case": "mri_label2label map ds000005-sub-01-classic",
    "mode": "fix",
-   "larmorx_mib": 387.1,
-   "freesurfer_mib": 515.3
+   "larmorx_mib": 386.8,
+   "freesurfer_mib": 514.8
   },
   {
    "case": "mri_label2label cortex ds000005-sub-01-classic",
    "mode": "reproduce",
-   "larmorx_mib": 298.4,
-   "freesurfer_mib": 298.5
+   "larmorx_mib": 298.8,
+   "freesurfer_mib": 297.8
   },
   {
    "case": "mri_label2label cortex ds000005-sub-01-classic",
    "mode": "fix",
-   "larmorx_mib": 297.5,
-   "freesurfer_mib": 298.5
+   "larmorx_mib": 299.3,
+   "freesurfer_mib": 297.8
   },
   {
    "case": "mri_label2label cortex ds005454-sub-16-v8",
    "mode": "reproduce",
-   "larmorx_mib": 314.7,
-   "freesurfer_mib": 315.0
-  },
-  {
-   "case": "mri_label2label cortex ds005454-sub-16-v8",
-   "mode": "fix",
    "larmorx_mib": 315.0,
-   "freesurfer_mib": 315.0
+   "freesurfer_mib": 314.6
+  },
+  {
+   "case": "mri_label2label cortex ds005454-sub-16-v8",
+   "mode": "fix",
+   "larmorx_mib": 314.9,
+   "freesurfer_mib": 314.6
   },
   {
    "case": "mri_label2label mask ds000005-sub-01-classic",
    "mode": "reproduce",
-   "larmorx_mib": 415.4,
-   "freesurfer_mib": 556.4
+   "larmorx_mib": 417.6,
+   "freesurfer_mib": 557.4
   },
   {
    "case": "mri_label2label mask ds000005-sub-01-classic",
    "mode": "fix",
-   "larmorx_mib": 416.4,
-   "freesurfer_mib": 556.4
+   "larmorx_mib": 416.5,
+   "freesurfer_mib": 557.4
   },
   {
    "case": "mri_label2label bary ds000005-sub-01-classic",
    "mode": "reproduce",
-   "larmorx_mib": 156.9,
-   "freesurfer_mib": 150.5
+   "larmorx_mib": 160.6,
+   "freesurfer_mib": 149.9
   },
   {
    "case": "mri_label2label bary ds000005-sub-01-classic",
    "mode": "fix",
-   "larmorx_mib": 156.8,
-   "freesurfer_mib": 150.5
+   "larmorx_mib": 161.7,
+   "freesurfer_mib": 149.9
   }
  ],
  "extra": [
@@ -177,30 +178,30 @@
    {
     "threads": 1,
     "steps": [
-     "ds000005-sub-01-classic 0049-mri_label2label",
-     "ds000005-sub-01-classic 0111-mri_label2label",
-     "ds005454-sub-16-v8 0052-mri_label2label",
-     "ds005454-sub-16-v8 0114-mri_label2label"
+     "ds000005-sub-01-classic 0113-mri_label2label",
+     "ds000005-sub-01-classic 0154-mri_label2label",
+     "ds005454-sub-16-classic 0113-mri_label2label",
+     "ds005454-sub-16-classic 0154-mri_label2label"
     ],
-    "rounds": 3,
-    "freesurfer_s": 44.46,
-    "port_s": 11.42,
+    "rounds": 2,
+    "freesurfer_s": 26.48,
+    "port_s": 9.78,
     "per_step_s": [
      [
-      14.23,
-      3.5
+      7.24,
+      2.23
      ],
      [
-      5.68,
-      1.95
+      6.53,
+      3.61
      ],
      [
-      16.84,
-      3.76
+      7.28,
+      2.08
      ],
      [
-      7.72,
-      2.21
+      5.43,
+      1.87
      ]
     ],
     "port_faster_in_every_step": true,
@@ -209,70 +210,38 @@
    {
     "threads": 4,
     "steps": [
-     "ds000005-sub-01-classic 0049-mri_label2label",
-     "ds000005-sub-01-classic 0111-mri_label2label",
-     "ds005454-sub-16-v8 0052-mri_label2label",
-     "ds005454-sub-16-v8 0114-mri_label2label"
+     "ds000005-sub-01-classic 0113-mri_label2label",
+     "ds000005-sub-01-classic 0154-mri_label2label",
+     "ds005454-sub-16-classic 0113-mri_label2label",
+     "ds005454-sub-16-classic 0154-mri_label2label"
     ],
-    "rounds": 3,
-    "freesurfer_s": 45.43,
-    "port_s": 11.2,
+    "rounds": 2,
+    "freesurfer_s": 23.94,
+    "port_s": 7.29,
     "per_step_s": [
      [
-      16.82,
-      3.91
+      7.56,
+      1.73
      ],
      [
-      7.24,
-      2.05
+      5.88,
+      1.52
      ],
      [
-      15.39,
-      3.33
+      4.93,
+      2.31
      ],
      [
-      5.98,
-      1.92
-     ]
-    ],
-    "port_faster_in_every_step": true,
-    "exit_ok": true
-   },
-   {
-    "threads": 8,
-    "steps": [
-     "ds000005-sub-01-classic 0049-mri_label2label",
-     "ds000005-sub-01-classic 0111-mri_label2label",
-     "ds005454-sub-16-v8 0052-mri_label2label",
-     "ds005454-sub-16-v8 0114-mri_label2label"
-    ],
-    "rounds": 3,
-    "freesurfer_s": 45.93,
-    "port_s": 10.82,
-    "per_step_s": [
-     [
-      16.09,
-      3.38
-     ],
-     [
-      7.44,
-      2.24
-     ],
-     [
-      16.19,
-      3.43
-     ],
-     [
-      6.21,
-      1.78
+      5.57,
+      1.73
      ]
     ],
     "port_faster_in_every_step": true,
     "exit_ok": true
    }
   ],
-  "beside": "eight other agents' runs and this track's robust programs (load 28 to 50 on 32 threads): a first estimate",
-  "build_commit": "f5ba6198d20c"
+  "beside": "other work (load 40 to 80)",
+  "build_commit": "547ea127f"
  },
  "not_ported": []
 }

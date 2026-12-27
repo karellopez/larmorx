@@ -1313,7 +1313,9 @@ impl Process {
         if to_err {
             self.put_err(b)
         } else {
-            self.put_out(b)
+            self.put_out(b);
+            // (what is said on standard error next stands after it)
+            let _ = self.out().flush();
         }
     }
 

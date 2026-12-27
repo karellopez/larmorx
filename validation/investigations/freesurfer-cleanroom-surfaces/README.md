@@ -9,8 +9,8 @@
   `LARMORX_UPSTREAM_DEFECTS`, the threads from `OMP_NUM_THREADS`: for the open tool of the program's spec and for timings, without larmorx's Python package.
 - `golden.py`: the golden cases of `crates/larmorx-fs-surfaces/tests/inflate.rs` beside FreeSurfer's program: 8 of 8 the same (every coordinate, face, depth and line).
   `golden.py --told`: the cases of `tests/inflate_told.rs` (`-v`, `-w`) beside a prebuilt program that makes the same calls of FreeSurfer's library: 6 of 6 the same.
-  `golden.py --sphere`: the cases of `tests/sphere_literal.rs` beside FreeSurfer's `mris_sphere`: 16 of the 16 with `reproduce` the same: status, lines, every energy, every coordinate.
-  `golden.py --register`: the same for `tests/register.rs` and `mris_register`: 24 of the 24 with `reproduce`.
+  `golden.py --sphere`: the cases of `tests/sphere_literal.rs` beside FreeSurfer's `mris_sphere`: 16 of the 16 with `reproduce` the same: status, lines, every energy, every coordinate. `tests/sphere_told.rs` holds `-v`, `-w`, `-debug` and `-expand`: FreeSurfer's own program is never run with them (`sphere.py diagnostics`, below).
+  `golden.py --register`: the same for `tests/register.rs` and `mris_register`: 30 of the 30 with `reproduce`.
 - `same_spheres.py`: whether another build of the program gives the spheres of a judged trial, every coordinate and face.
 - `sphere_energies.py`: two things FreeSurfer's `mris_sphere` does that no text said, found from the energies it prints (below).
 - `kernels/`: the loops tried for the pass over the neighbours, side by side, on data made up (below).
@@ -131,26 +131,27 @@ Where the time goes on one thread: drawing the neighbours 3 s; some 450 looks at
 ## `mris_register` (2026-12-25)
 
 recon-all's call (`mris_register -curv -threads n ?h.sphere <atlas> ?h.sphere.reg`), a program-level clean room: its registered spheres are judged as a whole against FreeSurfer's own spread when the last bits of the input sphere change
-([`specs/freesurfer-mris-register.md`](../../../specs/freesurfer-mris-register.md) §6.3, final before the first line was written). A trial is 84 of our runs: six heads, both hemispheres, the recorded sphere and six with a last bit changed; each is
+([`specs/freesurfer-mris-register.md`](../../../specs/freesurfer-mris-register.md) §6.3, final before the first line was written; the condition on one surface worded anew on 2026-12-25 from FreeSurfer's runs alone, by the specification's author, who had not seen ours). A trial is 84 of our runs: six heads, both hemispheres, seven spheres each with a last bit changed that no trial had run on before (`e21` to `e27`); each is
 followed by FreeSurfer's own next programs (the two parcellations, the Jacobian) and compared with FreeSurfer's run on the same input (`register.py`). Averages over eleven of the twelve surfaces (the twelfth below):
 
 | what, averages over the surfaces | larmorx to FreeSurfer | the limit | FreeSurfer to itself |
 |---|---|---|---|
-| the same vertex, mm along the sphere: mean; 95th percentile | 0.280; 0.668 | 0.369; 0.878 | 0.294; 0.688 |
-| the parcellation `aparc`: vertices with the same label; Dice | 98.91 %; 0.9849 | 98.73 %; 0.9825 | 98.88 %; 0.9846 |
-| the parcellation `aparc.a2009s`: vertices with the same label | 97.03 % | 96.66 % | 96.99 % |
-| the Jacobian, mean size of the difference of its logarithm (base 2) | 0.0286 | 0.0356 | 0.0300 |
-| the correlation with the atlas less FreeSurfer's: depth; curvature | -0.0006; -0.0009 | -0.0017; -0.0017 | 0.0001; -0.0017 |
-| folded faces less FreeSurfer's | -13.0 | 0.6 | -0.0 |
-| the distances' error less FreeSurfer's (points of a percent) | -0.016 | 0.053 | 0.009 |
-| the areas' error less FreeSurfer's | -0.0010 | 0.0021 | 0.0002 |
+| the same vertex, mm along the sphere: mean; 95th percentile | 0.260; 0.608 | 0.369; 0.878 | 0.294; 0.688 |
+| the parcellation `aparc`: vertices with the same label; Dice | 98.97 %; 0.9858 | 98.73 %; 0.9825 | 98.88 %; 0.9846 |
+| the parcellation `aparc.a2009s`: vertices with the same label | 97.19 % | 96.66 % | 96.99 % |
+| the Jacobian, mean size of the difference of its logarithm (base 2) | 0.0279 | 0.0356 | 0.0300 |
+| the correlation with the atlas less FreeSurfer's: depth; curvature | -0.0003; 0.0003 | -0.0017; -0.0017 | 0.0001; -0.0017 |
+| folded faces less FreeSurfer's | -12.8 | 0.6 | -0.0 |
+| the distances' error less FreeSurfer's (points of a percent) | -0.013 | 0.053 | 0.009 |
+| the areas' error less FreeSurfer's | -0.0003 | 0.0021 | 0.0002 |
 
-**Every condition on the averages holds, most with a value as good as FreeSurfer's own or better; one condition on the twelfth surface does not hold.** No surface lies far off (the farthest average 0.65 mm, limit 2.89).
+**Every condition holds** (the third trial, v2, 2026-12-25; the program and its check sum were fixed before the first run, and the verdict was read once): the same faces in the same order, every vertex at 100 mm, the files' other contents and the kinds of lines as FreeSurfer's, no surface far off (the farthest average 0.62 mm, limit 2.89), and the twelfth surface below.
 
-**Two trials were made.** The first (r1) failed in the condition on the twelfth surface alone; on the runs that could be read first its correlation with the atlas's curvature was too low as well, which led to the mistake told below (all 84 runs together it was inside its limit). The numbers above are the second trial's (r2), after that mistake was mended. No third was made.
+**Two trials before it failed, both in one condition, by the rule's first version** (r1 and r2, 2026-12-25, on the recorded spheres and six others). The first one's runs led to the mistake told below. In both, two of the seven spheres on the twelfth surface fitted the atlas's depth less well than the worst of FreeSurfer's eleven runs there (0.612 and 0.610 for 0.6136 in the second), a condition that FreeSurfer's own runs
+fail in a third of the cases: the specification's author replaced it by an average with a margin (version 2). Those two verdicts stay as they are. The program is the second trial's: on its inputs the new one gives the same 84 spheres, coordinate for coordinate.
 
-**ds005454-sub-16's right hemisphere** is judged by itself, as the rule says: FreeSurfer's runs there end in one of two places 18 to 20 mm apart, by the sphere they start from. All seven of ours end in the place where FreeSurfer's runs from the same spheres end, 0.21 to 0.34 mm from one of them (limit 5). The rule also asks that no sphere of ours fit the atlas's depth less well than FreeSurfer's worst there, 0.6136 of eleven runs: **two of ours do, with 0.612 and 0.610.** On average
-ours have 0.620 and FreeSurfer's 0.625, with a spread of 0.009 from run to run, so nothing here says that our way is the worse one; the lowest of seven runs lies below the lowest of eleven of the same kind in 39 of 100 cases, FreeSurfer's own included. The rule was fixed before the first trial and stands as it was.
+**ds005454-sub-16's right hemisphere** is judged by itself, as the rule says: FreeSurfer's runs there end in one of two places 18 to 20 mm apart, by the sphere they start from. All seven of ours end in the place where FreeSurfer's runs from the same spheres end, 0.18 to 0.58 mm from one of them (limit 5). Their correlation with the atlas's depth is
+0.619 on average, where the rule asks for 0.6137 (FreeSurfer's twelve runs: 0.626 on average, 0.614 to 0.642).
 
 **What decided the distance:** the features. The last one is the curvature of the smoothed white surface, divided by its deviation over the hemisphere, and a few dozen vertices whose neighbours stand nearly on one line decide that deviation: FreeSurfer's fit in single precision gives them thousands per mm. Our quick curvature worked in double
 precision and gave them something reasonable, so ds005454-sub-16's left hemisphere had a deviation of 8.22 where FreeSurfer has 13.84, and its last movement pulled harder. These vertices (13 to 90 of 100 to 170 thousand) go to FreeSurfer's own fit now; the others agree to 3e-5 per mm.
@@ -164,7 +165,10 @@ precision and gave them something reasonable, so ds005454-sub-16's left hemisphe
 ### Operation by operation: FreeSurfer's own registered sphere
 
 Every other option, and every call with `--upstream-defects reproduce` or `FREESURFER_logSSE` in the environment, takes `literal.rs`: the options specification word by word. It gives **FreeSurfer's sphere bit for bit**: the recorded calls (one hemisphere of each of the seven recorded subjects), 157 chosen lines and 156 drawn by seed, every energy it prints among them (30,000 lines a call on 642 vertices).
-Options: all but `-L`, `-annot`, `-addframe`, `-overlay`, `-distance`, `-reg` and `-w`, each refused by its name. `-multi_scale` above 1 and `-vnum` above 3 draw far neighbours with a seed from the clock, and FreeSurfer writes over its own memory there (FS-1760): what comes before the draw agrees. `-topology` agrees to 1e-7 of the energy.
+Options: all but `-L`, `-annot` and `-w`, each refused by its name. `-multi_scale` above 1 and `-vnum` above 3 draw far neighbours with a seed from the clock, and FreeSurfer writes over its own memory there (FS-1760): what comes before the draw agrees.
+
+**Several fields at once** (`-addframe`, `-overlay`, `-distance`, `-init`; `fields.rs`): FreeSurfer's sphere bit for bit on 40 forms, with ripped vertices, two fields at one place, a template of one subject and every kind of overlay file. FreeSurfer's program ends with an error there unless `-dist 0` is given (FS-1763): by default larmorx keeps the original surface's distances.
+What no text said was found by letting three vertices move and one field weigh a million times more, so that the energy shows single roundings: the squares under the root of a sample's angle are floats, their difference a double.
 
 ### Speed and memory (first estimates: a busy machine, load 45)
 

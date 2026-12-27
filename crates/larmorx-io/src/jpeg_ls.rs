@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 //! JPEG-LS (ISO/IEC 14495-1), lossless and nearly so: a port of the decoder of CharLS as dcm2niix
-//! v1.0.20241211 carries it (`console/charls/`; Copyright (c) 2007-2010, Jan de Vaan).
+//! v1.0.20241211 carries it (`console/charls/`; Copyright (c) 2007-2010, Jan de Vaan), made for
+//! larmorx's dcm2niix and used for DICOM as GDCM reads it too ([`crate::itk_image`]; GDCM 3.0 carries
+//! CharLS 2, which reads the same pictures alike).
 //!
 //! Each sample is predicted from the ones before it, and its error read as a Golomb code whose length
 //! follows from the errors of the same surroundings; where the surroundings are even, a run of the
@@ -8,7 +10,7 @@
 
 /// A decoded picture: its samples pixel by pixel, two bytes each (the lowest first) above eight bits.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Picture {
+pub struct Picture {
     pub width: usize,
     pub height: usize,
     pub components: usize,
@@ -20,7 +22,7 @@ pub(super) struct Picture {
 
 /// What went wrong: before the picture's data, or in them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Failed {
+pub enum Failed {
     Header,
     Image,
 }
@@ -658,7 +660,7 @@ fn untransformed(told: &Told, [a, b, c]: [i32; 3]) -> [i32; 3] {
 }
 
 /// Decodes a picture of at most `room` bytes.
-pub(super) fn decode(data: &[u8], room: usize) -> Result<Picture> {
+pub fn decode(data: &[u8], room: usize) -> Result<Picture> {
     let mut bytes = Bytes { data, at: 0 };
     let mut told = bytes.segments()?;
     bytes.scan(&mut told, true)?;
@@ -740,4 +742,30 @@ pub(super) fn decode(data: &[u8], room: usize) -> Result<Picture> {
         values,
         planes: n > 1 && !several,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_of_nothing() {
+        // 16 by 4 pixels of 0: runs only, one bit for each (T.87's first lengths: 1, 1, 1, 1, 2, ...).
+        let mut data = vec![0xff, 0xd8, 0xff, 0xf7, 0, 11, 8, 0, 4, 0, 16, 1, 1, 0x11, 0];
+        data.extend([0xff, 0xda, 0, 8, 1, 1, 0, 0, 0, 0]);
+        // Row by row: 4 x 1 and 4 x 2 and 4; then 4 x 4; then 8 and 8; then 8 and 8.
+        let bits = 9 + 4 + 2 + 2;
+        let mut left = bits;
+        while left > 0 {
+            let n = left.min(if data.last() == Some(&0xff) { 7 } else { 8 });
+            let full = if data.last() == Some(&0xff) { 7 } else { 8 };
+            data.push((((1u16 << n) - 1) << (full - n)) as u8);
+            left -= n;
+        }
+        data.extend([0xff, 0xd9]);
+        let p = decode(&data, 1 << 20).unwrap();
+        assert_eq!((p.width, p.height, p.bits), (16, 4, 8));
+        assert!(p.values.iter().all(|v| *v == 0));
+        assert_eq!(decode(&data[..20], 1 << 20), Err(Failed::Header));
+    }
 }

@@ -16,9 +16,11 @@ use larmorx_fs_surf::threads::team;
 use larmorx_fs_surf::{Surface, positions, read, values, write};
 
 mod engine;
+mod fields;
 mod literal;
 mod options;
 mod subject;
+mod through;
 mod turn;
 
 use crate::mris_inflate::text;
@@ -78,6 +80,11 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Ok(1);
     };
     surface.commands.push(command);
+    if let Some(name) = &o.transform
+        && !through::turn(p, &mut surface, name)?
+    {
+        return Ok(1);
+    }
     let out = match &o.label {
         Some(name) => match outside(p, &surface, name)? {
             Ok(out) => Some(out),
@@ -100,6 +107,9 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         Ok(atlas) => atlas,
         Err(status) => return Ok(status),
     };
+    if !fields::fits(p, &o, &atlas)? {
+        return Ok(1);
+    }
     let done = team(threads, || {
         register(p, &mut surface, &atlas, &o, out.as_deref(), output, threads)
     })?;
@@ -238,7 +248,12 @@ fn register(
         }
     };
     p.flush();
-    if ordinary(p, o, surface, atlas) {
+    // (the canonical places give the sphere's radius)
+    let radius = canonical.as_ref().map(|c| {
+        let there = Shape::bare(c.mesh.clone(), fours(&c.position));
+        f64::from(p.nint(there.mean_radius()))
+    });
+    if radius.is_none_or(|r| r == 100.0) && ordinary(p, o, surface, atlas) {
         match engine::register(p, surface, &original, atlas, o, threads)? {
             Outcome::Done => return end(p, surface, None, o, output),
             Outcome::Unread => return Ok(Some(unread(p))),
@@ -274,6 +289,8 @@ fn register(
         let own = std::mem::replace(&mut s.at, fours(&c.position));
         s.save(p, set::CANONICAL)?;
         s.at = own;
+        // (the vertices are still on a sphere of 100 mm)
+        s.radius = radius.unwrap_or(s.radius);
     }
     if o.mirror {
         s.mirror();

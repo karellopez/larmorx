@@ -123,6 +123,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_make_uchar"),
     volumes("mri_mask"),
     volumes("mri_normalize"),
+    volumes("mri_nu_correct.mni"),
     volumes("mri_pretess"),
     volumes("mri_robust_register"),
     volumes("mri_robust_template"),
@@ -734,8 +735,11 @@ mod tests {
         assert_eq!(code, 1);
         assert!(err.contains("option -prior needs 1 value"), "{err}");
         let (code, _, err) = capture(tool, &["-normpd", "a", "b", "c", "d"], &[]);
-        assert_eq!(code, 1);
-        assert!(err.contains("-normpd is not supported yet"), "{err}");
+        assert_eq!(code, 255);
+        assert!(
+            err.contains("could not read classifier array from c"),
+            "{err}"
+        );
     }
 
     #[test]

@@ -4,8 +4,9 @@
 //! lands as near to FreeSurfer's sphere as FreeSurfer's seeds do to each other.
 
 use std::sync::Arc;
+use std::time::Instant;
 
-use larmorx_core::defects::{FS_1534, FS_1536};
+use larmorx_core::defects::{FS_1534, FS_1536, FS_1882, FS_2197};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::areas::AreaWeights;
@@ -19,8 +20,14 @@ use crate::mris_inflate::inflation::{Inflation, still};
 use crate::mris_inflate::text;
 
 /// `|v| < FLT_EPSILON`.
-fn none(v: f64) -> bool {
+pub(super) fn none(v: f64) -> bool {
     v.abs() < f64::from(f32::EPSILON)
+}
+
+/// `(x, y, z)`.
+fn point(a: [f64; 3]) -> String {
+    let [x, y, z] = a.map(|c| text("%2.3f", c));
+    format!("({x}, {y}, {z})")
 }
 
 /// `-expand` as FreeSurfer runs it (§3a, FS-1536): its steps are no number, so the program crashes at the inflation's first step or never
@@ -42,6 +49,41 @@ fn expand(p: &mut Process, averages: i32) -> Result<(), Stop> {
     )
 }
 
+/// The expansion without its steps (§3a, the default): where every vertex would go, `by` mm along its normal, is told and written; the
+/// surface as it is becomes the one whose distances are kept.
+fn targets(p: &mut Process, run: &mut Inflation, averages: i32, by: f64) -> Result<(), Stop> {
+    p.note(
+        &FS_1536,
+        "no expansion step (FreeSurfer's count of them is no number: it crashes or never ends)",
+    );
+    p.put_out(b"MRISexpandSurface, use_thick 0, mri_dtrans 0\n");
+    run.shape.set_original();
+    if run.done == 0 {
+        run.snapshot(p, 0)?;
+    }
+    run.moving = still(&run.shape);
+    let rounds = (f64::from(averages).log2() + 2.0) as i32;
+    p.put_out(format!("nrounds = {rounds}\n").as_bytes());
+    run.write_targets(p, by as f32)?;
+    if averages >= 1 {
+        run.weights.spring = 0.0;
+    }
+    let mut a = averages;
+    loop {
+        let l = text("%2.3f", run.weights.spring);
+        p.put_out(
+            format!("***************** integrating with averages = {a}, niter = 0, l_spring = {l} ***********************\n")
+                .as_bytes(),
+        );
+        if a <= 0 {
+            break;
+        }
+        a /= 2;
+    }
+    p.put_out(b"\n");
+    Ok(())
+}
+
 /// The inflation before the unfolding (§3): blown up towards a sphere of 200 mm, then as large as the sphere wanted.
 pub(super) fn inflate(
     p: &mut Process,
@@ -59,29 +101,56 @@ pub(super) fn inflate(
     run.dt = i.dt;
     run.momentum = 0.9;
     run.radius = 200.0;
+    run.target = 0.0;
     run.weights.sharpness = 10.0;
     run.shape.save(p, set::CANONICAL)?;
     if i.expansion > 0.0 {
-        expand(p, i.averages)?;
+        if o.shown && run.records.is_some() {
+            if p.mode().reproduce() {
+                p.note(&FS_1882, "FreeSurfer's crash");
+                return Err(Stop::Exit(139));
+            }
+            p.note(
+                &FS_1882,
+                "no line in a log that is not open yet (FreeSurfer crashes)",
+            );
+        }
+        if p.mode().reproduce() {
+            expand(p, i.averages)?;
+        } else {
+            targets(p, run, i.averages, radius / 2.0)?;
+        }
+        run.expansion = i.expansion;
     }
     run.shape.move_centre([0.0; 3]);
     run.make_sphere(p)?;
+    if i.expansion > 0.0 {
+        run.expansion = 0.0;
+        run.steps = (f64::from(run.steps) + 0.1 * f64::from(i.steps)) as i32;
+        // (the first one's averages are used up)
+        run.averages = 0;
+        run.make_sphere(p)?;
+    }
     run.shape.scale_around_centre([(radius / 200.0) as f32; 3]);
+    run.depth.fill(0.0);
     run.shape.reset_hops(p, o.hops)
 }
 
 /// A surface on its way over the sphere.
 pub(crate) struct Unfolding<'a> {
     pub run: Inflation,
-    o: &'a Options,
+    pub(super) o: &'a Options,
     side: Hemisphere,
     way: Way,
     /// The order the vertices are numbered in, when it is not the file's.
     order: Option<Arc<Order>>,
     /// The step of an integration by momentum, which `-adaptive` changes.
-    dt: f64,
+    pub(super) dt: f64,
     /// The tolerance is the same for every number of averages.
     pub flat: bool,
+    /// The energy last told, and when it began.
+    pub(super) last: Option<f64>,
+    pub(super) began: Instant,
 }
 
 /// The number of every ring's vertices wanted, by the ring.
@@ -186,7 +255,7 @@ impl<'a> Unfolding<'a> {
         run.steps = o.steps;
         run.momentum = o.momentum;
         run.project = true;
-        if o.weights.angle == 0.0 {
+        if o.weights.angle == 0.0 && run.records.is_none() && !o.shown {
             // (nobody asks for the angles: the projections need not turn their signs)
             (run.shape.angle, run.shape.original_angle) = (None, None);
         }
@@ -198,6 +267,8 @@ impl<'a> Unfolding<'a> {
             order: None,
             dt: o.dt,
             flat: false,
+            last: None,
+            began: Instant::now(),
         }
     }
 
@@ -219,10 +290,6 @@ impl<'a> Unfolding<'a> {
             Some(order) => (order.restored(&s.at), None),
             None => (s.at, Some(s.mesh)),
         }
-    }
-
-    fn show(p: &Process) -> bool {
-        p.gdiag & larmorx_fs_core::mri::geom::DIAG_SHOW != 0
     }
 
     /// The step's gradient (§5, an integration's step 3).
@@ -251,6 +318,7 @@ impl<'a> Unfolding<'a> {
         if let Some(f) = &self.run.fitting {
             let more = f.uneven.as_ref().map(|u| &u.share[..]);
             f.target.pull(p, s, &f.own, w.correlation, more, &mut d)?;
+            f.pull_to_parts(p, s, &mut d)?;
             s.pull_to_even_moves(&mut d, &f.from, w.laplacian);
         }
         watch.averaged(p, s, &mut d, averages);
@@ -358,7 +426,21 @@ impl<'a> Unfolding<'a> {
         let before = self.run.energy(p)?;
         let kept = self.run.shape.at.clone();
         let made = self.by_momentum(p, d, averages);
-        if self.run.weights.distance != 0.0 || self.run.weights.spring != 0.0 {
+        if p.mode().fix() {
+            // (the distances are made with them: nothing to crash on)
+            p.note(
+                &FS_2197,
+                "a step judged by the moved surface's measures (FreeSurfer: by the areas before it)",
+            );
+            self.run.shape.measure_for_steps(p, true)?;
+        } else {
+            p.note(
+                &FS_2197,
+                "a step judged by the areas before it, as in FreeSurfer",
+            );
+        }
+        let crashes = self.run.weights.distance != 0.0 || self.run.weights.spring != 0.0;
+        if crashes {
             // (the step forgets the distances; the nonlinear term does without them)
             if p.mode().reproduce() {
                 p.note(&FS_1534, "FreeSurfer's crash");
@@ -368,7 +450,6 @@ impl<'a> Unfolding<'a> {
                 &FS_1534,
                 "the distances computed before they are asked for (FreeSurfer crashes)",
             );
-            self.run.shape.measure_distances(p)?;
         }
         let after = self.run.energy(p)?;
         if after > before {
@@ -406,6 +487,10 @@ impl<'a> Unfolding<'a> {
         }
         self.settle(p)?;
         let mut e = self.run.energy(p)?;
+        if first == 0 {
+            self.status(p, 0.0, Some(e), averages)?;
+            self.run.snapshot(p, 0)?;
+        }
         let run = &self.run;
         run.watch.begins(p, &run.shape, &run.depth);
         let (mut small, mut all_small) = (0i32, 0f64);
@@ -421,6 +506,12 @@ impl<'a> Unfolding<'a> {
             self.settle(p)?;
             let next = self.run.energy(p)?;
             t += 1;
+            if self.told(p) {
+                self.run.done = t;
+                self.status(p, made, Some(next), averages)?;
+                self.run.done = first;
+                self.run.snapshot(p, t)?;
+            }
             let falls = (e - next) / e;
             if !none(e) && falls < least {
                 small += 1;
@@ -456,6 +547,17 @@ impl<'a> Unfolding<'a> {
         Ok(())
     }
 
+    /// The settings told, then the averages from `from` down to none.
+    fn epoch(&mut self, p: &mut Process, from: i32, quick: bool) -> Result<(), Stop> {
+        let given = std::mem::replace(&mut self.run.averages, from);
+        self.tell_settings(p, true);
+        if self.told(p) {
+            self.tell_ratio(p);
+        }
+        self.run.averages = given;
+        self.sweep(p, from, quick)
+    }
+
     /// The averages from `from` down to none, a quarter each time.
     pub fn sweep(&mut self, p: &mut Process, from: i32, quick: bool) -> Result<(), Stop> {
         let mut a = from;
@@ -485,6 +587,13 @@ impl<'a> Unfolding<'a> {
         steps: i32,
         tolerance: f64,
     ) -> Result<(), Stop> {
+        if self.told(p) {
+            let given = std::mem::replace(&mut self.run.averages, averages);
+            let kept = std::mem::replace(&mut self.run.tolerance, tolerance);
+            self.open(p, "mrisRemoveNegativeArea", 2017)?;
+            self.tell_settings(p, false);
+            (self.run.averages, self.run.tolerance) = (given, kept);
+        }
         let t = &self.run.shape.totals;
         let share = 100.0 * t.negative_area / (t.negative_area + t.area);
         if share <= 0.005 {
@@ -506,6 +615,7 @@ impl<'a> Unfolding<'a> {
         (self.run.tolerance, self.run.steps) = (tolerance, steps);
         for distance in [1e-6f32, 1e-5, 1e-3, 1e-2, 1e-1] {
             self.run.weights.distance = distance;
+            self.tell_ratio(p);
             self.sweep(p, averages, false)?;
         }
         let nonlinear_area = self.run.weights.nonlinear_area;
@@ -527,6 +637,9 @@ impl<'a> Unfolding<'a> {
 
     /// Neighbours far away drawn on the original surface (`MRISsampleDistances`), and the surface where it was.
     fn sample(&mut self, p: &mut Process, counts: &[i32], quick: bool) -> Result<(), Stop> {
+        if Unfolding::show(p) {
+            p.put_out(b"resampling long-range distances");
+        }
         let s = &mut self.run.shape;
         s.save(p, set::TEMPORARY)?;
         s.back(p, set::ORIGINAL)?;
@@ -546,7 +659,12 @@ impl<'a> Unfolding<'a> {
     /// §7: the unfolding of a surface whose distances are to be kept.
     pub fn unfold(&mut self, p: &mut Process) -> Result<(), Stop> {
         p.put_out(format!("MRISunfold() max_passes = {} -------\n", self.o.passes).as_bytes());
-        let t = settings(p, self.o, self.run.shape.hops, self.side, Extra::default());
+        let hops = self.run.shape.hops;
+        let t = if self.run.listed {
+            first_settings(p, self.o, &self.o.weights, hops, Extra::default())
+        } else {
+            settings(p, self.o, hops, self.side, Extra::default())
+        };
         p.put_out(t.as_bytes());
         p.put_out(b"--------------------\n");
         if self.run.quadrangles {
@@ -554,6 +672,11 @@ impl<'a> Unfolding<'a> {
         }
         // (the same rings for every pass, though more neighbours are in use after the first)
         let counts = wanted(self.o, self.run.shape.hops);
+        if self.told(p) {
+            self.open(p, "MRISunfold", 2321)?;
+            self.tell_settings(p, true);
+            self.tell_rings(p, &counts);
+        }
         for pass in 1..=self.o.passes {
             self.sample(p, &counts, false)?;
             p.put_out(b"  mrisRemoveNegativeArea()\n");
@@ -566,6 +689,10 @@ impl<'a> Unfolding<'a> {
                     format!("pass {pass}: epoch {epoch} of 3 starting distance error %{e}\n")
                         .as_bytes(),
                 );
+                self.log(&format!(
+                    "pass {}: epoch {epoch} of 3 starting distance error %{e}\n",
+                    pass - 1
+                ));
                 let w = &mut self.run.weights;
                 (w.distance, w.angle) = (distance, 0.0);
                 if sharp {
@@ -573,7 +700,7 @@ impl<'a> Unfolding<'a> {
                 } else {
                     w.area = area;
                 }
-                self.sweep(p, self.o.averages, false)?;
+                self.epoch(p, self.o.averages, false)?;
             }
             let w = &mut self.run.weights;
             w.distance = 1.0;
@@ -592,6 +719,7 @@ impl<'a> Unfolding<'a> {
             format!("unfolding complete - removing small folds...\nstarting distance error %{e}\n")
                 .as_bytes(),
         );
+        self.log(&format!("starting distance error %{e}\n"));
         let w = &mut self.run.weights;
         (w.nonlinear_area, w.area, w.distance, w.angle) = (1.0, 0.0, 0.1, 0.0);
         let s = &mut self.run.shape;
@@ -607,6 +735,10 @@ impl<'a> Unfolding<'a> {
         let e = self.distance_error(p)?;
         p.put_out(format!("final distance error %{e}\n").as_bytes());
         self.run.shape.project_back();
+        self.tell_end(p, &e)?;
+        if let Some(r) = &mut self.run.records {
+            r.close();
+        }
         p.put_out(format!("MRISunfold() return, current seed {}\n", p.random_seed()).as_bytes());
         Ok(())
     }
@@ -635,6 +767,10 @@ impl<'a> Unfolding<'a> {
             let counts = wanted(self.o, self.run.shape.hops);
             self.sample(p, &counts, true)?;
         }
+        if self.told(p) {
+            self.open(p, "MRISquickSphere", 2622)?;
+            self.tell_settings(p, true);
+        }
         let averages = self.o.averages;
         self.run.tolerance = self.o.tolerance * 1024.0 / f64::from(averages + 1).sqrt();
         for (epoch, sharpness) in [10f64, 40.0, 160.0, 640.0].into_iter().enumerate() {
@@ -653,7 +789,7 @@ impl<'a> Unfolding<'a> {
                     .as_bytes(),
                 );
                 let first = self.run.done;
-                self.sweep(p, averages, true)?;
+                self.epoch(p, averages, true)?;
                 let after = self.run.energy(p)?;
                 let made = self.run.done - first;
                 // (0 / 0 is printed with x86-64's sign on every processor)
@@ -678,6 +814,7 @@ impl<'a> Unfolding<'a> {
         let e = self.distance_error(p)?;
         p.put_out(format!("final distance error %{e}\n").as_bytes());
         self.run.shape.project_back();
+        self.tell_end(p, &e)?;
         Ok(())
     }
 
@@ -685,6 +822,9 @@ impl<'a> Unfolding<'a> {
     pub fn smooth_folds(&mut self, p: &mut Process) -> Result<(), Stop> {
         const STEPS: i32 = 1000;
         let start = self.run.done;
+        if let Some(r) = &mut self.run.records {
+            r.open(p, false, "MRISremoveOverlapWithSmoothing", 0)?;
+        }
         let mut folded = self.run.shape.faces_inside_out();
         let peak = p.vm_peak();
         p.put_out(
@@ -695,6 +835,10 @@ impl<'a> Unfolding<'a> {
         let (mut fewest, mut found, mut widened) = (folded, 0, 0);
         let mut same = 0;
         while folded > 0 {
+            if t % 100 == 0 {
+                let step = text("%2.4f", dt);
+                self.log(&format!("{t:03}: dt={step}, {folded} negative triangles\n"));
+            }
             p.put_out(
                 format!(
                     "{t:03}: dt={}, {folded:3} negative triangles\n",
@@ -735,6 +879,9 @@ impl<'a> Unfolding<'a> {
         if folded > 0 {
             p.put_out(format!("{t:03}: {folded} negative triangles\n").as_bytes());
         }
+        if let Some(r) = &mut self.run.records {
+            r.close();
+        }
         self.run.done = t + start;
         Ok(())
     }
@@ -757,6 +904,7 @@ impl<'a> Unfolding<'a> {
                 .map(|v| marked[v] || s.rings.within(v, 1).iter().any(|&w| marked[w as usize]))
                 .collect();
         }
+        let watched = self.run.watch.of(s);
         let mut at = s.at.clone();
         for v in (0..n).filter(|&v| marked[v] && !s.is_ripped(v)) {
             let q = s.at[v].map(f64::from);
@@ -764,12 +912,21 @@ impl<'a> Unfolding<'a> {
             for &w in s.rings.within(v, 1) {
                 if !s.is_ripped(w as usize) {
                     let r = s.at[w as usize].map(f64::from);
-                    sum = std::array::from_fn(|k| sum[k] + (r[k] - q[k]));
+                    let off: [f64; 3] = std::array::from_fn(|k| r[k] - q[k]);
+                    sum = std::array::from_fn(|k| sum[k] + off[k]);
                     count += 1;
+                    if watched == Some(v) {
+                        let off = point(off);
+                        p.put_out(format!("v {v} --> {w} spring term:         {off}\n").as_bytes());
+                    }
                 }
             }
             if count > 0 {
                 sum = sum.map(|c| c / f64::from(count));
+            }
+            if watched == Some(v) {
+                let mean = point(sum);
+                p.put_out(format!("v {v} spring term:         {mean}\n").as_bytes());
             }
             let d = sum.map(|c| c as f32);
             for k in 0..3 {

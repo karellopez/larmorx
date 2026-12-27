@@ -169,7 +169,9 @@ pub(super) fn padded(got: &[u8], length: usize) -> Cow<'_, [u8]> {
     if got.len() == length {
         return Cow::Borrowed(got);
     }
-    let mut v = got.to_vec();
-    v.resize(length, 0);
+    // Fresh zeros: a damaged length of gigabytes then takes no memory until it is used.
+    let mut v = vec![0; length];
+    let n = got.len().min(length);
+    v[..n].copy_from_slice(&got[..n]);
     Cow::Owned(v)
 }

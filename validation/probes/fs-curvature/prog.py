@@ -172,7 +172,7 @@ def golden(ws: Path, env: dict[str, str], port: Path | None) -> int:
             if not same:
                 (root / f"diff-{k}.official").write_text(text + "\n" + "\n".join(digests) + "\n")
                 (root / f"diff-{k}.port").write_text(ptext + "\n" + "\n".join(pd) + "\n")
-        print(line, flush=True)
+        print(f"{line} | {' '.join(args)}", flush=True)
     print(f"golden OFFICIAL_SHA256 {h.hexdigest()}")
     if port is not None:
         print("COMPARE-PASS" if bad == 0 else f"COMPARE-FAIL {bad}")

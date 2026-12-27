@@ -6,7 +6,7 @@
 use larmorx_core::defects;
 use larmorx_image::itk_math::{almost_equal_f32, almost_equal_f64};
 
-use super::labels::same_size;
+use super::labels::{read_at_indices, same_size};
 use super::values::file_start;
 use super::{Context, OpError, Operation};
 use crate::cli::cstd::format_g;
@@ -75,7 +75,7 @@ fn run_matrix(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let mut images: Vec<Vec<f32>> = Vec::with_capacity(names.len());
     for name in &names {
         let image: AntsImage<f32> = ctx.read(name)?;
-        same_size(ctx, name, image.size(), &size)?;
+        let image = read_at_indices(ctx, name, image, &size)?;
         images.push(voxels.iter().map(|&v| image.data[v]).collect());
     }
     if is_table(ctx, &output) {

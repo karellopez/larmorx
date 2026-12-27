@@ -415,7 +415,7 @@ pub fn values(m: &Mri) -> Vec<f32> {
 }
 
 /// One frame of the volume as `f32` values.
-fn frame_values(m: &Mri, frame: usize) -> Vec<f32> {
+pub fn frame_values(m: &Mri, frame: usize) -> Vec<f32> {
     let n = (m.geom.width.max(0) as usize)
         * (m.geom.height.max(0) as usize)
         * (m.geom.depth.max(0) as usize);

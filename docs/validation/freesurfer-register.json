@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "f8caa3230106",
+  "larmorx_commit": "50c6733a3ebd",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -15,11 +15,11 @@
  "oracle_cache": {
   "differences": 0,
   "fresh": {
-   "never cached: the key does not hold the folder's files": 314
+   "never cached: the key does not hold the folder's files": 364
   },
   "location": "<workspace>/oracles/cache",
   "mode": "use",
-  "ran": 314,
+  "ran": 364,
   "saved_seconds": 0.0,
   "served": 0
  },
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 16
    },
-   "seconds": 0.625,
+   "seconds": 0.188,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 7
    },
-   "seconds": 5.584,
+   "seconds": 3.282,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 2
    },
-   "seconds": 247.382,
+   "seconds": 169.874,
    "status": "pass"
   },
   {
@@ -80,13 +80,13 @@
    "checks_total": 2,
    "failed_checks": [],
    "measured": {
-    "25 lines": 0
+    "37 lines": 0
    },
    "reason": "",
    "reported": {
-    "how they compare": 0
+    "how they compare": 6
    },
-   "seconds": 139.134,
+   "seconds": 142.019,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 3
    },
-   "seconds": 160.53,
+   "seconds": 67.465,
    "status": "pass"
   },
   {
@@ -112,13 +112,13 @@
    "checks_total": 2,
    "failed_checks": [],
    "measured": {
-    "8 lines": 0
+    "9 lines": 0
    },
    "reason": "",
    "reported": {
     "how they compare": 1
    },
-   "seconds": 36.46,
+   "seconds": 41.03,
    "status": "pass"
   },
   {
@@ -134,7 +134,39 @@
    "reported": {
     "how they compare": 0
    },
-   "seconds": 36.985,
+   "seconds": 24.127,
+   "status": "pass"
+  },
+  {
+   "case": "transform",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "8 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 2
+   },
+   "seconds": 20.782,
+   "status": "pass"
+  },
+  {
+   "case": "fields",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "30 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 9
+   },
+   "seconds": 1.283,
    "status": "pass"
   },
   {
@@ -150,7 +182,7 @@
    "reported": {
     "how they compare": 8
    },
-   "seconds": 65.827,
+   "seconds": 42.433,
    "status": "pass"
   },
   {
@@ -166,7 +198,7 @@
    "reported": {
     "how they compare": 7
    },
-   "seconds": 17.077,
+   "seconds": 10.156,
    "status": "pass"
   },
   {
@@ -182,7 +214,7 @@
    "reported": {
     "how they compare": 0
    },
-   "seconds": 44.995,
+   "seconds": 11.122,
    "status": "pass"
   },
   {
@@ -196,9 +228,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 7
+    "how they compare": 6
    },
-   "seconds": 751.695,
+   "seconds": 510.244,
    "status": "pass"
   },
   {
@@ -212,7 +244,7 @@
     "lh: mean distance along the sphere": 0.7733585714875986
    },
    "reason": "",
-   "seconds": 5.341,
+   "seconds": 2.033,
    "status": "pass"
   },
   {
@@ -226,7 +258,7 @@
     "rh: mean distance along the sphere": 0.7937345739044045
    },
    "reason": "",
-   "seconds": 4.652,
+   "seconds": 1.692,
    "status": "pass"
   },
   {
@@ -236,7 +268,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 102.757,
+   "seconds": 31.025,
    "status": "pass"
   },
   {
@@ -250,7 +282,7 @@
     "lh: mean distance along the sphere": 0.7733585714875986
    },
    "reason": "",
-   "seconds": 8.619,
+   "seconds": 2.306,
    "status": "pass"
   },
   {
@@ -264,7 +296,7 @@
     "rh: mean distance along the sphere": 0.7937345739044045
    },
    "reason": "",
-   "seconds": 5.039,
+   "seconds": 1.792,
    "status": "pass"
   },
   {
@@ -278,7 +310,7 @@
     "lh: mean distance along the sphere": 0.3281944079353606
    },
    "reason": "",
-   "seconds": 8.292,
+   "seconds": 2.876,
    "status": "pass"
   },
   {
@@ -292,7 +324,7 @@
     "rh: mean distance along the sphere": 0.11930765339599751
    },
    "reason": "",
-   "seconds": 8.389,
+   "seconds": 2.291,
    "status": "pass"
   },
   {
@@ -302,7 +334,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 157.183,
+   "seconds": 49.077,
    "status": "pass"
   },
   {
@@ -316,7 +348,7 @@
     "lh: mean distance along the sphere": 0.10829102778704225
    },
    "reason": "",
-   "seconds": 7.402,
+   "seconds": 2.047,
    "status": "pass"
   },
   {
@@ -330,7 +362,7 @@
     "rh: mean distance along the sphere": 0.19955102065227992
    },
    "reason": "",
-   "seconds": 9.391,
+   "seconds": 2.377,
    "status": "pass"
   },
   {
@@ -344,7 +376,7 @@
     "lh: mean distance along the sphere": 0.27468567125542626
    },
    "reason": "",
-   "seconds": 7.271,
+   "seconds": 2.264,
    "status": "pass"
   },
   {
@@ -358,7 +390,7 @@
     "rh: mean distance along the sphere": 0.1982423911491377
    },
    "reason": "",
-   "seconds": 7.188,
+   "seconds": 2.522,
    "status": "pass"
   },
   {
@@ -368,7 +400,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 136.606,
+   "seconds": 49.86,
    "status": "pass"
   },
   {
@@ -382,7 +414,7 @@
     "lh: mean distance along the sphere": 0.14639841284942703
    },
    "reason": "",
-   "seconds": 7.816,
+   "seconds": 2.497,
    "status": "pass"
   },
   {
@@ -396,7 +428,7 @@
     "rh: mean distance along the sphere": 0.11410598070410477
    },
    "reason": "",
-   "seconds": 5.784,
+   "seconds": 2.488,
    "status": "pass"
   },
   {
@@ -406,7 +438,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 155.214,
+   "seconds": 60.555,
    "status": "pass"
   },
   {
@@ -420,7 +452,7 @@
     "lh: mean distance along the sphere": 0.14639841284942703
    },
    "reason": "",
-   "seconds": 6.406,
+   "seconds": 2.672,
    "status": "pass"
   },
   {
@@ -434,7 +466,7 @@
     "rh: mean distance along the sphere": 0.11410598070410477
    },
    "reason": "",
-   "seconds": 6.582,
+   "seconds": 2.36,
    "status": "pass"
   },
   {
@@ -448,7 +480,7 @@
     "lh: mean distance along the sphere": 0.2297156400625124
    },
    "reason": "",
-   "seconds": 5.096,
+   "seconds": 2.13,
    "status": "pass"
   },
   {
@@ -462,7 +494,7 @@
     "rh: mean distance along the sphere": 0.1817980800530984
    },
    "reason": "",
-   "seconds": 6.247,
+   "seconds": 2.421,
    "status": "pass"
   },
   {
@@ -476,7 +508,7 @@
     "lh: mean distance along the sphere": 0.2297156400625124
    },
    "reason": "",
-   "seconds": 5.939,
+   "seconds": 2.186,
    "status": "pass"
   },
   {
@@ -490,7 +522,7 @@
     "rh: mean distance along the sphere": 0.1817980800530984
    },
    "reason": "",
-   "seconds": 6.476,
+   "seconds": 2.274,
    "status": "pass"
   },
   {
@@ -504,7 +536,7 @@
     "lh: mean distance along the sphere": 0.06299017306799148
    },
    "reason": "",
-   "seconds": 6.581,
+   "seconds": 2.027,
    "status": "pass"
   },
   {
@@ -518,7 +550,7 @@
     "rh: mean distance along the sphere": 0.2143359418661562
    },
    "reason": "",
-   "seconds": 5.527,
+   "seconds": 2.132,
    "status": "pass"
   },
   {
@@ -528,7 +560,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 146.538,
+   "seconds": 53.469,
    "status": "pass"
   },
   {
@@ -542,7 +574,7 @@
     "lh: mean distance along the sphere": 0.06299017306799148
    },
    "reason": "",
-   "seconds": 10.192,
+   "seconds": 2.128,
    "status": "pass"
   },
   {
@@ -556,7 +588,7 @@
     "rh: mean distance along the sphere": 0.2143359418661562
    },
    "reason": "",
-   "seconds": 11.218,
+   "seconds": 2.424,
    "status": "pass"
   },
   {
@@ -570,7 +602,7 @@
     "lh: mean distance along the sphere": 0.31964996590722855
    },
    "reason": "",
-   "seconds": 10.077,
+   "seconds": 2.505,
    "status": "pass"
   },
   {
@@ -584,7 +616,7 @@
     "rh: mean distance along the sphere": 0.20581135830941644
    },
    "reason": "",
-   "seconds": 8.142,
+   "seconds": 2.545,
    "status": "pass"
   },
   {
@@ -598,7 +630,7 @@
     "lh: mean distance along the sphere": 0.4382057039666709
    },
    "reason": "",
-   "seconds": 9.183,
+   "seconds": 3.333,
    "status": "pass"
   },
   {
@@ -612,7 +644,7 @@
     "rh: mean distance along the sphere": 0.15952165002967497
    },
    "reason": "",
-   "seconds": 5.943,
+   "seconds": 3.304,
    "status": "pass"
   },
   {
@@ -626,7 +658,7 @@
     "lh: mean distance along the sphere": 0.23308329614082868
    },
    "reason": "",
-   "seconds": 8.217,
+   "seconds": 3.198,
    "status": "pass"
   },
   {
@@ -640,7 +672,7 @@
     "rh: mean distance along the sphere": 0.7802945776010866
    },
    "reason": "",
-   "seconds": 8.264,
+   "seconds": 2.911,
    "status": "pass"
   },
   {
@@ -650,7 +682,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 129.411,
+   "seconds": 59.723,
    "status": "pass"
   },
   {
@@ -664,7 +696,7 @@
     "lh: mean distance along the sphere": 0.5525570943935538
    },
    "reason": "",
-   "seconds": 11.383,
+   "seconds": 3.247,
    "status": "pass"
   },
   {
@@ -678,7 +710,7 @@
     "rh: mean distance along the sphere": 0.11342623238444964
    },
    "reason": "",
-   "seconds": 5.515,
+   "seconds": 2.995,
    "status": "pass"
   },
   {
@@ -692,7 +724,7 @@
     "lh: mean distance along the sphere": 0.5525570943935538
    },
    "reason": "",
-   "seconds": 6.565,
+   "seconds": 3.216,
    "status": "pass"
   },
   {
@@ -706,7 +738,7 @@
     "rh: mean distance along the sphere": 0.11342623238444964
    },
    "reason": "",
-   "seconds": 10.818,
+   "seconds": 3.043,
    "status": "pass"
   },
   {
@@ -720,7 +752,7 @@
     "lh: mean distance along the sphere": 0.6329020809909183
    },
    "reason": "",
-   "seconds": 10.804,
+   "seconds": 4.286,
    "status": "pass"
   },
   {
@@ -734,7 +766,7 @@
     "rh: mean distance along the sphere": 0.3058511458983839
    },
    "reason": "",
-   "seconds": 12.583,
+   "seconds": 3.781,
    "status": "pass"
   },
   {
@@ -744,7 +776,7 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 152.864,
+   "seconds": 64.724,
    "status": "pass"
   },
   {
@@ -758,7 +790,7 @@
     "lh: mean distance along the sphere": 0.6329020809909183
    },
    "reason": "",
-   "seconds": 10.069,
+   "seconds": 3.882,
    "status": "pass"
   },
   {
@@ -772,7 +804,7 @@
     "rh: mean distance along the sphere": 0.3058511458983839
    },
    "reason": "",
-   "seconds": 9.708,
+   "seconds": 3.473,
    "status": "pass"
   },
   {
@@ -786,7 +818,7 @@
     "lh: mean distance along the sphere": 0.3733481035322598
    },
    "reason": "",
-   "seconds": 9.814,
+   "seconds": 3.78,
    "status": "pass"
   },
   {
@@ -800,7 +832,7 @@
     "rh: mean distance along the sphere": 0.45228218594003733
    },
    "reason": "",
-   "seconds": 9.832,
+   "seconds": 3.278,
    "status": "pass"
   }
  ],
@@ -809,7 +841,7 @@
   "both-error": 0,
   "expected-divergence": 0,
   "fail": 0,
-  "pass": 56,
+  "pass": 58,
   "skipped": 0
  },
  "tier": "standard"

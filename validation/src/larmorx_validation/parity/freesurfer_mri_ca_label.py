@@ -68,7 +68,7 @@ INPUTS = {
 #: The small cases of the smoke tier: one of each kind of code.
 SMOKE = ("steps", "nogibbs", "lh", "nowmsa", "insert", "putamen-lines", "lscale-align", "previous-align", "affine",
          "alone-insert", "no-arguments", "help", "unknown", "letter-l", "no-atlas", "no-input", "no-transform",
-         "two-inputs", "no-intensities", "no-folder")  # fmt: skip
+         "two-inputs", "no-intensities", "no-folder", "two-steps", "two-normpd-align", "derivatives", "partial", "count-labels")  # fmt: skip
 
 CORRECTED = "FS-01: no NUL byte after an error's text"
 #: What the corrected mode does otherwise than FreeSurfer, by case.
@@ -77,26 +77,43 @@ _WHY = {
         "putamen", "putamen-3", "putamen-lines"),
     "FS-1426: the segmentation's own values are read; FreeSurfer reads any as bytes": ("wm-integers", "fwm-integers"),
     "FS-1427, FS-1428: hypointensities keep their side, white matter is compared with its own side's cortex": (
-        "fcd", "fcd-plain", "wmsa-previous"),
+        "fcd", "fcd-plain", "wmsa-previous", "two-fcd", "three-fcd"),
     "FS-1431, FS-1432: a voxel is held against its own label's class, white matter that stays is not counted": (
-        "edges", "edges-plain", "edges-all", "edges-steps"),
+        "edges", "edges-plain", "edges-all", "edges-steps", "two-edges", "three-options"),
     "FS-1435: the white matter's own covariance, and a missing caudate told by its name; FS-2191: the priors of all "
-    "the hypointensities of a node": ("wmsa", "wmsa-dark"),
+    "the hypointensities of a node": ("wmsa", "wmsa-dark", "two-wmsa"),
     "FS-2190: a smoothed atlas keeps the training counts of its prior points": ("gsmooth", "gsmooth-align", "gsmooth-tissue"),
     "FS-2192: 0 where the atlas has no class of the likeliest label; FreeSurfer leaves the input's values": ("mri-lh-smooth",),
-    "FS-1354, FS-1355: a label the list has not keeps its means, the first subject counts": ("histo-norm", "histo-norm-align"),
-    "FS-1352: every label of the atlas is looked at; FreeSurfer crashes without a label above 100": ("iterate-crash", "iterate-float"),
+    "FS-1354, FS-1355: a label the list has not keeps its means, the first subject counts": ("histo-norm", "histo-norm-align", "two-histo-norm-plain"),
+    "FS-1352: every label of the atlas is looked at; FreeSurfer crashes without a label above 100": ("iterate-crash", "iterate-float", "two-iterate", "two-cross-sequence"),
     "FS-1438: the aqueduct is not continued to a ventricle that is not there; FreeSurfer crashes": ("alone-aqueduct",),
     "FS-608: a surface outside the volume named as the reason; FreeSurfer says that it could not allocate memory": (
         "wmsa-surf-off",),
     "FS-1440: the temporal lobe's step is done; FreeSurfer always crashes in it": ("temporal-lobe",),
     "FS-1804: the distance inside the atlas's own ventricle counts; FreeSurfer multiplies it by a number it never sets": (
         "affine-align-ventricles",),
+    "FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in "
+    "images of bytes too": (
+        "two-align", "two-float-first", "two-affine-align", "two-affine-align-float", "three-affine-align", "two-lh", "two-lh-bright",
+        "two-nowmsa", "two-novar", "two-lscale", "two-normpd-align", "two-gsmooth", "two-histo-norm", "three-align", "thin-align",
+        "derivative-z", "derivatives-align"),
+    "FS-342: the derivatives of several images are made; FreeSurfer crashes": ("derivatives-of-two",),
     "FS-291: an input that is not of bytes is refused; FreeSurfer reads it as bytes": ("letter-f-float", "letter-f-short"),
 }  # fmt: skip
 BY_DEFAULT = {name: why for why, names in _WHY.items() for name in names}
 #: ... and both modes.
 ALWAYS = {
+    **dict.fromkeys(
+        (
+            "two-histogram",
+            "two-flash",
+            "two-flash-align",
+            "two-tissue",
+            "two-tissue-steps",
+            "two-flash-raw",
+        ),
+        "FS-1721: the width of the second input's peak, which FreeSurfer sums over the memory beside its histogram",
+    ),
     "not-an-atlas": "FS-339: a file that is no atlas ends the program with a message; FreeSurfer crashes after lines that depend on its bytes",
 }
 
@@ -148,11 +165,11 @@ def available() -> str:
     return ""
 
 
-def larmorx(args: list[str], cwd: Path, *, mode: str = "fix", threads: int = 2) -> tuple[int, str, str]:  # fmt: skip
+def larmorx(args: list[str], cwd: Path, *, mode: str = "fix", threads: int = 2, given: dict[str, str] | None = None) -> tuple[int, str, str]:  # fmt: skip
     """The clean room as the command line runs it: exit status, standard output and error."""
     from larmorx import _core
 
-    env = [*_tool().official_env(threads, cwd).items(), ("LARMORX_UPSTREAM_DEFECTS", mode)]
+    env = [*(_tool().official_env(threads, cwd) | (given or {})).items(), ("LARMORX_UPSTREAM_DEFECTS", mode)]  # fmt: skip
     return _core.freesurfer_run(TOOL, args, env, str(cwd))
 
 
@@ -242,24 +259,23 @@ def run_options(case: Case, checks: CheckList) -> None:
     tool, small, name = _tool(), _small(), case.payload
     # (one folder for all: the volumes keep the command line and the names in it)
     folder = work() / "options" / name
-    argv = small.CASES[name].split()
+    given, argv = small.call(name)
 
     def fresh() -> None:
         shutil.rmtree(folder, ignore_errors=True)
-        small.inputs(folder)
+        small.inputs(folder, argv)
 
     try:
-        small._make()
         fresh()
         freesurfer_words.refuse(argv)
-        done = oracle_cache.run([TOOL, *argv], env=tool.official_env(1, folder), cwd=folder, outputs=[folder],
+        done = oracle_cache.run([TOOL, *argv], env=tool.official_env(1, folder) | given, cwd=folder, outputs=[folder],
                                 policy=tool.policy(1), timeout=3600, runner="fs-ca-label-small",
                                 inputs=small.named(folder, argv))  # fmt: skip
         official = small.read(folder, done)
         reason = ALWAYS.get(name) or BY_DEFAULT.get(name)
         for mode in ("reproduce", "fix"):
             fresh()
-            code, out, err = larmorx(argv, folder, mode=mode)
+            code, out, err = larmorx(argv, folder, mode=mode, given=given)
             got = small.read(folder, subprocess.CompletedProcess([], code, out, err))
             if mode == "reproduce":
                 small.same_until_crash(official, got)
@@ -311,7 +327,6 @@ def run_threads(case: Case, checks: CheckList) -> None:
     import larmorx as lx
 
     small = _small()
-    small._make()
     folder = work() / "threads"
     shutil.rmtree(folder, ignore_errors=True)
     argv = small.CASES["steps"].split()
@@ -319,7 +334,7 @@ def run_threads(case: Case, checks: CheckList) -> None:
         first: dict | None = None
         for n in (1, 2, 3, 8):
             shutil.rmtree(folder, ignore_errors=True)
-            small.inputs(folder)
+            small.inputs(folder, argv)
             code, out, err = larmorx(argv, folder, threads=n)
             got = small.read(folder, subprocess.CompletedProcess([], code, out, err))
             first = first or got

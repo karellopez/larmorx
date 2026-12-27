@@ -119,9 +119,10 @@ explanation = "Gaussian interpolation with a sigma or alpha of 0 or less: ANTs d
 tool = "ants-image-math"
 implementation = "port"
 signature = ["values (bit-identical)"]
-status = "register"
+status = "fixed"
 defect = "ITK-95"
-explanation = "(since 2026-12-23 also NeighborhoodStats, on the same histogram, and an axis of two voxels: GO radius 0 on 14x2x25, GD radius 2 on 7x17x2x6) ITK's moving-histogram morphology on an image whose first axis has one voxel: GO, GC, GD or GE with a radius of 0 leaves voxels at ±FLT_MAX, and with a larger radius (a 4D image, GD radius 3) gives values from outside the structuring element (99 where the ball's maximum is 97, `ants-image-math:20261025:1541`); larmorx gives the true result in both modes (rule A); the reproduce switch is a follow-up"
+explanation = "ITK's moving histogram on an image one voxel wide, or two in an axis between the first and the last (GO, GC, GD, GE with a radius of 0, in 4D with any; NeighborhoodStats): larmorx gave the true values in both modes; since 2026-12-25 `reproduce` gives ITK's, value for value"
+link = "validation/difftest/cases/ants-image-math/grey-dilation-one-voxel-wide.json"
 
 [[difference]]
 tool = "afni-tshift"
@@ -318,9 +319,10 @@ explanation = "ITK-98 reproduced: the values ITK reads outside the B-spline coef
 tool = "ants-image-math"
 implementation = "port"
 signature = ["both succeed"]
-status = "register"
+status = "fixed"
 defect = "ANTS-163"
-explanation = "Normalize or TruncateImageIntensity with a mask of another size (a 3D mask for a 4D image): ANTs reads the mask outside its buffer and exits 0; larmorx refuses in both modes, now naming ANTS-163 (class (a)). Since 2026-12-23 the same signature also for: NeighborhoodStats on an axis of one voxel (ITK-95: ITK's moving histogram crashes at radius 0, larmorx gives the true statistic); MajorityVoting, + and the like with a smaller second image (ANTS-07: ANTs reads outside it and may crash)"
+explanation = "Normalize with a mask of another size (a 3D mask for a 4D image): larmorx refused in both modes; ANTs pairs the voxels in memory order, and so does `reproduce` since 2026-12-25 (a mask of one volume by default too). A smaller second image (ANTS-07): what ANTs reads within the image's memory is read, the rest is undefined and named with its number"
+link = "validation/difftest/cases/ants-image-math/normalize-mask-of-one-volume.json"
 
 [[difference]]
 tool = "ants-denoise"

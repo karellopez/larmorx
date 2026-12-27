@@ -414,7 +414,8 @@ def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, A
             # (a surface whose name says no hemisphere: the program names the one it takes it for)
             for also in program.also:
                 other = os.path.normpath(_place(also.path, given, {**known, "hemi": "rh"}))
-                if os.path.exists(other):
+                # (a file whose name has no hemisphere is where it was)
+                if other != outputs[also.name][1] and os.path.exists(other):
                     outputs[also.name] = (also.kind, other, True)
         named = {a.name for a in program.arguments if a.main and not instead and not a.absent}
         found: dict[str, Any] = {a.name: None for a in program.arguments if a.out}

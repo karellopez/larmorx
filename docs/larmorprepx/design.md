@@ -197,4 +197,7 @@ fMRIPrep's.
 
 2026-12-24: the clean rooms run by default (above). The clean rooms of `mri_coreg` and `mri_robust_template` came with the next batch (2026-12-25), so the volume part
 needs no other package; the default seed is 0; OASIS30ANTs is the skull-strip template for every age, and the children of the recorded runs are
-measured before another is offered. Nothing is open now.
+measured before another is offered.
+
+Open (2026-12-27): `recon-all` inside the pipeline. All of its programs of the classic stream have their replicas, but FreeSurfer's atlases (its `average` folder) are read from an installed FreeSurfer. Without one they would be fetched once, as the
+Talairach step's atlas is, or the step needs the user's own FreeSurfer; and which stream runs, the classic one fMRIPrep's results come from or version 8's.

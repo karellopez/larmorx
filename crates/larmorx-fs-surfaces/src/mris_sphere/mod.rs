@@ -24,8 +24,10 @@ pub(crate) mod folds;
 pub(crate) mod literal;
 pub(crate) mod options;
 mod through;
+mod told;
 
 use crate::mris_inflate::inflation::Inflation;
+use crate::mris_inflate::log::Records;
 use crate::mris_inflate::text;
 use descend::{By, Descent, Search, levels};
 use literal::Unfolding;
@@ -46,7 +48,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Ok(0);
     }
     p.diag_init();
-    let (mut o, names) = parse(p, left.get(1..).unwrap_or_default())?;
+    let (o, names) = parse(p, left.get(1..).unwrap_or_default())?;
     let [input, output] = names else {
         return Err(help(p));
     };
@@ -56,16 +58,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     };
     p.put_out(b"version: 8.2.0\n");
     p.put_out(format!("available threads: {threads}\n").as_bytes());
-    options::base(p, &o, output)?;
+    let base = options::base(p, &o, output)?;
     options::check_rings(p, &o)?;
-    if o.inflating.expansion > 0.0 && p.mode().fix() {
-        o.missing.get_or_insert("-expand".into());
-    }
-    if let Some(what) = &o.missing {
-        let t = format!("mris_sphere: larmorx does not do {what} yet");
-        p.error_printf(codes::UNSUPPORTED, t.as_bytes());
-        return Ok(1);
-    }
     p.flush();
     let Some(mut surface) = read::mris_read(p, input, true)? else {
         let t = [b"mris_sphere: could not read surface file ", &input[..]].concat();
@@ -78,6 +72,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Ok(1);
     };
     surface.commands.push(command);
+    let records = (o.every).map(|every| Records::called(base, every, &surface, input));
     let ordinary = ordinary(p, &o, &surface);
     // (disturbed vertices come first)
     let original = if o.quick || !ordinary {
@@ -92,7 +87,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         if ordinary && spread(p, &mut surface, original.as_deref(), &o, threads)? {
             return Ok(0);
         }
-        spread_literally(p, &mut surface, original, &o, threads)
+        spread_literally(p, &mut surface, original, &o, records, threads)
     })?;
     if done != 0 {
         return Ok(done);
@@ -157,6 +152,7 @@ fn ordinary(p: &Process, o: &Options, surface: &Surface) -> bool {
         && surface.kind != kind::QUADRANGLE
         && surface.ripped.is_none()
         && p.gdiag == 0
+        && o.every.is_none()
         && p.gdiag_no < 0
         && !told.iter().any(|name| p.env.is_set(name))
 }
@@ -167,6 +163,7 @@ fn spread_literally(
     surface: &mut Surface,
     original: Option<Vec<Four>>,
     o: &Options,
+    records: Option<Records>,
     threads: usize,
 ) -> Result<i32, Stop> {
     let mut s = Shape::measured(p, surface, threads)?;
@@ -232,6 +229,8 @@ fn spread_literally(
     }
     let mut run = Inflation::on_the_way(p, s);
     run.quadrangles = surface.kind == kind::QUADRANGLE;
+    run.records = records;
+    run.side = surface.hemisphere;
     if o.inflate && !o.load {
         literal::inflate(p, &mut run, o, radius)?;
     }
@@ -247,7 +246,8 @@ fn spread_literally(
         run.shape.evert();
     }
     p.flush();
-    let named = p.gdiag_no >= 0 || p.env.is_set("VDIAG1") || p.env.is_set("VDIAG2");
+    let named =
+        p.gdiag_no >= 0 || o.every.is_some() || p.env.is_set("VDIAG1") || p.env.is_set("VDIAG2");
     let listed = run.quadrangles || everted || o.mirror;
     let mut u = Unfolding::new(run, o, surface.hemisphere);
     if o.quick && !o.load {

@@ -45,6 +45,7 @@ pub mod libstdcxx;
 mod lines;
 pub mod median;
 pub mod morphology;
+pub mod moving_histogram;
 pub mod n4;
 pub mod neighborhood;
 pub mod shrink;

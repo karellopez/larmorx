@@ -66,6 +66,16 @@ impl Image {
         }
     }
 
+    /// Several images of one grid, one after the other, for whatever reads their values alone.
+    pub fn of_several(dims: [usize; 3], sizes: [f64; 3], data: Vec<f32>) -> Image {
+        Image {
+            dims,
+            sizes,
+            data,
+            bytes: None,
+        }
+    }
+
     /// The image for the samplers alone: without its single-precision voxels when it has its bytes.
     pub fn for_sampling(mut self) -> Image {
         if self.is_bytes() {

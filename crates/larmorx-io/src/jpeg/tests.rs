@@ -14,7 +14,7 @@ fn decode(data: &[u8], mode: UpstreamDefects) -> (Result<Header, Fatal>, Vec<u8>
     let mut notices = Notices::new(mode);
     let opts = Options {
         upstream_defects: mode,
-        max_alloc: None,
+        ..Default::default()
     };
     let r = decode_rgb(data, &mut cap, opts, &mut notices, &mut |row| {
         rgb.extend_from_slice(row)
@@ -200,4 +200,58 @@ fn generated_files_digest() {
         h.add(&out);
     }
     assert_eq!(h.0, DIGEST, "{:#018x}", h.0);
+}
+
+/// Files of 13 by 9 gray pixels packed with arithmetic coding (made by
+/// `larmorx_validation.parity.ants_jpeg_arithmetic`, quantization steps of 1): one scan with a
+/// restart marker after every block, and a progressive file of six scans.
+#[test]
+fn arithmetic_coding() {
+    const FILES: [&str; 2] = [
+        "\
+     ffd8ffdb00430001010101010101010101010101010101010101010101010101010101010101010101010101\
+     010101010101010101010101010101010101010101010101010101ffc9000b080009000d01011100ffdd0004\
+     0001ffda0008010100003f00ff00e497fcbcd746e2e07b17819b4115ee2cdbd2d4946a783490b4f9197d1a45\
+     edd2da36425bffd0d2de2ab7564ce26813bbae2d5c742297b4447c3b751a9ee265efa2058b844a5d0627fdff\
+     d1d0ad4923fedbb5ee9171061e80ffd2d2e7ae0c011afc21de10822072ffd9",
+        "\
+     ffd8ffdb00430001010101010101010101010101010101010101010101010101010101010101010101010101\
+     010101010101010101010101010101010101010101010101010101ffca000b080009000d01011100ffda0008\
+     010100000001ff00c91d42bd72bb42a0ffda000801010001050216779f76a4daef1ebe456c88ffda00080101\
+     00063f021401d30c04f1a4f4a6692e2b4bffda0008010100000010e8ffda0008010100013f219964b0e278d1\
+     ae9f75283f702c94a4b84785fd5225e77e60ffda0008010100013f10d32efbb249eba90c3dd1c4cdd401945d\
+     dcf7a5fc7f92d26d0614526202430ec970ffd9",
+    ];
+    for file in FILES {
+        let bytes: Vec<u8> = (0..file.len() / 2)
+            .map(|i| u8::from_str_radix(&file[2 * i..2 * i + 2], 16).unwrap())
+            .collect();
+        let read = |release| {
+            let (mut out, mut said) = (Vec::new(), Captured::default());
+            let mut notices = Notices::new(UpstreamDefects::Fix);
+            let reading = Reading {
+                release,
+                ..Default::default()
+            };
+            let how = (Options::default(), reading);
+            let h = decode_own(&bytes, &mut said, how, &mut notices, &mut |row| {
+                out.extend_from_slice(row)
+            });
+            (h, out, said.text(Stream::Err))
+        };
+        let (h, out, said) = read(Release::R9f);
+        let h = h.unwrap();
+        assert_eq!((h.image_width, h.image_height, h.arith_code), (13, 9, true));
+        assert_eq!(said, "");
+        for (i, v) in out.iter().enumerate() {
+            let (x, y) = (i as i32 % 13, i as i32 / 13);
+            let made = 40 + 9 * x + 7 * y + (x * y) % 5;
+            assert!(
+                (i32::from(*v) - made).abs() <= 1,
+                "{x}, {y}: {v} for {made}"
+            );
+        }
+        assert_eq!(out.len(), 13 * 9);
+        assert!(read(Release::R6b).0.is_err());
+    }
 }

@@ -73,7 +73,6 @@ fn run_detector(ctx: &mut Context<'_>) -> Result<(), OpError> {
             "larmorx: BlobDetector: a number of blobs of 0 (ANTs crashes here)",
         ));
     }
-    check_radius(ctx, radius)?;
     let image: AntsImage<f32> = ctx.read(&fn1)?;
     let n_threads = ctx.n_threads;
     let failed = |e: larmorx_image::FilterError| {
@@ -99,6 +98,7 @@ fn run_detector(ctx: &mut Context<'_>) -> Result<(), OpError> {
     if blobs.is_empty() || blobs2.is_empty() {
         return Ok(());
     }
+    check_radius(ctx, radius)?;
     let both = features::correspondence(&image, &image2, (&blobs, &blobs2), radius, n_threads)
         .map_err(failed)?;
     let candidates = Candidates {

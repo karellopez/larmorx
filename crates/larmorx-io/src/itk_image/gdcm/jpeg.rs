@@ -101,6 +101,11 @@ impl Huffman {
             values: values.to_vec(),
         }
     }
+
+    /// Whether the table may stand for the lengths of differences (`jpeg_make_d_derived_tbl`).
+    fn is_for_lengths(&self) -> bool {
+        self.values.iter().all(|v| *v <= 15)
+    }
 }
 
 /// The markers of a stream and the tables they define.
@@ -120,6 +125,9 @@ struct Reader<'a> {
 struct Scan {
     components: Vec<(usize, usize, usize)>,
     first: u8,
+    last: usize,
+    /// `Ah`: a scan that refines what an earlier one brought.
+    high: u32,
     low: u32,
 }
 
@@ -301,6 +309,8 @@ impl<'a> Reader<'a> {
         Some(Scan {
             components,
             first: b[1 + 2 * n],
+            last: usize::from(b[2 + 2 * n]),
+            high: u32::from(b[3 + 2 * n] >> 4),
             low: u32::from(b[3 + 2 * n] & 15),
         })
     }
@@ -507,8 +517,7 @@ pub(super) fn decode(data: &[u8]) -> Decoded<(Header, Vec<u16>)> {
     }
     let unit = match header.process {
         Process::Lossless if (2..=16).contains(&header.precision) => 1,
-        Process::Sequential if header.precision == 12 => 8,
-        Process::Progressive if header.precision == 12 => return Err(Problem::NotYet),
+        Process::Sequential | Process::Progressive if header.precision == 12 => 8,
         _ => return Err(Problem::Broken),
     };
     let max_h = header.components.iter().map(|c| c.h).max().unwrap_or(1);
@@ -527,10 +536,38 @@ pub(super) fn decode(data: &[u8]) -> Decoded<(Header, Vec<u16>)> {
             values: vec![0; across * c.h * down * c.v * unit * unit],
         })
         .collect();
+    // The coefficients of a progressive stream, and each component's table as its first scan had it.
+    let progressive = header.process == Process::Progressive;
+    let mut coefficients: Vec<Vec<[i16; 64]>> = planes
+        .iter()
+        .map(|p| vec![[0; 64]; if progressive { p.values.len() / 64 } else { 0 }])
+        .collect();
+    let mut tables: Vec<Option<[u16; 64]>> = vec![None; planes.len()];
     loop {
         let mut bits = Bits::new(data, r.at);
         if header.lossless {
             lossless_scan(&header, &r, &scan, &mut planes, &mut bits, (across, down))?;
+        } else if progressive {
+            for &(which, ..) in &scan.components {
+                if tables[which].is_none() {
+                    let table = r
+                        .quant
+                        .get(header.components[which].quant)
+                        .copied()
+                        .flatten();
+                    tables[which] = Some(table.ok_or(Problem::Broken)?);
+                }
+            }
+            let grid = (across, down);
+            progressive_scan(
+                &header,
+                &r,
+                &scan,
+                &planes,
+                &mut coefficients,
+                &mut bits,
+                grid,
+            )?;
         } else {
             sequential_scan(&header, &r, &scan, &mut planes, &mut bits, (across, down))?;
         }
@@ -541,6 +578,17 @@ pub(super) fn decode(data: &[u8]) -> Decoded<(Header, Vec<u16>)> {
             Ok(None) | Err(_) => break,
         }
     }
+    if progressive {
+        for ((plane, blocks), table) in planes.iter_mut().zip(&coefficients).zip(&tables) {
+            let table = table.ok_or(Problem::Broken)?;
+            for (at, block) in blocks.iter().enumerate() {
+                let c = std::array::from_fn(|k| i32::from(block[k]) * i32::from(table[k]));
+                let columns = plane.stride / 8;
+                let place = 8 * (at / columns * plane.stride + at % columns);
+                inverse_dct_12(&c, &mut plane.values[place..], plane.stride);
+            }
+        }
+    }
     let n = planes.len();
     let mut out = vec![0u16; header.width * header.height * n];
     for (which, (plane, c)) in planes.iter().zip(&header.components).enumerate() {
@@ -548,10 +596,18 @@ pub(super) fn decode(data: &[u8]) -> Decoded<(Header, Vec<u16>)> {
         if max_h % c.h != 0 || max_v % c.v != 0 {
             return Err(Problem::Broken);
         }
-        if unit == 8 && (c.h, c.v) != (max_h, max_v) {
-            return Err(Problem::NotYet);
-        }
         let (dx, dy) = (max_h / c.h, max_v / c.v);
+        if unit == 8 && dx == 2 && dy <= 2 && plane.width > 2 {
+            // (`h2v1_fancy_upsample`, `h2v2_fancy_upsample`.)
+            let mut line = vec![0i32; 2 * plane.width];
+            for (y, row) in out.chunks_exact_mut(header.width * n).enumerate() {
+                smooth_row(plane, y, dy, &mut line);
+                for (p, v) in row.chunks_exact_mut(n).zip(&line) {
+                    p[which] = *v as u16;
+                }
+            }
+            continue;
+        }
         for (y, row) in out.chunks_exact_mut(header.width * n).enumerate() {
             let from = &plane.values[y / dy * plane.stride..];
             for (x, p) in row.chunks_exact_mut(n).enumerate() {
@@ -710,7 +766,8 @@ fn sequential_scan(
         let c = header.components[which];
         let find = |t: &'_ [Option<Huffman>; 4], i: usize| t.get(i).is_some_and(Option::is_some);
         let quant = r.quant.get(c.quant).copied().flatten();
-        if !find(&r.dc, dc) || !find(&r.ac, ac) {
+        let lengths = r.dc.get(dc).and_then(Option::as_ref);
+        if !lengths.is_some_and(Huffman::is_for_lengths) || !find(&r.ac, ac) {
             return Err(Problem::Broken);
         }
         let size = if alone { (1, 1) } else { (c.h, c.v) };
@@ -750,6 +807,225 @@ fn sequential_scan(
                 }
             }
         }
+    }
+    Ok(())
+}
+
+/// One row of the picture from a component of half its width, and half its height with `dy` 2: each
+/// sample three parts the nearer one and one part the farther, along the row and across the rows.
+fn smooth_row(plane: &Plane, y: usize, dy: usize, out: &mut [i32]) {
+    let at = y / dy;
+    let near = &plane.values[at * plane.stride..][..plane.width];
+    let other = if dy == 1 {
+        at
+    } else if y.is_multiple_of(2) {
+        at.saturating_sub(1)
+    } else {
+        (at + 1).min(plane.height - 1)
+    };
+    let far = &plane.values[other * plane.stride..][..plane.width];
+    // The columns' sums, and the parts and the rounding that go with them.
+    let sum = |x: usize| {
+        if dy == 1 {
+            near[x]
+        } else {
+            near[x] * 3 + far[x]
+        }
+    };
+    let (shift, before, after) = if dy == 1 { (2, 1, 2) } else { (4, 8, 7) };
+    let last = plane.width - 1;
+    for x in 0..=last {
+        let own = sum(x);
+        out[2 * x] = if x > 0 {
+            (own * 3 + sum(x - 1) + before) >> shift
+        } else if dy == 1 {
+            own
+        } else {
+            (own * 4 + 8) >> 4
+        };
+        out[2 * x + 1] = if x < last {
+            (own * 3 + sum(x + 1) + after) >> shift
+        } else if dy == 1 {
+            own
+        } else {
+            (own * 4 + 7) >> 4
+        };
+    }
+}
+
+/// `jdphuff.c`: one scan of a progressive stream, into the blocks of its components.
+fn progressive_scan(
+    header: &Header,
+    r: &Reader<'_>,
+    scan: &Scan,
+    planes: &[Plane],
+    blocks: &mut [Vec<[i16; 64]>],
+    bits: &mut Bits<'_>,
+    (across, down): (usize, usize),
+) -> Decoded<()> {
+    let (first, last, low) = (usize::from(scan.first), scan.last, scan.low);
+    let alone = scan.components.len() == 1;
+    let fits = if first == 0 {
+        last == 0
+    } else {
+        first <= last && last < 64 && alone
+    };
+    if !fits || low > 13 || scan.high != 0 && scan.high != low + 1 {
+        return Err(Problem::Broken);
+    }
+    let table = |of: &'_ [Option<Huffman>; 4], i: usize| of.get(i).is_some_and(Option::is_some);
+    for &(_, dc, ac) in &scan.components {
+        let there = if first > 0 {
+            table(&r.ac, ac)
+        } else {
+            scan.high != 0
+                || (r.dc.get(dc).and_then(Option::as_ref)).is_some_and(Huffman::is_for_lengths)
+        };
+        if !there {
+            return Err(Problem::Broken);
+        }
+    }
+    let (units, rows) = if alone {
+        let p = &planes[scan.components[0].0];
+        (p.width.div_ceil(8), p.height.div_ceil(8))
+    } else {
+        (across, down)
+    };
+    let mut before = vec![0i32; planes.len()];
+    let mut ended = 0u32;
+    let mut restarts = 0u8;
+    for unit in 0..units * rows {
+        if r.restart > 0 && unit > 0 && unit % r.restart == 0 {
+            bits.restart(restarts)?;
+            restarts = (restarts + 1) % 8;
+            before.fill(0);
+            ended = 0;
+        }
+        for &(which, dc, ac) in &scan.components {
+            let c = header.components[which];
+            let (h, v) = if alone { (1, 1) } else { (c.h, c.v) };
+            let columns = planes[which].stride / 8;
+            for y in 0..v {
+                for x in 0..h {
+                    let at = (unit / units * v + y) * columns + unit % units * h + x;
+                    let block = &mut blocks[which][at];
+                    if first > 0 {
+                        if bits.short && scan.high == 0 {
+                            continue;
+                        }
+                        let ac = r.ac[ac].as_ref().expect("looked for before");
+                        if scan.high == 0 {
+                            new_part(bits, ac, (first, last), low, &mut ended, block)?;
+                        } else {
+                            finer_part(bits, ac, (first, last), low, &mut ended, block)?;
+                        }
+                    } else if scan.high != 0 {
+                        if bits.take(1)? != 0 {
+                            block[0] |= 1 << low;
+                        }
+                    } else if !bits.short {
+                        let dc = r.dc[dc].as_ref().expect("looked for before");
+                        let s = bits.code(dc)?;
+                        before[which] += bits.signed(u32::from(s.min(16)))?;
+                        block[0] = (before[which] << low) as i16;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `decode_mcu_AC_first`: the coefficients `first` to `last` of a block, without their `low` last
+/// bits; `ended`: the blocks to come that have none.
+fn new_part(
+    bits: &mut Bits<'_>,
+    table: &Huffman,
+    (first, last): (usize, usize),
+    low: u32,
+    ended: &mut u32,
+    block: &mut [i16; 64],
+) -> Decoded<()> {
+    if *ended > 0 {
+        *ended -= 1;
+        return Ok(());
+    }
+    let mut k = first;
+    while k <= last {
+        let rs = bits.code(table)?;
+        let (run, s) = (usize::from(rs >> 4), u32::from(rs & 15));
+        if s > 0 {
+            k += run;
+            let v = bits.signed(s)?;
+            block[ZIGZAG[k.min(63)]] = (v << low) as i16;
+        } else if run == 15 {
+            k += 15;
+        } else {
+            *ended = (1 << run) + bits.take(run as u32)? - 1;
+            break;
+        }
+        k += 1;
+    }
+    Ok(())
+}
+
+/// `decode_mcu_AC_refine`: one more bit of the coefficients that are there, and those that begin
+/// with it.
+fn finer_part(
+    bits: &mut Bits<'_>,
+    table: &Huffman,
+    (first, last): (usize, usize),
+    low: u32,
+    ended: &mut u32,
+    block: &mut [i16; 64],
+) -> Decoded<()> {
+    let bit = 1i16 << low;
+    // One more bit of a coefficient that is there.
+    let refine = |bits: &mut Bits<'_>, c: &mut i16| -> Decoded<()> {
+        if bits.take(1)? != 0 && *c & bit == 0 {
+            *c += if *c >= 0 { bit } else { -bit };
+        }
+        Ok(())
+    };
+    let mut k = first;
+    if *ended == 0 {
+        while k <= last {
+            let rs = bits.code(table)?;
+            let (mut run, s) = (usize::from(rs >> 4), rs & 15);
+            let mut new = 0;
+            if s > 0 {
+                new = if bits.take(1)? != 0 { bit } else { -bit };
+            } else if run != 15 {
+                *ended = (1 << run) + bits.take(run as u32)?;
+                break;
+            }
+            // Past the zeros of the run, refining what stands between them.
+            while k <= last {
+                let c = &mut block[ZIGZAG[k]];
+                if *c != 0 {
+                    refine(bits, c)?;
+                } else if run == 0 {
+                    break;
+                } else {
+                    run -= 1;
+                }
+                k += 1;
+            }
+            if new != 0 {
+                block[ZIGZAG[k.min(63)]] = new;
+            }
+            k += 1;
+        }
+    }
+    if *ended > 0 {
+        while k <= last {
+            let c = &mut block[ZIGZAG[k]];
+            if *c != 0 {
+                refine(bits, c)?;
+            }
+            k += 1;
+        }
+        *ended -= 1;
     }
     Ok(())
 }

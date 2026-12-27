@@ -115,9 +115,11 @@ impl Process {
 
     /// The C-style error (`ErrorPrintf(code, ...)`, the message already formatted): the code
     /// becomes the last error; the C library's text of `errno` when it is not 0, then the
-    /// message, as errors (FS-01: `reproduce` writes a NUL byte after the message).
+    /// message, as errors (FS-01: `reproduce` writes a NUL byte after the message). What was said
+    /// on standard output stands before it when both streams go to one place.
     pub fn error_printf(&mut self, code: i32, message: &[u8]) {
         self.gerror = code;
+        let _ = self.out().flush();
         if self.errno != 0 {
             let text = strerror(self.errno);
             let mut b = b"error: ".to_vec();

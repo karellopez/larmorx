@@ -272,11 +272,9 @@ fn ends() {
         run("-zzz @lh.inflated @lh.out", Fix).2,
         "unknown option -zzz\n"
     );
-    assert!(
-        run("-expand 0.1 -I @lh.inflated @lh.out", Fix)
-            .2
-            .contains("does not do -expand yet")
-    );
+    // the expansion: without its steps, or FreeSurfer's crash
+    let expand = "-expand 0.1 -q -in 2 -n 1 -a 0 @lh.inflated @lh.out";
+    assert_eq!((run(expand, Fix).0, run(expand, Reproduce).0), (0, 139));
     assert_eq!(run("@lh.inflated", Fix).0, 1);
     // the seed from the variable, or none
     let (_, out, err) = run("@lh.inflated @lh.out", Fix);

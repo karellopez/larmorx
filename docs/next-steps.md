@@ -387,6 +387,10 @@ reset on, **one agent at a time**, to save usage:
   far, one description a program (track C); the longitudinal stream whole, base and time points: every file FreeSurfer's (track A); **the completeness table: 101 of 103 programs whole** (track G). **42 programs have a clean room**; new: `mris_register`, `mris_ca_label`, `mris_volmask`, `mris_autodet_gwstats`, `mris_curvature`, `mris_smooth`,
   `mri_coreg`, `mri_robust_template`, `mri_robust_register`, `mri_segreg`, `bbregister`, `tkregister2_cmdl` and `mri_vol2surf`; `mris_place_surface` with every option. **larmorprepx as a command** for the anatomy, and the first half of the functional images on 26 recorded runs (track P). Our own surface registration measured to its end (track M).
   Every speed is a first estimate on a busy machine. **Next:** `mris_register`'s judged trial by its rule's version 2; clean rooms of `mri_nu_correct.mni`, `mri_surf2surf`, `mris_fix_topology`, `mri_label2label`, `mris_expand` and the small scripts; larmorprepx's functional second half and its surfaces; the final speeds on a quiet machine.
+- **Batch 178 (2026-12-27):** **The ANTs programs are complete**: 1,932 of 1,934 items (two rare JPEG extensions refused by name), every form of TIFF, JPEG and DICOM file that ANTs reads (track I). Clean rooms: **`mri_nu_correct.mni`** (new; seconds where FreeSurfer takes two minutes), **`mri_ca_label` with every option**, **`mris_register`'s judged trial
+  passed** by its rule's version 2 (0.26 mm from FreeSurfer's on average, FreeSurfer's own spread 0.29) with more of its options, `mris_sphere` whole, `mris_fix_topology`'s engine (FreeSurfer's surface point for point; the command follows). `mri_segment`'s replica faster, less memory for small calls of `mri_segment` and `mri_fill` (track D). The site's
+  evidence pages of six FreeSurfer programs and of `dcm2niix`. The clean rooms measured on a quiet machine over all of recon-all's steps. fMRIPrep's own spread recorded for larmorprepx (12 runs of the anatomy at 1, 2 and 8 threads; three with surfaces).
+  **Next:** `mris_fix_topology`, `mris_register`, `mris_curvature`, `mri_label2label` and `mri_ca_register` whole; clean rooms of `mri_surf2surf`, `mri_surf2volseg`, `mris_expand`, `mris_anatomical_stats`, `mri_watershed`; larmorprepx's functional command.
 - **Continuity:** every chain's brief, NOTES and handoffs are in the orchestrator session's scratch folder
   (named in the workspace's ORCHESTRATOR-STATE.md), mirrored hourly into `<workspace>/archive/orchestration-notes/`
   and the USB disk (the scratch folder is cleared at boot); each worktree stays until its part is merged.
@@ -2377,8 +2381,7 @@ The items below keep their history.
   - ITK-01's notice is missing where the exact floor reaches antsRegistration's
     displacement-field lookups (`FieldXfm`): a value changes in its last bit by default with no
     notice (`reproduce` is exact; `ants-registration:20261025:428`).
-  - the `reproduce` switches of ANTS-161 (ANTs' NaN image), ITK-95 (ITK's moving-histogram values
-    at radius 0, and its notice) and ITK-96 (the part-written file); the notice of ITK-98 in
+  - the `reproduce` switches of ANTS-161 (ANTs' NaN image), ITK-96 (the part-written file); the notice of ITK-98 in
     antsRegistration's outputs and the N-D resampler.
   - `lx.transforms.read` does not read 4D transforms (`DisplacementFieldTransform_double_4_4`):
     the registration runner reads such files by their HDF5 parameters.
@@ -2775,10 +2778,11 @@ results and `cbrtf_glibc`'s alike.
   calls; every format, option and message but the snapshots of `-explode` (they need the surface's curvatures). `mris_sphere` (2026-12-24): the
   engine and the program are written; 36 spheres of each of recon-all's two calls lie as near to FreeSurfer's as its seeds do to each other
   ([numbers](../validation/investigations/freesurfer-cleanroom-surfaces/README.md)). The judged trial of 72 runs with
-  what comes after the sphere passed on 2026-12-24 (every condition), and `mris_sphere` is a command of larmorx with its suite and record; every option but
-  `-w`, `-debug` and `-expand` gives FreeSurfer's sphere bit for bit. `mris_register` followed on 2026-12-25: recon-all's call in 7 to 46 s, thirteen of its judged trial's
-  fourteen conditions (the fourteenth waits for a decision: HANDOFF 514), every other option but seven bit for bit. Next: those seven (`-L`, `-annot`, `-addframe`,
-  `-overlay`, `-distance`, `-reg`, `-w`), `mris_sphere`'s `-expand`, `-w` and `-debug`.
+  what comes after the sphere passed on 2026-12-24 (every condition), and `mris_sphere` is a command of larmorx with its suite and record; every option
+  gives FreeSurfer's sphere bit for bit (`-w`, `-debug`, `-v` and `-expand` since 2026-12-25). `mris_register` followed on 2026-12-25: recon-all's call in 7 to 46 s, thirteen of its judged trial's
+  fourteen conditions; the fourteenth was worded anew by the specification's author from FreeSurfer's runs alone, and a third trial, on other
+  spheres, passed every condition the same day. Every other option but three is bit for bit (`-L` and `-annot` wait for the readers of `mris_ca_label`'s chain, `-w`);
+  `mris_sphere` is whole. Next: those three and the snapshots of `mris_inflate -explode`.
 
 ## Deferred (decide later)
 

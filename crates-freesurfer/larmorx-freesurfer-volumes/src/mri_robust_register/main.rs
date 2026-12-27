@@ -549,6 +549,8 @@ fn half_way(
 ) -> Result<(), Fatal> {
     let _ = writeln!(r.out, "Creating half way data ...");
     let (m1, m2) = reg.get_half_way_maps(g, r.err)?;
+    // (the C++ error stream writes what standard output holds first: the order of the two in one pipe)
+    let _ = r.out.flush();
     let _ = writeln!(
         r.err,
         "{}",

@@ -2567,6 +2567,10 @@ MRI_CONVERT_CASES = [
     ("conform", ["{mri}/rawavg.mgz", "orig.mgz", "--conform"]),
     ("nifti", ["{mri}/orig.mgz", "orig.nii.gz"]),
 ]
+#: A smoothing (``--fwhm``) of the conformed volume, at one thread and at 32: the threads share one small room for
+#: the lines they are smoothing, so the peak is the same on any number of them (relay 88: 70 MiB on 32 threads and
+#: 32 on one before, FreeSurfer 23).
+MRI_CONVERT_SMOOTH_THREADS = (1, 32)
 
 
 @pytest.mark.parametrize(("name", "args"), MRI_CONVERT_CASES)
@@ -2625,6 +2629,56 @@ def test_mri_convert_replica_needs_no_more_memory_than_freesurfer(tmp_path, name
         )
         c = fsfiles.compare(o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out)
         assert c.same, f"mri_convert {name} ({mode}): {c.verdict} {c.detail}"
+
+
+@pytest.mark.parametrize("threads", MRI_CONVERT_SMOOTH_THREADS)
+def test_mri_convert_fwhm_needs_no_more_memory_on_many_threads(tmp_path, threads):
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mri_convert" if ws else None
+    runs = ws / "oracles" / "freesurfer-8.2.0" / "runs" if ws else None
+    head = (
+        runs / "ds000005-sub-01-classic" / "subjects" / "sub-01" / "mri" / "orig.mgz"
+        if ws
+        else None
+    )
+    if exe is None or not exe.is_file() or not head.is_file():
+        pytest.skip("FreeSurfer 8.2.0 or the ds000005 recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    words = ["--fwhm", "2", str(head), "smooth.mgz"]
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": str(threads),
+        "USER": "memory",
+        **freesurfer_env(),
+    }
+    o_dir, r_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
+    o_dir.mkdir()
+    r_dir.mkdir()
+    code, fs_mib = _original_peak(
+        ["mri_convert", *words], env, "freesurfer", _emptier(o_dir), o_dir, (), "freesurfer"
+    )
+    assert code == 0
+    code, mib = _peak([str(lx), "freesurfer", "mri_convert", *words], env, r_dir)
+    assert code == 0
+    print(f"mri_convert --fwhm ({threads} threads): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+    assert mib <= allowance(fs_mib), f"larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+    c = fsfiles.compare(
+        o_dir / "smooth.mgz",
+        r_dir / "smooth.mgz",
+        fsfiles.Context(any_directory=True),
+        name="smooth.mgz",
+    )
+    assert c.same, f"{c.verdict} {c.detail}"
 
 
 #: FreeSurfer 8.2.0's ``mri_segstats`` (the official ``$FREESURFER_HOME/bin/mri_segstats``, run by

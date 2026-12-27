@@ -616,6 +616,12 @@ NaN emulation, and on Windows x64).
   number, infinite or beyond 1e25 and a weight that is no number go line by line, as do the
   diagnostic lines and the types beyond `float`, `uchar`, `short` and `ushort`. An integer volume is
   rounded after every axis, as `MRIsetVoxVal` does.
+- **Its memory** (track A, relay 88). FreeSurfer holds the volume, one matrix and two lines a thread. The first form of `gauss.rs` kept a slice
+  twice for each thread and four rows of every slice a thread: 32 MiB on one thread and 70 on 32 for a head of 256^3 bytes, FreeSurfer 23. The
+  threads work in the volume itself now, each on a strip of lines (16 voxels wide or more) out of 1 MiB for all of them together, and the
+  matrices are freed before: 26 MiB on 1, 4, 8 and 32 threads, 24.5 of them what `mri_convert` needs without `--fwhm`. The strips stay in a
+  core's own cache: 0.77 s on one thread (FreeSurfer 12.7), 0.31 on four (3.9), 0.29 on eight (2.3), the whole program on a head (a first
+  estimate, the machine busy). The same bytes: `tests/gauss_in_place.rs`; the peak: `test_mri_convert_fwhm_needs_no_more_memory_on_many_threads`.
 - **`MRIconvolve1d`** (`taps.rs`): each sum's products still one after the other, a row's sums side by
   side in the processor's widest vectors, four weights at a time; along the slices, for more than 16
   weights, the rows of all slices are brought together first, so that each is read once instead of

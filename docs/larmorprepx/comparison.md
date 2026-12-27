@@ -71,7 +71,8 @@ several threads.
 ### The field map from two images of opposite phase encoding
 
 **What a user sees.** In a run whose field map comes from two images taken with opposite phase encoding, larmorprepx's series in the *run's own space* lies up to 2.2 mm along the phase-encoding axis (front to back) from fMRIPrep
-25.2.6's, and correlates with it less than anything else on this page: the mean images at 0.92 to 0.99, a voxel's time course at 0.70 to 1.00 (median). The series in the T1w's space and the template's agree as in other runs. Nothing is wrong with either.
+25.2.6's, and correlates with it less than anything else on this page: the mean images at 0.92 to 0.99, a voxel's time course at 0.70 to 1.00 (median). The series in the T1w's space and the template's agree as in other runs in four of the five runs recorded (mean images at 0.966 or more, time courses at 0.966 or more). In the fifth, ds006736-sub-004, they do not (0.93 to 0.94, and 0.73): there the registration to the T1w, which starts from the
+corrected image, ends 3.5 mm from fMRIPrep's. What stays the same in all five: head motion (0.01 to 0.03 mm apart) and the brain's mask (Dice 0.978 to 0.992).
 
 **Why.** Two such images lie apart along the phase encoding for one of two reasons they cannot tell apart: the head moved between them, or the whole field is off by some Hz. sdcflows 2.15.1, inside fMRIPrep 25.2.6, lays the two on each other first, so all of it counts
 as movement. sdcflows 2.17.1, the newest, which larmorprepx follows, lets `topup` estimate the movement in the other directions alone, so it counts as field. The map then differs by a constant (0.8 to 36 Hz), the run's own space is corrected by it, and the
@@ -90,6 +91,8 @@ registration to the T1w takes it back. The corrections larmorprepx makes in `top
   | ds004958-sub-fsm64ps | 1.8 mm | 2.3 mm | 0.8, 0.8 mm |
   | ds005040-sub-002 | 0.7 mm | 2.1 mm | 1.5, 1.5 mm |
   | ds006736-sub-004 | 0.7 mm | 1.0 mm | 0.3, 0.3 mm |
+
+  One number speaks the other way: in ds006736-sub-004 the step upwards is larger with the newest, 1.3 mm against 0.2.
 
 - *How well the run lies on the T1w.* The two share more information in all five runs: @@FIT@@.
 - *The shift is no movement where it is large.* In the three pairs from Philips scanners the second image lies one voxel (2.7 to 3.0 mm) to the side of the first, where neither the field acts nor a head moves without turning, and 3.0 to 4.5 mm along the phase encoding: most likely the

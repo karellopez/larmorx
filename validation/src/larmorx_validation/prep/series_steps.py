@@ -329,8 +329,11 @@ def _confounds(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[
 # -- the whole run ------------------------------------------------------------------------------
 
 
-def _anatomy(run: Recorded) -> anatomy.Anatomy:
-    """fMRIPrep's anatomy, as larmorprepx's functional part reads its own."""
+def _anatomy(run: Recorded, folder: Path) -> anatomy.Anatomy:
+    """fMRIPrep's anatomy, as larmorprepx's functional part reads its own (``folder``: for a copy of what its programs
+    must find)."""
+    from larmorx_validation.prep.surface_steps import cortex
+
     t1w, mask = (run.derivative(f"*_desc-{k}.nii.gz") for k in ("preproc_T1w", "brain_mask"))
     return anatomy.Anatomy(
         anatomy.Reference(t1w, tuple(run.t1w), (), (), (1, 1, 1), (1, 1, 1), None),
@@ -345,7 +348,19 @@ def _anatomy(run: Recorded) -> anatomy.Anatomy:
             ),
         ),
         False,
+        cortex(run, folder),
     )
+
+
+def _below(run: Recorded, made: anatomy.Anatomy) -> functional.OnCortex | None:
+    """What a run's CIFTI file needs, when fMRIPrep wrote one."""
+    from larmorx_validation.prep.surface_steps import _fslr
+
+    if made.cortex is None:
+        return None
+    head = _templates(run).head(parse_space("MNI152NLin6Asym:res-2"), 2)
+    way = run.derivative("*_from-T1w_to-MNI152NLin6Asym_mode-image_xfm.h5")
+    return functional.OnCortex(_fslr(run), head.brain_mask, way)
 
 
 def _whole_recorded(run: Recorded, b: str) -> dict[str, Any]:
@@ -362,7 +377,7 @@ def _whole(
     """The run from the raw images to its files, on fMRIPrep's anatomy and field map (``own_map``: on
     larmorprepx's own field map)."""
     templates, space = _templates(run), parse_space(SPACE)
-    made, this = _anatomy(run), _bold_run(run, b)
+    made, this = _anatomy(run, folder), _bold_run(run, b)
     out = Derivatives(folder / "out", templates, settings, Path(run.run.mounts["/data"]))
     work, fieldmap, files = Work(folder / "work"), _fieldmap(run, b), {}
     if own_map:
@@ -381,6 +396,7 @@ def _whole(
     functional.process_run(
         this, made, fieldmap, templates.bold(), out, work,
         functional.Options(), settings, native=True, in_t1w=True, targets=[target],
+        cifti=_below(run, made),
     )  # fmt: skip
     root = folder / "out" / this.file.parent.relative_to(run.run.mounts["/data"])
     theirs = _whole_recorded(run, b)

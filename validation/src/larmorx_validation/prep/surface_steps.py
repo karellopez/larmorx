@@ -228,6 +228,31 @@ def _on_fslr(run: Recorded, settings: Settings, folder: Path) -> Results:
     }
 
 
+def cortex(run: Recorded, folder: Path) -> surfaces.Cortex | None:
+    """fMRIPrep's surfaces as larmorprepx's functional part reads its own (``None``: a run without them). The programs
+    find the head by its FreeSurfer folder: a copy in ``folder``, so that nothing is written beside the recorded one."""
+    if not _has(run):
+        return None
+    made = _made(run)
+    copied = folder / "subjects" / made.folder.name
+    files = {}
+    for name, path in made.files.items():
+        files[name] = copied / name
+        files[name].parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, files[name])
+    on_fslr = [_pair(run, f"space-fsLR_den-32k_{n}.surf.gii") for n in ("white", "pial", "midthickness")]  # fmt: skip
+    return surfaces.Cortex(
+        surfaces.Reconstruction(copied, files),
+        surfaces.HeadWay(_to_t1w(run), _way_recorded(run)["from T1w"]),
+        *_segs_recorded(run).values(),
+        _native(run),
+        run.derivative("*_desc-ribbon_mask.nii.gz"),
+        _pair(run, "desc-cortex_mask.label.gii"),
+        _sphere(run),
+        surfaces.FsLRSurfaces(*on_fslr),
+    )
+
+
 # -- the functional runs --------------------------------------------------------------------------
 
 BBR = f"{bold_steps.FIT}/bold_reg_wf/bbreg_wf"
@@ -245,20 +270,14 @@ def _bbr_recorded(run: Recorded, b: str) -> Results:
 
 def _bbr(run: Recorded, b: str, settings: Settings, folder: Path) -> Results:
     source = bold_steps._files(run, b)["desc-coreg_boldref"]
-    # the programs find the head by its folder: a copy, so that nothing is written beside the recorded one
-    made = _made(run)
-    copied = folder / "subjects" / made.folder.name
-    files = {}
-    for name, path in made.files.items():
-        files[name] = copied / name
-        files[name].parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, files[name])
+    there = cortex(run, folder)
+    assert there is not None
     out = folder / "out"
     out.mkdir()
     found = bold.register_to_cortex(
-        source, surfaces.Reconstruction(copied, files), _to_t1w(run), out_dir=out, settings=settings
+        source, there.made, there.way.to_t1w, out_dir=out, settings=settings
     )
-    shutil.rmtree(copied)
+    shutil.rmtree(there.made.folder)
     return {"to T1w": found.transform, "method": found.method}
 
 

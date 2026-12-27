@@ -84,6 +84,8 @@ fn run(
         ("FREESURFER_HOME", "@"),
         ("TZ", "UTC"),
         ("FS_TIME_ALLOW", "0"),
+        // (GitHub's Windows has no /tmp)
+        ("FS_TMPDIR", "@"),
     ];
     let all = first.iter().chain(env);
     let all = all.map(|(k, v)| (k.as_bytes().to_vec(), named(v)));

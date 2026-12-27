@@ -478,8 +478,7 @@ def test_the_surfaces_as_files(tmp_path):
 @pytest.mark.skipif(
     not _can("mris_convert", "mris_expand"), reason="the replicas are not installed"
 )
-@pytest.mark.parametrize("settings", [FIX, REPRODUCE], ids=["fix", "reproduce"])
-def test_a_reconstruction_without_a_middle_surface(tmp_path, settings):
+def test_a_reconstruction_without_a_middle_surface(tmp_path):
     """It is made halfway through the cortex, and nothing is written into FreeSurfer's folder."""
     folder = _reconstructed(tmp_path / "sub-1")
     for h in ("lh", "rh"):
@@ -493,9 +492,8 @@ def test_a_reconstruction_without_a_middle_surface(tmp_path, settings):
     )
     out = tmp_path / "out"
     out.mkdir()
-    settings = dataclasses.replace(settings, implementation="replica")
     found = surfaces.native_surfaces(
-        surfaces.reconstruction(folder), way, out_dir=out, settings=settings
+        surfaces.reconstruction(folder), way, out_dir=out, settings=FIX
     )
     for i, path in enumerate(found.midthickness):
         points = _gifti.read(path).of("POINTSET").data

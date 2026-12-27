@@ -409,7 +409,8 @@ def native_surfaces(
 
 
 def _middle(made: Reconstruction, h: str, out: Path, settings: Settings) -> tuple[Path, Tool]:
-    """The surface halfway through the cortex, by FreeSurfer's ``mris_expand``."""
+    """The surface halfway through the cortex, by FreeSurfer's ``mris_expand``. (With ``"reproduce"`` the program reads its
+    icosahedron from an installed FreeSurfer, ``FREESURFER_HOME``, as FreeSurfer's does.)"""
     from larmorx import freesurfer
 
     implementation, tool = port("freesurfer", "mris_expand", settings)

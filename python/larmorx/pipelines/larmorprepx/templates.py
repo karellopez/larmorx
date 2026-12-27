@@ -22,8 +22,10 @@ from pathlib import Path
 from typing import Any
 
 __all__ = [
+    "GRAYORDINATES",
     "BoldTemplate",
     "BrainTemplate",
+    "FsLR",
     "Space",
     "TemplateError",
     "TemplateHead",
@@ -132,6 +134,49 @@ class TemplateHead:
     head: Path
     brain_mask: Path
 
+
+@dataclass(frozen=True)
+class FsLR:
+    """fsLR, the surface both hemispheres share, at one ``density`` (``"32k"``), and what a CIFTI file on it needs. A
+    pair is the left hemisphere's file and the right one's: ``sphere``; ``cortex``: 1 on every vertex that is not on the
+    middle wall; ``fsaverage``: fsaverage's sphere; ``fsaverage_on_fslr``: its vertices where fsLR has them;
+    ``subcortex``: the structures below the cortex in MNI152NLin6Asym. ``name``, ``grayordinates``, ``voxel``: the kind of
+    CIFTI file (``"91k"``, ``"91,282"``, ``"2mm"``)."""
+
+    density: str
+    name: str
+    grayordinates: str
+    voxel: str
+    sphere: tuple[Path, Path]
+    cortex: tuple[Path, Path]
+    fsaverage: tuple[Path, Path]
+    fsaverage_on_fslr: tuple[Path, Path]
+    subcortex: Path
+
+
+#: The two kinds of CIFTI file: fsLR's density, how many values, the voxels' size, TemplateFlow's resolution.
+GRAYORDINATES = {"91k": ("32k", "91,282", "2mm", "02"), "170k": ("59k", "170,494", "1.6mm", "06")}
+
+
+_MESHES = "https://raw.githubusercontent.com/Washington-University/HCPpipelines/v5.0.0/global/templates/standard_mesh_atlases"
+#: The HCP pipelines' files that say where fsaverage's vertices lie on fsLR's sphere (sMRIPrep holds the same two).
+ATLAS = tuple(
+    (name, f"{_MESHES}/fs_{h}/{name}", size, sha256)
+    for h, name, size, sha256 in (
+        (
+            "L",
+            "fs_L-to-fs_LR_fsaverage.L_LR.spherical_std.164k_fs_L.surf.gii",
+            4323015,
+            "a92b7c63eff6d04d8ce74b38e9f0060390b88d24b7c109bf13b194f0e8a54221",
+        ),
+        (
+            "R",
+            "fs_R-to-fs_LR_fsaverage.R_LR.spherical_std.164k_fs_R.surf.gii",
+            4320251,
+            "d4b5808a75df1d9499f9f8339931fd385766ba625953823d662cb11f4b5e68cf",
+        ),
+    )
+)
 
 _ENTITY = re.compile(r"([a-zA-Z]+)-([^_]+)$")
 _LONG = {"resolution": "res", "density": "den"}
@@ -316,6 +361,54 @@ class Templates:
         brain = self.get(name, resolution=1, label="brain", suffix="probseg")
         assert reference is not None and mask is not None and brain is not None
         return BoldTemplate(reference, mask, brain)
+
+    def fslr(self, name: str = "91k") -> FsLR:
+        """The files of the surface part, for CIFTI files of ``name`` (:data:`GRAYORDINATES`)."""
+        density, values, voxel, resolution = GRAYORDINATES[name]
+        surface: dict[str, Any] = {"density": density, "extension": ".surf.gii", "suffix": "sphere"}
+
+        def pair(template: str, **entities: Any) -> tuple[Path, Path]:
+            left, right = (self.get(template, hemi=h, **entities) for h in "LR")
+            assert left is not None and right is not None
+            return left, right
+
+        subcortex = self.get(
+            "MNI152NLin6Asym", resolution=resolution, atlas="HCP", desc=None, suffix="dseg"
+        )
+        assert subcortex is not None
+        return FsLR(
+            density,
+            name,
+            values,
+            voxel,
+            sphere=pair("fsLR", space=None, desc=None, **surface),
+            cortex=pair(
+                "fsLR", density=density, desc="nomedialwall", suffix="dparc", extension=".label.gii"
+            ),
+            fsaverage=pair("fsaverage", **{**surface, "density": "164k", "desc": "std"}),
+            fsaverage_on_fslr=self._fsaverage_on_fslr(),
+            subcortex=subcortex,
+        )
+
+    def _fsaverage_on_fslr(self) -> tuple[Path, Path]:
+        """fsaverage's vertices where fsLR has them: the atlas of the HCP pipelines (Washington University and
+        others, under their licence), which TemplateFlow does not hold. In ``folder`` it is read from ``atlases/``; else
+        it is fetched once into larmorx's data cache."""
+        from larmorx import _core, _fetch
+
+        if self.folder is not None:
+            place = Path(self.folder) / "atlases"
+        else:
+            place = _core.surface_standard_files("fsLR")[0].parent / "fsaverage-on-fsLR"
+        missing = [f for f in ATLAS if not _is_there(place / f[0])]
+        if missing and self.folder is not None:
+            where = "".join(f"\n  {url}\n    as {place / name}" for name, url, _, _ in missing)
+            raise TemplateError(f"the surfaces need two files TemplateFlow does not have:{where}")
+        try:
+            _fetch.fetch("fsaverage's vertices on fsLR", place, missing)
+        except _fetch.FetchError as exc:
+            raise TemplateError(str(exc)) from exc
+        return place / ATLAS[0][0], place / ATLAS[1][0]
 
     def head(self, space: Space, resolution: int) -> TemplateHead:
         """A space's head and brain mask at ``resolution`` (or the template's first)."""

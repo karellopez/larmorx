@@ -28,6 +28,9 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 - PIPE-97: niworkflows means N4 to fit the reference's bias field on an image shrunk by 2 and hands the number
   to nipype's node instead of to N4, which shrinks by its own 4. Here by 2: the white matter ends evener in every
   recorded run, for a third of a second more (``n4_shrink.py``).
+- PIPE-108: with FreeSurfer, the way to the T1w is made of two, to FreeSurfer's space and from there to the T1w's, and
+  fMRIPrep multiplies them in the wrong order. The second is nearly nothing when ``recon-all`` was given this very T1w
+  (0.07 mm in the recorded runs at most), not when the reconstruction was made from another image.
 - PIPE-101: niworkflows lays the template's brain on the functional reference to tell N4 where to look,
   and does not look whether it lies on the head: in images that cover a part of it, it often does not.
   Here a crude mask of the image itself (AFNI's ``3dAutomask``) is the judge, and takes its place when the
@@ -37,6 +40,7 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 from __future__ import annotations
 
 import os
+import shutil
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,8 +52,9 @@ from larmorx import _defects, _nipype, afni, ants, fsl
 from larmorx.image import Image
 from larmorx.pipelines.larmorprepx._images import data_path, read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
+from larmorx.pipelines.larmorprepx.surfaces import Reconstruction
 from larmorx.pipelines.larmorprepx.templates import BoldTemplate
-from larmorx.pipelines.larmorprepx.tools import Tool, own, port, whole_names
+from larmorx.pipelines.larmorprepx.tools import Tool, freesurfer_home, own, port, whole_names
 from larmorx.pipelines.larmorprepx.work import Work, stage
 from larmorx.transforms._linalg import inv, matmul
 
@@ -68,6 +73,7 @@ __all__ = [
     "head_motion",
     "motion_reference",
     "programs",
+    "register_to_cortex",
     "register_to_t1w",
 ]
 
@@ -316,8 +322,6 @@ def _expected_brain(
     reference: Path, template: BoldTemplate, folder: Path, settings: Settings
 ) -> Image:
     """The template's brain probability on the reference's grid."""
-    import shutil
-
     from larmorx.transforms import itk
 
     folder.mkdir()
@@ -456,6 +460,67 @@ def register_to_t1w(
     for f in out.iterdir():
         if f != path:
             f.unlink()
+    return Coregistration(path, method, distance, tools)
+
+
+@stage("bbr", version=1)
+def register_to_cortex(
+    reference: Path,
+    made: Reconstruction,
+    to_t1w: Path,
+    *,
+    dof: int = 6,
+    boundary: bool | None = None,
+    out_dir: Path,
+    settings: Settings,
+) -> Coregistration:
+    """fMRIPrep's ``init_bbreg_wf``: FreeSurfer's ``mri_coreg``, then its ``bbregister`` on the cortex' own surface.
+    ``made``: the participant's FreeSurfer reconstruction; ``to_t1w``: the way from its space to the T1w's;
+    ``boundary`` as in :func:`register_to_t1w`."""
+    from larmorx import freesurfer
+    from larmorx.pipelines.larmorprepx import _lta
+    from larmorx.transforms.chain import _itk_linear_text, load_itk_linear
+
+    if dof not in (6, 9, 12):
+        raise ValueError(f"dof must be 6, 9 or 12, not {dof}")
+    out, run = Path(out_dir), settings.tool
+    whose = {"subject": made.folder.name, "subjects_dir": made.folder.parent}
+    implementation, coreg = port("freesurfer", "mri_coreg", settings)
+    start = out / "coreg.lta"
+    freesurfer.mri_coreg(
+        reference, output=start, dof=dof, separations=(4,), ftol=1e-4, linmintol=0.01,
+        implementation=implementation, **whose, **run,
+    )  # fmt: skip
+    way, method, tools, distance = _lta.read_way(start), "mri_coreg", (coreg,), None
+    if boundary is not False:
+        implementation, boundary_program = port("freesurfer", "bbregister", settings)
+        found = out / "bbregister.lta"
+        with freesurfer_home(settings):
+            freesurfer.bbregister(
+                reference, output=found, t2=True, init_reg=start, nolog=True, **{f"dof{dof}": True},
+                implementation=implementation, **whose, **run,
+            )  # fmt: skip
+        refined = _lta.read_way(found)
+        distance = _displacement(way, refined)
+        if boundary or distance <= FAR:
+            way, method, tools = refined, "bbregister", (coreg, boundary_program)
+    head = np.asarray(load_itk_linear(to_t1w).matrix, dtype=np.float64)
+    # a point of the T1w goes to FreeSurfer's space first, from there to the reference's
+    whole, theirs = matmul(way, head), matmul(head, way)
+    apart = _displacement(whole, theirs)
+    detail = "the way from FreeSurfer's space to the T1w's is multiplied on the wrong side of the way to it: "
+    if settings.reproduce:
+        whole = theirs
+        detail += f"{apart:.3g} mm on the head's outside"
+    else:
+        detail += f"on its own here ({apart:.3g} mm on the head's outside)"
+    if apart > 0:
+        _defects.warn([("PIPE-108", "fMRIPrep init_bbreg_wf", settings.upstream_defects, detail)])
+    path = out / "to_t1w.txt"
+    path.write_text(_itk_linear_text(whole), encoding="utf-8", newline="\n")
+    for f in out.iterdir():
+        if f != path:
+            shutil.rmtree(f) if f.is_dir() else f.unlink()
     return Coregistration(path, method, distance, tools)
 
 

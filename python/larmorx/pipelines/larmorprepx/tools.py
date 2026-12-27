@@ -10,14 +10,17 @@ starts which package is missing. :class:`Tool` is what a result's JSON names.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+import os
+import tempfile
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Literal
 
 from larmorx import _nipype, _replica
 from larmorx.pipelines.larmorprepx.settings import Settings
 
-__all__ = ["MissingToolError", "Tool", "check", "own", "port", "whole_names"]
+__all__ = ["MissingToolError", "Tool", "check", "freesurfer_home", "own", "port", "whole_names"]
 
 _LOGGER = logging.getLogger("larmorx.larmorprepx")
 _said: set[tuple[str, str]] = set()
@@ -90,3 +93,18 @@ def whole_names(command: _nipype.Command) -> _nipype.Command:
         args=command.quoted_args or command.args,
         run_args=command.quoted_run_args or command.run_args,
     )
+
+
+@contextmanager
+def freesurfer_home(settings: Settings) -> Iterator[None]:
+    """With ``"reproduce"`` some of FreeSurfer's programs stop when ``FREESURFER_HOME`` is not set, though they read nothing
+    there for what the pipeline asks: an empty folder stands for it, so that no FreeSurfer has to be installed."""
+    if not settings.reproduce or "FREESURFER_HOME" in os.environ:
+        yield
+        return
+    with tempfile.TemporaryDirectory(prefix="fs") as folder:
+        os.environ["FREESURFER_HOME"] = folder
+        try:
+            yield
+        finally:
+            del os.environ["FREESURFER_HOME"]

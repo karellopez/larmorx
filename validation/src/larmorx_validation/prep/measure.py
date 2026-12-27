@@ -193,7 +193,7 @@ def _images(name: str, a: Path, b: Path) -> Difference:
         return _decay(a, b)
     if name == "field map":
         return _field(a, b)
-    labels = name.endswith("mask") or name in ("labels", "segmentation")
+    labels = name.endswith(("mask", "labels")) or name == "segmentation"
     d = compare_files(a, b, "labels" if labels else "intensity")
     text = d.summary()
     if d.note:
@@ -211,6 +211,84 @@ def _images(name: str, a: Path, b: Path) -> Difference:
         within = d.ncc >= NCC
     exact = d.identical and d.affine_diff == 0
     return Difference(exact, exact or (within and d.affine_diff < 1e-4), text, d.to_dict())
+
+
+def _gifti_files(a: Path, b: Path) -> Difference:
+    """Two GIFTI files: a surface's points by how far apart they lie (mm), a measure's values one by one, and the metadata but for
+    what names a computer or a time."""
+    from larmorx.pipelines.larmorprepx import _gifti
+    from larmorx.pipelines.larmorprepx.surfaces import _PRIVATE
+
+    x, y = _gifti.read(a), _gifti.read(b)
+    shapes = [[(v.intent, v.data.shape) for v in f.arrays] for f in (x, y)]
+    if [s[1] for s in shapes[0]] != [s[1] for s in shapes[1]]:
+        return Difference(False, False, f"the arrays {shapes[0]} against {shapes[1]}")
+    texts, numbers, exact, within = [], {}, True, True
+    for p, q in zip(x.arrays, y.arrays, strict=True):
+        if np.array_equal(p.data, q.data):
+            continue
+        exact = False
+        if p.intent == "NIFTI_INTENT_POINTSET":
+            d = np.sqrt(((p.data.astype(np.float64) - q.data) ** 2).sum(axis=1))
+            mean, p95, largest = float(d.mean()), float(np.percentile(d, 95)), float(d.max())
+            texts.append(
+                f"the points lie {mean:.3g} mm apart (95 %: {p95:.3g}, most: {largest:.3g})"
+            )
+            numbers |= {"mean_mm": mean, "p95_mm": p95, "max_mm": largest}
+            within &= mean <= POINTS[0] and p95 <= POINTS[1]
+        elif p.intent == "NIFTI_INTENT_TRIANGLE":
+            texts.append("other triangles")
+            within = False
+        else:
+            differ = int(np.count_nonzero(p.data != q.data))
+            r = float(np.corrcoef(p.data.ravel(), q.data.ravel())[0, 1])
+            most = float(np.abs(p.data.astype(np.float64) - q.data).max())
+            texts.append(
+                f"{differ:,} of {p.data.size:,} values differ, at most {most:.3g}, r = 1 - {1 - r:.2g}"
+            )
+            numbers |= {"ncc": r, "n_diff": differ, "max_abs": most}
+            within &= r >= NCC
+    own = {*_PRIVATE, "Name", "gifticlib-version", "Version", "Parent Provenance"}
+    said = []
+    for f in (x, y):
+        entries = [("file", f.metadata), *((v.intent, v.metadata) for v in f.arrays)]
+        said.append({(k, n, v) for k, m in entries for n, v in m.items() if n not in own})
+    if other := said[0] ^ said[1]:
+        names = sorted({n for _, n, _ in other})
+        texts.append(
+            f"the values are {'' if texts else 'the same, '}the metadata differ in {', '.join(names[:6])}"
+        )
+        numbers["metadata"] = names
+    return Difference(exact, within, "; ".join(texts) or "every value and its metadata", numbers)
+
+
+def _cifti_files(a: Path, b: Path) -> Difference:
+    """Two CIFTI files: the words that say what each row is, and the values."""
+    from larmorx.pipelines.larmorprepx._cifti import read_matrix
+
+    (x, first), (y, second) = read_matrix(a), read_matrix(b)
+    if x.shape != y.shape:
+        return Difference(False, False, f"the size {x.shape} against {y.shape}")
+    same = first == second
+    words = "" if same else "; the words that describe the rows differ"
+    differ = int(np.count_nonzero((x != y) & ~(np.isnan(x) & np.isnan(y))))
+    if not differ:
+        return Difference(same, same, "every value" + words, {"n_diff": 0, "ncc": 1.0})
+    p, q = x.astype(np.float64), y.astype(np.float64)
+    r = float(np.corrcoef(p.ravel(), q.ravel())[0, 1])
+    most = float(np.abs(p - q).max())
+    text = f"{differ:,} of {x.size:,} values differ, at most {most:.3g}, r = 1 - {1 - r:.2g}"
+    numbers: dict[str, Any] = {"ncc": r, "n_diff": differ, "max_abs": most}
+    if len(p) > 2:
+        p, q = p - p.mean(axis=0), q - q.mean(axis=0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            courses = (p * q).sum(axis=0) / np.sqrt((p**2).sum(axis=0) * (q**2).sum(axis=0))
+        courses = courses[np.isfinite(courses)]
+        numbers["courses"] = [float(v) for v in np.percentile(courses, [50, 5])]
+        text += "; a row's time course r = {:.4f} (median), {:.4f} (5 %)".format(
+            *numbers["courses"]
+        )
+    return Difference(False, r >= NCC, text + words, numbers)
 
 
 def _linear_files(a: Path, b: Path) -> Difference:
@@ -293,6 +371,10 @@ def compare(name: str, recorded: Any, ours: Any) -> Difference:
         return _fields(recorded, ours)
     if isinstance(recorded, Transform):
         return _transforms(recorded, ours)
+    if isinstance(recorded, Path) and recorded.suffix == ".gii":
+        return _gifti_files(recorded, ours)
+    if isinstance(recorded, Path) and recorded.name.endswith((".dscalar.nii", ".dtseries.nii")):
+        return _cifti_files(recorded, ours)
     if isinstance(recorded, Path) and recorded.suffix in (".nii", ".gz"):
         return _images(name, recorded, ours)
     if isinstance(recorded, Path) and recorded.suffix in (".txt", ".tfm"):

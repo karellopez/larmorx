@@ -5453,6 +5453,8 @@ defects! {
         "rca-surfreg with a relative SUBJECTS_DIR (or --sd) or a relative --log reads the log's name again from the subject's surf folder, where it makes the link: with the first it ends there with ERROR: (status 1) after the first hemisphere, the second never registered; with the second some of the log's lines go to a file of that name in surf; corrected: the log's name from the folder the script starts in";
     FS_2514 = "FS-2514", "FreeSurfer", true,
         "label-cortex --o with --hip-amyg looks only at the cortex labels to see whether anything is left to do: where those are newer than what they are made from, the label with the hippocampus and the amygdala is not made though it is not there ('Cortex label update not needed', status 0); corrected: it is made";
+    FS_2203 = "FS-2203", "FreeSurfer", true,
+        "fs_temp_dir --base (which fscalc, mergeseg and defect2seg run on their output's folder) with a folder that does not exist, cannot be written or is a file makes its folder elsewhere without a message: in the next of TMPDIR, TMP, TEMP and TEMPDIR that is set and writable, else in /tmp; corrected: Can not write to temporary directory <base>, status 1";
     DCM_01 = "DCM-01", "dcm2niix", true,
         "dcm2niix takes RF spoiling (0018,9016 = RF) for RF and gradient spoiling, which its sidecar then tells; corrected: RF is RF (reproduce: both)";
     DCM_02 = "DCM-02", "dcm2niix", true,

@@ -22,8 +22,10 @@ from larmorx_validation.parity.freesurfer_lines import (
     Folder,
     Lines,
     compare_lines,
+    first_difference,
     folder,
     folder_then,
+    run,
 )
 from larmorx_validation.parity.harness import Case, CheckList
 
@@ -103,9 +105,7 @@ def recorded_log(head: Path, name: str, log: Path | None = None) -> tuple[list[s
     call = re.search(rf"(?m)^\S*bin/{re.escape(name)} (.*)$", text)
     # (that locale's decimal comma: in the run times, and what the shell made of the loads)
     text = re.sub(r"(?m)^(\S+-Run-Time-\S+ \d+),", r"\1.", text)
-    text = re.sub(r"(?m)^(@#@FS.* )\d+ \d+ \d+$", r"\1 0.00 0.00 0.00", text).replace(
-        "  0.00", " 0.00"
-    )
+    text = re.sub(r"(?m)^(@#@FS.* )\d+ \d+ \d+$", r"\g<1>0.00 0.00 0.00", text)
     return call[1].split() if call else [], RECORDED_DATE.sub("<date>", text)
 
 
@@ -124,6 +124,21 @@ def subject(
         at.newer, at.hide, at.texts = newer, hide, texts
         at.freeze()
         yield at
+
+
+def without_home(checks: CheckList, lines: Lines, opened: Callable, *asked: str) -> None:
+    """Lines without FreeSurfer's folder, and with one that is not there (FS-2023): with ``reproduce`` FreeSurfer's end, by default what the line
+    gives with the folder."""
+    hide = lines.more.get("mask", str)
+    with opened(lines.fill) as at:
+        for line in (x.replace(HERE, str(at.where)) for x in asked):
+            whole = run(lines.program, f"FREESURFER_HOME=fs {line}", at, hide).default
+            for home in ("", "FREESURFER_HOME=nowhere "):
+                r = run(lines.program, home + line, at, hide)
+                # (without the variable `official` gives FreeSurfer's script its own)
+                if home:
+                    checks(f"{home}{line}: reproduce", r.reproduce == r.theirs, detail=first_difference(r.reproduce, r.theirs))  # fmt: skip
+                checks(f"{home}{line}: the default", r.default == whole and r.default[0][0] == 0, detail=first_difference(r.default, whole))  # fmt: skip
 
 
 def run_lines(case: Case, checks: CheckList, lines: Lines, opened: Callable) -> None:

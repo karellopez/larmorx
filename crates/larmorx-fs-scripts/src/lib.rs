@@ -9,10 +9,13 @@
 //!
 //! | Script | Spec | Module |
 //! |---|---|---|
+//! | `fscalc` | `specs/fscalc.md` | [`fscalc`] |
 //! | `label-cortex` | `specs/label-cortex.md` | [`label_cortex`] |
+//! | `mergeseg` | `specs/mergeseg.md` | [`mergeseg`] |
 //! | `mri_mergelabels` | `specs/mri_mergelabels.md` | [`mri_mergelabels`] |
 //! | `pctsurfcon` | `specs/pctsurfcon.md` | [`pctsurfcon`] |
 //! | `rca-surfreg` | `specs/rca-surfreg.md` | [`rca_surfreg`] |
+//! | `seg2cc` | `specs/seg2cc.md` | [`seg2cc`] |
 //!
 //! What they share: the shell's and the system's small programs ([`shell`]), the log, its first and its last lines ([`frame`]), the
 //! options' files ([`experts`]).
@@ -20,12 +23,16 @@
 
 mod experts;
 mod frame;
+pub mod fscalc;
 pub mod label_cortex;
+pub mod mergeseg;
 pub mod mri_mergelabels;
 pub mod pctsurfcon;
 pub mod rca_surfreg;
+pub mod seg2cc;
 mod shell;
 mod steps;
+mod temporary;
 
 use std::io::Write;
 
@@ -42,10 +49,13 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 
 /// The scripts, by FreeSurfer's names.
 pub const PROGRAMS: &[(&str, Body)] = &[
+    ("fscalc", fscalc::program),
     ("label-cortex", label_cortex::program),
+    ("mergeseg", mergeseg::program),
     ("mri_mergelabels", mri_mergelabels::program),
     ("pctsurfcon", pctsurfcon::program),
     ("rca-surfreg", rca_surfreg::program),
+    ("seg2cc", seg2cc::program),
 ];
 
 /// Runs the script `name` with FreeSurfer's arguments: its exit status, `None` for a script this crate does not have. The

@@ -5,7 +5,7 @@ use larmorx_core::defects::{FS_2510, FS_2511};
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Process, Stop, system};
 
-use crate::experts::Experts;
+use crate::experts::{DOUBLED, Experts};
 use crate::frame::{LogName, line, refuse, there, unrecognized, untraced, value};
 use crate::shell::{whole, why};
 
@@ -76,14 +76,7 @@ fn experts(p: &mut Process, name: &[u8]) -> Result<Experts, Stop> {
     }
     match Experts::read(name) {
         Ok(found) if found.doubled() => {
-            line(
-                p,
-                &[&[
-                    &b"ERROR: multiple occurrences of a command in expert options file "[..],
-                    name,
-                ]
-                .concat()],
-            );
+            line(p, &[&[DOUBLED, name].concat()]);
             Err(refuse(p, &[b"ERROR:"]))
         }
         Ok(found) => Ok(found),

@@ -10,6 +10,10 @@ use larmorx_fs_core::files::path_of;
 
 use crate::shell::echo;
 
+/// What the scripts say of a file with two lines for one program, before its name.
+pub(crate) const DOUBLED: &[u8] =
+    b"ERROR: multiple occurrences of a command in expert options file ";
+
 /// An expert-options file: its lines without those that hold a `#`, each as its words.
 pub(crate) struct Experts(Vec<Vec<Vec<u8>>>);
 

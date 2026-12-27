@@ -55,18 +55,42 @@ pub(crate) enum Stream {
     Err,
 }
 
+/// A name that a step is given whole, and what it is called in its texts: FreeSurfer's script has gone to a folder and gives it from
+/// there, larmorx's stays where it is.
+pub(crate) type Name = (Vec<u8>, Vec<u8>);
+
+/// A text with the whole names called as the script calls them.
+pub(crate) fn called(text: &[u8], names: &[Name]) -> Vec<u8> {
+    let mut out = text.to_vec();
+    for (whole, short) in names {
+        let mut rest = std::mem::take(&mut out);
+        while let Some(at) = rest.windows(whole.len()).position(|w| w == &whole[..]) {
+            out.extend_from_slice(&rest[..at]);
+            out.extend_from_slice(short);
+            rest.drain(..at + whole.len());
+        }
+        out.append(&mut rest);
+    }
+    out
+}
+
 /// What a step's standard output holds back.
 #[derive(Clone)]
 struct Pipe {
     held: Arc<Mutex<Vec<u8>>>,
     to: mpsc::Sender<(Stream, Vec<u8>)>,
+    names: Arc<[Name]>,
 }
 
 impl Pipe {
     /// Adds to it, and lets go of what `free` says of its length then.
     fn pass(&self, b: &[u8], free: impl FnOnce(usize) -> usize) {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        held.extend_from_slice(b);
+        if self.names.is_empty() {
+            held.extend_from_slice(b);
+        } else {
+            held.append(&mut called(b, &self.names));
+        }
         let free = free(held.len());
         if free > 0 {
             // (the receiver outlives the step)
@@ -108,7 +132,7 @@ impl Write for Told {
         if b.starts_with(b"error: ") {
             self.0.pass(b"", |n| n);
         }
-        let _ = self.0.to.send((Stream::Err, b.to_vec()));
+        let _ = self.0.to.send((Stream::Err, called(b, &self.0.names)));
         Ok(b.len())
     }
 
@@ -123,6 +147,17 @@ pub(crate) fn launch(
     argv: &[Vec<u8>],
     env: &Environment,
     mode: UpstreamDefects,
+    text: impl FnMut(Stream, &[u8]),
+) -> Option<Ended> {
+    launch_called(argv, env, mode, &[], text)
+}
+
+/// [`launch`] with names that the texts give in another form.
+pub(crate) fn launch_called(
+    argv: &[Vec<u8>],
+    env: &Environment,
+    mode: UpstreamDefects,
+    names: &[Name],
     mut text: impl FnMut(Stream, &[u8]),
 ) -> Option<Ended> {
     let body = body(argv.first()?)?;
@@ -132,6 +167,7 @@ pub(crate) fn launch(
             let pipe = Pipe {
                 held: Arc::default(),
                 to,
+                names: names.into(),
             };
             let told = Told(pipe.clone());
             let out = Held { pipe, free: false };
@@ -154,4 +190,19 @@ pub(crate) fn launch(
             Err(panic) => std::panic::resume_unwind(panic),
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::called;
+
+    #[test]
+    fn names_as_the_script_gives_them() {
+        let names = [
+            (b"/a/b/c".to_vec(), b"c".to_vec()),
+            (b"/a/.".to_vec(), b".".to_vec()),
+        ];
+        let text = called(b"to /a/b/c and /a/b/c, from /a/./x of /a/b", &names);
+        assert_eq!(text, b"to c and c, from ./x of /a/b");
+    }
 }

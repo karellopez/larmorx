@@ -338,8 +338,10 @@ faces; the vertex normals are not turned. It shows in §4's face term.
     neighbours of each other, not a face yet, enclosing no other vertex on the sphere (the test of
     `specs/freesurfer-surfio.md` §97: only the three corners' own neighbours are looked at; no vertex is marked then, so all of
     them) and attachable (no edge with two faces already) gets a face (corners: the vertex, the first, the second), appended to the surface and to
-    each corner's face list (a corner with 255 faces skips it); then for each corner `n` in turn, when the face normal
-    at that corner points away from the face's canonical centroid, the corners before and after `n` are swapped. The
+    each corner's face list (a corner with 255 faces skips it); then for each corner `n` = 0, 1, 2 in turn, with the corners as the turns before left them, when the dot product (`float`, left to right) of the face's normal
+    at that corner with the face's centre is below 0, the corners before and after `n` are swapped.
+    **The normal is that of the current positions, the original surface's** (not the sphere's), by `specs/freesurfer-surfio.md` §97's first item (both sides made unit, `float`); **the centre is the sphere's**: `(c_0 + (c_1 + c_2) / 2) / 2` of the canonical positions, the first corner weighing half. So about half of the faces are turned here for no geometric reason, and the orientation below turns them right.
+    What is left is which corner stands first: a face whose three corners lie on one line has normals of rounding alone, another one at each corner; it can be turned at the second or the third corner and not at the first, or twice, and then begins with another vertex, which moves its normal's last bits later (**observed** with a copy of FreeSurfer's program that prints them: 4 faces of the first 1,000 patches of two large defects begin with another vertex, every one as this rule gives it, and the clean room's two patches with another fitness, 266 and 938, are among them). The
     patch's faces are the first `nedges - ninside + 101` added (`error in the retessellation ` on standard error when
     that room fills). **Euler number**: `ninside - nedges + nfaces`. **Orientation**: each patch face whose canonical
     normal `(v2 - v1) x (v3 - v1)` (`float`) points against the sum of its corners swaps its second and third corners.

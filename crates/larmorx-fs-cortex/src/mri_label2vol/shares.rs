@@ -90,6 +90,7 @@ fn nint(x: f64) -> u32 {
 struct Places<'a> {
     /// The rows of the matrix without the first column, already added up as FreeSurfer does, for this point.
     m: [[f64; 4]; 3],
+    begin: i32,
     first: f64,
     more: f64,
     /// The point's other two coordinates.
@@ -105,7 +106,7 @@ impl Kernel for Places<'_> {
         let [w, h, d] = self.extent;
         let [y, z] = self.rest;
         for (i, to) in self.to.iter_mut().enumerate() {
-            let x = (f64::from(i as i32) + self.first) + self.more;
+            let x = (f64::from(self.begin + i as i32) + self.first) + self.more;
             let [a, b, c] = self
                 .m
                 .map(|m| nint((m[1] * y + (m[0] * x + m[3])) + m[2] * z));
@@ -167,6 +168,9 @@ fn decided(t: &Tissue, counts: &[(u32, u64)], points: f32) -> (i32, bool) {
     (best.0, true)
 }
 
+/// Where the segmentation has labels: the least and the greatest place along each axis.
+type Box3 = [[f64; 2]; 3];
+
 /// The parts, asked for on every voxel.
 struct Ask<'a, T> {
     seg: &'a [T],
@@ -178,6 +182,7 @@ struct Ask<'a, T> {
     rows: usize,
     points: f32,
     tissue: Option<&'a Tissue<'a>>,
+    filled: Box3,
 }
 
 /// One slice of the output: its frames, and what is told of it.
@@ -189,15 +194,53 @@ struct Slice<'a> {
 }
 
 impl<T: Number> Ask<'_, T> {
+    /// The voxels of a row whose points may meet a label.
+    fn piece(&self, r: usize, s: usize) -> std::ops::Range<usize> {
+        let (mut a, mut b) = (0.0, self.row as f64);
+        for (m, [least, most]) in self.m.iter().zip(self.filled) {
+            let from = m[3] + m[1] * r as f64 + m[2] * s as f64;
+            // (half a voxel of the output around its middle, half of one of the segmentation, and room for rounding)
+            let around = 0.5 * (m[0].abs() + m[1].abs() + m[2].abs()) + 0.6;
+            let ends = [least - around - from, most + around - from];
+            if m[0].abs() < 1e-6 {
+                // (it hardly moves along the row)
+                let moves = 1e-6 * self.row as f64;
+                if ends[0] > moves || ends[1] < -moves {
+                    return 0..0;
+                }
+                continue;
+            }
+            let [x, y] = ends.map(|e| e / m[0]);
+            a = f64::max(a, x.min(y) - 1.0);
+            b = f64::min(b, x.max(y) + 2.0);
+        }
+        let (a, b) = (a.max(0.0) as usize, b.max(0.0) as usize);
+        a..b.max(a)
+    }
+
     fn slice(&self, to: &mut Slice) {
         let w = self.row;
-        let mut place = vec![0u32; w];
+        let mut places = vec![0u32; w];
         let mut met = vec![T::default(); w * BATCH];
         let mut same = vec![true; w];
         // each voxel's labels and their points
-        let mut counts: Vec<Vec<(u32, u64)>> = vec![Vec::new(); w];
+        let mut all: Vec<Vec<(u32, u64)>> = vec![Vec::new(); w];
         let [a, b, c] = self.steps;
         for r in 0..self.rows {
+            // (without a point every voxel is the first label's: FS-1266)
+            let piece = if self.points == 0.0 {
+                0..w
+            } else {
+                self.piece(r, to.slice)
+            };
+            if piece.is_empty() {
+                continue;
+            }
+            let begin = piece.start;
+            let w = piece.len();
+            let place = &mut places[..w];
+            let same = &mut same[..w];
+            let counts = &mut all[..w];
             counts.iter_mut().for_each(Vec::clear);
             let mut k = 0;
             for i in 0..a.many {
@@ -205,15 +248,16 @@ impl<T: Number> Ask<'_, T> {
                     for l in 0..c.many {
                         wide::run(Places {
                             m: self.m,
+                            begin: begin as i32,
                             first: a.first,
                             more: a.by * f64::from(i),
                             rest: [b.at(r, j), c.at(to.slice, l)],
                             extent: self.extent,
-                            to: &mut place,
+                            to: &mut *place,
                         });
                         let (before, row) = met.split_at_mut(k * w);
                         let row = &mut row[..w];
-                        for (v, &at) in row.iter_mut().zip(&place) {
+                        for (v, &at) in row.iter_mut().zip(&*place) {
                             *v = self.seg.get(at as usize).copied().unwrap_or_default();
                         }
                         if k > 0 {
@@ -223,19 +267,19 @@ impl<T: Number> Ask<'_, T> {
                         }
                         k += 1;
                         if k == BATCH {
-                            add(&mut counts, &met, &mut same, k);
+                            add(counts, &met, same, k);
                             k = 0;
                         }
                     }
                 }
             }
             if k > 0 {
-                add(&mut counts, &met, &mut same, k);
+                add(counts, &met, same, k);
             }
             for (x, counts) in counts.iter_mut().enumerate() {
                 to.hits += counts.iter().map(|c| c.1).sum::<u64>();
                 counts.sort_unstable();
-                let at = r * w + x;
+                let at = r * self.row + begin + x;
                 if let Some(t) = self.tissue {
                     let (label, by_tissue) = decided(t, counts, self.points);
                     to.decided |= by_tissue;
@@ -313,6 +357,39 @@ fn numbered(p: &mut Process, seg: &Mri, threads: usize) -> Result<(Vec<i32>, Num
         Numbers::Many(numbers(&voxels, n, &labels, whole, threads))
     };
     Ok((labels, made))
+}
+
+/// Where the segmentation has labels.
+fn filled<T: Number>(v: &[T], extent: [u32; 3], threads: usize) -> Box3 {
+    let [w, h, _] = extent.map(|n| n as usize);
+    // (a slice's: the least and the greatest column and row, and whether it has any)
+    let mut slices = vec![([usize::MAX, 0, usize::MAX, 0], false); v.len() / (w * h).max(1)];
+    let jobs = v.chunks((w * h).max(1)).zip(&mut slices).collect();
+    each(threads, jobs, |(v, (ends, any)): (&[T], &mut _)| {
+        for (r, row) in v.chunks(w).enumerate() {
+            let Some(first) = row.iter().position(|&n| n != T::default()) else {
+                continue;
+            };
+            let last = row.iter().rposition(|&n| n != T::default());
+            *ends = [
+                ends[0].min(first),
+                ends[1].max(last.unwrap_or(first)),
+                ends[2].min(r),
+                r,
+            ];
+            *any = true;
+        }
+    });
+    let mut to = [[f64::INFINITY, f64::NEG_INFINITY]; 3];
+    for (s, (ends, _)) in slices.iter().enumerate().filter(|(_, s)| s.1) {
+        for (to, ends) in to
+            .iter_mut()
+            .zip([[ends[0], ends[1]], [ends[2], ends[3]], [s, s]])
+        {
+            *to = [to[0].min(ends[0] as f64), to[1].max(ends[1] as f64)];
+        }
+    }
+    to
 }
 
 fn numbers<T: Number>(
@@ -466,7 +543,7 @@ pub(super) fn shared(
         Some(_) => (types::INT, 1),
         None => (types::FLOAT, labels.len() as i32),
     };
-    let mut out = p.mri_alloc_sequence(w, h, d, kind, frames)?;
+    let mut out = super::thin(p, [w, h, d], kind, frames)?;
     p.use_vol_geom(&g, &mut out)?;
     p.copy_pulse_parameters(seg, &mut out);
 
@@ -493,6 +570,10 @@ pub(super) fn shared(
     }
     if frames > 0 {
         let known = known.as_ref().map(|k| &k.0);
+        let filled = match &numbers {
+            Numbers::Few(v) => filled(v, grid, threads),
+            Numbers::Many(v) => filled(v, grid, threads),
+        };
         let jobs = slices.iter_mut().collect();
         macro_rules! ask {
             ($seg:expr) => {{
@@ -505,6 +586,7 @@ pub(super) fn shared(
                     rows: rows_of,
                     points,
                     tissue: known,
+                    filled,
                 };
                 each(threads, jobs, |s: &mut Slice| ask.slice(s));
             }};

@@ -29,6 +29,31 @@ pub enum Search {
     All,
 }
 
+/// The nearest vertex so far.
+#[derive(Clone, Copy)]
+struct Best {
+    /// Its distance squared.
+    far: f64,
+    vertex: u32,
+    /// Another vertex is as near.
+    shared: bool,
+}
+
+impl Best {
+    #[inline(always)]
+    fn or(&mut self, far: f64, vertex: u32) {
+        if far < self.far {
+            *self = Best {
+                far,
+                vertex,
+                shared: false,
+            };
+        } else if far == self.far {
+            self.shared |= vertex != self.vertex;
+        }
+    }
+}
+
 /// A surface's vertices in the order of a grid's cells.
 pub struct Cells<'a> {
     at: &'a Columns,
@@ -40,6 +65,13 @@ pub struct Cells<'a> {
     begin: Vec<u32>,
     vertex: Vec<u32>,
     place: Vec<[f32; 3]>,
+}
+
+/// `go` of the numbers below `many` from `begin` upwards, then downwards, in either direction until it is false.
+#[inline(always)]
+fn outwards(many: usize, begin: usize, mut go: impl FnMut(usize) -> bool) {
+    let _ = (begin..many).all(&mut go);
+    let _ = (0..begin).rev().all(go);
 }
 
 fn squared(a: [f32; 3], b: [f64; 3]) -> f64 {
@@ -108,7 +140,12 @@ impl<'a> Cells<'a> {
 
     /// The cell's number along each axis, the outermost for what lies outside.
     fn along(&self, p: [f64; 3]) -> [usize; 3] {
-        std::array::from_fn(|k| (((p[k] - self.low[k]) / self.size) as usize).min(self.many[k] - 1))
+        std::array::from_fn(|k| self.index(p[k], k))
+    }
+
+    #[inline(always)]
+    fn index(&self, x: f64, axis: usize) -> usize {
+        (((x - self.low[axis]) / self.size) as usize).min(self.many[axis] - 1)
     }
 
     fn cell(&self, p: [f64; 3]) -> usize {
@@ -128,28 +165,70 @@ impl<'a> Cells<'a> {
         }
     }
 
-    /// The smallest distance squared from a point to a vertex, and a vertex at it.
-    fn least(&self, p: [f64; 3]) -> (f64, u32) {
-        let mut best = (f64::INFINITY, 0);
-        let look = |r: f64, best: &mut (f64, u32)| {
-            self.within(p, r, |piece| {
-                for (t, &v) in self.place[piece.clone()].iter().zip(&self.vertex[piece]) {
-                    let d = squared(*t, p);
-                    if d < best.0 {
-                        *best = (d, v);
-                    }
+    /// How far a coordinate is from a slab of cells along an axis, a little less than it is (rounding).
+    fn apart(&self, x: f64, axis: usize, cell: usize) -> f64 {
+        let begin = self.low[axis] + cell as f64 * self.size;
+        let d = f64::max(begin - x, x - (begin + self.size));
+        (d - 1e-6 * self.size).max(0.0)
+    }
+
+    /// Looks for a vertex nearer than the best one so far, whose distance squared bounds where to look: from the point's own row of cells
+    /// outwards as far as the ball around the point still reaches, of every row the piece inside it.
+    fn nearer(&self, p: [f64; 3], best: &mut Best) {
+        let [_, middle, slice] = self.along(p);
+        outwards(self.many[2], slice, |k| {
+            let z = self.apart(p[2], 2, k);
+            if z * z > best.far {
+                return false;
+            }
+            outwards(self.many[1], middle, |j| {
+                let y = self.apart(p[1], 1, j);
+                let left = best.far - (z * z + y * y);
+                if left < 0.0 {
+                    return false;
                 }
+                let r = left.sqrt() * (1.0 + 1e-12);
+                let row = self.many[0] * (j + self.many[1] * k);
+                let ends = [p[0] - r, p[0] + r].map(|x| row + self.index(x, 0));
+                let piece = self.begin[ends[0]] as usize..self.begin[ends[1] + 1] as usize;
+                for (t, &v) in self.place[piece.clone()].iter().zip(&self.vertex[piece]) {
+                    best.or(squared(*t, p), v);
+                }
+                true
             });
+            true
+        });
+    }
+
+    /// The smallest distance squared from a point to a vertex, and a vertex at it. `near`: a vertex that may be near, to begin with.
+    fn least(&self, p: [f64; 3], near: Option<u32>) -> Best {
+        if let Some(vertex) = near {
+            let mut best = Best {
+                far: squared(self.at.at(vertex as usize), p),
+                vertex,
+                shared: false,
+            };
+            self.nearer(p, &mut best);
+            return best;
+        }
+        let mut best = Best {
+            far: f64::INFINITY,
+            vertex: 0,
+            shared: false,
         };
         let mut r = self.size / 2.0;
         loop {
-            look(r, &mut best);
-            if best.0 <= r * r {
+            self.within(p, r, |piece| {
+                for (t, &v) in self.place[piece.clone()].iter().zip(&self.vertex[piece]) {
+                    best.or(squared(*t, p), v);
+                }
+            });
+            if best.far <= r * r {
                 return best;
             }
-            if best.0.is_finite() {
+            if best.far.is_finite() {
                 // (no vertex is nearer than the nearest within this one's distance)
-                look(best.0.sqrt() * (1.0 + 1e-12), &mut best);
+                self.nearer(p, &mut best);
                 return best;
             }
             r *= 2.0;
@@ -158,13 +237,26 @@ impl<'a> Cells<'a> {
 
     /// The vertex nearest to `p`; none when all are farther than FreeSurfer looks (10,000 mm), or `p` is not a number.
     pub fn nearest(&self, p: [f32; 3], how: Search) -> Option<u32> {
+        self.nearest_from(p, how, None)
+    }
+
+    /// The same, beginning with a vertex that may be near (the nearest one of a point beside this one): sooner found, the same answer.
+    pub fn nearest_from(&self, p: [f32; 3], how: Search, near: Option<u32>) -> Option<u32> {
         if !p.iter().all(|c| c.is_finite()) {
             return None;
         }
         let q = p.map(f64::from);
-        let (least, vertex) = self.least(q);
+        let Best {
+            far: least,
+            vertex,
+            shared,
+        } = self.least(q, near);
         if how == Search::Table && least.sqrt() <= REACH {
-            return Some(self.first_met(q, least, vertex));
+            return Some(if shared {
+                self.first_met(q, least)
+            } else {
+                vertex
+            });
         }
         self.first_listed(p, q, least)
     }
@@ -180,17 +272,7 @@ impl<'a> Cells<'a> {
     }
 
     /// Of the vertices at the distance `least` squared the one FreeSurfer's table gives.
-    fn first_met(&self, q: [f64; 3], least: f64, vertex: u32) -> u32 {
-        let mut many = 0;
-        self.within(q, least.sqrt() * (1.0 + 1e-12), |piece| {
-            many += self.place[piece]
-                .iter()
-                .filter(|t| squared(**t, q) == least)
-                .count();
-        });
-        if many < 2 {
-            return vertex;
-        }
+    fn first_met(&self, q: [f64; 3], least: f64) -> u32 {
         let mut first = ((i32::MAX, [0; 3]), u32::MAX);
         self.within(q, least.sqrt() * (1.0 + 1e-12), |piece| {
             for (t, &v) in self.place[piece.clone()].iter().zip(&self.vertex[piece]) {
@@ -289,6 +371,8 @@ mod tests {
             let found = cells.nearest_to(&b, Search::All, threads).unwrap();
             for (v, &f) in found.iter().enumerate() {
                 let p = b.at(v);
+                let near = Some((v * 31 % a.len()) as u32);
+                assert_eq!(cells.nearest_from(p, Search::All, near), Some(f), "{v}");
                 let all = (0..a.len()).map(|k| (distance(a.at(k), p), k as u32));
                 let first = all.min_by(|x, y| x.partial_cmp(y).unwrap()).unwrap();
                 assert_eq!(first.1, f, "{v}");
@@ -299,6 +383,12 @@ mod tests {
             let p = b.at(v).map(f64::from);
             let all = (0..a.len()).map(|k| squared(a.at(k), p));
             assert_eq!(squared(a.at(f as usize), p), all.fold(1e9, f64::min), "{v}");
+            let near = Some((v * 17 % a.len()) as u32);
+            assert_eq!(
+                cells.nearest_from(b.at(v), Search::Table, near),
+                Some(f),
+                "{v}"
+            );
         }
     }
 
@@ -320,6 +410,15 @@ mod tests {
             cells.nearest_to(&b, Search::Table, threads).unwrap();
             println!(
                 "{threads} threads: {:.1} ms",
+                1e3 * begun.elapsed().as_secs_f64()
+            );
+            let begun = std::time::Instant::now();
+            let mut last = None;
+            for v in 0..b.len() {
+                last = cells.nearest_from(b.at(v), Search::Table, last);
+            }
+            println!(
+                "   one from the last: {:.1} ms",
                 1e3 * begun.elapsed().as_secs_f64()
             );
         }

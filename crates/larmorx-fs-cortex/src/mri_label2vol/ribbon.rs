@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `--fill-ribbon`: the cortex' ribbon filled with the values of its nearest vertices (`MRIsurf2VolOpt`; spec §6.2).
 
-use larmorx_core::defects::{FS_12, FS_1268, FS_1269, FS_1270, FS_1271, FS_1272, FS_1273, FS_2023};
+use larmorx_core::defects::{FS_1268, FS_1269, FS_1270, FS_1271, FS_1272, FS_1273, FS_2023};
+use larmorx_core::wide;
 use larmorx_fs_core::fsenv::ColorTableReader;
 use larmorx_fs_core::labels::label::LabelPoint;
 use larmorx_fs_core::maths::Returned;
@@ -15,7 +16,7 @@ use larmorx_fs_surf::{Hemisphere, Surface};
 use larmorx_fs_volumes::formats::AnyFormat;
 
 use super::Run;
-use super::onto::Labels;
+use super::onto::{Labels, Row, Rows, rows};
 use crate::files;
 use crate::nearest::{Cells, Search};
 use crate::speech::{CRASHED, refuse, say, told};
@@ -41,21 +42,19 @@ fn new(m: Returned<Matrix>) -> Result<Matrix, Stop> {
     }
 }
 
-/// The three rows of a matrix that places need.
-fn rows(m: &Matrix) -> [[f32; 4]; 3] {
-    std::array::from_fn(|r| std::array::from_fn(|c| m.at(r as i32 + 1, c as i32 + 1)))
-}
-
 fn through(m: &[[f32; 4]; 3], x: [f32; 3]) -> [f32; 3] {
     m.map(|m| x[0] * m[0] + x[1] * m[1] + x[2] * m[2] + m[3])
 }
+
+/// A slice's voxels of the ribbon, by their numbers in the volume, and their nearest vertices.
+type Near = Vec<(usize, u32)>;
 
 /// The way between the ribbon and the output.
 struct Way {
     /// The output's grid.
     out: Mri,
     /// From its voxels to the ribbon's, and to the surface's coordinates.
-    voxel: [[f32; 4]; 3],
+    voxel: Option<Rows>,
     place: [[f32; 4]; 3],
 }
 
@@ -114,11 +113,12 @@ impl Run<'_> {
             }
         }
         let mut overlay = vec![0f32; n];
+        let mut found = None;
         points
             .iter()
             .filter_map(vertex)
             .for_each(|v| overlay[v] = 1.0);
-        let mut out = self.into_ribbon(surface, &ribbon, &overlay)?;
+        let mut out = self.into_ribbon(surface, &ribbon, &overlay, &mut found)?;
         self.p.mri_add_command_line(&mut out, &o.command);
         if ribbon.ct.is_some() {
             out.ct = self.p.ctab_deep_copy(ribbon.ct.as_ref());
@@ -138,7 +138,7 @@ impl Run<'_> {
                 overlay[v] = x.stat;
             }
         }
-        let mut out = self.into_ribbon(surface, &ribbon, &overlay)?;
+        let mut out = self.into_ribbon(surface, &ribbon, &overlay, &mut found)?;
         Ok(self.p.write_named(&mut out, name)? & 0xff)
     }
 
@@ -228,7 +228,9 @@ impl Run<'_> {
         Ok(Way {
             out,
             voxel: rows(&back),
-            place: rows(&m),
+            place: std::array::from_fn(|r| {
+                std::array::from_fn(|c| m.at(r as i32 + 1, c as i32 + 1))
+            }),
         })
     }
 
@@ -254,65 +256,79 @@ impl Run<'_> {
         new(p.matrix_multiply(Some(&half), Some(&to), None)?)
     }
 
-    /// `MRIsurf2VolOpt`: each voxel of this hemisphere's ribbon gets its nearest vertex' value.
+    /// `MRIsurf2VolOpt`: each voxel of this hemisphere's ribbon gets its nearest vertex' value. `found`: the voxels and their vertices,
+    /// once they are known.
     fn into_ribbon(
         &mut self,
         surface: &Surface,
         ribbon: &Mri,
         overlay: &[f32],
+        found: &mut Option<Vec<Near>>,
     ) -> Result<Mri, Stop> {
-        let Way {
-            mut out,
-            voxel,
-            place,
-        } = self.way(ribbon)?;
+        let way = self.way(ribbon)?;
+        let near = match found {
+            Some(near) => &*near,
+            None => {
+                let near = self.nearest(surface, ribbon, &way)?;
+                &*found.insert(near)
+            }
+        };
+        let mut out = way.out;
+        let to = out.voxels.as_mut().ok_or(Stop::Exit(1))?;
+        let to = to.as_chunks_mut::<4>().0;
+        for &(voxel, vertex) in near.iter().flatten() {
+            to[voxel] = overlay[vertex as usize].to_le_bytes();
+        }
+        Ok(out)
+    }
+
+    /// The output's voxels in this hemisphere's ribbon and the vertex nearest to each, slice by slice.
+    fn nearest(&mut self, surface: &Surface, ribbon: &Mri, way: &Way) -> Result<Vec<Near>, Stop> {
         let part = match surface.hemisphere {
             Hemisphere::Left => [LEFT, LEFT],
             Hemisphere::Right => [RIGHT, RIGHT],
             _ => [LEFT, RIGHT],
         };
-        let cells = Cells::new(&surface.position);
-        let labels = Labels::of(ribbon).ok_or(Stop::Exit(1))?;
         let g = &ribbon.geom;
-        let from = [g.width, g.height, g.depth];
-        let row = out.geom.width.max(1) as usize;
-        let rows = out.geom.height.max(1) as usize;
-        let to = out.voxels.as_mut().ok_or(Stop::Exit(1))?;
-        let to = to.as_chunks_mut::<4>().0;
-        let mut told_of = vec![[false; 2]; to.len().div_ceil(row * rows)];
-        let jobs = to.chunks_mut(row * rows).zip(&mut told_of).enumerate();
-        each(self.threads, jobs.collect(), |(s, (to, told_of))| {
-            let mut value = [0f32];
-            for (k, to) in to.iter_mut().enumerate() {
-                let at = [k % row, k / row, s].map(|v| v as f32);
-                let v = through(&voxel, at).map(|x| {
-                    let x = f64::from(x);
-                    (if x < 0.0 { x - 0.5 } else { x + 0.5 }) as i64
+        let extent = [g.width, g.height, g.depth].map(|n| n.max(0) as u32);
+        let labels = Labels::of(ribbon).ok_or(Stop::Exit(1))?;
+        let cortex = labels.any_of(ribbon.vox_per_vol as usize, part, self.threads);
+        let g = &way.out.geom;
+        let [row, rows, slices] = [g.width, g.height, g.depth].map(|n| n.max(0) as usize);
+        let mut near: Vec<(Near, bool)> = vec![Default::default(); slices];
+        // (a way that is no number leads nowhere)
+        let (Some(voxel), Some(cells)) = (way.voxel, Cells::new(&surface.position)) else {
+            return Ok(Vec::new());
+        };
+        let jobs = near.iter_mut().enumerate().collect();
+        each(self.threads, jobs, |(s, (near, beyond))| {
+            let mut from = vec![0u32; row];
+            let mut last = None;
+            for r in 0..rows {
+                wide::run(Row {
+                    m: &voxel,
+                    first: 0,
+                    rest: [r as f32, s as f32, 1.0],
+                    extent,
+                    to: &mut from,
                 });
-                if (0..3).any(|k| v[k] < 0 || v[k] >= i64::from(from[k])) {
-                    continue;
-                }
-                let n = v[0] + i64::from(from[0]) * (v[1] + i64::from(from[1]) * v[2]);
-                labels.row(n as usize, &mut value);
-                told_of[0] |= !(-2_147_483_648.0..2_147_483_648.0).contains(&value[0]);
-                if !part.contains(&(value[0] as i32)) {
-                    continue;
-                }
-                let x = through(&place, at);
-                let near = cells.as_ref().and_then(|c| {
-                    let v = c.nearest(x, Search::Table)?;
-                    told_of[1] |= !c.in_reach(v, x);
-                    (c.distance(v, x) < 1000.0).then_some(v)
-                });
-                if let Some(v) = near {
-                    *to = overlay[v as usize].to_le_bytes();
+                for (c, &from) in from.iter().enumerate() {
+                    if !cortex.get(from as usize).is_some_and(|&c| c) {
+                        continue;
+                    }
+                    let x = through(&way.place, [c, r, s].map(|v| v as f32));
+                    let Some(v) = cells.nearest_from(x, Search::Table, last) else {
+                        continue;
+                    };
+                    last = Some(v);
+                    *beyond |= !cells.in_reach(v, x);
+                    if cells.distance(v, x) < 1000.0 {
+                        near.push((c + row * (r + rows * s), v));
+                    }
                 }
             }
         });
-        if told_of.iter().any(|t| t[0]) {
-            self.p.note(&FS_12, "a ribbon's value beyond the int range");
-        }
-        if told_of.iter().any(|t| t[1])
+        if near.iter().any(|n| n.1)
             && told(
                 self.p,
                 &FS_1271,
@@ -322,6 +338,6 @@ impl Run<'_> {
         {
             return Err(CRASHED);
         }
-        Ok(out)
+        Ok(near.into_iter().map(|n| n.0).collect())
     }
 }

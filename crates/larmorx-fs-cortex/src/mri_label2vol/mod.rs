@@ -72,6 +72,19 @@ fn new(m: Returned<Matrix>) -> Option<Matrix> {
     }
 }
 
+/// A new volume of many frames that hold little: its memory is there only where something is written, as FreeSurfer's (in larmorx's
+/// large pages every frame would be there whole).
+fn thin(p: &mut Process, [w, h, d]: [i32; 3], kind: i32, frames: i32) -> Result<Mri, Stop> {
+    // (what no memory holds is the library's to refuse)
+    const HELD: u64 = 1 << 38;
+    let mut m = p.mri_alloc_header(w, h, d, kind, frames)?;
+    if m.bytes_total == 0 || m.bytes_total > HELD {
+        return p.mri_alloc_sequence(w, h, d, kind, frames);
+    }
+    m.voxels = Some(vec![0; m.bytes_total as usize]);
+    Ok(m)
+}
+
 impl Run<'_> {
     fn go(&mut self) -> Result<i32, Stop> {
         possible(self.p, self.o)?;
@@ -435,6 +448,14 @@ impl Run<'_> {
         Ok(to)
     }
 
+    /// The same for many frames that hold little.
+    fn thin(&mut self, m: &Mri, kind: i32, frames: i32) -> Result<Mri, Stop> {
+        let g = &m.geom;
+        let mut to = thin(self.p, [g.width, g.height, g.depth], kind, frames)?;
+        self.p.mri_copy_header(m, Some(&mut to))?;
+        Ok(to)
+    }
+
     /// The points counted, and every volume made of the counts.
     fn written(
         &mut self,
@@ -478,7 +499,7 @@ impl Run<'_> {
         drop(stat);
         let per_frame = template.vox_per_vol as usize;
         if let Some(name) = &o.hits {
-            let mut m = self.like(template, types::SHORT, many as i32)?;
+            let mut m = self.thin(template, types::SHORT, many as i32)?;
             let to = m.voxels.as_mut().map(|v| v.as_chunks_mut::<2>().0);
             if let Some(to) = to {
                 for (voxel, label, n) in hits.each(wrapped) {
@@ -492,7 +513,7 @@ impl Run<'_> {
         if let Some(name) = &o.shares {
             let v = number(f64::from(ground.volume));
             say(self.p, &[b"Computing PVF ", &v]);
-            let mut m = self.like(template, types::FLOAT, many as i32)?;
+            let mut m = self.thin(template, types::FLOAT, many as i32)?;
             let part = 1.0 / ground.volume;
             if let Some(to) = m.voxels.as_mut().map(|v| v.as_chunks_mut::<4>().0) {
                 // (a volume that is infinite or no number makes a voxel without points something else than 0)

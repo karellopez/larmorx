@@ -23,19 +23,21 @@ use larmorx_fs_volumes::transform::apart;
 /// A volume's extent.
 type Extent = [usize; 3];
 /// A 4 x 4 matrix, row by row.
-type Rows = [[f32; 4]; 4];
+pub(super) type Rows = [[f32; 4]; 4];
 
 /// The number of a voxel outside.
 const OUTSIDE: u32 = u32::MAX;
 
-/// The voxels of a row of points, each a step along the first axis from the last.
-struct Row<'a> {
-    m: &'a Rows,
-    first: usize,
+/// The voxels of a row of points, each a step along the first axis from the last: their numbers in the volume, the greatest number for
+/// one outside.
+pub(super) struct Row<'a> {
+    /// The matrix, the first three of its rows used; its elements are numbers.
+    pub m: &'a Rows,
+    pub first: usize,
     /// The row, the slice and the fourth coordinate.
-    rest: [f32; 3],
-    extent: [u32; 3],
-    to: &'a mut [u32],
+    pub rest: [f32; 3],
+    pub extent: [u32; 3],
+    pub to: &'a mut [u32],
 }
 
 /// A coordinate rounded half away from zero (what an `int` does not hold is outside any grid).
@@ -80,11 +82,27 @@ pub(super) struct Labels<'a> {
 /// A `float` as an `int` as x86-64 cuts it.
 #[inline(always)]
 fn cut(v: f32) -> i32 {
-    let v = f64::from(v);
-    if v > -2_147_483_649.0 && v < 2_147_483_648.0 {
+    // (below the range the nearest `int` is the least)
+    if v < 2_147_483_648.0 {
         v as i32
     } else {
         i32::MIN
+    }
+}
+
+/// A row of values as labels.
+struct Cut<'a> {
+    from: &'a [f32],
+    to: &'a mut [i32],
+}
+
+impl Kernel for Cut<'_> {
+    type Out = ();
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        for (to, &v) in self.to.iter_mut().zip(self.from) {
+            *to = cut(v);
+        }
     }
 }
 
@@ -127,6 +145,24 @@ impl<'a> Labels<'a> {
             types::LONG => read!(i64),
             _ => read!(f32),
         }
+    }
+
+    /// Which of the first `n` voxels hold one of these labels.
+    pub fn any_of(&self, n: usize, labels: [i32; 2], threads: usize) -> Vec<bool> {
+        let mut to = vec![false; n];
+        let jobs = larmorx_fs_surf::threads::pieces(&mut to, 1 << 18);
+        each(threads, jobs, |(first, to)| {
+            let mut some = [0f32; 512];
+            for (k, to) in to.chunks_mut(some.len()).enumerate() {
+                let few = &mut some[..to.len()];
+                self.row(first + 512 * k, few);
+                for (to, &v) in to.iter_mut().zip(&*few) {
+                    let l = cut(v);
+                    *to = (l == labels[0]) | (l == labels[1]);
+                }
+            }
+        });
+        to
     }
 
     /// The labels there are, sorted, and whether a value was beyond what an `int` holds; `cut` makes a value a label.
@@ -175,10 +211,11 @@ struct Ways {
     back: Rows,
 }
 
-fn rows(m: &Matrix) -> Option<Rows> {
+/// A matrix whose sums stay numbers.
+pub(super) fn rows(m: &Matrix) -> Option<Rows> {
     let r: Rows =
         std::array::from_fn(|i| std::array::from_fn(|k| m.at(i as i32 + 1, k as i32 + 1)));
-    // (beyond this a sum may be no number)
+    // (beyond this a sum may be none)
     r.iter().flatten().all(|v| v.abs() < 1e30).then_some(r)
 }
 
@@ -321,6 +358,7 @@ impl Map<'_> {
         let [w, h, d] = self.from;
         let mut voxel = vec![0u32; w.max(self.to[0])];
         let mut value = vec![0f32; w];
+        let mut own = vec![0i32; w];
         let mut more: More = Vec::new();
         for s in 0..d {
             for r in 0..h {
@@ -338,24 +376,27 @@ impl Map<'_> {
                     to: &mut voxel[..n],
                 });
                 self.seg.row(row + piece.start, &mut value[..n]);
-                for (&at, &v) in voxel[..n].iter().zip(&value[..n]) {
+                wide::run(Cut {
+                    from: &value[..n],
+                    to: &mut own[..n],
+                });
+                for (&at, &l) in voxel[..n].iter().zip(&own[..n]) {
                     let at = at.wrapping_sub(begin);
-                    let Some(own) = hits.get_mut(at as usize) else {
+                    let there = hits.get_mut(at as usize).zip(label.get_mut(at as usize));
+                    let Some((hit, first)) = there else {
                         continue;
                     };
-                    let l = cut(v).to_ne_bytes();
-                    let count = u32::from_ne_bytes(*own);
+                    let count = u32::from_ne_bytes(*hit);
                     if count == 0 {
-                        label[at as usize] = l;
-                    } else if label[at as usize] != l {
-                        let l = i32::from_ne_bytes(l);
+                        *first = l.to_ne_bytes();
+                    } else if *first != l.to_ne_bytes() {
                         match more.last_mut() {
                             Some(last) if (last.0, last.1) == (at, l) => last.2 += 1,
                             _ => more.push((at, l, 1)),
                         }
                         continue;
                     }
-                    *own = (count + 1).to_ne_bytes();
+                    *hit = (count + 1).to_ne_bytes();
                 }
             }
         }
@@ -382,8 +423,8 @@ impl Map<'_> {
         }
         self.filled(first, label, hits, &mut voxel, &mut value);
         // (a volume's bytes are little-endian)
-        for b in label.iter_mut().chain(hits) {
-            *b = i32::from_ne_bytes(*b).to_le_bytes();
+        if cfg!(target_endian = "big") {
+            label.iter_mut().chain(hits).for_each(|b| b.reverse());
         }
     }
 
@@ -457,7 +498,8 @@ impl Map<'_> {
         let fourth = Row::at(&self.ways.there[3], last[0], [last[1], last[2], 1.0]);
         let from = self.from.map(|n| n as u32);
         for (k, (label, hits)) in label.chunks_mut(w).zip(hits.chunks_mut(w)).enumerate() {
-            if !hits.contains(&[0; 4]) {
+            // (all of them looked at: many at a time)
+            if !hits.iter().fold(false, |any, n| any | (*n == [0; 4])) {
                 continue;
             }
             wide::run(Row {

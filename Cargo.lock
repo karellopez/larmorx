@@ -444,7 +444,6 @@ dependencies = [
  "larmorx-mri",
  "libm",
  "rayon",
- "sha2",
  "tempfile",
 ]
 
@@ -589,7 +588,6 @@ dependencies = [
  "larmorx-fs-surf",
  "larmorx-io",
  "rayon",
- "sha2",
  "tempfile",
  "thiserror",
 ]

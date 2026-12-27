@@ -81,6 +81,7 @@ _STANDARD = ("eyes", "bias", "surfaces", "surfaces_t2")
 _DATA_VARIABLES = (
     "LARMORX_DATA_DIR",
     "LARMORX_FSL_DATA_PACKAGE",
+    "LARMORX_OFFLINE",
     "HOME",
     "XDG_CACHE_HOME",
     "LOCALAPPDATA",

@@ -38,7 +38,14 @@ segmentation, not at all with `--src`, whose volume keeps its own. With several 
 `reproduce`, a tile's rows are cut at the picture's edge, and the tiles are counted `width / tile + 1` in a row, so that they shift where the picture ends with a tile. The discrete curvatures leave each vertex's faces in their order around it: the vertices' areas, added up again after a filter, then have
 other last bits. A share is `100 a / b` in single precision. A weight by the areas gives a map its extremes anew, beginning with the first vertex's number from before.
 
+**And of `mris_convert`** (2026-12-27): FreeSurfer keeps things of a surface's earlier places. The normals it writes (`-n`, STL files) and the areas that order the edges of `--upsample` are those of the place where the surface was last
+measured (not after `-t`, `--left-right-rev`, `--center`, `--cras_*`, `--to-surf`), its lists of neighbours those from before the faces were turned round; the surface of `--splitgifti` and the two of `--combinesurfs` are never measured. A change that measures
+anew (`-s`, `--to-scanner`) also moves a vertex whose faces' normals cancel. A face cut on its side `p q` becomes `p m r`, the new one `m q r` (on `p r`: `p q m` and `q r m`). The angles of `--angle` come from corner normals weighted with the corner's sine; the last three
+are multiplied by 180 in single precision. The angle between two faces is an extended sum of extended products: one of 160,000 vertices of a real head told it from the sum in double.
+
 | File | What it does |
 |---|---|
+| `drawn.py` | a drawn line's folder made again from its seed, both programs' answers and files side by side |
+| `convert_real.py` | sMRIPrep's calls and the options of `mris_convert` on a recorded head's surfaces, every file and every line, with the times |
 | `both.py` | the official program's streams and files, and the candidate's, for lines of a suite's folder |
 | `bisect_voxels.py` | the voxels at which two `mri_surf2volseg` runs part, found by halving the voxels asked for |

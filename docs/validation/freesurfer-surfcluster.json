@@ -1,0 +1,262 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "b3c2d7075683",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 1116
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 1116,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's mri_surfcluster, run beside larmorx in a folder made for the case",
+ "results": [
+  {
+   "case": "messages",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "123 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 123
+   },
+   "seconds": 4.377,
+   "status": "pass"
+  },
+  {
+   "case": "values",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "37 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 37
+   },
+   "seconds": 1.952,
+   "status": "pass"
+  },
+  {
+   "case": "surface",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "39 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 29
+   },
+   "seconds": 1.739,
+   "status": "pass"
+  },
+  {
+   "case": "search",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "26 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 19
+   },
+   "seconds": 1.535,
+   "status": "pass"
+  },
+  {
+   "case": "threshold",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "44 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 41
+   },
+   "seconds": 2.07,
+   "status": "pass"
+  },
+  {
+   "case": "simulations",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "94 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 73
+   },
+   "seconds": 5.15,
+   "status": "pass"
+  },
+  {
+   "case": "fields",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "33 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 18
+   },
+   "seconds": 2.654,
+   "status": "pass"
+  },
+  {
+   "case": "outputs",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "64 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 35
+   },
+   "seconds": 3.99,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "40 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 30
+   },
+   "seconds": 1.958,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "600 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 460
+   },
+   "seconds": 26.983,
+   "status": "pass"
+  },
+  {
+   "case": "calls-sub-01",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "4 calls: every file and line": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 3
+   },
+   "seconds": 7.13,
+   "status": "pass"
+  },
+  {
+   "case": "calls-sub-02",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "4 calls: every file and line": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 3
+   },
+   "seconds": 8.496,
+   "status": "pass"
+  },
+  {
+   "case": "calls-sub-16",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "4 calls: every file and line": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 3
+   },
+   "seconds": 4.726,
+   "status": "pass"
+  },
+  {
+   "case": "calls-fsaverage",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "4 calls: every file and line": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 4
+   },
+   "seconds": 7.003,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-surfcluster",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 14,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

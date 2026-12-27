@@ -2,7 +2,7 @@
 //! The expert options: files whose lines give a program's name and the options it gets beside the script's own
 //! (`specs/fsr-getxopts.md`; the check of such a file: `specs/seg2cc.md` §6, FS-1275).
 
-use std::io::Result;
+use std::io;
 
 use larmorx_core::cscan::strtod;
 use larmorx_core::defects::{FS_1278, FS_1805, FS_1835};
@@ -52,7 +52,7 @@ pub(crate) const DOUBLED: &[u8] =
 pub(crate) struct Experts(Vec<Vec<Vec<u8>>>);
 
 impl Experts {
-    pub fn read(name: &[u8]) -> Result<Experts> {
+    pub fn read(name: &[u8]) -> io::Result<Experts> {
         Ok(Experts::of(&std::fs::read(path_of(name))?))
     }
 

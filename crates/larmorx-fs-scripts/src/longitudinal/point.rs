@@ -7,7 +7,9 @@ use larmorx_fs_core::{Process, Stop};
 
 use super::To::{Commands, Log};
 use super::longmc::pair;
-use super::{Given, Pen, copied, head, last_part, new_subject, said, subjects, subjects_folder, switched};
+use super::{
+    Given, Pen, copied, head, last_part, new_subject, said, subjects, subjects_folder, switched,
+};
 use crate::checks::fsr_checkxopts;
 use crate::experts::{Experts, options};
 use crate::frame::{

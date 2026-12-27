@@ -18,9 +18,9 @@ pub(super) enum First {
     Shortest,
 }
 
-/// `a < b` as C++ compares pairs.
+/// `a < b` as C++ compares pairs: of two lengths neither of which is below the other (equal, or one no number) the edges decide.
 fn below(a: &Entry, b: &Entry) -> bool {
-    a.0 < b.0 || !(b.0 < a.0) && a.1 < b.1
+    a.0 < b.0 || b.0.partial_cmp(&a.0) != Some(Ordering::Less) && a.1 < b.1
 }
 
 impl First {

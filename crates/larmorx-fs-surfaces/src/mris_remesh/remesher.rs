@@ -816,8 +816,8 @@ impl Remesher {
                 }
                 *n = times(*n, 1.0 / l);
             }
-            for i in 0..self.points.len() {
-                if self.border[i] || !normal[i][0].is_finite() && self.keeps_unplaced(p) {
+            for (i, &n) in normal.iter().enumerate() {
+                if self.border[i] || !n[0].is_finite() && self.keeps_unplaced(p) {
                     continue;
                 }
                 let near = self.links.of(i as u32);
@@ -836,7 +836,6 @@ impl Remesher {
                         middle[2] + q[2] * w,
                     ];
                 }
-                let n = normal[i];
                 let at = self.points[i];
                 let v = sub(times(middle, 1.0 / sum), at);
                 let to = |r: usize| {
@@ -892,7 +891,7 @@ impl Remesher {
     }
 
     /// Every edge about as long as `length` mm, or a little less than they are now (§8).
-    pub fn to_length(
+    pub fn reach_length(
         &mut self,
         p: &mut Process,
         length: Option<f64>,
@@ -925,7 +924,7 @@ impl Remesher {
     }
 
     /// `wanted` points (§9).
-    pub fn to_count(&mut self, p: &mut Process, wanted: i32, rounds: u32) -> Result<(), Stop> {
+    pub fn reach_count(&mut self, p: &mut Process, wanted: i32, rounds: u32) -> Result<(), Stop> {
         say(p, &format!(" Remesher::remeshBKV( {rounds} , {wanted} )\n"));
         if wanted < 0 {
             p.put_err(b"Error: specify number of target vertices!\n");

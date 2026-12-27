@@ -81,16 +81,16 @@ fn run(p: &mut Process, given: &Given, threads: usize) -> Result<i32, Stop> {
     }
     if let Some(&n) = given.ints(COUNT).first() {
         say(p, &format!("target vertices = {n}\n"));
-        r.to_count(p, n, rounds)?;
+        r.reach_count(p, n, rounds)?;
     } else if given.has(EVEN) {
         say(p, "standard remeshing without target\n");
-        r.to_length(p, None, rounds)?;
+        r.reach_length(p, None, rounds)?;
     } else if let Some(&l) = given.floats(LENGTH).first() {
         say(p, &format!("target edge length = {}\n", g(l.into())));
-        r.to_length(p, Some(l.into()), rounds)?;
+        r.reach_length(p, Some(l.into()), rounds)?;
     } else if let Some(&area) = given.floats(AREA).first() {
         let n = by_area(p, area, total, s.mesh.faces().len(), vertices)?;
-        r.to_count(p, n, rounds)?;
+        r.reach_count(p, n, rounds)?;
     } else {
         return error(
             p,

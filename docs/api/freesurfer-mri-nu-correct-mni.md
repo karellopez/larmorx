@@ -12,9 +12,21 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_nu_correct.mni.md`](../../specs/mri_nu_correct.mni.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-nu-correct.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-nu-correct.md).
+
+It has **a clean room** too (`crates/larmorx-fs-volumes`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_nu_correct.mni.md`](../../specs/mri_nu_correct.mni.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md); [the record](../validation/freesurfer-mri-nu-correct-clean-room.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its files, its log and both its streams are FreeSurfer's byte for byte with `reproduce`: recon-all's two calls on the recorded heads, and every option on small
+volumes. By default the logarithms and exponentials of ANTs' N4 are rounded correctly: about 100 of a head's 16.8 million voxels differ by 1 (a few by 2 before
+the volume is made one of bytes). The volume is the same for any number of threads. Without `--ants-n4` it runs MNI's own `nu_correct`, which FreeSurfer
+8.2.0 does not bring.
+
+**Speed.** recon-all's call that gives `nu.mgz`, whole program, first estimates on a busy machine: 4.2 s on one thread, 2.4 on four, 2.0 on eight; FreeSurfer
+takes 159 s on one thread beside the same load. It holds about 320 MiB (FreeSurfer: 600).
 
 ## Python
 
@@ -73,7 +85,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--debug` | | The shell's trace, which larmorx's script does not have. |
 | `-h`, `-u`, `-usage`, `--usage`, `-help`, `--help`, `--version` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 

@@ -1,6 +1,6 @@
 # Parity: FreeSurfer mri_em_register: the clean room
 
-**All cases agree.** 285 cases on the `standard` tier: 230 pass, 0 rejected by both, 55 expected divergences, 0 failures.
+**All cases agree.** 285 cases on the `standard` tier: 229 pass, 0 rejected by both, 56 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_em_register (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_em_register, on the same input (oracle cache)
@@ -23,7 +23,7 @@
 |---|---|---|---|---|---|
 | command | 23 | 11 | 0 | 12 | 0 |
 | head | 84 | 84 | 0 | 0 | 0 |
-| options | 177 | 134 | 0 | 43 | 0 |
+| options | 177 | 133 | 0 | 44 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
 
 ## Expected divergences
@@ -47,6 +47,7 @@
 | `options-two` | FS-1450: the whole covariances of several inputs; FreeSurfer leaves half of each at 0 |
 | `options-two-clamp` | FS-1450: the whole covariances of several inputs; FreeSurfer leaves half of each at 0 |
 | `options-two-mask` | FS-1450: the whole covariances of several inputs; FreeSurfer leaves half of each at 0 |
+| `options-two-robust` | FS-1721: the robust fit's window ends with the histogram, with `reproduce` too; FreeSurfer's reaches past it |
 | `options-two-files` | FS-1450: the whole covariances of several inputs; FreeSurfer leaves half of each at 0 |
 | `options-two-norm` | FS-1450: the whole covariances of several inputs; FreeSurfer leaves half of each at 0 |
 | `options-two-noiscale` | FS-1450: the whole covariances of several inputs; FreeSurfer leaves half of each at 0 |
@@ -90,7 +91,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (6a4b16e37ab8) |
+| larmorx | 0.1.0rc1 (8afce0bb7ddf) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -315,19 +316,19 @@ A program-level clean room, which the specification's rule (`specs/freesurfer-mr
 | `options-t2mask-low` | expected-divergence | 3/3 | `-steps 2 -t2mask t2.mgh 3 h.mgh` |
 | `options-t2mask-missing` | expected-divergence | 3/3 | `-steps 2 -t2mask none.mgh 100 h.mgh` |
 | `options-amask-missing` | pass | 2/2 | `-steps 2 -amask none.mgh t2.mgh 100 h.mgh` |
-| `options-two` | expected-divergence | 3/3 | `-steps 2 h.mgh h2.mgh @v.gca` |
-| `options-two-clamp` | expected-divergence | 3/3 | `-steps 2 -clamp 6 -skull h.mgh h2.mgh @v.gca` |
+| `options-two` | expected-divergence | 2/3 | `-steps 2 h.mgh h2.mgh @v.gca` |
+| `options-two-clamp` | expected-divergence | 2/3 | `-steps 2 -clamp 6 -skull h.mgh h2.mgh @v.gca` |
 | `options-two-novar` | pass | 2/2 | `-steps 2 -novar h2.mgh h.mgh @v.gca` |
-| `options-two-mask` | expected-divergence | 3/3 | `-steps 2 -mask m.mgh s.mgh h2.mgh @v.gca` |
-| `options-two-robust` | pass | 2/2 | `-steps 2 -robust h.mgh h2.mgh @v.gca` |
-| `options-two-files` | expected-divergence | 3/3 | `-steps 2 -fsamples fs.mgh -write_mean mean.mgh h.mgh h2.mgh @v.gca` |
-| `options-two-norm` | expected-divergence | 3/3 | `-steps 2 -norm n.mgh h.mgh h2.mgh @v.gca` |
+| `options-two-mask` | expected-divergence | 2/3 | `-steps 2 -mask m.mgh s.mgh h2.mgh @v.gca` |
+| `options-two-robust` | expected-divergence | 2/2 | `-steps 2 -robust h.mgh h2.mgh @v.gca` |
+| `options-two-files` | expected-divergence | 2/3 | `-steps 2 -fsamples fs.mgh -write_mean mean.mgh h.mgh h2.mgh @v.gca` |
+| `options-two-norm` | expected-divergence | 2/3 | `-steps 2 -norm n.mgh h.mgh h2.mgh @v.gca` |
 | `options-two-for-one` | pass | 2/2 | `-steps 2 h.mgh h2.mgh` |
 | `options-one-for-two` | pass | 2/2 | `-steps 2 h.mgh @v.gca` |
 | `options-two-noiscale` | expected-divergence | 3/3 | `-steps 2 -noiscale h.mgh h2.mgh @v.gca` |
 | `options-parameters` | pass | 2/2 | `-steps 2 e1.mgh @np.gca` |
 | `options-parameters-novar` | pass | 2/2 | `-steps 2 -novar e1.mgh @np.gca` |
-| `options-parameters-two` | expected-divergence | 3/3 | `-steps 2 e1.mgh e2.mgh @np.gca` |
+| `options-parameters-two` | expected-divergence | 2/3 | `-steps 2 e1.mgh e2.mgh @np.gca` |
 | `options-parameters-flash` | pass | 2/2 | `-steps 2 -flash e1.mgh @np.gca` |
 | `options-parameters-no-beside` | expected-divergence | 3/3 | `-steps 2 e1.mgh @p.gca` |
 | `options-flash` | pass | 2/2 | `-steps 2 -flash h.mgh` |
@@ -355,7 +356,7 @@ A program-level clean room, which the specification's rule (`specs/freesurfer-mr
 | `options-w-insert` | expected-divergence | 3/3 | `-steps 2 -nscales 2 -w 2 -noiscale -insert 77 140 30 30 30 2 h.mgh` |
 | `options-w-t` | expected-divergence | 3/3 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 1 -t t.lta y.mgh` |
 | `options-w-lh` | expected-divergence | 3/3 | `IMAGE_SIZE=64 -scales 0 -w -100 -lh -t t.lta h.mgh` |
-| `options-w-two` | expected-divergence | 3/3 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 1 h.mgh h2.mgh @v.gca` |
+| `options-w-two` | expected-divergence | 2/3 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 1 h.mgh h2.mgh @v.gca` |
 | `options-w-cropped` | expected-divergence | 3/3 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 2 c.mgh` |
 | `options-w-long` | expected-divergence | 3/3 | `IMAGE_SIZE=64 -steps 2 -nscales 2 -w 2 x.mgh` |
 | `options-atlas-table-1` | pass | 2/2 | `-scales 0 -t t.lta h.mgh @table1.gca` |

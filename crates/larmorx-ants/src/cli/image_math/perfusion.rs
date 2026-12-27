@@ -445,17 +445,25 @@ fn run_mtr(ctx: &mut Context<'_>) -> Result<(), OpError> {
         .transpose()?;
     let size = m0.size().to_vec();
     if let Some(m) = &mask
-        && m.size() != size
+        && super::labels::other_size(ctx, &names[0], &size, m.size())?
     {
-        // ANTs walks the mask and reads the images at its indices.
-        ctx.notices.add(
-            &defects::ANTS_07,
-            "a mask on another grid is an error; ANTs reads and writes the images at its indices",
+        // ANTs walks over the mask and reads and writes the images at its indices.
+        super::labels::other_size(ctx, &names[1], m1.size(), m.size())?;
+        let data = perfusion::transfer_ratio_apart(
+            &m0.data,
+            &size,
+            (&m1.data, m1.size()),
+            (&m.data, m.size()),
         );
-        return Err(OpError::crash(format!(
-            "larmorx: MTR: the mask is {:?}, the images {size:?}: not the same grid (ANTS-07)",
-            m.size()
-        )));
+        ctx.write(
+            &output,
+            AntsImage {
+                data,
+                geometry: m0.geometry.clone().stored_in_new_image(),
+                meta: Default::default(),
+            },
+        )?;
+        return Ok(());
     }
     let m1 = ctx.aligned(&names[1], &m1, &size)?.into_owned();
     let mode = ctx.notices.mode();

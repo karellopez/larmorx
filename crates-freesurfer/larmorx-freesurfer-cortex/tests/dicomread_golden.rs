@@ -35,6 +35,21 @@ fn print_digests() {
     println!("fix {}", GOLDEN.fix_digest());
 }
 
+/// An image with the second it was written in hidden (`TimeStamp: ` in the command line FreeSurfer keeps in the
+/// file): two runs in one test may fall into two seconds (red on GitHub's macOS once, 2026-12-27).
+fn undated(mut image: Vec<u8>) -> Vec<u8> {
+    let key = b"TimeStamp: ";
+    let mut at = 0;
+    while let Some(found) = image[at..].windows(key.len()).position(|w| w == key) {
+        at += found + key.len();
+        while image.get(at).is_some_and(|b| *b != 0) {
+            image[at] = b'X';
+            at += 1;
+        }
+    }
+    image
+}
+
 /// `--personal-details remove`: neither the person's name nor the day and time of the examination, nor what
 /// else is on the one list of every program, in what the program prints and in the files it writes; the
 /// images as before. What asks for more is refused.
@@ -70,7 +85,7 @@ fn personal_details_are_removed() {
             if made && !name.contains("list") {
                 let bytes = std::fs::read(&path).expect("read");
                 if name.ends_with(".mgh") {
-                    files.push((name, bytes));
+                    files.push((name, undated(bytes)));
                 } else {
                     out.extend(bytes);
                 }

@@ -376,7 +376,7 @@ STAGES: tuple[Stage, ...] = (
 
 @dataclass(frozen=True)
 class Missing:
-    """A tool fMRIPrep runs that larmorx does not have yet."""
+    """What fMRIPrep runs that larmorx does not have yet, or that no stage here compares yet."""
 
     tool: str
     #: The programs (first word of ``command.txt``) or node names that identify it.
@@ -388,6 +388,25 @@ class Missing:
 
 
 MISSING: tuple[Missing, ...] = (
+    Missing(
+        "surfaces",
+        (
+            "recon-all",
+            "mris_convert",
+            "wb_command",
+            "msm",
+            "mri_vol2vol",
+            "mris_expand",
+            "mri_robust_register",
+            "bbregister",
+        ),
+        "recon-all and what fMRIPrep makes of its surfaces (GIFTI files, cortex masks, the ribbon, "
+        "fsLR, the head's own transform, `bbregister`). larmorx has the programs, but MSM, in whose "
+        "place stands a surface registration of our own",
+        "larmorprepx's surface part",
+        # one node a hemisphere; `echo` where recon-all had nothing left to do
+        names=("_autorecon_surfs0", "_autorecon_surfs1", "_parcstats0", "_parcstats1"),
+    ),
     Missing(
         "antsRegistration",
         ("antsRegistration",),

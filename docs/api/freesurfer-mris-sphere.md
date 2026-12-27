@@ -50,7 +50,8 @@ full call 17 to 22 s (FreeSurfer 286 to 1,713 s on the recorded heads), the quic
 sphere of a full call: 147 s on 80,000 vertices (FreeSurfer 522 to 1,027 s). Memory for the full call at 120,000 vertices:
 223 MiB (FreeSurfer 237).
 
-Not in the clean room yet: `-W`, `-debug` and `-expand` (an error and exit status 1).
+`-expand`, whose steps FreeSurfer counts wrongly (its program crashes), leaves those steps out by default. What `-V`, `-W` and
+`-debug` say and write is FreeSurfer's too, compared with its library: its own program is never run with them.
 
 ## Python
 

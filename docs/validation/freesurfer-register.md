@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mris_register: the clean room
 
-**All cases agree.** 56 cases on the `standard` tier: 56 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 58 cases on the `standard` tier: 58 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_register (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_register, run beside larmorx in a folder made for the case; recon-all's own files
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-register --tier standard`
-- **Original programs:** 314 runs: 0 from the oracle cache, 314 run (314 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 364 runs: 0 from the oracle cache, 364 run (364 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 157 chosen lines (every option the clean room has, kinds of sphere and failures), seeded subjects, maps and options, every energy the program computes among them, and recon-all's call on the recorded heads.
+**Compared:** 208 chosen lines (every option the clean room has, kinds of sphere and failures), seeded subjects, maps and options, every energy the program computes among them, and recon-all's call on the recorded heads.
 
 ## Thresholds
 
@@ -23,7 +23,7 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| lines | 9 | 9 | 0 | 0 | 0 |
+| lines | 11 | 11 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
 | recorded | 45 | 45 | 0 | 0 | 0 |
 
@@ -31,7 +31,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (f8caa3230106) |
+| larmorx | 0.1.0rc1 (50c6733a3ebd) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -53,6 +53,8 @@ The clean room was written from `specs/freesurfer-mris-register.md`, `specs/mris
 | `subject` | pass | 2/2 | another subject's sphere as the target |
 | `label` | pass | 2/2 | a label's vertices alone |
 | `surfaces` | pass | 2/2 | recon-all's call on every kind of sphere, and other maps |
+| `transform` | pass | 2/2 | the rotation of a transform first (-reg) |
+| `fields` | pass | 2/2 | several fields: files by their numbers, overlays, distances, each with a place in the atlas and its weights |
 | `unasked` | pass | 2/2 | the exact way without an energy told: it then works out only what a step needs |
 | `files` | pass | 2/2 | names, and what cannot be written |
 | `random-smoke` | pass | 2/2 | 6 lines drawn with volumes made for them |

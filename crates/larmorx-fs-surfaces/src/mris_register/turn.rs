@@ -106,3 +106,47 @@ pub(super) fn find(
     }
     (best.map(|i| grid.angle(i)), lowest.unwrap_or(-1.0))
 }
+
+/// The surface turned by the best of all angles between `-d` and `d` about z, y and x, for `d` the largest angle, its half and so on to the
+/// least, each time only when that makes the error less (the older way, which several fields still take); how often it was turned.
+pub(super) fn by_halves(
+    p: &mut Process,
+    s: &mut Shape,
+    [least, largest]: [f32; 2],
+    angles: i32,
+    error: impl Fn(&mut Process, &Shape) -> f64,
+) -> i32 {
+    let radians = |a: f32| f64::from(a) * std::f64::consts::PI / 180.0;
+    let mut turned = 0;
+    let mut d = radians(largest);
+    while d >= radians(least) {
+        let step = 2.0 * d / f64::from(angles);
+        let at = s.at.clone();
+        let mut best = ([0f32; 3], error(p, s));
+        let mut line = Vec::new();
+        let mut a = -d;
+        while a <= d {
+            line.push(a as f32);
+            a += step;
+        }
+        for &a in &line {
+            for &b in &line {
+                for &g in &line {
+                    s.rotate(p, a, b, g);
+                    let e = error(p, s);
+                    s.at.clone_from(&at);
+                    if e < best.1 {
+                        best = ([a, b, g], e);
+                    }
+                }
+            }
+        }
+        if best.0 != [0.0; 3] {
+            let [a, b, g] = best.0;
+            s.rotate(p, a, b, g);
+            turned += 1;
+        }
+        d /= 2.0;
+    }
+    turned
+}

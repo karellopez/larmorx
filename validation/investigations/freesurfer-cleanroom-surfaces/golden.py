@@ -101,11 +101,13 @@ def registrations(folder: Path) -> int:
             for f in case.iterdir():
                 if f.name not in made:
                     shutil.copyfile(f, at / f.name)
-            line = [w.replace("@", f"{at}/") for w in f"{words} @lh.sphere @map.mgh @lh.o".split()]
+            line = [w.replace("@", f"{at}/").replace("%", at.name) for w in f"{words} @lh.sphere @map.mgh @lh.o".split()]  # fmt: skip
             env = {"USER": "someone", "FREESURFER_logSSE": "1"}
             with capped():
                 code, *streams = official("mris_register", line, at, env)
-            theirs = [steady(s.replace(str(at), "<dir>")) for s in streams]
+            theirs = [
+                steady(s.replace(str(at), "<dir>").replace(at.name, "<name>")) for s in streams
+            ]
             mine = [out, "".join(x for x in err.splitlines(True) if not x.startswith("larmorx: "))]
             bad = ["status"] if (code if code >= 0 else 128 - code) != int(status) else []
             bad += [n for n, a, b in zip(("output", "errors"), theirs, mine, strict=True) if a != b]
